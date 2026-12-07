@@ -371,7 +371,17 @@ func TestExitAndStop(t *testing.T) {
 	if err := f.svc.Stop(ctx, stopped.Id); err != nil {
 		t.Fatal(err)
 	}
-	f.waitStatus(t, stopped.Id, avenv1.AgentStatus_AGENT_STATUS_ERROR)
+	// The kill exits 129, but a requested stop is not an error.
+	if a := f.waitStatus(t, stopped.Id, avenv1.AgentStatus_AGENT_STATUS_DONE); a.StatusDetail != "stopped" {
+		t.Fatalf("stopped detail = %q", a.StatusDetail)
+	}
+	// Stopping a finished agent is a no-op and keeps its status.
+	if err := f.svc.Stop(ctx, bad.Id); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := f.svc.Get(ctx, bad.Id); a.Status != avenv1.AgentStatus_AGENT_STATUS_ERROR {
+		t.Fatalf("stop after exit changed status: %v", a)
+	}
 	if !slices.Contains(f.terms.killed, stopped.SessionId) {
 		t.Fatalf("killed %v", f.terms.killed)
 	}
@@ -476,9 +486,32 @@ func TestHandlers(t *testing.T) {
 	if r.GetOk() == nil {
 		t.Fatalf("stop: %v", r)
 	}
-	f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_ERROR)
+	if got := f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_DONE); got.StatusDetail != "stopped" {
+		t.Fatalf("stopped detail = %q", got.StatusDetail)
+	}
 	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: "agt_nope"}}})
 	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
 		t.Fatalf("stop unknown: %v", r)
+	}
+}
+
+func TestStopIsDoneWhateverExitCode(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	stopped := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindShell, Argv: []string{"sleep", "100"}})
+	crashed := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindShell, Argv: []string{"sleep", "100"}})
+	if err := f.svc.Stop(ctx, stopped.Id); err != nil { // fake kill exits 129
+		t.Fatal(err)
+	}
+	if a := f.waitStatus(t, stopped.Id, avenv1.AgentStatus_AGENT_STATUS_DONE); a.StatusDetail != "stopped" {
+		t.Fatalf("stopped: %v", a)
+	}
+	// An exit nobody asked for is still an error.
+	f.terms.exit(crashed.SessionId, 137)
+	if a := f.waitStatus(t, crashed.Id, avenv1.AgentStatus_AGENT_STATUS_ERROR); a.StatusDetail != "exited with code 137" {
+		t.Fatalf("crashed: %v", a)
+	}
+	if len(f.svc.stopping) != 0 {
+		t.Fatalf("stop marks left behind: %v", f.svc.stopping)
 	}
 }

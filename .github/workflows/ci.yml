@@ -58,6 +58,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # No pnpm in this job; the build script only needs node and go.
+          package-manager-cache: false
       - run: node scripts/build-daemon.mjs --all
       - uses: actions/upload-artifact@v4
         with:

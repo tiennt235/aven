@@ -106,11 +106,23 @@ func serve(args []string) error {
 	}
 
 	bus := events.New()
-	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot})
+	// Setup scripts run as ordinary terminal sessions, so users can watch
+	// them in the worktree's terminal tabs. terms is assigned just below;
+	// RunSetup only runs on create_worktree calls, after serving starts.
+	var terms *sessions.Manager
+	runSetup := func(ctx context.Context, wt *avenv1.Worktree, script string) error {
+		_, err := terms.Create(context.WithoutCancel(ctx), sessions.CreateOptions{
+			WorktreeID: wt.GetId(),
+			Argv:       []string{"/bin/sh", script},
+			Title:      "setup",
+		})
+		return err
+	}
+	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup})
 	if err != nil {
 		return err
 	}
-	terms := sessions.New(bus, proj)
+	terms = sessions.New(bus, proj)
 	defer terms.Close()
 	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket})
 	if err != nil {

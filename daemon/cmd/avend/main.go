@@ -64,6 +64,7 @@ func run(args []string) error {
 }
 
 func serve(args []string) error {
+	closeInheritedFDs()
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	defaultSock, err := paths.SocketPath()
 	if err != nil {

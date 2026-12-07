@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -51,8 +51,14 @@ function startDaemon(): void {
   mkdirSync(logDir, { recursive: true });
   const log = openSync(join(logDir, "avend.log"), "a");
   // Detached: the daemon outlives the app so terminals and agents keep running.
-  const child = spawn(bin, ["serve"], { detached: true, stdio: ["ignore", log, log] });
-  child.unref();
+  // Only stdin/stdout/stderr are passed; avend serve also closes any other
+  // descriptor Chromium leaves inheritable (e.g. --remote-debugging-port).
+  try {
+    const child = spawn(bin, ["serve"], { detached: true, stdio: ["ignore", log, log] });
+    child.unref();
+  } finally {
+    closeSync(log); // the child has its own copy
+  }
 }
 
 /**

@@ -64,7 +64,8 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pairing, setPairing] = useState<Pairing | null>(null);
-  const [paired, setPaired] = useState<string | null>(null);
+  // The device that paired while this view was open, for the note under Devices.
+  const [paired, setPaired] = useState<Device | null>(null);
   const [clock, setClock] = useState(now);
 
   const apply = useCallback((next: RemoteAccess) => {
@@ -83,7 +84,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
     loadDevices();
     const sub = client.watchEvents((e) => {
       if (e.kind.case !== "devicePaired") return;
-      setPaired(e.kind.value.name);
+      setPaired(e.kind.value);
       setPairing(null);
       loadDevices();
     });
@@ -132,6 +133,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
     try {
       await client.revokeDevice(d.id);
       setDevices((ds) => ds.filter((x) => x.id !== d.id));
+      setPaired((p) => (p?.id === d.id ? null : p));
     } catch (e) {
       setError(message(e));
     }
@@ -142,6 +144,8 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   }
 
   const listening = ra.urls.length > 0;
+  // Only while the device is still listed: revoked elsewhere, it goes too.
+  const pairedNote = paired && devices.some((d) => d.id === paired.id) ? paired : null;
   const left = pairing ? Math.max(0, Math.ceil((Number(pairing.expiresAtUnixMs) - clock) / 1000)) : 0;
 
   return (
@@ -231,7 +235,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
             <button type="button" className="btn" disabled={!listening} onClick={() => void pair()}>
               Pair a device
             </button>
-            {paired ? <span className="quiet">Paired “{paired}”.</span> : null}
+            {pairedNote ? <span className="quiet">Paired “{pairedNote.name}”.</span> : null}
           </div>
         )}
 

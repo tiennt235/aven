@@ -1,47 +1,53 @@
 import { useState } from "react";
-import { AgentStatus, type Agent, type Project, type Worktree } from "@aven/protocol";
+import type { Agent, Project, Worktree, WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "./forms.js";
+import { MachineList } from "./machines.js";
+import { PrBadge } from "./pr.js";
 import { statusClass, statusLabel, worktreeLabel, worktreeOrder } from "./model.js";
 import type { Store, StoreState } from "./store.js";
 import type { View } from "./view.js";
 
 export function Sidebar({
+  hostStore,
+  hostState,
   store,
   state,
+  machine,
+  machineName,
+  needsInput,
   status,
   view,
   onView,
+  onMachine,
   pickDirectory,
 }: {
-  store: Store;
-  state: StoreState;
+  hostStore: Store;
+  hostState: StoreState;
+  /** Store of the selected machine, null when it was never connected. */
+  store: Store | null;
+  state: StoreState | null;
+  machine: string;
+  machineName: string;
+  /** Agents waiting for input across all machines. */
+  needsInput: number;
   status: ConnectionStatus;
   view: View;
   onView: (v: View) => void;
+  onMachine: (machineId: string) => void;
   pickDirectory?: PickDirectory | undefined;
 }) {
   const [adding, setAdding] = useState(false);
-  const projects = [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const needsInput = [...state.agents.values()].filter((a) => a.status === AgentStatus.NEEDS_INPUT).length;
-  const connected = status.state === "connected";
+  const projects = state ? [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name)) : [];
+  const connected = state?.client != null;
 
   return (
     <aside className="sidebar">
       <div className="brand">Aven</div>
       <nav>
-        <h2>Machines</h2>
+        <MachineList hostStore={hostStore} hostState={hostState} status={status} selected={view.kind === "agents" ? null : machine} onSelect={onMachine} />
         <button
-          className={`nav-row machine ${view.kind === "host" ? "active" : ""}`}
-          type="button"
-          onClick={() => onView({ kind: "host" })}
-        >
-          <span className={`dot ${status.state}`} aria-hidden />
-          <span className="grow ellipsis">{state.info?.hostname ?? "This computer"}</span>
-          <span className="machine-kind">host</span>
-        </button>
-        <button
-          className={`nav-row ${view.kind === "agents" ? "active" : ""}`}
+          className={`nav-row agents-row ${view.kind === "agents" ? "active" : ""}`}
           type="button"
           onClick={() => onView({ kind: "agents" })}
         >
@@ -57,7 +63,9 @@ export function Sidebar({
         </button>
 
         <div className="section-head">
-          <h2>Projects</h2>
+          <h2 className="ellipsis">
+            Projects{machine ? <span className="section-sub"> · {machineName}</span> : null}
+          </h2>
           <button
             type="button"
             className="icon-btn"
@@ -69,30 +77,34 @@ export function Sidebar({
             +
           </button>
         </div>
-        {adding ? (
+        {adding && store ? (
           <AddProjectForm
             store={store}
-            pickDirectory={pickDirectory}
+            pickDirectory={machine ? undefined : pickDirectory}
             onDone={() => setAdding(false)}
             onCancel={() => setAdding(false)}
           />
         ) : null}
-        {state.errors.projects ? <p className="quiet">{state.errors.projects}</p> : null}
-        {state.errors.worktrees && projects.length > 0 ? <p className="quiet">Worktrees: {state.errors.worktrees}</p> : null}
-        <ul className="tree">
-          {projects.map((p) => (
-            <ProjectNode
-              key={p.id}
-              store={store}
-              project={p}
-              worktrees={[...state.worktrees.values()].filter((w) => w.projectId === p.id).sort(worktreeOrder)}
-              agents={state.agents}
-              view={view}
-              onView={onView}
-              connected={connected}
-            />
-          ))}
-        </ul>
+        {!state ? <p className="quiet">Connect {machineName} to see its projects.</p> : null}
+        {state?.errors.projects ? <p className="quiet">{state.errors.projects}</p> : null}
+        {state?.errors.worktrees && projects.length > 0 ? <p className="quiet">Worktrees: {state.errors.worktrees}</p> : null}
+        {store && state ? (
+          <ul className="tree">
+            {projects.map((p) => (
+              <ProjectNode
+                key={p.id}
+                store={store}
+                project={p}
+                worktrees={[...state.worktrees.values()].filter((w) => w.projectId === p.id).sort(worktreeOrder)}
+                agents={state.agents}
+                prs={state.prs}
+                view={view}
+                onView={onView}
+                connected={connected}
+              />
+            ))}
+          </ul>
+        ) : null}
       </nav>
     </aside>
   );
@@ -103,6 +115,7 @@ function ProjectNode({
   project,
   worktrees,
   agents,
+  prs,
   view,
   onView,
   connected,
@@ -111,6 +124,7 @@ function ProjectNode({
   project: Project;
   worktrees: Worktree[];
   agents: ReadonlyMap<string, Agent>;
+  prs: ReadonlyMap<string, WorktreePullRequest>;
   view: View;
   onView: (v: View) => void;
   connected: boolean;
@@ -175,6 +189,7 @@ function ProjectNode({
                     {w.isMain ? "●" : "⎇"}
                   </span>
                   <span className="grow ellipsis mono">{worktreeLabel(w)}</span>
+                  <PrBadge entry={prs.get(w.id)} />
                   {w.dirty ? (
                     <span className="dirty" title="Uncommitted changes" aria-label="uncommitted changes">
                       M

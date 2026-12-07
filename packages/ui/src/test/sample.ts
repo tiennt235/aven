@@ -1,4 +1,5 @@
-import { AgentStatus } from "@aven/protocol";
+import { create } from "@bufbuild/protobuf";
+import { AgentStatus, ChecksState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema } from "@aven/protocol";
 import { FakeDaemon } from "./fakeDaemon.js";
 
 const esc = "\x1b[";
@@ -60,5 +61,84 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.exitSession(failed.sessionId, 2);
 
   void dots;
+
+  // --- pull requests (M2) ---
+  const gh = "https://github.com/dev/aven";
+  d.setPr(login.id, {
+    number: 128,
+    title: "Fix the login redirect loop",
+    url: `${gh}/pull/128`,
+    state: PullRequestState.OPEN,
+    headBranch: "fix-login",
+    baseBranch: "main",
+    author: "dev",
+    checksState: ChecksState.FAILURE,
+    checksTotal: 6,
+    checksPassed: 4,
+    checksFailed: 1,
+    checksPending: 1,
+    unfinishedOrFailedChecks: [
+      { name: "ci / test (ubuntu)", state: "failure", url: `${gh}/actions/runs/9001/job/1` },
+      { name: "ci / e2e", state: "in_progress", url: `${gh}/actions/runs/9001/job/2` },
+    ],
+    reviewDecision: ReviewDecision.CHANGES_REQUESTED,
+    unresolvedThreads: 2,
+    mergeable: Mergeable.MERGEABLE,
+  });
+  d.checkLogs.set(
+    "ci / test (ubuntu)",
+    "=== RUN   TestRefreshBeforeCookie\n    session_test.go:88: got redirect to /login, want /home\n--- FAIL: TestRefreshBeforeCookie (0.02s)\nFAIL\tgithub.com/dev/aven/auth\t0.311s",
+  );
+  d.setPr(prs.id, {
+    number: 131,
+    title: "PR tracking: poll checks and reviews",
+    url: `${gh}/pull/131`,
+    state: PullRequestState.OPEN,
+    isDraft: true,
+    headBranch: "pr-tracking",
+    checksState: ChecksState.PENDING,
+    checksTotal: 6,
+    checksPassed: 3,
+    checksPending: 3,
+    unfinishedOrFailedChecks: [{ name: "ci / build", state: "queued", url: `${gh}/actions/runs/9002` }],
+    reviewDecision: ReviewDecision.REVIEW_REQUIRED,
+    mergeable: Mergeable.UNKNOWN,
+  });
+  d.setPr(docs.id, {
+    number: 119,
+    title: "Docs: M1 walkthrough",
+    url: `${gh}/pull/119`,
+    state: PullRequestState.MERGED,
+    headBranch: "docs-refresh",
+    checksState: ChecksState.SUCCESS,
+    checksTotal: 6,
+    checksPassed: 6,
+    reviewDecision: ReviewDecision.APPROVED,
+  });
+  d.setPr(main.id, null);
+  const fresh = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/ssh-remotes", branch: "ssh-remotes" });
+  d.setPr(fresh.id, null);
+
+  // --- remote machines (M3) ---
+  d.sshHosts = [
+    create(SshConfigHostSchema, { alias: "build-01", hostname: "10.20.0.11", user: "ci" }),
+    create(SshConfigHostSchema, { alias: "gpu-box", hostname: "gpu.lan", user: "dev", port: 2222 }),
+    create(SshConfigHostSchema, { alias: "mac-mini", hostname: "mac-mini.local" }),
+  ];
+  const build = new FakeDaemon({ latencyMs, hostname: "build-01" });
+  build.setKinds([{ id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.4" }]);
+  const api = build.addProject({ path: "/srv/src/api" });
+  const perf = build.addWorktree({ projectId: api.id, path: "/srv/aven/workspaces/api/perf-cache", branch: "perf-cache", dirty: true });
+  build.addAgent(
+    { worktreeId: perf.id, kind: "claude-code", prompt: "Profile the cache layer", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(go test -bench .)?" },
+    `${bold("✻ Claude Code")}\r\n> Profile the cache layer\r\n● Reading internal/cache/lru.go\r\n${yellow("?")} Allow ${bold("Bash(go test -bench .)")}? ${dim("[y/n]")} `,
+  );
+  build.addAgent({ worktreeId: perf.id, kind: "claude-code", prompt: "Write benchmarks", status: AgentStatus.WORKING });
+  const m1 = d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01", user: "ci" } } }, build);
+  d.connectMachine(m1.id);
+  const m2 = d.addMachine({ name: "gpu-box", target: { case: "ssh", value: { host: "gpu-box", port: 2222 } } });
+  d.setMachineState(m2.id, MachineState.CONNECTING, "uploading avend linux/amd64 (61%)");
+  const m3 = d.addMachine({ name: "mac-mini", target: { case: "ssh", value: { host: "mac-mini" } } });
+  d.setMachineState(m3.id, MachineState.ERROR, "ssh: connect to host mac-mini.local port 22: Connection refused");
   return d;
 }

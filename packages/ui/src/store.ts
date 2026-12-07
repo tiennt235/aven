@@ -2,16 +2,32 @@ import type {
   Agent,
   AgentKind,
   AvenClient,
+  CheckLog,
   Event,
   GetInfoResponse,
+  GitHubStatus,
+  Machine,
   Project,
+  PullRequest,
   Session,
+  SshConfigHost,
   Subscription,
   Worktree,
+  WorktreePullRequest,
 } from "@aven/protocol";
 import { describeError, isClosed, isUnimplemented } from "./errors.js";
 
-export type Section = "info" | "projects" | "worktrees" | "sessions" | "agents" | "agentKinds" | "events";
+export type Section =
+  | "info"
+  | "projects"
+  | "worktrees"
+  | "sessions"
+  | "agents"
+  | "agentKinds"
+  | "events"
+  | "github"
+  | "prs"
+  | "machines";
 
 /** Everything the UI shows about one daemon. Replaced, never mutated. */
 export interface StoreState {
@@ -23,6 +39,12 @@ export interface StoreState {
   agents: ReadonlyMap<string, Agent>;
   /** null until listed. */
   agentKinds: AgentKind[] | null;
+  /** null until fetched. */
+  github: GitHubStatus | null;
+  /** PR tracking state by worktree id. */
+  prs: ReadonlyMap<string, WorktreePullRequest>;
+  /** Remote machines; only the host daemon's store lists them. */
+  machines: ReadonlyMap<string, Machine>;
   /** True once the first full list finished (successfully or not). */
   loaded: boolean;
   /** Last failure per section, cleared when that section loads again. */
@@ -30,7 +52,7 @@ export interface StoreState {
 }
 
 /** The sections kept as maps by id, and their item types. */
-type Items = { projects: Project; worktrees: Worktree; sessions: Session; agents: Agent };
+type Items = { projects: Project; worktrees: Worktree; sessions: Session; agents: Agent; machines: Machine };
 type Keyed = keyof Items;
 type Item<K extends Keyed> = Items[K];
 
@@ -42,6 +64,9 @@ const empty: StoreState = {
   sessions: new Map(),
   agents: new Map(),
   agentKinds: null,
+  github: null,
+  prs: new Map(),
+  machines: new Map(),
   loaded: false,
   errors: {},
 };
@@ -49,6 +74,8 @@ const empty: StoreState = {
 export interface StoreOptions {
   /** Wait before re-listing after the events stream fails. */
   resyncDelayMs?: number;
+  /** This store talks to the host daemon itself: list remote machines too. */
+  host?: boolean;
 }
 
 /**
@@ -72,7 +99,10 @@ export class Store {
 
   constructor(opts: StoreOptions = {}) {
     this.resyncDelayMs = opts.resyncDelayMs ?? 1000;
+    this.host = opts.host ?? false;
   }
+
+  readonly host: boolean;
 
   getState = (): StoreState => this.state;
 
@@ -147,6 +177,67 @@ export class Store {
     await this.need().stopAgent(agentId);
   }
 
+  async writeSession(sessionId: string, data: Uint8Array): Promise<void> {
+    await this.need().writeSession(sessionId, data);
+  }
+
+  // --- pull requests ---
+
+  async refreshPullRequests(worktreeId: string): Promise<void> {
+    const c = this.need();
+    await c.refreshPullRequests({ worktreeId });
+    const w = this.state.worktrees.get(worktreeId);
+    // Results arrive as events; list too so it works without them.
+    const items = await c.listPullRequests(w?.projectId ?? "");
+    this.putPrs(items);
+  }
+
+  async createPullRequest(worktreeId: string, title: string, body: string, draft: boolean): Promise<PullRequest> {
+    const pr = await this.need().createPullRequest({ worktreeId, title, body, draft });
+    const w = this.state.worktrees.get(worktreeId);
+    const prev = this.state.prs.get(worktreeId);
+    this.putPrs([
+      {
+        ...(prev ?? { $typeName: "aven.v1.WorktreePullRequest", repo: "", error: "", fetchedAtUnixMs: 0n }),
+        worktreeId,
+        projectId: w?.projectId ?? prev?.projectId ?? "",
+        branch: pr.headBranch || (w?.branch ?? ""),
+        pullRequest: pr,
+        error: "",
+      },
+    ]);
+    return pr;
+  }
+
+  getCheckLog(worktreeId: string, checkName: string): Promise<CheckLog> {
+    return this.need().getCheckLog({ worktreeId, checkName });
+  }
+
+  // --- machines (host store) ---
+
+  async addMachine(name: string, host: string, user: string, port: number, connect: boolean): Promise<Machine> {
+    const m = await this.need().addMachine({ name, target: { case: "ssh", value: { host, user, port } }, connect });
+    this.put("machines", m);
+    return m;
+  }
+
+  async connectMachine(id: string): Promise<void> {
+    this.put("machines", await this.need().connectMachine(id));
+  }
+
+  async disconnectMachine(id: string): Promise<void> {
+    await this.need().disconnectMachine(id, false);
+  }
+
+  async removeMachine(id: string): Promise<void> {
+    await this.need().removeMachine(id);
+    this.drop("machines", id);
+  }
+
+  listSshConfigHosts(): Promise<SshConfigHost[]> {
+    return this.need().listSshConfigHosts();
+  }
+
   // --- sync ---
 
   private async sync(client: AvenClient): Promise<void> {
@@ -201,9 +292,12 @@ export class Store {
       c.listSessions(),
       c.listAgents(),
       c.listAgentKinds(),
+      c.getGitHubStatus(),
+      c.listPullRequests(),
+      this.host ? c.listMachines() : Promise.resolve([]),
     ]);
     if (!current()) return;
-    const [info, projects, worktrees, sessions, agents, kinds] = results;
+    const [info, projects, worktrees, sessions, agents, kinds, github, prs, machines] = results;
     const next: Partial<StoreState> = { loaded: true };
     const errors = { ...this.state.errors };
     const take = <T>(section: Section, r: PromiseSettledResult<T>, ok: (v: T) => void) => {
@@ -220,6 +314,9 @@ export class Store {
     take("sessions", sessions, (v) => (next.sessions = byId(v)));
     take("agents", agents, (v) => (next.agents = byId(v)));
     take("agentKinds", kinds, (v) => (next.agentKinds = v));
+    take("github", github, (v) => (next.github = v));
+    take("prs", prs, (v) => (next.prs = new Map(v.map((p) => [p.worktreeId, p]))));
+    take("machines", machines, (v) => (next.machines = byId(v)));
     // A successful re-list means the event stream is back; keep its error only if it is still unsupported.
     if (!this.eventsUnsupported) delete errors.events;
     this.set({ ...next, errors });
@@ -257,6 +354,12 @@ export class Store {
         return this.put("agents", k.value);
       case "agentRemoved":
         return this.drop("agents", k.value);
+      case "pullRequestUpserted":
+        return this.putPrs([k.value]);
+      case "machineUpserted":
+        return this.put("machines", k.value);
+      case "machineRemoved":
+        return this.drop("machines", k.value);
     }
   }
 
@@ -279,6 +382,13 @@ export class Store {
     const m = new Map(this.state[key] as ReadonlyMap<string, unknown>);
     m.delete(id);
     this.set({ [key]: m });
+  }
+
+  private putPrs(items: WorktreePullRequest[]): void {
+    if (items.length === 0) return;
+    const m = new Map(this.state.prs);
+    for (const p of items) m.set(p.worktreeId, p);
+    this.set({ prs: m });
   }
 
   private setError(section: Section, msg: string): void {

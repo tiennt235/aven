@@ -19,6 +19,19 @@ import {
   type Session,
   type Transport,
   type Worktree,
+  ChecksState,
+  GitHubStatusSchema,
+  MachineKind,
+  MachineSchema,
+  MachineState,
+  PullRequestSchema,
+  PullRequestState,
+  WorktreePullRequestSchema,
+  type GitHubStatus,
+  type Machine,
+  type PullRequest,
+  type SshConfigHost,
+  type WorktreePullRequest,
 } from "@aven/protocol";
 import type { Connection, ConnectionStatus } from "../connection.js";
 
@@ -45,7 +58,7 @@ class Conn implements Transport {
   readonly msgs = new Set<(d: Uint8Array) => void>();
   readonly closes = new Set<(r: string) => void>();
   /** Open streams on this link, by call id. */
-  readonly streams = new Map<bigint, { kind: string; target?: string; stop?: () => void }>();
+  readonly streams = new Map<bigint, { owner: FakeDaemon; kind: string; target?: string }>();
   closed = false;
 
   constructor(
@@ -87,6 +100,7 @@ export interface FakeDaemonOptions {
   latencyMs?: number;
   /** Call names (ClientFrame cases, e.g. "listProjects") answered with UNIMPLEMENTED. */
   unimplemented?: Iterable<string>;
+  hostname?: string;
 }
 
 /**
@@ -104,14 +118,31 @@ export class FakeDaemon {
   /** Every call received, by ClientFrame case, in order. */
   readonly calls: { call: string; value: unknown }[] = [];
 
-  private readonly conns = new Set<Conn>();
+  readonly conns = new Set<Conn>();
   private readonly output = new Map<string, Output>();
   private nextId = 1;
   private seq = 0n;
   private readonly latencyMs: number;
+  readonly hostname: string;
+
+  // --- GitHub (M2) ---
+  github: GitHubStatus = create(GitHubStatusSchema, { authenticated: true, login: "dev", source: "gh", logins: ["dev"] });
+  /** PR tracking state by worktree id. */
+  readonly prs = new Map<string, WorktreePullRequest>();
+  /** Failed-check logs by check name. */
+  readonly checkLogs = new Map<string, string>();
+
+  // --- remote machines (M3), host daemon only ---
+  readonly machines = new Map<string, Machine>();
+  /** The daemon running on each machine, reached by frames with `machine` set. */
+  readonly remotes = new Map<string, FakeDaemon>();
+  sshHosts: SshConfigHost[] = [];
+  /** Wait between CONNECTING and CONNECTED, so progress is visible. */
+  connectDelayMs = 0;
 
   constructor(opts: FakeDaemonOptions = {}) {
     this.latencyMs = opts.latencyMs ?? 0;
+    this.hostname = opts.hostname ?? "devbox";
     this.unimplemented = new Set(opts.unimplemented ?? []);
   }
 
@@ -264,11 +295,100 @@ export class FakeDaemon {
     );
   }
 
+  /** Sets (or clears, with null) the PR of a worktree's branch and announces it. */
+  setPr(worktreeId: string, pr: MessageInitShape<typeof PullRequestSchema> | null, error = ""): PullRequest {
+    const w = this.worktrees.get(worktreeId);
+    const project = w ? this.projects.get(w.projectId) : undefined;
+    const value = pr ? create(PullRequestSchema, { updatedAtUnixMs: BigInt(Date.now()), ...pr }) : undefined;
+    const entry = create(WorktreePullRequestSchema, {
+      worktreeId,
+      projectId: w?.projectId ?? "",
+      repo: `dev/${project?.name ?? "repo"}`,
+      branch: w?.branch ?? "",
+      pullRequest: value,
+      error,
+      fetchedAtUnixMs: BigInt(Date.now()),
+    });
+    this.prs.set(worktreeId, entry);
+    this.emit({ case: "pullRequestUpserted", value: entry });
+    return value ?? create(PullRequestSchema);
+  }
+
+  /** Registers a machine; its daemon is `remote` (a fresh empty one by default). */
+  addMachine(m: MessageInitShape<typeof MachineSchema> & { name: string }, remote?: FakeDaemon): Machine {
+    const machine = create(MachineSchema, {
+      id: this.id("mch"),
+      kind: MachineKind.SSH,
+      state: MachineState.DISCONNECTED,
+      createdAtUnixMs: BigInt(Date.now()),
+      ...m,
+    });
+    this.machines.set(machine.id, machine);
+    this.remotes.set(machine.id, remote ?? new FakeDaemon({ latencyMs: this.latencyMs, hostname: machine.name }));
+    this.emit({ case: "machineUpserted", value: machine });
+    return machine;
+  }
+
+  setMachineState(id: string, state: MachineState, detail = ""): void {
+    const m = this.machines.get(id);
+    if (!m) return;
+    const remote = this.remotes.get(id);
+    const connected = state === MachineState.CONNECTED;
+    const next = create(MachineSchema, {
+      ...m,
+      state,
+      stateDetail: detail,
+      os: connected ? "linux" : m.os,
+      arch: connected ? "amd64" : m.arch,
+      daemonVersion: connected ? "0.1.0-fake" : m.daemonVersion,
+    });
+    this.machines.set(id, next);
+    if (!connected && remote) remote.dropForwarded("machine disconnected");
+    this.emit({ case: "machineUpserted", value: next });
+  }
+
+  connectMachine(id: string): void {
+    this.setMachineState(id, MachineState.CONNECTING, "uploading avend");
+    const done = () => this.machines.get(id)?.state === MachineState.CONNECTING && this.setMachineState(id, MachineState.CONNECTED);
+    if (this.connectDelayMs > 0) setTimeout(done, this.connectDelayMs);
+    else done();
+  }
+
+  disconnectMachine(id: string): void {
+    this.setMachineState(id, MachineState.DISCONNECTED);
+  }
+
+  /** Ends every stream this (remote) daemon serves, as when the host loses it. */
+  dropForwarded(reason: string): void {
+    for (const c of this.conns) {
+      for (const [id, s] of [...c.streams]) {
+        if (s.owner !== this) continue;
+        c.streams.delete(id);
+        c.reply({ id, end: true, body: { case: "error", value: { code: ErrorCode.INTERNAL, message: reason } } });
+      }
+    }
+  }
+
+  /** A frame for a remote machine: its daemon answers on the same link. */
+  private forward(c: Conn, f: ClientFrame): void {
+    const m = this.machines.get(f.machine);
+    const remote = this.remotes.get(f.machine);
+    if (!m || !remote) {
+      return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.NOT_FOUND, message: `machine ${f.machine} not found` } } });
+    }
+    if (m.state !== MachineState.CONNECTED) {
+      return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.INTERNAL, message: `${m.name} is not connected` } } });
+    }
+    remote.conns.add(c);
+    remote.handle(c, create(ClientFrameSchema, { ...f, machine: "" }));
+  }
+
   // --- wire ---
 
   handle(c: Conn, f: ClientFrame): void {
     const call = f.call.case;
     if (!call) return;
+    if (f.machine) return this.forward(c, f);
     this.calls.push({ call, value: f.call.value });
     if (call === "cancel") {
       const target = f.call.value.targetId;
@@ -299,13 +419,13 @@ export class FakeDaemon {
       case "getInfo":
         return {
           case: "getInfo",
-          value: { version: "0.1.0-fake", protocolVersion: 1, hostname: "devbox", os: "linux", arch: "arm64", pid: 4242, startedAtUnixMs: BigInt(Date.now() - 3_600_000) },
+          value: { version: "0.1.0-fake", protocolVersion: 1, hostname: this.hostname, os: "linux", arch: "arm64", pid: 4242, startedAtUnixMs: BigInt(Date.now() - 3_600_000) },
         };
       case "watchHeartbeat":
-        c.streams.set(f.id, { kind: "watchHeartbeat" });
+        c.streams.set(f.id, { owner: this, kind: "watchHeartbeat" });
         return undefined;
       case "watchEvents":
-        c.streams.set(f.id, { kind: "watchEvents" });
+        c.streams.set(f.id, { owner: this, kind: "watchEvents" });
         return undefined;
       case "listProjects":
         return { case: "projectList", value: { projects: [...this.projects.values()] } };
@@ -360,7 +480,7 @@ export class FakeDaemon {
           c.reply({ id: f.id, end: true, body: { case: "sessionOutput", value: { data, seq, exited: true, exitCode: out.exitCode } } });
           return undefined;
         }
-        c.streams.set(f.id, { kind: "attachSession", target: x.value.sessionId });
+        c.streams.set(f.id, { owner: this, kind: "attachSession", target: x.value.sessionId });
         c.reply({ id: f.id, body: { case: "sessionOutput", value: { data, seq } } });
         return undefined;
       }
@@ -410,6 +530,78 @@ export class FakeDaemon {
         this.setAgentStatus(a.id, AgentStatus.DONE);
         return ok;
       }
+      case "getGithubStatus":
+        return { case: "githubStatus", value: this.github };
+      case "listPullRequests": {
+        const pid = x.value.projectId;
+        return { case: "worktreePullRequestList", value: { items: [...this.prs.values()].filter((p) => !pid || p.projectId === pid) } };
+      }
+      case "refreshPullRequests": {
+        for (const p of this.prs.values()) {
+          if (x.value.worktreeId && p.worktreeId !== x.value.worktreeId) continue;
+          if (x.value.projectId && p.projectId !== x.value.projectId) continue;
+          this.setPr(p.worktreeId, p.pullRequest ?? null);
+        }
+        return ok;
+      }
+      case "createPullRequest": {
+        if (!this.github.authenticated) throw new Fail(ErrorCode.INVALID_ARGUMENT, this.github.error || "not authenticated to GitHub");
+        const w = this.worktrees.get(x.value.worktreeId);
+        if (!w) throw new Fail(ErrorCode.NOT_FOUND, "worktree not found");
+        if (!x.value.title.trim()) throw new Fail(ErrorCode.INVALID_ARGUMENT, "title is required");
+        const number = 100 + this.prs.size + this.nextId++;
+        const pr = this.setPr(w.id, {
+          number,
+          title: x.value.title,
+          url: `https://github.com/dev/${this.projects.get(w.projectId)?.name ?? "repo"}/pull/${number}`,
+          state: PullRequestState.OPEN,
+          isDraft: x.value.draft,
+          headBranch: w.branch,
+          baseBranch: x.value.base || this.projects.get(w.projectId)?.defaultBaseBranch || "main",
+          author: this.github.login,
+          checksState: ChecksState.PENDING,
+          checksTotal: 1,
+          checksPending: 1,
+          unfinishedOrFailedChecks: [{ name: "ci / test", state: "queued", url: `https://github.com/dev/actions/runs/${number}` }],
+        });
+        return { case: "pullRequest", value: pr };
+      }
+      case "getCheckLog": {
+        const entry = this.prs.get(x.value.worktreeId);
+        const runs = entry?.pullRequest?.unfinishedOrFailedChecks ?? [];
+        const run = x.value.checkName ? runs.find((r) => r.name === x.value.checkName) : runs.find((r) => r.state === "failure");
+        if (!run) throw new Fail(ErrorCode.NOT_FOUND, "no failed check");
+        const text = this.checkLogs.get(run.name) ?? `${run.name}: exit status 1`;
+        return { case: "checkLog", value: { checkName: run.name, url: run.url, text } };
+      }
+      case "listMachines":
+        return { case: "machineList", value: { machines: [...this.machines.values()] } };
+      case "listSshConfigHosts":
+        return { case: "sshConfigHostList", value: { hosts: this.sshHosts } };
+      case "addMachine": {
+        if (x.value.target.case !== "ssh" || !x.value.target.value.host.trim()) throw new Fail(ErrorCode.INVALID_ARGUMENT, "ssh host is required");
+        const t = x.value.target.value;
+        const m = this.addMachine({ name: x.value.name || t.host, target: { case: "ssh", value: t } });
+        if (x.value.connect) this.connectMachine(m.id);
+        return { case: "machine", value: this.machines.get(m.id)! };
+      }
+      case "removeMachine": {
+        if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");
+        this.disconnectMachine(x.value.machineId);
+        this.machines.delete(x.value.machineId);
+        this.emit({ case: "machineRemoved", value: x.value.machineId });
+        return ok;
+      }
+      case "connectMachine": {
+        if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");
+        this.connectMachine(x.value.machineId);
+        return { case: "machine", value: this.machines.get(x.value.machineId)! };
+      }
+      case "disconnectMachine": {
+        if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");
+        this.disconnectMachine(x.value.machineId);
+        return ok;
+      }
       default:
         throw new Fail(ErrorCode.UNIMPLEMENTED, `${x.case} is not implemented`);
     }
@@ -419,15 +611,19 @@ export class FakeDaemon {
     for (const c of this.conns) {
       if (c.closed) continue;
       for (const [id, s] of [...c.streams]) {
-        if (s.kind === kind && (target === undefined || s.target === target)) fn(c, id);
+        if (s.owner === this && s.kind === kind && (target === undefined || s.target === target)) fn(c, id);
       }
     }
   }
 
+  /** Unique across every fake daemon, like real ids are across machines. */
   private id(prefix: string): string {
-    return `${prefix}_${(this.nextId++).toString().padStart(4, "0")}`;
+    this.nextId++;
+    return `${prefix}_${(nextGlobalId++).toString().padStart(4, "0")}`;
   }
 }
+
+let nextGlobalId = 1;
 
 function concat(parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Project, Worktree } from "@aven/protocol";
 import { RemoveWorktreeConfirm } from "./forms.js";
+import { PrPanel } from "./pr.js";
 import { byCreated, isExited, sessionLabel, statusClass, statusLabel, worktreeLabel } from "./model.js";
 import { StartAgentMenu } from "./StartAgentMenu.js";
 import type { Store, StoreState } from "./store.js";
@@ -67,6 +68,8 @@ export function WorktreeView({
           {worktree.headSha ? <span> · {worktree.headSha.slice(0, 8)}</span> : null}
         </div>
       </header>
+
+      <PrPanel store={store} state={state} worktree={worktree} onActivate={onActivate} />
 
       {removing ? (
         <RemoveWorktreeConfirm store={store} worktree={worktree} onCancel={() => setRemoving(false)} onRemoved={onRemoved} />

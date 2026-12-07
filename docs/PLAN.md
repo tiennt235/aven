@@ -209,7 +209,7 @@ aven/
 
 | # | Milestone | Done when |
 |---|---|---|
-| M0 | Skeleton | monorepo, proto codegen, `avend` serves RPC over local socket, Electron window connects, CI builds daemon for 6 targets |
+| M0 | Skeleton (done) | monorepo, proto codegen, `avend` serves RPC over local socket, Electron window starts and connects to it, CI cross-builds the daemon |
 | M1 | Core local loop | add project, create worktree, persistent terminal, spawn Claude Code / Codex / shell, status dashboard with Claude hooks |
 | M2 | PR tracking | PR panel per worktree with checks / reviews, notifications, "send CI failure to agent" |
 | M3 | Remote SSH | SSH provider, binary bootstrap, remote terminals / worktrees / agents through host hub |
@@ -223,7 +223,7 @@ aven/
 All of M0–M9 is v1 per your answer. Order puts the core loop first so the tool is usable for building itself from M1 onward.
 
 ## 9. Risks
-- Windows host: ConPTY quirks and path handling; test the Windows desktop from M1, not at the end.
+- Windows host: ConPTY quirks and path handling; test the Windows desktop from M1, not at the end. Node has no AF_UNIX on Windows, so the host transport there needs a named pipe (`\\.\pipe\avend-<user>`); add it before the first Windows build.
 - Claude Code / Codex transcript and hook formats change between releases → isolate parsers per adapter version, contract tests with sample files.
 - Headless browser streaming latency over SSH; screencast is frame-based, acceptable for watching agents, not for heavy interactive use.
 - Scope: v1 is large for part-time. Each milestone must be usable alone.

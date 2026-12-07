@@ -1,0 +1,9 @@
+packages:
+  - packages/*
+  - apps/*
+
+allowBuilds:
+  "@bufbuild/buf": true
+  electron: true
+  electron-winstaller: false
+  esbuild: true

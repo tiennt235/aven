@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// Wire protocol: every WebSocket binary message carries exactly one frame.
+// A client frame with id N starts call N. The server answers with one or
+// more ServerFrames carrying the same id; the last one has end = true.
+// Streaming calls keep sending frames until the client sends Cancel{id: N}
+// or the server ends the stream.
+
+message ClientFrame {
+  uint64 id = 1;
+  oneof call {
+    CancelRequest cancel = 2;
+    GetInfoRequest get_info = 10;
+    WatchHeartbeatRequest watch_heartbeat = 11;
+  }
+}
+
+message ServerFrame {
+  uint64 id = 1;
+  bool end = 2;
+  oneof body {
+    Error error = 3;
+    GetInfoResponse get_info = 10;
+    Heartbeat heartbeat = 11;
+  }
+}
+
+message Error {
+  ErrorCode code = 1;
+  string message = 2;
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_INVALID_ARGUMENT = 1;
+  ERROR_CODE_NOT_FOUND = 2;
+  ERROR_CODE_UNIMPLEMENTED = 3;
+  ERROR_CODE_INTERNAL = 4;
+}
+
+// Stops the stream started by the call with this id.
+message CancelRequest {
+  uint64 target_id = 1;
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  string version = 1;
+  uint32 protocol_version = 2;
+  string hostname = 3;
+  string os = 4;
+  string arch = 5;
+  int64 started_at_unix_ms = 6;
+  string home_dir = 7;
+  uint32 pid = 8;
+}
+
+message WatchHeartbeatRequest {
+  uint32 interval_ms = 1;
+}
+
+message Heartbeat {
+  uint64 seq = 1;
+  int64 server_time_unix_ms = 2;
+}

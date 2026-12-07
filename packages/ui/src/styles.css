@@ -1,0 +1,85 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --sidebar: #ecebe6;
+  --text: #1d1c1a;
+  --muted: #6d6a63;
+  --border: #dcd9d1;
+  --accent: #2f6f5e;
+  --ok: #2f8f5b;
+  --warn: #b7791f;
+  --bad: #c2453d;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --sidebar: #121211;
+    --text: #e8e6e1;
+    --muted: #9a968d;
+    --border: #2e2d2a;
+    --accent: #6cc3a6;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); }
+
+.shell { display: grid; grid-template-columns: 240px 1fr; height: 100%; }
+
+.sidebar {
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  padding: 16px 10px;
+  /* leave room for macOS traffic lights */
+  padding-top: 40px;
+  -webkit-app-region: drag;
+}
+.sidebar nav, .sidebar button { -webkit-app-region: no-drag; }
+.brand { font-weight: 650; letter-spacing: 0.02em; padding: 0 8px 16px; }
+.sidebar h2, .panel h2 {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.sidebar h2 { padding: 0 8px; }
+
+.machine {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 6px 8px; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.machine.active { background: var(--surface); }
+.machine-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.machine-kind { font-size: 11px; color: var(--muted); }
+
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.dot.connected { background: var(--ok); }
+.dot.connecting { background: var(--warn); }
+.dot.disconnected { background: var(--bad); }
+
+.main { overflow: auto; padding: 40px 32px; }
+.main-header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 24px; }
+.main-header h1 { font-size: 22px; font-weight: 600; margin: 0; }
+.status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  max-width: 720px;
+}
+.facts { display: grid; grid-template-columns: 140px 1fr; gap: 6px 16px; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
+.muted { color: var(--muted); }

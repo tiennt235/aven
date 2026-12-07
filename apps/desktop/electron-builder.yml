@@ -1,0 +1,18 @@
+appId: dev.aven.desktop
+productName: Aven
+directories:
+  output: release
+files:
+  - out/**
+extraResources:
+  # Filled by scripts/build-daemon.mjs --for-desktop
+  - from: ../../daemon/bin/host/
+    to: bin/
+mac:
+  target: [dmg, zip]
+  category: public.app-category.developer-tools
+linux:
+  target: [AppImage, deb]
+  category: Development
+win:
+  target: [nsis]

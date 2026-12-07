@@ -1,0 +1,9 @@
+version: v2
+clean: true
+plugins:
+  - local: ["go", "-C", "daemon", "tool", "protoc-gen-go"]
+    out: daemon/gen
+    opt: paths=source_relative
+  - local: protoc-gen-es
+    out: packages/protocol/src/gen
+    opt: target=ts

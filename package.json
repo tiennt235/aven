@@ -1,0 +1,24 @@
+{
+  "name": "aven",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.5.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "gen": "buf generate",
+    "lint:proto": "buf lint",
+    "build:daemon": "node scripts/build-daemon.mjs",
+    "dev": "pnpm build:daemon && pnpm --filter @aven/desktop dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test && cd daemon && go test ./..."
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "^1.76.0",
+    "@bufbuild/protoc-gen-es": "^2.17.0",
+    "typescript": "^7.0.2"
+  }
+}

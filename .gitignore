@@ -1,0 +1,7 @@
+node_modules/
+dist/
+out/
+release/
+daemon/bin/
+*.log
+.DS_Store

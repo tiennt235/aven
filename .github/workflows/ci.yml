@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Unix-socket transport: Linux and macOS today. Windows host support
+        # (named pipe transport) lands before the first Windows desktop build.
+        os: [ubuntu-latest, macos-latest]
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Protobuf lint
+        run: pnpm lint:proto
+      - name: Generated code is up to date
+        run: pnpm gen && git diff --exit-code
+      - name: Go vet
+        working-directory: daemon
+        run: go vet ./...
+      - run: pnpm build:daemon
+      - run: pnpm typecheck
+      - name: Tests (Go, TS, TS-against-daemon)
+        run: pnpm test
+      - name: Desktop bundle
+        run: pnpm --filter @aven/desktop build
+
+  daemon-targets:
+    name: Cross-build avend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/build-daemon.mjs --all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avend
+          path: daemon/bin/*-*/
+          retention-days: 7

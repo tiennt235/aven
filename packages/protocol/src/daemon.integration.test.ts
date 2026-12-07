@@ -1,0 +1,65 @@
+// Runs the TS client against a real avend binary (built by `pnpm build:daemon`).
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { AvenClient, type Transport } from "./client.js";
+
+const bin = join(import.meta.dirname, "../../../daemon/bin/host/avend");
+
+function wsTransport(ws: WebSocket): Transport {
+  return {
+    send: (d) => ws.send(d),
+    onMessage: (cb) => {
+      const h = (d: Buffer) => cb(new Uint8Array(d));
+      ws.on("message", h);
+      return () => ws.off("message", h);
+    },
+    onClose: (cb) => {
+      const h = () => cb("closed");
+      ws.on("close", h);
+      return () => ws.off("close", h);
+    },
+  };
+}
+
+describe.skipIf(!existsSync(bin))("avend integration", () => {
+  let dir: string;
+  let daemon: ChildProcess;
+  let ws: WebSocket;
+  let client: AvenClient;
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "aven-"));
+    const sock = join(dir, "d.sock");
+    daemon = spawn(bin, ["serve", "--socket", sock], { stdio: "ignore" });
+    for (let i = 0; i < 100 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 20));
+    ws = new WebSocket(`ws+unix://${sock}:/rpc`);
+    await new Promise((res, rej) => (ws.once("open", res), ws.once("error", rej)));
+    client = new AvenClient(wsTransport(ws));
+  });
+
+  afterAll(() => {
+    ws?.close();
+    daemon?.kill();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("gets daemon info", async () => {
+    const info = await client.getInfo();
+    expect(info.protocolVersion).toBe(1);
+    expect(info.pid).toBe(daemon.pid);
+  });
+
+  it("streams and cancels heartbeats", async () => {
+    const seqs: bigint[] = [];
+    const sub = client.watchHeartbeat(100, (hb) => {
+      seqs.push(hb.seq);
+      if (seqs.length === 3) sub.cancel();
+    });
+    await sub.done;
+    expect(seqs).toEqual([1n, 2n, 3n]);
+  });
+});

@@ -72,3 +72,17 @@ func sessionEnv(base []string, id string, extra []string) []string {
 	)
 	return append(env, extra...)
 }
+
+// CleanEnv returns base without the parent agent-session markers (see
+// isParentSessionVar), for other packages that start agent CLIs outside a
+// session, e.g. knowledge's headless distill.
+func CleanEnv(base []string) []string {
+	out := make([]string, 0, len(base))
+	for _, kv := range base {
+		key, _, _ := strings.Cut(kv, "=")
+		if !isParentSessionVar(key) {
+			out = append(out, kv)
+		}
+	}
+	return out
+}

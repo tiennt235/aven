@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, Worktree } from "@aven/protocol";
 import { RemoveWorktreeConfirm } from "./forms.js";
 import { Modal } from "./Modal.js";
@@ -50,6 +50,11 @@ export function WorktreeView({
   const connected = state.client !== null;
   const sessions = [...state.sessions.values()].filter((s) => s.worktreeId === worktree.id).sort(byCreated);
   const active = sessions.find((s) => s.id === activeSessionId) ?? sessions.at(-1);
+  // Keep the active tab visible when the strip overflows (many tabs, or the browser pane beside it).
+  const tabsEl = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabsEl.current?.querySelector(".tab.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active?.id, browserOpen]);
 
   const newShell = async () => {
     const s = await action.run(() => store.createSession(worktree.id, 120, 32));
@@ -116,7 +121,7 @@ export function WorktreeView({
 
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
         <div className="wt-main">
-          <div className="tabs" role="tablist" aria-label="Terminals">
+          <div className="tabs" role="tablist" aria-label="Terminals" ref={tabsEl}>
             {sessions.map((s) => {
               const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
               const exited = isExited(s);

@@ -766,7 +766,7 @@ export class FakeDaemon {
         const kind = this.kinds.find((k) => k.id === (prof?.kind || x.value.kind));
         if (!kind) throw new Fail(ErrorCode.INVALID_ARGUMENT, `unknown agent kind ${x.value.kind}`);
         if (!kind.installed) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${kind.command} is not installed`);
-        const a = this.addAgent({ worktreeId: x.value.worktreeId, kind: kind.id, prompt: x.value.prompt }, `${kind.displayName} starting…\r\n`);
+        const a = this.addAgent({ worktreeId: x.value.worktreeId, kind: kind.id, prompt: x.value.prompt, profile: prof?.name ?? "" }, `${kind.displayName} starting…\r\n`);
         return { case: "agent", value: a };
       }
       case "stopAgent": {

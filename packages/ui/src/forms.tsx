@@ -78,11 +78,12 @@ export function NewWorktreeForm({
 }) {
   const [name, setName] = useState("");
   const [base, setBase] = useState("");
+  const [setup, setSetup] = useState(true);
   const { busy, error, run } = useAction();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const w = await run(() => store.createWorktree(project.id, name.trim(), base.trim()));
+    const w = await run(() => store.createWorktree(project.id, name.trim(), base.trim(), setup));
     if (w) onDone(w);
   };
 
@@ -103,6 +104,10 @@ export function NewWorktreeForm({
         value={base}
         onChange={(e) => setBase(e.target.value)}
       />
+      <label className="check small" title="Runs in a terminal of the new worktree; skipped when the branch has no .aven/setup.sh">
+        <input type="checkbox" checked={setup} onChange={(e) => setSetup(e.target.checked)} />
+        Run <span className="mono">.aven/setup.sh</span>
+      </label>
       <div className="row">
         <button type="submit" className="btn primary" disabled={busy || !name.trim()}>
           Create

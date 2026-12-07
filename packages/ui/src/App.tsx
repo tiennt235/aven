@@ -180,11 +180,23 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     setView({ kind: "worktree", worktreeId });
     panes.openTab(`${machineId}/${worktreeId}`, url);
   };
+  /** The worktree whose browser pane shows a URL with no worktree of its own: the machine's last one, else the host's. */
+  const fallbackPane = (machineId: string): [string, string] | undefined => {
+    for (const m of [machineId, HOST]) {
+      const id = lastWorktree[m];
+      if (id && fleet.has(m) && fleet.store(m).getState().worktrees.has(id)) return [m, id];
+    }
+    return undefined;
+  };
   /** A URL the host reaches; opens where the settings say (Aven needs a worktree for its pane). */
   const openUrl = (machineId: string, url: string, worktreeId?: string) => {
     const wt = worktreeId ?? (view.kind === "worktree" && machineId === machine ? view.worktreeId : undefined);
-    if (getSettings().openUrlsIn === "aven" && wt && isWebUrl(url)) openInAven(machineId, wt, url);
-    else openSystem(url);
+    const pane: [string, string] | undefined = wt ? [machineId, wt] : fallbackPane(machineId);
+    if (getSettings().openUrlsIn === "aven" && isWebUrl(url)) {
+      if (pane) return openInAven(pane[0], pane[1], url);
+      toast({ text: `Opened ${url} in the system browser: open a worktree first to use Aven's browser pane` });
+    }
+    openSystem(url);
   };
 
   /** A session asked to open a URL: forward localhost on remotes, open it, say so. */

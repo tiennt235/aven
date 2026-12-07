@@ -78,6 +78,8 @@ export function MachineList({
       : {};
   const [adding, setAdding] = useState(false);
   const machines = [...hostState.machines.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const linked = status.state === "connected";
+  const hostLabel = hostState.info?.hostname ?? "This computer";
   return (
     <>
       <div className="section-head first">
@@ -108,14 +110,15 @@ export function MachineList({
           key={m.id}
           className={`nav-row machine ${selected === m.id ? "active" : ""} ${dropOn === m.id ? "drop" : ""}`}
           type="button"
-          {...dropProps(m.id, m.state === MachineState.CONNECTED)}
-          title={`${sshTarget(m)} · ${machineStateText(m)}${m.stateDetail ? ` · ${m.stateDetail}` : ""}`}
+          {...dropProps(m.id, linked && m.state === MachineState.CONNECTED)}
+          title={`${sshTarget(m)} · ${linked ? machineStateText(m) : `unknown: ${hostLabel} is not connected`}${linked && m.stateDetail ? ` · ${m.stateDetail}` : ""}`}
           onClick={() => onSelect(m.id)}
         >
-          <span className={`dot ${machineDot(m)}`} aria-hidden />
+          {/* Remote states come through the host; with the host link down they are stale. */}
+          <span className={`dot ${linked ? machineDot(m) : "idle"}`} aria-hidden />
           <span className="grow machine-text">
             <span className="ellipsis">{m.name}</span>
-            {m.state === MachineState.CONNECTING || m.state === MachineState.ERROR ? (
+            {linked && (m.state === MachineState.CONNECTING || m.state === MachineState.ERROR) ? (
               <span className={`machine-progress ellipsis ${m.state === MachineState.ERROR ? "bad" : ""}`}>
                 {m.stateDetail || machineStateText(m)}
               </span>

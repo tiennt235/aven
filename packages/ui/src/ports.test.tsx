@@ -120,6 +120,35 @@ describe("ports panel", () => {
     expect(within(panel).queryByRole("table", { name: "Forwards" })).toBeNull();
   });
 
+  it("opens a port with no worktree in the last worktree's browser pane, or says why it used the system browser", async () => {
+    const { d, remote, hostWt } = seeded();
+    remote.setPorts([{ port: 3000, address: "127.0.0.1", pid: 77, processName: "next-server" }]);
+    setSetting("openUrlsIn", "aven");
+    const bh = fakeBrowserHost();
+    const { openExternal } = start(d, { browserHost: bh.host });
+
+    // No worktree visited yet: the system browser, with a note.
+    await selectMachine("build-01");
+    let row = await within(await ports()).findByRole("row", { name: "Port 3000" });
+    fireEvent.click(within(row).getByRole("button", { name: "Forward" }));
+    fireEvent.click(await within(row).findByRole("button", { name: "Open" }));
+    const fw = [...d.forwards.values()][0]!;
+    expect(openExternal).toHaveBeenCalledWith(fw.localUrl);
+    expect(await screen.findByText(/open a worktree first to use Aven's browser pane/)).toBeTruthy();
+
+    // After visiting a host worktree, the forward opens in its pane.
+    openExternal.mockClear();
+    fireEvent.click(await within(sidebar()).findByRole("button", { name: new RegExp(`^${hostWt.branch}`) }));
+    await screen.findByRole("heading", { name: hostWt.branch });
+    await selectMachine("build-01");
+    row = await within(await ports()).findByRole("row", { name: "Port 3000" });
+    fireEvent.click(within(row).getByRole("button", { name: "Open" }));
+    await screen.findByRole("region", { name: "Browser" });
+    expect(screen.getByRole("heading", { name: hostWt.branch })).toBeTruthy();
+    await waitFor(() => expect(bh.of("create")).toEqual([[expect.any(String), fw.localUrl]]));
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
   it("toggles auto-forward per machine", async () => {
     const { d, machineId } = seeded();
     start(d);

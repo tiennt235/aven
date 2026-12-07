@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,19 +61,49 @@ func TestSanitizePath(t *testing.T) {
 }
 
 func TestParseDraft(t *testing.T) {
-	for name, out := range map[string]string{
-		"plain":  `{"notes":[{"path":"a.md","markdown":"# A"}],"remarks":"r"}`,
-		"fenced": "Here you go:\n```json\n{\"notes\":[{\"path\":\"a.md\",\"markdown\":\"# A\"}],\"remarks\":\"r\"}\n```\n",
-		"prose":  "Sure! {\"notes\":[{\"path\":\"a.md\",\"markdown\":\"# A\"},{\"path\":\"empty.md\",\"markdown\":\" \"}],\"remarks\":\"r\"} Done.",
+	// A note whose markdown holds fenced code blocks, as real drafts do.
+	codeNote := "# Retry budgets\n\n```text\nretries <= 10% of requests\n```\n\n```go\nfunc budget() { if n > max { return } }\n```\n"
+	codeJSON := `{"notes":[{"path":"Topics/Retry.md","markdown":` + jsonString(t, codeNote) + `,"append_to_existing":true}],"remarks":"r"}`
+	simpleJSON := `{"notes":[{"path":"a.md","markdown":"# A"},{"path":"empty.md","markdown":" "}],"remarks":"r"}`
+	for _, tc := range []struct {
+		name, out, path, markdown string
+		appendTo                  bool
+	}{
+		{"plain JSON", simpleJSON, "a.md", "# A", false},
+		{"fenced JSON", "```json\n" + simpleJSON + "\n```", "a.md", "# A", false},
+		{"fence without info string", "```\n" + simpleJSON + "\n```\n", "a.md", "# A", false},
+		{"prose then fence", "Here you go:\n```json\n" + simpleJSON + "\n```\n", "a.md", "# A", false},
+		{"prose around JSON", "Sure! " + simpleJSON + " Done.", "a.md", "# A", false},
+		{"markdown with code blocks", codeJSON, "Topics/Retry.md", codeNote, true},
+		{"fenced, markdown with code blocks", "```json\n" + codeJSON + "\n```", "Topics/Retry.md", codeNote, true},
+		{"prose, fenced, markdown with code blocks", "I found one note.\n\n```json\n" + codeJSON + "\n```\nLet me know.", "Topics/Retry.md", codeNote, true},
+		{"prose with braces before JSON", "Notes use {braces} and ```fences```:\n" + codeJSON, "Topics/Retry.md", codeNote, true},
 	} {
-		d, err := parseDraft(out)
-		if err != nil || len(d.Notes) != 1 || d.Notes[0].Path != "a.md" || d.Remarks != "r" {
-			t.Errorf("%s: %v %v", name, d, err)
+		d, err := parseDraft(tc.out)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if len(d.Notes) != 1 || d.Notes[0].Path != tc.path || d.Notes[0].Markdown != tc.markdown ||
+			d.Notes[0].AppendToExisting != tc.appendTo || d.Remarks != "r" {
+			t.Errorf("%s: %v", tc.name, d)
 		}
 	}
 	if _, err := parseDraft("I could not do it."); err == nil || !strings.Contains(err.Error(), "I could not do it.") {
 		t.Fatalf("bad answer error: %v", err)
 	}
+	if _, err := parseDraft(`{"other":1} and {"notes": 3}`); err == nil {
+		t.Fatal("a draft with notes of the wrong type was accepted")
+	}
+}
+
+func jsonString(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // claudeFixture is modelled on real Claude Code transcripts: one record

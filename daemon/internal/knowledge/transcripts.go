@@ -2,12 +2,14 @@ package knowledge
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -16,6 +18,7 @@ import (
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -53,36 +56,153 @@ func transcriptRoots() []transcriptRoot {
 	}
 }
 
+// Listing reads as little as it can: transcripts run to hundreds of MB.
+//   - A cwd filter picks the Claude Code project folders by name (see
+//     claudeDirName) instead of reading every transcript.
+//   - A transcript is listed from its head (cwd, title, start) and tail
+//     (last activity). Files up to smallTranscript are read whole.
+//   - Message counts need a full read. Those run in parallel and the list
+//     waits for them at most countBudget; a count not done by then stays
+//     0 (a listed transcript has at least one message, so 0 means "not
+//     counted yet") and is filled in for the next list.
+//   - Everything is cached per path until the file's size or mtime changes.
+const (
+	smallTranscript = 256 << 10
+	headLimit       = 8 << 20 // a head with no message in it lists nothing
+	tailBytes       = 256 << 10
+)
+
+// countBudget is how long ListTranscripts waits for message counts.
+var countBudget = 600 * time.Millisecond
+
 // transcriptCache keeps summaries by path until the file changes.
 type transcriptCache struct {
 	mu sync.Mutex
-	m  map[string]cachedSummary
+	m  map[string]*cachedSummary
+	// sem bounds full reads running at once, across requests.
+	sem chan struct{}
 }
 
 type cachedSummary struct {
 	size    int64
 	modTime time.Time
-	summary *avenv1.TranscriptSummary
+	summary *avenv1.TranscriptSummary // never changed once stored
+	// exact: summary comes from reading the whole file.
+	exact bool
+	// counting is closed when the running full read of the file ends.
+	counting chan struct{}
 }
 
-func (c *transcriptCache) get(path string, fi fs.FileInfo, load func() (*avenv1.TranscriptSummary, error)) (*avenv1.TranscriptSummary, error) {
+func (c *transcriptCache) lookup(path string, fi fs.FileInfo) *cachedSummary {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if e, ok := c.m[path]; ok && e.size == fi.Size() && e.modTime.Equal(fi.ModTime()) {
-		c.mu.Unlock()
+		return e
+	}
+	return nil
+}
+
+func (c *transcriptCache) store(path string, fi fs.FileInfo, sum *avenv1.TranscriptSummary, exact bool) *cachedSummary {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]*cachedSummary{}
+	}
+	if e, ok := c.m[path]; ok && e.size == fi.Size() && e.modTime.Equal(fi.ModTime()) {
+		if exact && !e.exact {
+			e.summary, e.exact = sum, true
+		}
+		return e
+	}
+	e := &cachedSummary{size: fi.Size(), modTime: fi.ModTime(), summary: sum, exact: exact}
+	c.m[path] = e
+	return e
+}
+
+// head returns the file's summary, read whole when small, else from its
+// head and tail.
+func (c *transcriptCache) head(f transcriptFile) (*avenv1.TranscriptSummary, error) {
+	if e := c.lookup(f.path, f.fi); e != nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		return e.summary, nil
 	}
-	c.mu.Unlock()
-	sum, err := load()
+	sum, exact, err := readSummary(f.kind, f.path, f.fi.Size())
 	if err != nil {
 		return nil, err
 	}
+	return c.store(f.path, f.fi, sum, exact).summary, nil
+}
+
+// count starts (or joins) a full read of each file whose cached summary
+// is not exact, and waits until they end, ctx is done or budget passes.
+// Reads still running then go on and land in the cache.
+func (c *transcriptCache) count(ctx context.Context, files []transcriptFile, budget time.Duration) {
+	var wait []chan struct{}
 	c.mu.Lock()
-	if c.m == nil {
-		c.m = map[string]cachedSummary{}
+	if c.sem == nil {
+		c.sem = make(chan struct{}, max(2, runtime.GOMAXPROCS(0)))
 	}
-	c.m[path] = cachedSummary{size: fi.Size(), modTime: fi.ModTime(), summary: sum}
+	for _, f := range files {
+		e, ok := c.m[f.path]
+		if !ok || e.exact || e.size != f.fi.Size() || !e.modTime.Equal(f.fi.ModTime()) {
+			continue
+		}
+		if e.counting == nil {
+			e.counting = make(chan struct{})
+			go c.countFile(f, e.counting)
+		}
+		wait = append(wait, e.counting)
+	}
 	c.mu.Unlock()
-	return sum, nil
+	if budget <= 0 || len(wait) == 0 {
+		return
+	}
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
+	for _, ch := range wait {
+		select {
+		case <-ch:
+		case <-timer.C:
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (c *transcriptCache) countFile(f transcriptFile, done chan struct{}) {
+	defer close(done)
+	c.sem <- struct{}{}
+	defer func() { <-c.sem }()
+	t, err := readTranscript(f.kind, f.path)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.m[f.path]
+	if !ok || e.counting != done {
+		return // the file changed meanwhile
+	}
+	e.counting = nil
+	if err == nil {
+		e.summary, e.exact = t.Summary, true
+	}
+}
+
+// summaryOf is the cached summary of f, with MessageCount 0 unless the
+// whole file has been read.
+func (c *transcriptCache) summaryOf(f transcriptFile) *avenv1.TranscriptSummary {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.m[f.path]
+	if !ok {
+		return nil
+	}
+	if e.exact {
+		return e.summary
+	}
+	sum := proto.Clone(e.summary).(*avenv1.TranscriptSummary)
+	sum.MessageCount = 0
+	return sum
 }
 
 type transcriptFile struct {
@@ -91,9 +211,15 @@ type transcriptFile struct {
 	fi   fs.FileInfo
 }
 
-func findTranscripts() []transcriptFile {
+// findTranscripts lists transcript files; with a cwd prefix, only the
+// Claude Code project folders that can hold transcripts of it.
+func (c *transcriptCache) findTranscripts(prefix string) []transcriptFile {
 	var files []transcriptFile
 	for _, r := range transcriptRoots() {
+		if r.kind == kindClaude && prefix != "" {
+			files = append(files, c.claudeFilesUnder(r.dir, prefix)...)
+			continue
+		}
 		_ = filepath.WalkDir(r.dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
@@ -120,6 +246,94 @@ func findTranscripts() []transcriptFile {
 	return files
 }
 
+// Claude Code keeps a session in projects/<dir>/<session>.jsonl, where
+// <dir> is the session's cwd with every character but [A-Za-z0-9]
+// replaced by "-" (per UTF-16 unit: an astral character gives "--"). A
+// name longer than claudeDirMax is cut there and gets "-<hash>" appended.
+const claudeDirMax = 200
+
+func claudeDirName(path string) string {
+	var sb strings.Builder
+	for _, r := range path {
+		switch {
+		case r < utf8.RuneSelf && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'):
+			sb.WriteRune(r)
+		case r > 0xFFFF:
+			sb.WriteString("--")
+		default:
+			sb.WriteByte('-')
+		}
+	}
+	return sb.String()
+}
+
+// claudeDirIs reports whether dir is the project folder Claude Code
+// names for cwd.
+func claudeDirIs(dir, cwd string) bool {
+	enc := claudeDirName(cwd)
+	if len(enc) > claudeDirMax {
+		return strings.HasPrefix(dir, enc[:claudeDirMax]+"-")
+	}
+	return dir == enc
+}
+
+// claudeDirMayHold reports whether dir can be the folder of prefix or of
+// a folder below it. It can also match a sibling ("/a/b-c" for "/a/b"):
+// the transcripts' own cwd decides.
+func claudeDirMayHold(dir, prefix string) bool {
+	enc := claudeDirName(prefix)
+	if len(enc) > claudeDirMax {
+		enc = enc[:claudeDirMax]
+	}
+	return dir == enc || strings.HasPrefix(dir, enc+"-")
+}
+
+// claudeFilesUnder returns the session files of the project folders that
+// can hold transcripts with a cwd at or below prefix. A folder whose name
+// does not follow the encoding of its newest session's cwd (another
+// Claude Code version, a hand-made folder) is kept too: the cwd in each
+// file's head decides.
+func (c *transcriptCache) claudeFilesUnder(root, prefix string) []transcriptFile {
+	dirs, _ := os.ReadDir(root)
+	var out []transcriptFile
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		files := claudeSessions(filepath.Join(root, d.Name()))
+		if len(files) == 0 {
+			continue
+		}
+		if !claudeDirMayHold(d.Name(), prefix) {
+			newest := files[0]
+			for _, f := range files[1:] {
+				if f.fi.ModTime().After(newest.fi.ModTime()) {
+					newest = f
+				}
+			}
+			if sum, err := c.head(newest); err == nil && sum.Cwd != "" && claudeDirIs(d.Name(), sum.Cwd) {
+				continue
+			}
+		}
+		out = append(out, files...)
+	}
+	return out
+}
+
+func claudeSessions(dir string) []transcriptFile {
+	entries, _ := os.ReadDir(dir)
+	var out []transcriptFile
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".jsonl" {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() {
+			out = append(out, transcriptFile{kind: kindClaude, path: filepath.Join(dir, e.Name()), fi: fi})
+		}
+	}
+	return out
+}
+
 // ListTranscripts returns agent transcripts on this machine, newest first,
 // optionally only those whose cwd is req.cwd or below it.
 func (s *Service) ListTranscripts(ctx context.Context, req *avenv1.ListTranscriptsRequest) ([]*avenv1.TranscriptSummary, error) {
@@ -131,27 +345,28 @@ func (s *Service) ListTranscripts(ctx context.Context, req *avenv1.ListTranscrip
 	if req.GetCwd() == "" {
 		prefix = ""
 	}
-	files := findTranscripts()
+	files := s.transcripts.findTranscripts(prefix)
 	sort.Slice(files, func(i, j int) bool { return files[i].fi.ModTime().After(files[j].fi.ModTime()) })
-	var out []*avenv1.TranscriptSummary
+	var picked []transcriptFile
 	for _, f := range files {
-		if len(out) >= limit || ctx.Err() != nil {
+		if len(picked) >= limit || ctx.Err() != nil {
 			break
 		}
-		sum, err := s.transcripts.get(f.path, f.fi, func() (*avenv1.TranscriptSummary, error) {
-			t, err := readTranscript(f.kind, f.path)
-			if err != nil {
-				return nil, err
-			}
-			return t.Summary, nil
-		})
+		sum, err := s.transcripts.head(f)
 		if err != nil || sum.MessageCount == 0 {
 			continue
 		}
 		if prefix != "" && sum.Cwd != prefix && !strings.HasPrefix(sum.Cwd, prefix+string(filepath.Separator)) {
 			continue
 		}
-		out = append(out, sum)
+		picked = append(picked, f)
+	}
+	s.transcripts.count(ctx, picked, countBudget)
+	out := make([]*avenv1.TranscriptSummary, 0, len(picked))
+	for _, f := range picked {
+		if sum := s.transcripts.summaryOf(f); sum != nil {
+			out = append(out, sum)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].UpdatedAtUnixMs > out[j].UpdatedAtUnixMs })
 	return out, ctx.Err()
@@ -164,7 +379,18 @@ func (s *Service) GetTranscript(_ context.Context, path string) (*avenv1.Transcr
 	if err != nil {
 		return nil, err
 	}
-	return readTranscript(kind, path)
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	t, err := readTranscript(kind, path)
+	if err != nil {
+		return nil, err
+	}
+	if after, err := os.Stat(path); err == nil && after.Size() == fi.Size() && after.ModTime().Equal(fi.ModTime()) {
+		s.transcripts.store(path, fi, t.Summary, true)
+	}
+	return t, nil
 }
 
 func transcriptKind(path string) (string, error) {
@@ -199,6 +425,11 @@ type builder struct {
 	aiTitle string // Claude Code's generated title, used without a user message
 	started time.Time
 	updated time.Time
+	gotUser bool // a user message was added
+}
+
+func newBuilder(kind, path string) *builder {
+	return &builder{t: &avenv1.Transcript{Summary: &avenv1.TranscriptSummary{Path: path, Kind: kind}}}
 }
 
 func (b *builder) at(ts time.Time) {
@@ -221,8 +452,11 @@ func (b *builder) add(role, text string, ts time.Time) {
 	b.t.Messages = append(b.t.Messages, &avenv1.TranscriptMessage{
 		Index: uint32(len(b.t.Messages)), Role: role, Text: text, AtUnixMs: unixMs(ts),
 	})
-	if role == "user" && b.t.Summary.Title == "" {
-		b.t.Summary.Title = shorten(text, titleRunes)
+	if role == "user" {
+		b.gotUser = true
+		if b.t.Summary.Title == "" {
+			b.t.Summary.Title = shorten(text, titleRunes)
+		}
 	}
 }
 
@@ -233,17 +467,15 @@ func unixMs(t time.Time) int64 {
 	return t.UnixMilli()
 }
 
-func readTranscript(kind, path string) (*avenv1.Transcript, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b := &builder{t: &avenv1.Transcript{Summary: &avenv1.TranscriptSummary{Path: path, Kind: kind}}}
-	r := bufio.NewReaderSize(f, 1<<20)
+// feed passes the lines of r to b until EOF, until limit bytes are read
+// (limit > 0), or until stop says so. It reports whether it reached EOF.
+func (b *builder) feed(kind string, r io.Reader, limit int64, stop func() bool) (bool, error) {
+	br := bufio.NewReaderSize(r, 1<<20)
+	var n int64
 	for {
-		line, err := r.ReadBytes('\n')
-		if len(strings.TrimSpace(string(line))) > 0 {
+		line, err := br.ReadBytes('\n')
+		n += int64(len(line))
+		if len(bytes.TrimSpace(line)) > 0 {
 			if kind == kindCodex {
 				b.codexLine(line)
 			} else {
@@ -251,27 +483,102 @@ func readTranscript(kind, path string) (*avenv1.Transcript, error) {
 			}
 		}
 		if err == io.EOF {
-			break
+			return true, nil
 		}
 		if err != nil {
-			return nil, err
+			return false, err
+		}
+		if (limit > 0 && n >= limit) || (stop != nil && stop()) {
+			return false, nil
 		}
 	}
+}
+
+// summary finishes b's summary; modTime stands in for a missing time.
+func (b *builder) summary(modTime time.Time) *avenv1.TranscriptSummary {
 	sum := b.t.Summary
 	sum.MessageCount = uint32(len(b.t.Messages))
 	sum.StartedAtUnixMs, sum.UpdatedAtUnixMs = unixMs(b.started), unixMs(b.updated)
 	if sum.UpdatedAtUnixMs == 0 {
-		if fi, err := f.Stat(); err == nil {
-			sum.UpdatedAtUnixMs = fi.ModTime().UnixMilli()
-		}
+		sum.UpdatedAtUnixMs = modTime.UnixMilli()
 	}
 	if sum.Title == "" && b.aiTitle != "" {
 		sum.Title = shorten(b.aiTitle, titleRunes)
 	}
 	if sum.Title == "" {
-		sum.Title = strings.TrimSuffix(filepath.Base(path), ".jsonl")
+		sum.Title = strings.TrimSuffix(filepath.Base(sum.Path), ".jsonl")
 	}
+	return sum
+}
+
+func readTranscript(kind, path string) (*avenv1.Transcript, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b := newBuilder(kind, path)
+	if _, err := b.feed(kind, f, 0, nil); err != nil {
+		return nil, err
+	}
+	var mod time.Time
+	if fi, err := f.Stat(); err == nil {
+		mod = fi.ModTime()
+	}
+	b.summary(mod)
 	return b.t, nil
+}
+
+// readSummary summarizes a transcript of the given size. A small file is
+// read whole (exact). Otherwise the head gives cwd, title and start, the
+// tail the last activity, and MessageCount is only 0 (no message in the
+// head: not listed) or 1 (has messages, count unknown).
+func readSummary(kind, path string, size int64) (sum *avenv1.TranscriptSummary, exact bool, err error) {
+	if size <= smallTranscript {
+		t, err := readTranscript(kind, path)
+		if err != nil {
+			return nil, false, err
+		}
+		return t.Summary, true, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	b := newBuilder(kind, path)
+	eof, err := b.feed(kind, f, headLimit, func() bool { return b.gotUser && b.t.Summary.Cwd != "" })
+	if err != nil {
+		return nil, false, err
+	}
+	if eof {
+		return b.summary(fi.ModTime()), true, nil
+	}
+	found := len(b.t.Messages) > 0
+	// The tail: skip the first, likely partial, line. The cwd is set so
+	// the tail builder does not decode lines only to find it.
+	if off := fi.Size() - tailBytes; off > 0 {
+		tail := newBuilder(kind, path)
+		tail.t.Summary.Cwd = "-"
+		br := bufio.NewReader(io.NewSectionReader(f, off, tailBytes))
+		if _, err := br.ReadBytes('\n'); err == nil {
+			if _, err := tail.feed(kind, br, 0, nil); err != nil {
+				return nil, false, err
+			}
+			b.at(tail.updated)
+			found = found || len(tail.t.Messages) > 0
+		}
+	}
+	sum = b.summary(fi.ModTime())
+	sum.MessageCount = 0
+	if found {
+		sum.MessageCount = 1
+	}
+	return sum, false, nil
 }
 
 // Claude Code: one JSON record per line. Only "user" and "assistant"
@@ -302,6 +609,9 @@ type contentBlock struct {
 var claudeNoise = []string{"<local-command-", "<command-name>", "<command-message>", "<system-reminder>", "Caveat: The messages below"}
 
 func (b *builder) claudeLine(line []byte) {
+	if b.claudeSkip(line) {
+		return
+	}
 	var r claudeRecord
 	if json.Unmarshal(line, &r) != nil {
 		return
@@ -365,6 +675,73 @@ func (b *builder) claudeLine(line []byte) {
 			b.add("tool", toolLine(bl.Name, bl.Input), r.Timestamp)
 		}
 	}
+}
+
+var (
+	markType       = []byte(`"type":"`)
+	markUser       = []byte(`"type":"user"`)
+	markAssistant  = []byte(`"type":"assistant"`)
+	markAITitle    = []byte(`"type":"ai-title"`)
+	markCwd        = []byte(`"cwd":"`)
+	markToolResult = []byte(`"tool_result"`)
+	markText       = []byte(`"type":"text"`)
+	markImage      = []byte(`"type":"image"`)
+	markThinking   = []byte(`"type":"thinking"`)
+	markToolUse    = []byte(`"type":"tool_use"`)
+	markMeta       = []byte(`"isMeta":true`)
+	markSidechain  = []byte(`"isSidechain":true`)
+	markTimestamp  = []byte(`"timestamp":"`)
+)
+
+// claudeSkip handles, without decoding it, a line that cannot add a
+// message or the title, and reports whether it did. Most of a transcript's
+// bytes are attachments, API logs and tool results; decoding them made
+// listing take seconds. Claude Code writes compact JSON, so a record's
+// type is found as a plain substring; a quote inside a JSON string is
+// escaped, so the markers below cannot come from string content. Lines in
+// any other layout are decoded in full.
+func (b *builder) claudeSkip(line []byte) bool {
+	if !bytes.Contains(line, markType) {
+		return false
+	}
+	needCwd := b.t.Summary.Cwd == "" && bytes.Contains(line, markCwd)
+	user, assistant := bytes.Contains(line, markUser), bytes.Contains(line, markAssistant)
+	if !user && !assistant && !bytes.Contains(line, markAITitle) {
+		return !needCwd
+	}
+	// A user record holding only tool results: no message, only its
+	// timestamp and the reset of assistant-text merging, as claudeLine.
+	if user && !assistant && !needCwd && bytes.Contains(line, markToolResult) &&
+		!bytes.Contains(line, markText) && !bytes.Contains(line, markImage) {
+		if !bytes.Contains(line, markMeta) && !bytes.Contains(line, markSidechain) {
+			b.at(lineTime(line))
+			b.lastID = ""
+		}
+		return true
+	}
+	// An assistant record holding only thinking: likewise its timestamp.
+	if assistant && !user && !needCwd && bytes.Contains(line, markThinking) &&
+		!bytes.Contains(line, markText) && !bytes.Contains(line, markToolUse) {
+		if !bytes.Contains(line, markMeta) && !bytes.Contains(line, markSidechain) {
+			b.at(lineTime(line))
+		}
+		return true
+	}
+	return false
+}
+
+// lineTime is the first "timestamp" value of a raw record line.
+func lineTime(line []byte) time.Time {
+	i := bytes.Index(line, markTimestamp)
+	if i < 0 {
+		return time.Time{}
+	}
+	rest := line[i+len(markTimestamp):]
+	j := bytes.IndexByte(rest, '"')
+	if j < 0 {
+		return time.Time{}
+	}
+	return parseTime(string(rest[:j]))
 }
 
 // Codex: rollout-*.jsonl. Current files wrap each item as

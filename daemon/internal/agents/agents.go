@@ -66,7 +66,10 @@ type Service struct {
 
 	idleAfter time.Duration // idleAfter; shorter in tests
 	mu        sync.Mutex    // serialises read-modify-write of agent rows
-	now       func() time.Time
+
+	stopMu   sync.Mutex
+	stopping map[string]bool // agent ids ended by stop_agent
+	now      func() time.Time
 }
 
 var migrations = []string{
@@ -99,7 +102,7 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 	if err := db.Migrate(ctx, "agents", migrations); err != nil {
 		return nil, err
 	}
-	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, now: time.Now}
+	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, now: time.Now, stopping: map[string]bool{}}
 	_, err := db.ExecContext(ctx, `UPDATE agents SET status = ?, status_detail = 'daemon restarted', updated_at = ?
 		WHERE status IN (?, ?, ?, ?)`,
 		avenv1.AgentStatus_AGENT_STATUS_ERROR, s.now().UnixMilli(),
@@ -242,7 +245,8 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	return a, nil
 }
 
-// Stop ends the agent's session; its status follows from the exit code.
+// Stop ends the agent's session. The agent then ends DONE "stopped",
+// whatever exit code the kill produced.
 func (s *Service) Stop(ctx context.Context, id string) error {
 	a, err := s.Get(ctx, id)
 	if err != nil {
@@ -251,7 +255,9 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 	if a.SessionId == "" || isFinal(a.Status) {
 		return nil
 	}
+	s.setStopping(id, true)
 	if err := s.terms.Kill(a.SessionId); err != nil && !errors.Is(err, sessions.ErrNotFound) {
+		s.setStopping(id, false)
 		return err
 	}
 	return nil
@@ -268,11 +274,14 @@ func (s *Service) track(id string, activity bool, out <-chan sessions.Output) {
 		select {
 		case o, ok := <-out:
 			if !ok {
+				s.takeStopping(id)
 				s.finish(ctx, id, "terminal session lost", avenv1.AgentStatus_AGENT_STATUS_ERROR)
 				return
 			}
 			if o.Exited {
-				if o.ExitCode == 0 {
+				if s.takeStopping(id) {
+					s.finish(ctx, id, "stopped", avenv1.AgentStatus_AGENT_STATUS_DONE)
+				} else if o.ExitCode == 0 {
 					s.finish(ctx, id, "", avenv1.AgentStatus_AGENT_STATUS_DONE)
 				} else {
 					s.finish(ctx, id, fmt.Sprintf("exited with code %d", o.ExitCode), avenv1.AgentStatus_AGENT_STATUS_ERROR)
@@ -287,6 +296,25 @@ func (s *Service) track(id string, activity bool, out <-chan sessions.Output) {
 			s.setStatus(ctx, id, avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
 		}
 	}
+}
+
+func (s *Service) setStopping(id string, on bool) {
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
+	if on {
+		s.stopping[id] = true
+	} else {
+		delete(s.stopping, id)
+	}
+}
+
+// takeStopping reports whether stop_agent ended id, and forgets it.
+func (s *Service) takeStopping(id string) bool {
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
+	on := s.stopping[id]
+	delete(s.stopping, id)
+	return on
 }
 
 func (s *Service) finish(ctx context.Context, id, detail string, st avenv1.AgentStatus) {

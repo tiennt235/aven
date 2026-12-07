@@ -163,4 +163,3 @@ func report(ctx context.Context, sock string, req *avenv1.ReportAgentHookRequest
 		return nil
 	}
 }
-

@@ -1,0 +1,158 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// File access on the daemon's machine (as the user running avend). Paths
+// are absolute; a leading "~/" means the daemon user's home directory.
+// Send with ClientFrame.machine to act on a remote machine.
+
+enum FileKind {
+  FILE_KIND_UNSPECIFIED = 0;
+  FILE_KIND_FILE = 1;
+  FILE_KIND_DIR = 2;
+  FILE_KIND_SYMLINK = 3;
+  FILE_KIND_OTHER = 4;
+}
+
+message FileEntry {
+  string name = 1;
+  string path = 2;
+  FileKind kind = 3;
+  uint64 size = 4;
+  uint32 mode = 5;
+  int64 mtime_unix_ms = 6;
+  // For symlinks.
+  string link_target = 7;
+  // Kind of the link target (FILE or DIR) when it resolves.
+  FileKind link_target_kind = 8;
+}
+
+message DirListing {
+  string path = 1;
+  repeated FileEntry entries = 2;
+  // Set when the directory held more than the limit.
+  bool truncated = 3;
+}
+
+message ListDirRequest {
+  string path = 1;
+  bool show_hidden = 2;
+  // Default and max 10000.
+  uint32 limit = 3;
+}
+
+message StatPathRequest {
+  string path = 1;
+}
+
+message ReadFileRequest {
+  string path = 1;
+  uint64 offset = 2;
+  // Default 1 MiB, max 4 MiB.
+  uint32 length = 3;
+}
+
+message FileChunk {
+  bytes data = 1;
+  uint64 offset = 2;
+  uint64 total_size = 3;
+  bool eof = 4;
+}
+
+message WriteFileRequest {
+  string path = 1;
+  bytes data = 2;
+  uint64 offset = 3;
+  // Truncate to offset + len(data) after writing (set on the first chunk
+  // of a full rewrite).
+  bool truncate = 4;
+  bool create_parents = 5;
+  // When non-zero, refuse with INVALID_ARGUMENT if the file's mtime
+  // differs (someone else changed it since the editor loaded it).
+  int64 expected_mtime_unix_ms = 6;
+}
+
+message MakeDirRequest {
+  string path = 1;
+  bool parents = 2;
+}
+
+message RenamePathRequest {
+  string from = 1;
+  string to = 2;
+  bool overwrite = 3;
+}
+
+message DeletePathRequest {
+  string path = 1;
+  bool recursive = 2;
+}
+
+// Streams changes under path until cancelled.
+message WatchPathRequest {
+  string path = 1;
+  bool recursive = 2;
+}
+
+enum FileChangeOp {
+  FILE_CHANGE_OP_UNSPECIFIED = 0;
+  FILE_CHANGE_OP_CREATED = 1;
+  FILE_CHANGE_OP_MODIFIED = 2;
+  FILE_CHANGE_OP_REMOVED = 3;
+  FILE_CHANGE_OP_RENAMED = 4;
+}
+
+message FileChange {
+  string path = 1;
+  FileChangeOp op = 2;
+}
+
+// --- Transfers (host daemon only) ---
+// The host copies files or directory trees between any two machines it
+// knows ("" = the host itself), chunk by chunk, with progress events.
+
+enum TransferState {
+  TRANSFER_STATE_UNSPECIFIED = 0;
+  TRANSFER_STATE_QUEUED = 1;
+  TRANSFER_STATE_RUNNING = 2;
+  TRANSFER_STATE_DONE = 3;
+  TRANSFER_STATE_FAILED = 4;
+  TRANSFER_STATE_CANCELLED = 5;
+}
+
+message Transfer {
+  string id = 1;
+  string src_machine = 2;
+  string src_path = 3;
+  string dst_machine = 4;
+  string dst_path = 5;
+  TransferState state = 6;
+  uint64 bytes_done = 7;
+  uint64 bytes_total = 8;
+  uint32 files_done = 9;
+  uint32 files_total = 10;
+  string error = 11;
+  int64 started_at_unix_ms = 12;
+  int64 updated_at_unix_ms = 13;
+}
+
+message TransferList {
+  repeated Transfer transfers = 1;
+}
+
+message StartTransferRequest {
+  string src_machine = 1;
+  string src_path = 2;
+  string dst_machine = 3;
+  // Destination path of the copy itself (not its parent directory).
+  string dst_path = 4;
+  bool overwrite = 5;
+}
+
+message ListTransfersRequest {}
+
+message CancelTransferRequest {
+  string transfer_id = 1;
+}

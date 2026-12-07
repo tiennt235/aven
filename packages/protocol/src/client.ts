@@ -23,6 +23,19 @@ import type {
   RefreshPullRequestsRequestSchema,
   WorktreePullRequest,
 } from "./gen/aven/v1/github_pb.js";
+import type {
+  DirListing,
+  FileChange,
+  FileChunk,
+  FileEntry,
+  ListDirRequestSchema,
+  ReadFileRequestSchema,
+  RenamePathRequestSchema,
+  StartTransferRequestSchema,
+  Transfer,
+  WatchPathRequestSchema,
+  WriteFileRequestSchema,
+} from "./gen/aven/v1/files_pb.js";
 import type { AddMachineRequestSchema, Machine, SshConfigHost } from "./gen/aven/v1/machines_pb.js";
 import type {
   AddProjectRequestSchema,
@@ -269,6 +282,53 @@ export class AvenClient {
 
   async listSshConfigHosts(): Promise<SshConfigHost[]> {
     return (await this.request({ case: "listSshConfigHosts", value: {} }, "sshConfigHostList")).hosts;
+  }
+
+  // --- files (any machine) and transfers (host) ---
+
+  listDir(req: Init<typeof ListDirRequestSchema>): Promise<DirListing> {
+    return this.request({ case: "listDir", value: req }, "dirListing");
+  }
+
+  statPath(path: string): Promise<FileEntry> {
+    return this.request({ case: "statPath", value: { path } }, "fileEntry");
+  }
+
+  readFile(req: Init<typeof ReadFileRequestSchema>): Promise<FileChunk> {
+    return this.request({ case: "readFile", value: req }, "fileChunk");
+  }
+
+  writeFile(req: Init<typeof WriteFileRequestSchema>): Promise<FileEntry> {
+    return this.request({ case: "writeFile", value: req }, "fileEntry");
+  }
+
+  async makeDir(path: string, parents = true): Promise<void> {
+    await this.request({ case: "makeDir", value: { path, parents } }, "ok");
+  }
+
+  async renamePath(req: Init<typeof RenamePathRequestSchema>): Promise<void> {
+    await this.request({ case: "renamePath", value: req }, "ok");
+  }
+
+  async deletePath(path: string, recursive = false): Promise<void> {
+    await this.request({ case: "deletePath", value: { path, recursive } }, "ok");
+  }
+
+  watchPath(req: Init<typeof WatchPathRequestSchema>, onChange: (c: FileChange) => void): Subscription {
+    return this.subscribe({ case: "watchPath", value: req }, "fileChange", onChange);
+  }
+
+  /** Host only: copy between machines ("" = host). Progress via transferUpserted events. */
+  startTransfer(req: Init<typeof StartTransferRequestSchema>): Promise<Transfer> {
+    return this.request({ case: "startTransfer", value: req }, "transfer");
+  }
+
+  async listTransfers(): Promise<Transfer[]> {
+    return (await this.request({ case: "listTransfers", value: {} }, "transferList")).transfers;
+  }
+
+  async cancelTransfer(transferId: string): Promise<void> {
+    await this.request({ case: "cancelTransfer", value: { transferId } }, "ok");
   }
 
   /** Rejects all in-flight calls and detaches from the transport. */

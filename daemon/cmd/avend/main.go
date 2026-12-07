@@ -18,6 +18,7 @@ import (
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/files"
 	"github.com/tiennt235/aven/daemon/internal/github"
 	"github.com/tiennt235/aven/daemon/internal/machines"
 	"github.com/tiennt235/aven/daemon/internal/paths"
@@ -143,6 +144,11 @@ func serve(args []string) error {
 	}
 	defer mach.Close()
 
+	// TODO(m3+m5): pass mach as files.Options.Remote once machines.Service
+	// implements files.Remote (Call); until then transfers are host-local.
+	fsvc := files.New(bus, files.Options{})
+	defer fsvc.Close()
+
 	srv := rpc.NewServer(info, log)
 	bus.Register(srv)
 	proj.Register(srv)
@@ -150,6 +156,7 @@ func serve(args []string) error {
 	ag.Register(srv)
 	gh.Register(srv)
 	mach.Register(srv)
+	fsvc.Register(srv)
 	srv.SetRouter(mach)
 
 	log.Info("avend listening", "socket", *socket, "version", version.Version)

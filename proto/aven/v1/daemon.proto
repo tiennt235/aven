@@ -3,6 +3,7 @@ syntax = "proto3";
 package aven.v1;
 
 import "aven/v1/agents.proto";
+import "aven/v1/files.proto";
 import "aven/v1/github.proto";
 import "aven/v1/machines.proto";
 import "aven/v1/projects.proto";
@@ -65,6 +66,20 @@ message ClientFrame {
     ConnectMachineRequest connect_machine = 63;
     DisconnectMachineRequest disconnect_machine = 64;
     ListSshConfigHostsRequest list_ssh_config_hosts = 65;
+
+    // Files (files.proto)
+    ListDirRequest list_dir = 70;
+    StatPathRequest stat_path = 71;
+    ReadFileRequest read_file = 72;
+    WriteFileRequest write_file = 73;
+    MakeDirRequest make_dir = 74;
+    RenamePathRequest rename_path = 75;
+    DeletePathRequest delete_path = 76;
+    WatchPathRequest watch_path = 77;
+    // Transfers; host daemon only.
+    StartTransferRequest start_transfer = 78;
+    ListTransfersRequest list_transfers = 79;
+    CancelTransferRequest cancel_transfer = 80;
   }
 }
 
@@ -100,6 +115,13 @@ message ServerFrame {
     Machine machine = 60;
     MachineList machine_list = 61;
     SshConfigHostList ssh_config_host_list = 62;
+
+    FileEntry file_entry = 70;
+    DirListing dir_listing = 71;
+    FileChunk file_chunk = 72;
+    FileChange file_change = 73;
+    Transfer transfer = 74;
+    TransferList transfer_list = 75;
   }
 }
 
@@ -168,5 +190,6 @@ message Event {
     Machine machine_upserted = 10;
     // Machine id.
     string machine_removed = 11;
+    Transfer transfer_upserted = 12;
   }
 }

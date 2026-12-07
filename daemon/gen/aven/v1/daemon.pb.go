@@ -117,6 +117,17 @@ type ClientFrame struct {
 	//	*ClientFrame_ConnectMachine
 	//	*ClientFrame_DisconnectMachine
 	//	*ClientFrame_ListSshConfigHosts
+	//	*ClientFrame_ListDir
+	//	*ClientFrame_StatPath
+	//	*ClientFrame_ReadFile
+	//	*ClientFrame_WriteFile
+	//	*ClientFrame_MakeDir
+	//	*ClientFrame_RenamePath
+	//	*ClientFrame_DeletePath
+	//	*ClientFrame_WatchPath
+	//	*ClientFrame_StartTransfer
+	//	*ClientFrame_ListTransfers
+	//	*ClientFrame_CancelTransfer
 	Call          isClientFrame_Call `protobuf_oneof:"call"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -461,6 +472,105 @@ func (x *ClientFrame) GetListSshConfigHosts() *ListSshConfigHostsRequest {
 	return nil
 }
 
+func (x *ClientFrame) GetListDir() *ListDirRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListDir); ok {
+			return x.ListDir
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetStatPath() *StatPathRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_StatPath); ok {
+			return x.StatPath
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetReadFile() *ReadFileRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ReadFile); ok {
+			return x.ReadFile
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetWriteFile() *WriteFileRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_WriteFile); ok {
+			return x.WriteFile
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetMakeDir() *MakeDirRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_MakeDir); ok {
+			return x.MakeDir
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetRenamePath() *RenamePathRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_RenamePath); ok {
+			return x.RenamePath
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetDeletePath() *DeletePathRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_DeletePath); ok {
+			return x.DeletePath
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetWatchPath() *WatchPathRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_WatchPath); ok {
+			return x.WatchPath
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetStartTransfer() *StartTransferRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_StartTransfer); ok {
+			return x.StartTransfer
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListTransfers() *ListTransfersRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListTransfers); ok {
+			return x.ListTransfers
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetCancelTransfer() *CancelTransferRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_CancelTransfer); ok {
+			return x.CancelTransfer
+		}
+	}
+	return nil
+}
+
 type isClientFrame_Call interface {
 	isClientFrame_Call()
 }
@@ -598,6 +708,52 @@ type ClientFrame_ListSshConfigHosts struct {
 	ListSshConfigHosts *ListSshConfigHostsRequest `protobuf:"bytes,65,opt,name=list_ssh_config_hosts,json=listSshConfigHosts,proto3,oneof"`
 }
 
+type ClientFrame_ListDir struct {
+	// Files (files.proto)
+	ListDir *ListDirRequest `protobuf:"bytes,70,opt,name=list_dir,json=listDir,proto3,oneof"`
+}
+
+type ClientFrame_StatPath struct {
+	StatPath *StatPathRequest `protobuf:"bytes,71,opt,name=stat_path,json=statPath,proto3,oneof"`
+}
+
+type ClientFrame_ReadFile struct {
+	ReadFile *ReadFileRequest `protobuf:"bytes,72,opt,name=read_file,json=readFile,proto3,oneof"`
+}
+
+type ClientFrame_WriteFile struct {
+	WriteFile *WriteFileRequest `protobuf:"bytes,73,opt,name=write_file,json=writeFile,proto3,oneof"`
+}
+
+type ClientFrame_MakeDir struct {
+	MakeDir *MakeDirRequest `protobuf:"bytes,74,opt,name=make_dir,json=makeDir,proto3,oneof"`
+}
+
+type ClientFrame_RenamePath struct {
+	RenamePath *RenamePathRequest `protobuf:"bytes,75,opt,name=rename_path,json=renamePath,proto3,oneof"`
+}
+
+type ClientFrame_DeletePath struct {
+	DeletePath *DeletePathRequest `protobuf:"bytes,76,opt,name=delete_path,json=deletePath,proto3,oneof"`
+}
+
+type ClientFrame_WatchPath struct {
+	WatchPath *WatchPathRequest `protobuf:"bytes,77,opt,name=watch_path,json=watchPath,proto3,oneof"`
+}
+
+type ClientFrame_StartTransfer struct {
+	// Transfers; host daemon only.
+	StartTransfer *StartTransferRequest `protobuf:"bytes,78,opt,name=start_transfer,json=startTransfer,proto3,oneof"`
+}
+
+type ClientFrame_ListTransfers struct {
+	ListTransfers *ListTransfersRequest `protobuf:"bytes,79,opt,name=list_transfers,json=listTransfers,proto3,oneof"`
+}
+
+type ClientFrame_CancelTransfer struct {
+	CancelTransfer *CancelTransferRequest `protobuf:"bytes,80,opt,name=cancel_transfer,json=cancelTransfer,proto3,oneof"`
+}
+
 func (*ClientFrame_Cancel) isClientFrame_Call() {}
 
 func (*ClientFrame_GetInfo) isClientFrame_Call() {}
@@ -662,6 +818,28 @@ func (*ClientFrame_DisconnectMachine) isClientFrame_Call() {}
 
 func (*ClientFrame_ListSshConfigHosts) isClientFrame_Call() {}
 
+func (*ClientFrame_ListDir) isClientFrame_Call() {}
+
+func (*ClientFrame_StatPath) isClientFrame_Call() {}
+
+func (*ClientFrame_ReadFile) isClientFrame_Call() {}
+
+func (*ClientFrame_WriteFile) isClientFrame_Call() {}
+
+func (*ClientFrame_MakeDir) isClientFrame_Call() {}
+
+func (*ClientFrame_RenamePath) isClientFrame_Call() {}
+
+func (*ClientFrame_DeletePath) isClientFrame_Call() {}
+
+func (*ClientFrame_WatchPath) isClientFrame_Call() {}
+
+func (*ClientFrame_StartTransfer) isClientFrame_Call() {}
+
+func (*ClientFrame_ListTransfers) isClientFrame_Call() {}
+
+func (*ClientFrame_CancelTransfer) isClientFrame_Call() {}
+
 type ServerFrame struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -690,6 +868,12 @@ type ServerFrame struct {
 	//	*ServerFrame_Machine
 	//	*ServerFrame_MachineList
 	//	*ServerFrame_SshConfigHostList
+	//	*ServerFrame_FileEntry
+	//	*ServerFrame_DirListing
+	//	*ServerFrame_FileChunk
+	//	*ServerFrame_FileChange
+	//	*ServerFrame_Transfer
+	//	*ServerFrame_TransferList
 	Body          isServerFrame_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -944,6 +1128,60 @@ func (x *ServerFrame) GetSshConfigHostList() *SshConfigHostList {
 	return nil
 }
 
+func (x *ServerFrame) GetFileEntry() *FileEntry {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_FileEntry); ok {
+			return x.FileEntry
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetDirListing() *DirListing {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_DirListing); ok {
+			return x.DirListing
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetFileChunk() *FileChunk {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_FileChunk); ok {
+			return x.FileChunk
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetFileChange() *FileChange {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_FileChange); ok {
+			return x.FileChange
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetTransfer() *Transfer {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Transfer); ok {
+			return x.Transfer
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetTransferList() *TransferList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_TransferList); ok {
+			return x.TransferList
+		}
+	}
+	return nil
+}
+
 type isServerFrame_Body interface {
 	isServerFrame_Body()
 }
@@ -1037,6 +1275,30 @@ type ServerFrame_SshConfigHostList struct {
 	SshConfigHostList *SshConfigHostList `protobuf:"bytes,62,opt,name=ssh_config_host_list,json=sshConfigHostList,proto3,oneof"`
 }
 
+type ServerFrame_FileEntry struct {
+	FileEntry *FileEntry `protobuf:"bytes,70,opt,name=file_entry,json=fileEntry,proto3,oneof"`
+}
+
+type ServerFrame_DirListing struct {
+	DirListing *DirListing `protobuf:"bytes,71,opt,name=dir_listing,json=dirListing,proto3,oneof"`
+}
+
+type ServerFrame_FileChunk struct {
+	FileChunk *FileChunk `protobuf:"bytes,72,opt,name=file_chunk,json=fileChunk,proto3,oneof"`
+}
+
+type ServerFrame_FileChange struct {
+	FileChange *FileChange `protobuf:"bytes,73,opt,name=file_change,json=fileChange,proto3,oneof"`
+}
+
+type ServerFrame_Transfer struct {
+	Transfer *Transfer `protobuf:"bytes,74,opt,name=transfer,proto3,oneof"`
+}
+
+type ServerFrame_TransferList struct {
+	TransferList *TransferList `protobuf:"bytes,75,opt,name=transfer_list,json=transferList,proto3,oneof"`
+}
+
 func (*ServerFrame_Error) isServerFrame_Body() {}
 
 func (*ServerFrame_Ok) isServerFrame_Body() {}
@@ -1080,6 +1342,18 @@ func (*ServerFrame_Machine) isServerFrame_Body() {}
 func (*ServerFrame_MachineList) isServerFrame_Body() {}
 
 func (*ServerFrame_SshConfigHostList) isServerFrame_Body() {}
+
+func (*ServerFrame_FileEntry) isServerFrame_Body() {}
+
+func (*ServerFrame_DirListing) isServerFrame_Body() {}
+
+func (*ServerFrame_FileChunk) isServerFrame_Body() {}
+
+func (*ServerFrame_FileChange) isServerFrame_Body() {}
+
+func (*ServerFrame_Transfer) isServerFrame_Body() {}
+
+func (*ServerFrame_TransferList) isServerFrame_Body() {}
 
 type Error struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1500,6 +1774,7 @@ type Event struct {
 	//	*Event_PullRequestUpserted
 	//	*Event_MachineUpserted
 	//	*Event_MachineRemoved
+	//	*Event_TransferUpserted
 	Kind          isEvent_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1641,6 +1916,15 @@ func (x *Event) GetMachineRemoved() string {
 	return ""
 }
 
+func (x *Event) GetTransferUpserted() *Transfer {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_TransferUpserted); ok {
+			return x.TransferUpserted
+		}
+	}
+	return nil
+}
+
 type isEvent_Kind interface {
 	isEvent_Kind()
 }
@@ -1694,6 +1978,10 @@ type Event_MachineRemoved struct {
 	MachineRemoved string `protobuf:"bytes,11,opt,name=machine_removed,json=machineRemoved,proto3,oneof"`
 }
 
+type Event_TransferUpserted struct {
+	TransferUpserted *Transfer `protobuf:"bytes,12,opt,name=transfer_upserted,json=transferUpserted,proto3,oneof"`
+}
+
 func (*Event_ProjectUpserted) isEvent_Kind() {}
 
 func (*Event_ProjectRemoved) isEvent_Kind() {}
@@ -1716,11 +2004,13 @@ func (*Event_MachineUpserted) isEvent_Kind() {}
 
 func (*Event_MachineRemoved) isEvent_Kind() {}
 
+func (*Event_TransferUpserted) isEvent_Kind() {}
+
 var File_aven_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\n" +
-	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x14aven/v1/github.proto\x1a\x16aven/v1/machines.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xaf\x12\n" +
+	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x13aven/v1/files.proto\x1a\x14aven/v1/github.proto\x1a\x16aven/v1/machines.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xde\x17\n" +
 	"\vClientFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x18\n" +
 	"\amachine\x18\x03 \x01(\tR\amachine\x120\n" +
@@ -1761,8 +2051,23 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x0eremove_machine\x18> \x01(\v2\x1d.aven.v1.RemoveMachineRequestH\x00R\rremoveMachine\x12I\n" +
 	"\x0fconnect_machine\x18? \x01(\v2\x1e.aven.v1.ConnectMachineRequestH\x00R\x0econnectMachine\x12R\n" +
 	"\x12disconnect_machine\x18@ \x01(\v2!.aven.v1.DisconnectMachineRequestH\x00R\x11disconnectMachine\x12W\n" +
-	"\x15list_ssh_config_hosts\x18A \x01(\v2\".aven.v1.ListSshConfigHostsRequestH\x00R\x12listSshConfigHostsB\x06\n" +
-	"\x04call\"\xf6\t\n" +
+	"\x15list_ssh_config_hosts\x18A \x01(\v2\".aven.v1.ListSshConfigHostsRequestH\x00R\x12listSshConfigHosts\x124\n" +
+	"\blist_dir\x18F \x01(\v2\x17.aven.v1.ListDirRequestH\x00R\alistDir\x127\n" +
+	"\tstat_path\x18G \x01(\v2\x18.aven.v1.StatPathRequestH\x00R\bstatPath\x127\n" +
+	"\tread_file\x18H \x01(\v2\x18.aven.v1.ReadFileRequestH\x00R\breadFile\x12:\n" +
+	"\n" +
+	"write_file\x18I \x01(\v2\x19.aven.v1.WriteFileRequestH\x00R\twriteFile\x124\n" +
+	"\bmake_dir\x18J \x01(\v2\x17.aven.v1.MakeDirRequestH\x00R\amakeDir\x12=\n" +
+	"\vrename_path\x18K \x01(\v2\x1a.aven.v1.RenamePathRequestH\x00R\n" +
+	"renamePath\x12=\n" +
+	"\vdelete_path\x18L \x01(\v2\x1a.aven.v1.DeletePathRequestH\x00R\n" +
+	"deletePath\x12:\n" +
+	"\n" +
+	"watch_path\x18M \x01(\v2\x19.aven.v1.WatchPathRequestH\x00R\twatchPath\x12F\n" +
+	"\x0estart_transfer\x18N \x01(\v2\x1d.aven.v1.StartTransferRequestH\x00R\rstartTransfer\x12F\n" +
+	"\x0elist_transfers\x18O \x01(\v2\x1d.aven.v1.ListTransfersRequestH\x00R\rlistTransfers\x12I\n" +
+	"\x0fcancel_transfer\x18P \x01(\v2\x1e.aven.v1.CancelTransferRequestH\x00R\x0ecancelTransferB\x06\n" +
+	"\x04call\"\xbf\f\n" +
 	"\vServerFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x10\n" +
 	"\x03end\x18\x02 \x01(\bR\x03end\x12&\n" +
@@ -1789,7 +2094,17 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\tcheck_log\x185 \x01(\v2\x11.aven.v1.CheckLogH\x00R\bcheckLog\x12,\n" +
 	"\amachine\x18< \x01(\v2\x10.aven.v1.MachineH\x00R\amachine\x129\n" +
 	"\fmachine_list\x18= \x01(\v2\x14.aven.v1.MachineListH\x00R\vmachineList\x12M\n" +
-	"\x14ssh_config_host_list\x18> \x01(\v2\x1a.aven.v1.SshConfigHostListH\x00R\x11sshConfigHostListB\x06\n" +
+	"\x14ssh_config_host_list\x18> \x01(\v2\x1a.aven.v1.SshConfigHostListH\x00R\x11sshConfigHostList\x123\n" +
+	"\n" +
+	"file_entry\x18F \x01(\v2\x12.aven.v1.FileEntryH\x00R\tfileEntry\x126\n" +
+	"\vdir_listing\x18G \x01(\v2\x13.aven.v1.DirListingH\x00R\n" +
+	"dirListing\x123\n" +
+	"\n" +
+	"file_chunk\x18H \x01(\v2\x12.aven.v1.FileChunkH\x00R\tfileChunk\x126\n" +
+	"\vfile_change\x18I \x01(\v2\x13.aven.v1.FileChangeH\x00R\n" +
+	"fileChange\x12/\n" +
+	"\btransfer\x18J \x01(\v2\x11.aven.v1.TransferH\x00R\btransfer\x12<\n" +
+	"\rtransfer_list\x18K \x01(\v2\x15.aven.v1.TransferListH\x00R\ftransferListB\x06\n" +
 	"\x04body\"I\n" +
 	"\x05Error\x12&\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x12.aven.v1.ErrorCodeR\x04code\x12\x18\n" +
@@ -1813,7 +2128,7 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12-\n" +
 	"\x13server_time_unix_ms\x18\x02 \x01(\x03R\x10serverTimeUnixMs\"\x04\n" +
 	"\x02Ok\"\x14\n" +
-	"\x12WatchEventsRequest\"\xf0\x04\n" +
+	"\x12WatchEventsRequest\"\xb2\x05\n" +
 	"\x05Event\x12=\n" +
 	"\x10project_upserted\x18\x01 \x01(\v2\x10.aven.v1.ProjectH\x00R\x0fprojectUpserted\x12)\n" +
 	"\x0fproject_removed\x18\x02 \x01(\tH\x00R\x0eprojectRemoved\x12@\n" +
@@ -1826,7 +2141,8 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x15pull_request_upserted\x18\t \x01(\v2\x1c.aven.v1.WorktreePullRequestH\x00R\x13pullRequestUpserted\x12=\n" +
 	"\x10machine_upserted\x18\n" +
 	" \x01(\v2\x10.aven.v1.MachineH\x00R\x0fmachineUpserted\x12)\n" +
-	"\x0fmachine_removed\x18\v \x01(\tH\x00R\x0emachineRemovedB\x06\n" +
+	"\x0fmachine_removed\x18\v \x01(\tH\x00R\x0emachineRemoved\x12@\n" +
+	"\x11transfer_upserted\x18\f \x01(\v2\x11.aven.v1.TransferH\x00R\x10transferUpsertedB\x06\n" +
 	"\x04kind*\x99\x01\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
@@ -1890,24 +2206,41 @@ var file_aven_v1_daemon_proto_goTypes = []any{
 	(*ConnectMachineRequest)(nil),      // 37: aven.v1.ConnectMachineRequest
 	(*DisconnectMachineRequest)(nil),   // 38: aven.v1.DisconnectMachineRequest
 	(*ListSshConfigHostsRequest)(nil),  // 39: aven.v1.ListSshConfigHostsRequest
-	(*Project)(nil),                    // 40: aven.v1.Project
-	(*ProjectList)(nil),                // 41: aven.v1.ProjectList
-	(*Worktree)(nil),                   // 42: aven.v1.Worktree
-	(*WorktreeList)(nil),               // 43: aven.v1.WorktreeList
-	(*Session)(nil),                    // 44: aven.v1.Session
-	(*SessionList)(nil),                // 45: aven.v1.SessionList
-	(*SessionOutput)(nil),              // 46: aven.v1.SessionOutput
-	(*AgentKindList)(nil),              // 47: aven.v1.AgentKindList
-	(*Agent)(nil),                      // 48: aven.v1.Agent
-	(*AgentList)(nil),                  // 49: aven.v1.AgentList
-	(*GitHubStatus)(nil),               // 50: aven.v1.GitHubStatus
-	(*WorktreePullRequestList)(nil),    // 51: aven.v1.WorktreePullRequestList
-	(*PullRequest)(nil),                // 52: aven.v1.PullRequest
-	(*CheckLog)(nil),                   // 53: aven.v1.CheckLog
-	(*Machine)(nil),                    // 54: aven.v1.Machine
-	(*MachineList)(nil),                // 55: aven.v1.MachineList
-	(*SshConfigHostList)(nil),          // 56: aven.v1.SshConfigHostList
-	(*WorktreePullRequest)(nil),        // 57: aven.v1.WorktreePullRequest
+	(*ListDirRequest)(nil),             // 40: aven.v1.ListDirRequest
+	(*StatPathRequest)(nil),            // 41: aven.v1.StatPathRequest
+	(*ReadFileRequest)(nil),            // 42: aven.v1.ReadFileRequest
+	(*WriteFileRequest)(nil),           // 43: aven.v1.WriteFileRequest
+	(*MakeDirRequest)(nil),             // 44: aven.v1.MakeDirRequest
+	(*RenamePathRequest)(nil),          // 45: aven.v1.RenamePathRequest
+	(*DeletePathRequest)(nil),          // 46: aven.v1.DeletePathRequest
+	(*WatchPathRequest)(nil),           // 47: aven.v1.WatchPathRequest
+	(*StartTransferRequest)(nil),       // 48: aven.v1.StartTransferRequest
+	(*ListTransfersRequest)(nil),       // 49: aven.v1.ListTransfersRequest
+	(*CancelTransferRequest)(nil),      // 50: aven.v1.CancelTransferRequest
+	(*Project)(nil),                    // 51: aven.v1.Project
+	(*ProjectList)(nil),                // 52: aven.v1.ProjectList
+	(*Worktree)(nil),                   // 53: aven.v1.Worktree
+	(*WorktreeList)(nil),               // 54: aven.v1.WorktreeList
+	(*Session)(nil),                    // 55: aven.v1.Session
+	(*SessionList)(nil),                // 56: aven.v1.SessionList
+	(*SessionOutput)(nil),              // 57: aven.v1.SessionOutput
+	(*AgentKindList)(nil),              // 58: aven.v1.AgentKindList
+	(*Agent)(nil),                      // 59: aven.v1.Agent
+	(*AgentList)(nil),                  // 60: aven.v1.AgentList
+	(*GitHubStatus)(nil),               // 61: aven.v1.GitHubStatus
+	(*WorktreePullRequestList)(nil),    // 62: aven.v1.WorktreePullRequestList
+	(*PullRequest)(nil),                // 63: aven.v1.PullRequest
+	(*CheckLog)(nil),                   // 64: aven.v1.CheckLog
+	(*Machine)(nil),                    // 65: aven.v1.Machine
+	(*MachineList)(nil),                // 66: aven.v1.MachineList
+	(*SshConfigHostList)(nil),          // 67: aven.v1.SshConfigHostList
+	(*FileEntry)(nil),                  // 68: aven.v1.FileEntry
+	(*DirListing)(nil),                 // 69: aven.v1.DirListing
+	(*FileChunk)(nil),                  // 70: aven.v1.FileChunk
+	(*FileChange)(nil),                 // 71: aven.v1.FileChange
+	(*Transfer)(nil),                   // 72: aven.v1.Transfer
+	(*TransferList)(nil),               // 73: aven.v1.TransferList
+	(*WorktreePullRequest)(nil),        // 74: aven.v1.WorktreePullRequest
 }
 var file_aven_v1_daemon_proto_depIdxs = []int32{
 	4,  // 0: aven.v1.ClientFrame.cancel:type_name -> aven.v1.CancelRequest
@@ -1942,40 +2275,58 @@ var file_aven_v1_daemon_proto_depIdxs = []int32{
 	37, // 29: aven.v1.ClientFrame.connect_machine:type_name -> aven.v1.ConnectMachineRequest
 	38, // 30: aven.v1.ClientFrame.disconnect_machine:type_name -> aven.v1.DisconnectMachineRequest
 	39, // 31: aven.v1.ClientFrame.list_ssh_config_hosts:type_name -> aven.v1.ListSshConfigHostsRequest
-	3,  // 32: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
-	9,  // 33: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
-	6,  // 34: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
-	8,  // 35: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
-	11, // 36: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
-	40, // 37: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
-	41, // 38: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
-	42, // 39: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
-	43, // 40: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
-	44, // 41: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
-	45, // 42: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
-	46, // 43: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
-	47, // 44: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
-	48, // 45: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
-	49, // 46: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
-	50, // 47: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
-	51, // 48: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
-	52, // 49: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
-	53, // 50: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
-	54, // 51: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
-	55, // 52: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
-	56, // 53: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
-	0,  // 54: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
-	40, // 55: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
-	42, // 56: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
-	44, // 57: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
-	48, // 58: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
-	57, // 59: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
-	54, // 60: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
-	61, // [61:61] is the sub-list for method output_type
-	61, // [61:61] is the sub-list for method input_type
-	61, // [61:61] is the sub-list for extension type_name
-	61, // [61:61] is the sub-list for extension extendee
-	0,  // [0:61] is the sub-list for field type_name
+	40, // 32: aven.v1.ClientFrame.list_dir:type_name -> aven.v1.ListDirRequest
+	41, // 33: aven.v1.ClientFrame.stat_path:type_name -> aven.v1.StatPathRequest
+	42, // 34: aven.v1.ClientFrame.read_file:type_name -> aven.v1.ReadFileRequest
+	43, // 35: aven.v1.ClientFrame.write_file:type_name -> aven.v1.WriteFileRequest
+	44, // 36: aven.v1.ClientFrame.make_dir:type_name -> aven.v1.MakeDirRequest
+	45, // 37: aven.v1.ClientFrame.rename_path:type_name -> aven.v1.RenamePathRequest
+	46, // 38: aven.v1.ClientFrame.delete_path:type_name -> aven.v1.DeletePathRequest
+	47, // 39: aven.v1.ClientFrame.watch_path:type_name -> aven.v1.WatchPathRequest
+	48, // 40: aven.v1.ClientFrame.start_transfer:type_name -> aven.v1.StartTransferRequest
+	49, // 41: aven.v1.ClientFrame.list_transfers:type_name -> aven.v1.ListTransfersRequest
+	50, // 42: aven.v1.ClientFrame.cancel_transfer:type_name -> aven.v1.CancelTransferRequest
+	3,  // 43: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
+	9,  // 44: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
+	6,  // 45: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
+	8,  // 46: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
+	11, // 47: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
+	51, // 48: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
+	52, // 49: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
+	53, // 50: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
+	54, // 51: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
+	55, // 52: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
+	56, // 53: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
+	57, // 54: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
+	58, // 55: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
+	59, // 56: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
+	60, // 57: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
+	61, // 58: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
+	62, // 59: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
+	63, // 60: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
+	64, // 61: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
+	65, // 62: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
+	66, // 63: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
+	67, // 64: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
+	68, // 65: aven.v1.ServerFrame.file_entry:type_name -> aven.v1.FileEntry
+	69, // 66: aven.v1.ServerFrame.dir_listing:type_name -> aven.v1.DirListing
+	70, // 67: aven.v1.ServerFrame.file_chunk:type_name -> aven.v1.FileChunk
+	71, // 68: aven.v1.ServerFrame.file_change:type_name -> aven.v1.FileChange
+	72, // 69: aven.v1.ServerFrame.transfer:type_name -> aven.v1.Transfer
+	73, // 70: aven.v1.ServerFrame.transfer_list:type_name -> aven.v1.TransferList
+	0,  // 71: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
+	51, // 72: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
+	53, // 73: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
+	55, // 74: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
+	59, // 75: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
+	74, // 76: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
+	65, // 77: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
+	72, // 78: aven.v1.Event.transfer_upserted:type_name -> aven.v1.Transfer
+	79, // [79:79] is the sub-list for method output_type
+	79, // [79:79] is the sub-list for method input_type
+	79, // [79:79] is the sub-list for extension type_name
+	79, // [79:79] is the sub-list for extension extendee
+	0,  // [0:79] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_daemon_proto_init() }
@@ -1984,6 +2335,7 @@ func file_aven_v1_daemon_proto_init() {
 		return
 	}
 	file_aven_v1_agents_proto_init()
+	file_aven_v1_files_proto_init()
 	file_aven_v1_github_proto_init()
 	file_aven_v1_machines_proto_init()
 	file_aven_v1_projects_proto_init()
@@ -2021,6 +2373,17 @@ func file_aven_v1_daemon_proto_init() {
 		(*ClientFrame_ConnectMachine)(nil),
 		(*ClientFrame_DisconnectMachine)(nil),
 		(*ClientFrame_ListSshConfigHosts)(nil),
+		(*ClientFrame_ListDir)(nil),
+		(*ClientFrame_StatPath)(nil),
+		(*ClientFrame_ReadFile)(nil),
+		(*ClientFrame_WriteFile)(nil),
+		(*ClientFrame_MakeDir)(nil),
+		(*ClientFrame_RenamePath)(nil),
+		(*ClientFrame_DeletePath)(nil),
+		(*ClientFrame_WatchPath)(nil),
+		(*ClientFrame_StartTransfer)(nil),
+		(*ClientFrame_ListTransfers)(nil),
+		(*ClientFrame_CancelTransfer)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerFrame_Error)(nil),
@@ -2045,6 +2408,12 @@ func file_aven_v1_daemon_proto_init() {
 		(*ServerFrame_Machine)(nil),
 		(*ServerFrame_MachineList)(nil),
 		(*ServerFrame_SshConfigHostList)(nil),
+		(*ServerFrame_FileEntry)(nil),
+		(*ServerFrame_DirListing)(nil),
+		(*ServerFrame_FileChunk)(nil),
+		(*ServerFrame_FileChange)(nil),
+		(*ServerFrame_Transfer)(nil),
+		(*ServerFrame_TransferList)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[10].OneofWrappers = []any{
 		(*Event_ProjectUpserted)(nil),
@@ -2058,6 +2427,7 @@ func file_aven_v1_daemon_proto_init() {
 		(*Event_PullRequestUpserted)(nil),
 		(*Event_MachineUpserted)(nil),
 		(*Event_MachineRemoved)(nil),
+		(*Event_TransferUpserted)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

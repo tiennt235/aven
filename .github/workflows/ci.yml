@@ -60,7 +60,7 @@ jobs:
       - name: Go tests (Windows host packages)
         if: runner.os == 'Windows'
         working-directory: daemon
-        run: go test ./internal/paths/... ./internal/rpc/... ./internal/events/... ./internal/store/... ./internal/files/... ./internal/ports/... ./internal/sessions/... ./internal/agents/... ./cmd/...
+        run: go test ./internal/paths/... ./internal/rpc/... ./internal/events/... ./internal/store/... ./internal/files/... ./internal/ports/... ./internal/sessions/... ./internal/agents/... ./internal/machines/... ./internal/sshx/... ./internal/coder/... ./cmd/...
       - name: Desktop bundle
         run: pnpm --filter @aven/desktop build
 

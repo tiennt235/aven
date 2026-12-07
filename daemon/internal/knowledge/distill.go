@@ -282,32 +282,21 @@ func tail(s string) string {
 	return s
 }
 
+// draftJSON is the answer distillPrompt asks the agent for.
+type draftJSON struct {
+	Notes []struct {
+		Path             string `json:"path"`
+		Markdown         string `json:"markdown"`
+		AppendToExisting bool   `json:"append_to_existing"`
+	} `json:"notes"`
+	Remarks string `json:"remarks"`
+}
+
 // parseDraft reads the CLI's JSON answer, tolerating a fenced code block
 // or text around the object.
 func parseDraft(out string) (*avenv1.DistillDraft, error) {
-	text := strings.TrimSpace(out)
-	if i := strings.Index(text, "```"); i >= 0 {
-		rest := text[i+3:]
-		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
-			rest = rest[nl+1:]
-		}
-		if j := strings.LastIndex(rest, "```"); j >= 0 {
-			rest = rest[:j]
-		}
-		text = strings.TrimSpace(rest)
-	}
-	if i, j := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}'); i >= 0 && j > i {
-		text = text[i : j+1]
-	}
-	var d struct {
-		Notes []struct {
-			Path             string `json:"path"`
-			Markdown         string `json:"markdown"`
-			AppendToExisting bool   `json:"append_to_existing"`
-		} `json:"notes"`
-		Remarks string `json:"remarks"`
-	}
-	if err := json.Unmarshal([]byte(text), &d); err != nil {
+	var d draftJSON
+	if err := decodeDraft(out, &d); err != nil {
 		return nil, fmt.Errorf("the agent's answer is not the expected JSON (%v): %s", err, tail(out))
 	}
 	draft := &avenv1.DistillDraft{Remarks: d.Remarks}
@@ -318,6 +307,55 @@ func parseDraft(out string) (*avenv1.DistillDraft, error) {
 		draft.Notes = append(draft.Notes, &avenv1.DraftNote{Path: n.Path, Markdown: n.Markdown, AppendToExisting: n.AppendToExisting})
 	}
 	return draft, nil
+}
+
+// maxDraftStarts bounds how many "{" decodeDraft tries as the start of
+// the answer object.
+const maxDraftStarts = 64
+
+// decodeDraft finds the draft object in an answer: the whole answer, the
+// body of a fence the answer starts with, or else the first JSON object
+// with a "notes" or "remarks" key. Note markdown holds fences and braces
+// of its own, so the object is found by decoding, not by searching for
+// "```" or the last "}".
+func decodeDraft(out string, d *draftJSON) error {
+	text := strings.TrimSpace(out)
+	if rest, ok := strings.CutPrefix(text, "```"); ok {
+		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+			rest = rest[nl+1:] // the info string, e.g. "json"
+		}
+		rest = strings.TrimSuffix(strings.TrimSpace(rest), "```")
+		if json.Unmarshal([]byte(rest), d) == nil {
+			return nil
+		}
+	}
+	*d = draftJSON{}
+	firstErr := json.Unmarshal([]byte(text), d)
+	if firstErr == nil {
+		return nil
+	}
+	for i, tries := 0, 0; tries < maxDraftStarts; i, tries = i+1, tries+1 {
+		j := strings.IndexByte(text[i:], '{')
+		if j < 0 {
+			break
+		}
+		i += j
+		// A Decoder reads one value and ignores what follows it.
+		var raw json.RawMessage
+		if json.NewDecoder(strings.NewReader(text[i:])).Decode(&raw) != nil {
+			continue
+		}
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(raw, &keys) != nil || (keys["notes"] == nil && keys["remarks"] == nil) {
+			continue
+		}
+		*d = draftJSON{}
+		if err := json.Unmarshal(raw, d); err != nil {
+			return err
+		}
+		return nil
+	}
+	return firstErr
 }
 
 // sanitizePath makes a note path safe: relative to the vault, no dot

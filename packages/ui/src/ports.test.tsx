@@ -184,7 +184,11 @@ describe("URLs from agents", () => {
     setSetting("openUrlsIn", "aven");
     const bh = fakeBrowserHost();
     // jsdom lays nothing out; give the web view placeholder a size.
-    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ x: 600, y: 90, left: 600, top: 90, width: 500, height: 400, right: 1100, bottom: 490, toJSON() {} });
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.classList.contains("web-view-slot")
+        ? ({ x: 600, y: 90, left: 600, top: 90, width: 500, height: 400, right: 1100, bottom: 490, toJSON() {} } as DOMRect)
+        : ({ x: 0, y: 0, left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, toJSON() {} } as DOMRect);
+    });
     const { openExternal } = start(d, { browserHost: bh.host });
     await waitFor(() => expect(d.callsOf("watchEvents").length).toBeGreaterThan(0));
 

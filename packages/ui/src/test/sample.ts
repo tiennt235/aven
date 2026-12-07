@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { AgentStatus, ChecksState, CoderStatusSchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema } from "@aven/protocol";
+import { AgentStatus, ChecksState, CoderStatusSchema, DeviceSchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema } from "@aven/protocol";
 import { FakeDaemon } from "./fakeDaemon.js";
 
 const esc = "\x1b[";
@@ -183,6 +183,14 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.updateForward(waiting.id, { activeConnections: 0, state: PortForwardState.WAITING });
   const fw = [...d.forwards.values()][0]!;
   d.updateForward(fw.id, { activeConnections: 3 });
+
+  // M7: agent profiles; M9: remote access on the Tailscale address with a paired phone.
+  d.addProfile({ name: "reviewer", kind: "claude-code", model: "opus", description: "Reviews the branch diff and leaves notes" });
+  d.addProfile({ name: "ci-fixer", kind: "claude-code", description: "Reads failed CI logs and fixes the build" });
+  d.addProfile({ name: "docs", kind: "codex", description: "Keeps README and docs/ current" });
+  build.addProfile({ name: "bench", kind: "claude-code", description: "Runs Go benchmarks and compares" });
+  d.remoteAccess = { ...d.remoteAccess, enabled: true, bindAddress: "100.101.102.103", port: 7420, urls: ["http://100.101.102.103:7420/"] };
+  d.devices.set("dev_1", create(DeviceSchema, { id: "dev_1", name: "Pixel 9", pairedAtUnixMs: BigInt(Date.now() - 86_400_000 * 3), lastSeenUnixMs: BigInt(Date.now() - 600_000), lastAddress: "100.90.4.7:52114" }));
 
   // M4: Coder workspaces (logged in).
   d.coder = create(CoderStatusSchema, { authenticated: true, username: "dev", deploymentUrl: "https://coder.example.com" });

@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useOverlay } from "./overlay.js";
 
 export interface Toast {
   id: number;
@@ -19,13 +20,15 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
 }
 
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  useOverlay(el);
   useEffect(() => {
     const t = setTimeout(onDismiss, 12_000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <div className={`toast ${toast.bad ? "bad" : ""}`} role={toast.bad ? "alert" : "status"}>
+    <div ref={el} className={`toast ${toast.bad ? "bad" : ""}`} role={toast.bad ? "alert" : "status"}>
       <span className="toast-text">{toast.text}</span>
       {toast.action ? (
         <button

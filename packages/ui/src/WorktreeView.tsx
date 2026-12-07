@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { Project, Worktree } from "@aven/protocol";
 import { RemoveWorktreeConfirm } from "./forms.js";
+import { Modal } from "./Modal.js";
+import { StartWithProfile } from "./profiles/StartWithProfile.js";
 import { PrPanel } from "./pr.js";
 import { byCreated, isExited, sessionLabel, statusClass, statusLabel, worktreeLabel } from "./model.js";
 import { StartAgentMenu } from "./StartAgentMenu.js";
@@ -22,6 +24,7 @@ export function WorktreeView({
   browser,
   browserOpen,
   onToggleBrowser,
+  onDistill,
 }: {
   store: Store;
   state: StoreState;
@@ -38,7 +41,10 @@ export function WorktreeView({
   browser?: ReactNode;
   browserOpen?: boolean;
   onToggleBrowser?: () => void;
+  /** "Distill selection…" in a terminal: hand the text to the knowledge flow. */
+  onDistill?: (text: string) => void;
 }) {
+  const [withProfile, setWithProfile] = useState(false);
   const [removing, setRemoving] = useState(false);
   const action = useAction();
   const connected = state.client !== null;
@@ -77,6 +83,7 @@ export function WorktreeView({
             worktreeId={worktree.id}
             disabled={!connected}
             onStarted={(a) => a.sessionId && onActivate(a.sessionId)}
+            onStartWithProfile={state.client ? () => setWithProfile(true) : undefined}
           />
           {!worktree.isMain ? (
             <button type="button" className="btn ghost" disabled={!connected} onClick={() => setRemoving((v) => !v)}>
@@ -93,6 +100,18 @@ export function WorktreeView({
       {strip}
       <PrPanel store={store} state={state} worktree={worktree} onActivate={onActivate} />
 
+      {withProfile && state.client ? (
+        <Modal title="Start with profile" onClose={() => setWithProfile(false)}>
+          <StartWithProfile
+            client={state.client}
+            worktreeId={worktree.id}
+            onStarted={(a) => {
+              setWithProfile(false);
+              if (a.sessionId) onActivate(a.sessionId);
+            }}
+          />
+        </Modal>
+      ) : null}
       {removing ? <RemoveWorktreeConfirm store={store} worktree={worktree} onCancel={() => setRemoving(false)} onRemoved={onRemoved} /> : null}
 
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
@@ -152,7 +171,7 @@ export function WorktreeView({
 
           <div className="terminals">
             {sessions.map((s) => (
-              <TerminalPane key={s.id} client={state.client} session={s} visible={s.id === active?.id} onClose={() => close(s.id)} />
+              <TerminalPane key={s.id} client={state.client} session={s} visible={s.id === active?.id} onClose={() => close(s.id)} onDistill={onDistill} />
             ))}
             {sessions.length === 0 ? (
               <div className="terminals-empty">

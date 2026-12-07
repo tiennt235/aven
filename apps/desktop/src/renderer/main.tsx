@@ -21,6 +21,7 @@ createRoot(document.getElementById("root")!).render(
       hostPathForFile={(f) => window.aven.getPathForFile(f)}
       openExternal={(url) => window.aven.openExternal(url)}
       browserHost={window.aven.browser}
+      localClient
     />
   </StrictMode>,
 );

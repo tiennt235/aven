@@ -90,9 +90,9 @@ type Service struct {
 	settings settings
 	lis      *listener // nil when not listening
 	lisErr   string
-	pairings map[string]*pairing      // by code
+	pairings map[string]*pairing        // by code
 	conns    map[string]map[*int]func() // device id -> open connections' closers
-	attempts map[string][]time.Time   // pairing attempts by client IP
+	attempts map[string][]time.Time     // pairing attempts by client IP
 }
 
 type settings struct {

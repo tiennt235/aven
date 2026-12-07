@@ -41,6 +41,7 @@ var worktreeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // Options configures the service.
 type Options struct {
 	// WorktreeRoot is where new worktrees go: <root>/<project name>/<worktree name>.
+	// A project whose name is already used there gets <project name>-<id suffix>.
 	WorktreeRoot string
 	// RunSetup starts the worktree's setup script (scriptPath is absolute).
 	// It is called after CreateWorktree when run_setup is set and the
@@ -73,6 +74,16 @@ var schema = []string{
 		path TEXT NOT NULL UNIQUE,
 		created_at INTEGER NOT NULL
 	)`,
+	// worktree_dir: directory under the worktree root holding the
+	// project's worktrees, chosen once at add time (see worktreeDir).
+	`ALTER TABLE projects ADD COLUMN worktree_dir TEXT NOT NULL DEFAULT ''`,
+	// Projects added before the column existed: the oldest project with a
+	// name keeps it, later ones get the id suffix.
+	`UPDATE projects SET worktree_dir = CASE
+		WHEN EXISTS (SELECT 1 FROM projects o WHERE o.name = projects.name
+			AND (o.created_at < projects.created_at OR (o.created_at = projects.created_at AND o.id < projects.id)))
+		THEN name || '-' || substr(id, -6)
+		ELSE name END`,
 }
 
 // New migrates the projects schema and returns the service.
@@ -212,12 +223,53 @@ func (s *Service) AddProject(ctx context.Context, req *avenv1.AddProjectRequest)
 		DefaultBaseBranch: defaultBaseBranch(ctx, root),
 		CreatedAtUnixMs:   time.Now().UnixMilli(),
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO projects(id, name, path, default_base_branch, created_at) VALUES(?, ?, ?, ?, ?)`,
-		p.Id, p.Name, p.Path, p.DefaultBaseBranch, p.CreatedAtUnixMs); err != nil {
+	dir, err := s.worktreeDir(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO projects(id, name, path, default_base_branch, created_at, worktree_dir) VALUES(?, ?, ?, ?, ?, ?)`,
+		p.Id, p.Name, p.Path, p.DefaultBaseBranch, p.CreatedAtUnixMs, dir); err != nil {
 		return nil, err
 	}
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_ProjectUpserted{ProjectUpserted: p}})
 	return p, nil
+}
+
+// worktreeDir picks the directory under the worktree root for a new
+// project: its name, unless another project already uses that name, or the
+// directory holds worktrees of another repository (e.g. a project that was
+// removed and its worktrees kept). Then <name>-<last 6 chars of id>.
+func (s *Service) worktreeDir(ctx context.Context, p *avenv1.Project) (string, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE worktree_dir = ? OR name = ?`, p.Name, p.Name).Scan(&n); err != nil {
+		return "", err
+	}
+	if n == 0 && !holdsOtherRepo(ctx, filepath.Join(s.opts.WorktreeRoot, p.Name), p.Path) {
+		return p.Name, nil
+	}
+	return p.Name + "-" + p.Id[len(p.Id)-6:], nil
+}
+
+// holdsOtherRepo reports whether dir has a checkout (a subdirectory with a
+// .git entry) belonging to a repository other than root.
+func holdsOtherRepo(ctx context.Context, dir, root string) bool {
+	if dir == "" || !filepath.IsAbs(dir) {
+		return false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		sub := filepath.Join(dir, e.Name())
+		if _, err := os.Lstat(filepath.Join(sub, ".git")); !e.IsDir() || err != nil {
+			continue
+		}
+		if r, err := repoRoot(ctx, sub); err == nil && r != root {
+			return true
+		}
+	}
+	return false
 }
 
 // repoRoot returns the main checkout of the repository containing dir,
@@ -420,7 +472,7 @@ func (s *Service) worktree(ctx context.Context, p *avenv1.Project, id string) (*
 	return nil, rpc.NotFound("worktree %q not found", id)
 }
 
-// CreateWorktree adds a worktree at <WorktreeRoot>/<project>/<name>. An
+// CreateWorktree adds a worktree at <WorktreeRoot>/<project dir>/<name>. An
 // existing branch is checked out; otherwise a new branch starts at base_ref.
 func (s *Service) CreateWorktree(ctx context.Context, req *avenv1.CreateWorktreeRequest) (*avenv1.Worktree, error) {
 	name := req.GetName()
@@ -452,7 +504,11 @@ func (s *Service) CreateWorktree(ctx context.Context, req *avenv1.CreateWorktree
 	} else if !ok {
 		return nil, rpc.InvalidArgument("invalid branch name %q", branch)
 	}
-	path := filepath.Join(s.opts.WorktreeRoot, p.Name, name)
+	var dir string
+	if err := s.db.QueryRowContext(ctx, `SELECT worktree_dir FROM projects WHERE id = ?`, p.Id).Scan(&dir); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(s.opts.WorktreeRoot, dir, name)
 	if _, err := os.Lstat(path); err == nil {
 		return nil, rpc.InvalidArgument("%s already exists", path)
 	}

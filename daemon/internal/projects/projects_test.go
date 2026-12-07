@@ -630,3 +630,74 @@ func TestParseWorktreeList(t *testing.T) {
 		}
 	}
 }
+
+func TestWorktreeDirPerProject(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, Options{})
+	a := f.add(t, newRepo(t, "app"))
+	b := f.add(t, newRepo(t, "app"))
+	wa := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: a.Id, Name: "fix"})
+	wb := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: b.Id, Name: "fix"})
+	if wa.Path != filepath.Join(f.root, "app", "fix") {
+		t.Fatalf("first project: %s", wa.Path)
+	}
+	bDir := "app-" + b.Id[len(b.Id)-6:]
+	if wb.Path != filepath.Join(f.root, bDir, "fix") {
+		t.Fatalf("second project: %s", wb.Path)
+	}
+	// Stable: later creates use the same directory.
+	if wb2 := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: b.Id, Name: "two"}); filepath.Dir(wb2.Path) != filepath.Join(f.root, bDir) {
+		t.Fatalf("second project moved: %s", wb2.Path)
+	}
+
+	// An explicit name taken by another project also gets the suffix.
+	c, err := f.svc.AddProject(ctx, &avenv1.AddProjectRequest{Path: newRepo(t, "other"), Name: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wc := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: c.Id, Name: "fix"}); wc.Path != filepath.Join(f.root, "app-"+c.Id[len(c.Id)-6:], "fix") {
+		t.Fatalf("named project: %s", wc.Path)
+	}
+
+	// Project a is removed but its worktree stays on disk: a different repo
+	// named "app" must not move in, while re-adding a's repo reclaims it.
+	for _, p := range []*avenv1.Project{a, b, c} {
+		if err := f.svc.RemoveProject(ctx, &avenv1.RemoveProjectRequest{ProjectId: p.Id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := f.add(t, newRepo(t, "app"))
+	if wd := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: d.Id, Name: "fix"}); wd.Path != filepath.Join(f.root, "app-"+d.Id[len(d.Id)-6:], "fix") {
+		t.Fatalf("project over kept worktrees: %s", wd.Path)
+	}
+	if err := f.svc.RemoveProject(ctx, &avenv1.RemoveProjectRequest{ProjectId: d.Id}); err != nil {
+		t.Fatal(err)
+	}
+	a2 := f.add(t, a.Path)
+	if w := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: a2.Id, Name: "again"}); w.Path != filepath.Join(f.root, "app", "again") {
+		t.Fatalf("re-added project: %s", w.Path)
+	}
+}
+
+func TestWorktreeDirMigration(t *testing.T) {
+	ctx := context.Background()
+	db := store.OpenTest(t)
+	// Database from before worktree_dir existed, with two "app" projects.
+	if err := db.Migrate(ctx, "projects", schema[:2]); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range [][]any{{"prj_old000aaaaaa", 1}, {"prj_new000bbbbbb", 2}} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO projects(id, name, path, default_base_branch, created_at) VALUES(?, 'app', ?, 'main', ?)`, r[0], "/r/"+r[0].(string), r[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := New(ctx, db, events.New(), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"prj_old000aaaaaa": "app", "prj_new000bbbbbb": "app-bbbbbb"} {
+		var dir string
+		if err := db.QueryRowContext(ctx, `SELECT worktree_dir FROM projects WHERE id = ?`, id).Scan(&dir); err != nil || dir != want {
+			t.Fatalf("%s: dir %q (%v), want %q", id, dir, err, want)
+		}
+	}
+}

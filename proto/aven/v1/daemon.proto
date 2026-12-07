@@ -4,6 +4,7 @@ package aven.v1;
 
 import "aven/v1/agents.proto";
 import "aven/v1/github.proto";
+import "aven/v1/machines.proto";
 import "aven/v1/projects.proto";
 import "aven/v1/sessions.proto";
 
@@ -17,6 +18,10 @@ option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 
 message ClientFrame {
   uint64 id = 1;
+  // Target machine id; empty means the daemon that received the frame.
+  // The host daemon forwards frames for remote machines and relays every
+  // response frame back with the original id.
+  string machine = 3;
   oneof call {
     CancelRequest cancel = 2;
     GetInfoRequest get_info = 10;
@@ -52,6 +57,14 @@ message ClientFrame {
     RefreshPullRequestsRequest refresh_pull_requests = 52;
     CreatePullRequestRequest create_pull_request = 53;
     GetCheckLogRequest get_check_log = 54;
+
+    // Remote machines (machines.proto); host daemon only.
+    ListMachinesRequest list_machines = 60;
+    AddMachineRequest add_machine = 61;
+    RemoveMachineRequest remove_machine = 62;
+    ConnectMachineRequest connect_machine = 63;
+    DisconnectMachineRequest disconnect_machine = 64;
+    ListSshConfigHostsRequest list_ssh_config_hosts = 65;
   }
 }
 
@@ -83,6 +96,10 @@ message ServerFrame {
     WorktreePullRequestList worktree_pull_request_list = 51;
     PullRequest pull_request = 52;
     CheckLog check_log = 53;
+
+    Machine machine = 60;
+    MachineList machine_list = 61;
+    SshConfigHostList ssh_config_host_list = 62;
   }
 }
 
@@ -148,5 +165,8 @@ message Event {
     // Agent id.
     string agent_removed = 8;
     WorktreePullRequest pull_request_upserted = 9;
+    Machine machine_upserted = 10;
+    // Machine id.
+    string machine_removed = 11;
   }
 }

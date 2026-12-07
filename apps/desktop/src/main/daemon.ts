@@ -18,7 +18,7 @@ export function socketPath(): string {
 export function daemonBinary(): string {
   if (process.env.AVEN_DAEMON_BIN) return process.env.AVEN_DAEMON_BIN;
   const exe = process.platform === "win32" ? "avend.exe" : "avend";
-  if (app.isPackaged) return join(process.resourcesPath, "bin", exe);
+  if (app.isPackaged) return join(process.resourcesPath, "bin", "host", exe);
   // Dev: this file is bundled to apps/desktop/out/main/index.js.
   return join(import.meta.dirname, "..", "..", "..", "..", "daemon", "bin", "host", exe);
 }

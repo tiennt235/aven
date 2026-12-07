@@ -79,6 +79,10 @@ func (ErrorCode) EnumDescriptor() ([]byte, []int) {
 type ClientFrame struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Target machine id; empty means the daemon that received the frame.
+	// The host daemon forwards frames for remote machines and relays every
+	// response frame back with the original id.
+	Machine string `protobuf:"bytes,3,opt,name=machine,proto3" json:"machine,omitempty"`
 	// Types that are valid to be assigned to Call:
 	//
 	//	*ClientFrame_Cancel
@@ -107,6 +111,12 @@ type ClientFrame struct {
 	//	*ClientFrame_RefreshPullRequests
 	//	*ClientFrame_CreatePullRequest
 	//	*ClientFrame_GetCheckLog
+	//	*ClientFrame_ListMachines
+	//	*ClientFrame_AddMachine
+	//	*ClientFrame_RemoveMachine
+	//	*ClientFrame_ConnectMachine
+	//	*ClientFrame_DisconnectMachine
+	//	*ClientFrame_ListSshConfigHosts
 	Call          isClientFrame_Call `protobuf_oneof:"call"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -147,6 +157,13 @@ func (x *ClientFrame) GetId() uint64 {
 		return x.Id
 	}
 	return 0
+}
+
+func (x *ClientFrame) GetMachine() string {
+	if x != nil {
+		return x.Machine
+	}
+	return ""
 }
 
 func (x *ClientFrame) GetCall() isClientFrame_Call {
@@ -390,6 +407,60 @@ func (x *ClientFrame) GetGetCheckLog() *GetCheckLogRequest {
 	return nil
 }
 
+func (x *ClientFrame) GetListMachines() *ListMachinesRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListMachines); ok {
+			return x.ListMachines
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetAddMachine() *AddMachineRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_AddMachine); ok {
+			return x.AddMachine
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetRemoveMachine() *RemoveMachineRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_RemoveMachine); ok {
+			return x.RemoveMachine
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetConnectMachine() *ConnectMachineRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ConnectMachine); ok {
+			return x.ConnectMachine
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetDisconnectMachine() *DisconnectMachineRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_DisconnectMachine); ok {
+			return x.DisconnectMachine
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListSshConfigHosts() *ListSshConfigHostsRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListSshConfigHosts); ok {
+			return x.ListSshConfigHosts
+		}
+	}
+	return nil
+}
+
 type isClientFrame_Call interface {
 	isClientFrame_Call()
 }
@@ -502,6 +573,31 @@ type ClientFrame_GetCheckLog struct {
 	GetCheckLog *GetCheckLogRequest `protobuf:"bytes,54,opt,name=get_check_log,json=getCheckLog,proto3,oneof"`
 }
 
+type ClientFrame_ListMachines struct {
+	// Remote machines (machines.proto); host daemon only.
+	ListMachines *ListMachinesRequest `protobuf:"bytes,60,opt,name=list_machines,json=listMachines,proto3,oneof"`
+}
+
+type ClientFrame_AddMachine struct {
+	AddMachine *AddMachineRequest `protobuf:"bytes,61,opt,name=add_machine,json=addMachine,proto3,oneof"`
+}
+
+type ClientFrame_RemoveMachine struct {
+	RemoveMachine *RemoveMachineRequest `protobuf:"bytes,62,opt,name=remove_machine,json=removeMachine,proto3,oneof"`
+}
+
+type ClientFrame_ConnectMachine struct {
+	ConnectMachine *ConnectMachineRequest `protobuf:"bytes,63,opt,name=connect_machine,json=connectMachine,proto3,oneof"`
+}
+
+type ClientFrame_DisconnectMachine struct {
+	DisconnectMachine *DisconnectMachineRequest `protobuf:"bytes,64,opt,name=disconnect_machine,json=disconnectMachine,proto3,oneof"`
+}
+
+type ClientFrame_ListSshConfigHosts struct {
+	ListSshConfigHosts *ListSshConfigHostsRequest `protobuf:"bytes,65,opt,name=list_ssh_config_hosts,json=listSshConfigHosts,proto3,oneof"`
+}
+
 func (*ClientFrame_Cancel) isClientFrame_Call() {}
 
 func (*ClientFrame_GetInfo) isClientFrame_Call() {}
@@ -554,6 +650,18 @@ func (*ClientFrame_CreatePullRequest) isClientFrame_Call() {}
 
 func (*ClientFrame_GetCheckLog) isClientFrame_Call() {}
 
+func (*ClientFrame_ListMachines) isClientFrame_Call() {}
+
+func (*ClientFrame_AddMachine) isClientFrame_Call() {}
+
+func (*ClientFrame_RemoveMachine) isClientFrame_Call() {}
+
+func (*ClientFrame_ConnectMachine) isClientFrame_Call() {}
+
+func (*ClientFrame_DisconnectMachine) isClientFrame_Call() {}
+
+func (*ClientFrame_ListSshConfigHosts) isClientFrame_Call() {}
+
 type ServerFrame struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -579,6 +687,9 @@ type ServerFrame struct {
 	//	*ServerFrame_WorktreePullRequestList
 	//	*ServerFrame_PullRequest
 	//	*ServerFrame_CheckLog
+	//	*ServerFrame_Machine
+	//	*ServerFrame_MachineList
+	//	*ServerFrame_SshConfigHostList
 	Body          isServerFrame_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -806,6 +917,33 @@ func (x *ServerFrame) GetCheckLog() *CheckLog {
 	return nil
 }
 
+func (x *ServerFrame) GetMachine() *Machine {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Machine); ok {
+			return x.Machine
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetMachineList() *MachineList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_MachineList); ok {
+			return x.MachineList
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetSshConfigHostList() *SshConfigHostList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_SshConfigHostList); ok {
+			return x.SshConfigHostList
+		}
+	}
+	return nil
+}
+
 type isServerFrame_Body interface {
 	isServerFrame_Body()
 }
@@ -887,6 +1025,18 @@ type ServerFrame_CheckLog struct {
 	CheckLog *CheckLog `protobuf:"bytes,53,opt,name=check_log,json=checkLog,proto3,oneof"`
 }
 
+type ServerFrame_Machine struct {
+	Machine *Machine `protobuf:"bytes,60,opt,name=machine,proto3,oneof"`
+}
+
+type ServerFrame_MachineList struct {
+	MachineList *MachineList `protobuf:"bytes,61,opt,name=machine_list,json=machineList,proto3,oneof"`
+}
+
+type ServerFrame_SshConfigHostList struct {
+	SshConfigHostList *SshConfigHostList `protobuf:"bytes,62,opt,name=ssh_config_host_list,json=sshConfigHostList,proto3,oneof"`
+}
+
 func (*ServerFrame_Error) isServerFrame_Body() {}
 
 func (*ServerFrame_Ok) isServerFrame_Body() {}
@@ -924,6 +1074,12 @@ func (*ServerFrame_WorktreePullRequestList) isServerFrame_Body() {}
 func (*ServerFrame_PullRequest) isServerFrame_Body() {}
 
 func (*ServerFrame_CheckLog) isServerFrame_Body() {}
+
+func (*ServerFrame_Machine) isServerFrame_Body() {}
+
+func (*ServerFrame_MachineList) isServerFrame_Body() {}
+
+func (*ServerFrame_SshConfigHostList) isServerFrame_Body() {}
 
 type Error struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1342,6 +1498,8 @@ type Event struct {
 	//	*Event_AgentUpserted
 	//	*Event_AgentRemoved
 	//	*Event_PullRequestUpserted
+	//	*Event_MachineUpserted
+	//	*Event_MachineRemoved
 	Kind          isEvent_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1465,6 +1623,24 @@ func (x *Event) GetPullRequestUpserted() *WorktreePullRequest {
 	return nil
 }
 
+func (x *Event) GetMachineUpserted() *Machine {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_MachineUpserted); ok {
+			return x.MachineUpserted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetMachineRemoved() string {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_MachineRemoved); ok {
+			return x.MachineRemoved
+		}
+	}
+	return ""
+}
+
 type isEvent_Kind interface {
 	isEvent_Kind()
 }
@@ -1509,6 +1685,15 @@ type Event_PullRequestUpserted struct {
 	PullRequestUpserted *WorktreePullRequest `protobuf:"bytes,9,opt,name=pull_request_upserted,json=pullRequestUpserted,proto3,oneof"`
 }
 
+type Event_MachineUpserted struct {
+	MachineUpserted *Machine `protobuf:"bytes,10,opt,name=machine_upserted,json=machineUpserted,proto3,oneof"`
+}
+
+type Event_MachineRemoved struct {
+	// Machine id.
+	MachineRemoved string `protobuf:"bytes,11,opt,name=machine_removed,json=machineRemoved,proto3,oneof"`
+}
+
 func (*Event_ProjectUpserted) isEvent_Kind() {}
 
 func (*Event_ProjectRemoved) isEvent_Kind() {}
@@ -1527,13 +1712,18 @@ func (*Event_AgentRemoved) isEvent_Kind() {}
 
 func (*Event_PullRequestUpserted) isEvent_Kind() {}
 
+func (*Event_MachineUpserted) isEvent_Kind() {}
+
+func (*Event_MachineRemoved) isEvent_Kind() {}
+
 var File_aven_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\n" +
-	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x14aven/v1/github.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xd1\x0e\n" +
+	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x14aven/v1/github.proto\x1a\x16aven/v1/machines.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xaf\x12\n" +
 	"\vClientFrame\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x04R\x02id\x120\n" +
+	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x18\n" +
+	"\amachine\x18\x03 \x01(\tR\amachine\x120\n" +
 	"\x06cancel\x18\x02 \x01(\v2\x16.aven.v1.CancelRequestH\x00R\x06cancel\x124\n" +
 	"\bget_info\x18\n" +
 	" \x01(\v2\x17.aven.v1.GetInfoRequestH\x00R\agetInfo\x12I\n" +
@@ -1564,8 +1754,15 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x12list_pull_requests\x183 \x01(\v2 .aven.v1.ListPullRequestsRequestH\x00R\x10listPullRequests\x12Y\n" +
 	"\x15refresh_pull_requests\x184 \x01(\v2#.aven.v1.RefreshPullRequestsRequestH\x00R\x13refreshPullRequests\x12S\n" +
 	"\x13create_pull_request\x185 \x01(\v2!.aven.v1.CreatePullRequestRequestH\x00R\x11createPullRequest\x12A\n" +
-	"\rget_check_log\x186 \x01(\v2\x1b.aven.v1.GetCheckLogRequestH\x00R\vgetCheckLogB\x06\n" +
-	"\x04call\"\xbe\b\n" +
+	"\rget_check_log\x186 \x01(\v2\x1b.aven.v1.GetCheckLogRequestH\x00R\vgetCheckLog\x12C\n" +
+	"\rlist_machines\x18< \x01(\v2\x1c.aven.v1.ListMachinesRequestH\x00R\flistMachines\x12=\n" +
+	"\vadd_machine\x18= \x01(\v2\x1a.aven.v1.AddMachineRequestH\x00R\n" +
+	"addMachine\x12F\n" +
+	"\x0eremove_machine\x18> \x01(\v2\x1d.aven.v1.RemoveMachineRequestH\x00R\rremoveMachine\x12I\n" +
+	"\x0fconnect_machine\x18? \x01(\v2\x1e.aven.v1.ConnectMachineRequestH\x00R\x0econnectMachine\x12R\n" +
+	"\x12disconnect_machine\x18@ \x01(\v2!.aven.v1.DisconnectMachineRequestH\x00R\x11disconnectMachine\x12W\n" +
+	"\x15list_ssh_config_hosts\x18A \x01(\v2\".aven.v1.ListSshConfigHostsRequestH\x00R\x12listSshConfigHostsB\x06\n" +
+	"\x04call\"\xf6\t\n" +
 	"\vServerFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x10\n" +
 	"\x03end\x18\x02 \x01(\bR\x03end\x12&\n" +
@@ -1589,7 +1786,10 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\rgithub_status\x182 \x01(\v2\x15.aven.v1.GitHubStatusH\x00R\fgithubStatus\x12_\n" +
 	"\x1aworktree_pull_request_list\x183 \x01(\v2 .aven.v1.WorktreePullRequestListH\x00R\x17worktreePullRequestList\x129\n" +
 	"\fpull_request\x184 \x01(\v2\x14.aven.v1.PullRequestH\x00R\vpullRequest\x120\n" +
-	"\tcheck_log\x185 \x01(\v2\x11.aven.v1.CheckLogH\x00R\bcheckLogB\x06\n" +
+	"\tcheck_log\x185 \x01(\v2\x11.aven.v1.CheckLogH\x00R\bcheckLog\x12,\n" +
+	"\amachine\x18< \x01(\v2\x10.aven.v1.MachineH\x00R\amachine\x129\n" +
+	"\fmachine_list\x18= \x01(\v2\x14.aven.v1.MachineListH\x00R\vmachineList\x12M\n" +
+	"\x14ssh_config_host_list\x18> \x01(\v2\x1a.aven.v1.SshConfigHostListH\x00R\x11sshConfigHostListB\x06\n" +
 	"\x04body\"I\n" +
 	"\x05Error\x12&\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x12.aven.v1.ErrorCodeR\x04code\x12\x18\n" +
@@ -1613,7 +1813,7 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12-\n" +
 	"\x13server_time_unix_ms\x18\x02 \x01(\x03R\x10serverTimeUnixMs\"\x04\n" +
 	"\x02Ok\"\x14\n" +
-	"\x12WatchEventsRequest\"\x86\x04\n" +
+	"\x12WatchEventsRequest\"\xf0\x04\n" +
 	"\x05Event\x12=\n" +
 	"\x10project_upserted\x18\x01 \x01(\v2\x10.aven.v1.ProjectH\x00R\x0fprojectUpserted\x12)\n" +
 	"\x0fproject_removed\x18\x02 \x01(\tH\x00R\x0eprojectRemoved\x12@\n" +
@@ -1623,7 +1823,10 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x0fsession_removed\x18\x06 \x01(\tH\x00R\x0esessionRemoved\x127\n" +
 	"\x0eagent_upserted\x18\a \x01(\v2\x0e.aven.v1.AgentH\x00R\ragentUpserted\x12%\n" +
 	"\ragent_removed\x18\b \x01(\tH\x00R\fagentRemoved\x12R\n" +
-	"\x15pull_request_upserted\x18\t \x01(\v2\x1c.aven.v1.WorktreePullRequestH\x00R\x13pullRequestUpsertedB\x06\n" +
+	"\x15pull_request_upserted\x18\t \x01(\v2\x1c.aven.v1.WorktreePullRequestH\x00R\x13pullRequestUpserted\x12=\n" +
+	"\x10machine_upserted\x18\n" +
+	" \x01(\v2\x10.aven.v1.MachineH\x00R\x0fmachineUpserted\x12)\n" +
+	"\x0fmachine_removed\x18\v \x01(\tH\x00R\x0emachineRemovedB\x06\n" +
 	"\x04kind*\x99\x01\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
@@ -1681,21 +1884,30 @@ var file_aven_v1_daemon_proto_goTypes = []any{
 	(*RefreshPullRequestsRequest)(nil), // 31: aven.v1.RefreshPullRequestsRequest
 	(*CreatePullRequestRequest)(nil),   // 32: aven.v1.CreatePullRequestRequest
 	(*GetCheckLogRequest)(nil),         // 33: aven.v1.GetCheckLogRequest
-	(*Project)(nil),                    // 34: aven.v1.Project
-	(*ProjectList)(nil),                // 35: aven.v1.ProjectList
-	(*Worktree)(nil),                   // 36: aven.v1.Worktree
-	(*WorktreeList)(nil),               // 37: aven.v1.WorktreeList
-	(*Session)(nil),                    // 38: aven.v1.Session
-	(*SessionList)(nil),                // 39: aven.v1.SessionList
-	(*SessionOutput)(nil),              // 40: aven.v1.SessionOutput
-	(*AgentKindList)(nil),              // 41: aven.v1.AgentKindList
-	(*Agent)(nil),                      // 42: aven.v1.Agent
-	(*AgentList)(nil),                  // 43: aven.v1.AgentList
-	(*GitHubStatus)(nil),               // 44: aven.v1.GitHubStatus
-	(*WorktreePullRequestList)(nil),    // 45: aven.v1.WorktreePullRequestList
-	(*PullRequest)(nil),                // 46: aven.v1.PullRequest
-	(*CheckLog)(nil),                   // 47: aven.v1.CheckLog
-	(*WorktreePullRequest)(nil),        // 48: aven.v1.WorktreePullRequest
+	(*ListMachinesRequest)(nil),        // 34: aven.v1.ListMachinesRequest
+	(*AddMachineRequest)(nil),          // 35: aven.v1.AddMachineRequest
+	(*RemoveMachineRequest)(nil),       // 36: aven.v1.RemoveMachineRequest
+	(*ConnectMachineRequest)(nil),      // 37: aven.v1.ConnectMachineRequest
+	(*DisconnectMachineRequest)(nil),   // 38: aven.v1.DisconnectMachineRequest
+	(*ListSshConfigHostsRequest)(nil),  // 39: aven.v1.ListSshConfigHostsRequest
+	(*Project)(nil),                    // 40: aven.v1.Project
+	(*ProjectList)(nil),                // 41: aven.v1.ProjectList
+	(*Worktree)(nil),                   // 42: aven.v1.Worktree
+	(*WorktreeList)(nil),               // 43: aven.v1.WorktreeList
+	(*Session)(nil),                    // 44: aven.v1.Session
+	(*SessionList)(nil),                // 45: aven.v1.SessionList
+	(*SessionOutput)(nil),              // 46: aven.v1.SessionOutput
+	(*AgentKindList)(nil),              // 47: aven.v1.AgentKindList
+	(*Agent)(nil),                      // 48: aven.v1.Agent
+	(*AgentList)(nil),                  // 49: aven.v1.AgentList
+	(*GitHubStatus)(nil),               // 50: aven.v1.GitHubStatus
+	(*WorktreePullRequestList)(nil),    // 51: aven.v1.WorktreePullRequestList
+	(*PullRequest)(nil),                // 52: aven.v1.PullRequest
+	(*CheckLog)(nil),                   // 53: aven.v1.CheckLog
+	(*Machine)(nil),                    // 54: aven.v1.Machine
+	(*MachineList)(nil),                // 55: aven.v1.MachineList
+	(*SshConfigHostList)(nil),          // 56: aven.v1.SshConfigHostList
+	(*WorktreePullRequest)(nil),        // 57: aven.v1.WorktreePullRequest
 }
 var file_aven_v1_daemon_proto_depIdxs = []int32{
 	4,  // 0: aven.v1.ClientFrame.cancel:type_name -> aven.v1.CancelRequest
@@ -1724,36 +1936,46 @@ var file_aven_v1_daemon_proto_depIdxs = []int32{
 	31, // 23: aven.v1.ClientFrame.refresh_pull_requests:type_name -> aven.v1.RefreshPullRequestsRequest
 	32, // 24: aven.v1.ClientFrame.create_pull_request:type_name -> aven.v1.CreatePullRequestRequest
 	33, // 25: aven.v1.ClientFrame.get_check_log:type_name -> aven.v1.GetCheckLogRequest
-	3,  // 26: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
-	9,  // 27: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
-	6,  // 28: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
-	8,  // 29: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
-	11, // 30: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
-	34, // 31: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
-	35, // 32: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
-	36, // 33: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
-	37, // 34: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
-	38, // 35: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
-	39, // 36: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
-	40, // 37: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
-	41, // 38: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
-	42, // 39: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
-	43, // 40: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
-	44, // 41: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
-	45, // 42: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
-	46, // 43: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
-	47, // 44: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
-	0,  // 45: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
-	34, // 46: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
-	36, // 47: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
-	38, // 48: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
-	42, // 49: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
-	48, // 50: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
-	51, // [51:51] is the sub-list for method output_type
-	51, // [51:51] is the sub-list for method input_type
-	51, // [51:51] is the sub-list for extension type_name
-	51, // [51:51] is the sub-list for extension extendee
-	0,  // [0:51] is the sub-list for field type_name
+	34, // 26: aven.v1.ClientFrame.list_machines:type_name -> aven.v1.ListMachinesRequest
+	35, // 27: aven.v1.ClientFrame.add_machine:type_name -> aven.v1.AddMachineRequest
+	36, // 28: aven.v1.ClientFrame.remove_machine:type_name -> aven.v1.RemoveMachineRequest
+	37, // 29: aven.v1.ClientFrame.connect_machine:type_name -> aven.v1.ConnectMachineRequest
+	38, // 30: aven.v1.ClientFrame.disconnect_machine:type_name -> aven.v1.DisconnectMachineRequest
+	39, // 31: aven.v1.ClientFrame.list_ssh_config_hosts:type_name -> aven.v1.ListSshConfigHostsRequest
+	3,  // 32: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
+	9,  // 33: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
+	6,  // 34: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
+	8,  // 35: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
+	11, // 36: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
+	40, // 37: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
+	41, // 38: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
+	42, // 39: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
+	43, // 40: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
+	44, // 41: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
+	45, // 42: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
+	46, // 43: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
+	47, // 44: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
+	48, // 45: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
+	49, // 46: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
+	50, // 47: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
+	51, // 48: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
+	52, // 49: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
+	53, // 50: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
+	54, // 51: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
+	55, // 52: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
+	56, // 53: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
+	0,  // 54: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
+	40, // 55: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
+	42, // 56: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
+	44, // 57: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
+	48, // 58: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
+	57, // 59: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
+	54, // 60: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
+	61, // [61:61] is the sub-list for method output_type
+	61, // [61:61] is the sub-list for method input_type
+	61, // [61:61] is the sub-list for extension type_name
+	61, // [61:61] is the sub-list for extension extendee
+	0,  // [0:61] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_daemon_proto_init() }
@@ -1763,6 +1985,7 @@ func file_aven_v1_daemon_proto_init() {
 	}
 	file_aven_v1_agents_proto_init()
 	file_aven_v1_github_proto_init()
+	file_aven_v1_machines_proto_init()
 	file_aven_v1_projects_proto_init()
 	file_aven_v1_sessions_proto_init()
 	file_aven_v1_daemon_proto_msgTypes[0].OneofWrappers = []any{
@@ -1792,6 +2015,12 @@ func file_aven_v1_daemon_proto_init() {
 		(*ClientFrame_RefreshPullRequests)(nil),
 		(*ClientFrame_CreatePullRequest)(nil),
 		(*ClientFrame_GetCheckLog)(nil),
+		(*ClientFrame_ListMachines)(nil),
+		(*ClientFrame_AddMachine)(nil),
+		(*ClientFrame_RemoveMachine)(nil),
+		(*ClientFrame_ConnectMachine)(nil),
+		(*ClientFrame_DisconnectMachine)(nil),
+		(*ClientFrame_ListSshConfigHosts)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerFrame_Error)(nil),
@@ -1813,6 +2042,9 @@ func file_aven_v1_daemon_proto_init() {
 		(*ServerFrame_WorktreePullRequestList)(nil),
 		(*ServerFrame_PullRequest)(nil),
 		(*ServerFrame_CheckLog)(nil),
+		(*ServerFrame_Machine)(nil),
+		(*ServerFrame_MachineList)(nil),
+		(*ServerFrame_SshConfigHostList)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[10].OneofWrappers = []any{
 		(*Event_ProjectUpserted)(nil),
@@ -1824,6 +2056,8 @@ func file_aven_v1_daemon_proto_init() {
 		(*Event_AgentUpserted)(nil),
 		(*Event_AgentRemoved)(nil),
 		(*Event_PullRequestUpserted)(nil),
+		(*Event_MachineUpserted)(nil),
+		(*Event_MachineRemoved)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

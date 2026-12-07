@@ -19,6 +19,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/github"
+	"github.com/tiennt235/aven/daemon/internal/machines"
 	"github.com/tiennt235/aven/daemon/internal/paths"
 	"github.com/tiennt235/aven/daemon/internal/projects"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
@@ -42,6 +43,8 @@ func run(args []string) error {
 	switch cmd {
 	case "serve":
 		return serve(args)
+	case "proxy":
+		return machines.RunProxy(args)
 	case "hook":
 		// Never fail the agent because reporting failed.
 		_ = agents.RunHook(args)
@@ -50,7 +53,7 @@ func run(args []string) error {
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (commands: serve, hook, version)", cmd)
+		return fmt.Errorf("unknown command %q (commands: serve, proxy, hook, version)", cmd)
 	}
 }
 
@@ -68,6 +71,13 @@ func serve(args []string) error {
 	socket := fs.String("socket", defaultSock, "unix socket to listen on")
 	dbPath := fs.String("db", filepath.Join(dataDir, "avend.db"), "SQLite database")
 	worktreeRoot := fs.String("worktree-root", envOr("AVEN_WORKTREE_ROOT", filepath.Join(home, "aven", "workspaces")), "where new worktrees are created")
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	// Dev: daemon/bin/host/avend next to daemon/bin/<os>-<arch>/.
+	// Packaged app: resources/bin/host/avend next to resources/bin/<os>-<arch>/.
+	binaryDir := fs.String("binary-dir", filepath.Dir(filepath.Dir(self)), "directory with <os>-<arch>/avend builds for remotes")
 	verbose := fs.Bool("v", false, "debug logging")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -100,11 +110,6 @@ func serve(args []string) error {
 	}
 	defer db.Close()
 
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-
 	bus := events.New()
 	// Setup scripts run as ordinary terminal sessions, so users can watch
 	// them in the worktree's terminal tabs. terms is assigned just below;
@@ -132,12 +137,20 @@ func serve(args []string) error {
 	gh := github.New(bus, proj, github.Options{})
 	go gh.Run(ctx)
 
+	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version})
+	if err != nil {
+		return err
+	}
+	defer mach.Close()
+
 	srv := rpc.NewServer(info, log)
 	bus.Register(srv)
 	proj.Register(srv)
 	terms.Register(srv)
 	ag.Register(srv)
 	gh.Register(srv)
+	mach.Register(srv)
+	srv.SetRouter(mach)
 
 	log.Info("avend listening", "socket", *socket, "version", version.Version)
 	err = srv.ServeUnix(ctx, *socket)

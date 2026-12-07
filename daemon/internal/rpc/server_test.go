@@ -104,3 +104,25 @@ func TestSecondDaemonRefused(t *testing.T) {
 		t.Fatalf("got %v, want ErrAlreadyRunning", err)
 	}
 }
+
+type echoRouter struct{ got chan *avenv1.ClientFrame }
+
+func (r echoRouter) Forward(p *Peer, f *avenv1.ClientFrame) {
+	r.got <- f
+	p.Send(&avenv1.ServerFrame{Id: f.Id, End: true, Body: &avenv1.ServerFrame_Ok{Ok: &avenv1.Ok{}}})
+}
+
+func TestMachineFramesGoToRouter(t *testing.T) {
+	srv := NewTestServer(t)
+	c := StartTest(t, srv)
+	f := c.Call(&avenv1.ClientFrame{Machine: "mch_x", Call: &avenv1.ClientFrame_GetInfo{GetInfo: &avenv1.GetInfoRequest{}}})
+	if f.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Fatalf("without router: %v", f)
+	}
+	r := echoRouter{got: make(chan *avenv1.ClientFrame, 1)}
+	srv.SetRouter(r)
+	f = c.Call(&avenv1.ClientFrame{Machine: "mch_x", Call: &avenv1.ClientFrame_GetInfo{GetInfo: &avenv1.GetInfoRequest{}}})
+	if f.GetOk() == nil || (<-r.got).Machine != "mch_x" {
+		t.Fatalf("with router: %v", f)
+	}
+}

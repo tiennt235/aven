@@ -68,11 +68,41 @@ type handler struct {
 	inline bool
 }
 
+// Router forwards frames addressed to another machine (ClientFrame.machine
+// set). Forward is called on the connection's read loop, in frame order,
+// and must not block. The router owns id remapping: every response frame
+// it relays must go to p.Send with the client's original id.
+type Router interface {
+	Forward(p *Peer, f *avenv1.ClientFrame)
+}
+
+// Peer is one client connection, as seen by a Router.
+type Peer struct {
+	c   *conn
+	ctx context.Context
+}
+
+// Send writes a response frame to the client.
+func (p *Peer) Send(f *avenv1.ServerFrame) error { return p.c.send(p.ctx, f) }
+
+// Context is done when the client disconnects; routers cancel the
+// client's forwarded calls then.
+func (p *Peer) Context() context.Context { return p.ctx }
+
 // Server dispatches client frames to registered handlers.
 type Server struct {
 	log      *slog.Logger
 	mu       sync.RWMutex
 	handlers map[protoreflect.Name]handler
+	router   Router
+}
+
+// SetRouter installs the router for frames addressed to other machines.
+// Without one, such frames fail with NOT_FOUND.
+func (s *Server) SetRouter(r Router) {
+	s.mu.Lock()
+	s.router = r
+	s.mu.Unlock()
 }
 
 var callOneof = (&avenv1.ClientFrame{}).ProtoReflect().Descriptor().Oneofs().ByName("call")
@@ -178,10 +208,12 @@ type conn struct {
 
 	mu      sync.Mutex
 	streams map[uint64]context.CancelFunc
+	peer    *Peer
 }
 
 func (c *conn) serve(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
+	c.peer = &Peer{c: c, ctx: ctx}
 	defer func() {
 		cancel()
 		c.ws.Close(websocket.StatusNormalClosure, "")
@@ -205,6 +237,19 @@ func (c *conn) serve(parent context.Context) {
 }
 
 func (c *conn) dispatch(ctx context.Context, f *avenv1.ClientFrame) {
+	if f.Machine != "" {
+		c.srv.mu.RLock()
+		r := c.srv.router
+		c.srv.mu.RUnlock()
+		if r == nil {
+			if f.GetCancel() == nil {
+				c.fail(ctx, f.Id, NotFound("unknown machine %q", f.Machine))
+			}
+			return
+		}
+		r.Forward(c.peer, f)
+		return
+	}
 	if cancel := f.GetCancel(); cancel != nil {
 		c.mu.Lock()
 		stop := c.streams[cancel.GetTargetId()]

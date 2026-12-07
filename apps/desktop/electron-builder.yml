@@ -5,8 +5,9 @@ directories:
 files:
   - out/**
 extraResources:
-  # Filled by scripts/build-daemon.mjs --for-desktop
-  - from: ../../daemon/bin/host/
+  # scripts/build-daemon.mjs (host) and --all (remote targets):
+  # bin/host/avend runs locally; bin/<os>-<arch>/avend are uploaded to remotes.
+  - from: ../../daemon/bin/
     to: bin/
 mac:
   target: [dmg, zip]

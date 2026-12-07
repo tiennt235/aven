@@ -8,6 +8,8 @@ import type { Agent, AgentKindList, AgentList, ListAgentKindsRequest, ListAgents
 import { file_aven_v1_agents } from "./agents_pb";
 import type { CheckLog, CreatePullRequestRequest, GetCheckLogRequest, GetGitHubStatusRequest, GitHubStatus, ListPullRequestsRequest, PullRequest, RefreshPullRequestsRequest, WorktreePullRequest, WorktreePullRequestList } from "./github_pb";
 import { file_aven_v1_github } from "./github_pb";
+import type { AddMachineRequest, ConnectMachineRequest, DisconnectMachineRequest, ListMachinesRequest, ListSshConfigHostsRequest, Machine, MachineList, RemoveMachineRequest, SshConfigHostList } from "./machines_pb";
+import { file_aven_v1_machines } from "./machines_pb";
 import type { AddProjectRequest, CreateWorktreeRequest, ListProjectsRequest, ListWorktreesRequest, Project, ProjectList, RemoveProjectRequest, RemoveWorktreeRequest, Worktree, WorktreeList } from "./projects_pb";
 import { file_aven_v1_projects } from "./projects_pb";
 import type { AttachSessionRequest, CreateSessionRequest, KillSessionRequest, ListSessionsRequest, ResizeSessionRequest, Session, SessionList, SessionOutput, WriteSessionRequest } from "./sessions_pb";
@@ -18,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/daemon.proto.
  */
 export const file_aven_v1_daemon: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2RhZW1vbi5wcm90bxIHYXZlbi52MSLVCwoLQ2xpZW50RnJhbWUSCgoCaWQYASABKAQSKAoGY2FuY2VsGAIgASgLMhYuYXZlbi52MS5DYW5jZWxSZXF1ZXN0SAASKwoIZ2V0X2luZm8YCiABKAsyFy5hdmVuLnYxLkdldEluZm9SZXF1ZXN0SAASOQoPd2F0Y2hfaGVhcnRiZWF0GAsgASgLMh4uYXZlbi52MS5XYXRjaEhlYXJ0YmVhdFJlcXVlc3RIABIzCgx3YXRjaF9ldmVudHMYDCABKAsyGy5hdmVuLnYxLldhdGNoRXZlbnRzUmVxdWVzdEgAEjUKDWxpc3RfcHJvamVjdHMYFCABKAsyHC5hdmVuLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3RIABIxCgthZGRfcHJvamVjdBgVIAEoCzIaLmF2ZW4udjEuQWRkUHJvamVjdFJlcXVlc3RIABI3Cg5yZW1vdmVfcHJvamVjdBgWIAEoCzIdLmF2ZW4udjEuUmVtb3ZlUHJvamVjdFJlcXVlc3RIABI3Cg5saXN0X3dvcmt0cmVlcxgXIAEoCzIdLmF2ZW4udjEuTGlzdFdvcmt0cmVlc1JlcXVlc3RIABI5Cg9jcmVhdGVfd29ya3RyZWUYGCABKAsyHi5hdmVuLnYxLkNyZWF0ZVdvcmt0cmVlUmVxdWVzdEgAEjkKD3JlbW92ZV93b3JrdHJlZRgZIAEoCzIeLmF2ZW4udjEuUmVtb3ZlV29ya3RyZWVSZXF1ZXN0SAASNQoNbGlzdF9zZXNzaW9ucxgeIAEoCzIcLmF2ZW4udjEuTGlzdFNlc3Npb25zUmVxdWVzdEgAEjcKDmNyZWF0ZV9zZXNzaW9uGB8gASgLMh0uYXZlbi52MS5DcmVhdGVTZXNzaW9uUmVxdWVzdEgAEjcKDmF0dGFjaF9zZXNzaW9uGCAgASgLMh0uYXZlbi52MS5BdHRhY2hTZXNzaW9uUmVxdWVzdEgAEjUKDXdyaXRlX3Nlc3Npb24YISABKAsyHC5hdmVuLnYxLldyaXRlU2Vzc2lvblJlcXVlc3RIABI3Cg5yZXNpemVfc2Vzc2lvbhgiIAEoCzIdLmF2ZW4udjEuUmVzaXplU2Vzc2lvblJlcXVlc3RIABIzCgxraWxsX3Nlc3Npb24YIyABKAsyGy5hdmVuLnYxLktpbGxTZXNzaW9uUmVxdWVzdEgAEjoKEGxpc3RfYWdlbnRfa2luZHMYKCABKAsyHi5hdmVuLnYxLkxpc3RBZ2VudEtpbmRzUmVxdWVzdEgAEjEKC2xpc3RfYWdlbnRzGCkgASgLMhouYXZlbi52MS5MaXN0QWdlbnRzUmVxdWVzdEgAEjEKC3N0YXJ0X2FnZW50GCogASgLMhouYXZlbi52MS5TdGFydEFnZW50UmVxdWVzdEgAEi8KCnN0b3BfYWdlbnQYKyABKAsyGS5hdmVuLnYxLlN0b3BBZ2VudFJlcXVlc3RIABI8ChFyZXBvcnRfYWdlbnRfaG9vaxgsIAEoCzIfLmF2ZW4udjEuUmVwb3J0QWdlbnRIb29rUmVxdWVzdEgAEjwKEWdldF9naXRodWJfc3RhdHVzGDIgASgLMh8uYXZlbi52MS5HZXRHaXRIdWJTdGF0dXNSZXF1ZXN0SAASPgoSbGlzdF9wdWxsX3JlcXVlc3RzGDMgASgLMiAuYXZlbi52MS5MaXN0UHVsbFJlcXVlc3RzUmVxdWVzdEgAEkQKFXJlZnJlc2hfcHVsbF9yZXF1ZXN0cxg0IAEoCzIjLmF2ZW4udjEuUmVmcmVzaFB1bGxSZXF1ZXN0c1JlcXVlc3RIABJAChNjcmVhdGVfcHVsbF9yZXF1ZXN0GDUgASgLMiEuYXZlbi52MS5DcmVhdGVQdWxsUmVxdWVzdFJlcXVlc3RIABI0Cg1nZXRfY2hlY2tfbG9nGDYgASgLMhsuYXZlbi52MS5HZXRDaGVja0xvZ1JlcXVlc3RIAEIGCgRjYWxsIt0GCgtTZXJ2ZXJGcmFtZRIKCgJpZBgBIAEoBBILCgNlbmQYAiABKAgSHwoFZXJyb3IYAyABKAsyDi5hdmVuLnYxLkVycm9ySAASGQoCb2sYBCABKAsyCy5hdmVuLnYxLk9rSAASLAoIZ2V0X2luZm8YCiABKAsyGC5hdmVuLnYxLkdldEluZm9SZXNwb25zZUgAEicKCWhlYXJ0YmVhdBgLIAEoCzISLmF2ZW4udjEuSGVhcnRiZWF0SAASHwoFZXZlbnQYDCABKAsyDi5hdmVuLnYxLkV2ZW50SAASIwoHcHJvamVjdBgUIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEiwKDHByb2plY3RfbGlzdBgVIAEoCzIULmF2ZW4udjEuUHJvamVjdExpc3RIABIlCgh3b3JrdHJlZRgWIAEoCzIRLmF2ZW4udjEuV29ya3RyZWVIABIuCg13b3JrdHJlZV9saXN0GBcgASgLMhUuYXZlbi52MS5Xb3JrdHJlZUxpc3RIABIjCgdzZXNzaW9uGB4gASgLMhAuYXZlbi52MS5TZXNzaW9uSAASLAoMc2Vzc2lvbl9saXN0GB8gASgLMhQuYXZlbi52MS5TZXNzaW9uTGlzdEgAEjAKDnNlc3Npb25fb3V0cHV0GCAgASgLMhYuYXZlbi52MS5TZXNzaW9uT3V0cHV0SAASMQoPYWdlbnRfa2luZF9saXN0GCggASgLMhYuYXZlbi52MS5BZ2VudEtpbmRMaXN0SAASHwoFYWdlbnQYKSABKAsyDi5hdmVuLnYxLkFnZW50SAASKAoKYWdlbnRfbGlzdBgqIAEoCzISLmF2ZW4udjEuQWdlbnRMaXN0SAASLgoNZ2l0aHViX3N0YXR1cxgyIAEoCzIVLmF2ZW4udjEuR2l0SHViU3RhdHVzSAASRgoad29ya3RyZWVfcHVsbF9yZXF1ZXN0X2xpc3QYMyABKAsyIC5hdmVuLnYxLldvcmt0cmVlUHVsbFJlcXVlc3RMaXN0SAASLAoMcHVsbF9yZXF1ZXN0GDQgASgLMhQuYXZlbi52MS5QdWxsUmVxdWVzdEgAEiYKCWNoZWNrX2xvZxg1IAEoCzIRLmF2ZW4udjEuQ2hlY2tMb2dIAEIGCgRib2R5IjoKBUVycm9yEiAKBGNvZGUYASABKA4yEi5hdmVuLnYxLkVycm9yQ29kZRIPCgdtZXNzYWdlGAIgASgJIiIKDUNhbmNlbFJlcXVlc3QSEQoJdGFyZ2V0X2lkGAEgASgEIhAKDkdldEluZm9SZXF1ZXN0IqMBCg9HZXRJbmZvUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIYChBwcm90b2NvbF92ZXJzaW9uGAIgASgNEhAKCGhvc3RuYW1lGAMgASgJEgoKAm9zGAQgASgJEgwKBGFyY2gYBSABKAkSGgoSc3RhcnRlZF9hdF91bml4X21zGAYgASgDEhAKCGhvbWVfZGlyGAcgASgJEgsKA3BpZBgIIAEoDSIsChVXYXRjaEhlYXJ0YmVhdFJlcXVlc3QSEwoLaW50ZXJ2YWxfbXMYASABKA0iNQoJSGVhcnRiZWF0EgsKA3NlcRgBIAEoBBIbChNzZXJ2ZXJfdGltZV91bml4X21zGAIgASgDIgQKAk9rIhQKEldhdGNoRXZlbnRzUmVxdWVzdCLvAgoFRXZlbnQSLAoQcHJvamVjdF91cHNlcnRlZBgBIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEhkKD3Byb2plY3RfcmVtb3ZlZBgCIAEoCUgAEi4KEXdvcmt0cmVlX3Vwc2VydGVkGAMgASgLMhEuYXZlbi52MS5Xb3JrdHJlZUgAEhoKEHdvcmt0cmVlX3JlbW92ZWQYBCABKAlIABIsChBzZXNzaW9uX3Vwc2VydGVkGAUgASgLMhAuYXZlbi52MS5TZXNzaW9uSAASGQoPc2Vzc2lvbl9yZW1vdmVkGAYgASgJSAASKAoOYWdlbnRfdXBzZXJ0ZWQYByABKAsyDi5hdmVuLnYxLkFnZW50SAASFwoNYWdlbnRfcmVtb3ZlZBgIIAEoCUgAEj0KFXB1bGxfcmVxdWVzdF91cHNlcnRlZBgJIAEoCzIcLmF2ZW4udjEuV29ya3RyZWVQdWxsUmVxdWVzdEgAQgYKBGtpbmQqmQEKCUVycm9yQ29kZRIaChZFUlJPUl9DT0RFX1VOU1BFQ0lGSUVEEAASHwobRVJST1JfQ09ERV9JTlZBTElEX0FSR1VNRU5UEAESGAoURVJST1JfQ09ERV9OT1RfRk9VTkQQAhIcChhFUlJPUl9DT0RFX1VOSU1QTEVNRU5URUQQAxIXChNFUlJPUl9DT0RFX0lOVEVSTkFMEARCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM", [file_aven_v1_agents, file_aven_v1_github, file_aven_v1_projects, file_aven_v1_sessions]);
+  fileDesc("ChRhdmVuL3YxL2RhZW1vbi5wcm90bxIHYXZlbi52MSLKDgoLQ2xpZW50RnJhbWUSCgoCaWQYASABKAQSDwoHbWFjaGluZRgDIAEoCRIoCgZjYW5jZWwYAiABKAsyFi5hdmVuLnYxLkNhbmNlbFJlcXVlc3RIABIrCghnZXRfaW5mbxgKIAEoCzIXLmF2ZW4udjEuR2V0SW5mb1JlcXVlc3RIABI5Cg93YXRjaF9oZWFydGJlYXQYCyABKAsyHi5hdmVuLnYxLldhdGNoSGVhcnRiZWF0UmVxdWVzdEgAEjMKDHdhdGNoX2V2ZW50cxgMIAEoCzIbLmF2ZW4udjEuV2F0Y2hFdmVudHNSZXF1ZXN0SAASNQoNbGlzdF9wcm9qZWN0cxgUIAEoCzIcLmF2ZW4udjEuTGlzdFByb2plY3RzUmVxdWVzdEgAEjEKC2FkZF9wcm9qZWN0GBUgASgLMhouYXZlbi52MS5BZGRQcm9qZWN0UmVxdWVzdEgAEjcKDnJlbW92ZV9wcm9qZWN0GBYgASgLMh0uYXZlbi52MS5SZW1vdmVQcm9qZWN0UmVxdWVzdEgAEjcKDmxpc3Rfd29ya3RyZWVzGBcgASgLMh0uYXZlbi52MS5MaXN0V29ya3RyZWVzUmVxdWVzdEgAEjkKD2NyZWF0ZV93b3JrdHJlZRgYIAEoCzIeLmF2ZW4udjEuQ3JlYXRlV29ya3RyZWVSZXF1ZXN0SAASOQoPcmVtb3ZlX3dvcmt0cmVlGBkgASgLMh4uYXZlbi52MS5SZW1vdmVXb3JrdHJlZVJlcXVlc3RIABI1Cg1saXN0X3Nlc3Npb25zGB4gASgLMhwuYXZlbi52MS5MaXN0U2Vzc2lvbnNSZXF1ZXN0SAASNwoOY3JlYXRlX3Nlc3Npb24YHyABKAsyHS5hdmVuLnYxLkNyZWF0ZVNlc3Npb25SZXF1ZXN0SAASNwoOYXR0YWNoX3Nlc3Npb24YICABKAsyHS5hdmVuLnYxLkF0dGFjaFNlc3Npb25SZXF1ZXN0SAASNQoNd3JpdGVfc2Vzc2lvbhghIAEoCzIcLmF2ZW4udjEuV3JpdGVTZXNzaW9uUmVxdWVzdEgAEjcKDnJlc2l6ZV9zZXNzaW9uGCIgASgLMh0uYXZlbi52MS5SZXNpemVTZXNzaW9uUmVxdWVzdEgAEjMKDGtpbGxfc2Vzc2lvbhgjIAEoCzIbLmF2ZW4udjEuS2lsbFNlc3Npb25SZXF1ZXN0SAASOgoQbGlzdF9hZ2VudF9raW5kcxgoIAEoCzIeLmF2ZW4udjEuTGlzdEFnZW50S2luZHNSZXF1ZXN0SAASMQoLbGlzdF9hZ2VudHMYKSABKAsyGi5hdmVuLnYxLkxpc3RBZ2VudHNSZXF1ZXN0SAASMQoLc3RhcnRfYWdlbnQYKiABKAsyGi5hdmVuLnYxLlN0YXJ0QWdlbnRSZXF1ZXN0SAASLwoKc3RvcF9hZ2VudBgrIAEoCzIZLmF2ZW4udjEuU3RvcEFnZW50UmVxdWVzdEgAEjwKEXJlcG9ydF9hZ2VudF9ob29rGCwgASgLMh8uYXZlbi52MS5SZXBvcnRBZ2VudEhvb2tSZXF1ZXN0SAASPAoRZ2V0X2dpdGh1Yl9zdGF0dXMYMiABKAsyHy5hdmVuLnYxLkdldEdpdEh1YlN0YXR1c1JlcXVlc3RIABI+ChJsaXN0X3B1bGxfcmVxdWVzdHMYMyABKAsyIC5hdmVuLnYxLkxpc3RQdWxsUmVxdWVzdHNSZXF1ZXN0SAASRAoVcmVmcmVzaF9wdWxsX3JlcXVlc3RzGDQgASgLMiMuYXZlbi52MS5SZWZyZXNoUHVsbFJlcXVlc3RzUmVxdWVzdEgAEkAKE2NyZWF0ZV9wdWxsX3JlcXVlc3QYNSABKAsyIS5hdmVuLnYxLkNyZWF0ZVB1bGxSZXF1ZXN0UmVxdWVzdEgAEjQKDWdldF9jaGVja19sb2cYNiABKAsyGy5hdmVuLnYxLkdldENoZWNrTG9nUmVxdWVzdEgAEjUKDWxpc3RfbWFjaGluZXMYPCABKAsyHC5hdmVuLnYxLkxpc3RNYWNoaW5lc1JlcXVlc3RIABIxCgthZGRfbWFjaGluZRg9IAEoCzIaLmF2ZW4udjEuQWRkTWFjaGluZVJlcXVlc3RIABI3Cg5yZW1vdmVfbWFjaGluZRg+IAEoCzIdLmF2ZW4udjEuUmVtb3ZlTWFjaGluZVJlcXVlc3RIABI5Cg9jb25uZWN0X21hY2hpbmUYPyABKAsyHi5hdmVuLnYxLkNvbm5lY3RNYWNoaW5lUmVxdWVzdEgAEj8KEmRpc2Nvbm5lY3RfbWFjaGluZRhAIAEoCzIhLmF2ZW4udjEuRGlzY29ubmVjdE1hY2hpbmVSZXF1ZXN0SAASQwoVbGlzdF9zc2hfY29uZmlnX2hvc3RzGEEgASgLMiIuYXZlbi52MS5MaXN0U3NoQ29uZmlnSG9zdHNSZXF1ZXN0SABCBgoEY2FsbCLsBwoLU2VydmVyRnJhbWUSCgoCaWQYASABKAQSCwoDZW5kGAIgASgIEh8KBWVycm9yGAMgASgLMg4uYXZlbi52MS5FcnJvckgAEhkKAm9rGAQgASgLMgsuYXZlbi52MS5Pa0gAEiwKCGdldF9pbmZvGAogASgLMhguYXZlbi52MS5HZXRJbmZvUmVzcG9uc2VIABInCgloZWFydGJlYXQYCyABKAsyEi5hdmVuLnYxLkhlYXJ0YmVhdEgAEh8KBWV2ZW50GAwgASgLMg4uYXZlbi52MS5FdmVudEgAEiMKB3Byb2plY3QYFCABKAsyEC5hdmVuLnYxLlByb2plY3RIABIsCgxwcm9qZWN0X2xpc3QYFSABKAsyFC5hdmVuLnYxLlByb2plY3RMaXN0SAASJQoId29ya3RyZWUYFiABKAsyES5hdmVuLnYxLldvcmt0cmVlSAASLgoNd29ya3RyZWVfbGlzdBgXIAEoCzIVLmF2ZW4udjEuV29ya3RyZWVMaXN0SAASIwoHc2Vzc2lvbhgeIAEoCzIQLmF2ZW4udjEuU2Vzc2lvbkgAEiwKDHNlc3Npb25fbGlzdBgfIAEoCzIULmF2ZW4udjEuU2Vzc2lvbkxpc3RIABIwCg5zZXNzaW9uX291dHB1dBggIAEoCzIWLmF2ZW4udjEuU2Vzc2lvbk91dHB1dEgAEjEKD2FnZW50X2tpbmRfbGlzdBgoIAEoCzIWLmF2ZW4udjEuQWdlbnRLaW5kTGlzdEgAEh8KBWFnZW50GCkgASgLMg4uYXZlbi52MS5BZ2VudEgAEigKCmFnZW50X2xpc3QYKiABKAsyEi5hdmVuLnYxLkFnZW50TGlzdEgAEi4KDWdpdGh1Yl9zdGF0dXMYMiABKAsyFS5hdmVuLnYxLkdpdEh1YlN0YXR1c0gAEkYKGndvcmt0cmVlX3B1bGxfcmVxdWVzdF9saXN0GDMgASgLMiAuYXZlbi52MS5Xb3JrdHJlZVB1bGxSZXF1ZXN0TGlzdEgAEiwKDHB1bGxfcmVxdWVzdBg0IAEoCzIULmF2ZW4udjEuUHVsbFJlcXVlc3RIABImCgljaGVja19sb2cYNSABKAsyES5hdmVuLnYxLkNoZWNrTG9nSAASIwoHbWFjaGluZRg8IAEoCzIQLmF2ZW4udjEuTWFjaGluZUgAEiwKDG1hY2hpbmVfbGlzdBg9IAEoCzIULmF2ZW4udjEuTWFjaGluZUxpc3RIABI6ChRzc2hfY29uZmlnX2hvc3RfbGlzdBg+IAEoCzIaLmF2ZW4udjEuU3NoQ29uZmlnSG9zdExpc3RIAEIGCgRib2R5IjoKBUVycm9yEiAKBGNvZGUYASABKA4yEi5hdmVuLnYxLkVycm9yQ29kZRIPCgdtZXNzYWdlGAIgASgJIiIKDUNhbmNlbFJlcXVlc3QSEQoJdGFyZ2V0X2lkGAEgASgEIhAKDkdldEluZm9SZXF1ZXN0IqMBCg9HZXRJbmZvUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIYChBwcm90b2NvbF92ZXJzaW9uGAIgASgNEhAKCGhvc3RuYW1lGAMgASgJEgoKAm9zGAQgASgJEgwKBGFyY2gYBSABKAkSGgoSc3RhcnRlZF9hdF91bml4X21zGAYgASgDEhAKCGhvbWVfZGlyGAcgASgJEgsKA3BpZBgIIAEoDSIsChVXYXRjaEhlYXJ0YmVhdFJlcXVlc3QSEwoLaW50ZXJ2YWxfbXMYASABKA0iNQoJSGVhcnRiZWF0EgsKA3NlcRgBIAEoBBIbChNzZXJ2ZXJfdGltZV91bml4X21zGAIgASgDIgQKAk9rIhQKEldhdGNoRXZlbnRzUmVxdWVzdCK4AwoFRXZlbnQSLAoQcHJvamVjdF91cHNlcnRlZBgBIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEhkKD3Byb2plY3RfcmVtb3ZlZBgCIAEoCUgAEi4KEXdvcmt0cmVlX3Vwc2VydGVkGAMgASgLMhEuYXZlbi52MS5Xb3JrdHJlZUgAEhoKEHdvcmt0cmVlX3JlbW92ZWQYBCABKAlIABIsChBzZXNzaW9uX3Vwc2VydGVkGAUgASgLMhAuYXZlbi52MS5TZXNzaW9uSAASGQoPc2Vzc2lvbl9yZW1vdmVkGAYgASgJSAASKAoOYWdlbnRfdXBzZXJ0ZWQYByABKAsyDi5hdmVuLnYxLkFnZW50SAASFwoNYWdlbnRfcmVtb3ZlZBgIIAEoCUgAEj0KFXB1bGxfcmVxdWVzdF91cHNlcnRlZBgJIAEoCzIcLmF2ZW4udjEuV29ya3RyZWVQdWxsUmVxdWVzdEgAEiwKEG1hY2hpbmVfdXBzZXJ0ZWQYCiABKAsyEC5hdmVuLnYxLk1hY2hpbmVIABIZCg9tYWNoaW5lX3JlbW92ZWQYCyABKAlIAEIGCgRraW5kKpkBCglFcnJvckNvZGUSGgoWRVJST1JfQ09ERV9VTlNQRUNJRklFRBAAEh8KG0VSUk9SX0NPREVfSU5WQUxJRF9BUkdVTUVOVBABEhgKFEVSUk9SX0NPREVfTk9UX0ZPVU5EEAISHAoYRVJST1JfQ09ERV9VTklNUExFTUVOVEVEEAMSFwoTRVJST1JfQ09ERV9JTlRFUk5BTBAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents, file_aven_v1_github, file_aven_v1_machines, file_aven_v1_projects, file_aven_v1_sessions]);
 
 /**
  * @generated from message aven.v1.ClientFrame
@@ -28,6 +30,15 @@ export type ClientFrame = Message<"aven.v1.ClientFrame"> & {
    * @generated from field: uint64 id = 1;
    */
   id: bigint;
+
+  /**
+   * Target machine id; empty means the daemon that received the frame.
+   * The host daemon forwards frames for remote machines and relays every
+   * response frame back with the original id.
+   *
+   * @generated from field: string machine = 3;
+   */
+  machine: string;
 
   /**
    * @generated from oneof aven.v1.ClientFrame.call
@@ -196,6 +207,44 @@ export type ClientFrame = Message<"aven.v1.ClientFrame"> & {
      */
     value: GetCheckLogRequest;
     case: "getCheckLog";
+  } | {
+    /**
+     * Remote machines (machines.proto); host daemon only.
+     *
+     * @generated from field: aven.v1.ListMachinesRequest list_machines = 60;
+     */
+    value: ListMachinesRequest;
+    case: "listMachines";
+  } | {
+    /**
+     * @generated from field: aven.v1.AddMachineRequest add_machine = 61;
+     */
+    value: AddMachineRequest;
+    case: "addMachine";
+  } | {
+    /**
+     * @generated from field: aven.v1.RemoveMachineRequest remove_machine = 62;
+     */
+    value: RemoveMachineRequest;
+    case: "removeMachine";
+  } | {
+    /**
+     * @generated from field: aven.v1.ConnectMachineRequest connect_machine = 63;
+     */
+    value: ConnectMachineRequest;
+    case: "connectMachine";
+  } | {
+    /**
+     * @generated from field: aven.v1.DisconnectMachineRequest disconnect_machine = 64;
+     */
+    value: DisconnectMachineRequest;
+    case: "disconnectMachine";
+  } | {
+    /**
+     * @generated from field: aven.v1.ListSshConfigHostsRequest list_ssh_config_hosts = 65;
+     */
+    value: ListSshConfigHostsRequest;
+    case: "listSshConfigHosts";
   } | { case: undefined; value?: undefined };
 };
 
@@ -339,6 +388,24 @@ export type ServerFrame = Message<"aven.v1.ServerFrame"> & {
      */
     value: CheckLog;
     case: "checkLog";
+  } | {
+    /**
+     * @generated from field: aven.v1.Machine machine = 60;
+     */
+    value: Machine;
+    case: "machine";
+  } | {
+    /**
+     * @generated from field: aven.v1.MachineList machine_list = 61;
+     */
+    value: MachineList;
+    case: "machineList";
+  } | {
+    /**
+     * @generated from field: aven.v1.SshConfigHostList ssh_config_host_list = 62;
+     */
+    value: SshConfigHostList;
+    case: "sshConfigHostList";
   } | { case: undefined; value?: undefined };
 };
 
@@ -593,6 +660,20 @@ export type Event = Message<"aven.v1.Event"> & {
      */
     value: WorktreePullRequest;
     case: "pullRequestUpserted";
+  } | {
+    /**
+     * @generated from field: aven.v1.Machine machine_upserted = 10;
+     */
+    value: Machine;
+    case: "machineUpserted";
+  } | {
+    /**
+     * Machine id.
+     *
+     * @generated from field: string machine_removed = 11;
+     */
+    value: string;
+    case: "machineRemoved";
   } | { case: undefined; value?: undefined };
 };
 

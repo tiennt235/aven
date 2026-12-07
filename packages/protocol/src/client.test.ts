@@ -76,3 +76,19 @@ describe("AvenClient", () => {
     await expect(c.getInfo()).rejects.toMatchObject({ code: "closed" });
   });
 });
+
+describe("forMachine", () => {
+  it("tags frames with the machine and shares ids", async () => {
+    const seen: Array<{ id: bigint; machine: string }> = [];
+    const t = fakeTransport((f, reply) => {
+      seen.push({ id: f.id, machine: f.machine });
+      reply({ id: f.id, end: true, body: { case: "getInfo", value: { hostname: f.machine || "host" } } });
+    });
+    const host = new AvenClient(t);
+    const remote = host.forMachine("mch_1");
+    await expect(host.getInfo()).resolves.toMatchObject({ hostname: "host" });
+    await expect(remote.getInfo()).resolves.toMatchObject({ hostname: "mch_1" });
+    expect(seen.map((s) => s.machine)).toEqual(["", "mch_1"]);
+    expect(new Set(seen.map((s) => s.id)).size).toBe(2);
+  });
+});

@@ -23,6 +23,7 @@ import type {
   RefreshPullRequestsRequestSchema,
   WorktreePullRequest,
 } from "./gen/aven/v1/github_pb.js";
+import type { AddMachineRequestSchema, Machine, SshConfigHost } from "./gen/aven/v1/machines_pb.js";
 import type {
   AddProjectRequestSchema,
   CreateWorktreeRequestSchema,
@@ -75,17 +76,58 @@ export interface Subscription {
   done: Promise<void>;
 }
 
-export class AvenClient {
-  private nextId = 1n;
-  private pending = new Map<bigint, Pending>();
-  private closed: AvenError | null = null;
-  private unsubs: Array<() => void>;
+/** Connection state shared by a client and its machine-scoped views. */
+class Core {
+  nextId = 1n;
+  pending = new Map<bigint, Pending>();
+  closed: AvenError | null = null;
+  unsubs: Array<() => void>;
 
-  constructor(private readonly transport: Transport) {
+  constructor(readonly transport: Transport) {
     this.unsubs = [
       transport.onMessage((data) => this.handle(data)),
       transport.onClose((reason) => this.shutdown(reason)),
     ];
+  }
+
+  handle(data: Uint8Array): void {
+    let f: ServerFrame;
+    try {
+      f = fromBinary(ServerFrameSchema, data);
+    } catch {
+      return; // ignore malformed frames; the daemon never sends them
+    }
+    const p = this.pending.get(f.id);
+    if (!p) return;
+    if (f.end || f.body.case === "error") this.pending.delete(f.id);
+    p.onFrame(f);
+  }
+
+  shutdown(reason: string): void {
+    if (this.closed) return;
+    this.closed = new AvenError("closed", reason);
+    for (const u of this.unsubs) u();
+    const all = [...this.pending.values()];
+    this.pending.clear();
+    for (const p of all) p.onClose(this.closed);
+  }
+}
+
+export class AvenClient {
+  private readonly core: Core;
+
+  /**
+   * @param transport the link to the host daemon
+   * @param machine target machine id; "" is the host itself. Prefer
+   *   `forMachine` to make scoped clients that share one connection.
+   */
+  constructor(transport: Transport | Core, readonly machine = "") {
+    this.core = transport instanceof Core ? transport : new Core(transport);
+  }
+
+  /** A client for a remote machine, sharing this client's connection. */
+  forMachine(machineId: string): AvenClient {
+    return new AvenClient(this.core, machineId);
   }
 
   // --- daemon ---
@@ -203,9 +245,35 @@ export class AvenClient {
     return this.request({ case: "getCheckLog", value: req }, "checkLog");
   }
 
+  // --- remote machines (host daemon) ---
+
+  async listMachines(): Promise<Machine[]> {
+    return (await this.request({ case: "listMachines", value: {} }, "machineList")).machines;
+  }
+
+  addMachine(req: Init<typeof AddMachineRequestSchema>): Promise<Machine> {
+    return this.request({ case: "addMachine", value: req }, "machine");
+  }
+
+  async removeMachine(machineId: string): Promise<void> {
+    await this.request({ case: "removeMachine", value: { machineId } }, "ok");
+  }
+
+  connectMachine(machineId: string): Promise<Machine> {
+    return this.request({ case: "connectMachine", value: { machineId } }, "machine");
+  }
+
+  async disconnectMachine(machineId: string, stopRemoteDaemon = false): Promise<void> {
+    await this.request({ case: "disconnectMachine", value: { machineId, stopRemoteDaemon } }, "ok");
+  }
+
+  async listSshConfigHosts(): Promise<SshConfigHost[]> {
+    return (await this.request({ case: "listSshConfigHosts", value: {} }, "sshConfigHostList")).hosts;
+  }
+
   /** Rejects all in-flight calls and detaches from the transport. */
   close(reason = "client closed"): void {
-    this.shutdown(reason);
+    this.core.shutdown(reason);
   }
 
   /** Sends any call and resolves with its single response body. */
@@ -254,7 +322,7 @@ export class AvenClient {
     return {
       done,
       cancel: () => {
-        if (id === null || finished || this.closed) return;
+        if (id === null || finished || this.core.closed) return;
         this.sendFrame({ case: "cancel", value: { targetId: id } }, this.allocId());
       },
     };
@@ -262,44 +330,22 @@ export class AvenClient {
 
   /** Registers p under a fresh id and sends the call. Returns the id. */
   private start(call: Call, p: Pending, reject: (e: AvenError) => void): bigint | null {
-    if (this.closed) {
-      reject(this.closed);
+    if (this.core.closed) {
+      reject(this.core.closed);
       return null;
     }
     const id = this.allocId();
-    this.pending.set(id, p);
+    this.core.pending.set(id, p);
     this.sendFrame(call, id);
     return id;
   }
 
   private allocId(): bigint {
-    return this.nextId++;
+    return this.core.nextId++;
   }
 
   private sendFrame(call: Call, id: bigint): void {
-    this.transport.send(toBinary(ClientFrameSchema, create(ClientFrameSchema, { id, call })));
-  }
-
-  private handle(data: Uint8Array): void {
-    let f: ServerFrame;
-    try {
-      f = fromBinary(ServerFrameSchema, data);
-    } catch {
-      return; // ignore malformed frames; the daemon never sends them
-    }
-    const p = this.pending.get(f.id);
-    if (!p) return;
-    if (f.end || f.body.case === "error") this.pending.delete(f.id);
-    p.onFrame(f);
-  }
-
-  private shutdown(reason: string): void {
-    if (this.closed) return;
-    this.closed = new AvenError("closed", reason);
-    for (const u of this.unsubs) u();
-    const all = [...this.pending.values()];
-    this.pending.clear();
-    for (const p of all) p.onClose(this.closed);
+    this.core.transport.send(toBinary(ClientFrameSchema, create(ClientFrameSchema, { id, machine: this.machine, call })));
   }
 }
 

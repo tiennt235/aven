@@ -3,6 +3,7 @@ syntax = "proto3";
 package aven.v1;
 
 import "aven/v1/agents.proto";
+import "aven/v1/github.proto";
 import "aven/v1/projects.proto";
 import "aven/v1/sessions.proto";
 
@@ -44,6 +45,13 @@ message ClientFrame {
     StartAgentRequest start_agent = 42;
     StopAgentRequest stop_agent = 43;
     ReportAgentHookRequest report_agent_hook = 44;
+
+    // GitHub pull request tracking (github.proto)
+    GetGitHubStatusRequest get_github_status = 50;
+    ListPullRequestsRequest list_pull_requests = 51;
+    RefreshPullRequestsRequest refresh_pull_requests = 52;
+    CreatePullRequestRequest create_pull_request = 53;
+    GetCheckLogRequest get_check_log = 54;
   }
 }
 
@@ -70,6 +78,11 @@ message ServerFrame {
     AgentKindList agent_kind_list = 40;
     Agent agent = 41;
     AgentList agent_list = 42;
+
+    GitHubStatus github_status = 50;
+    WorktreePullRequestList worktree_pull_request_list = 51;
+    PullRequest pull_request = 52;
+    CheckLog check_log = 53;
   }
 }
 
@@ -134,5 +147,6 @@ message Event {
     Agent agent_upserted = 7;
     // Agent id.
     string agent_removed = 8;
+    WorktreePullRequest pull_request_upserted = 9;
   }
 }

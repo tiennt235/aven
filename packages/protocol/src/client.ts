@@ -15,6 +15,15 @@ import {
   type ServerFrame,
 } from "./gen/aven/v1/daemon_pb.js";
 import type {
+  CheckLog,
+  CreatePullRequestRequestSchema,
+  GetCheckLogRequestSchema,
+  GitHubStatus,
+  PullRequest,
+  RefreshPullRequestsRequestSchema,
+  WorktreePullRequest,
+} from "./gen/aven/v1/github_pb.js";
+import type {
   AddProjectRequestSchema,
   CreateWorktreeRequestSchema,
   Project,
@@ -170,6 +179,28 @@ export class AvenClient {
 
   async stopAgent(agentId: string): Promise<void> {
     await this.request({ case: "stopAgent", value: { agentId } }, "ok");
+  }
+
+  // --- GitHub pull requests ---
+
+  getGitHubStatus(): Promise<GitHubStatus> {
+    return this.request({ case: "getGithubStatus", value: {} }, "githubStatus");
+  }
+
+  async listPullRequests(projectId = ""): Promise<WorktreePullRequest[]> {
+    return (await this.request({ case: "listPullRequests", value: { projectId } }, "worktreePullRequestList")).items;
+  }
+
+  async refreshPullRequests(req: Init<typeof RefreshPullRequestsRequestSchema> = {}): Promise<void> {
+    await this.request({ case: "refreshPullRequests", value: req }, "ok");
+  }
+
+  createPullRequest(req: Init<typeof CreatePullRequestRequestSchema>): Promise<PullRequest> {
+    return this.request({ case: "createPullRequest", value: req }, "pullRequest");
+  }
+
+  getCheckLog(req: Init<typeof GetCheckLogRequestSchema>): Promise<CheckLog> {
+    return this.request({ case: "getCheckLog", value: req }, "checkLog");
   }
 
   /** Rejects all in-flight calls and detaches from the transport. */

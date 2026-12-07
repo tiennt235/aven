@@ -18,6 +18,7 @@ import (
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/github"
 	"github.com/tiennt235/aven/daemon/internal/paths"
 	"github.com/tiennt235/aven/daemon/internal/projects"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
@@ -116,11 +117,15 @@ func serve(args []string) error {
 		return err
 	}
 
+	gh := github.New(bus, proj, github.Options{})
+	go gh.Run(ctx)
+
 	srv := rpc.NewServer(info, log)
 	bus.Register(srv)
 	proj.Register(srv)
 	terms.Register(srv)
 	ag.Register(srv)
+	gh.Register(srv)
 
 	log.Info("avend listening", "socket", *socket, "version", version.Version)
 	err = srv.ServeUnix(ctx, *socket)

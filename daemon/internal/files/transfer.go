@@ -322,7 +322,9 @@ func (c *copier) run(ctx context.Context) error {
 		from, to := c.src.join(pb.SrcPath, it.rel), c.dst.join(pb.DstPath, it.rel)
 		switch it.kind {
 		case avenv1.FileKind_FILE_KIND_DIR:
-			err = c.dst.mkdir(ctx, to)
+			// Owner rwx while copying; local directories get their exact
+			// mode at the end (remote ones have no chmod call for dirs).
+			err = c.dst.mkdir(ctx, to, it.mode|0o700)
 		case avenv1.FileKind_FILE_KIND_SYMLINK:
 			err = replaceSymlink(it.link, to)
 		default:
@@ -409,7 +411,7 @@ func (c *copier) copyFile(ctx context.Context, from, to string, it item) error {
 			return err
 		}
 		if len(chunk.Data) > 0 || off == 0 {
-			if err := c.dst.write(ctx, part, chunk.Data, off, off == 0); err != nil {
+			if err := c.dst.write(ctx, part, chunk.Data, off, off == 0, it.mode|0o600); err != nil {
 				return err
 			}
 		}
@@ -437,9 +439,10 @@ func (c *copier) copyFile(ctx context.Context, from, to string, it item) error {
 	if now, err := c.src.stat(ctx, from); err == nil && now.Size != off {
 		return fmt.Errorf("%s changed during the copy", from)
 	}
-	if c.dst.local() && it.mode != 0 {
-		if err := os.Chmod(part, fileMode(it.mode)); err != nil {
-			return fsErr(err)
+	// The part file stayed owner-writable for the chunk writes.
+	if it.mode != 0 && it.mode != it.mode|0o600 {
+		if err := c.dst.chmod(ctx, part, it.mode); err != nil {
+			return err
 		}
 	}
 	if err := c.dst.rename(ctx, part, to); err != nil {

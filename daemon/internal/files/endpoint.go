@@ -23,11 +23,15 @@ type endpoint interface {
 	list(ctx context.Context, p string) ([]*avenv1.FileEntry, error)
 	read(ctx context.Context, p string, off uint64) (*avenv1.FileChunk, error)
 	// write writes data at off, creating parents; truncate cuts the file
-	// after data.
-	write(ctx context.Context, p string, data []byte, off uint64, truncate bool) error
-	mkdir(ctx context.Context, p string) error
+	// after data. mode (when non-zero) is set on the file at off 0.
+	write(ctx context.Context, p string, data []byte, off uint64, truncate bool, mode uint32) error
+	// mkdir creates p and its parents; mode (when non-zero) applies to p
+	// if it is created.
+	mkdir(ctx context.Context, p string, mode uint32) error
 	// rename replaces to.
 	rename(ctx context.Context, from, to string) error
+	// chmod sets a file's mode exactly.
+	chmod(ctx context.Context, p string, mode uint32) error
 	remove(ctx context.Context, p string) error
 }
 
@@ -66,17 +70,29 @@ func (localEndpoint) read(_ context.Context, p string, off uint64) (*avenv1.File
 	return readFile(p, off, chunkSize)
 }
 
-func (localEndpoint) write(_ context.Context, p string, data []byte, off uint64, truncate bool) error {
+func (localEndpoint) write(_ context.Context, p string, data []byte, off uint64, truncate bool, mode uint32) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return fsErr(err)
 	}
-	return fsErr(writeAt(p, data, int64(off), truncate))
+	if err := writeAt(p, data, int64(off), truncate); err != nil {
+		return fsErr(err)
+	}
+	if off == 0 && mode != 0 {
+		return fsErr(os.Chmod(p, fileMode(mode)))
+	}
+	return nil
 }
 
-func (localEndpoint) mkdir(_ context.Context, p string) error { return makeDir(p, true) }
+func (localEndpoint) mkdir(_ context.Context, p string, mode uint32) error {
+	return makeDir(p, true, mode)
+}
 
 func (localEndpoint) rename(_ context.Context, from, to string) error {
 	return fsErr(os.Rename(from, to))
+}
+
+func (localEndpoint) chmod(_ context.Context, p string, mode uint32) error {
+	return fsErr(os.Chmod(p, fileMode(mode)))
 }
 
 func (localEndpoint) remove(_ context.Context, p string) error {
@@ -142,20 +158,29 @@ func (e remoteEndpoint) read(ctx context.Context, p string, off uint64) (*avenv1
 	return resp.GetFileChunk(), nil
 }
 
-func (e remoteEndpoint) write(ctx context.Context, p string, data []byte, off uint64, truncate bool) error {
+func (e remoteEndpoint) write(ctx context.Context, p string, data []byte, off uint64, truncate bool, mode uint32) error {
 	_, err := e.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_WriteFile{WriteFile: &avenv1.WriteFileRequest{
 		Path: p, Data: data, Offset: off, Truncate: truncate, CreateParents: true,
+		Mode: mode, SetMode: off == 0 && mode != 0,
 	}}})
 	return err
 }
 
-func (e remoteEndpoint) mkdir(ctx context.Context, p string) error {
-	_, err := e.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_MakeDir{MakeDir: &avenv1.MakeDirRequest{Path: p, Parents: true}}})
+func (e remoteEndpoint) mkdir(ctx context.Context, p string, mode uint32) error {
+	_, err := e.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_MakeDir{MakeDir: &avenv1.MakeDirRequest{Path: p, Parents: true, Mode: mode}}})
 	return err
 }
 
 func (e remoteEndpoint) rename(ctx context.Context, from, to string) error {
 	_, err := e.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_RenamePath{RenamePath: &avenv1.RenamePathRequest{From: from, To: to, Overwrite: true}}})
+	return err
+}
+
+// chmod is an empty write with set_mode (there is no chmod call).
+func (e remoteEndpoint) chmod(ctx context.Context, p string, mode uint32) error {
+	_, err := e.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_WriteFile{WriteFile: &avenv1.WriteFileRequest{
+		Path: p, Mode: mode, SetMode: true,
+	}}})
 	return err
 }
 

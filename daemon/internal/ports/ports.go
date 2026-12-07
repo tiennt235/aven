@@ -4,14 +4,15 @@
 // requests from sessions (open_url → url_open_requested), and runs
 // headless Chromium instances (list/start/stop_browser).
 //
-// STUB: the M6 ports worker implements this package. The exported API
-// below is the contract cmd/avend relies on; keep it.
+// Forwards and auto-forward flags live in memory only; they are gone
+// after a daemon restart.
 package ports
 
 import (
 	"context"
-	"errors"
 	"net"
+	"sync"
+	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
@@ -36,9 +37,13 @@ type Sessions interface {
 
 // Options configures the service.
 type Options struct {
-	// Dialer enables forwards (host only). Nil: forward calls fail.
+	// Dialer enables forwards (host only). Nil: forward calls fail. When
+	// it also implements Caller, auto-forward works too.
 	Dialer Dialer
 }
+
+// scanInterval is how often Run rescans listening ports.
+var scanInterval = 2 * time.Second
 
 // Service is safe for concurrent use.
 type Service struct {
@@ -46,33 +51,129 @@ type Service struct {
 	wts  Worktrees
 	sess Sessions
 	opts Options
+
+	ctx  context.Context
+	stop context.CancelFunc
+	wg   sync.WaitGroup
+
+	mu           sync.Mutex
+	closed       bool
+	last         []*avenv1.ListeningPort
+	forwards     map[string]*forward
+	byKey        map[fwdKey]*forward
+	autoMachines map[string]context.CancelFunc
+	browsers     map[string]*browser
 }
 
 // New returns the service. Call Run to start scanning.
 func New(bus *events.Bus, wts Worktrees, sess Sessions, opts Options) *Service {
-	return &Service{bus: bus, wts: wts, sess: sess, opts: opts}
+	ctx, stop := context.WithCancel(context.Background())
+	return &Service{
+		bus: bus, wts: wts, sess: sess, opts: opts,
+		ctx: ctx, stop: stop,
+		forwards:     map[string]*forward{},
+		byKey:        map[fwdKey]*forward{},
+		autoMachines: map[string]context.CancelFunc{},
+		browsers:     map[string]*browser{},
+	}
 }
 
 // Register serves the port, forward, URL and browser calls on s.
-func (s *Service) Register(srv *rpc.Server) {}
-
-// Run scans ports and maintains forwards until ctx is done.
-func (s *Service) Run(ctx context.Context) {}
-
-// Close stops forwards and browsers.
-func (s *Service) Close() {}
-
-// InstallShims writes `xdg-open`, `open` and `aven-browser` scripts into
-// dir that run `AVEN_SOCKET=<socket> <avendPath> open <url>` (the socket
-// is baked in: sessions do not inherit AVEN_SOCKET). cmd/avend puts dir
-// first on the daemon's PATH and sets BROWSER=<dir>/aven-browser, so
-// every session inherits them.
-func InstallShims(dir, avendPath, socket string) error {
-	return errors.New("ports: shims not implemented yet")
+func (s *Service) Register(srv *rpc.Server) {
+	srv.Unary("list_ports", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		ps, err := s.scan(ctx, f.GetListPorts().GetAll())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_PortList{PortList: &avenv1.PortList{Ports: ps}}}, nil
+	})
+	srv.Unary("list_port_forwards", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_PortForwardList{PortForwardList: s.listForwards()}}, nil
+	})
+	srv.Unary("start_port_forward", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		pf, err := s.startForward(f.GetStartPortForward(), false)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_PortForward{PortForward: pf}}, nil
+	})
+	srv.Unary("stop_port_forward", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.stopForward(f.GetStopPortForward().GetForwardId())
+	})
+	srv.Unary("set_auto_forward", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetSetAutoForward()
+		return nil, s.setAutoForward(req.GetMachineId(), req.GetEnabled())
+	})
+	srv.Unary("open_url", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.openURL(f.GetOpenUrl())
+	})
+	srv.Unary("list_browsers", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_BrowserList{BrowserList: s.listBrowsers()}}, nil
+	})
+	srv.Unary("start_browser", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		b, err := s.startBrowser(ctx, f.GetStartBrowser())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Browser{Browser: b}}, nil
+	})
+	srv.Unary("stop_browser", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.stopBrowser(f.GetStopBrowser().GetBrowserId())
+	})
 }
 
-// RunOpen implements `avend open <url>`: it sends open_url (with
-// AVEN_SESSION_ID) to the daemon at AVEN_SOCKET, or the default socket.
-func RunOpen(args []string) error {
-	return errors.New("ports: open not implemented yet")
+// Run scans ports every scanInterval until ctx is done and publishes
+// ports_changed (the full list) when the set changes.
+func (s *Service) Run(ctx context.Context) {
+	t := time.NewTicker(scanInterval)
+	defer t.Stop()
+	for {
+		s.rescan(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (s *Service) rescan(ctx context.Context) {
+	ps, err := s.scan(ctx, false)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	changed := s.last == nil || !samePorts(s.last, ps)
+	if ps == nil {
+		ps = []*avenv1.ListeningPort{}
+	}
+	s.last = ps
+	s.mu.Unlock()
+	if changed {
+		s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_PortsChanged{PortsChanged: &avenv1.PortList{Ports: ps}}})
+	}
+}
+
+// Close stops forwards, auto-forward pollers and browsers.
+func (s *Service) Close() {
+	s.mu.Lock()
+	s.closed = true
+	var fwds, brws []string
+	for id := range s.forwards {
+		fwds = append(fwds, id)
+	}
+	for id := range s.browsers {
+		brws = append(brws, id)
+	}
+	s.mu.Unlock()
+	s.stop()
+	s.wg.Wait()
+	for _, id := range fwds {
+		_ = s.stopForward(id)
+	}
+	for _, id := range brws {
+		_ = s.stopBrowser(id)
+	}
 }

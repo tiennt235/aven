@@ -89,7 +89,7 @@ func (s *Service) Register(srv *rpc.Server) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, makeDir(p, req.GetParents())
+		return nil, makeDir(p, req.GetParents(), req.GetMode())
 	})
 	srv.Unary("rename_path", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		req := f.GetRenamePath()

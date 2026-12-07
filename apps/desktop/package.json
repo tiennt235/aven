@@ -10,7 +10,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
-    "dist": "electron-vite build && electron-builder"
+    "dist": "node ../../scripts/dist.mjs"
   },
   "dependencies": {
     "ws": "^8.23.1"

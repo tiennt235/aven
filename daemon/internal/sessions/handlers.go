@@ -1,0 +1,115 @@
+package sessions
+
+import (
+	"context"
+	"errors"
+	"math"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+)
+
+// Register serves the session calls on srv.
+func (m *Manager) Register(srv *rpc.Server) {
+	srv.Unary("list_sessions", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		list := m.List(f.GetListSessions().GetWorktreeId())
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionList{SessionList: &avenv1.SessionList{Sessions: list}}}, nil
+	})
+
+	srv.Unary("create_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetCreateSession()
+		cols, rows, err := size(req.GetCols(), req.GetRows())
+		if err != nil {
+			return nil, err
+		}
+		s, err := m.Create(ctx, CreateOptions{
+			WorktreeID: req.GetWorktreeId(),
+			Cwd:        req.GetCwd(),
+			Argv:       req.GetArgv(),
+			Env:        req.GetEnv(),
+			Cols:       cols,
+			Rows:       rows,
+			Title:      req.GetTitle(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Session{Session: s}}, nil
+	})
+
+	srv.Stream("attach_session", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		req := f.GetAttachSession()
+		ch, err := m.Watch(ctx, req.GetSessionId(), req.GetAfterSeq())
+		if err != nil {
+			return wireErr(err, req.GetSessionId())
+		}
+		for o := range ch {
+			err := send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{
+				Data:     o.Data,
+				Seq:      o.Seq,
+				Exited:   o.Exited,
+				ExitCode: int32(o.ExitCode),
+			}}})
+			if err != nil {
+				return err
+			}
+			if o.Exited {
+				return nil
+			}
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		// Closed without an exit: forgotten, or this client fell behind.
+		if _, err := m.Get(req.GetSessionId()); err != nil {
+			return wireErr(err, req.GetSessionId())
+		}
+		return rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "attach fell behind session output; attach again with after_seq")
+	})
+
+	// Input and resizes run inline so they apply in the order the client sent them.
+	srv.UnaryInline("write_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetWriteSession()
+		return nil, wireErr(m.Write(req.GetSessionId(), req.GetData()), req.GetSessionId())
+	})
+
+	srv.UnaryInline("resize_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetResizeSession()
+		cols, rows, err := size(req.GetCols(), req.GetRows())
+		if err != nil {
+			return nil, err
+		}
+		return nil, wireErr(m.Resize(req.GetSessionId(), cols, rows), req.GetSessionId())
+	})
+
+	srv.Unary("kill_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetKillSession()
+		if req.GetForget() {
+			return nil, wireErr(m.Forget(req.GetSessionId()), req.GetSessionId())
+		}
+		return nil, wireErr(m.Kill(req.GetSessionId()), req.GetSessionId())
+	})
+}
+
+func size(cols, rows uint32) (uint16, uint16, error) {
+	if cols > math.MaxUint16 || rows > math.MaxUint16 {
+		return 0, 0, rpc.InvalidArgument("terminal size %dx%d is too large", cols, rows)
+	}
+	return uint16(cols), uint16(rows), nil
+}
+
+// wireErr maps package errors to typed rpc errors (nil stays nil).
+func wireErr(err error, id string) error {
+	var re *rpc.Error
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &re):
+		return re
+	case errors.Is(err, ErrNotFound):
+		return rpc.NotFound("session %s not found", id)
+	case errors.Is(err, ErrExited):
+		return rpc.InvalidArgument("session %s has exited", id)
+	}
+	return err
+}

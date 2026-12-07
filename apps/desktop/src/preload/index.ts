@@ -12,6 +12,7 @@ const bridge: AvenBridge = {
   onFrame: (cb) => listen<Uint8Array>(IPC.frame, cb),
   onStatus: (cb) => listen<LinkStatus>(IPC.status, cb),
   requestStatus: () => ipcRenderer.send(IPC.requestStatus),
+  pickDirectory: () => ipcRenderer.invoke(IPC.pickDirectory) as Promise<string | null>,
 };
 
 contextBridge.exposeInMainWorld("aven", bridge);

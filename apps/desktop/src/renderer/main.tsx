@@ -15,6 +15,6 @@ const connection = bridgeConnection(window.aven);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App connection={connection} />
+    <App connection={connection} pickDirectory={() => window.aven.pickDirectory()} />
   </StrictMode>,
 );

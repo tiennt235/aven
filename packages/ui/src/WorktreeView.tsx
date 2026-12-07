@@ -1,0 +1,141 @@
+import { useState } from "react";
+import type { Project, Worktree } from "@aven/protocol";
+import { RemoveWorktreeConfirm } from "./forms.js";
+import { byCreated, isExited, sessionLabel, statusClass, statusLabel, worktreeLabel } from "./model.js";
+import { StartAgentMenu } from "./StartAgentMenu.js";
+import type { Store, StoreState } from "./store.js";
+import { TerminalPane } from "./TerminalPane.js";
+import { useAction } from "./useAction.js";
+
+/** A worktree: header with actions, a tab per terminal session, the active terminal. */
+export function WorktreeView({
+  store,
+  state,
+  worktree,
+  project,
+  activeSessionId,
+  onActivate,
+  onRemoved,
+}: {
+  store: Store;
+  state: StoreState;
+  worktree: Worktree;
+  project: Project | undefined;
+  activeSessionId: string | undefined;
+  onActivate: (sessionId: string) => void;
+  onRemoved: () => void;
+}) {
+  const [removing, setRemoving] = useState(false);
+  const action = useAction();
+  const connected = state.client !== null;
+  const sessions = [...state.sessions.values()].filter((s) => s.worktreeId === worktree.id).sort(byCreated);
+  const active = sessions.find((s) => s.id === activeSessionId) ?? sessions.at(-1);
+
+  const newShell = async () => {
+    const s = await action.run(() => store.createSession(worktree.id, 120, 32));
+    if (s) onActivate(s.id);
+  };
+  const close = async (id: string) => {
+    await action.run(() => store.killSession(id, true));
+  };
+
+  return (
+    <div className="worktree-view">
+      <header className="wt-header">
+        <div className="wt-title">
+          <span className="muted">{project?.name ?? "project"} /</span>
+          <h1 className="mono">{worktreeLabel(worktree)}</h1>
+          {worktree.dirty ? <span className="tag warn">uncommitted changes</span> : null}
+          {worktree.isMain ? <span className="tag">main checkout</span> : null}
+        </div>
+        <div className="wt-actions">
+          <StartAgentMenu
+            store={store}
+            state={state}
+            worktreeId={worktree.id}
+            disabled={!connected}
+            onStarted={(a) => a.sessionId && onActivate(a.sessionId)}
+          />
+          {!worktree.isMain ? (
+            <button type="button" className="btn ghost" disabled={!connected} onClick={() => setRemoving((v) => !v)}>
+              Remove…
+            </button>
+          ) : null}
+        </div>
+        <div className="wt-path mono muted" title={worktree.path}>
+          {worktree.path}
+          {worktree.headSha ? <span> · {worktree.headSha.slice(0, 8)}</span> : null}
+        </div>
+      </header>
+
+      {removing ? (
+        <RemoveWorktreeConfirm store={store} worktree={worktree} onCancel={() => setRemoving(false)} onRemoved={onRemoved} />
+      ) : null}
+
+      <div className="tabs" role="tablist" aria-label="Terminals">
+        {sessions.map((s) => {
+          const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
+          const exited = isExited(s);
+          return (
+            <div key={s.id} className={`tab ${s.id === active?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={s.id === active?.id}
+                className="tab-label"
+                onClick={() => onActivate(s.id)}
+                title={s.argv.join(" ") || s.title}
+              >
+                {agent ? (
+                  <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
+                ) : (
+                  <span className="tab-glyph" aria-hidden>
+                    ›_
+                  </span>
+                )}
+                <span>{sessionLabel(s, agent)}</span>
+                {agent ? <span className="tab-status">{statusLabel(agent.status)}</span> : null}
+                {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
+              </button>
+              {exited ? (
+                <button type="button" className="tab-close" aria-label={`Close ${sessionLabel(s, agent)}`} onClick={() => close(s.id)}>
+                  ×
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+        <button type="button" className="tab-new" title="New shell" aria-label="New shell" disabled={!connected || action.busy} onClick={newShell}>
+          +
+        </button>
+        {action.error ? <span className="quiet tab-error">{action.error}</span> : null}
+      </div>
+
+      {active?.agentId && state.agents.get(active.agentId)?.statusDetail ? (
+        <div className="agent-banner">
+          <span className={`dot small ${statusClass(state.agents.get(active.agentId)!.status)}`} aria-hidden />
+          {state.agents.get(active.agentId)!.statusDetail}
+        </div>
+      ) : null}
+
+      <div className="terminals">
+        {sessions.map((s) => (
+          <TerminalPane
+            key={s.id}
+            client={state.client}
+            session={s}
+            visible={s.id === active?.id}
+            onClose={() => close(s.id)}
+          />
+        ))}
+        {sessions.length === 0 ? (
+          <div className="terminals-empty">
+            <p className="quiet">
+              {state.errors.sessions ?? "No terminals here. Open a shell with + or start an agent."}
+            </p>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

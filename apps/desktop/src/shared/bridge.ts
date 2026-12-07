@@ -11,6 +11,8 @@ export interface AvenBridge {
   onStatus(cb: (s: LinkStatus) => void): () => void;
   /** Ask main for the current status (it is re-sent through onStatus). */
   requestStatus(): void;
+  /** Native folder picker; resolves null when cancelled. */
+  pickDirectory(): Promise<string | null>;
 }
 
 export const IPC = {
@@ -18,4 +20,5 @@ export const IPC = {
   frame: "aven:frame",
   status: "aven:status",
   requestStatus: "aven:request-status",
+  pickDirectory: "aven:pick-directory",
 } as const;

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { IPC } from "../shared/bridge";
 import { DaemonLink } from "./daemon";
 
@@ -43,6 +43,12 @@ function createWindow(): void {
 
 ipcMain.on(IPC.send, (_e, data: Uint8Array) => link.send(data));
 ipcMain.on(IPC.requestStatus, (e) => e.sender.send(IPC.status, link.current()));
+ipcMain.handle(IPC.pickDirectory, async (e) => {
+  const opts: Electron.OpenDialogOptions = { title: "Add project", properties: ["openDirectory"] };
+  const parent = BrowserWindow.fromWebContents(e.sender);
+  const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+});
 
 app.whenReady().then(() => {
   link.start();

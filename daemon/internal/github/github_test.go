@@ -675,3 +675,93 @@ RequestId:1</Message></Error>`
 		t.Fatal("rateLimitError")
 	}
 }
+
+// startRun runs the poll loop until the test ends, with a 1h poll so only
+// events cause fetches.
+func (f *fixture) startRun() {
+	f.svc.slow, f.svc.fast, f.svc.debounce = time.Hour, time.Hour, 10*time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { f.svc.Run(ctx); close(done) }()
+	f.t.Cleanup(func() { cancel(); <-done })
+}
+
+func TestFetchOnProjectAdded(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "tok-env")
+	f := newFixture(t)
+	first := f.addProject("https://github.com/acme/widgets")
+	f.addWorktree(first, "feat")
+	f.gh.setPRs("acme/widgets", newPR(1, "feat"))
+	f.gh.setPRs("acme/tools", newPR(5, "fix"))
+	f.startRun()
+	eventually(t, "initial poll", func() bool { return len(f.gh.calls()) == 1 })
+
+	// A repo with a worktree made outside Aven: adding the project
+	// publishes only project_upserted.
+	repo := newRepo(t, "https://github.com/acme/tools")
+	run(t, repo, "worktree", "add", "-q", "-b", "fix", filepath.Join(filepath.Dir(repo), "fix"))
+	p, err := f.proj.AddProject(context.Background(), &avenv1.AddProjectRequest{Path: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "new project's PR", func() bool {
+		return f.items(p.Id)["fix"].GetPullRequest().GetNumber() == 5
+	})
+	// Only the new project was fetched.
+	calls := f.gh.calls()
+	if len(calls) != 2 || calls[1].repo != "acme/tools" {
+		t.Fatalf("calls: %+v", calls)
+	}
+	if f.items(first.Id)["feat"].GetPullRequest().GetNumber() != 1 {
+		t.Fatal("first project's item lost")
+	}
+}
+
+func TestRemovalDropsCache(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "tok-env")
+	f := newFixture(t)
+	p := f.addProject("https://github.com/acme/widgets")
+	feat := f.addWorktree(p, "feat")
+	f.addWorktree(p, "other")
+	q := f.addProject("https://github.com/acme/tools")
+	f.addWorktree(q, "fix")
+	f.gh.setPRs("acme/widgets", newPR(1, "feat"))
+	f.gh.setPRs("acme/tools", newPR(5, "fix"))
+	f.startRun()
+	count := func() int { return len(f.svc.ListPullRequests(context.Background(), "")) }
+	eventually(t, "initial poll", func() bool { return count() == 5 })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evs := f.bus.Subscribe(ctx)
+
+	if err := f.proj.RemoveWorktree(context.Background(), &avenv1.RemoveWorktreeRequest{WorktreeId: feat.Id, Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "worktree forgotten", func() bool { _, ok := f.items(p.Id)["feat"]; return !ok })
+	if n := len(f.items(p.Id)); n != 2 {
+		t.Fatalf("project %s has %d items, want main and other", p.Id, n)
+	}
+
+	if err := f.proj.RemoveProject(context.Background(), &avenv1.RemoveProjectRequest{ProjectId: q.Id}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "project forgotten", func() bool { return len(f.items(q.Id)) == 0 })
+	if n := count(); n != 2 {
+		t.Fatalf("%d items left, want 2", n)
+	}
+
+	// Removals publish no pull_request_upserted.
+	time.Sleep(50 * time.Millisecond)
+	for {
+		select {
+		case e := <-evs:
+			if it := e.GetPullRequestUpserted(); it != nil {
+				t.Fatalf("published %v after a removal", it)
+			}
+			continue
+		default:
+		}
+		break
+	}
+}

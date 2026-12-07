@@ -14,7 +14,7 @@
     "dev": "pnpm build:daemon && pnpm --filter @aven/desktop dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test && cd daemon && go test ./..."
+    "test": "pnpm build:daemon && pnpm -r test && cd daemon && go test ./..."
   },
   "devDependencies": {
     "@bufbuild/buf": "^1.76.0",

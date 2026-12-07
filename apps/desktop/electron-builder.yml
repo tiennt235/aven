@@ -25,7 +25,7 @@ linux:
   target: [AppImage, deb]
   category: Development
   executableName: aven
-  maintainer: Aven contributors
+  maintainer: Aven contributors <88872039+tiennt235@users.noreply.github.com>
   synopsis: Coding agents across machines
 win:
   target: [nsis]

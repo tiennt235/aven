@@ -117,6 +117,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	svc.idleAfter = 50 * time.Millisecond
+	svc.startWait = time.Hour // tests of the startup wait shorten it
 	f.svc = svc
 	return f
 }
@@ -514,4 +515,67 @@ func TestStopIsDoneWhateverExitCode(t *testing.T) {
 	if len(f.svc.stopping) != 0 {
 		t.Fatalf("stop marks left behind: %v", f.svc.stopping)
 	}
+}
+
+func TestStartupWaitNeedsInput(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	f.svc.startWait = 100 * time.Millisecond
+	ctx := context.Background()
+	N := avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT
+
+	t.Run("hooks take over", func(t *testing.T) {
+		a := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindClaudeCode})
+		// Output keeps coming (the CLI drawing its trust prompt): not yet.
+		for range 5 {
+			f.terms.output(a.SessionId, "Do you trust the files in this folder?\n")
+			time.Sleep(40 * time.Millisecond)
+		}
+		if got, _ := f.svc.Get(ctx, a.Id); got.Status != avenv1.AgentStatus_AGENT_STATUS_STARTING {
+			t.Fatalf("while output flows: %v", got.Status)
+		}
+		// Quiet: waiting on the user.
+		if got := f.waitStatus(t, a.Id, N); got.StatusDetail != "Waiting for input in the terminal" {
+			t.Fatalf("detail = %q", got.StatusDetail)
+		}
+		// The user answers; Claude starts and its hooks drive status again.
+		if err := f.svc.ReportHook(ctx, a.Id, "SessionStart", []byte(`{"transcript_path":"/t.jsonl"}`)); err != nil {
+			t.Fatal(err)
+		}
+		f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_IDLE)
+		f.terms.output(a.SessionId, "redraw")
+		time.Sleep(250 * time.Millisecond)
+		if got, _ := f.svc.Get(ctx, a.Id); got.Status != avenv1.AgentStatus_AGENT_STATUS_IDLE {
+			t.Fatalf("after hook, quiet output changed status to %v", got.Status)
+		}
+	})
+
+	t.Run("no wait after a hook", func(t *testing.T) {
+		a := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindClaudeCode})
+		// A hook Aven doesn't map leaves it STARTING, but hooks are live.
+		if err := f.svc.ReportHook(ctx, a.Id, "SomethingNew", nil); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(250 * time.Millisecond)
+		if got, _ := f.svc.Get(ctx, a.Id); got.Status != avenv1.AgentStatus_AGENT_STATUS_STARTING {
+			t.Fatalf("status = %v, want STARTING", got.Status)
+		}
+	})
+
+	t.Run("hookless kind", func(t *testing.T) {
+		a := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindShell, Argv: []string{"read"}})
+		f.waitStatus(t, a.Id, N)
+		// New output: the activity rules take over.
+		f.terms.output(a.SessionId, "ok\n")
+		if got := f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_WORKING); got.StatusDetail != "" {
+			t.Fatalf("detail = %q", got.StatusDetail)
+		}
+		f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_IDLE)
+		time.Sleep(250 * time.Millisecond)
+		if got, _ := f.svc.Get(ctx, a.Id); got.Status != avenv1.AgentStatus_AGENT_STATUS_IDLE {
+			t.Fatalf("startup wait fired again: %v", got.Status)
+		}
+		f.terms.exit(a.SessionId, 0)
+		f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_DONE)
+	})
 }

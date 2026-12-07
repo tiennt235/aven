@@ -219,6 +219,7 @@ function VaultRow({
           <strong>{vault.name}</strong>
           <span className="tag">{vault.noteCount} notes</span>
           {vault.remoteUrl ? null : <span className="tag">local only</span>}
+          {vault.managed ? null : <span className="tag">your folder</span>}
         </div>
         <div className="row">
           <button type="button" className="btn small-btn" onClick={sync} disabled={act.busy || !vault.remoteUrl}>
@@ -353,9 +354,6 @@ function RemoveVault({
 }) {
   const [deleteClone, setDeleteClone] = useState(false);
   const act = useAction();
-  // Only a vault with a remote can be a clone Aven made; the daemon refuses
-  // delete_clone for any folder it did not create, and that error shows here.
-  const mayBeClone = vault.remoteUrl !== "";
 
   const remove = async () => {
     const ok = await act.run(async () => {
@@ -370,7 +368,7 @@ function RemoveVault({
       <p className="small">
         Aven stops using this vault. {deleteClone ? "Its clone is deleted from this machine." : "Its folder stays on disk."}
       </p>
-      {mayBeClone ? (
+      {vault.managed ? (
         <label className="kn-check">
           <input type="checkbox" checked={deleteClone} onChange={(e) => setDeleteClone(e.target.checked)} />
           Also delete the clone Aven made (unpushed commits are lost)

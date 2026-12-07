@@ -80,6 +80,20 @@ func (f *fixture) call(fr *avenv1.ClientFrame) *avenv1.ServerFrame {
 	return r
 }
 
+// distill runs the distill stream and returns its draft frame (or the
+// error frame).
+func (f *fixture) distill(req *avenv1.DistillRequest) *avenv1.ServerFrame {
+	f.t.Helper()
+	id := f.c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_Distill{Distill: req}})
+	r := f.c.Next(id)
+	if r.GetDistillDraft() != nil {
+		if end := f.c.Next(id); !end.End || end.Body != nil {
+			f.t.Fatalf("after the draft: %v", end)
+		}
+	}
+	return r
+}
+
 func (f *fixture) connect(req *avenv1.ConnectVaultRequest) *avenv1.Vault {
 	f.t.Helper()
 	return f.call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ConnectVault{ConnectVault: req}}).GetVault()

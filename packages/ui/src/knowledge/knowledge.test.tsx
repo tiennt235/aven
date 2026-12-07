@@ -40,6 +40,7 @@ class FakeKnowledge implements KnowledgeClient {
       path: "/data/vaults/brain",
       inboxFolder: "Inbox",
       noteCount: 12,
+      managed: true,
     }),
     create(VaultSchema, {
       id: "vlt_work",
@@ -126,9 +127,16 @@ class FakeKnowledge implements KnowledgeClient {
       messages: texts.map(([role, text], index) => create(TranscriptMessageSchema, { index, role, text })),
     });
   }
-  async distill(req: Args<"distill">[0]) {
+  aborted = 0;
+  async distill(req: Args<"distill">[0], opts: Args<"distill">[1] = {}) {
     this.distills.push(req);
-    await new Promise<void>((r) => this.pending.push(r));
+    await new Promise<void>((resolve, reject) => {
+      this.pending.push(resolve);
+      opts.signal?.addEventListener("abort", () => {
+        this.aborted++;
+        reject(new DOMException("The operation was aborted.", "AbortError"));
+      });
+    });
     if (req.instructions === "fail") throw new AvenError(ErrorCode.INTERNAL, "claude -p failed: Not logged in");
     return this.draft;
   }
@@ -222,7 +230,7 @@ describe("VaultSettings", () => {
     // A local-only vault has nothing to sync with.
     expect((within(vaultRow("work")).getByRole("button", { name: "Sync" }) as HTMLButtonElement).disabled).toBe(true);
 
-    // delete-clone is offered only for vaults with a remote.
+    // delete-clone is offered only for Aven's own clones.
     fireEvent.click(within(vaultRow("work")).getByRole("button", { name: "Remove" }));
     expect(within(vaultRow("work")).queryByLabelText(/delete the clone/)).toBeNull();
     fireEvent.click(within(brain).getByRole("button", { name: "Remove" }));
@@ -233,16 +241,18 @@ describe("VaultSettings", () => {
     expect(fake.removed).toEqual([["vlt_brain", true]]);
   });
 
-  it("shows the daemon's refusal to delete a folder it did not clone", async () => {
+  it("never offers to delete a folder Aven did not make, even with a remote", async () => {
     const fake = new FakeKnowledge();
     fake.vaults[1]!.remoteUrl = "git@github.com:me/work.git"; // a local folder with an origin
     render(<VaultSettings client={fake} />);
     const work = await screen.findByRole("listitem", { name: "Vault work" });
+    expect(within(work).getByText("your folder")).toBeTruthy();
     fireEvent.click(within(work).getByRole("button", { name: "Remove" }));
-    fireEvent.click(within(work).getByLabelText(/Also delete the clone/));
+    expect(within(work).queryByLabelText(/delete the clone/)).toBeNull();
+    expect(within(work).getByText(/Its folder stays on disk/)).toBeTruthy();
     fireEvent.click(within(work).getByRole("button", { name: "Remove vault" }));
-    expect(await within(work).findByText(/was not cloned by Aven/)).toBeTruthy();
-    expect(screen.getByRole("listitem", { name: "Vault work" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "Vault work" })).toBeNull());
+    expect(fake.removed).toEqual([["vlt_work", false]]);
   });
 });
 
@@ -338,16 +348,27 @@ describe("KnowledgePanel", () => {
     expect(screen.getByText("terminal text, pasted text")).toBeTruthy();
   });
 
-  it("stops waiting for a slow distill and ignores its late answer", async () => {
+  it("cancels a slow distill", async () => {
     const fake = new FakeKnowledge();
     render(<KnowledgePanel client={fake} initialSource={{ kind: "paste", text: "something" }} />);
     await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
     fireEvent.click(screen.getByRole("button", { name: "Distill" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Stop waiting" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(fake.aborted).toBe(1);
     expect(screen.getByRole("button", { name: "Distill" })).toBeTruthy();
-    act(() => fake.release());
     await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("alert")).toBeNull(); // the abort is not shown as an error
     expect(screen.queryByRole("form", { name: "Review notes" })).toBeNull();
+  });
+
+  it("cancels the distill when the panel closes", async () => {
+    const fake = new FakeKnowledge();
+    const { unmount } = render(<KnowledgePanel client={fake} initialSource={terminalSource("x")} />);
+    await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
+    fireEvent.click(screen.getByRole("button", { name: "Distill" }));
+    await screen.findByText("Distilling…");
+    unmount();
+    expect(fake.aborted).toBe(1);
   });
 
   it("asks for a vault when none is connected", async () => {

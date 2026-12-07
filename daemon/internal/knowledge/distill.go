@@ -228,11 +228,16 @@ func runCLI(ctx context.Context, kind, prompt string, timeout time.Duration) (st
 	// children as sub-agents of it; drop those markers.
 	cmd.Env = sessions.CleanEnv(os.Environ())
 	cmd.Stdin = strings.NewReader(prompt)
+	// After a kill, do not wait long for children that kept the pipes open.
+	cmd.WaitDelay = 2 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	runErr := cmd.Run()
 	if errors.Is(runErr, exec.ErrNotFound) {
 		return "", rpc.InvalidArgument("%s CLI not found on PATH: install it and log in first", cmd.Path)
+	}
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return "", ctx.Err() // the client cancelled; the CLI was killed
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return "", fmt.Errorf("%s did not finish within %v", filepath.Base(cmd.Path), timeout)

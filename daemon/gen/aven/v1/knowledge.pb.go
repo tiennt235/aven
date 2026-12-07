@@ -36,7 +36,10 @@ type Vault struct {
 	LastSyncedAtUnixMs   int64    `protobuf:"varint,7,opt,name=last_synced_at_unix_ms,json=lastSyncedAtUnixMs,proto3" json:"last_synced_at_unix_ms,omitempty"`
 	Error                string   `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"`
 	// Notes, for the review UI and wikilink completion.
-	NoteCount     uint32 `protobuf:"varint,9,opt,name=note_count,json=noteCount,proto3" json:"note_count,omitempty"`
+	NoteCount uint32 `protobuf:"varint,9,opt,name=note_count,json=noteCount,proto3" json:"note_count,omitempty"`
+	// Aven made the folder (a clone or a new GitHub repo under its vault
+	// root): remove_vault may delete it with delete_clone.
+	Managed       bool `protobuf:"varint,10,opt,name=managed,proto3" json:"managed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -132,6 +135,13 @@ func (x *Vault) GetNoteCount() uint32 {
 		return x.NoteCount
 	}
 	return 0
+}
+
+func (x *Vault) GetManaged() bool {
+	if x != nil {
+		return x.Managed
+	}
+	return false
 }
 
 type VaultList struct {
@@ -1201,8 +1211,9 @@ func (x *TextSource) GetText() string {
 	return ""
 }
 
-// Runs the user's agent CLI headless to draft notes. Streams nothing but
-// the final draft; may take a minute.
+// Runs the user's agent CLI headless to draft notes; may take a minute.
+// A stream with one DistillDraft frame, so cancelling the call stops the
+// CLI.
 type DistillRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	VaultId string                 `protobuf:"bytes,1,opt,name=vault_id,json=vaultId,proto3" json:"vault_id,omitempty"`
@@ -1530,7 +1541,7 @@ var File_aven_v1_knowledge_proto protoreflect.FileDescriptor
 
 const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"\n" +
-	"\x17aven/v1/knowledge.proto\x12\aaven.v1\"\xa1\x02\n" +
+	"\x17aven/v1/knowledge.proto\x12\aaven.v1\"\xbb\x02\n" +
 	"\x05Vault\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -1542,7 +1553,9 @@ const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"\x16last_synced_at_unix_ms\x18\a \x01(\x03R\x12lastSyncedAtUnixMs\x12\x14\n" +
 	"\x05error\x18\b \x01(\tR\x05error\x12\x1d\n" +
 	"\n" +
-	"note_count\x18\t \x01(\rR\tnoteCount\"3\n" +
+	"note_count\x18\t \x01(\rR\tnoteCount\x12\x18\n" +
+	"\amanaged\x18\n" +
+	" \x01(\bR\amanaged\"3\n" +
 	"\tVaultList\x12&\n" +
 	"\x06vaults\x18\x01 \x03(\v2\x0e.aven.v1.VaultR\x06vaults\"\x13\n" +
 	"\x11ListVaultsRequest\"\xc8\x01\n" +

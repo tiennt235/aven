@@ -1,6 +1,6 @@
 // Runs the TS client against a real avend binary (built by `pnpm build:daemon`).
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -34,10 +34,23 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "aven-"));
     const sock = join(dir, "d.sock");
+    // A fake `claude` for distill: answers with a canned draft, or sleeps
+    // (recording its pid) when the prompt says SLOW.
+    const fakeBin = join(dir, "bin");
+    mkdirSync(fakeBin);
+    writeFileSync(
+      join(fakeBin, "claude"),
+      `#!/bin/sh
+prompt=$(cat)
+case "$prompt" in *SLOW*) echo $$ > "${join(dir, "claude.pid")}"; exec sleep 30 ;; esac
+echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\\",\\"markdown\\":\\"# Retry budget\\"}],\\"remarks\\":\\"ok\\"}"}'
+`,
+    );
+    chmodSync(join(fakeBin, "claude"), 0o755);
     // Keep the test daemon away from the user's ~/.aven data.
     daemon = spawn(bin, ["serve", "--socket", sock, "--db", join(dir, "a.db"), "--worktree-root", join(dir, "wt")], {
       stdio: "ignore",
-      env: { ...process.env, AVEN_HOME: join(dir, "home") },
+      env: { ...process.env, AVEN_HOME: join(dir, "home"), PATH: `${fakeBin}:${process.env.PATH}` },
     });
     for (let i = 0; i < 100 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 20));
     ws = new WebSocket(`ws+unix://${sock}:/rpc`);
@@ -82,5 +95,39 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
 
     await client.deleteAgentProfile("gem");
     await expect(client.previewAgentProfile("gem")).rejects.toThrow(/not found/);
+  });
+
+  it.skipIf(process.platform === "win32")("distills through the agent CLI and cancels it", async () => {
+    const folder = join(dir, "vault");
+    mkdirSync(join(folder, "Inbox"), { recursive: true });
+    const vault = await client.connectVault({ source: { case: "localPath", value: folder } });
+    expect(vault.managed).toBe(false);
+    expect(vault.inboxFolder).toBe("Inbox");
+
+    const text = (t: string) => [{ kind: { case: "text" as const, value: { label: "chat", text: t } } }];
+    const draft = await client.distill({ vaultId: vault.id, sources: text("hello") });
+    expect(draft.notes.map((n) => n.path)).toEqual(["Inbox/Retry budget.md"]);
+    expect(draft.remarks).toBe("ok");
+
+    // Cancelling kills the CLI.
+    const ctl = new AbortController();
+    const slow = client.distill({ vaultId: vault.id, sources: text("SLOW") }, { signal: ctl.signal });
+    const pidFile = join(dir, "claude.pid");
+    for (let i = 0; i < 250 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 20));
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    ctl.abort();
+    await expect(slow).rejects.toMatchObject({ name: "AbortError" });
+    let alive = true;
+    for (let i = 0; i < 150 && alive; i++) {
+      try {
+        process.kill(pid, 0);
+        await new Promise((r) => setTimeout(r, 20));
+      } catch {
+        alive = false;
+      }
+    }
+    expect(alive).toBe(false);
+
+    await expect(client.distill({ vaultId: "vlt_nope", sources: text("x") })).rejects.toThrow(/not found/);
   });
 });

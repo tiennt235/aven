@@ -129,12 +129,14 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Transcript{Transcript: t}}, nil
 	})
-	srv.Unary("distill", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+	// A stream with one frame: the client's cancel cancels ctx, which kills
+	// the agent CLI (exec.CommandContext).
+	srv.Stream("distill", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
 		d, err := s.Distill(ctx, f.GetDistill())
 		if err != nil {
-			return nil, err
+			return err
 		}
-		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_DistillDraft{DistillDraft: d}}, nil
+		return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_DistillDraft{DistillDraft: d}})
 	})
 	srv.Unary("save_notes", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		r, err := s.SaveNotes(ctx, f.GetSaveNotes())
@@ -162,6 +164,7 @@ func scanVault(sc interface{ Scan(...any) error }) (*vaultRow, error) {
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(ids), &v.DefaultForProjectIds)
+	v.Managed = v.managed
 	return v, nil
 }
 

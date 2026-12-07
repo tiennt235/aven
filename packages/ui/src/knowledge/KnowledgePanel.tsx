@@ -52,10 +52,10 @@ export function KnowledgePanel({ client, cwd, projectId, initialSource, kind, on
   const [draft, setDraft] = useState<DistillDraft | null>(null);
   const loadVaults = useAction();
   const distill = useAction();
-  // Distill is one long call the protocol cannot cancel: "Stop waiting"
-  // drops its answer and the CLI finishes in the background.
-  const attempt = useRef(0);
+  // Cancel aborts the call, which stops the agent CLI on the daemon.
+  const abort = useRef<AbortController | null>(null);
   const [waiting, setWaiting] = useState(false);
+  useEffect(() => () => abort.current?.abort(), []);
 
   // Re-opened with a new terminal selection: show it.
   useEffect(() => {
@@ -97,12 +97,20 @@ export function KnowledgePanel({ client, cwd, projectId, initialSource, kind, on
 
   const run = async (e: FormEvent) => {
     e.preventDefault();
-    const n = ++attempt.current;
+    const ctl = new AbortController();
+    abort.current = ctl;
     setWaiting(true);
     const d = await distill.run(() =>
-      client.distill({ vaultId, sources, instructions: instructions.trim(), projectId: projectId ?? "", kind: kind ?? "" }),
+      client.distill(
+        { vaultId, sources, instructions: instructions.trim(), projectId: projectId ?? "", kind: kind ?? "" },
+        { signal: ctl.signal },
+      ),
     );
-    if (n !== attempt.current) return; // stopped waiting, or a newer run
+    if (ctl.signal.aborted) {
+      distill.clear(); // cancelled: the abort is not an error to show
+      return;
+    }
+    abort.current = null;
     setWaiting(false);
     if (d) setDraft(d);
   };
@@ -233,11 +241,12 @@ export function KnowledgePanel({ client, cwd, projectId, initialSource, kind, on
                 type="button"
                 className="btn ghost"
                 onClick={() => {
-                  attempt.current++;
+                  abort.current?.abort();
+                  abort.current = null;
                   setWaiting(false);
                 }}
               >
-                Stop waiting
+                Cancel
               </button>
               <span className="muted small" role="status">
                 Your agent CLI is drafting notes; this can take a minute.

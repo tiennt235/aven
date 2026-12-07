@@ -27,7 +27,7 @@ func TestConnectRemoteSaveSyncAndPushConflict(t *testing.T) {
 	evs := f.bus.Subscribe(ctx)
 
 	v := f.connect(&avenv1.ConnectVaultRequest{Source: &avenv1.ConnectVaultRequest_RemoteUrl{RemoteUrl: bare}})
-	if v.Name != "brain" || v.Path != filepath.Join(f.root, "brain") || v.InboxFolder != "Inbox" || v.RemoteUrl != bare || v.NoteCount != 2 {
+	if v.Name != "brain" || v.Path != filepath.Join(f.root, "brain") || v.InboxFolder != "Inbox" || v.RemoteUrl != bare || v.NoteCount != 2 || !v.Managed {
 		t.Fatalf("vault: %v", v)
 	}
 	if e := <-evs; e.GetVaultUpserted().GetId() != v.Id {
@@ -87,6 +87,9 @@ func TestConnectRemoteSaveSyncAndPushConflict(t *testing.T) {
 		t.Fatalf(".obsidian changed: %q", got)
 	}
 
+	if list := f.call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListVaults{ListVaults: &avenv1.ListVaultsRequest{}}}).GetVaultList(); !list.Vaults[0].Managed {
+		t.Fatal("list_vaults lost managed")
+	}
 	// Remove with delete_clone deletes the clone Aven made.
 	f.call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_RemoveVault{RemoveVault: &avenv1.RemoveVaultRequest{VaultId: v.Id, DeleteClone: true}}})
 	if _, err := os.Stat(v.Path); !os.IsNotExist(err) {
@@ -122,7 +125,7 @@ func TestConnectLocalPathUpdateRemove(t *testing.T) {
 	dir := filepath.Join(tempDir(t), "My Notes")
 	write(t, filepath.Join(dir, "Idea.md"), "# Idea\n")
 	v := f.connect(&avenv1.ConnectVaultRequest{Source: &avenv1.ConnectVaultRequest_LocalPath{LocalPath: dir}})
-	if v.Path != dir || v.Name != "My Notes" || v.InboxFolder != "" || v.RemoteUrl != "" || v.NoteCount != 1 {
+	if v.Path != dir || v.Name != "My Notes" || v.InboxFolder != "" || v.RemoteUrl != "" || v.NoteCount != 1 || v.Managed {
 		t.Fatalf("vault: %v", v)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
@@ -210,7 +213,7 @@ func TestCreateGitHubRepo(t *testing.T) {
 	f := newFixture(t, srv.URL)
 
 	v := f.connect(&avenv1.ConnectVaultRequest{Source: &avenv1.ConnectVaultRequest_CreateGithubRepo{CreateGithubRepo: "me/brain"}})
-	if v.Name != "brain" || v.RemoteUrl != g.bare || v.InboxFolder != "Inbox" || v.NoteCount != 5 {
+	if v.Name != "brain" || v.RemoteUrl != g.bare || v.InboxFolder != "Inbox" || v.NoteCount != 5 || !v.Managed {
 		t.Fatalf("vault: %v", v)
 	}
 	if g.paths[0] != "/user/repos" || g.bodies[0]["private"] != true || g.bodies[0]["name"] != "brain" {

@@ -1200,6 +1200,7 @@ type ClientFrame_GetTranscript struct {
 }
 
 type ClientFrame_Distill struct {
+	// Stream: one distill_draft frame, then end. Cancel stops the agent CLI.
 	Distill *DistillRequest `protobuf:"bytes,128,opt,name=distill,proto3,oneof"`
 }
 

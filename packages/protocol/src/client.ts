@@ -495,9 +495,30 @@ export class AvenClient {
     return this.request({ case: "getTranscript", value: { path } }, "transcript");
   }
 
-  /** Runs the user's agent CLI headless; can take a minute. */
-  distill(req: Init<typeof DistillRequestSchema>): Promise<DistillDraft> {
-    return this.request({ case: "distill", value: req }, "distillDraft");
+  /**
+   * Runs the user's agent CLI headless; can take a minute. Aborting
+   * `signal` cancels the call, which stops the CLI on the daemon; the
+   * promise then rejects with the signal's reason (an AbortError).
+   */
+  distill(req: Init<typeof DistillRequestSchema>, opts: { signal?: AbortSignal } = {}): Promise<DistillDraft> {
+    const { signal } = opts;
+    return new Promise<DistillDraft>((resolve, reject) => {
+      if (signal?.aborted) return reject(abortReason(signal));
+      let draft: DistillDraft | undefined;
+      // A stream with one distill_draft frame, so it can be cancelled.
+      const sub = this.subscribe({ case: "distill", value: req }, "distillDraft", (d) => (draft = d));
+      const onAbort = () => {
+        sub.cancel();
+        reject(abortReason(signal!));
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      sub.done
+        .then(
+          () => (draft ? resolve(draft) : reject(new AvenError(ErrorCode.INTERNAL, "distill ended without a draft"))),
+          reject,
+        )
+        .finally(() => signal?.removeEventListener("abort", onAbort));
+    });
   }
 
   saveNotes(req: Init<typeof SaveNotesRequestSchema>): Promise<SaveNotesResult> {
@@ -585,4 +606,8 @@ export class AvenClient {
 function toError(f: ServerFrame): AvenError {
   const e = f.body.case === "error" ? f.body.value : undefined;
   return new AvenError(e?.code ?? ErrorCode.UNSPECIFIED, e?.message ?? "unknown error");
+}
+
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
 }

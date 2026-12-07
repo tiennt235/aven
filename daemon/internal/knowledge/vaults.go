@@ -94,7 +94,7 @@ func (s *Service) ConnectVault(ctx context.Context, req *avenv1.ConnectVaultRequ
 		}
 		return nil, err
 	}
-	v := &vaultRow{Vault: &avenv1.Vault{Id: ids.New("vlt"), Name: name, RemoteUrl: remote, Path: dir, InboxFolder: inbox}, managed: managed}
+	v := &vaultRow{Vault: &avenv1.Vault{Id: ids.New("vlt"), Name: name, RemoteUrl: remote, Path: dir, InboxFolder: inbox, Managed: managed}, managed: managed}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO vaults (id, name, remote_url, path, inbox_folder, managed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		v.Id, v.Name, v.RemoteUrl, v.Path, v.InboxFolder, v.managed, time.Now().UnixMilli())
 	if err != nil {

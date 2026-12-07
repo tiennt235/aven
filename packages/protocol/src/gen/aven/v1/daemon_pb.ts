@@ -517,6 +517,8 @@ export type ClientFrame = Message<"aven.v1.ClientFrame"> & {
     case: "getTranscript";
   } | {
     /**
+     * Stream: one distill_draft frame, then end. Cancel stops the agent CLI.
+     *
      * @generated from field: aven.v1.DistillRequest distill = 128;
      */
     value: DistillRequest;

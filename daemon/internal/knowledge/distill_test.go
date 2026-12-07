@@ -3,7 +3,9 @@ package knowledge
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -50,13 +52,13 @@ func TestDistill(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 
-	d := f.call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_Distill{Distill: &avenv1.DistillRequest{
+	d := f.distill(&avenv1.DistillRequest{
 		VaultId: v.Id, ProjectId: "prj_1", Instructions: "Focus on the retry decision.",
 		Sources: []*avenv1.DistillSource{
 			{Kind: &avenv1.DistillSource_Transcript{Transcript: &avenv1.TranscriptSelection{Path: claudePath, MessageIndexes: []uint32{0, 1}}}},
 			{Kind: &avenv1.DistillSource_Text{Text: &avenv1.TextSource{Label: "terminal selection", Text: "$ go test ./...\nok"}}},
 		},
-	}}}).GetDistillDraft()
+	}).GetDistillDraft()
 
 	var got []string
 	for _, n := range d.Notes {
@@ -123,7 +125,7 @@ func TestDistillErrors(t *testing.T) {
 	v := f.connect(&avenv1.ConnectVaultRequest{Source: &avenv1.ConnectVaultRequest_LocalPath{LocalPath: tempDir(t)}})
 	distill := func(req *avenv1.DistillRequest) *avenv1.ServerFrame {
 		req.VaultId = v.Id
-		return f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_Distill{Distill: req}})
+		return f.distill(req)
 	}
 	text := []*avenv1.DistillSource{{Kind: &avenv1.DistillSource_Text{Text: &avenv1.TextSource{Text: "x"}}}}
 
@@ -170,9 +172,9 @@ cat > "`+log+`/prompt"
 echo '{"notes":[{"path":"A.md","markdown":"# A"}],"remarks":""}' > "$4"
 `)
 	onPath(t, bin)
-	d := f.call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_Distill{Distill: &avenv1.DistillRequest{
+	d := f.distill(&avenv1.DistillRequest{
 		VaultId: v.Id, Kind: "codex", Sources: []*avenv1.DistillSource{{Kind: &avenv1.DistillSource_Text{Text: &avenv1.TextSource{Label: "chat", Text: "hello"}}}},
-	}}}).GetDistillDraft()
+	}).GetDistillDraft()
 	if len(d.Notes) != 1 || d.Notes[0].Path != "A.md" {
 		t.Fatalf("draft: %v", d)
 	}
@@ -181,5 +183,44 @@ echo '{"notes":[{"path":"A.md","markdown":"# A"}],"remarks":""}' > "$4"
 	}
 	if !strings.Contains(read(t, filepath.Join(log, "prompt")), "source: import") {
 		t.Fatal("text source not marked import")
+	}
+}
+
+// TestDistillCancel cancels the distill stream and checks the CLI process
+// is killed and the call ends without an error.
+func TestDistillCancel(t *testing.T) {
+	f := newFixture(t, "")
+	v := f.connect(&avenv1.ConnectVaultRequest{Source: &avenv1.ConnectVaultRequest_LocalPath{LocalPath: tempDir(t)}})
+	bin := t.TempDir()
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	writeScript(t, bin, "claude", "#!/bin/sh\necho $$ > "+pidFile+"\nexec sleep 30\n")
+	onPath(t, bin)
+
+	id := f.c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_Distill{Distill: &avenv1.DistillRequest{
+		VaultId: v.Id, Sources: []*avenv1.DistillSource{{Kind: &avenv1.DistillSource_Text{Text: &avenv1.TextSource{Text: "x"}}}},
+	}}})
+	var pid int
+	deadline := time.Now().Add(5 * time.Second)
+	for pid == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("claude did not start")
+		}
+		if b, err := os.ReadFile(pidFile); err == nil && len(strings.TrimSpace(string(b))) > 0 {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	start := time.Now()
+	f.c.Cancel(id)
+	r := f.c.Next(id)
+	if !r.End || r.GetError() != nil || r.GetDistillDraft() != nil {
+		t.Fatalf("after cancel: %v", r)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("cancel took %v", d)
+	}
+	// The process is gone (signal 0 fails once it has been reaped).
+	if p, err := os.FindProcess(pid); err == nil && p.Signal(syscall.Signal(0)) == nil {
+		t.Fatalf("claude (pid %d) still running", pid)
 	}
 }

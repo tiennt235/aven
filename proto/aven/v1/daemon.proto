@@ -123,6 +123,7 @@ message ClientFrame {
     // Transcripts are read on the machine where the agent ran.
     ListTranscriptsRequest list_transcripts = 126;
     GetTranscriptRequest get_transcript = 127;
+    // Stream: one distill_draft frame, then end. Cancel stops the agent CLI.
     DistillRequest distill = 128;
     SaveNotesRequest save_notes = 129;
   }

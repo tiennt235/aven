@@ -1,0 +1,339 @@
+package files
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+)
+
+// start serves a Service with opts on a test server and returns a client.
+func start(t *testing.T, opts Options) (*rpc.TestClient, *events.Bus, *Service) {
+	t.Helper()
+	bus := events.New()
+	svc := New(bus, opts)
+	srv := rpc.NewTestServer(t)
+	svc.Register(srv)
+	c := rpc.StartTest(t, srv)
+	t.Cleanup(svc.Close)
+	return c, bus, svc
+}
+
+func wantOK(t *testing.T, f *avenv1.ServerFrame) *avenv1.ServerFrame {
+	t.Helper()
+	if e := f.GetError(); e != nil {
+		t.Fatalf("unexpected error %v: %s", e.Code, e.Message)
+	}
+	return f
+}
+
+func wantErr(t *testing.T, f *avenv1.ServerFrame, code avenv1.ErrorCode, contains string) {
+	t.Helper()
+	e := f.GetError()
+	if e == nil {
+		t.Fatalf("want %v error, got %v", code, f)
+	}
+	if e.Code != code || !strings.Contains(e.Message, contains) {
+		t.Fatalf("want %v containing %q, got %v %q", code, contains, e.Code, e.Message)
+	}
+}
+
+func mustWrite(t *testing.T, p string, data string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(data), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func listReq(p string, hidden bool, limit uint32) *avenv1.ClientFrame {
+	return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListDir{ListDir: &avenv1.ListDirRequest{Path: p, ShowHidden: hidden, Limit: limit}}}
+}
+
+func statReq(p string) *avenv1.ClientFrame {
+	return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_StatPath{StatPath: &avenv1.StatPathRequest{Path: p}}}
+}
+
+func readReq(p string, off uint64, n uint32) *avenv1.ClientFrame {
+	return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadFile{ReadFile: &avenv1.ReadFileRequest{Path: p, Offset: off, Length: n}}}
+}
+
+func writeReq(r *avenv1.WriteFileRequest) *avenv1.ClientFrame {
+	return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_WriteFile{WriteFile: r}}
+}
+
+func deleteReq(p string, recursive bool) *avenv1.ClientFrame {
+	return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_DeletePath{DeletePath: &avenv1.DeletePathRequest{Path: p, Recursive: recursive}}}
+}
+
+func renameReq(from, to string, overwrite bool) *avenv1.ClientFrame {
+	return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_RenamePath{RenamePath: &avenv1.RenamePathRequest{From: from, To: to, Overwrite: overwrite}}}
+}
+
+func TestResolvePath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for in, want := range map[string]string{
+		"~":          home,
+		"~/a/b":      filepath.Join(home, "a/b"),
+		"/x/../y//z": "/y/z",
+	} {
+		got, err := resolvePath(in)
+		if err != nil || got != want {
+			t.Errorf("resolvePath(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "rel/path", "~user/x", "./x"} {
+		if _, err := resolvePath(bad); err == nil {
+			t.Errorf("resolvePath(%q) succeeded", bad)
+		}
+	}
+}
+
+func TestListDir(t *testing.T) {
+	c, _, _ := start(t, Options{})
+	dir := t.TempDir()
+	mustWrite(t, filepath.Join(dir, "b.txt"), "bb", 0o644)
+	mustWrite(t, filepath.Join(dir, "A.txt"), "a", 0o600)
+	mustWrite(t, filepath.Join(dir, ".hidden"), "h", 0o644)
+	os.Mkdir(filepath.Join(dir, "zdir"), 0o755)
+	os.Mkdir(filepath.Join(dir, "Bdir"), 0o755)
+	os.Symlink("b.txt", filepath.Join(dir, "link-file"))
+	os.Symlink("zdir", filepath.Join(dir, "link-dir"))
+	os.Symlink("loop", filepath.Join(dir, "loop"))
+	os.Symlink("missing", filepath.Join(dir, "broken"))
+
+	l := wantOK(t, c.Call(listReq(dir, false, 0))).GetDirListing()
+	var names []string
+	for _, e := range l.Entries {
+		names = append(names, e.Name)
+	}
+	want := "Bdir link-dir zdir A.txt b.txt broken link-file loop"
+	if got := strings.Join(names, " "); got != want {
+		t.Fatalf("order = %q, want %q", got, want)
+	}
+	byName := map[string]*avenv1.FileEntry{}
+	for _, e := range l.Entries {
+		byName[e.Name] = e
+	}
+	if e := byName["A.txt"]; e.Kind != avenv1.FileKind_FILE_KIND_FILE || e.Size != 1 || e.Mode != 0o600 || e.Path != filepath.Join(dir, "A.txt") || e.MtimeUnixMs == 0 {
+		t.Errorf("A.txt = %v", e)
+	}
+	if e := byName["link-file"]; e.Kind != avenv1.FileKind_FILE_KIND_SYMLINK || e.LinkTarget != "b.txt" || e.LinkTargetKind != avenv1.FileKind_FILE_KIND_FILE {
+		t.Errorf("link-file = %v", e)
+	}
+	if e := byName["link-dir"]; e.LinkTargetKind != avenv1.FileKind_FILE_KIND_DIR {
+		t.Errorf("link-dir = %v", e)
+	}
+	for _, n := range []string{"loop", "broken"} {
+		if e := byName[n]; e.Kind != avenv1.FileKind_FILE_KIND_SYMLINK || e.LinkTargetKind != avenv1.FileKind_FILE_KIND_UNSPECIFIED {
+			t.Errorf("%s = %v", n, e)
+		}
+	}
+	if l.Truncated {
+		t.Error("truncated without limit")
+	}
+
+	l = wantOK(t, c.Call(listReq(dir, true, 0))).GetDirListing()
+	if len(l.Entries) != 9 || l.Entries[3].Name != ".hidden" {
+		t.Fatalf("show_hidden: %d entries, 4th %q", len(l.Entries), l.Entries[3].Name)
+	}
+	l = wantOK(t, c.Call(listReq(dir, false, 2))).GetDirListing()
+	if len(l.Entries) != 2 || !l.Truncated {
+		t.Fatalf("limit 2: %d entries, truncated %v", len(l.Entries), l.Truncated)
+	}
+
+	wantErr(t, c.Call(listReq(filepath.Join(dir, "nope"), false, 0)), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "nope")
+	wantErr(t, c.Call(listReq("relative", false, 0)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "absolute")
+	wantErr(t, c.Call(listReq(filepath.Join(dir, "b.txt"), false, 0)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "not a directory")
+
+	if os.Geteuid() != 0 {
+		locked := filepath.Join(dir, "locked")
+		os.Mkdir(locked, 0o000)
+		t.Cleanup(func() { os.Chmod(locked, 0o755) })
+		wantErr(t, c.Call(listReq(locked, false, 0)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "permission denied")
+	}
+}
+
+func TestStatPathTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	c, _, _ := start(t, Options{})
+	mustWrite(t, filepath.Join(home, "notes.md"), "hello", 0o644)
+	e := wantOK(t, c.Call(statReq("~/notes.md"))).GetFileEntry()
+	if e.Path != filepath.Join(home, "notes.md") || e.Size != 5 || e.Name != "notes.md" {
+		t.Fatalf("stat = %v", e)
+	}
+	e = wantOK(t, c.Call(statReq("~"))).GetFileEntry()
+	if e.Kind != avenv1.FileKind_FILE_KIND_DIR {
+		t.Fatalf("stat ~ = %v", e)
+	}
+	wantErr(t, c.Call(statReq("~/missing")), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "missing")
+}
+
+func TestReadFile(t *testing.T) {
+	c, _, _ := start(t, Options{})
+	dir := t.TempDir()
+	p := filepath.Join(dir, "f")
+	mustWrite(t, p, "0123456789", 0o644)
+
+	ch := wantOK(t, c.Call(readReq(p, 3, 4))).GetFileChunk()
+	if string(ch.Data) != "3456" || ch.Offset != 3 || ch.TotalSize != 10 || ch.Eof {
+		t.Fatalf("range read = %v", ch)
+	}
+	ch = wantOK(t, c.Call(readReq(p, 8, 100))).GetFileChunk()
+	if string(ch.Data) != "89" || !ch.Eof {
+		t.Fatalf("tail read = %v", ch)
+	}
+	ch = wantOK(t, c.Call(readReq(p, 50, 0))).GetFileChunk()
+	if len(ch.Data) != 0 || !ch.Eof || ch.TotalSize != 10 {
+		t.Fatalf("past end = %v", ch)
+	}
+
+	big := filepath.Join(dir, "big")
+	mustWrite(t, big, strings.Repeat("x", 5<<20), 0o644)
+	ch = wantOK(t, c.Call(readReq(big, 0, 0))).GetFileChunk()
+	if len(ch.Data) != defaultReadSize || ch.Eof || ch.TotalSize != 5<<20 {
+		t.Fatalf("default length read %d bytes, eof %v", len(ch.Data), ch.Eof)
+	}
+	ch = wantOK(t, c.Call(readReq(big, 0, 64<<20))).GetFileChunk()
+	if len(ch.Data) != maxReadSize {
+		t.Fatalf("max length read %d bytes", len(ch.Data))
+	}
+	wantErr(t, c.Call(readReq(dir, 0, 0)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "directory")
+	wantErr(t, c.Call(readReq(filepath.Join(dir, "nope"), 0, 0)), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "")
+}
+
+func TestWriteFile(t *testing.T) {
+	c, _, _ := start(t, Options{})
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a", "b", "f.txt")
+
+	// Missing parent without create_parents fails.
+	wantErr(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("x"), Truncate: true})), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "open "+p+": no such file")
+
+	e := wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("hello world"), Truncate: true, CreateParents: true}))).GetFileEntry()
+	if e.Size != 11 || e.Path != p {
+		t.Fatalf("create = %v", e)
+	}
+	// Offset write without truncate patches in place.
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("W"), Offset: 6})))
+	if b, _ := os.ReadFile(p); string(b) != "hello World" {
+		t.Fatalf("offset write: %q", b)
+	}
+	// Offset write with truncate cuts after the data.
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("p!"), Offset: 3, Truncate: true})))
+	if b, _ := os.ReadFile(p); string(b) != "help!" {
+		t.Fatalf("truncating write: %q", b)
+	}
+
+	// mtime conflict.
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(p, old, old)
+	wantErr(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("x"), Truncate: true, ExpectedMtimeUnixMs: old.UnixMilli() + 1})), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "file changed on disk")
+	if b, _ := os.ReadFile(p); string(b) != "help!" {
+		t.Fatalf("conflicting write changed the file: %q", b)
+	}
+	wantErr(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: filepath.Join(dir, "gone"), Data: []byte("x"), Truncate: true, ExpectedMtimeUnixMs: old.UnixMilli()})), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "file changed on disk")
+
+	// Atomic rewrite with the matching mtime keeps the mode and inode
+	// count of the directory clean (no temp files left).
+	os.Chmod(p, 0o751)
+	e = wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("new content"), Truncate: true, ExpectedMtimeUnixMs: old.UnixMilli()}))).GetFileEntry()
+	if e.Mode != 0o751 || e.Size != 11 {
+		t.Fatalf("rewrite = %v", e)
+	}
+	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o751 {
+		t.Fatalf("mode after rewrite = %v", fi.Mode())
+	}
+	des, _ := os.ReadDir(filepath.Dir(p))
+	if len(des) != 1 {
+		t.Fatalf("leftover files after atomic write: %v", des)
+	}
+
+	// Rewriting through a symlink keeps the link and changes its target.
+	link := filepath.Join(dir, "link")
+	os.Symlink(p, link)
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: link, Data: []byte("via link"), Truncate: true})))
+	if fi, _ := os.Lstat(link); fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("symlink replaced by a file")
+	}
+	if b, _ := os.ReadFile(p); string(b) != "via link" {
+		t.Fatalf("target = %q", b)
+	}
+	wantErr(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: dir, Data: []byte("x"), Truncate: true})), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "directory")
+}
+
+func TestMakeRenameDelete(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	c, _, _ := start(t, Options{})
+	dir := t.TempDir()
+
+	mk := func(p string, parents bool) *avenv1.ServerFrame {
+		return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_MakeDir{MakeDir: &avenv1.MakeDirRequest{Path: p, Parents: parents}}})
+	}
+	wantErr(t, mk(filepath.Join(dir, "x", "y"), false), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "")
+	wantOK(t, mk(filepath.Join(dir, "x", "y"), true))
+	wantOK(t, mk(filepath.Join(dir, "x", "y"), true)) // idempotent with parents
+	wantErr(t, mk(filepath.Join(dir, "x"), false), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "exists")
+
+	a, b := filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.txt")
+	mustWrite(t, a, "A", 0o644)
+	mustWrite(t, b, "B", 0o644)
+	wantErr(t, c.Call(renameReq(a, b, false)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "destination exists")
+	wantOK(t, c.Call(renameReq(a, b, true)))
+	if got, _ := os.ReadFile(b); string(got) != "A" || exists(a) {
+		t.Fatalf("rename overwrite: b=%q, a exists=%v", got, exists(a))
+	}
+	wantOK(t, c.Call(renameReq(filepath.Join(dir, "x"), filepath.Join(dir, "moved"), false)))
+	if !exists(filepath.Join(dir, "moved", "y")) {
+		t.Fatal("directory not moved")
+	}
+	wantErr(t, c.Call(renameReq(filepath.Join(dir, "nope"), filepath.Join(dir, "z"), false)), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "")
+
+	// Delete guards.
+	wantErr(t, c.Call(deleteReq("/", true)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "root")
+	wantErr(t, c.Call(deleteReq("~", true)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "home")
+	wantErr(t, c.Call(deleteReq(home+"/", true)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "home")
+	wantErr(t, c.Call(deleteReq(filepath.Join(dir, "moved"), false)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "not empty")
+	wantOK(t, c.Call(deleteReq(filepath.Join(dir, "moved", "y"), false))) // empty dir
+	wantOK(t, c.Call(deleteReq(b, false)))
+	mustWrite(t, filepath.Join(dir, "tree", "a", "b", "c"), "c", 0o644)
+	wantOK(t, c.Call(deleteReq(filepath.Join(dir, "tree"), true)))
+	if exists(filepath.Join(dir, "tree")) || exists(b) {
+		t.Fatal("delete left files behind")
+	}
+	wantErr(t, c.Call(deleteReq(filepath.Join(dir, "tree"), true)), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "")
+}
+
+// copyTree is the cross-device fallback of rename_path.
+func TestCopyTree(t *testing.T) {
+	src, dst := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	mustWrite(t, filepath.Join(src, "bin", "run.sh"), "#!/bin/sh\n", 0o755)
+	mustWrite(t, filepath.Join(src, ".env"), "K=V", 0o600)
+	os.Symlink("bin/run.sh", filepath.Join(src, "run"))
+	if err := copyTree(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(filepath.Join(dst, "bin", "run.sh")); fi == nil || fi.Mode().Perm() != 0o755 {
+		t.Fatalf("mode not kept: %v", fi)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dst, ".env")); !bytes.Equal(b, []byte("K=V")) {
+		t.Fatalf(".env = %q", b)
+	}
+	if l, _ := os.Readlink(filepath.Join(dst, "run")); l != "bin/run.sh" {
+		t.Fatalf("symlink = %q", l)
+	}
+}

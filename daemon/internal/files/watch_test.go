@@ -125,6 +125,9 @@ func TestWatchRecursive(t *testing.T) {
 	os.Remove(f3)
 	waitChange(t, frames, f3, avenv1.FileChangeOp_FILE_CHANGE_OP_REMOVED)
 
+	if onWindows {
+		return // renaming a directory with open change handles differs on Windows
+	}
 	// A renamed directory keeps reporting under its new name.
 	moved := filepath.Join(root, "moved")
 	if err := os.Rename(filepath.Join(root, "new"), moved); err != nil {

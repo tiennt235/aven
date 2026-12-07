@@ -1,13 +1,25 @@
 // Runs the TS client against a real avend binary (built by `pnpm build:daemon`).
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AvenClient, type Transport } from "./client.js";
 
-const bin = join(import.meta.dirname, "../../../daemon/bin/host/avend");
+const win = process.platform === "win32";
+const bin = join(import.meta.dirname, "../../../daemon/bin/host", win ? "avend.exe" : "avend");
+
+// Unix socket, or on Windows a named pipe (avend serves either from --socket).
+function open(endpoint: string): Promise<WebSocket> {
+  return new Promise((res, rej) => {
+    const ws = new WebSocket("ws://avend/rpc", { createConnection: () => connect(endpoint) });
+    ws.once("open", () => res(ws));
+    ws.once("error", rej);
+  });
+}
 
 function wsTransport(ws: WebSocket): Transport {
   return {
@@ -33,7 +45,7 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "aven-"));
-    const sock = join(dir, "d.sock");
+    const sock = win ? `\\\\.\\pipe\\aven-it-${randomBytes(6).toString("hex")}` : join(dir, "d.sock");
     // A fake `claude` for distill: answers with a canned draft, or sleeps
     // (recording its pid) when the prompt says SLOW.
     const fakeBin = join(dir, "bin");
@@ -50,18 +62,29 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
     // Keep the test daemon away from the user's ~/.aven data.
     daemon = spawn(bin, ["serve", "--socket", sock, "--db", join(dir, "a.db"), "--worktree-root", join(dir, "wt")], {
       stdio: "ignore",
-      env: { ...process.env, AVEN_HOME: join(dir, "home"), PATH: `${fakeBin}:${process.env.PATH}` },
+      env: { ...process.env, AVEN_HOME: join(dir, "home"), PATH: `${fakeBin}${delimiter}${process.env.PATH}` },
     });
-    for (let i = 0; i < 100 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 20));
-    ws = new WebSocket(`ws+unix://${sock}:/rpc`);
-    await new Promise((res, rej) => (ws.once("open", res), ws.once("error", rej)));
+    for (let i = 0; ; i++) {
+      try {
+        ws = await open(sock);
+        break;
+      } catch (err) {
+        if (i >= 150) throw err;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    }
     client = new AvenClient(wsTransport(ws));
   });
 
-  afterAll(() => {
+  afterAll(async () => {
     ws?.close();
-    daemon?.kill();
-    rmSync(dir, { recursive: true, force: true });
+    if (daemon && daemon.exitCode === null && daemon.signalCode === null) {
+      // Windows keeps the store's files locked until the process is gone.
+      const exited = new Promise((r) => daemon.once("exit", r));
+      daemon.kill();
+      await exited;
+    }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   });
 
   it("gets daemon info", async () => {

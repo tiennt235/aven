@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -122,7 +123,7 @@ func (s *Service) claudeSettings() string {
 	}
 	hooks := map[string][]matcher{}
 	for _, ev := range claudeHookEvents {
-		m := matcher{Hooks: []hookCmd{{Type: "command", Command: shellQuote(s.opts.AvendPath) + " hook " + ev, Timeout: 5}}}
+		m := matcher{Hooks: []hookCmd{{Type: "command", Command: shellQuote(hookExe(s.opts.AvendPath)) + " hook " + ev, Timeout: 5}}}
 		if ev == "PreToolUse" {
 			m.Matcher = "*"
 		}
@@ -134,6 +135,16 @@ func (s *Service) claudeSettings() string {
 
 func (s *Service) agentDir(agentID string) string {
 	return filepath.Join(s.opts.DataDir, "agents", agentID)
+}
+
+// hookExe is the avend path as hook commands spell it. Claude Code runs
+// hooks through a POSIX shell (Git Bash on Windows), where forward slashes
+// work for C:\... paths and need no escaping.
+func hookExe(p string) string {
+	if runtime.GOOS == "windows" {
+		return filepath.ToSlash(p)
+	}
+	return p
 }
 
 // shellQuote quotes s for a POSIX shell (Claude Code runs hook commands

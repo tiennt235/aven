@@ -33,6 +33,14 @@ var macBundles = []string{
 	"/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
 }
 
+// windowsInstalls are tried on Windows, under each of these env dirs.
+var windowsInstalls = []struct{ env, rel string }{
+	{"ProgramFiles", `Google\Chrome\Application\chrome.exe`},
+	{"ProgramFiles(x86)", `Google\Chrome\Application\chrome.exe`},
+	{"LOCALAPPDATA", `Google\Chrome\Application\chrome.exe`},
+	{"LOCALAPPDATA", `Chromium\Application\chrome.exe`},
+}
+
 // browserStartTimeout bounds the wait for the DevTools port.
 var browserStartTimeout = 30 * time.Second
 
@@ -51,6 +59,16 @@ func findChrome() string {
 	for _, n := range chromeNames {
 		if p, err := exec.LookPath(n); err == nil {
 			return p
+		}
+	}
+	if runtime.GOOS == "windows" {
+		for _, w := range windowsInstalls {
+			if base := os.Getenv(w.env); base != "" {
+				p := filepath.Join(base, w.rel)
+				if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+					return p
+				}
+			}
 		}
 	}
 	if runtime.GOOS == "darwin" {

@@ -91,8 +91,8 @@ func listen(t *testing.T, addr string) net.Listener {
 func portOf(ln net.Listener) int { return ln.Addr().(*net.TCPAddr).Port }
 
 func TestListPorts(t *testing.T) {
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Skip("port scanning is Linux/macOS only")
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		t.Skip("port scanning is Linux, macOS and Windows only")
 	}
 	cwd, _ := os.Getwd()
 	wts := fakeWorktrees{
@@ -113,7 +113,9 @@ func TestListPorts(t *testing.T) {
 	if p.Pid != uint32(os.Getpid()) || p.ProcessName == "" || !strings.Contains(p.Command, filepath.Base(os.Args[0])) {
 		t.Fatalf("process details = %v", p)
 	}
-	if p.WorktreeId != "wt_here" {
+	// Windows cannot read another process's cwd (worktrees come from the
+	// command line there; see TestWorktreeInCommand).
+	if runtime.GOOS != "windows" && p.WorktreeId != "wt_here" {
 		t.Fatalf("worktree = %q, want the longest matching path", p.WorktreeId)
 	}
 	if p.SessionId != "ses_parent" {
@@ -138,8 +140,8 @@ func TestListPorts(t *testing.T) {
 }
 
 func TestPortsChanged(t *testing.T) {
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Skip("port scanning is Linux/macOS only")
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		t.Skip("port scanning is Linux, macOS and Windows only")
 	}
 	old := scanInterval
 	scanInterval = 50 * time.Millisecond
@@ -220,5 +222,23 @@ func TestParseLsof(t *testing.T) {
 	}
 	if names[123] != "node" || names[456] != "python3" {
 		t.Errorf("names = %v", names)
+	}
+}
+
+func TestWorktreeInCommand(t *testing.T) {
+	sep := string(filepath.Separator)
+	root := filepath.Join(sep+"w", "app")
+	wts := []*avenv1.Worktree{{Id: "a", Path: root}, {Id: "b", Path: filepath.Join(root, "web")}, {Id: "c", Path: root + "lication"}}
+	for cmd, want := range map[string]string{
+		"node " + filepath.Join(root, "server.js"):              "a",
+		"node " + filepath.Join(root, "web", "vite.js") + " -p": "b",
+		`python "` + root + `" serve`:                           "a",
+		"node " + root + "lication" + sep + "x.js":              "c",
+		"node " + root + "x" + sep + "y.js":                     "",
+		"":                                                      "",
+	} {
+		if got := worktreeInCommand(wts, cmd); got != want {
+			t.Errorf("worktreeInCommand(%q) = %q, want %q", cmd, got, want)
+		}
 	}
 }

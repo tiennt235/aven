@@ -74,7 +74,7 @@ func serve(args []string) error {
 		return err
 	}
 	home, _ := os.UserHomeDir()
-	socket := fs.String("socket", defaultSock, "unix socket to listen on")
+	socket := fs.String("socket", defaultSock, `unix socket to listen on (Windows: named pipe, \\.\pipe\...)`)
 	dbPath := fs.String("db", filepath.Join(dataDir, "avend.db"), "SQLite database")
 	worktreeRoot := fs.String("worktree-root", envOr("AVEN_WORKTREE_ROOT", filepath.Join(home, "aven", "workspaces")), "where new worktrees are created")
 	self, err := os.Executable()
@@ -161,7 +161,7 @@ func serve(args []string) error {
 		log.Warn("url shims unavailable", "err", err)
 	} else {
 		os.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-		os.Setenv("BROWSER", filepath.Join(shimDir, "aven-browser"))
+		os.Setenv("BROWSER", ports.BrowserShim(shimDir))
 	}
 	// Forwards tunnel through machine links.
 	psvc := ports.New(bus, proj, terms, ports.Options{Dialer: mach, DB: db})
@@ -194,11 +194,11 @@ func serve(args []string) error {
 	acc.Register(srv)
 
 	log.Info("avend listening", "socket", *socket, "version", version.Version)
-	err = srv.ServeUnix(ctx, *socket)
+	err = srv.ServeLocal(ctx, *socket)
 	if errors.Is(err, rpc.ErrAlreadyRunning) {
 		return fmt.Errorf("%w: %s", err, *socket)
 	}
-	if err == nil {
+	if err == nil && !rpc.IsPipe(*socket) {
 		_ = os.Remove(*socket)
 	}
 	return err

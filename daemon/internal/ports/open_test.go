@@ -48,13 +48,16 @@ func serveSocket(t *testing.T) (string, *events.Bus) {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(dir, "d.sock")
+	if runtime.GOOS == "windows" {
+		sock = `\\.\pipe\aven-test-` + filepath.Base(dir)
+	}
 	bus := events.New()
 	svc := New(bus, nil, nil, Options{})
 	srv := rpc.NewTestServer(t)
 	svc.Register(srv)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- srv.ServeUnix(ctx, sock) }()
+	go func() { done <- srv.ServeLocal(ctx, sock) }()
 	t.Cleanup(func() {
 		cancel()
 		<-done
@@ -62,7 +65,8 @@ func serveSocket(t *testing.T) (string, *events.Bus) {
 		os.RemoveAll(dir)
 	})
 	for i := 0; ; i++ {
-		if _, err := os.Stat(sock); err == nil {
+		if c, err := rpc.DialLocal(context.Background(), sock); err == nil {
+			c.Close()
 			break
 		}
 		if i == 200 {
@@ -74,9 +78,6 @@ func serveSocket(t *testing.T) (string, *events.Bus) {
 }
 
 func TestShims(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shims are sh scripts")
-	}
 	sock, bus := serveSocket(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -96,7 +97,7 @@ func TestShims(t *testing.T) {
 
 	run := func(shim, url string) string {
 		t.Helper()
-		cmd := exec.Command(filepath.Join(dir, shim), url)
+		cmd := exec.Command(filepath.Join(dir, shimFile(shim)), url)
 		// No AVEN_SOCKET here: the shim carries the socket itself.
 		cmd.Env = append(os.Environ(), "AVEN_PORTS_TEST_HELPER=1", "AVEN_SESSION_ID=ses_shim", "AVEN_SOCKET=")
 		var stderr bytes.Buffer
@@ -107,8 +108,8 @@ func TestShims(t *testing.T) {
 		return stderr.String()
 	}
 	for _, shim := range shimNames {
-		fi, err := os.Stat(filepath.Join(dir, shim))
-		if err != nil || fi.Mode().Perm()&0o111 == 0 {
+		fi, err := os.Stat(filepath.Join(dir, shimFile(shim)))
+		if err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm()&0o111 == 0) {
 			t.Fatalf("%s not executable: %v", shim, err)
 		}
 		u := "http://localhost:5173/?via=" + shim

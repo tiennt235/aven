@@ -4,9 +4,9 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -86,11 +86,14 @@ func TestSecondDaemonRefused(t *testing.T) {
 	}
 	defer os.RemoveAll(dir)
 	sock := filepath.Join(dir, "d.sock")
+	if runtime.GOOS == "windows" {
+		sock = pipePrefix + "aven-test-" + filepath.Base(dir)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go NewTestServer(t).ServeUnix(ctx, sock)
+	go NewTestServer(t).ServeLocal(ctx, sock)
 	for i := 0; ; i++ {
-		if c, err := net.Dial("unix", sock); err == nil {
+		if c, err := DialLocal(context.Background(), sock); err == nil {
 			c.Close()
 			break
 		}
@@ -100,7 +103,7 @@ func TestSecondDaemonRefused(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	other := NewServer(&avenv1.GetInfoResponse{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err := other.ServeUnix(context.Background(), sock); err != ErrAlreadyRunning {
+	if err := other.ServeLocal(context.Background(), sock); err != ErrAlreadyRunning {
 		t.Fatalf("got %v, want ErrAlreadyRunning", err)
 	}
 }

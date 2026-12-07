@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -36,20 +37,23 @@ const (
 type transfers struct {
 	bus    *events.Bus
 	remote Remote
-	sem    chan struct{}
 	ctx    context.Context
 	stop   context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu   sync.Mutex
-	all  []*transfer // oldest first
-	byID map[string]*transfer
+	mu      sync.Mutex
+	all     []*transfer // oldest first
+	byID    map[string]*transfer
+	queue   []*transfer // waiting for a slot, in start order
+	running int
 }
 
 type transfer struct {
 	m         *transfers
 	cancel    context.CancelFunc
 	overwrite bool
+	// Closed when the transfer gets a running slot.
+	ready chan struct{}
 
 	// Guarded by m.mu.
 	pb          *avenv1.Transfer
@@ -58,7 +62,7 @@ type transfer struct {
 
 func newTransfers(bus *events.Bus, remote Remote) *transfers {
 	ctx, stop := context.WithCancel(context.Background())
-	return &transfers{bus: bus, remote: remote, sem: make(chan struct{}, maxRunning), ctx: ctx, stop: stop, byID: map[string]*transfer{}}
+	return &transfers{bus: bus, remote: remote, ctx: ctx, stop: stop, byID: map[string]*transfer{}}
 }
 
 func (m *transfers) endpoint(machine string) (endpoint, error) {
@@ -109,7 +113,7 @@ func (m *transfers) start(req *avenv1.StartTransferRequest) (*avenv1.Transfer, e
 
 	now := time.Now().UnixMilli()
 	ctx, cancel := context.WithCancel(m.ctx)
-	t := &transfer{m: m, cancel: cancel, overwrite: req.GetOverwrite(), pb: &avenv1.Transfer{
+	t := &transfer{m: m, cancel: cancel, overwrite: req.GetOverwrite(), ready: make(chan struct{}), pb: &avenv1.Transfer{
 		Id:              ids.New("xfr"),
 		SrcMachine:      req.GetSrcMachine(),
 		SrcPath:         srcPath,
@@ -123,6 +127,7 @@ func (m *transfers) start(req *avenv1.StartTransferRequest) (*avenv1.Transfer, e
 	m.mu.Lock()
 	m.all = append(m.all, t)
 	m.byID[t.pb.Id] = t
+	m.queue = append(m.queue, t)
 	m.trimLocked()
 	snap := proto.Clone(t.pb).(*avenv1.Transfer)
 	m.mu.Unlock()
@@ -130,7 +135,34 @@ func (m *transfers) start(req *avenv1.StartTransferRequest) (*avenv1.Transfer, e
 
 	m.wg.Add(1)
 	go t.run(ctx, src, dst)
+	m.mu.Lock()
+	m.scheduleLocked()
+	m.mu.Unlock()
 	return snap, nil
+}
+
+// scheduleLocked hands free slots to queued transfers, oldest first.
+func (m *transfers) scheduleLocked() {
+	for m.running < maxRunning && len(m.queue) > 0 {
+		t := m.queue[0]
+		m.queue = m.queue[1:]
+		m.running++
+		close(t.ready)
+	}
+}
+
+// release gives up t's slot, or its place in the queue, and forgets old
+// finished transfers.
+func (m *transfers) release(t *transfer) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if i := slices.Index(m.queue, t); i >= 0 {
+		m.queue = slices.Delete(m.queue, i, i+1)
+	} else {
+		m.running--
+	}
+	m.scheduleLocked()
+	m.trimLocked()
 }
 
 // trimLocked forgets the oldest finished transfers beyond keepTransfers.
@@ -200,8 +232,9 @@ func (t *transfer) run(ctx context.Context, src, dst endpoint) {
 	defer t.m.wg.Done()
 	defer t.cancel()
 	select {
-	case t.m.sem <- struct{}{}:
+	case <-t.ready:
 	case <-ctx.Done():
+		t.m.release(t)
 		t.update(true, func(pb *avenv1.Transfer) { pb.State = avenv1.TransferState_TRANSFER_STATE_CANCELLED })
 		return
 	}
@@ -211,7 +244,6 @@ func (t *transfer) run(ctx context.Context, src, dst endpoint) {
 	if err != nil {
 		c.removeParts()
 	}
-	<-t.m.sem
 	t.update(true, func(pb *avenv1.Transfer) {
 		switch {
 		case ctx.Err() != nil:
@@ -223,6 +255,7 @@ func (t *transfer) run(ctx context.Context, src, dst endpoint) {
 			pb.State = avenv1.TransferState_TRANSFER_STATE_DONE
 		}
 	})
+	t.m.release(t)
 }
 
 // item is one entry of the copy plan; rel is slash-separated.

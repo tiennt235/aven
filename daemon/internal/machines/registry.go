@@ -72,7 +72,7 @@ func scanRecord(row interface{ Scan(...any) error }) (*record, error) {
 }
 
 func (s *Service) records(ctx context.Context) ([]*record, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+recordCols+` FROM machines ORDER BY created_at, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+recordCols+` FROM machines ORDER BY created_at, rowid`)
 	if err != nil {
 		return nil, err
 	}

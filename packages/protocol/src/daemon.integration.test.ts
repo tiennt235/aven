@@ -34,7 +34,11 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "aven-"));
     const sock = join(dir, "d.sock");
-    daemon = spawn(bin, ["serve", "--socket", sock], { stdio: "ignore" });
+    // Keep the test daemon away from the user's ~/.aven data.
+    daemon = spawn(bin, ["serve", "--socket", sock, "--db", join(dir, "a.db"), "--worktree-root", join(dir, "wt")], {
+      stdio: "ignore",
+      env: { ...process.env, AVEN_HOME: join(dir, "home") },
+    });
     for (let i = 0; i < 100 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 20));
     ws = new WebSocket(`ws+unix://${sock}:/rpc`);
     await new Promise((res, rej) => (ws.once("open", res), ws.once("error", rej)));

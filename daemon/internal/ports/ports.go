@@ -63,10 +63,11 @@ func (s *Service) Run(ctx context.Context) {}
 func (s *Service) Close() {}
 
 // InstallShims writes `xdg-open`, `open` and `aven-browser` scripts into
-// dir that run `<avendPath> open <url>`. cmd/avend puts dir first on the
-// daemon's PATH and sets BROWSER=<dir>/aven-browser, so every session
-// inherits them.
-func InstallShims(dir, avendPath string) error {
+// dir that run `AVEN_SOCKET=<socket> <avendPath> open <url>` (the socket
+// is baked in: sessions do not inherit AVEN_SOCKET). cmd/avend puts dir
+// first on the daemon's PATH and sets BROWSER=<dir>/aven-browser, so
+// every session inherits them.
+func InstallShims(dir, avendPath, socket string) error {
 	return errors.New("ports: shims not implemented yet")
 }
 

@@ -154,12 +154,11 @@ func serve(args []string) error {
 	// Sessions inherit the daemon's env: URL opens from any terminal or
 	// agent reach the client through `avend open`.
 	shimDir := filepath.Join(dataDir, "shims")
-	if err := ports.InstallShims(shimDir, self); err != nil {
+	if err := ports.InstallShims(shimDir, self, *socket); err != nil {
 		log.Warn("url shims unavailable", "err", err)
 	} else {
 		os.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 		os.Setenv("BROWSER", filepath.Join(shimDir, "aven-browser"))
-		os.Setenv("AVEN_SOCKET", *socket)
 	}
 	// TODO(m6): pass mach as ports.Options.Dialer once machines.Service
 	// implements DialMachine.

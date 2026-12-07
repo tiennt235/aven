@@ -18,6 +18,9 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,6 +53,18 @@ type Options struct {
 	// DataDir holds per-agent files (Claude Code settings) under
 	// agents/<id>/. Empty means paths.DataDir().
 	DataDir string
+	// ProfilesDir holds agent profiles as <name>.yaml. Empty means
+	// <DataDir>/profiles.
+	ProfilesDir string
+	// Worktrees creates worktrees for profiles with new_worktree. Nil
+	// makes such profiles fail to start.
+	Worktrees Worktrees
+}
+
+// Worktrees is the part of *projects.Service agents use.
+type Worktrees interface {
+	CreateWorktree(ctx context.Context, req *avenv1.CreateWorktreeRequest) (*avenv1.Worktree, error)
+	ListWorktrees(ctx context.Context, req *avenv1.ListWorktreesRequest) ([]*avenv1.Worktree, error)
 }
 
 // idleAfter is how long without output before an output-tracked agent
@@ -96,6 +111,7 @@ var migrations = []string{
 		transcript_path TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE INDEX agents_worktree ON agents(worktree_id)`,
+	`ALTER TABLE agents ADD COLUMN profile TEXT NOT NULL DEFAULT ''`,
 }
 
 // New migrates the agents schema and returns the service. Agents that were
@@ -109,6 +125,9 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 		}
 		opts.DataDir = d
 	}
+	if opts.ProfilesDir == "" {
+		opts.ProfilesDir = filepath.Join(opts.DataDir, "profiles")
+	}
 	if err := db.Migrate(ctx, "agents", migrations); err != nil {
 		return nil, err
 	}
@@ -121,6 +140,9 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 		avenv1.AgentStatus_AGENT_STATUS_IDLE, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT)
 	if err != nil {
 		return nil, fmt.Errorf("agents: recover: %w", err)
+	}
+	if err := s.ensureExampleProfiles(); err != nil {
+		return nil, fmt.Errorf("agents: %w", err)
 	}
 	return s, nil
 }
@@ -151,6 +173,32 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.UnaryInline("report_agent_hook", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		r := f.GetReportAgentHook()
 		return nil, s.ReportHook(ctx, r.GetAgentId(), r.GetEvent(), r.GetPayloadJson())
+	})
+
+	srv.Unary("list_agent_profiles", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		list, err := s.ListProfiles()
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: list}}, nil
+	})
+	srv.Unary("save_agent_profile", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		p, err := s.SaveProfile(f.GetSaveAgentProfile().GetProfile())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfile{AgentProfile: p}}, nil
+	})
+	srv.Unary("delete_agent_profile", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.DeleteProfile(f.GetDeleteAgentProfile().GetName())
+	})
+	srv.Unary("preview_agent_profile", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		r := f.GetPreviewAgentProfile()
+		pv, err := s.PreviewProfile(r.GetName(), r.GetPrompt())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfilePreview{AgentProfilePreview: pv}}, nil
 	})
 }
 
@@ -187,16 +235,27 @@ func (s *Service) Get(ctx context.Context, id string) (*avenv1.Agent, error) {
 	return a, err
 }
 
-// Start runs an agent CLI in a new terminal session in the worktree.
+// Start runs an agent CLI in a new terminal session in the worktree. With
+// a profile, the profile's kind and settings apply, and a profile with
+// new_worktree runs in a new worktree branched from the chosen one.
 func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*avenv1.Agent, error) {
-	k, ok := findKind(req.GetKind())
+	var prof *avenv1.AgentProfile
+	kind := req.GetKind()
+	if req.GetProfile() != "" {
+		var err error
+		if prof, err = s.Profile(req.GetProfile()); err != nil {
+			return nil, err
+		}
+		kind = prof.GetKind()
+	}
+	k, ok := findKind(kind)
 	if !ok {
-		return nil, rpc.InvalidArgument("unknown agent kind %q", req.GetKind())
+		return nil, rpc.InvalidArgument("unknown agent kind %q", kind)
 	}
 	if req.GetWorktreeId() == "" {
 		return nil, rpc.InvalidArgument("worktree_id is required")
 	}
-	if k.id == KindShell && len(req.GetArgv()) == 0 {
+	if k.id == KindShell && len(req.GetArgv()) == 0 && len(prof.GetExtraArgs()) == 0 {
 		return nil, rpc.InvalidArgument("kind shell needs argv")
 	}
 	if !s.kinds.installed(ctx, k.id) {
@@ -212,19 +271,32 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		Prompt:          req.GetPrompt(),
 		StartedAtUnixMs: now,
 		UpdatedAtUnixMs: now,
+		Profile:         prof.GetName(),
 	}
-	argv, err := s.buildArgv(k, a.Id, req)
+	l, err := s.compile(k, prof, a.Id, req)
 	if err != nil {
+		return nil, rpc.InvalidArgument("%v", err)
+	}
+	if prof.GetNewWorktree() {
+		wt, err := s.newWorktree(ctx, prof.GetName(), req.GetWorktreeId())
+		if err != nil {
+			return nil, err
+		}
+		a.WorktreeId = wt.GetId()
+	}
+	if err := writeLaunchFiles(l.files); err != nil {
+		s.cleanup(a.Id)
 		return nil, err
 	}
 	// The row exists before the process starts so early hooks find it.
 	if err := s.insert(ctx, a); err != nil {
+		s.cleanup(a.Id)
 		return nil, err
 	}
 	sess, err := s.terms.Create(ctx, sessions.CreateOptions{
 		WorktreeID: a.WorktreeId,
-		Argv:       argv,
-		Env:        []string{"AVEN_AGENT_ID=" + a.Id, "AVEN_SOCKET=" + s.opts.SocketPath},
+		Argv:       l.argv,
+		Env:        l.env,
 		Cols:       clamp16(req.GetCols()),
 		Rows:       clamp16(req.GetRows()),
 		Title:      k.name,
@@ -254,6 +326,48 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	}
 	go s.track(a.Id, !k.hooks, out)
 	return a, nil
+}
+
+// newWorktree creates "<profile>-<4 random chars>" in the project of
+// fromID, branched from fromID's branch (its commit when detached).
+func (s *Service) newWorktree(ctx context.Context, profile, fromID string) (*avenv1.Worktree, error) {
+	if s.opts.Worktrees == nil {
+		return nil, rpc.InvalidArgument("profile %s needs a new worktree, which this daemon cannot create", profile)
+	}
+	all, err := s.opts.Worktrees.ListWorktrees(ctx, &avenv1.ListWorktreesRequest{})
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(all, func(w *avenv1.Worktree) bool { return w.GetId() == fromID })
+	if i < 0 {
+		return nil, rpc.NotFound("worktree %q not found", fromID)
+	}
+	from := all[i]
+	base := from.GetBranch()
+	if base == "" {
+		base = from.GetHeadSha()
+	}
+	// ids.New's suffix is random base32; four characters are enough to
+	// tell sibling worktrees apart.
+	suffix := strings.TrimPrefix(ids.New("w"), "w_")[:4]
+	return s.opts.Worktrees.CreateWorktree(ctx, &avenv1.CreateWorktreeRequest{
+		ProjectId: from.GetProjectId(),
+		Name:      profile + "-" + suffix,
+		BaseRef:   base,
+		RunSetup:  true,
+	})
+}
+
+func writeLaunchFiles(files map[string]string) error {
+	for path, content := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Stop ends the agent's session. The agent then ends DONE "stopped",
@@ -403,9 +517,9 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 }
 
 func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
-		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath)
+		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile)
 	if err == nil {
 		s.publish(a)
 	}
@@ -416,13 +530,13 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
 	var st int32
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
-		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath)
+		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile)
 	a.Status = avenv1.AgentStatus(st)
 	return a, err
 }

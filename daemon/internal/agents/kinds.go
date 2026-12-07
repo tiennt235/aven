@@ -3,8 +3,6 @@ package agents
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -110,48 +108,9 @@ func detect(ctx context.Context, command string) (installed bool, version string
 // claudeHookEvents are the Claude Code hooks Aven installs per agent.
 var claudeHookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop"}
 
-// buildArgv returns the command line for an agent: command, hook flags,
-// the request's extra argv, then the initial prompt.
-func (s *Service) buildArgv(k kindDef, agentID string, req *avenv1.StartAgentRequest) ([]string, error) {
-	if k.id == KindShell {
-		if len(req.GetArgv()) == 0 {
-			return nil, fmt.Errorf("kind shell needs argv")
-		}
-		argv := append([]string(nil), req.GetArgv()...)
-		if req.GetPrompt() != "" {
-			argv = append(argv, req.GetPrompt())
-		}
-		return argv, nil
-	}
-	argv := []string{k.command}
-	switch k.id {
-	case KindClaudeCode:
-		file, err := s.writeClaudeSettings(agentID)
-		if err != nil {
-			return nil, err
-		}
-		argv = append(argv, "--settings", file)
-	case KindCodex:
-		// Codex runs `notify` with the event JSON as its last argument.
-		// The -c value is parsed as TOML; a JSON string array is valid TOML.
-		notify, _ := json.Marshal([]string{s.opts.AvendPath, "hook", "codex-notify"})
-		argv = append(argv, "-c", "notify="+string(notify))
-	}
-	argv = append(argv, req.GetArgv()...)
-	if p := req.GetPrompt(); p != "" {
-		if k.id == KindGemini {
-			// Gemini's positional prompt runs one-shot and exits;
-			// -i runs it and stays interactive like the others.
-			argv = append(argv, "-i")
-		}
-		argv = append(argv, p)
-	}
-	return argv, nil
-}
-
-// writeClaudeSettings writes the per-agent settings file passed with
-// --settings. It only adds hooks; the user's own settings still apply.
-func (s *Service) writeClaudeSettings(agentID string) (string, error) {
+// claudeSettings is the per-agent settings file passed with --settings. It
+// only adds hooks; the user's own settings still apply.
+func (s *Service) claudeSettings() string {
 	type hookCmd struct {
 		Type    string `json:"type"`
 		Command string `json:"command"`
@@ -169,16 +128,8 @@ func (s *Service) writeClaudeSettings(agentID string) (string, error) {
 		}
 		hooks[ev] = []matcher{m}
 	}
-	b, err := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	dir := s.agentDir(agentID)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	file := filepath.Join(dir, "claude-settings.json")
-	return file, os.WriteFile(file, b, 0o600)
+	b, _ := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
+	return string(b) + "\n"
 }
 
 func (s *Service) agentDir(agentID string) string {

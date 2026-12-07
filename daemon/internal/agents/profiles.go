@@ -1,0 +1,300 @@
+package agents
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+)
+
+var (
+	profileNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	// MCP server names and env/header keys become TOML bare keys in Codex
+	// -c overrides.
+	bareKeyRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+)
+
+// profileFile is the YAML form of an AgentProfile: the proto fields in
+// snake_case, without the read-only path.
+type profileFile struct {
+	Name            string                   `yaml:"name"`
+	Description     string                   `yaml:"description,omitempty"`
+	Kind            string                   `yaml:"kind"`
+	Model           string                   `yaml:"model,omitempty"`
+	SystemPrompt    string                   `yaml:"system_prompt,omitempty"`
+	InitialPrompt   string                   `yaml:"initial_prompt,omitempty"`
+	McpServers      map[string]mcpServerFile `yaml:"mcp_servers,omitempty"`
+	AllowedTools    []string                 `yaml:"allowed_tools,omitempty"`
+	DisallowedTools []string                 `yaml:"disallowed_tools,omitempty"`
+	PermissionMode  string                   `yaml:"permission_mode,omitempty"`
+	ExtraArgs       []string                 `yaml:"extra_args,omitempty"`
+	Env             map[string]string        `yaml:"env,omitempty"`
+	NewWorktree     bool                     `yaml:"new_worktree,omitempty"`
+}
+
+type mcpServerFile struct {
+	Command string            `yaml:"command,omitempty"`
+	Args    []string          `yaml:"args,omitempty"`
+	Env     map[string]string `yaml:"env,omitempty"`
+	URL     string            `yaml:"url,omitempty"`
+	Headers map[string]string `yaml:"headers,omitempty"`
+}
+
+func (f *profileFile) proto(path string) *avenv1.AgentProfile {
+	p := &avenv1.AgentProfile{
+		Name: f.Name, Description: f.Description, Kind: f.Kind, Model: f.Model,
+		SystemPrompt: f.SystemPrompt, InitialPrompt: f.InitialPrompt,
+		AllowedTools: f.AllowedTools, DisallowedTools: f.DisallowedTools,
+		PermissionMode: f.PermissionMode, ExtraArgs: f.ExtraArgs, Env: f.Env,
+		NewWorktree: f.NewWorktree, Path: path,
+	}
+	if len(f.McpServers) > 0 {
+		p.McpServers = map[string]*avenv1.McpServer{}
+		for name, m := range f.McpServers {
+			p.McpServers[name] = &avenv1.McpServer{Command: m.Command, Args: m.Args, Env: m.Env, Url: m.URL, Headers: m.Headers}
+		}
+	}
+	return p
+}
+
+func fileOf(p *avenv1.AgentProfile) *profileFile {
+	f := &profileFile{
+		Name: p.GetName(), Description: p.GetDescription(), Kind: p.GetKind(), Model: p.GetModel(),
+		SystemPrompt: p.GetSystemPrompt(), InitialPrompt: p.GetInitialPrompt(),
+		AllowedTools: p.GetAllowedTools(), DisallowedTools: p.GetDisallowedTools(),
+		PermissionMode: p.GetPermissionMode(), ExtraArgs: p.GetExtraArgs(), Env: p.GetEnv(),
+		NewWorktree: p.GetNewWorktree(),
+	}
+	if len(p.GetMcpServers()) > 0 {
+		f.McpServers = map[string]mcpServerFile{}
+		for name, m := range p.GetMcpServers() {
+			f.McpServers[name] = mcpServerFile{Command: m.GetCommand(), Args: m.GetArgs(), Env: m.GetEnv(), URL: m.GetUrl(), Headers: m.GetHeaders()}
+		}
+	}
+	return f
+}
+
+// validateProfile checks what a profile needs to compile.
+func validateProfile(p *avenv1.AgentProfile) error {
+	if !profileNameRE.MatchString(p.GetName()) {
+		return fmt.Errorf("profile name %q must match %s", p.GetName(), profileNameRE)
+	}
+	if _, ok := findKind(p.GetKind()); !ok {
+		return fmt.Errorf("unknown kind %q", p.GetKind())
+	}
+	for name, m := range p.GetMcpServers() {
+		if !bareKeyRE.MatchString(name) {
+			return fmt.Errorf("mcp server name %q must match %s", name, bareKeyRE)
+		}
+		if (m.GetCommand() == "") == (m.GetUrl() == "") {
+			return fmt.Errorf("mcp server %q needs either command or url", name)
+		}
+		for k := range m.GetEnv() {
+			if !bareKeyRE.MatchString(k) {
+				return fmt.Errorf("mcp server %q: env key %q must match %s", name, k, bareKeyRE)
+			}
+		}
+		for k := range m.GetHeaders() {
+			if !bareKeyRE.MatchString(k) {
+				return fmt.Errorf("mcp server %q: header %q must match %s", name, k, bareKeyRE)
+			}
+		}
+	}
+	return nil
+}
+
+// parseProfile reads one profile file; its name is the file name.
+func parseProfile(path string, data []byte) (*avenv1.AgentProfile, error) {
+	var f profileFile
+	if err := yaml.Unmarshal(data, &f); err != nil {
+		return nil, err
+	}
+	f.Name = strings.TrimSuffix(filepath.Base(path), ".yaml")
+	p := f.proto(path)
+	if err := validateProfile(p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+const profileHeader = "# Aven agent profile. Edit here or in Aven; Aven rewrites this file on save.\n" +
+	"# Fields: see proto/aven/v1/profiles.proto in the Aven repository.\n"
+
+func marshalProfile(p *avenv1.AgentProfile) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteString(profileHeader)
+	enc := yaml.NewEncoder(&b)
+	enc.SetIndent(2)
+	if err := enc.Encode(fileOf(p)); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), enc.Close()
+}
+
+// ListProfiles loads every <name>.yaml in the profiles dir. Files that do
+// not parse are reported in errors; the others still load.
+func (s *Service) ListProfiles() (*avenv1.AgentProfileList, error) {
+	list := &avenv1.AgentProfileList{Profiles: []*avenv1.AgentProfile{}}
+	paths, err := filepath.Glob(filepath.Join(s.opts.ProfilesDir, "*.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err == nil {
+			var p *avenv1.AgentProfile
+			if p, err = parseProfile(path, data); err == nil {
+				list.Profiles = append(list.Profiles, p)
+				continue
+			}
+		}
+		list.Errors = append(list.Errors, fmt.Sprintf("%s: %v", filepath.Base(path), err))
+	}
+	return list, nil
+}
+
+// Profile loads one profile, or NOT_FOUND.
+func (s *Service) Profile(name string) (*avenv1.AgentProfile, error) {
+	if !profileNameRE.MatchString(name) {
+		return nil, rpc.InvalidArgument("invalid profile name %q", name)
+	}
+	path := s.profilePath(name)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, rpc.NotFound("profile %q not found", name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	p, err := parseProfile(path, data)
+	if err != nil {
+		return nil, rpc.InvalidArgument("profile %s: %v", name, err)
+	}
+	return p, nil
+}
+
+// SaveProfile creates or replaces <name>.yaml atomically and returns the
+// profile as stored.
+func (s *Service) SaveProfile(p *avenv1.AgentProfile) (*avenv1.AgentProfile, error) {
+	if err := validateProfile(p); err != nil {
+		return nil, rpc.InvalidArgument("%v", err)
+	}
+	data, err := marshalProfile(p)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(s.opts.ProfilesDir, 0o700); err != nil {
+		return nil, err
+	}
+	path := s.profilePath(p.GetName())
+	if err := writeFileAtomic(path, data); err != nil {
+		return nil, err
+	}
+	return parseProfile(path, data)
+}
+
+// DeleteProfile removes <name>.yaml, or returns NOT_FOUND.
+func (s *Service) DeleteProfile(name string) error {
+	if !profileNameRE.MatchString(name) {
+		return rpc.InvalidArgument("invalid profile name %q", name)
+	}
+	err := os.Remove(s.profilePath(name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return rpc.NotFound("profile %q not found", name)
+	}
+	return err
+}
+
+// PreviewProfile compiles a profile without writing or starting anything.
+func (s *Service) PreviewProfile(name, prompt string) (*avenv1.AgentProfilePreview, error) {
+	p, err := s.Profile(name)
+	if err != nil {
+		return nil, err
+	}
+	k, _ := findKind(p.GetKind())
+	// A placeholder id; the real one is chosen at start.
+	l, err := s.compile(k, p, "agt_preview", &avenv1.StartAgentRequest{Prompt: prompt})
+	if err != nil {
+		return nil, rpc.InvalidArgument("%v", err)
+	}
+	files := l.files
+	if len(l.warnings) > 0 {
+		// The preview message has no warnings field; show them as a
+		// pseudo file the UI lists next to the generated ones.
+		files[previewWarningsKey] = strings.Join(l.warnings, "\n") + "\n"
+	}
+	return &avenv1.AgentProfilePreview{Argv: l.argv, Env: l.env, Files: files}, nil
+}
+
+// previewWarningsKey holds profile settings the kind cannot apply.
+const previewWarningsKey = "(warnings)"
+
+func (s *Service) profilePath(name string) string {
+	return filepath.Join(s.opts.ProfilesDir, name+".yaml")
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op after a successful rename
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// exampleProfiles are written once, when the profiles dir does not exist.
+var exampleProfiles = []*avenv1.AgentProfile{
+	{
+		Name:           "reviewer",
+		Description:    "Reviews the current branch's changes without editing files",
+		Kind:           KindClaudeCode,
+		PermissionMode: "plan",
+		SystemPrompt: "You are a code reviewer. Review the diff of the current branch against its base branch " +
+			"(find it with git merge-base). Report bugs, risky changes and missing tests, most severe first, " +
+			"with file:line references. Do not edit files.",
+		InitialPrompt: "Review the changes on this branch.",
+	},
+	{
+		Name:        "ci-fixer",
+		Description: "Fixes a failing CI job from its log",
+		Kind:        KindClaudeCode,
+		SystemPrompt: "You fix failing CI jobs. Read the CI log you are given, find the root cause, " +
+			"fix it in this worktree and run the failing check locally to confirm. Keep the change minimal.",
+	},
+}
+
+// ensureExampleProfiles writes the examples on first run only: an existing
+// dir, even an empty one, means the user has managed profiles already.
+func (s *Service) ensureExampleProfiles() error {
+	if _, err := os.Stat(s.opts.ProfilesDir); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, p := range exampleProfiles {
+		if _, err := s.SaveProfile(p); err != nil {
+			return fmt.Errorf("example profile %s: %w", p.Name, err)
+		}
+	}
+	return nil
+}

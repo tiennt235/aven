@@ -3,6 +3,8 @@ import { AgentStatus } from "@aven/protocol";
 import { AgentsDashboard } from "./AgentsDashboard.js";
 import type { Connection } from "./connection.js";
 import { Fleet, HOST } from "./fleet.js";
+import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
+import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
 import { HostView } from "./HostView.js";
 import { machineDot, machineStateText } from "./machines.js";
@@ -15,9 +17,15 @@ export interface AppProps {
   connection: Connection;
   /** Native folder picker, when the shell has one (desktop). Resolves null on cancel. Host only. */
   pickDirectory?: PickDirectory;
+  /**
+   * Desktop only: the host path of a File dropped from the OS. When given,
+   * drops and remote downloads go through host transfers; without it
+   * (web, mobile) files are uploaded and downloaded through the browser.
+   */
+  hostPathForFile?: (f: File) => string | null;
 }
 
-export function App({ connection, pickDirectory }: AppProps) {
+export function App({ connection, pickDirectory, hostPathForFile }: AppProps) {
   const status = useConnection(connection);
   const client = status.state === "connected" ? status.client : null;
   const [fleet] = useState(() => new Fleet());
@@ -33,6 +41,10 @@ export function App({ connection, pickDirectory }: AppProps) {
   const [view, setView] = useState<View>({ kind: "host" });
   /** Active terminal tab per machine/worktree. */
   const [tabs, setTabs] = useState<Record<string, string>>({});
+  /** Files view panes and open file, kept across view switches. */
+  const [files, setFiles] = useState<FilesState>({ panes: [], open: null });
+  /** Last worktree opened per machine: where the Files view starts. */
+  const [lastWorktree, setLastWorktree] = useState<Record<string, string>>({});
 
   const remote = machine ? hostState.machines.get(machine) : undefined;
   const entry = entries.find((e) => e.id === machine);
@@ -52,6 +64,7 @@ export function App({ connection, pickDirectory }: AppProps) {
   };
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
     setMachine(machineId);
+    setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
     setTabs((t) => ({ ...t, [`${machineId}/${worktreeId}`]: sessionId }));
     setView({ kind: "worktree", worktreeId });
   };
@@ -68,6 +81,37 @@ export function App({ connection, pickDirectory }: AppProps) {
   }, [view, worktree, state]);
 
   const title = view.kind === "agents" ? "Agents" : machineLabel(machine);
+
+  const env: FileEnv = {
+    machines: entries.filter((e) => e.state.client).map((e) => ({ id: e.id, label: machineLabel(e.id), client: e.state.client })),
+    label: machineLabel,
+    client: (id) => entries.find((e) => e.id === id)?.state.client ?? null,
+    host: fleet.host,
+    hostPathForFile,
+  };
+
+  /** Shows the Files view for the selected machine, at path or where it was. */
+  const openFiles = (path?: string) => {
+    const wt = lastWorktree[machine] ? state?.worktrees.get(lastWorktree[machine]) : undefined;
+    const start = path ?? files.panes.find((p) => p.machine === machine)?.path ?? wt?.path ?? "~";
+    setFiles((f) => {
+      const i = f.panes.findIndex((p) => p.machine === machine);
+      if (i >= 0 && !path) return f;
+      const panes = [...f.panes];
+      panes[i >= 0 ? i : 0] = { machine, path: start };
+      return { ...f, panes };
+    });
+    setView({ kind: "files" });
+  };
+
+  /** A file or folder dropped on a machine in the sidebar: copy it to where that machine's Files view is. */
+  const dropOnMachine = (machineId: string, p: DragPayload) => {
+    const dir = files.panes.find((x) => x.machine === machineId)?.path ?? "~";
+    transferInto(env, p, machineId, dir).catch(() => {
+      // The transfer shows its own error in the Transfers panel when it starts;
+      // a refused start (UNIMPLEMENTED, not connected) has nowhere better to go.
+    });
+  };
   const headerStatus = view.kind !== "agents" && remote ? null : status;
 
   return (
@@ -82,12 +126,24 @@ export function App({ connection, pickDirectory }: AppProps) {
         needsInput={needsInput}
         status={status}
         view={view}
-        onView={setView}
+        onView={(v) => {
+          if (v.kind === "files") return openFiles();
+          if (v.kind === "worktree") setLastWorktree((w) => ({ ...w, [machine]: v.worktreeId }));
+          setView(v);
+        }}
         onMachine={selectMachine}
         pickDirectory={pickDirectory}
+        onDropPath={dropOnMachine}
+        machineLabel={machineLabel}
       />
-      <main className={`main ${view.kind === "worktree" ? "flush" : ""}`}>
-        {view.kind === "worktree" && worktree && store && state ? (
+      <main className={`main ${view.kind === "worktree" || view.kind === "files" ? "flush" : ""}`}>
+        {view.kind === "files" ? (
+          files.panes.length > 0 ? (
+            <FilesView env={env} files={files} onChange={setFiles} />
+          ) : (
+            <FilesStarter onStart={() => openFiles()} />
+          )
+        ) : view.kind === "worktree" && worktree && store && state ? (
           <WorktreeView
             key={`${machine}/${worktree.id}`}
             store={store}
@@ -97,6 +153,7 @@ export function App({ connection, pickDirectory }: AppProps) {
             activeSessionId={tabs[`${machine}/${worktree.id}`]}
             onActivate={(id) => openSession(machine, worktree.id, id)}
             onRemoved={() => setView({ kind: "host" })}
+            onFiles={() => openFiles(worktree.path)}
           />
         ) : (
           <>
@@ -129,6 +186,12 @@ export function App({ connection, pickDirectory }: AppProps) {
       </main>
     </div>
   );
+}
+
+/** First visit of the Files view: start the default pane. */
+function FilesStarter({ onStart }: { onStart: () => void }) {
+  useEffect(() => onStart(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 function StatusLabel({ status, reason }: { status: string; reason?: string | undefined }) {

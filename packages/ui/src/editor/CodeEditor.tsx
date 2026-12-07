@@ -1,0 +1,60 @@
+// Loaded lazily (React.lazy) so Monaco stays out of the main bundle.
+import { useEffect, useRef } from "react";
+import "./monacoImports.js";
+import * as monaco from "monaco-editor/editor/editor.api.js";
+import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
+import type { CodeEditorProps } from "./types.js";
+
+// Only the core editor worker: language services are not bundled (see monacoImports.ts).
+(self as unknown as { MonacoEnvironment: monaco.Environment }).MonacoEnvironment = {
+  getWorker: () => new EditorWorker(),
+};
+
+const dark = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+
+/** Monaco bound to one file's text. The parent owns the text; Mod+S calls onSave. */
+export default function CodeEditor({ path, value, language, onChange, onSave }: CodeEditorProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const cb = useRef({ onChange, onSave });
+  cb.current = { onChange, onSave };
+
+  useEffect(() => {
+    const model = monaco.editor.createModel(value, language, monaco.Uri.file(path));
+    const ed = monaco.editor.create(host.current!, {
+      model,
+      theme: dark() ? "vs-dark" : "vs",
+      automaticLayout: true,
+      fontFamily: 'ui-monospace, "JetBrains Mono", "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
+      fontSize: 13,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      renderWhitespace: "selection",
+      tabSize: 2,
+    });
+    editor.current = ed;
+    const sub = model.onDidChangeContent(() => cb.current.onChange(model.getValue()));
+    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => cb.current.onSave());
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const retheme = () => monaco.editor.setTheme(dark() ? "vs-dark" : "vs");
+    media?.addEventListener?.("change", retheme);
+    ed.focus();
+    return () => {
+      media?.removeEventListener?.("change", retheme);
+      sub.dispose();
+      ed.dispose();
+      model.dispose();
+      editor.current = null;
+    };
+    // One editor per file: the parent keys this component by path.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Text replaced from outside (reload after a conflict).
+  useEffect(() => {
+    const m = editor.current?.getModel();
+    if (m && m.getValue() !== value) m.setValue(value);
+  }, [value]);
+
+  return <div className="code-editor" ref={host} />;
+}

@@ -12,6 +12,7 @@ import type {
   Session,
   SshConfigHost,
   Subscription,
+  Transfer,
   Worktree,
   WorktreePullRequest,
 } from "@aven/protocol";
@@ -27,7 +28,8 @@ export type Section =
   | "events"
   | "github"
   | "prs"
-  | "machines";
+  | "machines"
+  | "transfers";
 
 /** Everything the UI shows about one daemon. Replaced, never mutated. */
 export interface StoreState {
@@ -45,6 +47,8 @@ export interface StoreState {
   prs: ReadonlyMap<string, WorktreePullRequest>;
   /** Remote machines; only the host daemon's store lists them. */
   machines: ReadonlyMap<string, Machine>;
+  /** File transfers between machines; host store only. */
+  transfers: ReadonlyMap<string, Transfer>;
   /** True once the first full list finished (successfully or not). */
   loaded: boolean;
   /** Last failure per section, cleared when that section loads again. */
@@ -52,7 +56,7 @@ export interface StoreState {
 }
 
 /** The sections kept as maps by id, and their item types. */
-type Items = { projects: Project; worktrees: Worktree; sessions: Session; agents: Agent; machines: Machine };
+type Items = { projects: Project; worktrees: Worktree; sessions: Session; agents: Agent; machines: Machine; transfers: Transfer };
 type Keyed = keyof Items;
 type Item<K extends Keyed> = Items[K];
 
@@ -67,6 +71,7 @@ const empty: StoreState = {
   github: null,
   prs: new Map(),
   machines: new Map(),
+  transfers: new Map(),
   loaded: false,
   errors: {},
 };
@@ -238,6 +243,28 @@ export class Store {
     return this.need().listSshConfigHosts();
   }
 
+  // --- transfers (host store) ---
+
+  /** Copies srcPath on srcMachine to dstPath (the copy itself) on dstMachine; "" is the host. */
+  async startTransfer(srcMachine: string, srcPath: string, dstMachine: string, dstPath: string): Promise<Transfer> {
+    const t = await this.need().startTransfer({ srcMachine, srcPath, dstMachine, dstPath });
+    // Progress events may already have moved it further; keep the newest.
+    const prev = this.state.transfers.get(t.id);
+    if (!prev || prev.updatedAtUnixMs <= t.updatedAtUnixMs) this.put("transfers", t);
+    return t;
+  }
+
+  async cancelTransfer(id: string): Promise<void> {
+    await this.need().cancelTransfer(id);
+  }
+
+  /** Drops finished transfers from view (the daemon keeps its own list). */
+  clearFinishedTransfers(isFinished: (t: Transfer) => boolean): void {
+    const m = new Map(this.state.transfers);
+    for (const [id, t] of m) if (isFinished(t)) m.delete(id);
+    this.set({ transfers: m });
+  }
+
   // --- sync ---
 
   private async sync(client: AvenClient): Promise<void> {
@@ -295,9 +322,10 @@ export class Store {
       c.getGitHubStatus(),
       c.listPullRequests(),
       this.host ? c.listMachines() : Promise.resolve([]),
+      this.host ? c.listTransfers() : Promise.resolve([]),
     ]);
     if (!current()) return;
-    const [info, projects, worktrees, sessions, agents, kinds, github, prs, machines] = results;
+    const [info, projects, worktrees, sessions, agents, kinds, github, prs, machines, transfers] = results;
     const next: Partial<StoreState> = { loaded: true };
     const errors = { ...this.state.errors };
     const take = <T>(section: Section, r: PromiseSettledResult<T>, ok: (v: T) => void) => {
@@ -317,6 +345,7 @@ export class Store {
     take("github", github, (v) => (next.github = v));
     take("prs", prs, (v) => (next.prs = new Map(v.map((p) => [p.worktreeId, p]))));
     take("machines", machines, (v) => (next.machines = byId(v)));
+    take("transfers", transfers, (v) => (next.transfers = byId(v)));
     // A successful re-list means the event stream is back; keep its error only if it is still unsupported.
     if (!this.eventsUnsupported) delete errors.events;
     this.set({ ...next, errors });
@@ -360,6 +389,8 @@ export class Store {
         return this.put("machines", k.value);
       case "machineRemoved":
         return this.drop("machines", k.value);
+      case "transferUpserted":
+        return this.put("transfers", k.value);
     }
   }
 

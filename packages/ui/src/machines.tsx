@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { MachineState, type Machine, type SshConfigHost } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
+import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
 import type { Store, StoreState } from "./store.js";
 import { useAction } from "./useAction.js";
 
@@ -43,6 +44,7 @@ export function MachineList({
   status,
   selected,
   onSelect,
+  onDropPath,
 }: {
   hostStore: Store;
   hostState: StoreState;
@@ -50,7 +52,29 @@ export function MachineList({
   /** Selected machine id, or null when the view is not about one machine. */
   selected: string | null;
   onSelect: (machineId: string) => void;
+  /** Something from a Files view dropped on a machine row: copy it there. */
+  onDropPath?: (machineId: string, p: DragPayload) => void;
 }) {
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  /** Drag handlers for a machine row that can take a drop (connected only). */
+  const dropProps = (id: string, ok: boolean) =>
+    onDropPath && ok
+      ? {
+          onDragOver: (e: DragEvent) => {
+            if (![...e.dataTransfer.types].includes(DRAG_TYPE)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            setDropOn(id);
+          },
+          onDragLeave: () => setDropOn(null),
+          onDrop: (e: DragEvent) => {
+            e.preventDefault();
+            setDropOn(null);
+            const p = getDragPayload(e.dataTransfer);
+            if (p) onDropPath(id, p);
+          },
+        }
+      : {};
   const [adding, setAdding] = useState(false);
   const machines = [...hostState.machines.values()].sort((a, b) => a.name.localeCompare(b.name));
   return (
@@ -68,7 +92,12 @@ export function MachineList({
           +
         </button>
       </div>
-      <button className={`nav-row machine ${selected === "" ? "active" : ""}`} type="button" onClick={() => onSelect("")}>
+      <button
+        className={`nav-row machine ${selected === "" ? "active" : ""} ${dropOn === "" ? "drop" : ""}`}
+        type="button"
+        onClick={() => onSelect("")}
+        {...dropProps("", status.state === "connected")}
+      >
         <span className={`dot ${status.state}`} aria-hidden />
         <span className="grow ellipsis">{hostState.info?.hostname ?? "This computer"}</span>
         <span className="machine-kind">host</span>
@@ -76,8 +105,9 @@ export function MachineList({
       {machines.map((m) => (
         <button
           key={m.id}
-          className={`nav-row machine ${selected === m.id ? "active" : ""}`}
+          className={`nav-row machine ${selected === m.id ? "active" : ""} ${dropOn === m.id ? "drop" : ""}`}
           type="button"
+          {...dropProps(m.id, m.state === MachineState.CONNECTED)}
           title={`${sshTarget(m)} · ${machineStateText(m)}${m.stateDetail ? ` · ${m.stateDetail}` : ""}`}
           onClick={() => onSelect(m.id)}
         >

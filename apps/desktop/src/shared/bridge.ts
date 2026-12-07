@@ -13,6 +13,8 @@ export interface AvenBridge {
   requestStatus(): void;
   /** Native folder picker; resolves null when cancelled. */
   pickDirectory(): Promise<string | null>;
+  /** Host path of a File dropped from the OS (Electron webUtils); null when it has none. */
+  getPathForFile(file: File): string | null;
 }
 
 export const IPC = {

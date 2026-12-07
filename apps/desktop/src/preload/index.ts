@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import { IPC, type AvenBridge, type LinkStatus } from "../shared/bridge";
 
 function listen<T>(channel: string, cb: (v: T) => void): () => void {
@@ -13,6 +13,7 @@ const bridge: AvenBridge = {
   onStatus: (cb) => listen<LinkStatus>(IPC.status, cb),
   requestStatus: () => ipcRenderer.send(IPC.requestStatus),
   pickDirectory: () => ipcRenderer.invoke(IPC.pickDirectory) as Promise<string | null>,
+  getPathForFile: (file) => webUtils.getPathForFile(file) || null,
 };
 
 contextBridge.exposeInMainWorld("aven", bridge);

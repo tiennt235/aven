@@ -140,5 +140,106 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.setMachineState(m2.id, MachineState.CONNECTING, "uploading avend linux/amd64 (61%)");
   const m3 = d.addMachine({ name: "mac-mini", target: { case: "ssh", value: { host: "mac-mini" } } });
   d.setMachineState(m3.id, MachineState.ERROR, "ssh: connect to host mac-mini.local port 22: Connection refused");
+  // --- files and transfers (M5) ---
+  const repo = "/home/dev/src/aven";
+  d.fs.put(`${repo}/README.md`, readme);
+  d.fs.put(`${repo}/go.work`, "go 1.26\n\nuse ./daemon\n");
+  d.fs.put(`${repo}/package.json`, JSON.stringify({ name: "aven", private: true, scripts: { test: "pnpm -r test" } }, null, 2) + "\n");
+  d.fs.put(`${repo}/.gitignore`, "node_modules/\nout/\n");
+  d.fs.put(`${repo}/docs/PLAN.md`, "# Plan\n\n- M5: files and transfers\n");
+  d.fs.put(`${repo}/docs/logo.png`, samplePng(160, 100));
+  d.fs.put(`${repo}/daemon/cmd/avend/main.go`, mainGo);
+  d.fs.put(`${repo}/daemon/internal/files/files.go`, "package files\n");
+  d.fs.put(`${repo}/daemon/bin/avend`, new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0]));
+  d.fs.put(`${repo}/dist/aven-0.1.0.AppImage`, new Uint8Array(6 * 1024 * 1024));
+  d.fs.put("~/Downloads/build.log", "ok\n");
+  build.fs.put("/home/ci/logs/bench-2026-12-07.txt", "BenchmarkLRU-8   1000000   1043 ns/op\n".repeat(400));
+  build.fs.put("/home/ci/logs/old.txt", "x");
+  build.fs.mkdirp("/srv/src/api/internal/cache");
+
+  // One copy in progress (slow on purpose) and one that failed.
+  d.transferChunk = 48 * 1024;
+  d.transferStepMs = 700;
+  d.fs.put("~/datasets/embeddings.parquet", new Uint8Array(3 * 1024 * 1024));
+  d.startTransfer({ srcMachine: "", srcPath: "~/datasets/embeddings.parquet", dstMachine: m1.id, dstPath: "/home/ci/embeddings.parquet", overwrite: false });
+  build.fs.put("/home/ci/README.md", "exists\n");
+  d.startTransfer({ srcMachine: "", srcPath: `${repo}/README.md`, dstMachine: m1.id, dstPath: "/home/ci/README.md", overwrite: false });
   return d;
+}
+
+const readme = `# Aven
+
+An agent workspace: run **Claude Code**, Codex and other agents across git
+worktrees, on this machine or remote ones.
+
+| Milestone | Status |
+|---|---|
+| M1 core loop | done |
+| M5 files | in progress |
+
+\`\`\`sh
+pnpm install && pnpm dev
+\`\`\`
+`;
+
+const mainGo = `package main
+
+import (
+\t"context"
+\t"fmt"
+\t"os"
+)
+
+// main starts avend: it serves the local socket until stopped.
+func main() {
+\tctx := context.Background()
+\tif err := run(ctx, os.Args[1:]); err != nil {
+\t\tfmt.Fprintln(os.Stderr, "avend:", err)
+\t\tos.Exit(1)
+\t}
+}
+`;
+
+/** A small RGB gradient PNG (stored deflate, no compression library needed). */
+function samplePng(w: number, h: number): Uint8Array {
+  const raw = new Uint8Array(h * (w * 3 + 1));
+  for (let y = 0, i = 0; y < h; y++) {
+    raw[i++] = 0;
+    for (let x = 0; x < w; x++) {
+      const check = ((x >> 4) + (y >> 4)) % 2 === 0 ? 28 : 0;
+      raw[i++] = Math.min(255, 47 + (61 * x) / w + check);
+      raw[i++] = Math.min(255, 111 + (84 * y) / h + check);
+      raw[i++] = Math.min(255, 94 + (72 * (x + y)) / (w + h) + check);
+    }
+  }
+  // zlib stream of stored blocks (max 65535 bytes each) + adler32.
+  const blocks: number[] = [0x78, 0x01];
+  for (let off = 0; off < raw.length; off += 65535) {
+    const n = Math.min(65535, raw.length - off);
+    blocks.push(off + n >= raw.length ? 1 : 0, n & 255, n >> 8, ~n & 255, (~n >> 8) & 255);
+    for (let k = 0; k < n; k++) blocks.push(raw[off + k]!);
+  }
+  let a = 1;
+  let b = 0;
+  for (const v of raw) {
+    a = (a + v) % 65521;
+    b = (b + a) % 65521;
+  }
+  blocks.push(b >> 8, b & 255, a >> 8, a & 255);
+  const be = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const chunk = (type: string, data: number[]) => {
+    const td = [...type].map((c) => c.charCodeAt(0)).concat(data);
+    return [...be(data.length), ...td, ...be(crc32(td))];
+  };
+  const ihdr = [...be(w), ...be(h), 8, 2, 0, 0, 0];
+  return new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk("IHDR", ihdr), ...chunk("IDAT", blocks), ...chunk("IEND", [])]);
+}
+
+function crc32(bytes: number[]): number {
+  let c = ~0;
+  for (const v of bytes) {
+    c ^= v;
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
 }

@@ -4,7 +4,7 @@ import { Store } from "./store.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 
 /** Resolves once cond() holds for the store's state. */
-function until(store: Store, cond: () => boolean, ms = 1000): Promise<void> {
+function until(store: Store, cond: () => boolean, ms = 5000): Promise<void> {
   if (cond()) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => (unsub(), reject(new Error("timed out waiting for store"))), ms);

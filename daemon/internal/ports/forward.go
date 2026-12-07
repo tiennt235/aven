@@ -9,8 +9,10 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
+	"golang.org/x/crypto/ssh"
 	"google.golang.org/protobuf/proto"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
@@ -29,6 +31,10 @@ const dialTimeout = 10 * time.Second
 // probeInterval is how often a WAITING forward checks whether the machine
 // is back, and how often auto-forward lists remote ports.
 var probeInterval = 2 * time.Second
+
+// errorProbeInterval is how often a forward whose remote port is closed
+// checks whether it opened.
+var errorProbeInterval = 5 * time.Second
 
 var errNoDialer = rpc.InvalidArgument("port forwarding is only available on the host daemon")
 
@@ -59,6 +65,9 @@ func (s *Service) startForward(req *avenv1.StartPortForwardRequest, auto bool) (
 	if s.opts.Dialer == nil {
 		return nil, errNoDialer
 	}
+	if s.dbErr != nil {
+		return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "port forward store: %v", s.dbErr)
+	}
 	if req.GetMachineId() == "" {
 		return nil, rpc.InvalidArgument("machine_id is required")
 	}
@@ -83,23 +92,50 @@ func (s *Service) startForward(req *avenv1.StartPortForwardRequest, auto bool) (
 	if err != nil {
 		return nil, rpc.InvalidArgument("cannot listen: %v", err)
 	}
+	f := s.addForwardLocked(ids.New("fwd"), key, ln, auto, avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE)
+	if !auto {
+		if err := s.saveForward(f.pb); err != nil {
+			s.removeForwardLocked(f)
+			return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "save forward: %v", err)
+		}
+	}
+	return proto.Clone(f.pb).(*avenv1.PortForward), nil
+}
+
+// addForwardLocked registers a forward listening on ln and starts serving.
+func (s *Service) addForwardLocked(id string, key fwdKey, ln net.Listener, auto bool, st avenv1.PortForwardState) *forward {
 	port := uint32(ln.Addr().(*net.TCPAddr).Port)
 	ctx, cancel := context.WithCancel(s.ctx)
 	f := &forward{key: key, ln: ln, cancel: cancel, done: make(chan struct{}), conns: map[net.Conn]struct{}{}, pb: &avenv1.PortForward{
-		Id:         ids.New("fwd"),
+		Id:         id,
 		MachineId:  key.machine,
-		RemoteHost: host,
+		RemoteHost: key.host,
 		RemotePort: key.port,
 		LocalPort:  port,
-		State:      avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE,
+		State:      st,
 		Auto:       auto,
 		LocalUrl:   fmt.Sprintf("http://127.0.0.1:%d", port),
 	}}
+	if st == avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING {
+		f.pb.Error = "waiting for machine " + key.machine
+	}
 	s.forwards[f.pb.Id] = f
 	s.byKey[key] = f
 	s.publishForwardLocked(f)
 	go s.serveForward(ctx, f)
-	return proto.Clone(f.pb).(*avenv1.PortForward), nil
+	return f
+}
+
+// removeForwardLocked forgets f and closes its listener and connections.
+// Callers wait on f.done outside the lock.
+func (s *Service) removeForwardLocked(f *forward) {
+	delete(s.forwards, f.pb.Id)
+	delete(s.byKey, f.key)
+	f.cancel()
+	f.ln.Close()
+	for c := range f.conns {
+		c.Close()
+	}
 }
 
 // listenLocal listens on 127.0.0.1: the requested port, else the remote
@@ -136,13 +172,14 @@ func (s *Service) serveForward(ctx context.Context, f *forward) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		s.probeWhileWaiting(ctx, f)
+		s.probe(ctx, f)
 	}()
 	for {
 		c, err := f.ln.Accept()
 		if err != nil {
 			if ctx.Err() == nil && !errors.Is(err, net.ErrClosed) {
 				s.setState(f, avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR, err.Error())
+				f.cancel() // the listener is gone: stop probing too
 			}
 			return
 		}
@@ -156,6 +193,10 @@ func (s *Service) serveForward(ctx context.Context, f *forward) {
 
 // relay tunnels one accepted connection. While the forward is WAITING,
 // connections are closed at once until a probe sees the machine again.
+// relay tunnels one accepted connection. While the forward is WAITING
+// (machine disconnected), connections are closed at once until a probe
+// sees the machine again; in ERROR (nothing listening) each connection
+// still tries, so the forward recovers as soon as the port opens.
 func (s *Service) relay(ctx context.Context, f *forward, c net.Conn) {
 	defer c.Close()
 	s.mu.Lock()
@@ -164,13 +205,8 @@ func (s *Service) relay(ctx context.Context, f *forward, c net.Conn) {
 	if waiting {
 		return
 	}
-	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
-	rc, err := s.opts.Dialer.DialMachine(dctx, f.key.machine, "tcp", f.addr())
-	cancel()
+	rc, err := s.dial(ctx, f)
 	if err != nil {
-		if ctx.Err() == nil {
-			s.setState(f, avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING, err.Error())
-		}
 		return
 	}
 	defer rc.Close()
@@ -206,6 +242,37 @@ func (s *Service) relay(ctx context.Context, f *forward, c net.Conn) {
 	}
 }
 
+// dial connects to the remote end and records what the result says about
+// the forward: ACTIVE on success, otherwise WAITING or ERROR.
+func (s *Service) dial(ctx context.Context, f *forward) (net.Conn, error) {
+	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	c, err := s.opts.Dialer.DialMachine(dctx, f.key.machine, "tcp", f.addr())
+	cancel()
+	if ctx.Err() != nil {
+		if c != nil {
+			c.Close()
+		}
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		st, msg := dialFailure(err, f.addr())
+		s.setState(f, st, msg)
+		return nil, err
+	}
+	s.setState(f, avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE, "")
+	return c, nil
+}
+
+// dialFailure tells "nothing listening on the remote port" (the machine
+// answered: connection refused; ERROR) from every other failure, which
+// means the machine is not reachable right now (WAITING).
+func dialFailure(err error, addr string) (avenv1.PortForwardState, string) {
+	var oce *ssh.OpenChannelError
+	if (errors.As(err, &oce) && oce.Reason == ssh.ConnectionFailed) || errors.Is(err, syscall.ECONNREFUSED) {
+		return avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR, "nothing listening on " + addr
+	}
+	return avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING, err.Error()
+}
 func closeWrite(c net.Conn) {
 	if cw, ok := c.(interface{ CloseWrite() error }); ok {
 		_ = cw.CloseWrite()
@@ -214,48 +281,53 @@ func closeWrite(c net.Conn) {
 
 // probeWhileWaiting dials the remote end every probeInterval while the
 // forward is WAITING and turns it ACTIVE again when the dial works.
-func (s *Service) probeWhileWaiting(ctx context.Context, f *forward) {
-	t := time.NewTicker(probeInterval)
-	defer t.Stop()
+// probe redials the remote end while the forward is WAITING (every
+// probeInterval) or in ERROR (every errorProbeInterval) and turns it ACTIVE
+// when the dial works.
+func (s *Service) probe(ctx context.Context, f *forward) {
 	for {
+		s.mu.Lock()
+		st := f.pb.State
+		s.mu.Unlock()
+		wait := probeInterval
+		if st == avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR {
+			wait = errorProbeInterval
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(wait):
 		}
 		s.mu.Lock()
-		waiting := f.pb.State == avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING
+		st = f.pb.State
 		s.mu.Unlock()
-		if !waiting {
+		if st == avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE {
 			continue
 		}
-		dctx, cancel := context.WithTimeout(ctx, dialTimeout)
-		c, err := s.opts.Dialer.DialMachine(dctx, f.key.machine, "tcp", f.addr())
-		cancel()
-		if err == nil {
+		if c, err := s.dial(ctx, f); err == nil {
 			c.Close()
-			s.setState(f, avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE, "")
 		}
 	}
 }
 
 // stopForward closes the listener and every connection, then forgets it.
-func (s *Service) stopForward(id string) error {
+func (s *Service) stopForward(id string) error { return s.closeForward(id, true) }
+
+// closeForward stops a forward; forget also deletes its saved row (Close
+// keeps rows so forwards come back on the next start).
+func (s *Service) closeForward(id string, forget bool) error {
 	s.mu.Lock()
 	f := s.forwards[id]
 	if f == nil {
 		s.mu.Unlock()
 		return rpc.NotFound("no port forward %q", id)
 	}
-	delete(s.forwards, id)
-	delete(s.byKey, f.key)
-	f.cancel()
-	f.ln.Close()
-	for c := range f.conns {
-		c.Close()
-	}
+	s.removeForwardLocked(f)
 	s.mu.Unlock()
 	<-f.done
+	if forget && !f.pb.Auto {
+		_ = s.deleteForward(id)
+	}
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_PortForwardRemoved{PortForwardRemoved: id}})
 	return nil
 }
@@ -288,20 +360,20 @@ func (s *Service) setAutoForward(machine string, on bool) error {
 	if s.opts.Dialer == nil || !ok {
 		return errNoDialer
 	}
+	if s.dbErr != nil {
+		return rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "port forward store: %v", s.dbErr)
+	}
 	if machine == "" {
 		return rpc.InvalidArgument("machine_id is required")
+	}
+	if err := s.saveAuto(machine, on); err != nil {
+		return rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "save auto-forward: %v", err)
 	}
 	s.mu.Lock()
 	stop, running := s.autoMachines[machine]
 	switch {
 	case on && !running:
-		ctx, cancel := context.WithCancel(s.ctx)
-		s.autoMachines[machine] = cancel
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
-			s.autoForward(ctx, caller, machine)
-		}()
+		s.startAutoLocked(caller, machine)
 	case !on && running:
 		stop()
 		delete(s.autoMachines, machine)
@@ -311,6 +383,16 @@ func (s *Service) setAutoForward(machine string, on bool) error {
 		s.stopAuto(machine, nil)
 	}
 	return nil
+}
+
+func (s *Service) startAutoLocked(caller Caller, machine string) {
+	ctx, cancel := context.WithCancel(s.ctx)
+	s.autoMachines[machine] = cancel
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.autoForward(ctx, caller, machine)
+	}()
 }
 
 // autoForward polls the machine's listening ports and keeps one auto

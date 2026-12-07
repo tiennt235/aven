@@ -72,11 +72,17 @@ message WriteFileRequest {
   // When non-zero, refuse with INVALID_ARGUMENT if the file's mtime
   // differs (someone else changed it since the editor loaded it).
   int64 expected_mtime_unix_ms = 6;
+  // Permission bits for a file this call creates (0 = 0644 minus umask);
+  // also applied to an existing file when set_mode is true.
+  uint32 mode = 7;
+  bool set_mode = 8;
 }
 
 message MakeDirRequest {
   string path = 1;
   bool parents = 2;
+  // Permission bits (0 = 0755 minus umask).
+  uint32 mode = 3;
 }
 
 message RenamePathRequest {

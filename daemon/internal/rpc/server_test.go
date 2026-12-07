@@ -126,3 +126,30 @@ func TestMachineFramesGoToRouter(t *testing.T) {
 		t.Fatalf("with router: %v", f)
 	}
 }
+
+// Cancelling a stream while it is busy writing must end only that stream,
+// never the connection.
+func TestCancelBusyStreamKeepsConnection(t *testing.T) {
+	srv := NewTestServer(t)
+	payload := make([]byte, 256<<10)
+	srv.Stream("watch_events", func(ctx context.Context, _ *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		for {
+			f := &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{Data: payload}}}
+			if err := send(f); err != nil {
+				return err
+			}
+		}
+	})
+	c := StartTest(t, srv)
+	for round := 0; round < 20; round++ {
+		id := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchEvents{WatchEvents: &avenv1.WatchEventsRequest{}}})
+		c.Next(id)
+		c.Cancel(id)
+		for !c.Next(id).End {
+		}
+		f := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetInfo{GetInfo: &avenv1.GetInfoRequest{}}})
+		if f.GetGetInfo() == nil {
+			t.Fatalf("round %d: connection broken: %v", round, f)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import "aven/v1/agents.proto";
 import "aven/v1/files.proto";
 import "aven/v1/github.proto";
 import "aven/v1/machines.proto";
+import "aven/v1/ports.proto";
 import "aven/v1/projects.proto";
 import "aven/v1/sessions.proto";
 
@@ -84,6 +85,17 @@ message ClientFrame {
     StartTransferRequest start_transfer = 78;
     ListTransfersRequest list_transfers = 79;
     CancelTransferRequest cancel_transfer = 80;
+
+    // Ports, forwards, URLs, browsers (ports.proto)
+    ListPortsRequest list_ports = 90;
+    ListPortForwardsRequest list_port_forwards = 91;
+    StartPortForwardRequest start_port_forward = 92;
+    StopPortForwardRequest stop_port_forward = 93;
+    SetAutoForwardRequest set_auto_forward = 94;
+    OpenUrlRequest open_url = 95;
+    ListBrowsersRequest list_browsers = 96;
+    StartBrowserRequest start_browser = 97;
+    StopBrowserRequest stop_browser = 98;
   }
 }
 
@@ -129,6 +141,12 @@ message ServerFrame {
     FileChange file_change = 73;
     Transfer transfer = 74;
     TransferList transfer_list = 75;
+
+    PortList port_list = 90;
+    PortForward port_forward = 91;
+    PortForwardList port_forward_list = 92;
+    BrowserInstance browser = 93;
+    BrowserList browser_list = 94;
   }
 }
 
@@ -198,5 +216,12 @@ message Event {
     // Machine id.
     string machine_removed = 11;
     Transfer transfer_upserted = 12;
+    // Full list whenever the machine's listening ports change.
+    PortList ports_changed = 13;
+    PortForward port_forward_upserted = 14;
+    // Forward id.
+    string port_forward_removed = 15;
+    UrlOpenRequested url_open_requested = 16;
+    BrowserInstance browser_upserted = 17;
   }
 }

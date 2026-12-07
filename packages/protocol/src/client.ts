@@ -37,6 +37,15 @@ import type {
   WriteFileRequestSchema,
 } from "./gen/aven/v1/files_pb.js";
 import type {
+  BrowserInstance,
+  BrowserList,
+  ListeningPort,
+  PortForward,
+  PortForwardList,
+  StartBrowserRequestSchema,
+  StartPortForwardRequestSchema,
+} from "./gen/aven/v1/ports_pb.js";
+import type {
   AddMachineRequestSchema,
   CoderStatus,
   CoderWorkspace,
@@ -352,6 +361,45 @@ export class AvenClient {
 
   async cancelTransfer(transferId: string): Promise<void> {
     await this.request({ case: "cancelTransfer", value: { transferId } }, "ok");
+  }
+
+  // --- ports (any machine), forwards (host), URLs, browsers ---
+
+  async listPorts(all = false): Promise<ListeningPort[]> {
+    return (await this.request({ case: "listPorts", value: { all } }, "portList")).ports;
+  }
+
+  listPortForwards(): Promise<PortForwardList> {
+    return this.request({ case: "listPortForwards", value: {} }, "portForwardList");
+  }
+
+  /** Host only; idempotent per (machine, host, port). */
+  startPortForward(req: Init<typeof StartPortForwardRequestSchema>): Promise<PortForward> {
+    return this.request({ case: "startPortForward", value: req }, "portForward");
+  }
+
+  async stopPortForward(forwardId: string): Promise<void> {
+    await this.request({ case: "stopPortForward", value: { forwardId } }, "ok");
+  }
+
+  async setAutoForward(machineId: string, enabled: boolean): Promise<void> {
+    await this.request({ case: "setAutoForward", value: { machineId, enabled } }, "ok");
+  }
+
+  async openUrl(url: string): Promise<void> {
+    await this.request({ case: "openUrl", value: { url } }, "ok");
+  }
+
+  listBrowsers(): Promise<BrowserList> {
+    return this.request({ case: "listBrowsers", value: {} }, "browserList");
+  }
+
+  startBrowser(req: Init<typeof StartBrowserRequestSchema>): Promise<BrowserInstance> {
+    return this.request({ case: "startBrowser", value: req }, "browser");
+  }
+
+  async stopBrowser(browserId: string): Promise<void> {
+    await this.request({ case: "stopBrowser", value: { browserId } }, "ok");
   }
 
   /** Rejects all in-flight calls and detaches from the transport. */

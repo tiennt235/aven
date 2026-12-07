@@ -598,8 +598,12 @@ type WriteFileRequest struct {
 	// When non-zero, refuse with INVALID_ARGUMENT if the file's mtime
 	// differs (someone else changed it since the editor loaded it).
 	ExpectedMtimeUnixMs int64 `protobuf:"varint,6,opt,name=expected_mtime_unix_ms,json=expectedMtimeUnixMs,proto3" json:"expected_mtime_unix_ms,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Permission bits for a file this call creates (0 = 0644 minus umask);
+	// also applied to an existing file when set_mode is true.
+	Mode          uint32 `protobuf:"varint,7,opt,name=mode,proto3" json:"mode,omitempty"`
+	SetMode       bool   `protobuf:"varint,8,opt,name=set_mode,json=setMode,proto3" json:"set_mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WriteFileRequest) Reset() {
@@ -674,10 +678,26 @@ func (x *WriteFileRequest) GetExpectedMtimeUnixMs() int64 {
 	return 0
 }
 
+func (x *WriteFileRequest) GetMode() uint32 {
+	if x != nil {
+		return x.Mode
+	}
+	return 0
+}
+
+func (x *WriteFileRequest) GetSetMode() bool {
+	if x != nil {
+		return x.SetMode
+	}
+	return false
+}
+
 type MakeDirRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
-	Parents       bool                   `protobuf:"varint,2,opt,name=parents,proto3" json:"parents,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Path    string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Parents bool                   `protobuf:"varint,2,opt,name=parents,proto3" json:"parents,omitempty"`
+	// Permission bits (0 = 0755 minus umask).
+	Mode          uint32 `protobuf:"varint,3,opt,name=mode,proto3" json:"mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -724,6 +744,13 @@ func (x *MakeDirRequest) GetParents() bool {
 		return x.Parents
 	}
 	return false
+}
+
+func (x *MakeDirRequest) GetMode() uint32 {
+	if x != nil {
+		return x.Mode
+	}
+	return 0
 }
 
 type RenamePathRequest struct {
@@ -1320,17 +1347,20 @@ const file_aven_v1_files_proto_rawDesc = "" +
 	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x1d\n" +
 	"\n" +
 	"total_size\x18\x03 \x01(\x04R\ttotalSize\x12\x10\n" +
-	"\x03eof\x18\x04 \x01(\bR\x03eof\"\xca\x01\n" +
+	"\x03eof\x18\x04 \x01(\bR\x03eof\"\xf9\x01\n" +
 	"\x10WriteFileRequest\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x16\n" +
 	"\x06offset\x18\x03 \x01(\x04R\x06offset\x12\x1a\n" +
 	"\btruncate\x18\x04 \x01(\bR\btruncate\x12%\n" +
 	"\x0ecreate_parents\x18\x05 \x01(\bR\rcreateParents\x123\n" +
-	"\x16expected_mtime_unix_ms\x18\x06 \x01(\x03R\x13expectedMtimeUnixMs\">\n" +
+	"\x16expected_mtime_unix_ms\x18\x06 \x01(\x03R\x13expectedMtimeUnixMs\x12\x12\n" +
+	"\x04mode\x18\a \x01(\rR\x04mode\x12\x19\n" +
+	"\bset_mode\x18\b \x01(\bR\asetMode\"R\n" +
 	"\x0eMakeDirRequest\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
-	"\aparents\x18\x02 \x01(\bR\aparents\"U\n" +
+	"\aparents\x18\x02 \x01(\bR\aparents\x12\x12\n" +
+	"\x04mode\x18\x03 \x01(\rR\x04mode\"U\n" +
 	"\x11RenamePathRequest\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
 	"\x02to\x18\x02 \x01(\tR\x02to\x12\x1c\n" +

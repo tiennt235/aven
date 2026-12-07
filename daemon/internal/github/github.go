@@ -50,7 +50,7 @@ type Service struct {
 	now      func() time.Time
 	slow     time.Duration // poll interval
 	fast     time.Duration // poll interval while a check is pending
-	debounce time.Duration // delay after a worktree_upserted event
+	debounce time.Duration // delay after a project or worktree upsert
 	listWait time.Duration // how long a first list waits for the first fetch
 
 	fetchSem chan struct{} // held while fetching: one fetch at a time
@@ -117,45 +117,101 @@ func (s *Service) Register(srv *rpc.Server) {
 // changed, and never before a rate limit resets.
 func (s *Service) Run(ctx context.Context) {
 	evs := s.bus.Subscribe(ctx)
+	var projects []string // nil: fetch everything
 	for ctx.Err() == nil {
-		_ = s.refresh(ctx, scope{})
-		evs = s.waitNext(ctx, evs)
+		if projects == nil {
+			_ = s.refresh(ctx, scope{})
+		}
+		for _, id := range projects {
+			// A project removed meanwhile is not found; nothing to do.
+			_ = s.refresh(ctx, scope{projectID: id})
+		}
+		projects, evs = s.waitNext(ctx, evs)
 	}
 }
 
-// waitNext blocks until the next poll is due and returns the event
-// channel to keep using.
-func (s *Service) waitNext(ctx context.Context, evs <-chan *avenv1.Event) <-chan *avenv1.Event {
-	deadline := s.nextPoll()
-	timer := time.NewTimer(deadline.Sub(s.now()))
+// waitNext blocks until a fetch is due. It returns the projects to fetch
+// (nil when the full poll is due) and the event channel to keep using.
+//
+// project_upserted and worktree_upserted schedule a debounced fetch of
+// their project: a new project's worktrees get ids only when listed, so
+// worktree events alone would leave it empty until the next poll.
+// project_removed and worktree_removed drop cache entries at once.
+func (s *Service) waitNext(ctx context.Context, evs <-chan *avenv1.Event) ([]string, <-chan *avenv1.Event) {
+	poll := s.nextPoll()
+	var soon time.Time // debounced project fetch, zero if none
+	pending := map[string]bool{}
+	timer := time.NewTimer(poll.Sub(s.now()))
 	defer timer.Stop()
-	reset := func(d time.Time) {
-		if d.Before(deadline) {
-			deadline = d
-			timer.Reset(d.Sub(s.now()))
+	rearm := func() {
+		next := poll
+		if !soon.IsZero() && soon.Before(next) {
+			next = soon
+		}
+		timer.Reset(next.Sub(s.now()))
+	}
+	schedule := func(projectID string) {
+		if projectID == "" {
+			return
+		}
+		pending[projectID] = true
+		if d := s.now().Add(s.debounce); soon.IsZero() || d.Before(soon) {
+			soon = d
+			rearm()
 		}
 	}
 	for {
 		select {
 		case <-ctx.Done():
-			return evs
+			return nil, evs
 		case <-timer.C:
-			return evs
+			if !s.now().Before(poll) {
+				return nil, evs
+			}
+			ids := make([]string, 0, len(pending))
+			for id := range pending {
+				ids = append(ids, id)
+			}
+			sort.Strings(ids)
+			return ids, evs
 		case <-s.wake:
 			// A handler refreshed: checks may now be pending.
-			reset(s.nextPoll())
+			if p := s.nextPoll(); p.Before(poll) {
+				poll = p
+				rearm()
+			}
 		case ev, ok := <-evs:
 			if !ok {
 				// Dropped by the bus for falling behind: we may have missed
-				// worktree changes, so poll now.
+				// changes, so poll everything now.
 				if ctx.Err() != nil {
-					return evs
+					return nil, evs
 				}
-				return s.bus.Subscribe(ctx)
+				return nil, s.bus.Subscribe(ctx)
 			}
-			if ev.GetWorktreeUpserted() != nil {
-				reset(s.now().Add(s.debounce))
+			switch k := ev.Kind.(type) {
+			case *avenv1.Event_ProjectUpserted:
+				schedule(k.ProjectUpserted.GetId())
+			case *avenv1.Event_WorktreeUpserted:
+				schedule(k.WorktreeUpserted.GetProjectId())
+			case *avenv1.Event_ProjectRemoved:
+				s.forget(func(it *avenv1.WorktreePullRequest) bool { return it.ProjectId == k.ProjectRemoved })
+				delete(pending, k.ProjectRemoved)
+			case *avenv1.Event_WorktreeRemoved:
+				s.forget(func(it *avenv1.WorktreePullRequest) bool { return it.WorktreeId == k.WorktreeRemoved })
 			}
+		}
+	}
+}
+
+// forget drops cache entries matching drop. Nothing is published: clients
+// drop a worktree's PR together with the worktree.
+func (s *Service) forget(drop func(*avenv1.WorktreePullRequest) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, e := range s.cache {
+		if drop(e.item) {
+			delete(s.cache, id)
 		}
 	}
 }

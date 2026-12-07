@@ -474,3 +474,16 @@ func TestExitWhileBackgroundChildHoldsTerminal(t *testing.T) {
 		t.Fatalf("exit took %v", d)
 	}
 }
+
+func TestSessionDoesNotInheritParentMarkers(t *testing.T) {
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_CHILD_SESSION", "1")
+	t.Setenv("ORCA_TERMINAL_HANDLE", "term_parent")
+	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "1")
+	m, _ := newManager(t, nil)
+	s := create(t, m, "sh", "-c", `echo "[${CLAUDECODE-unset}|${CLAUDE_CODE_CHILD_SESSION-unset}|${ORCA_TERMINAL_HANDLE-unset}|${CLAUDE_CODE_USE_BEDROCK-unset}]"`)
+	got := string(data(drain(t, watch(t, m, s.Id, 0))))
+	if !strings.Contains(got, "[unset|unset|unset|1]") {
+		t.Fatalf("output %q", got)
+	}
+}

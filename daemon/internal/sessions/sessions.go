@@ -156,12 +156,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		title = filepath.Base(argv[0])
 	}
 	id := ids.New("ses")
-	env := append(os.Environ(),
-		"TERM=xterm-256color",
-		"COLORTERM=truecolor",
-		"AVEN_SESSION_ID="+id,
-	)
-	env = append(env, opts.Env...)
+	env := sessionEnv(os.Environ(), id, opts.Env)
 
 	p, err := startProcess(argv, cwd, env, cols, rows)
 	if err != nil {

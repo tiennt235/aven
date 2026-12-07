@@ -1,4 +1,5 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import type { Device, Pairing, RemoteAccess, SetRemoteAccessRequestSchema } from "./gen/aven/v1/access_pb.js";
 import type {
   AgentKind,
   Agent,
@@ -400,6 +401,28 @@ export class AvenClient {
 
   async stopBrowser(browserId: string): Promise<void> {
     await this.request({ case: "stopBrowser", value: { browserId } }, "ok");
+  }
+
+  // --- remote access (host, local socket only) ---
+
+  getRemoteAccess(): Promise<RemoteAccess> {
+    return this.request({ case: "getRemoteAccess", value: {} }, "remoteAccess");
+  }
+
+  setRemoteAccess(req: Init<typeof SetRemoteAccessRequestSchema>): Promise<RemoteAccess> {
+    return this.request({ case: "setRemoteAccess", value: req }, "remoteAccess");
+  }
+
+  createPairing(deviceNameHint = ""): Promise<Pairing> {
+    return this.request({ case: "createPairing", value: { deviceNameHint } }, "pairing");
+  }
+
+  async listDevices(): Promise<Device[]> {
+    return (await this.request({ case: "listDevices", value: {} }, "deviceList")).devices;
+  }
+
+  async revokeDevice(deviceId: string): Promise<void> {
+    await this.request({ case: "revokeDevice", value: { deviceId } }, "ok");
   }
 
   /** Rejects all in-flight calls and detaches from the transport. */

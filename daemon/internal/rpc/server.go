@@ -309,10 +309,17 @@ func (c *conn) startStream(parent context.Context, f *avenv1.ClientFrame, h Stre
 	c.streams[id] = cancel
 	c.mu.Unlock()
 
+	// Writes use the connection's context, not the stream's: the websocket
+	// library closes the whole connection when a Write's context is
+	// cancelled mid-frame, so cancelling one stream would drop the client.
+	// A cancelled stream instead stops at its next send.
 	send := func(sf *avenv1.ServerFrame) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		sf.Id = id
 		sf.End = false
-		return c.send(ctx, sf)
+		return c.send(parent, sf)
 	}
 	go func() {
 		err := h(ctx, f, send)

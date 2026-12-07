@@ -160,9 +160,8 @@ func serve(args []string) error {
 		os.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 		os.Setenv("BROWSER", filepath.Join(shimDir, "aven-browser"))
 	}
-	// TODO(m6): pass mach as ports.Options.Dialer once machines.Service
-	// implements DialMachine.
-	psvc := ports.New(bus, proj, terms, ports.Options{})
+	// Forwards tunnel through machine links.
+	psvc := ports.New(bus, proj, terms, ports.Options{Dialer: mach})
 	go psvc.Run(ctx)
 	defer psvc.Close()
 

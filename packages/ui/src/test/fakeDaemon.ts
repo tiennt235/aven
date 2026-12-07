@@ -32,7 +32,12 @@ import {
   type PullRequest,
   type SshConfigHost,
   type WorktreePullRequest,
+  FileKind,
+  TransferSchema,
+  TransferState,
+  type Transfer,
 } from "@aven/protocol";
+import { FakeFs, FsError, parent } from "./fakeFs.js";
 import type { Connection, ConnectionStatus } from "../connection.js";
 
 type Reply = MessageInitShape<typeof ServerFrameSchema>;
@@ -58,7 +63,7 @@ class Conn implements Transport {
   readonly msgs = new Set<(d: Uint8Array) => void>();
   readonly closes = new Set<(r: string) => void>();
   /** Open streams on this link, by call id. */
-  readonly streams = new Map<bigint, { owner: FakeDaemon; kind: string; target?: string }>();
+  readonly streams = new Map<bigint, { owner: FakeDaemon; kind: string; target?: string; stop?: () => void }>();
   closed = false;
 
   constructor(
@@ -90,6 +95,7 @@ class Conn implements Transport {
   drop(reason: string): void {
     if (this.closed) return;
     this.closed = true;
+    for (const st of this.streams.values()) st.stop?.();
     this.streams.clear();
     this.closes.forEach((cb) => cb(reason));
   }
@@ -139,6 +145,13 @@ export class FakeDaemon {
   sshHosts: SshConfigHost[] = [];
   /** Wait between CONNECTING and CONNECTED, so progress is visible. */
   connectDelayMs = 0;
+
+  // --- files and transfers (M5) ---
+  readonly fs = new FakeFs();
+  readonly transfers = new Map<string, Transfer>();
+  /** Bytes copied per transfer step, and the wait between steps. */
+  transferChunk = 64 * 1024;
+  transferStepMs = 0;
 
   constructor(opts: FakeDaemonOptions = {}) {
     this.latencyMs = opts.latencyMs ?? 0;
@@ -363,10 +376,96 @@ export class FakeDaemon {
     for (const c of this.conns) {
       for (const [id, s] of [...c.streams]) {
         if (s.owner !== this) continue;
+        s.stop?.();
         c.streams.delete(id);
         c.reply({ id, end: true, body: { case: "error", value: { code: ErrorCode.INTERNAL, message: reason } } });
       }
     }
+  }
+
+  /** The daemon of a machine id ("" is this one); throws when it is not reachable. */
+  daemonFor(machine: string): FakeDaemon {
+    if (!machine) return this;
+    const m = this.machines.get(machine);
+    const d = this.remotes.get(machine);
+    if (!m || !d) throw new Fail(ErrorCode.NOT_FOUND, `machine ${machine} not found`);
+    if (m.state !== MachineState.CONNECTED) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${m.name} is not connected`);
+    return d;
+  }
+
+  updateTransfer(id: string, patch: Partial<Transfer>): Transfer {
+    const t = create(TransferSchema, { ...this.transfers.get(id)!, ...patch, updatedAtUnixMs: BigInt(Date.now()) });
+    this.transfers.set(id, t);
+    this.emit({ case: "transferUpserted", value: t });
+    return t;
+  }
+
+  /** Copies in steps of transferChunk bytes, announcing progress like avend does. */
+  startTransfer(req: { srcMachine: string; srcPath: string; dstMachine: string; dstPath: string; overwrite: boolean }): Transfer {
+    const src = this.daemonFor(req.srcMachine);
+    const dst = this.daemonFor(req.dstMachine);
+    const id = this.id("xfr");
+    const now = BigInt(Date.now());
+    const t = create(TransferSchema, { id, ...req, state: TransferState.QUEUED, startedAtUnixMs: now, updatedAtUnixMs: now });
+    this.transfers.set(id, t);
+    this.emit({ case: "transferUpserted", value: t });
+
+    const live = () => this.transfers.get(id)?.state === TransferState.RUNNING;
+    setTimeout(() => {
+      if (this.transfers.get(id)?.state !== TransferState.QUEUED) return;
+      let items: ReturnType<FakeFs["walk"]>;
+      try {
+        items = src.fs.walk(req.srcPath);
+        if (dst.fs.exists(req.dstPath) && !req.overwrite) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${req.dstPath}: already exists`);
+      } catch (e) {
+        this.updateTransfer(id, { state: TransferState.FAILED, error: (e as Error).message });
+        return;
+      }
+      const files = items.filter((i) => i.kind === FileKind.FILE);
+      const total = files.reduce((n, f) => n + f.data.length, 0);
+      let done = 0;
+      let filesDone = 0;
+      let fileIdx = 0;
+      let inFile = 0;
+      this.updateTransfer(id, { state: TransferState.RUNNING, bytesTotal: BigInt(total), filesTotal: files.length });
+      const step = () => {
+        if (!live()) return;
+        let budget = this.transferChunk;
+        while (budget > 0 && fileIdx < files.length) {
+          const f = files[fileIdx]!;
+          const n = Math.min(budget, f.data.length - inFile);
+          inFile += n;
+          done += n;
+          budget -= n;
+          if (inFile >= f.data.length) {
+            fileIdx++;
+            filesDone++;
+            inFile = 0;
+          }
+        }
+        if (fileIdx < files.length) {
+          this.updateTransfer(id, { bytesDone: BigInt(done), filesDone });
+          setTimeout(step, this.transferStepMs);
+          return;
+        }
+        try {
+          dst.fs.mkdirp(parent(dst.fs.resolve(req.dstPath)));
+          if (items.length === 1 && items[0]!.rel === "") dst.fs.put(req.dstPath, items[0]!.data);
+          else {
+            dst.fs.mkdirp(req.dstPath);
+            for (const i of items) {
+              if (i.kind === FileKind.DIR) dst.fs.mkdirp(req.dstPath + i.rel);
+              else dst.fs.put(req.dstPath + i.rel, i.data);
+            }
+          }
+          this.updateTransfer(id, { state: TransferState.DONE, bytesDone: BigInt(done), filesDone });
+        } catch (e) {
+          this.updateTransfer(id, { state: TransferState.FAILED, error: (e as Error).message });
+        }
+      };
+      setTimeout(step, this.transferStepMs);
+    }, 0);
+    return t;
   }
 
   /** A frame for a remote machine: its daemon answers on the same link. */
@@ -394,6 +493,7 @@ export class FakeDaemon {
       const target = f.call.value.targetId;
       const s = c.streams.get(target);
       if (s) {
+        s.stop?.();
         c.streams.delete(target);
         c.reply({ id: target, end: true });
       }
@@ -406,7 +506,7 @@ export class FakeDaemon {
       const body = this.answer(c, f);
       if (body) c.reply({ id: f.id, end: true, body });
     } catch (e) {
-      const code = e instanceof Fail ? e.code : ErrorCode.INTERNAL;
+      const code = e instanceof Fail || e instanceof FsError ? e.code : ErrorCode.INTERNAL;
       c.reply({ id: f.id, end: true, body: { case: "error", value: { code, message: (e as Error).message } } });
     }
   }
@@ -600,6 +700,49 @@ export class FakeDaemon {
       case "disconnectMachine": {
         if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");
         this.disconnectMachine(x.value.machineId);
+        return ok;
+      }
+      case "listDir": {
+        const l = this.fs.list(x.value.path, x.value.showHidden);
+        const limit = x.value.limit || 10000;
+        return { case: "dirListing", value: { path: l.path, entries: l.entries.slice(0, limit), truncated: l.entries.length > limit } };
+      }
+      case "statPath":
+        return { case: "fileEntry", value: this.fs.stat(x.value.path) };
+      case "readFile": {
+        const offset = Number(x.value.offset);
+        const r = this.fs.read(x.value.path, offset, x.value.length);
+        return { case: "fileChunk", value: { data: r.data, offset: x.value.offset, totalSize: BigInt(r.total), eof: offset + r.data.length >= r.total } };
+      }
+      case "writeFile": {
+        const v = x.value;
+        return { case: "fileEntry", value: this.fs.write(v.path, v.data, Number(v.offset), v.truncate, v.createParents, Number(v.expectedMtimeUnixMs)) };
+      }
+      case "makeDir":
+        this.fs.mkdir(x.value.path, x.value.parents);
+        return ok;
+      case "renamePath":
+        this.fs.rename(x.value.from, x.value.to, x.value.overwrite);
+        return ok;
+      case "deletePath":
+        this.fs.remove(x.value.path, x.value.recursive);
+        return ok;
+      case "watchPath": {
+        const id = f.id;
+        const stop = this.fs.watch(x.value.path, x.value.recursive, (path, op) => {
+          if (c.streams.has(id)) c.reply({ id, body: { case: "fileChange", value: { path, op } } });
+        });
+        c.streams.set(id, { owner: this, kind: "watchPath", stop });
+        return undefined;
+      }
+      case "startTransfer":
+        return { case: "transfer", value: this.startTransfer(x.value) };
+      case "listTransfers":
+        return { case: "transferList", value: { transfers: [...this.transfers.values()] } };
+      case "cancelTransfer": {
+        const t = this.transfers.get(x.value.transferId);
+        if (!t) throw new Fail(ErrorCode.NOT_FOUND, "transfer not found");
+        if (t.state === TransferState.QUEUED || t.state === TransferState.RUNNING) this.updateTransfer(t.id, { state: TransferState.CANCELLED });
         return ok;
       }
       default:

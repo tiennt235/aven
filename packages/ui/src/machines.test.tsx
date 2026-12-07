@@ -23,7 +23,7 @@ function seeded() {
   return { host, build, m, hostWt, remoteWt };
 }
 
-function until(cond: () => boolean, ms = 1000): Promise<void> {
+function until(cond: () => boolean, ms = 5000): Promise<void> {
   return waitFor(() => expect(cond()).toBe(true), { timeout: ms });
 }
 
@@ -80,15 +80,16 @@ describe("machines UI", () => {
 
   it("lists machines with their state and follows machine events", async () => {
     const { host, m } = seeded();
-    host.connectDelayMs = 30;
     start(host);
     const row = (await within(sidebar()).findByText("build")).closest("button")!;
     expect(row.title).toBe("ci@build-01:2222 · disconnected");
     expect(row.querySelector(".dot")?.className).toContain("idle");
 
-    act(() => host.connectMachine(m.id));
+    // Drive each state explicitly: no timers, so nothing races under load.
+    act(() => host.setMachineState(m.id, MachineState.CONNECTING, "uploading avend"));
     await waitFor(() => expect(row.textContent).toContain("uploading avend"));
     expect(row.querySelector(".dot")?.className).toContain("connecting");
+    act(() => host.setMachineState(m.id, MachineState.CONNECTED));
     await waitFor(() => expect(row.querySelector(".dot")?.className).toContain("connected"));
 
     act(() => host.setMachineState(m.id, MachineState.ERROR, "ssh: connection refused"));

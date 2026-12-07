@@ -17,6 +17,7 @@ export function WorktreeView({
   activeSessionId,
   onActivate,
   onRemoved,
+  onFiles,
 }: {
   store: Store;
   state: StoreState;
@@ -25,6 +26,8 @@ export function WorktreeView({
   activeSessionId: string | undefined;
   onActivate: (sessionId: string) => void;
   onRemoved: () => void;
+  /** Open the Files view at this worktree. */
+  onFiles: () => void;
 }) {
   const [removing, setRemoving] = useState(false);
   const action = useAction();
@@ -50,6 +53,9 @@ export function WorktreeView({
           {worktree.isMain ? <span className="tag">main checkout</span> : null}
         </div>
         <div className="wt-actions">
+          <button type="button" className="btn ghost" disabled={!connected} onClick={onFiles}>
+            Files
+          </button>
           <StartAgentMenu
             store={store}
             state={state}

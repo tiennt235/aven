@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { Agent, Project, Worktree, WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "./forms.js";
+import type { DragPayload } from "./fileEnv.js";
 import { MachineList } from "./machines.js";
+import { TransfersPanel } from "./TransfersPanel.js";
 import { PrBadge } from "./pr.js";
 import { statusClass, statusLabel, worktreeLabel, worktreeOrder } from "./model.js";
 import type { Store, StoreState } from "./store.js";
@@ -21,6 +23,8 @@ export function Sidebar({
   onView,
   onMachine,
   pickDirectory,
+  onDropPath,
+  machineLabel,
 }: {
   hostStore: Store;
   hostState: StoreState;
@@ -36,6 +40,8 @@ export function Sidebar({
   onView: (v: View) => void;
   onMachine: (machineId: string) => void;
   pickDirectory?: PickDirectory | undefined;
+  onDropPath?: (machineId: string, p: DragPayload) => void;
+  machineLabel: (machineId: string) => string;
 }) {
   const [adding, setAdding] = useState(false);
   const projects = state ? [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name)) : [];
@@ -45,7 +51,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">Aven</div>
       <nav>
-        <MachineList hostStore={hostStore} hostState={hostState} status={status} selected={view.kind === "agents" ? null : machine} onSelect={onMachine} />
+        <MachineList hostStore={hostStore} hostState={hostState} status={status} selected={view.kind === "agents" ? null : machine} onSelect={onMachine} onDropPath={onDropPath} />
         <button
           className={`nav-row agents-row ${view.kind === "agents" ? "active" : ""}`}
           type="button"
@@ -60,6 +66,17 @@ export function Sidebar({
               {needsInput}
             </span>
           ) : null}
+        </button>
+        <button
+          className={`nav-row ${view.kind === "files" ? "active" : ""}`}
+          type="button"
+          disabled={!connected}
+          onClick={() => onView({ kind: "files" })}
+        >
+          <span className="glyph" aria-hidden>
+            ▤
+          </span>
+          <span className="grow">Files{machine ? <span className="muted"> · {machineName}</span> : null}</span>
         </button>
 
         <div className="section-head">
@@ -105,6 +122,7 @@ export function Sidebar({
             ))}
           </ul>
         ) : null}
+        <TransfersPanel hostStore={hostStore} hostState={hostState} label={machineLabel} />
       </nav>
     </aside>
   );

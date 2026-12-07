@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
@@ -237,10 +238,24 @@ func writeFile(req *avenv1.WriteFileRequest, path string) (*avenv1.FileEntry, er
 			return nil, fsErr(err)
 		}
 	}
+	// chmod is the mode to set exactly, or 0 to keep the existing mode
+	// (or 0644 minus umask for a new file).
+	var chmod fs.FileMode
+	switch {
+	case exists && req.SetMode:
+		chmod = fileMode(req.Mode)
+	case exists:
+		chmod = fi.Mode() & permBits
+	case req.Mode != 0:
+		chmod = fileMode(req.Mode)
+	}
 	if req.Offset == 0 && req.Truncate {
-		err = atomicWrite(path, req.Data, fi)
+		err = atomicWrite(path, req.Data, exists, chmod)
 	} else {
 		err = writeAt(path, req.Data, int64(req.Offset), req.Truncate)
+		if err == nil && chmod != 0 && (!exists || req.SetMode) {
+			err = os.Chmod(path, chmod)
+		}
 	}
 	if err != nil {
 		return nil, fsErr(err)
@@ -248,18 +263,19 @@ func writeFile(req *avenv1.WriteFileRequest, path string) (*avenv1.FileEntry, er
 	return statPath(path)
 }
 
+const permBits = fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky
+
 // atomicWrite replaces path with data through a temp file in the same
 // directory and a rename, so readers never see a half-written file. The
-// original mode is kept; a symlink is written through to its target.
-func atomicWrite(path string, data []byte, orig fs.FileInfo) error {
-	mode := fs.FileMode(0o644)
-	if orig != nil {
-		mode = orig.Mode() & (fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky)
+// result gets mode chmod, or 0644 minus umask when chmod is 0; an existing
+// symlink is written through to its target.
+func atomicWrite(path string, data []byte, exists bool, chmod fs.FileMode) error {
+	if exists {
 		if real, err := filepath.EvalSymlinks(path); err == nil {
 			path = real
 		}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".aven-tmp-*")
+	tmp, err := createTemp(path)
 	if err != nil {
 		// Report the file asked for, not the temp name.
 		var pe *fs.PathError
@@ -278,8 +294,10 @@ func atomicWrite(path string, data []byte, orig fs.FileInfo) error {
 	if _, err := tmp.Write(data); err != nil {
 		return err
 	}
-	if err := tmp.Chmod(mode); err != nil {
-		return err
+	if chmod != 0 {
+		if err := tmp.Chmod(chmod); err != nil {
+			return err
+		}
 	}
 	if err := tmp.Close(); err != nil {
 		return err
@@ -289,6 +307,19 @@ func atomicWrite(path string, data []byte, orig fs.FileInfo) error {
 	}
 	ok = true
 	return nil
+}
+
+// createTemp makes a new hidden file next to path with mode 0644 minus
+// umask (os.CreateTemp would use 0600).
+func createTemp(path string) (*os.File, error) {
+	for i := 0; ; i++ {
+		name := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".aven-tmp-"+ids.New("t")[2:])
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) && i < 10 {
+			continue
+		}
+		return f, err
+	}
 }
 
 func writeAt(path string, data []byte, offset int64, truncate bool) error {
@@ -309,11 +340,29 @@ func writeAt(path string, data []byte, offset int64, truncate bool) error {
 	return f.Close()
 }
 
-func makeDir(path string, parents bool) error {
+// makeDir creates path. A non-zero mode is set exactly on the directory
+// it creates (parents get 0755 minus umask); an existing one is left as is.
+func makeDir(path string, parents bool, mode uint32) error {
 	if parents {
-		return fsErr(os.MkdirAll(path, 0o755))
+		if fi, err := os.Stat(path); err == nil && fi.IsDir() {
+			return nil
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return fsErr(err)
+		}
 	}
-	return fsErr(os.Mkdir(path, 0o755))
+	if err := os.Mkdir(path, 0o755); err != nil {
+		if parents && errors.Is(err, fs.ErrExist) {
+			if fi, serr := os.Stat(path); serr == nil && fi.IsDir() {
+				return nil // created concurrently
+			}
+		}
+		return fsErr(err)
+	}
+	if mode != 0 {
+		return fsErr(os.Chmod(path, fileMode(mode)))
+	}
+	return nil
 }
 
 func exists(path string) bool {
@@ -395,7 +444,7 @@ func copyFile(src, dst string, mode fs.FileMode) error {
 	if err := out.Close(); err != nil {
 		return err
 	}
-	return os.Chmod(dst, mode&(fs.ModePerm|fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky))
+	return os.Chmod(dst, mode&permBits)
 }
 
 // deletePath removes path. It refuses "/" and the home directory itself,

@@ -275,6 +275,79 @@ func TestWriteFile(t *testing.T) {
 	wantErr(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: dir, Data: []byte("x"), Truncate: true})), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "directory")
 }
 
+func modeOf(t *testing.T, p string) os.FileMode {
+	t.Helper()
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fi.Mode().Perm()
+}
+
+func TestWriteFileMode(t *testing.T) {
+	c, _, _ := start(t, Options{})
+	dir := t.TempDir()
+	syscallUmask(t, 0o027)
+
+	// New file without mode: 0644 minus umask, atomic and offset paths.
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: a, Data: []byte("a"), Truncate: true})))
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: b, Data: []byte("b"), Offset: 0})))
+	if modeOf(t, a) != 0o640 || modeOf(t, b) != 0o640 {
+		t.Fatalf("default modes %v %v", modeOf(t, a), modeOf(t, b))
+	}
+	// New file with mode: exactly that mode.
+	x, y := filepath.Join(dir, "x"), filepath.Join(dir, "y")
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: x, Data: []byte("x"), Truncate: true, Mode: 0o700})))
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: y, Data: []byte("y"), Offset: 4, Mode: 0o664})))
+	if modeOf(t, x) != 0o700 || modeOf(t, y) != 0o664 {
+		t.Fatalf("explicit modes %v %v", modeOf(t, x), modeOf(t, y))
+	}
+	// Existing file: mode ignored without set_mode, applied with it.
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: x, Data: []byte("x2"), Truncate: true, Mode: 0o600})))
+	if modeOf(t, x) != 0o700 {
+		t.Fatalf("mode changed without set_mode: %v", modeOf(t, x))
+	}
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: x, Data: []byte("x3"), Truncate: true, Mode: 0o640, SetMode: true})))
+	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: y, Mode: 0o600, SetMode: true})))
+	if modeOf(t, x) != 0o640 || modeOf(t, y) != 0o600 {
+		t.Fatalf("set_mode: %v %v", modeOf(t, x), modeOf(t, y))
+	}
+	if got, _ := os.ReadFile(y); string(got) != "\x00\x00\x00\x00y" {
+		t.Fatalf("empty set_mode write changed content: %q", got)
+	}
+}
+
+func TestMakeDirMode(t *testing.T) {
+	c, _, _ := start(t, Options{})
+	syscallUmask(t, 0o027)
+	dir := t.TempDir()
+	mk := func(p string, parents bool, mode uint32) {
+		t.Helper()
+		wantOK(t, c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_MakeDir{MakeDir: &avenv1.MakeDirRequest{Path: p, Parents: parents, Mode: mode}}}))
+	}
+	mk(filepath.Join(dir, "plain"), false, 0)
+	mk(filepath.Join(dir, "p", "q", "r"), true, 0o700)
+	mk(filepath.Join(dir, "group"), false, 0o2770)
+	if m := modeOf(t, filepath.Join(dir, "plain")); m != 0o750 {
+		t.Fatalf("default dir mode %v", m)
+	}
+	if m := modeOf(t, filepath.Join(dir, "p", "q", "r")); m != 0o700 {
+		t.Fatalf("mode %v", m)
+	}
+	if m := modeOf(t, filepath.Join(dir, "p")); m != 0o750 {
+		t.Fatalf("parent mode %v", m)
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, "group")); fi.Mode()&os.ModeSetgid == 0 || fi.Mode().Perm() != 0o770 {
+		t.Fatalf("setgid dir mode %v", fi.Mode())
+	}
+	// Existing directory with parents: left alone.
+	mk(filepath.Join(dir, "p", "q", "r"), true, 0o755)
+	if m := modeOf(t, filepath.Join(dir, "p", "q", "r")); m != 0o700 {
+		t.Fatalf("existing dir mode changed to %v", m)
+	}
+}
+
 func TestMakeRenameDelete(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

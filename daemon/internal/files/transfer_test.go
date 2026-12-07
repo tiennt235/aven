@@ -270,10 +270,21 @@ func TestTransferRemote(t *testing.T) {
 		t.Fatal("directory symlink copied to a remote machine")
 	}
 
-	// Remote → local keeps modes (a remote write cannot set them, so set
-	// them on the remote copy by hand first).
-	os.Chmod(filepath.Join(up, ".env"), 0o600)
-	os.Chmod(filepath.Join(up, "bin", "run.sh"), 0o755)
+	// Modes reach the remote side through write_file/make_dir mode.
+	checkFile(t, filepath.Join(up, ".env"), []byte("SECRET=1"), 0o600)
+	checkFile(t, filepath.Join(up, "bin", "run.sh"), []byte("#!/bin/sh\necho hi\n"), 0o755)
+	checkFile(t, filepath.Join(up, "data", "deep", "big.bin"), big, 0o640)
+	if fi, _ := os.Stat(filepath.Join(up, "emptydir")); fi.Mode().Perm() != 0o750 {
+		t.Fatalf("remote dir mode = %v", fi.Mode())
+	}
+	// A read-only file still copies (owner write is kept until the end).
+	mustWrite(t, filepath.Join(src, "ro.txt"), "read only", 0o444)
+	tr = startTransfer(t, c, &avenv1.StartTransferRequest{SrcPath: filepath.Join(src, "ro.txt"), DstMachine: "m1", DstPath: filepath.Join(remoteDir, "ro.txt")})
+	wantDone(t, c, tr.Id)
+	checkFile(t, filepath.Join(remoteDir, "ro.txt"), []byte("read only"), 0o444)
+	os.Remove(filepath.Join(src, "ro.txt"))
+
+	// Remote → local keeps modes.
 	down := filepath.Join(t.TempDir(), "down")
 	tr = startTransfer(t, c, &avenv1.StartTransferRequest{SrcMachine: "m1", SrcPath: up, DstPath: down})
 	wantDone(t, c, tr.Id)

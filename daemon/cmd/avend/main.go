@@ -22,6 +22,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/github"
 	"github.com/tiennt235/aven/daemon/internal/machines"
 	"github.com/tiennt235/aven/daemon/internal/paths"
+	"github.com/tiennt235/aven/daemon/internal/ports"
 	"github.com/tiennt235/aven/daemon/internal/projects"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
@@ -46,6 +47,8 @@ func run(args []string) error {
 		return serve(args)
 	case "proxy":
 		return machines.RunProxy(args)
+	case "open":
+		return ports.RunOpen(args)
 	case "hook":
 		// Never fail the agent because reporting failed.
 		_ = agents.RunHook(args)
@@ -54,7 +57,7 @@ func run(args []string) error {
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (commands: serve, proxy, hook, version)", cmd)
+		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, version)", cmd)
 	}
 }
 
@@ -148,6 +151,22 @@ func serve(args []string) error {
 	fsvc := files.New(bus, files.Options{Remote: mach})
 	defer fsvc.Close()
 
+	// Sessions inherit the daemon's env: URL opens from any terminal or
+	// agent reach the client through `avend open`.
+	shimDir := filepath.Join(dataDir, "shims")
+	if err := ports.InstallShims(shimDir, self); err != nil {
+		log.Warn("url shims unavailable", "err", err)
+	} else {
+		os.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		os.Setenv("BROWSER", filepath.Join(shimDir, "aven-browser"))
+		os.Setenv("AVEN_SOCKET", *socket)
+	}
+	// TODO(m6): pass mach as ports.Options.Dialer once machines.Service
+	// implements DialMachine.
+	psvc := ports.New(bus, proj, terms, ports.Options{})
+	go psvc.Run(ctx)
+	defer psvc.Close()
+
 	srv := rpc.NewServer(info, log)
 	bus.Register(srv)
 	proj.Register(srv)
@@ -156,6 +175,7 @@ func serve(args []string) error {
 	gh.Register(srv)
 	mach.Register(srv)
 	fsvc.Register(srv)
+	psvc.Register(srv)
 	srv.SetRouter(mach)
 
 	log.Info("avend listening", "socket", *socket, "version", version.Version)

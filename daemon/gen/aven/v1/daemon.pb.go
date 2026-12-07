@@ -132,6 +132,15 @@ type ClientFrame struct {
 	//	*ClientFrame_StartTransfer
 	//	*ClientFrame_ListTransfers
 	//	*ClientFrame_CancelTransfer
+	//	*ClientFrame_ListPorts
+	//	*ClientFrame_ListPortForwards
+	//	*ClientFrame_StartPortForward
+	//	*ClientFrame_StopPortForward
+	//	*ClientFrame_SetAutoForward
+	//	*ClientFrame_OpenUrl
+	//	*ClientFrame_ListBrowsers
+	//	*ClientFrame_StartBrowser
+	//	*ClientFrame_StopBrowser
 	Call          isClientFrame_Call `protobuf_oneof:"call"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -611,6 +620,87 @@ func (x *ClientFrame) GetCancelTransfer() *CancelTransferRequest {
 	return nil
 }
 
+func (x *ClientFrame) GetListPorts() *ListPortsRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListPorts); ok {
+			return x.ListPorts
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListPortForwards() *ListPortForwardsRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListPortForwards); ok {
+			return x.ListPortForwards
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetStartPortForward() *StartPortForwardRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_StartPortForward); ok {
+			return x.StartPortForward
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetStopPortForward() *StopPortForwardRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_StopPortForward); ok {
+			return x.StopPortForward
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetSetAutoForward() *SetAutoForwardRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_SetAutoForward); ok {
+			return x.SetAutoForward
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetOpenUrl() *OpenUrlRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_OpenUrl); ok {
+			return x.OpenUrl
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListBrowsers() *ListBrowsersRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListBrowsers); ok {
+			return x.ListBrowsers
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetStartBrowser() *StartBrowserRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_StartBrowser); ok {
+			return x.StartBrowser
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetStopBrowser() *StopBrowserRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_StopBrowser); ok {
+			return x.StopBrowser
+		}
+	}
+	return nil
+}
+
 type isClientFrame_Call interface {
 	isClientFrame_Call()
 }
@@ -810,6 +900,43 @@ type ClientFrame_CancelTransfer struct {
 	CancelTransfer *CancelTransferRequest `protobuf:"bytes,80,opt,name=cancel_transfer,json=cancelTransfer,proto3,oneof"`
 }
 
+type ClientFrame_ListPorts struct {
+	// Ports, forwards, URLs, browsers (ports.proto)
+	ListPorts *ListPortsRequest `protobuf:"bytes,90,opt,name=list_ports,json=listPorts,proto3,oneof"`
+}
+
+type ClientFrame_ListPortForwards struct {
+	ListPortForwards *ListPortForwardsRequest `protobuf:"bytes,91,opt,name=list_port_forwards,json=listPortForwards,proto3,oneof"`
+}
+
+type ClientFrame_StartPortForward struct {
+	StartPortForward *StartPortForwardRequest `protobuf:"bytes,92,opt,name=start_port_forward,json=startPortForward,proto3,oneof"`
+}
+
+type ClientFrame_StopPortForward struct {
+	StopPortForward *StopPortForwardRequest `protobuf:"bytes,93,opt,name=stop_port_forward,json=stopPortForward,proto3,oneof"`
+}
+
+type ClientFrame_SetAutoForward struct {
+	SetAutoForward *SetAutoForwardRequest `protobuf:"bytes,94,opt,name=set_auto_forward,json=setAutoForward,proto3,oneof"`
+}
+
+type ClientFrame_OpenUrl struct {
+	OpenUrl *OpenUrlRequest `protobuf:"bytes,95,opt,name=open_url,json=openUrl,proto3,oneof"`
+}
+
+type ClientFrame_ListBrowsers struct {
+	ListBrowsers *ListBrowsersRequest `protobuf:"bytes,96,opt,name=list_browsers,json=listBrowsers,proto3,oneof"`
+}
+
+type ClientFrame_StartBrowser struct {
+	StartBrowser *StartBrowserRequest `protobuf:"bytes,97,opt,name=start_browser,json=startBrowser,proto3,oneof"`
+}
+
+type ClientFrame_StopBrowser struct {
+	StopBrowser *StopBrowserRequest `protobuf:"bytes,98,opt,name=stop_browser,json=stopBrowser,proto3,oneof"`
+}
+
 func (*ClientFrame_Cancel) isClientFrame_Call() {}
 
 func (*ClientFrame_GetInfo) isClientFrame_Call() {}
@@ -904,6 +1031,24 @@ func (*ClientFrame_ListTransfers) isClientFrame_Call() {}
 
 func (*ClientFrame_CancelTransfer) isClientFrame_Call() {}
 
+func (*ClientFrame_ListPorts) isClientFrame_Call() {}
+
+func (*ClientFrame_ListPortForwards) isClientFrame_Call() {}
+
+func (*ClientFrame_StartPortForward) isClientFrame_Call() {}
+
+func (*ClientFrame_StopPortForward) isClientFrame_Call() {}
+
+func (*ClientFrame_SetAutoForward) isClientFrame_Call() {}
+
+func (*ClientFrame_OpenUrl) isClientFrame_Call() {}
+
+func (*ClientFrame_ListBrowsers) isClientFrame_Call() {}
+
+func (*ClientFrame_StartBrowser) isClientFrame_Call() {}
+
+func (*ClientFrame_StopBrowser) isClientFrame_Call() {}
+
 type ServerFrame struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -941,6 +1086,11 @@ type ServerFrame struct {
 	//	*ServerFrame_FileChange
 	//	*ServerFrame_Transfer
 	//	*ServerFrame_TransferList
+	//	*ServerFrame_PortList
+	//	*ServerFrame_PortForward
+	//	*ServerFrame_PortForwardList
+	//	*ServerFrame_Browser
+	//	*ServerFrame_BrowserList
 	Body          isServerFrame_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1276,6 +1426,51 @@ func (x *ServerFrame) GetTransferList() *TransferList {
 	return nil
 }
 
+func (x *ServerFrame) GetPortList() *PortList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_PortList); ok {
+			return x.PortList
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetPortForward() *PortForward {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_PortForward); ok {
+			return x.PortForward
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetPortForwardList() *PortForwardList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_PortForwardList); ok {
+			return x.PortForwardList
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetBrowser() *BrowserInstance {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Browser); ok {
+			return x.Browser
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetBrowserList() *BrowserList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_BrowserList); ok {
+			return x.BrowserList
+		}
+	}
+	return nil
+}
+
 type isServerFrame_Body interface {
 	isServerFrame_Body()
 }
@@ -1405,6 +1600,26 @@ type ServerFrame_TransferList struct {
 	TransferList *TransferList `protobuf:"bytes,75,opt,name=transfer_list,json=transferList,proto3,oneof"`
 }
 
+type ServerFrame_PortList struct {
+	PortList *PortList `protobuf:"bytes,90,opt,name=port_list,json=portList,proto3,oneof"`
+}
+
+type ServerFrame_PortForward struct {
+	PortForward *PortForward `protobuf:"bytes,91,opt,name=port_forward,json=portForward,proto3,oneof"`
+}
+
+type ServerFrame_PortForwardList struct {
+	PortForwardList *PortForwardList `protobuf:"bytes,92,opt,name=port_forward_list,json=portForwardList,proto3,oneof"`
+}
+
+type ServerFrame_Browser struct {
+	Browser *BrowserInstance `protobuf:"bytes,93,opt,name=browser,proto3,oneof"`
+}
+
+type ServerFrame_BrowserList struct {
+	BrowserList *BrowserList `protobuf:"bytes,94,opt,name=browser_list,json=browserList,proto3,oneof"`
+}
+
 func (*ServerFrame_Error) isServerFrame_Body() {}
 
 func (*ServerFrame_Ok) isServerFrame_Body() {}
@@ -1466,6 +1681,16 @@ func (*ServerFrame_FileChange) isServerFrame_Body() {}
 func (*ServerFrame_Transfer) isServerFrame_Body() {}
 
 func (*ServerFrame_TransferList) isServerFrame_Body() {}
+
+func (*ServerFrame_PortList) isServerFrame_Body() {}
+
+func (*ServerFrame_PortForward) isServerFrame_Body() {}
+
+func (*ServerFrame_PortForwardList) isServerFrame_Body() {}
+
+func (*ServerFrame_Browser) isServerFrame_Body() {}
+
+func (*ServerFrame_BrowserList) isServerFrame_Body() {}
 
 type Error struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1887,6 +2112,11 @@ type Event struct {
 	//	*Event_MachineUpserted
 	//	*Event_MachineRemoved
 	//	*Event_TransferUpserted
+	//	*Event_PortsChanged
+	//	*Event_PortForwardUpserted
+	//	*Event_PortForwardRemoved
+	//	*Event_UrlOpenRequested
+	//	*Event_BrowserUpserted
 	Kind          isEvent_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2037,6 +2267,51 @@ func (x *Event) GetTransferUpserted() *Transfer {
 	return nil
 }
 
+func (x *Event) GetPortsChanged() *PortList {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_PortsChanged); ok {
+			return x.PortsChanged
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPortForwardUpserted() *PortForward {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_PortForwardUpserted); ok {
+			return x.PortForwardUpserted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPortForwardRemoved() string {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_PortForwardRemoved); ok {
+			return x.PortForwardRemoved
+		}
+	}
+	return ""
+}
+
+func (x *Event) GetUrlOpenRequested() *UrlOpenRequested {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_UrlOpenRequested); ok {
+			return x.UrlOpenRequested
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetBrowserUpserted() *BrowserInstance {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_BrowserUpserted); ok {
+			return x.BrowserUpserted
+		}
+	}
+	return nil
+}
+
 type isEvent_Kind interface {
 	isEvent_Kind()
 }
@@ -2094,6 +2369,28 @@ type Event_TransferUpserted struct {
 	TransferUpserted *Transfer `protobuf:"bytes,12,opt,name=transfer_upserted,json=transferUpserted,proto3,oneof"`
 }
 
+type Event_PortsChanged struct {
+	// Full list whenever the machine's listening ports change.
+	PortsChanged *PortList `protobuf:"bytes,13,opt,name=ports_changed,json=portsChanged,proto3,oneof"`
+}
+
+type Event_PortForwardUpserted struct {
+	PortForwardUpserted *PortForward `protobuf:"bytes,14,opt,name=port_forward_upserted,json=portForwardUpserted,proto3,oneof"`
+}
+
+type Event_PortForwardRemoved struct {
+	// Forward id.
+	PortForwardRemoved string `protobuf:"bytes,15,opt,name=port_forward_removed,json=portForwardRemoved,proto3,oneof"`
+}
+
+type Event_UrlOpenRequested struct {
+	UrlOpenRequested *UrlOpenRequested `protobuf:"bytes,16,opt,name=url_open_requested,json=urlOpenRequested,proto3,oneof"`
+}
+
+type Event_BrowserUpserted struct {
+	BrowserUpserted *BrowserInstance `protobuf:"bytes,17,opt,name=browser_upserted,json=browserUpserted,proto3,oneof"`
+}
+
 func (*Event_ProjectUpserted) isEvent_Kind() {}
 
 func (*Event_ProjectRemoved) isEvent_Kind() {}
@@ -2118,11 +2415,21 @@ func (*Event_MachineRemoved) isEvent_Kind() {}
 
 func (*Event_TransferUpserted) isEvent_Kind() {}
 
+func (*Event_PortsChanged) isEvent_Kind() {}
+
+func (*Event_PortForwardUpserted) isEvent_Kind() {}
+
+func (*Event_PortForwardRemoved) isEvent_Kind() {}
+
+func (*Event_UrlOpenRequested) isEvent_Kind() {}
+
+func (*Event_BrowserUpserted) isEvent_Kind() {}
+
 var File_aven_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\n" +
-	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x13aven/v1/files.proto\x1a\x14aven/v1/github.proto\x1a\x16aven/v1/machines.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xb8\x1a\n" +
+	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x13aven/v1/files.proto\x1a\x14aven/v1/github.proto\x1a\x16aven/v1/machines.proto\x1a\x13aven/v1/ports.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xb5\x1f\n" +
 	"\vClientFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x18\n" +
 	"\amachine\x18\x03 \x01(\tR\amachine\x120\n" +
@@ -2182,8 +2489,18 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"watch_path\x18M \x01(\v2\x19.aven.v1.WatchPathRequestH\x00R\twatchPath\x12F\n" +
 	"\x0estart_transfer\x18N \x01(\v2\x1d.aven.v1.StartTransferRequestH\x00R\rstartTransfer\x12F\n" +
 	"\x0elist_transfers\x18O \x01(\v2\x1d.aven.v1.ListTransfersRequestH\x00R\rlistTransfers\x12I\n" +
-	"\x0fcancel_transfer\x18P \x01(\v2\x1e.aven.v1.CancelTransferRequestH\x00R\x0ecancelTransferB\x06\n" +
-	"\x04call\"\x8f\x0e\n" +
+	"\x0fcancel_transfer\x18P \x01(\v2\x1e.aven.v1.CancelTransferRequestH\x00R\x0ecancelTransfer\x12:\n" +
+	"\n" +
+	"list_ports\x18Z \x01(\v2\x19.aven.v1.ListPortsRequestH\x00R\tlistPorts\x12P\n" +
+	"\x12list_port_forwards\x18[ \x01(\v2 .aven.v1.ListPortForwardsRequestH\x00R\x10listPortForwards\x12P\n" +
+	"\x12start_port_forward\x18\\ \x01(\v2 .aven.v1.StartPortForwardRequestH\x00R\x10startPortForward\x12M\n" +
+	"\x11stop_port_forward\x18] \x01(\v2\x1f.aven.v1.StopPortForwardRequestH\x00R\x0fstopPortForward\x12J\n" +
+	"\x10set_auto_forward\x18^ \x01(\v2\x1e.aven.v1.SetAutoForwardRequestH\x00R\x0esetAutoForward\x124\n" +
+	"\bopen_url\x18_ \x01(\v2\x17.aven.v1.OpenUrlRequestH\x00R\aopenUrl\x12C\n" +
+	"\rlist_browsers\x18` \x01(\v2\x1c.aven.v1.ListBrowsersRequestH\x00R\flistBrowsers\x12C\n" +
+	"\rstart_browser\x18a \x01(\v2\x1c.aven.v1.StartBrowserRequestH\x00R\fstartBrowser\x12@\n" +
+	"\fstop_browser\x18b \x01(\v2\x1b.aven.v1.StopBrowserRequestH\x00R\vstopBrowserB\x06\n" +
+	"\x04call\"\xb5\x10\n" +
 	"\vServerFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x10\n" +
 	"\x03end\x18\x02 \x01(\bR\x03end\x12&\n" +
@@ -2223,7 +2540,12 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\vfile_change\x18I \x01(\v2\x13.aven.v1.FileChangeH\x00R\n" +
 	"fileChange\x12/\n" +
 	"\btransfer\x18J \x01(\v2\x11.aven.v1.TransferH\x00R\btransfer\x12<\n" +
-	"\rtransfer_list\x18K \x01(\v2\x15.aven.v1.TransferListH\x00R\ftransferListB\x06\n" +
+	"\rtransfer_list\x18K \x01(\v2\x15.aven.v1.TransferListH\x00R\ftransferList\x120\n" +
+	"\tport_list\x18Z \x01(\v2\x11.aven.v1.PortListH\x00R\bportList\x129\n" +
+	"\fport_forward\x18[ \x01(\v2\x14.aven.v1.PortForwardH\x00R\vportForward\x12F\n" +
+	"\x11port_forward_list\x18\\ \x01(\v2\x18.aven.v1.PortForwardListH\x00R\x0fportForwardList\x124\n" +
+	"\abrowser\x18] \x01(\v2\x18.aven.v1.BrowserInstanceH\x00R\abrowser\x129\n" +
+	"\fbrowser_list\x18^ \x01(\v2\x14.aven.v1.BrowserListH\x00R\vbrowserListB\x06\n" +
 	"\x04body\"I\n" +
 	"\x05Error\x12&\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x12.aven.v1.ErrorCodeR\x04code\x12\x18\n" +
@@ -2247,7 +2569,7 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12-\n" +
 	"\x13server_time_unix_ms\x18\x02 \x01(\x03R\x10serverTimeUnixMs\"\x04\n" +
 	"\x02Ok\"\x14\n" +
-	"\x12WatchEventsRequest\"\xb2\x05\n" +
+	"\x12WatchEventsRequest\"\xfe\a\n" +
 	"\x05Event\x12=\n" +
 	"\x10project_upserted\x18\x01 \x01(\v2\x10.aven.v1.ProjectH\x00R\x0fprojectUpserted\x12)\n" +
 	"\x0fproject_removed\x18\x02 \x01(\tH\x00R\x0eprojectRemoved\x12@\n" +
@@ -2261,7 +2583,12 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x10machine_upserted\x18\n" +
 	" \x01(\v2\x10.aven.v1.MachineH\x00R\x0fmachineUpserted\x12)\n" +
 	"\x0fmachine_removed\x18\v \x01(\tH\x00R\x0emachineRemoved\x12@\n" +
-	"\x11transfer_upserted\x18\f \x01(\v2\x11.aven.v1.TransferH\x00R\x10transferUpsertedB\x06\n" +
+	"\x11transfer_upserted\x18\f \x01(\v2\x11.aven.v1.TransferH\x00R\x10transferUpserted\x128\n" +
+	"\rports_changed\x18\r \x01(\v2\x11.aven.v1.PortListH\x00R\fportsChanged\x12J\n" +
+	"\x15port_forward_upserted\x18\x0e \x01(\v2\x14.aven.v1.PortForwardH\x00R\x13portForwardUpserted\x122\n" +
+	"\x14port_forward_removed\x18\x0f \x01(\tH\x00R\x12portForwardRemoved\x12I\n" +
+	"\x12url_open_requested\x18\x10 \x01(\v2\x19.aven.v1.UrlOpenRequestedH\x00R\x10urlOpenRequested\x12E\n" +
+	"\x10browser_upserted\x18\x11 \x01(\v2\x18.aven.v1.BrowserInstanceH\x00R\x0fbrowserUpsertedB\x06\n" +
 	"\x04kind*\x99\x01\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
@@ -2340,126 +2667,159 @@ var file_aven_v1_daemon_proto_goTypes = []any{
 	(*StartTransferRequest)(nil),       // 52: aven.v1.StartTransferRequest
 	(*ListTransfersRequest)(nil),       // 53: aven.v1.ListTransfersRequest
 	(*CancelTransferRequest)(nil),      // 54: aven.v1.CancelTransferRequest
-	(*Project)(nil),                    // 55: aven.v1.Project
-	(*ProjectList)(nil),                // 56: aven.v1.ProjectList
-	(*Worktree)(nil),                   // 57: aven.v1.Worktree
-	(*WorktreeList)(nil),               // 58: aven.v1.WorktreeList
-	(*Session)(nil),                    // 59: aven.v1.Session
-	(*SessionList)(nil),                // 60: aven.v1.SessionList
-	(*SessionOutput)(nil),              // 61: aven.v1.SessionOutput
-	(*AgentKindList)(nil),              // 62: aven.v1.AgentKindList
-	(*Agent)(nil),                      // 63: aven.v1.Agent
-	(*AgentList)(nil),                  // 64: aven.v1.AgentList
-	(*GitHubStatus)(nil),               // 65: aven.v1.GitHubStatus
-	(*WorktreePullRequestList)(nil),    // 66: aven.v1.WorktreePullRequestList
-	(*PullRequest)(nil),                // 67: aven.v1.PullRequest
-	(*CheckLog)(nil),                   // 68: aven.v1.CheckLog
-	(*Machine)(nil),                    // 69: aven.v1.Machine
-	(*MachineList)(nil),                // 70: aven.v1.MachineList
-	(*SshConfigHostList)(nil),          // 71: aven.v1.SshConfigHostList
-	(*CoderStatus)(nil),                // 72: aven.v1.CoderStatus
-	(*CoderWorkspaceList)(nil),         // 73: aven.v1.CoderWorkspaceList
-	(*CoderWorkspace)(nil),             // 74: aven.v1.CoderWorkspace
-	(*FileEntry)(nil),                  // 75: aven.v1.FileEntry
-	(*DirListing)(nil),                 // 76: aven.v1.DirListing
-	(*FileChunk)(nil),                  // 77: aven.v1.FileChunk
-	(*FileChange)(nil),                 // 78: aven.v1.FileChange
-	(*Transfer)(nil),                   // 79: aven.v1.Transfer
-	(*TransferList)(nil),               // 80: aven.v1.TransferList
-	(*WorktreePullRequest)(nil),        // 81: aven.v1.WorktreePullRequest
+	(*ListPortsRequest)(nil),           // 55: aven.v1.ListPortsRequest
+	(*ListPortForwardsRequest)(nil),    // 56: aven.v1.ListPortForwardsRequest
+	(*StartPortForwardRequest)(nil),    // 57: aven.v1.StartPortForwardRequest
+	(*StopPortForwardRequest)(nil),     // 58: aven.v1.StopPortForwardRequest
+	(*SetAutoForwardRequest)(nil),      // 59: aven.v1.SetAutoForwardRequest
+	(*OpenUrlRequest)(nil),             // 60: aven.v1.OpenUrlRequest
+	(*ListBrowsersRequest)(nil),        // 61: aven.v1.ListBrowsersRequest
+	(*StartBrowserRequest)(nil),        // 62: aven.v1.StartBrowserRequest
+	(*StopBrowserRequest)(nil),         // 63: aven.v1.StopBrowserRequest
+	(*Project)(nil),                    // 64: aven.v1.Project
+	(*ProjectList)(nil),                // 65: aven.v1.ProjectList
+	(*Worktree)(nil),                   // 66: aven.v1.Worktree
+	(*WorktreeList)(nil),               // 67: aven.v1.WorktreeList
+	(*Session)(nil),                    // 68: aven.v1.Session
+	(*SessionList)(nil),                // 69: aven.v1.SessionList
+	(*SessionOutput)(nil),              // 70: aven.v1.SessionOutput
+	(*AgentKindList)(nil),              // 71: aven.v1.AgentKindList
+	(*Agent)(nil),                      // 72: aven.v1.Agent
+	(*AgentList)(nil),                  // 73: aven.v1.AgentList
+	(*GitHubStatus)(nil),               // 74: aven.v1.GitHubStatus
+	(*WorktreePullRequestList)(nil),    // 75: aven.v1.WorktreePullRequestList
+	(*PullRequest)(nil),                // 76: aven.v1.PullRequest
+	(*CheckLog)(nil),                   // 77: aven.v1.CheckLog
+	(*Machine)(nil),                    // 78: aven.v1.Machine
+	(*MachineList)(nil),                // 79: aven.v1.MachineList
+	(*SshConfigHostList)(nil),          // 80: aven.v1.SshConfigHostList
+	(*CoderStatus)(nil),                // 81: aven.v1.CoderStatus
+	(*CoderWorkspaceList)(nil),         // 82: aven.v1.CoderWorkspaceList
+	(*CoderWorkspace)(nil),             // 83: aven.v1.CoderWorkspace
+	(*FileEntry)(nil),                  // 84: aven.v1.FileEntry
+	(*DirListing)(nil),                 // 85: aven.v1.DirListing
+	(*FileChunk)(nil),                  // 86: aven.v1.FileChunk
+	(*FileChange)(nil),                 // 87: aven.v1.FileChange
+	(*Transfer)(nil),                   // 88: aven.v1.Transfer
+	(*TransferList)(nil),               // 89: aven.v1.TransferList
+	(*PortList)(nil),                   // 90: aven.v1.PortList
+	(*PortForward)(nil),                // 91: aven.v1.PortForward
+	(*PortForwardList)(nil),            // 92: aven.v1.PortForwardList
+	(*BrowserInstance)(nil),            // 93: aven.v1.BrowserInstance
+	(*BrowserList)(nil),                // 94: aven.v1.BrowserList
+	(*WorktreePullRequest)(nil),        // 95: aven.v1.WorktreePullRequest
+	(*UrlOpenRequested)(nil),           // 96: aven.v1.UrlOpenRequested
 }
 var file_aven_v1_daemon_proto_depIdxs = []int32{
-	4,  // 0: aven.v1.ClientFrame.cancel:type_name -> aven.v1.CancelRequest
-	5,  // 1: aven.v1.ClientFrame.get_info:type_name -> aven.v1.GetInfoRequest
-	7,  // 2: aven.v1.ClientFrame.watch_heartbeat:type_name -> aven.v1.WatchHeartbeatRequest
-	10, // 3: aven.v1.ClientFrame.watch_events:type_name -> aven.v1.WatchEventsRequest
-	12, // 4: aven.v1.ClientFrame.list_projects:type_name -> aven.v1.ListProjectsRequest
-	13, // 5: aven.v1.ClientFrame.add_project:type_name -> aven.v1.AddProjectRequest
-	14, // 6: aven.v1.ClientFrame.remove_project:type_name -> aven.v1.RemoveProjectRequest
-	15, // 7: aven.v1.ClientFrame.list_worktrees:type_name -> aven.v1.ListWorktreesRequest
-	16, // 8: aven.v1.ClientFrame.create_worktree:type_name -> aven.v1.CreateWorktreeRequest
-	17, // 9: aven.v1.ClientFrame.remove_worktree:type_name -> aven.v1.RemoveWorktreeRequest
-	18, // 10: aven.v1.ClientFrame.list_sessions:type_name -> aven.v1.ListSessionsRequest
-	19, // 11: aven.v1.ClientFrame.create_session:type_name -> aven.v1.CreateSessionRequest
-	20, // 12: aven.v1.ClientFrame.attach_session:type_name -> aven.v1.AttachSessionRequest
-	21, // 13: aven.v1.ClientFrame.write_session:type_name -> aven.v1.WriteSessionRequest
-	22, // 14: aven.v1.ClientFrame.resize_session:type_name -> aven.v1.ResizeSessionRequest
-	23, // 15: aven.v1.ClientFrame.kill_session:type_name -> aven.v1.KillSessionRequest
-	24, // 16: aven.v1.ClientFrame.list_agent_kinds:type_name -> aven.v1.ListAgentKindsRequest
-	25, // 17: aven.v1.ClientFrame.list_agents:type_name -> aven.v1.ListAgentsRequest
-	26, // 18: aven.v1.ClientFrame.start_agent:type_name -> aven.v1.StartAgentRequest
-	27, // 19: aven.v1.ClientFrame.stop_agent:type_name -> aven.v1.StopAgentRequest
-	28, // 20: aven.v1.ClientFrame.report_agent_hook:type_name -> aven.v1.ReportAgentHookRequest
-	29, // 21: aven.v1.ClientFrame.get_github_status:type_name -> aven.v1.GetGitHubStatusRequest
-	30, // 22: aven.v1.ClientFrame.list_pull_requests:type_name -> aven.v1.ListPullRequestsRequest
-	31, // 23: aven.v1.ClientFrame.refresh_pull_requests:type_name -> aven.v1.RefreshPullRequestsRequest
-	32, // 24: aven.v1.ClientFrame.create_pull_request:type_name -> aven.v1.CreatePullRequestRequest
-	33, // 25: aven.v1.ClientFrame.get_check_log:type_name -> aven.v1.GetCheckLogRequest
-	34, // 26: aven.v1.ClientFrame.list_machines:type_name -> aven.v1.ListMachinesRequest
-	35, // 27: aven.v1.ClientFrame.add_machine:type_name -> aven.v1.AddMachineRequest
-	36, // 28: aven.v1.ClientFrame.remove_machine:type_name -> aven.v1.RemoveMachineRequest
-	37, // 29: aven.v1.ClientFrame.connect_machine:type_name -> aven.v1.ConnectMachineRequest
-	38, // 30: aven.v1.ClientFrame.disconnect_machine:type_name -> aven.v1.DisconnectMachineRequest
-	39, // 31: aven.v1.ClientFrame.list_ssh_config_hosts:type_name -> aven.v1.ListSshConfigHostsRequest
-	40, // 32: aven.v1.ClientFrame.get_coder_status:type_name -> aven.v1.GetCoderStatusRequest
-	41, // 33: aven.v1.ClientFrame.list_coder_workspaces:type_name -> aven.v1.ListCoderWorkspacesRequest
-	42, // 34: aven.v1.ClientFrame.start_coder_workspace:type_name -> aven.v1.StartCoderWorkspaceRequest
-	43, // 35: aven.v1.ClientFrame.stop_coder_workspace:type_name -> aven.v1.StopCoderWorkspaceRequest
-	44, // 36: aven.v1.ClientFrame.list_dir:type_name -> aven.v1.ListDirRequest
-	45, // 37: aven.v1.ClientFrame.stat_path:type_name -> aven.v1.StatPathRequest
-	46, // 38: aven.v1.ClientFrame.read_file:type_name -> aven.v1.ReadFileRequest
-	47, // 39: aven.v1.ClientFrame.write_file:type_name -> aven.v1.WriteFileRequest
-	48, // 40: aven.v1.ClientFrame.make_dir:type_name -> aven.v1.MakeDirRequest
-	49, // 41: aven.v1.ClientFrame.rename_path:type_name -> aven.v1.RenamePathRequest
-	50, // 42: aven.v1.ClientFrame.delete_path:type_name -> aven.v1.DeletePathRequest
-	51, // 43: aven.v1.ClientFrame.watch_path:type_name -> aven.v1.WatchPathRequest
-	52, // 44: aven.v1.ClientFrame.start_transfer:type_name -> aven.v1.StartTransferRequest
-	53, // 45: aven.v1.ClientFrame.list_transfers:type_name -> aven.v1.ListTransfersRequest
-	54, // 46: aven.v1.ClientFrame.cancel_transfer:type_name -> aven.v1.CancelTransferRequest
-	3,  // 47: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
-	9,  // 48: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
-	6,  // 49: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
-	8,  // 50: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
-	11, // 51: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
-	55, // 52: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
-	56, // 53: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
-	57, // 54: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
-	58, // 55: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
-	59, // 56: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
-	60, // 57: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
-	61, // 58: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
-	62, // 59: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
-	63, // 60: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
-	64, // 61: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
-	65, // 62: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
-	66, // 63: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
-	67, // 64: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
-	68, // 65: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
-	69, // 66: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
-	70, // 67: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
-	71, // 68: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
-	72, // 69: aven.v1.ServerFrame.coder_status:type_name -> aven.v1.CoderStatus
-	73, // 70: aven.v1.ServerFrame.coder_workspace_list:type_name -> aven.v1.CoderWorkspaceList
-	74, // 71: aven.v1.ServerFrame.coder_workspace:type_name -> aven.v1.CoderWorkspace
-	75, // 72: aven.v1.ServerFrame.file_entry:type_name -> aven.v1.FileEntry
-	76, // 73: aven.v1.ServerFrame.dir_listing:type_name -> aven.v1.DirListing
-	77, // 74: aven.v1.ServerFrame.file_chunk:type_name -> aven.v1.FileChunk
-	78, // 75: aven.v1.ServerFrame.file_change:type_name -> aven.v1.FileChange
-	79, // 76: aven.v1.ServerFrame.transfer:type_name -> aven.v1.Transfer
-	80, // 77: aven.v1.ServerFrame.transfer_list:type_name -> aven.v1.TransferList
-	0,  // 78: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
-	55, // 79: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
-	57, // 80: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
-	59, // 81: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
-	63, // 82: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
-	81, // 83: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
-	69, // 84: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
-	79, // 85: aven.v1.Event.transfer_upserted:type_name -> aven.v1.Transfer
-	86, // [86:86] is the sub-list for method output_type
-	86, // [86:86] is the sub-list for method input_type
-	86, // [86:86] is the sub-list for extension type_name
-	86, // [86:86] is the sub-list for extension extendee
-	0,  // [0:86] is the sub-list for field type_name
+	4,   // 0: aven.v1.ClientFrame.cancel:type_name -> aven.v1.CancelRequest
+	5,   // 1: aven.v1.ClientFrame.get_info:type_name -> aven.v1.GetInfoRequest
+	7,   // 2: aven.v1.ClientFrame.watch_heartbeat:type_name -> aven.v1.WatchHeartbeatRequest
+	10,  // 3: aven.v1.ClientFrame.watch_events:type_name -> aven.v1.WatchEventsRequest
+	12,  // 4: aven.v1.ClientFrame.list_projects:type_name -> aven.v1.ListProjectsRequest
+	13,  // 5: aven.v1.ClientFrame.add_project:type_name -> aven.v1.AddProjectRequest
+	14,  // 6: aven.v1.ClientFrame.remove_project:type_name -> aven.v1.RemoveProjectRequest
+	15,  // 7: aven.v1.ClientFrame.list_worktrees:type_name -> aven.v1.ListWorktreesRequest
+	16,  // 8: aven.v1.ClientFrame.create_worktree:type_name -> aven.v1.CreateWorktreeRequest
+	17,  // 9: aven.v1.ClientFrame.remove_worktree:type_name -> aven.v1.RemoveWorktreeRequest
+	18,  // 10: aven.v1.ClientFrame.list_sessions:type_name -> aven.v1.ListSessionsRequest
+	19,  // 11: aven.v1.ClientFrame.create_session:type_name -> aven.v1.CreateSessionRequest
+	20,  // 12: aven.v1.ClientFrame.attach_session:type_name -> aven.v1.AttachSessionRequest
+	21,  // 13: aven.v1.ClientFrame.write_session:type_name -> aven.v1.WriteSessionRequest
+	22,  // 14: aven.v1.ClientFrame.resize_session:type_name -> aven.v1.ResizeSessionRequest
+	23,  // 15: aven.v1.ClientFrame.kill_session:type_name -> aven.v1.KillSessionRequest
+	24,  // 16: aven.v1.ClientFrame.list_agent_kinds:type_name -> aven.v1.ListAgentKindsRequest
+	25,  // 17: aven.v1.ClientFrame.list_agents:type_name -> aven.v1.ListAgentsRequest
+	26,  // 18: aven.v1.ClientFrame.start_agent:type_name -> aven.v1.StartAgentRequest
+	27,  // 19: aven.v1.ClientFrame.stop_agent:type_name -> aven.v1.StopAgentRequest
+	28,  // 20: aven.v1.ClientFrame.report_agent_hook:type_name -> aven.v1.ReportAgentHookRequest
+	29,  // 21: aven.v1.ClientFrame.get_github_status:type_name -> aven.v1.GetGitHubStatusRequest
+	30,  // 22: aven.v1.ClientFrame.list_pull_requests:type_name -> aven.v1.ListPullRequestsRequest
+	31,  // 23: aven.v1.ClientFrame.refresh_pull_requests:type_name -> aven.v1.RefreshPullRequestsRequest
+	32,  // 24: aven.v1.ClientFrame.create_pull_request:type_name -> aven.v1.CreatePullRequestRequest
+	33,  // 25: aven.v1.ClientFrame.get_check_log:type_name -> aven.v1.GetCheckLogRequest
+	34,  // 26: aven.v1.ClientFrame.list_machines:type_name -> aven.v1.ListMachinesRequest
+	35,  // 27: aven.v1.ClientFrame.add_machine:type_name -> aven.v1.AddMachineRequest
+	36,  // 28: aven.v1.ClientFrame.remove_machine:type_name -> aven.v1.RemoveMachineRequest
+	37,  // 29: aven.v1.ClientFrame.connect_machine:type_name -> aven.v1.ConnectMachineRequest
+	38,  // 30: aven.v1.ClientFrame.disconnect_machine:type_name -> aven.v1.DisconnectMachineRequest
+	39,  // 31: aven.v1.ClientFrame.list_ssh_config_hosts:type_name -> aven.v1.ListSshConfigHostsRequest
+	40,  // 32: aven.v1.ClientFrame.get_coder_status:type_name -> aven.v1.GetCoderStatusRequest
+	41,  // 33: aven.v1.ClientFrame.list_coder_workspaces:type_name -> aven.v1.ListCoderWorkspacesRequest
+	42,  // 34: aven.v1.ClientFrame.start_coder_workspace:type_name -> aven.v1.StartCoderWorkspaceRequest
+	43,  // 35: aven.v1.ClientFrame.stop_coder_workspace:type_name -> aven.v1.StopCoderWorkspaceRequest
+	44,  // 36: aven.v1.ClientFrame.list_dir:type_name -> aven.v1.ListDirRequest
+	45,  // 37: aven.v1.ClientFrame.stat_path:type_name -> aven.v1.StatPathRequest
+	46,  // 38: aven.v1.ClientFrame.read_file:type_name -> aven.v1.ReadFileRequest
+	47,  // 39: aven.v1.ClientFrame.write_file:type_name -> aven.v1.WriteFileRequest
+	48,  // 40: aven.v1.ClientFrame.make_dir:type_name -> aven.v1.MakeDirRequest
+	49,  // 41: aven.v1.ClientFrame.rename_path:type_name -> aven.v1.RenamePathRequest
+	50,  // 42: aven.v1.ClientFrame.delete_path:type_name -> aven.v1.DeletePathRequest
+	51,  // 43: aven.v1.ClientFrame.watch_path:type_name -> aven.v1.WatchPathRequest
+	52,  // 44: aven.v1.ClientFrame.start_transfer:type_name -> aven.v1.StartTransferRequest
+	53,  // 45: aven.v1.ClientFrame.list_transfers:type_name -> aven.v1.ListTransfersRequest
+	54,  // 46: aven.v1.ClientFrame.cancel_transfer:type_name -> aven.v1.CancelTransferRequest
+	55,  // 47: aven.v1.ClientFrame.list_ports:type_name -> aven.v1.ListPortsRequest
+	56,  // 48: aven.v1.ClientFrame.list_port_forwards:type_name -> aven.v1.ListPortForwardsRequest
+	57,  // 49: aven.v1.ClientFrame.start_port_forward:type_name -> aven.v1.StartPortForwardRequest
+	58,  // 50: aven.v1.ClientFrame.stop_port_forward:type_name -> aven.v1.StopPortForwardRequest
+	59,  // 51: aven.v1.ClientFrame.set_auto_forward:type_name -> aven.v1.SetAutoForwardRequest
+	60,  // 52: aven.v1.ClientFrame.open_url:type_name -> aven.v1.OpenUrlRequest
+	61,  // 53: aven.v1.ClientFrame.list_browsers:type_name -> aven.v1.ListBrowsersRequest
+	62,  // 54: aven.v1.ClientFrame.start_browser:type_name -> aven.v1.StartBrowserRequest
+	63,  // 55: aven.v1.ClientFrame.stop_browser:type_name -> aven.v1.StopBrowserRequest
+	3,   // 56: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
+	9,   // 57: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
+	6,   // 58: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
+	8,   // 59: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
+	11,  // 60: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
+	64,  // 61: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
+	65,  // 62: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
+	66,  // 63: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
+	67,  // 64: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
+	68,  // 65: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
+	69,  // 66: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
+	70,  // 67: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
+	71,  // 68: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
+	72,  // 69: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
+	73,  // 70: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
+	74,  // 71: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
+	75,  // 72: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
+	76,  // 73: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
+	77,  // 74: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
+	78,  // 75: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
+	79,  // 76: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
+	80,  // 77: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
+	81,  // 78: aven.v1.ServerFrame.coder_status:type_name -> aven.v1.CoderStatus
+	82,  // 79: aven.v1.ServerFrame.coder_workspace_list:type_name -> aven.v1.CoderWorkspaceList
+	83,  // 80: aven.v1.ServerFrame.coder_workspace:type_name -> aven.v1.CoderWorkspace
+	84,  // 81: aven.v1.ServerFrame.file_entry:type_name -> aven.v1.FileEntry
+	85,  // 82: aven.v1.ServerFrame.dir_listing:type_name -> aven.v1.DirListing
+	86,  // 83: aven.v1.ServerFrame.file_chunk:type_name -> aven.v1.FileChunk
+	87,  // 84: aven.v1.ServerFrame.file_change:type_name -> aven.v1.FileChange
+	88,  // 85: aven.v1.ServerFrame.transfer:type_name -> aven.v1.Transfer
+	89,  // 86: aven.v1.ServerFrame.transfer_list:type_name -> aven.v1.TransferList
+	90,  // 87: aven.v1.ServerFrame.port_list:type_name -> aven.v1.PortList
+	91,  // 88: aven.v1.ServerFrame.port_forward:type_name -> aven.v1.PortForward
+	92,  // 89: aven.v1.ServerFrame.port_forward_list:type_name -> aven.v1.PortForwardList
+	93,  // 90: aven.v1.ServerFrame.browser:type_name -> aven.v1.BrowserInstance
+	94,  // 91: aven.v1.ServerFrame.browser_list:type_name -> aven.v1.BrowserList
+	0,   // 92: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
+	64,  // 93: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
+	66,  // 94: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
+	68,  // 95: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
+	72,  // 96: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
+	95,  // 97: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
+	78,  // 98: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
+	88,  // 99: aven.v1.Event.transfer_upserted:type_name -> aven.v1.Transfer
+	90,  // 100: aven.v1.Event.ports_changed:type_name -> aven.v1.PortList
+	91,  // 101: aven.v1.Event.port_forward_upserted:type_name -> aven.v1.PortForward
+	96,  // 102: aven.v1.Event.url_open_requested:type_name -> aven.v1.UrlOpenRequested
+	93,  // 103: aven.v1.Event.browser_upserted:type_name -> aven.v1.BrowserInstance
+	104, // [104:104] is the sub-list for method output_type
+	104, // [104:104] is the sub-list for method input_type
+	104, // [104:104] is the sub-list for extension type_name
+	104, // [104:104] is the sub-list for extension extendee
+	0,   // [0:104] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_daemon_proto_init() }
@@ -2471,6 +2831,7 @@ func file_aven_v1_daemon_proto_init() {
 	file_aven_v1_files_proto_init()
 	file_aven_v1_github_proto_init()
 	file_aven_v1_machines_proto_init()
+	file_aven_v1_ports_proto_init()
 	file_aven_v1_projects_proto_init()
 	file_aven_v1_sessions_proto_init()
 	file_aven_v1_daemon_proto_msgTypes[0].OneofWrappers = []any{
@@ -2521,6 +2882,15 @@ func file_aven_v1_daemon_proto_init() {
 		(*ClientFrame_StartTransfer)(nil),
 		(*ClientFrame_ListTransfers)(nil),
 		(*ClientFrame_CancelTransfer)(nil),
+		(*ClientFrame_ListPorts)(nil),
+		(*ClientFrame_ListPortForwards)(nil),
+		(*ClientFrame_StartPortForward)(nil),
+		(*ClientFrame_StopPortForward)(nil),
+		(*ClientFrame_SetAutoForward)(nil),
+		(*ClientFrame_OpenUrl)(nil),
+		(*ClientFrame_ListBrowsers)(nil),
+		(*ClientFrame_StartBrowser)(nil),
+		(*ClientFrame_StopBrowser)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerFrame_Error)(nil),
@@ -2554,6 +2924,11 @@ func file_aven_v1_daemon_proto_init() {
 		(*ServerFrame_FileChange)(nil),
 		(*ServerFrame_Transfer)(nil),
 		(*ServerFrame_TransferList)(nil),
+		(*ServerFrame_PortList)(nil),
+		(*ServerFrame_PortForward)(nil),
+		(*ServerFrame_PortForwardList)(nil),
+		(*ServerFrame_Browser)(nil),
+		(*ServerFrame_BrowserList)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[10].OneofWrappers = []any{
 		(*Event_ProjectUpserted)(nil),
@@ -2568,6 +2943,11 @@ func file_aven_v1_daemon_proto_init() {
 		(*Event_MachineUpserted)(nil),
 		(*Event_MachineRemoved)(nil),
 		(*Event_TransferUpserted)(nil),
+		(*Event_PortsChanged)(nil),
+		(*Event_PortForwardUpserted)(nil),
+		(*Event_PortForwardRemoved)(nil),
+		(*Event_UrlOpenRequested)(nil),
+		(*Event_BrowserUpserted)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

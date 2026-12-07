@@ -52,7 +52,11 @@ class FakeAccess implements RemoteAccessClient {
       expiresAtUnixMs: BigInt(NOW + 5 * 60_000),
     });
   };
-  listDevices = async () => this.devices;
+  listed = 0;
+  listDevices = async () => {
+    this.listed++;
+    return this.devices;
+  };
   revokeDevice = async (id: string) => {
     this.revoked.push(id);
     this.devices = this.devices.filter((d) => d.id !== id);
@@ -165,6 +169,32 @@ describe("RemoteAccessSettings", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Revoke Old tablet" }));
     await screen.findByText("No paired devices.");
     expect(fake.revoked).toEqual(["dev_1"]);
+  });
+
+  it("drops the paired note when that device is revoked or no longer listed", async () => {
+    const fake = new FakeAccess();
+    await fake.setRemoteAccess({ enabled: true, bindAddress: "100.101.102.103", port: 7420 });
+    render(<RemoteAccessSettings client={fake} now={() => NOW} />);
+    await screen.findByText("Old tablet");
+
+    act(() => fake.pairDevice("Pixel"));
+    await screen.findByText("Paired “Pixel”.");
+    fireEvent.click(screen.getByRole("button", { name: "Revoke Old tablet" }));
+    await waitFor(() => expect(screen.queryByText("Old tablet")).toBeNull());
+    expect(screen.getByText("Paired “Pixel”.")).toBeTruthy(); // another device's revoke keeps it
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke Pixel" }));
+    await screen.findByText("No paired devices.");
+    expect(screen.queryByText(/Paired “/)).toBeNull();
+    expect(fake.revoked).toEqual(["dev_1", "dev_Pixel"]);
+    const listed = fake.listed;
+
+    // A pairing whose device is gone by the time the list reloads (revoked
+    // from another client): the list wins.
+    act(() => fake.listener?.(create(EventSchema, { kind: { case: "devicePaired", value: create(DeviceSchema, { id: "dev_gone", name: "Gone" }) } })));
+    await waitFor(() => expect(fake.listed).toBeGreaterThan(listed));
+    expect(screen.getByText("No paired devices.")).toBeTruthy();
+    expect(screen.queryByText(/Paired “/)).toBeNull();
   });
 
   it("formats", () => {

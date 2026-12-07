@@ -28,6 +28,7 @@ pnpm install
 pnpm dev          # builds avend, opens the desktop app (which starts avend)
 pnpm test         # Go tests, TS unit tests, TS client against a real avend
 pnpm gen          # regenerate code after editing proto/
+pnpm --filter @aven/ui harness   # UI against an in-memory fake daemon with sample data (http://localhost:5199)
 ```
 
 The daemon keeps state in `~/.aven` (override with `AVEN_HOME`) and listens

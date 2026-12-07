@@ -9,6 +9,7 @@ package machines
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"sync"
@@ -295,6 +296,26 @@ func (s *Service) Call(ctx context.Context, machineID string, f *avenv1.ClientFr
 		return nil, rpc.NotFound("%s", why)
 	}
 	return l.call(ctx, f)
+}
+
+// DialMachine opens a connection to addr as seen from the machine,
+// through its SSH connection (direct-tcpip). Only TCP is supported.
+func (s *Service) DialMachine(ctx context.Context, machineID, network, addr string) (net.Conn, error) {
+	switch network {
+	case "tcp", "tcp4", "tcp6":
+	default:
+		return nil, rpc.InvalidArgument("cannot dial %s on a remote machine; only tcp", network)
+	}
+	s.mu.Lock()
+	var rem *remote
+	if st := s.state[machineID]; st != nil {
+		rem = st.remote
+	}
+	s.mu.Unlock()
+	if rem == nil || rem.link.isClosed() {
+		return nil, rpc.NotFound("machine %q is not connected", machineID)
+	}
+	return rem.client.DialContext(ctx, network, addr)
 }
 
 func (s *Service) linkFor(id string) (*link, string) {

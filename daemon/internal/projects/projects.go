@@ -2,15 +2,26 @@
 // and their worktrees. It serves list/add/remove_project and
 // list/create/remove_worktree, and publishes project/worktree events.
 //
-// STUB: the M1 projects worker implements this package. The exported API
-// below is the contract other packages and cmd/avend rely on; keep it.
+// Git is the source of truth for worktrees: lists come from
+// `git worktree list`, and the database only gives each worktree path a
+// stable id, including worktrees made outside Aven.
 package projects
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
 
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/store"
 )
@@ -18,10 +29,24 @@ import (
 // ErrNotFound is returned for unknown project or worktree ids.
 var ErrNotFound = errors.New("not found")
 
+// SetupScript is the per-repo script run after a worktree is created,
+// relative to the worktree.
+const SetupScript = ".aven/setup.sh"
+
+// statusWorkers bounds parallel `git status` runs in ListWorktrees.
+const statusWorkers = 8
+
+var worktreeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
 // Options configures the service.
 type Options struct {
 	// WorktreeRoot is where new worktrees go: <root>/<project name>/<worktree name>.
 	WorktreeRoot string
+	// RunSetup starts the worktree's setup script (scriptPath is absolute).
+	// It is called after CreateWorktree when run_setup is set and the
+	// script exists, and should start the script in the background rather
+	// than wait for it. Nil skips setup.
+	RunSetup func(ctx context.Context, wt *avenv1.Worktree, scriptPath string) error
 }
 
 // Service is safe for concurrent use.
@@ -29,18 +54,545 @@ type Service struct {
 	db   *store.DB
 	bus  *events.Bus
 	opts Options
+	// mu serializes changes (add/remove project, create/remove worktree)
+	// so two calls cannot race on the same paths or branches.
+	mu sync.Mutex
+}
+
+var schema = []string{
+	`CREATE TABLE projects (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		path TEXT NOT NULL UNIQUE,
+		default_base_branch TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	)`,
+	`CREATE TABLE worktrees (
+		id TEXT PRIMARY KEY,
+		project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		path TEXT NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL
+	)`,
 }
 
 // New migrates the projects schema and returns the service.
 func New(ctx context.Context, db *store.DB, bus *events.Bus, opts Options) (*Service, error) {
+	if err := db.Migrate(ctx, "projects", schema); err != nil {
+		return nil, err
+	}
 	return &Service{db: db, bus: bus, opts: opts}, nil
 }
 
 // Register serves the project and worktree calls on s.
-func (s *Service) Register(srv *rpc.Server) {}
+func (s *Service) Register(srv *rpc.Server) {
+	srv.Unary("list_projects", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		list, err := s.ListProjects(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ProjectList{ProjectList: &avenv1.ProjectList{Projects: list}}}, nil
+	})
+	srv.Unary("add_project", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		p, err := s.AddProject(ctx, f.GetAddProject())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Project{Project: p}}, nil
+	})
+	srv.Unary("remove_project", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.RemoveProject(ctx, f.GetRemoveProject())
+	})
+	srv.Unary("list_worktrees", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		list, err := s.ListWorktrees(ctx, f.GetListWorktrees())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_WorktreeList{WorktreeList: &avenv1.WorktreeList{Worktrees: list}}}, nil
+	})
+	srv.Unary("create_worktree", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		wt, err := s.CreateWorktree(ctx, f.GetCreateWorktree())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Worktree{Worktree: wt}}, nil
+	})
+	srv.Unary("remove_worktree", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.RemoveWorktree(ctx, f.GetRemoveWorktree())
+	})
+}
 
 // WorktreePath returns the checkout directory of a worktree id, or
 // ErrNotFound. Sessions and agents use it to pick their working directory.
+// A worktree whose directory is gone is not found.
 func (s *Service) WorktreePath(ctx context.Context, worktreeID string) (string, error) {
-	return "", ErrNotFound
+	var path string
+	err := s.db.QueryRowContext(ctx, `SELECT path FROM worktrees WHERE id = ?`, worktreeID).Scan(&path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+		return "", ErrNotFound
+	}
+	return path, nil
+}
+
+// ---- projects ----
+
+// ListProjects returns all projects, oldest first.
+func (s *Service) ListProjects(ctx context.Context) ([]*avenv1.Project, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, default_base_branch, created_at FROM projects ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []*avenv1.Project
+	for rows.Next() {
+		p := &avenv1.Project{}
+		if err := rows.Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs); err != nil {
+			return nil, err
+		}
+		list = append(list, p)
+	}
+	return list, rows.Err()
+}
+
+func (s *Service) project(ctx context.Context, id string) (*avenv1.Project, error) {
+	p := &avenv1.Project{}
+	err := s.db.QueryRowContext(ctx, `SELECT id, name, path, default_base_branch, created_at FROM projects WHERE id = ?`, id).
+		Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, rpc.NotFound("project %q not found", id)
+	}
+	return p, err
+}
+
+// AddProject registers the repository containing req.path. Adding a repo
+// that is already registered returns the existing project.
+func (s *Service) AddProject(ctx context.Context, req *avenv1.AddProjectRequest) (*avenv1.Project, error) {
+	if req.GetPath() == "" {
+		return nil, rpc.InvalidArgument("path is required")
+	}
+	if !filepath.IsAbs(req.GetPath()) {
+		return nil, rpc.InvalidArgument("path must be absolute: %q", req.GetPath())
+	}
+	if fi, err := os.Stat(req.GetPath()); err != nil || !fi.IsDir() {
+		return nil, rpc.InvalidArgument("%s is not a directory", req.GetPath())
+	}
+	root, err := repoRoot(ctx, req.GetPath())
+	if err != nil {
+		return nil, err
+	}
+	name := req.GetName()
+	if name == "" {
+		name = filepath.Base(root)
+	}
+	// The name becomes a directory under the worktree root.
+	if name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.TrimSpace(name) != name {
+		return nil, rpc.InvalidArgument("project name %q cannot be used as a directory name", name)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var id string
+	err = s.db.QueryRowContext(ctx, `SELECT id FROM projects WHERE path = ?`, root).Scan(&id)
+	if err == nil {
+		return s.project(ctx, id)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+
+	p := &avenv1.Project{
+		Id:                ids.New("prj"),
+		Name:              name,
+		Path:              root,
+		DefaultBaseBranch: defaultBaseBranch(ctx, root),
+		CreatedAtUnixMs:   time.Now().UnixMilli(),
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO projects(id, name, path, default_base_branch, created_at) VALUES(?, ?, ?, ?, ?)`,
+		p.Id, p.Name, p.Path, p.DefaultBaseBranch, p.CreatedAtUnixMs); err != nil {
+		return nil, err
+	}
+	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_ProjectUpserted{ProjectUpserted: p}})
+	return p, nil
+}
+
+// repoRoot returns the main checkout of the repository containing dir,
+// also when dir is inside a linked worktree.
+func repoRoot(ctx context.Context, dir string) (string, error) {
+	common, err := git(ctx, gitTimeout, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		var ge *gitError
+		if errors.As(err, &ge) {
+			return "", rpc.InvalidArgument("%s is not inside a git repository (%s)", dir, ge.stderr)
+		}
+		return "", err
+	}
+	if filepath.Base(common) == ".git" {
+		return canonical(filepath.Dir(common)), nil
+	}
+	// Bare repo, or a checkout made with --separate-git-dir: the first
+	// worktree entry is the main one.
+	list, err := listGitWorktrees(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	if len(list) == 0 || list[0].bare {
+		return "", rpc.InvalidArgument("%s is a bare repository; add a checkout instead", dir)
+	}
+	return canonical(list[0].path), nil
+}
+
+// defaultBaseBranch is origin's default branch, else the main checkout's
+// current branch, else "main".
+func defaultBaseBranch(ctx context.Context, root string) string {
+	if ref, err := git(ctx, gitTimeout, root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil && ref != "" {
+		return strings.TrimPrefix(ref, "origin/")
+	}
+	if ref, err := git(ctx, gitTimeout, root, "symbolic-ref", "--quiet", "--short", "HEAD"); err == nil && ref != "" {
+		return ref
+	}
+	return "main"
+}
+
+// RemoveProject forgets a project and its worktree ids. Files are kept.
+func (s *Service) RemoveProject(ctx context.Context, req *avenv1.RemoveProjectRequest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.project(ctx, req.GetProjectId()); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM worktrees WHERE project_id = ? ORDER BY created_at, id`, req.GetProjectId())
+	if err != nil {
+		return err
+	}
+	var wtIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		wtIDs = append(wtIDs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM worktrees WHERE project_id = ?`, req.GetProjectId()); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, req.GetProjectId()); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for _, id := range wtIDs {
+		s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeRemoved{WorktreeRemoved: id}})
+	}
+	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_ProjectRemoved{ProjectRemoved: req.GetProjectId()}})
+	return nil
+}
+
+// ---- worktrees ----
+
+// ListWorktrees lists the worktrees of one project, or of all projects when
+// project_id is empty. Worktrees whose directory is gone are skipped.
+func (s *Service) ListWorktrees(ctx context.Context, req *avenv1.ListWorktreesRequest) ([]*avenv1.Worktree, error) {
+	var projects []*avenv1.Project
+	if id := req.GetProjectId(); id != "" {
+		p, err := s.project(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		projects = []*avenv1.Project{p}
+	} else {
+		var err error
+		if projects, err = s.ListProjects(ctx); err != nil {
+			return nil, err
+		}
+	}
+	var all []*avenv1.Worktree
+	for _, p := range projects {
+		list, err := s.worktrees(ctx, p)
+		if err != nil {
+			return nil, fmt.Errorf("project %s: %w", p.Name, err)
+		}
+		all = append(all, list...)
+	}
+	if err := fillDirty(ctx, all); err != nil {
+		return nil, err
+	}
+	return all, nil
+}
+
+// worktrees lists p's live worktrees with ids, without dirty state.
+func (s *Service) worktrees(ctx context.Context, p *avenv1.Project) ([]*avenv1.Worktree, error) {
+	entries, err := listGitWorktrees(ctx, p.Path)
+	if err != nil {
+		return nil, err
+	}
+	var list []*avenv1.Worktree
+	for i, e := range entries {
+		if e.bare || e.prunable {
+			continue
+		}
+		if fi, err := os.Stat(e.path); err != nil || !fi.IsDir() {
+			continue
+		}
+		wt, err := s.withID(ctx, p.Id, e)
+		if err != nil {
+			return nil, err
+		}
+		wt.IsMain = i == 0
+		list = append(list, wt)
+	}
+	return list, nil
+}
+
+// withID returns e as a Worktree, giving its path an id the first time the
+// path is seen.
+func (s *Service) withID(ctx context.Context, projectID string, e gitWorktree) (*avenv1.Worktree, error) {
+	wt := &avenv1.Worktree{
+		ProjectId: projectID,
+		Path:      canonical(e.path),
+		Branch:    e.branch,
+		HeadSha:   e.head,
+	}
+	// A path that moved to another project (re-cloned repo) keeps its id.
+	_, err := s.db.ExecContext(ctx, `INSERT INTO worktrees(id, project_id, path, created_at) VALUES(?, ?, ?, ?)
+		ON CONFLICT(path) DO UPDATE SET project_id = excluded.project_id`,
+		ids.New("wt"), projectID, wt.Path, time.Now().UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT id, created_at FROM worktrees WHERE path = ?`, wt.Path).Scan(&wt.Id, &wt.CreatedAtUnixMs)
+	return wt, err
+}
+
+// fillDirty sets Dirty on each worktree, running git status in parallel.
+func fillDirty(ctx context.Context, list []*avenv1.Worktree) error {
+	sem := make(chan struct{}, statusWorkers)
+	errs := make([]error, len(list))
+	var wg sync.WaitGroup
+	for i, wt := range list {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			wt.Dirty, errs[i] = isDirty(ctx, wt.Path)
+		}()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+// isDirty reports uncommitted changes, tracked or untracked.
+func isDirty(ctx context.Context, dir string) (bool, error) {
+	// --no-optional-locks: a status refresh must not fight an agent's git
+	// commands for the index lock.
+	out, err := git(ctx, gitTimeout, dir, "--no-optional-locks", "status", "--porcelain")
+	return out != "", err
+}
+
+// worktree finds a live worktree of p by id.
+func (s *Service) worktree(ctx context.Context, p *avenv1.Project, id string) (*avenv1.Worktree, error) {
+	list, err := s.worktrees(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	for _, wt := range list {
+		if wt.Id == id {
+			wt.Dirty, err = isDirty(ctx, wt.Path)
+			return wt, err
+		}
+	}
+	return nil, rpc.NotFound("worktree %q not found", id)
+}
+
+// CreateWorktree adds a worktree at <WorktreeRoot>/<project>/<name>. An
+// existing branch is checked out; otherwise a new branch starts at base_ref.
+func (s *Service) CreateWorktree(ctx context.Context, req *avenv1.CreateWorktreeRequest) (*avenv1.Worktree, error) {
+	name := req.GetName()
+	if !worktreeName.MatchString(name) {
+		return nil, rpc.InvalidArgument("worktree name %q must start with a letter or digit and use only letters, digits, '.', '_' and '-'", name)
+	}
+	if s.opts.WorktreeRoot == "" {
+		return nil, errors.New("projects: worktree root is not configured")
+	}
+	branch := req.GetBranch()
+	if branch == "" {
+		branch = name
+	}
+	if strings.HasPrefix(branch, "-") {
+		return nil, rpc.InvalidArgument("invalid branch name %q", branch)
+	}
+	if strings.HasPrefix(req.GetBaseRef(), "-") {
+		return nil, rpc.InvalidArgument("invalid base ref %q", req.GetBaseRef())
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, err := s.project(ctx, req.GetProjectId())
+	if err != nil {
+		return nil, err
+	}
+	if ok, err := gitOK(ctx, p.Path, "check-ref-format", "--branch", branch); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, rpc.InvalidArgument("invalid branch name %q", branch)
+	}
+	path := filepath.Join(s.opts.WorktreeRoot, p.Name, name)
+	if _, err := os.Lstat(path); err == nil {
+		return nil, rpc.InvalidArgument("%s already exists", path)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+
+	exists, err := gitOK(ctx, p.Path, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		_, err = git(ctx, gitSlowTimeout, p.Path, "worktree", "add", path, branch)
+	} else {
+		var base string
+		if base, err = s.resolveBase(ctx, p, req.GetBaseRef()); err != nil {
+			return nil, err
+		}
+		_, err = git(ctx, gitSlowTimeout, p.Path, "worktree", "add", "-b", branch, path, base)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	wt, err := s.worktreeAt(ctx, p, path)
+	if err != nil {
+		return nil, err
+	}
+	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeUpserted{WorktreeUpserted: wt}})
+
+	if req.GetRunSetup() && s.opts.RunSetup != nil {
+		script := filepath.Join(wt.Path, filepath.FromSlash(SetupScript))
+		if fi, err := os.Stat(script); err == nil && fi.Mode().IsRegular() {
+			if err := s.opts.RunSetup(ctx, wt, script); err != nil {
+				return nil, fmt.Errorf("worktree %s was created, but starting %s failed: %w", wt.Path, SetupScript, err)
+			}
+		}
+	}
+	return wt, nil
+}
+
+// resolveBase picks the start point of a new branch: ref (default: the
+// project's base branch), falling back to origin/<ref> when only the
+// remote-tracking branch exists, as in a fresh clone.
+func (s *Service) resolveBase(ctx context.Context, p *avenv1.Project, ref string) (string, error) {
+	if ref == "" {
+		ref = p.DefaultBaseBranch
+	}
+	for _, cand := range []string{ref, "origin/" + ref} {
+		ok, err := gitOK(ctx, p.Path, "rev-parse", "--verify", "--quiet", cand+"^{commit}")
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			return cand, nil
+		}
+	}
+	return "", rpc.InvalidArgument("base ref %q not found in %s", ref, p.Path)
+}
+
+// worktreeAt returns the live worktree of p at path.
+func (s *Service) worktreeAt(ctx context.Context, p *avenv1.Project, path string) (*avenv1.Worktree, error) {
+	list, err := s.worktrees(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	want := canonical(path)
+	for _, wt := range list {
+		if wt.Path == want {
+			wt.Dirty, err = isDirty(ctx, wt.Path)
+			return wt, err
+		}
+	}
+	return nil, fmt.Errorf("projects: git did not list the new worktree %s", path)
+}
+
+// RemoveWorktree deletes a linked worktree's directory and, if asked, its
+// branch. The main checkout cannot be removed.
+func (s *Service) RemoveWorktree(ctx context.Context, req *avenv1.RemoveWorktreeRequest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var projectID string
+	err := s.db.QueryRowContext(ctx, `SELECT project_id FROM worktrees WHERE id = ?`, req.GetWorktreeId()).Scan(&projectID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return rpc.NotFound("worktree %q not found", req.GetWorktreeId())
+	}
+	if err != nil {
+		return err
+	}
+	p, err := s.project(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	wt, err := s.worktree(ctx, p, req.GetWorktreeId())
+	var rerr *rpc.Error
+	if errors.As(err, &rerr) && rerr.Code == avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		// Known id, but git no longer lists it as live (directory deleted
+		// by hand): drop git's stale record and forget the id.
+		if _, err := git(ctx, gitTimeout, p.Path, "worktree", "prune"); err != nil {
+			return err
+		}
+		return s.forgetWorktree(ctx, req.GetWorktreeId())
+	}
+	if err != nil {
+		return err
+	}
+	if wt.IsMain {
+		return rpc.InvalidArgument("%s is the main checkout of %s and cannot be removed", wt.Path, p.Name)
+	}
+	if wt.Dirty && !req.GetForce() {
+		return rpc.InvalidArgument("worktree %s has uncommitted changes; commit or discard them, or remove with force", wt.Path)
+	}
+
+	args := []string{"worktree", "remove"}
+	if req.GetForce() {
+		args = append(args, "--force")
+	}
+	if _, err := git(ctx, gitSlowTimeout, p.Path, append(args, wt.Path)...); err != nil {
+		return err
+	}
+	if err := s.forgetWorktree(ctx, wt.Id); err != nil {
+		return err
+	}
+
+	if req.GetDeleteBranch() && wt.Branch != "" {
+		flag := "-d"
+		if req.GetForce() {
+			flag = "-D"
+		}
+		if _, err := git(ctx, gitTimeout, p.Path, "branch", flag, wt.Branch); err != nil {
+			return fmt.Errorf("worktree removed, but branch %s was kept: %w", wt.Branch, err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) forgetWorktree(ctx context.Context, id string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM worktrees WHERE id = ?`, id); err != nil {
+		return err
+	}
+	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeRemoved{WorktreeRemoved: id}})
+	return nil
 }

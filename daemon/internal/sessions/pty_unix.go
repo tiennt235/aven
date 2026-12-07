@@ -15,26 +15,43 @@ import (
 type unixProcess struct {
 	cmd  *exec.Cmd
 	ptmx *os.File
+	// tty is the daemon's copy of the PTY slave, open until Close. Without
+	// it the child's exit is the slave's last close, and macOS then discards
+	// output the master has not read yet: a fast `pwd` could print nothing.
+	tty *os.File
 }
 
 func startProcess(argv []string, cwd string, env []string, cols, rows uint16) (process, error) {
+	ptmx, tty, err := pty.Open()
+	if err != nil {
+		return nil, err
+	}
+	fail := func(err error) (process, error) {
+		ptmx.Close()
+		tty.Close()
+		return nil, err
+	}
+	if err := unix.IoctlSetWinsize(int(tty.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: cols, Row: rows}); err != nil {
+		return fail(err)
+	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = cwd
 	cmd.Env = env
-	// Own session and process group, with the PTY as controlling terminal,
-	// so Signal reaches every process the session started.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
-	ptmx, err := pty.StartWithAttrs(cmd, &pty.Winsize{Cols: cols, Rows: rows}, cmd.SysProcAttr)
-	if err != nil {
-		return nil, err
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
+	// Own session and process group, with the PTY (fd 0) as controlling
+	// terminal, so Signal reaches every process the session started.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	if err := cmd.Start(); err != nil {
+		return fail(err)
 	}
 	f, err := pollable(ptmx)
 	if err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
+		tty.Close()
 		return nil, err
 	}
-	return &unixProcess{cmd: cmd, ptmx: f}, nil
+	return &unixProcess{cmd: cmd, ptmx: f, tty: tty}, nil
 }
 
 // pollable swaps ptmx for a non-blocking duplicate. creack/pty uses
@@ -65,8 +82,29 @@ func loginShell() []string {
 
 func (p *unixProcess) Read(b []byte) (int, error)  { return p.ptmx.Read(b) }
 func (p *unixProcess) Write(b []byte) (int, error) { return p.ptmx.Write(b) }
-func (p *unixProcess) Close() error                { return p.ptmx.Close() }
-func (p *unixProcess) Pid() int                    { return p.cmd.Process.Pid }
+func (p *unixProcess) Close() error {
+	err := p.ptmx.Close()
+	p.tty.Close()
+	return err
+}
+
+// Pending returns how many output bytes wait in the PTY to be read.
+func (p *unixProcess) Pending() (int, error) {
+	if fionread == 0 {
+		return 0, errors.ErrUnsupported
+	}
+	rc, err := p.ptmx.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	var ierr error
+	if err := rc.Control(func(fd uintptr) { n, ierr = unix.IoctlGetInt(int(fd), fionread) }); err != nil {
+		return 0, err
+	}
+	return n, ierr
+}
+func (p *unixProcess) Pid() int { return p.cmd.Process.Pid }
 
 // Resize uses SyscallConn rather than pty.Setsize: it keeps the descriptor
 // non-blocking and is synchronised with Close.

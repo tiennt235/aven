@@ -380,3 +380,18 @@ func TestSessionDoesNotInheritParentMarkers(t *testing.T) {
 		t.Fatalf("output %q", got)
 	}
 }
+
+// Output of a process that exits at once must not be lost (macOS used to
+// discard it when the child's exit closed the PTY slave).
+func TestFastExitKeepsOutput(t *testing.T) {
+	m, _ := newManager(t, nil)
+	for i := range 50 {
+		want := fmt.Sprintf("out-%d", i)
+		s := create(t, m, "echo", want)
+		outs := drain(t, watch(t, m, s.Id, 0))
+		exit(t, outs)
+		if !bytes.Contains(data(outs), []byte(want)) {
+			t.Fatalf("run %d: output %q", i, data(outs))
+		}
+	}
+}

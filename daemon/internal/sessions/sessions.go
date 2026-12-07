@@ -44,8 +44,8 @@ const (
 	// Write fails; writes are applied in order by one goroutine so a child
 	// that stops reading input never blocks the caller.
 	inputQueue = 1024
-	// drainTimeout bounds how long output is read after the process
-	// exits, in case a background child keeps the terminal open.
+	// drainTimeout bounds how long output is drained after the process
+	// exits, in case a background child keeps writing to the terminal.
 	drainTimeout = time.Second
 )
 
@@ -248,19 +248,17 @@ func (s *session) run() {
 	}()
 
 	code := s.proc.Wait()
+	// The daemon holds the PTY slave open, so the reader never sees EOF:
+	// drain what the process wrote, then close. A background child that
+	// keeps writing is cut off after drainTimeout.
+	s.drain(drainTimeout)
+	s.proc.Close()
+	// Close wakes the reader where the PTY is pollable; elsewhere it may
+	// linger, and appendOutput discards what it reads after exit.
 	select {
 	case <-readDone:
-	case <-time.After(drainTimeout):
-		// A background child still holds the terminal: stop reading. Close
-		// wakes the reader where the PTY is pollable; elsewhere the reader
-		// may linger, and appendOutput discards what it reads after exit.
-		s.proc.Close()
-		select {
-		case <-readDone:
-		case <-time.After(100 * time.Millisecond):
-		}
+	case <-time.After(time.Second):
 	}
-	s.proc.Close()
 
 	s.mu.Lock()
 	s.exited = true
@@ -277,6 +275,26 @@ func (s *session) run() {
 	s.m.mu.Unlock()
 	if live {
 		s.m.publishUpsert(snap)
+	}
+}
+
+// drain waits until the PTY has no unread output, twice in a row so the
+// reader has caught up, or until max has passed.
+func (s *session) drain(max time.Duration) {
+	deadline := time.Now().Add(max)
+	for empty := 0; empty < 2 && time.Now().Before(deadline); {
+		n, err := s.proc.Pending()
+		if err != nil {
+			// No FIONREAD: give the reader a short grace period instead.
+			time.Sleep(100 * time.Millisecond)
+			return
+		}
+		if n == 0 {
+			empty++
+		} else {
+			empty = 0
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -389,10 +407,13 @@ func (m *Manager) Write(id string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	select {
-	case <-s.done:
+	// Check the flag watchers read, so a client that saw the exit frame
+	// always gets ErrExited.
+	s.mu.Lock()
+	exited := s.exited
+	s.mu.Unlock()
+	if exited {
 		return ErrExited
-	default:
 	}
 	select {
 	case s.input <- slices.Clone(data):
@@ -604,6 +625,8 @@ type process interface {
 	Signal(kill bool) error
 	// Wait returns the exit code; signal deaths give 128+signal.
 	Wait() int
+	// Pending returns how many output bytes wait to be read.
+	Pending() (int, error)
 	Pid() int
 	Close() error
 }

@@ -19,7 +19,15 @@ import type { CodeEditorProps } from "../editor/types.js";
 import { KnowledgePanel } from "./KnowledgePanel.js";
 import { MarkdownPreview } from "./MarkdownPreview.js";
 import { VaultSettings } from "./VaultSettings.js";
-import { commitMessage, noteTitle, terminalSource, toggleSelection, type KnowledgeClient } from "./model.js";
+import {
+  commitMessage,
+  noteTitle,
+  terminalSource,
+  toggleSelection,
+  transcriptText,
+  type KnowledgeClient,
+  type TranscriptsClient,
+} from "./model.js";
 
 // Monaco does not run in jsdom: a textarea stands in for the lazy editor.
 vi.mock("../editor/CodeEditor.js", () => ({
@@ -154,6 +162,7 @@ describe("knowledge helpers", () => {
     expect(noteTitle("intro\n# Heading #\n")).toBe("Heading");
     expect(noteTitle("plain")).toBe("");
     expect(commitMessage([{ path: "Inbox/A b.md", markdown: "x" }, { path: "B.md", markdown: "# B" }])).toBe("distill: A b (+1 more)");
+    expect(transcriptText([{ role: "user", text: "a" }, { role: "assistant", text: "b" }])).toBe("[user] a\n\n[assistant] b");
     expect(terminalSource("ls")).toEqual({ kind: "terminal", text: "ls", label: "terminal selection" });
   });
 
@@ -318,6 +327,65 @@ describe("KnowledgePanel", () => {
         { path: "Topics/Exponential backoff.md", markdown: "Pair with a budget.", appendToExisting: true },
       ],
     });
+  });
+
+  it("reads a remote worktree's transcripts on its machine and distills them on the host as text", async () => {
+    const host = new FakeKnowledge();
+    host.listTranscripts = async () => {
+      throw new Error("host transcripts must not be listed");
+    };
+    host.getTranscript = async () => {
+      throw new Error("the host cannot read a remote transcript");
+    };
+    const queries: string[] = [];
+    const summary = create(TranscriptSummarySchema, {
+      path: "/home/dev/.claude/projects/p/r1.jsonl",
+      kind: "claude-code",
+      title: "Fix the flaky test",
+      cwd: "/home/dev/aven/feat",
+      messageCount: 3,
+      updatedAtUnixMs: 5n,
+    });
+    const remote: TranscriptsClient = {
+      async listTranscripts(cwd = "") {
+        queries.push(cwd);
+        return [summary].filter((t) => t.cwd.startsWith(cwd));
+      },
+      async getTranscript(path: string) {
+        expect(path).toBe(summary.path);
+        return create(TranscriptSchema, {
+          summary,
+          messages: [
+            create(TranscriptMessageSchema, { index: 0, role: "user", text: "Why is TestSSH flaky?" }),
+            create(TranscriptMessageSchema, { index: 1, role: "tool", text: "tool: Bash(go test ./...)" }),
+            create(TranscriptMessageSchema, { index: 2, role: "assistant", text: "It races the sshd startup." }),
+          ],
+        });
+      },
+    };
+    render(<KnowledgePanel client={host} transcriptsClient={remote} transcriptsMachine="devbox" cwd="/home/dev/aven/feat" />);
+    fireEvent.click(await screen.findByRole("button", { name: /Fix the flaky test/ }));
+    const msgs = await screen.findByRole("list", { name: "Messages" });
+    fireEvent.click(within(msgs).getByText("Why is TestSSH flaky?"));
+    fireEvent.click(within(msgs).getByText("It races the sshd startup."));
+    expect(queries).toEqual(["/home/dev/aven/feat"]);
+    await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Distill" }));
+    await screen.findByText("Distilling…");
+    expect(host.distills[0]!.sources).toEqual([
+      {
+        kind: {
+          case: "text",
+          value: {
+            label: 'transcript "Fix the flaky test" on devbox',
+            text: "[user] Why is TestSSH flaky?\n\n[assistant] It races the sshd startup.",
+          },
+        },
+      },
+    ]);
+    act(() => host.release());
+    expect(await screen.findByRole("form", { name: "Review notes" })).toBeTruthy();
   });
 
   it("opens with a terminal selection and uses the project's default vault", async () => {

@@ -13,5 +13,6 @@ export {
   type KnowledgeClient,
   type KnowledgePanelProps,
   type KnowledgeSource,
+  type TranscriptsClient,
   type VaultSettingsProps,
 } from "./knowledge/index.js";

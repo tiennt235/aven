@@ -380,8 +380,9 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
 
 /**
  * KnowledgePanel on the host daemon, which owns the vaults and runs the
- * distill CLI. Transcripts are read on the host too, so a remote
- * worktree's path and project only apply to host worktrees.
+ * distill CLI. Transcripts are read on the worktree's machine (state's
+ * client); projects are the host's, so a remote worktree's project does not
+ * pick a vault.
  */
 function KnowledgeView({
   hostState,
@@ -405,17 +406,18 @@ function KnowledgeView({
   const wt = worktreeId ? state?.worktrees.get(worktreeId) : undefined;
   return (
     <div className="page knowledge-page">
-      {remote ? (
-        <p className="quiet">
-          Notes are distilled on this computer. Transcripts listed here are this computer's; {machineLabel}'s agent transcripts are not
-          available yet, but terminal selections and pasted text from it work.
+      {wt ? (
+        <p className="quiet mono">
+          {remote ? `${machineLabel}: ` : ""}
+          {wt.path}
         </p>
-      ) : wt ? (
-        <p className="quiet mono">{wt.path}</p>
       ) : null}
+      {remote ? <p className="quiet">Transcripts come from {machineLabel}; notes are distilled and saved on this computer.</p> : null}
       <KnowledgePanel
         client={client}
-        cwd={!remote ? wt?.path : undefined}
+        transcriptsClient={remote ? (state?.client ?? undefined) : undefined}
+        transcriptsMachine={machineLabel}
+        cwd={wt?.path}
         projectId={!remote ? wt?.projectId : undefined}
         initialSource={source}
         onClose={onClose}

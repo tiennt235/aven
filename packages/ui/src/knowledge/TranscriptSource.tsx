@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Transcript, TranscriptSummary } from "@aven/protocol";
 import { useAction } from "../useAction.js";
-import { toggleSelection, type KnowledgeClient } from "./model.js";
+import { toggleSelection, type TranscriptsClient } from "./model.js";
 
 export interface TranscriptSelection {
   path: string;
@@ -22,7 +22,7 @@ export function TranscriptSource({
   initialIndexes,
   onChange,
 }: {
-  client: KnowledgeClient;
+  client: TranscriptsClient;
   cwd?: string | undefined;
   initialPath?: string | undefined;
   initialIndexes?: number[] | undefined;

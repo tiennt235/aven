@@ -15,6 +15,17 @@ export type KnowledgeClient = Pick<
   | "listProjects"
 >;
 
+/** Transcript calls; the worktree's machine client has them. */
+export type TranscriptsClient = Pick<AvenClient, "listTranscripts" | "getTranscript">;
+
+/**
+ * Selected transcript messages as text, for distilling on the host a
+ * transcript it cannot read (one on another machine).
+ */
+export function transcriptText(messages: { role: string; text: string }[]): string {
+  return messages.map((m) => `[${m.role}] ${m.text}`).join("\n\n");
+}
+
 /**
  * Something to open KnowledgePanel with. The terminal view passes its
  * xterm selection as { kind: "terminal", text }.

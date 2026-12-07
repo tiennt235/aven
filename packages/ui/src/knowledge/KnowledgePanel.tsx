@@ -3,14 +3,21 @@ import type { DistillDraft, SaveNotesResult, Vault } from "@aven/protocol";
 import { useAction } from "../useAction.js";
 import { MarkdownPreview } from "./MarkdownPreview.js";
 import { TranscriptSource, type TranscriptSelection } from "./TranscriptSource.js";
-import { commitMessage, type KnowledgeClient, type KnowledgeSource } from "./model.js";
+import { commitMessage, transcriptText, type KnowledgeClient, type KnowledgeSource, type TranscriptsClient } from "./model.js";
 import "./knowledge.css";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 
 export interface KnowledgePanelProps {
   client: KnowledgeClient;
-  /** Current worktree path: transcripts are filtered to it by default. */
+  /**
+   * Client of the machine the worktree is on, for its agent transcripts;
+   * default client (the host). Vaults and distill always use client.
+   */
+  transcriptsClient?: TranscriptsClient;
+  /** Name of that machine, for labelling its transcripts in the prompt. */
+  transcriptsMachine?: string;
+  /** Current worktree path (on the transcripts machine): transcripts are filtered to it by default. */
   cwd?: string;
   /** Current project: picks its default vault and goes in the notes' frontmatter. */
   projectId?: string;
@@ -39,7 +46,18 @@ interface ReviewNote {
  * notes: pick sources, distill with the user's agent CLI, review each
  * proposed note, then commit (and push) the accepted ones.
  */
-export function KnowledgePanel({ client, cwd, projectId, initialSource, kind, onClose }: KnowledgePanelProps) {
+export function KnowledgePanel({
+  client,
+  transcriptsClient,
+  transcriptsMachine,
+  cwd,
+  projectId,
+  initialSource,
+  kind,
+  onClose,
+}: KnowledgePanelProps) {
+  // The host distills; it can read a transcript file only if it is its own.
+  const remoteTranscripts = transcriptsClient !== undefined && transcriptsClient !== (client as unknown);
   const [tab, setTab] = useState<Tab>(() =>
     initialSource?.kind === "terminal" ? "terminal" : initialSource?.kind === "paste" ? "paste" : "transcripts",
   );
@@ -81,13 +99,26 @@ export function KnowledgePanel({ client, cwd, projectId, initialSource, kind, on
 
   const sources = useMemo(() => {
     const out: SourceInit[] = [];
-    if (transcript) {
+    if (transcript && remoteTranscripts) {
+      // Another machine's file: send the selected messages themselves.
+      const picked = new Set(transcript.indexes);
+      const title = transcript.transcript.summary?.title ?? "";
+      out.push({
+        kind: {
+          case: "text",
+          value: {
+            label: `transcript "${title}" on ${transcriptsMachine || "another machine"}`,
+            text: transcriptText(transcript.transcript.messages.filter((m) => picked.has(m.index))),
+          },
+        },
+      });
+    } else if (transcript) {
       out.push({ kind: { case: "transcript", value: { path: transcript.path, messageIndexes: transcript.indexes } } });
     }
     if (terminal.trim()) out.push({ kind: { case: "text", value: { label: terminalLabel, text: terminal } } });
     if (paste.trim()) out.push({ kind: { case: "text", value: { label: pasteLabel, text: paste } } });
     return out;
-  }, [transcript, terminal, paste, terminalLabel, pasteLabel]);
+  }, [transcript, terminal, paste, terminalLabel, pasteLabel, remoteTranscripts, transcriptsMachine]);
 
   const summary = [
     transcript ? `${transcript.indexes.length} transcript message${transcript.indexes.length === 1 ? "" : "s"}` : "",
@@ -165,7 +196,7 @@ export function KnowledgePanel({ client, cwd, projectId, initialSource, kind, on
         {/* Kept mounted so a selection survives switching tabs. */}
         <div hidden={tab !== "transcripts"}>
           <TranscriptSource
-            client={client}
+            client={transcriptsClient ?? client}
             cwd={cwd}
             initialPath={initialSource?.kind === "transcript" ? initialSource.path : undefined}
             initialIndexes={initialSource?.kind === "transcript" ? initialSource.messageIndexes : undefined}

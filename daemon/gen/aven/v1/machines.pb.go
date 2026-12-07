@@ -125,6 +125,68 @@ func (MachineState) EnumDescriptor() ([]byte, []int) {
 	return file_aven_v1_machines_proto_rawDescGZIP(), []int{1}
 }
 
+type CoderWorkspaceStatus int32
+
+const (
+	CoderWorkspaceStatus_CODER_WORKSPACE_STATUS_UNSPECIFIED CoderWorkspaceStatus = 0
+	CoderWorkspaceStatus_CODER_WORKSPACE_STATUS_STARTING    CoderWorkspaceStatus = 1
+	CoderWorkspaceStatus_CODER_WORKSPACE_STATUS_RUNNING     CoderWorkspaceStatus = 2
+	CoderWorkspaceStatus_CODER_WORKSPACE_STATUS_STOPPING    CoderWorkspaceStatus = 3
+	CoderWorkspaceStatus_CODER_WORKSPACE_STATUS_STOPPED     CoderWorkspaceStatus = 4
+	CoderWorkspaceStatus_CODER_WORKSPACE_STATUS_FAILED      CoderWorkspaceStatus = 5
+	// Pending, deleting, canceled, and anything newer.
+	CoderWorkspaceStatus_CODER_WORKSPACE_STATUS_OTHER CoderWorkspaceStatus = 6
+)
+
+// Enum value maps for CoderWorkspaceStatus.
+var (
+	CoderWorkspaceStatus_name = map[int32]string{
+		0: "CODER_WORKSPACE_STATUS_UNSPECIFIED",
+		1: "CODER_WORKSPACE_STATUS_STARTING",
+		2: "CODER_WORKSPACE_STATUS_RUNNING",
+		3: "CODER_WORKSPACE_STATUS_STOPPING",
+		4: "CODER_WORKSPACE_STATUS_STOPPED",
+		5: "CODER_WORKSPACE_STATUS_FAILED",
+		6: "CODER_WORKSPACE_STATUS_OTHER",
+	}
+	CoderWorkspaceStatus_value = map[string]int32{
+		"CODER_WORKSPACE_STATUS_UNSPECIFIED": 0,
+		"CODER_WORKSPACE_STATUS_STARTING":    1,
+		"CODER_WORKSPACE_STATUS_RUNNING":     2,
+		"CODER_WORKSPACE_STATUS_STOPPING":    3,
+		"CODER_WORKSPACE_STATUS_STOPPED":     4,
+		"CODER_WORKSPACE_STATUS_FAILED":      5,
+		"CODER_WORKSPACE_STATUS_OTHER":       6,
+	}
+)
+
+func (x CoderWorkspaceStatus) Enum() *CoderWorkspaceStatus {
+	p := new(CoderWorkspaceStatus)
+	*p = x
+	return p
+}
+
+func (x CoderWorkspaceStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CoderWorkspaceStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_machines_proto_enumTypes[2].Descriptor()
+}
+
+func (CoderWorkspaceStatus) Type() protoreflect.EnumType {
+	return &file_aven_v1_machines_proto_enumTypes[2]
+}
+
+func (x CoderWorkspaceStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CoderWorkspaceStatus.Descriptor instead.
+func (CoderWorkspaceStatus) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{2}
+}
+
 // A remote computer reached through the host daemon. Clients talk only to
 // the host daemon; a ClientFrame with `machine` set is forwarded to that
 // machine's own avend, which the host uploads and starts over SSH.
@@ -354,12 +416,16 @@ func (x *SshTarget) GetIdentityFile() string {
 	return ""
 }
 
-// Filled in M4 (Coder provider).
+// A Coder workspace agent. Credentials come from the coder CLI's login
+// (`coder login`) or CODER_URL / CODER_SESSION_TOKEN; avend stores none.
 type CoderTarget struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeploymentUrl string                 `protobuf:"bytes,1,opt,name=deployment_url,json=deploymentUrl,proto3" json:"deployment_url,omitempty"`
-	Workspace     string                 `protobuf:"bytes,2,opt,name=workspace,proto3" json:"workspace,omitempty"`
-	Agent         string                 `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty uses the coder CLI's current deployment.
+	DeploymentUrl string `protobuf:"bytes,1,opt,name=deployment_url,json=deploymentUrl,proto3" json:"deployment_url,omitempty"`
+	// "owner/name" or "name" (the caller's own workspace).
+	Workspace string `protobuf:"bytes,2,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	// Agent name; empty picks the workspace's only agent.
+	Agent         string `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -415,6 +481,372 @@ func (x *CoderTarget) GetAgent() string {
 	return ""
 }
 
+type CoderStatus struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Authenticated bool                   `protobuf:"varint,1,opt,name=authenticated,proto3" json:"authenticated,omitempty"`
+	DeploymentUrl string                 `protobuf:"bytes,2,opt,name=deployment_url,json=deploymentUrl,proto3" json:"deployment_url,omitempty"`
+	Username      string                 `protobuf:"bytes,3,opt,name=username,proto3" json:"username,omitempty"`
+	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CoderStatus) Reset() {
+	*x = CoderStatus{}
+	mi := &file_aven_v1_machines_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CoderStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CoderStatus) ProtoMessage() {}
+
+func (x *CoderStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CoderStatus.ProtoReflect.Descriptor instead.
+func (*CoderStatus) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *CoderStatus) GetAuthenticated() bool {
+	if x != nil {
+		return x.Authenticated
+	}
+	return false
+}
+
+func (x *CoderStatus) GetDeploymentUrl() string {
+	if x != nil {
+		return x.DeploymentUrl
+	}
+	return ""
+}
+
+func (x *CoderStatus) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *CoderStatus) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type GetCoderStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCoderStatusRequest) Reset() {
+	*x = GetCoderStatusRequest{}
+	mi := &file_aven_v1_machines_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCoderStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCoderStatusRequest) ProtoMessage() {}
+
+func (x *GetCoderStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCoderStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetCoderStatusRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{4}
+}
+
+type CoderWorkspace struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Owner    string                 `protobuf:"bytes,2,opt,name=owner,proto3" json:"owner,omitempty"`
+	Name     string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Template string                 `protobuf:"bytes,4,opt,name=template,proto3" json:"template,omitempty"`
+	Status   CoderWorkspaceStatus   `protobuf:"varint,5,opt,name=status,proto3,enum=aven.v1.CoderWorkspaceStatus" json:"status,omitempty"`
+	Agents   []string               `protobuf:"bytes,6,rep,name=agents,proto3" json:"agents,omitempty"`
+	// Id of the Aven machine for this workspace, if one was added.
+	MachineId     string `protobuf:"bytes,7,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CoderWorkspace) Reset() {
+	*x = CoderWorkspace{}
+	mi := &file_aven_v1_machines_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CoderWorkspace) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CoderWorkspace) ProtoMessage() {}
+
+func (x *CoderWorkspace) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CoderWorkspace.ProtoReflect.Descriptor instead.
+func (*CoderWorkspace) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CoderWorkspace) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CoderWorkspace) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *CoderWorkspace) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CoderWorkspace) GetTemplate() string {
+	if x != nil {
+		return x.Template
+	}
+	return ""
+}
+
+func (x *CoderWorkspace) GetStatus() CoderWorkspaceStatus {
+	if x != nil {
+		return x.Status
+	}
+	return CoderWorkspaceStatus_CODER_WORKSPACE_STATUS_UNSPECIFIED
+}
+
+func (x *CoderWorkspace) GetAgents() []string {
+	if x != nil {
+		return x.Agents
+	}
+	return nil
+}
+
+func (x *CoderWorkspace) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
+type CoderWorkspaceList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Workspaces    []*CoderWorkspace      `protobuf:"bytes,1,rep,name=workspaces,proto3" json:"workspaces,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CoderWorkspaceList) Reset() {
+	*x = CoderWorkspaceList{}
+	mi := &file_aven_v1_machines_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CoderWorkspaceList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CoderWorkspaceList) ProtoMessage() {}
+
+func (x *CoderWorkspaceList) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CoderWorkspaceList.ProtoReflect.Descriptor instead.
+func (*CoderWorkspaceList) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *CoderWorkspaceList) GetWorkspaces() []*CoderWorkspace {
+	if x != nil {
+		return x.Workspaces
+	}
+	return nil
+}
+
+type ListCoderWorkspacesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCoderWorkspacesRequest) Reset() {
+	*x = ListCoderWorkspacesRequest{}
+	mi := &file_aven_v1_machines_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCoderWorkspacesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCoderWorkspacesRequest) ProtoMessage() {}
+
+func (x *ListCoderWorkspacesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCoderWorkspacesRequest.ProtoReflect.Descriptor instead.
+func (*ListCoderWorkspacesRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{7}
+}
+
+type StartCoderWorkspaceRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "owner/name" or "name".
+	Workspace     string `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartCoderWorkspaceRequest) Reset() {
+	*x = StartCoderWorkspaceRequest{}
+	mi := &file_aven_v1_machines_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartCoderWorkspaceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartCoderWorkspaceRequest) ProtoMessage() {}
+
+func (x *StartCoderWorkspaceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartCoderWorkspaceRequest.ProtoReflect.Descriptor instead.
+func (*StartCoderWorkspaceRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *StartCoderWorkspaceRequest) GetWorkspace() string {
+	if x != nil {
+		return x.Workspace
+	}
+	return ""
+}
+
+type StopCoderWorkspaceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Workspace     string                 `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StopCoderWorkspaceRequest) Reset() {
+	*x = StopCoderWorkspaceRequest{}
+	mi := &file_aven_v1_machines_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StopCoderWorkspaceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StopCoderWorkspaceRequest) ProtoMessage() {}
+
+func (x *StopCoderWorkspaceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StopCoderWorkspaceRequest.ProtoReflect.Descriptor instead.
+func (*StopCoderWorkspaceRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *StopCoderWorkspaceRequest) GetWorkspace() string {
+	if x != nil {
+		return x.Workspace
+	}
+	return ""
+}
+
 type MachineList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Machines      []*Machine             `protobuf:"bytes,1,rep,name=machines,proto3" json:"machines,omitempty"`
@@ -424,7 +856,7 @@ type MachineList struct {
 
 func (x *MachineList) Reset() {
 	*x = MachineList{}
-	mi := &file_aven_v1_machines_proto_msgTypes[3]
+	mi := &file_aven_v1_machines_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -436,7 +868,7 @@ func (x *MachineList) String() string {
 func (*MachineList) ProtoMessage() {}
 
 func (x *MachineList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[3]
+	mi := &file_aven_v1_machines_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -449,7 +881,7 @@ func (x *MachineList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineList.ProtoReflect.Descriptor instead.
 func (*MachineList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{3}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *MachineList) GetMachines() []*Machine {
@@ -467,7 +899,7 @@ type ListMachinesRequest struct {
 
 func (x *ListMachinesRequest) Reset() {
 	*x = ListMachinesRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[4]
+	mi := &file_aven_v1_machines_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -479,7 +911,7 @@ func (x *ListMachinesRequest) String() string {
 func (*ListMachinesRequest) ProtoMessage() {}
 
 func (x *ListMachinesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[4]
+	mi := &file_aven_v1_machines_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -492,7 +924,7 @@ func (x *ListMachinesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMachinesRequest.ProtoReflect.Descriptor instead.
 func (*ListMachinesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{4}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{11}
 }
 
 type AddMachineRequest struct {
@@ -511,7 +943,7 @@ type AddMachineRequest struct {
 
 func (x *AddMachineRequest) Reset() {
 	*x = AddMachineRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[5]
+	mi := &file_aven_v1_machines_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -523,7 +955,7 @@ func (x *AddMachineRequest) String() string {
 func (*AddMachineRequest) ProtoMessage() {}
 
 func (x *AddMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[5]
+	mi := &file_aven_v1_machines_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -536,7 +968,7 @@ func (x *AddMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddMachineRequest.ProtoReflect.Descriptor instead.
 func (*AddMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{5}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AddMachineRequest) GetName() string {
@@ -603,7 +1035,7 @@ type RemoveMachineRequest struct {
 
 func (x *RemoveMachineRequest) Reset() {
 	*x = RemoveMachineRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[6]
+	mi := &file_aven_v1_machines_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -615,7 +1047,7 @@ func (x *RemoveMachineRequest) String() string {
 func (*RemoveMachineRequest) ProtoMessage() {}
 
 func (x *RemoveMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[6]
+	mi := &file_aven_v1_machines_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -628,7 +1060,7 @@ func (x *RemoveMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveMachineRequest.ProtoReflect.Descriptor instead.
 func (*RemoveMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RemoveMachineRequest) GetMachineId() string {
@@ -647,7 +1079,7 @@ type ConnectMachineRequest struct {
 
 func (x *ConnectMachineRequest) Reset() {
 	*x = ConnectMachineRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[7]
+	mi := &file_aven_v1_machines_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -659,7 +1091,7 @@ func (x *ConnectMachineRequest) String() string {
 func (*ConnectMachineRequest) ProtoMessage() {}
 
 func (x *ConnectMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[7]
+	mi := &file_aven_v1_machines_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -672,7 +1104,7 @@ func (x *ConnectMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectMachineRequest.ProtoReflect.Descriptor instead.
 func (*ConnectMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ConnectMachineRequest) GetMachineId() string {
@@ -693,7 +1125,7 @@ type DisconnectMachineRequest struct {
 
 func (x *DisconnectMachineRequest) Reset() {
 	*x = DisconnectMachineRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[8]
+	mi := &file_aven_v1_machines_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -705,7 +1137,7 @@ func (x *DisconnectMachineRequest) String() string {
 func (*DisconnectMachineRequest) ProtoMessage() {}
 
 func (x *DisconnectMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[8]
+	mi := &file_aven_v1_machines_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -718,7 +1150,7 @@ func (x *DisconnectMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectMachineRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{8}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DisconnectMachineRequest) GetMachineId() string {
@@ -748,7 +1180,7 @@ type SshConfigHost struct {
 
 func (x *SshConfigHost) Reset() {
 	*x = SshConfigHost{}
-	mi := &file_aven_v1_machines_proto_msgTypes[9]
+	mi := &file_aven_v1_machines_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -760,7 +1192,7 @@ func (x *SshConfigHost) String() string {
 func (*SshConfigHost) ProtoMessage() {}
 
 func (x *SshConfigHost) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[9]
+	mi := &file_aven_v1_machines_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -773,7 +1205,7 @@ func (x *SshConfigHost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SshConfigHost.ProtoReflect.Descriptor instead.
 func (*SshConfigHost) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{9}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SshConfigHost) GetAlias() string {
@@ -813,7 +1245,7 @@ type SshConfigHostList struct {
 
 func (x *SshConfigHostList) Reset() {
 	*x = SshConfigHostList{}
-	mi := &file_aven_v1_machines_proto_msgTypes[10]
+	mi := &file_aven_v1_machines_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -825,7 +1257,7 @@ func (x *SshConfigHostList) String() string {
 func (*SshConfigHostList) ProtoMessage() {}
 
 func (x *SshConfigHostList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[10]
+	mi := &file_aven_v1_machines_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -838,7 +1270,7 @@ func (x *SshConfigHostList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SshConfigHostList.ProtoReflect.Descriptor instead.
 func (*SshConfigHostList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{10}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SshConfigHostList) GetHosts() []*SshConfigHost {
@@ -856,7 +1288,7 @@ type ListSshConfigHostsRequest struct {
 
 func (x *ListSshConfigHostsRequest) Reset() {
 	*x = ListSshConfigHostsRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[11]
+	mi := &file_aven_v1_machines_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +1300,7 @@ func (x *ListSshConfigHostsRequest) String() string {
 func (*ListSshConfigHostsRequest) ProtoMessage() {}
 
 func (x *ListSshConfigHostsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[11]
+	mi := &file_aven_v1_machines_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +1313,7 @@ func (x *ListSshConfigHostsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSshConfigHostsRequest.ProtoReflect.Descriptor instead.
 func (*ListSshConfigHostsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{18}
 }
 
 var File_aven_v1_machines_proto protoreflect.FileDescriptor
@@ -911,7 +1343,31 @@ const file_aven_v1_machines_proto_rawDesc = "" +
 	"\vCoderTarget\x12%\n" +
 	"\x0edeployment_url\x18\x01 \x01(\tR\rdeploymentUrl\x12\x1c\n" +
 	"\tworkspace\x18\x02 \x01(\tR\tworkspace\x12\x14\n" +
-	"\x05agent\x18\x03 \x01(\tR\x05agent\";\n" +
+	"\x05agent\x18\x03 \x01(\tR\x05agent\"\x8c\x01\n" +
+	"\vCoderStatus\x12$\n" +
+	"\rauthenticated\x18\x01 \x01(\bR\rauthenticated\x12%\n" +
+	"\x0edeployment_url\x18\x02 \x01(\tR\rdeploymentUrl\x12\x1a\n" +
+	"\busername\x18\x03 \x01(\tR\busername\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\x17\n" +
+	"\x15GetCoderStatusRequest\"\xd4\x01\n" +
+	"\x0eCoderWorkspace\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1a\n" +
+	"\btemplate\x18\x04 \x01(\tR\btemplate\x125\n" +
+	"\x06status\x18\x05 \x01(\x0e2\x1d.aven.v1.CoderWorkspaceStatusR\x06status\x12\x16\n" +
+	"\x06agents\x18\x06 \x03(\tR\x06agents\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\a \x01(\tR\tmachineId\"M\n" +
+	"\x12CoderWorkspaceList\x127\n" +
+	"\n" +
+	"workspaces\x18\x01 \x03(\v2\x17.aven.v1.CoderWorkspaceR\n" +
+	"workspaces\"\x1c\n" +
+	"\x1aListCoderWorkspacesRequest\":\n" +
+	"\x1aStartCoderWorkspaceRequest\x12\x1c\n" +
+	"\tworkspace\x18\x01 \x01(\tR\tworkspace\"9\n" +
+	"\x19StopCoderWorkspaceRequest\x12\x1c\n" +
+	"\tworkspace\x18\x01 \x01(\tR\tworkspace\";\n" +
 	"\vMachineList\x12,\n" +
 	"\bmachines\x18\x01 \x03(\v2\x10.aven.v1.MachineR\bmachines\"\x15\n" +
 	"\x13ListMachinesRequest\"\xa1\x01\n" +
@@ -948,7 +1404,15 @@ const file_aven_v1_machines_proto_rawDesc = "" +
 	"\x1aMACHINE_STATE_DISCONNECTED\x10\x01\x12\x1c\n" +
 	"\x18MACHINE_STATE_CONNECTING\x10\x02\x12\x1b\n" +
 	"\x17MACHINE_STATE_CONNECTED\x10\x03\x12\x17\n" +
-	"\x13MACHINE_STATE_ERROR\x10\x04B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x13MACHINE_STATE_ERROR\x10\x04*\x95\x02\n" +
+	"\x14CoderWorkspaceStatus\x12&\n" +
+	"\"CODER_WORKSPACE_STATUS_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fCODER_WORKSPACE_STATUS_STARTING\x10\x01\x12\"\n" +
+	"\x1eCODER_WORKSPACE_STATUS_RUNNING\x10\x02\x12#\n" +
+	"\x1fCODER_WORKSPACE_STATUS_STOPPING\x10\x03\x12\"\n" +
+	"\x1eCODER_WORKSPACE_STATUS_STOPPED\x10\x04\x12!\n" +
+	"\x1dCODER_WORKSPACE_STATUS_FAILED\x10\x05\x12 \n" +
+	"\x1cCODER_WORKSPACE_STATUS_OTHER\x10\x06B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_machines_proto_rawDescOnce sync.Once
@@ -962,38 +1426,48 @@ func file_aven_v1_machines_proto_rawDescGZIP() []byte {
 	return file_aven_v1_machines_proto_rawDescData
 }
 
-var file_aven_v1_machines_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_aven_v1_machines_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_aven_v1_machines_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_aven_v1_machines_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_aven_v1_machines_proto_goTypes = []any{
-	(MachineKind)(0),                  // 0: aven.v1.MachineKind
-	(MachineState)(0),                 // 1: aven.v1.MachineState
-	(*Machine)(nil),                   // 2: aven.v1.Machine
-	(*SshTarget)(nil),                 // 3: aven.v1.SshTarget
-	(*CoderTarget)(nil),               // 4: aven.v1.CoderTarget
-	(*MachineList)(nil),               // 5: aven.v1.MachineList
-	(*ListMachinesRequest)(nil),       // 6: aven.v1.ListMachinesRequest
-	(*AddMachineRequest)(nil),         // 7: aven.v1.AddMachineRequest
-	(*RemoveMachineRequest)(nil),      // 8: aven.v1.RemoveMachineRequest
-	(*ConnectMachineRequest)(nil),     // 9: aven.v1.ConnectMachineRequest
-	(*DisconnectMachineRequest)(nil),  // 10: aven.v1.DisconnectMachineRequest
-	(*SshConfigHost)(nil),             // 11: aven.v1.SshConfigHost
-	(*SshConfigHostList)(nil),         // 12: aven.v1.SshConfigHostList
-	(*ListSshConfigHostsRequest)(nil), // 13: aven.v1.ListSshConfigHostsRequest
+	(MachineKind)(0),                   // 0: aven.v1.MachineKind
+	(MachineState)(0),                  // 1: aven.v1.MachineState
+	(CoderWorkspaceStatus)(0),          // 2: aven.v1.CoderWorkspaceStatus
+	(*Machine)(nil),                    // 3: aven.v1.Machine
+	(*SshTarget)(nil),                  // 4: aven.v1.SshTarget
+	(*CoderTarget)(nil),                // 5: aven.v1.CoderTarget
+	(*CoderStatus)(nil),                // 6: aven.v1.CoderStatus
+	(*GetCoderStatusRequest)(nil),      // 7: aven.v1.GetCoderStatusRequest
+	(*CoderWorkspace)(nil),             // 8: aven.v1.CoderWorkspace
+	(*CoderWorkspaceList)(nil),         // 9: aven.v1.CoderWorkspaceList
+	(*ListCoderWorkspacesRequest)(nil), // 10: aven.v1.ListCoderWorkspacesRequest
+	(*StartCoderWorkspaceRequest)(nil), // 11: aven.v1.StartCoderWorkspaceRequest
+	(*StopCoderWorkspaceRequest)(nil),  // 12: aven.v1.StopCoderWorkspaceRequest
+	(*MachineList)(nil),                // 13: aven.v1.MachineList
+	(*ListMachinesRequest)(nil),        // 14: aven.v1.ListMachinesRequest
+	(*AddMachineRequest)(nil),          // 15: aven.v1.AddMachineRequest
+	(*RemoveMachineRequest)(nil),       // 16: aven.v1.RemoveMachineRequest
+	(*ConnectMachineRequest)(nil),      // 17: aven.v1.ConnectMachineRequest
+	(*DisconnectMachineRequest)(nil),   // 18: aven.v1.DisconnectMachineRequest
+	(*SshConfigHost)(nil),              // 19: aven.v1.SshConfigHost
+	(*SshConfigHostList)(nil),          // 20: aven.v1.SshConfigHostList
+	(*ListSshConfigHostsRequest)(nil),  // 21: aven.v1.ListSshConfigHostsRequest
 }
 var file_aven_v1_machines_proto_depIdxs = []int32{
 	0,  // 0: aven.v1.Machine.kind:type_name -> aven.v1.MachineKind
-	3,  // 1: aven.v1.Machine.ssh:type_name -> aven.v1.SshTarget
-	4,  // 2: aven.v1.Machine.coder:type_name -> aven.v1.CoderTarget
+	4,  // 1: aven.v1.Machine.ssh:type_name -> aven.v1.SshTarget
+	5,  // 2: aven.v1.Machine.coder:type_name -> aven.v1.CoderTarget
 	1,  // 3: aven.v1.Machine.state:type_name -> aven.v1.MachineState
-	2,  // 4: aven.v1.MachineList.machines:type_name -> aven.v1.Machine
-	3,  // 5: aven.v1.AddMachineRequest.ssh:type_name -> aven.v1.SshTarget
-	4,  // 6: aven.v1.AddMachineRequest.coder:type_name -> aven.v1.CoderTarget
-	11, // 7: aven.v1.SshConfigHostList.hosts:type_name -> aven.v1.SshConfigHost
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	2,  // 4: aven.v1.CoderWorkspace.status:type_name -> aven.v1.CoderWorkspaceStatus
+	8,  // 5: aven.v1.CoderWorkspaceList.workspaces:type_name -> aven.v1.CoderWorkspace
+	3,  // 6: aven.v1.MachineList.machines:type_name -> aven.v1.Machine
+	4,  // 7: aven.v1.AddMachineRequest.ssh:type_name -> aven.v1.SshTarget
+	5,  // 8: aven.v1.AddMachineRequest.coder:type_name -> aven.v1.CoderTarget
+	19, // 9: aven.v1.SshConfigHostList.hosts:type_name -> aven.v1.SshConfigHost
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_machines_proto_init() }
@@ -1005,7 +1479,7 @@ func file_aven_v1_machines_proto_init() {
 		(*Machine_Ssh)(nil),
 		(*Machine_Coder)(nil),
 	}
-	file_aven_v1_machines_proto_msgTypes[5].OneofWrappers = []any{
+	file_aven_v1_machines_proto_msgTypes[12].OneofWrappers = []any{
 		(*AddMachineRequest_Ssh)(nil),
 		(*AddMachineRequest_Coder)(nil),
 	}
@@ -1014,8 +1488,8 @@ func file_aven_v1_machines_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_machines_proto_rawDesc), len(file_aven_v1_machines_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   12,
+			NumEnums:      3,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

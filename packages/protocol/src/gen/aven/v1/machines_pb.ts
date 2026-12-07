@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/machines.proto.
  */
 export const file_aven_v1_machines: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL21hY2hpbmVzLnByb3RvEgdhdmVuLnYxIqUCCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIgoEa2luZBgDIAEoDjIULmF2ZW4udjEuTWFjaGluZUtpbmQSIQoDc3NoGAQgASgLMhIuYXZlbi52MS5Tc2hUYXJnZXRIABIlCgVjb2RlchgFIAEoCzIULmF2ZW4udjEuQ29kZXJUYXJnZXRIABIkCgVzdGF0ZRgGIAEoDjIVLmF2ZW4udjEuTWFjaGluZVN0YXRlEhQKDHN0YXRlX2RldGFpbBgHIAEoCRIKCgJvcxgIIAEoCRIMCgRhcmNoGAkgASgJEhYKDmRhZW1vbl92ZXJzaW9uGAogASgJEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgLIAEoA0IICgZ0YXJnZXQiTAoJU3NoVGFyZ2V0EgwKBGhvc3QYASABKAkSDAoEdXNlchgCIAEoCRIMCgRwb3J0GAMgASgNEhUKDWlkZW50aXR5X2ZpbGUYBCABKAkiRwoLQ29kZXJUYXJnZXQSFgoOZGVwbG95bWVudF91cmwYASABKAkSEQoJd29ya3NwYWNlGAIgASgJEg0KBWFnZW50GAMgASgJIjEKC01hY2hpbmVMaXN0EiIKCG1hY2hpbmVzGAEgAygLMhAuYXZlbi52MS5NYWNoaW5lIhUKE0xpc3RNYWNoaW5lc1JlcXVlc3QihgEKEUFkZE1hY2hpbmVSZXF1ZXN0EgwKBG5hbWUYASABKAkSIQoDc3NoGAIgASgLMhIuYXZlbi52MS5Tc2hUYXJnZXRIABIlCgVjb2RlchgDIAEoCzIULmF2ZW4udjEuQ29kZXJUYXJnZXRIABIPCgdjb25uZWN0GAQgASgIQggKBnRhcmdldCIqChRSZW1vdmVNYWNoaW5lUmVxdWVzdBISCgptYWNoaW5lX2lkGAEgASgJIisKFUNvbm5lY3RNYWNoaW5lUmVxdWVzdBISCgptYWNoaW5lX2lkGAEgASgJIkoKGERpc2Nvbm5lY3RNYWNoaW5lUmVxdWVzdBISCgptYWNoaW5lX2lkGAEgASgJEhoKEnN0b3BfcmVtb3RlX2RhZW1vbhgCIAEoCCJMCg1Tc2hDb25maWdIb3N0Eg0KBWFsaWFzGAEgASgJEhAKCGhvc3RuYW1lGAIgASgJEgwKBHVzZXIYAyABKAkSDAoEcG9ydBgEIAEoDSI6ChFTc2hDb25maWdIb3N0TGlzdBIlCgVob3N0cxgBIAMoCzIWLmF2ZW4udjEuU3NoQ29uZmlnSG9zdCIbChlMaXN0U3NoQ29uZmlnSG9zdHNSZXF1ZXN0KlkKC01hY2hpbmVLaW5kEhwKGE1BQ0hJTkVfS0lORF9VTlNQRUNJRklFRBAAEhQKEE1BQ0hJTkVfS0lORF9TU0gQARIWChJNQUNISU5FX0tJTkRfQ09ERVIQAiqhAQoMTWFjaGluZVN0YXRlEh0KGU1BQ0hJTkVfU1RBVEVfVU5TUEVDSUZJRUQQABIeChpNQUNISU5FX1NUQVRFX0RJU0NPTk5FQ1RFRBABEhwKGE1BQ0hJTkVfU1RBVEVfQ09OTkVDVElORxACEhsKF01BQ0hJTkVfU1RBVEVfQ09OTkVDVEVEEAMSFwoTTUFDSElORV9TVEFURV9FUlJPUhAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChZhdmVuL3YxL21hY2hpbmVzLnByb3RvEgdhdmVuLnYxIqUCCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIgoEa2luZBgDIAEoDjIULmF2ZW4udjEuTWFjaGluZUtpbmQSIQoDc3NoGAQgASgLMhIuYXZlbi52MS5Tc2hUYXJnZXRIABIlCgVjb2RlchgFIAEoCzIULmF2ZW4udjEuQ29kZXJUYXJnZXRIABIkCgVzdGF0ZRgGIAEoDjIVLmF2ZW4udjEuTWFjaGluZVN0YXRlEhQKDHN0YXRlX2RldGFpbBgHIAEoCRIKCgJvcxgIIAEoCRIMCgRhcmNoGAkgASgJEhYKDmRhZW1vbl92ZXJzaW9uGAogASgJEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgLIAEoA0IICgZ0YXJnZXQiTAoJU3NoVGFyZ2V0EgwKBGhvc3QYASABKAkSDAoEdXNlchgCIAEoCRIMCgRwb3J0GAMgASgNEhUKDWlkZW50aXR5X2ZpbGUYBCABKAkiRwoLQ29kZXJUYXJnZXQSFgoOZGVwbG95bWVudF91cmwYASABKAkSEQoJd29ya3NwYWNlGAIgASgJEg0KBWFnZW50GAMgASgJIl0KC0NvZGVyU3RhdHVzEhUKDWF1dGhlbnRpY2F0ZWQYASABKAgSFgoOZGVwbG95bWVudF91cmwYAiABKAkSEAoIdXNlcm5hbWUYAyABKAkSDQoFZXJyb3IYBCABKAkiFwoVR2V0Q29kZXJTdGF0dXNSZXF1ZXN0Ip4BCg5Db2RlcldvcmtzcGFjZRIKCgJpZBgBIAEoCRINCgVvd25lchgCIAEoCRIMCgRuYW1lGAMgASgJEhAKCHRlbXBsYXRlGAQgASgJEi0KBnN0YXR1cxgFIAEoDjIdLmF2ZW4udjEuQ29kZXJXb3Jrc3BhY2VTdGF0dXMSDgoGYWdlbnRzGAYgAygJEhIKCm1hY2hpbmVfaWQYByABKAkiQQoSQ29kZXJXb3Jrc3BhY2VMaXN0EisKCndvcmtzcGFjZXMYASADKAsyFy5hdmVuLnYxLkNvZGVyV29ya3NwYWNlIhwKGkxpc3RDb2RlcldvcmtzcGFjZXNSZXF1ZXN0Ii8KGlN0YXJ0Q29kZXJXb3Jrc3BhY2VSZXF1ZXN0EhEKCXdvcmtzcGFjZRgBIAEoCSIuChlTdG9wQ29kZXJXb3Jrc3BhY2VSZXF1ZXN0EhEKCXdvcmtzcGFjZRgBIAEoCSIxCgtNYWNoaW5lTGlzdBIiCghtYWNoaW5lcxgBIAMoCzIQLmF2ZW4udjEuTWFjaGluZSIVChNMaXN0TWFjaGluZXNSZXF1ZXN0IoYBChFBZGRNYWNoaW5lUmVxdWVzdBIMCgRuYW1lGAEgASgJEiEKA3NzaBgCIAEoCzISLmF2ZW4udjEuU3NoVGFyZ2V0SAASJQoFY29kZXIYAyABKAsyFC5hdmVuLnYxLkNvZGVyVGFyZ2V0SAASDwoHY29ubmVjdBgEIAEoCEIICgZ0YXJnZXQiKgoUUmVtb3ZlTWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCSIrChVDb25uZWN0TWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCSJKChhEaXNjb25uZWN0TWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCRIaChJzdG9wX3JlbW90ZV9kYWVtb24YAiABKAgiTAoNU3NoQ29uZmlnSG9zdBINCgVhbGlhcxgBIAEoCRIQCghob3N0bmFtZRgCIAEoCRIMCgR1c2VyGAMgASgJEgwKBHBvcnQYBCABKA0iOgoRU3NoQ29uZmlnSG9zdExpc3QSJQoFaG9zdHMYASADKAsyFi5hdmVuLnYxLlNzaENvbmZpZ0hvc3QiGwoZTGlzdFNzaENvbmZpZ0hvc3RzUmVxdWVzdCpZCgtNYWNoaW5lS2luZBIcChhNQUNISU5FX0tJTkRfVU5TUEVDSUZJRUQQABIUChBNQUNISU5FX0tJTkRfU1NIEAESFgoSTUFDSElORV9LSU5EX0NPREVSEAIqoQEKDE1hY2hpbmVTdGF0ZRIdChlNQUNISU5FX1NUQVRFX1VOU1BFQ0lGSUVEEAASHgoaTUFDSElORV9TVEFURV9ESVNDT05ORUNURUQQARIcChhNQUNISU5FX1NUQVRFX0NPTk5FQ1RJTkcQAhIbChdNQUNISU5FX1NUQVRFX0NPTk5FQ1RFRBADEhcKE01BQ0hJTkVfU1RBVEVfRVJST1IQBCqVAgoUQ29kZXJXb3Jrc3BhY2VTdGF0dXMSJgoiQ09ERVJfV09SS1NQQUNFX1NUQVRVU19VTlNQRUNJRklFRBAAEiMKH0NPREVSX1dPUktTUEFDRV9TVEFUVVNfU1RBUlRJTkcQARIiCh5DT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX1JVTk5JTkcQAhIjCh9DT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX1NUT1BQSU5HEAMSIgoeQ09ERVJfV09SS1NQQUNFX1NUQVRVU19TVE9QUEVEEAQSIQodQ09ERVJfV09SS1NQQUNFX1NUQVRVU19GQUlMRUQQBRIgChxDT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX09USEVSEAZCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
 
 /**
  * A remote computer reached through the host daemon. Clients talk only to
@@ -131,22 +131,29 @@ export const SshTargetSchema: GenMessage<SshTarget> = /*@__PURE__*/
   messageDesc(file_aven_v1_machines, 1);
 
 /**
- * Filled in M4 (Coder provider).
+ * A Coder workspace agent. Credentials come from the coder CLI's login
+ * (`coder login`) or CODER_URL / CODER_SESSION_TOKEN; avend stores none.
  *
  * @generated from message aven.v1.CoderTarget
  */
 export type CoderTarget = Message<"aven.v1.CoderTarget"> & {
   /**
+   * Empty uses the coder CLI's current deployment.
+   *
    * @generated from field: string deployment_url = 1;
    */
   deploymentUrl: string;
 
   /**
+   * "owner/name" or "name" (the caller's own workspace).
+   *
    * @generated from field: string workspace = 2;
    */
   workspace: string;
 
   /**
+   * Agent name; empty picks the workspace's only agent.
+   *
    * @generated from field: string agent = 3;
    */
   agent: string;
@@ -158,6 +165,166 @@ export type CoderTarget = Message<"aven.v1.CoderTarget"> & {
  */
 export const CoderTargetSchema: GenMessage<CoderTarget> = /*@__PURE__*/
   messageDesc(file_aven_v1_machines, 2);
+
+/**
+ * @generated from message aven.v1.CoderStatus
+ */
+export type CoderStatus = Message<"aven.v1.CoderStatus"> & {
+  /**
+   * @generated from field: bool authenticated = 1;
+   */
+  authenticated: boolean;
+
+  /**
+   * @generated from field: string deployment_url = 2;
+   */
+  deploymentUrl: string;
+
+  /**
+   * @generated from field: string username = 3;
+   */
+  username: string;
+
+  /**
+   * @generated from field: string error = 4;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message aven.v1.CoderStatus.
+ * Use `create(CoderStatusSchema)` to create a new message.
+ */
+export const CoderStatusSchema: GenMessage<CoderStatus> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 3);
+
+/**
+ * @generated from message aven.v1.GetCoderStatusRequest
+ */
+export type GetCoderStatusRequest = Message<"aven.v1.GetCoderStatusRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.GetCoderStatusRequest.
+ * Use `create(GetCoderStatusRequestSchema)` to create a new message.
+ */
+export const GetCoderStatusRequestSchema: GenMessage<GetCoderStatusRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 4);
+
+/**
+ * @generated from message aven.v1.CoderWorkspace
+ */
+export type CoderWorkspace = Message<"aven.v1.CoderWorkspace"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string owner = 2;
+   */
+  owner: string;
+
+  /**
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string template = 4;
+   */
+  template: string;
+
+  /**
+   * @generated from field: aven.v1.CoderWorkspaceStatus status = 5;
+   */
+  status: CoderWorkspaceStatus;
+
+  /**
+   * @generated from field: repeated string agents = 6;
+   */
+  agents: string[];
+
+  /**
+   * Id of the Aven machine for this workspace, if one was added.
+   *
+   * @generated from field: string machine_id = 7;
+   */
+  machineId: string;
+};
+
+/**
+ * Describes the message aven.v1.CoderWorkspace.
+ * Use `create(CoderWorkspaceSchema)` to create a new message.
+ */
+export const CoderWorkspaceSchema: GenMessage<CoderWorkspace> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 5);
+
+/**
+ * @generated from message aven.v1.CoderWorkspaceList
+ */
+export type CoderWorkspaceList = Message<"aven.v1.CoderWorkspaceList"> & {
+  /**
+   * @generated from field: repeated aven.v1.CoderWorkspace workspaces = 1;
+   */
+  workspaces: CoderWorkspace[];
+};
+
+/**
+ * Describes the message aven.v1.CoderWorkspaceList.
+ * Use `create(CoderWorkspaceListSchema)` to create a new message.
+ */
+export const CoderWorkspaceListSchema: GenMessage<CoderWorkspaceList> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 6);
+
+/**
+ * @generated from message aven.v1.ListCoderWorkspacesRequest
+ */
+export type ListCoderWorkspacesRequest = Message<"aven.v1.ListCoderWorkspacesRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.ListCoderWorkspacesRequest.
+ * Use `create(ListCoderWorkspacesRequestSchema)` to create a new message.
+ */
+export const ListCoderWorkspacesRequestSchema: GenMessage<ListCoderWorkspacesRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 7);
+
+/**
+ * @generated from message aven.v1.StartCoderWorkspaceRequest
+ */
+export type StartCoderWorkspaceRequest = Message<"aven.v1.StartCoderWorkspaceRequest"> & {
+  /**
+   * "owner/name" or "name".
+   *
+   * @generated from field: string workspace = 1;
+   */
+  workspace: string;
+};
+
+/**
+ * Describes the message aven.v1.StartCoderWorkspaceRequest.
+ * Use `create(StartCoderWorkspaceRequestSchema)` to create a new message.
+ */
+export const StartCoderWorkspaceRequestSchema: GenMessage<StartCoderWorkspaceRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 8);
+
+/**
+ * @generated from message aven.v1.StopCoderWorkspaceRequest
+ */
+export type StopCoderWorkspaceRequest = Message<"aven.v1.StopCoderWorkspaceRequest"> & {
+  /**
+   * @generated from field: string workspace = 1;
+   */
+  workspace: string;
+};
+
+/**
+ * Describes the message aven.v1.StopCoderWorkspaceRequest.
+ * Use `create(StopCoderWorkspaceRequestSchema)` to create a new message.
+ */
+export const StopCoderWorkspaceRequestSchema: GenMessage<StopCoderWorkspaceRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 9);
 
 /**
  * @generated from message aven.v1.MachineList
@@ -174,7 +341,7 @@ export type MachineList = Message<"aven.v1.MachineList"> & {
  * Use `create(MachineListSchema)` to create a new message.
  */
 export const MachineListSchema: GenMessage<MachineList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 3);
+  messageDesc(file_aven_v1_machines, 10);
 
 /**
  * @generated from message aven.v1.ListMachinesRequest
@@ -187,7 +354,7 @@ export type ListMachinesRequest = Message<"aven.v1.ListMachinesRequest"> & {
  * Use `create(ListMachinesRequestSchema)` to create a new message.
  */
 export const ListMachinesRequestSchema: GenMessage<ListMachinesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 4);
+  messageDesc(file_aven_v1_machines, 11);
 
 /**
  * @generated from message aven.v1.AddMachineRequest
@@ -228,7 +395,7 @@ export type AddMachineRequest = Message<"aven.v1.AddMachineRequest"> & {
  * Use `create(AddMachineRequestSchema)` to create a new message.
  */
 export const AddMachineRequestSchema: GenMessage<AddMachineRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 5);
+  messageDesc(file_aven_v1_machines, 12);
 
 /**
  * @generated from message aven.v1.RemoveMachineRequest
@@ -245,7 +412,7 @@ export type RemoveMachineRequest = Message<"aven.v1.RemoveMachineRequest"> & {
  * Use `create(RemoveMachineRequestSchema)` to create a new message.
  */
 export const RemoveMachineRequestSchema: GenMessage<RemoveMachineRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 6);
+  messageDesc(file_aven_v1_machines, 13);
 
 /**
  * @generated from message aven.v1.ConnectMachineRequest
@@ -262,7 +429,7 @@ export type ConnectMachineRequest = Message<"aven.v1.ConnectMachineRequest"> & {
  * Use `create(ConnectMachineRequestSchema)` to create a new message.
  */
 export const ConnectMachineRequestSchema: GenMessage<ConnectMachineRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 7);
+  messageDesc(file_aven_v1_machines, 14);
 
 /**
  * @generated from message aven.v1.DisconnectMachineRequest
@@ -286,7 +453,7 @@ export type DisconnectMachineRequest = Message<"aven.v1.DisconnectMachineRequest
  * Use `create(DisconnectMachineRequestSchema)` to create a new message.
  */
 export const DisconnectMachineRequestSchema: GenMessage<DisconnectMachineRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 8);
+  messageDesc(file_aven_v1_machines, 15);
 
 /**
  * Host entries from ~/.ssh/config, to offer when adding a machine.
@@ -320,7 +487,7 @@ export type SshConfigHost = Message<"aven.v1.SshConfigHost"> & {
  * Use `create(SshConfigHostSchema)` to create a new message.
  */
 export const SshConfigHostSchema: GenMessage<SshConfigHost> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 9);
+  messageDesc(file_aven_v1_machines, 16);
 
 /**
  * @generated from message aven.v1.SshConfigHostList
@@ -337,7 +504,7 @@ export type SshConfigHostList = Message<"aven.v1.SshConfigHostList"> & {
  * Use `create(SshConfigHostListSchema)` to create a new message.
  */
 export const SshConfigHostListSchema: GenMessage<SshConfigHostList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 10);
+  messageDesc(file_aven_v1_machines, 17);
 
 /**
  * @generated from message aven.v1.ListSshConfigHostsRequest
@@ -350,7 +517,7 @@ export type ListSshConfigHostsRequest = Message<"aven.v1.ListSshConfigHostsReque
  * Use `create(ListSshConfigHostsRequestSchema)` to create a new message.
  */
 export const ListSshConfigHostsRequestSchema: GenMessage<ListSshConfigHostsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 11);
+  messageDesc(file_aven_v1_machines, 18);
 
 /**
  * @generated from enum aven.v1.MachineKind
@@ -413,4 +580,52 @@ export enum MachineState {
  */
 export const MachineStateSchema: GenEnum<MachineState> = /*@__PURE__*/
   enumDesc(file_aven_v1_machines, 1);
+
+/**
+ * @generated from enum aven.v1.CoderWorkspaceStatus
+ */
+export enum CoderWorkspaceStatus {
+  /**
+   * @generated from enum value: CODER_WORKSPACE_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CODER_WORKSPACE_STATUS_STARTING = 1;
+   */
+  STARTING = 1,
+
+  /**
+   * @generated from enum value: CODER_WORKSPACE_STATUS_RUNNING = 2;
+   */
+  RUNNING = 2,
+
+  /**
+   * @generated from enum value: CODER_WORKSPACE_STATUS_STOPPING = 3;
+   */
+  STOPPING = 3,
+
+  /**
+   * @generated from enum value: CODER_WORKSPACE_STATUS_STOPPED = 4;
+   */
+  STOPPED = 4,
+
+  /**
+   * @generated from enum value: CODER_WORKSPACE_STATUS_FAILED = 5;
+   */
+  FAILED = 5,
+
+  /**
+   * Pending, deleting, canceled, and anything newer.
+   *
+   * @generated from enum value: CODER_WORKSPACE_STATUS_OTHER = 6;
+   */
+  OTHER = 6,
+}
+
+/**
+ * Describes the enum aven.v1.CoderWorkspaceStatus.
+ */
+export const CoderWorkspaceStatusSchema: GenEnum<CoderWorkspaceStatus> = /*@__PURE__*/
+  enumDesc(file_aven_v1_machines, 2);
 

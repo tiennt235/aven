@@ -66,6 +66,10 @@ message ClientFrame {
     ConnectMachineRequest connect_machine = 63;
     DisconnectMachineRequest disconnect_machine = 64;
     ListSshConfigHostsRequest list_ssh_config_hosts = 65;
+    GetCoderStatusRequest get_coder_status = 66;
+    ListCoderWorkspacesRequest list_coder_workspaces = 67;
+    StartCoderWorkspaceRequest start_coder_workspace = 68;
+    StopCoderWorkspaceRequest stop_coder_workspace = 69;
 
     // Files (files.proto)
     ListDirRequest list_dir = 70;
@@ -115,6 +119,9 @@ message ServerFrame {
     Machine machine = 60;
     MachineList machine_list = 61;
     SshConfigHostList ssh_config_host_list = 62;
+    CoderStatus coder_status = 63;
+    CoderWorkspaceList coder_workspace_list = 64;
+    CoderWorkspace coder_workspace = 65;
 
     FileEntry file_entry = 70;
     DirListing dir_listing = 71;

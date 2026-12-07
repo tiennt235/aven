@@ -48,11 +48,61 @@ message SshTarget {
   string identity_file = 4;
 }
 
-// Filled in M4 (Coder provider).
+// A Coder workspace agent. Credentials come from the coder CLI's login
+// (`coder login`) or CODER_URL / CODER_SESSION_TOKEN; avend stores none.
 message CoderTarget {
+  // Empty uses the coder CLI's current deployment.
   string deployment_url = 1;
+  // "owner/name" or "name" (the caller's own workspace).
   string workspace = 2;
+  // Agent name; empty picks the workspace's only agent.
   string agent = 3;
+}
+
+message CoderStatus {
+  bool authenticated = 1;
+  string deployment_url = 2;
+  string username = 3;
+  string error = 4;
+}
+
+message GetCoderStatusRequest {}
+
+enum CoderWorkspaceStatus {
+  CODER_WORKSPACE_STATUS_UNSPECIFIED = 0;
+  CODER_WORKSPACE_STATUS_STARTING = 1;
+  CODER_WORKSPACE_STATUS_RUNNING = 2;
+  CODER_WORKSPACE_STATUS_STOPPING = 3;
+  CODER_WORKSPACE_STATUS_STOPPED = 4;
+  CODER_WORKSPACE_STATUS_FAILED = 5;
+  // Pending, deleting, canceled, and anything newer.
+  CODER_WORKSPACE_STATUS_OTHER = 6;
+}
+
+message CoderWorkspace {
+  string id = 1;
+  string owner = 2;
+  string name = 3;
+  string template = 4;
+  CoderWorkspaceStatus status = 5;
+  repeated string agents = 6;
+  // Id of the Aven machine for this workspace, if one was added.
+  string machine_id = 7;
+}
+
+message CoderWorkspaceList {
+  repeated CoderWorkspace workspaces = 1;
+}
+
+message ListCoderWorkspacesRequest {}
+
+message StartCoderWorkspaceRequest {
+  // "owner/name" or "name".
+  string workspace = 1;
+}
+
+message StopCoderWorkspaceRequest {
+  string workspace = 1;
 }
 
 message MachineList {

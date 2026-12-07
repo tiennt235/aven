@@ -36,7 +36,13 @@ import type {
   WatchPathRequestSchema,
   WriteFileRequestSchema,
 } from "./gen/aven/v1/files_pb.js";
-import type { AddMachineRequestSchema, Machine, SshConfigHost } from "./gen/aven/v1/machines_pb.js";
+import type {
+  AddMachineRequestSchema,
+  CoderStatus,
+  CoderWorkspace,
+  Machine,
+  SshConfigHost,
+} from "./gen/aven/v1/machines_pb.js";
 import type {
   AddProjectRequestSchema,
   CreateWorktreeRequestSchema,
@@ -282,6 +288,23 @@ export class AvenClient {
 
   async listSshConfigHosts(): Promise<SshConfigHost[]> {
     return (await this.request({ case: "listSshConfigHosts", value: {} }, "sshConfigHostList")).hosts;
+  }
+
+  getCoderStatus(): Promise<CoderStatus> {
+    return this.request({ case: "getCoderStatus", value: {} }, "coderStatus");
+  }
+
+  async listCoderWorkspaces(): Promise<CoderWorkspace[]> {
+    return (await this.request({ case: "listCoderWorkspaces", value: {} }, "coderWorkspaceList")).workspaces;
+  }
+
+  /** Resolves once the start build is queued; follow progress via list or machine events. */
+  startCoderWorkspace(workspace: string): Promise<CoderWorkspace> {
+    return this.request({ case: "startCoderWorkspace", value: { workspace } }, "coderWorkspace");
+  }
+
+  stopCoderWorkspace(workspace: string): Promise<CoderWorkspace> {
+    return this.request({ case: "stopCoderWorkspace", value: { workspace } }, "coderWorkspace");
   }
 
   // --- files (any machine) and transfers (host) ---

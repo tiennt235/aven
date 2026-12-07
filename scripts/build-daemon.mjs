@@ -2,6 +2,9 @@
 // Builds avend.
 //   node scripts/build-daemon.mjs           -> daemon/bin/host/avend for this machine
 //   node scripts/build-daemon.mjs --all     -> every release target under daemon/bin/<os>-<arch>/
+//   node scripts/build-daemon.mjs --host darwin/amd64 -> daemon/bin/host/avend for that target
+//     (packaging an app for another arch than this machine's)
+// AVEN_VERSION sets the version (release builds pass the tag, e.g. v1.2.3).
 // Remote machines are Linux/macOS only; Windows is a host (desktop) target.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -20,7 +23,7 @@ const targets = [
 ];
 
 function build(goos, goarch, outDir) {
-  const exe = goos === "windows" ? "avend.exe" : "avend";
+  const exe = (goos ?? (process.platform === "win32" ? "windows" : "")) === "windows" ? "avend.exe" : "avend";
   const out = join(daemon, "bin", outDir, exe);
   execFileSync(
     "go",
@@ -30,8 +33,16 @@ function build(goos, goarch, outDir) {
   console.log(`built ${out}`);
 }
 
+const hostFlag = process.argv.indexOf("--host");
 if (process.argv.includes("--all")) {
   for (const [os, arch] of targets) build(os, arch, `${os}-${arch}`);
+} else if (hostFlag >= 0) {
+  const [os, arch] = (process.argv[hostFlag + 1] ?? "").split("/");
+  if (!targets.some(([o, a]) => o === os && a === arch)) {
+    console.error(`--host wants one of ${targets.map((t) => t.join("/")).join(", ")}`);
+    process.exit(2);
+  }
+  build(os, arch, "host");
 } else {
   build(undefined, undefined, "host");
 }

@@ -181,7 +181,7 @@ export function TerminalPane({
         }}
       />
       {menu ? (
-        <div ref={menuEl} className="menu context-menu" role="menu" aria-label="Terminal" style={{ left: menu.x, top: menu.y, position: "fixed" }}>
+        <div ref={menuEl} className="menu context-menu term-menu" role="menu" aria-label="Terminal" style={{ left: menu.x, top: menu.y, position: "fixed" }}>
           <button
             type="button"
             role="menuitem"

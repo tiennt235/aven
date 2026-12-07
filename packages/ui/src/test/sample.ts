@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { AgentStatus, ChecksState, CoderStatusSchema, DeviceSchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema } from "@aven/protocol";
+import { AgentStatus, ChecksState, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema } from "@aven/protocol";
 import { FakeDaemon } from "./fakeDaemon.js";
 
 const esc = "\x1b[";
@@ -191,6 +191,24 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   build.addProfile({ name: "bench", kind: "claude-code", description: "Runs Go benchmarks and compares" });
   d.remoteAccess = { ...d.remoteAccess, enabled: true, bindAddress: "100.101.102.103", port: 7420, urls: ["http://100.101.102.103:7420/"] };
   d.devices.set("dev_1", create(DeviceSchema, { id: "dev_1", name: "Pixel 9", pairedAtUnixMs: BigInt(Date.now() - 86_400_000 * 3), lastSeenUnixMs: BigInt(Date.now() - 600_000), lastAddress: "100.90.4.7:52114" }));
+
+  // M8: a knowledge vault and two Claude Code transcripts of the fix-login worktree.
+  d.addVault({ name: "team-notes", remoteUrl: "https://github.com/dev/team-notes.git", noteCount: 42, lastSyncedAtUnixMs: BigInt(Date.now() - 3_600_000), defaultForProjectIds: [aven.id] });
+  const tnow = Date.now();
+  d.transcripts.push(
+    {
+      summary: create(TranscriptSummarySchema, { path: "/home/dev/.claude/projects/fix-login/a1.jsonl", kind: "claude-code", title: "Fix the login redirect loop", cwd: login.path, startedAtUnixMs: BigInt(tnow - 7_200_000), updatedAtUnixMs: BigInt(tnow - 600_000), messageCount: 3 }),
+      messages: [
+        create(TranscriptMessageSchema, { index: 0, role: "user", text: "Fix the login redirect loop" }),
+        create(TranscriptMessageSchema, { index: 1, role: "assistant", text: "The session cookie is set with SameSite=Strict, so the OAuth callback arrives without it and bounces to /login again." }),
+        create(TranscriptMessageSchema, { index: 2, role: "assistant", text: "Changed it to SameSite=Lax for the callback route only; added a regression test." }),
+      ],
+    },
+    {
+      summary: create(TranscriptSummarySchema, { path: "/home/dev/.claude/projects/fix-login/a0.jsonl", kind: "claude-code", title: "Reproduce the redirect in tests", cwd: login.path, startedAtUnixMs: BigInt(tnow - 86_400_000), updatedAtUnixMs: BigInt(tnow - 80_000_000), messageCount: 1 }),
+      messages: [create(TranscriptMessageSchema, { index: 0, role: "user", text: "Write a failing test for the redirect" })],
+    },
+  );
 
   // M4: Coder workspaces (logged in).
   d.coder = create(CoderStatusSchema, { authenticated: true, username: "dev", deploymentUrl: "https://coder.example.com" });

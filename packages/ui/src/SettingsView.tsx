@@ -1,4 +1,6 @@
 import { RemoteAccessSettings } from "./access/index.js";
+import type { PickDirectory } from "./forms.js";
+import { VaultSettings } from "./knowledge/index.js";
 import { setSetting, useSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
 
@@ -11,12 +13,15 @@ export function SettingsView({
   localClient,
   embeddedBrowser,
   onProfiles,
+  pickDirectory,
 }: {
   hostState: StoreState;
   /** This client talks to the host daemon over its local socket (desktop), not through remote access. */
   localClient: boolean;
   embeddedBrowser: boolean;
   onProfiles: () => void;
+  /** Native folder picker (desktop) for "Use a local folder". */
+  pickDirectory?: PickDirectory | undefined;
 }) {
   const settings = useSettings();
   const info = hostState.info;
@@ -54,6 +59,15 @@ export function SettingsView({
             : "This client has no embedded browser: Aven browser tabs show a link to open."}{" "}
           Saved on this device.
         </p>
+      </section>
+
+      <section className="panel" aria-label="Knowledge">
+        <h2>Knowledge</h2>
+        {client ? (
+          <VaultSettings client={client} pickDirectory={localClient ? pickDirectory : undefined} />
+        ) : (
+          <p className="quiet">Not connected to the daemon.</p>
+        )}
       </section>
 
       <section className="panel" aria-label="Agents">

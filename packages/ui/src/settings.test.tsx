@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { StartAgentRequest } from "@aven/protocol";
+import { create } from "@bufbuild/protobuf";
+import { TranscriptSummarySchema, type StartAgentRequest } from "@aven/protocol";
 import { App } from "./App.js";
 import type { BrowserHost } from "./browserHost.js";
 import { getSettings, resetSettings } from "./settings.js";
@@ -195,14 +196,48 @@ describe("Distill selection", () => {
 
     fireEvent.contextMenu(host, { clientX: 200, clientY: 200 });
     fireEvent.click(within(await screen.findByRole("menu", { name: "Terminal" })).getByRole("menuitem", { name: /Distill selection/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Distill selection" });
-    expect(within(dialog).getByLabelText("Selected text").textContent).toContain("FAIL cache_test.go:41 stale entry");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The knowledge panel opens on the host with the selection as its terminal source.
+    let form = await screen.findByRole("form", { name: "Distill into notes" });
+    const text = within(form).getByRole("textbox", { name: "Terminal selection" }) as HTMLTextAreaElement;
+    expect(text.value).toContain("FAIL cache_test.go:41 stale entry");
+    expect(within(form).getByRole("tab", { name: "Terminal" }).getAttribute("aria-selected")).toBe("true");
+    // Distill drafts notes into the vault.
+    fireEvent.submit(form);
+    await waitFor(() => expect(d.callsOf("distill")).toHaveLength(1));
+    expect(JSON.stringify(d.callsOf("distill")[0], (_k, v) => (typeof v === "bigint" ? String(v) : v))).toContain("stale entry");
 
-    // Ctrl+Shift+D does the same, with the selection still there.
-    const ta = host.querySelector("textarea")!;
+    // Back to the worktree (a fresh terminal): select, then Ctrl+Shift+D.
+    fireEvent.click(await within(sidebar()).findByText("main"));
+    const host2 = await waitFor(() => {
+      const el = document.querySelector(".terminal-pane:not([hidden]) .terminal-host") as HTMLElement;
+      expect(el?.textContent).toContain("stale entry");
+      return el;
+    });
+    fireEvent.contextMenu(host2, { clientX: 200, clientY: 200 });
+    fireEvent.click(within(await screen.findByRole("menu", { name: "Terminal" })).getByRole("menuitem", { name: "Select all" }));
+    const ta = host2.querySelector("textarea")!;
     fireEvent.keyDown(ta, { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true, keyCode: 68 });
-    await screen.findByRole("dialog", { name: "Distill selection" });
+    form = await screen.findByRole("form", { name: "Distill into notes" });
+    expect((within(form).getByRole("textbox", { name: "Terminal selection" }) as HTMLTextAreaElement).value).toContain("stale entry");
+  });
+
+  it("mounts vault settings in Settings and opens Knowledge from the sidebar for the worktree", async () => {
+    const { d, wt } = seeded();
+    d.addVault({ name: "team-notes", remoteUrl: "https://github.com/dev/team-notes.git" });
+    d.transcripts.push({
+      summary: create(TranscriptSummarySchema, { path: "/home/dev/.claude/projects/x/1.jsonl", kind: "claude-code", title: "Fix cache staleness", cwd: REPO, messageCount: 2 }),
+      messages: [],
+    });
+    start(d, { localClient: true });
+    fireEvent.click(await within(sidebar()).findByRole("button", { name: "Settings" }));
+    const kn = await screen.findByRole("region", { name: "Knowledge vaults" });
+    await within(kn).findByText("team-notes");
+
+    fireEvent.click(await within(sidebar()).findByText("main"));
+    await screen.findByRole("tablist", { name: "Terminals" });
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Knowledge/ }));
+    await screen.findByRole("form", { name: "Distill into notes" });
+    await screen.findByText("Fix cache staleness");
+    expect(d.callsOf("listTranscripts")).toContainEqual(expect.objectContaining({ cwd: wt.path }));
   });
 });

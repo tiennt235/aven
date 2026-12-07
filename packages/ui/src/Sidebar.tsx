@@ -105,6 +105,18 @@ export function Sidebar({
           </span>
           <span className="grow">Profiles{machine ? <span className="muted"> · {machineName}</span> : null}</span>
         </button>
+        <button
+          className={`nav-row ${view.kind === "knowledge" ? "active" : ""}`}
+          type="button"
+          disabled={hostState.client === null}
+          title="Distill transcripts and terminal output into notes in a knowledge vault"
+          onClick={() => onView({ kind: "knowledge" })}
+        >
+          <span className="glyph" aria-hidden>
+            ✎
+          </span>
+          <span className="grow">Knowledge</span>
+        </button>
 
         <div className="section-head">
           <h2 className="ellipsis">

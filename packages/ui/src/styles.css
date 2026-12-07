@@ -415,6 +415,8 @@ textarea.input { resize: vertical; }
 .upload { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .upload progress { width: 90px; }
 .context-menu { position: absolute; width: 190px; right: auto; }
+.term-menu { width: 250px; }
+.term-menu .menu-item span { white-space: nowrap; }
 .menu-item.danger { color: var(--bad); }
 
 .file-viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }

@@ -7,8 +7,9 @@ import { browserSocket, type CdpSocketFactory } from "./cdp.js";
 import { describeError } from "./errors.js";
 import { PortsPanel, PortsStrip } from "./PortsPanel.js";
 import { getSettings } from "./settings.js";
-import { Modal } from "./Modal.js";
+import type { StoreState } from "./store.js";
 import { ProfilesPanel } from "./profiles/ProfilesPanel.js";
+import { KnowledgePanel, terminalSource, type KnowledgeSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { hostReachable, isOpenable, isWebUrl } from "./urls.js";
@@ -51,6 +52,13 @@ export interface AppProps {
 /** What "Distill selection…" and similar entry points hand to the knowledge flow. */
 export type KnowledgeRequest = { kind: "terminal"; text: string; worktreeId: string; machine: string };
 
+/** The knowledge view's source and a key that remounts the panel for each new request. */
+interface KnowledgeOpen {
+  seq: number;
+  machine: string;
+  source?: KnowledgeSource;
+}
+
 let toastSeq = 0;
 
 export function App({ connection, pickDirectory, hostPathForFile, openExternal, browserHost, cdpSocket = browserSocket, localClient = false }: AppProps) {
@@ -77,9 +85,12 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   useEffect(() => panes.listen(), [panes]);
   const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  /** Open knowledge request (placeholder dialog until the knowledge panel lands). */
-  const [knowledge, setKnowledge] = useState<KnowledgeRequest | null>(null);
-  const openKnowledge = (r: KnowledgeRequest) => setKnowledge(r);
+  const [knowledge, setKnowledge] = useState<KnowledgeOpen>({ seq: 0, machine: HOST });
+  /** Opens the knowledge view for a worktree, with a source when one was picked. */
+  const openKnowledge = (r: KnowledgeRequest) => {
+    setKnowledge((k) => ({ seq: k.seq + 1, machine: r.machine, source: terminalSource(r.text) }));
+    setView({ kind: "knowledge", worktreeId: r.worktreeId });
+  };
 
   const remote = machine ? hostState.machines.get(machine) : undefined;
   const entry = entries.find((e) => e.id === machine);
@@ -116,7 +127,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   }, [view, worktree, state]);
 
   const title =
-    view.kind === "agents" ? "Agents" : view.kind === "settings" ? "Settings" : view.kind === "profiles" ? `Profiles · ${machineLabel(machine)}` : machineLabel(machine);
+    view.kind === "agents" ? "Agents" : view.kind === "settings" ? "Settings" : view.kind === "knowledge" ? "Knowledge" : view.kind === "profiles" ? `Profiles · ${machineLabel(machine)}` : machineLabel(machine);
 
   const env: FileEnv = {
     machines: entries.filter((e) => e.state.client).map((e) => ({ id: e.id, label: machineLabel(e.id), client: e.state.client })),
@@ -229,6 +240,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         view={view}
         onView={(v) => {
           if (v.kind === "files") return openFiles();
+          if (v.kind === "knowledge") {
+            setKnowledge((k) => ({ seq: k.seq + 1, machine }));
+            return setView({ kind: "knowledge", worktreeId: lastWorktree[machine] });
+          }
           if (v.kind === "worktree") setLastWorktree((w) => ({ ...w, [machine]: v.worktreeId }));
           setView(v);
         }}
@@ -306,6 +321,20 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 localClient={localClient}
                 embeddedBrowser={Boolean(browserHost)}
                 onProfiles={() => setView({ kind: "profiles" })}
+                pickDirectory={pickDirectory}
+              />
+            ) : view.kind === "knowledge" ? (
+              <KnowledgeView
+                key={knowledge.seq}
+                hostState={hostState}
+                state={state}
+                remote={knowledge.machine !== HOST}
+                machineLabel={machineLabel(knowledge.machine)}
+                worktreeId={view.worktreeId}
+                source={knowledge.source}
+                onClose={() =>
+                  setView(view.worktreeId && state?.worktrees.has(view.worktreeId) ? { kind: "worktree", worktreeId: view.worktreeId } : { kind: "host" })
+                }
               />
             ) : view.kind === "profiles" ? (
               <div className="page">
@@ -345,29 +374,53 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         )}
       </main>
       <Toasts toasts={toasts} onDismiss={dismiss} />
-      {knowledge ? <DistillPlaceholder request={knowledge} machineLabel={machineLabel(knowledge.machine)} onClose={() => setKnowledge(null)} /> : null}
     </div>
   );
 }
 
-/** Stands in for the knowledge panel: shows what would be distilled. */
-function DistillPlaceholder({ request, machineLabel, onClose }: { request: KnowledgeRequest; machineLabel: string; onClose: () => void }) {
-  const lines = request.text.split("\n").length;
+/**
+ * KnowledgePanel on the host daemon, which owns the vaults and runs the
+ * distill CLI. Transcripts are read on the host too, so a remote
+ * worktree's path and project only apply to host worktrees.
+ */
+function KnowledgeView({
+  hostState,
+  state,
+  remote,
+  machineLabel,
+  worktreeId,
+  source,
+  onClose,
+}: {
+  hostState: StoreState;
+  state: StoreState | null;
+  remote: boolean;
+  machineLabel: string;
+  worktreeId?: string | undefined;
+  source?: KnowledgeSource | undefined;
+  onClose: () => void;
+}) {
+  const client = hostState.client;
+  if (!client) return <p className="quiet">Not connected to the daemon.</p>;
+  const wt = worktreeId ? state?.worktrees.get(worktreeId) : undefined;
   return (
-    <Modal title="Distill selection" onClose={onClose} wide>
-      <p className="muted">
-        {lines} line{lines === 1 ? "" : "s"} from a terminal on {machineLabel}. Distilling drafts notes for a knowledge vault with your own agent
-        CLI; the knowledge panel lands here next.
-      </p>
-      <pre className="distill-preview mono" aria-label="Selected text">
-        {request.text}
-      </pre>
-      <div className="row">
-        <button type="button" className="btn" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </Modal>
+    <div className="page knowledge-page">
+      {remote ? (
+        <p className="quiet">
+          Notes are distilled on this computer. Transcripts listed here are this computer's; {machineLabel}'s agent transcripts are not
+          available yet, but terminal selections and pasted text from it work.
+        </p>
+      ) : wt ? (
+        <p className="quiet mono">{wt.path}</p>
+      ) : null}
+      <KnowledgePanel
+        client={client}
+        cwd={!remote ? wt?.path : undefined}
+        projectId={!remote ? wt?.projectId : undefined}
+        initialSource={source}
+        onClose={onClose}
+      />
+    </div>
   );
 }
 

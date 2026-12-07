@@ -54,6 +54,11 @@ import {
   type AgentProfile,
   type Device,
   type RemoteAccess,
+  VaultSchema,
+  type DistillRequest,
+  type TranscriptMessage,
+  type TranscriptSummary,
+  type Vault,
 } from "@aven/protocol";
 import { FakeFs, FsError, parent } from "./fakeFs.js";
 import type { Connection, ConnectionStatus } from "../connection.js";
@@ -195,6 +200,15 @@ export class FakeDaemon {
     ],
   });
   readonly devices = new Map<string, Device>();
+
+  // --- knowledge (M8), host only ---
+  readonly vaults = new Map<string, Vault>();
+  readonly transcripts: { summary: TranscriptSummary; messages: TranscriptMessage[] }[] = [];
+  /** Answers distill; default: one note quoting the first text source. */
+  distillDraft: (req: DistillRequest) => { notes: { path: string; markdown: string }[]; remarks: string } = (req) => {
+    const text = req.sources.map((s) => (s.kind.case === "text" ? s.kind.value.text : "")).join("\n").trim();
+    return { notes: [{ path: "inbox/terminal-notes.md", markdown: `# Terminal notes\n\n\`\`\`\n${text}\n\`\`\`\n` }], remarks: "" };
+  };
 
   constructor(opts: FakeDaemonOptions = {}) {
     this.latencyMs = opts.latencyMs ?? 0;
@@ -591,6 +605,13 @@ export class FakeDaemon {
     return prof;
   }
 
+  addVault(v: MessageInitShape<typeof VaultSchema> & { name: string }): Vault {
+    const vault = create(VaultSchema, { id: this.id("vlt"), path: `/home/dev/.aven/vaults/${v.name}`, inboxFolder: "inbox", ...v });
+    this.vaults.set(vault.id, vault);
+    this.emit({ case: "vaultUpserted", value: vault });
+    return vault;
+  }
+
   /** A frame for a remote machine: its daemon answers on the same link. */
   private forward(c: Conn, f: ClientFrame): void {
     const m = this.machines.get(f.machine);
@@ -955,6 +976,54 @@ export class FakeDaemon {
       case "revokeDevice":
         this.devices.delete(x.value.deviceId);
         return ok;
+      case "listVaults":
+        return { case: "vaultList", value: { vaults: [...this.vaults.values()] } };
+      case "connectVault": {
+        const v = x.value;
+        const src = v.source;
+        const vault = this.addVault({
+          name: v.name || "notes",
+          inboxFolder: v.inboxFolder || "inbox",
+          remoteUrl: src.case === "remoteUrl" ? src.value : src.case === "createGithubRepo" ? `https://github.com/dev/${src.value}.git` : "",
+          path: src.case === "localPath" ? src.value : `/home/dev/.aven/vaults/${v.name || "notes"}`,
+        });
+        return { case: "vault", value: vault };
+      }
+      case "updateVault": {
+        const cur = this.vaults.get(x.value.vaultId);
+        if (!cur) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        const v = create(VaultSchema, { ...cur, name: x.value.name || cur.name, inboxFolder: x.value.inboxFolder || cur.inboxFolder, defaultForProjectIds: x.value.defaultForProjectIds });
+        this.vaults.set(v.id, v);
+        return { case: "vault", value: v };
+      }
+      case "removeVault":
+        this.vaults.delete(x.value.vaultId);
+        this.emit({ case: "vaultRemoved", value: x.value.vaultId });
+        return ok;
+      case "syncVault": {
+        const cur = this.vaults.get(x.value.vaultId);
+        if (!cur) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        const v = create(VaultSchema, { ...cur, lastSyncedAtUnixMs: BigInt(Date.now()) });
+        this.vaults.set(v.id, v);
+        return { case: "vault", value: v };
+      }
+      case "getVaultIndex":
+        return { case: "vaultIndex", value: { notes: [] } };
+      case "listTranscripts": {
+        const cwd = x.value.cwd;
+        const list = this.transcripts.map((t) => t.summary).filter((t) => !cwd || t.cwd === cwd);
+        return { case: "transcriptList", value: { transcripts: x.value.limit ? list.slice(0, x.value.limit) : list } };
+      }
+      case "getTranscript": {
+        const t = this.transcripts.find((t) => t.summary.path === x.value.path);
+        if (!t) throw new Fail(ErrorCode.NOT_FOUND, "transcript not found");
+        return { case: "transcript", value: { summary: t.summary, messages: t.messages } };
+      }
+      case "distill":
+        if (!this.vaults.has(x.value.vaultId)) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        return { case: "distillDraft", value: this.distillDraft(x.value) };
+      case "saveNotes":
+        return { case: "saveNotesResult", value: { commitSha: "3f2a9c1e", pushed: x.value.push } };
       case "getCoderStatus":
         return { case: "coderStatus", value: this.coder };
       case "listCoderWorkspaces":

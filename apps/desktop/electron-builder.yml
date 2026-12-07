@@ -9,6 +9,10 @@ extraResources:
   # bin/host/avend runs locally; bin/<os>-<arch>/avend are uploaded to remotes.
   - from: ../../daemon/bin/
     to: bin/
+  # Web/mobile companion, served by avend over the VPN (--web-dir default
+  # <binary-dir>/../web = resources/web). Build it first: pnpm --filter @aven/web build
+  - from: ../web/dist/
+    to: web/
 mac:
   target: [dmg, zip]
   category: public.app-category.developer-tools

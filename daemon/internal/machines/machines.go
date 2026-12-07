@@ -45,6 +45,9 @@ type Service struct {
 	opts   Options
 	sshDir string
 
+	// Coder workspace start: how often to poll and how long to wait.
+	coderPoll, coderStartTimeout time.Duration
+
 	// base is cancelled by Close; supervisors run under it.
 	base     context.Context
 	stopBase context.CancelFunc
@@ -87,13 +90,14 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, opts Options) (*Ser
 		sshDir = filepath.Join(home, ".ssh")
 	}
 	base, stop := context.WithCancel(context.Background())
-	s := &Service{db: db, bus: bus, opts: opts, sshDir: sshDir, base: base, stopBase: stop, state: map[string]*status{}}
+	s := &Service{db: db, bus: bus, opts: opts, sshDir: sshDir, base: base, stopBase: stop, state: map[string]*status{},
+		coderPoll: 3 * time.Second, coderStartTimeout: 10 * time.Minute}
 	recs, err := s.records(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range recs {
-		if r.wantConnected && r.kind == avenv1.MachineKind_MACHINE_KIND_SSH {
+		if r.wantConnected {
 			s.startLocked(s.statusLocked(r))
 		}
 	}
@@ -102,6 +106,7 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, opts Options) (*Ser
 
 // Register serves the machine calls on s.
 func (s *Service) Register(srv *rpc.Server) {
+	s.registerCoder(srv)
 	srv.Unary("list_machines", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		ms, err := s.List(ctx)
 		if err != nil {
@@ -157,7 +162,7 @@ func (s *Service) List(ctx context.Context) ([]*avenv1.Machine, error) {
 }
 
 // Add stores a machine and, when req.connect is set, connects it (see
-// Connect; a Coder machine is stored but reports the M4 error).
+// Connect).
 func (s *Service) Add(ctx context.Context, req *avenv1.AddMachineRequest) (*avenv1.Machine, error) {
 	r, err := s.insert(ctx, req)
 	if err != nil {
@@ -170,13 +175,8 @@ func (s *Service) Add(ctx context.Context, req *avenv1.AddMachineRequest) (*aven
 	if !req.GetConnect() {
 		return m, nil
 	}
-	if r.kind == avenv1.MachineKind_MACHINE_KIND_CODER {
-		return s.setState(r.id, avenv1.MachineState_MACHINE_STATE_ERROR, errCoder.Message), nil
-	}
 	return s.Connect(ctx, r.id)
 }
-
-var errCoder = rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "Coder support arrives in M4")
 
 // Connect starts keeping the machine connected and waits for the first
 // attempt to settle. Failures are reported in the machine's state, not as
@@ -185,9 +185,6 @@ func (s *Service) Connect(ctx context.Context, id string) (*avenv1.Machine, erro
 	r, err := s.record(ctx, id)
 	if err != nil {
 		return nil, err
-	}
-	if r.kind != avenv1.MachineKind_MACHINE_KIND_SSH {
-		return nil, errCoder
 	}
 	if err := s.setWantConnected(ctx, id, true); err != nil {
 		return nil, err
@@ -420,7 +417,7 @@ func (s *Service) supervise(ctx context.Context, st *status, sup *supervisor) {
 	backoff := time.Second
 	for ctx.Err() == nil {
 		progress := func(d string) { s.setState(id, avenv1.MachineState_MACHINE_STATE_CONNECTING, d) }
-		rem, err := s.dialRemote(ctx, st.rec.ssh, progress)
+		rem, err := s.dialRemote(ctx, st.rec, progress)
 		if err != nil {
 			if ctx.Err() != nil {
 				return

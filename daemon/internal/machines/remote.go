@@ -58,10 +58,16 @@ func (r *remote) stopDaemon(ctx context.Context) error {
 
 // dialRemote connects over SSH, makes sure this version of avend is on
 // the machine, starts `avend proxy` there and speaks the protocol over it.
-func (s *Service) dialRemote(ctx context.Context, t *avenv1.SshTarget, progress func(string)) (*remote, error) {
-	progress("connecting")
-	d := &sshx.Dialer{SSHDir: s.sshDir, AgentSocket: os.Getenv("SSH_AUTH_SOCK")}
-	client, err := d.Dial(ctx, sshx.Target{Host: t.GetHost(), User: t.GetUser(), Port: int(t.GetPort()), IdentityFile: t.GetIdentityFile()})
+func (s *Service) dialRemote(ctx context.Context, rec *record, progress func(string)) (*remote, error) {
+	var client *ssh.Client
+	var err error
+	if rec.coder != nil {
+		client, err = s.dialCoder(ctx, rec.coder, progress)
+	} else {
+		progress("connecting")
+		t := rec.ssh
+		client, err = s.dialer().Dial(ctx, sshx.Target{Host: t.GetHost(), User: t.GetUser(), Port: int(t.GetPort()), IdentityFile: t.GetIdentityFile()})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -128,6 +134,10 @@ func (s *Service) dialRemote(ctx context.Context, t *avenv1.SshTarget, progress 
 	}()
 	ok = true
 	return &remote{client: client, link: l, info: resp.GetGetInfo(), stop: stop}, nil
+}
+
+func (s *Service) dialer() *sshx.Dialer {
+	return &sshx.Dialer{SSHDir: s.sshDir, AgentSocket: os.Getenv("SSH_AUTH_SOCK")}
 }
 
 // remoteBinary is the remote path of this version's avend, relative to

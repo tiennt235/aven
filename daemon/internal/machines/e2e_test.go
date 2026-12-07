@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -29,20 +30,24 @@ import (
 
 const sshdPath = "/usr/sbin/sshd"
 
-// testSSHD runs an unprivileged sshd on a free localhost port. Everything
-// lives under root: its host key, the authorized key, and the "remote"
-// user's HOME (set with SetEnv), so the real ~/.ssh and ~/.aven are never
-// touched. It returns the client's ssh dir, set up to reach it as
-// "testbox", and the remote HOME.
-func testSSHD(t *testing.T, root string) (sshDir, remoteHome string) {
+// sshdFixture is an unprivileged sshd setup under one temp root: its
+// host key, the authorized key, and the "remote" user's HOME (set with
+// SetEnv), so the real ~/.ssh and ~/.aven are never touched. sshDir is
+// the client's ssh dir, holding the matching private key.
+type sshdFixture struct {
+	config, sshDir, remoteHome string
+	port                       int
+	hostKey                    ssh.PublicKey
+}
+
+func newSSHDFixture(t *testing.T, root string) *sshdFixture {
 	t.Helper()
 	if _, err := os.Stat(sshdPath); err != nil {
 		t.Skipf("end-to-end SSH test needs %s: %v", sshdPath, err)
 	}
+	f := &sshdFixture{sshDir: filepath.Join(root, "client", ".ssh"), remoteHome: filepath.Join(root, "remote")}
 	sshdDir := filepath.Join(root, "sshd")
-	sshDir = filepath.Join(root, "client", ".ssh")
-	remoteHome = filepath.Join(root, "remote")
-	for _, d := range []string{sshdDir, sshDir, remoteHome} {
+	for _, d := range []string{sshdDir, f.sshDir, f.remoteHome} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -50,11 +55,12 @@ func testSSHD(t *testing.T, root string) (sshDir, remoteHome string) {
 
 	_, hostPriv, _ := ed25519.GenerateKey(rand.Reader)
 	hostBlock, _ := ssh.MarshalPrivateKey(hostPriv, "")
-	hostKey := filepath.Join(sshdDir, "host_ed25519")
-	writeFile(t, hostKey, pemBytes(hostBlock), 0o600)
+	hostKeyPath := filepath.Join(sshdDir, "host_ed25519")
+	writeFile(t, hostKeyPath, pemBytes(hostBlock), 0o600)
 	hostSigner, _ := ssh.NewSignerFromKey(hostPriv)
+	f.hostKey = hostSigner.PublicKey()
 
-	userPub := writeTestKey(t, sshDir)
+	userPub := writeTestKey(t, f.sshDir)
 	authorized := filepath.Join(sshdDir, "authorized_keys")
 	writeFile(t, authorized, ssh.MarshalAuthorizedKey(userPub), 0o600)
 
@@ -62,7 +68,7 @@ func testSSHD(t *testing.T, root string) (sshDir, remoteHome string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := ln.Addr().(*net.TCPAddr).Port
+	f.port = ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
 
 	cfg := fmt.Sprintf(`Port %d
@@ -77,12 +83,19 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 SetEnv HOME=%s
 LogLevel ERROR
-`, port, hostKey, filepath.Join(sshdDir, "sshd.pid"), authorized, remoteHome)
-	cfgPath := filepath.Join(sshdDir, "sshd_config")
-	writeFile(t, cfgPath, []byte(cfg), 0o600)
+`, f.port, hostKeyPath, filepath.Join(sshdDir, "sshd.pid"), authorized, f.remoteHome)
+	f.config = filepath.Join(sshdDir, "sshd_config")
+	writeFile(t, f.config, []byte(cfg), 0o600)
+	return f
+}
 
+// testSSHD starts the fixture's sshd on its port and sets up the client
+// to reach it as "testbox".
+func testSSHD(t *testing.T, root string) *sshdFixture {
+	t.Helper()
+	f := newSSHDFixture(t, root)
 	var log bytes.Buffer
-	cmd := exec.Command(sshdPath, "-D", "-e", "-f", cfgPath)
+	cmd := exec.Command(sshdPath, "-D", "-e", "-f", f.config)
 	cmd.Stdout, cmd.Stderr = &log, &log
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -95,7 +108,7 @@ LogLevel ERROR
 		}
 	})
 	waitFor(t, "sshd to listen", func() bool {
-		c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", f.port))
 		if err == nil {
 			c.Close()
 		}
@@ -106,10 +119,10 @@ LogLevel ERROR
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(sshDir, "config"), []byte(fmt.Sprintf("Host testbox\n  HostName 127.0.0.1\n  Port %d\n  User %s\n", port, u.Username)), 0o600)
-	known := fmt.Sprintf("[127.0.0.1]:%d %s", port, ssh.MarshalAuthorizedKey(hostSigner.PublicKey()))
-	writeFile(t, filepath.Join(sshDir, "known_hosts"), []byte(known), 0o600)
-	return sshDir, remoteHome
+	writeFile(t, filepath.Join(f.sshDir, "config"), []byte(fmt.Sprintf("Host testbox\n  HostName 127.0.0.1\n  Port %d\n  User %s\n", f.port, u.Username)), 0o600)
+	known := fmt.Sprintf("[127.0.0.1]:%d %s", f.port, ssh.MarshalAuthorizedKey(f.hostKey))
+	writeFile(t, filepath.Join(f.sshDir, "known_hosts"), []byte(known), 0o600)
+	return f
 }
 
 // buildAvend builds avend for this machine into binDir/<os>-<arch>/avend.
@@ -133,7 +146,8 @@ func TestEndToEndSSH(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(root) })
-	sshDir, remoteHome := testSSHD(t, root)
+	fx := testSSHD(t, root)
+	sshDir, remoteHome := fx.sshDir, fx.remoteHome
 	binDir := filepath.Join(root, "bin")
 	const version = "e2e-test"
 	buildAvend(t, binDir, version)
@@ -190,6 +204,35 @@ func TestEndToEndSSH(t *testing.T) {
 	pid := int(info.GetPid())
 	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
 
+	// DialMachine reaches a port as seen from the remote (direct-tcpip).
+	echo, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer echo.Close()
+	go func() {
+		for {
+			c, err := echo.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); io.Copy(c, c) }()
+		}
+	}()
+	tc, err := svc.DialMachine(context.Background(), m.Id, "tcp", echo.Addr().String())
+	if err != nil {
+		t.Fatalf("DialMachine: %v", err)
+	}
+	tc.Write([]byte("ping"))
+	buf := make([]byte, 4)
+	if _, err := io.ReadFull(tc, buf); err != nil || string(buf) != "ping" {
+		t.Fatalf("echo through DialMachine = %q, %v", buf, err)
+	}
+	tc.Close()
+	if _, err := svc.DialMachine(context.Background(), "mch_nope", "tcp", echo.Addr().String()); err == nil {
+		t.Fatal("DialMachine to an unknown machine succeeded")
+	}
+
 	// A remote session, attached through the host.
 	sess := c.call(&avenv1.ClientFrame{Id: 3, Machine: m.Id, Call: &avenv1.ClientFrame_CreateSession{CreateSession: &avenv1.CreateSessionRequest{
 		Argv: []string{"echo", "hello-from-remote"}, Cwd: remoteHome,
@@ -214,6 +257,11 @@ func TestEndToEndSSH(t *testing.T) {
 	}
 
 	// Disconnect: the remote is unreachable, but its daemon stays up.
+	defer func() {
+		if _, err := svc.DialMachine(context.Background(), m.Id, "tcp", echo.Addr().String()); err == nil {
+			t.Error("DialMachine after the final disconnect succeeded")
+		}
+	}()
 	m = c.call(&avenv1.ClientFrame{Id: 5, Call: &avenv1.ClientFrame_DisconnectMachine{DisconnectMachine: &avenv1.DisconnectMachineRequest{MachineId: m.Id}}}).GetMachine()
 	if m.GetState() != avenv1.MachineState_MACHINE_STATE_DISCONNECTED {
 		t.Fatalf("disconnect: %v", m)

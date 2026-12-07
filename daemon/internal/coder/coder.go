@@ -103,6 +103,9 @@ func NewClient(creds *Credentials) *Client {
 	return &Client{creds: creds, http: &http.Client{Timeout: 30 * time.Second}}
 }
 
+// SameDeployment: see Credentials.SameDeployment.
+func (c *Client) SameDeployment(raw string) bool { return c.creds.SameDeployment(raw) }
+
 // URL is the deployment URL.
 func (c *Client) URL() string { return c.creds.URL.String() }
 

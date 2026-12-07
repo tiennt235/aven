@@ -27,8 +27,8 @@ type link struct {
 
 	mu       sync.Mutex
 	nextID   uint64
-	routes   map[uint64]*route    // upstream id -> destination
-	byClient map[clientKey]uint64 // client call -> upstream id
+	routes   map[uint64]*route     // upstream id -> destination
+	byClient map[clientKey]uint64  // client call -> upstream id
 	peers    map[*rpc.Peer]*outbox // per-client outbound queues
 	queue    []*avenv1.ClientFrame
 	closed   bool

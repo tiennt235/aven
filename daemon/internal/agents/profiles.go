@@ -228,17 +228,8 @@ func (s *Service) PreviewProfile(name, prompt string) (*avenv1.AgentProfilePrevi
 	if err != nil {
 		return nil, rpc.InvalidArgument("%v", err)
 	}
-	files := l.files
-	if len(l.warnings) > 0 {
-		// The preview message has no warnings field; show them as a
-		// pseudo file the UI lists next to the generated ones.
-		files[previewWarningsKey] = strings.Join(l.warnings, "\n") + "\n"
-	}
-	return &avenv1.AgentProfilePreview{Argv: l.argv, Env: l.env, Files: files}, nil
+	return &avenv1.AgentProfilePreview{Argv: l.argv, Env: l.env, Files: l.files, Warnings: l.warnings}, nil
 }
-
-// previewWarningsKey holds profile settings the kind cannot apply.
-const previewWarningsKey = "(warnings)"
 
 func (s *Service) profilePath(name string) string {
 	return filepath.Join(s.opts.ProfilesDir, name+".yaml")

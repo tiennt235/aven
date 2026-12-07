@@ -6,8 +6,9 @@ workspaces, with terminals, PR tracking, port forwarding, a file explorer,
 and a knowledge base you distill from agent conversations into your own
 Obsidian vault.
 
-Status: early development (milestone M0, skeleton). See [docs/PLAN.md](docs/PLAN.md)
-for the design and roadmap.
+Status: pre-1.0. Milestones M0–M9 are implemented (the Expo mobile wrapper is
+not started); builds are unsigned. See [docs/PLAN.md](docs/PLAN.md) for the
+design, roadmap and what is not yet verified.
 
 ## Layout
 

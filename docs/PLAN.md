@@ -207,20 +207,22 @@ aven/
 
 ## 8. Milestones (solo + agents, each shippable)
 
-| # | Milestone | Done when |
-|---|---|---|
-| M0 | Skeleton (done) | monorepo, proto codegen, `avend` serves RPC over local socket, Electron window starts and connects to it, CI cross-builds the daemon |
-| M1 | Core local loop | add project, create worktree, persistent terminal, spawn Claude Code / Codex / shell, status dashboard with Claude hooks |
-| M2 | PR tracking | PR panel per worktree with checks / reviews, notifications, "send CI failure to agent" |
-| M3 | Remote SSH | SSH provider, binary bootstrap, remote terminals / worktrees / agents through host hub |
-| M4 | Coder | Coder login, workspace list / start / stop, tailnet connect |
-| M5 | Files | explorer, viewer/editor, transfer host ↔ remote with resume |
-| M6 | Ports + browser | port list, forward, auto-forward, URL-open shim, embedded pane, headless remote Chromium stream |
-| M7 | Agent profiles | profile YAML + UI, compile to Claude Code / Codex / Gemini flags |
-| M8 | Knowledge | transcript parsers, selection UI, distill via `claude -p`, review, vault commit/push |
-| M9 | Web + mobile companion | tsnet listener, pairing, responsive PWA; then Expo wrapper with push |
+Status as of 2026-12-07: M0–M9 are implemented on `general`, except the Expo mobile wrapper (phase 2 of M9). CI is green on ubuntu, macOS and Windows. A full real-app smoke run (Electron under Xvfb, real avend, a private sshd remote, real Claude Code agents, real `claude -p` distill, device pairing over the web URL) passed all 12 steps on Linux.
 
-All of M0–M9 is v1 per your answer. Order puts the core loop first so the tool is usable for building itself from M1 onward.
+| # | Milestone | Done when | Status |
+|---|---|---|---|
+| M0 | Skeleton | monorepo, proto codegen, `avend` serves RPC over local socket, Electron window starts and connects to it, CI cross-builds the daemon | done |
+| M1 | Core local loop | add project, create worktree, persistent terminal, spawn Claude Code / Codex / shell, status dashboard with Claude hooks | done |
+| M2 | PR tracking | PR panel per worktree with checks / reviews, notifications, "send CI failure to agent" | done |
+| M3 | Remote SSH | SSH provider, binary bootstrap, remote terminals / worktrees / agents through host hub | done |
+| M4 | Coder | Coder login, workspace list / start / stop, connect | done via the REST API and `coder ssh --stdio` (no AGPL SDK); tested only against a fake API and a fake `coder`, not a real deployment |
+| M5 | Files | explorer, viewer/editor, transfer host ↔ remote with resume | done |
+| M6 | Ports + browser | port list, forward, auto-forward, URL-open shim, embedded pane, headless remote Chromium stream | done |
+| M7 | Agent profiles | profile YAML + UI, compile to Claude Code / Codex / Gemini flags | done; Codex and Gemini flags not checked against installed CLIs |
+| M8 | Knowledge | transcript parsers, selection UI, distill via `claude -p`, review, vault commit/push | done |
+| M9 | Web + mobile companion | listener on a VPN interface (no tsnet), pairing, responsive PWA; then Expo wrapper with push | PWA done; Expo wrapper not started |
+
+Not yet verified on real hardware: macOS and Windows packages (only the Linux AppImage was built locally; `release.yml` builds the others on tags), the macOS desktop host beyond CI tests, Windows beyond CI tests (low priority until it is used).
 
 ## 9. Risks
 - Windows host: ConPTY quirks and path handling; test the Windows desktop from M1, not at the end. Node has no AF_UNIX on Windows, so the host transport there needs a named pipe (`\\.\pipe\avend-<user>`); add it before the first Windows build.

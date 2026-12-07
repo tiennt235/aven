@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -18,7 +19,8 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/store"
 )
 
-// serve runs srv on a temp unix socket and returns its path.
+// serve runs srv on a temp local endpoint (a unix socket, or a named
+// pipe on Windows) and returns its address.
 func serve(t *testing.T, srv *rpc.Server) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "avm")
@@ -26,10 +28,13 @@ func serve(t *testing.T, srv *rpc.Server) string {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(dir, "d.sock")
+	if runtime.GOOS == "windows" {
+		sock = `\\.\pipe\aven-machines-test-` + filepath.Base(dir)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		srv.ServeUnix(ctx, sock)
+		srv.ServeLocal(ctx, sock)
 		close(done)
 	}()
 	t.Cleanup(func() {
@@ -38,7 +43,7 @@ func serve(t *testing.T, srv *rpc.Server) string {
 		os.RemoveAll(dir)
 	})
 	for i := 0; ; i++ {
-		if c, err := net.Dial("unix", sock); err == nil {
+		if c, err := rpc.DialLocal(context.Background(), sock); err == nil {
 			c.Close()
 			return sock
 		}
@@ -54,13 +59,14 @@ type client struct {
 	t       *testing.T
 	ws      *websocket.Conn
 	backlog []*avenv1.ServerFrame
+	polls   uint64 // ids for connected's list_machines calls
 }
 
 func dial(t *testing.T, sock string) *client {
 	t.Helper()
 	hc := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+			return rpc.DialLocal(ctx, sock)
 		},
 	}}
 	ws, _, err := websocket.Dial(context.Background(), "ws://avend"+rpc.Path, &websocket.DialOptions{HTTPClient: hc})
@@ -123,6 +129,33 @@ func (c *client) call(f *avenv1.ClientFrame) *avenv1.ServerFrame {
 	c.t.Helper()
 	c.send(f)
 	return c.final(f.Id)
+}
+
+// connected waits until machine id is CONNECTED and returns it. A
+// connect call answers after its first attempt; when that attempt fails
+// with a retryable error ("...; retrying in 1s"), the supervisor tries
+// again, so tests wait for the state rather than assert the answer.
+func (c *client) connected(id string) *avenv1.Machine {
+	c.t.Helper()
+	var m *avenv1.Machine
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		c.polls++
+		m = nil
+		list := c.call(&avenv1.ClientFrame{Id: 1<<40 + c.polls, Call: &avenv1.ClientFrame_ListMachines{ListMachines: &avenv1.ListMachinesRequest{}}})
+		for _, x := range list.GetMachineList().GetMachines() {
+			if x.Id == id {
+				m = x
+			}
+		}
+		if m.GetState() == avenv1.MachineState_MACHINE_STATE_CONNECTED {
+			return m
+		}
+		if time.Now().After(deadline) {
+			c.t.Fatalf("machine %s did not connect: %v", id, m)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func newService(t *testing.T, opts Options) (*Service, *events.Bus) {

@@ -20,6 +20,7 @@ type upstream struct {
 	open     atomic.Int32
 	lastID   atomic.Uint64
 	flooding atomic.Int32 // running attach_session floods
+	floods   atomic.Int32 // attach_session floods ever started
 }
 
 func startUpstream(t *testing.T) *upstream {
@@ -40,6 +41,7 @@ func startUpstream(t *testing.T) *upstream {
 	})
 	// attach_session floods 64 KiB output frames until cancelled.
 	srv.Stream("attach_session", func(ctx context.Context, _ *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		u.floods.Add(1)
 		u.flooding.Add(1)
 		defer u.flooding.Add(-1)
 		chunk := make([]byte, 64<<10)
@@ -73,7 +75,7 @@ func newRouted(t *testing.T) *routed {
 		t.Fatal(err)
 	}
 	up := startUpstream(t)
-	conn, err := net.Dial("unix", up.sock)
+	conn, err := rpc.DialLocal(context.Background(), up.sock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +234,9 @@ func TestStalledPeerDoesNotBlockOthers(t *testing.T) {
 
 	// stalled starts a firehose and never reads.
 	stalled.send(&avenv1.ClientFrame{Id: 1, Machine: r.id, Call: &avenv1.ClientFrame_AttachSession{AttachSession: &avenv1.AttachSessionRequest{SessionId: "s"}}})
-	waitFor(t, "flood to start", func() bool { return r.up.flooding.Load() == 1 })
+	// floods, not flooding: the flood can fill the stalled queue and be
+	// cancelled between two polls.
+	waitFor(t, "flood to start", func() bool { return r.up.floods.Load() == 1 })
 
 	// other keeps working while stalled's queue fills, and after it
 	// overflows.

@@ -183,9 +183,10 @@ func TestEndToEndSSH(t *testing.T) {
 	m := c.call(&avenv1.ClientFrame{Id: 1, Call: &avenv1.ClientFrame_AddMachine{AddMachine: &avenv1.AddMachineRequest{
 		Name: "box", Target: &avenv1.AddMachineRequest_Ssh{Ssh: &avenv1.SshTarget{Host: "testbox"}}, Connect: true,
 	}}}).GetMachine()
-	if m.GetState() != avenv1.MachineState_MACHINE_STATE_CONNECTED {
-		t.Fatalf("connect: %v", m)
+	if m.GetId() == "" {
+		t.Fatalf("add machine: %v", m)
 	}
+	m = c.connected(m.Id)
 	if m.GetOs() != runtime.GOOS || m.GetArch() != runtime.GOARCH || m.GetDaemonVersion() != version {
 		t.Fatalf("machine info: %v", m)
 	}
@@ -235,7 +236,10 @@ func TestEndToEndSSH(t *testing.T) {
 
 	// A remote session, attached through the host.
 	sess := c.call(&avenv1.ClientFrame{Id: 3, Machine: m.Id, Call: &avenv1.ClientFrame_CreateSession{CreateSession: &avenv1.CreateSessionRequest{
-		Argv: []string{"echo", "hello-from-remote"}, Cwd: remoteHome,
+		// The process outlives its output: this checks routing, and on
+		// macOS a PTY whose child exits at once can lose its output
+		// (sessions TestWorktreeCwd fails the same way there).
+		Argv: []string{"sh", "-c", "echo hello-from-remote; sleep 1"}, Cwd: remoteHome,
 	}}}).GetSession()
 	if sess.GetId() == "" {
 		t.Fatal("create_session on remote failed")
@@ -275,10 +279,8 @@ func TestEndToEndSSH(t *testing.T) {
 
 	// Reconnect: same daemon, same session, no upload.
 	drainDetails()
-	m = c.call(&avenv1.ClientFrame{Id: 7, Call: &avenv1.ClientFrame_ConnectMachine{ConnectMachine: &avenv1.ConnectMachineRequest{MachineId: m.Id}}}).GetMachine()
-	if m.GetState() != avenv1.MachineState_MACHINE_STATE_CONNECTED {
-		t.Fatalf("reconnect: %v", m)
-	}
+	c.call(&avenv1.ClientFrame{Id: 7, Call: &avenv1.ClientFrame_ConnectMachine{ConnectMachine: &avenv1.ConnectMachineRequest{MachineId: m.Id}}})
+	m = c.connected(m.Id)
 	if d := drainDetails(); slices.Contains(d, "uploading avend") {
 		t.Fatalf("re-uploaded an unchanged binary: %q", d)
 	}

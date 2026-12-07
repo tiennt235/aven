@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -56,8 +58,9 @@ Host bastion
 	}
 
 	// Request fields override the config.
-	r, _ = c.Resolve(Target{Host: "bob@box", Port: 22, IdentityFile: "/k"})
-	if r.User != "bob" || r.Port != 22 || !reflect.DeepEqual(r.IdentityFiles, []string{"/k"}) {
+	key := filepath.Join(home, "elsewhere", "k") // absolute on every OS
+	r, _ = c.Resolve(Target{Host: "bob@box", Port: 22, IdentityFile: key})
+	if r.User != "bob" || r.Port != 22 || !reflect.DeepEqual(r.IdentityFiles, []string{key}) {
 		t.Fatalf("overrides = %+v", r)
 	}
 	r, _ = c.Resolve(Target{Host: "bob@box", User: "carol"})
@@ -124,5 +127,24 @@ func TestKnownAlgorithms(t *testing.T) {
 	}
 	if got := knownAlgorithms(cb, "127.0.0.1:22"); got != nil {
 		t.Fatalf("unknown host algorithms = %v", got)
+	}
+}
+
+func TestDialAgentMissing(t *testing.T) {
+	// A socket or pipe that does not exist fails fast, and signers()
+	// reports it instead of failing the dial.
+	missing := filepath.Join(t.TempDir(), "no-agent.sock")
+	if runtime.GOOS == "windows" {
+		missing = `\\.\pipe\aven-no-such-agent`
+	}
+	if _, err := dialAgent(missing, time.Second); err == nil {
+		t.Fatal("dialled a missing agent")
+	}
+	d := &Dialer{SSHDir: t.TempDir(), AgentSocket: missing}
+	if _, notes := d.signers(nil); len(notes) != 1 || notes[0] != "ssh-agent not reachable" {
+		t.Fatalf("notes = %v", notes)
+	}
+	if runtime.GOOS == "windows" && os.Getenv("SSH_AUTH_SOCK") == "" && DefaultAgentSocket() != `\\.\pipe\openssh-ssh-agent` {
+		t.Fatalf("default agent = %q", DefaultAgentSocket())
 	}
 }

@@ -20,7 +20,8 @@ import (
 type Dialer struct {
 	// SSHDir is the user's ~/.ssh (config, known_hosts, default keys).
 	SSHDir string
-	// AgentSocket is the ssh-agent socket; empty skips the agent.
+	// AgentSocket is the ssh-agent socket (a unix path, or on Windows a
+	// named pipe); empty skips the agent. See DefaultAgentSocket.
 	AgentSocket string
 	// Timeout bounds each TCP connect and handshake. Default 15s.
 	Timeout time.Duration
@@ -184,7 +185,7 @@ func (d *Dialer) signers(files []string) ([]ssh.Signer, []string) {
 	var out []ssh.Signer
 	var notes []string
 	if d.AgentSocket != "" {
-		if c, err := net.DialTimeout("unix", d.AgentSocket, 2*time.Second); err == nil {
+		if c, err := dialAgent(d.AgentSocket, 2*time.Second); err == nil {
 			// The agent connection stays open for the life of the daemon's
 			// signers; one per dial is fine.
 			if ss, err := agent.NewClient(c).Signers(); err == nil {

@@ -227,18 +227,37 @@ func (s *Service) Disconnect(ctx context.Context, id string, stopRemote bool) (*
 	return m, nil
 }
 
-// stop ends st's supervisor and connection.
+// stop ends st's supervisor and connection, first stopping the remote
+// daemon if asked.
+//
+// Order matters: the supervisor is cancelled before the kill, so the
+// link dropping (the daemon exiting) cannot trigger a reconnect that
+// would start a new daemon; and the connection is held, so the
+// supervisor's teardown does not close SSH before the kill command
+// reports its exit status.
 func (s *Service) stop(ctx context.Context, st *status, stopRemote bool) error {
 	s.mu.Lock()
 	sup, rem := st.sup, st.remote
 	st.sup = nil
-	s.mu.Unlock()
-	var err error
+	var release func()
+	closing := false
 	if stopRemote && rem != nil {
-		err = rem.stopDaemon(ctx)
+		var ok bool
+		release, ok = rem.hold()
+		closing = !ok // the connection is going; nothing to send the kill over
 	}
+	s.mu.Unlock()
 	if sup != nil {
 		sup.cancel()
+	}
+	var err error
+	if release != nil {
+		err = rem.stopDaemon(ctx)
+		release()
+	} else if closing {
+		err = errDisconnected
+	}
+	if sup != nil {
 		<-sup.done
 	}
 	return err

@@ -108,11 +108,22 @@ func fakeCoderCLI(t *testing.T, root, sshdConfig string) string {
 	bin := filepath.Join(root, "fakebin")
 	os.MkdirAll(bin, 0o700)
 	argLog := filepath.Join(root, "coder-args.log")
+	sshdLog := filepath.Join(root, "coder-sshd.log")
+	// sshd's own log goes to a file shown on failure: a connection that
+	// drops after the handshake leaves no other trace.
 	script := fmt.Sprintf(`#!/bin/sh
 printf '%%s\n' "$*" >> %q
 if [ "$1" != ssh ] || [ "$2" != --stdio ]; then echo "fake coder: unexpected arguments: $*" >&2; exit 2; fi
-exec %s -i -e -f %q
-`, argLog, sshdPath, sshdConfig)
+echo "--- coder ssh $$ started" >> %q
+%s -i -e -o LogLevel=VERBOSE -f %q 2>> %q
+echo "--- coder ssh $$ exited: $?" >> %q
+`, argLog, sshdLog, sshdPath, sshdConfig, sshdLog, sshdLog)
+	t.Cleanup(func() {
+		if t.Failed() {
+			b, _ := os.ReadFile(sshdLog)
+			t.Logf("fake coder ssh log:\n%s", b)
+		}
+	})
 	writeFile(t, filepath.Join(bin, "coder"), []byte(script), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return argLog
@@ -162,7 +173,11 @@ func TestCoderEndToEnd(t *testing.T) {
 	m := c.call(&avenv1.ClientFrame{Id: 2, Call: &avenv1.ClientFrame_AddMachine{AddMachine: &avenv1.AddMachineRequest{
 		Target: &avenv1.AddMachineRequest_Coder{Coder: &avenv1.CoderTarget{Workspace: "dev", Agent: "main"}}, Connect: true,
 	}}}).GetMachine()
-	if m.GetState() != avenv1.MachineState_MACHINE_STATE_CONNECTED || m.GetDaemonVersion() != version || m.GetName() != "dev" {
+	if m.GetId() == "" {
+		t.Fatalf("add coder machine: %v", m)
+	}
+	m = c.connected(m.Id)
+	if m.GetDaemonVersion() != version || m.GetName() != "dev" {
 		t.Fatalf("connect coder machine: %v", m)
 	}
 	var details []string
@@ -177,8 +192,12 @@ func TestCoderEndToEnd(t *testing.T) {
 	if b := fc.buildList(); !slices.Equal(b, []string{"start"}) {
 		t.Fatalf("builds = %v", b)
 	}
-	if args, _ := os.ReadFile(argLog); strings.TrimSpace(string(args)) != "ssh --stdio alice/dev.main" {
-		t.Fatalf("coder CLI arguments = %q", args)
+	// One line per `coder ssh` run; a retried attempt adds a line.
+	args, _ := os.ReadFile(argLog)
+	for _, line := range strings.Split(strings.TrimSpace(string(args)), "\n") {
+		if line != "ssh --stdio alice/dev.main" {
+			t.Fatalf("coder CLI arguments = %q", args)
+		}
 	}
 
 	info := c.call(getInfo(3, m.Id)).GetGetInfo()

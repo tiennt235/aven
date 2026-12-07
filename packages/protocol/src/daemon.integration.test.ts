@@ -73,7 +73,7 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
     expect(list.errors).toEqual([]);
 
     const saved = await client.saveAgentProfile({ name: "gem", kind: "gemini", model: "pro", mcpServers: { fs: { command: "mcp-fs" } } });
-    expect(saved.path).toBe(join(dir, "profiles", "gem.yaml"));
+    expect(saved.path).toBe(join(dir, "home", "profiles", "gem.yaml"));
 
     const pv = await client.previewAgentProfile("gem", "hello");
     expect(pv.argv).toEqual(["gemini", "--model", "pro", "-i", "hello"]);

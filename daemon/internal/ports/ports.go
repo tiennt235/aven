@@ -4,8 +4,8 @@
 // requests from sessions (open_url → url_open_requested), and runs
 // headless Chromium instances (list/start/stop_browser).
 //
-// Forwards and auto-forward flags live in memory only; they are gone
-// after a daemon restart.
+// User-started forwards and auto-forward flags are kept in the store
+// (Options.DB) and restored on start; auto forwards are not stored.
 package ports
 
 import (
@@ -17,6 +17,7 @@ import (
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/store"
 )
 
 // Dialer opens a TCP connection as seen from a remote machine (through
@@ -40,6 +41,9 @@ type Options struct {
 	// Dialer enables forwards (host only). Nil: forward calls fail. When
 	// it also implements Caller, auto-forward works too.
 	Dialer Dialer
+	// DB persists user-started forwards and auto-forward flags (module
+	// "ports"). Nil keeps them in memory only.
+	DB *store.DB
 }
 
 // scanInterval is how often Run rescans listening ports.
@@ -56,6 +60,10 @@ type Service struct {
 	stop context.CancelFunc
 	wg   sync.WaitGroup
 
+	// dbErr is set when the store could not be read at start; forward
+	// calls then fail with it instead of silently not persisting.
+	dbErr error
+
 	mu           sync.Mutex
 	closed       bool
 	last         []*avenv1.ListeningPort
@@ -68,7 +76,7 @@ type Service struct {
 // New returns the service. Call Run to start scanning.
 func New(bus *events.Bus, wts Worktrees, sess Sessions, opts Options) *Service {
 	ctx, stop := context.WithCancel(context.Background())
-	return &Service{
+	s := &Service{
 		bus: bus, wts: wts, sess: sess, opts: opts,
 		ctx: ctx, stop: stop,
 		forwards:     map[string]*forward{},
@@ -76,6 +84,10 @@ func New(bus *events.Bus, wts Worktrees, sess Sessions, opts Options) *Service {
 		autoMachines: map[string]context.CancelFunc{},
 		browsers:     map[string]*browser{},
 	}
+	if opts.DB != nil {
+		s.dbErr = s.restore(ctx)
+	}
+	return s
 }
 
 // Register serves the port, forward, URL and browser calls on s.
@@ -171,7 +183,7 @@ func (s *Service) Close() {
 	s.stop()
 	s.wg.Wait()
 	for _, id := range fwds {
-		_ = s.stopForward(id)
+		_ = s.closeForward(id, false)
 	}
 	for _, id := range brws {
 		_ = s.stopBrowser(id)

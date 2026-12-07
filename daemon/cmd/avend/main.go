@@ -16,6 +16,7 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/access"
 	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/files"
@@ -83,6 +84,7 @@ func serve(args []string) error {
 	// Dev: daemon/bin/host/avend next to daemon/bin/<os>-<arch>/.
 	// Packaged app: resources/bin/host/avend next to resources/bin/<os>-<arch>/.
 	binaryDir := fs.String("binary-dir", filepath.Dir(filepath.Dir(self)), "directory with <os>-<arch>/avend builds for remotes")
+	webDir := fs.String("web-dir", "", "built web client served to paired devices (default: <binary-dir>/../web, or apps/web/dist in a source checkout)")
 	verbose := fs.Bool("v", false, "debug logging")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -134,7 +136,7 @@ func serve(args []string) error {
 	}
 	terms = sessions.New(bus, proj)
 	defer terms.Close()
-	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket})
+	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj})
 	if err != nil {
 		return err
 	}
@@ -162,7 +164,7 @@ func serve(args []string) error {
 		os.Setenv("BROWSER", filepath.Join(shimDir, "aven-browser"))
 	}
 	// Forwards tunnel through machine links.
-	psvc := ports.New(bus, proj, terms, ports.Options{Dialer: mach})
+	psvc := ports.New(bus, proj, terms, ports.Options{Dialer: mach, DB: db})
 	go psvc.Run(ctx)
 	defer psvc.Close()
 
@@ -183,6 +185,14 @@ func serve(args []string) error {
 	know.Register(srv)
 	srv.SetRouter(mach)
 
+	// Remote access for the web and mobile companions over the user's VPN.
+	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: resolveWebDir(*webDir, *binaryDir), Log: log})
+	if err != nil {
+		return err
+	}
+	defer acc.Close()
+	acc.Register(srv)
+
 	log.Info("avend listening", "socket", *socket, "version", version.Version)
 	err = srv.ServeUnix(ctx, *socket)
 	if errors.Is(err, rpc.ErrAlreadyRunning) {
@@ -192,6 +202,24 @@ func serve(args []string) error {
 		_ = os.Remove(*socket)
 	}
 	return err
+}
+
+// resolveWebDir picks the web client directory: the flag, else
+// <binary-dir>/../web (packaged app: resources/web), else apps/web/dist
+// next to daemon/bin in a source checkout. Empty when none exists.
+func resolveWebDir(flagValue, binaryDir string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	for _, d := range []string{
+		filepath.Join(binaryDir, "..", "web"),
+		filepath.Join(binaryDir, "..", "..", "apps", "web", "dist"),
+	} {
+		if fi, err := os.Stat(filepath.Join(d, "index.html")); err == nil && !fi.IsDir() {
+			return filepath.Clean(d)
+		}
+	}
+	return ""
 }
 
 func envOr(key, def string) string {

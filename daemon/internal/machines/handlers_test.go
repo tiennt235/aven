@@ -24,8 +24,18 @@ func TestMachineRegistry(t *testing.T) {
 	svc.Register(srv)
 	c := rpc.StartTest(t, srv)
 
-	watchID := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchEvents{WatchEvents: &avenv1.WatchEventsRequest{}}})
-	time.Sleep(50 * time.Millisecond) // let the subscription start
+	evctx, stopEvents := context.WithCancel(context.Background())
+	defer stopEvents()
+	events := bus.Subscribe(evctx) // subscribed before anything happens
+	nextEvent := func() *avenv1.Event {
+		select {
+		case e := <-events:
+			return e
+		case <-time.After(60 * time.Second):
+			t.Fatal("no event")
+			return nil
+		}
+	}
 
 	add := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddMachine{AddMachine: &avenv1.AddMachineRequest{
 		Target: &avenv1.AddMachineRequest_Ssh{Ssh: &avenv1.SshTarget{Host: " devbox ", Port: 2222}},
@@ -34,7 +44,7 @@ func TestMachineRegistry(t *testing.T) {
 		add.GetState() != avenv1.MachineState_MACHINE_STATE_DISCONNECTED || add.GetKind() != avenv1.MachineKind_MACHINE_KIND_SSH {
 		t.Fatalf("add_machine = %v", add)
 	}
-	if e := c.Next(watchID).GetEvent().GetMachineUpserted(); e.GetId() != add.GetId() {
+	if e := nextEvent().GetMachineUpserted(); e.GetId() != add.GetId() {
 		t.Fatalf("upsert event = %v", e)
 	}
 
@@ -65,7 +75,7 @@ func TestMachineRegistry(t *testing.T) {
 		t.Fatalf("remove_machine = %v", f)
 	}
 	for {
-		e := c.Next(watchID).GetEvent()
+		e := nextEvent()
 		if e.GetMachineRemoved() == add.GetId() {
 			break
 		}

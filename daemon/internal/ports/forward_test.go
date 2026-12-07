@@ -4,15 +4,23 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"os"
 	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/store"
 )
 
 // fakeDialer reaches "remote" addresses on this machine while connected.
@@ -265,5 +273,172 @@ func TestAutoForward(t *testing.T) {
 	l = listFwds(t, c)
 	if len(l.Forwards) != 1 || l.Forwards[0].Id != user.Id || len(l.AutoForwardMachines) != 0 {
 		t.Fatalf("after auto off: %v", l)
+	}
+}
+
+func TestDialFailure(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want avenv1.PortForwardState
+	}{
+		{&ssh.OpenChannelError{Reason: ssh.ConnectionFailed, Message: "Connection refused"}, avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR},
+		{fmt.Errorf("dial: %w", &ssh.OpenChannelError{Reason: ssh.ConnectionFailed}), avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR},
+		{&net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR},
+		{rpc.NotFound("machine %q is not connected", "m1"), avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING},
+		{&ssh.OpenChannelError{Reason: ssh.Prohibited}, avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING},
+		{io.EOF, avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING},
+	} {
+		st, msg := dialFailure(tc.err, "127.0.0.1:3000")
+		if st != tc.want {
+			t.Errorf("dialFailure(%v) = %v, want %v", tc.err, st, tc.want)
+		}
+		if st == avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR && msg != "nothing listening on 127.0.0.1:3000" {
+			t.Errorf("message = %q", msg)
+		}
+	}
+}
+
+// machineDialer fails like machines.Service: NOT_FOUND while the machine is
+// disconnected, the real dial error (connection refused) otherwise.
+type machineDialer struct{ fakeDialer }
+
+func (d *machineDialer) DialMachine(ctx context.Context, machineID, network, addr string) (net.Conn, error) {
+	d.mu.Lock()
+	ok := d.connected
+	d.mu.Unlock()
+	if !ok {
+		return nil, rpc.NotFound("machine %q is not connected", machineID)
+	}
+	return (&net.Dialer{}).DialContext(ctx, network, addr)
+}
+
+func TestForwardNothingListening(t *testing.T) {
+	fastProbe(t)
+	old := errorProbeInterval
+	errorProbeInterval = 100 * time.Millisecond
+	t.Cleanup(func() { errorProbeInterval = old })
+	d := &machineDialer{fakeDialer{connected: true}}
+	c, _, _ := start(t, nil, nil, Options{Dialer: d})
+
+	// A port nothing listens on.
+	tmp := listen(t, "127.0.0.1:0")
+	remote := portOf(tmp)
+	tmp.Close()
+	// Another free port locally, so the forward does not take remote's.
+	tmp = listen(t, "127.0.0.1:0")
+	local := portOf(tmp)
+	tmp.Close()
+	f := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(remote), LocalPort: uint32(local)})).GetPortForward()
+	conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(int(f.LocalPort)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	conn.Read(make([]byte, 1))
+	conn.Close()
+	state := func(st avenv1.PortForwardState, msg string) {
+		t.Helper()
+		waitFwd(t, c, func(l *avenv1.PortForwardList) bool {
+			return l.Forwards[0].State == st && strings.Contains(l.Forwards[0].Error, msg)
+		})
+	}
+	state(avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR, fmt.Sprintf("nothing listening on 127.0.0.1:%d", remote))
+
+	// The port opens: the probe turns the forward ACTIVE on its own.
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", remote))
+	if err != nil {
+		t.Skipf("port %d taken meanwhile: %v", remote, err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { io.Copy(c, c); c.Close() }()
+		}
+	}()
+	state(avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE, "")
+	echo(t, f.LocalPort, "listening now")
+
+	// Machine gone: WAITING with the machine error; back: ACTIVE.
+	d.setConnected(false)
+	conn, _ = net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(int(f.LocalPort)))
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	conn.Read(make([]byte, 1))
+	conn.Close()
+	state(avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING, "not connected")
+
+	// Machine back but the port closed: ERROR, not ACTIVE.
+	ln.Close()
+	d.setConnected(true)
+	state(avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR, "nothing listening")
+}
+
+func TestForwardPersistence(t *testing.T) {
+	fastProbe(t)
+	db := store.OpenTest(t)
+	fc := &fakeCaller{fakeDialer: fakeDialer{connected: true}}
+	app := echoServer(t)
+	userPort := echoServer(t)
+	fc.setPorts(&avenv1.ListeningPort{Port: uint32(app), Address: "127.0.0.1", WorktreeId: "wt_1"})
+
+	newSvc := func() (*rpc.TestClient, *Service) {
+		svc := New(events.New(), nil, nil, Options{Dialer: fc, DB: db})
+		if svc.dbErr != nil {
+			t.Fatal(svc.dbErr)
+		}
+		srv := rpc.NewTestServer(t)
+		svc.Register(srv)
+		return rpc.StartTest(t, srv), svc
+	}
+	isAuto := func(l *avenv1.PortForwardList) bool {
+		for _, f := range l.Forwards {
+			if f.Auto {
+				return true
+			}
+		}
+		return false
+	}
+
+	c1, svc1 := newSvc()
+	user := wantOK(t, startFwd(c1, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(userPort)})).GetPortForward()
+	wantOK(t, c1.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetAutoForward{SetAutoForward: &avenv1.SetAutoForwardRequest{MachineId: "m1", Enabled: true}}}))
+	waitFwd(t, c1, isAuto)
+	svc1.Close()
+
+	// Restart while the machine is away: the user forward comes back
+	// WAITING on the same id and local port; the auto forward does not.
+	fc.setConnected(false)
+	c2, svc2 := newSvc()
+	defer svc2.Close()
+	l := listFwds(t, c2)
+	if len(l.Forwards) != 1 || len(l.AutoForwardMachines) != 1 || l.AutoForwardMachines[0] != "m1" {
+		t.Fatalf("restored = %v", l)
+	}
+	if r := l.Forwards[0]; r.Id != user.Id || r.LocalPort != user.LocalPort || r.Auto || r.State != avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING {
+		t.Fatalf("restored forward = %v, was %v", r, user)
+	}
+	// The machine connects: the forward goes ACTIVE, auto-forward resumes.
+	fc.setConnected(true)
+	waitFwd(t, c2, func(l *avenv1.PortForwardList) bool {
+		for _, f := range l.Forwards {
+			if f.Id == user.Id && f.State == avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE {
+				return isAuto(l)
+			}
+		}
+		return false
+	})
+	echo(t, user.LocalPort, "restored")
+
+	// Stopping and turning auto off are remembered too.
+	wantOK(t, c2.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopPortForward{StopPortForward: &avenv1.StopPortForwardRequest{ForwardId: user.Id}}}))
+	wantOK(t, c2.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetAutoForward{SetAutoForward: &avenv1.SetAutoForwardRequest{MachineId: "m1", Enabled: false}}}))
+	svc2.Close()
+	c3, svc3 := newSvc()
+	defer svc3.Close()
+	if l := listFwds(t, c3); len(l.Forwards) != 0 || len(l.AutoForwardMachines) != 0 {
+		t.Fatalf("after stop and auto off: %v", l)
 	}
 }

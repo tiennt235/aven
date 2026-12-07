@@ -17,7 +17,7 @@
   --term-fg: #1d1c1a;
   --term-cursor: #2f6f5e;
   --term-selection: rgba(47, 111, 94, 0.25);
-  --mono: ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+  --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Noto Sans Mono", monospace;
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
 }
@@ -98,7 +98,7 @@ body { background: var(--bg); color: var(--text); }
 }
 .facts { display: grid; grid-template-columns: 140px 1fr; gap: 6px 16px; margin: 0; }
 .facts dt { color: var(--muted); }
-.facts dd { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
+.facts dd { margin: 0; font-family: var(--mono); font-size: 13px; }
 .muted { color: var(--muted); }
 
 /* --- shared bits --- */

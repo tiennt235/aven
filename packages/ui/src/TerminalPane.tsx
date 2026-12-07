@@ -4,6 +4,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { AvenClient, Session } from "@aven/protocol";
+import { onFontsLoaded, terminalFontFamily } from "./fonts.js";
 import { isExited } from "./model.js";
 import { TerminalLink } from "./terminalLink.js";
 
@@ -34,12 +35,14 @@ export function TerminalPane({
     let t: Terminal;
     try {
       t = new Terminal({
-        fontFamily: 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace',
+        fontFamily: terminalFontFamily,
         fontSize: 13,
         lineHeight: 1.15,
         cursorBlink: true,
         scrollback: 10_000,
         allowProposedApi: false,
+        // Draw box-drawing and powerline glyphs itself so they line up even without a font for them.
+        customGlyphs: true,
         theme: readTheme(),
       });
       t.open(el);
@@ -83,12 +86,23 @@ export function TerminalPane({
     fit.current();
     l.resize(t.cols, t.rows);
 
+    // xterm measures the cell size once, with whatever font was ready then.
+    // When fonts finish loading, make it measure again (setting the same
+    // fontFamily is a no-op, so toggle it), drop cached glyphs, and refit.
+    const unfonts = onFontsLoaded(() => {
+      t.options.fontFamily = `${terminalFontFamily}, monospace`;
+      t.options.fontFamily = terminalFontFamily;
+      t.clearTextureAtlas();
+      fit.current();
+    });
+
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
     const retheme = () => (t.options.theme = readTheme());
     media?.addEventListener?.("change", retheme);
 
     return () => {
       media?.removeEventListener?.("change", retheme);
+      unfonts();
       ro?.disconnect();
       l.dispose();
       t.dispose();

@@ -39,6 +39,8 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
       `● Reading ${bold("src/auth/session.ts")}\r\n` +
       `● The redirect loops because ${yellow("refreshToken()")} runs before the cookie is written.\r\n` +
       `● Edited src/auth/session.ts ${green("+12")} ${esc}31m-4${esc}0m\r\n\r\n` +
+      `  ⎿  ✓ 12 passed  ✗ 0 failed  → next: ${dim("⏺ ◆ ★ ⚠ ✻ …")}\r\n` +
+      `╭──────────────╮  \ue0b0 \ue0a0 main \ue0b2\r\n│ box drawing  │  ▁▂▃▄▅▆▇█\r\n╰──────────────╯\r\n\r\n` +
       `${yellow("?")} Allow ${bold("Bash(pnpm test --filter auth)")}?  ${dim("[y/n]")} `,
   );
   d.addSession({ worktreeId: login.id }, `${prompt("fix-login", "fix-login")}git status -s\r\n M src/auth/session.ts\r\n${prompt("fix-login", "fix-login")}`);

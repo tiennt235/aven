@@ -1,4 +1,6 @@
+import { MachineState, type Machine } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
+import { MachinePanel } from "./machines.js";
 import { AddProjectForm, type PickDirectory } from "./forms.js";
 import type { Store, StoreState } from "./store.js";
 
@@ -8,19 +10,33 @@ export function HostView({
   state,
   status,
   pickDirectory,
+  hostStore,
+  machine,
+  onMachineRemoved,
 }: {
-  store: Store;
-  state: StoreState;
+  /** The machine's store and state; null for a remote machine never connected. */
+  store: Store | null;
+  state: StoreState | null;
   status: ConnectionStatus;
   pickDirectory?: PickDirectory | undefined;
+  hostStore: Store;
+  /** Set for a remote machine. */
+  machine?: Machine | undefined;
+  onMachineRemoved: () => void;
 }) {
+  const panel = machine ? <MachinePanel hostStore={hostStore} machine={machine} onRemoved={onMachineRemoved} /> : null;
+  if (!store || !state) return <div className="page">{panel}</div>;
+  // A paused remote store keeps showing its last lists; say so.
+  const stale = machine && machine.state !== MachineState.CONNECTED;
   const { info } = state;
   const projects = [...state.projects.values()];
   const noProjects = state.loaded && !state.errors.projects && projects.length === 0;
 
   return (
     <div className="page">
-      {noProjects ? (
+      {panel}
+      {stale ? <p className="quiet">Showing the last known state; {machine.name} is not connected.</p> : null}
+      {noProjects && !stale ? (
         <section className="panel empty">
           <h2>No projects yet</h2>
           <p className="muted">Add a git repository on this machine. Its worktrees, terminals and agents show up in the sidebar.</p>
@@ -77,7 +93,7 @@ export function HostView({
           </dl>
         ) : (
           <p className="quiet">
-            {state.errors.info ?? (status.state === "connected" ? "Loading…" : "No daemon connection yet.")}
+            {state.errors.info ?? (status.state === "connected" && state.client ? "Loading…" : "No daemon connection.")}
           </p>
         )}
         {state.errors.events ? <p className="quiet">Live updates: {state.errors.events}</p> : null}

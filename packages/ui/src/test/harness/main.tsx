@@ -10,6 +10,9 @@ import { sampleDaemon } from "../sample.js";
 
 const params = new URLSearchParams(location.search);
 const daemon = params.has("empty") ? new (await import("../fakeDaemon.js")).FakeDaemon() : sampleDaemon();
+if (params.has("noauth")) {
+  daemon.github = { ...daemon.github, authenticated: false, login: "", source: "", error: "gh: not logged in to any GitHub hosts" };
+}
 const conn = fakeConnection(daemon);
 conn.connect();
 

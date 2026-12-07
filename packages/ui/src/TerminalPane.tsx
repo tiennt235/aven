@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from "react";
+import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Terminal, type ITheme } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import type { AvenClient, Session } from "@aven/protocol";
+import { isExited } from "./model.js";
+import { TerminalLink } from "./terminalLink.js";
+
+/**
+ * One daemon session in an xterm.js terminal. Mount it with key={session.id}:
+ * the terminal and its link live as long as the component.
+ */
+export function TerminalPane({
+  client,
+  session,
+  visible,
+  onClose,
+}: {
+  client: AvenClient | null;
+  session: Session;
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const link = useRef<TerminalLink | null>(null);
+  const term = useRef<Terminal | null>(null);
+  const fit = useRef<() => void>(() => {});
+  const [message, setMessage] = useState<string | null>(null);
+  const [streamExit, setStreamExit] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = host.current!;
+    let t: Terminal;
+    try {
+      t = new Terminal({
+        fontFamily: 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace',
+        fontSize: 13,
+        lineHeight: 1.15,
+        cursorBlink: true,
+        scrollback: 10_000,
+        allowProposedApi: false,
+        theme: readTheme(),
+      });
+      t.open(el);
+    } catch (e) {
+      setMessage(`Terminal could not start: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    term.current = t;
+    const fitAddon = new FitAddon();
+    t.loadAddon(fitAddon);
+    try {
+      const gl = new WebglAddon();
+      gl.onContextLoss(() => gl.dispose());
+      t.loadAddon(gl);
+    } catch {
+      // No WebGL here: xterm keeps its DOM renderer.
+    }
+
+    const l = new TerminalLink(session.id, {
+      output: (d) => t.write(d),
+      exited: (code) => setStreamExit(code),
+      status: setMessage,
+    });
+    link.current = l;
+    const enc = new TextEncoder();
+    t.onData((d) => l.write(enc.encode(d)));
+    t.onBinary((d) => l.write(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
+    t.onResize(({ cols, rows }) => l.resize(cols, rows));
+
+    fit.current = () => {
+      // A hidden tab has no size; fitting it would shrink the PTY to nothing.
+      if (el.clientWidth === 0 || el.clientHeight === 0) return;
+      try {
+        fitAddon.fit();
+      } catch {
+        // Not measurable yet (renderer still starting); the next resize fits it.
+      }
+    };
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => fit.current());
+    ro?.observe(el);
+    fit.current();
+    l.resize(t.cols, t.rows);
+
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const retheme = () => (t.options.theme = readTheme());
+    media?.addEventListener?.("change", retheme);
+
+    return () => {
+      media?.removeEventListener?.("change", retheme);
+      ro?.disconnect();
+      l.dispose();
+      t.dispose();
+      link.current = null;
+      term.current = null;
+    };
+    // Keyed by session id by the parent, so this runs once per terminal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    link.current?.setClient(client);
+  }, [client]);
+
+  useEffect(() => {
+    if (!visible) return;
+    fit.current();
+    term.current?.focus();
+  }, [visible]);
+
+  const exitCode = streamExit ?? (isExited(session) ? session.exitCode : null);
+
+  return (
+    <div className="terminal-pane" hidden={!visible} data-session={session.id}>
+      <div className="terminal-host" ref={host} />
+      {message ? <p className="terminal-message quiet">{message}</p> : null}
+      {exitCode !== null ? (
+        <div className="exit-bar">
+          <span className="mono">[exited {exitCode}]</span>
+          <button type="button" className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** xterm colors from the page's CSS variables, so light and dark follow the app. */
+function readTheme(): ITheme {
+  if (typeof getComputedStyle === "undefined") return {};
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string) => css.getPropertyValue(name).trim() || undefined;
+  return {
+    background: v("--term-bg"),
+    foreground: v("--term-fg"),
+    cursor: v("--term-cursor"),
+    cursorAccent: v("--term-bg"),
+    selectionBackground: v("--term-selection"),
+  };
+}

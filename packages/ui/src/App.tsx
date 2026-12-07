@@ -1,62 +1,73 @@
 import { useEffect, useState } from "react";
-import type { AvenClient, GetInfoResponse } from "@aven/protocol";
+import { AgentsDashboard } from "./AgentsDashboard.js";
 import type { Connection } from "./connection.js";
+import type { PickDirectory } from "./forms.js";
+import { HostView } from "./HostView.js";
+import { Sidebar } from "./Sidebar.js";
+import { Store } from "./store.js";
 import { useConnection } from "./useConnection.js";
+import { useStore } from "./useStore.js";
+import type { View } from "./view.js";
+import { WorktreeView } from "./WorktreeView.js";
 
-export function App({ connection }: { connection: Connection }) {
+export interface AppProps {
+  connection: Connection;
+  /** Native folder picker, when the shell has one (desktop). Resolves null on cancel. */
+  pickDirectory?: PickDirectory;
+}
+
+export function App({ connection, pickDirectory }: AppProps) {
   const status = useConnection(connection);
   const client = status.state === "connected" ? status.client : null;
-  const info = useDaemonInfo(client);
-  const lastBeat = useHeartbeat(client);
+  const [store] = useState(() => new Store());
+  useEffect(() => {
+    store.setClient(client);
+  }, [store, client]);
+  useEffect(() => () => store.setClient(null), [store]);
+  const state = useStore(store);
+
+  const [view, setView] = useState<View>({ kind: "host" });
+  /** Active terminal tab per worktree. */
+  const [tabs, setTabs] = useState<Record<string, string>>({});
+  const openSession = (worktreeId: string, sessionId: string) => {
+    setTabs((t) => ({ ...t, [worktreeId]: sessionId }));
+    setView({ kind: "worktree", worktreeId });
+  };
+
+  const worktree = view.kind === "worktree" ? state.worktrees.get(view.worktreeId) : undefined;
+  // The selected worktree went away (removed here or elsewhere): back to the host.
+  useEffect(() => {
+    if (view.kind === "worktree" && state.loaded && !worktree) setView({ kind: "host" });
+  }, [view, worktree, state.loaded]);
 
   return (
     <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">Aven</div>
-        <nav>
-          <h2>Machines</h2>
-          <button className="machine active" type="button">
-            <span className={`dot ${status.state}`} aria-hidden />
-            <span className="machine-name">{info?.hostname ?? "This computer"}</span>
-            <span className="machine-kind">host</span>
-          </button>
-        </nav>
-      </aside>
-
-      <main className="main">
-        <header className="main-header">
-          <h1>{info?.hostname ?? "Host"}</h1>
-          <StatusLabel status={status.state} reason={status.state === "disconnected" ? status.reason : undefined} />
-        </header>
-
-        <section className="panel">
-          <h2>Daemon</h2>
-          {info ? (
-            <dl className="facts">
-              <dt>Version</dt>
-              <dd>{info.version}</dd>
-              <dt>Protocol</dt>
-              <dd>{info.protocolVersion}</dd>
-              <dt>Platform</dt>
-              <dd>
-                {info.os}/{info.arch}
-              </dd>
-              <dt>PID</dt>
-              <dd>{info.pid}</dd>
-              <dt>Started</dt>
-              <dd>{new Date(Number(info.startedAtUnixMs)).toLocaleString()}</dd>
-              <dt>Last heartbeat</dt>
-              <dd>{lastBeat ? new Date(lastBeat).toLocaleTimeString() : "waiting"}</dd>
-            </dl>
-          ) : (
-            <p className="muted">{status.state === "connected" ? "Loading…" : "No daemon connection yet."}</p>
-          )}
-        </section>
-
-        <section className="panel">
-          <h2>Projects</h2>
-          <p className="muted">Projects, worktrees, terminals and agents arrive in milestone M1.</p>
-        </section>
+      <Sidebar store={store} state={state} status={status} view={view} onView={setView} pickDirectory={pickDirectory} />
+      <main className={`main ${view.kind === "worktree" ? "flush" : ""}`}>
+        {view.kind === "worktree" && worktree ? (
+          <WorktreeView
+            key={worktree.id}
+            store={store}
+            state={state}
+            worktree={worktree}
+            project={state.projects.get(worktree.projectId)}
+            activeSessionId={tabs[worktree.id]}
+            onActivate={(id) => openSession(worktree.id, id)}
+            onRemoved={() => setView({ kind: "host" })}
+          />
+        ) : (
+          <>
+            <header className="main-header">
+              <h1>{view.kind === "agents" ? "Agents" : (state.info?.hostname ?? "Host")}</h1>
+              <StatusLabel status={status.state} reason={status.state === "disconnected" ? status.reason : undefined} />
+            </header>
+            {view.kind === "agents" ? (
+              <AgentsDashboard state={state} onOpen={openSession} />
+            ) : (
+              <HostView store={store} state={state} status={status} pickDirectory={pickDirectory} />
+            )}
+          </>
+        )}
       </main>
     </div>
   );
@@ -71,28 +82,4 @@ function StatusLabel({ status, reason }: { status: string; reason?: string | und
       {reason ? <span className="muted"> · {reason}</span> : null}
     </span>
   );
-}
-
-function useDaemonInfo(client: AvenClient | null): GetInfoResponse | null {
-  const [info, setInfo] = useState<GetInfoResponse | null>(null);
-  useEffect(() => {
-    if (!client) return;
-    let live = true;
-    client.getInfo().then((i) => live && setInfo(i), () => {});
-    return () => {
-      live = false;
-    };
-  }, [client]);
-  return info;
-}
-
-function useHeartbeat(client: AvenClient | null): number | null {
-  const [at, setAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (!client) return;
-    const sub = client.watchHeartbeat(2000, (hb) => setAt(Number(hb.serverTimeUnixMs)));
-    sub.done.catch(() => {});
-    return () => sub.cancel();
-  }, [client]);
-  return at;
 }

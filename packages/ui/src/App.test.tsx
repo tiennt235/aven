@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { AgentStatus } from "@aven/protocol";
+import { App } from "./App.js";
+import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
+
+function start(d: FakeDaemon, pickDirectory?: () => Promise<string | null>) {
+  const conn = fakeConnection(d);
+  conn.connect();
+  render(<App connection={conn} pickDirectory={pickDirectory} />);
+  return conn;
+}
+
+function seeded() {
+  const d = new FakeDaemon();
+  d.setKinds([
+    { id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.0" },
+    { id: "codex", displayName: "Codex", command: "codex", installed: false },
+  ]);
+  const p = d.addProject({ path: "/src/aven" });
+  const wt = d.addWorktree({ projectId: p.id, path: "/w/fix-login", branch: "fix-login", dirty: true });
+  return { d, p, wt };
+}
+
+describe("App", () => {
+  it("shows the empty state and adds a project with the folder picker", async () => {
+    const d = new FakeDaemon();
+    start(d, async () => "/src/picked");
+    await screen.findByText("No projects yet");
+
+    const form = screen.getByRole("form", { name: "Add project" });
+    fireEvent.click(within(form).getByRole("button", { name: "Browse…" }));
+    await waitFor(() => expect(within(form).getByLabelText("Repository path")).toHaveProperty("value", "/src/picked"));
+    fireEvent.click(within(form).getByRole("button", { name: "Add project" }));
+
+    // The project and its main checkout show up in the sidebar.
+    const sidebar = document.querySelector(".sidebar") as HTMLElement;
+    await within(sidebar).findByText("picked");
+    await within(sidebar).findByText("main");
+    expect(screen.queryByText("No projects yet")).toBeNull();
+  });
+
+  it("shows add-project errors inline", async () => {
+    const d = new FakeDaemon();
+    start(d);
+    const form = await screen.findByRole("form", { name: "Add project" });
+    expect(within(form).queryByRole("button", { name: "Browse…" })).toBeNull(); // no picker given
+    fireEvent.change(within(form).getByLabelText("Repository path"), { target: { value: "relative/path" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add project" }));
+    expect(await within(form).findByRole("alert")).toHaveProperty("textContent", "relative/path: not an absolute path");
+  });
+
+  it("stays usable against a daemon that implements nothing yet", async () => {
+    const d = new FakeDaemon({
+      unimplemented: ["listProjects", "listWorktrees", "listSessions", "listAgents", "listAgentKinds", "watchEvents", "addProject"],
+    });
+    start(d);
+    expect(await screen.findAllByText(/not available yet/i)).not.toHaveLength(0);
+    expect(screen.getByText("devbox", { selector: "h1" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Agents" }));
+    const main = document.querySelector("main") as HTMLElement;
+    expect(await within(main).findByText(/not available yet/i)).toBeTruthy();
+  });
+
+  it("creates a worktree from the project's + button", async () => {
+    const { d, p } = seeded();
+    start(d);
+    fireEvent.click(await screen.findByRole("button", { name: "New worktree in aven" }));
+    const form = screen.getByRole("form", { name: "New worktree in aven" });
+    fireEvent.change(within(form).getByLabelText("Worktree name"), { target: { value: "feat-x" } });
+    fireEvent.change(within(form).getByLabelText("Base ref"), { target: { value: "origin/main" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+
+    // It opens the new worktree.
+    expect(await screen.findByRole("heading", { name: "feat-x" })).toBeTruthy();
+    expect(d.callsOf("createWorktree")).toEqual([expect.objectContaining({ projectId: p.id, name: "feat-x", branch: "feat-x", baseRef: "origin/main" })]);
+  });
+
+  it("asks for force before removing a dirty worktree", async () => {
+    const { d, wt } = seeded();
+    start(d);
+    fireEvent.click(await screen.findByText("fix-login"));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove…" }));
+    const form = screen.getByRole("form", { name: "Remove worktree" });
+    const remove = within(form).getByRole("button", { name: "Remove worktree" });
+    expect(remove).toHaveProperty("disabled", true);
+    fireEvent.click(within(form).getByLabelText(/Force/));
+    expect(remove).toHaveProperty("disabled", false);
+    fireEvent.click(remove);
+
+    await waitFor(() => expect(d.worktrees.has(wt.id)).toBe(false));
+    expect(d.callsOf("removeWorktree")).toEqual([expect.objectContaining({ worktreeId: wt.id, force: true })]);
+    await waitFor(() => expect(screen.queryByText("fix-login")).toBeNull());
+  });
+
+  it("starts an agent with a prompt and opens its tab", async () => {
+    const { d, wt } = seeded();
+    start(d);
+    fireEvent.click(await screen.findByText("fix-login"));
+    fireEvent.click(await screen.findByRole("button", { name: "Start agent ▾" }));
+
+    const codex = await screen.findByRole("menuitem", { name: /Codex/ });
+    expect(codex).toHaveProperty("disabled", true);
+    expect(codex.textContent).toContain("not installed: codex not on PATH");
+
+    fireEvent.click(screen.getByRole("menuitem", { name: /Claude Code/ }));
+    fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "fix the login bug" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+
+    const tab = await screen.findByRole("tab", { name: /claude-code/ });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(tab.textContent).toContain("starting");
+    expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ worktreeId: wt.id, kind: "claude-code", prompt: "fix the login bug" })]);
+
+    // Status changes reach the tab through events.
+    const agent = [...d.agents.values()][0]!;
+    act(() => d.setAgentStatus(agent.id, AgentStatus.WORKING));
+    await waitFor(() => expect(tab.textContent).toContain("working"));
+  });
+
+  it("opens a shell with + and closes it after it exits", async () => {
+    const { d } = seeded();
+    start(d);
+    fireEvent.click(await screen.findByText("fix-login"));
+    fireEvent.click(await screen.findByRole("button", { name: "New shell" }));
+    const tab = await screen.findByRole("tab", { name: /zsh/ });
+    const session = [...d.sessions.values()].at(-1)!;
+
+    act(() => d.exitSession(session.id, 2));
+    await waitFor(() => expect(tab.textContent).toContain("exited 2"));
+    expect(screen.getAllByText("[exited 2]")).not.toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Close zsh" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /zsh/ })).toBeNull());
+    expect(d.callsOf("killSession")).toEqual([expect.objectContaining({ sessionId: session.id, forget: true })]);
+  });
+
+  it("lists agents needing input first and opens one on click", async () => {
+    const { d, p, wt } = seeded();
+    const other = d.addWorktree({ projectId: p.id, path: "/w/docs", branch: "docs" });
+    d.addAgent({ worktreeId: other.id, kind: "claude-code", status: AgentStatus.WORKING, prompt: "write docs" });
+    const waiting = d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(rm -rf build)?" });
+    start(d);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Agents/ }));
+    const main = document.querySelector("main") as HTMLElement;
+    const groups = await within(main).findAllByRole("heading", { level: 2 });
+    expect(groups.map((g) => g.textContent)).toEqual(["needs input 1", "working 1"]);
+    const row = screen.getByText("Allow Bash(rm -rf build)?").closest("button")!;
+    expect(row.closest(".agent-group")?.classList.contains("attention")).toBe(true);
+
+    fireEvent.click(row);
+    expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
+    const tab = screen.getByRole("tab", { selected: true });
+    expect(tab.closest(".tab")).toBeTruthy();
+    expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
+    // The detail is repeated above the terminal.
+    expect(screen.getByText("Allow Bash(rm -rf build)?")).toBeTruthy();
+  });
+
+  it("re-lists after a reconnect", async () => {
+    const { d, p } = seeded();
+    const conn = start(d);
+    await screen.findByText("fix-login");
+    act(() => conn.disconnect());
+    await screen.findByText("Disconnected");
+    d.silently(() => d.addWorktree({ projectId: p.id, path: "/w/while-away", branch: "while-away" }));
+    act(() => void conn.connect());
+    expect(await screen.findByText("while-away")).toBeTruthy();
+  });
+});

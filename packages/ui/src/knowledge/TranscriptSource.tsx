@@ -131,7 +131,7 @@ export function TranscriptSource({
             <button type="button" className="kn-transcript-item" onClick={() => void openPath(t.path)} disabled={opening.busy}>
               <span className="kn-ellipsis">{t.title}</span>
               <span className="muted small">
-                <span className="tag">{t.kind === "codex" ? "Codex" : "Claude"}</span> {t.messageCount} messages ·{" "}
+                <span className="tag">{t.kind === "codex" ? "Codex" : "Claude"}</span> {t.messageCount > 0 ? `${t.messageCount} messages` : "counting…"} ·{" "}
                 {new Date(Number(t.updatedAtUnixMs)).toLocaleString()}
                 {all ? <span className="mono"> · {t.cwd}</span> : null}
               </span>

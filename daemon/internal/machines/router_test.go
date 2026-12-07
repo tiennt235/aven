@@ -16,9 +16,10 @@ import (
 // sends one frame, then waits for cancel; open counts running streams and
 // lastID is the upstream id of the latest stream.
 type upstream struct {
-	sock   string
-	open   atomic.Int32
-	lastID atomic.Uint64
+	sock     string
+	open     atomic.Int32
+	lastID   atomic.Uint64
+	flooding atomic.Int32 // running attach_session floods
 }
 
 func startUpstream(t *testing.T) *upstream {
@@ -35,6 +36,18 @@ func startUpstream(t *testing.T) *upstream {
 			return err
 		}
 		<-ctx.Done()
+		return ctx.Err()
+	})
+	// attach_session floods 64 KiB output frames until cancelled.
+	srv.Stream("attach_session", func(ctx context.Context, _ *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		u.flooding.Add(1)
+		defer u.flooding.Add(-1)
+		chunk := make([]byte, 64<<10)
+		for seq := uint64(1); ctx.Err() == nil; seq++ {
+			if err := send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{Data: chunk, Seq: seq}}}); err != nil {
+				return err
+			}
+		}
 		return ctx.Err()
 	})
 	u.sock = serve(t, srv)
@@ -210,5 +223,40 @@ func TestCall(t *testing.T) {
 	waitFor(t, "link closed", r.link.isClosed)
 	if _, err := r.svc.Call(ctx, r.id, getInfo(1, "")); err == nil {
 		t.Fatal("Call after drop succeeded")
+	}
+}
+
+func TestStalledPeerDoesNotBlockOthers(t *testing.T) {
+	r := newRouted(t)
+	stalled, other := dial(t, r.host), dial(t, r.host)
+
+	// stalled starts a firehose and never reads.
+	stalled.send(&avenv1.ClientFrame{Id: 1, Machine: r.id, Call: &avenv1.ClientFrame_AttachSession{AttachSession: &avenv1.AttachSessionRequest{SessionId: "s"}}})
+	waitFor(t, "flood to start", func() bool { return r.up.flooding.Load() == 1 })
+
+	// other keeps working while stalled's queue fills, and after it
+	// overflows.
+	other.send(watch(1, r.id))
+	other.next(1)
+	for i := uint64(10); i < 20; i++ {
+		if f := other.call(getInfo(i, r.id)); f.GetGetInfo() == nil {
+			t.Fatalf("other client call %d = %v (link err %v)", i, f, r.link.err)
+		}
+	}
+
+	// The overflow cancels stalled's stream upstream ...
+	waitFor(t, "flood cancelled upstream", func() bool { return r.up.flooding.Load() == 0 })
+	// ... and stalled, once it reads again, gets frames and then the error.
+	f := stalled.final(1)
+	if f.GetError().GetMessage() != msgFellBehind {
+		t.Fatalf("stalled client's stream ended with %v", f)
+	}
+
+	// other's stream was untouched, and stalled can start new calls.
+	if r.up.open.Load() != 1 {
+		t.Fatalf("other stream was cancelled: open=%d", r.up.open.Load())
+	}
+	if f := stalled.call(getInfo(2, r.id)); f.GetGetInfo() == nil {
+		t.Fatalf("stalled client after re-attach = %v", f)
 	}
 }

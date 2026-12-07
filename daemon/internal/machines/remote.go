@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -59,10 +58,16 @@ func (r *remote) stopDaemon(ctx context.Context) error {
 
 // dialRemote connects over SSH, makes sure this version of avend is on
 // the machine, starts `avend proxy` there and speaks the protocol over it.
-func (s *Service) dialRemote(ctx context.Context, t *avenv1.SshTarget, progress func(string)) (*remote, error) {
-	progress("connecting")
-	d := &sshx.Dialer{SSHDir: s.sshDir, AgentSocket: os.Getenv("SSH_AUTH_SOCK")}
-	client, err := d.Dial(ctx, sshx.Target{Host: t.GetHost(), User: t.GetUser(), Port: int(t.GetPort()), IdentityFile: t.GetIdentityFile()})
+func (s *Service) dialRemote(ctx context.Context, rec *record, progress func(string)) (*remote, error) {
+	var client *ssh.Client
+	var err error
+	if rec.coder != nil {
+		client, err = s.dialCoder(ctx, rec.coder, progress)
+	} else {
+		progress("connecting")
+		t := rec.ssh
+		client, err = s.dialer().Dial(ctx, sshx.Target{Host: t.GetHost(), User: t.GetUser(), Port: int(t.GetPort()), IdentityFile: t.GetIdentityFile()})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -89,17 +94,17 @@ func (s *Service) dialRemote(ctx context.Context, t *avenv1.SshTarget, progress 
 	}
 	stdin, _ := sess.StdinPipe()
 	stdout, _ := sess.StdoutPipe()
-	stderr := &tailBuffer{max: 4096}
+	stderr := &sshx.TailBuffer{Max: 4096}
 	sess.Stderr = stderr
 	if err := sess.Start(shell(fmt.Sprintf(`exec "%s" proxy`, bin))); err != nil {
 		sess.Close()
 		return nil, err
 	}
-	conn := &streamConn{r: stdout, w: stdin, close: func() { stdin.Close(); sess.Close() }}
+	conn := &sshx.PipeConn{R: stdout, W: stdin, OnClose: func() { sess.Close() }}
 	l, err := dialLink(ctx, conn)
 	if err != nil {
 		sess.Close()
-		return nil, fmt.Errorf("start avend on remote: %w%s", err, stderr.suffix())
+		return nil, fmt.Errorf("start avend on remote: %w%s", err, stderr.Suffix())
 	}
 	infoCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -110,7 +115,7 @@ func (s *Service) dialRemote(ctx context.Context, t *avenv1.SshTarget, progress 
 	if err != nil {
 		l.close(err)
 		sess.Close()
-		return nil, fmt.Errorf("remote avend: %w%s", err, stderr.suffix())
+		return nil, fmt.Errorf("remote avend: %w%s", err, stderr.Suffix())
 	}
 
 	var once sync.Once
@@ -129,6 +134,10 @@ func (s *Service) dialRemote(ctx context.Context, t *avenv1.SshTarget, progress 
 	}()
 	ok = true
 	return &remote{client: client, link: l, info: resp.GetGetInfo(), stop: stop}, nil
+}
+
+func (s *Service) dialer() *sshx.Dialer {
+	return &sshx.Dialer{SSHDir: s.sshDir, AgentSocket: os.Getenv("SSH_AUTH_SOCK")}
 }
 
 // remoteBinary is the remote path of this version's avend, relative to
@@ -211,7 +220,7 @@ func run(ctx context.Context, c *ssh.Client, script string, stdin io.Reader) ([]
 	}
 	defer sess.Close()
 	var stdout bytes.Buffer
-	stderr := &tailBuffer{max: 2048}
+	stderr := &sshx.TailBuffer{Max: 2048}
 	sess.Stdin, sess.Stdout, sess.Stderr = stdin, &stdout, stderr
 	stop := context.AfterFunc(ctx, func() { sess.Close() })
 	defer stop()
@@ -219,7 +228,7 @@ func run(ctx context.Context, c *ssh.Client, script string, stdin io.Reader) ([]
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("%w%s", err, stderr.suffix())
+		return nil, fmt.Errorf("%w%s", err, stderr.Suffix())
 	}
 	return stdout.Bytes(), nil
 }
@@ -257,58 +266,4 @@ func keepalive(c *ssh.Client, done <-chan struct{}) {
 			return
 		}
 	}
-}
-
-// streamConn is a net.Conn over an SSH exec channel's stdin/stdout.
-// Deadlines are not supported; callers use contexts.
-type streamConn struct {
-	r     io.Reader
-	w     io.WriteCloser
-	close func()
-	once  sync.Once
-}
-
-func (c *streamConn) Read(b []byte) (int, error)  { return c.r.Read(b) }
-func (c *streamConn) Write(b []byte) (int, error) { return c.w.Write(b) }
-func (c *streamConn) Close() error {
-	c.once.Do(c.close)
-	return nil
-}
-func (c *streamConn) LocalAddr() net.Addr              { return stubAddr{} }
-func (c *streamConn) RemoteAddr() net.Addr             { return stubAddr{} }
-func (c *streamConn) SetDeadline(time.Time) error      { return nil }
-func (c *streamConn) SetReadDeadline(time.Time) error  { return nil }
-func (c *streamConn) SetWriteDeadline(time.Time) error { return nil }
-
-type stubAddr struct{}
-
-func (stubAddr) Network() string { return "ssh" }
-func (stubAddr) String() string  { return "avend-proxy" }
-
-// tailBuffer keeps the last max bytes written, for error messages.
-type tailBuffer struct {
-	mu  sync.Mutex
-	max int
-	b   []byte
-}
-
-func (t *tailBuffer) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.b = append(t.b, p...)
-	if len(t.b) > t.max {
-		t.b = t.b[len(t.b)-t.max:]
-	}
-	return len(p), nil
-}
-
-// suffix is ": <stderr>" or "".
-func (t *tailBuffer) suffix() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	s := strings.TrimSpace(string(t.b))
-	if s == "" {
-		return ""
-	}
-	return ": " + s
 }

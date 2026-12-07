@@ -44,9 +44,11 @@ func TestMachineRegistry(t *testing.T) {
 	if coder.GetKind() != avenv1.MachineKind_MACHINE_KIND_CODER || coder.GetCoder().GetWorkspace() != "w" {
 		t.Fatalf("add coder = %v", coder)
 	}
-	f := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ConnectMachine{ConnectMachine: &avenv1.ConnectMachineRequest{MachineId: coder.GetId()}}})
-	if errCode(f) != avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED || f.GetError().GetMessage() != "Coder support arrives in M4" {
-		t.Fatalf("connect coder = %v", f)
+	// Without the coder CLI, connecting is an error state with a hint.
+	t.Setenv("PATH", t.TempDir())
+	cm := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ConnectMachine{ConnectMachine: &avenv1.ConnectMachineRequest{MachineId: coder.GetId()}}}).GetMachine()
+	if cm.GetState() != avenv1.MachineState_MACHINE_STATE_ERROR || !strings.Contains(cm.GetStateDetail(), "install the coder CLI and run coder login") {
+		t.Fatalf("connect coder without CLI = %v", cm)
 	}
 
 	bad := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddMachine{AddMachine: &avenv1.AddMachineRequest{Name: "x"}}})

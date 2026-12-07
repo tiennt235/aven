@@ -27,9 +27,9 @@ type link struct {
 
 	mu       sync.Mutex
 	nextID   uint64
-	routes   map[uint64]*route    // upstream id -> destination
-	byClient map[clientKey]uint64 // client call -> upstream id
-	watched  map[*rpc.Peer]bool   // peers with a disconnect watcher
+	routes   map[uint64]*route     // upstream id -> destination
+	byClient map[clientKey]uint64  // client call -> upstream id
+	peers    map[*rpc.Peer]*outbox // per-client outbound queues
 	queue    []*avenv1.ClientFrame
 	closed   bool
 	err      error
@@ -74,7 +74,7 @@ func dialLink(ctx context.Context, conn net.Conn) (*link, error) {
 		ws:       ws,
 		routes:   map[uint64]*route{},
 		byClient: map[clientKey]uint64{},
-		watched:  map[*rpc.Peer]bool{},
+		peers:    map[*rpc.Peer]*outbox{},
 		wake:     make(chan struct{}, 1),
 		done:     make(chan struct{}),
 	}
@@ -112,9 +112,10 @@ func (l *link) forward(p *rpc.Peer, f *avenv1.ClientFrame) {
 	up := l.nextID
 	l.routes[up] = &route{peer: p, clientID: f.Id}
 	l.byClient[key] = up
-	if !l.watched[p] {
-		l.watched[p] = true
-		go l.watchPeer(p)
+	if l.peers[p] == nil {
+		ob := &outbox{peer: p, wake: make(chan struct{}, 1)}
+		l.peers[p] = ob
+		go l.drain(ob)
 	}
 	// The rpc server is done with f once Forward returns, so rewrite it
 	// in place rather than copy (terminal input is frequent).
@@ -155,16 +156,10 @@ func (l *link) call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerF
 	}
 }
 
-// watchPeer cancels a client's open upstream calls when it disconnects.
-func (l *link) watchPeer(p *rpc.Peer) {
-	select {
-	case <-l.done:
-		return
-	case <-p.Context().Done():
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.watched, p)
+// dropPeerLocked forgets a disconnected client and cancels its open
+// upstream calls.
+func (l *link) dropPeerLocked(p *rpc.Peer) {
+	delete(l.peers, p)
 	for key, up := range l.byClient {
 		if key.peer != p {
 			continue
@@ -235,19 +230,19 @@ func (l *link) readLoop() {
 				delete(l.byClient, clientKey{r.peer, r.clientID})
 			}
 		}
-		l.mu.Unlock()
-		switch {
-		case r == nil:
-			// Late frame for a cancelled or abandoned call.
-		case r.peer != nil:
-			// A slow client holds up this machine's other frames; the
-			// client's WebSocket write applies the same backpressure to a
-			// local daemon's streams.
+		if r != nil && r.peer != nil {
+			// Queued, not sent: a slow client must not hold up the
+			// machine's other clients.
 			f.Id = r.clientID
-			_ = r.peer.Send(f)
-		case f.End:
+			if ob := l.peers[r.peer]; ob != nil {
+				l.pushLocked(ob, f)
+			}
+		}
+		l.mu.Unlock()
+		if r != nil && r.peer == nil && f.End {
 			r.reply <- f
 		}
+		// r == nil: a late frame for a cancelled or abandoned call.
 	}
 }
 
@@ -260,16 +255,16 @@ func (l *link) close(err error) {
 		return
 	}
 	l.closed, l.err = true, err
-	routes := l.routes
-	l.routes, l.byClient, l.queue = map[uint64]*route{}, map[clientKey]uint64{}, nil
-	l.mu.Unlock()
-	close(l.done)
-	l.ws.CloseNow()
-	for _, r := range routes {
-		if r.peer != nil {
-			sendError(r.peer, r.clientID, avenv1.ErrorCode_ERROR_CODE_INTERNAL, errDisconnected.Error())
+	for _, r := range l.routes {
+		if ob := l.peers[r.peer]; r.peer != nil && ob != nil {
+			ob.push(errorFrame(r.clientID, avenv1.ErrorCode_ERROR_CODE_INTERNAL, errDisconnected.Error()))
 		}
 	}
+	l.routes, l.byClient, l.queue = map[uint64]*route{}, map[clientKey]uint64{}, nil
+	l.mu.Unlock()
+	// The outboxes deliver those errors, then their goroutines exit.
+	close(l.done)
+	l.ws.CloseNow()
 }
 
 func (l *link) isClosed() bool {
@@ -286,5 +281,9 @@ func cancelFrame(target uint64) *avenv1.ClientFrame {
 }
 
 func sendError(p *rpc.Peer, id uint64, code avenv1.ErrorCode, msg string) {
-	_ = p.Send(&avenv1.ServerFrame{Id: id, End: true, Body: &avenv1.ServerFrame_Error{Error: &avenv1.Error{Code: code, Message: msg}}})
+	_ = p.Send(errorFrame(id, code, msg))
+}
+
+func errorFrame(id uint64, code avenv1.ErrorCode, msg string) *avenv1.ServerFrame {
+	return &avenv1.ServerFrame{Id: id, End: true, Body: &avenv1.ServerFrame_Error{Error: &avenv1.Error{Code: code, Message: msg}}}
 }

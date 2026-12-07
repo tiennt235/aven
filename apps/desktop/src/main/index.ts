@@ -36,6 +36,11 @@ function createWindow(): void {
     win = null;
     tabs.reset();
   });
+  // A reload starts a renderer with no browser panes; drop the old one's views.
+  win.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) tabs.closeAll();
+  });
+  win.webContents.on("render-process-gone", () => tabs.closeAll());
 
   // Links open in the user's browser, never inside the app window.
   win.webContents.setWindowOpenHandler(({ url }) => {

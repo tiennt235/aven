@@ -98,6 +98,17 @@ describe("machines UI", () => {
     expect(await within(sidebar()).findByText("other")).toBeTruthy();
   });
 
+  it("does not show a remote's last state as current while the host link is down", async () => {
+    const { host, m } = seeded();
+    host.connectMachine(m.id);
+    const conn = start(host);
+    const row = (await within(sidebar()).findByText("build")).closest("button")!;
+    await waitFor(() => expect(row.querySelector(".dot")?.className).toContain("connected"));
+    act(() => conn.disconnect());
+    await waitFor(() => expect(row.querySelector(".dot")?.className).toContain("idle"));
+    expect(row.title).toContain("unknown: laptop is not connected");
+  });
+
   it("adds a machine from ~/.ssh/config and shows its projects", async () => {
     const { host } = seeded();
     start(host, async () => "/picked");

@@ -107,6 +107,8 @@ describe("Profiles", () => {
     await waitFor(() => {
       expect(document.querySelector(`.terminal-pane[data-session="${agent.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
     });
+    // Its tab is named after the profile.
+    expect(screen.getByRole("tab", { name: /reviewer/, selected: true })).toBeTruthy();
   });
 });
 

@@ -49,7 +49,7 @@ export function basename(path: string): string {
 }
 
 export function sessionLabel(s: Session, agent: Agent | undefined): string {
-  if (agent) return agent.kind;
+  if (agent) return agent.profile || agent.kind;
   return s.title || basename(s.argv[0] ?? "") || "shell";
 }
 

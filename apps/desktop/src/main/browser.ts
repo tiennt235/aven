@@ -73,6 +73,19 @@ export class BrowserTabs {
     this.views.clear();
   }
 
+  /**
+   * The renderer that owns the tabs is gone (reload, crash): close every
+   * view, or they stay on screen with no pane, tab or address bar to drive them.
+   */
+  closeAll(): void {
+    const win = this.window();
+    for (const v of this.views.values()) {
+      win?.contentView.removeChildView(v);
+      v.webContents.close();
+    }
+    this.views.clear();
+  }
+
   private setupSession(): void {
     if (this.sessionReady) return;
     this.sessionReady = true;

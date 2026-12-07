@@ -73,7 +73,21 @@ describe("App", () => {
 
     // It opens the new worktree.
     expect(await screen.findByRole("heading", { name: "feat-x" })).toBeTruthy();
-    expect(d.callsOf("createWorktree")).toEqual([expect.objectContaining({ projectId: p.id, name: "feat-x", branch: "feat-x", baseRef: "origin/main" })]);
+    expect(d.callsOf("createWorktree")).toEqual([
+      expect.objectContaining({ projectId: p.id, name: "feat-x", branch: "feat-x", baseRef: "origin/main", runSetup: true }),
+    ]);
+  });
+
+  it("can create a worktree without running its setup script", async () => {
+    const { d } = seeded();
+    start(d);
+    fireEvent.click(await screen.findByRole("button", { name: "New worktree in aven" }));
+    const form = screen.getByRole("form", { name: "New worktree in aven" });
+    fireEvent.change(within(form).getByLabelText("Worktree name"), { target: { value: "feat-y" } });
+    fireEvent.click(within(form).getByRole("checkbox", { name: /setup\.sh/ }));
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    expect(await screen.findByRole("heading", { name: "feat-y" })).toBeTruthy();
+    expect(d.callsOf("createWorktree")).toEqual([expect.objectContaining({ name: "feat-y", runSetup: false })]);
   });
 
   it("asks for force before removing a dirty worktree", async () => {

@@ -188,8 +188,9 @@ export class Store {
     return p;
   }
 
-  async createWorktree(projectId: string, name: string, baseRef: string): Promise<Worktree> {
-    const w = await this.need().createWorktree({ projectId, name, branch: name, baseRef });
+  /** runSetup starts the worktree's .aven/setup.sh in a terminal when the file exists. */
+  async createWorktree(projectId: string, name: string, baseRef: string, runSetup = false): Promise<Worktree> {
+    const w = await this.need().createWorktree({ projectId, name, branch: name, baseRef, runSetup });
     this.put("worktrees", w);
     return w;
   }

@@ -41,6 +41,8 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 		if isFinal(a.Status) {
 			return
 		}
+		// From here on hooks, not the startup quiet timer, drive status.
+		s.markHooked(agentID)
 		set := func(st avenv1.AgentStatus, detail string) { a.Status, a.StatusDetail = st, detail }
 		switch event {
 		case "SessionStart":
@@ -48,8 +50,10 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 				a.TranscriptPath = p.TranscriptPath
 			}
 			// The CLI is up and waiting for a prompt (a prompt given at
-			// start follows as UserPromptSubmit).
-			if a.Status == avenv1.AgentStatus_AGENT_STATUS_STARTING {
+			// start follows as UserPromptSubmit). This also ends the
+			// startup wait (e.g. the folder-trust prompt was answered).
+			if a.Status == avenv1.AgentStatus_AGENT_STATUS_STARTING ||
+				a.Status == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT && a.StatusDetail == startWaitDetail {
 				set(avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
 			}
 		case "UserPromptSubmit", "PreToolUse":

@@ -56,6 +56,14 @@ type Options struct {
 // counts as IDLE.
 const idleAfter = 2 * time.Second
 
+// startWaitAfter is how long a STARTING agent may be quiet, with no hook
+// report yet, before it counts as waiting on the user (e.g. Claude Code's
+// folder-trust prompt, shown before any hook fires).
+const startWaitAfter = 3 * time.Second
+
+// startWaitDetail is the status detail for that case.
+const startWaitDetail = "Waiting for input in the terminal"
+
 // Service is safe for concurrent use.
 type Service struct {
 	db    *store.DB
@@ -65,10 +73,12 @@ type Service struct {
 	kinds kindCache
 
 	idleAfter time.Duration // idleAfter; shorter in tests
+	startWait time.Duration // startWaitAfter; shorter in tests
 	mu        sync.Mutex    // serialises read-modify-write of agent rows
 
-	stopMu   sync.Mutex
+	flagMu   sync.Mutex
 	stopping map[string]bool // agent ids ended by stop_agent
+	hooked   map[string]bool // agent ids that have reported a hook
 	now      func() time.Time
 }
 
@@ -102,7 +112,8 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 	if err := db.Migrate(ctx, "agents", migrations); err != nil {
 		return nil, err
 	}
-	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, now: time.Now, stopping: map[string]bool{}}
+	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, startWait: startWaitAfter, now: time.Now,
+		stopping: map[string]bool{}, hooked: map[string]bool{}}
 	_, err := db.ExecContext(ctx, `UPDATE agents SET status = ?, status_detail = 'daemon restarted', updated_at = ?
 		WHERE status IN (?, ?, ?, ?)`,
 		avenv1.AgentStatus_AGENT_STATUS_ERROR, s.now().UnixMilli(),
@@ -265,11 +276,15 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 
 // track follows an agent's session output until it exits. With activity
 // set, output moves the agent to WORKING and idleAfter of quiet to IDLE.
+// Any kind still STARTING after startWait of quiet, with no hook report,
+// is NEEDS_INPUT: the CLI is most likely asking something before it starts.
 func (s *Service) track(id string, activity bool, out <-chan sessions.Output) {
 	ctx := context.Background()
 	idle := time.NewTimer(time.Hour)
 	idle.Stop()
 	defer idle.Stop()
+	startWait := time.NewTimer(s.startWait)
+	defer startWait.Stop()
 	for {
 		select {
 		case o, ok := <-out:
@@ -288,10 +303,19 @@ func (s *Service) track(id string, activity bool, out <-chan sessions.Output) {
 				}
 				return
 			}
+			if len(o.Data) > 0 {
+				startWait.Reset(s.startWait)
+			}
 			if activity && len(o.Data) > 0 {
 				s.setStatus(ctx, id, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
 				idle.Reset(s.idleAfter)
 			}
+		case <-startWait.C:
+			s.update(ctx, id, func(a *avenv1.Agent) {
+				if a.Status == avenv1.AgentStatus_AGENT_STATUS_STARTING && !s.hasHooked(id) {
+					a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, startWaitDetail
+				}
+			})
 		case <-idle.C:
 			s.setStatus(ctx, id, avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
 		}
@@ -299,8 +323,8 @@ func (s *Service) track(id string, activity bool, out <-chan sessions.Output) {
 }
 
 func (s *Service) setStopping(id string, on bool) {
-	s.stopMu.Lock()
-	defer s.stopMu.Unlock()
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
 	if on {
 		s.stopping[id] = true
 	} else {
@@ -310,11 +334,23 @@ func (s *Service) setStopping(id string, on bool) {
 
 // takeStopping reports whether stop_agent ended id, and forgets it.
 func (s *Service) takeStopping(id string) bool {
-	s.stopMu.Lock()
-	defer s.stopMu.Unlock()
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
 	on := s.stopping[id]
 	delete(s.stopping, id)
 	return on
+}
+
+func (s *Service) markHooked(id string) {
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
+	s.hooked[id] = true
+}
+
+func (s *Service) hasHooked(id string) bool {
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
+	return s.hooked[id]
 }
 
 func (s *Service) finish(ctx context.Context, id, detail string, st avenv1.AgentStatus) {
@@ -323,6 +359,9 @@ func (s *Service) finish(ctx context.Context, id, detail string, st avenv1.Agent
 			a.Status, a.StatusDetail = st, detail
 		}
 	})
+	s.flagMu.Lock()
+	delete(s.hooked, id)
+	s.flagMu.Unlock()
 	s.cleanup(id)
 }
 

@@ -2,24 +2,52 @@
 // connections: output is kept in a scrollback buffer so clients can
 // detach and re-attach. It serves list/create/attach/write/resize/
 // kill_session and publishes session events.
-//
-// STUB: the M1 sessions worker implements this package. The exported API
-// below is the contract the agents package and cmd/avend rely on; keep it.
 package sessions
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
 // ErrNotFound is returned for unknown session ids.
 var ErrNotFound = errors.New("session not found")
 
-var errUnimplemented = errors.New("sessions: not implemented yet")
+// ErrExited is returned when writing to or resizing a session whose
+// process has exited.
+var ErrExited = errors.New("session has exited")
+
+// ErrUnsupported is returned by Create on platforms without PTY support.
+var ErrUnsupported = errors.New("terminal sessions are not supported on Windows yet")
+
+const (
+	// DefaultScrollback is how many bytes of output a session keeps.
+	DefaultScrollback = 2 << 20
+	defaultCols       = 80
+	defaultRows       = 24
+	// maxOutput caps how many buffered chunks one Output coalesces.
+	maxOutput = 64 << 10
+	// inputQueue is how many pending writes a session accepts before
+	// Write fails; writes are applied in order by one goroutine so a child
+	// that stops reading input never blocks the caller.
+	inputQueue = 1024
+	// drainTimeout bounds how long output is read after the process
+	// exits, in case a background child keeps the terminal open.
+	drainTimeout = time.Second
+)
 
 // Locator resolves a worktree id to its directory (projects.Service).
 type Locator interface {
@@ -44,7 +72,8 @@ type CreateOptions struct {
 // Output is one chunk of session output. The last value on a Watch channel
 // has Exited set.
 type Output struct {
-	Data     []byte
+	Data []byte
+	// Seq of the last buffered chunk included in Data.
 	Seq      uint64
 	Exited   bool
 	ExitCode int
@@ -54,42 +83,532 @@ type Output struct {
 type Manager struct {
 	bus *events.Bus
 	loc Locator
+
+	// Tunables, set before the first Create (tests shorten them).
+	scrollback int
+	killGrace  time.Duration
+
+	mu       sync.Mutex
+	sessions map[string]*session
 }
 
 // New returns a manager. Call Close on shutdown to end all sessions.
 func New(bus *events.Bus, loc Locator) *Manager {
-	return &Manager{bus: bus, loc: loc}
+	return &Manager{
+		bus:        bus,
+		loc:        loc,
+		scrollback: DefaultScrollback,
+		killGrace:  3 * time.Second,
+		sessions:   map[string]*session{},
+	}
 }
 
-// Register serves the session calls on s.
-func (m *Manager) Register(srv *rpc.Server) {}
+type chunk struct {
+	seq  uint64
+	data []byte
+}
+
+type session struct {
+	m     *Manager
+	proc  process
+	input chan []byte
+	// done is closed once the process has exited and its output is drained.
+	done chan struct{}
+
+	mu       sync.Mutex
+	info     *avenv1.Session
+	chunks   []chunk
+	size     int
+	lastSeq  uint64
+	exited   bool
+	watchers map[*watcher]struct{}
+	// changed is closed (and replaced) whenever output or state changes,
+	// waking watchers.
+	changed chan struct{}
+}
+
+// watcher pulls output from the session buffer at its own pace, so a slow
+// client never blocks the PTY reader or other clients.
+type watcher struct {
+	next uint64        // seq of the next chunk to deliver; guarded by session.mu
+	stop chan struct{} // closed when the watcher is dropped
+}
 
 // Create starts a session.
 func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Session, error) {
-	return nil, errUnimplemented
+	cwd, err := m.cwd(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	argv := opts.Argv
+	if len(argv) == 0 {
+		argv = loginShell()
+	}
+	cols, rows := opts.Cols, opts.Rows
+	if cols == 0 {
+		cols = defaultCols
+	}
+	if rows == 0 {
+		rows = defaultRows
+	}
+	title := opts.Title
+	if title == "" {
+		title = filepath.Base(argv[0])
+	}
+	id := ids.New("ses")
+	env := append(os.Environ(),
+		"TERM=xterm-256color",
+		"COLORTERM=truecolor",
+		"AVEN_SESSION_ID="+id,
+	)
+	env = append(env, opts.Env...)
+
+	p, err := startProcess(argv, cwd, env, cols, rows)
+	if err != nil {
+		if errors.Is(err, ErrUnsupported) {
+			return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "%v", err)
+		}
+		return nil, rpc.InvalidArgument("start %s: %v", argv[0], err)
+	}
+
+	s := &session{
+		m:     m,
+		proc:  p,
+		input: make(chan []byte, inputQueue),
+		done:  make(chan struct{}),
+		info: &avenv1.Session{
+			Id:              id,
+			WorktreeId:      opts.WorktreeID,
+			Cwd:             cwd,
+			Argv:            slices.Clone(argv),
+			Title:           title,
+			Pid:             uint32(p.Pid()),
+			State:           avenv1.SessionState_SESSION_STATE_RUNNING,
+			Cols:            uint32(cols),
+			Rows:            uint32(rows),
+			CreatedAtUnixMs: time.Now().UnixMilli(),
+			AgentId:         opts.AgentID,
+		},
+		watchers: map[*watcher]struct{}{},
+		changed:  make(chan struct{}),
+	}
+	m.mu.Lock()
+	m.sessions[id] = s
+	m.mu.Unlock()
+
+	snap := s.snapshot()
+	m.publishUpsert(snap)
+	go s.writeLoop()
+	go s.run()
+	return snap, nil
+}
+
+// cwd picks the working directory: opts.Cwd, else the worktree, else home.
+func (m *Manager) cwd(ctx context.Context, opts CreateOptions) (string, error) {
+	dir := opts.Cwd
+	switch {
+	case dir != "":
+	case opts.WorktreeID != "":
+		if m.loc == nil {
+			return "", rpc.NotFound("worktree %s not found", opts.WorktreeID)
+		}
+		p, err := m.loc.WorktreePath(ctx, opts.WorktreeID)
+		if err != nil {
+			var re *rpc.Error
+			if errors.As(err, &re) {
+				return "", re
+			}
+			return "", rpc.NotFound("worktree %s: %v", opts.WorktreeID, err)
+		}
+		dir = p
+	default:
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("home directory: %w", err)
+		}
+		dir = home
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return "", rpc.InvalidArgument("working directory %q is not a directory", dir)
+	}
+	return dir, nil
+}
+
+// run reads output until the process has exited and the PTY is drained,
+// then records the exit.
+func (s *session) run() {
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		for {
+			buf := make([]byte, 32<<10)
+			n, err := s.proc.Read(buf)
+			if n > 0 {
+				s.appendOutput(buf[:n:n])
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	code := s.proc.Wait()
+	select {
+	case <-readDone:
+	case <-time.After(drainTimeout):
+		// A background child still holds the terminal: stop reading. Close
+		// wakes the reader where the PTY is pollable; elsewhere the reader
+		// may linger, and appendOutput discards what it reads after exit.
+		s.proc.Close()
+		select {
+		case <-readDone:
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	s.proc.Close()
+
+	s.mu.Lock()
+	s.exited = true
+	s.info.State = avenv1.SessionState_SESSION_STATE_EXITED
+	s.info.ExitCode = int32(code)
+	s.notifyLocked()
+	snap := proto.Clone(s.info).(*avenv1.Session)
+	s.mu.Unlock()
+	close(s.done)
+
+	// Skip the event if the session was forgotten meanwhile.
+	s.m.mu.Lock()
+	live := s.m.sessions[snap.Id] == s
+	s.m.mu.Unlock()
+	if live {
+		s.m.publishUpsert(snap)
+	}
+}
+
+func (s *session) appendOutput(data []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.exited {
+		return
+	}
+	s.lastSeq++
+	s.chunks = append(s.chunks, chunk{seq: s.lastSeq, data: data})
+	s.size += len(data)
+	// Trim the oldest chunks, keeping at least the newest one.
+	drop := 0
+	for s.size > s.m.scrollback && drop < len(s.chunks)-1 {
+		s.size -= len(s.chunks[drop].data)
+		drop++
+	}
+	if drop > 0 {
+		firstKept := s.chunks[drop].seq
+		s.chunks = slices.Delete(s.chunks, 0, drop)
+		// A watcher that has not yet taken a trimmed chunk fell behind:
+		// drop it so its client re-attaches from its last seq.
+		for w := range s.watchers {
+			if w.next < firstKept {
+				delete(s.watchers, w)
+				close(w.stop)
+			}
+		}
+	}
+	s.notifyLocked()
+}
+
+func (s *session) notifyLocked() {
+	close(s.changed)
+	s.changed = make(chan struct{})
+}
+
+// writeLoop applies input in order until the session ends.
+func (s *session) writeLoop() {
+	for {
+		select {
+		case b := <-s.input:
+			if _, err := s.proc.Write(b); err != nil {
+				return
+			}
+		case <-s.done:
+			return
+		}
+	}
+}
+
+func (s *session) snapshot() *avenv1.Session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return proto.Clone(s.info).(*avenv1.Session)
+}
+
+func (m *Manager) get(id string) (*session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return s, nil
+}
+
+func (m *Manager) publishUpsert(snap *avenv1.Session) {
+	m.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_SessionUpserted{SessionUpserted: snap}})
 }
 
 // Get returns a snapshot of a session.
-func (m *Manager) Get(id string) (*avenv1.Session, error) { return nil, ErrNotFound }
-
-// List returns sessions, all of them when worktreeID is empty.
-func (m *Manager) List(worktreeID string) []*avenv1.Session { return nil }
-
-// Write sends input to the session's PTY.
-func (m *Manager) Write(id string, data []byte) error { return ErrNotFound }
-
-// Resize changes the PTY size.
-func (m *Manager) Resize(id string, cols, rows uint16) error { return ErrNotFound }
-
-// Kill signals the session's process group (SIGHUP, then SIGKILL after a
-// grace period).
-func (m *Manager) Kill(id string) error { return ErrNotFound }
-
-// Watch streams output after afterSeq (0 = whole scrollback, then live)
-// until the session exits or ctx is done; the channel is then closed.
-func (m *Manager) Watch(ctx context.Context, id string, afterSeq uint64) (<-chan Output, error) {
-	return nil, ErrNotFound
+func (m *Manager) Get(id string) (*avenv1.Session, error) {
+	s, err := m.get(id)
+	if err != nil {
+		return nil, err
+	}
+	return s.snapshot(), nil
 }
 
-// Close kills every session.
-func (m *Manager) Close() {}
+// List returns sessions, all of them when worktreeID is empty, oldest first.
+func (m *Manager) List(worktreeID string) []*avenv1.Session {
+	m.mu.Lock()
+	all := make([]*session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		all = append(all, s)
+	}
+	m.mu.Unlock()
+	out := make([]*avenv1.Session, 0, len(all))
+	for _, s := range all {
+		snap := s.snapshot()
+		if worktreeID == "" || snap.WorktreeId == worktreeID {
+			out = append(out, snap)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAtUnixMs != out[j].CreatedAtUnixMs {
+			return out[i].CreatedAtUnixMs < out[j].CreatedAtUnixMs
+		}
+		return out[i].Id < out[j].Id
+	})
+	return out
+}
+
+// Write queues input for the session's PTY. Writes are applied in call
+// order; Write fails if the process exited or too much input is pending.
+func (m *Manager) Write(id string, data []byte) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	select {
+	case <-s.done:
+		return ErrExited
+	default:
+	}
+	select {
+	case s.input <- slices.Clone(data):
+		return nil
+	default:
+		return errors.New("session input queue is full")
+	}
+}
+
+// Resize changes the PTY size.
+func (m *Manager) Resize(id string, cols, rows uint16) error {
+	if cols == 0 || rows == 0 {
+		return rpc.InvalidArgument("terminal size must be at least 1x1")
+	}
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if s.exited {
+		s.mu.Unlock()
+		return ErrExited
+	}
+	if err := s.proc.Resize(cols, rows); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.info.Cols, s.info.Rows = uint32(cols), uint32(rows)
+	snap := proto.Clone(s.info).(*avenv1.Session)
+	s.mu.Unlock()
+	m.publishUpsert(snap)
+	return nil
+}
+
+// Kill signals the session's process group (SIGHUP, then SIGKILL after a
+// grace period). Killing an exited session does nothing.
+func (m *Manager) Kill(id string) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	s.kill(m.killGrace)
+	return nil
+}
+
+func (s *session) kill(grace time.Duration) {
+	select {
+	case <-s.done:
+		return
+	default:
+	}
+	_ = s.proc.Signal(false)
+	go func() {
+		select {
+		case <-s.done:
+		case <-time.After(grace):
+			_ = s.proc.Signal(true)
+		}
+	}()
+}
+
+// Forget removes a session and its scrollback, killing it first if it is
+// still running, and publishes session_removed. Watchers are dropped.
+func (m *Manager) Forget(id string) error {
+	m.mu.Lock()
+	s, ok := m.sessions[id]
+	delete(m.sessions, id)
+	m.mu.Unlock()
+	if !ok {
+		return ErrNotFound
+	}
+	s.kill(m.killGrace)
+	s.mu.Lock()
+	for w := range s.watchers {
+		delete(s.watchers, w)
+		close(w.stop)
+	}
+	s.mu.Unlock()
+	m.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_SessionRemoved{SessionRemoved: id}})
+	return nil
+}
+
+// Watch streams output after afterSeq (0 = whole scrollback, then live)
+// until the session exits or ctx is done; the channel is then closed. If
+// afterSeq is older than the buffer, replay starts at the oldest kept
+// chunk. A watcher that falls behind the buffer is dropped: its channel
+// closes without an Exited value, and the caller should watch again from
+// the last Seq it received.
+func (m *Manager) Watch(ctx context.Context, id string, afterSeq uint64) (<-chan Output, error) {
+	s, err := m.get(id)
+	if err != nil {
+		return nil, err
+	}
+	w := &watcher{stop: make(chan struct{})}
+	s.mu.Lock()
+	w.next = afterSeq + 1
+	if len(s.chunks) > 0 && w.next < s.chunks[0].seq {
+		w.next = s.chunks[0].seq
+	}
+	s.watchers[w] = struct{}{}
+	s.mu.Unlock()
+
+	// Little buffering: the watcher pulls from the scrollback on demand, so a
+	// client that stops reading holds back at most two Outputs.
+	out := make(chan Output, 1)
+	go s.serveWatcher(ctx, w, out)
+	return out, nil
+}
+
+func (s *session) serveWatcher(ctx context.Context, w *watcher, out chan<- Output) {
+	defer close(out)
+	defer func() {
+		s.mu.Lock()
+		delete(s.watchers, w)
+		s.mu.Unlock()
+	}()
+	send := func(o Output) bool {
+		select {
+		case out <- o:
+			return true
+		case <-ctx.Done():
+		case <-w.stop:
+		}
+		return false
+	}
+	for {
+		s.mu.Lock()
+		select {
+		case <-w.stop:
+			s.mu.Unlock()
+			return
+		default:
+		}
+		o := s.collectLocked(w)
+		exited, code, wake := s.exited, int(s.info.ExitCode), s.changed
+		s.mu.Unlock()
+
+		switch {
+		case len(o.Data) > 0:
+			if !send(o) {
+				return
+			}
+		case exited:
+			send(Output{Seq: o.Seq, Exited: true, ExitCode: code})
+			return
+		default:
+			select {
+			case <-wake:
+			case <-ctx.Done():
+				return
+			case <-w.stop:
+				return
+			}
+		}
+	}
+}
+
+// collectLocked takes the buffered chunks from w.next on, up to maxOutput
+// bytes, and advances w.next. Seq is the session's last seq when nothing
+// is pending.
+func (s *session) collectLocked(w *watcher) Output {
+	i := sort.Search(len(s.chunks), func(i int) bool { return s.chunks[i].seq >= w.next })
+	if i == len(s.chunks) {
+		return Output{Seq: s.lastSeq}
+	}
+	first := s.chunks[i]
+	if len(first.data) >= maxOutput || i == len(s.chunks)-1 {
+		w.next = first.seq + 1
+		return Output{Data: first.data, Seq: first.seq}
+	}
+	var data []byte
+	var last uint64
+	for ; i < len(s.chunks) && len(data)+len(s.chunks[i].data) <= maxOutput; i++ {
+		data = append(data, s.chunks[i].data...)
+		last = s.chunks[i].seq
+	}
+	w.next = last + 1
+	return Output{Data: data, Seq: last}
+}
+
+// Close kills every session and waits briefly for them to exit.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	all := make([]*session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		all = append(all, s)
+	}
+	m.mu.Unlock()
+	// Shutdown should be quick: SIGKILL follows SIGHUP after one second.
+	for _, s := range all {
+		s.kill(time.Second)
+	}
+	deadline := time.After(2 * time.Second)
+	for _, s := range all {
+		select {
+		case <-s.done:
+		case <-deadline:
+			return
+		}
+	}
+}
+
+// process is a child running on a PTY (pty_unix.go).
+type process interface {
+	Read(p []byte) (int, error)
+	Write(p []byte) (int, error)
+	Resize(cols, rows uint16) error
+	// Signal sends SIGHUP (or SIGKILL when kill is set) to the process group.
+	Signal(kill bool) error
+	// Wait returns the exit code; signal deaths give 128+signal.
+	Wait() int
+	Pid() int
+	Close() error
+}

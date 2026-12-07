@@ -84,6 +84,24 @@ type ClientFrame struct {
 	//	*ClientFrame_Cancel
 	//	*ClientFrame_GetInfo
 	//	*ClientFrame_WatchHeartbeat
+	//	*ClientFrame_WatchEvents
+	//	*ClientFrame_ListProjects
+	//	*ClientFrame_AddProject
+	//	*ClientFrame_RemoveProject
+	//	*ClientFrame_ListWorktrees
+	//	*ClientFrame_CreateWorktree
+	//	*ClientFrame_RemoveWorktree
+	//	*ClientFrame_ListSessions
+	//	*ClientFrame_CreateSession
+	//	*ClientFrame_AttachSession
+	//	*ClientFrame_WriteSession
+	//	*ClientFrame_ResizeSession
+	//	*ClientFrame_KillSession
+	//	*ClientFrame_ListAgentKinds
+	//	*ClientFrame_ListAgents
+	//	*ClientFrame_StartAgent
+	//	*ClientFrame_StopAgent
+	//	*ClientFrame_ReportAgentHook
 	Call          isClientFrame_Call `protobuf_oneof:"call"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -160,6 +178,168 @@ func (x *ClientFrame) GetWatchHeartbeat() *WatchHeartbeatRequest {
 	return nil
 }
 
+func (x *ClientFrame) GetWatchEvents() *WatchEventsRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_WatchEvents); ok {
+			return x.WatchEvents
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListProjects() *ListProjectsRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListProjects); ok {
+			return x.ListProjects
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetAddProject() *AddProjectRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_AddProject); ok {
+			return x.AddProject
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetRemoveProject() *RemoveProjectRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_RemoveProject); ok {
+			return x.RemoveProject
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListWorktrees() *ListWorktreesRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListWorktrees); ok {
+			return x.ListWorktrees
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetCreateWorktree() *CreateWorktreeRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_CreateWorktree); ok {
+			return x.CreateWorktree
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetRemoveWorktree() *RemoveWorktreeRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_RemoveWorktree); ok {
+			return x.RemoveWorktree
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListSessions() *ListSessionsRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListSessions); ok {
+			return x.ListSessions
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetCreateSession() *CreateSessionRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_CreateSession); ok {
+			return x.CreateSession
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetAttachSession() *AttachSessionRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_AttachSession); ok {
+			return x.AttachSession
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetWriteSession() *WriteSessionRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_WriteSession); ok {
+			return x.WriteSession
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetResizeSession() *ResizeSessionRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ResizeSession); ok {
+			return x.ResizeSession
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetKillSession() *KillSessionRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_KillSession); ok {
+			return x.KillSession
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListAgentKinds() *ListAgentKindsRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListAgentKinds); ok {
+			return x.ListAgentKinds
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetListAgents() *ListAgentsRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ListAgents); ok {
+			return x.ListAgents
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetStartAgent() *StartAgentRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_StartAgent); ok {
+			return x.StartAgent
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetStopAgent() *StopAgentRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_StopAgent); ok {
+			return x.StopAgent
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetReportAgentHook() *ReportAgentHookRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_ReportAgentHook); ok {
+			return x.ReportAgentHook
+		}
+	}
+	return nil
+}
+
 type isClientFrame_Call interface {
 	isClientFrame_Call()
 }
@@ -176,11 +356,122 @@ type ClientFrame_WatchHeartbeat struct {
 	WatchHeartbeat *WatchHeartbeatRequest `protobuf:"bytes,11,opt,name=watch_heartbeat,json=watchHeartbeat,proto3,oneof"`
 }
 
+type ClientFrame_WatchEvents struct {
+	WatchEvents *WatchEventsRequest `protobuf:"bytes,12,opt,name=watch_events,json=watchEvents,proto3,oneof"`
+}
+
+type ClientFrame_ListProjects struct {
+	// Projects and worktrees (projects.proto)
+	ListProjects *ListProjectsRequest `protobuf:"bytes,20,opt,name=list_projects,json=listProjects,proto3,oneof"`
+}
+
+type ClientFrame_AddProject struct {
+	AddProject *AddProjectRequest `protobuf:"bytes,21,opt,name=add_project,json=addProject,proto3,oneof"`
+}
+
+type ClientFrame_RemoveProject struct {
+	RemoveProject *RemoveProjectRequest `protobuf:"bytes,22,opt,name=remove_project,json=removeProject,proto3,oneof"`
+}
+
+type ClientFrame_ListWorktrees struct {
+	ListWorktrees *ListWorktreesRequest `protobuf:"bytes,23,opt,name=list_worktrees,json=listWorktrees,proto3,oneof"`
+}
+
+type ClientFrame_CreateWorktree struct {
+	CreateWorktree *CreateWorktreeRequest `protobuf:"bytes,24,opt,name=create_worktree,json=createWorktree,proto3,oneof"`
+}
+
+type ClientFrame_RemoveWorktree struct {
+	RemoveWorktree *RemoveWorktreeRequest `protobuf:"bytes,25,opt,name=remove_worktree,json=removeWorktree,proto3,oneof"`
+}
+
+type ClientFrame_ListSessions struct {
+	// Terminal sessions (sessions.proto)
+	ListSessions *ListSessionsRequest `protobuf:"bytes,30,opt,name=list_sessions,json=listSessions,proto3,oneof"`
+}
+
+type ClientFrame_CreateSession struct {
+	CreateSession *CreateSessionRequest `protobuf:"bytes,31,opt,name=create_session,json=createSession,proto3,oneof"`
+}
+
+type ClientFrame_AttachSession struct {
+	AttachSession *AttachSessionRequest `protobuf:"bytes,32,opt,name=attach_session,json=attachSession,proto3,oneof"`
+}
+
+type ClientFrame_WriteSession struct {
+	WriteSession *WriteSessionRequest `protobuf:"bytes,33,opt,name=write_session,json=writeSession,proto3,oneof"`
+}
+
+type ClientFrame_ResizeSession struct {
+	ResizeSession *ResizeSessionRequest `protobuf:"bytes,34,opt,name=resize_session,json=resizeSession,proto3,oneof"`
+}
+
+type ClientFrame_KillSession struct {
+	KillSession *KillSessionRequest `protobuf:"bytes,35,opt,name=kill_session,json=killSession,proto3,oneof"`
+}
+
+type ClientFrame_ListAgentKinds struct {
+	// Agents (agents.proto)
+	ListAgentKinds *ListAgentKindsRequest `protobuf:"bytes,40,opt,name=list_agent_kinds,json=listAgentKinds,proto3,oneof"`
+}
+
+type ClientFrame_ListAgents struct {
+	ListAgents *ListAgentsRequest `protobuf:"bytes,41,opt,name=list_agents,json=listAgents,proto3,oneof"`
+}
+
+type ClientFrame_StartAgent struct {
+	StartAgent *StartAgentRequest `protobuf:"bytes,42,opt,name=start_agent,json=startAgent,proto3,oneof"`
+}
+
+type ClientFrame_StopAgent struct {
+	StopAgent *StopAgentRequest `protobuf:"bytes,43,opt,name=stop_agent,json=stopAgent,proto3,oneof"`
+}
+
+type ClientFrame_ReportAgentHook struct {
+	ReportAgentHook *ReportAgentHookRequest `protobuf:"bytes,44,opt,name=report_agent_hook,json=reportAgentHook,proto3,oneof"`
+}
+
 func (*ClientFrame_Cancel) isClientFrame_Call() {}
 
 func (*ClientFrame_GetInfo) isClientFrame_Call() {}
 
 func (*ClientFrame_WatchHeartbeat) isClientFrame_Call() {}
+
+func (*ClientFrame_WatchEvents) isClientFrame_Call() {}
+
+func (*ClientFrame_ListProjects) isClientFrame_Call() {}
+
+func (*ClientFrame_AddProject) isClientFrame_Call() {}
+
+func (*ClientFrame_RemoveProject) isClientFrame_Call() {}
+
+func (*ClientFrame_ListWorktrees) isClientFrame_Call() {}
+
+func (*ClientFrame_CreateWorktree) isClientFrame_Call() {}
+
+func (*ClientFrame_RemoveWorktree) isClientFrame_Call() {}
+
+func (*ClientFrame_ListSessions) isClientFrame_Call() {}
+
+func (*ClientFrame_CreateSession) isClientFrame_Call() {}
+
+func (*ClientFrame_AttachSession) isClientFrame_Call() {}
+
+func (*ClientFrame_WriteSession) isClientFrame_Call() {}
+
+func (*ClientFrame_ResizeSession) isClientFrame_Call() {}
+
+func (*ClientFrame_KillSession) isClientFrame_Call() {}
+
+func (*ClientFrame_ListAgentKinds) isClientFrame_Call() {}
+
+func (*ClientFrame_ListAgents) isClientFrame_Call() {}
+
+func (*ClientFrame_StartAgent) isClientFrame_Call() {}
+
+func (*ClientFrame_StopAgent) isClientFrame_Call() {}
+
+func (*ClientFrame_ReportAgentHook) isClientFrame_Call() {}
 
 type ServerFrame struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -189,8 +480,20 @@ type ServerFrame struct {
 	// Types that are valid to be assigned to Body:
 	//
 	//	*ServerFrame_Error
+	//	*ServerFrame_Ok
 	//	*ServerFrame_GetInfo
 	//	*ServerFrame_Heartbeat
+	//	*ServerFrame_Event
+	//	*ServerFrame_Project
+	//	*ServerFrame_ProjectList
+	//	*ServerFrame_Worktree
+	//	*ServerFrame_WorktreeList
+	//	*ServerFrame_Session
+	//	*ServerFrame_SessionList
+	//	*ServerFrame_SessionOutput
+	//	*ServerFrame_AgentKindList
+	//	*ServerFrame_Agent
+	//	*ServerFrame_AgentList
 	Body          isServerFrame_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -256,6 +559,15 @@ func (x *ServerFrame) GetError() *Error {
 	return nil
 }
 
+func (x *ServerFrame) GetOk() *Ok {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Ok); ok {
+			return x.Ok
+		}
+	}
+	return nil
+}
+
 func (x *ServerFrame) GetGetInfo() *GetInfoResponse {
 	if x != nil {
 		if x, ok := x.Body.(*ServerFrame_GetInfo); ok {
@@ -274,12 +586,116 @@ func (x *ServerFrame) GetHeartbeat() *Heartbeat {
 	return nil
 }
 
+func (x *ServerFrame) GetEvent() *Event {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Event); ok {
+			return x.Event
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetProject() *Project {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Project); ok {
+			return x.Project
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetProjectList() *ProjectList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_ProjectList); ok {
+			return x.ProjectList
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetWorktree() *Worktree {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Worktree); ok {
+			return x.Worktree
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetWorktreeList() *WorktreeList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_WorktreeList); ok {
+			return x.WorktreeList
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetSession() *Session {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Session); ok {
+			return x.Session
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetSessionList() *SessionList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_SessionList); ok {
+			return x.SessionList
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetSessionOutput() *SessionOutput {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_SessionOutput); ok {
+			return x.SessionOutput
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetAgentKindList() *AgentKindList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_AgentKindList); ok {
+			return x.AgentKindList
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetAgent() *Agent {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_Agent); ok {
+			return x.Agent
+		}
+	}
+	return nil
+}
+
+func (x *ServerFrame) GetAgentList() *AgentList {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_AgentList); ok {
+			return x.AgentList
+		}
+	}
+	return nil
+}
+
 type isServerFrame_Body interface {
 	isServerFrame_Body()
 }
 
 type ServerFrame_Error struct {
 	Error *Error `protobuf:"bytes,3,opt,name=error,proto3,oneof"`
+}
+
+type ServerFrame_Ok struct {
+	// Success with nothing to return.
+	Ok *Ok `protobuf:"bytes,4,opt,name=ok,proto3,oneof"`
 }
 
 type ServerFrame_GetInfo struct {
@@ -290,11 +706,79 @@ type ServerFrame_Heartbeat struct {
 	Heartbeat *Heartbeat `protobuf:"bytes,11,opt,name=heartbeat,proto3,oneof"`
 }
 
+type ServerFrame_Event struct {
+	Event *Event `protobuf:"bytes,12,opt,name=event,proto3,oneof"`
+}
+
+type ServerFrame_Project struct {
+	Project *Project `protobuf:"bytes,20,opt,name=project,proto3,oneof"`
+}
+
+type ServerFrame_ProjectList struct {
+	ProjectList *ProjectList `protobuf:"bytes,21,opt,name=project_list,json=projectList,proto3,oneof"`
+}
+
+type ServerFrame_Worktree struct {
+	Worktree *Worktree `protobuf:"bytes,22,opt,name=worktree,proto3,oneof"`
+}
+
+type ServerFrame_WorktreeList struct {
+	WorktreeList *WorktreeList `protobuf:"bytes,23,opt,name=worktree_list,json=worktreeList,proto3,oneof"`
+}
+
+type ServerFrame_Session struct {
+	Session *Session `protobuf:"bytes,30,opt,name=session,proto3,oneof"`
+}
+
+type ServerFrame_SessionList struct {
+	SessionList *SessionList `protobuf:"bytes,31,opt,name=session_list,json=sessionList,proto3,oneof"`
+}
+
+type ServerFrame_SessionOutput struct {
+	SessionOutput *SessionOutput `protobuf:"bytes,32,opt,name=session_output,json=sessionOutput,proto3,oneof"`
+}
+
+type ServerFrame_AgentKindList struct {
+	AgentKindList *AgentKindList `protobuf:"bytes,40,opt,name=agent_kind_list,json=agentKindList,proto3,oneof"`
+}
+
+type ServerFrame_Agent struct {
+	Agent *Agent `protobuf:"bytes,41,opt,name=agent,proto3,oneof"`
+}
+
+type ServerFrame_AgentList struct {
+	AgentList *AgentList `protobuf:"bytes,42,opt,name=agent_list,json=agentList,proto3,oneof"`
+}
+
 func (*ServerFrame_Error) isServerFrame_Body() {}
+
+func (*ServerFrame_Ok) isServerFrame_Body() {}
 
 func (*ServerFrame_GetInfo) isServerFrame_Body() {}
 
 func (*ServerFrame_Heartbeat) isServerFrame_Body() {}
+
+func (*ServerFrame_Event) isServerFrame_Body() {}
+
+func (*ServerFrame_Project) isServerFrame_Body() {}
+
+func (*ServerFrame_ProjectList) isServerFrame_Body() {}
+
+func (*ServerFrame_Worktree) isServerFrame_Body() {}
+
+func (*ServerFrame_WorktreeList) isServerFrame_Body() {}
+
+func (*ServerFrame_Session) isServerFrame_Body() {}
+
+func (*ServerFrame_SessionList) isServerFrame_Body() {}
+
+func (*ServerFrame_SessionOutput) isServerFrame_Body() {}
+
+func (*ServerFrame_AgentKindList) isServerFrame_Body() {}
+
+func (*ServerFrame_Agent) isServerFrame_Body() {}
+
+func (*ServerFrame_AgentList) isServerFrame_Body() {}
 
 type Error struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -625,25 +1109,317 @@ func (x *Heartbeat) GetServerTimeUnixMs() int64 {
 	return 0
 }
 
+type Ok struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Ok) Reset() {
+	*x = Ok{}
+	mi := &file_aven_v1_daemon_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Ok) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Ok) ProtoMessage() {}
+
+func (x *Ok) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_daemon_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Ok.ProtoReflect.Descriptor instead.
+func (*Ok) Descriptor() ([]byte, []int) {
+	return file_aven_v1_daemon_proto_rawDescGZIP(), []int{8}
+}
+
+// Streams every state change on this daemon, so clients keep lists live
+// without polling. The first frames replay nothing; list calls give the
+// initial state.
+type WatchEventsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchEventsRequest) Reset() {
+	*x = WatchEventsRequest{}
+	mi := &file_aven_v1_daemon_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchEventsRequest) ProtoMessage() {}
+
+func (x *WatchEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_daemon_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchEventsRequest.ProtoReflect.Descriptor instead.
+func (*WatchEventsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_daemon_proto_rawDescGZIP(), []int{9}
+}
+
+type Event struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*Event_ProjectUpserted
+	//	*Event_ProjectRemoved
+	//	*Event_WorktreeUpserted
+	//	*Event_WorktreeRemoved
+	//	*Event_SessionUpserted
+	//	*Event_SessionRemoved
+	//	*Event_AgentUpserted
+	//	*Event_AgentRemoved
+	Kind          isEvent_Kind `protobuf_oneof:"kind"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Event) Reset() {
+	*x = Event{}
+	mi := &file_aven_v1_daemon_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Event) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Event) ProtoMessage() {}
+
+func (x *Event) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_daemon_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Event.ProtoReflect.Descriptor instead.
+func (*Event) Descriptor() ([]byte, []int) {
+	return file_aven_v1_daemon_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Event) GetKind() isEvent_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+func (x *Event) GetProjectUpserted() *Project {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_ProjectUpserted); ok {
+			return x.ProjectUpserted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetProjectRemoved() string {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_ProjectRemoved); ok {
+			return x.ProjectRemoved
+		}
+	}
+	return ""
+}
+
+func (x *Event) GetWorktreeUpserted() *Worktree {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_WorktreeUpserted); ok {
+			return x.WorktreeUpserted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetWorktreeRemoved() string {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_WorktreeRemoved); ok {
+			return x.WorktreeRemoved
+		}
+	}
+	return ""
+}
+
+func (x *Event) GetSessionUpserted() *Session {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_SessionUpserted); ok {
+			return x.SessionUpserted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetSessionRemoved() string {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_SessionRemoved); ok {
+			return x.SessionRemoved
+		}
+	}
+	return ""
+}
+
+func (x *Event) GetAgentUpserted() *Agent {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_AgentUpserted); ok {
+			return x.AgentUpserted
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetAgentRemoved() string {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_AgentRemoved); ok {
+			return x.AgentRemoved
+		}
+	}
+	return ""
+}
+
+type isEvent_Kind interface {
+	isEvent_Kind()
+}
+
+type Event_ProjectUpserted struct {
+	ProjectUpserted *Project `protobuf:"bytes,1,opt,name=project_upserted,json=projectUpserted,proto3,oneof"`
+}
+
+type Event_ProjectRemoved struct {
+	// Project id.
+	ProjectRemoved string `protobuf:"bytes,2,opt,name=project_removed,json=projectRemoved,proto3,oneof"`
+}
+
+type Event_WorktreeUpserted struct {
+	WorktreeUpserted *Worktree `protobuf:"bytes,3,opt,name=worktree_upserted,json=worktreeUpserted,proto3,oneof"`
+}
+
+type Event_WorktreeRemoved struct {
+	// Worktree id.
+	WorktreeRemoved string `protobuf:"bytes,4,opt,name=worktree_removed,json=worktreeRemoved,proto3,oneof"`
+}
+
+type Event_SessionUpserted struct {
+	SessionUpserted *Session `protobuf:"bytes,5,opt,name=session_upserted,json=sessionUpserted,proto3,oneof"`
+}
+
+type Event_SessionRemoved struct {
+	// Session id. Sent when an exited session is forgotten.
+	SessionRemoved string `protobuf:"bytes,6,opt,name=session_removed,json=sessionRemoved,proto3,oneof"`
+}
+
+type Event_AgentUpserted struct {
+	AgentUpserted *Agent `protobuf:"bytes,7,opt,name=agent_upserted,json=agentUpserted,proto3,oneof"`
+}
+
+type Event_AgentRemoved struct {
+	// Agent id.
+	AgentRemoved string `protobuf:"bytes,8,opt,name=agent_removed,json=agentRemoved,proto3,oneof"`
+}
+
+func (*Event_ProjectUpserted) isEvent_Kind() {}
+
+func (*Event_ProjectRemoved) isEvent_Kind() {}
+
+func (*Event_WorktreeUpserted) isEvent_Kind() {}
+
+func (*Event_WorktreeRemoved) isEvent_Kind() {}
+
+func (*Event_SessionUpserted) isEvent_Kind() {}
+
+func (*Event_SessionRemoved) isEvent_Kind() {}
+
+func (*Event_AgentUpserted) isEvent_Kind() {}
+
+func (*Event_AgentRemoved) isEvent_Kind() {}
+
 var File_aven_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\n" +
-	"\x14aven/v1/daemon.proto\x12\aaven.v1\"\xd8\x01\n" +
+	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xbd\v\n" +
 	"\vClientFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x120\n" +
 	"\x06cancel\x18\x02 \x01(\v2\x16.aven.v1.CancelRequestH\x00R\x06cancel\x124\n" +
 	"\bget_info\x18\n" +
 	" \x01(\v2\x17.aven.v1.GetInfoRequestH\x00R\agetInfo\x12I\n" +
-	"\x0fwatch_heartbeat\x18\v \x01(\v2\x1e.aven.v1.WatchHeartbeatRequestH\x00R\x0ewatchHeartbeatB\x06\n" +
-	"\x04call\"\xca\x01\n" +
+	"\x0fwatch_heartbeat\x18\v \x01(\v2\x1e.aven.v1.WatchHeartbeatRequestH\x00R\x0ewatchHeartbeat\x12@\n" +
+	"\fwatch_events\x18\f \x01(\v2\x1b.aven.v1.WatchEventsRequestH\x00R\vwatchEvents\x12C\n" +
+	"\rlist_projects\x18\x14 \x01(\v2\x1c.aven.v1.ListProjectsRequestH\x00R\flistProjects\x12=\n" +
+	"\vadd_project\x18\x15 \x01(\v2\x1a.aven.v1.AddProjectRequestH\x00R\n" +
+	"addProject\x12F\n" +
+	"\x0eremove_project\x18\x16 \x01(\v2\x1d.aven.v1.RemoveProjectRequestH\x00R\rremoveProject\x12F\n" +
+	"\x0elist_worktrees\x18\x17 \x01(\v2\x1d.aven.v1.ListWorktreesRequestH\x00R\rlistWorktrees\x12I\n" +
+	"\x0fcreate_worktree\x18\x18 \x01(\v2\x1e.aven.v1.CreateWorktreeRequestH\x00R\x0ecreateWorktree\x12I\n" +
+	"\x0fremove_worktree\x18\x19 \x01(\v2\x1e.aven.v1.RemoveWorktreeRequestH\x00R\x0eremoveWorktree\x12C\n" +
+	"\rlist_sessions\x18\x1e \x01(\v2\x1c.aven.v1.ListSessionsRequestH\x00R\flistSessions\x12F\n" +
+	"\x0ecreate_session\x18\x1f \x01(\v2\x1d.aven.v1.CreateSessionRequestH\x00R\rcreateSession\x12F\n" +
+	"\x0eattach_session\x18  \x01(\v2\x1d.aven.v1.AttachSessionRequestH\x00R\rattachSession\x12C\n" +
+	"\rwrite_session\x18! \x01(\v2\x1c.aven.v1.WriteSessionRequestH\x00R\fwriteSession\x12F\n" +
+	"\x0eresize_session\x18\" \x01(\v2\x1d.aven.v1.ResizeSessionRequestH\x00R\rresizeSession\x12@\n" +
+	"\fkill_session\x18# \x01(\v2\x1b.aven.v1.KillSessionRequestH\x00R\vkillSession\x12J\n" +
+	"\x10list_agent_kinds\x18( \x01(\v2\x1e.aven.v1.ListAgentKindsRequestH\x00R\x0elistAgentKinds\x12=\n" +
+	"\vlist_agents\x18) \x01(\v2\x1a.aven.v1.ListAgentsRequestH\x00R\n" +
+	"listAgents\x12=\n" +
+	"\vstart_agent\x18* \x01(\v2\x1a.aven.v1.StartAgentRequestH\x00R\n" +
+	"startAgent\x12:\n" +
+	"\n" +
+	"stop_agent\x18+ \x01(\v2\x19.aven.v1.StopAgentRequestH\x00R\tstopAgent\x12M\n" +
+	"\x11report_agent_hook\x18, \x01(\v2\x1f.aven.v1.ReportAgentHookRequestH\x00R\x0freportAgentHookB\x06\n" +
+	"\x04call\"\xb2\x06\n" +
 	"\vServerFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x10\n" +
 	"\x03end\x18\x02 \x01(\bR\x03end\x12&\n" +
-	"\x05error\x18\x03 \x01(\v2\x0e.aven.v1.ErrorH\x00R\x05error\x125\n" +
+	"\x05error\x18\x03 \x01(\v2\x0e.aven.v1.ErrorH\x00R\x05error\x12\x1d\n" +
+	"\x02ok\x18\x04 \x01(\v2\v.aven.v1.OkH\x00R\x02ok\x125\n" +
 	"\bget_info\x18\n" +
 	" \x01(\v2\x18.aven.v1.GetInfoResponseH\x00R\agetInfo\x122\n" +
-	"\theartbeat\x18\v \x01(\v2\x12.aven.v1.HeartbeatH\x00R\theartbeatB\x06\n" +
+	"\theartbeat\x18\v \x01(\v2\x12.aven.v1.HeartbeatH\x00R\theartbeat\x12&\n" +
+	"\x05event\x18\f \x01(\v2\x0e.aven.v1.EventH\x00R\x05event\x12,\n" +
+	"\aproject\x18\x14 \x01(\v2\x10.aven.v1.ProjectH\x00R\aproject\x129\n" +
+	"\fproject_list\x18\x15 \x01(\v2\x14.aven.v1.ProjectListH\x00R\vprojectList\x12/\n" +
+	"\bworktree\x18\x16 \x01(\v2\x11.aven.v1.WorktreeH\x00R\bworktree\x12<\n" +
+	"\rworktree_list\x18\x17 \x01(\v2\x15.aven.v1.WorktreeListH\x00R\fworktreeList\x12,\n" +
+	"\asession\x18\x1e \x01(\v2\x10.aven.v1.SessionH\x00R\asession\x129\n" +
+	"\fsession_list\x18\x1f \x01(\v2\x14.aven.v1.SessionListH\x00R\vsessionList\x12?\n" +
+	"\x0esession_output\x18  \x01(\v2\x16.aven.v1.SessionOutputH\x00R\rsessionOutput\x12@\n" +
+	"\x0fagent_kind_list\x18( \x01(\v2\x16.aven.v1.AgentKindListH\x00R\ragentKindList\x12&\n" +
+	"\x05agent\x18) \x01(\v2\x0e.aven.v1.AgentH\x00R\x05agent\x123\n" +
+	"\n" +
+	"agent_list\x18* \x01(\v2\x12.aven.v1.AgentListH\x00R\tagentListB\x06\n" +
 	"\x04body\"I\n" +
 	"\x05Error\x12&\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x12.aven.v1.ErrorCodeR\x04code\x12\x18\n" +
@@ -665,7 +1441,19 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"intervalMs\"L\n" +
 	"\tHeartbeat\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12-\n" +
-	"\x13server_time_unix_ms\x18\x02 \x01(\x03R\x10serverTimeUnixMs*\x99\x01\n" +
+	"\x13server_time_unix_ms\x18\x02 \x01(\x03R\x10serverTimeUnixMs\"\x04\n" +
+	"\x02Ok\"\x14\n" +
+	"\x12WatchEventsRequest\"\xb2\x03\n" +
+	"\x05Event\x12=\n" +
+	"\x10project_upserted\x18\x01 \x01(\v2\x10.aven.v1.ProjectH\x00R\x0fprojectUpserted\x12)\n" +
+	"\x0fproject_removed\x18\x02 \x01(\tH\x00R\x0eprojectRemoved\x12@\n" +
+	"\x11worktree_upserted\x18\x03 \x01(\v2\x11.aven.v1.WorktreeH\x00R\x10worktreeUpserted\x12+\n" +
+	"\x10worktree_removed\x18\x04 \x01(\tH\x00R\x0fworktreeRemoved\x12=\n" +
+	"\x10session_upserted\x18\x05 \x01(\v2\x10.aven.v1.SessionH\x00R\x0fsessionUpserted\x12)\n" +
+	"\x0fsession_removed\x18\x06 \x01(\tH\x00R\x0esessionRemoved\x127\n" +
+	"\x0eagent_upserted\x18\a \x01(\v2\x0e.aven.v1.AgentH\x00R\ragentUpserted\x12%\n" +
+	"\ragent_removed\x18\b \x01(\tH\x00R\fagentRemovedB\x06\n" +
+	"\x04kind*\x99\x01\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bERROR_CODE_INVALID_ARGUMENT\x10\x01\x12\x18\n" +
@@ -686,31 +1474,95 @@ func file_aven_v1_daemon_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_aven_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_aven_v1_daemon_proto_goTypes = []any{
-	(ErrorCode)(0),                // 0: aven.v1.ErrorCode
-	(*ClientFrame)(nil),           // 1: aven.v1.ClientFrame
-	(*ServerFrame)(nil),           // 2: aven.v1.ServerFrame
-	(*Error)(nil),                 // 3: aven.v1.Error
-	(*CancelRequest)(nil),         // 4: aven.v1.CancelRequest
-	(*GetInfoRequest)(nil),        // 5: aven.v1.GetInfoRequest
-	(*GetInfoResponse)(nil),       // 6: aven.v1.GetInfoResponse
-	(*WatchHeartbeatRequest)(nil), // 7: aven.v1.WatchHeartbeatRequest
-	(*Heartbeat)(nil),             // 8: aven.v1.Heartbeat
+	(ErrorCode)(0),                 // 0: aven.v1.ErrorCode
+	(*ClientFrame)(nil),            // 1: aven.v1.ClientFrame
+	(*ServerFrame)(nil),            // 2: aven.v1.ServerFrame
+	(*Error)(nil),                  // 3: aven.v1.Error
+	(*CancelRequest)(nil),          // 4: aven.v1.CancelRequest
+	(*GetInfoRequest)(nil),         // 5: aven.v1.GetInfoRequest
+	(*GetInfoResponse)(nil),        // 6: aven.v1.GetInfoResponse
+	(*WatchHeartbeatRequest)(nil),  // 7: aven.v1.WatchHeartbeatRequest
+	(*Heartbeat)(nil),              // 8: aven.v1.Heartbeat
+	(*Ok)(nil),                     // 9: aven.v1.Ok
+	(*WatchEventsRequest)(nil),     // 10: aven.v1.WatchEventsRequest
+	(*Event)(nil),                  // 11: aven.v1.Event
+	(*ListProjectsRequest)(nil),    // 12: aven.v1.ListProjectsRequest
+	(*AddProjectRequest)(nil),      // 13: aven.v1.AddProjectRequest
+	(*RemoveProjectRequest)(nil),   // 14: aven.v1.RemoveProjectRequest
+	(*ListWorktreesRequest)(nil),   // 15: aven.v1.ListWorktreesRequest
+	(*CreateWorktreeRequest)(nil),  // 16: aven.v1.CreateWorktreeRequest
+	(*RemoveWorktreeRequest)(nil),  // 17: aven.v1.RemoveWorktreeRequest
+	(*ListSessionsRequest)(nil),    // 18: aven.v1.ListSessionsRequest
+	(*CreateSessionRequest)(nil),   // 19: aven.v1.CreateSessionRequest
+	(*AttachSessionRequest)(nil),   // 20: aven.v1.AttachSessionRequest
+	(*WriteSessionRequest)(nil),    // 21: aven.v1.WriteSessionRequest
+	(*ResizeSessionRequest)(nil),   // 22: aven.v1.ResizeSessionRequest
+	(*KillSessionRequest)(nil),     // 23: aven.v1.KillSessionRequest
+	(*ListAgentKindsRequest)(nil),  // 24: aven.v1.ListAgentKindsRequest
+	(*ListAgentsRequest)(nil),      // 25: aven.v1.ListAgentsRequest
+	(*StartAgentRequest)(nil),      // 26: aven.v1.StartAgentRequest
+	(*StopAgentRequest)(nil),       // 27: aven.v1.StopAgentRequest
+	(*ReportAgentHookRequest)(nil), // 28: aven.v1.ReportAgentHookRequest
+	(*Project)(nil),                // 29: aven.v1.Project
+	(*ProjectList)(nil),            // 30: aven.v1.ProjectList
+	(*Worktree)(nil),               // 31: aven.v1.Worktree
+	(*WorktreeList)(nil),           // 32: aven.v1.WorktreeList
+	(*Session)(nil),                // 33: aven.v1.Session
+	(*SessionList)(nil),            // 34: aven.v1.SessionList
+	(*SessionOutput)(nil),          // 35: aven.v1.SessionOutput
+	(*AgentKindList)(nil),          // 36: aven.v1.AgentKindList
+	(*Agent)(nil),                  // 37: aven.v1.Agent
+	(*AgentList)(nil),              // 38: aven.v1.AgentList
 }
 var file_aven_v1_daemon_proto_depIdxs = []int32{
-	4, // 0: aven.v1.ClientFrame.cancel:type_name -> aven.v1.CancelRequest
-	5, // 1: aven.v1.ClientFrame.get_info:type_name -> aven.v1.GetInfoRequest
-	7, // 2: aven.v1.ClientFrame.watch_heartbeat:type_name -> aven.v1.WatchHeartbeatRequest
-	3, // 3: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
-	6, // 4: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
-	8, // 5: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
-	0, // 6: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	4,  // 0: aven.v1.ClientFrame.cancel:type_name -> aven.v1.CancelRequest
+	5,  // 1: aven.v1.ClientFrame.get_info:type_name -> aven.v1.GetInfoRequest
+	7,  // 2: aven.v1.ClientFrame.watch_heartbeat:type_name -> aven.v1.WatchHeartbeatRequest
+	10, // 3: aven.v1.ClientFrame.watch_events:type_name -> aven.v1.WatchEventsRequest
+	12, // 4: aven.v1.ClientFrame.list_projects:type_name -> aven.v1.ListProjectsRequest
+	13, // 5: aven.v1.ClientFrame.add_project:type_name -> aven.v1.AddProjectRequest
+	14, // 6: aven.v1.ClientFrame.remove_project:type_name -> aven.v1.RemoveProjectRequest
+	15, // 7: aven.v1.ClientFrame.list_worktrees:type_name -> aven.v1.ListWorktreesRequest
+	16, // 8: aven.v1.ClientFrame.create_worktree:type_name -> aven.v1.CreateWorktreeRequest
+	17, // 9: aven.v1.ClientFrame.remove_worktree:type_name -> aven.v1.RemoveWorktreeRequest
+	18, // 10: aven.v1.ClientFrame.list_sessions:type_name -> aven.v1.ListSessionsRequest
+	19, // 11: aven.v1.ClientFrame.create_session:type_name -> aven.v1.CreateSessionRequest
+	20, // 12: aven.v1.ClientFrame.attach_session:type_name -> aven.v1.AttachSessionRequest
+	21, // 13: aven.v1.ClientFrame.write_session:type_name -> aven.v1.WriteSessionRequest
+	22, // 14: aven.v1.ClientFrame.resize_session:type_name -> aven.v1.ResizeSessionRequest
+	23, // 15: aven.v1.ClientFrame.kill_session:type_name -> aven.v1.KillSessionRequest
+	24, // 16: aven.v1.ClientFrame.list_agent_kinds:type_name -> aven.v1.ListAgentKindsRequest
+	25, // 17: aven.v1.ClientFrame.list_agents:type_name -> aven.v1.ListAgentsRequest
+	26, // 18: aven.v1.ClientFrame.start_agent:type_name -> aven.v1.StartAgentRequest
+	27, // 19: aven.v1.ClientFrame.stop_agent:type_name -> aven.v1.StopAgentRequest
+	28, // 20: aven.v1.ClientFrame.report_agent_hook:type_name -> aven.v1.ReportAgentHookRequest
+	3,  // 21: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
+	9,  // 22: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
+	6,  // 23: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
+	8,  // 24: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
+	11, // 25: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
+	29, // 26: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
+	30, // 27: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
+	31, // 28: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
+	32, // 29: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
+	33, // 30: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
+	34, // 31: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
+	35, // 32: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
+	36, // 33: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
+	37, // 34: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
+	38, // 35: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
+	0,  // 36: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
+	29, // 37: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
+	31, // 38: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
+	33, // 39: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
+	37, // 40: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
+	41, // [41:41] is the sub-list for method output_type
+	41, // [41:41] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_daemon_proto_init() }
@@ -718,15 +1570,58 @@ func file_aven_v1_daemon_proto_init() {
 	if File_aven_v1_daemon_proto != nil {
 		return
 	}
+	file_aven_v1_agents_proto_init()
+	file_aven_v1_projects_proto_init()
+	file_aven_v1_sessions_proto_init()
 	file_aven_v1_daemon_proto_msgTypes[0].OneofWrappers = []any{
 		(*ClientFrame_Cancel)(nil),
 		(*ClientFrame_GetInfo)(nil),
 		(*ClientFrame_WatchHeartbeat)(nil),
+		(*ClientFrame_WatchEvents)(nil),
+		(*ClientFrame_ListProjects)(nil),
+		(*ClientFrame_AddProject)(nil),
+		(*ClientFrame_RemoveProject)(nil),
+		(*ClientFrame_ListWorktrees)(nil),
+		(*ClientFrame_CreateWorktree)(nil),
+		(*ClientFrame_RemoveWorktree)(nil),
+		(*ClientFrame_ListSessions)(nil),
+		(*ClientFrame_CreateSession)(nil),
+		(*ClientFrame_AttachSession)(nil),
+		(*ClientFrame_WriteSession)(nil),
+		(*ClientFrame_ResizeSession)(nil),
+		(*ClientFrame_KillSession)(nil),
+		(*ClientFrame_ListAgentKinds)(nil),
+		(*ClientFrame_ListAgents)(nil),
+		(*ClientFrame_StartAgent)(nil),
+		(*ClientFrame_StopAgent)(nil),
+		(*ClientFrame_ReportAgentHook)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerFrame_Error)(nil),
+		(*ServerFrame_Ok)(nil),
 		(*ServerFrame_GetInfo)(nil),
 		(*ServerFrame_Heartbeat)(nil),
+		(*ServerFrame_Event)(nil),
+		(*ServerFrame_Project)(nil),
+		(*ServerFrame_ProjectList)(nil),
+		(*ServerFrame_Worktree)(nil),
+		(*ServerFrame_WorktreeList)(nil),
+		(*ServerFrame_Session)(nil),
+		(*ServerFrame_SessionList)(nil),
+		(*ServerFrame_SessionOutput)(nil),
+		(*ServerFrame_AgentKindList)(nil),
+		(*ServerFrame_Agent)(nil),
+		(*ServerFrame_AgentList)(nil),
+	}
+	file_aven_v1_daemon_proto_msgTypes[10].OneofWrappers = []any{
+		(*Event_ProjectUpserted)(nil),
+		(*Event_ProjectRemoved)(nil),
+		(*Event_WorktreeUpserted)(nil),
+		(*Event_WorktreeRemoved)(nil),
+		(*Event_SessionUpserted)(nil),
+		(*Event_SessionRemoved)(nil),
+		(*Event_AgentUpserted)(nil),
+		(*Event_AgentRemoved)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -734,7 +1629,7 @@ func file_aven_v1_daemon_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_daemon_proto_rawDesc), len(file_aven_v1_daemon_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   8,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -1,0 +1,37 @@
+package store
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+)
+
+func TestMigrateIsIncremental(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.db")
+	ctx := context.Background()
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := []string{`CREATE TABLE t (a TEXT)`}
+	if err := db.Migrate(ctx, "m", steps); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	db, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	steps = append(steps, `ALTER TABLE t ADD COLUMN b TEXT`)
+	if err := db.Migrate(ctx, "m", steps); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO t(a, b) VALUES('x', 'y')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, "m", steps[:1]); err == nil {
+		t.Fatal("older daemon should refuse a newer schema")
+	}
+}

@@ -2,6 +2,10 @@ syntax = "proto3";
 
 package aven.v1;
 
+import "aven/v1/agents.proto";
+import "aven/v1/projects.proto";
+import "aven/v1/sessions.proto";
+
 option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 
 // Wire protocol: every WebSocket binary message carries exactly one frame.
@@ -16,6 +20,30 @@ message ClientFrame {
     CancelRequest cancel = 2;
     GetInfoRequest get_info = 10;
     WatchHeartbeatRequest watch_heartbeat = 11;
+    WatchEventsRequest watch_events = 12;
+
+    // Projects and worktrees (projects.proto)
+    ListProjectsRequest list_projects = 20;
+    AddProjectRequest add_project = 21;
+    RemoveProjectRequest remove_project = 22;
+    ListWorktreesRequest list_worktrees = 23;
+    CreateWorktreeRequest create_worktree = 24;
+    RemoveWorktreeRequest remove_worktree = 25;
+
+    // Terminal sessions (sessions.proto)
+    ListSessionsRequest list_sessions = 30;
+    CreateSessionRequest create_session = 31;
+    AttachSessionRequest attach_session = 32;
+    WriteSessionRequest write_session = 33;
+    ResizeSessionRequest resize_session = 34;
+    KillSessionRequest kill_session = 35;
+
+    // Agents (agents.proto)
+    ListAgentKindsRequest list_agent_kinds = 40;
+    ListAgentsRequest list_agents = 41;
+    StartAgentRequest start_agent = 42;
+    StopAgentRequest stop_agent = 43;
+    ReportAgentHookRequest report_agent_hook = 44;
   }
 }
 
@@ -24,8 +52,24 @@ message ServerFrame {
   bool end = 2;
   oneof body {
     Error error = 3;
+    // Success with nothing to return.
+    Ok ok = 4;
     GetInfoResponse get_info = 10;
     Heartbeat heartbeat = 11;
+    Event event = 12;
+
+    Project project = 20;
+    ProjectList project_list = 21;
+    Worktree worktree = 22;
+    WorktreeList worktree_list = 23;
+
+    Session session = 30;
+    SessionList session_list = 31;
+    SessionOutput session_output = 32;
+
+    AgentKindList agent_kind_list = 40;
+    Agent agent = 41;
+    AgentList agent_list = 42;
   }
 }
 
@@ -67,4 +111,28 @@ message WatchHeartbeatRequest {
 message Heartbeat {
   uint64 seq = 1;
   int64 server_time_unix_ms = 2;
+}
+
+message Ok {}
+
+// Streams every state change on this daemon, so clients keep lists live
+// without polling. The first frames replay nothing; list calls give the
+// initial state.
+message WatchEventsRequest {}
+
+message Event {
+  oneof kind {
+    Project project_upserted = 1;
+    // Project id.
+    string project_removed = 2;
+    Worktree worktree_upserted = 3;
+    // Worktree id.
+    string worktree_removed = 4;
+    Session session_upserted = 5;
+    // Session id. Sent when an exited session is forgotten.
+    string session_removed = 6;
+    Agent agent_upserted = 7;
+    // Agent id.
+    string agent_removed = 8;
+  }
 }

@@ -1,12 +1,33 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import type {
+  AgentKind,
+  Agent,
+  ListAgentsRequestSchema,
+  StartAgentRequestSchema,
+} from "./gen/aven/v1/agents_pb.js";
 import {
   ClientFrameSchema,
   ErrorCode,
   ServerFrameSchema,
+  type Event,
   type GetInfoResponse,
   type Heartbeat,
   type ServerFrame,
 } from "./gen/aven/v1/daemon_pb.js";
+import type {
+  AddProjectRequestSchema,
+  CreateWorktreeRequestSchema,
+  Project,
+  RemoveWorktreeRequestSchema,
+  Worktree,
+} from "./gen/aven/v1/projects_pb.js";
+import type {
+  CreateSessionRequestSchema,
+  Session,
+  SessionOutput,
+} from "./gen/aven/v1/sessions_pb.js";
+
+type Init<S extends Parameters<typeof create>[0]> = MessageInitShape<S>;
 
 /** Carries binary frames between a client and one daemon. */
 export interface Transport {
@@ -28,9 +49,11 @@ export class AvenError extends Error {
   }
 }
 
-type Call = NonNullable<MessageInitShape<typeof ClientFrameSchema>["call"]>;
+/** A ClientFrame call, e.g. `{ case: "listProjects", value: {} }`. */
+export type Call = NonNullable<MessageInitShape<typeof ClientFrameSchema>["call"]>;
 type Body = ServerFrame["body"];
-type Bodies = { [K in NonNullable<Body["case"]>]: Extract<Body, { case: K }>["value"] };
+/** Response body types by ServerFrame body case. */
+export type Bodies = { [K in NonNullable<Body["case"]>]: Extract<Body, { case: K }>["value"] };
 
 interface Pending {
   onFrame(f: ServerFrame): void;
@@ -56,12 +79,97 @@ export class AvenClient {
     ];
   }
 
+  // --- daemon ---
+
   getInfo(): Promise<GetInfoResponse> {
-    return this.unary({ case: "getInfo", value: {} }, "getInfo");
+    return this.request({ case: "getInfo", value: {} }, "getInfo");
   }
 
   watchHeartbeat(intervalMs: number, onBeat: (hb: Heartbeat) => void): Subscription {
-    return this.stream({ case: "watchHeartbeat", value: { intervalMs } }, "heartbeat", onBeat);
+    return this.subscribe({ case: "watchHeartbeat", value: { intervalMs } }, "heartbeat", onBeat);
+  }
+
+  /**
+   * Every state change on the daemon. List first, then apply events. If the
+   * stream ends with an error (client fell behind), list again and re-watch.
+   */
+  watchEvents(onEvent: (e: Event) => void): Subscription {
+    return this.subscribe({ case: "watchEvents", value: {} }, "event", onEvent);
+  }
+
+  // --- projects and worktrees ---
+
+  async listProjects(): Promise<Project[]> {
+    return (await this.request({ case: "listProjects", value: {} }, "projectList")).projects;
+  }
+
+  addProject(req: Init<typeof AddProjectRequestSchema>): Promise<Project> {
+    return this.request({ case: "addProject", value: req }, "project");
+  }
+
+  async removeProject(projectId: string): Promise<void> {
+    await this.request({ case: "removeProject", value: { projectId } }, "ok");
+  }
+
+  async listWorktrees(projectId = ""): Promise<Worktree[]> {
+    return (await this.request({ case: "listWorktrees", value: { projectId } }, "worktreeList")).worktrees;
+  }
+
+  createWorktree(req: Init<typeof CreateWorktreeRequestSchema>): Promise<Worktree> {
+    return this.request({ case: "createWorktree", value: req }, "worktree");
+  }
+
+  async removeWorktree(req: Init<typeof RemoveWorktreeRequestSchema>): Promise<void> {
+    await this.request({ case: "removeWorktree", value: req }, "ok");
+  }
+
+  // --- terminal sessions ---
+
+  async listSessions(worktreeId = ""): Promise<Session[]> {
+    return (await this.request({ case: "listSessions", value: { worktreeId } }, "sessionList")).sessions;
+  }
+
+  createSession(req: Init<typeof CreateSessionRequestSchema>): Promise<Session> {
+    return this.request({ case: "createSession", value: req }, "session");
+  }
+
+  /**
+   * Scrollback after `afterSeq` (0 = all), then live output. Keep the last
+   * `seq` seen to resume without duplicates after a reconnect.
+   */
+  attachSession(sessionId: string, afterSeq: bigint, onOutput: (o: SessionOutput) => void): Subscription {
+    return this.subscribe({ case: "attachSession", value: { sessionId, afterSeq } }, "sessionOutput", onOutput);
+  }
+
+  async writeSession(sessionId: string, data: Uint8Array): Promise<void> {
+    await this.request({ case: "writeSession", value: { sessionId, data } }, "ok");
+  }
+
+  async resizeSession(sessionId: string, cols: number, rows: number): Promise<void> {
+    await this.request({ case: "resizeSession", value: { sessionId, cols, rows } }, "ok");
+  }
+
+  /** Signals a running session; with forget, drops an exited one. */
+  async killSession(sessionId: string, forget = false): Promise<void> {
+    await this.request({ case: "killSession", value: { sessionId, forget } }, "ok");
+  }
+
+  // --- agents ---
+
+  async listAgentKinds(): Promise<AgentKind[]> {
+    return (await this.request({ case: "listAgentKinds", value: {} }, "agentKindList")).kinds;
+  }
+
+  async listAgents(req: Init<typeof ListAgentsRequestSchema> = {}): Promise<Agent[]> {
+    return (await this.request({ case: "listAgents", value: req }, "agentList")).agents;
+  }
+
+  startAgent(req: Init<typeof StartAgentRequestSchema>): Promise<Agent> {
+    return this.request({ case: "startAgent", value: req }, "agent");
+  }
+
+  async stopAgent(agentId: string): Promise<void> {
+    await this.request({ case: "stopAgent", value: { agentId } }, "ok");
   }
 
   /** Rejects all in-flight calls and detaches from the transport. */
@@ -69,7 +177,8 @@ export class AvenClient {
     this.shutdown(reason);
   }
 
-  private unary<C extends keyof Bodies>(call: Call, expect: C): Promise<Bodies[C]> {
+  /** Sends any call and resolves with its single response body. */
+  request<C extends keyof Bodies>(call: Call, expect: C): Promise<Bodies[C]> {
     return new Promise((resolve, reject) => {
       this.start(call, {
         onFrame: (f) => {
@@ -84,7 +193,8 @@ export class AvenClient {
     });
   }
 
-  private stream<C extends keyof Bodies>(
+  /** Sends a streaming call; onItem gets each `expect` body until it ends. */
+  subscribe<C extends keyof Bodies>(
     call: Call,
     expect: C,
     onItem: (v: Bodies[C]) => void,

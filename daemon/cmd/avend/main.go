@@ -10,13 +10,19 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/agents"
+	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/paths"
+	"github.com/tiennt235/aven/daemon/internal/projects"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
+	"github.com/tiennt235/aven/daemon/internal/store"
 	"github.com/tiennt235/aven/daemon/internal/version"
 )
 
@@ -35,11 +41,15 @@ func run(args []string) error {
 	switch cmd {
 	case "serve":
 		return serve(args)
+	case "hook":
+		// Never fail the agent because reporting failed.
+		_ = agents.RunHook(args)
+		return nil
 	case "version":
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (commands: serve, version)", cmd)
+		return fmt.Errorf("unknown command %q (commands: serve, hook, version)", cmd)
 	}
 }
 
@@ -49,7 +59,14 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	dataDir, err := paths.DataDir()
+	if err != nil {
+		return err
+	}
+	home, _ := os.UserHomeDir()
 	socket := fs.String("socket", defaultSock, "unix socket to listen on")
+	dbPath := fs.String("db", filepath.Join(dataDir, "avend.db"), "SQLite database")
+	worktreeRoot := fs.String("worktree-root", envOr("AVEN_WORKTREE_ROOT", filepath.Join(home, "aven", "workspaces")), "where new worktrees are created")
 	verbose := fs.Bool("v", false, "debug logging")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -62,7 +79,6 @@ func serve(args []string) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 
 	hostname, _ := os.Hostname()
-	home, _ := os.UserHomeDir()
 	info := &avenv1.GetInfoResponse{
 		Version:         version.Version,
 		ProtocolVersion: version.Protocol,
@@ -77,8 +93,37 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	bus := events.New()
+	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot})
+	if err != nil {
+		return err
+	}
+	terms := sessions.New(bus, proj)
+	defer terms.Close()
+	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket})
+	if err != nil {
+		return err
+	}
+
+	srv := rpc.NewServer(info, log)
+	bus.Register(srv)
+	proj.Register(srv)
+	terms.Register(srv)
+	ag.Register(srv)
+
 	log.Info("avend listening", "socket", *socket, "version", version.Version)
-	err = rpc.NewServer(info, log).ServeUnix(ctx, *socket)
+	err = srv.ServeUnix(ctx, *socket)
 	if errors.Is(err, rpc.ErrAlreadyRunning) {
 		return fmt.Errorf("%w: %s", err, *socket)
 	}
@@ -86,4 +131,11 @@ func serve(args []string) error {
 		_ = os.Remove(*socket)
 	}
 	return err
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
 }

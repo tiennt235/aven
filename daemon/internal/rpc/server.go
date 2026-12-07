@@ -1,4 +1,8 @@
 // Package rpc serves the Aven wire protocol: protobuf frames over WebSocket.
+//
+// Services register a handler per ClientFrame call (the oneof field name,
+// e.g. "list_projects"). Unary handlers return one body; stream handlers
+// send any number of frames until they return or the client cancels.
 package rpc
 
 import (
@@ -15,6 +19,7 @@ import (
 
 	"github.com/coder/websocket"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
@@ -27,15 +32,82 @@ const maxFrameBytes = 16 << 20
 // ErrAlreadyRunning means another daemon is serving the socket.
 var ErrAlreadyRunning = errors.New("another avend is already listening on this socket")
 
-// Server dispatches client frames to handlers.
-type Server struct {
-	info *avenv1.GetInfoResponse
-	log  *slog.Logger
+// UnaryFunc answers one call. Return a frame with Body set, or nil for Ok.
+type UnaryFunc func(ctx context.Context, req *avenv1.ClientFrame) (*avenv1.ServerFrame, error)
+
+// StreamFunc sends frames (Body set; id and end are filled in) until it
+// returns. ctx is cancelled when the client cancels or disconnects.
+type StreamFunc func(ctx context.Context, req *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error
+
+// Error is returned by handlers to send a typed error to the client. Any
+// other error is reported as ERROR_CODE_INTERNAL.
+type Error struct {
+	Code    avenv1.ErrorCode
+	Message string
 }
 
-// NewServer returns a server that reports info from GetInfo.
+func (e *Error) Error() string { return e.Message }
+
+// Errorf builds an *Error.
+func Errorf(code avenv1.ErrorCode, format string, args ...any) *Error {
+	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
+}
+
+// NotFound, InvalidArgument: shorthands for the common cases.
+func NotFound(format string, args ...any) *Error {
+	return Errorf(avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, format, args...)
+}
+
+func InvalidArgument(format string, args ...any) *Error {
+	return Errorf(avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, format, args...)
+}
+
+type handler struct {
+	unary  UnaryFunc
+	stream StreamFunc
+	inline bool
+}
+
+// Server dispatches client frames to registered handlers.
+type Server struct {
+	log      *slog.Logger
+	mu       sync.RWMutex
+	handlers map[protoreflect.Name]handler
+}
+
+var callOneof = (&avenv1.ClientFrame{}).ProtoReflect().Descriptor().Oneofs().ByName("call")
+
+// NewServer returns a server with the built-in calls (get_info,
+// watch_heartbeat) registered.
 func NewServer(info *avenv1.GetInfoResponse, log *slog.Logger) *Server {
-	return &Server{info: info, log: log}
+	s := &Server{log: log, handlers: map[protoreflect.Name]handler{}}
+	registerBuiltins(s, info)
+	return s
+}
+
+// Unary registers h for call. Handlers run concurrently, so one slow call
+// does not hold up others.
+func (s *Server) Unary(call string, h UnaryFunc) { s.add(call, handler{unary: h}) }
+
+// UnaryInline registers h to run on the connection's read loop, so calls
+// from one client are handled in the order sent (e.g. terminal input).
+// h must return quickly.
+func (s *Server) UnaryInline(call string, h UnaryFunc) { s.add(call, handler{unary: h, inline: true}) }
+
+// Stream registers h for call.
+func (s *Server) Stream(call string, h StreamFunc) { s.add(call, handler{stream: h}) }
+
+func (s *Server) add(call string, h handler) {
+	name := protoreflect.Name(call)
+	if callOneof.Fields().ByName(name) == nil || name == "cancel" {
+		panic(fmt.Sprintf("rpc: %q is not a ClientFrame call", call))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, dup := s.handlers[name]; dup {
+		panic(fmt.Sprintf("rpc: %q registered twice", call))
+	}
+	s.handlers[name] = h
 }
 
 // Handler returns the HTTP handler that upgrades Path to a WebSocket.
@@ -85,7 +157,12 @@ func (s *Server) serve(ctx context.Context, ln net.Listener) error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		return hs.Shutdown(shutdownCtx)
+		err := hs.Shutdown(shutdownCtx)
+		if errors.Is(err, context.DeadlineExceeded) {
+			// Open streams (e.g. attached terminals) never go idle; drop them.
+			return hs.Close()
+		}
+		return err
 	case err := <-errc:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
@@ -128,41 +205,72 @@ func (c *conn) serve(parent context.Context) {
 }
 
 func (c *conn) dispatch(ctx context.Context, f *avenv1.ClientFrame) {
-	switch call := f.Call.(type) {
-	case *avenv1.ClientFrame_Cancel:
+	if cancel := f.GetCancel(); cancel != nil {
 		c.mu.Lock()
-		stop := c.streams[call.Cancel.GetTargetId()]
+		stop := c.streams[cancel.GetTargetId()]
 		c.mu.Unlock()
 		if stop != nil {
 			stop()
 		}
-	case *avenv1.ClientFrame_GetInfo:
-		c.reply(ctx, f.Id, &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GetInfo{GetInfo: c.srv.info}})
-	case *avenv1.ClientFrame_WatchHeartbeat:
-		c.startStream(ctx, f.Id, func(ctx context.Context) error {
-			return c.heartbeat(ctx, f.Id, call.WatchHeartbeat)
-		})
+		return
+	}
+
+	var h handler
+	var ok bool
+	if fd := f.ProtoReflect().WhichOneof(callOneof); fd != nil {
+		c.srv.mu.RLock()
+		h, ok = c.srv.handlers[fd.Name()]
+		c.srv.mu.RUnlock()
+	}
+	if !ok {
+		c.fail(ctx, f.Id, &Error{Code: avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, Message: fmt.Sprintf("unknown or unimplemented call %T", f.Call)})
+		return
+	}
+
+	switch {
+	case h.stream != nil:
+		c.startStream(ctx, f, h.stream)
+	case h.inline:
+		c.runUnary(ctx, f, h.unary)
 	default:
-		c.fail(ctx, f.Id, avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, fmt.Sprintf("unknown call %T", f.Call))
+		go c.runUnary(ctx, f, h.unary)
 	}
 }
 
-// startStream runs fn until it returns or the client cancels id, then
-// sends the closing frame.
-func (c *conn) startStream(parent context.Context, id uint64, fn func(context.Context) error) {
+func (c *conn) runUnary(ctx context.Context, f *avenv1.ClientFrame, h UnaryFunc) {
+	resp, err := h(ctx, f)
+	if err != nil {
+		c.fail(ctx, f.Id, err)
+		return
+	}
+	if resp == nil || resp.Body == nil {
+		resp = &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Ok{Ok: &avenv1.Ok{}}}
+	}
+	c.reply(ctx, f.Id, resp)
+}
+
+// startStream runs h until it returns or the client cancels, then sends the
+// closing frame.
+func (c *conn) startStream(parent context.Context, f *avenv1.ClientFrame, h StreamFunc) {
+	id := f.Id
 	ctx, cancel := context.WithCancel(parent)
 	c.mu.Lock()
 	if _, dup := c.streams[id]; dup {
 		c.mu.Unlock()
 		cancel()
-		c.fail(parent, id, avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "call id already in use")
+		c.fail(parent, id, InvalidArgument("call id already in use"))
 		return
 	}
 	c.streams[id] = cancel
 	c.mu.Unlock()
 
+	send := func(sf *avenv1.ServerFrame) error {
+		sf.Id = id
+		sf.End = false
+		return c.send(ctx, sf)
+	}
 	go func() {
-		err := fn(ctx)
+		err := h(ctx, f, send)
 		c.mu.Lock()
 		delete(c.streams, id)
 		c.mu.Unlock()
@@ -171,34 +279,11 @@ func (c *conn) startStream(parent context.Context, id uint64, fn func(context.Co
 			return // connection gone
 		}
 		if err != nil && !errors.Is(err, context.Canceled) {
-			c.fail(parent, id, avenv1.ErrorCode_ERROR_CODE_INTERNAL, err.Error())
+			c.fail(parent, id, err)
 			return
 		}
 		c.reply(parent, id, &avenv1.ServerFrame{})
 	}()
-}
-
-func (c *conn) heartbeat(ctx context.Context, id uint64, req *avenv1.WatchHeartbeatRequest) error {
-	interval := time.Duration(req.GetIntervalMs()) * time.Millisecond
-	if interval == 0 {
-		interval = time.Second
-	}
-	if interval < 100*time.Millisecond {
-		interval = 100 * time.Millisecond
-	}
-	t := time.NewTicker(interval)
-	defer t.Stop()
-	for seq := uint64(1); ; seq++ {
-		hb := &avenv1.Heartbeat{Seq: seq, ServerTimeUnixMs: time.Now().UnixMilli()}
-		if err := c.send(ctx, &avenv1.ServerFrame{Id: id, Body: &avenv1.ServerFrame_Heartbeat{Heartbeat: hb}}); err != nil {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-		}
-	}
 }
 
 // reply sends a final frame for id.
@@ -210,8 +295,13 @@ func (c *conn) reply(ctx context.Context, id uint64, f *avenv1.ServerFrame) {
 	}
 }
 
-func (c *conn) fail(ctx context.Context, id uint64, code avenv1.ErrorCode, msg string) {
-	c.reply(ctx, id, &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Error{Error: &avenv1.Error{Code: code, Message: msg}}})
+func (c *conn) fail(ctx context.Context, id uint64, err error) {
+	var e *Error
+	if !errors.As(err, &e) {
+		c.srv.log.Warn("call failed", "id", id, "err", err)
+		e = &Error{Code: avenv1.ErrorCode_ERROR_CODE_INTERNAL, Message: err.Error()}
+	}
+	c.reply(ctx, id, &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Error{Error: &avenv1.Error{Code: e.Code, Message: e.Message}}})
 }
 
 func (c *conn) send(ctx context.Context, f *avenv1.ServerFrame) error {

@@ -4,13 +4,19 @@
 
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Agent, AgentKindList, AgentList, ListAgentKindsRequest, ListAgentsRequest, ReportAgentHookRequest, StartAgentRequest, StopAgentRequest } from "./agents_pb";
+import { file_aven_v1_agents } from "./agents_pb";
+import type { AddProjectRequest, CreateWorktreeRequest, ListProjectsRequest, ListWorktreesRequest, Project, ProjectList, RemoveProjectRequest, RemoveWorktreeRequest, Worktree, WorktreeList } from "./projects_pb";
+import { file_aven_v1_projects } from "./projects_pb";
+import type { AttachSessionRequest, CreateSessionRequest, KillSessionRequest, ListSessionsRequest, ResizeSessionRequest, Session, SessionList, SessionOutput, WriteSessionRequest } from "./sessions_pb";
+import { file_aven_v1_sessions } from "./sessions_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file aven/v1/daemon.proto.
  */
 export const file_aven_v1_daemon: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2RhZW1vbi5wcm90bxIHYXZlbi52MSKzAQoLQ2xpZW50RnJhbWUSCgoCaWQYASABKAQSKAoGY2FuY2VsGAIgASgLMhYuYXZlbi52MS5DYW5jZWxSZXF1ZXN0SAASKwoIZ2V0X2luZm8YCiABKAsyFy5hdmVuLnYxLkdldEluZm9SZXF1ZXN0SAASOQoPd2F0Y2hfaGVhcnRiZWF0GAsgASgLMh4uYXZlbi52MS5XYXRjaEhlYXJ0YmVhdFJlcXVlc3RIAEIGCgRjYWxsIqYBCgtTZXJ2ZXJGcmFtZRIKCgJpZBgBIAEoBBILCgNlbmQYAiABKAgSHwoFZXJyb3IYAyABKAsyDi5hdmVuLnYxLkVycm9ySAASLAoIZ2V0X2luZm8YCiABKAsyGC5hdmVuLnYxLkdldEluZm9SZXNwb25zZUgAEicKCWhlYXJ0YmVhdBgLIAEoCzISLmF2ZW4udjEuSGVhcnRiZWF0SABCBgoEYm9keSI6CgVFcnJvchIgCgRjb2RlGAEgASgOMhIuYXZlbi52MS5FcnJvckNvZGUSDwoHbWVzc2FnZRgCIAEoCSIiCg1DYW5jZWxSZXF1ZXN0EhEKCXRhcmdldF9pZBgBIAEoBCIQCg5HZXRJbmZvUmVxdWVzdCKjAQoPR2V0SW5mb1Jlc3BvbnNlEg8KB3ZlcnNpb24YASABKAkSGAoQcHJvdG9jb2xfdmVyc2lvbhgCIAEoDRIQCghob3N0bmFtZRgDIAEoCRIKCgJvcxgEIAEoCRIMCgRhcmNoGAUgASgJEhoKEnN0YXJ0ZWRfYXRfdW5peF9tcxgGIAEoAxIQCghob21lX2RpchgHIAEoCRILCgNwaWQYCCABKA0iLAoVV2F0Y2hIZWFydGJlYXRSZXF1ZXN0EhMKC2ludGVydmFsX21zGAEgASgNIjUKCUhlYXJ0YmVhdBILCgNzZXEYASABKAQSGwoTc2VydmVyX3RpbWVfdW5peF9tcxgCIAEoAyqZAQoJRXJyb3JDb2RlEhoKFkVSUk9SX0NPREVfVU5TUEVDSUZJRUQQABIfChtFUlJPUl9DT0RFX0lOVkFMSURfQVJHVU1FTlQQARIYChRFUlJPUl9DT0RFX05PVF9GT1VORBACEhwKGEVSUk9SX0NPREVfVU5JTVBMRU1FTlRFRBADEhcKE0VSUk9SX0NPREVfSU5URVJOQUwQBEI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChRhdmVuL3YxL2RhZW1vbi5wcm90bxIHYXZlbi52MSKZCQoLQ2xpZW50RnJhbWUSCgoCaWQYASABKAQSKAoGY2FuY2VsGAIgASgLMhYuYXZlbi52MS5DYW5jZWxSZXF1ZXN0SAASKwoIZ2V0X2luZm8YCiABKAsyFy5hdmVuLnYxLkdldEluZm9SZXF1ZXN0SAASOQoPd2F0Y2hfaGVhcnRiZWF0GAsgASgLMh4uYXZlbi52MS5XYXRjaEhlYXJ0YmVhdFJlcXVlc3RIABIzCgx3YXRjaF9ldmVudHMYDCABKAsyGy5hdmVuLnYxLldhdGNoRXZlbnRzUmVxdWVzdEgAEjUKDWxpc3RfcHJvamVjdHMYFCABKAsyHC5hdmVuLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3RIABIxCgthZGRfcHJvamVjdBgVIAEoCzIaLmF2ZW4udjEuQWRkUHJvamVjdFJlcXVlc3RIABI3Cg5yZW1vdmVfcHJvamVjdBgWIAEoCzIdLmF2ZW4udjEuUmVtb3ZlUHJvamVjdFJlcXVlc3RIABI3Cg5saXN0X3dvcmt0cmVlcxgXIAEoCzIdLmF2ZW4udjEuTGlzdFdvcmt0cmVlc1JlcXVlc3RIABI5Cg9jcmVhdGVfd29ya3RyZWUYGCABKAsyHi5hdmVuLnYxLkNyZWF0ZVdvcmt0cmVlUmVxdWVzdEgAEjkKD3JlbW92ZV93b3JrdHJlZRgZIAEoCzIeLmF2ZW4udjEuUmVtb3ZlV29ya3RyZWVSZXF1ZXN0SAASNQoNbGlzdF9zZXNzaW9ucxgeIAEoCzIcLmF2ZW4udjEuTGlzdFNlc3Npb25zUmVxdWVzdEgAEjcKDmNyZWF0ZV9zZXNzaW9uGB8gASgLMh0uYXZlbi52MS5DcmVhdGVTZXNzaW9uUmVxdWVzdEgAEjcKDmF0dGFjaF9zZXNzaW9uGCAgASgLMh0uYXZlbi52MS5BdHRhY2hTZXNzaW9uUmVxdWVzdEgAEjUKDXdyaXRlX3Nlc3Npb24YISABKAsyHC5hdmVuLnYxLldyaXRlU2Vzc2lvblJlcXVlc3RIABI3Cg5yZXNpemVfc2Vzc2lvbhgiIAEoCzIdLmF2ZW4udjEuUmVzaXplU2Vzc2lvblJlcXVlc3RIABIzCgxraWxsX3Nlc3Npb24YIyABKAsyGy5hdmVuLnYxLktpbGxTZXNzaW9uUmVxdWVzdEgAEjoKEGxpc3RfYWdlbnRfa2luZHMYKCABKAsyHi5hdmVuLnYxLkxpc3RBZ2VudEtpbmRzUmVxdWVzdEgAEjEKC2xpc3RfYWdlbnRzGCkgASgLMhouYXZlbi52MS5MaXN0QWdlbnRzUmVxdWVzdEgAEjEKC3N0YXJ0X2FnZW50GCogASgLMhouYXZlbi52MS5TdGFydEFnZW50UmVxdWVzdEgAEi8KCnN0b3BfYWdlbnQYKyABKAsyGS5hdmVuLnYxLlN0b3BBZ2VudFJlcXVlc3RIABI8ChFyZXBvcnRfYWdlbnRfaG9vaxgsIAEoCzIfLmF2ZW4udjEuUmVwb3J0QWdlbnRIb29rUmVxdWVzdEgAQgYKBGNhbGwijwUKC1NlcnZlckZyYW1lEgoKAmlkGAEgASgEEgsKA2VuZBgCIAEoCBIfCgVlcnJvchgDIAEoCzIOLmF2ZW4udjEuRXJyb3JIABIZCgJvaxgEIAEoCzILLmF2ZW4udjEuT2tIABIsCghnZXRfaW5mbxgKIAEoCzIYLmF2ZW4udjEuR2V0SW5mb1Jlc3BvbnNlSAASJwoJaGVhcnRiZWF0GAsgASgLMhIuYXZlbi52MS5IZWFydGJlYXRIABIfCgVldmVudBgMIAEoCzIOLmF2ZW4udjEuRXZlbnRIABIjCgdwcm9qZWN0GBQgASgLMhAuYXZlbi52MS5Qcm9qZWN0SAASLAoMcHJvamVjdF9saXN0GBUgASgLMhQuYXZlbi52MS5Qcm9qZWN0TGlzdEgAEiUKCHdvcmt0cmVlGBYgASgLMhEuYXZlbi52MS5Xb3JrdHJlZUgAEi4KDXdvcmt0cmVlX2xpc3QYFyABKAsyFS5hdmVuLnYxLldvcmt0cmVlTGlzdEgAEiMKB3Nlc3Npb24YHiABKAsyEC5hdmVuLnYxLlNlc3Npb25IABIsCgxzZXNzaW9uX2xpc3QYHyABKAsyFC5hdmVuLnYxLlNlc3Npb25MaXN0SAASMAoOc2Vzc2lvbl9vdXRwdXQYICABKAsyFi5hdmVuLnYxLlNlc3Npb25PdXRwdXRIABIxCg9hZ2VudF9raW5kX2xpc3QYKCABKAsyFi5hdmVuLnYxLkFnZW50S2luZExpc3RIABIfCgVhZ2VudBgpIAEoCzIOLmF2ZW4udjEuQWdlbnRIABIoCgphZ2VudF9saXN0GCogASgLMhIuYXZlbi52MS5BZ2VudExpc3RIAEIGCgRib2R5IjoKBUVycm9yEiAKBGNvZGUYASABKA4yEi5hdmVuLnYxLkVycm9yQ29kZRIPCgdtZXNzYWdlGAIgASgJIiIKDUNhbmNlbFJlcXVlc3QSEQoJdGFyZ2V0X2lkGAEgASgEIhAKDkdldEluZm9SZXF1ZXN0IqMBCg9HZXRJbmZvUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIYChBwcm90b2NvbF92ZXJzaW9uGAIgASgNEhAKCGhvc3RuYW1lGAMgASgJEgoKAm9zGAQgASgJEgwKBGFyY2gYBSABKAkSGgoSc3RhcnRlZF9hdF91bml4X21zGAYgASgDEhAKCGhvbWVfZGlyGAcgASgJEgsKA3BpZBgIIAEoDSIsChVXYXRjaEhlYXJ0YmVhdFJlcXVlc3QSEwoLaW50ZXJ2YWxfbXMYASABKA0iNQoJSGVhcnRiZWF0EgsKA3NlcRgBIAEoBBIbChNzZXJ2ZXJfdGltZV91bml4X21zGAIgASgDIgQKAk9rIhQKEldhdGNoRXZlbnRzUmVxdWVzdCKwAgoFRXZlbnQSLAoQcHJvamVjdF91cHNlcnRlZBgBIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEhkKD3Byb2plY3RfcmVtb3ZlZBgCIAEoCUgAEi4KEXdvcmt0cmVlX3Vwc2VydGVkGAMgASgLMhEuYXZlbi52MS5Xb3JrdHJlZUgAEhoKEHdvcmt0cmVlX3JlbW92ZWQYBCABKAlIABIsChBzZXNzaW9uX3Vwc2VydGVkGAUgASgLMhAuYXZlbi52MS5TZXNzaW9uSAASGQoPc2Vzc2lvbl9yZW1vdmVkGAYgASgJSAASKAoOYWdlbnRfdXBzZXJ0ZWQYByABKAsyDi5hdmVuLnYxLkFnZW50SAASFwoNYWdlbnRfcmVtb3ZlZBgIIAEoCUgAQgYKBGtpbmQqmQEKCUVycm9yQ29kZRIaChZFUlJPUl9DT0RFX1VOU1BFQ0lGSUVEEAASHwobRVJST1JfQ09ERV9JTlZBTElEX0FSR1VNRU5UEAESGAoURVJST1JfQ09ERV9OT1RfRk9VTkQQAhIcChhFUlJPUl9DT0RFX1VOSU1QTEVNRU5URUQQAxIXChNFUlJPUl9DT0RFX0lOVEVSTkFMEARCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM", [file_aven_v1_agents, file_aven_v1_projects, file_aven_v1_sessions]);
 
 /**
  * @generated from message aven.v1.ClientFrame
@@ -42,6 +48,120 @@ export type ClientFrame = Message<"aven.v1.ClientFrame"> & {
      */
     value: WatchHeartbeatRequest;
     case: "watchHeartbeat";
+  } | {
+    /**
+     * @generated from field: aven.v1.WatchEventsRequest watch_events = 12;
+     */
+    value: WatchEventsRequest;
+    case: "watchEvents";
+  } | {
+    /**
+     * Projects and worktrees (projects.proto)
+     *
+     * @generated from field: aven.v1.ListProjectsRequest list_projects = 20;
+     */
+    value: ListProjectsRequest;
+    case: "listProjects";
+  } | {
+    /**
+     * @generated from field: aven.v1.AddProjectRequest add_project = 21;
+     */
+    value: AddProjectRequest;
+    case: "addProject";
+  } | {
+    /**
+     * @generated from field: aven.v1.RemoveProjectRequest remove_project = 22;
+     */
+    value: RemoveProjectRequest;
+    case: "removeProject";
+  } | {
+    /**
+     * @generated from field: aven.v1.ListWorktreesRequest list_worktrees = 23;
+     */
+    value: ListWorktreesRequest;
+    case: "listWorktrees";
+  } | {
+    /**
+     * @generated from field: aven.v1.CreateWorktreeRequest create_worktree = 24;
+     */
+    value: CreateWorktreeRequest;
+    case: "createWorktree";
+  } | {
+    /**
+     * @generated from field: aven.v1.RemoveWorktreeRequest remove_worktree = 25;
+     */
+    value: RemoveWorktreeRequest;
+    case: "removeWorktree";
+  } | {
+    /**
+     * Terminal sessions (sessions.proto)
+     *
+     * @generated from field: aven.v1.ListSessionsRequest list_sessions = 30;
+     */
+    value: ListSessionsRequest;
+    case: "listSessions";
+  } | {
+    /**
+     * @generated from field: aven.v1.CreateSessionRequest create_session = 31;
+     */
+    value: CreateSessionRequest;
+    case: "createSession";
+  } | {
+    /**
+     * @generated from field: aven.v1.AttachSessionRequest attach_session = 32;
+     */
+    value: AttachSessionRequest;
+    case: "attachSession";
+  } | {
+    /**
+     * @generated from field: aven.v1.WriteSessionRequest write_session = 33;
+     */
+    value: WriteSessionRequest;
+    case: "writeSession";
+  } | {
+    /**
+     * @generated from field: aven.v1.ResizeSessionRequest resize_session = 34;
+     */
+    value: ResizeSessionRequest;
+    case: "resizeSession";
+  } | {
+    /**
+     * @generated from field: aven.v1.KillSessionRequest kill_session = 35;
+     */
+    value: KillSessionRequest;
+    case: "killSession";
+  } | {
+    /**
+     * Agents (agents.proto)
+     *
+     * @generated from field: aven.v1.ListAgentKindsRequest list_agent_kinds = 40;
+     */
+    value: ListAgentKindsRequest;
+    case: "listAgentKinds";
+  } | {
+    /**
+     * @generated from field: aven.v1.ListAgentsRequest list_agents = 41;
+     */
+    value: ListAgentsRequest;
+    case: "listAgents";
+  } | {
+    /**
+     * @generated from field: aven.v1.StartAgentRequest start_agent = 42;
+     */
+    value: StartAgentRequest;
+    case: "startAgent";
+  } | {
+    /**
+     * @generated from field: aven.v1.StopAgentRequest stop_agent = 43;
+     */
+    value: StopAgentRequest;
+    case: "stopAgent";
+  } | {
+    /**
+     * @generated from field: aven.v1.ReportAgentHookRequest report_agent_hook = 44;
+     */
+    value: ReportAgentHookRequest;
+    case: "reportAgentHook";
   } | { case: undefined; value?: undefined };
 };
 
@@ -77,6 +197,14 @@ export type ServerFrame = Message<"aven.v1.ServerFrame"> & {
     case: "error";
   } | {
     /**
+     * Success with nothing to return.
+     *
+     * @generated from field: aven.v1.Ok ok = 4;
+     */
+    value: Ok;
+    case: "ok";
+  } | {
+    /**
      * @generated from field: aven.v1.GetInfoResponse get_info = 10;
      */
     value: GetInfoResponse;
@@ -87,6 +215,72 @@ export type ServerFrame = Message<"aven.v1.ServerFrame"> & {
      */
     value: Heartbeat;
     case: "heartbeat";
+  } | {
+    /**
+     * @generated from field: aven.v1.Event event = 12;
+     */
+    value: Event;
+    case: "event";
+  } | {
+    /**
+     * @generated from field: aven.v1.Project project = 20;
+     */
+    value: Project;
+    case: "project";
+  } | {
+    /**
+     * @generated from field: aven.v1.ProjectList project_list = 21;
+     */
+    value: ProjectList;
+    case: "projectList";
+  } | {
+    /**
+     * @generated from field: aven.v1.Worktree worktree = 22;
+     */
+    value: Worktree;
+    case: "worktree";
+  } | {
+    /**
+     * @generated from field: aven.v1.WorktreeList worktree_list = 23;
+     */
+    value: WorktreeList;
+    case: "worktreeList";
+  } | {
+    /**
+     * @generated from field: aven.v1.Session session = 30;
+     */
+    value: Session;
+    case: "session";
+  } | {
+    /**
+     * @generated from field: aven.v1.SessionList session_list = 31;
+     */
+    value: SessionList;
+    case: "sessionList";
+  } | {
+    /**
+     * @generated from field: aven.v1.SessionOutput session_output = 32;
+     */
+    value: SessionOutput;
+    case: "sessionOutput";
+  } | {
+    /**
+     * @generated from field: aven.v1.AgentKindList agent_kind_list = 40;
+     */
+    value: AgentKindList;
+    case: "agentKindList";
+  } | {
+    /**
+     * @generated from field: aven.v1.Agent agent = 41;
+     */
+    value: Agent;
+    case: "agent";
+  } | {
+    /**
+     * @generated from field: aven.v1.AgentList agent_list = 42;
+     */
+    value: AgentList;
+    case: "agentList";
   } | { case: undefined; value?: undefined };
 };
 
@@ -241,6 +435,109 @@ export type Heartbeat = Message<"aven.v1.Heartbeat"> & {
  */
 export const HeartbeatSchema: GenMessage<Heartbeat> = /*@__PURE__*/
   messageDesc(file_aven_v1_daemon, 7);
+
+/**
+ * @generated from message aven.v1.Ok
+ */
+export type Ok = Message<"aven.v1.Ok"> & {
+};
+
+/**
+ * Describes the message aven.v1.Ok.
+ * Use `create(OkSchema)` to create a new message.
+ */
+export const OkSchema: GenMessage<Ok> = /*@__PURE__*/
+  messageDesc(file_aven_v1_daemon, 8);
+
+/**
+ * Streams every state change on this daemon, so clients keep lists live
+ * without polling. The first frames replay nothing; list calls give the
+ * initial state.
+ *
+ * @generated from message aven.v1.WatchEventsRequest
+ */
+export type WatchEventsRequest = Message<"aven.v1.WatchEventsRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.WatchEventsRequest.
+ * Use `create(WatchEventsRequestSchema)` to create a new message.
+ */
+export const WatchEventsRequestSchema: GenMessage<WatchEventsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_daemon, 9);
+
+/**
+ * @generated from message aven.v1.Event
+ */
+export type Event = Message<"aven.v1.Event"> & {
+  /**
+   * @generated from oneof aven.v1.Event.kind
+   */
+  kind: {
+    /**
+     * @generated from field: aven.v1.Project project_upserted = 1;
+     */
+    value: Project;
+    case: "projectUpserted";
+  } | {
+    /**
+     * Project id.
+     *
+     * @generated from field: string project_removed = 2;
+     */
+    value: string;
+    case: "projectRemoved";
+  } | {
+    /**
+     * @generated from field: aven.v1.Worktree worktree_upserted = 3;
+     */
+    value: Worktree;
+    case: "worktreeUpserted";
+  } | {
+    /**
+     * Worktree id.
+     *
+     * @generated from field: string worktree_removed = 4;
+     */
+    value: string;
+    case: "worktreeRemoved";
+  } | {
+    /**
+     * @generated from field: aven.v1.Session session_upserted = 5;
+     */
+    value: Session;
+    case: "sessionUpserted";
+  } | {
+    /**
+     * Session id. Sent when an exited session is forgotten.
+     *
+     * @generated from field: string session_removed = 6;
+     */
+    value: string;
+    case: "sessionRemoved";
+  } | {
+    /**
+     * @generated from field: aven.v1.Agent agent_upserted = 7;
+     */
+    value: Agent;
+    case: "agentUpserted";
+  } | {
+    /**
+     * Agent id.
+     *
+     * @generated from field: string agent_removed = 8;
+     */
+    value: string;
+    case: "agentRemoved";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message aven.v1.Event.
+ * Use `create(EventSchema)` to create a new message.
+ */
+export const EventSchema: GenMessage<Event> = /*@__PURE__*/
+  messageDesc(file_aven_v1_daemon, 10);
 
 /**
  * @generated from enum aven.v1.ErrorCode

@@ -1,0 +1,359 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { CoderStatusSchema, CoderWorkspaceStatus, MachineKind, PortForwardState, type AddMachineRequest, type StartPortForwardRequest } from "@aven/protocol";
+import { create } from "@bufbuild/protobuf";
+import { App } from "./App.js";
+import type { BrowserHost, WebTabEvent } from "./browserHost.js";
+import { resetSettings, setSetting } from "./settings.js";
+import { FakeCdpBrowser } from "./test/fakeCdp.js";
+import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
+import { hostReachable, normalizeAddress } from "./urls.js";
+import { Store } from "./store.js";
+
+afterEach(() => resetSettings());
+
+/** A BrowserHost that records calls and lets tests send tab events. */
+function fakeBrowserHost() {
+  const calls: { op: string; args: unknown[] }[] = [];
+  const subs = new Set<(e: WebTabEvent) => void>();
+  const rec =
+    (op: string) =>
+    (...args: unknown[]) =>
+      void calls.push({ op, args });
+  const host: BrowserHost = {
+    create: rec("create"),
+    navigate: rec("navigate"),
+    back: rec("back"),
+    forward: rec("forward"),
+    reload: rec("reload"),
+    toggleDevTools: rec("toggleDevTools"),
+    close: rec("close"),
+    setBounds: rec("setBounds"),
+    onEvent: (cb) => {
+      subs.add(cb);
+      return () => subs.delete(cb);
+    },
+  };
+  return { host, calls, of: (op: string) => calls.filter((c) => c.op === op).map((c) => c.args), emit: (e: WebTabEvent) => subs.forEach((cb) => cb(e)) };
+}
+
+const REPO = "/home/dev/src/aven";
+
+/** Host "laptop" with a repo; remote "build-01" (connected) with its own repo. */
+function seeded() {
+  const d = new FakeDaemon({ hostname: "laptop" });
+  d.addProject({ path: REPO });
+  const remote = new FakeDaemon({ hostname: "build-01" });
+  const rp = remote.addProject({ path: "/srv/api" });
+  const m = d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01" } } }, remote);
+  d.connectMachine(m.id);
+  const remoteWt = [...remote.worktrees.values()].find((w) => w.projectId === rp.id)!;
+  const hostWt = [...d.worktrees.values()][0]!;
+  return { d, remote, machineId: m.id, remoteWt, hostWt };
+}
+
+function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
+  const conn = fakeConnection(d);
+  conn.connect();
+  const openExternal = vi.fn();
+  render(<App connection={conn} openExternal={openExternal} {...props} />);
+  return { conn, openExternal };
+}
+
+const sidebar = () => document.querySelector(".sidebar") as HTMLElement;
+const ports = () => screen.findByRole("region", { name: "Ports" });
+
+async function selectMachine(name: string) {
+  fireEvent.click(await within(sidebar()).findByRole("button", { name: new RegExp(`^${name}`) }));
+}
+
+describe("ports panel", () => {
+  it("lists the host's ports and opens them on 127.0.0.1", async () => {
+    const { d, hostWt } = seeded();
+    d.setPorts([
+      { port: 5173, address: "127.0.0.1", pid: 4242, processName: "node", command: "vite", worktreeId: hostWt.id },
+      { port: 22, address: "0.0.0.0", pid: 1, processName: "sshd" },
+    ]);
+    const { openExternal } = start(d);
+    const panel = await ports();
+    const rows = await within(panel).findAllByRole("row", { name: /^Port \d+$/ });
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Port 22", "Port 5173"]);
+    const vite = within(panel).getByRole("row", { name: "Port 5173" });
+    expect(vite.textContent).toContain("node");
+    expect(within(vite).getByRole("button", { name: hostWt.branch || hostWt.path })).toBeTruthy();
+    // The host itself needs no forward.
+    expect(within(vite).queryByRole("button", { name: "Forward" })).toBeNull();
+    fireEvent.click(within(vite).getByRole("button", { name: "Open" }));
+    expect(openExternal).toHaveBeenCalledWith("http://127.0.0.1:5173/");
+
+    // ports_changed replaces the list.
+    act(() => d.setPorts([{ port: 8080, address: "::", processName: "python3" }]));
+    await within(panel).findByRole("row", { name: "Port 8080" });
+    expect(within(panel).queryByRole("row", { name: "Port 5173" })).toBeNull();
+  });
+
+  it("forwards a remote port, opens it, lists the forward and stops it", async () => {
+    const { d, remote, machineId } = seeded();
+    remote.setPorts([{ port: 3000, address: "127.0.0.1", pid: 77, processName: "next-server" }]);
+    const { openExternal } = start(d);
+    await selectMachine("build-01");
+    const panel = await ports();
+    const row = await within(panel).findByRole("row", { name: "Port 3000" });
+    expect(within(row).queryByRole("button", { name: "Open" })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Forward" }));
+    await within(row).findByRole("button", { name: "Open" });
+    expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 3000 }]);
+    const fw = [...d.forwards.values()][0]!;
+    fireEvent.click(within(row).getByRole("button", { name: "Open" }));
+    expect(openExternal).toHaveBeenCalledWith(fw.localUrl);
+
+    // The forwards list follows events: state, connections, auto tag.
+    act(() => d.updateForward(fw.id, { activeConnections: 2, state: PortForwardState.WAITING }));
+    const list = await within(panel).findByRole("table", { name: "Forwards" });
+    const fr = within(list).getByRole("row", { name: "Forward 3000" });
+    await waitFor(() => expect(fr.textContent).toContain("2 conns"));
+    expect(fr.textContent).toContain("waiting");
+
+    fireEvent.click(within(row).getByRole("button", { name: "Stop forward" }));
+    await within(row).findByRole("button", { name: "Forward" });
+    expect(d.forwards.size).toBe(0);
+    expect(within(panel).queryByRole("table", { name: "Forwards" })).toBeNull();
+  });
+
+  it("toggles auto-forward per machine", async () => {
+    const { d, machineId } = seeded();
+    start(d);
+    await selectMachine("build-01");
+    const box = await within(await ports()).findByRole("checkbox", { name: "Auto-forward new ports" });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect((box as HTMLInputElement).checked).toBe(true));
+    expect(d.autoForward.has(machineId)).toBe(true);
+    // An auto forward shows its tag.
+    act(() => void d.startPortForward(machineId, 9000, "127.0.0.1", true));
+    const list = await within(await ports()).findByRole("table", { name: "Forwards" });
+    expect(within(list).getByRole("row", { name: "Forward 9000" }).textContent).toContain("auto");
+  });
+
+  it("shows a worktree's ports in a strip and opens one through a forward", async () => {
+    const { d, remote, machineId, remoteWt } = seeded();
+    remote.setPorts([
+      { port: 8000, address: "127.0.0.1", processName: "uvicorn", worktreeId: remoteWt.id },
+      { port: 5432, address: "127.0.0.1", processName: "postgres" },
+    ]);
+    const { openExternal } = start(d);
+    await selectMachine("build-01");
+    fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
+    const strip = await screen.findByRole("group", { name: "Ports" });
+    expect(within(strip).queryByText("5432")).toBeNull();
+    fireEvent.click(within(strip).getByRole("button", { name: /8000/ }));
+    await waitFor(() => expect(openExternal).toHaveBeenCalled());
+    expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 8000 }]);
+    expect(openExternal).toHaveBeenCalledWith([...d.forwards.values()][0]!.localUrl);
+  });
+});
+
+describe("URLs from agents", () => {
+  it("forwards a remote localhost URL, rewrites it and opens it, then offers the Aven browser", async () => {
+    const { d, remote, machineId, remoteWt } = seeded();
+    const s = remote.addSession({ worktreeId: remoteWt.id });
+    const bh = fakeBrowserHost();
+    const { openExternal } = start(d, { browserHost: bh.host });
+    await screen.findByRole("region", { name: "Ports" });
+    await waitFor(() => expect(remote.callsOf("watchEvents").length).toBeGreaterThan(0));
+
+    act(() => remote.requestUrl("http://localhost:5173/app/login?next=%2F#top", s.id));
+    await waitFor(() => expect(openExternal).toHaveBeenCalled());
+    const fw = [...d.forwards.values()][0]!;
+    expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 5173 } satisfies Partial<StartPortForwardRequest>]);
+    const url = `http://127.0.0.1:${fw.localPort}/app/login?next=%2F#top`;
+    expect(openExternal).toHaveBeenCalledWith(url);
+
+    const toast = (await screen.findByText(`Opened ${url} from build-01`)).closest(".toast") as HTMLElement;
+    fireEvent.click(within(toast).getByRole("button", { name: "Open in Aven" }));
+
+    // The agent's worktree opens with the URL in a new embedded tab.
+    await screen.findByRole("region", { name: "Browser" });
+    expect(bh.of("create")).toEqual([[expect.any(String), url]]);
+    expect(document.querySelector(".wt-header h1")?.textContent).toContain(remoteWt.branch || "main");
+  });
+
+  it("opens straight in the Aven browser when the setting says so, and leaves host URLs alone", async () => {
+    const { d, hostWt } = seeded();
+    const s = d.addSession({ worktreeId: hostWt.id });
+    setSetting("openUrlsIn", "aven");
+    const bh = fakeBrowserHost();
+    // jsdom lays nothing out; give the web view placeholder a size.
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ x: 600, y: 90, left: 600, top: 90, width: 500, height: 400, right: 1100, bottom: 490, toJSON() {} });
+    const { openExternal } = start(d, { browserHost: bh.host });
+    await waitFor(() => expect(d.callsOf("watchEvents").length).toBeGreaterThan(0));
+
+    act(() => d.requestUrl("http://localhost:3000/", s.id));
+    await screen.findByRole("region", { name: "Browser" });
+    expect(bh.of("create")).toEqual([[expect.any(String), "http://localhost:3000/"]]);
+    expect(d.callsOf("startPortForward")).toEqual([]);
+    expect(openExternal).not.toHaveBeenCalled();
+    expect(screen.getByText("Opened http://localhost:3000/ from laptop in Aven")).toBeTruthy();
+
+    // The shell reports the tab's title and loading; a page's new window becomes a tab.
+    const [tabId] = bh.of("create")[0] as [string];
+    act(() => bh.emit({ type: "state", tabId, url: "http://localhost:3000/", title: "Dev server", loading: false, canGoBack: false, canGoForward: false }));
+    await screen.findByRole("tab", { name: "Dev server" });
+    act(() => bh.emit({ type: "open", openerId: tabId, url: "http://localhost:3000/docs" }));
+    await waitFor(() => expect(bh.of("create")).toHaveLength(2));
+    // The shown tab sits over its placeholder; the hidden one is hidden.
+    const [first, second] = bh.of("create").map((c) => c[0]);
+    await waitFor(() => expect(bh.of("setBounds").at(-1)).toEqual([second, { x: 600, y: 90, width: 500, height: 400 }]));
+    expect(bh.of("setBounds")).toContainEqual([first, null]);
+    rect.mockRestore();
+  });
+
+  it("refuses non-web URLs", async () => {
+    const { d } = seeded();
+    const { openExternal } = start(d);
+    await waitFor(() => expect(d.callsOf("watchEvents").length).toBeGreaterThan(0));
+    act(() => d.requestUrl("javascript:alert(1)"));
+    await screen.findByText(/Not opening javascript:alert\(1\)/);
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it("rewrites only loopback hosts and keeps the scheme", async () => {
+    const d = new FakeDaemon();
+    const m = d.addMachine({ name: "m" }, new FakeDaemon());
+    d.connectMachine(m.id);
+    const conn = fakeConnection(d);
+    const store = new Store({ host: true });
+    store.setClient(conn.connect());
+    expect(await hostReachable("https://example.com/x", m.id, store)).toBe("https://example.com/x");
+    expect(await hostReachable("http://0.0.0.0:8000/a", "", store)).toBe("http://127.0.0.1:8000/a");
+    const r = await hostReachable("https://[::1]:8443/q?a=1", m.id, store);
+    expect(r).toMatch(/^https:\/\/127\.0\.0\.1:\d+\/q\?a=1$/);
+    expect(normalizeAddress("localhost:3000/x")).toBe("http://localhost:3000/x");
+    expect(normalizeAddress("example.com")).toBe("https://example.com");
+    store.dispose();
+  });
+});
+
+describe("headless browser", () => {
+  it("starts a browser, forwards its CDP port, screencasts and sends input", async () => {
+    const { d, remote, machineId, remoteWt } = seeded();
+    const cdp = new FakeCdpBrowser();
+    start(d, { cdpSocket: cdp.factory });
+    await selectMachine("build-01");
+    fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
+    fireEvent.click(await screen.findByRole("button", { name: "Browser" }));
+    const pane = await screen.findByRole("region", { name: "Browser" });
+    fireEvent.click(within(pane).getByRole("button", { name: "Start browser" }));
+
+    // The CDP port is forwarded to the host and the renderer connects there.
+    await waitFor(() => expect(cdp.connects).toHaveLength(1));
+    const b = [...remote.browsers.values()][0]!;
+    expect(remote.callsOf("startBrowser")).toMatchObject([{ worktreeId: remoteWt.id }]);
+    expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: b.cdpPort }]);
+    const fw = [...d.forwards.values()][0]!;
+    expect(cdp.connects[0]).toBe(`ws://127.0.0.1:${fw.localPort}/devtools/browser/${b.id}`);
+    expect(within(pane).getByText(`AVEN_CDP_URL=${b.browserWsUrl}`)).toBeTruthy();
+
+    // Attached to the page, screencasting JPEG about 1280 wide; frames are acked.
+    await waitFor(() => expect(cdp.of("Page.screencastFrameAck")).toHaveLength(1));
+    expect(cdp.of("Target.attachToTarget")[0]!.params).toEqual({ targetId: "page-1", flatten: true });
+    expect(cdp.of("Page.startScreencast")[0]).toMatchObject({ params: { format: "jpeg", maxWidth: 1280 }, sessionId: "sess-1" });
+    const canvas = within(pane).getByLabelText(/^Screen of/) as HTMLCanvasElement;
+    expect(canvas.dataset.frames).toBe("1");
+
+    // Pointer positions map from the canvas's box to page pixels.
+    canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 640, height: 400, right: 650, bottom: 420, x: 10, y: 20, toJSON() {} });
+    fireEvent.mouseDown(canvas, { clientX: 330, clientY: 220, button: 0, detail: 1 });
+    fireEvent.mouseUp(canvas, { clientX: 330, clientY: 220, button: 0, detail: 1 });
+    await waitFor(() => expect(cdp.of("Input.dispatchMouseEvent")).toHaveLength(2));
+    expect(cdp.of("Input.dispatchMouseEvent")[0]).toMatchObject({ params: { type: "mousePressed", x: 640, y: 400, button: "left", clickCount: 1 }, sessionId: "sess-1" });
+    fireEvent.keyDown(canvas, { key: "a", code: "KeyA", keyCode: 65 });
+    fireEvent.keyDown(canvas, { key: "Enter", code: "Enter", keyCode: 13 });
+    fireEvent.keyDown(canvas, { key: "Backspace", code: "Backspace", keyCode: 8 });
+    await waitFor(() => expect(cdp.of("Input.dispatchKeyEvent")).toHaveLength(3));
+    expect(cdp.of("Input.dispatchKeyEvent").map((c) => [c.params.type, c.params.text])).toEqual([
+      ["keyDown", "a"],
+      ["keyDown", "\r"],
+      ["rawKeyDown", undefined],
+    ]);
+
+    // The address bar navigates the page; the page's URL comes back.
+    const address = within(pane).getByRole("textbox", { name: "Address" });
+    fireEvent.change(address, { target: { value: "localhost:8000/admin" } });
+    fireEvent.submit(address.closest("form")!);
+    await waitFor(() => expect(cdp.of("Page.navigate")[0]?.params).toEqual({ url: "http://localhost:8000/admin" }));
+    await waitFor(() => expect((address as HTMLInputElement).value).toBe("http://localhost:8000/admin"));
+    await waitFor(() => expect(canvas.dataset.frames).toBe("2"));
+
+    // Stop ends the browser; its tab goes away.
+    fireEvent.click(within(pane).getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(within(pane).queryByLabelText(/^Screen of/)).toBeNull());
+    expect(remote.callsOf("stopBrowser")).toMatchObject([{ browserId: b.id }]);
+  });
+
+  it("says when the machine has no Chromium, and offers a link on clients without a web view", async () => {
+    const { d, hostWt } = seeded();
+    d.browserExecutable = "";
+    start(d);
+    fireEvent.click(await within(sidebar()).findByText(hostWt.branch || "main"));
+    fireEvent.click(await screen.findByRole("button", { name: "Browser" }));
+    const pane = await screen.findByRole("region", { name: "Browser" });
+    expect((within(pane).getByRole("button", { name: "Start browser" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(pane).getByRole("button", { name: "New browser tab" }));
+    const address = within(pane).getByRole("textbox", { name: "Address" });
+    fireEvent.change(address, { target: { value: "localhost:3000" } });
+    fireEvent.submit(address.closest("form")!);
+    const link = await within(pane).findByRole("link", { name: /Open http:\/\/localhost:3000 in a new tab/ });
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+});
+
+describe("Coder", () => {
+  async function openCoderTab() {
+    fireEvent.click(await within(sidebar()).findByRole("button", { name: "Add machine" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Coder" }));
+  }
+
+  it("asks to log in when the coder CLI is not logged in", async () => {
+    const { d } = seeded();
+    start(d);
+    await openCoderTab();
+    await screen.findByText("Not logged in to Coder.");
+    expect(screen.getByText("coder login <deployment URL>")).toBeTruthy();
+    expect(d.callsOf("listCoderWorkspaces")).toEqual([]);
+  });
+
+  it("lists workspaces, starts one and adds one as a machine", async () => {
+    const { d } = seeded();
+    d.coder = create(CoderStatusSchema, { authenticated: true, username: "dev", deploymentUrl: "https://coder.example.com" });
+    d.addCoderWorkspace({ name: "gpu", template: "cuda-dev", status: CoderWorkspaceStatus.STOPPED });
+    d.addCoderWorkspace({ name: "web", template: "node", status: CoderWorkspaceStatus.RUNNING });
+    start(d);
+    await openCoderTab();
+    const gpu = await screen.findByRole("listitem", { name: "Workspace gpu" });
+    expect(gpu.textContent).toContain("cuda-dev");
+    expect(gpu.textContent).toContain("stopped");
+    expect(screen.getByText("dev · https://coder.example.com")).toBeTruthy();
+
+    fireEvent.click(within(gpu).getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(d.callsOf("startCoderWorkspace")).toMatchObject([{ workspace: "dev/gpu" }]));
+    await waitFor(() => expect(gpu.textContent).toMatch(/starting|running/));
+
+    const web = screen.getByRole("listitem", { name: "Workspace web" });
+    fireEvent.click(within(web).getByRole("button", { name: "Add as machine" }));
+    await waitFor(() => expect(d.machines.size).toBe(2));
+    const req = d.callsOf("addMachine")[0] as AddMachineRequest;
+    expect(req).toMatchObject({ name: "web", connect: true, target: { case: "coder", value: { workspace: "dev/web" } } });
+    const m = [...d.machines.values()].find((x) => x.name === "web")!;
+    expect(m.kind).toBe(MachineKind.CODER);
+    // The new machine is selected and shows as a Coder machine.
+    const row = await within(sidebar()).findByRole("button", { name: /^web/ });
+    expect(row.className).toContain("active");
+    expect(row.textContent).toContain("coder");
+
+    // Already added: the workspace points at its machine.
+    await openCoderTab();
+    const again = await screen.findByRole("listitem", { name: "Workspace web" });
+    expect(within(again).getByRole("button", { name: "Machine: web" })).toBeTruthy();
+  });
+});

@@ -463,3 +463,89 @@ textarea.input { resize: vertical; }
 .transfer.state-done .transfer-bar::-webkit-progress-value { background: var(--ok); }
 .transfer-meta { display: flex; gap: 8px; color: var(--muted); font-size: 11px; }
 .transfer-error { margin: 2px 0 0; font-size: 11.5px; }
+
+/* --- ports (M6) --- */
+.panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.panel-head h2 { margin: 0; flex: 1; }
+.sub-head { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 16px 0 6px; }
+.ports-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; padding: 0 8px 4px 0; }
+.ports-table td:first-child, .ports-table th:first-child { width: 64px; }
+.ports-table td:nth-child(2), .ports-table th:nth-child(2) { width: 96px; }
+.ports-table td:nth-child(4), .ports-table th:nth-child(4) { width: 120px; }
+.ports-table td:last-child, .ports-table th:last-child { width: 230px; }
+.forwards-table td:first-child { width: 150px; font-weight: 400; }
+.forwards-table td.num { width: 120px; }
+.forwards-table td:last-child { width: 70px; }
+.port-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.port-actions .tag { font-family: var(--mono); }
+.link-btn { border: 0; background: transparent; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.link-btn:hover { text-decoration: underline; }
+.bad-text { color: var(--bad); font-size: 12px; }
+.fw-state.active { color: var(--ok); }
+.fw-state.waiting { color: var(--warn); }
+.fw-state.error { color: var(--bad); }
+.forwards-table .tag { margin-left: 6px; }
+.ports-strip {
+  display: flex; align-items: center; gap: 6px; padding: 5px 16px; font-size: 12px;
+  border-bottom: 1px solid var(--border); background: var(--bg); overflow-x: auto;
+}
+.port-chip { display: inline-flex; gap: 6px; align-items: center; padding: 1px 8px; font-size: 12px; }
+.port-chip .fwd { color: var(--accent); }
+.setting { display: flex; align-items: center; gap: 12px; }
+
+/* --- toasts --- */
+.toasts { position: fixed; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: min(520px, calc(100vw - 32px)); }
+.toast {
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14); font-size: 13px;
+}
+.toast.bad { border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
+.toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* --- browser pane --- */
+.wt-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.wt-body.with-browser { grid-template-columns: minmax(280px, 2fr) minmax(360px, 3fr); }
+.wt-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.browser-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--bg); }
+.browser-tabs {
+  display: flex; align-items: stretch; min-height: 32px; padding: 0 4px 0 8px; gap: 0;
+  border-bottom: 1px solid var(--border); background: var(--sidebar); overflow-x: auto;
+}
+.browser-tabs > .btn, .browser-tabs > .icon-btn { align-self: center; flex-shrink: 0; }
+.btab { display: flex; align-items: center; border-right: 1px solid var(--border); max-width: 200px; min-width: 0; }
+.btab:first-child { border-left: 1px solid var(--border); }
+.btab.active { background: var(--surface); box-shadow: inset 0 2px 0 var(--accent); }
+.btab-label {
+  display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; height: 100%; min-width: 0;
+  border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.btab.active .btab-label { color: var(--text); }
+.btab .tag { font-size: 10px; padding: 0 4px; }
+.spinner {
+  width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+  border: 1.5px solid var(--border); border-top-color: var(--accent); animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.browser-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.address-bar { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.address-bar .input { flex: 1; min-width: 120px; padding: 3px 8px; font-size: 12.5px; margin-left: 4px; }
+.address-bar .btn { margin-left: 4px; }
+.web-view-slot { flex: 1; min-height: 0; background: var(--surface); }
+.browser-empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+.browser-empty p { max-width: 380px; }
+.cdp-hint { padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.cdp-hint code { font-size: 11.5px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+.screencast { flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: center; padding: 10px; overflow: auto; background: var(--sidebar); }
+.screencast canvas { max-width: 100%; height: auto; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15); outline: none; cursor: default; }
+.screencast canvas:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.pad { padding: 8px 12px; }
+
+/* --- add machine: SSH / Coder --- */
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin: 4px 8px 6px; }
+.seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 12px; cursor: pointer; }
+.seg button.active { background: var(--surface); color: var(--text); font-weight: 550; }
+.coder-login p { margin: 2px 0; font-size: 12.5px; }
+.coder-login code { font-size: 11.5px; }
+.coder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.coder-list li { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
+.coder-ws { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
-import { MachineState, type Machine, type SshConfigHost } from "@aven/protocol";
+import { CoderWorkspaceStatus, MachineState, type CoderStatus, type CoderWorkspace, type Machine, type SshConfigHost } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
 import type { Store, StoreState } from "./store.js";
@@ -32,6 +32,7 @@ export function machineDot(m: Machine): string {
 }
 
 export function sshTarget(m: Machine): string {
+  if (m.target.case === "coder") return `coder:${m.target.value.workspace}${m.target.value.agent ? `.${m.target.value.agent}` : ""}`;
   if (m.target.case !== "ssh") return m.target.case ?? "";
   const t = m.target.value;
   return `${t.user ? `${t.user}@` : ""}${t.host}${t.port ? `:${t.port}` : ""}`;
@@ -120,13 +121,14 @@ export function MachineList({
               </span>
             ) : null}
           </span>
-          <span className="machine-kind">ssh</span>
+          <span className="machine-kind">{m.target.case === "coder" ? "coder" : "ssh"}</span>
         </button>
       ))}
       {hostState.errors.machines ? <p className="quiet">Remote machines: {hostState.errors.machines}</p> : null}
       {adding ? (
-        <AddMachineForm
+        <AddMachine
           store={hostStore}
+          machines={hostState.machines}
           onCancel={() => setAdding(false)}
           onDone={(m) => {
             setAdding(false);
@@ -135,6 +137,184 @@ export function MachineList({
         />
       ) : null}
     </>
+  );
+}
+
+/** Add machine: an SSH host, or a Coder workspace. */
+export function AddMachine({
+  store,
+  machines,
+  onDone,
+  onCancel,
+}: {
+  store: Store;
+  machines: ReadonlyMap<string, Machine>;
+  onDone: (m: Machine) => void;
+  onCancel: () => void;
+}) {
+  const [tab, setTab] = useState<"ssh" | "coder">("ssh");
+  return (
+    <div className="add-machine">
+      <div className="seg" role="tablist" aria-label="Machine type">
+        <button type="button" role="tab" aria-selected={tab === "ssh"} className={tab === "ssh" ? "active" : ""} onClick={() => setTab("ssh")}>
+          SSH
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "coder"} className={tab === "coder" ? "active" : ""} onClick={() => setTab("coder")}>
+          Coder
+        </button>
+      </div>
+      {tab === "ssh" ? (
+        <AddMachineForm store={store} onDone={onDone} onCancel={onCancel} />
+      ) : (
+        <CoderWorkspaces store={store} machines={machines} onDone={onDone} onCancel={onCancel} />
+      )}
+    </div>
+  );
+}
+
+const coderStatusText: Record<CoderWorkspaceStatus, string> = {
+  [CoderWorkspaceStatus.UNSPECIFIED]: "unknown",
+  [CoderWorkspaceStatus.STARTING]: "starting",
+  [CoderWorkspaceStatus.RUNNING]: "running",
+  [CoderWorkspaceStatus.STOPPING]: "stopping",
+  [CoderWorkspaceStatus.STOPPED]: "stopped",
+  [CoderWorkspaceStatus.FAILED]: "failed",
+  [CoderWorkspaceStatus.OTHER]: "other",
+};
+
+const coderDot: Partial<Record<CoderWorkspaceStatus, string>> = {
+  [CoderWorkspaceStatus.RUNNING]: "connected",
+  [CoderWorkspaceStatus.STARTING]: "connecting",
+  [CoderWorkspaceStatus.STOPPING]: "connecting",
+  [CoderWorkspaceStatus.FAILED]: "disconnected",
+};
+
+/** Coder workspaces from the coder CLI's login: start/stop, add as a machine. */
+export function CoderWorkspaces({
+  store,
+  machines,
+  onDone,
+  onCancel,
+}: {
+  store: Store;
+  machines: ReadonlyMap<string, Machine>;
+  onDone: (m: Machine) => void;
+  onCancel: () => void;
+}) {
+  const [status, setStatus] = useState<CoderStatus | null>(null);
+  const [workspaces, setWorkspaces] = useState<CoderWorkspace[] | null>(null);
+  const load = useAction();
+  const act = useAction();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const refresh = async () => {
+    const st = await load.run(() => store.getCoderStatus());
+    if (!st) return;
+    setStatus(st);
+    if (!st.authenticated) return setWorkspaces(null);
+    const ws = await load.run(() => store.listCoderWorkspaces());
+    if (ws) setWorkspaces(ws);
+  };
+  useEffect(() => {
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store]);
+
+  // Starting and stopping take a while; there are no events for it.
+  const changing = workspaces?.some((w) => w.status === CoderWorkspaceStatus.STARTING || w.status === CoderWorkspaceStatus.STOPPING);
+  useEffect(() => {
+    if (!changing) return;
+    const t = setInterval(() => void store.listCoderWorkspaces().then(setWorkspaces, () => {}), 3000);
+    return () => clearInterval(t);
+  }, [changing, store]);
+
+  const ref = (w: CoderWorkspace) => `${w.owner}/${w.name}`;
+  const run = async (w: CoderWorkspace, fn: () => Promise<unknown>) => {
+    setBusy(w.id);
+    await act.run(async () => {
+      await fn();
+      setWorkspaces(await store.listCoderWorkspaces());
+    });
+    setBusy(null);
+  };
+  const add = async (w: CoderWorkspace) => {
+    setBusy(w.id);
+    const m = await act.run(() => store.addCoderMachine(w.name, ref(w)));
+    setBusy(null);
+    if (m) onDone(m);
+  };
+
+  return (
+    <div className="inline-form coder" aria-label="Coder workspaces">
+      {status && !status.authenticated ? (
+        <div className="coder-login">
+          <p>Not logged in to Coder.</p>
+          <p className="muted">
+            Run <code className="mono">coder login &lt;deployment URL&gt;</code> in a terminal on this computer, then refresh.
+          </p>
+          {status.error ? <p className="quiet">{status.error}</p> : null}
+        </div>
+      ) : null}
+      {status?.authenticated ? (
+        <p className="muted small">
+          {status.username || "Signed in"} · {status.deploymentUrl}
+        </p>
+      ) : null}
+      {load.error ? <p className="quiet">{load.error}</p> : null}
+      {workspaces && workspaces.length === 0 ? <p className="quiet">No workspaces. Create one in Coder first.</p> : null}
+      {workspaces && workspaces.length > 0 ? (
+        <ul className="coder-list">
+          {workspaces.map((w) => {
+            const m = w.machineId ? machines.get(w.machineId) : undefined;
+            const mine = !status?.username || w.owner === status.username;
+            return (
+              <li key={w.id} aria-label={`Workspace ${w.name}`}>
+                <div className="coder-ws">
+                  <span className={`dot small ${coderDot[w.status] ?? "idle"}`} aria-hidden />
+                  <span className="grow ellipsis" title={ref(w)}>
+                    {mine ? w.name : ref(w)}
+                    <span className="muted"> · {w.template}</span>
+                  </span>
+                  <span className="muted small">{coderStatusText[w.status]}</span>
+                </div>
+                <div className="row">
+                  {w.status === CoderWorkspaceStatus.STOPPED || w.status === CoderWorkspaceStatus.FAILED ? (
+                    <button type="button" className="btn small-btn" disabled={busy !== null} onClick={() => void run(w, () => store.startCoderWorkspace(ref(w)))}>
+                      Start
+                    </button>
+                  ) : null}
+                  {w.status === CoderWorkspaceStatus.RUNNING ? (
+                    <button type="button" className="btn ghost small-btn" disabled={busy !== null} onClick={() => void run(w, () => store.stopCoderWorkspace(ref(w)))}>
+                      Stop
+                    </button>
+                  ) : null}
+                  {m ? (
+                    <button type="button" className="btn ghost small-btn" onClick={() => onDone(m)}>
+                      Machine: {m.name}
+                    </button>
+                  ) : w.machineId ? (
+                    <span className="muted small">added</span>
+                  ) : (
+                    <button type="button" className="btn primary small-btn" disabled={busy !== null} onClick={() => void add(w)}>
+                      Add as machine
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {act.error ? <p className="form-error" role="alert">{act.error}</p> : null}
+      <div className="row">
+        <button type="button" className="btn ghost" disabled={load.busy} onClick={() => void refresh()}>
+          {load.busy ? "Loading…" : "Refresh"}
+        </button>
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -224,7 +404,7 @@ export function MachinePanel({ hostStore, machine, onRemoved }: { hostStore: Sto
     <section className="panel">
       <h2>Machine</h2>
       <dl className="facts">
-        <dt>SSH</dt>
+        <dt>{machine.target.case === "coder" ? "Coder" : "SSH"}</dt>
         <dd>{sshTarget(machine)}</dd>
         <dt>State</dt>
         <dd>

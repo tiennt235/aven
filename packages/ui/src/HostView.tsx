@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { MachineState, type Machine } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { MachinePanel } from "./machines.js";
@@ -13,6 +14,7 @@ export function HostView({
   hostStore,
   machine,
   onMachineRemoved,
+  children,
 }: {
   /** The machine's store and state; null for a remote machine never connected. */
   store: Store | null;
@@ -23,6 +25,8 @@ export function HostView({
   /** Set for a remote machine. */
   machine?: Machine | undefined;
   onMachineRemoved: () => void;
+  /** More panels (ports, settings) after the projects. */
+  children?: ReactNode;
 }) {
   const panel = machine ? <MachinePanel hostStore={hostStore} machine={machine} onRemoved={onMachineRemoved} /> : null;
   if (!store || !state) return <div className="page">{panel}</div>;
@@ -73,6 +77,8 @@ export function HostView({
           <p className="quiet">{state.errors.projects}</p>
         </section>
       ) : null}
+
+      {stale ? null : children}
 
       <section className="panel">
         <h2>Daemon</h2>

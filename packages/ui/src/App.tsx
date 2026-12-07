@@ -1,6 +1,14 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { AgentStatus } from "@aven/protocol";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AgentStatus, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsDashboard } from "./AgentsDashboard.js";
+import { BrowserPane } from "./BrowserPane.js";
+import { BrowserPanes, type BrowserHost } from "./browserHost.js";
+import { browserSocket, type CdpSocketFactory } from "./cdp.js";
+import { describeError } from "./errors.js";
+import { PortsPanel, PortsStrip } from "./PortsPanel.js";
+import { setSetting, useSettings, getSettings } from "./settings.js";
+import { Toasts, type Toast } from "./Toasts.js";
+import { hostReachable, isOpenable, isWebUrl } from "./urls.js";
 import type { Connection } from "./connection.js";
 import { Fleet, HOST } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
@@ -23,9 +31,17 @@ export interface AppProps {
    * (web, mobile) files are uploaded and downloaded through the browser.
    */
   hostPathForFile?: (f: File) => string | null;
+  /** Opens a URL in the user's default browser (desktop: shell.openExternal). Default: window.open. */
+  openExternal?: (url: string) => void;
+  /** Embedded web views (desktop). Without one, browser tabs offer a link instead. */
+  browserHost?: BrowserHost;
+  /** Opens DevTools websockets to headless browsers; tests and the harness pass a fake. */
+  cdpSocket?: CdpSocketFactory;
 }
 
-export function App({ connection, pickDirectory, hostPathForFile }: AppProps) {
+let toastSeq = 0;
+
+export function App({ connection, pickDirectory, hostPathForFile, openExternal, browserHost, cdpSocket = browserSocket }: AppProps) {
   const status = useConnection(connection);
   const client = status.state === "connected" ? status.client : null;
   const [fleet] = useState(() => new Fleet());
@@ -45,6 +61,11 @@ export function App({ connection, pickDirectory, hostPathForFile }: AppProps) {
   const [files, setFiles] = useState<FilesState>({ panes: [], open: null });
   /** Last worktree opened per machine: where the Files view starts. */
   const [lastWorktree, setLastWorktree] = useState<Record<string, string>>({});
+  const [panes] = useState(() => new BrowserPanes(browserHost ?? null));
+  useEffect(() => panes.listen(), [panes]);
+  const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const settings = useSettings();
 
   const remote = machine ? hostState.machines.get(machine) : undefined;
   const entry = entries.find((e) => e.id === machine);
@@ -114,6 +135,71 @@ export function App({ connection, pickDirectory, hostPathForFile }: AppProps) {
   };
   const headerStatus = view.kind !== "agents" && remote ? null : status;
 
+  // --- URLs: agents' xdg-open/open, Open buttons ---
+
+  const toast = (t: Omit<Toast, "id">) => {
+    const id = ++toastSeq;
+    setToasts((ts) => [...ts.slice(-3), { ...t, id }]);
+  };
+  const dismiss = (id: number) => setToasts((ts) => ts.filter((t) => t.id !== id));
+
+  const openSystem = (url: string) => {
+    if (openExternal) openExternal(url);
+    else window.open(url, "_blank", "noopener,noreferrer");
+  };
+  /** Shows url in a new tab of the worktree's browser pane, and shows that worktree. */
+  const openInAven = (machineId: string, worktreeId: string, url: string) => {
+    setMachine(machineId);
+    setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
+    setView({ kind: "worktree", worktreeId });
+    panes.openTab(`${machineId}/${worktreeId}`, url);
+  };
+  /** A URL the host reaches; opens where the settings say (Aven needs a worktree for its pane). */
+  const openUrl = (machineId: string, url: string, worktreeId?: string) => {
+    const wt = worktreeId ?? (view.kind === "worktree" && machineId === machine ? view.worktreeId : undefined);
+    if (getSettings().openUrlsIn === "aven" && wt && isWebUrl(url)) openInAven(machineId, wt, url);
+    else openSystem(url);
+  };
+
+  /** A session asked to open a URL: forward localhost on remotes, open it, say so. */
+  const onAgentUrl = async (machineId: string, r: UrlOpenRequested) => {
+    const from = machineLabel(machineId);
+    let url: string;
+    try {
+      url = await hostReachable(r.url, machineId, fleet.host);
+    } catch (e) {
+      return toast({ text: `Could not open ${r.url} from ${from}: ${describeError(e)}`, bad: true });
+    }
+    if (!isOpenable(url)) return toast({ text: `Not opening ${r.url} from ${from}: only http, https and file URLs open.`, bad: true });
+    const st = fleet.has(machineId) ? fleet.store(machineId).getState() : null;
+    const wt =
+      (r.sessionId && st?.sessions.get(r.sessionId)?.worktreeId) ||
+      (view.kind === "worktree" && machineId === machine ? view.worktreeId : undefined);
+    if (getSettings().openUrlsIn === "aven" && wt && isWebUrl(url)) {
+      openInAven(machineId, wt, url);
+      toast({ text: `Opened ${url} from ${from} in Aven`, action: { label: "Open in system browser", run: () => openSystem(url) } });
+    } else {
+      openSystem(url);
+      toast({
+        text: `Opened ${url} from ${from}`,
+        action: wt && isWebUrl(url) ? { label: "Open in Aven", run: () => openInAven(machineId, wt, url) } : undefined,
+      });
+    }
+  };
+  // Handlers change every render; the subscriptions below call the latest one.
+  const agentUrl = useRef(onAgentUrl);
+  agentUrl.current = onAgentUrl;
+  const storeIds = entries.map((e) => e.id).join(",");
+  useEffect(() => {
+    const offs = entries.map((e) => fleet.store(e.id).onUrlOpen((r) => void agentUrl.current(e.id, r)));
+    return () => offs.forEach((o) => o());
+    // The set of machine stores is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fleet, storeIds]);
+
+  const paneKey = worktree ? `${machine}/${worktree.id}` : "";
+  const pane = paneKey ? (paneStates[paneKey] ?? panes.pane(paneKey)) : null;
+
   return (
     <div className="shell">
       <Sidebar
@@ -154,6 +240,34 @@ export function App({ connection, pickDirectory, hostPathForFile }: AppProps) {
             onActivate={(id) => openSession(machine, worktree.id, id)}
             onRemoved={() => setView({ kind: "host" })}
             onFiles={() => openFiles(worktree.path)}
+            strip={
+              <PortsStrip
+                hostStore={fleet.host}
+                hostState={hostState}
+                state={state}
+                machine={machine}
+                worktree={worktree}
+                onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
+              />
+            }
+            browserOpen={pane?.open ?? false}
+            onToggleBrowser={() => panes.setOpen(paneKey, !pane?.open)}
+            browser={
+              pane ? (
+                <BrowserPane
+                  panes={panes}
+                  paneKey={paneKey}
+                  pane={pane}
+                  machine={machine}
+                  machineLabel={machineLabel(machine)}
+                  worktree={worktree}
+                  store={store}
+                  state={state}
+                  hostStore={fleet.host}
+                  cdpSocket={cdpSocket}
+                />
+              ) : null
+            }
           />
         ) : (
           <>
@@ -179,11 +293,48 @@ export function App({ connection, pickDirectory, hostPathForFile }: AppProps) {
                 hostStore={fleet.host}
                 machine={remote}
                 onMachineRemoved={() => selectMachine(HOST)}
-              />
+              >
+                {state ? (
+                  <PortsPanel
+                    hostStore={fleet.host}
+                    hostState={hostState}
+                    state={state}
+                    machine={machine}
+                    label={machineLabel}
+                    onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
+                    onWorktree={(id) => {
+                      setLastWorktree((w) => ({ ...w, [machine]: id }));
+                      setView({ kind: "worktree", worktreeId: id });
+                    }}
+                  />
+                ) : null}
+                {machine === HOST ? (
+                  <section className="panel" aria-label="Settings">
+                    <h2>Settings</h2>
+                    <label className="setting">
+                      <span>Open URLs from agents in</span>
+                      <select
+                        className="machine-select"
+                        value={settings.openUrlsIn}
+                        onChange={(e) => setSetting("openUrlsIn", e.target.value as "system" | "aven")}
+                      >
+                        <option value="system">System browser</option>
+                        <option value="aven">Aven browser</option>
+                      </select>
+                    </label>
+                    <p className="quiet small">
+                      {browserHost
+                        ? "Aven opens them in the browser pane of the agent's worktree."
+                        : "This client has no embedded browser: Aven browser tabs show a link to open."}
+                    </p>
+                  </section>
+                ) : null}
+              </HostView>
             )}
           </>
         )}
       </main>
+      <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { AgentStatus, ChecksState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema } from "@aven/protocol";
+import { AgentStatus, ChecksState, CoderStatusSchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema } from "@aven/protocol";
 import { FakeDaemon } from "./fakeDaemon.js";
 
 const esc = "\x1b[";
@@ -164,6 +164,31 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.startTransfer({ srcMachine: "", srcPath: "~/datasets/embeddings.parquet", dstMachine: m1.id, dstPath: "/home/ci/embeddings.parquet", overwrite: false });
   build.fs.put("/home/ci/README.md", "exists\n");
   d.startTransfer({ srcMachine: "", srcPath: `${repo}/README.md`, dstMachine: m1.id, dstPath: "/home/ci/README.md", overwrite: false });
+
+  // M6: listening ports, forwards, a browser.
+  d.setPorts([
+    { port: 5173, address: "127.0.0.1", pid: 48211, processName: "node", command: "node node_modules/.bin/vite --port 5173", worktreeId: login.id },
+    { port: 6006, address: "127.0.0.1", pid: 48390, processName: "node", command: "storybook dev -p 6006", worktreeId: docs.id },
+    { port: 8080, address: "0.0.0.0", pid: 51002, processName: "python3", command: "python3 -m http.server 8080", worktreeId: main.id },
+    { port: 5432, address: "127.0.0.1", pid: 912, processName: "postgres", command: "/usr/lib/postgresql/16/bin/postgres" },
+  ]);
+  build.setPorts([
+    { port: 8000, address: "127.0.0.1", pid: 2201, processName: "uvicorn", command: "uvicorn api.main:app --reload", worktreeId: perf.id },
+    { port: 9090, address: "0.0.0.0", pid: 2290, processName: "prometheus", command: "prometheus --config.file=prom.yml" },
+    { port: 3000, address: "::", pid: 2311, processName: "node", command: "next dev", worktreeId: perf.id },
+  ]);
+  d.autoForward.add(m1.id);
+  d.startPortForward(m1.id, 8000, "127.0.0.1", true);
+  const waiting = d.startPortForward(m1.id, 9090);
+  d.updateForward(waiting.id, { activeConnections: 0, state: PortForwardState.WAITING });
+  const fw = [...d.forwards.values()][0]!;
+  d.updateForward(fw.id, { activeConnections: 3 });
+
+  // M4: Coder workspaces (logged in).
+  d.coder = create(CoderStatusSchema, { authenticated: true, username: "dev", deploymentUrl: "https://coder.example.com" });
+  d.addCoderWorkspace({ name: "gpu-train", template: "cuda-12-dev", status: CoderWorkspaceStatus.STOPPED });
+  d.addCoderWorkspace({ name: "web-staging", template: "node-22", status: CoderWorkspaceStatus.RUNNING });
+  d.addCoderWorkspace({ name: "data-lab", owner: "maya", template: "jupyter", status: CoderWorkspaceStatus.STARTING });
   return d;
 }
 

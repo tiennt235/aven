@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, openSync } from "node:fs";
-import { homedir } from "node:os";
+import { connect } from "node:net";
+import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { app } from "electron";
 import WebSocket from "ws";
@@ -10,8 +12,27 @@ export function avenHome(): string {
   return process.env.AVEN_HOME ?? join(homedir(), ".aven");
 }
 
+/**
+ * The daemon's local endpoint: a unix socket, or on Windows the named pipe
+ * avend picks by default (daemon/internal/paths.PipeName; keep in step).
+ */
 export function socketPath(): string {
+  if (process.platform === "win32") return pipeName();
   return join(avenHome(), "run", "avend.sock");
+}
+
+/** `\\.\pipe\avend-<user>`, plus "-<8 hex of sha256(AVEN_HOME)>" when AVEN_HOME is set. */
+export function pipeName(env: NodeJS.ProcessEnv = process.env): string {
+  let user = env.USERNAME || userInfo().username;
+  user = user.slice(Math.max(user.lastIndexOf("\\"), user.lastIndexOf("/")) + 1);
+  let name = `\\\\.\\pipe\\avend-${user.replace(/[^A-Za-z0-9._-]/g, "_")}`;
+  if (env.AVEN_HOME) name += "-" + createHash("sha256").update(env.AVEN_HOME).digest("hex").slice(0, 8);
+  return name;
+}
+
+/** Opens a WebSocket to the daemon over its unix socket or named pipe. */
+export function connectDaemon(endpoint: string): WebSocket {
+  return new WebSocket("ws://avend/rpc", { createConnection: () => connect(endpoint) });
 }
 
 /** Bundled daemon in a packaged app, the repo build in development. */
@@ -77,8 +98,8 @@ export class DaemonLink {
   private connect(): void {
     if (this.stopped) return;
     const sock = socketPath();
-    mkdirSync(dirname(sock), { recursive: true });
-    const ws = new WebSocket(`ws+unix://${sock}:/rpc`);
+    if (process.platform !== "win32") mkdirSync(dirname(sock), { recursive: true });
+    const ws = connectDaemon(sock);
     ws.binaryType = "nodebuffer";
     this.ws = ws;
     let opened = false;

@@ -2,8 +2,8 @@ package ports
 
 import (
 	"context"
-	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -39,7 +39,7 @@ func (s *Service) scan(ctx context.Context, all bool) ([]*avenv1.ListeningPort, 
 	if err != nil {
 		return nil, err
 	}
-	uid := os.Getuid()
+	uid := currentUID()
 
 	var wts []*avenv1.Worktree
 	if s.wts != nil {
@@ -77,7 +77,11 @@ func (s *Service) scan(ctx context.Context, all bool) ([]*avenv1.ListeningPort, 
 		if pi != nil {
 			p.ProcessName = pi.name
 			p.Command = pi.command
-			p.WorktreeId = worktreeFor(wts, pi.cwd)
+			if pi.cwd != "" {
+				p.WorktreeId = worktreeFor(wts, pi.cwd)
+			} else {
+				p.WorktreeId = worktreeInCommand(wts, pi.command)
+			}
 			p.SessionId = sessionFor(pr, sessionByPid, l.pid)
 		}
 		out = append(out, p)
@@ -105,6 +109,40 @@ func worktreeFor(wts []*avenv1.Worktree, cwd string) string {
 		p := filepath.Clean(w.Path)
 		if (cwd == p || strings.HasPrefix(cwd, p+string(filepath.Separator))) && len(p) > bestLen {
 			best, bestLen = w.Id, len(p)
+		}
+	}
+	return best
+}
+
+// worktreeInCommand is the fallback where a process's cwd cannot be read
+// (Windows): the worktree with the longest path that appears in the
+// command line as a whole path component (e.g. "node C:\w\app\server.js").
+// Case-insensitive on Windows.
+func worktreeInCommand(wts []*avenv1.Worktree, command string) string {
+	if command == "" {
+		return ""
+	}
+	fold := func(s string) string { return s }
+	if runtime.GOOS == "windows" {
+		fold = strings.ToLower
+	}
+	cmd := fold(command)
+	best, bestLen := "", -1
+	for _, w := range wts {
+		p := fold(filepath.Clean(w.Path))
+		for i := 0; ; {
+			j := strings.Index(cmd[i:], p)
+			if j < 0 {
+				break
+			}
+			end := i + j + len(p)
+			if end == len(cmd) || strings.ContainsRune(`\/"' `, rune(cmd[end])) {
+				if len(p) > bestLen {
+					best, bestLen = w.Id, len(p)
+				}
+				break
+			}
+			i = i + j + 1
 		}
 	}
 	return best

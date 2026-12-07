@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -93,8 +94,12 @@ func fakeCLIs(t *testing.T, names ...string) {
 	t.Helper()
 	dir := t.TempDir()
 	for _, n := range names {
-		script := "#!/bin/sh\necho '" + n + " 1.2.3'\necho second line\n"
-		if err := os.WriteFile(filepath.Join(dir, n), []byte(script), 0o755); err != nil {
+		file, script := n, "#!/bin/sh\necho '"+n+" 1.2.3'\necho second line\n"
+		if runtime.GOOS == "windows" {
+			// Found through PATHEXT, like npm's claude.cmd.
+			file, script = n+".cmd", "@echo off\r\necho "+n+" 1.2.3\r\necho second line\r\n"
+		}
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

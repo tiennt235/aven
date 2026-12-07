@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,24 @@ func start(t *testing.T, opts Options) (*rpc.TestClient, *events.Bus, *Service) 
 	c := rpc.StartTest(t, srv)
 	t.Cleanup(svc.Close)
 	return c, bus, svc
+}
+
+const onWindows = runtime.GOOS == "windows"
+
+// skipOnWindows skips tests of unix-only behaviour (permission bits,
+// umask, symlinks without privileges, slash-rooted remote paths).
+func skipOnWindows(t *testing.T, why string) {
+	t.Helper()
+	if onWindows {
+		t.Skip("unix only: " + why)
+	}
+}
+
+// setHome points os.UserHomeDir at dir (HOME on unix, USERPROFILE on
+// Windows).
+func setHome(t *testing.T, dir string) {
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 }
 
 func wantOK(t *testing.T, f *avenv1.ServerFrame) *avenv1.ServerFrame {
@@ -83,11 +102,12 @@ func renameReq(from, to string, overwrite bool) *avenv1.ClientFrame {
 
 func TestResolvePath(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
+	sep := string(filepath.Separator)
 	for in, want := range map[string]string{
-		"~":          home,
-		"~/a/b":      filepath.Join(home, "a/b"),
-		"/x/../y//z": "/y/z",
+		"~":     home,
+		"~/a/b": filepath.Join(home, "a/b"),
+		home + sep + "x" + sep + ".." + sep + "y" + sep + sep + "z": filepath.Join(home, "y", "z"),
 	} {
 		got, err := resolvePath(in)
 		if err != nil || got != want {
@@ -102,6 +122,7 @@ func TestResolvePath(t *testing.T) {
 }
 
 func TestListDir(t *testing.T) {
+	skipOnWindows(t, "symlinks, permission bits") // TestListDirBasics runs everywhere
 	c, _, _ := start(t, Options{})
 	dir := t.TempDir()
 	mustWrite(t, filepath.Join(dir, "b.txt"), "bb", 0o644)
@@ -168,7 +189,7 @@ func TestListDir(t *testing.T) {
 
 func TestStatPathTilde(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	c, _, _ := start(t, Options{})
 	mustWrite(t, filepath.Join(home, "notes.md"), "hello", 0o644)
 	e := wantOK(t, c.Call(statReq("~/notes.md"))).GetFileEntry()
@@ -221,7 +242,11 @@ func TestWriteFile(t *testing.T) {
 	p := filepath.Join(dir, "a", "b", "f.txt")
 
 	// Missing parent without create_parents fails.
-	wantErr(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("x"), Truncate: true})), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "open "+p+": no such file")
+	missing := "open " + p + ": no such file"
+	if onWindows {
+		missing = "open " + p // the OS message differs
+	}
+	wantErr(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("x"), Truncate: true})), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, missing)
 
 	e := wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("hello world"), Truncate: true, CreateParents: true}))).GetFileEntry()
 	if e.Size != 11 || e.Path != p {
@@ -249,12 +274,14 @@ func TestWriteFile(t *testing.T) {
 
 	// Atomic rewrite with the matching mtime keeps the mode and inode
 	// count of the directory clean (no temp files left).
-	os.Chmod(p, 0o751)
+	if !onWindows {
+		os.Chmod(p, 0o751)
+	}
 	e = wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: p, Data: []byte("new content"), Truncate: true, ExpectedMtimeUnixMs: old.UnixMilli()}))).GetFileEntry()
-	if e.Mode != 0o751 || e.Size != 11 {
+	if e.Size != 11 || (!onWindows && e.Mode != 0o751) {
 		t.Fatalf("rewrite = %v", e)
 	}
-	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o751 {
+	if fi, _ := os.Stat(p); !onWindows && fi.Mode().Perm() != 0o751 {
 		t.Fatalf("mode after rewrite = %v", fi.Mode())
 	}
 	des, _ := os.ReadDir(filepath.Dir(p))
@@ -263,14 +290,16 @@ func TestWriteFile(t *testing.T) {
 	}
 
 	// Rewriting through a symlink keeps the link and changes its target.
-	link := filepath.Join(dir, "link")
-	os.Symlink(p, link)
-	wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: link, Data: []byte("via link"), Truncate: true})))
-	if fi, _ := os.Lstat(link); fi.Mode()&os.ModeSymlink == 0 {
-		t.Fatal("symlink replaced by a file")
-	}
-	if b, _ := os.ReadFile(p); string(b) != "via link" {
-		t.Fatalf("target = %q", b)
+	if !onWindows {
+		link := filepath.Join(dir, "link")
+		os.Symlink(p, link)
+		wantOK(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: link, Data: []byte("via link"), Truncate: true})))
+		if fi, _ := os.Lstat(link); fi.Mode()&os.ModeSymlink == 0 {
+			t.Fatal("symlink replaced by a file")
+		}
+		if b, _ := os.ReadFile(p); string(b) != "via link" {
+			t.Fatalf("target = %q", b)
+		}
 	}
 	wantErr(t, c.Call(writeReq(&avenv1.WriteFileRequest{Path: dir, Data: []byte("x"), Truncate: true})), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "directory")
 }
@@ -350,7 +379,7 @@ func TestMakeDirMode(t *testing.T) {
 
 func TestMakeRenameDelete(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	setHome(t, home)
 	c, _, _ := start(t, Options{})
 	dir := t.TempDir()
 
@@ -377,7 +406,11 @@ func TestMakeRenameDelete(t *testing.T) {
 	wantErr(t, c.Call(renameReq(filepath.Join(dir, "nope"), filepath.Join(dir, "z"), false)), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "")
 
 	// Delete guards.
-	wantErr(t, c.Call(deleteReq("/", true)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "root")
+	root := "/"
+	if onWindows {
+		root = filepath.VolumeName(dir) + `\`
+	}
+	wantErr(t, c.Call(deleteReq(root, true)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "root")
 	wantErr(t, c.Call(deleteReq("~", true)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "home")
 	wantErr(t, c.Call(deleteReq(home+"/", true)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "home")
 	wantErr(t, c.Call(deleteReq(filepath.Join(dir, "moved"), false)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "not empty")
@@ -393,6 +426,7 @@ func TestMakeRenameDelete(t *testing.T) {
 
 // copyTree is the cross-device fallback of rename_path.
 func TestCopyTree(t *testing.T) {
+	skipOnWindows(t, "permission bits, symlinks")
 	src, dst := t.TempDir(), filepath.Join(t.TempDir(), "out")
 	mustWrite(t, filepath.Join(src, "bin", "run.sh"), "#!/bin/sh\n", 0o755)
 	mustWrite(t, filepath.Join(src, ".env"), "K=V", 0o600)
@@ -409,4 +443,37 @@ func TestCopyTree(t *testing.T) {
 	if l, _ := os.Readlink(filepath.Join(dst, "run")); l != "bin/run.sh" {
 		t.Fatalf("symlink = %q", l)
 	}
+}
+
+// TestListDirBasics covers ordering, hidden files and the limit on every
+// platform (TestListDir adds symlinks and permission bits on unix).
+func TestListDirBasics(t *testing.T) {
+	c, _, _ := start(t, Options{})
+	dir := t.TempDir()
+	mustWrite(t, filepath.Join(dir, "b.txt"), "bb", 0o644)
+	mustWrite(t, filepath.Join(dir, "A.txt"), "a", 0o644)
+	mustWrite(t, filepath.Join(dir, ".hidden"), "h", 0o644)
+	os.Mkdir(filepath.Join(dir, "zdir"), 0o755)
+	os.Mkdir(filepath.Join(dir, "Bdir"), 0o755)
+	names := func(l *avenv1.DirListing) string {
+		var n []string
+		for _, e := range l.Entries {
+			n = append(n, e.Name)
+		}
+		return strings.Join(n, " ")
+	}
+	l := wantOK(t, c.Call(listReq(dir, false, 0))).GetDirListing()
+	if got := names(l); got != "Bdir zdir A.txt b.txt" {
+		t.Fatalf("order = %q", got)
+	}
+	if e := l.Entries[3]; e.Path != filepath.Join(dir, "b.txt") || e.Size != 2 || e.Kind != avenv1.FileKind_FILE_KIND_FILE {
+		t.Fatalf("b.txt = %v", e)
+	}
+	if got := names(wantOK(t, c.Call(listReq(dir, true, 0))).GetDirListing()); got != "Bdir zdir .hidden A.txt b.txt" {
+		t.Fatalf("show_hidden = %q", got)
+	}
+	if l := wantOK(t, c.Call(listReq(dir, false, 1))).GetDirListing(); len(l.Entries) != 1 || !l.Truncated {
+		t.Fatalf("limit = %v", l)
+	}
+	wantErr(t, c.Call(listReq(filepath.Join(dir, "nope"), false, 0)), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "")
 }

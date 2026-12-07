@@ -3,6 +3,7 @@
 package ports
 
 import (
+	"errors"
 	"io/fs"
 	"os/exec"
 	"syscall"
@@ -27,3 +28,5 @@ func killGroup(cmd *exec.Cmd) {
 		_ = cmd.Process.Kill()
 	}
 }
+
+func isConnRefused(err error) bool { return errors.Is(err, syscall.ECONNREFUSED) }

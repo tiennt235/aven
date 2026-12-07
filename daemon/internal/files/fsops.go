@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -26,7 +27,7 @@ var errFileChanged = rpc.InvalidArgument("file changed on disk")
 // resolvePath expands "~" and "~/..." to the user's home directory and
 // cleans the result. Anything that is not absolute afterwards is refused.
 func resolvePath(p string) (string, error) {
-	if p == "~" || strings.HasPrefix(p, "~/") {
+	if p == "~" || strings.HasPrefix(p, "~/") || (runtime.GOOS == "windows" && strings.HasPrefix(p, `~\`)) {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", rpc.InvalidArgument("cannot expand ~: %v", err)
@@ -342,6 +343,14 @@ func writeAt(path string, data []byte, offset int64, truncate bool) error {
 
 // makeDir creates path. A non-zero mode is set exactly on the directory
 // it creates (parents get 0755 minus umask); an existing one is left as is.
+// samePath compares cleaned paths, ignoring case on Windows.
+func samePath(a, b string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
 func makeDir(path string, parents bool, mode uint32) error {
 	if parents {
 		if fi, err := os.Stat(path); err == nil && fi.IsDir() {
@@ -453,7 +462,7 @@ func deletePath(path string, recursive bool) error {
 	if path == filepath.Dir(path) {
 		return rpc.InvalidArgument("refusing to delete the filesystem root")
 	}
-	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(home) == path {
+	if home, err := os.UserHomeDir(); err == nil && samePath(filepath.Clean(home), path) {
 		return rpc.InvalidArgument("refusing to delete the home directory")
 	}
 	fi, err := os.Lstat(path)

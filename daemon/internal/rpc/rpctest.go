@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -38,7 +39,8 @@ func NewTestServer(t *testing.T) *Server {
 	return NewServer(&avenv1.GetInfoResponse{Version: "test", ProtocolVersion: 1}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
-// StartTest serves srv on a temp socket and connects a client to it.
+// StartTest serves srv on a temp local endpoint (a unix socket, or a
+// named pipe on Windows) and connects a client to it.
 func StartTest(t *testing.T, srv *Server) *TestClient {
 	t.Helper()
 	// Short dir: unix socket paths are limited to ~104 bytes on macOS.
@@ -47,9 +49,12 @@ func StartTest(t *testing.T, srv *Server) *TestClient {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(dir, "d.sock")
+	if runtime.GOOS == "windows" {
+		sock = pipePrefix + "aven-test-" + filepath.Base(dir)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- srv.ServeUnix(ctx, sock) }()
+	go func() { done <- srv.ServeLocal(ctx, sock) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
@@ -58,7 +63,7 @@ func StartTest(t *testing.T, srv *Server) *TestClient {
 		os.RemoveAll(dir)
 	})
 	for i := 0; ; i++ {
-		if c, err := net.Dial("unix", sock); err == nil {
+		if c, err := DialLocal(context.Background(), sock); err == nil {
 			c.Close()
 			break
 		}
@@ -69,7 +74,7 @@ func StartTest(t *testing.T, srv *Server) *TestClient {
 	}
 	hc := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+			return DialLocal(ctx, sock)
 		},
 	}}
 	ws, _, err := websocket.Dial(context.Background(), "ws://avend"+Path, &websocket.DialOptions{HTTPClient: hc})

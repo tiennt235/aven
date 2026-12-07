@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -12,7 +13,8 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
-// serveUnix serves srv on a temp unix socket and returns its path.
+// serveUnix serves srv on a temp local endpoint (a unix socket, or a
+// named pipe on Windows) and returns its address.
 func serveUnix(t *testing.T, srv *rpc.Server) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "avh") // short: socket paths are length-limited
@@ -20,16 +22,20 @@ func serveUnix(t *testing.T, srv *rpc.Server) string {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(dir, "d.sock")
+	if runtime.GOOS == "windows" {
+		sock = `\\.\pipe\aven-test-` + filepath.Base(dir)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- srv.ServeUnix(ctx, sock) }()
+	go func() { done <- srv.ServeLocal(ctx, sock) }()
 	t.Cleanup(func() {
 		cancel()
 		<-done
 		os.RemoveAll(dir)
 	})
 	for i := 0; ; i++ {
-		if _, err := os.Stat(sock); err == nil {
+		if c, err := rpc.DialLocal(context.Background(), sock); err == nil {
+			c.Close()
 			return sock
 		}
 		if i == 200 {

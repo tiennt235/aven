@@ -142,7 +142,7 @@ func checkFile(t *testing.T, p string, want []byte, mode os.FileMode) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("%s: content differs (%d vs %d bytes)", p, len(got), len(want))
 	}
-	if mode != 0 {
+	if mode != 0 && !onWindows {
 		if fi, _ := os.Stat(p); fi.Mode().Perm() != mode {
 			t.Fatalf("%s: mode %v, want %v", p, fi.Mode().Perm(), mode)
 		}
@@ -211,6 +211,7 @@ func TestTransferLocalFile(t *testing.T) {
 }
 
 func TestTransferLocalTree(t *testing.T) {
+	skipOnWindows(t, "symlinks, permission bits")
 	c, _, _ := start(t, Options{})
 	src, dst := t.TempDir(), filepath.Join(t.TempDir(), "copy")
 	big := sampleTree(t, src)
@@ -242,14 +243,16 @@ func TestTransferValidation(t *testing.T) {
 	call := func(req *avenv1.StartTransferRequest) *avenv1.ServerFrame {
 		return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StartTransfer{StartTransfer: req}})
 	}
-	wantErr(t, call(&avenv1.StartTransferRequest{SrcMachine: "m1", SrcPath: "/a", DstPath: "/b"}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "remote machines unavailable")
-	wantErr(t, call(&avenv1.StartTransferRequest{SrcPath: "/a", DstMachine: "m1", DstPath: "/b"}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "remote machines unavailable")
-	wantErr(t, call(&avenv1.StartTransferRequest{SrcPath: "rel", DstPath: "/b"}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "absolute")
-	wantErr(t, call(&avenv1.StartTransferRequest{SrcPath: "/a/", DstPath: "/a"}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "same")
+	a, b := filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")
+	wantErr(t, call(&avenv1.StartTransferRequest{SrcMachine: "m1", SrcPath: "/a", DstPath: b}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "remote machines unavailable")
+	wantErr(t, call(&avenv1.StartTransferRequest{SrcPath: a, DstMachine: "m1", DstPath: "/b"}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "remote machines unavailable")
+	wantErr(t, call(&avenv1.StartTransferRequest{SrcPath: "rel", DstPath: b}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "absolute")
+	wantErr(t, call(&avenv1.StartTransferRequest{SrcPath: a + string(filepath.Separator), DstPath: a}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "same")
 	wantErr(t, c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CancelTransfer{CancelTransfer: &avenv1.CancelTransferRequest{TransferId: "xfr_nope"}}}), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "")
 }
 
 func TestTransferRemote(t *testing.T) {
+	skipOnWindows(t, "the fake remote serves this machine's paths, and remotes are Linux/macOS")
 	remote := newFakeRemote(t, 0)
 	c, _, _ := start(t, Options{Remote: remote})
 	src := t.TempDir()
@@ -311,6 +314,7 @@ func TestTransferRemote(t *testing.T) {
 }
 
 func TestTransferCancelAndQueue(t *testing.T) {
+	skipOnWindows(t, "the fake remote serves this machine's paths, and remotes are Linux/macOS")
 	remote := newFakeRemote(t, 50*time.Millisecond)
 	c, _, _ := start(t, Options{Remote: remote})
 	src, remoteDir := t.TempDir(), t.TempDir()
@@ -354,6 +358,7 @@ func TestTransferCancelAndQueue(t *testing.T) {
 }
 
 func TestTransferProgressEvents(t *testing.T) {
+	skipOnWindows(t, "the fake remote serves this machine's paths, and remotes are Linux/macOS")
 	remote := newFakeRemote(t, 60*time.Millisecond)
 	c, bus, _ := start(t, Options{Remote: remote})
 	ctx, cancel := context.WithCancel(context.Background())

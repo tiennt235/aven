@@ -15,12 +15,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Unix-socket transport: Linux and macOS today. Windows host support
-        # (named pipe transport) lands before the first Windows desktop build.
-        os: [ubuntu-latest, macos-latest]
+        # Windows is a desktop host (named-pipe transport, ConPTY); remotes
+        # stay Linux/macOS.
+        os: [ubuntu-latest, macos-latest, windows-latest]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    defaults:
+      run:
+        shell: bash
     steps:
+      # Keep LF line endings so generated code and gofmt match on Windows.
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
@@ -33,8 +39,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Protobuf lint
+        if: runner.os == 'Linux'
         run: pnpm lint:proto
       - name: Generated code is up to date
+        if: runner.os == 'Linux'
         run: pnpm gen && git diff --exit-code
       - name: Go vet
         working-directory: daemon
@@ -42,7 +50,17 @@ jobs:
       - run: pnpm build:daemon
       - run: pnpm typecheck
       - name: Tests (Go, TS, TS-against-daemon)
+        if: runner.os != 'Windows'
         run: pnpm test
+      - name: TS tests (unit, TS-against-daemon over the named pipe)
+        if: runner.os == 'Windows'
+        run: pnpm -r test
+      # The host packages Windows needs; the remote-only ones (machines,
+      # sshx, coder, github, ...) still assume unix sockets in their tests.
+      - name: Go tests (Windows host packages)
+        if: runner.os == 'Windows'
+        working-directory: daemon
+        run: go test ./internal/paths/... ./internal/rpc/... ./internal/events/... ./internal/store/... ./internal/files/... ./internal/ports/... ./internal/sessions/... ./internal/agents/... ./cmd/...
       - name: Desktop bundle
         run: pnpm --filter @aven/desktop build
 

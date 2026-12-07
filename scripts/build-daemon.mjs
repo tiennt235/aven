@@ -20,7 +20,7 @@ const targets = [
 ];
 
 function build(goos, goarch, outDir) {
-  const exe = goos === "windows" ? "avend.exe" : "avend";
+  const exe = (goos ?? (process.platform === "win32" ? "windows" : "")) === "windows" ? "avend.exe" : "avend";
   const out = join(daemon, "bin", outDir, exe);
   execFileSync(
     "go",

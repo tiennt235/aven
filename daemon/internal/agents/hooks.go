@@ -131,7 +131,7 @@ func readStdin(f *os.File) []byte {
 func report(ctx context.Context, sock string, req *avenv1.ReportAgentHookRequest) error {
 	hc := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+			return rpc.DialLocal(ctx, sock)
 		},
 	}}
 	ws, _, err := websocket.Dial(ctx, "ws://avend"+rpc.Path, &websocket.DialOptions{HTTPClient: hc})

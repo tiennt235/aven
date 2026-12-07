@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -268,7 +267,7 @@ func (s *Service) dial(ctx context.Context, f *forward) (net.Conn, error) {
 // means the machine is not reachable right now (WAITING).
 func dialFailure(err error, addr string) (avenv1.PortForwardState, string) {
 	var oce *ssh.OpenChannelError
-	if (errors.As(err, &oce) && oce.Reason == ssh.ConnectionFailed) || errors.Is(err, syscall.ECONNREFUSED) {
+	if (errors.As(err, &oce) && oce.Reason == ssh.ConnectionFailed) || isConnRefused(err) {
 		return avenv1.PortForwardState_PORT_FORWARD_STATE_ERROR, "nothing listening on " + addr
 	}
 	return avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING, err.Error()

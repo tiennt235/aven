@@ -144,9 +144,8 @@ func serve(args []string) error {
 	}
 	defer mach.Close()
 
-	// TODO(m3+m5): pass mach as files.Options.Remote once machines.Service
-	// implements files.Remote (Call); until then transfers are host-local.
-	fsvc := files.New(bus, files.Options{})
+	// Transfers reach remote machines through their links.
+	fsvc := files.New(bus, files.Options{Remote: mach})
 	defer fsvc.Close()
 
 	srv := rpc.NewServer(info, log)

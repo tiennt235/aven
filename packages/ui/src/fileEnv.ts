@@ -1,4 +1,4 @@
-import type { AvenClient, FileEntry } from "@aven/protocol";
+import type { AvenClient, FileEntry, Transfer } from "@aven/protocol";
 import { browserDownload, imageMime, joinPath, readWhole, uploadFile } from "./files.js";
 import type { Store } from "./store.js";
 
@@ -46,11 +46,11 @@ export function getDragPayload(dt: DataTransfer): DragPayload | null {
 }
 
 /** Copies a dragged path into dstDir on dstMachine via a host transfer. Returns false for a no-op drop. */
-export async function transferInto(env: FileEnv, p: DragPayload, dstMachine: string, dstDir: string): Promise<boolean> {
+/** Starts copying p into dstDir; null when that would copy it onto itself. */
+export async function transferInto(env: FileEnv, p: DragPayload, dstMachine: string, dstDir: string): Promise<Transfer | null> {
   const dst = joinPath(dstDir, p.name);
-  if (p.machine === dstMachine && (dst === p.path || dstDir === p.path)) return false;
-  await env.host.startTransfer(p.machine, p.path, dstMachine, dst);
-  return true;
+  if (p.machine === dstMachine && (dst === p.path || dstDir === p.path)) return null;
+  return env.host.startTransfer(p.machine, p.path, dstMachine, dst);
 }
 
 /**

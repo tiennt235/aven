@@ -354,6 +354,38 @@ describe("transfers", () => {
     await waitFor(() => expect(remote.fs.exists("/home/dev/inbox/docs")).toBe(true));
   });
 
+  it("replaces the pane's Copying note when the transfer ends, and lists the copy", async () => {
+    const { d, remote, machineId } = seeded({ remote: true });
+    d.fs.put(`${REPO}/data.bin`, new Uint8Array(200 * 1024).fill(1));
+    remote.fs.put("/home/dev/notes.txt", "hi\n");
+    remote.fs.put("/home/dev/go.mod", "exists\n");
+    d.transferChunk = 50 * 1024;
+    d.transferStepMs = 30;
+    start(d);
+    await openFiles();
+    fireEvent.click(within(pane()).getByRole("button", { name: "Open a second pane" }));
+    const second = screen.getAllByRole("region", { name: "Files on laptop" })[1]!;
+    fireEvent.change(within(second).getByLabelText("Machine"), { target: { value: machineId } });
+    const right = await screen.findByRole("region", { name: "Files on build-01" });
+    const dropOnRight = async (name: string) => {
+      const dt = dataTransfer();
+      fireEvent.dragStart(within(pane()).getByRole("row", { name }), { dataTransfer: dt });
+      const onto = await within(right).findByRole("row", { name: "notes.txt" });
+      fireEvent.dragOver(onto, { dataTransfer: dt });
+      fireEvent.drop(onto, { dataTransfer: dt });
+    };
+
+    await dropOnRight("data.bin");
+    expect(await within(right).findByText("Copying data.bin to build-01")).toBeTruthy();
+    expect(await within(right).findByText("Copied data.bin to build-01")).toBeTruthy();
+    expect(within(right).queryByText(/^Copying/)).toBeNull();
+    expect(await within(right).findByRole("row", { name: "data.bin" })).toBeTruthy();
+
+    await dropOnRight("go.mod");
+    const alert = await within(right).findByRole("alert");
+    await waitFor(() => expect(alert.textContent).toMatch(/^Copying go.mod to build-01 failed: .*already exists/));
+  });
+
   it("drops OS files: host transfer on desktop, chunked upload otherwise", async () => {
     // Desktop: the host knows the dropped file's path.
     const a = seeded({ remote: true });

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from "react";
-import type { DirListing, FileEntry } from "@aven/protocol";
+import { TransferState, type DirListing, type FileEntry } from "@aven/protocol";
 import { describeError, isUnimplemented } from "./errors.js";
 import { acceptsDrag, downloadEntry, dropOsFiles, getDragPayload, setDragPayload, transferInto, type FileEnv } from "./fileEnv.js";
+import { useStore } from "./useStore.js";
 import { baseName, crumbs, formatSize, formatTime, isDir, joinPath, parentPath, sortEntries } from "./files.js";
 
 type Expanded = Record<string, FileEntry[] | "loading" | { error: string }>;
@@ -44,7 +45,8 @@ export function FilePane({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<FileEntry | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; entry: FileEntry } | null>(null);
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  /** transfer: the note follows that transfer until it ends. */
+  const [note, setNote] = useState<{ text: string; bad?: boolean; transfer?: { id: string; name: string } } | null>(null);
   const [uploads, setUploads] = useState<Record<string, { done: number; total: number }>>({});
   const [dropDir, setDropDir] = useState<string | null>(null);
   const [watchNote, setWatchNote] = useState<string | null>(null);
@@ -143,6 +145,23 @@ export function FilePane({
     }
   };
 
+  // A copy into this pane: replace "Copying…" when it ends, and show the new entry.
+  const hostState = useStore(env.host);
+  const watched = note?.transfer ? hostState.transfers.get(note.transfer.id) : undefined;
+  useEffect(() => {
+    if (!note?.transfer || !watched) return;
+    const { name } = note.transfer;
+    const to = env.label(machine);
+    if (watched.state === TransferState.DONE) {
+      setNote({ text: `Copied ${name} to ${to}` });
+      void reload();
+    } else if (watched.state === TransferState.FAILED) {
+      setNote({ text: `Copying ${name} to ${to} failed${watched.error ? `: ${watched.error}` : ""}`, bad: true });
+    } else if (watched.state === TransferState.CANCELLED) {
+      setNote({ text: `Copying ${name} to ${to} was cancelled` });
+    }
+  }, [note, watched, env, machine, reload]);
+
   const act = async (fn: () => Promise<unknown>, done?: string) => {
     setNote(null);
     try {
@@ -219,7 +238,8 @@ export function FilePane({
     setNote(null);
     try {
       if (p) {
-        if (await transferInto(env, p, machine, target)) setNote({ text: `Copying ${p.name} to ${env.label(machine)}` });
+        const t = await transferInto(env, p, machine, target);
+        if (t) setNote({ text: `Copying ${p.name} to ${env.label(machine)}`, transfer: { id: t.id, name: p.name } });
       } else if (files.length > 0) {
         await dropOsFiles(env, files, machine, target, (name, done, total) =>
           setUploads((u) => {

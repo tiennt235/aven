@@ -42,6 +42,12 @@ type sshdFixture struct {
 
 func newSSHDFixture(t *testing.T, root string) *sshdFixture {
 	t.Helper()
+	// GitHub's macOS runners refuse an unprivileged sshd after auth
+	// ("BSM audit: setaudit_addr failed ... Could not create new audit
+	// session"), so the session never starts. Local macOS runs still work.
+	if runtime.GOOS == "darwin" && os.Getenv("GITHUB_ACTIONS") == "true" {
+		t.Skip("unprivileged sshd cannot create an audit session on GitHub macOS runners")
+	}
 	if _, err := os.Stat(sshdPath); err != nil {
 		t.Skipf("end-to-end SSH test needs %s: %v", sshdPath, err)
 	}

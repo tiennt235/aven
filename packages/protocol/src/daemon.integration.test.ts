@@ -34,7 +34,8 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "aven-"));
     const sock = join(dir, "d.sock");
-    daemon = spawn(bin, ["serve", "--socket", sock], { stdio: "ignore" });
+    // AVEN_HOME keeps the daemon's data (db, example profiles) in the temp dir.
+    daemon = spawn(bin, ["serve", "--socket", sock], { stdio: "ignore", env: { ...process.env, AVEN_HOME: dir } });
     for (let i = 0; i < 100 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 20));
     ws = new WebSocket(`ws+unix://${sock}:/rpc`);
     await new Promise((res, rej) => (ws.once("open", res), ws.once("error", rej)));
@@ -61,5 +62,22 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
     });
     await sub.done;
     expect(seqs).toEqual([1n, 2n, 3n]);
+  });
+
+  it("saves, previews and deletes an agent profile", async () => {
+    const list = await client.listAgentProfiles();
+    expect(list.profiles.map((p) => p.name)).toEqual(["ci-fixer", "reviewer"]);
+    expect(list.errors).toEqual([]);
+
+    const saved = await client.saveAgentProfile({ name: "gem", kind: "gemini", model: "pro", mcpServers: { fs: { command: "mcp-fs" } } });
+    expect(saved.path).toBe(join(dir, "profiles", "gem.yaml"));
+
+    const pv = await client.previewAgentProfile("gem", "hello");
+    expect(pv.argv).toEqual(["gemini", "--model", "pro", "-i", "hello"]);
+    expect(pv.warnings).toHaveLength(1);
+    expect(pv.warnings[0]).toContain("mcp_servers are ignored");
+
+    await client.deleteAgentProfile("gem");
+    await expect(client.previewAgentProfile("gem")).rejects.toThrow(/not found/);
   });
 });

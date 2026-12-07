@@ -345,7 +345,10 @@ func TestPreviewProfile(t *testing.T) {
 	if want := []string{"gemini", "--model", "opus", "--verbose", "-i", "Be terse.\n\nLook at the PR.\n\nHi."}; !slices.Equal(pv.Argv, want) {
 		t.Fatalf("argv = %q", pv.Argv)
 	}
-	if !strings.Contains(pv.Files[previewWarningsKey], "mcp_servers are ignored") {
+	if len(pv.Warnings) != 4 || !slices.ContainsFunc(pv.Warnings, func(w string) bool { return strings.Contains(w, "mcp_servers are ignored") }) {
+		t.Fatalf("warnings = %q", pv.Warnings)
+	}
+	if len(pv.Files) != 0 {
 		t.Fatalf("files = %v", pv.Files)
 	}
 
@@ -356,7 +359,7 @@ func TestPreviewProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pv.Files) != 2 || !strings.Contains(pv.Files[filepath.Join(f.data, "agents", "agt_preview", "mcp.json")], "gh-mcp") {
+	if len(pv.Files) != 2 || len(pv.Warnings) != 0 || !strings.Contains(pv.Files[filepath.Join(f.data, "agents", "agt_preview", "mcp.json")], "gh-mcp") {
 		t.Fatalf("files = %v", pv.Files)
 	}
 	// Nothing written, nothing started.

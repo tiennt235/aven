@@ -43,15 +43,36 @@ type remote struct {
 	link   *link
 	info   *avenv1.GetInfoResponse
 	stop   func() // closes the session and the SSH connection
+
+	// use is read-held by commands that must finish on this connection
+	// (see hold); close takes it to wait for them before closing SSH.
+	use sync.RWMutex
 }
 
+// close ends the link at once, then the SSH connection once held
+// commands are done.
 func (r *remote) close() {
 	r.link.close(errDisconnected)
+	r.use.Lock()
+	defer r.use.Unlock()
 	r.stop()
 }
 
-// stopDaemon sends SIGTERM to the remote avend.
+// hold keeps the SSH connection open, even if the link drops, until the
+// returned release is called. False once the connection is closing.
+func (r *remote) hold() (release func(), ok bool) {
+	if !r.use.TryRLock() {
+		return nil, false
+	}
+	return r.use.RUnlock, true
+}
+
+// stopDaemon sends SIGTERM to the remote avend. The daemon exiting drops
+// the link while the kill command waits for its exit status, so callers
+// hold the connection first.
 func (r *remote) stopDaemon(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	_, err := run(ctx, r.client, fmt.Sprintf("kill -TERM %d", r.info.GetPid()), nil)
 	return err
 }
@@ -137,7 +158,7 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, progress func(str
 }
 
 func (s *Service) dialer() *sshx.Dialer {
-	return &sshx.Dialer{SSHDir: s.sshDir, AgentSocket: os.Getenv("SSH_AUTH_SOCK")}
+	return &sshx.Dialer{SSHDir: s.sshDir, AgentSocket: sshx.DefaultAgentSocket()}
 }
 
 // remoteBinary is the remote path of this version's avend, relative to

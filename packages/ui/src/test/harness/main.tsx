@@ -39,6 +39,7 @@ createRoot(document.getElementById("root")!).render(
       openExternal={(url) => void opened.push(url)}
       browserHost={browserHost}
       cdpSocket={cdp.factory}
+      localClient={!params.has("web")}
     />
   </StrictMode>,
 );

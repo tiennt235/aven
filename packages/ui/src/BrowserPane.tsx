@@ -3,6 +3,7 @@ import { BrowserState, type BrowserInstance, type Worktree } from "@aven/protoco
 import type { BrowserPanes, PaneState, ViewBounds, WebTab } from "./browserHost.js";
 import { CdpClient, modifiers, Screencast, type CdpSocketFactory, type PageInfo } from "./cdp.js";
 import { describeError } from "./errors.js";
+import { onOverlaysChange, overlapsOverlay } from "./overlay.js";
 import type { Store, StoreState } from "./store.js";
 import { isWebUrl, normalizeAddress } from "./urls.js";
 import { useAction } from "./useAction.js";
@@ -185,10 +186,12 @@ function WebTabView({ panes, paneKey, tab }: { panes: BrowserPanes; paneKey: str
     let last = "";
     const push = () => {
       const r = el.getBoundingClientRect();
-      const b: ViewBounds | null =
+      let b: ViewBounds | null =
         r.width > 0 && r.height > 0 && document.visibilityState !== "hidden"
           ? { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
           : null;
+      // The native view would cover a menu, dialog or toast over it: hide it meanwhile.
+      if (b && overlapsOverlay(b)) b = null;
       const k = JSON.stringify(b);
       if (k === last) return;
       last = k;
@@ -199,6 +202,7 @@ function WebTabView({ panes, paneKey, tab }: { panes: BrowserPanes; paneKey: str
     ro?.observe(el);
     window.addEventListener("resize", push);
     window.addEventListener("scroll", push, true);
+    const unoverlays = onOverlaysChange(push);
     // Layout above the pane can move it without resizing it.
     const timer = setInterval(push, 300);
     return () => {
@@ -206,6 +210,7 @@ function WebTabView({ panes, paneKey, tab }: { panes: BrowserPanes; paneKey: str
       window.removeEventListener("resize", push);
       window.removeEventListener("scroll", push, true);
       clearInterval(timer);
+      unoverlays();
       host.setBounds(tab.id, null);
     };
   }, [host, tab.id]);

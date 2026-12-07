@@ -49,6 +49,16 @@ import {
   type CoderWorkspace,
   type ListeningPort,
   type PortForward,
+  AgentProfileSchema,
+  RemoteAccessSchema,
+  type AgentProfile,
+  type Device,
+  type RemoteAccess,
+  VaultSchema,
+  type DistillRequest,
+  type TranscriptMessage,
+  type TranscriptSummary,
+  type Vault,
 } from "@aven/protocol";
 import { FakeFs, FsError, parent } from "./fakeFs.js";
 import type { Connection, ConnectionStatus } from "../connection.js";
@@ -180,6 +190,25 @@ export class FakeDaemon {
   // --- Coder (M4), host only ---
   coder: CoderStatus = create(CoderStatusSchema, { authenticated: false, error: "not logged in: run `coder login <url>`" });
   readonly coderWorkspaces = new Map<string, CoderWorkspace>();
+
+  // --- agent profiles (M7) and remote access (M9) ---
+  readonly profiles = new Map<string, AgentProfile>();
+  remoteAccess: RemoteAccess = create(RemoteAccessSchema, {
+    interfaces: [
+      { name: "en0", addresses: ["192.168.1.20"] },
+      { name: "tailscale0", addresses: ["100.101.102.103"], isTailscale: true },
+    ],
+  });
+  readonly devices = new Map<string, Device>();
+
+  // --- knowledge (M8), host only ---
+  readonly vaults = new Map<string, Vault>();
+  readonly transcripts: { summary: TranscriptSummary; messages: TranscriptMessage[] }[] = [];
+  /** Answers distill; default: one note quoting the first text source. */
+  distillDraft: (req: DistillRequest) => { notes: { path: string; markdown: string }[]; remarks: string } = (req) => {
+    const text = req.sources.map((s) => (s.kind.case === "text" ? s.kind.value.text : "")).join("\n").trim();
+    return { notes: [{ path: "inbox/terminal-notes.md", markdown: `# Terminal notes\n\n\`\`\`\n${text}\n\`\`\`\n` }], remarks: "" };
+  };
 
   constructor(opts: FakeDaemonOptions = {}) {
     this.latencyMs = opts.latencyMs ?? 0;
@@ -569,6 +598,20 @@ export class FakeDaemon {
     if (!this.coder.authenticated) throw new Fail(ErrorCode.INVALID_ARGUMENT, "not logged in to Coder: run `coder login <url>`");
   }
 
+  addProfile(p: MessageInitShape<typeof AgentProfileSchema> & { name: string }): AgentProfile {
+    const prof = create(AgentProfileSchema, { kind: "claude-code", path: `/home/dev/.aven/profiles/${p.name}.yaml`, ...p });
+    this.profiles.set(prof.name, prof);
+    this.fs.put(prof.path, `name: ${prof.name}\nkind: ${prof.kind}\n${prof.model ? `model: ${prof.model}\n` : ""}${prof.description ? `description: ${prof.description}\n` : ""}`);
+    return prof;
+  }
+
+  addVault(v: MessageInitShape<typeof VaultSchema> & { name: string }): Vault {
+    const vault = create(VaultSchema, { id: this.id("vlt"), path: `/home/dev/.aven/vaults/${v.name}`, inboxFolder: "inbox", ...v });
+    this.vaults.set(vault.id, vault);
+    this.emit({ case: "vaultUpserted", value: vault });
+    return vault;
+  }
+
   /** A frame for a remote machine: its daemon answers on the same link. */
   private forward(c: Conn, f: ClientFrame): void {
     const m = this.machines.get(f.machine);
@@ -718,7 +761,9 @@ export class FakeDaemon {
         return { case: "agentList", value: { agents: [...this.agents.values()].filter((a) => !wid || a.worktreeId === wid) } };
       }
       case "startAgent": {
-        const kind = this.kinds.find((k) => k.id === x.value.kind);
+        const prof = x.value.profile ? this.profiles.get(x.value.profile) : undefined;
+        if (x.value.profile && !prof) throw new Fail(ErrorCode.NOT_FOUND, `profile "${x.value.profile}" not found`);
+        const kind = this.kinds.find((k) => k.id === (prof?.kind || x.value.kind));
         if (!kind) throw new Fail(ErrorCode.INVALID_ARGUMENT, `unknown agent kind ${x.value.kind}`);
         if (!kind.installed) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${kind.command} is not installed`);
         const a = this.addAgent({ worktreeId: x.value.worktreeId, kind: kind.id, prompt: x.value.prompt }, `${kind.displayName} starting…\r\n`);
@@ -885,6 +930,100 @@ export class FakeDaemon {
         this.emit({ case: "browserUpserted", value: next });
         return ok;
       }
+      case "listAgentProfiles":
+        return { case: "agentProfileList", value: { profiles: [...this.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)) } };
+      case "saveAgentProfile": {
+        const p = x.value.profile;
+        if (!p?.name) throw new Fail(ErrorCode.INVALID_ARGUMENT, "name is required");
+        return { case: "agentProfile", value: this.addProfile({ ...p, name: p.name }) };
+      }
+      case "deleteAgentProfile": {
+        const p = this.profiles.get(x.value.name);
+        if (!p) throw new Fail(ErrorCode.NOT_FOUND, `profile "${x.value.name}" not found`);
+        this.profiles.delete(p.name);
+        return ok;
+      }
+      case "previewAgentProfile": {
+        const p = this.profiles.get(x.value.name);
+        if (!p) throw new Fail(ErrorCode.NOT_FOUND, `profile "${x.value.name}" not found`);
+        const cmd = this.kinds.find((k) => k.id === p.kind)?.command ?? p.kind;
+        return {
+          case: "agentProfilePreview",
+          value: { argv: [cmd, ...(p.model ? ["--model", p.model] : []), ...(x.value.prompt ? [x.value.prompt] : [])], env: ["AVEN_AGENT_ID=agt_preview"] },
+        };
+      }
+      case "getRemoteAccess":
+        return { case: "remoteAccess", value: this.remoteAccess };
+      case "setRemoteAccess": {
+        const v = x.value;
+        this.remoteAccess = create(RemoteAccessSchema, {
+          ...this.remoteAccess,
+          enabled: v.enabled,
+          bindAddress: v.bindAddress,
+          port: v.port,
+          urls: v.enabled ? [`http://${v.bindAddress}:${v.port || 7420}/`] : [],
+        });
+        return { case: "remoteAccess", value: this.remoteAccess };
+      }
+      case "createPairing":
+        if (!this.remoteAccess.enabled) throw new Fail(ErrorCode.INVALID_ARGUMENT, "remote access is off");
+        return {
+          case: "pairing",
+          value: { code: "K7QM2X9P", url: `${this.remoteAccess.urls[0]}pair#s3cr3t`, expiresAtUnixMs: BigInt(Date.now() + 5 * 60_000) },
+        };
+      case "listDevices":
+        return { case: "deviceList", value: { devices: [...this.devices.values()] } };
+      case "revokeDevice":
+        this.devices.delete(x.value.deviceId);
+        return ok;
+      case "listVaults":
+        return { case: "vaultList", value: { vaults: [...this.vaults.values()] } };
+      case "connectVault": {
+        const v = x.value;
+        const src = v.source;
+        const vault = this.addVault({
+          name: v.name || "notes",
+          inboxFolder: v.inboxFolder || "inbox",
+          remoteUrl: src.case === "remoteUrl" ? src.value : src.case === "createGithubRepo" ? `https://github.com/dev/${src.value}.git` : "",
+          path: src.case === "localPath" ? src.value : `/home/dev/.aven/vaults/${v.name || "notes"}`,
+        });
+        return { case: "vault", value: vault };
+      }
+      case "updateVault": {
+        const cur = this.vaults.get(x.value.vaultId);
+        if (!cur) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        const v = create(VaultSchema, { ...cur, name: x.value.name || cur.name, inboxFolder: x.value.inboxFolder || cur.inboxFolder, defaultForProjectIds: x.value.defaultForProjectIds });
+        this.vaults.set(v.id, v);
+        return { case: "vault", value: v };
+      }
+      case "removeVault":
+        this.vaults.delete(x.value.vaultId);
+        this.emit({ case: "vaultRemoved", value: x.value.vaultId });
+        return ok;
+      case "syncVault": {
+        const cur = this.vaults.get(x.value.vaultId);
+        if (!cur) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        const v = create(VaultSchema, { ...cur, lastSyncedAtUnixMs: BigInt(Date.now()) });
+        this.vaults.set(v.id, v);
+        return { case: "vault", value: v };
+      }
+      case "getVaultIndex":
+        return { case: "vaultIndex", value: { notes: [] } };
+      case "listTranscripts": {
+        const cwd = x.value.cwd;
+        const list = this.transcripts.map((t) => t.summary).filter((t) => !cwd || t.cwd === cwd);
+        return { case: "transcriptList", value: { transcripts: x.value.limit ? list.slice(0, x.value.limit) : list } };
+      }
+      case "getTranscript": {
+        const t = this.transcripts.find((t) => t.summary.path === x.value.path);
+        if (!t) throw new Fail(ErrorCode.NOT_FOUND, "transcript not found");
+        return { case: "transcript", value: { summary: t.summary, messages: t.messages } };
+      }
+      case "distill":
+        if (!this.vaults.has(x.value.vaultId)) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        return { case: "distillDraft", value: this.distillDraft(x.value) };
+      case "saveNotes":
+        return { case: "saveNotesResult", value: { commitSha: "3f2a9c1e", pushed: x.value.push } };
       case "getCoderStatus":
         return { case: "coderStatus", value: this.coder };
       case "listCoderWorkspaces":

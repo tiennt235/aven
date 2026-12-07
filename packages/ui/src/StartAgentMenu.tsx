@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Agent, AgentKind } from "@aven/protocol";
+import { useOverlay } from "./overlay.js";
 import type { Store, StoreState } from "./store.js";
 import { useAction } from "./useAction.js";
 
@@ -10,18 +11,23 @@ export function StartAgentMenu({
   worktreeId,
   disabled,
   onStarted,
+  onStartWithProfile,
 }: {
   store: Store;
   state: StoreState;
   worktreeId: string;
   disabled: boolean;
   onStarted: (a: Agent) => void;
+  /** Opens the profile picker (StartWithProfile). */
+  onStartWithProfile?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<AgentKind | null>(null);
   const [prompt, setPrompt] = useState("");
   const { busy, error, run, clear } = useAction();
   const root = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useOverlay(menu, open);
 
   const close = () => {
     setOpen(false);
@@ -61,7 +67,7 @@ export function StartAgentMenu({
         Start agent ▾
       </button>
       {open ? (
-        <div className="menu" role="menu">
+        <div className="menu" role="menu" ref={menu}>
           {kind ? (
             <form onSubmit={start} className="menu-form" aria-label={`Start ${kind.displayName}`}>
               <div className="menu-title">
@@ -108,6 +114,22 @@ export function StartAgentMenu({
                   <span className="muted mono small">{k.installed ? k.version : `not installed: ${k.command} not on PATH`}</span>
                 </button>
               ))}
+              {onStartWithProfile ? (
+                <>
+                  <div className="menu-sep" role="separator" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="menu-item"
+                    onClick={() => {
+                      close();
+                      onStartWithProfile();
+                    }}
+                  >
+                    <span className="grow">Start with profile…</span>
+                  </button>
+                </>
+              ) : null}
             </>
           )}
         </div>

@@ -49,7 +49,23 @@ export function Sidebar({
 
   return (
     <aside className="sidebar">
-      <div className="brand">Aven</div>
+      <div className="brand">
+        <span className="grow">Aven</span>
+        <button
+          type="button"
+          className={`icon-btn gear ${view.kind === "settings" ? "active" : ""}`}
+          aria-label="Settings"
+          title="Settings"
+          aria-pressed={view.kind === "settings"}
+          onClick={() => onView({ kind: "settings" })}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+            <circle cx="8" cy="8" r="2.2" />
+            <path d="M8 1.5v1.8M8 12.7v1.8M14.5 8h-1.8M3.3 8H1.5M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3M12.6 12.6l-1.3-1.3M4.7 4.7 3.4 3.4" strokeLinecap="round" />
+            <circle cx="8" cy="8" r="4.6" />
+          </svg>
+        </button>
+      </div>
       <nav>
         <MachineList hostStore={hostStore} hostState={hostState} status={status} selected={view.kind === "agents" ? null : machine} onSelect={onMachine} onDropPath={onDropPath} />
         <button
@@ -77,6 +93,29 @@ export function Sidebar({
             ▤
           </span>
           <span className="grow">Files{machine ? <span className="muted"> · {machineName}</span> : null}</span>
+        </button>
+        <button
+          className={`nav-row ${view.kind === "profiles" ? "active" : ""}`}
+          type="button"
+          disabled={!connected}
+          onClick={() => onView({ kind: "profiles" })}
+        >
+          <span className="glyph" aria-hidden>
+            ◇
+          </span>
+          <span className="grow">Profiles{machine ? <span className="muted"> · {machineName}</span> : null}</span>
+        </button>
+        <button
+          className={`nav-row ${view.kind === "knowledge" ? "active" : ""}`}
+          type="button"
+          disabled={hostState.client === null}
+          title="Distill transcripts and terminal output into notes in a knowledge vault"
+          onClick={() => onView({ kind: "knowledge" })}
+        >
+          <span className="glyph" aria-hidden>
+            ✎
+          </span>
+          <span className="grow">Knowledge</span>
         </button>
 
         <div className="section-head">

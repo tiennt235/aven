@@ -6,7 +6,11 @@ import { BrowserPanes, type BrowserHost } from "./browserHost.js";
 import { browserSocket, type CdpSocketFactory } from "./cdp.js";
 import { describeError } from "./errors.js";
 import { PortsPanel, PortsStrip } from "./PortsPanel.js";
-import { setSetting, useSettings, getSettings } from "./settings.js";
+import { getSettings } from "./settings.js";
+import type { StoreState } from "./store.js";
+import { ProfilesPanel } from "./profiles/ProfilesPanel.js";
+import { KnowledgePanel, terminalSource, type KnowledgeSource } from "./knowledge/index.js";
+import { SettingsView } from "./SettingsView.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { hostReachable, isOpenable, isWebUrl } from "./urls.js";
 import type { Connection } from "./connection.js";
@@ -37,11 +41,27 @@ export interface AppProps {
   browserHost?: BrowserHost;
   /** Opens DevTools websockets to headless browsers; tests and the harness pass a fake. */
   cdpSocket?: CdpSocketFactory;
+  /**
+   * The client reaches the host daemon over its local socket (desktop).
+   * Remote access settings are local-socket only; paired web clients get
+   * an explanation instead.
+   */
+  localClient?: boolean;
+}
+
+/** What "Distill selection…" and similar entry points hand to the knowledge flow. */
+export type KnowledgeRequest = { kind: "terminal"; text: string; worktreeId: string; machine: string };
+
+/** The knowledge view's source and a key that remounts the panel for each new request. */
+interface KnowledgeOpen {
+  seq: number;
+  machine: string;
+  source?: KnowledgeSource;
 }
 
 let toastSeq = 0;
 
-export function App({ connection, pickDirectory, hostPathForFile, openExternal, browserHost, cdpSocket = browserSocket }: AppProps) {
+export function App({ connection, pickDirectory, hostPathForFile, openExternal, browserHost, cdpSocket = browserSocket, localClient = false }: AppProps) {
   const status = useConnection(connection);
   const client = status.state === "connected" ? status.client : null;
   const [fleet] = useState(() => new Fleet());
@@ -65,7 +85,12 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   useEffect(() => panes.listen(), [panes]);
   const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const settings = useSettings();
+  const [knowledge, setKnowledge] = useState<KnowledgeOpen>({ seq: 0, machine: HOST });
+  /** Opens the knowledge view for a worktree, with a source when one was picked. */
+  const openKnowledge = (r: KnowledgeRequest) => {
+    setKnowledge((k) => ({ seq: k.seq + 1, machine: r.machine, source: terminalSource(r.text) }));
+    setView({ kind: "knowledge", worktreeId: r.worktreeId });
+  };
 
   const remote = machine ? hostState.machines.get(machine) : undefined;
   const entry = entries.find((e) => e.id === machine);
@@ -101,7 +126,8 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     if (view.kind === "worktree" && (!state || (state.loaded && !worktree))) setView({ kind: "host" });
   }, [view, worktree, state]);
 
-  const title = view.kind === "agents" ? "Agents" : machineLabel(machine);
+  const title =
+    view.kind === "agents" ? "Agents" : view.kind === "settings" ? "Settings" : view.kind === "knowledge" ? "Knowledge" : view.kind === "profiles" ? `Profiles · ${machineLabel(machine)}` : machineLabel(machine);
 
   const env: FileEnv = {
     machines: entries.filter((e) => e.state.client).map((e) => ({ id: e.id, label: machineLabel(e.id), client: e.state.client })),
@@ -214,6 +240,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         view={view}
         onView={(v) => {
           if (v.kind === "files") return openFiles();
+          if (v.kind === "knowledge") {
+            setKnowledge((k) => ({ seq: k.seq + 1, machine }));
+            return setView({ kind: "knowledge", worktreeId: lastWorktree[machine] });
+          }
           if (v.kind === "worktree") setLastWorktree((w) => ({ ...w, [machine]: v.worktreeId }));
           setView(v);
         }}
@@ -252,6 +282,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
             }
             browserOpen={pane?.open ?? false}
             onToggleBrowser={() => panes.setOpen(paneKey, !pane?.open)}
+            onDistill={(text) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine })}
             browser={
               pane ? (
                 <BrowserPane
@@ -284,6 +315,35 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
             </header>
             {view.kind === "agents" ? (
               <AgentsDashboard entries={entries} machineLabel={machineLabel} onOpen={openSession} />
+            ) : view.kind === "settings" ? (
+              <SettingsView
+                hostState={hostState}
+                localClient={localClient}
+                embeddedBrowser={Boolean(browserHost)}
+                onProfiles={() => setView({ kind: "profiles" })}
+                pickDirectory={pickDirectory}
+              />
+            ) : view.kind === "knowledge" ? (
+              <KnowledgeView
+                key={knowledge.seq}
+                hostState={hostState}
+                state={state}
+                remote={knowledge.machine !== HOST}
+                machineLabel={machineLabel(knowledge.machine)}
+                worktreeId={view.worktreeId}
+                source={knowledge.source}
+                onClose={() =>
+                  setView(view.worktreeId && state?.worktrees.has(view.worktreeId) ? { kind: "worktree", worktreeId: view.worktreeId } : { kind: "host" })
+                }
+              />
+            ) : view.kind === "profiles" ? (
+              <div className="page">
+                {state?.client ? (
+                  <ProfilesPanel key={machine} client={state.client} />
+                ) : (
+                  <p className="quiet">Connect {machineLabel(machine)} to edit its agent profiles.</p>
+                )}
+              </div>
             ) : (
               <HostView
                 store={store}
@@ -308,33 +368,58 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                     }}
                   />
                 ) : null}
-                {machine === HOST ? (
-                  <section className="panel" aria-label="Settings">
-                    <h2>Settings</h2>
-                    <label className="setting">
-                      <span>Open URLs from agents in</span>
-                      <select
-                        className="machine-select"
-                        value={settings.openUrlsIn}
-                        onChange={(e) => setSetting("openUrlsIn", e.target.value as "system" | "aven")}
-                      >
-                        <option value="system">System browser</option>
-                        <option value="aven">Aven browser</option>
-                      </select>
-                    </label>
-                    <p className="quiet small">
-                      {browserHost
-                        ? "Aven opens them in the browser pane of the agent's worktree."
-                        : "This client has no embedded browser: Aven browser tabs show a link to open."}
-                    </p>
-                  </section>
-                ) : null}
               </HostView>
             )}
           </>
         )}
       </main>
       <Toasts toasts={toasts} onDismiss={dismiss} />
+    </div>
+  );
+}
+
+/**
+ * KnowledgePanel on the host daemon, which owns the vaults and runs the
+ * distill CLI. Transcripts are read on the host too, so a remote
+ * worktree's path and project only apply to host worktrees.
+ */
+function KnowledgeView({
+  hostState,
+  state,
+  remote,
+  machineLabel,
+  worktreeId,
+  source,
+  onClose,
+}: {
+  hostState: StoreState;
+  state: StoreState | null;
+  remote: boolean;
+  machineLabel: string;
+  worktreeId?: string | undefined;
+  source?: KnowledgeSource | undefined;
+  onClose: () => void;
+}) {
+  const client = hostState.client;
+  if (!client) return <p className="quiet">Not connected to the daemon.</p>;
+  const wt = worktreeId ? state?.worktrees.get(worktreeId) : undefined;
+  return (
+    <div className="page knowledge-page">
+      {remote ? (
+        <p className="quiet">
+          Notes are distilled on this computer. Transcripts listed here are this computer's; {machineLabel}'s agent transcripts are not
+          available yet, but terminal selections and pasted text from it work.
+        </p>
+      ) : wt ? (
+        <p className="quiet mono">{wt.path}</p>
+      ) : null}
+      <KnowledgePanel
+        client={client}
+        cwd={!remote ? wt?.path : undefined}
+        projectId={!remote ? wt?.projectId : undefined}
+        initialSource={source}
+        onClose={onClose}
+      />
     </div>
   );
 }

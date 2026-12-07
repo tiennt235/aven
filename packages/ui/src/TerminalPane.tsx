@@ -6,6 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { AvenClient, Session } from "@aven/protocol";
 import { onFontsLoaded, terminalFontFamily } from "./fonts.js";
 import { isExited } from "./model.js";
+import { useOverlay } from "./overlay.js";
 import { TerminalLink } from "./terminalLink.js";
 
 /**
@@ -17,12 +18,20 @@ export function TerminalPane({
   session,
   visible,
   onClose,
+  onDistill,
 }: {
   client: AvenClient | null;
   session: Session;
   visible: boolean;
   onClose: () => void;
+  /** "Distill selection…": the selected terminal text, for the knowledge flow. */
+  onDistill?: ((text: string) => void) | undefined;
 }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
+  const menuEl = useRef<HTMLDivElement>(null);
+  useOverlay(menuEl, menu !== null);
+  const distill = useRef(onDistill);
+  distill.current = onDistill;
   const host = useRef<HTMLDivElement>(null);
   const link = useRef<TerminalLink | null>(null);
   const term = useRef<Terminal | null>(null);
@@ -67,6 +76,18 @@ export function TerminalPane({
       status: setMessage,
     });
     link.current = l;
+    // Ctrl/Cmd+Shift+D: distill the selection (the shell never sees the key).
+    t.attachCustomKeyEventHandler((e) => {
+      if (e.type === "keydown" && (e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyD") {
+        const text = t.getSelection();
+        if (text.trim() && distill.current) {
+          e.preventDefault();
+          distill.current(text);
+        }
+        return false;
+      }
+      return true;
+    });
     const enc = new TextEncoder();
     t.onData((d) => l.write(enc.encode(d)));
     t.onBinary((d) => l.write(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
@@ -123,11 +144,77 @@ export function TerminalPane({
     term.current?.focus();
   }, [visible]);
 
+  // Close the context menu on outside click or Escape.
+  useEffect(() => {
+    if (!menu) return;
+    const down = (e: MouseEvent) => menuEl.current?.contains(e.target as Node) || setMenu(null);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [menu]);
+
+  const act = (fn: () => void) => () => {
+    setMenu(null);
+    fn();
+    term.current?.focus();
+  };
+  const paste = () =>
+    void navigator.clipboard
+      ?.readText()
+      .then((t) => t && term.current?.paste(t))
+      .catch(() => {});
+
   const exitCode = streamExit ?? (isExited(session) ? session.exitCode : null);
 
   return (
     <div className="terminal-pane" hidden={!visible} data-session={session.id}>
-      <div className="terminal-host" ref={host} />
+      <div
+        className="terminal-host"
+        ref={host}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ x: e.clientX, y: e.clientY, selection: term.current?.getSelection() ?? "" });
+        }}
+      />
+      {menu ? (
+        <div ref={menuEl} className="menu context-menu term-menu" role="menu" aria-label="Terminal" style={{ left: menu.x, top: menu.y, position: "fixed" }}>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            disabled={!menu.selection}
+            onClick={act(() => void navigator.clipboard?.writeText(menu.selection).catch(() => {}))}
+          >
+            <span className="grow">Copy</span>
+          </button>
+          <button type="button" role="menuitem" className="menu-item" onClick={act(paste)}>
+            <span className="grow">Paste</span>
+          </button>
+          <button type="button" role="menuitem" className="menu-item" onClick={act(() => term.current?.selectAll())}>
+            <span className="grow">Select all</span>
+          </button>
+          {onDistill ? (
+            <>
+              <div className="menu-sep" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                disabled={!menu.selection.trim()}
+                title={menu.selection.trim() ? undefined : "Select terminal text first"}
+                onClick={act(() => onDistill(menu.selection))}
+              >
+                <span className="grow">Distill selection…</span>
+                <span className="muted small">{shortcut}</span>
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {message ? <p className="terminal-message quiet">{message}</p> : null}
       {exitCode !== null ? (
         <div className="exit-bar">
@@ -140,6 +227,8 @@ export function TerminalPane({
     </div>
   );
 }
+
+const shortcut = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⇧⌘D" : "Ctrl+Shift+D";
 
 /** xterm colors from the page's CSS variables, so light and dark follow the app. */
 function readTheme(): ITheme {

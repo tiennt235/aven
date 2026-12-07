@@ -20,6 +20,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/files"
 	"github.com/tiennt235/aven/daemon/internal/github"
+	"github.com/tiennt235/aven/daemon/internal/knowledge"
 	"github.com/tiennt235/aven/daemon/internal/machines"
 	"github.com/tiennt235/aven/daemon/internal/paths"
 	"github.com/tiennt235/aven/daemon/internal/ports"
@@ -165,6 +166,11 @@ func serve(args []string) error {
 	go psvc.Run(ctx)
 	defer psvc.Close()
 
+	know, err := knowledge.New(ctx, db, bus, proj, knowledge.Options{VaultRoot: filepath.Join(dataDir, "vaults")})
+	if err != nil {
+		return err
+	}
+
 	srv := rpc.NewServer(info, log)
 	bus.Register(srv)
 	proj.Register(srv)
@@ -174,6 +180,7 @@ func serve(args []string) error {
 	mach.Register(srv)
 	fsvc.Register(srv)
 	psvc.Register(srv)
+	know.Register(srv)
 	srv.SetRouter(mach)
 
 	log.Info("avend listening", "socket", *socket, "version", version.Version)

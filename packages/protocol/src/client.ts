@@ -1,4 +1,22 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import type {
+  ConnectVaultRequestSchema,
+  DistillDraft,
+  DistillRequestSchema,
+  SaveNotesRequestSchema,
+  SaveNotesResult,
+  Transcript,
+  TranscriptSummary,
+  UpdateVaultRequestSchema,
+  Vault,
+  VaultNote,
+} from "./gen/aven/v1/knowledge_pb.js";
+import type {
+  AgentProfile,
+  AgentProfileList,
+  AgentProfilePreview,
+  AgentProfileSchema,
+} from "./gen/aven/v1/profiles_pb.js";
 import type { Device, Pairing, RemoteAccess, SetRemoteAccessRequestSchema } from "./gen/aven/v1/access_pb.js";
 import type {
   AgentKind,
@@ -423,6 +441,67 @@ export class AvenClient {
 
   async revokeDevice(deviceId: string): Promise<void> {
     await this.request({ case: "revokeDevice", value: { deviceId } }, "ok");
+  }
+
+  // --- agent profiles ---
+
+  listAgentProfiles(): Promise<AgentProfileList> {
+    return this.request({ case: "listAgentProfiles", value: {} }, "agentProfileList");
+  }
+
+  saveAgentProfile(profile: Init<typeof AgentProfileSchema>): Promise<AgentProfile> {
+    return this.request({ case: "saveAgentProfile", value: { profile } }, "agentProfile");
+  }
+
+  async deleteAgentProfile(name: string): Promise<void> {
+    await this.request({ case: "deleteAgentProfile", value: { name } }, "ok");
+  }
+
+  previewAgentProfile(name: string, prompt = ""): Promise<AgentProfilePreview> {
+    return this.request({ case: "previewAgentProfile", value: { name, prompt } }, "agentProfilePreview");
+  }
+
+  // --- knowledge vaults (host); transcripts (machine where the agent ran) ---
+
+  async listVaults(): Promise<Vault[]> {
+    return (await this.request({ case: "listVaults", value: {} }, "vaultList")).vaults;
+  }
+
+  connectVault(req: Init<typeof ConnectVaultRequestSchema>): Promise<Vault> {
+    return this.request({ case: "connectVault", value: req }, "vault");
+  }
+
+  updateVault(req: Init<typeof UpdateVaultRequestSchema>): Promise<Vault> {
+    return this.request({ case: "updateVault", value: req }, "vault");
+  }
+
+  async removeVault(vaultId: string, deleteClone = false): Promise<void> {
+    await this.request({ case: "removeVault", value: { vaultId, deleteClone } }, "ok");
+  }
+
+  syncVault(vaultId: string): Promise<Vault> {
+    return this.request({ case: "syncVault", value: { vaultId } }, "vault");
+  }
+
+  async getVaultIndex(vaultId: string): Promise<VaultNote[]> {
+    return (await this.request({ case: "getVaultIndex", value: { vaultId } }, "vaultIndex")).notes;
+  }
+
+  async listTranscripts(cwd = "", limit = 0): Promise<TranscriptSummary[]> {
+    return (await this.request({ case: "listTranscripts", value: { cwd, limit } }, "transcriptList")).transcripts;
+  }
+
+  getTranscript(path: string): Promise<Transcript> {
+    return this.request({ case: "getTranscript", value: { path } }, "transcript");
+  }
+
+  /** Runs the user's agent CLI headless; can take a minute. */
+  distill(req: Init<typeof DistillRequestSchema>): Promise<DistillDraft> {
+    return this.request({ case: "distill", value: req }, "distillDraft");
+  }
+
+  saveNotes(req: Init<typeof SaveNotesRequestSchema>): Promise<SaveNotesResult> {
+    return this.request({ case: "saveNotes", value: req }, "saveNotesResult");
   }
 
   /** Rejects all in-flight calls and detaches from the transport. */

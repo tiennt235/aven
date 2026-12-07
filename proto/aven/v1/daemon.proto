@@ -6,8 +6,10 @@ import "aven/v1/access.proto";
 import "aven/v1/agents.proto";
 import "aven/v1/files.proto";
 import "aven/v1/github.proto";
+import "aven/v1/knowledge.proto";
 import "aven/v1/machines.proto";
 import "aven/v1/ports.proto";
+import "aven/v1/profiles.proto";
 import "aven/v1/projects.proto";
 import "aven/v1/sessions.proto";
 
@@ -104,6 +106,25 @@ message ClientFrame {
     CreatePairingRequest create_pairing = 102;
     ListDevicesRequest list_devices = 103;
     RevokeDeviceRequest revoke_device = 104;
+
+    // Agent profiles (profiles.proto)
+    ListAgentProfilesRequest list_agent_profiles = 110;
+    SaveAgentProfileRequest save_agent_profile = 111;
+    DeleteAgentProfileRequest delete_agent_profile = 112;
+    PreviewAgentProfileRequest preview_agent_profile = 113;
+
+    // Knowledge vaults (knowledge.proto); host daemon.
+    ListVaultsRequest list_vaults = 120;
+    ConnectVaultRequest connect_vault = 121;
+    UpdateVaultRequest update_vault = 122;
+    RemoveVaultRequest remove_vault = 123;
+    SyncVaultRequest sync_vault = 124;
+    GetVaultIndexRequest get_vault_index = 125;
+    // Transcripts are read on the machine where the agent ran.
+    ListTranscriptsRequest list_transcripts = 126;
+    GetTranscriptRequest get_transcript = 127;
+    DistillRequest distill = 128;
+    SaveNotesRequest save_notes = 129;
   }
 }
 
@@ -159,6 +180,18 @@ message ServerFrame {
     RemoteAccess remote_access = 100;
     Pairing pairing = 101;
     DeviceList device_list = 102;
+
+    AgentProfile agent_profile = 110;
+    AgentProfileList agent_profile_list = 111;
+    AgentProfilePreview agent_profile_preview = 112;
+
+    Vault vault = 120;
+    VaultList vault_list = 121;
+    VaultIndex vault_index = 122;
+    TranscriptList transcript_list = 123;
+    Transcript transcript = 124;
+    DistillDraft distill_draft = 125;
+    SaveNotesResult save_notes_result = 126;
   }
 }
 
@@ -237,5 +270,8 @@ message Event {
     BrowserInstance browser_upserted = 17;
     // A device finished pairing.
     Device device_paired = 18;
+    Vault vault_upserted = 19;
+    // Vault id.
+    string vault_removed = 20;
   }
 }

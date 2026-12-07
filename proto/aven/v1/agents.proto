@@ -50,6 +50,8 @@ message Agent {
   int64 updated_at_unix_ms = 9;
   // Path of the agent's own transcript file when known.
   string transcript_path = 10;
+  // Profile it was started from, if any.
+  string profile = 11;
 }
 
 message AgentList {
@@ -70,6 +72,8 @@ message StartAgentRequest {
   repeated string argv = 4;
   uint32 cols = 5;
   uint32 rows = 6;
+  // Agent profile name; its kind wins over `kind` when set.
+  string profile = 7;
 }
 
 message StopAgentRequest {

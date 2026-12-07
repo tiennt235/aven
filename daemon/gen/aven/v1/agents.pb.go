@@ -261,8 +261,10 @@ type Agent struct {
 	UpdatedAtUnixMs int64  `protobuf:"varint,9,opt,name=updated_at_unix_ms,json=updatedAtUnixMs,proto3" json:"updated_at_unix_ms,omitempty"`
 	// Path of the agent's own transcript file when known.
 	TranscriptPath string `protobuf:"bytes,10,opt,name=transcript_path,json=transcriptPath,proto3" json:"transcript_path,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Profile it was started from, if any.
+	Profile       string `protobuf:"bytes,11,opt,name=profile,proto3" json:"profile,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Agent) Reset() {
@@ -365,6 +367,13 @@ func (x *Agent) GetTranscriptPath() string {
 	return ""
 }
 
+func (x *Agent) GetProfile() string {
+	if x != nil {
+		return x.Profile
+	}
+	return ""
+}
+
 type AgentList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Agents        []*Agent               `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
@@ -461,9 +470,11 @@ type StartAgentRequest struct {
 	Kind   string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	Prompt string `protobuf:"bytes,3,opt,name=prompt,proto3" json:"prompt,omitempty"`
 	// Extra CLI arguments; for kind "shell" the full command.
-	Argv          []string `protobuf:"bytes,4,rep,name=argv,proto3" json:"argv,omitempty"`
-	Cols          uint32   `protobuf:"varint,5,opt,name=cols,proto3" json:"cols,omitempty"`
-	Rows          uint32   `protobuf:"varint,6,opt,name=rows,proto3" json:"rows,omitempty"`
+	Argv []string `protobuf:"bytes,4,rep,name=argv,proto3" json:"argv,omitempty"`
+	Cols uint32   `protobuf:"varint,5,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows uint32   `protobuf:"varint,6,opt,name=rows,proto3" json:"rows,omitempty"`
+	// Agent profile name; its kind wins over `kind` when set.
+	Profile       string `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -538,6 +549,13 @@ func (x *StartAgentRequest) GetRows() uint32 {
 		return x.Rows
 	}
 	return 0
+}
+
+func (x *StartAgentRequest) GetProfile() string {
+	if x != nil {
+		return x.Profile
+	}
+	return ""
 }
 
 type StopAgentRequest struct {
@@ -662,7 +680,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\aversion\x18\x05 \x01(\tR\aversion\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
-	"\x15ListAgentKindsRequest\"\xd9\x02\n" +
+	"\x15ListAgentKindsRequest\"\xf3\x02\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -676,12 +694,13 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x12started_at_unix_ms\x18\b \x01(\x03R\x0fstartedAtUnixMs\x12+\n" +
 	"\x12updated_at_unix_ms\x18\t \x01(\x03R\x0fupdatedAtUnixMs\x12'\n" +
 	"\x0ftranscript_path\x18\n" +
-	" \x01(\tR\x0etranscriptPath\"3\n" +
+	" \x01(\tR\x0etranscriptPath\x12\x18\n" +
+	"\aprofile\x18\v \x01(\tR\aprofile\"3\n" +
 	"\tAgentList\x12&\n" +
 	"\x06agents\x18\x01 \x03(\v2\x0e.aven.v1.AgentR\x06agents\"4\n" +
 	"\x11ListAgentsRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
-	"worktreeId\"\x9c\x01\n" +
+	"worktreeId\"\xb6\x01\n" +
 	"\x11StartAgentRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x12\n" +
@@ -689,7 +708,8 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x06prompt\x18\x03 \x01(\tR\x06prompt\x12\x12\n" +
 	"\x04argv\x18\x04 \x03(\tR\x04argv\x12\x12\n" +
 	"\x04cols\x18\x05 \x01(\rR\x04cols\x12\x12\n" +
-	"\x04rows\x18\x06 \x01(\rR\x04rows\"-\n" +
+	"\x04rows\x18\x06 \x01(\rR\x04rows\x12\x18\n" +
+	"\aprofile\x18\a \x01(\tR\aprofile\"-\n" +
 	"\x10StopAgentRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"l\n" +
 	"\x16ReportAgentHookRequest\x12\x19\n" +

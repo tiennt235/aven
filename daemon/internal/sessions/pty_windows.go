@@ -3,6 +3,7 @@
 package sessions
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -84,6 +85,10 @@ func loginShell() []string {
 func (p *winProcess) Read(b []byte) (int, error)  { return p.pty.Read(b) }
 func (p *winProcess) Write(b []byte) (int, error) { return p.pty.Write(b) }
 func (p *winProcess) Pid() int                    { return p.cmd.Process.Pid }
+
+// Pending is unknown for ConPTY. run waits a short grace period, then
+// Close flushes the console's last output to the reader.
+func (p *winProcess) Pending() (int, error) { return 0, errors.ErrUnsupported }
 
 func (p *winProcess) Resize(cols, rows uint16) error {
 	return p.pty.Resize(int(cols), int(rows))

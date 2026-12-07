@@ -164,7 +164,7 @@ func serve(args []string) error {
 		os.Setenv("BROWSER", filepath.Join(shimDir, "aven-browser"))
 	}
 	// Forwards tunnel through machine links.
-	psvc := ports.New(bus, proj, terms, ports.Options{Dialer: mach})
+	psvc := ports.New(bus, proj, terms, ports.Options{Dialer: mach, DB: db})
 	go psvc.Run(ctx)
 	defer psvc.Close()
 

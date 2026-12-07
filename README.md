@@ -18,6 +18,8 @@ for the design and roadmap.
 | `packages/protocol/` | TypeScript client for the daemon |
 | `packages/ui/` | Shared React UI used by desktop, web and mobile |
 | `apps/desktop/` | Electron shell |
+| `apps/web/` | Web client (installable PWA) that `avend` serves to paired phones and browsers |
+| `scripts/` | Build helpers: `build-daemon.mjs` (avend), `dist.mjs` (desktop packages) |
 
 ## Develop
 
@@ -30,6 +32,29 @@ pnpm test         # Go tests, TS unit tests, TS client against a real avend
 pnpm gen          # regenerate code after editing proto/
 pnpm --filter @aven/ui harness   # UI against an in-memory fake daemon with sample data (http://localhost:5199)
 ```
+
+## Remote access from a phone
+
+Settings → Remote access turns on a listener on one network interface of
+the host, normally its Tailscale address (any VPN works; Aven never listens
+on every interface). Pair a device by scanning the QR code, or open the
+shown URL and type the 8-character code; then add the page to the home
+screen. Only paired devices can connect, and each can be revoked.
+
+## Package
+
+```sh
+pnpm --filter @aven/desktop dist           # this OS and arch, into apps/desktop/release/
+node scripts/dist.mjs --arch x64,arm64     # macOS: both arches
+node scripts/dist.mjs --target AppImage    # only some electron-builder targets
+```
+
+`dist` builds avend for every target, the web client and the desktop
+bundle first. Builds are unsigned. Pushing a `v*` tag runs
+`.github/workflows/release.yml`, which packages macOS (dmg, zip; x64 and
+arm64), Windows (nsis) and Linux (AppImage, deb) and attaches them to a
+draft GitHub Release; run it by hand to get the packages as workflow
+artifacts without a release.
 
 The daemon keeps state in `~/.aven` (override with `AVEN_HOME`) and listens
 on `~/.aven/run/avend.sock`. It keeps running after the app closes, so

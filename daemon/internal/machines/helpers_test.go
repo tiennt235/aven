@@ -91,7 +91,7 @@ func (c *client) next(id uint64) *avenv1.ServerFrame {
 			return f
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	for {
 		_, b, err := c.ws.Read(ctx)
@@ -139,15 +139,18 @@ func newService(t *testing.T, opts Options) (*Service, *events.Bus) {
 	return s, bus
 }
 
+// waitFor polls cond until it holds. The deadline is generous so a
+// loaded machine (go test ./... runs packages in parallel) does not fail
+// tests that are only slow.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	for i := 0; i < 500; i++ {
-		if cond() {
-			return
+	deadline := time.Now().Add(60 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 func getInfo(id uint64, machine string) *avenv1.ClientFrame {

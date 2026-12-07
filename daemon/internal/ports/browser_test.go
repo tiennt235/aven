@@ -134,12 +134,16 @@ func TestBrowserReal(t *testing.T) {
 		// Playwright's binary is named "chrome": put its dir on PATH.
 		t.Setenv("PATH", filepath.Dir(p)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}
-	c, _, _ := start(t, nil, nil, Options{})
-	f := c.Call(startBrowserReq(false))
-	if e := f.GetError(); e != nil {
-		t.Skipf("Chromium is installed but cannot start here: %s", e.Message)
+	c, _, svc := start(t, nil, nil, Options{})
+	// A cold Chrome start on a CI runner can take longer than the test
+	// client's 10s per-frame wait (the daemon itself allows
+	// browserStartTimeout), so call the service with its own deadline.
+	ctx, cancel := context.WithTimeout(context.Background(), browserStartTimeout+10*time.Second)
+	defer cancel()
+	b, err := svc.startBrowser(ctx, startBrowserReq(false).GetStartBrowser())
+	if err != nil {
+		t.Skipf("Chromium is installed but cannot start here: %v", err)
 	}
-	b := f.GetBrowser()
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(fmt.Sprintf("http://127.0.0.1:%d/json/version", b.CdpPort))
 	if err != nil {
 		t.Fatalf("DevTools endpoint: %v", err)

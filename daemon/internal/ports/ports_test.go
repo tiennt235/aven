@@ -176,7 +176,10 @@ func TestPortsChanged(t *testing.T) {
 }
 
 func TestWorktreeAndSessionMapping(t *testing.T) {
-	wts := []*avenv1.Worktree{{Id: "a", Path: "/w/app"}, {Id: "b", Path: "/w/app/sub"}, {Id: "c", Path: "/w/application"}}
+	// Paths in the OS's own form: worktreeFor cleans worktree paths, which
+	// turns "/" into "\" on Windows.
+	p := filepath.FromSlash
+	wts := []*avenv1.Worktree{{Id: "a", Path: p("/w/app")}, {Id: "b", Path: p("/w/app/sub")}, {Id: "c", Path: p("/w/application")}}
 	for cwd, want := range map[string]string{
 		"/w/app":          "a",
 		"/w/app/x":        "a",
@@ -185,7 +188,7 @@ func TestWorktreeAndSessionMapping(t *testing.T) {
 		"/w/ap":           "",
 		"":                "",
 	} {
-		if got := worktreeFor(wts, cwd); got != want {
+		if got := worktreeFor(wts, p(cwd)); got != want {
 			t.Errorf("worktreeFor(%q) = %q, want %q", cwd, got, want)
 		}
 	}

@@ -136,7 +136,7 @@ func serve(args []string) error {
 	}
 	terms = sessions.New(bus, proj)
 	defer terms.Close()
-	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket})
+	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj})
 	if err != nil {
 		return err
 	}

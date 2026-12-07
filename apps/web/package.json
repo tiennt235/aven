@@ -9,11 +9,13 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "icons": "node scripts/icons.mjs"
   },
   "devDependencies": {
     "@aven/protocol": "workspace:*",
     "@aven/ui": "workspace:*",
+    "@resvg/resvg-js": "^2.6.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

@@ -19,6 +19,8 @@ createRoot(document.getElementById("root")!).render(
       connection={connection}
       pickDirectory={() => window.aven.pickDirectory()}
       hostPathForFile={(f) => window.aven.getPathForFile(f)}
+      openExternal={(url) => window.aven.openExternal(url)}
+      browserHost={window.aven.browser}
     />
   </StrictMode>,
 );

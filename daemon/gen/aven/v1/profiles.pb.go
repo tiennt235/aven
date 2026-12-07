@@ -496,7 +496,10 @@ type AgentProfilePreview struct {
 	Argv  []string               `protobuf:"bytes,1,rep,name=argv,proto3" json:"argv,omitempty"`
 	Env   []string               `protobuf:"bytes,2,rep,name=env,proto3" json:"env,omitempty"`
 	// Generated files (e.g. MCP config) and their contents.
-	Files         map[string]string `protobuf:"bytes,3,rep,name=files,proto3" json:"files,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Files map[string]string `protobuf:"bytes,3,rep,name=files,proto3" json:"files,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Profile settings this kind cannot apply, e.g. "gemini: mcp_servers
+	// are ignored; ...".
+	Warnings      []string `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -552,6 +555,13 @@ func (x *AgentProfilePreview) GetFiles() map[string]string {
 	return nil
 }
 
+func (x *AgentProfilePreview) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
 var File_aven_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_aven_v1_profiles_proto_rawDesc = "" +
@@ -603,11 +613,12 @@ const file_aven_v1_profiles_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"H\n" +
 	"\x1aPreviewAgentProfileRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
-	"\x06prompt\x18\x02 \x01(\tR\x06prompt\"\xb4\x01\n" +
+	"\x06prompt\x18\x02 \x01(\tR\x06prompt\"\xd0\x01\n" +
 	"\x13AgentProfilePreview\x12\x12\n" +
 	"\x04argv\x18\x01 \x03(\tR\x04argv\x12\x10\n" +
 	"\x03env\x18\x02 \x03(\tR\x03env\x12=\n" +
-	"\x05files\x18\x03 \x03(\v2'.aven.v1.AgentProfilePreview.FilesEntryR\x05files\x1a8\n" +
+	"\x05files\x18\x03 \x03(\v2'.aven.v1.AgentProfilePreview.FilesEntryR\x05files\x12\x1a\n" +
+	"\bwarnings\x18\x04 \x03(\tR\bwarnings\x1a8\n" +
 	"\n" +
 	"FilesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +

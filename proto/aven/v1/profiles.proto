@@ -72,4 +72,7 @@ message AgentProfilePreview {
   repeated string env = 2;
   // Generated files (e.g. MCP config) and their contents.
   map<string, string> files = 3;
+  // Profile settings this kind cannot apply, e.g. "gemini: mcp_servers
+  // are ignored; ...".
+  repeated string warnings = 4;
 }

@@ -6,12 +6,18 @@
 // list/get_transcript(s), distill and save_notes, and publishes vault
 // events.
 //
-// STUB: the M8 knowledge worker implements this package. The exported API
-// below is the contract cmd/avend relies on; keep it.
+// Aven never calls a model API: distill runs the CLI the user already
+// logged in to. Imported vaults keep their layout; Aven only adds and
+// edits markdown notes and never touches .obsidian/ in them.
 package knowledge
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"sync"
+	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
@@ -28,6 +34,8 @@ type Projects interface {
 type Options struct {
 	// VaultRoot is where vault clones go (<DataDir>/vaults).
 	VaultRoot string
+	// APIURL overrides https://api.github.com (tests point it at httptest).
+	APIURL string
 }
 
 // Service is safe for concurrent use.
@@ -36,12 +44,171 @@ type Service struct {
 	bus  *events.Bus
 	proj Projects
 	opts Options
+
+	distillTimeout time.Duration
+
+	// gitMu serializes git work per vault id.
+	gitMu sync.Map // vault id → *sync.Mutex
+
+	transcripts transcriptCache
+}
+
+var schema = []string{
+	`CREATE TABLE vaults (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		remote_url TEXT NOT NULL,
+		path TEXT NOT NULL UNIQUE,
+		inbox_folder TEXT NOT NULL,
+		default_for_project_ids TEXT NOT NULL DEFAULT '[]',
+		-- 1 when Aven made the folder (clone or new repo) under VaultRoot.
+		managed INTEGER NOT NULL,
+		last_synced_at INTEGER NOT NULL DEFAULT 0,
+		error TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL
+	)`,
 }
 
 // New migrates the knowledge schema and returns the service.
 func New(ctx context.Context, db *store.DB, bus *events.Bus, proj Projects, opts Options) (*Service, error) {
-	return &Service{db: db, bus: bus, proj: proj, opts: opts}, nil
+	if err := db.Migrate(ctx, "knowledge", schema); err != nil {
+		return nil, err
+	}
+	return &Service{db: db, bus: bus, proj: proj, opts: opts, distillTimeout: 5 * time.Minute}, nil
 }
 
 // Register serves the knowledge calls on s.
-func (s *Service) Register(srv *rpc.Server) {}
+func (s *Service) Register(srv *rpc.Server) {
+	vault := func(v *avenv1.Vault, err error) (*avenv1.ServerFrame, error) {
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Vault{Vault: v}}, nil
+	}
+	srv.Unary("list_vaults", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		list, err := s.ListVaults(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_VaultList{VaultList: &avenv1.VaultList{Vaults: list}}}, nil
+	})
+	srv.Unary("connect_vault", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return vault(s.ConnectVault(ctx, f.GetConnectVault()))
+	})
+	srv.Unary("update_vault", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return vault(s.UpdateVault(ctx, f.GetUpdateVault()))
+	})
+	srv.Unary("remove_vault", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.RemoveVault(ctx, f.GetRemoveVault())
+	})
+	srv.Unary("sync_vault", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return vault(s.SyncVault(ctx, f.GetSyncVault().GetVaultId()))
+	})
+	srv.Unary("get_vault_index", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		v, err := s.vault(ctx, f.GetGetVaultIndex().GetVaultId())
+		if err != nil {
+			return nil, err
+		}
+		notes, err := vaultIndex(v.Path)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_VaultIndex{VaultIndex: &avenv1.VaultIndex{Notes: notes}}}, nil
+	})
+	srv.Unary("list_transcripts", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		list, err := s.ListTranscripts(ctx, f.GetListTranscripts())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_TranscriptList{TranscriptList: &avenv1.TranscriptList{Transcripts: list}}}, nil
+	})
+	srv.Unary("get_transcript", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		t, err := s.GetTranscript(ctx, f.GetGetTranscript().GetPath())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Transcript{Transcript: t}}, nil
+	})
+	srv.Unary("distill", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		d, err := s.Distill(ctx, f.GetDistill())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_DistillDraft{DistillDraft: d}}, nil
+	})
+	srv.Unary("save_notes", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		r, err := s.SaveNotes(ctx, f.GetSaveNotes())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SaveNotesResult{SaveNotesResult: r}}, nil
+	})
+}
+
+// ---- vault rows ----
+
+// vaultRow is a stored vault plus what only the daemon needs.
+type vaultRow struct {
+	*avenv1.Vault
+	managed bool
+}
+
+const vaultCols = `id, name, remote_url, path, inbox_folder, default_for_project_ids, managed, last_synced_at, error`
+
+func scanVault(sc interface{ Scan(...any) error }) (*vaultRow, error) {
+	v := &vaultRow{Vault: &avenv1.Vault{}}
+	var ids string
+	if err := sc.Scan(&v.Id, &v.Name, &v.RemoteUrl, &v.Path, &v.InboxFolder, &ids, &v.managed, &v.LastSyncedAtUnixMs, &v.Error); err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(ids), &v.DefaultForProjectIds)
+	return v, nil
+}
+
+func (s *Service) vault(ctx context.Context, id string) (*vaultRow, error) {
+	if id == "" {
+		return nil, rpc.InvalidArgument("vault_id is required")
+	}
+	v, err := scanVault(s.db.QueryRowContext(ctx, `SELECT `+vaultCols+` FROM vaults WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, rpc.NotFound("vault %q not found", id)
+	}
+	return v, err
+}
+
+// ListVaults returns every vault, oldest first, with note counts.
+func (s *Service) ListVaults(ctx context.Context) ([]*avenv1.Vault, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+vaultCols+` FROM vaults ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []*avenv1.Vault
+	for rows.Next() {
+		v, err := scanVault(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, withCount(v.Vault))
+	}
+	return list, rows.Err()
+}
+
+// withCount fills note_count from the working copy.
+func withCount(v *avenv1.Vault) *avenv1.Vault {
+	if notes, err := vaultIndex(v.Path); err == nil {
+		v.NoteCount = uint32(len(notes))
+	}
+	return v
+}
+
+func (s *Service) lock(id string) func() {
+	m, _ := s.gitMu.LoadOrStore(id, &sync.Mutex{})
+	mu := m.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+func (s *Service) publish(v *avenv1.Vault) {
+	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_VaultUpserted{VaultUpserted: v}})
+}

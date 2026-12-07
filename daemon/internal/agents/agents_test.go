@@ -167,7 +167,7 @@ func TestStartArgvAndEnvPerKind(t *testing.T) {
 	}{
 		{kind: KindClaudeCode, argv: []string{"--model", "opus"}, prompt: "fix the bug", check: func(t *testing.T, a *avenv1.Agent, argv []string) {
 			settings := filepath.Join(f.data, "agents", a.Id, "claude-settings.json")
-			want := []string{"claude", "--settings", settings, "--model", "opus", "fix the bug"}
+			want := []string{"claude", "--model", "opus", "--settings", settings, "fix the bug"}
 			if !slices.Equal(argv, want) {
 				t.Fatalf("argv = %q, want %q", argv, want)
 			}

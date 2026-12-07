@@ -36,6 +36,19 @@ import {
   TransferSchema,
   TransferState,
   type Transfer,
+  BrowserInstanceSchema,
+  BrowserState,
+  CoderStatusSchema,
+  CoderWorkspaceSchema,
+  CoderWorkspaceStatus,
+  ListeningPortSchema,
+  PortForwardSchema,
+  PortForwardState,
+  type BrowserInstance,
+  type CoderStatus,
+  type CoderWorkspace,
+  type ListeningPort,
+  type PortForward,
 } from "@aven/protocol";
 import { FakeFs, FsError, parent } from "./fakeFs.js";
 import type { Connection, ConnectionStatus } from "../connection.js";
@@ -152,6 +165,21 @@ export class FakeDaemon {
   /** Bytes copied per transfer step, and the wait between steps. */
   transferChunk = 64 * 1024;
   transferStepMs = 0;
+
+  // --- ports, forwards, URLs, browsers (M6) ---
+  ports: ListeningPort[] = [];
+  /** Host only: forwards to machines, and machines with auto-forward on. */
+  readonly forwards = new Map<string, PortForward>();
+  readonly autoForward = new Set<string>();
+  private nextLocalPort = 41000;
+  readonly browsers = new Map<string, BrowserInstance>();
+  /** Chromium found on the machine; "" makes startBrowser fail like avend. */
+  browserExecutable = "/usr/bin/chromium";
+  private nextCdpPort = 9222;
+
+  // --- Coder (M4), host only ---
+  coder: CoderStatus = create(CoderStatusSchema, { authenticated: false, error: "not logged in: run `coder login <url>`" });
+  readonly coderWorkspaces = new Map<string, CoderWorkspace>();
 
   constructor(opts: FakeDaemonOptions = {}) {
     this.latencyMs = opts.latencyMs ?? 0;
@@ -468,6 +496,79 @@ export class FakeDaemon {
     return t;
   }
 
+  /** Replaces this machine's listening ports and announces the full list. */
+  setPorts(ports: MessageInitShape<typeof ListeningPortSchema>[]): void {
+    this.ports = ports.map((p) => create(ListeningPortSchema, p));
+    this.emit({ case: "portsChanged", value: { ports: this.ports } });
+  }
+
+  /** Host: forwards machine:port to a local port (idempotent per machine, host and port). */
+  startPortForward(machineId: string, remotePort: number, remoteHost = "127.0.0.1", auto = false): PortForward {
+    if (!machineId) throw new Fail(ErrorCode.INVALID_ARGUMENT, "machine_id is required (the host needs no forward)");
+    this.daemonFor(machineId);
+    const host = remoteHost || "127.0.0.1";
+    const prev = [...this.forwards.values()].find((f) => f.machineId === machineId && f.remotePort === remotePort && f.remoteHost === host);
+    if (prev) return prev;
+    const localPort = this.nextLocalPort++;
+    const fw = create(PortForwardSchema, {
+      id: this.id("fwd"),
+      machineId,
+      remoteHost: host,
+      remotePort,
+      localPort,
+      state: PortForwardState.ACTIVE,
+      auto,
+      localUrl: `http://127.0.0.1:${localPort}`,
+    });
+    this.forwards.set(fw.id, fw);
+    this.emit({ case: "portForwardUpserted", value: fw });
+    return fw;
+  }
+
+  updateForward(id: string, patch: Partial<PortForward>): void {
+    const fw = create(PortForwardSchema, { ...this.forwards.get(id)!, ...patch });
+    this.forwards.set(id, fw);
+    this.emit({ case: "portForwardUpserted", value: fw });
+  }
+
+  /** A session ran `xdg-open url` (avend open): announce it like avend does. */
+  requestUrl(url: string, sessionId = ""): void {
+    this.emit({ case: "urlOpenRequested", value: { url, sessionId, atUnixMs: BigInt(Date.now()) } });
+  }
+
+  startBrowser(worktreeId: string): BrowserInstance {
+    if (!this.browserExecutable) throw new Fail(ErrorCode.INVALID_ARGUMENT, "no Chrome or Chromium found on this machine");
+    const port = this.nextCdpPort++;
+    const id = this.id("brw");
+    const b = create(BrowserInstanceSchema, {
+      id,
+      state: BrowserState.RUNNING,
+      cdpPort: port,
+      browserWsUrl: `ws://127.0.0.1:${port}/devtools/browser/${id}`,
+      executable: this.browserExecutable,
+      worktreeId,
+    });
+    this.browsers.set(id, b);
+    this.emit({ case: "browserUpserted", value: b });
+    return b;
+  }
+
+  addCoderWorkspace(w: MessageInitShape<typeof CoderWorkspaceSchema> & { name: string }): CoderWorkspace {
+    const ws = create(CoderWorkspaceSchema, { id: this.id("cws"), owner: "dev", agents: ["main"], ...w });
+    this.coderWorkspaces.set(ws.id, ws);
+    return ws;
+  }
+
+  private coderWorkspace(ref: string): CoderWorkspace {
+    const ws = [...this.coderWorkspaces.values()].find((w) => w.name === ref || `${w.owner}/${w.name}` === ref);
+    if (!ws) throw new Fail(ErrorCode.NOT_FOUND, `workspace ${ref} not found`);
+    return ws;
+  }
+
+  private needCoder(): void {
+    if (!this.coder.authenticated) throw new Fail(ErrorCode.INVALID_ARGUMENT, "not logged in to Coder: run `coder login <url>`");
+  }
+
   /** A frame for a remote machine: its daemon answers on the same link. */
   private forward(c: Conn, f: ClientFrame): void {
     const m = this.machines.get(f.machine);
@@ -679,6 +780,13 @@ export class FakeDaemon {
       case "listSshConfigHosts":
         return { case: "sshConfigHostList", value: { hosts: this.sshHosts } };
       case "addMachine": {
+        if (x.value.target.case === "coder") {
+          const ws = this.coderWorkspace(x.value.target.value.workspace);
+          const m = this.addMachine({ name: x.value.name || ws.name, kind: MachineKind.CODER, target: { case: "coder", value: x.value.target.value } });
+          this.coderWorkspaces.set(ws.id, create(CoderWorkspaceSchema, { ...ws, machineId: m.id }));
+          if (x.value.connect) this.connectMachine(m.id);
+          return { case: "machine", value: this.machines.get(m.id)! };
+        }
         if (x.value.target.case !== "ssh" || !x.value.target.value.host.trim()) throw new Fail(ErrorCode.INVALID_ARGUMENT, "ssh host is required");
         const t = x.value.target.value;
         const m = this.addMachine({ name: x.value.name || t.host, target: { case: "ssh", value: t } });
@@ -744,6 +852,56 @@ export class FakeDaemon {
         if (!t) throw new Fail(ErrorCode.NOT_FOUND, "transfer not found");
         if (t.state === TransferState.QUEUED || t.state === TransferState.RUNNING) this.updateTransfer(t.id, { state: TransferState.CANCELLED });
         return ok;
+      }
+      case "listPorts":
+        return { case: "portList", value: { ports: this.ports } };
+      case "listPortForwards":
+        return { case: "portForwardList", value: { forwards: [...this.forwards.values()], autoForwardMachines: [...this.autoForward] } };
+      case "startPortForward":
+        return { case: "portForward", value: this.startPortForward(x.value.machineId, x.value.remotePort, x.value.remoteHost) };
+      case "stopPortForward": {
+        if (!this.forwards.delete(x.value.forwardId)) throw new Fail(ErrorCode.NOT_FOUND, "forward not found");
+        this.emit({ case: "portForwardRemoved", value: x.value.forwardId });
+        return ok;
+      }
+      case "setAutoForward": {
+        this.daemonFor(x.value.machineId);
+        if (x.value.enabled) this.autoForward.add(x.value.machineId);
+        else this.autoForward.delete(x.value.machineId);
+        return ok;
+      }
+      case "openUrl":
+        this.requestUrl(x.value.url, x.value.sessionId);
+        return ok;
+      case "listBrowsers":
+        return { case: "browserList", value: { browsers: [...this.browsers.values()], executable: this.browserExecutable } };
+      case "startBrowser":
+        return { case: "browser", value: this.startBrowser(x.value.worktreeId) };
+      case "stopBrowser": {
+        const b = this.browsers.get(x.value.browserId);
+        if (!b) throw new Fail(ErrorCode.NOT_FOUND, "browser not found");
+        const next = create(BrowserInstanceSchema, { ...b, state: BrowserState.EXITED });
+        this.browsers.set(b.id, next);
+        this.emit({ case: "browserUpserted", value: next });
+        return ok;
+      }
+      case "getCoderStatus":
+        return { case: "coderStatus", value: this.coder };
+      case "listCoderWorkspaces":
+        this.needCoder();
+        return { case: "coderWorkspaceList", value: { workspaces: [...this.coderWorkspaces.values()] } };
+      case "startCoderWorkspace":
+      case "stopCoderWorkspace": {
+        this.needCoder();
+        const ws = this.coderWorkspace(x.value.workspace);
+        const starting = x.case === "startCoderWorkspace";
+        const next = create(CoderWorkspaceSchema, { ...ws, status: starting ? CoderWorkspaceStatus.STARTING : CoderWorkspaceStatus.STOPPING });
+        this.coderWorkspaces.set(ws.id, next);
+        setTimeout(() => {
+          const cur = this.coderWorkspaces.get(ws.id);
+          if (cur) this.coderWorkspaces.set(ws.id, create(CoderWorkspaceSchema, { ...cur, status: starting ? CoderWorkspaceStatus.RUNNING : CoderWorkspaceStatus.STOPPED }));
+        }, 0);
+        return { case: "coderWorkspace", value: next };
       }
       default:
         throw new Fail(ErrorCode.UNIMPLEMENTED, `${x.case} is not implemented`);

@@ -1,0 +1,359 @@
+package knowledge
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
+)
+
+// maxIndexEntries caps the vault index sent in the prompt.
+const maxIndexEntries = 2000
+
+// Distill asks the user's agent CLI to draft notes from the sources. The
+// draft is only returned; save_notes writes it after review.
+func (s *Service) Distill(ctx context.Context, req *avenv1.DistillRequest) (*avenv1.DistillDraft, error) {
+	v, err := s.vault(ctx, req.GetVaultId())
+	if err != nil {
+		return nil, err
+	}
+	kind := req.GetKind()
+	if kind == "" {
+		kind = kindClaude
+	}
+	if kind != kindClaude && kind != kindCodex {
+		return nil, rpc.InvalidArgument("distill supports kinds %q and %q, not %q", kindClaude, kindCodex, kind)
+	}
+	if len(req.GetSources()) == 0 {
+		return nil, rpc.InvalidArgument("select at least one source")
+	}
+	sources, origins, err := s.sourceText(ctx, req.GetSources())
+	if err != nil {
+		return nil, err
+	}
+	index, err := vaultIndex(v.Path)
+	if err != nil {
+		return nil, err
+	}
+	project := ""
+	if id := req.GetProjectId(); id != "" {
+		list, err := s.proj.ListProjects(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			if p.Id == id {
+				project = p.Name
+			}
+		}
+		if project == "" {
+			return nil, rpc.NotFound("project %q not found", id)
+		}
+	}
+	prompt := buildPrompt(promptInput{
+		inbox: v.InboxFolder, project: project, origins: origins, index: index,
+		sources: sources, instructions: req.GetInstructions(), today: time.Now().Format("2006-01-02"),
+	})
+	out, err := runCLI(ctx, kind, prompt, s.distillTimeout)
+	if err != nil {
+		return nil, err
+	}
+	draft, err := parseDraft(out)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range draft.Notes {
+		n.Path = sanitizePath(v.InboxFolder, n.Path, n.Markdown)
+		if n.AppendToExisting {
+			if _, err := os.Stat(filepath.Join(v.Path, filepath.FromSlash(n.Path))); err != nil {
+				n.AppendToExisting = false // nothing there to append to
+			}
+		}
+	}
+	return draft, nil
+}
+
+// sourceText renders the selected sources and says where they come from
+// (claude-code, codex, terminal or import) for the frontmatter.
+func (s *Service) sourceText(ctx context.Context, srcs []*avenv1.DistillSource) (string, []string, error) {
+	var b strings.Builder
+	var origins []string
+	for i, src := range srcs {
+		switch k := src.GetKind().(type) {
+		case *avenv1.DistillSource_Transcript:
+			t, err := s.GetTranscript(ctx, k.Transcript.GetPath())
+			if err != nil {
+				return "", nil, err
+			}
+			msgs := t.Messages
+			if sel := k.Transcript.GetMessageIndexes(); len(sel) > 0 {
+				msgs = nil
+				for _, ix := range sel {
+					if int(ix) >= len(t.Messages) {
+						return "", nil, rpc.InvalidArgument("message %d is not in %s (%d messages)", ix, t.Summary.Path, len(t.Messages))
+					}
+					msgs = append(msgs, t.Messages[ix])
+				}
+			}
+			fmt.Fprintf(&b, "### Source %d: %s transcript %q (cwd %s)\n\n", i+1, t.Summary.Kind, t.Summary.Title, t.Summary.Cwd)
+			for _, m := range msgs {
+				fmt.Fprintf(&b, "[%s] %s\n\n", m.Role, m.Text)
+			}
+			origins = append(origins, t.Summary.Kind)
+		case *avenv1.DistillSource_Text:
+			label := k.Text.GetLabel()
+			if label == "" {
+				label = "text"
+			}
+			fmt.Fprintf(&b, "### Source %d: %s\n\n%s\n\n", i+1, label, strings.TrimSpace(k.Text.GetText()))
+			origin := "import"
+			if strings.Contains(strings.ToLower(label), "terminal") {
+				origin = "terminal"
+			}
+			origins = append(origins, origin)
+		default:
+			return "", nil, rpc.InvalidArgument("source %d is empty", i+1)
+		}
+	}
+	return b.String(), origins, nil
+}
+
+type promptInput struct {
+	inbox, project, instructions, today string
+	origins                             []string
+	index                               []*avenv1.VaultNote
+	sources                             string
+}
+
+func buildPrompt(in promptInput) string {
+	var b strings.Builder
+	b.WriteString(`You distill conversations and terminal output into atomic Obsidian notes for the user's personal knowledge vault. Do not use any tools; answer from the material below.
+
+Rules:
+- One idea per note: a decision, a technique, a fact worth keeping. Skip chatter, dead ends and anything only useful in this session.
+- Write concise markdown: a short summary, key points, decisions with their reasons, and code snippets only where they matter.
+- Start every new note with YAML frontmatter containing exactly these keys:
+  title, tags (a YAML list), source, project, created.
+`)
+	fmt.Fprintf(&b, "  Use source: %s; project: %s; created: %s.\n", strings.Join(dedupe(in.origins), " | "), orNone(in.project), in.today)
+	b.WriteString(`- Link related notes with [[Title]] wikilinks, but only to titles listed in the vault index below. Never invent links.
+- When an existing note in the index clearly covers the same idea, prefer appending to it: set append_to_existing to true, use that note's path, and write only the new section (no frontmatter).
+`)
+	if in.inbox != "" {
+		fmt.Fprintf(&b, "- New notes go to %s/<Title>.md unless the vault index shows a better existing folder.\n", in.inbox)
+	} else {
+		b.WriteString("- New notes go to <Title>.md at the vault root unless the vault index shows a better existing folder.\n")
+	}
+	b.WriteString(`- Paths are relative to the vault root, end in .md, and never start with "." or contain "..".
+
+Output: reply with one JSON object and nothing else, in this exact shape:
+{"notes": [{"path": "Inbox/Title.md", "markdown": "---\ntitle: ...\n---\n...", "append_to_existing": false}], "remarks": "anything the user should know, or empty"}
+If nothing is worth a note, return {"notes": [], "remarks": "why"}.
+
+`)
+	b.WriteString("## Vault index (path | title | tags)\n\n")
+	if len(in.index) == 0 {
+		b.WriteString("(empty vault)\n")
+	}
+	for i, n := range in.index {
+		if i == maxIndexEntries {
+			fmt.Fprintf(&b, "(%d more notes not shown)\n", len(in.index)-i)
+			break
+		}
+		fmt.Fprintf(&b, "%s | %s | %s\n", n.Path, n.Title, strings.Join(n.Tags, ", "))
+	}
+	b.WriteString("\n## Selected material\n\n")
+	b.WriteString(in.sources)
+	if s := strings.TrimSpace(in.instructions); s != "" {
+		b.WriteString("## Instructions from the user\n\n" + s + "\n")
+	}
+	return b.String()
+}
+
+func dedupe(ss []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range ss {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return `"" (no project)`
+	}
+	return s
+}
+
+// runCLI runs the agent CLI headless in a temp dir with the prompt on
+// stdin, and returns its final answer text.
+//
+//   - claude-code: claude -p --output-format json; the answer is "result".
+//     --no-session-persistence keeps the run out of the user's transcripts.
+//   - codex: codex exec --output-last-message <file> -; the answer is the
+//     file (stabler than parsing the --json event stream).
+func runCLI(ctx context.Context, kind, prompt string, timeout time.Duration) (string, error) {
+	dir, err := os.MkdirTemp("", "aven-distill-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	var cmd *exec.Cmd
+	lastMsg := filepath.Join(dir, "last-message.txt")
+	if kind == kindCodex {
+		cmd = exec.CommandContext(ctx, "codex", "exec", "--skip-git-repo-check", "--output-last-message", lastMsg, "-")
+	} else {
+		cmd = exec.CommandContext(ctx, "claude", "-p", "--output-format", "json", "--no-session-persistence")
+	}
+	cmd.Dir = dir
+	// Started from inside an agent session, the daemon's environment marks
+	// children as sub-agents of it; drop those markers.
+	cmd.Env = sessions.CleanEnv(os.Environ())
+	cmd.Stdin = strings.NewReader(prompt)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	runErr := cmd.Run()
+	if errors.Is(runErr, exec.ErrNotFound) {
+		return "", rpc.InvalidArgument("%s CLI not found on PATH: install it and log in first", cmd.Path)
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "", fmt.Errorf("%s did not finish within %v", filepath.Base(cmd.Path), timeout)
+	}
+
+	if kind == kindCodex {
+		if runErr != nil {
+			return "", fmt.Errorf("codex exec: %v: %s", runErr, tail(stderr.String()))
+		}
+		data, err := os.ReadFile(lastMsg)
+		if err != nil {
+			return "", fmt.Errorf("codex exec wrote no answer: %s", tail(stderr.String()))
+		}
+		return string(data), nil
+	}
+	var res struct {
+		Result  string `json:"result"`
+		IsError bool   `json:"is_error"`
+		Subtype string `json:"subtype"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
+		if runErr != nil {
+			return "", fmt.Errorf("claude -p: %v: %s", runErr, tail(stderr.String()+stdout.String()))
+		}
+		return "", fmt.Errorf("claude -p: unexpected output: %s", tail(stdout.String()))
+	}
+	if res.IsError || runErr != nil {
+		msg := res.Result
+		if msg == "" {
+			msg = res.Subtype
+		}
+		return "", fmt.Errorf("claude -p failed: %s", tail(msg+" "+stderr.String()))
+	}
+	return res.Result, nil
+}
+
+func tail(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > 500 {
+		s = "…" + string(r[len(r)-500:])
+	}
+	return s
+}
+
+// parseDraft reads the CLI's JSON answer, tolerating a fenced code block
+// or text around the object.
+func parseDraft(out string) (*avenv1.DistillDraft, error) {
+	text := strings.TrimSpace(out)
+	if i := strings.Index(text, "```"); i >= 0 {
+		rest := text[i+3:]
+		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+			rest = rest[nl+1:]
+		}
+		if j := strings.LastIndex(rest, "```"); j >= 0 {
+			rest = rest[:j]
+		}
+		text = strings.TrimSpace(rest)
+	}
+	if i, j := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}'); i >= 0 && j > i {
+		text = text[i : j+1]
+	}
+	var d struct {
+		Notes []struct {
+			Path             string `json:"path"`
+			Markdown         string `json:"markdown"`
+			AppendToExisting bool   `json:"append_to_existing"`
+		} `json:"notes"`
+		Remarks string `json:"remarks"`
+	}
+	if err := json.Unmarshal([]byte(text), &d); err != nil {
+		return nil, fmt.Errorf("the agent's answer is not the expected JSON (%v): %s", err, tail(out))
+	}
+	draft := &avenv1.DistillDraft{Remarks: d.Remarks}
+	for _, n := range d.Notes {
+		if strings.TrimSpace(n.Markdown) == "" {
+			continue
+		}
+		draft.Notes = append(draft.Notes, &avenv1.DraftNote{Path: n.Path, Markdown: n.Markdown, AppendToExisting: n.AppendToExisting})
+	}
+	return draft, nil
+}
+
+// sanitizePath makes a note path safe: relative to the vault, no dot
+// folders (.obsidian, .git), no "..", no characters Obsidian or common
+// filesystems reject, ending in .md. An empty path becomes
+// <inbox>/<title>.md.
+func sanitizePath(inbox, p, markdown string) string {
+	p = strings.TrimSpace(strings.ReplaceAll(p, "\\", "/"))
+	if p == "" {
+		title, _ := parseNote(markdown)
+		if title == "" {
+			title = "Untitled"
+		}
+		p = title + ".md"
+		if inbox != "" {
+			p = inbox + "/" + p
+		}
+	}
+	var segs []string
+	for _, seg := range strings.Split(p, "/") {
+		seg = strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) || strings.ContainsRune(`:*?"<>|#^[]`, r) {
+				return -1
+			}
+			return r
+		}, seg)
+		seg = strings.TrimLeft(strings.TrimSpace(seg), ".")
+		seg = strings.TrimRight(seg, ". ")
+		if r := []rune(seg); len(r) > 120 {
+			seg = strings.TrimSpace(string(r[:120]))
+		}
+		if seg != "" {
+			segs = append(segs, seg)
+		}
+	}
+	if len(segs) == 0 {
+		segs = []string{"Untitled.md"}
+	}
+	last := segs[len(segs)-1]
+	if !strings.EqualFold(filepath.Ext(last), ".md") {
+		segs[len(segs)-1] = last + ".md"
+	}
+	return strings.Join(segs, "/")
+}

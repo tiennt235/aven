@@ -1,4 +1,10 @@
 import type {
+  BrowserInstance,
+  CoderStatus,
+  CoderWorkspace,
+  ListeningPort,
+  PortForward,
+  UrlOpenRequested,
   Agent,
   AgentKind,
   AvenClient,
@@ -29,7 +35,10 @@ export type Section =
   | "github"
   | "prs"
   | "machines"
-  | "transfers";
+  | "transfers"
+  | "ports"
+  | "forwards"
+  | "browsers";
 
 /** Everything the UI shows about one daemon. Replaced, never mutated. */
 export interface StoreState {
@@ -49,6 +58,16 @@ export interface StoreState {
   machines: ReadonlyMap<string, Machine>;
   /** File transfers between machines; host store only. */
   transfers: ReadonlyMap<string, Transfer>;
+  /** Listening ports on this machine; null until listed. */
+  ports: ListeningPort[] | null;
+  /** Port forwards to remote machines; host store only. */
+  forwards: ReadonlyMap<string, PortForward>;
+  /** Machines whose new ports are forwarded automatically; host store only. */
+  autoForward: ReadonlySet<string>;
+  /** Headless browsers on this machine. */
+  browsers: ReadonlyMap<string, BrowserInstance>;
+  /** Chromium found on this machine ("" when none); null until listed. */
+  browserExecutable: string | null;
   /** True once the first full list finished (successfully or not). */
   loaded: boolean;
   /** Last failure per section, cleared when that section loads again. */
@@ -56,7 +75,16 @@ export interface StoreState {
 }
 
 /** The sections kept as maps by id, and their item types. */
-type Items = { projects: Project; worktrees: Worktree; sessions: Session; agents: Agent; machines: Machine; transfers: Transfer };
+type Items = {
+  projects: Project;
+  worktrees: Worktree;
+  sessions: Session;
+  agents: Agent;
+  machines: Machine;
+  transfers: Transfer;
+  forwards: PortForward;
+  browsers: BrowserInstance;
+};
 type Keyed = keyof Items;
 type Item<K extends Keyed> = Items[K];
 
@@ -72,6 +100,11 @@ const empty: StoreState = {
   prs: new Map(),
   machines: new Map(),
   transfers: new Map(),
+  ports: null,
+  forwards: new Map(),
+  autoForward: new Set(),
+  browsers: new Map(),
+  browserExecutable: null,
   loaded: false,
   errors: {},
 };
@@ -101,6 +134,7 @@ export class Store {
   private readonly resyncDelayMs: number;
   /** The daemon answered watchEvents with UNIMPLEMENTED; lists still work. */
   private eventsUnsupported = false;
+  private urlSubs = new Set<(r: UrlOpenRequested) => void>();
 
   constructor(opts: StoreOptions = {}) {
     this.resyncDelayMs = opts.resyncDelayMs ?? 1000;
@@ -136,6 +170,13 @@ export class Store {
   dispose(): void {
     this.setClient(null);
     this.subs.clear();
+    this.urlSubs.clear();
+  }
+
+  /** A session on this machine asked to open a URL (xdg-open, open, $BROWSER). */
+  onUrlOpen(cb: (r: UrlOpenRequested) => void): () => void {
+    this.urlSubs.add(cb);
+    return () => this.urlSubs.delete(cb);
   }
 
   // --- actions: call the daemon, then apply the result without waiting for its event ---
@@ -265,6 +306,72 @@ export class Store {
     this.set({ transfers: m });
   }
 
+  // --- ports and forwards ---
+
+  /** Host store: forwards port on machineId to the host. Idempotent per machine and port. */
+  async startPortForward(machineId: string, remotePort: number, remoteHost = ""): Promise<PortForward> {
+    const fw = await this.need().startPortForward({ machineId, remotePort, remoteHost });
+    this.put("forwards", fw);
+    return fw;
+  }
+
+  async stopPortForward(id: string): Promise<void> {
+    await this.need().stopPortForward(id);
+    this.drop("forwards", id);
+  }
+
+  async setAutoForward(machineId: string, enabled: boolean): Promise<void> {
+    await this.need().setAutoForward(machineId, enabled);
+    const s = new Set(this.state.autoForward);
+    if (enabled) s.add(machineId);
+    else s.delete(machineId);
+    this.set({ autoForward: s });
+  }
+
+  /** The forward of machineId:port to the host, if there is one. */
+  forwardOf(machineId: string, port: number): PortForward | undefined {
+    return [...this.state.forwards.values()].find(
+      (f) => f.machineId === machineId && f.remotePort === port && (f.remoteHost === "" || isLoopback(f.remoteHost)),
+    );
+  }
+
+  // --- headless browsers ---
+
+  async startBrowser(worktreeId: string): Promise<BrowserInstance> {
+    const b = await this.need().startBrowser({ worktreeId });
+    this.put("browsers", b);
+    return b;
+  }
+
+  async stopBrowser(id: string): Promise<void> {
+    await this.need().stopBrowser(id);
+  }
+
+  // --- Coder (host store) ---
+
+  getCoderStatus(): Promise<CoderStatus> {
+    return this.need().getCoderStatus();
+  }
+
+  listCoderWorkspaces(): Promise<CoderWorkspace[]> {
+    return this.need().listCoderWorkspaces();
+  }
+
+  startCoderWorkspace(ref: string): Promise<CoderWorkspace> {
+    return this.need().startCoderWorkspace(ref);
+  }
+
+  stopCoderWorkspace(ref: string): Promise<CoderWorkspace> {
+    return this.need().stopCoderWorkspace(ref);
+  }
+
+  /** Adds a Coder workspace ("owner/name") as a machine and connects to it. */
+  async addCoderMachine(name: string, workspace: string, agent = ""): Promise<Machine> {
+    const m = await this.need().addMachine({ name, target: { case: "coder", value: { workspace, agent } }, connect: true });
+    this.put("machines", m);
+    return m;
+  }
+
   // --- sync ---
 
   private async sync(client: AvenClient): Promise<void> {
@@ -323,9 +430,12 @@ export class Store {
       c.listPullRequests(),
       this.host ? c.listMachines() : Promise.resolve([]),
       this.host ? c.listTransfers() : Promise.resolve([]),
+      c.listPorts(),
+      this.host ? c.listPortForwards() : Promise.resolve(null),
+      c.listBrowsers(),
     ]);
     if (!current()) return;
-    const [info, projects, worktrees, sessions, agents, kinds, github, prs, machines, transfers] = results;
+    const [info, projects, worktrees, sessions, agents, kinds, github, prs, machines, transfers, ports, forwards, browsers] = results;
     const next: Partial<StoreState> = { loaded: true };
     const errors = { ...this.state.errors };
     const take = <T>(section: Section, r: PromiseSettledResult<T>, ok: (v: T) => void) => {
@@ -346,6 +456,15 @@ export class Store {
     take("prs", prs, (v) => (next.prs = new Map(v.map((p) => [p.worktreeId, p]))));
     take("machines", machines, (v) => (next.machines = byId(v)));
     take("transfers", transfers, (v) => (next.transfers = byId(v)));
+    take("ports", ports, (v) => (next.ports = v));
+    take("forwards", forwards, (v) => {
+      next.forwards = byId(v?.forwards ?? []);
+      next.autoForward = new Set(v?.autoForwardMachines ?? []);
+    });
+    take("browsers", browsers, (v) => {
+      next.browsers = byId(v.browsers);
+      next.browserExecutable = v.executable;
+    });
     // A successful re-list means the event stream is back; keep its error only if it is still unsupported.
     if (!this.eventsUnsupported) delete errors.events;
     this.set({ ...next, errors });
@@ -391,6 +510,17 @@ export class Store {
         return this.drop("machines", k.value);
       case "transferUpserted":
         return this.put("transfers", k.value);
+      case "portsChanged":
+        return this.set({ ports: k.value.ports });
+      case "portForwardUpserted":
+        return this.put("forwards", k.value);
+      case "portForwardRemoved":
+        return this.drop("forwards", k.value);
+      case "browserUpserted":
+        return this.put("browsers", k.value);
+      case "urlOpenRequested":
+        for (const cb of this.urlSubs) cb(k.value);
+        return;
     }
   }
 
@@ -430,4 +560,10 @@ export class Store {
     this.state = { ...this.state, ...patch };
     this.subs.forEach((cb) => cb());
   }
+}
+
+/** Hosts that mean "this machine" in a URL or a bind address. */
+export function isLoopback(host: string): boolean {
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "0.0.0.0" || h === "::" || h.endsWith(".localhost");
 }

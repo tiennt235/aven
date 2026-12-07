@@ -1,0 +1,456 @@
+package access
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"google.golang.org/protobuf/proto"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/store"
+)
+
+func addrs(ss ...string) []netip.Addr {
+	var out []netip.Addr
+	for _, s := range ss {
+		out = append(out, netip.MustParseAddr(s))
+	}
+	return out
+}
+
+func TestFilterInterfaces(t *testing.T) {
+	raw := []rawInterface{
+		{name: "lo", up: true, loopback: true, addrs: addrs("127.0.0.1", "::1")},
+		{name: "eth1", up: false, addrs: addrs("10.1.1.1")},
+		{name: "tailscale0", up: true, addrs: addrs("100.101.102.103", "fd7a:115c:a1e0::1", "fe80::1")},
+		{name: "en0", up: true, addrs: addrs("192.168.1.5", "fe80::2", "169.254.3.3")},
+		{name: "utun3", up: true, addrs: addrs("100.88.1.2")},
+		{name: "utun4", up: true, addrs: addrs("10.8.0.2")},
+		{name: "weird", up: true, addrs: addrs("0.0.0.0", "::")},
+	}
+	got := filterInterfaces(raw, false)
+	want := map[string]struct {
+		addrs string
+		ts    bool
+	}{
+		"tailscale0": {"100.101.102.103 fd7a:115c:a1e0::1", true},
+		"en0":        {"192.168.1.5", false},
+		"utun3":      {"100.88.1.2", true},
+		"utun4":      {"10.8.0.2", false},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("interfaces = %v", got)
+	}
+	for _, ni := range got {
+		w, ok := want[ni.GetName()]
+		if !ok || strings.Join(ni.GetAddresses(), " ") != w.addrs || ni.GetIsTailscale() != w.ts {
+			t.Errorf("%s: %v, want %+v", ni.GetName(), ni, w)
+		}
+	}
+	if withLo := filterInterfaces(raw, true); !hasAddress(withLo, "127.0.0.1") {
+		t.Fatal("loopback missing when allowed")
+	}
+}
+
+// fixture runs a Service on loopback (allowed for tests only).
+type fixture struct {
+	t     *testing.T
+	svc   *Service
+	bus   *events.Bus
+	local *rpc.TestClient
+	port  uint32
+
+	mu     sync.Mutex
+	ifaces []rawInterface
+}
+
+func newFixture(t *testing.T, opts Options) *fixture {
+	t.Helper()
+	f := &fixture{t: t, ifaces: []rawInterface{{name: "lo", up: true, loopback: true, addrs: addrs("127.0.0.1")}}}
+	opts.AllowLoopback = true
+	opts.interfaces = func() ([]rawInterface, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return append([]rawInterface(nil), f.ifaces...), nil
+	}
+	if opts.PollInterval == 0 {
+		opts.PollInterval = 20 * time.Millisecond
+	}
+	srv := rpc.NewTestServer(t)
+	f.bus = events.New()
+	f.bus.Register(srv)
+	svc, err := New(context.Background(), store.OpenTest(t), f.bus, srv, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(svc.Close)
+	svc.Register(srv)
+	f.svc = svc
+	f.local = rpc.StartTest(t, srv)
+	f.port = freePort(t)
+	return f
+}
+
+func (f *fixture) setInterfaces(ifs []rawInterface) {
+	f.mu.Lock()
+	f.ifaces = ifs
+	f.mu.Unlock()
+}
+
+func freePort(t *testing.T) uint32 {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return uint32(ln.Addr().(*net.TCPAddr).Port)
+}
+
+func (f *fixture) setAccess(enabled bool, bind string) *avenv1.ServerFrame {
+	return f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetRemoteAccess{SetRemoteAccess: &avenv1.SetRemoteAccessRequest{Enabled: enabled, BindAddress: bind, Port: f.port}}})
+}
+
+// enable turns remote access on at 127.0.0.1 and returns its origin.
+func (f *fixture) enable() string {
+	f.t.Helper()
+	ra := f.setAccess(true, "127.0.0.1").GetRemoteAccess()
+	if ra.GetError() != "" || len(ra.GetUrls()) != 1 {
+		f.t.Fatalf("enable: %v", ra)
+	}
+	return strings.TrimSuffix(ra.GetUrls()[0], "/")
+}
+
+func (f *fixture) pairing() *avenv1.Pairing {
+	f.t.Helper()
+	p := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreatePairing{CreatePairing: &avenv1.CreatePairingRequest{DeviceNameHint: "phone"}}}).GetPairing()
+	if p == nil {
+		f.t.Fatal("create_pairing failed")
+	}
+	return p
+}
+
+// pair POSTs /api/pair and returns the status and response.
+func pair(t *testing.T, hc *http.Client, origin string, req pairRequest) (int, pairResponse) {
+	t.Helper()
+	b, _ := json.Marshal(req)
+	r, _ := http.NewRequest(http.MethodPost, origin+"/api/pair", bytes.NewReader(b))
+	r.Header.Set("Origin", origin)
+	r.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out pairResponse
+	json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+// dialRPC opens the remote WebSocket; header may carry Cookie and Origin.
+func dialRPC(origin string, header http.Header, protocols ...string) (*websocket.Conn, *http.Response, error) {
+	return websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(origin, "http")+rpc.Path,
+		&websocket.DialOptions{HTTPHeader: header, Subprotocols: protocols})
+}
+
+func call(t *testing.T, ws *websocket.Conn, f *avenv1.ClientFrame) *avenv1.ServerFrame {
+	t.Helper()
+	b, _ := proto.Marshal(f)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := ws.Write(ctx, websocket.MessageBinary, b); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		_, data, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		out := &avenv1.ServerFrame{}
+		proto.Unmarshal(data, out)
+		if out.Id == f.Id && out.End {
+			return out
+		}
+	}
+}
+
+func getInfo(id uint64) *avenv1.ClientFrame {
+	return &avenv1.ClientFrame{Id: id, Call: &avenv1.ClientFrame_GetInfo{GetInfo: &avenv1.GetInfoRequest{}}}
+}
+
+func TestSetRemoteAccessValidation(t *testing.T) {
+	f := newFixture(t, Options{})
+	for _, bind := range []string{"0.0.0.0", "::", "192.0.2.77", "not-an-ip", ""} {
+		if r := f.setAccess(true, bind); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+			t.Errorf("bind %q accepted: %v", bind, r)
+		}
+	}
+	// Production refuses loopback.
+	prod, err := New(context.Background(), store.OpenTest(t), events.New(), rpc.NewTestServer(t), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer prod.Close()
+	if _, err := prod.SetRemoteAccess(context.Background(), &avenv1.SetRemoteAccessRequest{Enabled: true, BindAddress: "127.0.0.1"}); err == nil {
+		t.Fatal("loopback accepted without AllowLoopback")
+	}
+
+	origin := f.enable()
+	ra := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetRemoteAccess{GetRemoteAccess: &avenv1.GetRemoteAccessRequest{}}}).GetRemoteAccess()
+	if !ra.GetEnabled() || ra.GetBindAddress() != "127.0.0.1" || ra.GetPort() != f.port || ra.GetUrls()[0] != origin+"/" || len(ra.GetInterfaces()) != 1 {
+		t.Fatalf("get_remote_access = %v", ra)
+	}
+	if ra := f.setAccess(false, "127.0.0.1").GetRemoteAccess(); ra.GetEnabled() || len(ra.GetUrls()) != 0 {
+		t.Fatalf("disable = %v", ra)
+	}
+	if _, err := http.Get(origin + "/"); err == nil {
+		t.Fatal("still listening after disable")
+	}
+}
+
+func TestRelistensWhenInterfaceReturns(t *testing.T) {
+	f := newFixture(t, Options{})
+	origin := f.enable()
+	lo := f.ifaces
+	f.setInterfaces(nil) // the VPN goes down
+	waitFor(t, "listener to stop", func() bool {
+		ra, _ := f.svc.RemoteAccess()
+		return len(ra.GetUrls()) == 0 && strings.Contains(ra.GetError(), "is the VPN up")
+	})
+	f.setInterfaces(lo)
+	waitFor(t, "listener to return", func() bool {
+		ra, _ := f.svc.RemoteAccess()
+		return len(ra.GetUrls()) == 1 && ra.GetError() == ""
+	})
+	if resp, err := http.Get(origin + "/rpc"); err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("after re-listen: %v %v", resp, err)
+	}
+}
+
+func TestRemoteRPCAuth(t *testing.T) {
+	f := newFixture(t, Options{})
+	evctx, stopEvents := context.WithCancel(context.Background())
+	defer stopEvents()
+	events := f.bus.Subscribe(evctx)
+	origin := f.enable()
+
+	// No credentials.
+	if _, resp, err := dialRPC(origin, http.Header{"Origin": {origin}}); err == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("no cookie: %v %v", resp, err)
+	}
+
+	// Pair with the URL's secret; the browser gets an HttpOnly cookie.
+	p := f.pairing()
+	secret := p.GetUrl()[strings.Index(p.GetUrl(), "#")+1:]
+	if !strings.HasPrefix(p.GetUrl(), origin+"/pair#") || len(p.GetCode()) != 8 {
+		t.Fatalf("pairing = %v", p)
+	}
+	jar, _ := cookiejar.New(nil)
+	browser := &http.Client{Jar: jar}
+	code, pr := pair(t, browser, origin, pairRequest{Secret: secret, Name: "  My   phone "})
+	if code != http.StatusOK || pr.DeviceID == "" || pr.Token != "" {
+		t.Fatalf("pair = %d %+v", code, pr)
+	}
+	u, _ := http.NewRequest(http.MethodGet, origin, nil)
+	cookies := jar.Cookies(u.URL)
+	if len(cookies) != 1 || cookies[0].Name != CookieName {
+		t.Fatalf("cookies = %v", cookies)
+	}
+	select {
+	case e := <-events:
+		if e.GetDevicePaired().GetName() != "My phone" {
+			t.Fatalf("event = %v", e)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("no device_paired event")
+	}
+	cookie := http.Header{"Origin": {origin}, "Cookie": {CookieName + "=" + cookies[0].Value}}
+
+	// A cookie from the wrong origin is refused.
+	if _, resp, err := dialRPC(origin, http.Header{"Origin": {"http://evil.example"}, "Cookie": cookie["Cookie"]}); err == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("bad origin: %v %v", resp, err)
+	}
+
+	ws, _, err := dialRPC(origin, cookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	if r := call(t, ws, getInfo(1)); r.GetGetInfo() == nil {
+		t.Fatalf("get_info remotely = %v", r)
+	}
+	// Settings and pairing calls are local only.
+	for i, c := range []*avenv1.ClientFrame{
+		{Call: &avenv1.ClientFrame_GetRemoteAccess{GetRemoteAccess: &avenv1.GetRemoteAccessRequest{}}},
+		{Call: &avenv1.ClientFrame_SetRemoteAccess{SetRemoteAccess: &avenv1.SetRemoteAccessRequest{}}},
+		{Call: &avenv1.ClientFrame_CreatePairing{CreatePairing: &avenv1.CreatePairingRequest{}}},
+		{Call: &avenv1.ClientFrame_ListDevices{ListDevices: &avenv1.ListDevicesRequest{}}},
+		{Call: &avenv1.ClientFrame_RevokeDevice{RevokeDevice: &avenv1.RevokeDeviceRequest{DeviceId: pr.DeviceID}}},
+	} {
+		c.Id = uint64(10 + i)
+		if r := call(t, ws, c); r.GetError().GetMessage() != "local only" {
+			t.Errorf("%T remotely = %v", c.Call, r)
+		}
+	}
+
+	// A native client: token in the subprotocol, no cookie, no Origin.
+	p = f.pairing()
+	code, native := pair(t, http.DefaultClient, origin, pairRequest{Code: strings.ToLower(p.GetCode()[:4]) + "-" + p.GetCode()[4:], ReturnToken: true})
+	if code != http.StatusOK || native.Token == "" {
+		t.Fatalf("pair by code = %d %+v", code, native)
+	}
+	ws2, resp, err := dialRPC(origin, nil, rpc.Subprotocol, tokenProtocolPrefix+native.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws2.CloseNow()
+	if resp.Header.Get("Sec-WebSocket-Protocol") != rpc.Subprotocol {
+		t.Fatalf("subprotocol = %q", resp.Header.Get("Sec-WebSocket-Protocol"))
+	}
+	if r := call(t, ws2, getInfo(1)); r.GetGetInfo() == nil {
+		t.Fatalf("native get_info = %v", r)
+	}
+
+	devs := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListDevices{ListDevices: &avenv1.ListDevicesRequest{}}}).GetDeviceList().GetDevices()
+	if len(devs) != 2 || devs[0].GetName() != "My phone" || devs[1].GetName() != "phone" || !strings.HasPrefix(devs[0].GetLastAddress(), "127.0.0.1:") || devs[0].GetLastSeenUnixMs() == 0 {
+		t.Fatalf("list_devices = %v", devs)
+	}
+
+	// Revoking closes the device's connection and its token stops working.
+	if r := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_RevokeDevice{RevokeDevice: &avenv1.RevokeDeviceRequest{DeviceId: pr.DeviceID}}}); r.GetOk() == nil {
+		t.Fatalf("revoke = %v", r)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, _, err := ws.Read(ctx); err == nil || ctx.Err() != nil {
+		t.Fatalf("revoked connection still open: %v", err)
+	}
+	if _, resp, err := dialRPC(origin, cookie); err == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("revoked token: %v %v", resp, err)
+	}
+	// The other device is unaffected.
+	if r := call(t, ws2, getInfo(2)); r.GetGetInfo() == nil {
+		t.Fatalf("other device after revoke = %v", r)
+	}
+}
+
+func TestPairingRules(t *testing.T) {
+	f := newFixture(t, Options{PairingTTL: 200 * time.Millisecond, PairAttemptsPerMinute: 1000})
+	if r := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreatePairing{CreatePairing: &avenv1.CreatePairingRequest{}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("pairing while disabled = %v", r)
+	}
+	origin := f.enable()
+
+	p := f.pairing()
+	for _, c := range p.GetCode() {
+		if !strings.ContainsRune(crockford, c) {
+			t.Fatalf("code %q is not Crockford base32", p.GetCode())
+		}
+	}
+	if d := time.Until(time.UnixMilli(p.GetExpiresAtUnixMs())); d <= 0 || d > 200*time.Millisecond {
+		t.Fatalf("expiry in %s", d)
+	}
+	if code, _ := pair(t, http.DefaultClient, origin, pairRequest{Code: "WRONG000"}); code != http.StatusUnauthorized {
+		t.Fatalf("wrong code = %d", code)
+	}
+	if code, _ := pair(t, http.DefaultClient, origin, pairRequest{Code: p.GetCode()}); code != http.StatusOK {
+		t.Fatalf("code = %d", code)
+	}
+	if code, _ := pair(t, http.DefaultClient, origin, pairRequest{Code: p.GetCode()}); code != http.StatusUnauthorized {
+		t.Fatalf("code reused = %d", code)
+	}
+
+	// Expired offers are refused. Only a lower bound on time is needed.
+	p = f.pairing()
+	time.Sleep(250 * time.Millisecond)
+	secret := p.GetUrl()[strings.Index(p.GetUrl(), "#")+1:]
+	if code, _ := pair(t, http.DefaultClient, origin, pairRequest{Secret: secret}); code != http.StatusUnauthorized {
+		t.Fatalf("expired secret = %d", code)
+	}
+
+	// Cross-origin pairing is refused.
+	b, _ := json.Marshal(pairRequest{Code: f.pairing().GetCode()})
+	r, _ := http.NewRequest(http.MethodPost, origin+"/api/pair", bytes.NewReader(b))
+	r.Header.Set("Origin", "http://evil.example")
+	if resp, err := http.DefaultClient.Do(r); err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-origin pair: %v %v", resp, err)
+	}
+}
+
+func TestPairingRateLimit(t *testing.T) {
+	f := newFixture(t, Options{})
+	origin := f.enable()
+	for i := 0; i < 5; i++ {
+		if code, _ := pair(t, http.DefaultClient, origin, pairRequest{Code: "AAAAAAAA"}); code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d = %d", i, code)
+		}
+	}
+	// The sixth attempt in a minute is refused, even with a valid code.
+	if code, _ := pair(t, http.DefaultClient, origin, pairRequest{Code: f.pairing().GetCode()}); code != http.StatusTooManyRequests {
+		t.Fatalf("sixth attempt = %d", code)
+	}
+}
+
+func TestStaticWebClient(t *testing.T) {
+	web := t.TempDir()
+	os.MkdirAll(filepath.Join(web, "assets"), 0o755)
+	os.WriteFile(filepath.Join(web, "index.html"), []byte("<!doctype html><title>Aven</title>"), 0o644)
+	os.WriteFile(filepath.Join(web, "assets", "index-abc123.js"), []byte("console.log(1)"), 0o644)
+	os.WriteFile(filepath.Join(web, "manifest.webmanifest"), []byte("{}"), 0o644)
+	os.WriteFile(filepath.Join(filepath.Dir(web), "secret.txt"), []byte("no"), 0o644)
+	f := newFixture(t, Options{WebDir: web})
+	origin := f.enable()
+
+	get := func(p string) (*http.Response, string) {
+		t.Helper()
+		resp, err := http.Get(origin + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp, string(b)
+	}
+	for _, c := range []struct{ path, typ, cache, body string }{
+		{"/", "text/html; charset=utf-8", "no-cache", "<!doctype html>"},
+		{"/pair", "text/html; charset=utf-8", "no-cache", "<!doctype html>"},
+		{"/machines/abc", "text/html; charset=utf-8", "no-cache", "<!doctype html>"},
+		{"/assets/index-abc123.js", "text/javascript; charset=utf-8", "public, max-age=31536000, immutable", "console.log"},
+		{"/manifest.webmanifest", "application/manifest+json", "no-cache", "{}"},
+	} {
+		resp, body := get(c.path)
+		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != c.typ || resp.Header.Get("Cache-Control") != c.cache || !strings.HasPrefix(body, c.body) {
+			t.Errorf("GET %s = %d %q %q %q", c.path, resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Get("Cache-Control"), body)
+		}
+	}
+	for _, p := range []string{"/assets/missing.js", "/../secret.txt", "/%2e%2e/secret.txt", "/api/nope"} {
+		if resp, body := get(p); resp.StatusCode != http.StatusNotFound || body == "no" {
+			t.Errorf("GET %s = %d %q", p, resp.StatusCode, body)
+		}
+	}
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

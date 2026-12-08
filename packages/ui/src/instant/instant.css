@@ -7,7 +7,7 @@
   position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-xl);
   border: 1px solid color-mix(in srgb, var(--aven-accent) 70%, var(--border)); background: var(--aven-accent); color: var(--on-accent);
   box-shadow: var(--shadow-pop); cursor: pointer;
-  transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+  transition: transform var(--duration-control) var(--ease-out), box-shadow var(--duration-control) var(--ease-out);
 }
 .instant-fab:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-float); }
 .instant-fab:disabled { opacity: 0.55; cursor: default; }

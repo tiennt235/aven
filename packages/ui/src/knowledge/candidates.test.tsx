@@ -157,8 +157,7 @@ function page(store: CandidateStore, extra: Partial<KnowledgePageProps> = {}) {
       store={store}
       worktree={{ id: "wt_login", path: "/w/aven/fix-login" }}
       projectName="aven"
-      worktreeName={(m, id) => (m === "" && id === "wt_login" ? "fix-login" : undefined)}
-      onOpenWorktree={open}
+      sourceLink={(src) => (src.machine === "" && src.worktreeId === "wt_login" ? { label: "fix-login", open: () => open(src.machine, src.worktreeId) } : undefined)}
       {...extra}
     />,
   );
@@ -218,6 +217,21 @@ describe("KnowledgePage review", () => {
     });
     expect(store.draftCount()).toBe(1);
     expect(within(screen.getByRole("region", { name: "Approved (2)" })).getByText("Retry budget")).toBeTruthy();
+  });
+
+  it("records the terminal session a selection was distilled from", async () => {
+    const store = new CandidateStore(memoryStorage());
+    page(store, { initialSource: { kind: "terminal", text: "$ go test ./...", label: "terminal selection" }, sourceSessionId: "ses_9", machine: "m_build" });
+    await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
+    fireEvent.click(screen.getByRole("button", { name: "Distill" }));
+    await waitFor(() => expect(store.draftCount()).toBe(3));
+    expect(store.list("vlt_brain")[0]!.source).toEqual({
+      label: "terminal selection",
+      machine: "m_build",
+      worktreeId: "wt_login",
+      worktreePath: "/w/aven/fix-login",
+      sessionId: "ses_9",
+    });
   });
 
   it("approves one card alone, rejects another, which stays until Clear rejected", async () => {

@@ -53,8 +53,8 @@ export function WorktreeView({
   browser?: ReactNode;
   browserOpen?: boolean;
   onToggleBrowser?: () => void;
-  /** "Distill selection…" in a terminal: hand the text to the knowledge flow. */
-  onDistill?: (text: string) => void;
+  /** "Distill selection…" in a terminal, with that terminal's session id. */
+  onDistill?: (text: string, sessionId: string) => void;
 }) {
   const [withProfile, setWithProfile] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -200,7 +200,7 @@ export function WorktreeView({
 
           <div className="terminals">
             {sessions.map((s) => (
-              <TerminalPane key={s.id} client={state.client} session={s} visible={s.id === active?.id} onClose={() => close(s.id)} onDistill={onDistill} />
+              <TerminalPane key={s.id} client={state.client} session={s} visible={s.id === active?.id} onClose={() => close(s.id)} onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined} />
             ))}
             {sessions.length === 0 ? (
               <div className="terminals-empty">

@@ -16,7 +16,7 @@ import { describeError } from "./errors.js";
 import { PortsPanel, PortsStrip } from "./PortsPanel.js";
 import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
-import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource } from "./knowledge/index.js";
+import { KnowledgePage, WorktreeKnowledge, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { hostReachable, isOpenable, isWebUrl } from "./urls.js";
@@ -26,7 +26,7 @@ import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
 import { HostView, MachinesPage, ProjectsPage } from "./HostView.js";
-import { worktreeBranch, worktreeLabel } from "./model.js";
+import { sessionLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { Sidebar } from "./Sidebar.js";
@@ -34,7 +34,7 @@ import { useConnection } from "./useConnection.js";
 import { adjacentWorktree, isMac, navShortcut, useNav } from "./nav.js";
 import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
-import { PanelFiles, PanelKnowledge, WorktreePanel } from "./WorktreePanel.js";
+import { PanelFiles, WorktreePanel } from "./WorktreePanel.js";
 import { PrPanel } from "./pr.js";
 import { EmptyState } from "./primitives/States.js";
 import { Menu } from "lucide-react";
@@ -65,13 +65,15 @@ export interface AppProps {
 }
 
 /** What "Distill selection…" and similar entry points hand to the knowledge flow. */
-export type KnowledgeRequest = { kind: "terminal"; text: string; worktreeId: string; machine: string };
+export type KnowledgeRequest = { kind: "terminal"; text: string; worktreeId: string; machine: string; sessionId?: string | undefined };
 
 /** The knowledge view's source and a key that remounts the panel for each new request. */
 interface KnowledgeOpen {
   seq: number;
   machine: string;
   source?: KnowledgeSource;
+  /** The terminal session the source text was selected in. */
+  sessionId?: string | undefined;
 }
 
 let toastSeq = 0;
@@ -100,7 +102,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const [instant, setInstant] = useState<{ sessionId: string; seq: number } | null>(null);
   /** Opens the knowledge view for a worktree, with a source when one was picked. */
   const openKnowledge = (r: KnowledgeRequest) => {
-    setKnowledge((k) => ({ seq: k.seq + 1, machine: r.machine, source: terminalSource(r.text) }));
+    setKnowledge((k) => ({ seq: k.seq + 1, machine: r.machine, source: terminalSource(r.text), sessionId: r.sessionId }));
     setView({ kind: "knowledge", worktreeId: r.worktreeId });
   };
 
@@ -121,6 +123,22 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
     if (machineId === HOST && !worktreeId) return setInstant((i) => ({ sessionId, seq: (i?.seq ?? 0) + 1 }));
     nav.openWorktree(machineId, worktreeId, sessionId);
+  };
+
+  /** A candidate's source as a link: its session while that exists, else its worktree. */
+  const sourceLink: ResolveSource = (s) => {
+    const m = s.machine ?? HOST;
+    if (!fleet.has(m)) return undefined;
+    const st = fleet.store(m).getState();
+    const sessionId = s.sessionId || (s.agentId ? st.agents.get(s.agentId)?.sessionId : undefined);
+    const session = sessionId ? st.sessions.get(sessionId) : undefined;
+    if (session) {
+      const agent = [...st.agents.values()].find((a) => a.sessionId === session.id);
+      return { label: `${sessionLabel(session, agent)} session`, open: () => openSession(m, session.worktreeId, session.id) };
+    }
+    const w = s.worktreeId ? st.worktrees.get(s.worktreeId) : undefined;
+    if (w) return { label: worktreeLabel(w, st.projects.get(w.projectId)?.name), open: () => nav.openWorktree(m, w.id) };
+    return undefined;
   };
 
   const inbox = useNotifications(fleet);
@@ -457,8 +475,14 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                   />
                 }
                 knowledge={
-                  <PanelKnowledge
+                  <WorktreeKnowledge
+                    key={`${machine}/${worktree.id}`}
+                    client={hostState.client}
+                    machine={machine}
+                    worktreeId={worktree.id}
                     label={worktreeLabel(worktree, project?.name)}
+                    projectName={project?.name}
+                    projectId={machine === HOST ? worktree.projectId : undefined}
                     onOpen={() => {
                       setKnowledge((k) => ({ seq: k.seq + 1, machine }));
                       setView({ kind: "knowledge", worktreeId: worktree.id });
@@ -469,7 +493,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
             }
             browserOpen={pane?.open ?? false}
             onToggleBrowser={() => panes.setOpen(paneKey, !pane?.open)}
-            onDistill={(text) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine })}
+            onDistill={(text, sessionId) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine, sessionId })}
             browser={
               pane ? (
                 <BrowserPane
@@ -520,11 +544,8 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 worktreeId={view.worktreeId}
                 source={knowledge.source}
                 openExternal={localClient ? openSystem : undefined}
-                worktreeName={(m, id) => {
-                  const w = fleet.has(m) ? fleet.store(m).getState().worktrees.get(id) : undefined;
-                  return w ? worktreeLabel(w) : undefined;
-                }}
-                onOpenWorktree={(m, id) => nav.openWorktree(m, id)}
+                sourceSessionId={knowledge.sessionId}
+                sourceLink={sourceLink}
                 onClose={() =>
                   setView(view.worktreeId && state?.worktrees.has(view.worktreeId) ? { kind: "worktree", worktreeId: view.worktreeId } : { kind: "home" })
                 }
@@ -591,8 +612,8 @@ function KnowledgeView({
   worktreeId,
   source,
   openExternal,
-  worktreeName,
-  onOpenWorktree,
+  sourceSessionId,
+  sourceLink,
   onClose,
 }: {
   hostState: StoreState;
@@ -604,8 +625,8 @@ function KnowledgeView({
   source?: KnowledgeSource | undefined;
   /** Desktop on the host only: opens notes in the host's Obsidian. */
   openExternal?: ((url: string) => void) | undefined;
-  worktreeName: (machine: string, worktreeId: string) => string | undefined;
-  onOpenWorktree: (machine: string, worktreeId: string) => void;
+  sourceSessionId?: string | undefined;
+  sourceLink: ResolveSource;
   onClose: () => void;
 }) {
   const client = hostState.client;
@@ -621,11 +642,11 @@ function KnowledgeView({
       machineLabel={machineLabel}
       worktree={wt ? { id: wt.id, path: wt.path } : undefined}
       projectId={projectId}
-      projectName={projectId ? hostState.projects.get(projectId)?.name : undefined}
+      projectName={wt ? state?.projects.get(wt.projectId)?.name : undefined}
       initialSource={source}
       openExternal={openExternal}
-      worktreeName={worktreeName}
-      onOpenWorktree={onOpenWorktree}
+      sourceLink={sourceLink}
+      sourceSessionId={sourceSessionId}
       onClose={onClose}
     />
   );

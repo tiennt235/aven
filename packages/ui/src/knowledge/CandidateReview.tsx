@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } f
 import type { Vault } from "@aven/protocol";
 import { EmptyState } from "../primitives/States.js";
 import { useAction } from "../useAction.js";
-import { useCandidates, type Candidate, type CandidateStore } from "./candidates.js";
+import { useCandidates, type Candidate, type CandidateStore, type ResolveSource } from "./candidates.js";
 import { MarkdownPreview } from "./MarkdownPreview.js";
 import { commitMessage, type KnowledgeClient } from "./model.js";
 
@@ -12,9 +12,8 @@ export interface CandidateReviewProps {
   client: Pick<KnowledgeClient, "saveNotes">;
   vaults: Vault[];
   store: CandidateStore;
-  /** The source worktree's name, or undefined when it is gone (no link then). */
-  worktreeName?: (machine: string, worktreeId: string) => string | undefined;
-  onOpenWorktree?: (machine: string, worktreeId: string) => void;
+  /** The candidate's session (if it still exists) or worktree, as a link. */
+  sourceLink?: ResolveSource | undefined;
   onNewDistill: () => void;
 }
 
@@ -24,7 +23,7 @@ export interface CandidateReviewProps {
  * (saved to the vault, alone or as a batch with an editable commit message)
  * or rejected; rejected ones stay until "Clear rejected".
  */
-export function CandidateReview({ client, vaults, store, worktreeName, onOpenWorktree, onNewDistill }: CandidateReviewProps) {
+export function CandidateReview({ client, vaults, store, sourceLink, onNewDistill }: CandidateReviewProps) {
   useCandidates(store);
   const groups = vaults.map((v) => ({ vault: v, list: store.list(v.id) })).filter((g) => g.list.length > 0);
 
@@ -52,8 +51,7 @@ export function CandidateReview({ client, vaults, store, worktreeName, onOpenWor
           list={list}
           store={store}
           showVault={groups.length > 1}
-          worktreeName={worktreeName}
-          onOpenWorktree={onOpenWorktree}
+          sourceLink={sourceLink}
         />
       ))}
     </div>
@@ -66,16 +64,14 @@ function VaultCandidates({
   list,
   store,
   showVault,
-  worktreeName,
-  onOpenWorktree,
+  sourceLink,
 }: {
   client: CandidateReviewProps["client"];
   vault: Vault;
   list: Candidate[];
   store: CandidateStore;
   showVault: boolean;
-  worktreeName: CandidateReviewProps["worktreeName"];
-  onOpenWorktree: CandidateReviewProps["onOpenWorktree"];
+  sourceLink: CandidateReviewProps["sourceLink"];
 }) {
   const drafts = list.filter((c) => c.status === "draft");
   const rejected = list.filter((c) => c.status === "rejected");
@@ -156,8 +152,7 @@ function VaultCandidates({
                     })
                   }
                   busy={save.busy}
-                  worktreeName={worktreeName}
-                  onOpenWorktree={onOpenWorktree}
+                  sourceLink={sourceLink}
                   onEdit={(patch) => store.update(vault.id, c.id, patch)}
                   onApprove={() => void approve([c], commitMessage([c]))}
                   onReject={() => store.reject(vault.id, c.id)}
@@ -229,8 +224,7 @@ function CandidateCard({
   checked,
   onCheck,
   busy,
-  worktreeName,
-  onOpenWorktree,
+  sourceLink,
   onEdit,
   onApprove,
   onReject,
@@ -239,15 +233,14 @@ function CandidateCard({
   checked: boolean;
   onCheck: (on: boolean) => void;
   busy: boolean;
-  worktreeName: CandidateReviewProps["worktreeName"];
-  onOpenWorktree: CandidateReviewProps["onOpenWorktree"];
+  sourceLink: CandidateReviewProps["sourceLink"];
   onEdit: (patch: Partial<Pick<Candidate, "path" | "markdown">>) => void;
   onApprove: () => void;
   onReject: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const s = c.source;
-  const wtName = s.worktreeId ? worktreeName?.(s.machine ?? "", s.worktreeId) : undefined;
+  const link = sourceLink?.(s);
   return (
     <article className="kn-card" aria-label={`Candidate: ${c.title}`}>
       <div className="kn-card-head">
@@ -265,11 +258,11 @@ function CandidateCard({
         <dt>Source</dt>
         <dd>
           {s.label || "unknown"}
-          {s.worktreeId && wtName && onOpenWorktree ? (
+          {link ? (
             <>
               {" · "}
-              <button type="button" className="kn-link" onClick={() => onOpenWorktree(s.machine ?? "", s.worktreeId!)}>
-                {wtName}
+              <button type="button" className="kn-link" onClick={link.open}>
+                {link.label}
               </button>
             </>
           ) : s.worktreePath ? (

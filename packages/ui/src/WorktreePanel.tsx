@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { BookOpen, Maximize2, X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
 import type { Worktree } from "@aven/protocol";
 import type { FileEnv } from "./fileEnv.js";
 import { FilePane } from "./FilePane.js";
@@ -170,18 +170,5 @@ export function PanelFiles({
         </button>
       </div>
     </>
-  );
-}
-
-/** Knowledge tab: until the local graph lands, the way into Knowledge for this worktree. */
-export function PanelKnowledge({ label, onOpen }: { label: string; onOpen: () => void }) {
-  return (
-    <div className="ctx-knowledge">
-      <p className="muted">Distill this worktree's agent transcripts into notes, or review what was distilled from it.</p>
-      <button type="button" className="btn" onClick={onOpen}>
-        <Icon icon={BookOpen} size={ICON.sm} />
-        Open Knowledge for {label}
-      </button>
-    </div>
   );
 }

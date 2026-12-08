@@ -163,7 +163,7 @@ describe("5k-note vault", () => {
     expect(sim.alpha()).toBeLessThan(sim.alphaMin());
     expect(nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))).toBe(true);
     console.info(`5k vault: build ${build.toFixed(0)} ms, settle ${layout.toFixed(0)} ms (${nodes.length} nodes, ${links.length} edges)`);
-  });
+  }, 90_000); // seconds of layout in jsdom; the full suite runs it beside the Go tests
 });
 
 function vault(extra: { name?: string; path?: string } = {}): Vault {

@@ -327,7 +327,7 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 
 ### Worktree context panel
 - Right of the terminals, only while a worktree is open: tabs Files, PR, Ports (with a count) and Knowledge, and a close button. 300px by default; drag its left edge or focus the edge and use the arrow keys (Shift for 30px steps, Home/End for the limits) between 280 and 340px. Open/closed, width and tab are remembered (`aven.nav`).
-- Files: the worktree's folder in a file pane; a file opens in the Files view, "Open full view" opens Files at the pane's folder. PR: the pull request summary, checks and "Send log to agent". Ports: the worktree's listening ports as chips. Knowledge: an entry into Knowledge scoped to this worktree, until the local graph lands. Each tab has an empty state instead of disappearing.
+- Files: the worktree's folder in a file pane; a file opens in the Files view, "Open full view" opens Files at the pane's folder. PR: the pull request summary, checks and "Send log to agent". Ports: the worktree's listening ports as chips. Knowledge: drafts distilled from this worktree that wait for review (kind, title, two lines of reason; a row opens Knowledge), the project's local graph (centred on the project node, depth 1 or 2; empty states for no vault, no notes, or none for the project) and "Open Knowledge for <worktree>". Each tab has an empty state instead of disappearing.
 - At 1024px and below it is a sheet over the terminals from the right, over a scrim, closed until asked for and not remembered; on phones (<= 720px) a bottom sheet of 70vh. Sheets register with `useOverlay`, take focus on opening, and close on Escape or a scrim click.
 
 ### Worktree labels
@@ -384,6 +384,7 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 - Drafts are selected by default; the sticky approve bar holds the editable commit message, Push and "Approve n selected". A card's own Approve saves just that note with the default message.
 - Rejected and approved candidates stay as compact rows (Restore; commit SHA) until "Clear rejected" / "Clear approved".
 - The Knowledge destination's count is the number of drafts awaiting review.
+- A card's source link opens the agent or terminal session it came from while that session exists, else its worktree; with neither, the source is plain text.
 
 ### Knowledge graph
 - `knowledge/graph/`: a d3-force layout on Canvas 2D. The canvas reads the color tokens and `--font-ui` at draw time and repaints when the OS theme flips; it is DPR-aware.

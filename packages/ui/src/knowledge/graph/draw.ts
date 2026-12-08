@@ -155,7 +155,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: Scene, t: Theme): void {
   const many = s.nodes.length > 400;
   const all = view.k >= (many ? 2.2 : 1.1);
   for (const n of s.nodes) {
-    const featured = n.id === s.active || n.id === s.selected || (s.focus?.has(n.id) ?? false) || s.matches.has(n.id);
+    // Neighbours' labels only once there is room for them; the focus and matches always.
+    const featured = n.id === s.active || n.id === s.selected || (view.k >= 0.7 && (s.focus?.has(n.id) ?? false)) || s.matches.has(n.id);
     if (!(featured || (all && bright(n.id))) || !inView(n)) continue;
     const sx = n.x * view.k + view.x;
     const sy = (n.y + n.r) * view.k + view.y + 3;

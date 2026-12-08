@@ -117,8 +117,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const { width, height } = size.current;
     if (!b || !width || !height) return;
     // Room for labels at the sides and under the lowest dots; small graphs are not blown up.
-    const padX = 64;
-    const padY = 32;
+    const padX = Math.min(64, width * 0.12);
+    const padY = Math.min(32, height * 0.1);
     const k = Math.min(2, Math.max(MIN_K, Math.min((width - padX * 2) / (b.x1 - b.x0 || 1), (height - padY * 2) / (b.y1 - b.y0 || 1))));
     view.current = { k, x: width / 2 - ((b.x0 + b.x1) / 2) * k, y: height / 2 - ((b.y0 + b.y1) / 2) * k };
     schedule();

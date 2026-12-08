@@ -51,7 +51,7 @@ func TestInheritedFDsAreClosed(t *testing.T) {
 	sock := filepath.Join(dir, "d.sock")
 	cmd := exec.Command(bin, "serve", "--socket", sock, "--db", filepath.Join(dir, "avend.db"),
 		"--worktree-root", filepath.Join(dir, "wt"), "--web-dir", dir)
-	cmd.Env = append(os.Environ(), "AVEN_HOME="+filepath.Join(dir, "home"), "HOME="+dir)
+	cmd.Env = append(os.Environ(), "AVEN_HOME="+filepath.Join(dir, "home"), "HOME="+dir, "AVEN_SKIP_SHELL_PATH=1")
 	// fd 9 in avend: fds 3-8 are closed, so a stray 9 can only be this one.
 	cmd.ExtraFiles = []*os.File{nil, nil, nil, nil, nil, nil, lf}
 	var log strings.Builder

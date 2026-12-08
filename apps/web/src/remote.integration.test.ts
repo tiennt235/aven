@@ -67,7 +67,7 @@ describe.skipIf(!existsSync(bin) || !addr)("remote access with a paired web clie
     const sock = join(dir, "d.sock");
     daemon = spawn(bin, ["serve", "--socket", sock, "--db", join(dir, "avend.db"), "--web-dir", web, "--worktree-root", join(dir, "wt")], {
       stdio: "ignore",
-      env: { ...process.env, AVEN_HOME: dir },
+      env: { ...process.env, AVEN_HOME: dir, AVEN_SKIP_SHELL_PATH: "1" },
     });
     for (let i = 0; i < 250 && !existsSync(sock); i++) await new Promise((r) => setTimeout(r, 20));
     local = new WebSocket(`ws+unix://${sock}:/rpc`);

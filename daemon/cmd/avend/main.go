@@ -28,6 +28,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/projects"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
+	"github.com/tiennt235/aven/daemon/internal/shellenv"
 	"github.com/tiennt235/aven/daemon/internal/store"
 	"github.com/tiennt235/aven/daemon/internal/version"
 )
@@ -96,6 +97,9 @@ func serve(args []string) error {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	// A GUI-launched app has a minimal PATH; use the login shell's so the
+	// user's CLIs (coder, claude, gh, ...) are found.
+	shellenv.Apply(log)
 
 	hostname, _ := os.Hostname()
 	info := &avenv1.GetInfoResponse{

@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import { GraphNoteSchema, VaultSchema, type GraphNote, type Vault } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
-import { main } from "../test/nav.js";
+import { main, sidebar } from "../test/nav.js";
 import { CandidateStore, candidates } from "./candidates.js";
 import { WorktreeKnowledge } from "./WorktreeKnowledge.js";
 
@@ -129,7 +129,7 @@ describe("candidate source links", () => {
     const conn = fakeConnection(d);
     conn.connect();
     render(<App connection={conn} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Knowledge/ }));
+    fireEvent.click(await within(sidebar()).findByRole("button", { name: /Knowledge/ }));
     const card = await within(main()).findByRole("article", { name: "Candidate: From the agent" });
     const link = within(card).getAllByRole("button").find((b) => b.className === "kn-link")!;
     expect(link.textContent).toBe("claude-code session");
@@ -144,7 +144,7 @@ describe("candidate source links", () => {
       d.sessions.delete(agent.sessionId);
       d.emit({ case: "sessionRemoved", value: agent.sessionId });
     });
-    fireEvent.click(screen.getByRole("button", { name: /Knowledge/ }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /Knowledge/ }));
     const again = await within(main()).findByRole("article", { name: "Candidate: From the agent" });
     await waitFor(() => expect(within(again).getAllByRole("button").find((b) => b.className === "kn-link")!.textContent).toBe("fix-login"));
     candidates.forgetVault(v.id);

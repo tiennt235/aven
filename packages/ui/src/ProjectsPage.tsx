@@ -68,7 +68,7 @@ export function ProjectsPage({
   return (
     <div className="page projects-page">
       {connected.map((e) => (
-        <section key={e.id} className="panel" aria-label={multi ? `Projects on ${machineLabel(e.id)}` : "Projects"}>
+        <section key={e.id} className="panel projects-panel" aria-label={multi ? `Projects on ${machineLabel(e.id)}` : "Projects"}>
           {multi ? <h2>{machineLabel(e.id)}</h2> : null}
           <MachineProjects machine={e.id} state={e.state} onOpen={onOpen} />
         </section>
@@ -163,8 +163,12 @@ function ProjectRows({
         <td className="mono muted ellipsis" title={p.path}>
           {p.path}
         </td>
-        <td className="num">{wts.length}</td>
-        <td className="num">{agents.length}</td>
+        <td className="num" data-label={wts.length === 1 ? "worktree" : "worktrees"}>
+          {wts.length}
+        </td>
+        <td className="num" data-label={agents.length === 1 ? "agent" : "agents"}>
+          {agents.length}
+        </td>
         <td>
           {r.open === 0 ? (
             <span className="muted">none open</span>

@@ -107,3 +107,21 @@
   .sessions-table td:nth-child(n+3):not(.row-actions) { order: 3; }
 }
 .projects-table .tag { margin-left: 8px; }
+
+/* Projects page: a narrow panel (tablets with the sidebar, phones) stacks each row. */
+.projects-panel { container-type: inline-size; }
+@container (max-width: 760px) {
+  .projects-table { min-width: 0; }
+  .table.projects-table, .projects-table tbody { display: block; }
+  .projects-table thead { display: none; }
+  .table.projects-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .table.projects-table tbody tr:first-child { border-top: 0; }
+  .table.projects-table td { border: 0; padding: 0; width: auto !important; min-width: 0; font-size: var(--text-xs); }
+  .projects-table td:first-child { flex: 1 1 auto; font-size: var(--text-sm); }
+  .projects-table td:nth-child(2) { order: 3; flex-basis: 100%; }
+  .projects-table td:nth-child(5) { order: 4; flex-basis: 100%; }
+  .projects-table td.num:empty { display: none; }
+  .projects-table td[data-label]::after { content: " " attr(data-label); color: var(--muted-foreground); }
+  .projects-table .indent-cell { padding-left: 16px !important; }
+  .projects-table .worktree-tr td:nth-child(2), .projects-table .worktree-tr td:nth-child(5) { padding-left: 16px; }
+}

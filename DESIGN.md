@@ -273,6 +273,7 @@ Scale tokens: `--text-2xs` 11 · `--text-xs` 12 · `--text-sm` 13 · `--text-md`
   - 900px: Agents rows stack kind/age, place, detail.
   - 720px: the drawer, one-column grids, the stacked Sessions table and 36px touch targets.
   - Machines' ports and forwards stack when their panel is under 600px wide (a container query), so tablets with the sidebar get the list too.
+  - The Projects page table stacks each row when its panel is under 760px wide (project, counts with their names, path or branch, pull requests).
   - The worktree header measures itself: below 720px of header width, Files, Browser and Remove move into a More menu, so the title never runs under the actions.
 - **Narrow (<= 720px):** the sidebar becomes a full-width drawer (slides from the left over a scrim, Escape closes; the rail preference is ignored here) behind the 52px top bar, which then shows the menu button, the current place and the waiting count. Rows and buttons grow to 36px touch targets, and every control in the drawer is at least 36px; multi-column grids collapse to one column; Machines' ports and forwards become a stacked list, one block per port.
 - macOS desktop sets `data-titlebar="inset"` on `<html>`, which adds 40px above the sidebar for the traffic lights; other shells do not pay for it.

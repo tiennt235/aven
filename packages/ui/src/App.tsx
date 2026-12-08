@@ -19,6 +19,7 @@ import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
 import { HostView } from "./HostView.js";
+import { InstantSessions } from "./instant/InstantSessions.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { Sidebar } from "./Sidebar.js";
 import { useConnection } from "./useConnection.js";
@@ -86,6 +87,8 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [knowledge, setKnowledge] = useState<KnowledgeOpen>({ seq: 0, machine: HOST });
+  /** A host session with no worktree to show in the instant-session window. */
+  const [instant, setInstant] = useState<{ sessionId: string; seq: number } | null>(null);
   /** Opens the knowledge view for a worktree, with a source when one was picked. */
   const openKnowledge = (r: KnowledgeRequest) => {
     setKnowledge((k) => ({ seq: k.seq + 1, machine: r.machine, source: terminalSource(r.text) }));
@@ -109,6 +112,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     setView({ kind: "host" });
   };
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
+    if (machineId === HOST && !worktreeId) return setInstant((i) => ({ sessionId, seq: (i?.seq ?? 0) + 1 }));
     setMachine(machineId);
     setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
     setTabs((t) => ({ ...t, [`${machineId}/${worktreeId}`]: sessionId }));
@@ -385,6 +389,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           </>
         )}
       </main>
+      <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} />
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );

@@ -153,6 +153,8 @@ export class FakeDaemon {
   private seq = 0n;
   private readonly latencyMs: number;
   readonly hostname: string;
+  /** Where sessions without a worktree or cwd start, like avend's home directory. */
+  homeDir = "/home/dev";
 
   // --- GitHub (M2) ---
   github: GitHubStatus = create(GitHubStatusSchema, { authenticated: true, login: "dev", source: "gh", logins: ["dev"] });
@@ -280,7 +282,13 @@ export class FakeDaemon {
   addAgent(a: MessageInitShape<typeof AgentSchema> & { worktreeId: string; kind: string }, scrollback = ""): Agent {
     const kind = this.kinds.find((k) => k.id === a.kind);
     const session = this.addSession(
-      { worktreeId: a.worktreeId, argv: [kind?.command ?? a.kind], title: kind?.displayName ?? a.kind },
+      {
+        worktreeId: a.worktreeId,
+        argv: [kind?.command ?? a.kind],
+        title: kind?.displayName ?? a.kind,
+        instant: a.instant ?? false,
+        ...(a.cwd ? { cwd: a.cwd } : {}),
+      },
       scrollback,
     );
     const agent = create(AgentSchema, {
@@ -663,7 +671,7 @@ export class FakeDaemon {
       case "getInfo":
         return {
           case: "getInfo",
-          value: { version: "0.1.0-fake", protocolVersion: 1, hostname: this.hostname, os: "linux", arch: "arm64", pid: 4242, startedAtUnixMs: BigInt(Date.now() - 3_600_000) },
+          value: { version: "0.1.0-fake", protocolVersion: 1, hostname: this.hostname, os: "linux", arch: "arm64", homeDir: this.homeDir, pid: 4242, startedAtUnixMs: BigInt(Date.now() - 3_600_000) },
         };
       case "watchHeartbeat":
         c.streams.set(f.id, { owner: this, kind: "watchHeartbeat" });
@@ -706,11 +714,17 @@ export class FakeDaemon {
         return ok;
       }
       case "listSessions": {
-        const wid = x.value.worktreeId;
-        return { case: "sessionList", value: { sessions: [...this.sessions.values()].filter((s) => !wid || s.worktreeId === wid) } };
+        const { worktreeId: wid, instant } = x.value;
+        const sessions = [...this.sessions.values()].filter((s) => (!wid || s.worktreeId === wid) && (!instant || s.instant));
+        return { case: "sessionList", value: { sessions } };
       }
       case "createSession": {
-        const s = this.addSession({ worktreeId: x.value.worktreeId, cols: x.value.cols, rows: x.value.rows }, "$ ");
+        const { worktreeId, instant, cwd } = x.value;
+        if (instant && worktreeId) throw new Fail(ErrorCode.INVALID_ARGUMENT, "an instant session cannot have a worktree");
+        const s = this.addSession(
+          { worktreeId, instant, cols: x.value.cols, rows: x.value.rows, ...(cwd || !worktreeId ? { cwd: cwd || this.homeDir } : {}) },
+          "$ ",
+        );
         return { case: "session", value: s };
       }
       case "attachSession": {
@@ -757,8 +771,8 @@ export class FakeDaemon {
       case "listAgentKinds":
         return { case: "agentKindList", value: { kinds: this.kinds } };
       case "listAgents": {
-        const wid = x.value.worktreeId;
-        return { case: "agentList", value: { agents: [...this.agents.values()].filter((a) => !wid || a.worktreeId === wid) } };
+        const { worktreeId: wid, instant } = x.value;
+        return { case: "agentList", value: { agents: [...this.agents.values()].filter((a) => (!wid || a.worktreeId === wid) && (!instant || a.instant)) } };
       }
       case "startAgent": {
         const prof = x.value.profile ? this.profiles.get(x.value.profile) : undefined;
@@ -766,7 +780,10 @@ export class FakeDaemon {
         const kind = this.kinds.find((k) => k.id === (prof?.kind || x.value.kind));
         if (!kind) throw new Fail(ErrorCode.INVALID_ARGUMENT, `unknown agent kind ${x.value.kind}`);
         if (!kind.installed) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${kind.command} is not installed`);
-        const a = this.addAgent({ worktreeId: x.value.worktreeId, kind: kind.id, prompt: x.value.prompt, profile: prof?.name ?? "" }, `${kind.displayName} starting…\r\n`);
+        const { instant, worktreeId } = x.value;
+        if (instant ? worktreeId : !worktreeId) throw new Fail(ErrorCode.INVALID_ARGUMENT, instant ? "an instant agent cannot have a worktree" : "worktree_id is required (or set instant)");
+        const cwd = instant ? x.value.cwd || this.homeDir : "";
+        const a = this.addAgent({ worktreeId, kind: kind.id, prompt: x.value.prompt, profile: prof?.name ?? "", instant, cwd }, `${kind.displayName} starting…\r\n`);
         return { case: "agent", value: a };
       }
       case "stopAgent": {

@@ -22,7 +22,6 @@ import type {
   AgentKind,
   Agent,
   ListAgentsRequestSchema,
-  ListSessionsRequestSchema,
   StartAgentRequestSchema,
 } from "./gen/aven/v1/agents_pb.js";
 import {
@@ -81,6 +80,7 @@ import type {
 } from "./gen/aven/v1/projects_pb.js";
 import type {
   CreateSessionRequestSchema,
+  ListSessionsRequestSchema,
   Session,
   SessionOutput,
 } from "./gen/aven/v1/sessions_pb.js";

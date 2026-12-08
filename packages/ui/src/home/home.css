@@ -64,9 +64,15 @@
 .table th.num { text-align: right; }
 .sessions-table, .projects-table { min-width: 720px; }
 .sessions-table td:first-child, .projects-table td:first-child { width: auto; }
-.sessions-table th:nth-child(1) { width: 18%; }
-.sessions-table th:nth-child(2) { width: 22%; }
-.sessions-table th:last-child { width: 120px; }
+.sessions-table { min-width: 600px; }
+.sessions-table th:nth-child(1) { width: 17%; }
+.sessions-table .col-machine { width: 76px; }
+.sessions-table .col-here { width: 76px; }
+.sessions-table .col-age { width: 68px; padding-right: 12px; }
+.sessions-table .col-state { width: 76px; }
+.sessions-table .col-actions { width: 120px; }
+/* Where: the project / worktree, with the directory on a muted second line. */
+.where-cell > span { display: block; }
 .table tr[data-row]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .table tr[data-row]:hover { background: var(--surface-hover); }
 .table tr.exited td { color: var(--muted-foreground); }

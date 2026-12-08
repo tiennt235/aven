@@ -145,12 +145,11 @@ export function SessionsTable({
               <tr>
                 <th>Session</th>
                 <th>Where</th>
-                {multi ? <th>Machine</th> : null}
-                <th>Directory</th>
-                <th title="Whether this window shows the session in a terminal">Here</th>
-                <th>Started</th>
-                <th>State</th>
-                <th>
+                {multi ? <th className="col-machine">Machine</th> : null}
+                <th className="col-here" title="Whether this window shows the session in a terminal">Here</th>
+                <th className="col-age num">Started</th>
+                <th className="col-state">State</th>
+                <th className="col-actions">
                   <span className="visually-hidden">Actions</span>
                 </th>
               </tr>
@@ -173,11 +172,11 @@ export function SessionsTable({
                     <td>
                       <span className="session-name">{r.name}</span> <span className="muted small">{r.type}</span>
                     </td>
-                    <td className="mono ellipsis">{r.where}</td>
-                    {multi ? <td className="ellipsis">{machineLabel(r.machine)}</td> : null}
-                    <td className="mono muted ellipsis" title={s.cwd}>
-                      {s.cwd}
+                    <td className="where-cell" title={s.cwd}>
+                      <span className="mono ellipsis">{r.where}</span>
+                      <span className="mono muted ellipsis small">{s.cwd}</span>
                     </td>
+                    {multi ? <td className="ellipsis">{machineLabel(r.machine)}</td> : null}
                     <td className="muted">{here.has(s.id) ? "open here" : "detached"}</td>
                     <td className="muted num" title={new Date(Number(s.createdAtUnixMs)).toLocaleString()}>
                       {age(s.createdAtUnixMs)}

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/sessions.proto.
  */
 export const file_aven_v1_sessions: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Nlc3Npb25zLnByb3RvEgdhdmVuLnYxIuQBCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC3dvcmt0cmVlX2lkGAIgASgJEgsKA2N3ZBgDIAEoCRIMCgRhcmd2GAQgAygJEg0KBXRpdGxlGAUgASgJEgsKA3BpZBgGIAEoDRIkCgVzdGF0ZRgHIAEoDjIVLmF2ZW4udjEuU2Vzc2lvblN0YXRlEhEKCWV4aXRfY29kZRgIIAEoBRIMCgRjb2xzGAkgASgNEgwKBHJvd3MYCiABKA0SGgoSY3JlYXRlZF9hdF91bml4X21zGAsgASgDEhAKCGFnZW50X2lkGAwgASgJIjEKC1Nlc3Npb25MaXN0EiIKCHNlc3Npb25zGAEgAygLMhAuYXZlbi52MS5TZXNzaW9uIioKE0xpc3RTZXNzaW9uc1JlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkifgoUQ3JlYXRlU2Vzc2lvblJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSCwoDY3dkGAIgASgJEgwKBGFyZ3YYAyADKAkSCwoDZW52GAQgAygJEgwKBGNvbHMYBSABKA0SDAoEcm93cxgGIAEoDRINCgV0aXRsZRgHIAEoCSI9ChRBdHRhY2hTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCWFmdGVyX3NlcRgCIAEoBCJNCg1TZXNzaW9uT3V0cHV0EgwKBGRhdGEYASABKAwSCwoDc2VxGAIgASgEEg4KBmV4aXRlZBgDIAEoCBIRCglleGl0X2NvZGUYBCABKAUiNwoTV3JpdGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBGRhdGEYAiABKAwiRgoUUmVzaXplU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRjb2xzGAIgASgNEgwKBHJvd3MYAyABKA0iOAoSS2lsbFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGZm9yZ2V0GAIgASgIKmIKDFNlc3Npb25TdGF0ZRIdChlTRVNTSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASGQoVU0VTU0lPTl9TVEFURV9SVU5OSU5HEAESGAoUU0VTU0lPTl9TVEFURV9FWElURUQQAkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChZhdmVuL3YxL3Nlc3Npb25zLnByb3RvEgdhdmVuLnYxIvUBCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC3dvcmt0cmVlX2lkGAIgASgJEgsKA2N3ZBgDIAEoCRIMCgRhcmd2GAQgAygJEg0KBXRpdGxlGAUgASgJEgsKA3BpZBgGIAEoDRIkCgVzdGF0ZRgHIAEoDjIVLmF2ZW4udjEuU2Vzc2lvblN0YXRlEhEKCWV4aXRfY29kZRgIIAEoBRIMCgRjb2xzGAkgASgNEgwKBHJvd3MYCiABKA0SGgoSY3JlYXRlZF9hdF91bml4X21zGAsgASgDEhAKCGFnZW50X2lkGAwgASgJEg8KB2luc3RhbnQYDSABKAgiMQoLU2Vzc2lvbkxpc3QSIgoIc2Vzc2lvbnMYASADKAsyEC5hdmVuLnYxLlNlc3Npb24iOwoTTGlzdFNlc3Npb25zUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIIo8BChRDcmVhdGVTZXNzaW9uUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRILCgNjd2QYAiABKAkSDAoEYXJndhgDIAMoCRILCgNlbnYYBCADKAkSDAoEY29scxgFIAEoDRIMCgRyb3dzGAYgASgNEg0KBXRpdGxlGAcgASgJEg8KB2luc3RhbnQYCCABKAgiPQoUQXR0YWNoU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAQiTQoNU2Vzc2lvbk91dHB1dBIMCgRkYXRhGAEgASgMEgsKA3NlcRgCIAEoBBIOCgZleGl0ZWQYAyABKAgSEQoJZXhpdF9jb2RlGAQgASgFIjcKE1dyaXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIkYKFFJlc2l6ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEY29scxgCIAEoDRIMCgRyb3dzGAMgASgNIjgKEktpbGxTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBmZvcmdldBgCIAEoCCpiCgxTZXNzaW9uU3RhdGUSHQoZU0VTU0lPTl9TVEFURV9VTlNQRUNJRklFRBAAEhkKFVNFU1NJT05fU1RBVEVfUlVOTklORxABEhgKFFNFU1NJT05fU1RBVEVfRVhJVEVEEAJCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
 
 /**
  * A PTY owned by the daemon. It outlives client connections.
@@ -81,6 +81,14 @@ export type Session = Message<"aven.v1.Session"> & {
    * @generated from field: string agent_id = 12;
    */
   agentId: string;
+
+  /**
+   * Started from the instant-session button: a host terminal not tied to
+   * a project or worktree.
+   *
+   * @generated from field: bool instant = 13;
+   */
+  instant: boolean;
 };
 
 /**
@@ -117,6 +125,13 @@ export type ListSessionsRequest = Message<"aven.v1.ListSessionsRequest"> & {
    * @generated from field: string worktree_id = 1;
    */
   worktreeId: string;
+
+  /**
+   * Only instant sessions (with worktree_id empty).
+   *
+   * @generated from field: bool instant = 2;
+   */
+  instant: boolean;
 };
 
 /**
@@ -170,6 +185,13 @@ export type CreateSessionRequest = Message<"aven.v1.CreateSessionRequest"> & {
    * @generated from field: string title = 7;
    */
   title: string;
+
+  /**
+   * Marks an instant session (see Session.instant).
+   *
+   * @generated from field: bool instant = 8;
+   */
+  instant: boolean;
 };
 
 /**

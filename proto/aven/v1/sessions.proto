@@ -20,6 +20,9 @@ message Session {
   int64 created_at_unix_ms = 11;
   // Agent id when an agent runs in this session.
   string agent_id = 12;
+  // Started from the instant-session button: a host terminal not tied to
+  // a project or worktree.
+  bool instant = 13;
 }
 
 enum SessionState {
@@ -35,6 +38,8 @@ message SessionList {
 message ListSessionsRequest {
   // Empty lists all sessions.
   string worktree_id = 1;
+  // Only instant sessions (with worktree_id empty).
+  bool instant = 2;
 }
 
 message CreateSessionRequest {
@@ -48,6 +53,8 @@ message CreateSessionRequest {
   uint32 cols = 5;
   uint32 rows = 6;
   string title = 7;
+  // Marks an instant session (see Session.instant).
+  bool instant = 8;
 }
 
 // Streams output. The first SessionOutput replays buffered scrollback

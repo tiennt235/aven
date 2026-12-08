@@ -52,6 +52,11 @@ message Agent {
   string transcript_path = 10;
   // Profile it was started from, if any.
   string profile = 11;
+  // Started from the instant-session button, in cwd on the host, with no
+  // worktree (worktree_id is empty).
+  bool instant = 12;
+  // Working directory of the agent's session.
+  string cwd = 13;
 }
 
 message AgentList {
@@ -61,9 +66,12 @@ message AgentList {
 message ListAgentsRequest {
   // Empty lists all agents.
   string worktree_id = 1;
+  // Only instant agents (with worktree_id empty).
+  bool instant = 2;
 }
 
 message StartAgentRequest {
+  // Required unless instant is set.
   string worktree_id = 1;
   // An AgentKind id, or "shell" with argv.
   string kind = 2;
@@ -74,6 +82,11 @@ message StartAgentRequest {
   uint32 rows = 6;
   // Agent profile name; its kind wins over `kind` when set.
   string profile = 7;
+  // Working directory when worktree_id is empty; the home directory when
+  // both are empty. Ignored when worktree_id is set.
+  string cwd = 8;
+  // Start an instant agent: no worktree, runs in cwd (see Agent.instant).
+  bool instant = 9;
 }
 
 message StopAgentRequest {

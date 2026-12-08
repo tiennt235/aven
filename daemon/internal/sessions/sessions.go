@@ -67,6 +67,9 @@ type CreateOptions struct {
 	Title      string
 	// AgentID marks the session as an agent's terminal.
 	AgentID string
+	// Instant marks a host session started without a project or worktree
+	// (the instant-session button). It cannot have a WorktreeID.
+	Instant bool
 }
 
 // Output is one chunk of session output. The last value on a Watch channel
@@ -136,6 +139,9 @@ type watcher struct {
 
 // Create starts a session.
 func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Session, error) {
+	if opts.Instant && opts.WorktreeID != "" {
+		return nil, rpc.InvalidArgument("an instant session cannot have a worktree")
+	}
 	cwd, err := m.cwd(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -183,6 +189,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 			Rows:            uint32(rows),
 			CreatedAtUnixMs: time.Now().UnixMilli(),
 			AgentId:         opts.AgentID,
+			Instant:         opts.Instant,
 		},
 		watchers: map[*watcher]struct{}{},
 		changed:  make(chan struct{}),
@@ -378,6 +385,11 @@ func (m *Manager) Get(id string) (*avenv1.Session, error) {
 
 // List returns sessions, all of them when worktreeID is empty, oldest first.
 func (m *Manager) List(worktreeID string) []*avenv1.Session {
+	return m.ListFiltered(worktreeID, false)
+}
+
+// ListFiltered is List, keeping only instant sessions when instantOnly is set.
+func (m *Manager) ListFiltered(worktreeID string, instantOnly bool) []*avenv1.Session {
 	m.mu.Lock()
 	all := make([]*session, 0, len(m.sessions))
 	for _, s := range m.sessions {
@@ -387,7 +399,7 @@ func (m *Manager) List(worktreeID string) []*avenv1.Session {
 	out := make([]*avenv1.Session, 0, len(all))
 	for _, s := range all {
 		snap := s.snapshot()
-		if worktreeID == "" || snap.WorktreeId == worktreeID {
+		if (worktreeID == "" || snap.WorktreeId == worktreeID) && (!instantOnly || snap.Instant) {
 			out = append(out, snap)
 		}
 	}

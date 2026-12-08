@@ -12,7 +12,8 @@ import (
 // Register serves the session calls on srv.
 func (m *Manager) Register(srv *rpc.Server) {
 	srv.Unary("list_sessions", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		list := m.List(f.GetListSessions().GetWorktreeId())
+		req := f.GetListSessions()
+		list := m.ListFiltered(req.GetWorktreeId(), req.GetInstant())
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionList{SessionList: &avenv1.SessionList{Sessions: list}}}, nil
 	})
 
@@ -30,6 +31,7 @@ func (m *Manager) Register(srv *rpc.Server) {
 			Cols:       cols,
 			Rows:       rows,
 			Title:      req.GetTitle(),
+			Instant:    req.GetInstant(),
 		})
 		if err != nil {
 			return nil, err

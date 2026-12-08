@@ -86,7 +86,10 @@ type Session struct {
 	Rows            uint32       `protobuf:"varint,10,opt,name=rows,proto3" json:"rows,omitempty"`
 	CreatedAtUnixMs int64        `protobuf:"varint,11,opt,name=created_at_unix_ms,json=createdAtUnixMs,proto3" json:"created_at_unix_ms,omitempty"`
 	// Agent id when an agent runs in this session.
-	AgentId       string `protobuf:"bytes,12,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	AgentId string `protobuf:"bytes,12,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	// Started from the instant-session button: a host terminal not tied to
+	// a project or worktree.
+	Instant       bool `protobuf:"varint,13,opt,name=instant,proto3" json:"instant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -205,6 +208,13 @@ func (x *Session) GetAgentId() string {
 	return ""
 }
 
+func (x *Session) GetInstant() bool {
+	if x != nil {
+		return x.Instant
+	}
+	return false
+}
+
 type SessionList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sessions      []*Session             `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
@@ -252,7 +262,9 @@ func (x *SessionList) GetSessions() []*Session {
 type ListSessionsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty lists all sessions.
-	WorktreeId    string `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	WorktreeId string `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	// Only instant sessions (with worktree_id empty).
+	Instant       bool `protobuf:"varint,2,opt,name=instant,proto3" json:"instant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -294,6 +306,13 @@ func (x *ListSessionsRequest) GetWorktreeId() string {
 	return ""
 }
 
+func (x *ListSessionsRequest) GetInstant() bool {
+	if x != nil {
+		return x.Instant
+	}
+	return false
+}
+
 type CreateSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Working directory comes from the worktree unless cwd is set.
@@ -302,10 +321,12 @@ type CreateSessionRequest struct {
 	// Empty runs the user's login shell.
 	Argv []string `protobuf:"bytes,3,rep,name=argv,proto3" json:"argv,omitempty"`
 	// Extra KEY=VALUE entries added to the daemon's environment.
-	Env           []string `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty"`
-	Cols          uint32   `protobuf:"varint,5,opt,name=cols,proto3" json:"cols,omitempty"`
-	Rows          uint32   `protobuf:"varint,6,opt,name=rows,proto3" json:"rows,omitempty"`
-	Title         string   `protobuf:"bytes,7,opt,name=title,proto3" json:"title,omitempty"`
+	Env   []string `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty"`
+	Cols  uint32   `protobuf:"varint,5,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows  uint32   `protobuf:"varint,6,opt,name=rows,proto3" json:"rows,omitempty"`
+	Title string   `protobuf:"bytes,7,opt,name=title,proto3" json:"title,omitempty"`
+	// Marks an instant session (see Session.instant).
+	Instant       bool `protobuf:"varint,8,opt,name=instant,proto3" json:"instant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -387,6 +408,13 @@ func (x *CreateSessionRequest) GetTitle() string {
 		return x.Title
 	}
 	return ""
+}
+
+func (x *CreateSessionRequest) GetInstant() bool {
+	if x != nil {
+		return x.Instant
+	}
+	return false
 }
 
 // Streams output. The first SessionOutput replays buffered scrollback
@@ -684,7 +712,7 @@ var File_aven_v1_sessions_proto protoreflect.FileDescriptor
 
 const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\n" +
-	"\x16aven/v1/sessions.proto\x12\aaven.v1\"\xc2\x02\n" +
+	"\x16aven/v1/sessions.proto\x12\aaven.v1\"\xdc\x02\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vworktree_id\x18\x02 \x01(\tR\n" +
@@ -699,12 +727,14 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\x04rows\x18\n" +
 	" \x01(\rR\x04rows\x12+\n" +
 	"\x12created_at_unix_ms\x18\v \x01(\x03R\x0fcreatedAtUnixMs\x12\x19\n" +
-	"\bagent_id\x18\f \x01(\tR\aagentId\";\n" +
+	"\bagent_id\x18\f \x01(\tR\aagentId\x12\x18\n" +
+	"\ainstant\x18\r \x01(\bR\ainstant\";\n" +
 	"\vSessionList\x12,\n" +
-	"\bsessions\x18\x01 \x03(\v2\x10.aven.v1.SessionR\bsessions\"6\n" +
+	"\bsessions\x18\x01 \x03(\v2\x10.aven.v1.SessionR\bsessions\"P\n" +
 	"\x13ListSessionsRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
-	"worktreeId\"\xad\x01\n" +
+	"worktreeId\x12\x18\n" +
+	"\ainstant\x18\x02 \x01(\bR\ainstant\"\xc7\x01\n" +
 	"\x14CreateSessionRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x10\n" +
@@ -713,7 +743,8 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\x03env\x18\x04 \x03(\tR\x03env\x12\x12\n" +
 	"\x04cols\x18\x05 \x01(\rR\x04cols\x12\x12\n" +
 	"\x04rows\x18\x06 \x01(\rR\x04rows\x12\x14\n" +
-	"\x05title\x18\a \x01(\tR\x05title\"R\n" +
+	"\x05title\x18\a \x01(\tR\x05title\x12\x18\n" +
+	"\ainstant\x18\b \x01(\bR\ainstant\"R\n" +
 	"\x14AttachSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +

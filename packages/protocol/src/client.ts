@@ -22,6 +22,7 @@ import type {
   AgentKind,
   Agent,
   ListAgentsRequestSchema,
+  ListSessionsRequestSchema,
   StartAgentRequestSchema,
 } from "./gen/aven/v1/agents_pb.js";
 import {
@@ -223,8 +224,10 @@ export class AvenClient {
 
   // --- terminal sessions ---
 
-  async listSessions(worktreeId = ""): Promise<Session[]> {
-    return (await this.request({ case: "listSessions", value: { worktreeId } }, "sessionList")).sessions;
+  /** Sessions of one worktree (or all with ""); pass a request to filter, e.g. `{ instant: true }`. */
+  async listSessions(filter: string | Init<typeof ListSessionsRequestSchema> = ""): Promise<Session[]> {
+    const value = typeof filter === "string" ? { worktreeId: filter } : filter;
+    return (await this.request({ case: "listSessions", value }, "sessionList")).sessions;
   }
 
   createSession(req: Init<typeof CreateSessionRequestSchema>): Promise<Session> {

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/agents.proto.
  */
 export const file_aven_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSJiCglBZ2VudEtpbmQSCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEg8KB2NvbW1hbmQYAyABKAkSEQoJaW5zdGFsbGVkGAQgASgIEg8KB3ZlcnNpb24YBSABKAkiMgoNQWdlbnRLaW5kTGlzdBIhCgVraW5kcxgBIAMoCzISLmF2ZW4udjEuQWdlbnRLaW5kIhcKFUxpc3RBZ2VudEtpbmRzUmVxdWVzdCL5AQoFQWdlbnQSCgoCaWQYASABKAkSDAoEa2luZBgCIAEoCRITCgt3b3JrdHJlZV9pZBgDIAEoCRISCgpzZXNzaW9uX2lkGAQgASgJEiQKBnN0YXR1cxgFIAEoDjIULmF2ZW4udjEuQWdlbnRTdGF0dXMSFQoNc3RhdHVzX2RldGFpbBgGIAEoCRIOCgZwcm9tcHQYByABKAkSGgoSc3RhcnRlZF9hdF91bml4X21zGAggASgDEhoKEnVwZGF0ZWRfYXRfdW5peF9tcxgJIAEoAxIXCg90cmFuc2NyaXB0X3BhdGgYCiABKAkSDwoHcHJvZmlsZRgLIAEoCSIrCglBZ2VudExpc3QSHgoGYWdlbnRzGAEgAygLMg4uYXZlbi52MS5BZ2VudCIoChFMaXN0QWdlbnRzUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCSKBAQoRU3RhcnRBZ2VudFJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDAoEa2luZBgCIAEoCRIOCgZwcm9tcHQYAyABKAkSDAoEYXJndhgEIAMoCRIMCgRjb2xzGAUgASgNEgwKBHJvd3MYBiABKA0SDwoHcHJvZmlsZRgHIAEoCSIkChBTdG9wQWdlbnRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIk8KFlJlcG9ydEFnZW50SG9va1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFZXZlbnQYAiABKAkSFAoMcGF5bG9hZF9qc29uGAMgASgMKsQBCgtBZ2VudFN0YXR1cxIcChhBR0VOVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVBR0VOVF9TVEFUVVNfU1RBUlRJTkcQARIYChRBR0VOVF9TVEFUVVNfV09SS0lORxACEhwKGEFHRU5UX1NUQVRVU19ORUVEU19JTlBVVBADEhUKEUFHRU5UX1NUQVRVU19JRExFEAQSFQoRQUdFTlRfU1RBVFVTX0RPTkUQBRIWChJBR0VOVF9TVEFUVVNfRVJST1IQBkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSJiCglBZ2VudEtpbmQSCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEg8KB2NvbW1hbmQYAyABKAkSEQoJaW5zdGFsbGVkGAQgASgIEg8KB3ZlcnNpb24YBSABKAkiMgoNQWdlbnRLaW5kTGlzdBIhCgVraW5kcxgBIAMoCzISLmF2ZW4udjEuQWdlbnRLaW5kIhcKFUxpc3RBZ2VudEtpbmRzUmVxdWVzdCKXAgoFQWdlbnQSCgoCaWQYASABKAkSDAoEa2luZBgCIAEoCRITCgt3b3JrdHJlZV9pZBgDIAEoCRISCgpzZXNzaW9uX2lkGAQgASgJEiQKBnN0YXR1cxgFIAEoDjIULmF2ZW4udjEuQWdlbnRTdGF0dXMSFQoNc3RhdHVzX2RldGFpbBgGIAEoCRIOCgZwcm9tcHQYByABKAkSGgoSc3RhcnRlZF9hdF91bml4X21zGAggASgDEhoKEnVwZGF0ZWRfYXRfdW5peF9tcxgJIAEoAxIXCg90cmFuc2NyaXB0X3BhdGgYCiABKAkSDwoHcHJvZmlsZRgLIAEoCRIPCgdpbnN0YW50GAwgASgIEgsKA2N3ZBgNIAEoCSIrCglBZ2VudExpc3QSHgoGYWdlbnRzGAEgAygLMg4uYXZlbi52MS5BZ2VudCI5ChFMaXN0QWdlbnRzUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIIp8BChFTdGFydEFnZW50UmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRraW5kGAIgASgJEg4KBnByb21wdBgDIAEoCRIMCgRhcmd2GAQgAygJEgwKBGNvbHMYBSABKA0SDAoEcm93cxgGIAEoDRIPCgdwcm9maWxlGAcgASgJEgsKA2N3ZBgIIAEoCRIPCgdpbnN0YW50GAkgASgIIiQKEFN0b3BBZ2VudFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiTwoWUmVwb3J0QWdlbnRIb29rUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRINCgVldmVudBgCIAEoCRIUCgxwYXlsb2FkX2pzb24YAyABKAwqxAEKC0FnZW50U3RhdHVzEhwKGEFHRU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEhkKFUFHRU5UX1NUQVRVU19TVEFSVElORxABEhgKFEFHRU5UX1NUQVRVU19XT1JLSU5HEAISHAoYQUdFTlRfU1RBVFVTX05FRURTX0lOUFVUEAMSFQoRQUdFTlRfU1RBVFVTX0lETEUQBBIVChFBR0VOVF9TVEFUVVNfRE9ORRAFEhYKEkFHRU5UX1NUQVRVU19FUlJPUhAGQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
 
 /**
  * An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
@@ -151,6 +151,21 @@ export type Agent = Message<"aven.v1.Agent"> & {
    * @generated from field: string profile = 11;
    */
   profile: string;
+
+  /**
+   * Started from the instant-session button, in cwd on the host, with no
+   * worktree (worktree_id is empty).
+   *
+   * @generated from field: bool instant = 12;
+   */
+  instant: boolean;
+
+  /**
+   * Working directory of the agent's session.
+   *
+   * @generated from field: string cwd = 13;
+   */
+  cwd: string;
 };
 
 /**
@@ -187,6 +202,13 @@ export type ListAgentsRequest = Message<"aven.v1.ListAgentsRequest"> & {
    * @generated from field: string worktree_id = 1;
    */
   worktreeId: string;
+
+  /**
+   * Only instant agents (with worktree_id empty).
+   *
+   * @generated from field: bool instant = 2;
+   */
+  instant: boolean;
 };
 
 /**
@@ -201,6 +223,8 @@ export const ListAgentsRequestSchema: GenMessage<ListAgentsRequest> = /*@__PURE_
  */
 export type StartAgentRequest = Message<"aven.v1.StartAgentRequest"> & {
   /**
+   * Required unless instant is set.
+   *
    * @generated from field: string worktree_id = 1;
    */
   worktreeId: string;
@@ -240,6 +264,21 @@ export type StartAgentRequest = Message<"aven.v1.StartAgentRequest"> & {
    * @generated from field: string profile = 7;
    */
   profile: string;
+
+  /**
+   * Working directory when worktree_id is empty; the home directory when
+   * both are empty. Ignored when worktree_id is set.
+   *
+   * @generated from field: string cwd = 8;
+   */
+  cwd: string;
+
+  /**
+   * Start an instant agent: no worktree, runs in cwd (see Agent.instant).
+   *
+   * @generated from field: bool instant = 9;
+   */
+  instant: boolean;
 };
 
 /**

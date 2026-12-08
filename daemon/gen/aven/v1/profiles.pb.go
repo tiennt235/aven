@@ -390,8 +390,11 @@ func (*ListProfileTemplatesRequest) Descriptor() ([]byte, []int) {
 
 // Creates or replaces <name>.yaml.
 type SaveAgentProfileRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Profile       *AgentProfile          `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Profile *AgentProfile          `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	// Create only: when <name>.yaml exists, fail with ALREADY_EXISTS and
+	// write nothing.
+	Create        bool `protobuf:"varint,2,opt,name=create,proto3" json:"create,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -431,6 +434,13 @@ func (x *SaveAgentProfileRequest) GetProfile() *AgentProfile {
 		return x.Profile
 	}
 	return nil
+}
+
+func (x *SaveAgentProfileRequest) GetCreate() bool {
+	if x != nil {
+		return x.Create
+	}
+	return false
 }
 
 type DeleteAgentProfileRequest struct {
@@ -646,9 +656,10 @@ const file_aven_v1_profiles_proto_rawDesc = "" +
 	"\bprofiles\x18\x01 \x03(\v2\x15.aven.v1.AgentProfileR\bprofiles\x12\x16\n" +
 	"\x06errors\x18\x02 \x03(\tR\x06errors\"\x1a\n" +
 	"\x18ListAgentProfilesRequest\"\x1d\n" +
-	"\x1bListProfileTemplatesRequest\"J\n" +
+	"\x1bListProfileTemplatesRequest\"b\n" +
 	"\x17SaveAgentProfileRequest\x12/\n" +
-	"\aprofile\x18\x01 \x01(\v2\x15.aven.v1.AgentProfileR\aprofile\"/\n" +
+	"\aprofile\x18\x01 \x01(\v2\x15.aven.v1.AgentProfileR\aprofile\x12\x16\n" +
+	"\x06create\x18\x02 \x01(\bR\x06create\"/\n" +
 	"\x19DeleteAgentProfileRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"H\n" +
 	"\x1aPreviewAgentProfileRequest\x12\x12\n" +

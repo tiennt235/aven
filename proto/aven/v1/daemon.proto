@@ -209,6 +209,8 @@ enum ErrorCode {
   ERROR_CODE_NOT_FOUND = 2;
   ERROR_CODE_UNIMPLEMENTED = 3;
   ERROR_CODE_INTERNAL = 4;
+  // A create call found the thing already there, e.g. a profile file.
+  ERROR_CODE_ALREADY_EXISTS = 5;
 }
 
 // Stops the stream started by the call with this id.

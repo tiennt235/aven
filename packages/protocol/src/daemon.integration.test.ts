@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { AvenClient, type Transport } from "./client.js";
+import { AvenClient, AvenError, type Transport } from "./client.js";
+import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 
 const win = process.platform === "win32";
 const bin = join(import.meta.dirname, "../../../daemon/bin/host", win ? "avend.exe" : "avend");
@@ -124,6 +125,12 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
 
     const saved = await client.saveAgentProfile({ name: "gem", kind: "gemini", model: "pro", mcpServers: { fs: { command: "mcp-fs" } } });
     expect(saved.path).toBe(join(dir, "home", "profiles", "gem.yaml"));
+
+    // create refuses an existing name; the stored profile stays as it was.
+    const err = await client.saveAgentProfile({ name: "gem", kind: "codex" }, { create: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AvenError);
+    expect(err).toMatchObject({ code: ErrorCode.ALREADY_EXISTS, message: "a profile named gem already exists" });
+    expect((await client.listAgentProfiles()).profiles.map((p) => [p.name, p.kind])).toEqual([["gem", "gemini"]]);
 
     const pv = await client.previewAgentProfile("gem", "hello");
     expect(pv.argv).toEqual(["gemini", "--model", "pro", "-i", "hello"]);

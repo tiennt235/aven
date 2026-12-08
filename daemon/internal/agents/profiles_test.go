@@ -41,7 +41,7 @@ func TestProfileYAMLRoundTrip(t *testing.T) {
 	f := newFixture(t)
 	p := fullProfile(KindClaudeCode)
 	p.NewWorktree = true
-	saved, err := f.svc.SaveProfile(p)
+	saved, err := f.svc.SaveProfile(p, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestProfileErrorsAndValidation(t *testing.T) {
 		{Name: "ok", Kind: KindCodex, McpServers: map[string]*avenv1.McpServer{"a": {}}},
 		{Name: "ok", Kind: KindCodex, McpServers: map[string]*avenv1.McpServer{"a": {Command: "x", Env: map[string]string{"A=B": "c"}}}},
 	} {
-		if _, err := f.svc.SaveProfile(p); err == nil {
+		if _, err := f.svc.SaveProfile(p, false); err == nil {
 			t.Errorf("save %v: want error", p)
 		}
 	}
@@ -285,7 +285,7 @@ func TestStartWithProfile(t *testing.T) {
 	fakeCLIs(t, "claude")
 	f := newFixture(t)
 	ctx := context.Background()
-	if _, err := f.svc.SaveProfile(fullProfile(KindClaudeCode)); err != nil {
+	if _, err := f.svc.SaveProfile(fullProfile(KindClaudeCode), false); err != nil {
 		t.Fatal(err)
 	}
 	// The profile's kind wins over the request's.
@@ -324,7 +324,7 @@ func TestStartProfileNewWorktree(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	p := &avenv1.AgentProfile{Name: "fixer", Kind: KindClaudeCode, NewWorktree: true}
-	if _, err := f.svc.SaveProfile(p); err != nil {
+	if _, err := f.svc.SaveProfile(p, false); err != nil {
 		t.Fatal(err)
 	}
 	req := &avenv1.StartAgentRequest{WorktreeId: "wt_1", Profile: "fixer"}
@@ -363,7 +363,7 @@ func TestStartProfileNewWorktree(t *testing.T) {
 
 func TestPreviewProfile(t *testing.T) {
 	f := newFixture(t)
-	if _, err := f.svc.SaveProfile(fullProfile(KindGemini)); err != nil {
+	if _, err := f.svc.SaveProfile(fullProfile(KindGemini), false); err != nil {
 		t.Fatal(err)
 	}
 	pv, err := f.svc.PreviewProfile("pr-bot", "Hi.")
@@ -380,7 +380,7 @@ func TestPreviewProfile(t *testing.T) {
 		t.Fatalf("files = %v", pv.Files)
 	}
 
-	if _, err := f.svc.SaveProfile(fullProfile(KindClaudeCode)); err != nil {
+	if _, err := f.svc.SaveProfile(fullProfile(KindClaudeCode), false); err != nil {
 		t.Fatal(err)
 	}
 	pv, err = f.svc.PreviewProfile("pr-bot", "")
@@ -411,6 +411,36 @@ func TestProfileHandlers(t *testing.T) {
 	if r.GetAgentProfile().GetPath() == "" {
 		t.Fatalf("save: %v", r)
 	}
+	// create refuses an existing name and leaves its file as it was.
+	path := r.GetAgentProfile().GetPath()
+	before, _ := os.ReadFile(path)
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SaveAgentProfile{SaveAgentProfile: &avenv1.SaveAgentProfileRequest{
+		Profile: &avenv1.AgentProfile{Name: "bot", Kind: KindCodex}, Create: true}}})
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS || r.GetError().GetMessage() != "a profile named bot already exists" {
+		t.Fatalf("create existing: %v", r)
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Fatalf("create existing rewrote the file:\n%s", after)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".*")); len(left) != 0 {
+		t.Fatalf("temp files left: %v", left)
+	}
+	// create with a free name writes it; without create, save replaces.
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SaveAgentProfile{SaveAgentProfile: &avenv1.SaveAgentProfileRequest{
+		Profile: &avenv1.AgentProfile{Name: "bot2", Kind: KindShell}, Create: true}}})
+	if r.GetAgentProfile().GetName() != "bot2" {
+		t.Fatalf("create new: %v", r)
+	}
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SaveAgentProfile{SaveAgentProfile: &avenv1.SaveAgentProfileRequest{
+		Profile: &avenv1.AgentProfile{Name: "bot2", Kind: KindCodex}}}})
+	if r.GetAgentProfile().GetKind() != KindCodex {
+		t.Fatalf("replace: %v", r)
+	}
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_DeleteAgentProfile{DeleteAgentProfile: &avenv1.DeleteAgentProfileRequest{Name: "bot2"}}})
+	if r.GetOk() == nil {
+		t.Fatalf("delete bot2: %v", r)
+	}
+
 	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SaveAgentProfile{SaveAgentProfile: &avenv1.SaveAgentProfileRequest{
 		Profile: &avenv1.AgentProfile{Name: "Bad", Kind: KindClaudeCode}}}})
 	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {

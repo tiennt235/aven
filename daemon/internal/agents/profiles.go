@@ -186,8 +186,9 @@ func (s *Service) Profile(name string) (*avenv1.AgentProfile, error) {
 }
 
 // SaveProfile creates or replaces <name>.yaml atomically and returns the
-// profile as stored.
-func (s *Service) SaveProfile(p *avenv1.AgentProfile) (*avenv1.AgentProfile, error) {
+// profile as stored. With create, an existing file is ALREADY_EXISTS and
+// stays as it is.
+func (s *Service) SaveProfile(p *avenv1.AgentProfile, create bool) (*avenv1.AgentProfile, error) {
 	if err := validateProfile(p); err != nil {
 		return nil, rpc.InvalidArgument("%v", err)
 	}
@@ -199,7 +200,10 @@ func (s *Service) SaveProfile(p *avenv1.AgentProfile) (*avenv1.AgentProfile, err
 		return nil, err
 	}
 	path := s.profilePath(p.GetName())
-	if err := writeFileAtomic(path, data); err != nil {
+	if err := writeFileAtomic(path, data, create); err != nil {
+		if create && errors.Is(err, fs.ErrExist) {
+			return nil, rpc.AlreadyExists("a profile named %s already exists", p.GetName())
+		}
 		return nil, err
 	}
 	return parseProfile(path, data)
@@ -236,7 +240,10 @@ func (s *Service) profilePath(name string) string {
 	return filepath.Join(s.opts.ProfilesDir, name+".yaml")
 }
 
-func writeFileAtomic(path string, data []byte) error {
+// writeFileAtomic writes data to a temp file in path's dir, then moves it
+// into place. With noReplace it links instead of renaming, so an existing
+// path fails with fs.ErrExist and is left untouched, even under a race.
+func writeFileAtomic(path string, data []byte, noReplace bool) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
@@ -252,6 +259,9 @@ func writeFileAtomic(path string, data []byte) error {
 	}
 	if err := tmp.Close(); err != nil {
 		return err
+	}
+	if noReplace {
+		return os.Link(tmp.Name(), path) // the deferred Remove drops the temp name
 	}
 	return os.Rename(tmp.Name(), path)
 }

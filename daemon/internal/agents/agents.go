@@ -186,7 +186,8 @@ func (s *Service) Register(srv *rpc.Server) {
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: ProfileTemplates()}}, nil
 	})
 	srv.Unary("save_agent_profile", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		p, err := s.SaveProfile(f.GetSaveAgentProfile().GetProfile())
+		r := f.GetSaveAgentProfile()
+		p, err := s.SaveProfile(r.GetProfile(), r.GetCreate())
 		if err != nil {
 			return nil, err
 		}

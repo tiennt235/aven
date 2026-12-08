@@ -60,6 +60,9 @@ message ListProfileTemplatesRequest {}
 // Creates or replaces <name>.yaml.
 message SaveAgentProfileRequest {
   AgentProfile profile = 1;
+  // Create only: when <name>.yaml exists, fail with ALREADY_EXISTS and
+  // write nothing.
+  bool create = 2;
 }
 
 message DeleteAgentProfileRequest {

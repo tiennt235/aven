@@ -1,0 +1,570 @@
+import type {
+  BrowserInstance,
+  CoderStatus,
+  CoderWorkspace,
+  ListeningPort,
+  PortForward,
+  UrlOpenRequested,
+  Agent,
+  AgentKind,
+  AvenClient,
+  CheckLog,
+  Event,
+  GetInfoResponse,
+  GitHubStatus,
+  Machine,
+  Project,
+  PullRequest,
+  Session,
+  SshConfigHost,
+  Subscription,
+  Transfer,
+  Worktree,
+  WorktreePullRequest,
+} from "@aven/protocol";
+import { describeError, isClosed, isUnimplemented } from "./errors.js";
+
+export type Section =
+  | "info"
+  | "projects"
+  | "worktrees"
+  | "sessions"
+  | "agents"
+  | "agentKinds"
+  | "events"
+  | "github"
+  | "prs"
+  | "machines"
+  | "transfers"
+  | "ports"
+  | "forwards"
+  | "browsers";
+
+/** Everything the UI shows about one daemon. Replaced, never mutated. */
+export interface StoreState {
+  client: AvenClient | null;
+  info: GetInfoResponse | null;
+  projects: ReadonlyMap<string, Project>;
+  worktrees: ReadonlyMap<string, Worktree>;
+  sessions: ReadonlyMap<string, Session>;
+  agents: ReadonlyMap<string, Agent>;
+  /** null until listed. */
+  agentKinds: AgentKind[] | null;
+  /** null until fetched. */
+  github: GitHubStatus | null;
+  /** PR tracking state by worktree id. */
+  prs: ReadonlyMap<string, WorktreePullRequest>;
+  /** Remote machines; only the host daemon's store lists them. */
+  machines: ReadonlyMap<string, Machine>;
+  /** File transfers between machines; host store only. */
+  transfers: ReadonlyMap<string, Transfer>;
+  /** Listening ports on this machine; null until listed. */
+  ports: ListeningPort[] | null;
+  /** Port forwards to remote machines; host store only. */
+  forwards: ReadonlyMap<string, PortForward>;
+  /** Machines whose new ports are forwarded automatically; host store only. */
+  autoForward: ReadonlySet<string>;
+  /** Headless browsers on this machine. */
+  browsers: ReadonlyMap<string, BrowserInstance>;
+  /** Chromium found on this machine ("" when none); null until listed. */
+  browserExecutable: string | null;
+  /** True once the first full list finished (successfully or not). */
+  loaded: boolean;
+  /** Last failure per section, cleared when that section loads again. */
+  errors: Partial<Record<Section, string>>;
+}
+
+/** The sections kept as maps by id, and their item types. */
+type Items = {
+  projects: Project;
+  worktrees: Worktree;
+  sessions: Session;
+  agents: Agent;
+  machines: Machine;
+  transfers: Transfer;
+  forwards: PortForward;
+  browsers: BrowserInstance;
+};
+type Keyed = keyof Items;
+type Item<K extends Keyed> = Items[K];
+
+const empty: StoreState = {
+  client: null,
+  info: null,
+  projects: new Map(),
+  worktrees: new Map(),
+  sessions: new Map(),
+  agents: new Map(),
+  agentKinds: null,
+  github: null,
+  prs: new Map(),
+  machines: new Map(),
+  transfers: new Map(),
+  ports: null,
+  forwards: new Map(),
+  autoForward: new Set(),
+  browsers: new Map(),
+  browserExecutable: null,
+  loaded: false,
+  errors: {},
+};
+
+export interface StoreOptions {
+  /** Wait before re-listing after the events stream fails. */
+  resyncDelayMs?: number;
+  /** This store talks to the host daemon itself: list remote machines too. */
+  host?: boolean;
+}
+
+/**
+ * Live daemon state: list calls give the initial picture, `watchEvents`
+ * keeps it current. When the events stream fails (the daemon drops
+ * subscribers that fall behind) or a new client arrives after a reconnect,
+ * everything is listed again.
+ */
+export class Store {
+  private state: StoreState = empty;
+  private subs = new Set<() => void>();
+  /** Bumped whenever a sync starts or the client goes away; stale callbacks compare against it. */
+  private gen = 0;
+  private events: Subscription | null = null;
+  /** Events that arrived while a re-list was in flight; applied after it. */
+  private pending: Event[] | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly resyncDelayMs: number;
+  /** The daemon answered watchEvents with UNIMPLEMENTED; lists still work. */
+  private eventsUnsupported = false;
+  private urlSubs = new Set<(r: UrlOpenRequested) => void>();
+
+  constructor(opts: StoreOptions = {}) {
+    this.resyncDelayMs = opts.resyncDelayMs ?? 1000;
+    this.host = opts.host ?? false;
+  }
+
+  readonly host: boolean;
+
+  getState = (): StoreState => this.state;
+
+  subscribe = (cb: () => void): (() => void) => {
+    this.subs.add(cb);
+    return () => this.subs.delete(cb);
+  };
+
+  /** Points the store at a (new) client; null when disconnected. */
+  setClient(client: AvenClient | null): void {
+    if (client === this.state.client) return;
+    this.stopSync();
+    this.eventsUnsupported = false;
+    this.set({ client });
+    if (client) void this.sync(client);
+  }
+
+  /** Lists everything again and re-watches events. */
+  resync(): void {
+    const c = this.state.client;
+    if (!c) return;
+    this.stopSync();
+    void this.sync(c);
+  }
+
+  dispose(): void {
+    this.setClient(null);
+    this.subs.clear();
+    this.urlSubs.clear();
+  }
+
+  /** A session on this machine asked to open a URL (xdg-open, open, $BROWSER). */
+  onUrlOpen(cb: (r: UrlOpenRequested) => void): () => void {
+    this.urlSubs.add(cb);
+    return () => this.urlSubs.delete(cb);
+  }
+
+  // --- actions: call the daemon, then apply the result without waiting for its event ---
+
+  async addProject(path: string, name = ""): Promise<Project> {
+    const p = await this.need().addProject({ path, name });
+    this.put("projects", p);
+    await this.reload("worktrees", (c) => c.listWorktrees(p.id), (w) => w.projectId === p.id).catch(() => {});
+    return p;
+  }
+
+  /** runSetup starts the worktree's .aven/setup.sh in a terminal when the file exists. */
+  async createWorktree(projectId: string, name: string, baseRef: string, runSetup = false): Promise<Worktree> {
+    const w = await this.need().createWorktree({ projectId, name, branch: name, baseRef, runSetup });
+    this.put("worktrees", w);
+    return w;
+  }
+
+  async removeWorktree(worktreeId: string, force: boolean, deleteBranch: boolean): Promise<void> {
+    await this.need().removeWorktree({ worktreeId, force, deleteBranch });
+    this.drop("worktrees", worktreeId);
+  }
+
+  async createSession(worktreeId: string, cols: number, rows: number): Promise<Session> {
+    const s = await this.need().createSession({ worktreeId, cols, rows });
+    this.put("sessions", s);
+    return s;
+  }
+
+  /** Signals a running session; with forget, drops an exited one. */
+  async killSession(sessionId: string, forget: boolean): Promise<void> {
+    await this.need().killSession(sessionId, forget);
+    if (forget) this.drop("sessions", sessionId);
+  }
+
+  async startAgent(worktreeId: string, kind: string, prompt: string, cols: number, rows: number): Promise<Agent> {
+    const a = await this.need().startAgent({ worktreeId, kind, prompt, cols, rows });
+    this.put("agents", a);
+    // The agent's terminal session was created by the daemon; fetch it.
+    await this.reload("sessions", (c) => c.listSessions(worktreeId), (s) => s.worktreeId === worktreeId).catch(() => {});
+    return a;
+  }
+
+  async stopAgent(agentId: string): Promise<void> {
+    await this.need().stopAgent(agentId);
+  }
+
+  async writeSession(sessionId: string, data: Uint8Array): Promise<void> {
+    await this.need().writeSession(sessionId, data);
+  }
+
+  // --- pull requests ---
+
+  async refreshPullRequests(worktreeId: string): Promise<void> {
+    const c = this.need();
+    await c.refreshPullRequests({ worktreeId });
+    const w = this.state.worktrees.get(worktreeId);
+    // Results arrive as events; list too so it works without them.
+    const items = await c.listPullRequests(w?.projectId ?? "");
+    this.putPrs(items);
+  }
+
+  async createPullRequest(worktreeId: string, title: string, body: string, draft: boolean): Promise<PullRequest> {
+    const pr = await this.need().createPullRequest({ worktreeId, title, body, draft });
+    const w = this.state.worktrees.get(worktreeId);
+    const prev = this.state.prs.get(worktreeId);
+    this.putPrs([
+      {
+        ...(prev ?? { $typeName: "aven.v1.WorktreePullRequest", repo: "", error: "", fetchedAtUnixMs: 0n }),
+        worktreeId,
+        projectId: w?.projectId ?? prev?.projectId ?? "",
+        branch: pr.headBranch || (w?.branch ?? ""),
+        pullRequest: pr,
+        error: "",
+      },
+    ]);
+    return pr;
+  }
+
+  getCheckLog(worktreeId: string, checkName: string): Promise<CheckLog> {
+    return this.need().getCheckLog({ worktreeId, checkName });
+  }
+
+  // --- machines (host store) ---
+
+  async addMachine(name: string, host: string, user: string, port: number, connect: boolean): Promise<Machine> {
+    const m = await this.need().addMachine({ name, target: { case: "ssh", value: { host, user, port } }, connect });
+    this.put("machines", m);
+    return m;
+  }
+
+  async connectMachine(id: string): Promise<void> {
+    this.put("machines", await this.need().connectMachine(id));
+  }
+
+  async disconnectMachine(id: string): Promise<void> {
+    await this.need().disconnectMachine(id, false);
+  }
+
+  async removeMachine(id: string): Promise<void> {
+    await this.need().removeMachine(id);
+    this.drop("machines", id);
+  }
+
+  listSshConfigHosts(): Promise<SshConfigHost[]> {
+    return this.need().listSshConfigHosts();
+  }
+
+  // --- transfers (host store) ---
+
+  /** Copies srcPath on srcMachine to dstPath (the copy itself) on dstMachine; "" is the host. */
+  async startTransfer(srcMachine: string, srcPath: string, dstMachine: string, dstPath: string): Promise<Transfer> {
+    const t = await this.need().startTransfer({ srcMachine, srcPath, dstMachine, dstPath });
+    // Progress events may already have moved it further; keep the newest.
+    const prev = this.state.transfers.get(t.id);
+    if (!prev || prev.updatedAtUnixMs <= t.updatedAtUnixMs) this.put("transfers", t);
+    return t;
+  }
+
+  async cancelTransfer(id: string): Promise<void> {
+    await this.need().cancelTransfer(id);
+  }
+
+  /** Drops finished transfers from view (the daemon keeps its own list). */
+  clearFinishedTransfers(isFinished: (t: Transfer) => boolean): void {
+    const m = new Map(this.state.transfers);
+    for (const [id, t] of m) if (isFinished(t)) m.delete(id);
+    this.set({ transfers: m });
+  }
+
+  // --- ports and forwards ---
+
+  /** Host store: forwards port on machineId to the host. Idempotent per machine and port. */
+  async startPortForward(machineId: string, remotePort: number, remoteHost = ""): Promise<PortForward> {
+    const fw = await this.need().startPortForward({ machineId, remotePort, remoteHost });
+    this.put("forwards", fw);
+    return fw;
+  }
+
+  async stopPortForward(id: string): Promise<void> {
+    await this.need().stopPortForward(id);
+    this.drop("forwards", id);
+  }
+
+  async setAutoForward(machineId: string, enabled: boolean): Promise<void> {
+    await this.need().setAutoForward(machineId, enabled);
+    const s = new Set(this.state.autoForward);
+    if (enabled) s.add(machineId);
+    else s.delete(machineId);
+    this.set({ autoForward: s });
+  }
+
+  /** The forward of machineId:port to the host, if there is one. */
+  forwardOf(machineId: string, port: number): PortForward | undefined {
+    return [...this.state.forwards.values()].find(
+      (f) => f.machineId === machineId && f.remotePort === port && (f.remoteHost === "" || isLoopback(f.remoteHost)),
+    );
+  }
+
+  // --- headless browsers ---
+
+  async startBrowser(worktreeId: string): Promise<BrowserInstance> {
+    const b = await this.need().startBrowser({ worktreeId });
+    this.put("browsers", b);
+    return b;
+  }
+
+  async stopBrowser(id: string): Promise<void> {
+    await this.need().stopBrowser(id);
+  }
+
+  // --- Coder (host store) ---
+
+  getCoderStatus(): Promise<CoderStatus> {
+    return this.need().getCoderStatus();
+  }
+
+  listCoderWorkspaces(): Promise<CoderWorkspace[]> {
+    return this.need().listCoderWorkspaces();
+  }
+
+  startCoderWorkspace(ref: string): Promise<CoderWorkspace> {
+    return this.need().startCoderWorkspace(ref);
+  }
+
+  stopCoderWorkspace(ref: string): Promise<CoderWorkspace> {
+    return this.need().stopCoderWorkspace(ref);
+  }
+
+  /** Adds a Coder workspace ("owner/name") as a machine and connects to it. */
+  async addCoderMachine(name: string, workspace: string, agent = ""): Promise<Machine> {
+    const m = await this.need().addMachine({ name, target: { case: "coder", value: { workspace, agent } }, connect: true });
+    this.put("machines", m);
+    return m;
+  }
+
+  // --- sync ---
+
+  private async sync(client: AvenClient): Promise<void> {
+    const gen = ++this.gen;
+    const current = () => gen === this.gen;
+    this.pending = [];
+    const sub = client.watchEvents((e) => {
+      if (!current()) return;
+      if (this.pending) this.pending.push(e);
+      else this.apply(e);
+    });
+    this.events = sub;
+    sub.done.then(
+      () => current() && this.retry(client, "Event stream ended; reloading."),
+      (err: unknown) => {
+        if (!current() || isClosed(err)) return; // a new client will come with the reconnect
+        if (isUnimplemented(err)) {
+          this.eventsUnsupported = true;
+          return this.setError("events", describeError(err));
+        }
+        this.retry(client, `${describeError(err)} Reloading.`);
+      },
+    );
+
+    await this.listAll(client, current);
+  }
+
+  private retry(client: AvenClient, why: string): void {
+    this.setError("events", why);
+    this.events = null;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (this.state.client === client) void this.sync(client);
+    }, this.resyncDelayMs);
+  }
+
+  private stopSync(): void {
+    this.gen++;
+    this.pending = null;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.events?.cancel();
+    this.events = null;
+  }
+
+  private async listAll(c: AvenClient, current: () => boolean): Promise<void> {
+    const byId = <T extends { id: string }>(xs: T[]) => new Map(xs.map((x) => [x.id, x]));
+    const results = await Promise.allSettled([
+      c.getInfo(),
+      c.listProjects(),
+      c.listWorktrees(),
+      c.listSessions(),
+      c.listAgents(),
+      c.listAgentKinds(),
+      c.getGitHubStatus(),
+      c.listPullRequests(),
+      this.host ? c.listMachines() : Promise.resolve([]),
+      this.host ? c.listTransfers() : Promise.resolve([]),
+      c.listPorts(),
+      this.host ? c.listPortForwards() : Promise.resolve(null),
+      c.listBrowsers(),
+    ]);
+    if (!current()) return;
+    const [info, projects, worktrees, sessions, agents, kinds, github, prs, machines, transfers, ports, forwards, browsers] = results;
+    const next: Partial<StoreState> = { loaded: true };
+    const errors = { ...this.state.errors };
+    const take = <T>(section: Section, r: PromiseSettledResult<T>, ok: (v: T) => void) => {
+      if (r.status === "fulfilled") {
+        ok(r.value);
+        delete errors[section];
+      } else {
+        errors[section] = describeError(r.reason);
+      }
+    };
+    take("info", info, (v) => (next.info = v));
+    take("projects", projects, (v) => (next.projects = byId(v)));
+    take("worktrees", worktrees, (v) => (next.worktrees = byId(v)));
+    take("sessions", sessions, (v) => (next.sessions = byId(v)));
+    take("agents", agents, (v) => (next.agents = byId(v)));
+    take("agentKinds", kinds, (v) => (next.agentKinds = v));
+    take("github", github, (v) => (next.github = v));
+    take("prs", prs, (v) => (next.prs = new Map(v.map((p) => [p.worktreeId, p]))));
+    take("machines", machines, (v) => (next.machines = byId(v)));
+    take("transfers", transfers, (v) => (next.transfers = byId(v)));
+    take("ports", ports, (v) => (next.ports = v));
+    take("forwards", forwards, (v) => {
+      next.forwards = byId(v?.forwards ?? []);
+      next.autoForward = new Set(v?.autoForwardMachines ?? []);
+    });
+    take("browsers", browsers, (v) => {
+      next.browsers = byId(v.browsers);
+      next.browserExecutable = v.executable;
+    });
+    // A successful re-list means the event stream is back; keep its error only if it is still unsupported.
+    if (!this.eventsUnsupported) delete errors.events;
+    this.set({ ...next, errors });
+    // Events queued during the lists are newer than what the lists returned.
+    const queued = this.pending ?? [];
+    this.pending = null;
+    for (const e of queued) this.apply(e);
+  }
+
+  /** Replaces the items of one section that match `mine` with a fresh list. */
+  private async reload<K extends Keyed>(key: K, list: (c: AvenClient) => Promise<Item<K>[]>, mine: (v: Item<K>) => boolean): Promise<void> {
+    const fresh = await list(this.need());
+    const m = new Map(this.state[key] as ReadonlyMap<string, Item<K>>);
+    for (const [id, v] of m) if (mine(v)) m.delete(id);
+    for (const v of fresh) m.set(v.id, v);
+    this.set({ [key]: m });
+  }
+
+  private apply(e: Event): void {
+    const k = e.kind;
+    switch (k.case) {
+      case "projectUpserted":
+        return this.put("projects", k.value);
+      case "projectRemoved":
+        return this.drop("projects", k.value);
+      case "worktreeUpserted":
+        return this.put("worktrees", k.value);
+      case "worktreeRemoved":
+        return this.drop("worktrees", k.value);
+      case "sessionUpserted":
+        return this.put("sessions", k.value);
+      case "sessionRemoved":
+        return this.drop("sessions", k.value);
+      case "agentUpserted":
+        return this.put("agents", k.value);
+      case "agentRemoved":
+        return this.drop("agents", k.value);
+      case "pullRequestUpserted":
+        return this.putPrs([k.value]);
+      case "machineUpserted":
+        return this.put("machines", k.value);
+      case "machineRemoved":
+        return this.drop("machines", k.value);
+      case "transferUpserted":
+        return this.put("transfers", k.value);
+      case "portsChanged":
+        return this.set({ ports: k.value.ports });
+      case "portForwardUpserted":
+        return this.put("forwards", k.value);
+      case "portForwardRemoved":
+        return this.drop("forwards", k.value);
+      case "browserUpserted":
+        return this.put("browsers", k.value);
+      case "urlOpenRequested":
+        for (const cb of this.urlSubs) cb(k.value);
+        return;
+    }
+  }
+
+  // --- state helpers ---
+
+  private need(): AvenClient {
+    const c = this.state.client;
+    if (!c) throw new Error("Not connected to the daemon.");
+    return c;
+  }
+
+  private put<K extends Keyed>(key: K, v: Item<K>): void {
+    const m = new Map(this.state[key] as ReadonlyMap<string, Item<K>>);
+    m.set(v.id, v);
+    this.set({ [key]: m });
+  }
+
+  private drop(key: Keyed, id: string): void {
+    if (!this.state[key].has(id)) return;
+    const m = new Map(this.state[key] as ReadonlyMap<string, unknown>);
+    m.delete(id);
+    this.set({ [key]: m });
+  }
+
+  private putPrs(items: WorktreePullRequest[]): void {
+    if (items.length === 0) return;
+    const m = new Map(this.state.prs);
+    for (const p of items) m.set(p.worktreeId, p);
+    this.set({ prs: m });
+  }
+
+  private setError(section: Section, msg: string): void {
+    this.set({ errors: { ...this.state.errors, [section]: msg } });
+  }
+
+  private set(patch: Partial<StoreState>): void {
+    this.state = { ...this.state, ...patch };
+    this.subs.forEach((cb) => cb());
+  }
+}
+
+/** Hosts that mean "this machine" in a URL or a bind address. */
+export function isLoopback(host: string): boolean {
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "0.0.0.0" || h === "::" || h.endsWith(".localhost");
+}

@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// Remote access lets the web and mobile companions reach the host daemon
+// over the user's VPN (Tailscale or any other): the daemon serves the web
+// client and the RPC endpoint on a chosen VPN interface address. Every
+// device must be paired; there is no unauthenticated access.
+// Settings and pairing calls are accepted only on the local socket.
+
+message NetworkInterface {
+  string name = 1;
+  repeated string addresses = 2;
+  // 100.64.0.0/10 or fd7a:115c:a1e0::/48 address, or a tailscale* name.
+  bool is_tailscale = 3;
+}
+
+message RemoteAccess {
+  bool enabled = 1;
+  // An address of one of `interfaces`; never 0.0.0.0.
+  string bind_address = 2;
+  uint32 port = 3;
+  // URLs a device can open, e.g. http://100.101.102.103:7420/
+  repeated string urls = 4;
+  repeated NetworkInterface interfaces = 5;
+  // Set when enabled but not listening (address gone, port busy).
+  string error = 6;
+}
+
+message GetRemoteAccessRequest {}
+
+message SetRemoteAccessRequest {
+  bool enabled = 1;
+  string bind_address = 2;
+  // 0 = 7420.
+  uint32 port = 3;
+}
+
+// A one-time pairing offer shown as a QR code and a short code.
+message Pairing {
+  // 8 characters, shown to the user; expires.
+  string code = 1;
+  // URL that pairs on open (carries a one-time secret).
+  string url = 2;
+  int64 expires_at_unix_ms = 3;
+}
+
+message CreatePairingRequest {
+  // Shown in the device list.
+  string device_name_hint = 1;
+}
+
+message Device {
+  string id = 1;
+  string name = 2;
+  int64 paired_at_unix_ms = 3;
+  int64 last_seen_unix_ms = 4;
+  string last_address = 5;
+}
+
+message DeviceList {
+  repeated Device devices = 1;
+}
+
+message ListDevicesRequest {}
+
+message RevokeDeviceRequest {
+  string device_id = 1;
+}

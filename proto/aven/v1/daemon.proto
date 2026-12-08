@@ -1,0 +1,278 @@
+syntax = "proto3";
+
+package aven.v1;
+
+import "aven/v1/access.proto";
+import "aven/v1/agents.proto";
+import "aven/v1/files.proto";
+import "aven/v1/github.proto";
+import "aven/v1/knowledge.proto";
+import "aven/v1/machines.proto";
+import "aven/v1/ports.proto";
+import "aven/v1/profiles.proto";
+import "aven/v1/projects.proto";
+import "aven/v1/sessions.proto";
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// Wire protocol: every WebSocket binary message carries exactly one frame.
+// A client frame with id N starts call N. The server answers with one or
+// more ServerFrames carrying the same id; the last one has end = true.
+// Streaming calls keep sending frames until the client sends Cancel{id: N}
+// or the server ends the stream.
+
+message ClientFrame {
+  uint64 id = 1;
+  // Target machine id; empty means the daemon that received the frame.
+  // The host daemon forwards frames for remote machines and relays every
+  // response frame back with the original id.
+  string machine = 3;
+  oneof call {
+    CancelRequest cancel = 2;
+    GetInfoRequest get_info = 10;
+    WatchHeartbeatRequest watch_heartbeat = 11;
+    WatchEventsRequest watch_events = 12;
+
+    // Projects and worktrees (projects.proto)
+    ListProjectsRequest list_projects = 20;
+    AddProjectRequest add_project = 21;
+    RemoveProjectRequest remove_project = 22;
+    ListWorktreesRequest list_worktrees = 23;
+    CreateWorktreeRequest create_worktree = 24;
+    RemoveWorktreeRequest remove_worktree = 25;
+
+    // Terminal sessions (sessions.proto)
+    ListSessionsRequest list_sessions = 30;
+    CreateSessionRequest create_session = 31;
+    AttachSessionRequest attach_session = 32;
+    WriteSessionRequest write_session = 33;
+    ResizeSessionRequest resize_session = 34;
+    KillSessionRequest kill_session = 35;
+
+    // Agents (agents.proto)
+    ListAgentKindsRequest list_agent_kinds = 40;
+    ListAgentsRequest list_agents = 41;
+    StartAgentRequest start_agent = 42;
+    StopAgentRequest stop_agent = 43;
+    ReportAgentHookRequest report_agent_hook = 44;
+
+    // GitHub pull request tracking (github.proto)
+    GetGitHubStatusRequest get_github_status = 50;
+    ListPullRequestsRequest list_pull_requests = 51;
+    RefreshPullRequestsRequest refresh_pull_requests = 52;
+    CreatePullRequestRequest create_pull_request = 53;
+    GetCheckLogRequest get_check_log = 54;
+
+    // Remote machines (machines.proto); host daemon only.
+    ListMachinesRequest list_machines = 60;
+    AddMachineRequest add_machine = 61;
+    RemoveMachineRequest remove_machine = 62;
+    ConnectMachineRequest connect_machine = 63;
+    DisconnectMachineRequest disconnect_machine = 64;
+    ListSshConfigHostsRequest list_ssh_config_hosts = 65;
+    GetCoderStatusRequest get_coder_status = 66;
+    ListCoderWorkspacesRequest list_coder_workspaces = 67;
+    StartCoderWorkspaceRequest start_coder_workspace = 68;
+    StopCoderWorkspaceRequest stop_coder_workspace = 69;
+
+    // Files (files.proto)
+    ListDirRequest list_dir = 70;
+    StatPathRequest stat_path = 71;
+    ReadFileRequest read_file = 72;
+    WriteFileRequest write_file = 73;
+    MakeDirRequest make_dir = 74;
+    RenamePathRequest rename_path = 75;
+    DeletePathRequest delete_path = 76;
+    WatchPathRequest watch_path = 77;
+    // Transfers; host daemon only.
+    StartTransferRequest start_transfer = 78;
+    ListTransfersRequest list_transfers = 79;
+    CancelTransferRequest cancel_transfer = 80;
+
+    // Ports, forwards, URLs, browsers (ports.proto)
+    ListPortsRequest list_ports = 90;
+    ListPortForwardsRequest list_port_forwards = 91;
+    StartPortForwardRequest start_port_forward = 92;
+    StopPortForwardRequest stop_port_forward = 93;
+    SetAutoForwardRequest set_auto_forward = 94;
+    OpenUrlRequest open_url = 95;
+    ListBrowsersRequest list_browsers = 96;
+    StartBrowserRequest start_browser = 97;
+    StopBrowserRequest stop_browser = 98;
+
+    // Remote access for web/mobile (access.proto); local socket only.
+    GetRemoteAccessRequest get_remote_access = 100;
+    SetRemoteAccessRequest set_remote_access = 101;
+    CreatePairingRequest create_pairing = 102;
+    ListDevicesRequest list_devices = 103;
+    RevokeDeviceRequest revoke_device = 104;
+
+    // Agent profiles (profiles.proto)
+    ListAgentProfilesRequest list_agent_profiles = 110;
+    SaveAgentProfileRequest save_agent_profile = 111;
+    DeleteAgentProfileRequest delete_agent_profile = 112;
+    PreviewAgentProfileRequest preview_agent_profile = 113;
+
+    // Knowledge vaults (knowledge.proto); host daemon.
+    ListVaultsRequest list_vaults = 120;
+    ConnectVaultRequest connect_vault = 121;
+    UpdateVaultRequest update_vault = 122;
+    RemoveVaultRequest remove_vault = 123;
+    SyncVaultRequest sync_vault = 124;
+    GetVaultIndexRequest get_vault_index = 125;
+    // Transcripts are read on the machine where the agent ran.
+    ListTranscriptsRequest list_transcripts = 126;
+    GetTranscriptRequest get_transcript = 127;
+    // Stream: one distill_draft frame, then end. Cancel stops the agent CLI.
+    DistillRequest distill = 128;
+    SaveNotesRequest save_notes = 129;
+  }
+}
+
+message ServerFrame {
+  uint64 id = 1;
+  bool end = 2;
+  oneof body {
+    Error error = 3;
+    // Success with nothing to return.
+    Ok ok = 4;
+    GetInfoResponse get_info = 10;
+    Heartbeat heartbeat = 11;
+    Event event = 12;
+
+    Project project = 20;
+    ProjectList project_list = 21;
+    Worktree worktree = 22;
+    WorktreeList worktree_list = 23;
+
+    Session session = 30;
+    SessionList session_list = 31;
+    SessionOutput session_output = 32;
+
+    AgentKindList agent_kind_list = 40;
+    Agent agent = 41;
+    AgentList agent_list = 42;
+
+    GitHubStatus github_status = 50;
+    WorktreePullRequestList worktree_pull_request_list = 51;
+    PullRequest pull_request = 52;
+    CheckLog check_log = 53;
+
+    Machine machine = 60;
+    MachineList machine_list = 61;
+    SshConfigHostList ssh_config_host_list = 62;
+    CoderStatus coder_status = 63;
+    CoderWorkspaceList coder_workspace_list = 64;
+    CoderWorkspace coder_workspace = 65;
+
+    FileEntry file_entry = 70;
+    DirListing dir_listing = 71;
+    FileChunk file_chunk = 72;
+    FileChange file_change = 73;
+    Transfer transfer = 74;
+    TransferList transfer_list = 75;
+
+    PortList port_list = 90;
+    PortForward port_forward = 91;
+    PortForwardList port_forward_list = 92;
+    BrowserInstance browser = 93;
+    BrowserList browser_list = 94;
+
+    RemoteAccess remote_access = 100;
+    Pairing pairing = 101;
+    DeviceList device_list = 102;
+
+    AgentProfile agent_profile = 110;
+    AgentProfileList agent_profile_list = 111;
+    AgentProfilePreview agent_profile_preview = 112;
+
+    Vault vault = 120;
+    VaultList vault_list = 121;
+    VaultIndex vault_index = 122;
+    TranscriptList transcript_list = 123;
+    Transcript transcript = 124;
+    DistillDraft distill_draft = 125;
+    SaveNotesResult save_notes_result = 126;
+  }
+}
+
+message Error {
+  ErrorCode code = 1;
+  string message = 2;
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_INVALID_ARGUMENT = 1;
+  ERROR_CODE_NOT_FOUND = 2;
+  ERROR_CODE_UNIMPLEMENTED = 3;
+  ERROR_CODE_INTERNAL = 4;
+}
+
+// Stops the stream started by the call with this id.
+message CancelRequest {
+  uint64 target_id = 1;
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  string version = 1;
+  uint32 protocol_version = 2;
+  string hostname = 3;
+  string os = 4;
+  string arch = 5;
+  int64 started_at_unix_ms = 6;
+  string home_dir = 7;
+  uint32 pid = 8;
+}
+
+message WatchHeartbeatRequest {
+  uint32 interval_ms = 1;
+}
+
+message Heartbeat {
+  uint64 seq = 1;
+  int64 server_time_unix_ms = 2;
+}
+
+message Ok {}
+
+// Streams every state change on this daemon, so clients keep lists live
+// without polling. The first frames replay nothing; list calls give the
+// initial state.
+message WatchEventsRequest {}
+
+message Event {
+  oneof kind {
+    Project project_upserted = 1;
+    // Project id.
+    string project_removed = 2;
+    Worktree worktree_upserted = 3;
+    // Worktree id.
+    string worktree_removed = 4;
+    Session session_upserted = 5;
+    // Session id. Sent when an exited session is forgotten.
+    string session_removed = 6;
+    Agent agent_upserted = 7;
+    // Agent id.
+    string agent_removed = 8;
+    WorktreePullRequest pull_request_upserted = 9;
+    Machine machine_upserted = 10;
+    // Machine id.
+    string machine_removed = 11;
+    Transfer transfer_upserted = 12;
+    // Full list whenever the machine's listening ports change.
+    PortList ports_changed = 13;
+    PortForward port_forward_upserted = 14;
+    // Forward id.
+    string port_forward_removed = 15;
+    UrlOpenRequested url_open_requested = 16;
+    BrowserInstance browser_upserted = 17;
+    // A device finished pairing.
+    Device device_paired = 18;
+    Vault vault_upserted = 19;
+    // Vault id.
+    string vault_removed = 20;
+  }
+}

@@ -1,0 +1,92 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
+message AgentKind {
+  string id = 1;
+  string display_name = 2;
+  // Executable looked up on PATH.
+  string command = 3;
+  bool installed = 4;
+  // From `<command> --version` when installed.
+  string version = 5;
+}
+
+message AgentKindList {
+  repeated AgentKind kinds = 1;
+}
+
+message ListAgentKindsRequest {}
+
+enum AgentStatus {
+  AGENT_STATUS_UNSPECIFIED = 0;
+  AGENT_STATUS_STARTING = 1;
+  // Producing output or running tools.
+  AGENT_STATUS_WORKING = 2;
+  // Waiting on the user: a permission prompt or a question.
+  AGENT_STATUS_NEEDS_INPUT = 3;
+  // Finished its turn, ready for the next prompt.
+  AGENT_STATUS_IDLE = 4;
+  // Process exited with code 0.
+  AGENT_STATUS_DONE = 5;
+  // Process exited non-zero or failed to start.
+  AGENT_STATUS_ERROR = 6;
+}
+
+message Agent {
+  string id = 1;
+  string kind = 2;
+  string worktree_id = 3;
+  string session_id = 4;
+  AgentStatus status = 5;
+  // Short human text, e.g. the permission being asked for.
+  string status_detail = 6;
+  // The first prompt given at start, if any.
+  string prompt = 7;
+  int64 started_at_unix_ms = 8;
+  int64 updated_at_unix_ms = 9;
+  // Path of the agent's own transcript file when known.
+  string transcript_path = 10;
+  // Profile it was started from, if any.
+  string profile = 11;
+}
+
+message AgentList {
+  repeated Agent agents = 1;
+}
+
+message ListAgentsRequest {
+  // Empty lists all agents.
+  string worktree_id = 1;
+}
+
+message StartAgentRequest {
+  string worktree_id = 1;
+  // An AgentKind id, or "shell" with argv.
+  string kind = 2;
+  string prompt = 3;
+  // Extra CLI arguments; for kind "shell" the full command.
+  repeated string argv = 4;
+  uint32 cols = 5;
+  uint32 rows = 6;
+  // Agent profile name; its kind wins over `kind` when set.
+  string profile = 7;
+}
+
+message StopAgentRequest {
+  string agent_id = 1;
+}
+
+// Sent by `avend hook` when an agent CLI fires a hook (e.g. Claude Code's
+// Notification / Stop hooks). The agent id comes from AVEN_AGENT_ID, which
+// the daemon sets in the agent's environment.
+message ReportAgentHookRequest {
+  string agent_id = 1;
+  // Hook event name as the CLI reports it, e.g. "Notification", "Stop".
+  string event = 2;
+  // Raw JSON the CLI wrote to the hook's stdin.
+  bytes payload_json = 3;
+}

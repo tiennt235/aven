@@ -1,0 +1,86 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// A PTY owned by the daemon. It outlives client connections.
+message Session {
+  string id = 1;
+  // Empty for sessions not tied to a worktree.
+  string worktree_id = 2;
+  string cwd = 3;
+  repeated string argv = 4;
+  string title = 5;
+  uint32 pid = 6;
+  SessionState state = 7;
+  int32 exit_code = 8;
+  uint32 cols = 9;
+  uint32 rows = 10;
+  int64 created_at_unix_ms = 11;
+  // Agent id when an agent runs in this session.
+  string agent_id = 12;
+}
+
+enum SessionState {
+  SESSION_STATE_UNSPECIFIED = 0;
+  SESSION_STATE_RUNNING = 1;
+  SESSION_STATE_EXITED = 2;
+}
+
+message SessionList {
+  repeated Session sessions = 1;
+}
+
+message ListSessionsRequest {
+  // Empty lists all sessions.
+  string worktree_id = 1;
+}
+
+message CreateSessionRequest {
+  // Working directory comes from the worktree unless cwd is set.
+  string worktree_id = 1;
+  string cwd = 2;
+  // Empty runs the user's login shell.
+  repeated string argv = 3;
+  // Extra KEY=VALUE entries added to the daemon's environment.
+  repeated string env = 4;
+  uint32 cols = 5;
+  uint32 rows = 6;
+  string title = 7;
+}
+
+// Streams output. The first SessionOutput replays buffered scrollback
+// (from after_seq when set), then live output follows. The stream ends
+// with end = true after the session exits and all output was sent.
+message AttachSessionRequest {
+  string session_id = 1;
+  // Resume after this output sequence number; 0 replays the whole buffer.
+  uint64 after_seq = 2;
+}
+
+message SessionOutput {
+  bytes data = 1;
+  // Sequence number of the last byte chunk included in data.
+  uint64 seq = 2;
+  // Set on the final frame when the process has exited.
+  bool exited = 3;
+  int32 exit_code = 4;
+}
+
+message WriteSessionRequest {
+  string session_id = 1;
+  bytes data = 2;
+}
+
+message ResizeSessionRequest {
+  string session_id = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
+}
+
+message KillSessionRequest {
+  string session_id = 1;
+  // Forget an exited session instead of signalling a running one.
+  bool forget = 2;
+}

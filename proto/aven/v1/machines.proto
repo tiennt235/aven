@@ -1,0 +1,150 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// A remote computer reached through the host daemon. Clients talk only to
+// the host daemon; a ClientFrame with `machine` set is forwarded to that
+// machine's own avend, which the host uploads and starts over SSH.
+message Machine {
+  string id = 1;
+  string name = 2;
+  MachineKind kind = 3;
+  oneof target {
+    SshTarget ssh = 4;
+    CoderTarget coder = 5;
+  }
+  MachineState state = 6;
+  // Error or progress text, e.g. "uploading avend".
+  string state_detail = 7;
+  // Filled once connected.
+  string os = 8;
+  string arch = 9;
+  string daemon_version = 10;
+  int64 created_at_unix_ms = 11;
+}
+
+enum MachineKind {
+  MACHINE_KIND_UNSPECIFIED = 0;
+  MACHINE_KIND_SSH = 1;
+  MACHINE_KIND_CODER = 2;
+}
+
+enum MachineState {
+  MACHINE_STATE_UNSPECIFIED = 0;
+  MACHINE_STATE_DISCONNECTED = 1;
+  MACHINE_STATE_CONNECTING = 2;
+  MACHINE_STATE_CONNECTED = 3;
+  MACHINE_STATE_ERROR = 4;
+}
+
+message SshTarget {
+  // A Host alias from ~/.ssh/config, or a hostname.
+  string host = 1;
+  // Overrides ~/.ssh/config when set.
+  string user = 2;
+  uint32 port = 3;
+  string identity_file = 4;
+}
+
+// A Coder workspace agent. Credentials come from the coder CLI's login
+// (`coder login`) or CODER_URL / CODER_SESSION_TOKEN; avend stores none.
+message CoderTarget {
+  // Empty uses the coder CLI's current deployment.
+  string deployment_url = 1;
+  // "owner/name" or "name" (the caller's own workspace).
+  string workspace = 2;
+  // Agent name; empty picks the workspace's only agent.
+  string agent = 3;
+}
+
+message CoderStatus {
+  bool authenticated = 1;
+  string deployment_url = 2;
+  string username = 3;
+  string error = 4;
+}
+
+message GetCoderStatusRequest {}
+
+enum CoderWorkspaceStatus {
+  CODER_WORKSPACE_STATUS_UNSPECIFIED = 0;
+  CODER_WORKSPACE_STATUS_STARTING = 1;
+  CODER_WORKSPACE_STATUS_RUNNING = 2;
+  CODER_WORKSPACE_STATUS_STOPPING = 3;
+  CODER_WORKSPACE_STATUS_STOPPED = 4;
+  CODER_WORKSPACE_STATUS_FAILED = 5;
+  // Pending, deleting, canceled, and anything newer.
+  CODER_WORKSPACE_STATUS_OTHER = 6;
+}
+
+message CoderWorkspace {
+  string id = 1;
+  string owner = 2;
+  string name = 3;
+  string template = 4;
+  CoderWorkspaceStatus status = 5;
+  repeated string agents = 6;
+  // Id of the Aven machine for this workspace, if one was added.
+  string machine_id = 7;
+}
+
+message CoderWorkspaceList {
+  repeated CoderWorkspace workspaces = 1;
+}
+
+message ListCoderWorkspacesRequest {}
+
+message StartCoderWorkspaceRequest {
+  // "owner/name" or "name".
+  string workspace = 1;
+}
+
+message StopCoderWorkspaceRequest {
+  string workspace = 1;
+}
+
+message MachineList {
+  repeated Machine machines = 1;
+}
+
+message ListMachinesRequest {}
+
+message AddMachineRequest {
+  string name = 1;
+  oneof target {
+    SshTarget ssh = 2;
+    CoderTarget coder = 3;
+  }
+  // Connect right away.
+  bool connect = 4;
+}
+
+message RemoveMachineRequest {
+  string machine_id = 1;
+}
+
+message ConnectMachineRequest {
+  string machine_id = 1;
+}
+
+message DisconnectMachineRequest {
+  string machine_id = 1;
+  // Also stop the remote avend (ends its terminals and agents).
+  bool stop_remote_daemon = 2;
+}
+
+// Host entries from ~/.ssh/config, to offer when adding a machine.
+message SshConfigHost {
+  string alias = 1;
+  string hostname = 2;
+  string user = 3;
+  uint32 port = 4;
+}
+
+message SshConfigHostList {
+  repeated SshConfigHost hosts = 1;
+}
+
+message ListSshConfigHostsRequest {}

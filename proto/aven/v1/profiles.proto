@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// A reusable agent definition ("bot"). Stored as YAML files in
+// ~/.aven/profiles/<name>.yaml so users can edit and version them.
+// Starting an agent with a profile compiles it to the CLI's own flags;
+// Aven never calls model APIs.
+message AgentProfile {
+  // File name without .yaml: [a-z0-9][a-z0-9-]*.
+  string name = 1;
+  string description = 2;
+  // An AgentKind id: claude-code, codex, gemini, shell.
+  string kind = 3;
+  // Passed to the CLI's model flag as is; empty keeps the CLI default.
+  string model = 4;
+  // Appended to the CLI's system prompt (Claude: --append-system-prompt).
+  string system_prompt = 5;
+  // Prepended to the user's prompt when the agent starts.
+  string initial_prompt = 6;
+  map<string, McpServer> mcp_servers = 7;
+  repeated string allowed_tools = 8;
+  repeated string disallowed_tools = 9;
+  // CLI permission mode, e.g. Claude "plan", "acceptEdits".
+  string permission_mode = 10;
+  repeated string extra_args = 11;
+  map<string, string> env = 12;
+  // Start in a new worktree (named after the profile + a suffix) instead
+  // of the chosen one.
+  bool new_worktree = 13;
+  // Absolute path of the YAML file (read only).
+  string path = 14;
+}
+
+message McpServer {
+  // stdio server
+  string command = 1;
+  repeated string args = 2;
+  map<string, string> env = 3;
+  // or remote server
+  string url = 4;
+  map<string, string> headers = 5;
+}
+
+message AgentProfileList {
+  repeated AgentProfile profiles = 1;
+  // Files that failed to parse, as "<file>: <error>".
+  repeated string errors = 2;
+}
+
+message ListAgentProfilesRequest {}
+
+// Creates or replaces <name>.yaml.
+message SaveAgentProfileRequest {
+  AgentProfile profile = 1;
+}
+
+message DeleteAgentProfileRequest {
+  string name = 1;
+}
+
+// Shows what a profile would run, without starting it.
+message PreviewAgentProfileRequest {
+  string name = 1;
+  string prompt = 2;
+}
+
+message AgentProfilePreview {
+  repeated string argv = 1;
+  repeated string env = 2;
+  // Generated files (e.g. MCP config) and their contents.
+  map<string, string> files = 3;
+  // Profile settings this kind cannot apply, e.g. "gemini: mcp_servers
+  // are ignored; ...".
+  repeated string warnings = 4;
+}

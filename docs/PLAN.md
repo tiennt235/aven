@@ -1,0 +1,237 @@
+# Aven: Agent Workspace Plan
+
+Status: draft v2, 2026-12-07. Nothing is built yet.
+
+Decisions: name Aven · open source, Apache-2.0 · repo `github.com/tiennt235/aven` · remotes Linux/macOS only · no Anthropic API calls from the product (it drives the CLIs the user is logged into with their own subscription) · unsigned builds until 1.0.
+
+## 1. Goals
+
+One workspace to run coding agents across machines:
+
+| Area | v1 capability |
+|---|---|
+| Projects | Register repos (local or remote), group worktrees per project |
+| Worktrees | Create / list / delete git worktrees, branch per task, cleanup when merged |
+| Terminals | Persistent PTY sessions per worktree that survive app restarts, can be reattached from any client |
+| Agents | Claude Code, Codex, Gemini, any CLI, any shell command; status (running / waiting for input / done / error) |
+| Agent profiles ("bots") | Reusable definitions: prompt, model, tools, MCP servers, permissions, target runtime |
+| PR tracking | GitHub PR per worktree branch: state, CI checks, reviews, mergeability, notifications |
+| Remote | Generic SSH hosts and Coder workspaces (lifecycle via Coder API); Linux and macOS remotes |
+| Ports | List listening ports on host and remote, map to process / worktree, forward remote → host |
+| Browser | (a) remote `open URL` → host browser with auto port-forward, (b) embedded browser pane, (c) headless Chromium on remote, streamed and drivable by agents |
+| Files | Explorer, viewer/editor, upload/download, drag-drop transfer host ↔ remote, remote ↔ remote |
+| Knowledge | Select from agent transcripts / terminal output / imported chats → AI draft note → review → commit + push to an Obsidian vault on GitHub |
+| Clients | Desktop (macOS, Windows, Linux) full; web and mobile as remote-control companions over Tailscale |
+
+Non-goals in v1: multi-user/team, GitLab, hosted relay, full IDE features (LSP, debugging), Windows remote hosts, any direct Anthropic/OpenAI API usage or API-key handling.
+
+## 2. What similar products use (research summary)
+
+| Product | Client | Daemon / backend | Terminal | Remote | Mobile |
+|---|---|---|---|---|---|
+| Orca | Electron + web build | TS daemon + Rust PTY host | xterm.js 6 + node-pty | ssh2 (Node) | Expo / RN + webview |
+| Paradev (ex-Superset) | Electron + web | TS/Bun + separate pty-daemon | xterm.js 6 | remote machines, relay | Expo / RN |
+| Vibe Kanban | Tauri 2 or browser | Rust (axum, portable-pty) | xterm.js | russh + sftp, relay | responsive web over Tailscale |
+| Conductor | Tauri (macOS only) | Rust | unverified | — | — |
+| Wave Terminal | Electron | Go (`wavesrv`, creack/pty) | xterm.js | Go x/crypto/ssh | — |
+| Coder | React web, native Desktop | Go, tailnet/WireGuard, embedded SSH | xterm.js | WireGuard mesh, `coder port-forward` | browser |
+| VS Code Remote / code-server | Electron / browser | Node server on remote | xterm.js + node-pty | SSH + uploaded server binary | browser |
+| Zed / Warp | native Rust GPU UI | Rust | own | uploaded remote server / helper | — |
+| Happy | Electron desktop | TS CLI + relay server | xterm.js | E2E relay | native Swift / Kotlin (moved off RN) |
+
+Patterns:
+1. Electron + React + xterm.js is the default for agent workspaces (Orca, Paradev, Crystal, Wave, Happy, VS Code).
+2. The PTY lives in a separate long-lived daemon, not in the UI process, so sessions survive restarts and remote/mobile clients can attach.
+3. Remote work uses an agent binary placed on the remote over SSH (VS Code Server, Zed, Warp, Coder agent) instead of parsing shell output.
+4. Mobile apps are companions (sessions, approvals, diffs), never full SSH clients.
+5. Go is the common choice for the networking side (Coder, Wave, Claude Squad): creack/pty, x/crypto/ssh, Tailscale tsnet.
+
+## 3. Recommended stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Daemon `avend` (host and every remote) | **Go** single static binary | Coder SDK is Go (`codersdk`, tailnet); Tailscale `tsnet` lets the daemon join the tailnet directly for mobile/web; `x/crypto/ssh` for SSH + port forwarding; `creack/pty` + ConPTY on a Windows host; trivial cross-compile. Remote targets: linux/darwin × amd64/arm64. Host targets add windows/amd64 |
+| Desktop | **Electron + React + TypeScript** | Embedded browser pane needs a real Chromium (`WebContentsView`); Tauri uses WebKitGTK on Linux / WKWebView on macOS, which is weak for xterm.js WebGL and an embedded browser. Most prior art. Electron holds no PTYs, so native-module rebuild pain is gone |
+| Terminal | xterm.js 6 + WebGL addon | Standard everywhere |
+| Editor / viewer | Monaco (code), built-in markdown / image / PDF viewers | |
+| Web client | Same React bundle, served by `avend` | Zero extra backend |
+| Mobile | Phase 1: PWA (same bundle, mobile layout) over Tailscale. Phase 2: Expo wrapper for push notifications + biometric unlock | Cheapest path first, matches Orca / Paradev route later |
+| Protocol | Protobuf schema, binary frames over WebSocket (RPC + server streams; PTY data as raw binary frames) | Typed Go + TS codegen (`buf`), one transport for local, SSH-tunneled, and tailnet connections |
+| Storage | SQLite per daemon (projects, worktrees, sessions, profiles, port rules); OS keychain on desktop for secrets | |
+| Git | system `git` CLI for worktrees (most compatible), `go-git` only for the vault | |
+| GitHub | GraphQL API with token from `gh auth token` or PAT | |
+| Monorepo | pnpm workspaces + Go module, Turborepo for TS tasks | |
+
+Alternative if you want smaller binaries over the embedded browser quality: Tauri 2 desktop with the same Go daemon. The daemon/protocol design below does not change.
+
+## 4. Architecture
+
+```
+┌──────────── Clients (same React UI) ────────────┐
+│ Desktop (Electron)   Web (browser)   Mobile PWA │
+└───────┬──────────────────┬──────────────┬───────┘
+        │ local socket     │ tailnet       │ tailnet
+        ▼                  ▼               ▼
+┌──────────────────── avend (host) ───────────────────┐
+│ rpc · store · pty · git/worktree · agents · ports   │
+│ fs · browser(cdp) · github · knowledge · profiles   │
+│ remotes: ssh provider | coder provider              │
+└───────┬─────────────────────────────┬───────────────┘
+        │ SSH exec `avend --stdio`     │ Coder tailnet
+        ▼                              ▼
+  avend (SSH host)               avend (Coder workspace)
+  same modules, no remotes       same modules, no remotes
+```
+
+Key decisions:
+- **Host daemon is the hub.** Clients connect to the host daemon only. It multiplexes to remote daemons, so mobile/web never need SSH keys.
+- **Remote bootstrap**: on first connect, host detects remote OS/arch, uploads the matching `avend` to `~/.aven/bin/` (version-checked, like VS Code Server), runs `avend --stdio` over an SSH exec channel. Remote daemon keeps running (detached) so remote PTYs and agents survive disconnects.
+- **Coder provider**: login with session token, list/start/stop workspaces via `codersdk`, connect over Coder tailnet (`codersdk/workspacesdk` dial), then the same `avend --stdio` bootstrap. **SSH provider**: reads `~/.ssh/config`, agent forwarding, jump hosts, key or agent auth.
+- **Identity everywhere**: every resource has an address `machine/project/worktree/session`, so UI is the same for local and remote.
+
+## 5. Module design
+
+### 5.1 Projects & worktrees
+- Project = repo path on a machine + default base branch + setup script (`.aven/setup.sh`, run after worktree create: install deps, copy `.env`).
+- Worktree create: `git worktree add -b <branch> <root>/<project>/<name> <base>`. Configurable root (default `~/aven/workspaces`).
+- Cleanup: offer delete when PR merged and worktree clean.
+
+### 5.2 Terminals
+- PTY owned by `avend`; ring buffer scrollback (e.g. 10k lines) persisted on detach so a reconnecting client replays it.
+- Multiple clients can attach to one session; one writer at a time or shared input (toggle).
+- Shell integration (OSC 133) for command boundaries → enables "select last command output" for knowledge distill.
+
+### 5.3 Agents
+Adapter interface:
+```
+spawn(profile, worktree) -> session
+status() -> running | needs_input | idle | done | error
+send(text) / interrupt() / stop()
+transcript() -> messages (if available)
+```
+| Adapter | Status source | Transcript source |
+|---|---|---|
+| Claude Code | hooks (`Notification`, `Stop`, `PreToolUse`) configured per session → POST to avend local socket | `~/.claude/projects/**/*.jsonl` |
+| Codex | `notify` hook + output heuristics | `~/.codex/sessions/**` |
+| Gemini / other CLI | output-idle heuristics + optional hook command | scrollback |
+| Shell command | process exit code, idle timer | scrollback |
+
+Dashboard: all agents across machines, filter by status; "needs input" pushes a notification (desktop notification, mobile push in phase 2).
+
+### 5.4 Agent profiles
+YAML in `~/.aven/profiles/*.yaml` (synced with the vault repo optionally):
+```yaml
+name: pr-reviewer
+runtime: claude-code        # claude-code | codex | gemini | shell
+model: opus                 # passed to the CLI's own --model flag
+system_prompt: |
+  ...
+mcp_servers: [github, playwright]
+allowed_tools: [Read, Grep, Bash(git *)]
+env: { }
+worktree: new               # new | current
+```
+A profile compiles to CLI flags per runtime, for example Claude Code: `--model`, `--append-system-prompt`, `--mcp-config`, `--allowedTools`; Codex: `--model`, `-c` overrides, `--config` profile. Aven never holds model credentials: each CLI uses the login the user already has (Claude subscription, ChatGPT login, etc.).
+Launch from UI, command palette, or "run on PR" shortcut.
+
+### 5.5 PR tracking
+- Poll GitHub GraphQL per tracked branch (60 s, faster when a check is pending; conditional requests to stay under rate limit).
+- Shows: PR state, draft, checks summary + failing job log link, review decisions, unresolved threads count, mergeable/conflicts.
+- Actions: open PR in browser, create PR from worktree, "send failing CI log to agent".
+
+### 5.6 Remote, ports, forwarding
+- Port scan in each `avend` via `gopsutil` (Linux `/proc/net`, macOS, Windows `GetExtendedTcpTable`), every 3 s, mapped to PID → worktree.
+- Forward: remote port → host `localhost:<same or free port>` through the existing SSH connection (`direct-tcpip`) or Coder tailnet. Auto-forward option for new ports opened by processes in a worktree.
+- Port panel: machine, port, process, worktree, forwarded-to, open in host browser / embedded pane.
+
+### 5.7 Browser
+- **Remote → host open**: `avend` sets `BROWSER` and puts `xdg-open` / `open` shims first in `PATH` for its sessions. Shim calls the remote daemon, which tells the host; host auto-forwards `localhost:<port>` URLs and rewrites them, then opens the host default browser (OAuth flows like `gh auth login` work).
+- **Embedded pane**: Electron `WebContentsView` tabs inside the workspace, pointed at forwarded ports. Devtools available. Web/mobile clients get an "open in new tab" fallback.
+- **Headless remote**: `avend` starts Chromium headless on the remote with CDP on a local port; UI pane streams via CDP `Page.startScreencast` and sends input events; agents get the same CDP endpoint (Playwright MCP `--cdp-endpoint`) so you watch what the agent does.
+
+### 5.8 Files
+- `avend` fs API: list, stat, read (range), write, mkdir, rename, delete, watch (fsnotify).
+- Transfer: chunked (4 MiB), resumable, checksum verified; host ↔ remote and remote ↔ remote streamed through host daemon; drag-drop from OS file manager into explorer (desktop).
+- Viewer: Monaco for text/code with save, preview for markdown / images / PDF, hex for binary; large-file guard.
+
+### 5.9 Knowledge (second brain)
+The vault is a separate git repo owned by the user, never part of the Aven repo. Settings → Knowledge → **Connect vault**:
+- **Import existing**: pick a GitHub repo (list from the user's account, or paste any git URL) or a local folder that is already a vault. Aven clones it to `~/.aven/vaults/<name>` (or uses the folder in place) and keeps the user's layout as it is; the user picks which folder new notes go to (default: vault root, or `Inbox/` if it exists).
+- **Create new**: Aven creates a private repo on the user's GitHub account with the default layout below, plus `.obsidian/` basics so it opens in Obsidian directly.
+- Several vaults can be connected (e.g. personal + work); each distill picks a target vault, with a per-project default.
+- Aven only adds and edits markdown files and commits them; it never rewrites history or touches `.obsidian/` settings in an imported vault.
+
+Flow:
+1. **Select**: in an agent transcript view (message checkboxes / range), terminal (selection or OSC 133 command block), or import (paste, claude.ai export JSON, Slack thread text).
+2. **Distill**: run the user's agent CLI headless, by default `claude -p --output-format json` (Codex: `codex exec`), with the selection plus vault context (existing note titles + tags index) in the prompt. It runs on the user's machine under their own subscription; Aven makes no API calls → one or more atomic notes:
+   ```markdown
+   ---
+   title: ...
+   tags: [..]
+   source: claude-code | codex | terminal | import
+   project: aven
+   created: 2026-12-07
+   ---
+   Summary / key points / decisions / snippets
+   Related: [[Existing Note]]
+   ```
+3. **Review**: side-by-side editor, choose folder, merge into an existing note instead of creating a new one.
+   Default layout, only for vaults created by Aven:
+   ```
+   Inbox/                 new notes land here
+   Projects/<project>/    notes tied to a repo
+   Topics/                evergreen notes moved out of Inbox
+   Sources/               raw imported conversations, linked from notes
+   ```
+4. **Commit**: host daemon keeps a clone of the vault repo, `pull --rebase`, write, commit (`distill: <title>`), push. Conflicts surfaced in UI.
+
+## 6. Security
+- Daemon listens on a local unix socket / named pipe by default; tailnet listener only when enabled, and only via `tsnet` (no public bind).
+- Client pairing: QR code with a device token; tokens scoped and revocable per device.
+- Mobile/web: approvals for destructive actions (delete worktree, stop agent) require confirmation.
+- Secrets (GitHub token, Coder token) in OS keychain on host; never sent to remote daemons except as needed per session env. No model API keys are stored; agent CLIs keep their own logins.
+- Remote `avend` binaries checksum-verified on upload.
+
+## 7. Repository layout
+```
+aven/
+  daemon/                 Go: cmd/avend, internal/{rpc,store,pty,git,agents,profiles,ports,fs,ssh,coder,browser,github,knowledge,tailnet}
+  proto/                  protobuf schema (buf)
+  packages/protocol/      generated TS client
+  packages/ui/            shared React UI (terminal, explorer, panels)
+  apps/desktop/           Electron shell (WebContentsView browser, OS integration)
+  apps/web/               Vite entry served by avend (also the PWA)
+  apps/mobile/            Expo wrapper (phase 2)
+  docs/
+```
+
+## 8. Milestones (solo + agents, each shippable)
+
+Status as of 2026-12-07: M0–M9 are implemented on `general`, except the Expo mobile wrapper (phase 2 of M9). CI is green on ubuntu, macOS and Windows. A full real-app smoke run (Electron under Xvfb, real avend, a private sshd remote, real Claude Code agents, real `claude -p` distill, device pairing over the web URL) passed all 12 steps on Linux.
+
+| # | Milestone | Done when | Status |
+|---|---|---|---|
+| M0 | Skeleton | monorepo, proto codegen, `avend` serves RPC over local socket, Electron window starts and connects to it, CI cross-builds the daemon | done |
+| M1 | Core local loop | add project, create worktree, persistent terminal, spawn Claude Code / Codex / shell, status dashboard with Claude hooks | done |
+| M2 | PR tracking | PR panel per worktree with checks / reviews, notifications, "send CI failure to agent" | done |
+| M3 | Remote SSH | SSH provider, binary bootstrap, remote terminals / worktrees / agents through host hub | done |
+| M4 | Coder | Coder login, workspace list / start / stop, connect | done via the REST API and `coder ssh --stdio` (no AGPL SDK); tested only against a fake API and a fake `coder`, not a real deployment |
+| M5 | Files | explorer, viewer/editor, transfer host ↔ remote with resume | done |
+| M6 | Ports + browser | port list, forward, auto-forward, URL-open shim, embedded pane, headless remote Chromium stream | done |
+| M7 | Agent profiles | profile YAML + UI, compile to Claude Code / Codex / Gemini flags | done; Codex and Gemini flags not checked against installed CLIs |
+| M8 | Knowledge | transcript parsers, selection UI, distill via `claude -p`, review, vault commit/push | done |
+| M9 | Web + mobile companion | listener on a VPN interface (no tsnet), pairing, responsive PWA; then Expo wrapper with push | PWA done; Expo wrapper not started |
+
+Not yet verified on real hardware: macOS and Windows packages (only the Linux AppImage was built locally; `release.yml` builds the others on tags), the macOS desktop host beyond CI tests, Windows beyond CI tests (low priority until it is used).
+
+## 9. Risks
+- Windows host: ConPTY quirks and path handling; test the Windows desktop from M1, not at the end. Node has no AF_UNIX on Windows, so the host transport there needs a named pipe (`\\.\pipe\avend-<user>`); add it before the first Windows build.
+- Claude Code / Codex transcript and hook formats change between releases → isolate parsers per adapter version, contract tests with sample files.
+- Headless browser streaming latency over SSH; screencast is frame-based, acceptable for watching agents, not for heavy interactive use.
+- Scope: v1 is large for part-time. Each milestone must be usable alone.
+
+## 10. Distribution
+Builds stay unsigned until 1.0. Without signing, macOS Gatekeeper blocks the first launch (workaround: right-click → Open, or `xattr -dr com.apple.quarantine Aven.app`) and Windows SmartScreen shows a warning. Signing later: Apple Developer Program (99 USD/year) for macOS signing + notarization; for Windows, Azure Trusted Signing or an OV certificate. Linux AppImage/deb need no signing. Releases via GitHub Releases + electron-updater.
+
+## 11. License
+Apache-2.0: permissive like MIT (Orca uses MIT, Vibe Kanban Apache-2.0), plus an explicit patent grant and contribution terms. AGPL-3.0 (Coder, Claude Squad) is the alternative if you want to stop closed-source hosted forks, at the cost of fewer corporate contributors.

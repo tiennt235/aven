@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// A git repository registered with the daemon on this machine.
+message Project {
+  string id = 1;
+  string name = 2;
+  // Absolute path of the main checkout.
+  string path = 3;
+  // Branch new worktrees start from when no base is given, e.g. "main".
+  string default_base_branch = 4;
+  int64 created_at_unix_ms = 5;
+}
+
+message ProjectList {
+  repeated Project projects = 1;
+}
+
+message ListProjectsRequest {}
+
+message AddProjectRequest {
+  // Any path inside a git repository; the repo root is stored.
+  string path = 1;
+  // Defaults to the repo directory name.
+  string name = 2;
+}
+
+message RemoveProjectRequest {
+  string project_id = 1;
+}
+
+// A git worktree of a project, including the main checkout (is_main).
+message Worktree {
+  string id = 1;
+  string project_id = 2;
+  string path = 3;
+  // Empty when HEAD is detached.
+  string branch = 4;
+  string head_sha = 5;
+  bool is_main = 6;
+  // Uncommitted changes present (tracked or untracked).
+  bool dirty = 7;
+  int64 created_at_unix_ms = 8;
+}
+
+message WorktreeList {
+  repeated Worktree worktrees = 1;
+}
+
+message ListWorktreesRequest {
+  // Empty lists worktrees of all projects.
+  string project_id = 1;
+}
+
+message CreateWorktreeRequest {
+  string project_id = 1;
+  // Directory name under the worktree root, e.g. "fix-login".
+  string name = 2;
+  // New branch name. Defaults to name.
+  string branch = 3;
+  // Ref to start from. Defaults to the project's default_base_branch.
+  string base_ref = 4;
+  // Run the project's .aven/setup.sh in a terminal session after creation.
+  bool run_setup = 5;
+}
+
+message RemoveWorktreeRequest {
+  string worktree_id = 1;
+  // Remove even with uncommitted changes.
+  bool force = 2;
+  // Also delete the branch (only if merged, unless force).
+  bool delete_branch = 3;
+}

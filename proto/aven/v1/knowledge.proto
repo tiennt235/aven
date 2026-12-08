@@ -1,0 +1,188 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// The second brain: Obsidian vaults the user owns, each its own git repo,
+// cloned by the host daemon. Users select parts of agent transcripts,
+// terminal output or pasted chats; the user's own agent CLI (claude -p)
+// drafts atomic notes; the user reviews them; Aven commits and pushes.
+
+message Vault {
+  string id = 1;
+  string name = 2;
+  // git remote, e.g. https://github.com/me/brain.git; empty for a local-only vault.
+  string remote_url = 3;
+  // Working copy on the host.
+  string path = 4;
+  // Folder (relative to the vault) where new notes go; "" = vault root.
+  string inbox_folder = 5;
+  // Projects that file new notes here by default.
+  repeated string default_for_project_ids = 6;
+  int64 last_synced_at_unix_ms = 7;
+  string error = 8;
+  // Notes, for the review UI and wikilink completion.
+  uint32 note_count = 9;
+  // Aven made the folder (a clone or a new GitHub repo under its vault
+  // root): remove_vault may delete it with delete_clone.
+  bool managed = 10;
+}
+
+message VaultList {
+  repeated Vault vaults = 1;
+}
+
+message ListVaultsRequest {}
+
+message ConnectVaultRequest {
+  string name = 1;
+  oneof source {
+    // Clone an existing repo (keep its layout as is).
+    string remote_url = 2;
+    // Use a folder already on the host (in place).
+    string local_path = 3;
+    // Create a new private GitHub repo "<owner>/<name>" with the default
+    // layout (Inbox/, Projects/, Topics/, Sources/, .obsidian/ basics).
+    string create_github_repo = 4;
+  }
+  // Defaults to "Inbox" if it exists, else "".
+  string inbox_folder = 5;
+}
+
+message UpdateVaultRequest {
+  string vault_id = 1;
+  string name = 2;
+  string inbox_folder = 3;
+  repeated string default_for_project_ids = 4;
+}
+
+message RemoveVaultRequest {
+  string vault_id = 1;
+  // Also delete the clone Aven made (never a local_path vault's folder).
+  bool delete_clone = 2;
+}
+
+// git pull --rebase (and push of pending commits).
+message SyncVaultRequest {
+  string vault_id = 1;
+}
+
+message VaultNote {
+  // Relative to the vault root, e.g. "Inbox/Retry budgets.md".
+  string path = 1;
+  string title = 2;
+  repeated string tags = 3;
+}
+
+message VaultIndex {
+  repeated VaultNote notes = 1;
+}
+
+message GetVaultIndexRequest {
+  string vault_id = 1;
+}
+
+// --- Sources ---
+
+message TranscriptSummary {
+  // Absolute path of the agent CLI's own transcript file.
+  string path = 1;
+  string kind = 2;
+  // First user prompt, shortened.
+  string title = 3;
+  string cwd = 4;
+  int64 started_at_unix_ms = 5;
+  int64 updated_at_unix_ms = 6;
+  uint32 message_count = 7;
+  // Aven agent that produced it, when known.
+  string agent_id = 8;
+}
+
+message TranscriptList {
+  repeated TranscriptSummary transcripts = 1;
+}
+
+message ListTranscriptsRequest {
+  // Filter by working directory (a worktree path); empty = all.
+  string cwd = 1;
+  uint32 limit = 2;
+}
+
+message TranscriptMessage {
+  uint32 index = 1;
+  // "user", "assistant", "tool".
+  string role = 2;
+  string text = 3;
+  int64 at_unix_ms = 4;
+}
+
+message Transcript {
+  TranscriptSummary summary = 1;
+  repeated TranscriptMessage messages = 2;
+}
+
+message GetTranscriptRequest {
+  string path = 1;
+}
+
+message DistillSource {
+  oneof kind {
+    TranscriptSelection transcript = 1;
+    // Terminal selection or pasted / imported chat text.
+    TextSource text = 2;
+  }
+}
+
+message TranscriptSelection {
+  string path = 1;
+  // Empty selects every message.
+  repeated uint32 message_indexes = 2;
+}
+
+message TextSource {
+  string label = 1;
+  string text = 2;
+}
+
+// Runs the user's agent CLI headless to draft notes; may take a minute.
+// A stream with one DistillDraft frame, so cancelling the call stops the
+// CLI.
+message DistillRequest {
+  string vault_id = 1;
+  repeated DistillSource sources = 2;
+  // Extra guidance from the user, e.g. "focus on the retry decision".
+  string instructions = 3;
+  // Agent kind to run; default claude-code.
+  string kind = 4;
+  // Project the notes relate to (for frontmatter and folder choice).
+  string project_id = 5;
+}
+
+message DraftNote {
+  string path = 1;
+  string markdown = 2;
+  // Set when the draft proposes appending to an existing note.
+  bool append_to_existing = 3;
+}
+
+message DistillDraft {
+  repeated DraftNote notes = 1;
+  // What the CLI said besides the notes, if anything.
+  string remarks = 2;
+}
+
+message SaveNotesRequest {
+  string vault_id = 1;
+  repeated DraftNote notes = 2;
+  // Defaults to "distill: <first title>".
+  string commit_message = 3;
+  bool push = 4;
+}
+
+message SaveNotesResult {
+  string commit_sha = 1;
+  bool pushed = 2;
+  // Push or pull failure; the commit is kept locally.
+  string error = 3;
+}

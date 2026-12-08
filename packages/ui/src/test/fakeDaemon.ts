@@ -1,0 +1,1107 @@
+import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import {
+  AgentKindSchema,
+  AgentSchema,
+  AgentStatus,
+  AvenClient,
+  ClientFrameSchema,
+  ErrorCode,
+  ProjectSchema,
+  ServerFrameSchema,
+  SessionSchema,
+  SessionState,
+  WorktreeSchema,
+  type Agent,
+  type AgentKind,
+  type ClientFrame,
+  type Event,
+  type Project,
+  type Session,
+  type Transport,
+  type Worktree,
+  ChecksState,
+  GitHubStatusSchema,
+  MachineKind,
+  MachineSchema,
+  MachineState,
+  PullRequestSchema,
+  PullRequestState,
+  WorktreePullRequestSchema,
+  type GitHubStatus,
+  type Machine,
+  type PullRequest,
+  type SshConfigHost,
+  type WorktreePullRequest,
+  FileKind,
+  TransferSchema,
+  TransferState,
+  type Transfer,
+  BrowserInstanceSchema,
+  BrowserState,
+  CoderStatusSchema,
+  CoderWorkspaceSchema,
+  CoderWorkspaceStatus,
+  ListeningPortSchema,
+  PortForwardSchema,
+  PortForwardState,
+  type BrowserInstance,
+  type CoderStatus,
+  type CoderWorkspace,
+  type ListeningPort,
+  type PortForward,
+  AgentProfileSchema,
+  RemoteAccessSchema,
+  type AgentProfile,
+  type Device,
+  type RemoteAccess,
+  VaultSchema,
+  type DistillRequest,
+  type TranscriptMessage,
+  type TranscriptSummary,
+  type Vault,
+} from "@aven/protocol";
+import { FakeFs, FsError, parent } from "./fakeFs.js";
+import type { Connection, ConnectionStatus } from "../connection.js";
+
+type Reply = MessageInitShape<typeof ServerFrameSchema>;
+type EventInit = MessageInitShape<typeof ServerFrameSchema>["body"] & { case: "event" };
+type EventKind = NonNullable<EventInit["value"]>["kind"];
+
+class Fail extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+interface Output {
+  chunks: { seq: bigint; data: Uint8Array }[];
+  exitCode: number | null;
+}
+
+/** One client link to the fake daemon. */
+class Conn implements Transport {
+  readonly msgs = new Set<(d: Uint8Array) => void>();
+  readonly closes = new Set<(r: string) => void>();
+  /** Open streams on this link, by call id. */
+  readonly streams = new Map<bigint, { owner: FakeDaemon; kind: string; target?: string; stop?: () => void }>();
+  closed = false;
+
+  constructor(
+    private readonly daemon: FakeDaemon,
+    private readonly latencyMs: number,
+  ) {}
+
+  send(d: Uint8Array): void {
+    if (this.closed) return;
+    this.daemon.handle(this, fromBinary(ClientFrameSchema, d));
+  }
+  onMessage(cb: (d: Uint8Array) => void): () => void {
+    this.msgs.add(cb);
+    return () => this.msgs.delete(cb);
+  }
+  onClose(cb: (r: string) => void): () => void {
+    this.closes.add(cb);
+    return () => this.closes.delete(cb);
+  }
+
+  reply(f: Reply): void {
+    if (this.closed) return;
+    const bytes = toBinary(ServerFrameSchema, create(ServerFrameSchema, f));
+    const deliver = () => !this.closed && this.msgs.forEach((cb) => cb(bytes));
+    if (this.latencyMs > 0) setTimeout(deliver, this.latencyMs);
+    else queueMicrotask(deliver);
+  }
+
+  drop(reason: string): void {
+    if (this.closed) return;
+    this.closed = true;
+    for (const st of this.streams.values()) st.stop?.();
+    this.streams.clear();
+    this.closes.forEach((cb) => cb(reason));
+  }
+}
+
+export interface FakeDaemonOptions {
+  /** Delay of every reply, to make the harness feel like a real link. */
+  latencyMs?: number;
+  /** Call names (ClientFrame cases, e.g. "listProjects") answered with UNIMPLEMENTED. */
+  unimplemented?: Iterable<string>;
+  hostname?: string;
+}
+
+/**
+ * An in-memory daemon behind the Transport interface. Frames are real
+ * protobuf bytes in both directions, so the AvenClient and the UI run
+ * exactly as they do against avend. Sessions echo what is written to them.
+ */
+export class FakeDaemon {
+  readonly projects = new Map<string, Project>();
+  readonly worktrees = new Map<string, Worktree>();
+  readonly sessions = new Map<string, Session>();
+  readonly agents = new Map<string, Agent>();
+  kinds: AgentKind[] = [];
+  readonly unimplemented: Set<string>;
+  /** Every call received, by ClientFrame case, in order. */
+  readonly calls: { call: string; value: unknown }[] = [];
+
+  readonly conns = new Set<Conn>();
+  private readonly output = new Map<string, Output>();
+  private nextId = 1;
+  private seq = 0n;
+  private readonly latencyMs: number;
+  readonly hostname: string;
+
+  // --- GitHub (M2) ---
+  github: GitHubStatus = create(GitHubStatusSchema, { authenticated: true, login: "dev", source: "gh", logins: ["dev"] });
+  /** PR tracking state by worktree id. */
+  readonly prs = new Map<string, WorktreePullRequest>();
+  /** Failed-check logs by check name. */
+  readonly checkLogs = new Map<string, string>();
+
+  // --- remote machines (M3), host daemon only ---
+  readonly machines = new Map<string, Machine>();
+  /** The daemon running on each machine, reached by frames with `machine` set. */
+  readonly remotes = new Map<string, FakeDaemon>();
+  sshHosts: SshConfigHost[] = [];
+  /** Wait between CONNECTING and CONNECTED, so progress is visible. */
+  connectDelayMs = 0;
+
+  // --- files and transfers (M5) ---
+  readonly fs = new FakeFs();
+  readonly transfers = new Map<string, Transfer>();
+  /** Bytes copied per transfer step, and the wait between steps. */
+  transferChunk = 64 * 1024;
+  transferStepMs = 0;
+
+  // --- ports, forwards, URLs, browsers (M6) ---
+  ports: ListeningPort[] = [];
+  /** Host only: forwards to machines, and machines with auto-forward on. */
+  readonly forwards = new Map<string, PortForward>();
+  readonly autoForward = new Set<string>();
+  private nextLocalPort = 41000;
+  readonly browsers = new Map<string, BrowserInstance>();
+  /** Chromium found on the machine; "" makes startBrowser fail like avend. */
+  browserExecutable = "/usr/bin/chromium";
+  private nextCdpPort = 9222;
+
+  // --- Coder (M4), host only ---
+  coder: CoderStatus = create(CoderStatusSchema, { authenticated: false, error: "not logged in: run `coder login <url>`" });
+  readonly coderWorkspaces = new Map<string, CoderWorkspace>();
+
+  // --- agent profiles (M7) and remote access (M9) ---
+  readonly profiles = new Map<string, AgentProfile>();
+  remoteAccess: RemoteAccess = create(RemoteAccessSchema, {
+    interfaces: [
+      { name: "en0", addresses: ["192.168.1.20"] },
+      { name: "tailscale0", addresses: ["100.101.102.103"], isTailscale: true },
+    ],
+  });
+  readonly devices = new Map<string, Device>();
+
+  // --- knowledge (M8), host only ---
+  readonly vaults = new Map<string, Vault>();
+  readonly transcripts: { summary: TranscriptSummary; messages: TranscriptMessage[] }[] = [];
+  /** Answers distill; default: one note quoting the first text source. */
+  distillDraft: (req: DistillRequest) => { notes: { path: string; markdown: string }[]; remarks: string } = (req) => {
+    const text = req.sources.map((s) => (s.kind.case === "text" ? s.kind.value.text : "")).join("\n").trim();
+    return { notes: [{ path: "inbox/terminal-notes.md", markdown: `# Terminal notes\n\n\`\`\`\n${text}\n\`\`\`\n` }], remarks: "" };
+  };
+
+  constructor(opts: FakeDaemonOptions = {}) {
+    this.latencyMs = opts.latencyMs ?? 0;
+    this.hostname = opts.hostname ?? "devbox";
+    this.unimplemented = new Set(opts.unimplemented ?? []);
+  }
+
+  /** Opens a new client link. */
+  connect(): Conn {
+    const c = new Conn(this, this.latencyMs);
+    this.conns.add(c);
+    return c;
+  }
+
+  callsOf(name: string): unknown[] {
+    return this.calls.filter((c) => c.call === name).map((c) => c.value);
+  }
+
+  // --- state changes, each followed by an event like avend does ---
+
+  addProject(p: MessageInitShape<typeof ProjectSchema> & { path: string }): Project {
+    const name = p.name || p.path.split("/").filter(Boolean).pop() || "repo";
+    const project = create(ProjectSchema, {
+      id: this.id("prj"),
+      defaultBaseBranch: "main",
+      createdAtUnixMs: BigInt(Date.now()),
+      ...p,
+      name,
+    });
+    this.projects.set(project.id, project);
+    this.emit({ case: "projectUpserted", value: project });
+    this.addWorktree({ projectId: project.id, path: project.path, branch: project.defaultBaseBranch, isMain: true });
+    return project;
+  }
+
+  addWorktree(w: MessageInitShape<typeof WorktreeSchema> & { projectId: string; path: string }): Worktree {
+    const wt = create(WorktreeSchema, {
+      id: this.id("wt"),
+      headSha: "4c1d9e2a7b3f",
+      createdAtUnixMs: BigInt(Date.now()),
+      ...w,
+    });
+    this.worktrees.set(wt.id, wt);
+    this.emit({ case: "worktreeUpserted", value: wt });
+    return wt;
+  }
+
+  addSession(s: MessageInitShape<typeof SessionSchema> & { worktreeId: string }, scrollback = ""): Session {
+    const wt = this.worktrees.get(s.worktreeId);
+    const session = create(SessionSchema, {
+      id: this.id("ses"),
+      cwd: wt?.path ?? "/",
+      argv: ["/bin/zsh"],
+      title: "zsh",
+      pid: 4000 + this.nextId,
+      state: SessionState.RUNNING,
+      cols: 80,
+      rows: 24,
+      createdAtUnixMs: BigInt(Date.now()),
+      ...s,
+    });
+    this.sessions.set(session.id, session);
+    this.output.set(session.id, { chunks: [], exitCode: null });
+    if (scrollback) this.appendOutput(session.id, scrollback);
+    this.emit({ case: "sessionUpserted", value: session });
+    return session;
+  }
+
+  addAgent(a: MessageInitShape<typeof AgentSchema> & { worktreeId: string; kind: string }, scrollback = ""): Agent {
+    const kind = this.kinds.find((k) => k.id === a.kind);
+    const session = this.addSession(
+      { worktreeId: a.worktreeId, argv: [kind?.command ?? a.kind], title: kind?.displayName ?? a.kind },
+      scrollback,
+    );
+    const agent = create(AgentSchema, {
+      id: this.id("agt"),
+      sessionId: session.id,
+      status: AgentStatus.STARTING,
+      startedAtUnixMs: BigInt(Date.now()),
+      updatedAtUnixMs: BigInt(Date.now()),
+      ...a,
+    });
+    session.agentId = agent.id;
+    this.agents.set(agent.id, agent);
+    this.emit({ case: "sessionUpserted", value: session });
+    this.emit({ case: "agentUpserted", value: agent });
+    return agent;
+  }
+
+  setAgentStatus(id: string, status: AgentStatus, detail = ""): void {
+    const a = this.agents.get(id);
+    if (!a) return;
+    const next = create(AgentSchema, { ...a, status, statusDetail: detail, updatedAtUnixMs: BigInt(Date.now()) });
+    this.agents.set(id, next);
+    this.emit({ case: "agentUpserted", value: next });
+  }
+
+  setKinds(kinds: MessageInitShape<typeof AgentKindSchema>[]): void {
+    this.kinds = kinds.map((k) => create(AgentKindSchema, k));
+  }
+
+  /** Appends PTY output and sends it to every attached client. */
+  appendOutput(sessionId: string, text: string | Uint8Array): void {
+    const out = this.output.get(sessionId);
+    if (!out) return;
+    const data = typeof text === "string" ? new TextEncoder().encode(text) : text;
+    const seq = ++this.seq;
+    out.chunks.push({ seq, data });
+    this.forStreams("attachSession", sessionId, (c, id) =>
+      c.reply({ id, body: { case: "sessionOutput", value: { data, seq } } }),
+    );
+  }
+
+  exitSession(sessionId: string, exitCode: number): void {
+    const s = this.sessions.get(sessionId);
+    const out = this.output.get(sessionId);
+    if (!s || !out) return;
+    out.exitCode = exitCode;
+    const next = create(SessionSchema, { ...s, state: SessionState.EXITED, exitCode });
+    this.sessions.set(sessionId, next);
+    this.forStreams("attachSession", sessionId, (c, id) => {
+      c.reply({ id, end: true, body: { case: "sessionOutput", value: { seq: this.seq, exited: true, exitCode } } });
+      c.streams.delete(id);
+    });
+    this.emit({ case: "sessionUpserted", value: next });
+  }
+
+  /** Ends every watchEvents stream with an error, as avend does for slow subscribers. */
+  failEvents(): void {
+    this.forStreams("watchEvents", undefined, (c, id) => {
+      c.reply({
+        id,
+        end: true,
+        body: { case: "error", value: { code: ErrorCode.INTERNAL, message: "event stream fell behind; re-list and watch again" } },
+      });
+      c.streams.delete(id);
+    });
+  }
+
+  /** Changes state without an event, like a missed one. */
+  silently(fn: () => void): void {
+    const saved = this.emit;
+    this.emit = () => {};
+    try {
+      fn();
+    } finally {
+      this.emit = saved;
+    }
+  }
+
+  emit(kind: EventKind): void {
+    this.forStreams("watchEvents", undefined, (c, id) =>
+      c.reply({ id, body: { case: "event", value: { kind } as Event } }),
+    );
+  }
+
+  /** Sets (or clears, with null) the PR of a worktree's branch and announces it. */
+  setPr(worktreeId: string, pr: MessageInitShape<typeof PullRequestSchema> | null, error = ""): PullRequest {
+    const w = this.worktrees.get(worktreeId);
+    const project = w ? this.projects.get(w.projectId) : undefined;
+    const value = pr ? create(PullRequestSchema, { updatedAtUnixMs: BigInt(Date.now()), ...pr }) : undefined;
+    const entry = create(WorktreePullRequestSchema, {
+      worktreeId,
+      projectId: w?.projectId ?? "",
+      repo: `dev/${project?.name ?? "repo"}`,
+      branch: w?.branch ?? "",
+      pullRequest: value,
+      error,
+      fetchedAtUnixMs: BigInt(Date.now()),
+    });
+    this.prs.set(worktreeId, entry);
+    this.emit({ case: "pullRequestUpserted", value: entry });
+    return value ?? create(PullRequestSchema);
+  }
+
+  /** Registers a machine; its daemon is `remote` (a fresh empty one by default). */
+  addMachine(m: MessageInitShape<typeof MachineSchema> & { name: string }, remote?: FakeDaemon): Machine {
+    const machine = create(MachineSchema, {
+      id: this.id("mch"),
+      kind: MachineKind.SSH,
+      state: MachineState.DISCONNECTED,
+      createdAtUnixMs: BigInt(Date.now()),
+      ...m,
+    });
+    this.machines.set(machine.id, machine);
+    this.remotes.set(machine.id, remote ?? new FakeDaemon({ latencyMs: this.latencyMs, hostname: machine.name }));
+    this.emit({ case: "machineUpserted", value: machine });
+    return machine;
+  }
+
+  setMachineState(id: string, state: MachineState, detail = ""): void {
+    const m = this.machines.get(id);
+    if (!m) return;
+    const remote = this.remotes.get(id);
+    const connected = state === MachineState.CONNECTED;
+    const next = create(MachineSchema, {
+      ...m,
+      state,
+      stateDetail: detail,
+      os: connected ? "linux" : m.os,
+      arch: connected ? "amd64" : m.arch,
+      daemonVersion: connected ? "0.1.0-fake" : m.daemonVersion,
+    });
+    this.machines.set(id, next);
+    if (!connected && remote) remote.dropForwarded("machine disconnected");
+    this.emit({ case: "machineUpserted", value: next });
+  }
+
+  connectMachine(id: string): void {
+    this.setMachineState(id, MachineState.CONNECTING, "uploading avend");
+    const done = () => this.machines.get(id)?.state === MachineState.CONNECTING && this.setMachineState(id, MachineState.CONNECTED);
+    if (this.connectDelayMs > 0) setTimeout(done, this.connectDelayMs);
+    else done();
+  }
+
+  disconnectMachine(id: string): void {
+    this.setMachineState(id, MachineState.DISCONNECTED);
+  }
+
+  /** Ends every stream this (remote) daemon serves, as when the host loses it. */
+  dropForwarded(reason: string): void {
+    for (const c of this.conns) {
+      for (const [id, s] of [...c.streams]) {
+        if (s.owner !== this) continue;
+        s.stop?.();
+        c.streams.delete(id);
+        c.reply({ id, end: true, body: { case: "error", value: { code: ErrorCode.INTERNAL, message: reason } } });
+      }
+    }
+  }
+
+  /** The daemon of a machine id ("" is this one); throws when it is not reachable. */
+  daemonFor(machine: string): FakeDaemon {
+    if (!machine) return this;
+    const m = this.machines.get(machine);
+    const d = this.remotes.get(machine);
+    if (!m || !d) throw new Fail(ErrorCode.NOT_FOUND, `machine ${machine} not found`);
+    if (m.state !== MachineState.CONNECTED) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${m.name} is not connected`);
+    return d;
+  }
+
+  updateTransfer(id: string, patch: Partial<Transfer>): Transfer {
+    const t = create(TransferSchema, { ...this.transfers.get(id)!, ...patch, updatedAtUnixMs: BigInt(Date.now()) });
+    this.transfers.set(id, t);
+    this.emit({ case: "transferUpserted", value: t });
+    return t;
+  }
+
+  /** Copies in steps of transferChunk bytes, announcing progress like avend does. */
+  startTransfer(req: { srcMachine: string; srcPath: string; dstMachine: string; dstPath: string; overwrite: boolean }): Transfer {
+    const src = this.daemonFor(req.srcMachine);
+    const dst = this.daemonFor(req.dstMachine);
+    const id = this.id("xfr");
+    const now = BigInt(Date.now());
+    const t = create(TransferSchema, { id, ...req, state: TransferState.QUEUED, startedAtUnixMs: now, updatedAtUnixMs: now });
+    this.transfers.set(id, t);
+    this.emit({ case: "transferUpserted", value: t });
+
+    const live = () => this.transfers.get(id)?.state === TransferState.RUNNING;
+    setTimeout(() => {
+      if (this.transfers.get(id)?.state !== TransferState.QUEUED) return;
+      let items: ReturnType<FakeFs["walk"]>;
+      try {
+        items = src.fs.walk(req.srcPath);
+        if (dst.fs.exists(req.dstPath) && !req.overwrite) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${req.dstPath}: already exists`);
+      } catch (e) {
+        this.updateTransfer(id, { state: TransferState.FAILED, error: (e as Error).message });
+        return;
+      }
+      const files = items.filter((i) => i.kind === FileKind.FILE);
+      const total = files.reduce((n, f) => n + f.data.length, 0);
+      let done = 0;
+      let filesDone = 0;
+      let fileIdx = 0;
+      let inFile = 0;
+      this.updateTransfer(id, { state: TransferState.RUNNING, bytesTotal: BigInt(total), filesTotal: files.length });
+      const step = () => {
+        if (!live()) return;
+        let budget = this.transferChunk;
+        while (budget > 0 && fileIdx < files.length) {
+          const f = files[fileIdx]!;
+          const n = Math.min(budget, f.data.length - inFile);
+          inFile += n;
+          done += n;
+          budget -= n;
+          if (inFile >= f.data.length) {
+            fileIdx++;
+            filesDone++;
+            inFile = 0;
+          }
+        }
+        if (fileIdx < files.length) {
+          this.updateTransfer(id, { bytesDone: BigInt(done), filesDone });
+          setTimeout(step, this.transferStepMs);
+          return;
+        }
+        try {
+          dst.fs.mkdirp(parent(dst.fs.resolve(req.dstPath)));
+          if (items.length === 1 && items[0]!.rel === "") dst.fs.put(req.dstPath, items[0]!.data);
+          else {
+            dst.fs.mkdirp(req.dstPath);
+            for (const i of items) {
+              if (i.kind === FileKind.DIR) dst.fs.mkdirp(req.dstPath + i.rel);
+              else dst.fs.put(req.dstPath + i.rel, i.data);
+            }
+          }
+          this.updateTransfer(id, { state: TransferState.DONE, bytesDone: BigInt(done), filesDone });
+        } catch (e) {
+          this.updateTransfer(id, { state: TransferState.FAILED, error: (e as Error).message });
+        }
+      };
+      setTimeout(step, this.transferStepMs);
+    }, 0);
+    return t;
+  }
+
+  /** Replaces this machine's listening ports and announces the full list. */
+  setPorts(ports: MessageInitShape<typeof ListeningPortSchema>[]): void {
+    this.ports = ports.map((p) => create(ListeningPortSchema, p));
+    this.emit({ case: "portsChanged", value: { ports: this.ports } });
+  }
+
+  /** Host: forwards machine:port to a local port (idempotent per machine, host and port). */
+  startPortForward(machineId: string, remotePort: number, remoteHost = "127.0.0.1", auto = false): PortForward {
+    if (!machineId) throw new Fail(ErrorCode.INVALID_ARGUMENT, "machine_id is required (the host needs no forward)");
+    this.daemonFor(machineId);
+    const host = remoteHost || "127.0.0.1";
+    const prev = [...this.forwards.values()].find((f) => f.machineId === machineId && f.remotePort === remotePort && f.remoteHost === host);
+    if (prev) return prev;
+    const localPort = this.nextLocalPort++;
+    const fw = create(PortForwardSchema, {
+      id: this.id("fwd"),
+      machineId,
+      remoteHost: host,
+      remotePort,
+      localPort,
+      state: PortForwardState.ACTIVE,
+      auto,
+      localUrl: `http://127.0.0.1:${localPort}`,
+    });
+    this.forwards.set(fw.id, fw);
+    this.emit({ case: "portForwardUpserted", value: fw });
+    return fw;
+  }
+
+  updateForward(id: string, patch: Partial<PortForward>): void {
+    const fw = create(PortForwardSchema, { ...this.forwards.get(id)!, ...patch });
+    this.forwards.set(id, fw);
+    this.emit({ case: "portForwardUpserted", value: fw });
+  }
+
+  /** A session ran `xdg-open url` (avend open): announce it like avend does. */
+  requestUrl(url: string, sessionId = ""): void {
+    this.emit({ case: "urlOpenRequested", value: { url, sessionId, atUnixMs: BigInt(Date.now()) } });
+  }
+
+  startBrowser(worktreeId: string): BrowserInstance {
+    if (!this.browserExecutable) throw new Fail(ErrorCode.INVALID_ARGUMENT, "no Chrome or Chromium found on this machine");
+    const port = this.nextCdpPort++;
+    const id = this.id("brw");
+    const b = create(BrowserInstanceSchema, {
+      id,
+      state: BrowserState.RUNNING,
+      cdpPort: port,
+      browserWsUrl: `ws://127.0.0.1:${port}/devtools/browser/${id}`,
+      executable: this.browserExecutable,
+      worktreeId,
+    });
+    this.browsers.set(id, b);
+    this.emit({ case: "browserUpserted", value: b });
+    return b;
+  }
+
+  addCoderWorkspace(w: MessageInitShape<typeof CoderWorkspaceSchema> & { name: string }): CoderWorkspace {
+    const ws = create(CoderWorkspaceSchema, { id: this.id("cws"), owner: "dev", agents: ["main"], ...w });
+    this.coderWorkspaces.set(ws.id, ws);
+    return ws;
+  }
+
+  private coderWorkspace(ref: string): CoderWorkspace {
+    const ws = [...this.coderWorkspaces.values()].find((w) => w.name === ref || `${w.owner}/${w.name}` === ref);
+    if (!ws) throw new Fail(ErrorCode.NOT_FOUND, `workspace ${ref} not found`);
+    return ws;
+  }
+
+  private needCoder(): void {
+    if (!this.coder.authenticated) throw new Fail(ErrorCode.INVALID_ARGUMENT, "not logged in to Coder: run `coder login <url>`");
+  }
+
+  addProfile(p: MessageInitShape<typeof AgentProfileSchema> & { name: string }): AgentProfile {
+    const prof = create(AgentProfileSchema, { kind: "claude-code", path: `/home/dev/.aven/profiles/${p.name}.yaml`, ...p });
+    this.profiles.set(prof.name, prof);
+    this.fs.put(prof.path, `name: ${prof.name}\nkind: ${prof.kind}\n${prof.model ? `model: ${prof.model}\n` : ""}${prof.description ? `description: ${prof.description}\n` : ""}`);
+    return prof;
+  }
+
+  addVault(v: MessageInitShape<typeof VaultSchema> & { name: string }): Vault {
+    const vault = create(VaultSchema, { id: this.id("vlt"), path: `/home/dev/.aven/vaults/${v.name}`, inboxFolder: "inbox", ...v });
+    this.vaults.set(vault.id, vault);
+    this.emit({ case: "vaultUpserted", value: vault });
+    return vault;
+  }
+
+  /** A frame for a remote machine: its daemon answers on the same link. */
+  private forward(c: Conn, f: ClientFrame): void {
+    const m = this.machines.get(f.machine);
+    const remote = this.remotes.get(f.machine);
+    if (!m || !remote) {
+      return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.NOT_FOUND, message: `machine ${f.machine} not found` } } });
+    }
+    if (m.state !== MachineState.CONNECTED) {
+      return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.INTERNAL, message: `${m.name} is not connected` } } });
+    }
+    remote.conns.add(c);
+    remote.handle(c, create(ClientFrameSchema, { ...f, machine: "" }));
+  }
+
+  // --- wire ---
+
+  handle(c: Conn, f: ClientFrame): void {
+    const call = f.call.case;
+    if (!call) return;
+    if (f.machine) return this.forward(c, f);
+    this.calls.push({ call, value: f.call.value });
+    if (call === "cancel") {
+      const target = f.call.value.targetId;
+      const s = c.streams.get(target);
+      if (s) {
+        s.stop?.();
+        c.streams.delete(target);
+        c.reply({ id: target, end: true });
+      }
+      return;
+    }
+    if (this.unimplemented.has(call)) {
+      return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.UNIMPLEMENTED, message: `${call} is not implemented` } } });
+    }
+    try {
+      const body = this.answer(c, f);
+      if (body) c.reply({ id: f.id, end: true, body });
+    } catch (e) {
+      const code = e instanceof Fail || e instanceof FsError ? e.code : ErrorCode.INTERNAL;
+      c.reply({ id: f.id, end: true, body: { case: "error", value: { code, message: (e as Error).message } } });
+    }
+  }
+
+  /** Returns the single reply body, or undefined for streams. */
+  private answer(c: Conn, f: ClientFrame): Reply["body"] | undefined {
+    const ok = { case: "ok" as const, value: {} };
+    const x = f.call;
+    switch (x.case) {
+      case "getInfo":
+        return {
+          case: "getInfo",
+          value: { version: "0.1.0-fake", protocolVersion: 1, hostname: this.hostname, os: "linux", arch: "arm64", pid: 4242, startedAtUnixMs: BigInt(Date.now() - 3_600_000) },
+        };
+      case "watchHeartbeat":
+        c.streams.set(f.id, { owner: this, kind: "watchHeartbeat" });
+        return undefined;
+      case "watchEvents":
+        c.streams.set(f.id, { owner: this, kind: "watchEvents" });
+        return undefined;
+      case "listProjects":
+        return { case: "projectList", value: { projects: [...this.projects.values()] } };
+      case "addProject": {
+        const path = x.value.path.trim();
+        if (!path.startsWith("/")) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${path || "path"}: not an absolute path`);
+        if ([...this.projects.values()].some((p) => p.path === path)) throw new Fail(ErrorCode.INVALID_ARGUMENT, "project already added");
+        return { case: "project", value: this.addProject({ path, name: x.value.name }) };
+      }
+      case "removeProject":
+        this.projects.delete(x.value.projectId);
+        this.emit({ case: "projectRemoved", value: x.value.projectId });
+        return ok;
+      case "listWorktrees": {
+        const pid = x.value.projectId;
+        return { case: "worktreeList", value: { worktrees: [...this.worktrees.values()].filter((w) => !pid || w.projectId === pid) } };
+      }
+      case "createWorktree": {
+        const p = this.projects.get(x.value.projectId);
+        if (!p) throw new Fail(ErrorCode.NOT_FOUND, "project not found");
+        const name = x.value.name.trim();
+        if (!/^[\w.-]+$/.test(name)) throw new Fail(ErrorCode.INVALID_ARGUMENT, "name must be a plain directory name");
+        const branch = x.value.branch || name;
+        if ([...this.worktrees.values()].some((w) => w.branch === branch)) throw new Fail(ErrorCode.INVALID_ARGUMENT, `branch ${branch} already exists`);
+        return { case: "worktree", value: this.addWorktree({ projectId: p.id, path: `/home/dev/aven/workspaces/${p.name}/${name}`, branch }) };
+      }
+      case "removeWorktree": {
+        const w = this.worktrees.get(x.value.worktreeId);
+        if (!w) throw new Fail(ErrorCode.NOT_FOUND, "worktree not found");
+        if (w.isMain) throw new Fail(ErrorCode.INVALID_ARGUMENT, "cannot remove the main checkout");
+        if (w.dirty && !x.value.force) throw new Fail(ErrorCode.INVALID_ARGUMENT, "worktree has uncommitted changes");
+        this.worktrees.delete(w.id);
+        this.emit({ case: "worktreeRemoved", value: w.id });
+        return ok;
+      }
+      case "listSessions": {
+        const wid = x.value.worktreeId;
+        return { case: "sessionList", value: { sessions: [...this.sessions.values()].filter((s) => !wid || s.worktreeId === wid) } };
+      }
+      case "createSession": {
+        const s = this.addSession({ worktreeId: x.value.worktreeId, cols: x.value.cols, rows: x.value.rows }, "$ ");
+        return { case: "session", value: s };
+      }
+      case "attachSession": {
+        const out = this.output.get(x.value.sessionId);
+        if (!out) throw new Fail(ErrorCode.NOT_FOUND, "session not found");
+        const after = x.value.afterSeq;
+        const chunks = out.chunks.filter((ch) => ch.seq > after);
+        const data = concat(chunks.map((ch) => ch.data));
+        const seq = chunks.at(-1)?.seq ?? after;
+        if (out.exitCode !== null) {
+          c.reply({ id: f.id, end: true, body: { case: "sessionOutput", value: { data, seq, exited: true, exitCode: out.exitCode } } });
+          return undefined;
+        }
+        c.streams.set(f.id, { owner: this, kind: "attachSession", target: x.value.sessionId });
+        c.reply({ id: f.id, body: { case: "sessionOutput", value: { data, seq } } });
+        return undefined;
+      }
+      case "writeSession": {
+        if (!this.output.has(x.value.sessionId)) throw new Fail(ErrorCode.NOT_FOUND, "session not found");
+        // Echo like a cooked tty, with a prompt after each line.
+        const text = new TextDecoder().decode(x.value.data).replace(/\r/g, "\r\n$ ");
+        this.appendOutput(x.value.sessionId, text);
+        return ok;
+      }
+      case "resizeSession": {
+        const s = this.sessions.get(x.value.sessionId);
+        if (!s) throw new Fail(ErrorCode.NOT_FOUND, "session not found");
+        this.sessions.set(s.id, create(SessionSchema, { ...s, cols: x.value.cols, rows: x.value.rows }));
+        return ok;
+      }
+      case "killSession": {
+        const s = this.sessions.get(x.value.sessionId);
+        if (!s) throw new Fail(ErrorCode.NOT_FOUND, "session not found");
+        if (x.value.forget) {
+          if (s.state !== SessionState.EXITED) throw new Fail(ErrorCode.INVALID_ARGUMENT, "session is still running");
+          this.sessions.delete(s.id);
+          this.output.delete(s.id);
+          this.emit({ case: "sessionRemoved", value: s.id });
+        } else {
+          this.exitSession(s.id, 143);
+        }
+        return ok;
+      }
+      case "listAgentKinds":
+        return { case: "agentKindList", value: { kinds: this.kinds } };
+      case "listAgents": {
+        const wid = x.value.worktreeId;
+        return { case: "agentList", value: { agents: [...this.agents.values()].filter((a) => !wid || a.worktreeId === wid) } };
+      }
+      case "startAgent": {
+        const prof = x.value.profile ? this.profiles.get(x.value.profile) : undefined;
+        if (x.value.profile && !prof) throw new Fail(ErrorCode.NOT_FOUND, `profile "${x.value.profile}" not found`);
+        const kind = this.kinds.find((k) => k.id === (prof?.kind || x.value.kind));
+        if (!kind) throw new Fail(ErrorCode.INVALID_ARGUMENT, `unknown agent kind ${x.value.kind}`);
+        if (!kind.installed) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${kind.command} is not installed`);
+        const a = this.addAgent({ worktreeId: x.value.worktreeId, kind: kind.id, prompt: x.value.prompt, profile: prof?.name ?? "" }, `${kind.displayName} starting…\r\n`);
+        return { case: "agent", value: a };
+      }
+      case "stopAgent": {
+        const a = this.agents.get(x.value.agentId);
+        if (!a) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
+        this.exitSession(a.sessionId, 0);
+        this.setAgentStatus(a.id, AgentStatus.DONE);
+        return ok;
+      }
+      case "getGithubStatus":
+        return { case: "githubStatus", value: this.github };
+      case "listPullRequests": {
+        const pid = x.value.projectId;
+        return { case: "worktreePullRequestList", value: { items: [...this.prs.values()].filter((p) => !pid || p.projectId === pid) } };
+      }
+      case "refreshPullRequests": {
+        for (const p of this.prs.values()) {
+          if (x.value.worktreeId && p.worktreeId !== x.value.worktreeId) continue;
+          if (x.value.projectId && p.projectId !== x.value.projectId) continue;
+          this.setPr(p.worktreeId, p.pullRequest ?? null);
+        }
+        return ok;
+      }
+      case "createPullRequest": {
+        if (!this.github.authenticated) throw new Fail(ErrorCode.INVALID_ARGUMENT, this.github.error || "not authenticated to GitHub");
+        const w = this.worktrees.get(x.value.worktreeId);
+        if (!w) throw new Fail(ErrorCode.NOT_FOUND, "worktree not found");
+        if (!x.value.title.trim()) throw new Fail(ErrorCode.INVALID_ARGUMENT, "title is required");
+        const number = 100 + this.prs.size + this.nextId++;
+        const pr = this.setPr(w.id, {
+          number,
+          title: x.value.title,
+          url: `https://github.com/dev/${this.projects.get(w.projectId)?.name ?? "repo"}/pull/${number}`,
+          state: PullRequestState.OPEN,
+          isDraft: x.value.draft,
+          headBranch: w.branch,
+          baseBranch: x.value.base || this.projects.get(w.projectId)?.defaultBaseBranch || "main",
+          author: this.github.login,
+          checksState: ChecksState.PENDING,
+          checksTotal: 1,
+          checksPending: 1,
+          unfinishedOrFailedChecks: [{ name: "ci / test", state: "queued", url: `https://github.com/dev/actions/runs/${number}` }],
+        });
+        return { case: "pullRequest", value: pr };
+      }
+      case "getCheckLog": {
+        const entry = this.prs.get(x.value.worktreeId);
+        const runs = entry?.pullRequest?.unfinishedOrFailedChecks ?? [];
+        const run = x.value.checkName ? runs.find((r) => r.name === x.value.checkName) : runs.find((r) => r.state === "failure");
+        if (!run) throw new Fail(ErrorCode.NOT_FOUND, "no failed check");
+        const text = this.checkLogs.get(run.name) ?? `${run.name}: exit status 1`;
+        return { case: "checkLog", value: { checkName: run.name, url: run.url, text } };
+      }
+      case "listMachines":
+        return { case: "machineList", value: { machines: [...this.machines.values()] } };
+      case "listSshConfigHosts":
+        return { case: "sshConfigHostList", value: { hosts: this.sshHosts } };
+      case "addMachine": {
+        if (x.value.target.case === "coder") {
+          const ws = this.coderWorkspace(x.value.target.value.workspace);
+          const m = this.addMachine({ name: x.value.name || ws.name, kind: MachineKind.CODER, target: { case: "coder", value: x.value.target.value } });
+          this.coderWorkspaces.set(ws.id, create(CoderWorkspaceSchema, { ...ws, machineId: m.id }));
+          if (x.value.connect) this.connectMachine(m.id);
+          return { case: "machine", value: this.machines.get(m.id)! };
+        }
+        if (x.value.target.case !== "ssh" || !x.value.target.value.host.trim()) throw new Fail(ErrorCode.INVALID_ARGUMENT, "ssh host is required");
+        const t = x.value.target.value;
+        const m = this.addMachine({ name: x.value.name || t.host, target: { case: "ssh", value: t } });
+        if (x.value.connect) this.connectMachine(m.id);
+        return { case: "machine", value: this.machines.get(m.id)! };
+      }
+      case "removeMachine": {
+        if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");
+        this.disconnectMachine(x.value.machineId);
+        this.machines.delete(x.value.machineId);
+        this.emit({ case: "machineRemoved", value: x.value.machineId });
+        return ok;
+      }
+      case "connectMachine": {
+        if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");
+        this.connectMachine(x.value.machineId);
+        return { case: "machine", value: this.machines.get(x.value.machineId)! };
+      }
+      case "disconnectMachine": {
+        if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");
+        this.disconnectMachine(x.value.machineId);
+        return ok;
+      }
+      case "listDir": {
+        const l = this.fs.list(x.value.path, x.value.showHidden);
+        const limit = x.value.limit || 10000;
+        return { case: "dirListing", value: { path: l.path, entries: l.entries.slice(0, limit), truncated: l.entries.length > limit } };
+      }
+      case "statPath":
+        return { case: "fileEntry", value: this.fs.stat(x.value.path) };
+      case "readFile": {
+        const offset = Number(x.value.offset);
+        const r = this.fs.read(x.value.path, offset, x.value.length);
+        return { case: "fileChunk", value: { data: r.data, offset: x.value.offset, totalSize: BigInt(r.total), eof: offset + r.data.length >= r.total } };
+      }
+      case "writeFile": {
+        const v = x.value;
+        return { case: "fileEntry", value: this.fs.write(v.path, v.data, Number(v.offset), v.truncate, v.createParents, Number(v.expectedMtimeUnixMs)) };
+      }
+      case "makeDir":
+        this.fs.mkdir(x.value.path, x.value.parents);
+        return ok;
+      case "renamePath":
+        this.fs.rename(x.value.from, x.value.to, x.value.overwrite);
+        return ok;
+      case "deletePath":
+        this.fs.remove(x.value.path, x.value.recursive);
+        return ok;
+      case "watchPath": {
+        const id = f.id;
+        const stop = this.fs.watch(x.value.path, x.value.recursive, (path, op) => {
+          if (c.streams.has(id)) c.reply({ id, body: { case: "fileChange", value: { path, op } } });
+        });
+        c.streams.set(id, { owner: this, kind: "watchPath", stop });
+        return undefined;
+      }
+      case "startTransfer":
+        return { case: "transfer", value: this.startTransfer(x.value) };
+      case "listTransfers":
+        return { case: "transferList", value: { transfers: [...this.transfers.values()] } };
+      case "cancelTransfer": {
+        const t = this.transfers.get(x.value.transferId);
+        if (!t) throw new Fail(ErrorCode.NOT_FOUND, "transfer not found");
+        if (t.state === TransferState.QUEUED || t.state === TransferState.RUNNING) this.updateTransfer(t.id, { state: TransferState.CANCELLED });
+        return ok;
+      }
+      case "listPorts":
+        return { case: "portList", value: { ports: this.ports } };
+      case "listPortForwards":
+        return { case: "portForwardList", value: { forwards: [...this.forwards.values()], autoForwardMachines: [...this.autoForward] } };
+      case "startPortForward":
+        return { case: "portForward", value: this.startPortForward(x.value.machineId, x.value.remotePort, x.value.remoteHost) };
+      case "stopPortForward": {
+        if (!this.forwards.delete(x.value.forwardId)) throw new Fail(ErrorCode.NOT_FOUND, "forward not found");
+        this.emit({ case: "portForwardRemoved", value: x.value.forwardId });
+        return ok;
+      }
+      case "setAutoForward": {
+        this.daemonFor(x.value.machineId);
+        if (x.value.enabled) this.autoForward.add(x.value.machineId);
+        else this.autoForward.delete(x.value.machineId);
+        return ok;
+      }
+      case "openUrl":
+        this.requestUrl(x.value.url, x.value.sessionId);
+        return ok;
+      case "listBrowsers":
+        return { case: "browserList", value: { browsers: [...this.browsers.values()], executable: this.browserExecutable } };
+      case "startBrowser":
+        return { case: "browser", value: this.startBrowser(x.value.worktreeId) };
+      case "stopBrowser": {
+        const b = this.browsers.get(x.value.browserId);
+        if (!b) throw new Fail(ErrorCode.NOT_FOUND, "browser not found");
+        const next = create(BrowserInstanceSchema, { ...b, state: BrowserState.EXITED });
+        this.browsers.set(b.id, next);
+        this.emit({ case: "browserUpserted", value: next });
+        return ok;
+      }
+      case "listAgentProfiles":
+        return { case: "agentProfileList", value: { profiles: [...this.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)) } };
+      case "saveAgentProfile": {
+        const p = x.value.profile;
+        if (!p?.name) throw new Fail(ErrorCode.INVALID_ARGUMENT, "name is required");
+        return { case: "agentProfile", value: this.addProfile({ ...p, name: p.name }) };
+      }
+      case "deleteAgentProfile": {
+        const p = this.profiles.get(x.value.name);
+        if (!p) throw new Fail(ErrorCode.NOT_FOUND, `profile "${x.value.name}" not found`);
+        this.profiles.delete(p.name);
+        return ok;
+      }
+      case "previewAgentProfile": {
+        const p = this.profiles.get(x.value.name);
+        if (!p) throw new Fail(ErrorCode.NOT_FOUND, `profile "${x.value.name}" not found`);
+        const cmd = this.kinds.find((k) => k.id === p.kind)?.command ?? p.kind;
+        return {
+          case: "agentProfilePreview",
+          value: { argv: [cmd, ...(p.model ? ["--model", p.model] : []), ...(x.value.prompt ? [x.value.prompt] : [])], env: ["AVEN_AGENT_ID=agt_preview"] },
+        };
+      }
+      case "getRemoteAccess":
+        return { case: "remoteAccess", value: this.remoteAccess };
+      case "setRemoteAccess": {
+        const v = x.value;
+        this.remoteAccess = create(RemoteAccessSchema, {
+          ...this.remoteAccess,
+          enabled: v.enabled,
+          bindAddress: v.bindAddress,
+          port: v.port,
+          urls: v.enabled ? [`http://${v.bindAddress}:${v.port || 7420}/`] : [],
+        });
+        return { case: "remoteAccess", value: this.remoteAccess };
+      }
+      case "createPairing":
+        if (!this.remoteAccess.enabled) throw new Fail(ErrorCode.INVALID_ARGUMENT, "remote access is off");
+        return {
+          case: "pairing",
+          value: { code: "K7QM2X9P", url: `${this.remoteAccess.urls[0]}pair#s3cr3t`, expiresAtUnixMs: BigInt(Date.now() + 5 * 60_000) },
+        };
+      case "listDevices":
+        return { case: "deviceList", value: { devices: [...this.devices.values()] } };
+      case "revokeDevice":
+        this.devices.delete(x.value.deviceId);
+        return ok;
+      case "listVaults":
+        return { case: "vaultList", value: { vaults: [...this.vaults.values()] } };
+      case "connectVault": {
+        const v = x.value;
+        const src = v.source;
+        const vault = this.addVault({
+          name: v.name || "notes",
+          inboxFolder: v.inboxFolder || "inbox",
+          remoteUrl: src.case === "remoteUrl" ? src.value : src.case === "createGithubRepo" ? `https://github.com/dev/${src.value}.git` : "",
+          path: src.case === "localPath" ? src.value : `/home/dev/.aven/vaults/${v.name || "notes"}`,
+        });
+        return { case: "vault", value: vault };
+      }
+      case "updateVault": {
+        const cur = this.vaults.get(x.value.vaultId);
+        if (!cur) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        const v = create(VaultSchema, { ...cur, name: x.value.name || cur.name, inboxFolder: x.value.inboxFolder || cur.inboxFolder, defaultForProjectIds: x.value.defaultForProjectIds });
+        this.vaults.set(v.id, v);
+        return { case: "vault", value: v };
+      }
+      case "removeVault":
+        this.vaults.delete(x.value.vaultId);
+        this.emit({ case: "vaultRemoved", value: x.value.vaultId });
+        return ok;
+      case "syncVault": {
+        const cur = this.vaults.get(x.value.vaultId);
+        if (!cur) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        const v = create(VaultSchema, { ...cur, lastSyncedAtUnixMs: BigInt(Date.now()) });
+        this.vaults.set(v.id, v);
+        return { case: "vault", value: v };
+      }
+      case "getVaultIndex":
+        return { case: "vaultIndex", value: { notes: [] } };
+      case "listTranscripts": {
+        const cwd = x.value.cwd;
+        const list = this.transcripts.map((t) => t.summary).filter((t) => !cwd || t.cwd === cwd);
+        return { case: "transcriptList", value: { transcripts: x.value.limit ? list.slice(0, x.value.limit) : list } };
+      }
+      case "getTranscript": {
+        const t = this.transcripts.find((t) => t.summary.path === x.value.path);
+        if (!t) throw new Fail(ErrorCode.NOT_FOUND, "transcript not found");
+        return { case: "transcript", value: { summary: t.summary, messages: t.messages } };
+      }
+      case "distill":
+        if (!this.vaults.has(x.value.vaultId)) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        return { case: "distillDraft", value: this.distillDraft(x.value) };
+      case "saveNotes":
+        return { case: "saveNotesResult", value: { commitSha: "3f2a9c1e", pushed: x.value.push } };
+      case "getCoderStatus":
+        return { case: "coderStatus", value: this.coder };
+      case "listCoderWorkspaces":
+        this.needCoder();
+        return { case: "coderWorkspaceList", value: { workspaces: [...this.coderWorkspaces.values()] } };
+      case "startCoderWorkspace":
+      case "stopCoderWorkspace": {
+        this.needCoder();
+        const ws = this.coderWorkspace(x.value.workspace);
+        const starting = x.case === "startCoderWorkspace";
+        const next = create(CoderWorkspaceSchema, { ...ws, status: starting ? CoderWorkspaceStatus.STARTING : CoderWorkspaceStatus.STOPPING });
+        this.coderWorkspaces.set(ws.id, next);
+        setTimeout(() => {
+          const cur = this.coderWorkspaces.get(ws.id);
+          if (cur) this.coderWorkspaces.set(ws.id, create(CoderWorkspaceSchema, { ...cur, status: starting ? CoderWorkspaceStatus.RUNNING : CoderWorkspaceStatus.STOPPED }));
+        }, 0);
+        return { case: "coderWorkspace", value: next };
+      }
+      default:
+        throw new Fail(ErrorCode.UNIMPLEMENTED, `${x.case} is not implemented`);
+    }
+  }
+
+  private forStreams(kind: string, target: string | undefined, fn: (c: Conn, id: bigint) => void): void {
+    for (const c of this.conns) {
+      if (c.closed) continue;
+      for (const [id, s] of [...c.streams]) {
+        if (s.owner === this && s.kind === kind && (target === undefined || s.target === target)) fn(c, id);
+      }
+    }
+  }
+
+  /** Unique across every fake daemon, like real ids are across machines. */
+  private id(prefix: string): string {
+    this.nextId++;
+    return `${prefix}_${(nextGlobalId++).toString().padStart(4, "0")}`;
+  }
+}
+
+let nextGlobalId = 1;
+
+function concat(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+/**
+ * A Connection to the fake daemon, like the desktop's bridge connection:
+ * a fresh AvenClient on every (re)connect.
+ */
+export function fakeConnection(daemon: FakeDaemon) {
+  let status: ConnectionStatus = { state: "connecting" };
+  let link: Conn | null = null;
+  const subs = new Set<(s: ConnectionStatus) => void>();
+  const set = (s: ConnectionStatus) => {
+    status = s;
+    subs.forEach((cb) => cb(s));
+  };
+  const conn: Connection & { connect(): AvenClient; disconnect(reason?: string): void } = {
+    current: () => status,
+    subscribe: (cb) => (subs.add(cb), () => subs.delete(cb)),
+    connect() {
+      link?.drop("reconnecting");
+      link = daemon.connect();
+      const client = new AvenClient(link);
+      set({ state: "connected", client });
+      return client;
+    },
+    disconnect(reason = "daemon went away") {
+      link?.drop(reason);
+      link = null;
+      set({ state: "disconnected", reason });
+    },
+  };
+  return conn;
+}

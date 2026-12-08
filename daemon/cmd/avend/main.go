@@ -1,0 +1,231 @@
+// Command avend is the Aven daemon. It runs on the host and on every remote
+// machine, and owns terminals, worktrees, agents, files and ports there.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"time"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/access"
+	"github.com/tiennt235/aven/daemon/internal/agents"
+	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/files"
+	"github.com/tiennt235/aven/daemon/internal/github"
+	"github.com/tiennt235/aven/daemon/internal/knowledge"
+	"github.com/tiennt235/aven/daemon/internal/machines"
+	"github.com/tiennt235/aven/daemon/internal/paths"
+	"github.com/tiennt235/aven/daemon/internal/ports"
+	"github.com/tiennt235/aven/daemon/internal/projects"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
+	"github.com/tiennt235/aven/daemon/internal/store"
+	"github.com/tiennt235/aven/daemon/internal/version"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "avend:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	cmd := "serve"
+	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
+		cmd, args = args[0], args[1:]
+	}
+	switch cmd {
+	case "serve":
+		return serve(args)
+	case "proxy":
+		return machines.RunProxy(args)
+	case "open":
+		return ports.RunOpen(args)
+	case "hook":
+		// Never fail the agent because reporting failed.
+		_ = agents.RunHook(args)
+		return nil
+	case "version":
+		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
+		return nil
+	default:
+		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, version)", cmd)
+	}
+}
+
+func serve(args []string) error {
+	closeInheritedFDs()
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	defaultSock, err := paths.SocketPath()
+	if err != nil {
+		return err
+	}
+	dataDir, err := paths.DataDir()
+	if err != nil {
+		return err
+	}
+	home, _ := os.UserHomeDir()
+	socket := fs.String("socket", defaultSock, `unix socket to listen on (Windows: named pipe, \\.\pipe\...)`)
+	dbPath := fs.String("db", filepath.Join(dataDir, "avend.db"), "SQLite database")
+	worktreeRoot := fs.String("worktree-root", envOr("AVEN_WORKTREE_ROOT", filepath.Join(home, "aven", "workspaces")), "where new worktrees are created")
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	// Dev: daemon/bin/host/avend next to daemon/bin/<os>-<arch>/.
+	// Packaged app: resources/bin/host/avend next to resources/bin/<os>-<arch>/.
+	binaryDir := fs.String("binary-dir", filepath.Dir(filepath.Dir(self)), "directory with <os>-<arch>/avend builds for remotes")
+	webDir := fs.String("web-dir", "", "built web client served to paired devices (default: <binary-dir>/../web, or apps/web/dist in a source checkout)")
+	verbose := fs.Bool("v", false, "debug logging")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	level := slog.LevelInfo
+	if *verbose {
+		level = slog.LevelDebug
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+
+	hostname, _ := os.Hostname()
+	info := &avenv1.GetInfoResponse{
+		Version:         version.Version,
+		ProtocolVersion: version.Protocol,
+		Hostname:        hostname,
+		Os:              runtime.GOOS,
+		Arch:            runtime.GOARCH,
+		StartedAtUnixMs: time.Now().UnixMilli(),
+		HomeDir:         home,
+		Pid:             uint32(os.Getpid()),
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	bus := events.New()
+	// Setup scripts run as ordinary terminal sessions, so users can watch
+	// them in the worktree's terminal tabs. terms is assigned just below;
+	// RunSetup only runs on create_worktree calls, after serving starts.
+	var terms *sessions.Manager
+	runSetup := func(ctx context.Context, wt *avenv1.Worktree, script string) error {
+		_, err := terms.Create(context.WithoutCancel(ctx), sessions.CreateOptions{
+			WorktreeID: wt.GetId(),
+			Argv:       []string{"/bin/sh", script},
+			Title:      "setup",
+		})
+		return err
+	}
+	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup})
+	if err != nil {
+		return err
+	}
+	terms = sessions.New(bus, proj)
+	defer terms.Close()
+	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj})
+	if err != nil {
+		return err
+	}
+
+	gh := github.New(bus, proj, github.Options{})
+	go gh.Run(ctx)
+
+	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version})
+	if err != nil {
+		return err
+	}
+	defer mach.Close()
+
+	// Transfers reach remote machines through their links.
+	fsvc := files.New(bus, files.Options{Remote: mach})
+	defer fsvc.Close()
+
+	// Sessions inherit the daemon's env: URL opens from any terminal or
+	// agent reach the client through `avend open`.
+	shimDir := filepath.Join(dataDir, "shims")
+	if err := ports.InstallShims(shimDir, self, *socket); err != nil {
+		log.Warn("url shims unavailable", "err", err)
+	} else {
+		os.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		os.Setenv("BROWSER", ports.BrowserShim(shimDir))
+	}
+	// Forwards tunnel through machine links.
+	psvc := ports.New(bus, proj, terms, ports.Options{Dialer: mach, DB: db})
+	go psvc.Run(ctx)
+	defer psvc.Close()
+
+	know, err := knowledge.New(ctx, db, bus, proj, knowledge.Options{VaultRoot: filepath.Join(dataDir, "vaults")})
+	if err != nil {
+		return err
+	}
+
+	srv := rpc.NewServer(info, log)
+	bus.Register(srv)
+	proj.Register(srv)
+	terms.Register(srv)
+	ag.Register(srv)
+	gh.Register(srv)
+	mach.Register(srv)
+	fsvc.Register(srv)
+	psvc.Register(srv)
+	know.Register(srv)
+	srv.SetRouter(mach)
+
+	// Remote access for the web and mobile companions over the user's VPN.
+	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: resolveWebDir(*webDir, *binaryDir), Log: log})
+	if err != nil {
+		return err
+	}
+	defer acc.Close()
+	acc.Register(srv)
+
+	log.Info("avend listening", "socket", *socket, "version", version.Version)
+	err = srv.ServeLocal(ctx, *socket)
+	if errors.Is(err, rpc.ErrAlreadyRunning) {
+		return fmt.Errorf("%w: %s", err, *socket)
+	}
+	if err == nil && !rpc.IsPipe(*socket) {
+		_ = os.Remove(*socket)
+	}
+	return err
+}
+
+// resolveWebDir picks the web client directory: the flag, else
+// <binary-dir>/../web (packaged app: resources/web), else apps/web/dist
+// next to daemon/bin in a source checkout. Empty when none exists.
+func resolveWebDir(flagValue, binaryDir string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	for _, d := range []string{
+		filepath.Join(binaryDir, "..", "web"),
+		filepath.Join(binaryDir, "..", "..", "apps", "web", "dist"),
+	} {
+		if fi, err := os.Stat(filepath.Join(d, "index.html")); err == nil && !fi.IsDir() {
+			return filepath.Clean(d)
+		}
+	}
+	return ""
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}

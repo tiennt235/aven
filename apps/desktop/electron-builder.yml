@@ -1,0 +1,36 @@
+appId: dev.aven.desktop
+productName: Aven
+directories:
+  output: release
+files:
+  - out/**
+extraResources:
+  # scripts/build-daemon.mjs (host) and --all (remote targets):
+  # bin/host/avend runs locally; bin/<os>-<arch>/avend are uploaded to remotes.
+  # Remotes run Linux or macOS, so the windows-amd64 build stays out.
+  - from: ../../daemon/bin/
+    to: bin/
+    filter: ["host/**", "linux-*/**", "darwin-*/**"]
+  # Web/mobile companion, served by avend over the VPN (--web-dir default
+  # <binary-dir>/../web = resources/web). Build it first: pnpm --filter @aven/web build
+  - from: ../web/dist/
+    to: web/
+# Arch in every name: macOS builds x64 and arm64 side by side.
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+# Unsigned until 1.0 (CSC_IDENTITY_AUTO_DISCOVERY=false in CI).
+mac:
+  target: [dmg, zip]
+  category: public.app-category.developer-tools
+  # Ad-hoc signature: no Apple certificate yet, but Apple Silicon refuses an
+  # unsigned or broken-signature app as "damaged". Users still get the
+  # Gatekeeper "unidentified developer" prompt (right-click → Open).
+  identity: "-"
+  hardenedRuntime: false
+linux:
+  target: [AppImage, deb]
+  category: Development
+  executableName: aven
+  maintainer: Aven contributors <88872039+tiennt235@users.noreply.github.com>
+  synopsis: Coding agents across machines
+win:
+  target: [nsis]

@@ -1,0 +1,131 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// How the daemon authenticates to GitHub. It never stores tokens itself:
+// it asks the gh CLI (or uses GITHUB_TOKEN) each time it needs one.
+message GitHubStatus {
+  bool authenticated = 1;
+  // Login of the default account (gh's active account, or the GITHUB_TOKEN user).
+  string login = 2;
+  // "env" (GITHUB_TOKEN), "gh" (gh CLI), or empty when not authenticated.
+  string source = 3;
+  // Every login gh knows for github.com; a repo owned by one of them uses that account.
+  repeated string logins = 4;
+  string error = 5;
+}
+
+message GetGitHubStatusRequest {}
+
+enum PullRequestState {
+  PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  PULL_REQUEST_STATE_OPEN = 1;
+  PULL_REQUEST_STATE_CLOSED = 2;
+  PULL_REQUEST_STATE_MERGED = 3;
+}
+
+enum ChecksState {
+  CHECKS_STATE_UNSPECIFIED = 0;
+  // No checks reported.
+  CHECKS_STATE_NONE = 1;
+  CHECKS_STATE_PENDING = 2;
+  CHECKS_STATE_SUCCESS = 3;
+  CHECKS_STATE_FAILURE = 4;
+}
+
+enum ReviewDecision {
+  REVIEW_DECISION_UNSPECIFIED = 0;
+  REVIEW_DECISION_NONE = 1;
+  REVIEW_DECISION_REVIEW_REQUIRED = 2;
+  REVIEW_DECISION_APPROVED = 3;
+  REVIEW_DECISION_CHANGES_REQUESTED = 4;
+}
+
+enum Mergeable {
+  MERGEABLE_UNSPECIFIED = 0;
+  MERGEABLE_UNKNOWN = 1;
+  MERGEABLE_MERGEABLE = 2;
+  MERGEABLE_CONFLICTING = 3;
+}
+
+message CheckRun {
+  string name = 1;
+  // Raw GitHub conclusion or status, lower case, e.g. "failure", "in_progress".
+  string state = 2;
+  string url = 3;
+}
+
+message PullRequest {
+  int32 number = 1;
+  string title = 2;
+  string url = 3;
+  PullRequestState state = 4;
+  bool is_draft = 5;
+  string head_branch = 6;
+  string base_branch = 7;
+  string author = 8;
+  ChecksState checks_state = 9;
+  uint32 checks_total = 10;
+  uint32 checks_passed = 11;
+  uint32 checks_failed = 12;
+  uint32 checks_pending = 13;
+  // Failed and pending runs only.
+  repeated CheckRun unfinished_or_failed_checks = 14;
+  ReviewDecision review_decision = 15;
+  uint32 unresolved_threads = 16;
+  Mergeable mergeable = 17;
+  int64 updated_at_unix_ms = 18;
+}
+
+// PR tracking state for one worktree branch.
+message WorktreePullRequest {
+  string worktree_id = 1;
+  string project_id = 2;
+  // "owner/name" from the origin remote; empty when origin is not GitHub.
+  string repo = 3;
+  string branch = 4;
+  // Unset when the branch has no PR.
+  PullRequest pull_request = 5;
+  // Last fetch error for this worktree, if any.
+  string error = 6;
+  int64 fetched_at_unix_ms = 7;
+}
+
+message WorktreePullRequestList {
+  repeated WorktreePullRequest items = 1;
+}
+
+message ListPullRequestsRequest {
+  // Empty lists every tracked worktree.
+  string project_id = 1;
+}
+
+// Fetch now instead of waiting for the next poll.
+message RefreshPullRequestsRequest {
+  string project_id = 1;
+  string worktree_id = 2;
+}
+
+message CreatePullRequestRequest {
+  string worktree_id = 1;
+  string title = 2;
+  string body = 3;
+  bool draft = 4;
+  // Defaults to the project's default base branch.
+  string base = 5;
+}
+
+message GetCheckLogRequest {
+  string worktree_id = 1;
+  // Check run name; empty picks the first failed run.
+  string check_name = 2;
+}
+
+message CheckLog {
+  string check_name = 1;
+  string url = 2;
+  // Tail of the failed job log (last ~64 KiB), ready to paste to an agent.
+  string text = 3;
+}

@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// --- Listening ports (every daemon, about its own machine) ---
+
+message ListeningPort {
+  uint32 port = 1;
+  // Bind address, e.g. "127.0.0.1", "0.0.0.0", "::".
+  string address = 2;
+  uint32 pid = 3;
+  string process_name = 4;
+  string command = 5;
+  // Worktree whose directory contains the process's cwd, if any.
+  string worktree_id = 6;
+  // Session whose process tree contains pid, if any.
+  string session_id = 7;
+}
+
+message PortList {
+  repeated ListeningPort ports = 1;
+}
+
+message ListPortsRequest {
+  // Include ports of other users' processes and system services.
+  bool all = 1;
+}
+
+// --- Forwards (host daemon only) ---
+// A forward listens on the host's 127.0.0.1:local_port and tunnels each
+// connection to remote_host:remote_port as seen from the machine.
+
+enum PortForwardState {
+  PORT_FORWARD_STATE_UNSPECIFIED = 0;
+  PORT_FORWARD_STATE_ACTIVE = 1;
+  // The machine is disconnected; resumes when it reconnects.
+  PORT_FORWARD_STATE_WAITING = 2;
+  PORT_FORWARD_STATE_ERROR = 3;
+}
+
+message PortForward {
+  string id = 1;
+  string machine_id = 2;
+  string remote_host = 3;
+  uint32 remote_port = 4;
+  uint32 local_port = 5;
+  PortForwardState state = 6;
+  string error = 7;
+  // Started by auto-forward rather than by the user.
+  bool auto = 8;
+  // http://127.0.0.1:<local_port>
+  string local_url = 9;
+  uint32 active_connections = 10;
+}
+
+message PortForwardList {
+  repeated PortForward forwards = 1;
+  // Machines with auto-forward on.
+  repeated string auto_forward_machines = 2;
+}
+
+message ListPortForwardsRequest {}
+
+// Idempotent: an existing forward for (machine, remote_host, remote_port)
+// is returned as is.
+message StartPortForwardRequest {
+  string machine_id = 1;
+  uint32 remote_port = 2;
+  // Defaults to 127.0.0.1.
+  string remote_host = 3;
+  // 0 tries remote_port, then any free port.
+  uint32 local_port = 4;
+}
+
+message StopPortForwardRequest {
+  string forward_id = 1;
+}
+
+// When on, ports newly opened on the machine by processes in a worktree
+// are forwarded automatically (auto = true) and stopped when they close.
+message SetAutoForwardRequest {
+  string machine_id = 1;
+  bool enabled = 2;
+}
+
+// --- Opening URLs ---
+// Every daemon puts `xdg-open`, `open` and $BROWSER shims on its sessions'
+// PATH; they run `avend open <url>`, which sends open_url to that daemon.
+// The daemon publishes url_open_requested; the client watching that
+// machine forwards localhost ports through the host and opens the URL in
+// the user's browser.
+
+message OpenUrlRequest {
+  string url = 1;
+  // Session that asked, from AVEN_SESSION_ID.
+  string session_id = 2;
+}
+
+message UrlOpenRequested {
+  string url = 1;
+  string session_id = 2;
+  int64 at_unix_ms = 3;
+}
+
+// --- Headless browser (every daemon, about its own machine) ---
+// A Chromium the daemon starts with a CDP port, for agents to drive and
+// for clients to watch (screencast through a port forward).
+
+enum BrowserState {
+  BROWSER_STATE_UNSPECIFIED = 0;
+  BROWSER_STATE_STARTING = 1;
+  BROWSER_STATE_RUNNING = 2;
+  BROWSER_STATE_EXITED = 3;
+}
+
+message BrowserInstance {
+  string id = 1;
+  BrowserState state = 2;
+  // Chrome DevTools port on the machine's 127.0.0.1.
+  uint32 cdp_port = 3;
+  // ws://127.0.0.1:<cdp_port>/devtools/browser/<id>
+  string browser_ws_url = 4;
+  string executable = 5;
+  string error = 6;
+  // Worktree it was started for (agents there get AVEN_CDP_URL).
+  string worktree_id = 7;
+}
+
+message BrowserList {
+  repeated BrowserInstance browsers = 1;
+  // Chromium/Chrome found on the machine; empty when none.
+  string executable = 2;
+}
+
+message ListBrowsersRequest {}
+
+message StartBrowserRequest {
+  string worktree_id = 1;
+  // Show a window instead of headless (when the machine has a display).
+  bool headed = 2;
+}
+
+message StopBrowserRequest {
+  string browser_id = 1;
+}

@@ -1,0 +1,613 @@
+import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
+import type {
+  ConnectVaultRequestSchema,
+  DistillDraft,
+  DistillRequestSchema,
+  SaveNotesRequestSchema,
+  SaveNotesResult,
+  Transcript,
+  TranscriptSummary,
+  UpdateVaultRequestSchema,
+  Vault,
+  VaultNote,
+} from "./gen/aven/v1/knowledge_pb.js";
+import type {
+  AgentProfile,
+  AgentProfileList,
+  AgentProfilePreview,
+  AgentProfileSchema,
+} from "./gen/aven/v1/profiles_pb.js";
+import type { Device, Pairing, RemoteAccess, SetRemoteAccessRequestSchema } from "./gen/aven/v1/access_pb.js";
+import type {
+  AgentKind,
+  Agent,
+  ListAgentsRequestSchema,
+  StartAgentRequestSchema,
+} from "./gen/aven/v1/agents_pb.js";
+import {
+  ClientFrameSchema,
+  ErrorCode,
+  ServerFrameSchema,
+  type Event,
+  type GetInfoResponse,
+  type Heartbeat,
+  type ServerFrame,
+} from "./gen/aven/v1/daemon_pb.js";
+import type {
+  CheckLog,
+  CreatePullRequestRequestSchema,
+  GetCheckLogRequestSchema,
+  GitHubStatus,
+  PullRequest,
+  RefreshPullRequestsRequestSchema,
+  WorktreePullRequest,
+} from "./gen/aven/v1/github_pb.js";
+import type {
+  DirListing,
+  FileChange,
+  FileChunk,
+  FileEntry,
+  ListDirRequestSchema,
+  ReadFileRequestSchema,
+  RenamePathRequestSchema,
+  StartTransferRequestSchema,
+  Transfer,
+  WatchPathRequestSchema,
+  WriteFileRequestSchema,
+} from "./gen/aven/v1/files_pb.js";
+import type {
+  BrowserInstance,
+  BrowserList,
+  ListeningPort,
+  PortForward,
+  PortForwardList,
+  StartBrowserRequestSchema,
+  StartPortForwardRequestSchema,
+} from "./gen/aven/v1/ports_pb.js";
+import type {
+  AddMachineRequestSchema,
+  CoderStatus,
+  CoderWorkspace,
+  Machine,
+  SshConfigHost,
+} from "./gen/aven/v1/machines_pb.js";
+import type {
+  AddProjectRequestSchema,
+  CreateWorktreeRequestSchema,
+  Project,
+  RemoveWorktreeRequestSchema,
+  Worktree,
+} from "./gen/aven/v1/projects_pb.js";
+import type {
+  CreateSessionRequestSchema,
+  Session,
+  SessionOutput,
+} from "./gen/aven/v1/sessions_pb.js";
+
+type Init<S extends Parameters<typeof create>[0]> = MessageInitShape<S>;
+
+/** Carries binary frames between a client and one daemon. */
+export interface Transport {
+  send(data: Uint8Array): void;
+  /** Returns an unsubscribe function. */
+  onMessage(cb: (data: Uint8Array) => void): () => void;
+  /** Fires once when the transport can no longer carry frames. */
+  onClose(cb: (reason: string) => void): () => void;
+}
+
+/** The daemon answered with an Error frame, or the connection dropped. */
+export class AvenError extends Error {
+  constructor(
+    readonly code: ErrorCode | "closed",
+    message: string,
+  ) {
+    super(message);
+    this.name = "AvenError";
+  }
+}
+
+/** A ClientFrame call, e.g. `{ case: "listProjects", value: {} }`. */
+export type Call = NonNullable<MessageInitShape<typeof ClientFrameSchema>["call"]>;
+type Body = ServerFrame["body"];
+/** Response body types by ServerFrame body case. */
+export type Bodies = { [K in NonNullable<Body["case"]>]: Extract<Body, { case: K }>["value"] };
+
+interface Pending {
+  onFrame(f: ServerFrame): void;
+  onClose(err: AvenError): void;
+}
+
+export interface Subscription {
+  cancel(): void;
+  /** Resolves when the stream ends normally or is cancelled; rejects on error. */
+  done: Promise<void>;
+}
+
+/** Connection state shared by a client and its machine-scoped views. */
+class Core {
+  nextId = 1n;
+  pending = new Map<bigint, Pending>();
+  closed: AvenError | null = null;
+  unsubs: Array<() => void>;
+
+  constructor(readonly transport: Transport) {
+    this.unsubs = [
+      transport.onMessage((data) => this.handle(data)),
+      transport.onClose((reason) => this.shutdown(reason)),
+    ];
+  }
+
+  handle(data: Uint8Array): void {
+    let f: ServerFrame;
+    try {
+      f = fromBinary(ServerFrameSchema, data);
+    } catch {
+      return; // ignore malformed frames; the daemon never sends them
+    }
+    const p = this.pending.get(f.id);
+    if (!p) return;
+    if (f.end || f.body.case === "error") this.pending.delete(f.id);
+    p.onFrame(f);
+  }
+
+  shutdown(reason: string): void {
+    if (this.closed) return;
+    this.closed = new AvenError("closed", reason);
+    for (const u of this.unsubs) u();
+    const all = [...this.pending.values()];
+    this.pending.clear();
+    for (const p of all) p.onClose(this.closed);
+  }
+}
+
+export class AvenClient {
+  private readonly core: Core;
+
+  /**
+   * @param transport the link to the host daemon
+   * @param machine target machine id; "" is the host itself. Prefer
+   *   `forMachine` to make scoped clients that share one connection.
+   */
+  constructor(transport: Transport | Core, readonly machine = "") {
+    this.core = transport instanceof Core ? transport : new Core(transport);
+  }
+
+  /** A client for a remote machine, sharing this client's connection. */
+  forMachine(machineId: string): AvenClient {
+    return new AvenClient(this.core, machineId);
+  }
+
+  // --- daemon ---
+
+  getInfo(): Promise<GetInfoResponse> {
+    return this.request({ case: "getInfo", value: {} }, "getInfo");
+  }
+
+  watchHeartbeat(intervalMs: number, onBeat: (hb: Heartbeat) => void): Subscription {
+    return this.subscribe({ case: "watchHeartbeat", value: { intervalMs } }, "heartbeat", onBeat);
+  }
+
+  /**
+   * Every state change on the daemon. List first, then apply events. If the
+   * stream ends with an error (client fell behind), list again and re-watch.
+   */
+  watchEvents(onEvent: (e: Event) => void): Subscription {
+    return this.subscribe({ case: "watchEvents", value: {} }, "event", onEvent);
+  }
+
+  // --- projects and worktrees ---
+
+  async listProjects(): Promise<Project[]> {
+    return (await this.request({ case: "listProjects", value: {} }, "projectList")).projects;
+  }
+
+  addProject(req: Init<typeof AddProjectRequestSchema>): Promise<Project> {
+    return this.request({ case: "addProject", value: req }, "project");
+  }
+
+  async removeProject(projectId: string): Promise<void> {
+    await this.request({ case: "removeProject", value: { projectId } }, "ok");
+  }
+
+  async listWorktrees(projectId = ""): Promise<Worktree[]> {
+    return (await this.request({ case: "listWorktrees", value: { projectId } }, "worktreeList")).worktrees;
+  }
+
+  createWorktree(req: Init<typeof CreateWorktreeRequestSchema>): Promise<Worktree> {
+    return this.request({ case: "createWorktree", value: req }, "worktree");
+  }
+
+  async removeWorktree(req: Init<typeof RemoveWorktreeRequestSchema>): Promise<void> {
+    await this.request({ case: "removeWorktree", value: req }, "ok");
+  }
+
+  // --- terminal sessions ---
+
+  async listSessions(worktreeId = ""): Promise<Session[]> {
+    return (await this.request({ case: "listSessions", value: { worktreeId } }, "sessionList")).sessions;
+  }
+
+  createSession(req: Init<typeof CreateSessionRequestSchema>): Promise<Session> {
+    return this.request({ case: "createSession", value: req }, "session");
+  }
+
+  /**
+   * Scrollback after `afterSeq` (0 = all), then live output. Keep the last
+   * `seq` seen to resume without duplicates after a reconnect.
+   */
+  attachSession(sessionId: string, afterSeq: bigint, onOutput: (o: SessionOutput) => void): Subscription {
+    return this.subscribe({ case: "attachSession", value: { sessionId, afterSeq } }, "sessionOutput", onOutput);
+  }
+
+  async writeSession(sessionId: string, data: Uint8Array): Promise<void> {
+    await this.request({ case: "writeSession", value: { sessionId, data } }, "ok");
+  }
+
+  async resizeSession(sessionId: string, cols: number, rows: number): Promise<void> {
+    await this.request({ case: "resizeSession", value: { sessionId, cols, rows } }, "ok");
+  }
+
+  /** Signals a running session; with forget, drops an exited one. */
+  async killSession(sessionId: string, forget = false): Promise<void> {
+    await this.request({ case: "killSession", value: { sessionId, forget } }, "ok");
+  }
+
+  // --- agents ---
+
+  async listAgentKinds(): Promise<AgentKind[]> {
+    return (await this.request({ case: "listAgentKinds", value: {} }, "agentKindList")).kinds;
+  }
+
+  async listAgents(req: Init<typeof ListAgentsRequestSchema> = {}): Promise<Agent[]> {
+    return (await this.request({ case: "listAgents", value: req }, "agentList")).agents;
+  }
+
+  startAgent(req: Init<typeof StartAgentRequestSchema>): Promise<Agent> {
+    return this.request({ case: "startAgent", value: req }, "agent");
+  }
+
+  async stopAgent(agentId: string): Promise<void> {
+    await this.request({ case: "stopAgent", value: { agentId } }, "ok");
+  }
+
+  // --- GitHub pull requests ---
+
+  getGitHubStatus(): Promise<GitHubStatus> {
+    return this.request({ case: "getGithubStatus", value: {} }, "githubStatus");
+  }
+
+  async listPullRequests(projectId = ""): Promise<WorktreePullRequest[]> {
+    return (await this.request({ case: "listPullRequests", value: { projectId } }, "worktreePullRequestList")).items;
+  }
+
+  async refreshPullRequests(req: Init<typeof RefreshPullRequestsRequestSchema> = {}): Promise<void> {
+    await this.request({ case: "refreshPullRequests", value: req }, "ok");
+  }
+
+  createPullRequest(req: Init<typeof CreatePullRequestRequestSchema>): Promise<PullRequest> {
+    return this.request({ case: "createPullRequest", value: req }, "pullRequest");
+  }
+
+  getCheckLog(req: Init<typeof GetCheckLogRequestSchema>): Promise<CheckLog> {
+    return this.request({ case: "getCheckLog", value: req }, "checkLog");
+  }
+
+  // --- remote machines (host daemon) ---
+
+  async listMachines(): Promise<Machine[]> {
+    return (await this.request({ case: "listMachines", value: {} }, "machineList")).machines;
+  }
+
+  addMachine(req: Init<typeof AddMachineRequestSchema>): Promise<Machine> {
+    return this.request({ case: "addMachine", value: req }, "machine");
+  }
+
+  async removeMachine(machineId: string): Promise<void> {
+    await this.request({ case: "removeMachine", value: { machineId } }, "ok");
+  }
+
+  connectMachine(machineId: string): Promise<Machine> {
+    return this.request({ case: "connectMachine", value: { machineId } }, "machine");
+  }
+
+  async disconnectMachine(machineId: string, stopRemoteDaemon = false): Promise<void> {
+    await this.request({ case: "disconnectMachine", value: { machineId, stopRemoteDaemon } }, "ok");
+  }
+
+  async listSshConfigHosts(): Promise<SshConfigHost[]> {
+    return (await this.request({ case: "listSshConfigHosts", value: {} }, "sshConfigHostList")).hosts;
+  }
+
+  getCoderStatus(): Promise<CoderStatus> {
+    return this.request({ case: "getCoderStatus", value: {} }, "coderStatus");
+  }
+
+  async listCoderWorkspaces(): Promise<CoderWorkspace[]> {
+    return (await this.request({ case: "listCoderWorkspaces", value: {} }, "coderWorkspaceList")).workspaces;
+  }
+
+  /** Resolves once the start build is queued; follow progress via list or machine events. */
+  startCoderWorkspace(workspace: string): Promise<CoderWorkspace> {
+    return this.request({ case: "startCoderWorkspace", value: { workspace } }, "coderWorkspace");
+  }
+
+  stopCoderWorkspace(workspace: string): Promise<CoderWorkspace> {
+    return this.request({ case: "stopCoderWorkspace", value: { workspace } }, "coderWorkspace");
+  }
+
+  // --- files (any machine) and transfers (host) ---
+
+  listDir(req: Init<typeof ListDirRequestSchema>): Promise<DirListing> {
+    return this.request({ case: "listDir", value: req }, "dirListing");
+  }
+
+  statPath(path: string): Promise<FileEntry> {
+    return this.request({ case: "statPath", value: { path } }, "fileEntry");
+  }
+
+  readFile(req: Init<typeof ReadFileRequestSchema>): Promise<FileChunk> {
+    return this.request({ case: "readFile", value: req }, "fileChunk");
+  }
+
+  writeFile(req: Init<typeof WriteFileRequestSchema>): Promise<FileEntry> {
+    return this.request({ case: "writeFile", value: req }, "fileEntry");
+  }
+
+  async makeDir(path: string, parents = true): Promise<void> {
+    await this.request({ case: "makeDir", value: { path, parents } }, "ok");
+  }
+
+  async renamePath(req: Init<typeof RenamePathRequestSchema>): Promise<void> {
+    await this.request({ case: "renamePath", value: req }, "ok");
+  }
+
+  async deletePath(path: string, recursive = false): Promise<void> {
+    await this.request({ case: "deletePath", value: { path, recursive } }, "ok");
+  }
+
+  watchPath(req: Init<typeof WatchPathRequestSchema>, onChange: (c: FileChange) => void): Subscription {
+    return this.subscribe({ case: "watchPath", value: req }, "fileChange", onChange);
+  }
+
+  /** Host only: copy between machines ("" = host). Progress via transferUpserted events. */
+  startTransfer(req: Init<typeof StartTransferRequestSchema>): Promise<Transfer> {
+    return this.request({ case: "startTransfer", value: req }, "transfer");
+  }
+
+  async listTransfers(): Promise<Transfer[]> {
+    return (await this.request({ case: "listTransfers", value: {} }, "transferList")).transfers;
+  }
+
+  async cancelTransfer(transferId: string): Promise<void> {
+    await this.request({ case: "cancelTransfer", value: { transferId } }, "ok");
+  }
+
+  // --- ports (any machine), forwards (host), URLs, browsers ---
+
+  async listPorts(all = false): Promise<ListeningPort[]> {
+    return (await this.request({ case: "listPorts", value: { all } }, "portList")).ports;
+  }
+
+  listPortForwards(): Promise<PortForwardList> {
+    return this.request({ case: "listPortForwards", value: {} }, "portForwardList");
+  }
+
+  /** Host only; idempotent per (machine, host, port). */
+  startPortForward(req: Init<typeof StartPortForwardRequestSchema>): Promise<PortForward> {
+    return this.request({ case: "startPortForward", value: req }, "portForward");
+  }
+
+  async stopPortForward(forwardId: string): Promise<void> {
+    await this.request({ case: "stopPortForward", value: { forwardId } }, "ok");
+  }
+
+  async setAutoForward(machineId: string, enabled: boolean): Promise<void> {
+    await this.request({ case: "setAutoForward", value: { machineId, enabled } }, "ok");
+  }
+
+  async openUrl(url: string): Promise<void> {
+    await this.request({ case: "openUrl", value: { url } }, "ok");
+  }
+
+  listBrowsers(): Promise<BrowserList> {
+    return this.request({ case: "listBrowsers", value: {} }, "browserList");
+  }
+
+  startBrowser(req: Init<typeof StartBrowserRequestSchema>): Promise<BrowserInstance> {
+    return this.request({ case: "startBrowser", value: req }, "browser");
+  }
+
+  async stopBrowser(browserId: string): Promise<void> {
+    await this.request({ case: "stopBrowser", value: { browserId } }, "ok");
+  }
+
+  // --- remote access (host, local socket only) ---
+
+  getRemoteAccess(): Promise<RemoteAccess> {
+    return this.request({ case: "getRemoteAccess", value: {} }, "remoteAccess");
+  }
+
+  setRemoteAccess(req: Init<typeof SetRemoteAccessRequestSchema>): Promise<RemoteAccess> {
+    return this.request({ case: "setRemoteAccess", value: req }, "remoteAccess");
+  }
+
+  createPairing(deviceNameHint = ""): Promise<Pairing> {
+    return this.request({ case: "createPairing", value: { deviceNameHint } }, "pairing");
+  }
+
+  async listDevices(): Promise<Device[]> {
+    return (await this.request({ case: "listDevices", value: {} }, "deviceList")).devices;
+  }
+
+  async revokeDevice(deviceId: string): Promise<void> {
+    await this.request({ case: "revokeDevice", value: { deviceId } }, "ok");
+  }
+
+  // --- agent profiles ---
+
+  listAgentProfiles(): Promise<AgentProfileList> {
+    return this.request({ case: "listAgentProfiles", value: {} }, "agentProfileList");
+  }
+
+  saveAgentProfile(profile: Init<typeof AgentProfileSchema>): Promise<AgentProfile> {
+    return this.request({ case: "saveAgentProfile", value: { profile } }, "agentProfile");
+  }
+
+  async deleteAgentProfile(name: string): Promise<void> {
+    await this.request({ case: "deleteAgentProfile", value: { name } }, "ok");
+  }
+
+  previewAgentProfile(name: string, prompt = ""): Promise<AgentProfilePreview> {
+    return this.request({ case: "previewAgentProfile", value: { name, prompt } }, "agentProfilePreview");
+  }
+
+  // --- knowledge vaults (host); transcripts (machine where the agent ran) ---
+
+  async listVaults(): Promise<Vault[]> {
+    return (await this.request({ case: "listVaults", value: {} }, "vaultList")).vaults;
+  }
+
+  connectVault(req: Init<typeof ConnectVaultRequestSchema>): Promise<Vault> {
+    return this.request({ case: "connectVault", value: req }, "vault");
+  }
+
+  updateVault(req: Init<typeof UpdateVaultRequestSchema>): Promise<Vault> {
+    return this.request({ case: "updateVault", value: req }, "vault");
+  }
+
+  async removeVault(vaultId: string, deleteClone = false): Promise<void> {
+    await this.request({ case: "removeVault", value: { vaultId, deleteClone } }, "ok");
+  }
+
+  syncVault(vaultId: string): Promise<Vault> {
+    return this.request({ case: "syncVault", value: { vaultId } }, "vault");
+  }
+
+  async getVaultIndex(vaultId: string): Promise<VaultNote[]> {
+    return (await this.request({ case: "getVaultIndex", value: { vaultId } }, "vaultIndex")).notes;
+  }
+
+  async listTranscripts(cwd = "", limit = 0): Promise<TranscriptSummary[]> {
+    return (await this.request({ case: "listTranscripts", value: { cwd, limit } }, "transcriptList")).transcripts;
+  }
+
+  getTranscript(path: string): Promise<Transcript> {
+    return this.request({ case: "getTranscript", value: { path } }, "transcript");
+  }
+
+  /**
+   * Runs the user's agent CLI headless; can take a minute. Aborting
+   * `signal` cancels the call, which stops the CLI on the daemon; the
+   * promise then rejects with the signal's reason (an AbortError).
+   */
+  distill(req: Init<typeof DistillRequestSchema>, opts: { signal?: AbortSignal } = {}): Promise<DistillDraft> {
+    const { signal } = opts;
+    return new Promise<DistillDraft>((resolve, reject) => {
+      if (signal?.aborted) return reject(abortReason(signal));
+      let draft: DistillDraft | undefined;
+      // A stream with one distill_draft frame, so it can be cancelled.
+      const sub = this.subscribe({ case: "distill", value: req }, "distillDraft", (d) => (draft = d));
+      const onAbort = () => {
+        sub.cancel();
+        reject(abortReason(signal!));
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      sub.done
+        .then(
+          () => (draft ? resolve(draft) : reject(new AvenError(ErrorCode.INTERNAL, "distill ended without a draft"))),
+          reject,
+        )
+        .finally(() => signal?.removeEventListener("abort", onAbort));
+    });
+  }
+
+  saveNotes(req: Init<typeof SaveNotesRequestSchema>): Promise<SaveNotesResult> {
+    return this.request({ case: "saveNotes", value: req }, "saveNotesResult");
+  }
+
+  /** Rejects all in-flight calls and detaches from the transport. */
+  close(reason = "client closed"): void {
+    this.core.shutdown(reason);
+  }
+
+  /** Sends any call and resolves with its single response body. */
+  request<C extends keyof Bodies>(call: Call, expect: C): Promise<Bodies[C]> {
+    return new Promise((resolve, reject) => {
+      this.start(call, {
+        onFrame: (f) => {
+          if (f.body.case === "error") return reject(toError(f));
+          if (f.body.case !== expect) {
+            return reject(new AvenError(ErrorCode.INTERNAL, `expected ${expect}, got ${f.body.case}`));
+          }
+          resolve(f.body.value as Bodies[C]);
+        },
+        onClose: reject,
+      }, reject);
+    });
+  }
+
+  /** Sends a streaming call; onItem gets each `expect` body until it ends. */
+  subscribe<C extends keyof Bodies>(
+    call: Call,
+    expect: C,
+    onItem: (v: Bodies[C]) => void,
+  ): Subscription {
+    let id: bigint | null = null;
+    let finished = false;
+    const done = new Promise<void>((resolve, reject) => {
+      id = this.start(call, {
+        onFrame: (f) => {
+          if (f.body.case === "error") {
+            finished = true;
+            return reject(toError(f));
+          }
+          if (f.body.case === expect) onItem(f.body.value as Bodies[C]);
+          if (f.end) {
+            finished = true;
+            resolve();
+          }
+        },
+        onClose: (err) => {
+          finished = true;
+          reject(err);
+        },
+      }, reject);
+    });
+    return {
+      done,
+      cancel: () => {
+        if (id === null || finished || this.core.closed) return;
+        this.sendFrame({ case: "cancel", value: { targetId: id } }, this.allocId());
+      },
+    };
+  }
+
+  /** Registers p under a fresh id and sends the call. Returns the id. */
+  private start(call: Call, p: Pending, reject: (e: AvenError) => void): bigint | null {
+    if (this.core.closed) {
+      reject(this.core.closed);
+      return null;
+    }
+    const id = this.allocId();
+    this.core.pending.set(id, p);
+    this.sendFrame(call, id);
+    return id;
+  }
+
+  private allocId(): bigint {
+    return this.core.nextId++;
+  }
+
+  private sendFrame(call: Call, id: bigint): void {
+    this.core.transport.send(toBinary(ClientFrameSchema, create(ClientFrameSchema, { id, machine: this.machine, call })));
+  }
+}
+
+function toError(f: ServerFrame): AvenError {
+  const e = f.body.case === "error" ? f.body.value : undefined;
+  return new AvenError(e?.code ?? ErrorCode.UNSPECIFIED, e?.message ?? "unknown error");
+}
+
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+}

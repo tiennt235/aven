@@ -1,0 +1,201 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { FileEntry } from "@aven/protocol";
+import { describeError } from "./errors.js";
+import { downloadEntry, type FileEnv } from "./fileEnv.js";
+import { baseName, formatSize, imageMime, isConflict, isMarkdown, languageFor, looksBinary, MAX_VIEW_BYTES, readWhole, writeWhole } from "./files.js";
+
+// Monaco and the markdown renderer load on first use, outside the main bundle.
+const CodeEditor = lazy(() => import("./editor/CodeEditor.js"));
+
+type Content =
+  | { kind: "loading"; done: number; total: number }
+  | { kind: "error"; message: string }
+  | { kind: "text" }
+  | { kind: "image"; url: string }
+  | { kind: "binary" }
+  | { kind: "large" };
+
+/**
+ * One file: text in Monaco with save and conflict handling, markdown
+ * preview, image preview, or a notice with Download for binary and large
+ * files. Mount with key={machine + path}.
+ */
+export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; machine: string; path: string; onClose: () => void }) {
+  const client = env.client(machine);
+  const [entry, setEntry] = useState<FileEntry | null>(null);
+  const [content, setContent] = useState<Content>({ kind: "loading", done: 0, total: 0 });
+  const [text, setText] = useState("");
+  const [saved, setSaved] = useState("");
+  /** mtime of the version on disk the editor is based on; sent with saves. */
+  const mtime = useRef(0n);
+  const [conflict, setConflict] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const dirty = content.kind === "text" && text !== saved;
+
+  const load = useCallback(async () => {
+    if (!client) return setContent({ kind: "error", message: `${env.label(machine)} is not connected.` });
+    setContent({ kind: "loading", done: 0, total: 0 });
+    try {
+      const e = await client.statPath(path);
+      setEntry(e);
+      if (Number(e.size) > MAX_VIEW_BYTES) return setContent({ kind: "large" });
+      const data = await readWhole(client, path, (done, total) => setContent({ kind: "loading", done, total }));
+      mtime.current = e.mtimeUnixMs;
+      const mime = imageMime(path);
+      if (mime && mime !== "image/svg+xml") {
+        return setContent({ kind: "image", url: URL.createObjectURL(new Blob([data as BlobPart], { type: mime })) });
+      }
+      if (looksBinary(data)) return setContent({ kind: "binary" });
+      const t = new TextDecoder().decode(data);
+      setText(t);
+      setSaved(t);
+      setConflict(false);
+      setContent({ kind: "text" });
+    } catch (e) {
+      setContent({ kind: "error", message: describeError(e) });
+    }
+    // env is only used for its label.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, path, machine]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Free image blobs.
+  useEffect(() => () => void (content.kind === "image" && URL.revokeObjectURL(content.url)), [content]);
+
+  const save = useCallback(
+    async (overwrite = false) => {
+      if (!client || savingRef.current || (!overwrite && text === saved)) return;
+      savingRef.current = true;
+      setSaving(true);
+      setNote(null);
+      try {
+        const e = await writeWhole(client, path, new TextEncoder().encode(text), overwrite ? 0n : mtime.current);
+        mtime.current = e.mtimeUnixMs;
+        setEntry(e);
+        setSaved(text);
+        setConflict(false);
+        setNote({ text: "Saved" });
+      } catch (e) {
+        if (isConflict(e)) setConflict(true);
+        else setNote({ text: describeError(e), bad: true });
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [client, path, text, saved],
+  );
+
+  // Markdown preview renders lazily, from the current (maybe unsaved) text.
+  useEffect(() => {
+    if (!preview) return;
+    let live = true;
+    void import("./editor/markdown.js").then((m) => live && setHtml(m.renderMarkdown(text)));
+    return () => {
+      live = false;
+    };
+  }, [preview, text]);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      void save();
+    }
+  };
+
+  const download = () => {
+    if (!entry) return;
+    setNote(null);
+    downloadEntry(env, machine, entry).then(
+      (t) => setNote({ text: t }),
+      (e: unknown) => setNote({ text: describeError(e), bad: true }),
+    );
+  };
+
+  return (
+    <section className="file-viewer" aria-label={`File ${baseName(path)}`} onKeyDown={onKeyDown}>
+      <header className="viewer-head">
+        <span className="viewer-name mono">{baseName(path)}</span>
+        {dirty ? <span className="dirty-dot" title="Unsaved changes" aria-label="unsaved changes" /> : null}
+        <span className="viewer-path mono muted ellipsis" title={path}>
+          {env.label(machine)}:{path}
+        </span>
+        <span className="grow" />
+        {note ? <span className={note.bad ? "form-error" : "quiet"} role={note.bad ? "alert" : "status"}>{note.text}</span> : null}
+        {content.kind === "text" && isMarkdown(path) ? (
+          <button type="button" className="btn ghost small-btn" aria-pressed={preview} onClick={() => setPreview((v) => !v)}>
+            {preview ? "Edit" : "Preview"}
+          </button>
+        ) : null}
+        {content.kind === "text" ? (
+          <button type="button" className="btn small-btn" disabled={!dirty || saving} onClick={() => void save()} title="Save (Ctrl/Cmd+S)">
+            {saving ? "Saving…" : "Save"}
+          </button>
+        ) : null}
+        {entry && content.kind !== "loading" ? (
+          <button type="button" className="btn ghost small-btn" onClick={download}>
+            Download
+          </button>
+        ) : null}
+        <button type="button" className="icon-btn" aria-label="Close file" title="Close" onClick={onClose}>
+          ×
+        </button>
+      </header>
+
+      {conflict ? (
+        <div className="conflict-banner" role="alert">
+          <span>This file changed on disk since you opened it.</span>
+          <button type="button" className="btn small-btn" onClick={() => void load()}>
+            Reload (discard my changes)
+          </button>
+          <button type="button" className="btn danger small-btn" onClick={() => void save(true)}>
+            Overwrite
+          </button>
+        </div>
+      ) : null}
+
+      <div className="viewer-body">
+        {content.kind === "loading" ? (
+          <p className="quiet pad">
+            Loading…{content.total > 0 ? ` ${formatSize(content.done)} / ${formatSize(content.total)}` : ""}
+          </p>
+        ) : null}
+        {content.kind === "error" ? <p className="quiet pad">{content.message}</p> : null}
+        {content.kind === "large" || content.kind === "binary" ? (
+          <div className="viewer-notice">
+            <p>
+              {content.kind === "large"
+                ? `Too large to open here (${formatSize(entry?.size ?? 0)}; the limit is ${formatSize(MAX_VIEW_BYTES)}).`
+                : "Binary file: no preview."}
+            </p>
+            <button type="button" className="btn" onClick={download}>
+              Download
+            </button>
+          </div>
+        ) : null}
+        {content.kind === "image" ? (
+          <div className="image-preview">
+            <img src={content.url} alt={baseName(path)} />
+            <span className="quiet">{formatSize(entry?.size ?? 0)}</span>
+          </div>
+        ) : null}
+        {content.kind === "text" && preview ? (
+          // Sanitized by DOMPurify in renderMarkdown.
+          <article className="markdown" dangerouslySetInnerHTML={{ __html: html ?? "" }} />
+        ) : null}
+        {content.kind === "text" && !preview ? (
+          <Suspense fallback={<p className="quiet pad">Loading editor…</p>}>
+            <CodeEditor key={path} path={path} value={text} language={languageFor(path)} onChange={setText} onSave={() => void save()} />
+          </Suspense>
+        ) : null}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,112 @@
+name: Release
+
+# Tags v* build every desktop package and attach them to a draft GitHub
+# Release. Run it by hand (workflow_dispatch) to build the same packages
+# as workflow artifacts without releasing. Builds are unsigned until 1.0.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            arch: x64,arm64
+            files: |
+              apps/desktop/release/*.dmg
+              apps/desktop/release/*.zip
+          - name: Windows
+            os: windows-latest
+            arch: x64
+            files: |
+              apps/desktop/release/*.exe
+          - name: Linux
+            os: ubuntu-latest
+            arch: x64
+            files: |
+              apps/desktop/release/*.AppImage
+              apps/desktop/release/*.deb
+    env:
+      # Unsigned: do not look for signing identities in the keychain.
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Version
+        shell: bash
+        # Tags give v1.2.3; manual runs get a dev version from the commit.
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "AVEN_VERSION=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+          else
+            echo "AVEN_VERSION=v0.0.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
+      - name: Build avend, web client, desktop packages
+        # scripts/dist.mjs: avend for every target, apps/web, the desktop
+        # bundle, then per arch a matching bin/host/avend and electron-builder.
+        run: node scripts/dist.mjs --arch ${{ matrix.arch }}
+      - name: Check the macOS signature
+        # An app with no valid signature opens as "damaged" on Apple Silicon.
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apps=(apps/desktop/release/mac*/Aven.app)
+          [ ${#apps[@]} -gt 0 ] || { echo "no Aven.app found"; exit 1; }
+          for app in "${apps[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -E "Signature=adhoc|Authority="
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aven-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Aven ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*

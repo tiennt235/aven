@@ -20,7 +20,7 @@ import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
 import { HostView, MachinesPage, ProjectsPage } from "./HostView.js";
-import { worktreeLabel } from "./model.js";
+import { worktreeBranch, worktreeLabel } from "./model.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { Sidebar } from "./Sidebar.js";
@@ -28,6 +28,9 @@ import { useConnection } from "./useConnection.js";
 import { adjacentWorktree, isMac, navShortcut, useNav } from "./nav.js";
 import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
+import { PanelFiles, PanelKnowledge, WorktreePanel } from "./WorktreePanel.js";
+import { PrPanel } from "./pr.js";
+import { EmptyState } from "./primitives/States.js";
 import { Menu } from "lucide-react";
 import { ICON } from "./icons.js";
 
@@ -144,15 +147,16 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   };
 
   /** Shows the Files view for the selected machine, at path or where it was. */
-  const openFiles = (path?: string) => {
-    const wt = lastWorktree[machine] ? state?.worktrees.get(lastWorktree[machine]) : undefined;
-    const start = path ?? files.panes.find((p) => p.machine === machine)?.path ?? wt?.path ?? "~";
+  const openFiles = (path?: string, on: string = machine, file?: string) => {
+    const wt = lastWorktree[on] ? fleet.has(on) ? fleet.store(on).getState().worktrees.get(lastWorktree[on]) : undefined : undefined;
+    const start = path ?? files.panes.find((p) => p.machine === on)?.path ?? wt?.path ?? "~";
     setFiles((f) => {
-      const i = f.panes.findIndex((p) => p.machine === machine);
-      if (i >= 0 && !path) return f;
+      const i = f.panes.findIndex((p) => p.machine === on);
+      const open = file ? { machine: on, path: file } : f.open;
+      if (i >= 0 && !path) return { ...f, open };
       const panes = [...f.panes];
-      panes[i >= 0 ? i : 0] = { machine, path: start };
-      return { ...f, panes };
+      panes[i >= 0 ? i : 0] = { machine: on, path: start };
+      return { ...f, panes, open };
     });
     setView({ kind: "files" });
   };
@@ -192,6 +196,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     e.preventDefault();
     e.stopPropagation();
     if (s.kind === "destination") return go({ kind: s.to });
+    if (s.kind === "toggle-panel") {
+      if (view.kind === "worktree") nav.setPanelOpen(!nav.panel.open);
+      return;
+    }
     if (s.kind === "toggle-sidebar") {
       if (nav.narrow) return nav.setDrawerOpen(!nav.drawerOpen);
       return nav.toggleSidebar();
@@ -297,7 +305,8 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
             machineLabel(machine),
             ...(view.kind === "worktree" ? ["Projects", project?.name ?? "project"] : view.kind === "home" ? [] : [pageTitles[view.kind] ?? (view.kind === "files" ? "Files" : "")]),
           ]}
-          current={worktree ? worktreeLabel(worktree) : undefined}
+          current={worktree ? worktreeLabel(worktree, project?.name) : undefined}
+          currentTitle={worktree ? worktreeBranch(worktree) : undefined}
         />
         <span className="grow" />
         {remote && view.kind !== "agents" ? (
@@ -347,14 +356,57 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
             onActivate={(id) => openSession(machine, worktree.id, id)}
             onRemoved={() => setView({ kind: "home" })}
             onFiles={() => openFiles(worktree.path)}
-            strip={
-              <PortsStrip
-                hostStore={fleet.host}
-                hostState={hostState}
-                state={state}
-                machine={machine}
-                worktree={worktree}
-                onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
+            panelOpen={nav.panel.open}
+            panelSheet={nav.panel.sheet}
+            onTogglePanel={() => nav.setPanelOpen(!nav.panel.open)}
+            panel={
+              <WorktreePanel
+                tab={nav.panel.tab}
+                onTab={nav.setPanelTab}
+                width={nav.panel.width}
+                onWidth={nav.setPanelWidth}
+                sheet={nav.panel.sheet}
+                onClose={() => nav.setPanelOpen(false)}
+                portsCount={new Set((state.ports ?? []).filter((p) => p.worktreeId === worktree.id).map((p) => p.port)).size}
+                files={
+                  <PanelFiles
+                    key={`${machine}/${worktree.id}`}
+                    env={env}
+                    machine={machine}
+                    worktree={worktree}
+                    onOpenFile={(m, p) => openFiles(p.slice(0, p.lastIndexOf("/")) || "/", m, p)}
+                    onFullView={(m, p) => openFiles(p, m)}
+                  />
+                }
+                pr={
+                  <PrPanel
+                    store={store}
+                    state={state}
+                    worktree={worktree}
+                    onActivate={(id) => openSession(machine, worktree.id, id)}
+                    fallback={<EmptyState>No pull request to track for this worktree.</EmptyState>}
+                  />
+                }
+                ports={
+                  <PortsStrip
+                    hostStore={fleet.host}
+                    hostState={hostState}
+                    state={state}
+                    machine={machine}
+                    worktree={worktree}
+                    onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
+                    fallback={<EmptyState>Nothing in this worktree is listening on a port.</EmptyState>}
+                  />
+                }
+                knowledge={
+                  <PanelKnowledge
+                    label={worktreeLabel(worktree, project?.name)}
+                    onOpen={() => {
+                      setKnowledge((k) => ({ seq: k.seq + 1, machine }));
+                      setView({ kind: "knowledge", worktreeId: worktree.id });
+                    }}
+                  />
+                }
               />
             }
             browserOpen={pane?.open ?? false}
@@ -514,13 +566,18 @@ function FilesStarter({ onStart }: { onStart: () => void }) {
 }
 
 /** Where the page sits: machine › destination › project › worktree. */
-function Breadcrumb({ items, current }: { items: string[]; current?: string | undefined }) {
+function Breadcrumb({ items, current, currentTitle }: { items: string[]; current?: string | undefined; currentTitle?: string | undefined }) {
   const all = [...items.filter(Boolean), ...(current ? [current] : [])];
   return (
     <nav aria-label="Breadcrumb" className="breadcrumb ellipsis">
       <ol>
         {all.map((t, i) => (
-          <li key={i} aria-current={i === all.length - 1 ? "location" : undefined} className={i === all.length - 1 ? "here" : ""}>
+          <li
+            key={i}
+            aria-current={i === all.length - 1 ? "location" : undefined}
+            className={i === all.length - 1 ? "here" : ""}
+            title={current && i === all.length - 1 ? currentTitle : undefined}
+          >
             {t}
           </li>
         ))}

@@ -19,4 +19,7 @@ if (typeof window !== "undefined" && !window.matchMedia) {
 // The full suite runs next to Go tests; give async UI queries room under load.
 configure({ asyncUtilTimeout: 5000 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  globalThis.localStorage?.clear(); // nav preferences (aven.nav) start fresh in every test
+});

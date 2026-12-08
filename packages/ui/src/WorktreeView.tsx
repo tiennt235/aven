@@ -1,4 +1,5 @@
-import { Plus, SquareTerminal, X } from "lucide-react";
+import { PanelRight, Plus, SquareTerminal, X } from "lucide-react";
+import { IconButton } from "./primitives/IconButton.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
@@ -8,8 +9,7 @@ import type { Project, Worktree } from "@aven/protocol";
 import { RemoveWorktreeConfirm } from "./forms.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
-import { PrPanel } from "./pr.js";
-import { byCreated, isExited, sessionLabel, statusLabel, worktreeLabel } from "./model.js";
+import { byCreated, isExited, sessionLabel, statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { StartAgentMenu } from "./StartAgentMenu.js";
 import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
@@ -25,7 +25,10 @@ export function WorktreeView({
   onActivate,
   onRemoved,
   onFiles,
-  strip,
+  panel,
+  panelOpen,
+  panelSheet,
+  onTogglePanel,
   browser,
   browserOpen,
   onToggleBrowser,
@@ -40,8 +43,12 @@ export function WorktreeView({
   onRemoved: () => void;
   /** Open the Files view at this worktree. */
   onFiles: () => void;
-  /** Compact listening-ports strip under the header. */
-  strip?: ReactNode;
+  /** The context panel (Files, PR, Ports, Knowledge), shown when panelOpen. */
+  panel?: ReactNode;
+  panelOpen?: boolean;
+  /** The panel is a sheet over the terminals (narrow windows). */
+  panelSheet?: boolean;
+  onTogglePanel?: () => void;
   /** The browser pane, shown beside the terminals when open. */
   browser?: ReactNode;
   browserOpen?: boolean;
@@ -71,12 +78,21 @@ export function WorktreeView({
 
   return (
     <div className="worktree-view">
+      {/* The top bar's breadcrumb names the machine and project; this keeps the branch and its state. */}
       <header className="wt-header">
         <div className="wt-title">
-          <span className="muted">{project?.name ?? "project"} /</span>
-          <h1 className="mono">{worktreeLabel(worktree)}</h1>
+          <h1 className="mono">{worktreeLabel(worktree, project?.name)}</h1>
+          {worktreeBranch(worktree) && worktreeBranch(worktree) !== worktreeLabel(worktree, project?.name) ? (
+            <span className="wt-branch mono" title="Branch">
+              {worktreeBranch(worktree)}
+            </span>
+          ) : null}
           {worktree.dirty ? <span className="tag warn">uncommitted changes</span> : null}
           {worktree.isMain ? <span className="tag">main checkout</span> : null}
+          <span className="wt-path mono muted" title={worktree.path}>
+            {worktree.path}
+            {worktree.headSha ? <span> · {worktree.headSha.slice(0, 8)}</span> : null}
+          </span>
         </div>
         <div className="wt-actions">
           <button type="button" className="btn ghost" disabled={!connected} onClick={onFiles}>
@@ -100,15 +116,17 @@ export function WorktreeView({
               Remove…
             </button>
           ) : null}
-        </div>
-        <div className="wt-path mono muted" title={worktree.path}>
-          {worktree.path}
-          {worktree.headSha ? <span> · {worktree.headSha.slice(0, 8)}</span> : null}
+          {onTogglePanel ? (
+            <IconButton
+              icon={PanelRight}
+              label={panelOpen ? "Hide worktree details" : "Show worktree details"}
+              aria-pressed={panelOpen}
+              aria-keyshortcuts="Control+Alt+B Meta+Alt+B"
+              onClick={onTogglePanel}
+            />
+          ) : null}
         </div>
       </header>
-
-      {strip}
-      <PrPanel store={store} state={state} worktree={worktree} onActivate={onActivate} />
 
       {withProfile && state.client ? (
         <Modal title="Start with profile" onClose={() => setWithProfile(false)}>
@@ -124,6 +142,7 @@ export function WorktreeView({
       ) : null}
       {removing ? <RemoveWorktreeConfirm store={store} worktree={worktree} onCancel={() => setRemoving(false)} onRemoved={onRemoved} /> : null}
 
+      <div className="wt-split">
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
         <div className="wt-main">
           <div className="tabs" role="tablist" aria-label="Terminals" ref={tabsEl} onKeyDown={tablistKeys}>
@@ -195,6 +214,9 @@ export function WorktreeView({
           </div>
         </div>
         {browserOpen ? browser : null}
+      </div>
+      {panelOpen && panelSheet && onTogglePanel ? <div className="ctx-scrim" aria-hidden onClick={onTogglePanel} /> : null}
+      {panelOpen ? panel : null}
       </div>
     </div>
   );

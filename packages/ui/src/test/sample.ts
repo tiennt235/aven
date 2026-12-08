@@ -117,6 +117,8 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   });
   d.setPr(main.id, null);
   const fresh = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/ssh-remotes", branch: "ssh-remotes" });
+  // Orca-style worktrees: branches share a long prefix, directories tell them apart.
+  d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/ui-graph", branch: "team-dev/ui-graph-explorer" });
   d.setPr(fresh.id, null);
 
   // --- remote machines (M3) ---

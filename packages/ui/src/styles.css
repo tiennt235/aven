@@ -453,16 +453,57 @@ textarea.input { resize: vertical; }
 
 /* --- worktree view --- */
 .worktree-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* One row: branch, state tags, path · sha (truncates first), actions. The
+   top bar's breadcrumb already names the machine and project. */
 .wt-header {
-  display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center;
-  padding: 14px 16px 10px; border-bottom: 1px solid var(--border); background: var(--background);
-  -webkit-app-region: drag;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center;
+  padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--border); background: var(--background);
 }
-.wt-header button, .wt-header .menu { -webkit-app-region: no-drag; }
 .wt-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.wt-title h1 { font-size: var(--text-lg); font-weight: 600; margin: 0; }
-.wt-actions { display: flex; gap: 6px; align-items: center; }
-.wt-path { grid-column: 1 / -1; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-title h1 { font-size: var(--text-md); font-weight: 600; margin: 0; white-space: nowrap; }
+.wt-title .tag { flex: none; }
+.wt-branch { font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.wt-actions { display: flex; gap: 4px; align-items: center; }
+.wt-path { min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- worktree context panel (DESIGN.md, "Worktree context panel") --- */
+.wt-split { position: relative; flex: 1; min-height: 0; display: flex; }
+.wt-split > .wt-body { flex: 1; min-width: 0; }
+.ctx-panel {
+  position: relative; flex: none; display: flex; flex-direction: column; min-height: 0;
+  border-left: 1px solid var(--border); background: var(--background);
+}
+.ctx-resize {
+  position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; z-index: 2; cursor: col-resize; touch-action: none;
+}
+.ctx-resize:hover, .ctx-resize.dragging, .ctx-resize:focus-visible { background: color-mix(in srgb, var(--aven-accent) 45%, transparent); outline: none; }
+.ctx-head { display: flex; align-items: center; gap: 2px; padding-right: 4px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.ctx-head .ctx-tabs { flex: 1; min-width: 0; border-bottom: 0; }
+.tab-count { margin-left: 5px; font-size: var(--text-2xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.ctx-body { flex: 1; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; }
+.ctx-body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ctx-body > .empty-state { margin: 16px; }
+.ctx-files .file-pane { flex: 1; border-right: 0; }
+.ctx-foot { display: flex; justify-content: flex-end; padding: 6px 8px; border-top: 1px solid var(--border); }
+.ctx-foot .btn > .icon { vertical-align: -2px; }
+/* PR and Ports, laid out for a narrow column. */
+.ctx-pr .pr-panel { border-bottom: 0; padding: 12px; gap: 8px; }
+.ctx-pr .pr-row { flex-wrap: wrap; row-gap: 6px; }
+.ctx-pr .pr-title { flex: 1 1 100%; white-space: normal; order: 1; }
+.ctx-pr .pr-facts { order: 2; margin-left: 0; flex-wrap: wrap; white-space: normal; gap: 4px 12px; }
+.ctx-ports .ports-strip { border-bottom: 0; flex-wrap: wrap; padding: 12px; overflow: visible; }
+.ctx-ports .ports-strip > .muted:first-child { display: none; }
+.ctx-knowledge { padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; font-size: var(--text-sm); }
+.ctx-knowledge p { margin: 0; }
+.ctx-knowledge .btn { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.ctx-knowledge .btn > .icon { vertical-align: -2px; }
+/* At 1024px and below: a sheet over the terminals from the right. */
+.ctx-panel.sheet {
+  position: absolute; z-index: 30; top: 0; right: 0; bottom: 0; width: min(340px, 92%);
+  box-shadow: var(--shadow-float); animation: ctx-in var(--duration-panel) var(--ease-out);
+}
+.ctx-scrim { position: absolute; inset: 0; z-index: 29; background: var(--scrim); }
+@keyframes ctx-in { from { transform: translateX(16px); opacity: 0; } }
 .confirm {
   margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--danger) 7%, var(--background)); display: flex; flex-direction: column; gap: 8px;
@@ -858,6 +899,15 @@ button.caret-btn:hover { background: var(--surface-hover); color: var(--foregrou
   /* Worktree header: title row, then actions, then the path. */
   .wt-header { grid-template-columns: minmax(0, 1fr); padding: 10px 12px 8px; gap: 6px; }
   .wt-title { flex-wrap: wrap; row-gap: 2px; }
+  .wt-path { flex-basis: 100%; }
+  /* Phones: the context panel is a bottom sheet. */
+  .ctx-panel.sheet {
+    position: fixed; z-index: 58; top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(70vh, 560px);
+    border-left: 0; border-top: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom); animation-name: ctx-up;
+  }
+  .ctx-scrim { position: fixed; z-index: 57; }
+  @keyframes ctx-up { from { transform: translateY(24px); opacity: 0; } }
   .wt-title h1 { overflow-wrap: anywhere; }
   .wt-actions { flex-wrap: wrap; }
   .wt-actions .menu { right: auto; left: 0; width: min(340px, calc(100vw - 24px)); }

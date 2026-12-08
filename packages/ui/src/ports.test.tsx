@@ -171,7 +171,10 @@ describe("ports panel", () => {
     const { openExternal } = start(d);
     await selectMachine("build-01");
     fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
-    const strip = await screen.findByRole("group", { name: "Ports" });
+    // The worktree's ports are a tab of its context panel, with their count.
+    const portsTab = await screen.findByRole("tab", { name: "Ports1" });
+    fireEvent.click(portsTab);
+    const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("group", { name: "Ports" });
     expect(within(strip).queryByText("5432")).toBeNull();
     fireEvent.click(within(strip).getByRole("button", { name: /8000/ }));
     await waitFor(() => expect(openExternal).toHaveBeenCalled());

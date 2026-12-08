@@ -87,7 +87,7 @@ function AgentRow({
           {a.instant ? `instant · ${a.cwd}` : (
             <>
               {p ? `${p.name} / ` : ""}
-              {w ? worktreeLabel(w) : a.worktreeId}
+              {w ? worktreeLabel(w, p?.name) : a.worktreeId}
             </>
           )}
         </span>

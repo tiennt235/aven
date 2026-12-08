@@ -542,6 +542,7 @@ textarea.input { resize: vertical; }
 .ctx-ports .ports-strip { border-bottom: 0; flex-wrap: wrap; padding: 12px; overflow: visible; }
 .ctx-ports .ports-strip > .muted:first-child { display: none; }
 .ctx-knowledge { padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; font-size: var(--text-sm); }
+.ctx-kn { align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; }
 .ctx-knowledge p { margin: 0; text-wrap: pretty; }
 .ctx-knowledge .btn { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
 .ctx-knowledge .btn > .icon { vertical-align: -2px; }

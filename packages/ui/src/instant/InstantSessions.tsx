@@ -25,6 +25,7 @@ const INITIAL_ROWS = 28;
 const NARROW = "(max-width: 640px)";
 /** The button's distance from the right and bottom edges (instant.css), and its size. */
 const FAB_INSET = 20;
+const FAB_INSET_NARROW = 14;
 const FAB_SIZE = 46;
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 const shortcutLabel = isMac ? "⇧⌘`" : "Ctrl+Shift+`";
@@ -72,7 +73,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const narrow = useMedia(NARROW);
-  const fabRight = useFabRight(FAB_INSET, narrow);
+  const fabAt = useFabOffset(narrow ? FAB_INSET_NARROW : FAB_INSET);
 
   // All instant sessions: the store's copy (kept live by events) wins.
   const all = new Map(extra);
@@ -292,7 +293,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
 
   return (
     <>
-      <div className="instant-fab-root" ref={fab} hidden={narrow && open} style={fabRight === FAB_INSET ? undefined : { right: fabRight }}>
+      <div className="instant-fab-root" ref={fab} hidden={narrow && open} style={fabStyle(fabAt, narrow ? FAB_INSET_NARROW : FAB_INSET)}>
         {menu === "fab" ? (
           <KindMenu
             state={state}
@@ -595,38 +596,75 @@ function without<K, V>(c: ReadonlyMap<K, V> | ReadonlySet<K>, key: K): ReadonlyM
   return s;
 }
 
+/** Things the button must not sit under: native web views (they draw above the page) and right-side panels and sheets that opt in. */
+const FAB_AVOID = ".web-view-slot, [data-fab-avoid]";
+const FAB_GAP = 16;
+
+export interface FabOffset {
+  right: number;
+  bottom: number;
+}
+
 /**
- * The button's right offset. A native web view (the embedded browser pane's
- * slot) draws above the page, so a button under one would be invisible;
- * registering the button as an overlay instead would hide the browser for
- * good. So the button moves left of any web view slot it would sit under.
+ * Where the button goes so it covers none of rects: from the bottom-right
+ * corner, left of an overlay when there is room beside it (a web view, the
+ * worktree panel or its sheet), else above it (a phone's bottom sheet).
  */
-function useFabRight(inset: number, narrow: boolean): number {
-  const [right, setRight] = useState(inset);
+export function fabOffset(rects: readonly Pick<DOMRect, "left" | "right" | "top" | "bottom">[], vw: number, vh: number, inset = FAB_INSET): FabOffset {
+  let right = inset;
+  let bottom = inset;
+  for (let pass = 0; pass < 4; pass++) {
+    const fab = { left: vw - right - FAB_SIZE, right: vw - right, top: vh - bottom - FAB_SIZE, bottom: vh - bottom };
+    let moved = false;
+    for (const b of rects) {
+      if (!(b.left < fab.right && b.right > fab.left && b.top < fab.bottom && b.bottom > fab.top)) continue;
+      const beside = vw - b.left + FAB_GAP;
+      if (vw - beside - FAB_SIZE >= inset) right = Math.max(right, beside);
+      else bottom = Math.max(bottom, vh - b.top + FAB_GAP);
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return { right, bottom };
+}
+
+/**
+ * The button's offset from the right and bottom edges. A native web view
+ * (the embedded browser pane's slot) draws above the page, so a button
+ * under one would be invisible, and registering the button as an overlay
+ * instead would hide the browser for good; the worktree panel and its
+ * sheet hold controls the button would cover. So the button moves aside
+ * (fabOffset) while one of them is there. Only the button moves: the
+ * window keeps the place the user gave it.
+ */
+function useFabOffset(inset: number): FabOffset {
+  const [offset, setOffset] = useState<FabOffset>({ right: inset, bottom: inset });
   useEffect(() => {
-    if (narrow) return setRight(inset);
     const check = () => {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const fab = { left: vw - inset - FAB_SIZE, right: vw - inset, top: vh - inset - FAB_SIZE, bottom: vh - inset };
-      let r = inset;
-      for (const el of document.querySelectorAll<HTMLElement>(".web-view-slot")) {
+      const rects: DOMRect[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(FAB_AVOID)) {
         const b = el.getBoundingClientRect();
-        if (b.width <= 0 || b.height <= 0) continue;
-        if (b.left < fab.right && b.right > fab.left && b.top < fab.bottom && b.bottom > fab.top) r = Math.max(r, vw - b.left + 16);
+        if (b.width > 0 && b.height > 0) rects.push(b);
       }
-      setRight(r);
+      const next = fabOffset(rects, window.innerWidth, window.innerHeight, inset);
+      setOffset((o) => (o.right === next.right && o.bottom === next.bottom ? o : next));
     };
     check();
-    // Slots appear, move and resize with the layout; a cheap poll catches all of it.
+    // Slots and panels appear, move and resize with the layout; a cheap poll catches all of it.
     const timer = setInterval(check, 700);
     window.addEventListener("resize", check);
     return () => {
       clearInterval(timer);
       window.removeEventListener("resize", check);
     };
-  }, [inset, narrow]);
-  return right;
+  }, [inset]);
+  return offset;
+}
+
+/** Inline offsets only where they differ from instant.css. */
+function fabStyle(o: FabOffset, inset: number): { right?: number; bottom?: number } | undefined {
+  if (o.right === inset && o.bottom === inset) return undefined;
+  return { ...(o.right !== inset ? { right: o.right } : {}), ...(o.bottom !== inset ? { bottom: o.bottom } : {}) };
 }
 
 function useMedia(query: string): boolean {

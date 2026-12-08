@@ -41,6 +41,7 @@ export function LocalGraph({ notes, center, options, defaultDepth = 1, onSelect,
           graph={g}
           label={graphSummary(g).replace(/^Knowledge graph/, "Local graph").replace(" The list view has the same notes.", "")}
           selected={center}
+          centre={center}
           onSelect={(id) => onSelect?.(id)}
         />
       ) : (

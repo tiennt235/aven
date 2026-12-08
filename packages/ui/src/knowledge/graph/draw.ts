@@ -152,19 +152,119 @@ export function draw(ctx: CanvasRenderingContext2D, s: Scene, t: Theme): void {
   ctx.font = `12px ${t.font}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const many = s.nodes.length > 400;
-  const all = view.k >= (many ? 2.2 : 1.1);
-  for (const n of s.nodes) {
-    // Neighbours' labels only once there is room for them; the focus and matches always.
-    const featured = n.id === s.active || n.id === s.selected || (view.k >= 0.7 && (s.focus?.has(n.id) ?? false)) || s.matches.has(n.id);
-    if (!(featured || (all && bright(n.id))) || !inView(n)) continue;
-    const sx = n.x * view.k + view.x;
-    const sy = (n.y + n.r) * view.k + view.y + 3;
-    ctx.globalAlpha = featured || !s.focus ? 1 : DIM;
-    ctx.fillStyle = n.id === s.active || n.id === s.selected ? t.foreground : t.muted;
-    ctx.fillText(truncate(n.node.label), sx, sy);
+  for (const l of placeLabels(s, view.k, ctx, inView)) {
+    // Kept inside the canvas: a dot near an edge must not cut its label.
+    const sx = Math.min(Math.max(l.cx + view.x, LABEL_INSET + l.w / 2), s.width - LABEL_INSET - l.w / 2);
+    ctx.globalAlpha = l.featured || !s.focus ? 1 : DIM;
+    ctx.fillStyle = l.rank === 0 ? t.foreground : t.muted;
+    ctx.fillText(l.text, sx, l.top + view.y);
   }
   ctx.globalAlpha = 1;
+}
+
+export interface PlacedLabel {
+  n: SimNode;
+  text: string;
+  /** Width in px. */
+  w: number;
+  /** Centre x and top y at zoom k, before the pan: screen = this + (view.x, view.y). */
+  cx: number;
+  top: number;
+  /** 0 hovered or selected, 1 a search match, 2 the focus's neighbours, 3 the rest. */
+  rank: number;
+  featured: boolean;
+}
+
+type LabelScene = Pick<Scene, "nodes" | "active" | "focus" | "selected" | "matches" | "width">;
+
+/**
+ * The labels drawn at zoom k, shared by draw and the fit. One that would
+ * overlap a label already placed is skipped, the most important first: the
+ * hovered or selected node (always drawn), matches, the focus's
+ * neighbours, then the rest by degree; so is one that would cross another
+ * dot. Hovering a dot shows its label. Overlaps do not depend on the pan, so the fit can place them before it
+ * knows where the frame goes.
+ */
+export function placeLabels(s: LabelScene, k: number, ctx: { measureText(t: string): { width: number } }, include: (n: SimNode) => boolean = () => true): PlacedLabel[] {
+  const queue: { n: SimNode; rank: number; featured: boolean }[] = [];
+  for (const n of s.nodes) {
+    const shown = labelShown(s, n, k);
+    if (!shown || !include(n)) continue;
+    const rank = n.id === s.active || n.id === s.selected ? 0 : s.matches.has(n.id) ? 1 : shown === "featured" ? 2 : 3;
+    queue.push({ n, rank, featured: shown === "featured" });
+  }
+  queue.sort((a, b) => a.rank - b.rank || b.n.node.degree - a.n.node.degree || a.n.id.localeCompare(b.n.id));
+  const taken = new LabelGrid();
+  // Dots, so a label does not run through another node.
+  const dots = new LabelGrid();
+  for (const n of s.nodes) if (include(n)) dots.add({ x0: (n.x - n.r) * k, y0: (n.y - n.r) * k, x1: (n.x + n.r) * k, y1: (n.y + n.r) * k, id: n.id });
+  const out: PlacedLabel[] = [];
+  for (const { n, rank, featured } of queue) {
+    const text = fitText(ctx, n.node.label, s.width - LABEL_INSET * 2);
+    const w = ctx.measureText(text).width;
+    const cx = n.x * k;
+    const top = (n.y + n.r) * k + LABEL_GAP;
+    const box = { x0: cx - w / 2 - 2, y0: top, x1: cx + w / 2 + 2, y1: top + LABEL_LINE };
+    if (rank > 0 && (taken.hits(box) || dots.hits(box, n.id))) continue;
+    taken.add(box);
+    out.push({ n, text, w, cx, top, rank, featured });
+  }
+  return out;
+}
+
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** The node a dot's box belongs to. */
+  id?: string;
+}
+
+/** Drawn label boxes in 64px cells, so the overlap test stays cheap with many labels. */
+class LabelGrid {
+  private cells = new Map<string, Box[]>();
+  private keys(b: Box): string[] {
+    const out: string[] = [];
+    for (let i = Math.floor(b.x0 / 64); i <= Math.floor(b.x1 / 64); i++) for (let j = Math.floor(b.y0 / 64); j <= Math.floor(b.y1 / 64); j++) out.push(`${i},${j}`);
+    return out;
+  }
+  /** Whether b overlaps a box, other than those of node `except`. */
+  hits(b: Box, except?: string): boolean {
+    return this.keys(b).some((k) => this.cells.get(k)?.some((o) => (except === undefined || o.id !== except) && b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0));
+  }
+  add(b: Box): void {
+    for (const k of this.keys(b)) {
+      let c = this.cells.get(k);
+      if (!c) this.cells.set(k, (c = []));
+      c.push(b);
+    }
+  }
+}
+
+/** Label metrics, shared by draw and the fit: 12px text, 3px under the dot, kept 4px inside the canvas. */
+export const LABEL_FONT_PX = 12;
+export const LABEL_GAP = 3;
+export const LABEL_LINE = 15;
+export const LABEL_INSET = 4;
+
+/**
+ * Whether n's label is drawn at zoom k: "featured" (the focus, its
+ * neighbours once there is room, search matches), "all" (every bright node,
+ * once zoomed in), or false.
+ */
+export function labelShown(s: Pick<Scene, "nodes" | "active" | "focus" | "selected" | "matches">, n: SimNode, k: number): "featured" | "all" | false {
+  if (n.id === s.active || n.id === s.selected || (k >= 0.7 && (s.focus?.has(n.id) ?? false)) || s.matches.has(n.id)) return "featured";
+  const all = k >= (s.nodes.length > 400 ? 2.2 : 1.1);
+  const bright = s.focus ? s.focus.has(n.id) : s.matches.size > 0 ? s.matches.has(n.id) : true;
+  return all && bright ? "all" : false;
+}
+
+/** The label as drawn: at most 32 characters, and no wider than max px. */
+export function fitText(ctx: { measureText(t: string): { width: number } }, label: string, max: number): string {
+  let t = truncate(label);
+  while (t.length > 2 && ctx.measureText(t).width > max) t = `${t.slice(0, -2)}…`;
+  return t;
 }
 
 function shape(ctx: CanvasRenderingContext2D, kind: NodeKind, x: number, y: number, r: number): void {

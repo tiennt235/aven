@@ -61,7 +61,7 @@ export function WorktreeKnowledge({ client, machine, worktreeId, label, projectN
   const hasProjectNotes = load.state === "ready" && !!projectName && load.notes.some((n) => n.project === projectName);
 
   return (
-    <div className="ctx-knowledge">
+    <div className="ctx-kn">
       <section className="ctx-kn-section" aria-label="Waiting for review">
         <h2 className="ctx-kn-head">
           Waiting for review <span className="kg-count">{waiting.length}</span>

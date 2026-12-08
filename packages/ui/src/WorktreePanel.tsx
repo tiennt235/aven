@@ -70,6 +70,7 @@ export function WorktreePanel({
     <aside
       ref={root}
       className={`ctx-panel ${sheet ? "sheet" : ""}`}
+      data-fab-avoid
       aria-label="Worktree details"
       style={sheet ? undefined : { width }}
       onKeyDown={(e) => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, SessionState, type CreateSessionRequest, type StartAgentRequest } from "@aven/protocol";
 import { App } from "../App.js";
+import { fabOffset } from "./InstantSessions.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { LAYOUT_KEY } from "./layout.js";
 
@@ -281,5 +282,38 @@ describe("instant sessions", () => {
     await waitFor(() => expect(fab().parentElement!.style.right).toBe(`${1024 - 600 + 16}px`));
     slot.remove();
     await waitFor(() => expect(fab().parentElement!.style.right).toBe(""));
+  });
+
+  it("moves the button left of the worktree panel, and above a phone's bottom sheet", async () => {
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    const before = localStorage.getItem(LAYOUT_KEY);
+    const panel = document.createElement("aside");
+    panel.setAttribute("data-fab-avoid", "");
+    let rect = { left: 1024 - 300, right: 1024, top: 0, bottom: 768 };
+    panel.getBoundingClientRect = () => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top, x: rect.left, y: rect.top, toJSON: () => ({}) });
+    document.body.append(panel);
+    await waitFor(() => expect(fab().parentElement!.style.right).toBe(`${300 + 16}px`));
+    // A full-width sheet: no room beside it, so above it.
+    rect = { left: 0, right: 1024, top: 768 - 400, bottom: 768 };
+    await waitFor(() => expect(fab().parentElement!.style.bottom).toBe(`${400 + 16}px`));
+    expect(fab().parentElement!.style.right).toBe("");
+    panel.remove();
+    await waitFor(() => expect(fab().parentElement!.getAttribute("style") ?? "").toBe(""));
+    // Only the button moved: the window's saved place is untouched.
+    expect(localStorage.getItem(LAYOUT_KEY)).toBe(before);
+  });
+});
+
+describe("fabOffset", () => {
+  it("stays in the corner when nothing is there, and clears every overlay it would sit under", () => {
+    expect(fabOffset([], 1440, 900)).toEqual({ right: 20, bottom: 20 });
+    // Something elsewhere does not move it.
+    expect(fabOffset([{ left: 0, right: 300, top: 0, bottom: 900 }], 1440, 900)).toEqual({ right: 20, bottom: 20 });
+    // A 340px panel, then a web view left of it: the button ends up left of both.
+    expect(fabOffset([{ left: 1100, right: 1440, top: 40, bottom: 900 }, { left: 700, right: 1100, top: 40, bottom: 900 }], 1440, 900)).toEqual({ right: 756, bottom: 20 });
+    // A phone's bottom sheet spans the width: above it.
+    expect(fabOffset([{ left: 0, right: 390, top: 284, bottom: 844 }], 390, 844, 14)).toEqual({ right: 14, bottom: 576 });
   });
 });

@@ -19,6 +19,9 @@ import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
 import { HostView } from "./HostView.js";
+import { MenuIcon } from "./icons.js";
+import { worktreeLabel } from "./model.js";
+import { InstantSessions } from "./instant/InstantSessions.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { Sidebar } from "./Sidebar.js";
 import { useConnection } from "./useConnection.js";
@@ -75,6 +78,14 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   /** The machine whose projects the sidebar and pages show. */
   const [machine, setMachine] = useState<string>(HOST);
   const [view, setView] = useState<View>({ kind: "host" });
+  /** Narrow screens: the sidebar is a drawer (styles.css, max-width 720px). */
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
   /** Active terminal tab per machine/worktree. */
   const [tabs, setTabs] = useState<Record<string, string>>({});
   /** Files view panes and open file, kept across view switches. */
@@ -86,6 +97,8 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [knowledge, setKnowledge] = useState<KnowledgeOpen>({ seq: 0, machine: HOST });
+  /** A host session with no worktree to show in the instant-session window. */
+  const [instant, setInstant] = useState<{ sessionId: string; seq: number } | null>(null);
   /** Opens the knowledge view for a worktree, with a source when one was picked. */
   const openKnowledge = (r: KnowledgeRequest) => {
     setKnowledge((k) => ({ seq: k.seq + 1, machine: r.machine, source: terminalSource(r.text) }));
@@ -109,6 +122,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     setView({ kind: "host" });
   };
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
+    if (machineId === HOST && !worktreeId) return setInstant((i) => ({ sessionId, seq: (i?.seq ?? 0) + 1 }));
     setMachine(machineId);
     setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
     setTabs((t) => ({ ...t, [`${machineId}/${worktreeId}`]: sessionId }));
@@ -128,6 +142,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
 
   const title =
     view.kind === "agents" ? "Agents" : view.kind === "settings" ? "Settings" : view.kind === "knowledge" ? "Knowledge" : view.kind === "profiles" ? `Profiles · ${machineLabel(machine)}` : machineLabel(machine);
+  const topbarTitle = worktree ? worktreeLabel(worktree) : view.kind === "files" ? `Files · ${machineLabel(machine)}` : title;
 
   const env: FileEnv = {
     machines: entries.filter((e) => e.state.client).map((e) => ({ id: e.id, label: machineLabel(e.id), client: e.state.client })),
@@ -239,7 +254,19 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const pane = paneKey ? (paneStates[paneKey] ?? panes.pane(paneKey)) : null;
 
   return (
-    <div className="shell">
+    <div className={`shell ${navOpen ? "nav-open" : ""}`}>
+      <header className="topbar">
+        <button type="button" className="icon-btn nav-toggle" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)}>
+          <MenuIcon />
+        </button>
+        <span className="topbar-title ellipsis">{topbarTitle}</span>
+        {needsInput > 0 ? (
+          <button type="button" className="badge attention topbar-badge" title={`${needsInput} waiting for input`} onClick={() => setView({ kind: "agents" })}>
+            {needsInput} waiting
+          </button>
+        ) : null}
+      </header>
+      {navOpen ? <div className="nav-scrim" aria-hidden onClick={() => setNavOpen(false)} /> : null}
       <Sidebar
         hostStore={fleet.host}
         hostState={hostState}
@@ -251,6 +278,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         status={status}
         view={view}
         onView={(v) => {
+          setNavOpen(false);
           if (v.kind === "files") return openFiles();
           if (v.kind === "knowledge") {
             setKnowledge((k) => ({ seq: k.seq + 1, machine }));
@@ -259,7 +287,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           if (v.kind === "worktree") setLastWorktree((w) => ({ ...w, [machine]: v.worktreeId }));
           setView(v);
         }}
-        onMachine={selectMachine}
+        onMachine={(id) => {
+          setNavOpen(false);
+          selectMachine(id);
+        }}
         pickDirectory={pickDirectory}
         onDropPath={dropOnMachine}
         machineLabel={machineLabel}
@@ -385,6 +416,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           </>
         )}
       </main>
+      <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} />
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );

@@ -153,4 +153,52 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
 
     await expect(client.distill({ vaultId: "vlt_nope", sources: text("x") })).rejects.toThrow(/not found/);
   });
+  // Collects a session's output until it contains `want`.
+  function outputUntil(sessionId: string, want: string): Promise<string> {
+    return new Promise((res, rej) => {
+      let out = "";
+      const dec = new TextDecoder();
+      const timer = setTimeout(() => rej(new Error(`no ${want} in ${JSON.stringify(out)}`)), 5000);
+      const sub = client.attachSession(sessionId, 0n, (o) => {
+        out += dec.decode(o.data);
+        if (out.includes(want)) {
+          clearTimeout(timer);
+          sub.cancel();
+          res(out);
+        }
+      });
+    });
+  }
+
+  it.skipIf(win)("creates and lists an instant session in cwd", async () => {
+    const cwd = mkdtempSync(join(dir, "inst-"));
+    const s = await client.createSession({ instant: true, cwd, argv: ["sh", "-c", "pwd; exec sleep 30"] });
+    expect(s.instant).toBe(true);
+    expect(s.worktreeId).toBe("");
+    expect(s.cwd).toBe(cwd);
+    await outputUntil(s.id, cwd);
+
+    const plain = await client.createSession({ argv: ["sleep", "30"] });
+    const instant = await client.listSessions({ instant: true });
+    expect(instant.map((x) => x.id)).toEqual([s.id]);
+    expect((await client.listSessions()).map((x) => x.id)).toEqual(expect.arrayContaining([s.id, plain.id]));
+    await client.killSession(s.id);
+    await client.killSession(plain.id);
+  });
+
+  it.skipIf(win)("starts an instant shell agent in cwd", async () => {
+    const cwd = mkdtempSync(join(dir, "inst-"));
+    const a = await client.startAgent({ kind: "shell", instant: true, cwd, argv: ["sh", "-c", "pwd; exec sleep 30"] });
+    expect(a.instant).toBe(true);
+    expect(a.worktreeId).toBe("");
+    expect(a.cwd).toBe(cwd);
+    await outputUntil(a.sessionId, cwd);
+
+    const listed = await client.listAgents({ instant: true });
+    expect(listed.map((x) => x.id)).toEqual([a.id]);
+    const sessions = await client.listSessions({ instant: true });
+    expect(sessions.find((x) => x.id === a.sessionId)?.agentId).toBe(a.id);
+    await client.stopAgent(a.id);
+    await expect(client.startAgent({ kind: "shell", argv: ["true"] })).rejects.toThrow(/worktree_id is required/);
+  });
 });

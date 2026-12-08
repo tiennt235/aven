@@ -5,6 +5,7 @@ import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "./forms.js"
 import type { DragPayload } from "./fileEnv.js";
 import { MachineList } from "./machines.js";
 import { TransfersPanel } from "./TransfersPanel.js";
+import { AgentsIcon, BranchIcon, ChevronIcon, FilesIcon, GearIcon, KnowledgeIcon, ProfilesIcon, TrunkIcon } from "./icons.js";
 import { PrBadge } from "./pr.js";
 import { statusClass, statusLabel, worktreeLabel, worktreeOrder } from "./model.js";
 import type { Store, StoreState } from "./store.js";
@@ -59,11 +60,7 @@ export function Sidebar({
           aria-pressed={view.kind === "settings"}
           onClick={() => onView({ kind: "settings" })}
         >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-            <circle cx="8" cy="8" r="2.2" />
-            <path d="M8 1.5v1.8M8 12.7v1.8M14.5 8h-1.8M3.3 8H1.5M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3M12.6 12.6l-1.3-1.3M4.7 4.7 3.4 3.4" strokeLinecap="round" />
-            <circle cx="8" cy="8" r="4.6" />
-          </svg>
+          <GearIcon />
         </button>
       </div>
       <nav>
@@ -74,7 +71,7 @@ export function Sidebar({
           onClick={() => onView({ kind: "agents" })}
         >
           <span className="glyph" aria-hidden>
-            ◆
+            <AgentsIcon />
           </span>
           <span className="grow">Agents</span>
           {needsInput > 0 ? (
@@ -90,7 +87,7 @@ export function Sidebar({
           onClick={() => onView({ kind: "files" })}
         >
           <span className="glyph" aria-hidden>
-            ▤
+            <FilesIcon />
           </span>
           <span className="grow">Files{machine ? <span className="muted"> · {machineName}</span> : null}</span>
         </button>
@@ -101,7 +98,7 @@ export function Sidebar({
           onClick={() => onView({ kind: "profiles" })}
         >
           <span className="glyph" aria-hidden>
-            ◇
+            <ProfilesIcon />
           </span>
           <span className="grow">Profiles{machine ? <span className="muted"> · {machineName}</span> : null}</span>
         </button>
@@ -113,7 +110,7 @@ export function Sidebar({
           onClick={() => onView({ kind: "knowledge" })}
         >
           <span className="glyph" aria-hidden>
-            ✎
+            <KnowledgeIcon />
           </span>
           <span className="grow">Knowledge</span>
         </button>
@@ -199,8 +196,8 @@ function ProjectNode({
           title={project.path}
           onClick={() => setOpen((v) => !v)}
         >
-          <span className="caret" aria-hidden>
-            {open ? "▾" : "▸"}
+          <span className={`caret ${open ? "open" : ""}`} aria-hidden>
+            <ChevronIcon />
           </span>
           <span className="grow ellipsis">{project.name}</span>
         </button>
@@ -243,7 +240,7 @@ function ProjectNode({
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}
                 >
                   <span className="branch-glyph" aria-hidden>
-                    {w.isMain ? "●" : "⎇"}
+                    {w.isMain ? <TrunkIcon /> : <BranchIcon />}
                   </span>
                   <span className="grow ellipsis mono">{worktreeLabel(w)}</span>
                   <PrBadge entry={prs.get(w.id)} />
@@ -256,6 +253,8 @@ function ProjectNode({
                     <span
                       key={a.id}
                       className={`dot small ${statusClass(a.status)}`}
+                      role="img"
+                      aria-label={`${a.kind}: ${statusLabel(a.status)}`}
                       title={`${a.kind}: ${statusLabel(a.status)}${a.statusDetail ? ` · ${a.statusDetail}` : ""}`}
                     />
                   ))}

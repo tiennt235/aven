@@ -41,7 +41,7 @@ func (f *fakeTerms) Create(_ context.Context, o sessions.CreateOptions) (*avenv1
 	f.created = append(f.created, o)
 	id := ids.New("ses")
 	f.outs[id] = make(chan sessions.Output, 16)
-	return &avenv1.Session{Id: id, WorktreeId: o.WorktreeID, Argv: o.Argv, AgentId: o.AgentID}, nil
+	return &avenv1.Session{Id: id, WorktreeId: o.WorktreeID, Cwd: o.Cwd, Argv: o.Argv, AgentId: o.AgentID, Instant: o.Instant}, nil
 }
 
 func (f *fakeTerms) Write(string, []byte) error { return nil }
@@ -250,7 +250,7 @@ func TestStartValidation(t *testing.T) {
 			t.Errorf("start %v: want error", req)
 		}
 	}
-	if list, _ := f.svc.List(ctx, ""); len(list) != 0 {
+	if list, _ := f.svc.List(ctx, "", false); len(list) != 0 {
 		t.Fatalf("rejected starts left agents: %v", list)
 	}
 
@@ -259,7 +259,7 @@ func TestStartValidation(t *testing.T) {
 	if _, err := f.svc.Start(ctx, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindClaudeCode}); err == nil {
 		t.Fatal("want error")
 	}
-	list, _ := f.svc.List(ctx, "")
+	list, _ := f.svc.List(ctx, "", false)
 	if len(list) != 1 || list[0].Status != avenv1.AgentStatus_AGENT_STATUS_ERROR || !strings.HasPrefix(list[0].StatusDetail, "failed to start") {
 		t.Fatalf("agents = %v", list)
 	}
@@ -432,7 +432,7 @@ func TestRestartRecoveryAndListFilter(t *testing.T) {
 	}
 
 	for wt, want := range map[string][]string{"": {done.Id, live.Id}, "wt_a": {live.Id}, "wt_b": {done.Id}, "wt_c": {}} {
-		list, err := svc.List(ctx, wt)
+		list, err := svc.List(ctx, wt, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -583,4 +583,64 @@ func TestStartupWaitNeedsInput(t *testing.T) {
 		f.terms.exit(a.SessionId, 0)
 		f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_DONE)
 	})
+}
+
+// Instant agents run with no worktree, in the requested cwd, are listed by
+// the instant filter, and hooks drive their status like any other agent.
+func TestHandlersInstantAgent(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	srv := rpc.NewTestServer(t)
+	f.svc.Register(srv)
+	c := rpc.StartTest(t, srv)
+	start := func(req *avenv1.StartAgentRequest) *avenv1.ServerFrame {
+		return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StartAgent{StartAgent: req}})
+	}
+
+	dir := t.TempDir()
+	a := start(&avenv1.StartAgentRequest{Kind: KindClaudeCode, Instant: true, Cwd: dir}).GetAgent()
+	if a == nil || !a.Instant || a.WorktreeId != "" || a.Cwd != dir || a.SessionId == "" {
+		t.Fatalf("instant start: %v", a)
+	}
+	if o := f.terms.last(); !o.Instant || o.Cwd != dir || o.WorktreeID != "" {
+		t.Fatalf("session options %+v", o)
+	}
+	// No cwd: the session picks the home directory (sessions.Manager does).
+	sh := start(&avenv1.StartAgentRequest{Kind: KindShell, Argv: []string{"sh"}, Instant: true}).GetAgent()
+	if sh == nil || !sh.Instant || f.terms.last().Cwd != "" {
+		t.Fatalf("instant shell: %v %+v", sh, f.terms.last())
+	}
+	start(&avenv1.StartAgentRequest{Kind: KindShell, Argv: []string{"sh"}, WorktreeId: "wt"})
+
+	// Hooks work without a worktree.
+	if r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReportAgentHook{ReportAgentHook: &avenv1.ReportAgentHookRequest{
+		AgentId: a.Id, Event: "Notification", PayloadJson: []byte(`{"message":"Claude needs your permission"}`),
+	}}}); r.GetOk() == nil {
+		t.Fatalf("hook: %v", r)
+	}
+	if got := f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT); got.StatusDetail != "Claude needs your permission" || got.Cwd != dir {
+		t.Fatalf("after hook: %v", got)
+	}
+
+	list := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgents{ListAgents: &avenv1.ListAgentsRequest{Instant: true}}}).GetAgentList().GetAgents()
+	if len(list) != 2 {
+		t.Fatalf("instant list: %v", list)
+	}
+	for _, x := range list {
+		if !x.Instant {
+			t.Fatalf("non-instant agent in instant list: %v", x)
+		}
+	}
+	if n := len(c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgents{ListAgents: &avenv1.ListAgentsRequest{}}}).GetAgentList().GetAgents()); n != 3 {
+		t.Fatalf("unfiltered list has %d agents, want 3", n)
+	}
+
+	for name, req := range map[string]*avenv1.StartAgentRequest{
+		"no worktree, not instant": {Kind: KindClaudeCode},
+		"instant with worktree":    {Kind: KindClaudeCode, Instant: true, WorktreeId: "wt"},
+	} {
+		if r := start(req); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+			t.Errorf("%s: %v", name, r)
+		}
+	}
 }

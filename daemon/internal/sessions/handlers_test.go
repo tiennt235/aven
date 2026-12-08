@@ -105,3 +105,51 @@ func TestHandlersEndToEnd(t *testing.T) {
 		}
 	}
 }
+
+// Instant sessions run in the given cwd with no worktree, and list_sessions
+// can return only them.
+func TestHandlersInstantSessions(t *testing.T) {
+	m, _ := newManager(t, fakeLocator{"wt_1": t.TempDir()})
+	srv := rpc.NewTestServer(t)
+	m.Register(srv)
+	c := rpc.StartTest(t, srv)
+
+	dir := t.TempDir()
+	inst := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreateSession{CreateSession: &avenv1.CreateSessionRequest{
+		Cwd: dir, Instant: true, Argv: []string{"sh", "-c", "pwd; sleep 30"},
+	}}}).GetSession()
+	if inst == nil || !inst.Instant || inst.WorktreeId != "" || inst.Cwd != dir {
+		t.Fatalf("instant create: %v", inst)
+	}
+	plain := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreateSession{CreateSession: &avenv1.CreateSessionRequest{
+		WorktreeId: "wt_1", Argv: []string{"sleep", "30"},
+	}}}).GetSession()
+	if plain == nil || plain.Instant {
+		t.Fatalf("worktree create: %v", plain)
+	}
+
+	// The process runs in cwd.
+	attach := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AttachSession{AttachSession: &avenv1.AttachSessionRequest{SessionId: inst.Id}}})
+	var out []byte
+	for !bytes.Contains(out, []byte(dir)) {
+		f := c.Next(attach)
+		if f.End {
+			t.Fatalf("attach ended: %v (output %q)", f, out)
+		}
+		out = append(out, f.GetSessionOutput().GetData()...)
+	}
+
+	list := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListSessions{ListSessions: &avenv1.ListSessionsRequest{Instant: true}}}).GetSessionList()
+	if len(list.GetSessions()) != 1 || list.Sessions[0].Id != inst.Id {
+		t.Fatalf("instant list: %v", list)
+	}
+	if n := len(c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListSessions{ListSessions: &avenv1.ListSessionsRequest{}}}).GetSessionList().GetSessions()); n != 2 {
+		t.Fatalf("unfiltered list has %d sessions, want 2", n)
+	}
+
+	// An instant session cannot belong to a worktree.
+	r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreateSession{CreateSession: &avenv1.CreateSessionRequest{WorktreeId: "wt_1", Instant: true}}})
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("instant with worktree: %v", r)
+	}
+}

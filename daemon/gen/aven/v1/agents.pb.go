@@ -262,7 +262,12 @@ type Agent struct {
 	// Path of the agent's own transcript file when known.
 	TranscriptPath string `protobuf:"bytes,10,opt,name=transcript_path,json=transcriptPath,proto3" json:"transcript_path,omitempty"`
 	// Profile it was started from, if any.
-	Profile       string `protobuf:"bytes,11,opt,name=profile,proto3" json:"profile,omitempty"`
+	Profile string `protobuf:"bytes,11,opt,name=profile,proto3" json:"profile,omitempty"`
+	// Started from the instant-session button, in cwd on the host, with no
+	// worktree (worktree_id is empty).
+	Instant bool `protobuf:"varint,12,opt,name=instant,proto3" json:"instant,omitempty"`
+	// Working directory of the agent's session.
+	Cwd           string `protobuf:"bytes,13,opt,name=cwd,proto3" json:"cwd,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -374,6 +379,20 @@ func (x *Agent) GetProfile() string {
 	return ""
 }
 
+func (x *Agent) GetInstant() bool {
+	if x != nil {
+		return x.Instant
+	}
+	return false
+}
+
+func (x *Agent) GetCwd() string {
+	if x != nil {
+		return x.Cwd
+	}
+	return ""
+}
+
 type AgentList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Agents        []*Agent               `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
@@ -421,7 +440,9 @@ func (x *AgentList) GetAgents() []*Agent {
 type ListAgentsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty lists all agents.
-	WorktreeId    string `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	WorktreeId string `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	// Only instant agents (with worktree_id empty).
+	Instant       bool `protobuf:"varint,2,opt,name=instant,proto3" json:"instant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -463,9 +484,17 @@ func (x *ListAgentsRequest) GetWorktreeId() string {
 	return ""
 }
 
+func (x *ListAgentsRequest) GetInstant() bool {
+	if x != nil {
+		return x.Instant
+	}
+	return false
+}
+
 type StartAgentRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	WorktreeId string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required unless instant is set.
+	WorktreeId string `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
 	// An AgentKind id, or "shell" with argv.
 	Kind   string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	Prompt string `protobuf:"bytes,3,opt,name=prompt,proto3" json:"prompt,omitempty"`
@@ -474,7 +503,12 @@ type StartAgentRequest struct {
 	Cols uint32   `protobuf:"varint,5,opt,name=cols,proto3" json:"cols,omitempty"`
 	Rows uint32   `protobuf:"varint,6,opt,name=rows,proto3" json:"rows,omitempty"`
 	// Agent profile name; its kind wins over `kind` when set.
-	Profile       string `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
+	Profile string `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
+	// Working directory when worktree_id is empty; the home directory when
+	// both are empty. Ignored when worktree_id is set.
+	Cwd string `protobuf:"bytes,8,opt,name=cwd,proto3" json:"cwd,omitempty"`
+	// Start an instant agent: no worktree, runs in cwd (see Agent.instant).
+	Instant       bool `protobuf:"varint,9,opt,name=instant,proto3" json:"instant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -556,6 +590,20 @@ func (x *StartAgentRequest) GetProfile() string {
 		return x.Profile
 	}
 	return ""
+}
+
+func (x *StartAgentRequest) GetCwd() string {
+	if x != nil {
+		return x.Cwd
+	}
+	return ""
+}
+
+func (x *StartAgentRequest) GetInstant() bool {
+	if x != nil {
+		return x.Instant
+	}
+	return false
 }
 
 type StopAgentRequest struct {
@@ -680,7 +728,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\aversion\x18\x05 \x01(\tR\aversion\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
-	"\x15ListAgentKindsRequest\"\xf3\x02\n" +
+	"\x15ListAgentKindsRequest\"\x9f\x03\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -695,12 +743,15 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x12updated_at_unix_ms\x18\t \x01(\x03R\x0fupdatedAtUnixMs\x12'\n" +
 	"\x0ftranscript_path\x18\n" +
 	" \x01(\tR\x0etranscriptPath\x12\x18\n" +
-	"\aprofile\x18\v \x01(\tR\aprofile\"3\n" +
+	"\aprofile\x18\v \x01(\tR\aprofile\x12\x18\n" +
+	"\ainstant\x18\f \x01(\bR\ainstant\x12\x10\n" +
+	"\x03cwd\x18\r \x01(\tR\x03cwd\"3\n" +
 	"\tAgentList\x12&\n" +
-	"\x06agents\x18\x01 \x03(\v2\x0e.aven.v1.AgentR\x06agents\"4\n" +
+	"\x06agents\x18\x01 \x03(\v2\x0e.aven.v1.AgentR\x06agents\"N\n" +
 	"\x11ListAgentsRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
-	"worktreeId\"\xb6\x01\n" +
+	"worktreeId\x12\x18\n" +
+	"\ainstant\x18\x02 \x01(\bR\ainstant\"\xe2\x01\n" +
 	"\x11StartAgentRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x12\n" +
@@ -709,7 +760,9 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x04argv\x18\x04 \x03(\tR\x04argv\x12\x12\n" +
 	"\x04cols\x18\x05 \x01(\rR\x04cols\x12\x12\n" +
 	"\x04rows\x18\x06 \x01(\rR\x04rows\x12\x18\n" +
-	"\aprofile\x18\a \x01(\tR\aprofile\"-\n" +
+	"\aprofile\x18\a \x01(\tR\aprofile\x12\x10\n" +
+	"\x03cwd\x18\b \x01(\tR\x03cwd\x12\x18\n" +
+	"\ainstant\x18\t \x01(\bR\ainstant\"-\n" +
 	"\x10StopAgentRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"l\n" +
 	"\x16ReportAgentHookRequest\x12\x19\n" +

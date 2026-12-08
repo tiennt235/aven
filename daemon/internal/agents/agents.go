@@ -112,6 +112,8 @@ var migrations = []string{
 	)`,
 	`CREATE INDEX agents_worktree ON agents(worktree_id)`,
 	`ALTER TABLE agents ADD COLUMN profile TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE agents ADD COLUMN instant INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE agents ADD COLUMN cwd TEXT NOT NULL DEFAULT ''`,
 }
 
 // New migrates the agents schema and returns the service. Agents that were
@@ -153,7 +155,8 @@ func (s *Service) Register(srv *rpc.Server) {
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentKindList{AgentKindList: &avenv1.AgentKindList{Kinds: s.kinds.list(ctx)}}}, nil
 	})
 	srv.Unary("list_agents", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		list, err := s.List(ctx, f.GetListAgents().GetWorktreeId())
+		req := f.GetListAgents()
+		list, err := s.List(ctx, req.GetWorktreeId(), req.GetInstant())
 		if err != nil {
 			return nil, err
 		}
@@ -203,12 +206,16 @@ func (s *Service) Register(srv *rpc.Server) {
 }
 
 // List returns agents, newest first; all of them when worktreeID is empty.
-func (s *Service) List(ctx context.Context, worktreeID string) ([]*avenv1.Agent, error) {
-	q := `SELECT ` + agentCols + ` FROM agents`
+// instantOnly keeps only instant agents.
+func (s *Service) List(ctx context.Context, worktreeID string, instantOnly bool) ([]*avenv1.Agent, error) {
+	q := `SELECT ` + agentCols + ` FROM agents WHERE 1=1`
 	var args []any
 	if worktreeID != "" {
-		q += ` WHERE worktree_id = ?`
+		q += ` AND worktree_id = ?`
 		args = append(args, worktreeID)
+	}
+	if instantOnly {
+		q += ` AND instant = 1`
 	}
 	rows, err := s.db.QueryContext(ctx, q+` ORDER BY started_at DESC, id`, args...)
 	if err != nil {
@@ -237,7 +244,8 @@ func (s *Service) Get(ctx context.Context, id string) (*avenv1.Agent, error) {
 
 // Start runs an agent CLI in a new terminal session in the worktree. With
 // a profile, the profile's kind and settings apply, and a profile with
-// new_worktree runs in a new worktree branched from the chosen one.
+// new_worktree runs in a new worktree branched from the chosen one. An
+// instant agent has no worktree and runs in req.cwd (default: home).
 func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*avenv1.Agent, error) {
 	var prof *avenv1.AgentProfile
 	kind := req.GetKind()
@@ -252,8 +260,13 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	if !ok {
 		return nil, rpc.InvalidArgument("unknown agent kind %q", kind)
 	}
-	if req.GetWorktreeId() == "" {
-		return nil, rpc.InvalidArgument("worktree_id is required")
+	switch {
+	case req.GetInstant() && req.GetWorktreeId() != "":
+		return nil, rpc.InvalidArgument("an instant agent cannot have a worktree")
+	case req.GetInstant() && prof.GetNewWorktree():
+		return nil, rpc.InvalidArgument("profile %s creates a worktree, which an instant agent has none to branch from", prof.GetName())
+	case !req.GetInstant() && req.GetWorktreeId() == "":
+		return nil, rpc.InvalidArgument("worktree_id is required (or set instant)")
 	}
 	if k.id == KindShell && len(req.GetArgv()) == 0 && len(prof.GetExtraArgs()) == 0 {
 		return nil, rpc.InvalidArgument("kind shell needs argv")
@@ -272,6 +285,11 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		StartedAtUnixMs: now,
 		UpdatedAtUnixMs: now,
 		Profile:         prof.GetName(),
+		Instant:         req.GetInstant(),
+	}
+	cwd := ""
+	if a.Instant {
+		cwd = req.GetCwd()
 	}
 	l, err := s.compile(k, prof, a.Id, req)
 	if err != nil {
@@ -295,6 +313,8 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	}
 	sess, err := s.terms.Create(ctx, sessions.CreateOptions{
 		WorktreeID: a.WorktreeId,
+		Cwd:        cwd,
+		Instant:    a.Instant,
 		Argv:       l.argv,
 		Env:        l.env,
 		Cols:       clamp16(req.GetCols()),
@@ -313,7 +333,7 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		}
 		return nil, err
 	}
-	a, err = s.update(ctx, a.Id, func(a *avenv1.Agent) { a.SessionId = sess.GetId() })
+	a, err = s.update(ctx, a.Id, func(a *avenv1.Agent) { a.SessionId, a.Cwd = sess.GetId(), sess.GetCwd() })
 	if err != nil {
 		return nil, err
 	}
@@ -507,8 +527,8 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 	}
 	a.UpdatedAtUnixMs = s.now().UnixMilli()
 	_, err = s.db.ExecContext(ctx, `UPDATE agents SET session_id = ?, status = ?, status_detail = ?,
-		updated_at = ?, transcript_path = ? WHERE id = ?`,
-		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Id)
+		updated_at = ?, transcript_path = ?, cwd = ? WHERE id = ?`,
+		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Cwd, a.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -517,9 +537,9 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 }
 
 func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
-		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile)
+		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd)
 	if err == nil {
 		s.publish(a)
 	}
@@ -530,13 +550,13 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
 	var st int32
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
-		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile)
+		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd)
 	a.Status = avenv1.AgentStatus(st)
 	return a, err
 }

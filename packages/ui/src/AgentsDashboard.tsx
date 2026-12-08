@@ -78,8 +78,12 @@ function AgentRow({
         <span className="agent-kind">{a.kind}</span>
         {machine !== null ? <span className="agent-machine ellipsis">{machine}</span> : null}
         <span className="agent-where mono ellipsis">
-          {p ? `${p.name} / ` : ""}
-          {w ? worktreeLabel(w) : a.worktreeId}
+          {a.instant ? `instant · ${a.cwd}` : (
+            <>
+              {p ? `${p.name} / ` : ""}
+              {w ? worktreeLabel(w) : a.worktreeId}
+            </>
+          )}
         </span>
         <span className="agent-detail ellipsis">
           {a.statusDetail || (a.prompt ? <span className="muted">“{a.prompt.split("\n")[0]}”</span> : null)}

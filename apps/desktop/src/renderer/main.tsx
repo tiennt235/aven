@@ -11,6 +11,10 @@ declare global {
   }
 }
 
+// macOS windows use an inset title bar (traffic lights over the sidebar):
+// styles.css leaves room for them only when this is set.
+if (/Mac/i.test(navigator.platform)) document.documentElement.dataset.titlebar = "inset";
+
 const connection = bridgeConnection(window.aven);
 
 createRoot(document.getElementById("root")!).render(

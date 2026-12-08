@@ -106,7 +106,7 @@ describe("Files view", () => {
     fireEvent.click(within(within(pane()).getByRole("row", { name: "src" })).getByRole("button", { name: "src" }));
     await waitFor(() => expect(rowNames(pane())).toEqual(["util", "main.ts"]));
     const crumbs = within(pane()).getByRole("navigation", { name: "Path" });
-    expect(within(crumbs).getAllByRole("button").map((b) => b.textContent)).toEqual(["/", "home", "dev", "src", "aven", "src", "✎"]);
+    expect(within(crumbs).getAllByRole("button").map((b) => b.textContent)).toEqual(["/", "home", "dev", "src", "aven", "src", ""]);
 
     // Breadcrumb back up, then type a path.
     fireEvent.click(within(crumbs).getByRole("button", { name: "aven" }));

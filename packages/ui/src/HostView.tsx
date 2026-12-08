@@ -61,8 +61,8 @@ export function HostView({
                   <tr key={p.id}>
                     <td>{p.name}</td>
                     <td className="mono muted ellipsis">{p.path}</td>
-                    <td className="num muted">{wts.length} worktrees</td>
-                    <td className="num muted">{agents} agents</td>
+                    <td className="num muted">{plural(wts.length, "worktree")}</td>
+                    <td className="num muted">{plural(agents, "agent")}</td>
                   </tr>
                 );
               })}
@@ -106,4 +106,8 @@ export function HostView({
       </section>
     </div>
   );
+}
+
+function plural(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }

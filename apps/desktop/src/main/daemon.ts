@@ -88,6 +88,26 @@ export class DaemonLink {
     this.ws?.close();
   }
 
+  /**
+   * Drops the connection and opens a new one at once. The renderer calls
+   * this on reload: its new AvenClient numbers calls from 1 again, so the
+   * old renderer's streams must end first, and avend ends a connection's
+   * streams when it closes. The renderer sees connecting, then connected,
+   * and lists everything again.
+   */
+  restart(): void {
+    if (this.stopped) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const old = this.ws;
+    // Detach first so the old socket's close handler does not schedule a retry.
+    this.ws = null;
+    old?.terminate();
+    this.retryMs = 200;
+    this.setStatus({ state: "connecting" });
+    this.connect();
+  }
+
   current(): LinkStatus {
     return this.status;
   }

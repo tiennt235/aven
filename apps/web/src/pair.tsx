@@ -72,36 +72,36 @@ export function PairPage({ hash, clearHash, done, fetch: doFetch = fetch, defaul
   };
 
   return (
-    <main style={{ maxWidth: 360, margin: "15vh auto", padding: 16, fontFamily: "system-ui, sans-serif" }}>
-      <h1 style={{ fontSize: 22 }}>Pair with Aven</h1>
+    <main className="pair">
+      <h1>Pair with Aven</h1>
       {secret && busy ? (
-        <p>Pairing…</p>
+        <p className="muted">Pairing…</p>
       ) : (
-        <form onSubmit={onSubmit}>
-          <p>Enter the code shown in the Aven desktop app (Settings → Remote access).</p>
-          <label style={{ display: "block", marginBottom: 12 }}>
+        <form className="pair-form" onSubmit={onSubmit}>
+          <p className="muted">Enter the code shown in the Aven desktop app (Settings → Remote access).</p>
+          <label className="pair-field">
             Code
             <input
+              className="input pair-code"
               aria-label="Code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               autoCapitalize="characters"
               autoComplete="one-time-code"
               maxLength={12}
-              style={{ display: "block", width: "100%", fontSize: 20, letterSpacing: 2 }}
             />
           </label>
-          <label style={{ display: "block", marginBottom: 12 }}>
+          <label className="pair-field">
             Device name
-            <input aria-label="Device name" value={name} onChange={(e) => setName(e.target.value)} style={{ display: "block", width: "100%" }} />
+            <input className="input" aria-label="Device name" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <button type="submit" disabled={busy || !code.trim()}>
+          <button type="submit" className="btn primary pair-submit" disabled={busy || !code.trim()}>
             Pair
           </button>
         </form>
       )}
       {error && (
-        <p role="alert" style={{ color: "#e5484d" }}>
+        <p role="alert" className="form-error">
           {error}
         </p>
       )}

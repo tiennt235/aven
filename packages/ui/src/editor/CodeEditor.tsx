@@ -25,7 +25,7 @@ export default function CodeEditor({ path, value, language, onChange, onSave }: 
       model,
       theme: dark() ? "vs-dark" : "vs",
       automaticLayout: true,
-      fontFamily: 'ui-monospace, "JetBrains Mono", "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
+      fontFamily: '"JetBrains Mono", ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
       fontSize: 13,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,

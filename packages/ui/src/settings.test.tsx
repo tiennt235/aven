@@ -56,7 +56,7 @@ describe("Settings", () => {
     expect(about.textContent).toContain("Protocol");
     expect(about.textContent).toContain("local socket");
 
-    fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open Profiles" }));
+    fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open agent profiles" }));
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("reviewer");
   });

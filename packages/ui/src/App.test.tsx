@@ -94,7 +94,7 @@ describe("App", () => {
     const { d, wt } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("fix-login"));
-    fireEvent.click(await screen.findByRole("button", { name: "Remove…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     const form = screen.getByRole("form", { name: "Remove worktree" });
     const remove = within(form).getByRole("button", { name: "Remove worktree" });
     expect(remove).toHaveProperty("disabled", true);

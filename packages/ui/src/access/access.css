@@ -1,10 +1,10 @@
-.remote-access { display: flex; flex-direction: column; gap: 14px; max-width: 560px; }
+.remote-access { display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
 .remote-access h3 { font-size: var(--text-sm); font-weight: 600; color: var(--muted-foreground); margin: 0 0 6px; }
 /* In Settings the first heading is the panel title: same role as .panel h2. */
 .remote-access > div:first-child h3 { font-size: var(--text-md); color: var(--foreground); margin-bottom: 4px; }
 .remote-access .field { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); }
 .remote-access select.input { width: 100%; }
-.remote-access .urls { margin: 0; padding-left: 18px; font-family: var(--font-code); font-size: var(--text-xs); }
+.remote-access .urls { margin: 0; padding-left: 16px; font-family: var(--font-code); font-size: var(--text-xs); }
 .remote-access .warn-text { color: var(--warning); font-size: var(--text-xs); margin: 0; }
 .pairing { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-elevated); }
 .pairing .qr { border-radius: var(--radius-md); flex: none; }

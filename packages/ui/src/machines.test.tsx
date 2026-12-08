@@ -81,7 +81,7 @@ describe("machines UI", () => {
   it("lists machines with their state and follows machine events", async () => {
     const { host, m } = seeded();
     start(host);
-    await openFromWorkspace("Machines…");
+    await openFromWorkspace("Machines");
     const row = (await within(main()).findByText("build")).closest("button")!;
     expect(row.title).toBe("ci@build-01:2222 · disconnected");
     expect(row.querySelector(".dot")?.className).toContain("idle");
@@ -103,7 +103,7 @@ describe("machines UI", () => {
     const { host, m } = seeded();
     host.connectMachine(m.id);
     const conn = start(host);
-    await openFromWorkspace("Machines…");
+    await openFromWorkspace("Machines");
     const row = (await within(main()).findByText("build")).closest("button")!;
     await waitFor(() => expect(row.querySelector(".dot")?.className).toContain("connected"));
     act(() => conn.disconnect());
@@ -114,7 +114,7 @@ describe("machines UI", () => {
   it("adds a machine from ~/.ssh/config and shows its projects", async () => {
     const { host } = seeded();
     start(host, async () => "/picked");
-    await openFromWorkspace("Machines…");
+    await openFromWorkspace("Machines");
     fireEvent.click(await screen.findByRole("button", { name: "Add machine" }));
     const form = screen.getByRole("form", { name: "Add machine" });
     fireEvent.click(await within(form).findByRole("button", { name: "gpu-box" }));
@@ -141,14 +141,14 @@ describe("machines UI", () => {
     const { host, m } = seeded();
     start(host);
     await switchMachine("build");
-    await openFromWorkspace("Machines…");
+    await openFromWorkspace("Machines");
     fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
     expect(await within(sidebar()).findByText("api")).toBeTruthy(); // the remote's project
     expect(within(sidebar()).queryByText("aven")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(await screen.findByText(/build is not connected/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove machine" }));
     await waitFor(() => expect(host.machines.has(m.id)).toBe(false));
     await waitFor(() => expect(within(sidebar()).getByRole("button", { name: /^Workspace:/ }).textContent).not.toContain("build"));

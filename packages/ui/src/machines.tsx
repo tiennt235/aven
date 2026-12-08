@@ -457,7 +457,7 @@ export function MachinePanel({ hostStore, machine, onRemoved }: { hostStore: Sto
           </>
         ) : (
           <button type="button" className="btn ghost" onClick={() => setConfirm(true)}>
-            Remove…
+            Remove
           </button>
         )}
       </div>

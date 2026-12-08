@@ -188,8 +188,11 @@ function ProjectRows({
                     {worktreeLabel(w, p.name)}
                   </button>
                 </td>
-                <td className="mono muted ellipsis">{worktreeBranch(w)}</td>
-                <td className="num muted">{w.dirty ? "uncommitted" : ""}</td>
+                <td className="ellipsis" title={w.path}>
+                  <span className="mono muted">{worktreeBranch(w)}</span>
+                  {w.dirty ? <span className="tag warn">uncommitted</span> : null}
+                </td>
+                <td className="num" />
                 <td className="num">
                   <span className="marks">
                     {mine.map((a) => (

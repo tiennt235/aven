@@ -84,7 +84,7 @@
 .kg-count { font-weight: 400; font-variant-numeric: tabular-nums; }
 .kg-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; font-size: var(--text-sm); }
 .kg-link {
-  width: 100%; padding: 3px 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-sm); background: transparent;
+  width: 100%; padding: 4px 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-sm); background: transparent;
   color: var(--aven-accent); font: inherit; text-align: left; cursor: pointer;
 }
 .kg-link:hover { background: var(--surface-hover); color: var(--aven-accent-hover); }

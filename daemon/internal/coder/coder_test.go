@@ -15,14 +15,14 @@ import (
 )
 
 // fakeCLIToken replaces runCLIToken for one test.
-func fakeCLIToken(t *testing.T, f func(context.Context) ([]byte, error)) {
+func fakeCLIToken(t *testing.T, f func(context.Context, string) ([]byte, error)) {
 	old := runCLIToken
 	runCLIToken = f
 	t.Cleanup(func() { runCLIToken = old })
 }
 
 func TestLoadCredentials(t *testing.T) {
-	fakeCLIToken(t, func(context.Context) ([]byte, error) { return nil, ErrNoCLI })
+	fakeCLIToken(t, func(context.Context, string) ([]byte, error) { return nil, ErrNoCLI })
 	dir := t.TempDir()
 	t.Setenv("CODER_CONFIG_DIR", dir)
 	t.Setenv("CODER_URL", "")
@@ -68,7 +68,7 @@ func keyringLogin(t *testing.T) string {
 func TestLoadCredentialsFileWinsOverCLI(t *testing.T) {
 	dir := keyringLogin(t)
 	os.WriteFile(filepath.Join(dir, "session"), []byte("file-token\n"), 0o600)
-	fakeCLIToken(t, func(context.Context) ([]byte, error) {
+	fakeCLIToken(t, func(context.Context, string) ([]byte, error) {
 		t.Error("CLI asked although the session file has a token")
 		return []byte("cli-token"), nil
 	})
@@ -80,9 +80,12 @@ func TestLoadCredentialsFileWinsOverCLI(t *testing.T) {
 
 func TestLoadCredentialsKeyringViaCLI(t *testing.T) {
 	keyringLogin(t)
-	fakeCLIToken(t, func(ctx context.Context) ([]byte, error) {
+	fakeCLIToken(t, func(ctx context.Context, deploymentURL string) ([]byte, error) {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Error("no timeout on coder login token")
+		}
+		if deploymentURL != "https://coder.example.com" {
+			t.Errorf("deployment URL = %q", deploymentURL)
 		}
 		return []byte("cli-token\n"), nil
 	})
@@ -94,7 +97,7 @@ func TestLoadCredentialsKeyringViaCLI(t *testing.T) {
 
 func TestLoadCredentialsCLIFails(t *testing.T) {
 	keyringLogin(t)
-	fakeCLIToken(t, func(context.Context) ([]byte, error) {
+	fakeCLIToken(t, func(context.Context, string) ([]byte, error) {
 		return []byte("secret-token"), errors.New("exit status 1")
 	})
 	_, err := LoadCredentials()
@@ -107,7 +110,7 @@ func TestLoadCredentialsCLIFails(t *testing.T) {
 
 	// A token without a deployment URL is still not a login.
 	t.Setenv("CODER_CONFIG_DIR", t.TempDir())
-	fakeCLIToken(t, func(context.Context) ([]byte, error) { return []byte("cli-token"), nil })
+	fakeCLIToken(t, func(context.Context, string) ([]byte, error) { return []byte("cli-token"), nil })
 	if _, err := LoadCredentials(); !errors.Is(err, ErrNotLoggedIn) {
 		t.Fatalf("no url: %v", err)
 	}
@@ -127,7 +130,10 @@ func TestLoadCredentialsRealCLI(t *testing.T) {
 	}
 	keyringLogin(t)
 	bin := t.TempDir()
-	script := "#!/bin/sh\n[ \"$1 $2\" = \"login token\" ] || exit 2\necho script-token\n"
+	// The keyring entry is keyed by deployment URL: the CLI needs CODER_URL.
+	script := "#!/bin/sh\n[ \"$1 $2\" = \"login token\" ] || exit 2\n" +
+		"[ \"$CODER_URL\" = https://coder.example.com ] || { echo 'nil server URL' >&2; exit 3; }\n" +
+		"echo script-token\n"
 	if err := os.WriteFile(filepath.Join(bin, "coder"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

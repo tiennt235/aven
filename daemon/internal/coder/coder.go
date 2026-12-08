@@ -55,22 +55,28 @@ func ConfigDir() (string, error) {
 // cliTokenTimeout bounds `coder login token`.
 const cliTokenTimeout = 5 * time.Second
 
-// runCLIToken prints the coder CLI's session token. A package var so tests
+// runCLIToken prints the coder CLI's session token for deploymentURL. The
+// keyring entry is keyed by deployment URL, and with only a url file the
+// CLI does not know it ("nil server URL"), so it gets CODER_URL in its env
+// (works whether or not --url is a global flag). A package var so tests
 // can fake it. Its output may hold the token: callers must never log it or
 // put it in an error.
-var runCLIToken = func(ctx context.Context) ([]byte, error) {
+var runCLIToken = func(ctx context.Context, deploymentURL string) ([]byte, error) {
 	bin, err := exec.LookPath("coder")
 	if err != nil {
 		return nil, ErrNoCLI
 	}
-	return exec.CommandContext(ctx, bin, "login", "token").Output()
+	cmd := exec.CommandContext(ctx, bin, "login", "token")
+	cmd.Env = append(os.Environ(), "CODER_URL="+deploymentURL)
+	return cmd.Output()
 }
 
-// cliToken asks the coder CLI for its token, "" on any failure.
-func cliToken() string {
+// cliToken asks the coder CLI for its token for deploymentURL, "" on any
+// failure.
+func cliToken(deploymentURL string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), cliTokenTimeout)
 	defer cancel()
-	out, err := runCLIToken(ctx)
+	out, err := runCLIToken(ctx, deploymentURL)
 	if err != nil {
 		return ""
 	}
@@ -98,7 +104,7 @@ func LoadCredentials() (*Credentials, error) {
 		return nil, ErrNotLoggedIn
 	}
 	if token == "" {
-		token = cliToken()
+		token = cliToken(rawURL)
 	}
 	if rawURL == "" || token == "" {
 		return nil, ErrNotLoggedIn

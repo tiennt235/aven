@@ -223,7 +223,7 @@ export class FakeDaemon {
   /** get_vault_graph per vault id; get_vault_index answers from it too. */
   readonly vaultGraphs = new Map<string, GraphNote[]>();
   /** Answers distill; default: one note quoting the first text source. */
-  distillDraft: (req: DistillRequest) => { notes: { path: string; markdown: string }[]; remarks: string } = (req) => {
+  distillDraft: (req: DistillRequest) => { notes: { path: string; markdown: string; appendToExisting?: boolean }[]; remarks: string } = (req) => {
     const text = req.sources.map((s) => (s.kind.case === "text" ? s.kind.value.text : "")).join("\n").trim();
     return { notes: [{ path: "inbox/terminal-notes.md", markdown: `# Terminal notes\n\n\`\`\`\n${text}\n\`\`\`\n` }], remarks: "" };
   };

@@ -213,6 +213,23 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
     { path: "Topics/Shell prompt.md", title: "Shell prompt", tags: ["shell"], links: ["Projects/dotfiles.md"], source: "import", project: "dotfiles", kind: "detail" },
     { path: "Sources/Reading list.md", title: "Reading list", tags: [] },
   ]);
+  // C5: what the distill prompt asks for (kind and reason in the frontmatter); one append without any.
+  d.distillDraft = () => ({
+    remarks: "Folded the backoff detail into the existing Backoff and jitter note.",
+    notes: [
+      {
+        path: "Inbox/SameSite=Lax for the OAuth callback.md",
+        markdown:
+          "---\ntitle: SameSite=Lax for the OAuth callback\ntags: [auth, web]\nsource: claude-code\nproject: aven\nkind: debugging\nreason: Root cause of the login redirect loop, and the narrow fix.\ncreated: 2026-12-08\n---\n# SameSite=Lax for the OAuth callback\n\nThe session cookie was `SameSite=Strict`, so the cross-site redirect from the provider arrived without it and bounced to `/login`.\n\n- Set `SameSite=Lax` on the callback route only.\n- Regression test: `auth/callback_test.go`.\n\nSee [[OAuth callback]] and [[SameSite cookies]].\n",
+      },
+      {
+        path: "Inbox/Retry budgets cap at 10%.md",
+        markdown:
+          "---\ntitle: Retry budgets cap at 10%\ntags: [reliability]\nsource: claude-code\nproject: aven\nkind: decision\nreason: The team chose a per-client budget over per-call limits; future changes should keep it.\ncreated: 2026-12-08\n---\n# Retry budgets cap at 10%\n\nRetries may add at most 10% load per client. Per-call limits multiplied under fan-out.\n",
+      },
+      { path: "Topics/Backoff and jitter.md", markdown: "## Full jitter\n\nUse full jitter, not equal jitter: it spreads retries better under contention.\n", appendToExisting: true },
+    ],
+  });
   const tnow = Date.now();
   d.transcripts.push(
     {

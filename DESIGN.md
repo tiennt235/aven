@@ -372,6 +372,14 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 ### Tabs
 - `role="tablist"` strips use roving focus: only the selected tab is in the Tab order, and Left, Right, Home and End select. `tablistKeys` adds the keys to strips with their own markup.
 
+### Knowledge review
+- The Knowledge page has three tabs: Review (the default while drafts wait), Distill (the existing form, now the "New distill" step) and Graph. The Distill panel stays mounted, so switching tabs does not drop a selection or cancel a running distill.
+- A distill's proposed notes become candidates (`knowledge/candidates.ts`): kept in this client's localStorage per vault, so they survive navigation and reloads but not a change of device. Status is draft, approved or rejected.
+- A candidate card: kind as a quiet uppercase label (decision, pattern, debugging, convention, detail; "note" when the agent gave none), title, new note or append, status; "Why" with the agent's one-line reason; source (with a link to the worktree it came from), project and time; the path; Edit opens the editor and preview inline; Approve, Reject.
+- Drafts are selected by default; the sticky approve bar holds the editable commit message, Push and "Approve n selected". A card's own Approve saves just that note with the default message.
+- Rejected and approved candidates stay as compact rows (Restore; commit SHA) until "Clear rejected" / "Clear approved".
+- The Knowledge destination's count is the number of drafts awaiting review.
+
 ### Knowledge graph
 - `knowledge/graph/`: a d3-force layout on Canvas 2D. The canvas reads the color tokens and `--font-ui` at draw time and repaints when the OS theme flips; it is DPR-aware.
 - Shapes say what a node is: notes are filled dots sized by link count, tags are rings, projects squares, sources (the session kind that wrote a note) diamonds, unresolved targets faint rings. Edges: wikilinks solid, tags dotted, sources dashed. All neutral; the accent marks only the hovered or selected node, its edges and search matches (a ring). Everything else dims to 16%.

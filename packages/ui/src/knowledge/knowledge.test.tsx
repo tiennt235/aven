@@ -268,7 +268,8 @@ describe("VaultSettings", () => {
 describe("KnowledgePanel", () => {
   it("distills selected transcript messages, reviews and saves the accepted notes", async () => {
     const fake = new FakeKnowledge();
-    render(<KnowledgePanel client={fake} cwd="/w/aven" />);
+    const drafted = vi.fn();
+    render(<KnowledgePanel client={fake} cwd="/w/aven" onDrafted={drafted} />);
 
     // Transcripts are filtered to the worktree; "All folders" lifts it.
     const list = await screen.findByRole("list", { name: "Transcripts" });
@@ -297,36 +298,15 @@ describe("KnowledgePanel", () => {
     });
     act(() => fake.release());
 
-    // Review: remarks, badges, editable paths, accept/skip.
-    const review = await screen.findByRole("form", { name: "Review notes" });
-    expect(within(review).getByLabelText("Remarks").textContent).toContain("Merged the backoff detail");
-    const [n1, n2, n3] = within(review).getAllByRole("article");
-    expect(within(n1!).getByText("create")).toBeTruthy();
-    expect(within(n2!).getByText("append")).toBeTruthy();
-    expect(await within(n1!).findByRole("heading", { name: "Retry budget" })).toBeTruthy(); // preview
-    const commit = within(review).getByLabelText("Commit message") as HTMLInputElement;
-    expect(commit.value).toBe("distill: Retry budget (+2 more)");
-
-    fireEvent.click(within(n3!).getByLabelText("Accept"));
-    expect(commit.value).toBe("distill: Retry budget (+1 more)");
-    fireEvent.change(within(n1!).getByLabelText("Path"), { target: { value: "Topics/Retry budget.md" } });
-    fireEvent.change(within(n1!).getByLabelText("Markdown editor"), { target: { value: "# Retry budget\n\nEdited." } });
-    expect(await within(n1!).findByText("Edited.")).toBeTruthy();
-    expect((within(review).getByLabelText(/Push to/) as HTMLInputElement).checked).toBe(true);
-
-    fireEvent.click(within(review).getByRole("button", { name: "Save 2 notes" }));
-    const saved = await screen.findByRole("status", { name: "Notes saved" });
-    expect(saved.textContent).toContain("0123456789ab");
-    expect(within(saved).getByText("pushed")).toBeTruthy();
-    expect(fake.saves[0]).toEqual({
-      vaultId: "vlt_brain",
-      commitMessage: "distill: Retry budget (+1 more)",
-      push: true,
-      notes: [
-        { path: "Topics/Retry budget.md", markdown: "# Retry budget\n\nEdited.", appendToExisting: false },
-        { path: "Topics/Exponential backoff.md", markdown: "Pair with a budget.", appendToExisting: true },
-      ],
-    });
+    // The proposed notes go to review, with where they came from; the form starts fresh.
+    await waitFor(() => expect(drafted).toHaveBeenCalledTimes(1));
+    const d = drafted.mock.calls[0]![0];
+    expect(d.vault.id).toBe("vlt_brain");
+    expect(d.draft.notes).toHaveLength(3);
+    expect(d.sourceLabel).toBe("transcript “Why do retries need a budget?” (claude-code)");
+    expect(d.transcriptPath).toBe("/h/.claude/projects/a/s1.jsonl");
+    expect(screen.getByText("nothing selected")).toBeTruthy();
+    expect((screen.getByLabelText("Instructions (optional)") as HTMLInputElement).value).toBe("");
   });
 
   it("reads a remote worktree's transcripts on its machine and distills them on the host as text", async () => {
@@ -363,7 +343,8 @@ describe("KnowledgePanel", () => {
         });
       },
     };
-    render(<KnowledgePanel client={host} transcriptsClient={remote} transcriptsMachine="devbox" cwd="/home/dev/aven/feat" />);
+    const drafted = vi.fn();
+    render(<KnowledgePanel client={host} transcriptsClient={remote} transcriptsMachine="devbox" cwd="/home/dev/aven/feat" onDrafted={drafted} />);
     fireEvent.click(await screen.findByRole("button", { name: /Fix the flaky test/ }));
     const msgs = await screen.findByRole("list", { name: "Messages" });
     fireEvent.click(within(msgs).getByText("Why is TestSSH flaky?"));
@@ -385,12 +366,13 @@ describe("KnowledgePanel", () => {
       },
     ]);
     act(() => host.release());
-    expect(await screen.findByRole("form", { name: "Review notes" })).toBeTruthy();
+    await waitFor(() => expect(drafted).toHaveBeenCalledTimes(1));
+    expect(drafted.mock.calls[0]![0].sourceLabel).toBe("transcript “Fix the flaky test” (claude-code on devbox)");
   });
 
   it("opens with a terminal selection and uses the project's default vault", async () => {
     const fake = new FakeKnowledge();
-    render(<KnowledgePanel client={fake} projectId="prj_aven" initialSource={terminalSource("$ go test ./...\nok")} />);
+    render(<KnowledgePanel client={fake} projectId="prj_aven" initialSource={terminalSource("$ go test ./...\nok")} onDrafted={() => {}} />);
     expect((screen.getByRole("tab", { name: "Terminal" }) as HTMLElement).getAttribute("aria-selected")).toBe("true");
     expect((screen.getByLabelText("Terminal selection") as HTMLTextAreaElement).value).toBe("$ go test ./...\nok");
     await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_work"));
@@ -418,7 +400,7 @@ describe("KnowledgePanel", () => {
 
   it("cancels a slow distill", async () => {
     const fake = new FakeKnowledge();
-    render(<KnowledgePanel client={fake} initialSource={{ kind: "paste", text: "something" }} />);
+    render(<KnowledgePanel client={fake} initialSource={{ kind: "paste", text: "something" }} onDrafted={() => {}} />);
     await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
     fireEvent.click(screen.getByRole("button", { name: "Distill" }));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
@@ -426,12 +408,12 @@ describe("KnowledgePanel", () => {
     expect(screen.getByRole("button", { name: "Distill" })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("alert")).toBeNull(); // the abort is not shown as an error
-    expect(screen.queryByRole("form", { name: "Review notes" })).toBeNull();
+
   });
 
   it("cancels the distill when the panel closes", async () => {
     const fake = new FakeKnowledge();
-    const { unmount } = render(<KnowledgePanel client={fake} initialSource={terminalSource("x")} />);
+    const { unmount } = render(<KnowledgePanel client={fake} initialSource={terminalSource("x")} onDrafted={() => {}} />);
     await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
     fireEvent.click(screen.getByRole("button", { name: "Distill" }));
     await screen.findByText("Distilling…");
@@ -442,7 +424,7 @@ describe("KnowledgePanel", () => {
   it("asks for a vault when none is connected", async () => {
     const fake = new FakeKnowledge();
     fake.vaults = [];
-    render(<KnowledgePanel client={fake} initialSource={terminalSource("x")} />);
+    render(<KnowledgePanel client={fake} initialSource={terminalSource("x")} onDrafted={() => {}} />);
     expect(await screen.findByText(/Connect a vault in Settings/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Distill" }) as HTMLButtonElement).disabled).toBe(true);
   });

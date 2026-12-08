@@ -73,7 +73,9 @@ func TestDistill(t *testing.T) {
 	for _, s := range []string{
 		"atomic Obsidian notes",
 		"One idea per note",
-		"title, tags (a YAML list), source, project, created",
+		"title, tags (a YAML list), source, project, kind, reason, created",
+		"kind is one of: decision, pattern, debugging, convention, detail",
+		"reason is one line on why",
 		"source: claude-code | terminal; project: aven; created: " + time.Now().Format("2006-01-02"),
 		"only to titles listed in the vault index",
 		"prefer appending",
@@ -222,5 +224,28 @@ func TestDistillCancel(t *testing.T) {
 	// The process is gone (signal 0 fails once it has been reaped).
 	if p, err := os.FindProcess(pid); err == nil && p.Signal(syscall.Signal(0)) == nil {
 		t.Fatalf("claude (pid %d) still running", pid)
+	}
+}
+
+// Notes with the kind and reason keys and notes without them both come
+// through as drafted; the graph reads kind from either.
+func TestParseDraftKindReason(t *testing.T) {
+	out := `{"notes": [
+  {"path": "Inbox/A.md", "markdown": "---\ntitle: A\ntags: [x]\nsource: codex\nproject: aven\nkind: debugging\nreason: Explains the redirect loop.\ncreated: 2026-12-08\n---\nBody."},
+  {"path": "Inbox/B.md", "markdown": "---\ntitle: B\n---\nNo kind here."},
+  {"path": "Inbox/C.md", "markdown": "Appended text, no frontmatter.", "append_to_existing": true}
+], "remarks": ""}`
+	d, err := parseDraft(out)
+	if err != nil || len(d.Notes) != 3 {
+		t.Fatalf("parseDraft: %v %v", d, err)
+	}
+	if !strings.Contains(d.Notes[0].Markdown, "reason: Explains the redirect loop.") {
+		t.Errorf("markdown changed: %q", d.Notes[0].Markdown)
+	}
+	if k := parseMeta(d.Notes[0].Markdown).kind; k != "debugging" {
+		t.Errorf("kind %q", k)
+	}
+	if k := parseMeta(d.Notes[1].Markdown).kind; k != "" {
+		t.Errorf("kind of a note without one: %q", k)
 	}
 }

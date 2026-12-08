@@ -4,6 +4,7 @@ import type { PickDirectory } from "../forms.js";
 import { useAction } from "../useAction.js";
 import type { KnowledgeClient } from "./model.js";
 import "./knowledge.css";
+import { candidates } from "./candidates.js";
 
 export interface VaultSettingsProps {
   client: KnowledgeClient;
@@ -358,6 +359,7 @@ function RemoveVault({
   const remove = async () => {
     const ok = await act.run(async () => {
       await client.removeVault(vault.id, deleteClone);
+      candidates.forgetVault(vault.id); // its drafts can no longer be saved
       return true;
     });
     if (ok) onDone();

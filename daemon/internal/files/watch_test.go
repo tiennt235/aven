@@ -145,9 +145,11 @@ func TestWatchCoalesces(t *testing.T) {
 	root := t.TempDir()
 	_, frames := watchStream(t, c, root, false)
 	p := filepath.Join(root, "burst.txt")
+	began := time.Now()
 	for i := range 50 {
 		os.WriteFile(p, fmt.Appendf(nil, "%d", i), 0o644)
 	}
+	burst := time.Since(began)
 	waitChange(t, frames, p, avenv1.FileChangeOp_FILE_CHANGE_OP_CREATED)
 	time.Sleep(5 * coalesceDelay)
 	n := 0
@@ -156,10 +158,11 @@ func TestWatchCoalesces(t *testing.T) {
 			n++
 		}
 	}
-	// One creation, perhaps a trailing write that landed after the first
-	// flush; never one frame per write.
-	if n > 2 {
-		t.Fatalf("burst of 50 writes produced %d extra frames", n)
+	// At most one frame per coalesce window the burst spanned, plus the
+	// creation and a trailing write; never one frame per write. On a slow
+	// runner the 50 writes can span several windows.
+	if limit := 2 + int(burst/coalesceDelay); n > limit {
+		t.Fatalf("burst of 50 writes over %s produced %d frames, want <= %d", burst, n, limit)
 	}
 }
 

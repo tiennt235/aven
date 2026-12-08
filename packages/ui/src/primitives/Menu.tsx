@@ -5,7 +5,7 @@ import { useOverlay } from "../overlay.js";
 import { moveFocus } from "./focus.js";
 import "./primitives.css";
 
-const ITEM = '[role="menuitem"]:not([disabled])';
+const ITEM = '[role^="menuitem"]:not([disabled])';
 
 /**
  * A button that opens a menu below it. Opening focuses the first item (or
@@ -21,6 +21,8 @@ export function MenuButton({
   buttonClassName = "btn",
   menuClassName = "",
   onOpenChange,
+  buttonLabel,
+  placement = "down",
 }: {
   /** Button text; a chevron follows it. The button's accessible name is this text. */
   label: ReactNode;
@@ -31,6 +33,10 @@ export function MenuButton({
   buttonClassName?: string;
   menuClassName?: string;
   onOpenChange?: (open: boolean) => void;
+  /** Accessible name when the label is not plain text (an icon, a status dot). */
+  buttonLabel?: string;
+  /** Open above the button (a bottom bar) instead of below. */
+  placement?: "down" | "up";
 }) {
   const [open, setOpenState] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -79,7 +85,7 @@ export function MenuButton({
     }
     if (e.key === "Tab") return close();
     // Arrow keys belong to fields (a prompt textarea) when one has focus.
-    if (!(e.target as HTMLElement).matches('[role="menuitem"]')) return;
+    if (!(e.target as HTMLElement).matches('[role^="menuitem"]')) return;
     const items = [...(menu.current?.querySelectorAll<HTMLElement>(ITEM) ?? [])];
     if (moveFocus(items, e.key, true)) e.preventDefault();
   };
@@ -99,6 +105,7 @@ export function MenuButton({
         className={`${buttonClassName} menu-button`}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={buttonLabel}
         disabled={disabled}
         onClick={() => (open ? close() : setOpen(true))}
         onKeyDown={onButtonKey}
@@ -107,7 +114,7 @@ export function MenuButton({
         <Icon icon={ChevronDown} size={ICON.sm} />
       </button>
       {open ? (
-        <div ref={menu} className={`menu ${menuClassName}`.trim()} role="menu" aria-label={menuLabel} tabIndex={-1} onKeyDown={onMenuKey}>
+        <div ref={menu} className={`menu ${placement === "up" ? "menu-up" : ""} ${menuClassName}`.trim()} role="menu" aria-label={menuLabel} tabIndex={-1} onKeyDown={onMenuKey}>
           {children(() => close(true))}
         </div>
       ) : null}
@@ -115,10 +122,10 @@ export function MenuButton({
   );
 }
 
-/** A menu entry. */
-export function MenuItem({ className = "", children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+/** A menu entry; role="menuitemradio" with aria-checked for a choice among several. */
+export function MenuItem({ className = "", children, role = "menuitem", ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" role="menuitem" tabIndex={-1} className={`menu-item ${className}`.trim()} {...rest}>
+    <button type="button" role={role} tabIndex={-1} className={`menu-item ${className}`.trim()} {...rest}>
       {children}
     </button>
   );
@@ -126,4 +133,13 @@ export function MenuItem({ className = "", children, ...rest }: ButtonHTMLAttrib
 
 export function MenuSeparator() {
   return <div className="menu-sep" role="separator" />;
+}
+
+/** A small heading inside a menu. */
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return (
+    <div className="menu-label" role="presentation">
+      {children}
+    </div>
+  );
 }

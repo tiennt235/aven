@@ -4,6 +4,7 @@ import { AgentStatus, AvenClient, MachineState } from "@aven/protocol";
 import { App } from "./App.js";
 import { Fleet } from "./fleet.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
+import { main, openFromWorkspace, sidebar, switchMachine } from "./test/nav.js";
 
 /** A host with one project and a remote machine "build" with its own project. */
 function seeded() {
@@ -76,12 +77,12 @@ describe("machines UI", () => {
     render(<App connection={conn} pickDirectory={pickDirectory} />);
     return conn;
   }
-  const sidebar = () => document.querySelector(".sidebar") as HTMLElement;
 
   it("lists machines with their state and follows machine events", async () => {
     const { host, m } = seeded();
     start(host);
-    const row = (await within(sidebar()).findByText("build")).closest("button")!;
+    await openFromWorkspace("Machines…");
+    const row = (await within(main()).findByText("build")).closest("button")!;
     expect(row.title).toBe("ci@build-01:2222 · disconnected");
     expect(row.querySelector(".dot")?.className).toContain("idle");
 
@@ -95,14 +96,15 @@ describe("machines UI", () => {
     act(() => host.setMachineState(m.id, MachineState.ERROR, "ssh: connection refused"));
     await waitFor(() => expect(row.textContent).toContain("ssh: connection refused"));
     act(() => void host.addMachine({ name: "other" }));
-    expect(await within(sidebar()).findByText("other")).toBeTruthy();
+    expect(await within(main()).findByText("other")).toBeTruthy();
   });
 
   it("does not show a remote's last state as current while the host link is down", async () => {
     const { host, m } = seeded();
     host.connectMachine(m.id);
     const conn = start(host);
-    const row = (await within(sidebar()).findByText("build")).closest("button")!;
+    await openFromWorkspace("Machines…");
+    const row = (await within(main()).findByText("build")).closest("button")!;
     await waitFor(() => expect(row.querySelector(".dot")?.className).toContain("connected"));
     act(() => conn.disconnect());
     await waitFor(() => expect(row.querySelector(".dot")?.className).toContain("idle"));
@@ -112,6 +114,7 @@ describe("machines UI", () => {
   it("adds a machine from ~/.ssh/config and shows its projects", async () => {
     const { host } = seeded();
     start(host, async () => "/picked");
+    await openFromWorkspace("Machines…");
     fireEvent.click(await screen.findByRole("button", { name: "Add machine" }));
     const form = screen.getByRole("form", { name: "Add machine" });
     fireEvent.click(await within(form).findByRole("button", { name: "gpu-box" }));
@@ -135,7 +138,7 @@ describe("machines UI", () => {
   it("connects, disconnects and removes a machine from its page", async () => {
     const { host, m } = seeded();
     start(host);
-    fireEvent.click(await within(sidebar()).findByText("build"));
+    await switchMachine("build");
     fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
     expect(await within(sidebar()).findByText("api")).toBeTruthy(); // the remote's project
     expect(within(sidebar()).queryByText("aven")).toBeNull();
@@ -145,7 +148,7 @@ describe("machines UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove machine" }));
     await waitFor(() => expect(host.machines.has(m.id)).toBe(false));
-    await waitFor(() => expect(within(sidebar()).queryByText("build")).toBeNull());
+    await waitFor(() => expect(within(sidebar()).getByRole("button", { name: /^Workspace:/ }).textContent).not.toContain("build"));
     expect(await within(sidebar()).findByText("aven")).toBeTruthy(); // back on the host
   });
 

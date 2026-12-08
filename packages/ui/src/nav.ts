@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useState } from "react";
+import type { Project, Worktree } from "@aven/protocol";
+import { HOST } from "./fleet.js";
+import { worktreeOrder } from "./model.js";
+import type { StoreState } from "./store.js";
+import { destinations, type Destination, type View } from "./view.js";
+
+/** Sidebar preferences kept on this client. */
+export interface NavPrefs {
+  /** The 64px icon rail instead of the 240px sidebar. */
+  collapsed: boolean;
+  /** Projects whose worktrees are hidden in the tree, as `${machine}/${projectId}`. */
+  closedProjects: string[];
+}
+
+const PREFS_KEY = "aven.nav";
+const defaults: NavPrefs = { collapsed: false, closedProjects: [] };
+
+export function loadNavPrefs(): NavPrefs {
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(PREFS_KEY) ?? "null") as Partial<NavPrefs> | null;
+    return {
+      collapsed: raw?.collapsed === true,
+      closedProjects: Array.isArray(raw?.closedProjects) ? raw.closedProjects.filter((x): x is string => typeof x === "string") : [],
+    };
+  } catch {
+    return { ...defaults };
+  }
+}
+
+function saveNavPrefs(p: NavPrefs): void {
+  try {
+    globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(p));
+  } catch {
+    // Storage full or blocked: the preference lasts until reload.
+  }
+}
+
+/** Projects in sidebar order. */
+export function sortedProjects(state: StoreState): Project[] {
+  return [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A project's worktrees in sidebar order: main checkout first, then by creation. */
+export function projectWorktrees(state: StoreState, projectId: string): Worktree[] {
+  return [...state.worktrees.values()].filter((w) => w.projectId === projectId).sort(worktreeOrder);
+}
+
+/**
+ * The worktree before or after current in sidebar order, wrapping around.
+ * Worktrees of closed projects are skipped unless current is one of them.
+ * With no current worktree, down picks the first and up the last.
+ */
+export function adjacentWorktree(state: StoreState, current: string | undefined, dir: 1 | -1, isClosed: (projectId: string) => boolean): string | undefined {
+  const all = sortedProjects(state).flatMap((p) => projectWorktrees(state, p.id));
+  const list = all.filter((w) => !isClosed(w.projectId) || w.id === current);
+  if (list.length === 0) return undefined;
+  const i = current ? list.findIndex((w) => w.id === current) : -1;
+  if (i < 0) return (dir === 1 ? list[0] : list.at(-1))!.id;
+  return list[(i + dir + list.length) % list.length]!.id;
+}
+
+/** The width at and below which the sidebar is a drawer (styles.css). */
+export const DRAWER_QUERY = "(max-width: 720px)";
+
+function useMedia(query: string): boolean {
+  const get = () => globalThis.matchMedia?.(query).matches ?? false;
+  const [match, setMatch] = useState(get);
+  useEffect(() => {
+    const m = globalThis.matchMedia?.(query);
+    if (!m) return;
+    const on = () => setMatch(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return match;
+}
+
+export type NavShortcut = { kind: "destination"; to: Destination } | { kind: "worktree"; dir: 1 | -1 } | { kind: "toggle-sidebar" };
+
+export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+
+/**
+ * The navigation shortcut a key press means, if any: Cmd/Ctrl+1..4 for the
+ * destinations, Alt+Up/Down for the previous or next worktree, Cmd/Ctrl+B
+ * for the sidebar. On Linux and Windows Ctrl+B stays with a focused
+ * terminal (readline, tmux), so inTerminal turns it off there.
+ */
+export function navShortcut(
+  e: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+  mac: boolean,
+  inTerminal: boolean,
+): NavShortcut | null {
+  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (mod && !e.altKey && !e.shiftKey) {
+    const n = /^Digit([1-4])$/.exec(e.code)?.[1];
+    if (n) return { kind: "destination", to: destinations[Number(n) - 1]! };
+    if (e.code === "KeyB" && (mac || !inTerminal)) return { kind: "toggle-sidebar" };
+  }
+  if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    return { kind: "worktree", dir: e.key === "ArrowDown" ? 1 : -1 };
+  }
+  return null;
+}
+
+/**
+ * Where the user is: the machine, the view, the active terminal tab per
+ * worktree, the last worktree per machine, the drawer, and the sidebar
+ * preferences (remembered in localStorage).
+ */
+export function useNav() {
+  /** The machine whose projects the sidebar and pages show. */
+  const [machine, setMachine] = useState<string>(HOST);
+  const [view, setView] = useState<View>({ kind: "home" });
+  /** Narrow screens: the sidebar is a drawer (styles.css, max-width 720px). */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  /** Active terminal tab per `${machine}/${worktreeId}`. */
+  const [tabs, setTabs] = useState<Record<string, string>>({});
+  /** Last worktree opened per machine: where the Files view and knowledge start. */
+  const [lastWorktree, setLastWorktree] = useState<Record<string, string>>({});
+  const [prefs, setPrefs] = useState<NavPrefs>(loadNavPrefs);
+  /** In the drawer the sidebar is always full width; the rail preference waits for a wide window. */
+  const narrow = useMedia(DRAWER_QUERY);
+  /** The transfers popover in the sidebar's bottom row. */
+  const [transfersOpen, setTransfersOpen] = useState(false);
+
+  useEffect(() => saveNavPrefs(prefs), [prefs]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawerOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
+  const openWorktree = useCallback((machineId: string, worktreeId: string, sessionId?: string) => {
+    setMachine(machineId);
+    setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
+    if (sessionId) setTabs((t) => ({ ...t, [`${machineId}/${worktreeId}`]: sessionId }));
+    setView({ kind: "worktree", worktreeId });
+  }, []);
+
+  /** Shows machine id's Home, or next (the Machines page keeps itself). */
+  const selectMachine = useCallback((id: string, next: View = { kind: "home" }) => {
+    setMachine(id);
+    setView(next);
+  }, []);
+
+  const isProjectClosed = useCallback((m: string, projectId: string) => prefs.closedProjects.includes(`${m}/${projectId}`), [prefs]);
+  const toggleProject = useCallback((m: string, projectId: string) => {
+    const key = `${m}/${projectId}`;
+    setPrefs((p) => ({
+      ...p,
+      closedProjects: p.closedProjects.includes(key) ? p.closedProjects.filter((k) => k !== key) : [...p.closedProjects, key],
+    }));
+  }, []);
+  const toggleSidebar = useCallback(() => setPrefs((p) => ({ ...p, collapsed: !p.collapsed })), []);
+
+  return {
+    machine,
+    view,
+    setView,
+    drawerOpen,
+    setDrawerOpen,
+    tabs,
+    lastWorktree,
+    openWorktree,
+    selectMachine,
+    narrow,
+    collapsed: prefs.collapsed && !narrow,
+    toggleSidebar,
+    isProjectClosed,
+    toggleProject,
+    transfersOpen,
+    setTransfersOpen,
+  };
+}
+
+export type Nav = ReturnType<typeof useNav>;

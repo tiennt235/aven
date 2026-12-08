@@ -4,6 +4,7 @@ import { TransferState, type ReadFileRequest, type WriteFileRequest } from "@ave
 import { App } from "./App.js";
 import type { CodeEditorProps } from "./editor/types.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
+import { openFromWorkspace, switchMachine } from "./test/nav.js";
 
 // Monaco does not run in jsdom: a textarea stands in for the lazy editor
 // chunk. Saving, conflicts and the file I/O around it are the real code.
@@ -390,8 +391,8 @@ describe("transfers", () => {
     // Desktop: the host knows the dropped file's path.
     const a = seeded({ remote: true });
     const conn = start(a.d, (f) => `/home/dev/Desktop/${f.name}`);
-    fireEvent.click(await within(sidebar()).findByText("build-01"));
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: /Files/ }));
+    await switchMachine("build-01");
+    await openFromWorkspace("Files");
     const remotePane = await screen.findByRole("region", { name: "Files on build-01" });
     await within(remotePane).findByRole("row", { name: "inbox" });
     a.d.fs.put("/home/dev/Desktop/report.pdf", "%PDF");
@@ -407,8 +408,8 @@ describe("transfers", () => {
   it("uploads dropped files in 1 MiB writes without host paths", async () => {
     const { d, remote } = seeded({ remote: true });
     start(d);
-    fireEvent.click(await within(sidebar()).findByText("build-01"));
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: /Files/ }));
+    await switchMachine("build-01");
+    await openFromWorkspace("Files");
     const remotePane = await screen.findByRole("region", { name: "Files on build-01" });
     await within(remotePane).findByRole("row", { name: "inbox" });
     const bytes = new Uint8Array(2.2 * 1024 * 1024).fill(7);
@@ -430,8 +431,8 @@ describe("transfers", () => {
     const { d, remote } = seeded({ remote: true });
     remote.fs.put("/home/dev/inbox/out.tar", new Uint8Array([0, 1, 2]));
     start(d, () => null);
-    fireEvent.click(await within(sidebar()).findByText("build-01"));
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: /Files/ }));
+    await switchMachine("build-01");
+    await openFromWorkspace("Files");
     const remotePane = await screen.findByRole("region", { name: "Files on build-01" });
     fireEvent.click(await within(remotePane).findByRole("button", { name: "inbox" }));
     fireEvent.contextMenu(await within(remotePane).findByRole("row", { name: "out.tar" }));

@@ -19,12 +19,13 @@ import { Fleet, HOST } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
-import { HostView } from "./HostView.js";
+import { HostView, MachinesPage, ProjectsPage } from "./HostView.js";
 import { worktreeLabel } from "./model.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { Sidebar } from "./Sidebar.js";
 import { useConnection } from "./useConnection.js";
+import { adjacentWorktree, isMac, navShortcut, useNav } from "./nav.js";
 import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
 import { Menu } from "lucide-react";
@@ -77,23 +78,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const entries = useSyncExternalStore(fleet.subscribe, fleet.entries);
   const hostState = entries[0]!.state;
 
-  /** The machine whose projects the sidebar and pages show. */
-  const [machine, setMachine] = useState<string>(HOST);
-  const [view, setView] = useState<View>({ kind: "host" });
-  /** Narrow screens: the sidebar is a drawer (styles.css, max-width 720px). */
-  const [navOpen, setNavOpen] = useState(false);
-  useEffect(() => {
-    if (!navOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [navOpen]);
-  /** Active terminal tab per machine/worktree. */
-  const [tabs, setTabs] = useState<Record<string, string>>({});
+  const nav = useNav();
+  const { machine, view, setView, tabs, lastWorktree } = nav;
   /** Files view panes and open file, kept across view switches. */
   const [files, setFiles] = useState<FilesState>({ panes: [], open: null });
-  /** Last worktree opened per machine: where the Files view starts. */
-  const [lastWorktree, setLastWorktree] = useState<Record<string, string>>({});
   const [panes] = useState(() => new BrowserPanes(browserHost ?? null));
   useEffect(() => panes.listen(), [panes]);
   const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
@@ -119,16 +107,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     0,
   );
 
-  const selectMachine = (id: string) => {
-    setMachine(id);
-    setView({ kind: "host" });
-  };
+  const { selectMachine } = nav;
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
     if (machineId === HOST && !worktreeId) return setInstant((i) => ({ sessionId, seq: (i?.seq ?? 0) + 1 }));
-    setMachine(machineId);
-    setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
-    setTabs((t) => ({ ...t, [`${machineId}/${worktreeId}`]: sessionId }));
-    setView({ kind: "worktree", worktreeId });
+    nav.openWorktree(machineId, worktreeId, sessionId);
   };
 
   // A machine that was removed: back to the host.
@@ -139,12 +121,19 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const worktree = view.kind === "worktree" ? state?.worktrees.get(view.worktreeId) : undefined;
   // The selected worktree went away (removed here or elsewhere): back to its machine.
   useEffect(() => {
-    if (view.kind === "worktree" && (!state || (state.loaded && !worktree))) setView({ kind: "host" });
+    if (view.kind === "worktree" && (!state || (state.loaded && !worktree))) setView({ kind: "home" });
   }, [view, worktree, state]);
 
-  const title =
-    view.kind === "agents" ? "Agents" : view.kind === "settings" ? "Settings" : view.kind === "knowledge" ? "Knowledge" : view.kind === "profiles" ? `Profiles · ${machineLabel(machine)}` : machineLabel(machine);
-  const topbarTitle = worktree ? worktreeLabel(worktree) : view.kind === "files" ? `Files · ${machineLabel(machine)}` : title;
+  const pageTitles: Partial<Record<View["kind"], string>> = {
+    agents: "Agents",
+    settings: "Settings",
+    knowledge: "Knowledge",
+    projects: "Projects",
+    machines: "Machines",
+    profiles: `Profiles · ${machineLabel(machine)}`,
+  };
+  const title = pageTitles[view.kind] ?? machineLabel(machine);
+  const project = worktree ? state?.projects.get(worktree.projectId) : undefined;
 
   const env: FileEnv = {
     machines: entries.filter((e) => e.state.client).map((e) => ({ id: e.id, label: machineLabel(e.id), client: e.state.client })),
@@ -171,12 +160,51 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   /** A file or folder dropped on a machine in the sidebar: copy it to where that machine's Files view is. */
   const dropOnMachine = (machineId: string, p: DragPayload) => {
     const dir = files.panes.find((x) => x.machine === machineId)?.path ?? "~";
-    transferInto(env, p, machineId, dir).catch(() => {
+    transferInto(env, p, machineId, dir)
+      .then((t) => t && nav.setTransfersOpen(true))
+      .catch(() => {
       // The transfer shows its own error in the Transfers panel when it starts;
       // a refused start (UNIMPLEMENTED, not connected) has nowhere better to go.
     });
   };
-  const headerStatus = view.kind !== "agents" && remote ? null : status;
+
+  /** Every navigation goes through here: the sidebar, the shortcuts, page links. */
+  const go = (v: View) => {
+    nav.setDrawerOpen(false);
+    if (v.kind === "files") return openFiles();
+    if (v.kind === "knowledge" && !v.worktreeId) {
+      setKnowledge((k) => ({ seq: k.seq + 1, machine }));
+      return setView({ kind: "knowledge", worktreeId: lastWorktree[machine] });
+    }
+    if (v.kind === "worktree") return nav.openWorktree(machine, v.worktreeId);
+    setView(v);
+  };
+
+  // Cmd/Ctrl+1..4, Alt+Up/Down, Cmd/Ctrl+B (nav.ts). Capture phase, so a
+  // focused terminal or form does not swallow them first.
+  const shortcut = useRef<(e: KeyboardEvent) => void>(() => {});
+  shortcut.current = (e) => {
+    const el = document.activeElement;
+    const s = navShortcut(e, isMac(), Boolean(el?.closest(".xterm")));
+    if (!s) return;
+    // Alt+Up/Down moves lines in the code editor.
+    if (s.kind === "worktree" && el?.closest(".monaco-editor")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (s.kind === "destination") return go({ kind: s.to });
+    if (s.kind === "toggle-sidebar") {
+      if (nav.narrow) return nav.setDrawerOpen(!nav.drawerOpen);
+      return nav.toggleSidebar();
+    }
+    if (!state) return;
+    const next = adjacentWorktree(state, worktree?.id, s.dir, (pid) => nav.isProjectClosed(machine, pid));
+    if (next) go({ kind: "worktree", worktreeId: next });
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => shortcut.current(e);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   // --- URLs: agents' xdg-open/open, Open buttons ---
 
@@ -192,9 +220,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   };
   /** Shows url in a new tab of the worktree's browser pane, and shows that worktree. */
   const openInAven = (machineId: string, worktreeId: string, url: string) => {
-    setMachine(machineId);
-    setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
-    setView({ kind: "worktree", worktreeId });
+    nav.openWorktree(machineId, worktreeId);
     panes.openTab(`${machineId}/${worktreeId}`, url);
   };
   /** The worktree whose browser pane shows a URL with no worktree of its own: the machine's last one, else the host's. */
@@ -256,44 +282,52 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const pane = paneKey ? (paneStates[paneKey] ?? panes.pane(paneKey)) : null;
 
   return (
-    <div className={`shell ${navOpen ? "nav-open" : ""}`}>
+    <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""}`}>
       <header className="topbar">
-        <IconButton icon={Menu} label="Menu" iconSize={ICON.nav} className="nav-toggle" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} />
-        <span className="topbar-title ellipsis">{topbarTitle}</span>
+        <IconButton
+          icon={Menu}
+          label="Menu"
+          iconSize={ICON.nav}
+          className="nav-toggle"
+          aria-expanded={nav.drawerOpen}
+          onClick={() => nav.setDrawerOpen(!nav.drawerOpen)}
+        />
+        <Breadcrumb
+          items={[
+            machineLabel(machine),
+            ...(view.kind === "worktree" ? ["Projects", project?.name ?? "project"] : view.kind === "home" ? [] : [pageTitles[view.kind] ?? (view.kind === "files" ? "Files" : "")]),
+          ]}
+          current={worktree ? worktreeLabel(worktree) : undefined}
+        />
+        <span className="grow" />
+        {remote && view.kind !== "agents" ? (
+          <span className="status topbar-status">
+            <span className={`dot ${status.state === "connected" ? machineDot(remote) : "idle"}`} aria-hidden />
+            {status.state === "connected" ? machineStateText(remote) : "unknown"}
+          </span>
+        ) : (
+          <StatusLabel status={status.state} reason={status.state === "disconnected" ? status.reason : undefined} className="topbar-status" />
+        )}
         {needsInput > 0 ? (
-          <button type="button" className="badge attention topbar-badge" title={`${needsInput} waiting for input`} onClick={() => setView({ kind: "agents" })}>
+          <button type="button" className="badge attention topbar-badge" title={`${needsInput} waiting for input`} onClick={() => go({ kind: "agents" })}>
             {needsInput} waiting
           </button>
         ) : null}
       </header>
-      {navOpen ? <div className="nav-scrim" aria-hidden onClick={() => setNavOpen(false)} /> : null}
+      {nav.drawerOpen ? <div className="nav-scrim" aria-hidden onClick={() => nav.setDrawerOpen(false)} /> : null}
       <Sidebar
+        nav={nav}
         hostStore={fleet.host}
         hostState={hostState}
         store={store}
         state={state}
-        machine={machine}
-        machineName={machineLabel(machine)}
+        machineLabel={machineLabel}
         needsInput={needsInput}
+        knowledgeCount={0}
         status={status}
-        view={view}
-        onView={(v) => {
-          setNavOpen(false);
-          if (v.kind === "files") return openFiles();
-          if (v.kind === "knowledge") {
-            setKnowledge((k) => ({ seq: k.seq + 1, machine }));
-            return setView({ kind: "knowledge", worktreeId: lastWorktree[machine] });
-          }
-          if (v.kind === "worktree") setLastWorktree((w) => ({ ...w, [machine]: v.worktreeId }));
-          setView(v);
-        }}
-        onMachine={(id) => {
-          setNavOpen(false);
-          selectMachine(id);
-        }}
+        onView={go}
         pickDirectory={pickDirectory}
         onDropPath={dropOnMachine}
-        machineLabel={machineLabel}
       />
       <main className={`main ${view.kind === "worktree" || view.kind === "files" ? "flush" : ""}`}>
         {view.kind === "files" ? (
@@ -311,7 +345,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
             project={state.projects.get(worktree.projectId)}
             activeSessionId={tabs[`${machine}/${worktree.id}`]}
             onActivate={(id) => openSession(machine, worktree.id, id)}
-            onRemoved={() => setView({ kind: "host" })}
+            onRemoved={() => setView({ kind: "home" })}
             onFiles={() => openFiles(worktree.path)}
             strip={
               <PortsStrip
@@ -347,14 +381,6 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           <>
             <header className="main-header">
               <h1>{title}</h1>
-              {headerStatus ? (
-                <StatusLabel status={headerStatus.state} reason={headerStatus.state === "disconnected" ? headerStatus.reason : undefined} />
-              ) : remote ? (
-                <span className="status">
-                  <span className={`dot ${machineDot(remote)}`} aria-hidden />
-                  {machineStateText(remote)}
-                </span>
-              ) : null}
             </header>
             {view.kind === "agents" ? (
               <AgentsDashboard entries={entries} machineLabel={machineLabel} onOpen={openSession} />
@@ -376,8 +402,22 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 worktreeId={view.worktreeId}
                 source={knowledge.source}
                 onClose={() =>
-                  setView(view.worktreeId && state?.worktrees.has(view.worktreeId) ? { kind: "worktree", worktreeId: view.worktreeId } : { kind: "host" })
+                  setView(view.worktreeId && state?.worktrees.has(view.worktreeId) ? { kind: "worktree", worktreeId: view.worktreeId } : { kind: "home" })
                 }
+              />
+            ) : view.kind === "projects" ? (
+              <ProjectsPage store={store} state={state} machineName={machineLabel(machine)} pickDirectory={machine ? undefined : pickDirectory} onOpen={(id) => go({ kind: "worktree", worktreeId: id })} />
+            ) : view.kind === "machines" ? (
+              <MachinesPage
+                hostStore={fleet.host}
+                hostState={hostState}
+                status={status}
+                machine={machine}
+                remote={remote}
+                state={state}
+                onSelect={(id) => nav.selectMachine(id, { kind: "machines" })}
+                onAdded={(id) => nav.selectMachine(id)}
+                onDropPath={dropOnMachine}
               />
             ) : view.kind === "profiles" ? (
               <div className="page">
@@ -405,10 +445,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                     machine={machine}
                     label={machineLabel}
                     onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
-                    onWorktree={(id) => {
-                      setLastWorktree((w) => ({ ...w, [machine]: id }));
-                      setView({ kind: "worktree", worktreeId: id });
-                    }}
+                    onWorktree={(id) => go({ kind: "worktree", worktreeId: id })}
                   />
                 ) : null}
               </HostView>
@@ -476,10 +513,26 @@ function FilesStarter({ onStart }: { onStart: () => void }) {
   return null;
 }
 
-function StatusLabel({ status, reason }: { status: string; reason?: string | undefined }) {
+/** Where the page sits: machine › destination › project › worktree. */
+function Breadcrumb({ items, current }: { items: string[]; current?: string | undefined }) {
+  const all = [...items.filter(Boolean), ...(current ? [current] : [])];
+  return (
+    <nav aria-label="Breadcrumb" className="breadcrumb ellipsis">
+      <ol>
+        {all.map((t, i) => (
+          <li key={i} aria-current={i === all.length - 1 ? "location" : undefined} className={i === all.length - 1 ? "here" : ""}>
+            {t}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function StatusLabel({ status, reason, className = "" }: { status: string; reason?: string | undefined; className?: string }) {
   const text = { connecting: "Connecting", connected: "Connected", disconnected: "Disconnected" }[status] ?? status;
   return (
-    <span className={`status ${status}`} title={reason}>
+    <span className={`status ${status} ${className}`} title={reason}>
       <span className={`dot ${status}`} aria-hidden />
       {text}
       {reason ? <span className="muted"> · {reason}</span> : null}

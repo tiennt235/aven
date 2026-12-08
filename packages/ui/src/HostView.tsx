@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
 import { MachineState, type Machine } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
-import { MachinePanel } from "./machines.js";
+import type { DragPayload } from "./fileEnv.js";
+import { MachineList, MachinePanel } from "./machines.js";
+import { projectWorktrees, sortedProjects } from "./nav.js";
+import { EmptyState, ErrorState } from "./primitives/States.js";
 import { AddProjectForm, type PickDirectory } from "./forms.js";
 import type { Store, StoreState } from "./store.js";
 
-/** The machine overview: daemon facts, projects, or the first-run empty state. */
+/** Home: the selected machine's projects and ports, or the first-run empty state. */
 export function HostView({
   store,
   state,
@@ -32,7 +35,6 @@ export function HostView({
   if (!store || !state) return <div className="page">{panel}</div>;
   // A paused remote store keeps showing its last lists; say so.
   const stale = machine && machine.state !== MachineState.CONNECTED;
-  const { info } = state;
   const projects = [...state.projects.values()];
   const noProjects = state.loaded && !state.errors.projects && projects.length === 0;
 
@@ -51,23 +53,7 @@ export function HostView({
       {projects.length > 0 ? (
         <section className="panel">
           <h2>Projects</h2>
-          <table className="table">
-            <tbody>
-              {projects.map((p) => {
-                const wts = [...state.worktrees.values()].filter((w) => w.projectId === p.id);
-                const ids = new Set(wts.map((w) => w.id));
-                const agents = [...state.agents.values()].filter((a) => ids.has(a.worktreeId)).length;
-                return (
-                  <tr key={p.id}>
-                    <td>{p.name}</td>
-                    <td className="mono muted ellipsis">{p.path}</td>
-                    <td className="num muted">{plural(wts.length, "worktree")}</td>
-                    <td className="num muted">{plural(agents, "agent")}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <ProjectsTable state={state} />
         </section>
       ) : null}
 
@@ -80,6 +66,110 @@ export function HostView({
 
       {stale ? null : children}
 
+    </div>
+  );
+}
+
+function plural(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** Projects on a machine with their worktree and agent counts; names open the main checkout. */
+export function ProjectsTable({ state, onOpen }: { state: StoreState; onOpen?: (worktreeId: string) => void }) {
+  const projects = sortedProjects(state);
+  return (
+    <table className="table">
+      <tbody>
+        {projects.map((p) => {
+          const wts = projectWorktrees(state, p.id);
+          const ids = new Set(wts.map((w) => w.id));
+          const agents = [...state.agents.values()].filter((a) => ids.has(a.worktreeId)).length;
+          const main = wts.find((w) => w.isMain) ?? wts[0];
+          return (
+            <tr key={p.id}>
+              <td>
+                {onOpen && main ? (
+                  <button type="button" className="link" onClick={() => onOpen(main.id)}>
+                    {p.name}
+                  </button>
+                ) : (
+                  p.name
+                )}
+              </td>
+              <td className="mono muted ellipsis">{p.path}</td>
+              <td className="num muted">{plural(wts.length, "worktree")}</td>
+              <td className="num muted">{plural(agents, "agent")}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/** The Projects destination until its own page (C3): the table and Add project. */
+export function ProjectsPage({
+  store,
+  state,
+  machineName,
+  pickDirectory,
+  onOpen,
+}: {
+  store: Store | null;
+  state: StoreState | null;
+  machineName: string;
+  pickDirectory?: PickDirectory | undefined;
+  onOpen: (worktreeId: string) => void;
+}) {
+  if (!store || !state) return <div className="page"><EmptyState>Connect {machineName} to see its projects.</EmptyState></div>;
+  const empty = state.loaded && !state.errors.projects && state.projects.size === 0;
+  return (
+    <div className="page">
+      {state.errors.projects ? <ErrorState message={state.errors.projects} /> : null}
+      {state.projects.size > 0 ? (
+        <section className="panel">
+          <ProjectsTable state={state} onOpen={onOpen} />
+        </section>
+      ) : null}
+      <section className={`panel ${empty ? "empty" : ""}`}>
+        <h2>{empty ? "No projects yet" : "Add project"}</h2>
+        {empty ? <p className="muted">Add a git repository on {machineName}. Its worktrees, terminals and agents show up in the sidebar.</p> : null}
+        {state.client ? <AddProjectForm store={store} pickDirectory={pickDirectory} /> : <p className="quiet">Not connected.</p>}
+      </section>
+    </div>
+  );
+}
+
+/** Machines: the host and remotes, the selected remote's controls, its daemon facts. */
+export function MachinesPage({
+  hostStore,
+  hostState,
+  status,
+  machine,
+  remote,
+  state,
+  onSelect,
+  onAdded,
+  onDropPath,
+}: {
+  hostStore: Store;
+  hostState: StoreState;
+  status: ConnectionStatus;
+  machine: string;
+  remote: Machine | undefined;
+  state: StoreState | null;
+  onSelect: (machineId: string) => void;
+  /** A machine was just added: show its Home. */
+  onAdded: (machineId: string) => void;
+  onDropPath?: (machineId: string, p: DragPayload) => void;
+}) {
+  const info = state?.info;
+  return (
+    <div className="page machines-page">
+      <section className="panel machine-list">
+        <MachineList hostStore={hostStore} hostState={hostState} status={status} selected={machine} onSelect={onSelect} onAdded={onAdded} onDropPath={onDropPath} />
+      </section>
+      {remote ? <MachinePanel hostStore={hostStore} machine={remote} onRemoved={() => onSelect("")} /> : null}
       <section className="panel">
         <h2>Daemon</h2>
         {info ? (
@@ -99,15 +189,11 @@ export function HostView({
           </dl>
         ) : (
           <p className="quiet">
-            {state.errors.info ?? (status.state === "connected" && state.client ? "Loading…" : "No daemon connection.")}
+            {state?.errors.info ?? (status.state === "connected" && state?.client ? "Loading…" : "No daemon connection.")}
           </p>
         )}
-        {state.errors.events ? <p className="quiet">Live updates: {state.errors.events}</p> : null}
+        {state?.errors.events ? <p className="quiet">Live updates: {state?.errors.events}</p> : null}
       </section>
     </div>
   );
-}
-
-function plural(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }

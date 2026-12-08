@@ -144,9 +144,12 @@ Rules:
 - One idea per note: a decision, a technique, a fact worth keeping. Skip chatter, dead ends and anything only useful in this session.
 - Write concise markdown: a short summary, key points, decisions with their reasons, and code snippets only where they matter.
 - Start every new note with YAML frontmatter containing exactly these keys:
-  title, tags (a YAML list), source, project, created.
+  title, tags (a YAML list), source, project, kind, reason, created.
 `)
 	fmt.Fprintf(&b, "  Use source: %s; project: %s; created: %s.\n", strings.Join(dedupe(in.origins), " | "), orNone(in.project), in.today)
+	b.WriteString(`  kind is one of: decision, pattern, debugging, convention, detail (a choice and its reasons; a reusable technique; a finding from fixing a bug; a team or code rule; a fact worth keeping).
+  reason is one line on why this is worth keeping, for the user reviewing the draft.
+`)
 	b.WriteString(`- Link related notes with [[Title]] wikilinks, but only to titles listed in the vault index below. Never invent links.
 - When an existing note in the index clearly covers the same idea, prefer appending to it: set append_to_existing to true, use that note's path, and write only the new section (no frontmatter).
 `)

@@ -174,6 +174,21 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
 
     await expect(client.distill({ vaultId: "vlt_nope", sources: text("x") })).rejects.toThrow(/not found/);
   });
+
+  it("reads a vault's link graph", async () => {
+    const folder = join(dir, "graph-vault");
+    mkdirSync(join(folder, "Topics"), { recursive: true });
+    writeFileSync(join(folder, "Retry.md"), "---\nproject: aven\nkind: decision\n---\n# Retry budgets\nSee [[Backoff|backing off]], ![[Backoff#Why]], `[[Code]]` and [[Missing]].\n");
+    writeFileSync(join(folder, "Topics", "Backoff.md"), "# Backoff\nUsed by [[Retry budgets]].\n");
+    const vault = await client.connectVault({ source: { case: "localPath", value: folder } });
+
+    const notes = await client.getVaultGraph(vault.id);
+    expect(notes.map((n) => [n.path, n.title, n.links, n.unresolvedLinks, n.project, n.kind])).toEqual([
+      ["Retry.md", "Retry budgets", ["Topics/Backoff.md"], ["Missing"], "aven", "decision"],
+      ["Topics/Backoff.md", "Backoff", ["Retry.md"], [], "", ""],
+    ]);
+    await expect(client.getVaultGraph("vlt_nope")).rejects.toThrow(/not found/);
+  });
   // Collects a session's output until it contains `want`.
   function outputUntil(sessionId: string, want: string): Promise<string> {
     return new Promise((res, rej) => {

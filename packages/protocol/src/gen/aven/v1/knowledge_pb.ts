@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/knowledge.proto.
  */
 export const file_aven_v1_knowledge: GenFile = /*@__PURE__*/
-  fileDesc("ChdhdmVuL3YxL2tub3dsZWRnZS5wcm90bxIHYXZlbi52MSLOAQoFVmF1bHQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEgwKBHBhdGgYBCABKAkSFAoMaW5ib3hfZm9sZGVyGAUgASgJEh8KF2RlZmF1bHRfZm9yX3Byb2plY3RfaWRzGAYgAygJEh4KFmxhc3Rfc3luY2VkX2F0X3VuaXhfbXMYByABKAMSDQoFZXJyb3IYCCABKAkSEgoKbm90ZV9jb3VudBgJIAEoDRIPCgdtYW5hZ2VkGAogASgIIisKCVZhdWx0TGlzdBIeCgZ2YXVsdHMYASADKAsyDi5hdmVuLnYxLlZhdWx0IhMKEUxpc3RWYXVsdHNSZXF1ZXN0Io0BChNDb25uZWN0VmF1bHRSZXF1ZXN0EgwKBG5hbWUYASABKAkSFAoKcmVtb3RlX3VybBgCIAEoCUgAEhQKCmxvY2FsX3BhdGgYAyABKAlIABIcChJjcmVhdGVfZ2l0aHViX3JlcG8YBCABKAlIABIUCgxpbmJveF9mb2xkZXIYBSABKAlCCAoGc291cmNlImsKElVwZGF0ZVZhdWx0UmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhQKDGluYm94X2ZvbGRlchgDIAEoCRIfChdkZWZhdWx0X2Zvcl9wcm9qZWN0X2lkcxgEIAMoCSI8ChJSZW1vdmVWYXVsdFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkSFAoMZGVsZXRlX2Nsb25lGAIgASgIIiQKEFN5bmNWYXVsdFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkiNgoJVmF1bHROb3RlEgwKBHBhdGgYASABKAkSDQoFdGl0bGUYAiABKAkSDAoEdGFncxgDIAMoCSIvCgpWYXVsdEluZGV4EiEKBW5vdGVzGAEgAygLMhIuYXZlbi52MS5WYXVsdE5vdGUiKAoUR2V0VmF1bHRJbmRleFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkirAEKEVRyYW5zY3JpcHRTdW1tYXJ5EgwKBHBhdGgYASABKAkSDAoEa2luZBgCIAEoCRINCgV0aXRsZRgDIAEoCRILCgNjd2QYBCABKAkSGgoSc3RhcnRlZF9hdF91bml4X21zGAUgASgDEhoKEnVwZGF0ZWRfYXRfdW5peF9tcxgGIAEoAxIVCg1tZXNzYWdlX2NvdW50GAcgASgNEhAKCGFnZW50X2lkGAggASgJIkEKDlRyYW5zY3JpcHRMaXN0Ei8KC3RyYW5zY3JpcHRzGAEgAygLMhouYXZlbi52MS5UcmFuc2NyaXB0U3VtbWFyeSI0ChZMaXN0VHJhbnNjcmlwdHNSZXF1ZXN0EgsKA2N3ZBgBIAEoCRINCgVsaW1pdBgCIAEoDSJSChFUcmFuc2NyaXB0TWVzc2FnZRINCgVpbmRleBgBIAEoDRIMCgRyb2xlGAIgASgJEgwKBHRleHQYAyABKAkSEgoKYXRfdW5peF9tcxgEIAEoAyJnCgpUcmFuc2NyaXB0EisKB3N1bW1hcnkYASABKAsyGi5hdmVuLnYxLlRyYW5zY3JpcHRTdW1tYXJ5EiwKCG1lc3NhZ2VzGAIgAygLMhouYXZlbi52MS5UcmFuc2NyaXB0TWVzc2FnZSIkChRHZXRUcmFuc2NyaXB0UmVxdWVzdBIMCgRwYXRoGAEgASgJInAKDURpc3RpbGxTb3VyY2USMgoKdHJhbnNjcmlwdBgBIAEoCzIcLmF2ZW4udjEuVHJhbnNjcmlwdFNlbGVjdGlvbkgAEiMKBHRleHQYAiABKAsyEy5hdmVuLnYxLlRleHRTb3VyY2VIAEIGCgRraW5kIjwKE1RyYW5zY3JpcHRTZWxlY3Rpb24SDAoEcGF0aBgBIAEoCRIXCg9tZXNzYWdlX2luZGV4ZXMYAiADKA0iKQoKVGV4dFNvdXJjZRINCgVsYWJlbBgBIAEoCRIMCgR0ZXh0GAIgASgJIoMBCg5EaXN0aWxsUmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCRInCgdzb3VyY2VzGAIgAygLMhYuYXZlbi52MS5EaXN0aWxsU291cmNlEhQKDGluc3RydWN0aW9ucxgDIAEoCRIMCgRraW5kGAQgASgJEhIKCnByb2plY3RfaWQYBSABKAkiRwoJRHJhZnROb3RlEgwKBHBhdGgYASABKAkSEAoIbWFya2Rvd24YAiABKAkSGgoSYXBwZW5kX3RvX2V4aXN0aW5nGAMgASgIIkIKDERpc3RpbGxEcmFmdBIhCgVub3RlcxgBIAMoCzISLmF2ZW4udjEuRHJhZnROb3RlEg8KB3JlbWFya3MYAiABKAkibQoQU2F2ZU5vdGVzUmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCRIhCgVub3RlcxgCIAMoCzISLmF2ZW4udjEuRHJhZnROb3RlEhYKDmNvbW1pdF9tZXNzYWdlGAMgASgJEgwKBHB1c2gYBCABKAgiRAoPU2F2ZU5vdGVzUmVzdWx0EhIKCmNvbW1pdF9zaGEYASABKAkSDgoGcHVzaGVkGAIgASgIEg0KBWVycm9yGAMgASgJQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChdhdmVuL3YxL2tub3dsZWRnZS5wcm90bxIHYXZlbi52MSLOAQoFVmF1bHQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEgwKBHBhdGgYBCABKAkSFAoMaW5ib3hfZm9sZGVyGAUgASgJEh8KF2RlZmF1bHRfZm9yX3Byb2plY3RfaWRzGAYgAygJEh4KFmxhc3Rfc3luY2VkX2F0X3VuaXhfbXMYByABKAMSDQoFZXJyb3IYCCABKAkSEgoKbm90ZV9jb3VudBgJIAEoDRIPCgdtYW5hZ2VkGAogASgIIisKCVZhdWx0TGlzdBIeCgZ2YXVsdHMYASADKAsyDi5hdmVuLnYxLlZhdWx0IhMKEUxpc3RWYXVsdHNSZXF1ZXN0Io0BChNDb25uZWN0VmF1bHRSZXF1ZXN0EgwKBG5hbWUYASABKAkSFAoKcmVtb3RlX3VybBgCIAEoCUgAEhQKCmxvY2FsX3BhdGgYAyABKAlIABIcChJjcmVhdGVfZ2l0aHViX3JlcG8YBCABKAlIABIUCgxpbmJveF9mb2xkZXIYBSABKAlCCAoGc291cmNlImsKElVwZGF0ZVZhdWx0UmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhQKDGluYm94X2ZvbGRlchgDIAEoCRIfChdkZWZhdWx0X2Zvcl9wcm9qZWN0X2lkcxgEIAMoCSI8ChJSZW1vdmVWYXVsdFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkSFAoMZGVsZXRlX2Nsb25lGAIgASgIIiQKEFN5bmNWYXVsdFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkiNgoJVmF1bHROb3RlEgwKBHBhdGgYASABKAkSDQoFdGl0bGUYAiABKAkSDAoEdGFncxgDIAMoCSIvCgpWYXVsdEluZGV4EiEKBW5vdGVzGAEgAygLMhIuYXZlbi52MS5WYXVsdE5vdGUiKAoUR2V0VmF1bHRJbmRleFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkijgEKCUdyYXBoTm90ZRIMCgRwYXRoGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBHRhZ3MYAyADKAkSDQoFbGlua3MYBCADKAkSGAoQdW5yZXNvbHZlZF9saW5rcxgFIAMoCRIOCgZzb3VyY2UYBiABKAkSDwoHcHJvamVjdBgHIAEoCRIMCgRraW5kGAggASgJIi8KClZhdWx0R3JhcGgSIQoFbm90ZXMYASADKAsyEi5hdmVuLnYxLkdyYXBoTm90ZSIoChRHZXRWYXVsdEdyYXBoUmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCSKsAQoRVHJhbnNjcmlwdFN1bW1hcnkSDAoEcGF0aBgBIAEoCRIMCgRraW5kGAIgASgJEg0KBXRpdGxlGAMgASgJEgsKA2N3ZBgEIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYBSABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAYgASgDEhUKDW1lc3NhZ2VfY291bnQYByABKA0SEAoIYWdlbnRfaWQYCCABKAkiQQoOVHJhbnNjcmlwdExpc3QSLwoLdHJhbnNjcmlwdHMYASADKAsyGi5hdmVuLnYxLlRyYW5zY3JpcHRTdW1tYXJ5IjQKFkxpc3RUcmFuc2NyaXB0c1JlcXVlc3QSCwoDY3dkGAEgASgJEg0KBWxpbWl0GAIgASgNIlIKEVRyYW5zY3JpcHRNZXNzYWdlEg0KBWluZGV4GAEgASgNEgwKBHJvbGUYAiABKAkSDAoEdGV4dBgDIAEoCRISCgphdF91bml4X21zGAQgASgDImcKClRyYW5zY3JpcHQSKwoHc3VtbWFyeRgBIAEoCzIaLmF2ZW4udjEuVHJhbnNjcmlwdFN1bW1hcnkSLAoIbWVzc2FnZXMYAiADKAsyGi5hdmVuLnYxLlRyYW5zY3JpcHRNZXNzYWdlIiQKFEdldFRyYW5zY3JpcHRSZXF1ZXN0EgwKBHBhdGgYASABKAkicAoNRGlzdGlsbFNvdXJjZRIyCgp0cmFuc2NyaXB0GAEgASgLMhwuYXZlbi52MS5UcmFuc2NyaXB0U2VsZWN0aW9uSAASIwoEdGV4dBgCIAEoCzITLmF2ZW4udjEuVGV4dFNvdXJjZUgAQgYKBGtpbmQiPAoTVHJhbnNjcmlwdFNlbGVjdGlvbhIMCgRwYXRoGAEgASgJEhcKD21lc3NhZ2VfaW5kZXhlcxgCIAMoDSIpCgpUZXh0U291cmNlEg0KBWxhYmVsGAEgASgJEgwKBHRleHQYAiABKAkigwEKDkRpc3RpbGxSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJEicKB3NvdXJjZXMYAiADKAsyFi5hdmVuLnYxLkRpc3RpbGxTb3VyY2USFAoMaW5zdHJ1Y3Rpb25zGAMgASgJEgwKBGtpbmQYBCABKAkSEgoKcHJvamVjdF9pZBgFIAEoCSJHCglEcmFmdE5vdGUSDAoEcGF0aBgBIAEoCRIQCghtYXJrZG93bhgCIAEoCRIaChJhcHBlbmRfdG9fZXhpc3RpbmcYAyABKAgiQgoMRGlzdGlsbERyYWZ0EiEKBW5vdGVzGAEgAygLMhIuYXZlbi52MS5EcmFmdE5vdGUSDwoHcmVtYXJrcxgCIAEoCSJtChBTYXZlTm90ZXNSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJEiEKBW5vdGVzGAIgAygLMhIuYXZlbi52MS5EcmFmdE5vdGUSFgoOY29tbWl0X21lc3NhZ2UYAyABKAkSDAoEcHVzaBgEIAEoCCJECg9TYXZlTm90ZXNSZXN1bHQSEgoKY29tbWl0X3NoYRgBIAEoCRIOCgZwdXNoZWQYAiABKAgSDQoFZXJyb3IYAyABKAlCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
 
 /**
  * @generated from message aven.v1.Vault
@@ -310,6 +310,107 @@ export const GetVaultIndexRequestSchema: GenMessage<GetVaultIndexRequest> = /*@_
   messageDesc(file_aven_v1_knowledge, 9);
 
 /**
+ * A note with its outgoing links, for the knowledge graph.
+ *
+ * @generated from message aven.v1.GraphNote
+ */
+export type GraphNote = Message<"aven.v1.GraphNote"> & {
+  /**
+   * Relative to the vault root, e.g. "Inbox/Retry budgets.md".
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * @generated from field: repeated string tags = 3;
+   */
+  tags: string[];
+
+  /**
+   * Notes this one links to ([[a]], [[a|alias]], [[a#heading]], ![[a]]),
+   * as vault paths, resolved like Obsidian: by path, file name, alias or
+   * title. Each target once, in order of appearance; no self links.
+   *
+   * @generated from field: repeated string links = 4;
+   */
+  links: string[];
+
+  /**
+   * Link targets with no note in the vault, as written (without alias or
+   * heading). Attachment embeds (![[x.png]]) are left out.
+   *
+   * @generated from field: repeated string unresolved_links = 5;
+   */
+  unresolvedLinks: string[];
+
+  /**
+   * Frontmatter that distill writes; empty when absent.
+   *
+   * @generated from field: string source = 6;
+   */
+  source: string;
+
+  /**
+   * @generated from field: string project = 7;
+   */
+  project: string;
+
+  /**
+   * @generated from field: string kind = 8;
+   */
+  kind: string;
+};
+
+/**
+ * Describes the message aven.v1.GraphNote.
+ * Use `create(GraphNoteSchema)` to create a new message.
+ */
+export const GraphNoteSchema: GenMessage<GraphNote> = /*@__PURE__*/
+  messageDesc(file_aven_v1_knowledge, 10);
+
+/**
+ * @generated from message aven.v1.VaultGraph
+ */
+export type VaultGraph = Message<"aven.v1.VaultGraph"> & {
+  /**
+   * @generated from field: repeated aven.v1.GraphNote notes = 1;
+   */
+  notes: GraphNote[];
+};
+
+/**
+ * Describes the message aven.v1.VaultGraph.
+ * Use `create(VaultGraphSchema)` to create a new message.
+ */
+export const VaultGraphSchema: GenMessage<VaultGraph> = /*@__PURE__*/
+  messageDesc(file_aven_v1_knowledge, 11);
+
+/**
+ * Read-only; links in code blocks and inline code are ignored.
+ *
+ * @generated from message aven.v1.GetVaultGraphRequest
+ */
+export type GetVaultGraphRequest = Message<"aven.v1.GetVaultGraphRequest"> & {
+  /**
+   * @generated from field: string vault_id = 1;
+   */
+  vaultId: string;
+};
+
+/**
+ * Describes the message aven.v1.GetVaultGraphRequest.
+ * Use `create(GetVaultGraphRequestSchema)` to create a new message.
+ */
+export const GetVaultGraphRequestSchema: GenMessage<GetVaultGraphRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_knowledge, 12);
+
+/**
  * @generated from message aven.v1.TranscriptSummary
  */
 export type TranscriptSummary = Message<"aven.v1.TranscriptSummary"> & {
@@ -365,7 +466,7 @@ export type TranscriptSummary = Message<"aven.v1.TranscriptSummary"> & {
  * Use `create(TranscriptSummarySchema)` to create a new message.
  */
 export const TranscriptSummarySchema: GenMessage<TranscriptSummary> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 10);
+  messageDesc(file_aven_v1_knowledge, 13);
 
 /**
  * @generated from message aven.v1.TranscriptList
@@ -382,7 +483,7 @@ export type TranscriptList = Message<"aven.v1.TranscriptList"> & {
  * Use `create(TranscriptListSchema)` to create a new message.
  */
 export const TranscriptListSchema: GenMessage<TranscriptList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 11);
+  messageDesc(file_aven_v1_knowledge, 14);
 
 /**
  * @generated from message aven.v1.ListTranscriptsRequest
@@ -406,7 +507,7 @@ export type ListTranscriptsRequest = Message<"aven.v1.ListTranscriptsRequest"> &
  * Use `create(ListTranscriptsRequestSchema)` to create a new message.
  */
 export const ListTranscriptsRequestSchema: GenMessage<ListTranscriptsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 12);
+  messageDesc(file_aven_v1_knowledge, 15);
 
 /**
  * @generated from message aven.v1.TranscriptMessage
@@ -440,7 +541,7 @@ export type TranscriptMessage = Message<"aven.v1.TranscriptMessage"> & {
  * Use `create(TranscriptMessageSchema)` to create a new message.
  */
 export const TranscriptMessageSchema: GenMessage<TranscriptMessage> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 13);
+  messageDesc(file_aven_v1_knowledge, 16);
 
 /**
  * @generated from message aven.v1.Transcript
@@ -462,7 +563,7 @@ export type Transcript = Message<"aven.v1.Transcript"> & {
  * Use `create(TranscriptSchema)` to create a new message.
  */
 export const TranscriptSchema: GenMessage<Transcript> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 14);
+  messageDesc(file_aven_v1_knowledge, 17);
 
 /**
  * @generated from message aven.v1.GetTranscriptRequest
@@ -479,7 +580,7 @@ export type GetTranscriptRequest = Message<"aven.v1.GetTranscriptRequest"> & {
  * Use `create(GetTranscriptRequestSchema)` to create a new message.
  */
 export const GetTranscriptRequestSchema: GenMessage<GetTranscriptRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 15);
+  messageDesc(file_aven_v1_knowledge, 18);
 
 /**
  * @generated from message aven.v1.DistillSource
@@ -510,7 +611,7 @@ export type DistillSource = Message<"aven.v1.DistillSource"> & {
  * Use `create(DistillSourceSchema)` to create a new message.
  */
 export const DistillSourceSchema: GenMessage<DistillSource> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 16);
+  messageDesc(file_aven_v1_knowledge, 19);
 
 /**
  * @generated from message aven.v1.TranscriptSelection
@@ -534,7 +635,7 @@ export type TranscriptSelection = Message<"aven.v1.TranscriptSelection"> & {
  * Use `create(TranscriptSelectionSchema)` to create a new message.
  */
 export const TranscriptSelectionSchema: GenMessage<TranscriptSelection> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 17);
+  messageDesc(file_aven_v1_knowledge, 20);
 
 /**
  * @generated from message aven.v1.TextSource
@@ -556,7 +657,7 @@ export type TextSource = Message<"aven.v1.TextSource"> & {
  * Use `create(TextSourceSchema)` to create a new message.
  */
 export const TextSourceSchema: GenMessage<TextSource> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 18);
+  messageDesc(file_aven_v1_knowledge, 21);
 
 /**
  * Runs the user's agent CLI headless to draft notes; may take a minute.
@@ -603,7 +704,7 @@ export type DistillRequest = Message<"aven.v1.DistillRequest"> & {
  * Use `create(DistillRequestSchema)` to create a new message.
  */
 export const DistillRequestSchema: GenMessage<DistillRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 19);
+  messageDesc(file_aven_v1_knowledge, 22);
 
 /**
  * @generated from message aven.v1.DraftNote
@@ -632,7 +733,7 @@ export type DraftNote = Message<"aven.v1.DraftNote"> & {
  * Use `create(DraftNoteSchema)` to create a new message.
  */
 export const DraftNoteSchema: GenMessage<DraftNote> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 20);
+  messageDesc(file_aven_v1_knowledge, 23);
 
 /**
  * @generated from message aven.v1.DistillDraft
@@ -656,7 +757,7 @@ export type DistillDraft = Message<"aven.v1.DistillDraft"> & {
  * Use `create(DistillDraftSchema)` to create a new message.
  */
 export const DistillDraftSchema: GenMessage<DistillDraft> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 21);
+  messageDesc(file_aven_v1_knowledge, 24);
 
 /**
  * @generated from message aven.v1.SaveNotesRequest
@@ -690,7 +791,7 @@ export type SaveNotesRequest = Message<"aven.v1.SaveNotesRequest"> & {
  * Use `create(SaveNotesRequestSchema)` to create a new message.
  */
 export const SaveNotesRequestSchema: GenMessage<SaveNotesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 22);
+  messageDesc(file_aven_v1_knowledge, 25);
 
 /**
  * @generated from message aven.v1.SaveNotesResult
@@ -719,5 +820,5 @@ export type SaveNotesResult = Message<"aven.v1.SaveNotesResult"> & {
  * Use `create(SaveNotesResultSchema)` to create a new message.
  */
 export const SaveNotesResultSchema: GenMessage<SaveNotesResult> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 23);
+  messageDesc(file_aven_v1_knowledge, 26);
 

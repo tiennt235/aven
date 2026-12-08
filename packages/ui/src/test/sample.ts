@@ -193,7 +193,24 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.devices.set("dev_1", create(DeviceSchema, { id: "dev_1", name: "Pixel 9", pairedAtUnixMs: BigInt(Date.now() - 86_400_000 * 3), lastSeenUnixMs: BigInt(Date.now() - 600_000), lastAddress: "100.90.4.7:52114" }));
 
   // M8: a knowledge vault and two Claude Code transcripts of the fix-login worktree.
-  d.addVault({ name: "team-notes", remoteUrl: "https://github.com/dev/team-notes.git", noteCount: 42, lastSyncedAtUnixMs: BigInt(Date.now() - 3_600_000), defaultForProjectIds: [aven.id] });
+  const vault = d.addVault({ name: "team-notes", remoteUrl: "https://github.com/dev/team-notes.git", lastSyncedAtUnixMs: BigInt(Date.now() - 3_600_000), defaultForProjectIds: [aven.id] });
+  // C9: a small linked vault for the knowledge graph: two projects, a hub
+  // note, an orphan, unresolved links and notes without distill frontmatter.
+  const src = "claude-code";
+  d.setVaultGraph(vault.id, [
+    { path: "Projects/aven.md", title: "aven", tags: ["project"], links: ["Topics/Daemon protocol.md", "Topics/Knowledge vaults.md", "Inbox/Login redirect loop.md"] },
+    { path: "Projects/dotfiles.md", title: "dotfiles", tags: ["project"], links: ["Topics/Shell prompt.md"] },
+    { path: "Inbox/Login redirect loop.md", title: "Login redirect loop", tags: ["auth", "debugging"], links: ["Topics/SameSite cookies.md", "Topics/OAuth callback.md"], source: src, project: "aven", kind: "debugging" },
+    { path: "Inbox/Retry budgets.md", title: "Retry budgets", tags: ["reliability"], links: ["Topics/Backoff and jitter.md", "Topics/Daemon protocol.md"], unresolvedLinks: ["Circuit breakers"], source: src, project: "aven", kind: "decision" },
+    { path: "Topics/SameSite cookies.md", title: "SameSite cookies", tags: ["auth", "web"], links: ["Topics/OAuth callback.md"], source: "codex", project: "aven", kind: "detail" },
+    { path: "Topics/OAuth callback.md", title: "OAuth callback", tags: ["auth"], links: ["Topics/SameSite cookies.md"], unresolvedLinks: ["PKCE"], source: src, project: "aven", kind: "pattern" },
+    { path: "Topics/Backoff and jitter.md", title: "Backoff and jitter", tags: ["reliability"], links: ["Inbox/Retry budgets.md"], source: src, project: "aven", kind: "pattern" },
+    { path: "Topics/Daemon protocol.md", title: "Daemon protocol", tags: ["architecture", "protobuf"], links: ["Topics/Knowledge vaults.md", "Topics/Commit conventions.md"], source: src, project: "aven", kind: "convention" },
+    { path: "Topics/Knowledge vaults.md", title: "Knowledge vaults", tags: ["architecture", "knowledge"], links: ["Projects/aven.md"], unresolvedLinks: ["Obsidian sync"], source: "terminal", project: "aven", kind: "decision" },
+    { path: "Topics/Commit conventions.md", title: "Commit conventions", tags: ["git"], source: src, kind: "convention" },
+    { path: "Topics/Shell prompt.md", title: "Shell prompt", tags: ["shell"], links: ["Projects/dotfiles.md"], source: "import", project: "dotfiles", kind: "detail" },
+    { path: "Sources/Reading list.md", title: "Reading list", tags: [] },
+  ]);
   const tnow = Date.now();
   d.transcripts.push(
     {

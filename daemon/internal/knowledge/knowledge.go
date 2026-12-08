@@ -3,8 +3,8 @@
 // (on every machine), distilling selections into notes by running the
 // user's agent CLI headless (claude -p), and committing reviewed notes.
 // It serves list/connect/update/remove/sync_vault, get_vault_index,
-// list/get_transcript(s), distill and save_notes, and publishes vault
-// events.
+// get_vault_graph, list/get_transcript(s), distill and save_notes, and
+// publishes vault events.
 //
 // Aven never calls a model API: distill runs the CLI the user already
 // logged in to. Imported vaults keep their layout; Aven only adds and
@@ -114,6 +114,17 @@ func (s *Service) Register(srv *rpc.Server) {
 			return nil, err
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_VaultIndex{VaultIndex: &avenv1.VaultIndex{Notes: notes}}}, nil
+	})
+	srv.Unary("get_vault_graph", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		v, err := s.vault(ctx, f.GetGetVaultGraph().GetVaultId())
+		if err != nil {
+			return nil, err
+		}
+		notes, err := vaultGraph(v.Path)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_VaultGraph{VaultGraph: &avenv1.VaultGraph{Notes: notes}}}, nil
 	})
 	srv.Unary("list_transcripts", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		list, err := s.ListTranscripts(ctx, f.GetListTranscripts())

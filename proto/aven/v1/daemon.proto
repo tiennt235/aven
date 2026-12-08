@@ -128,6 +128,7 @@ message ClientFrame {
     // Stream: one distill_draft frame, then end. Cancel stops the agent CLI.
     DistillRequest distill = 128;
     SaveNotesRequest save_notes = 129;
+    GetVaultGraphRequest get_vault_graph = 130;
   }
 }
 
@@ -195,6 +196,7 @@ message ServerFrame {
     Transcript transcript = 124;
     DistillDraft distill_draft = 125;
     SaveNotesResult save_notes_result = 126;
+    VaultGraph vault_graph = 127;
   }
 }
 

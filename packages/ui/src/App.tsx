@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsPage } from "./AgentsPage.js";
+import { Inbox } from "./Inbox.js";
+import type { NoticeTarget } from "./notifications.js";
+import { useNotifications } from "./useNotifications.js";
 import { BrowserPane } from "./BrowserPane.js";
 import { BrowserPanes, type BrowserHost } from "./browserHost.js";
 import { browserSocket, type CdpSocketFactory } from "./cdp.js";
@@ -114,6 +117,15 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
     if (machineId === HOST && !worktreeId) return setInstant((i) => ({ sessionId, seq: (i?.seq ?? 0) + 1 }));
     nav.openWorktree(machineId, worktreeId, sessionId);
+  };
+
+  const inbox = useNotifications(fleet);
+  const openNotice = (t: NoticeTarget) => {
+    nav.setDrawerOpen(false);
+    if (t.kind === "session") return openSession(t.machine, t.worktreeId, t.sessionId);
+    if (t.kind === "worktree") return nav.openWorktree(t.machine, t.worktreeId);
+    // The copy may have been cleared from the list since.
+    if (hostState.transfers.has(t.transferId)) nav.setTransfersOpen(true);
   };
 
   // A machine that was removed: back to the host.
@@ -336,6 +348,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         onView={go}
         pickDirectory={pickDirectory}
         onDropPath={dropOnMachine}
+        inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
       />
       <main className={`main ${view.kind === "worktree" || view.kind === "files" ? "flush" : ""}`}>
         {view.kind === "files" ? (

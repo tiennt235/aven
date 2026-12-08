@@ -35,7 +35,7 @@ import { destinationOf, type Destination, type View } from "./view.js";
 /**
  * The sidebar: Home, Projects, Agents and Knowledge with their counts, the
  * selected machine's project and worktree tree, and a bottom row with
- * transfers and the workspace menu (machine switcher, Machines, Settings).
+ * notifications, transfers and the workspace menu (machine switcher, Machines, Settings).
  * Collapsed it is a 64px icon rail; Projects then shows the tree in a
  * flyout on hover or focus.
  */
@@ -52,6 +52,7 @@ export function Sidebar({
   onView,
   pickDirectory,
   onDropPath,
+  inbox,
 }: {
   nav: Nav;
   hostStore: Store;
@@ -69,6 +70,8 @@ export function Sidebar({
   pickDirectory?: PickDirectory | undefined;
   /** A file or folder from a Files view dropped on a machine: copy it there. */
   onDropPath?: (machineId: string, p: DragPayload) => void;
+  /** The notification inbox, first in the bottom row. */
+  inbox?: ReactNode;
 }) {
   const { view, machine, collapsed } = nav;
   const dest = destinationOf(view);
@@ -122,6 +125,7 @@ export function Sidebar({
       </div>
       {onDropPath ? <DropTargets hostState={hostState} status={status} machineLabel={machineLabel} onDropPath={onDropPath} /> : null}
       <div className="sidebar-foot">
+        {inbox}
         <TransfersButton nav={nav} hostStore={hostStore} hostState={hostState} machineLabel={machineLabel} />
         <WorkspaceMenu nav={nav} hostState={hostState} status={status} machineLabel={machineLabel} onView={onView} />
       </div>

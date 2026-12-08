@@ -318,7 +318,7 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 ### Navigation (sidebar)
 - Top to bottom: brand and the collapse toggle; the four destinations Home, Projects, Agents, Knowledge (32px rows with counts: Agents counts agents waiting for input in the attention color, Knowledge counts candidates to review in a muted pill); the selected machine's project and worktree tree under "Projects · machine"; a bottom row. Only the middle scrolls. State lives in `nav.ts` (`useNav`), not in `App.tsx`.
 - Tree: projects expanded by default; collapsing one is remembered in localStorage (`aven.nav`) per machine and project. Worktrees show branch (mono), PR badge, a pencil for uncommitted changes and one status mark per agent. A worktree counts as Projects for the active destination.
-- Bottom row: a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines…, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls and the daemon facts.
+- Bottom row: the notification inbox (below); a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines…, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls and the daemon facts.
 - While a file or folder from a Files view is dragged, a "Copy to" group of connected machines appears above the bottom row as drop targets.
 - Collapsed rail: icons only with tooltips; labels stay for screen readers; count badges sit on the icon's corner. The Projects icon opens the tree in a flyout beside the rail on hover or focus; it follows the button in the DOM, so Tab moves into it, and Escape closes it and returns focus to the icon.
 - Group labels in small caps; rows 26px, 13px text, 16px Lucide icons through the `Icon` wrapper in `icons.tsx` (18px in the nav, 1.75 stroke, never Unicode glyphs).
@@ -388,6 +388,13 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 - Reduced motion, and vaults over 1,500 nodes: the layout runs off screen in 12ms slices, then paints (a large vault paints progress every 300ms); no animation.
 - The canvas is `role="img"` with a summary; the List view (Tabs: Graph / List) carries the same notes, search and filters, with arrow-key roving focus.
 - "Open in Obsidian" (`obsidian://open?vault=<vault folder name>&file=<path>`) appears only in the desktop app on the host.
+
+### Notification inbox
+- A bell in the sidebar's bottom row (expanded and rail) with the unread count in an attention badge. It opens a Popover, registered with useOverlay: newest first, Up/Down/Home/End move (Down from the bell enters the list), Enter or click opens the target and marks it read, and "Mark all read" clears the count. In the rail it opens beside the rail.
+- Events come from `notifications.ts`, a pure deriver over each machine's store changes: agent needs input, finished or failed; PR checks turning failing, or passing after pending or failing; changes requested on a PR; a copy finished or failed. Nothing is reported for the first listing or for a PR seen for the first time; ids are stable per transition, so a repeat is dropped. Each event has its machine, project / worktree (or "instant", or the copied file and route), time and target: the agent's terminal, the worktree (its PR band) or the Transfers panel.
+- Events live in memory and are lost on reload, by design. What is read (a time plus opened ids) is kept in localStorage (`aven.notifications.read`).
+- Transfers keep their own bottom-row button: the inbox records finished and failed copies, but live progress and Cancel stay in the Transfers panel.
+- No desktop OS notifications: the preload bridge has no notification call, and this change adds none.
 
 ### Agents page
 - Tabs Runs, Profiles, Providers. The workspace menu's Agent profiles and Settings' Open Profiles land on Profiles.

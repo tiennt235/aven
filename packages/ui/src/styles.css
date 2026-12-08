@@ -531,6 +531,7 @@ textarea.input { resize: vertical; }
 .ctx-resize:hover, .ctx-resize.dragging, .ctx-resize:focus-visible { background: color-mix(in srgb, var(--aven-accent) 45%, transparent); outline: none; }
 .ctx-head { display: flex; align-items: center; gap: 2px; padding-right: 4px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .ctx-head .ctx-tabs { flex: 1; min-width: 0; border-bottom: 0; }
+.ctx-head .tab-label { min-height: 32px; padding: 0 8px; }
 .tab-count { margin-left: 6px; font-size: var(--text-2xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .ctx-body { flex: 1; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; }
 .ctx-body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -967,26 +968,6 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   .main-header:has(> h1:only-child) { display: none; }
   .table td:first-child { width: 96px; }
   .table td.num { width: 88px; white-space: nowrap; }
-  /* Ports and forwards: a stacked list, one block per port. */
-  .ports-table thead { display: none; }
-  .table.ports-table tr, .table.forwards-table tr {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px;
-    padding: 8px 0; border-top: 1px solid var(--border);
-  }
-  .table.ports-table tbody tr:first-child, .table.forwards-table tr:first-child { border-top: 0; }
-  .table.ports-table td, .table.forwards-table td { border: 0; padding: 0; width: auto !important; min-width: 0; }
-  .ports-table tr { grid-template-areas: "num addr act" "proc proc proc" "wt wt wt"; }
-  .ports-table .port-num { grid-area: num; font-weight: 600; }
-  .ports-table .port-addr { grid-area: addr; }
-  .ports-table .port-proc { grid-area: proc; font-size: var(--text-xs); }
-  .ports-table .port-wt { grid-area: wt; font-size: var(--text-xs); }
-  .ports-table .port-act { grid-area: act; }
-  .forwards-table tr { grid-template-areas: "target target act" "url url url" "status status conns"; }
-  .forwards-table .fw-target { grid-area: target; }
-  .forwards-table .fw-url { grid-area: url; }
-  .forwards-table .fw-status { grid-area: status; font-size: var(--text-xs); }
-  .forwards-table .fw-conns { grid-area: conns; font-size: var(--text-xs); text-align: right; }
-  .forwards-table .fw-act { grid-area: act; }
   /* Worktree header: title row, then actions, then the path. */
   .wt-header { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 8px; gap: 6px; }
   .wt-title { flex-wrap: wrap; row-gap: 2px; }
@@ -1008,6 +989,30 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   .browser-pane { border-left: 0; border-top: 1px solid var(--border); }
   .provider-row { grid-template-columns: minmax(0, 1fr) auto; }
   .provider-state { grid-column: 1 / -1; }
+}
+
+/* Ports and forwards: a stacked list, one block per port, when the panel is narrow (phones, tablets with the sidebar). */
+.ports-panel { container-type: inline-size; }
+@container (max-width: 600px) {
+  .ports-table thead { display: none; }
+  .table.ports-table tr, .table.forwards-table tr {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px;
+    padding: 8px 0; border-top: 1px solid var(--border);
+  }
+  .table.ports-table tbody tr:first-child, .table.forwards-table tr:first-child { border-top: 0; }
+  .table.ports-table td, .table.forwards-table td { border: 0; padding: 0; width: auto !important; min-width: 0; }
+  .ports-table tr { grid-template-areas: "num addr act" "proc proc proc" "wt wt wt"; }
+  .ports-table .port-num { grid-area: num; font-weight: 600; }
+  .ports-table .port-addr { grid-area: addr; }
+  .ports-table .port-proc { grid-area: proc; font-size: var(--text-xs); }
+  .ports-table .port-wt { grid-area: wt; font-size: var(--text-xs); }
+  .ports-table .port-act { grid-area: act; }
+  .forwards-table tr { grid-template-areas: "target target act" "url url url" "status status conns"; }
+  .forwards-table .fw-target { grid-area: target; }
+  .forwards-table .fw-url { grid-area: url; }
+  .forwards-table .fw-status { grid-area: status; font-size: var(--text-xs); }
+  .forwards-table .fw-conns { grid-area: conns; font-size: var(--text-xs); text-align: right; }
+  .forwards-table .fw-act { grid-area: act; }
 }
 
 /* Agents dashboard below 900px: kind and age on the first line, place and detail below. */

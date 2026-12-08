@@ -55,7 +55,7 @@ export function PortsPanel({
   };
 
   return (
-    <section className="panel" aria-label="Ports">
+    <section className="panel ports-panel" aria-label="Ports">
       <div className="panel-head">
         <h2>Ports</h2>
         {remote ? (

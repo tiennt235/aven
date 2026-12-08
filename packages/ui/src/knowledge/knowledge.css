@@ -21,8 +21,9 @@
 .kn-mode input { margin: 0; }
 .kn-vaults { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .kn-vault { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.kn-vault-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.kn-vault-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kn-vault-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.kn-vault-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.kn-vault-head > .row { flex-wrap: wrap; }
 .kn-vault-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; word-break: break-all; }
 .kn-projects { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .kn-projects legend { margin-bottom: 4px; }

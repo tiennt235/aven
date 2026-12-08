@@ -62,7 +62,13 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
     // Keep the test daemon away from the user's ~/.aven data.
     daemon = spawn(bin, ["serve", "--socket", sock, "--db", join(dir, "a.db"), "--worktree-root", join(dir, "wt")], {
       stdio: "ignore",
-      env: { ...process.env, AVEN_HOME: join(dir, "home"), PATH: `${fakeBin}${delimiter}${process.env.PATH}` },
+      env: {
+        ...process.env,
+        AVEN_HOME: join(dir, "home"),
+        // The fake CLIs must stay first on PATH.
+        AVEN_SKIP_SHELL_PATH: "1",
+        PATH: `${fakeBin}${delimiter}${process.env.PATH}`,
+      },
     });
     for (let i = 0; ; i++) {
       try {

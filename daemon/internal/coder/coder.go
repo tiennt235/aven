@@ -5,8 +5,10 @@
 // module, which is AGPL-3.0; Aven is Apache-2.0.
 //
 // Credentials are the coder CLI's (`coder login`) or CODER_URL and
-// CODER_SESSION_TOKEN. They are read when needed and never stored or
-// logged.
+// CODER_SESSION_TOKEN. The token comes from the env, the CLI's `session`
+// file, or, when the CLI keeps it in the OS keyring (the default on macOS
+// and Windows since v2.29), `coder login token`. They are read when needed
+// and never stored or logged.
 package coder
 
 import (
@@ -19,6 +21,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -49,8 +52,40 @@ func ConfigDir() (string, error) {
 	return filepath.Join(d, "coderv2"), nil
 }
 
+// cliTokenTimeout bounds `coder login token`.
+const cliTokenTimeout = 5 * time.Second
+
+// runCLIToken prints the coder CLI's session token for deploymentURL. The
+// keyring entry is keyed by deployment URL, and with only a url file the
+// CLI does not know it ("nil server URL"), so it gets CODER_URL in its env
+// (works whether or not --url is a global flag). A package var so tests
+// can fake it. Its output may hold the token: callers must never log it or
+// put it in an error.
+var runCLIToken = func(ctx context.Context, deploymentURL string) ([]byte, error) {
+	bin, err := exec.LookPath("coder")
+	if err != nil {
+		return nil, ErrNoCLI
+	}
+	cmd := exec.CommandContext(ctx, bin, "login", "token")
+	cmd.Env = append(os.Environ(), "CODER_URL="+deploymentURL)
+	return cmd.Output()
+}
+
+// cliToken asks the coder CLI for its token for deploymentURL, "" on any
+// failure.
+func cliToken(deploymentURL string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), cliTokenTimeout)
+	defer cancel()
+	out, err := runCLIToken(ctx, deploymentURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // LoadCredentials reads CODER_URL / CODER_SESSION_TOKEN, falling back to
-// the files `url` and `session` in ConfigDir for whichever is unset.
+// the files `url` and `session` in ConfigDir for whichever is unset, then
+// for the token to `coder login token` (keyring storage).
 func LoadCredentials() (*Credentials, error) {
 	rawURL, token := os.Getenv("CODER_URL"), os.Getenv("CODER_SESSION_TOKEN")
 	if rawURL == "" || token == "" {
@@ -64,6 +99,12 @@ func LoadCredentials() (*Credentials, error) {
 		if token == "" {
 			token = readTrim(filepath.Join(dir, "session"))
 		}
+	}
+	if rawURL == "" {
+		return nil, ErrNotLoggedIn
+	}
+	if token == "" {
+		token = cliToken(rawURL)
 	}
 	if rawURL == "" || token == "" {
 		return nil, ErrNotLoggedIn

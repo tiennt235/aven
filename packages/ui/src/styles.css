@@ -260,6 +260,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--muted-foreground); }
 .btn.ghost:hover:not(:disabled) { color: var(--foreground); border-color: var(--border); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+/* Hover feedback on every control and row: one fast color step. */
+.btn, .icon-btn, .menu-item, .nav-row, .machine, .tab-label, .tab-close, .tab-new, .agent-row {
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
 .icon-btn {
   width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); flex: none; display: inline-grid; place-items: center;
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--text-lg); line-height: 1; cursor: pointer;

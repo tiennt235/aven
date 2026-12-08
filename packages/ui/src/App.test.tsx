@@ -111,7 +111,7 @@ describe("App", () => {
     const { d, wt } = seeded();
     start(d);
     fireEvent.click(await screen.findByText("fix-login"));
-    fireEvent.click(await screen.findByRole("button", { name: "Start agent ▾" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start agent" }));
 
     const codex = await screen.findByRole("menuitem", { name: /Codex/ });
     expect(codex).toHaveProperty("disabled", true);

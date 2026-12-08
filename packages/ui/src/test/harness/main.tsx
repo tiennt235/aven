@@ -11,6 +11,12 @@ import { iframeBrowserHost, paintedCdpBrowser } from "./shell.js";
 
 const params = new URLSearchParams(location.search);
 const daemon = params.has("empty") ? new (await import("../fakeDaemon.js")).FakeDaemon() : sampleDaemon();
+// ?bigvault: a generated 5k-note vault in place of the sample one (graph performance).
+if (params.has("bigvault")) {
+  const { generateVault } = await import("../graphFixture.js");
+  const v = [...daemon.vaults.values()][0];
+  if (v) daemon.setVaultGraph(v.id, generateVault(Number(params.get("bigvault")) || 5000));
+}
 if (params.has("noauth")) {
   daemon.github = { ...daemon.github, authenticated: false, login: "", source: "", error: "gh: not logged in to any GitHub hosts" };
 }

@@ -36,9 +36,17 @@ function createWindow(): void {
     win = null;
     tabs.reset();
   });
-  // A reload starts a renderer with no browser panes; drop the old one's views.
+  // A reload starts a renderer with no browser panes; drop the old one's views,
+  // and give it a fresh daemon connection (its call ids restart at 1, which
+  // would collide with the old renderer's still-open streams). The first load
+  // keeps the link main already opened. Browser panes are separate web
+  // contents, so their navigations never get here.
+  let loaded = false;
+  win.webContents.on("did-finish-load", () => (loaded = true));
   win.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) tabs.closeAll();
+    if (!details.isMainFrame || details.isSameDocument) return;
+    tabs.closeAll();
+    if (loaded) link.restart();
   });
   win.webContents.on("render-process-gone", () => tabs.closeAll());
 

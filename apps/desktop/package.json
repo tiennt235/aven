@@ -15,7 +15,8 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
-    "dist": "node ../../scripts/dist.mjs"
+    "dist": "node ../../scripts/dist.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "ws": "^8.23.1"
@@ -33,6 +34,7 @@
     "electron-vite": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

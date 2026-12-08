@@ -98,15 +98,17 @@ export type NavShortcut =
   | { kind: "destination"; to: Destination }
   | { kind: "worktree"; dir: 1 | -1 }
   | { kind: "toggle-sidebar" }
-  | { kind: "toggle-panel" };
+  | { kind: "toggle-panel" }
+  | { kind: "palette" };
 
 export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
 /**
  * The navigation shortcut a key press means, if any: Cmd/Ctrl+1..4 for the
  * destinations, Alt+Up/Down for the previous or next worktree, Cmd/Ctrl+B
- * for the sidebar. On Linux and Windows Ctrl+B stays with a focused
- * terminal (readline, tmux), so inTerminal turns it off there.
+ * for the sidebar, Cmd/Ctrl+K for the command palette. On Linux and Windows
+ * Ctrl+B and Ctrl+K stay with a focused terminal (readline, tmux), so
+ * inTerminal turns them off there.
  */
 export function navShortcut(
   e: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
@@ -118,6 +120,7 @@ export function navShortcut(
     const n = /^Digit([1-4])$/.exec(e.code)?.[1];
     if (n) return { kind: "destination", to: destinations[Number(n) - 1]! };
     if (e.code === "KeyB" && (mac || !inTerminal)) return { kind: "toggle-sidebar" };
+    if (e.code === "KeyK" && (mac || !inTerminal)) return { kind: "palette" };
   }
   // Cmd/Ctrl+Alt+B: the context panel (VS Code's secondary side bar key).
   // Ctrl+Alt is AltGr on Windows layouts, so a focused terminal keeps it there.

@@ -26,6 +26,8 @@ export type ProfilesClient = Pick<
 
 export interface ProfilesPanelProps {
   client: ProfilesClient;
+  /** Changes each time quick create asks for a new profile: the New menu opens. */
+  openNew?: number | undefined;
 }
 
 /**
@@ -39,7 +41,7 @@ type Selection = { name: string } | { template: AgentProfile | null; seq: number
  * with a form and a raw YAML tab, Save/Delete, and a preview of what the
  * profile runs.
  */
-export function ProfilesPanel({ client }: ProfilesPanelProps) {
+export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
   const [list, setList] = useState<AgentProfileList | null>(null);
   const [sel, setSel] = useState<Selection>(null);
   const [templates, setTemplates] = useState<AgentProfile[] | null>(null);
@@ -78,7 +80,7 @@ export function ProfilesPanel({ client }: ProfilesPanelProps) {
       <aside className="profiles-list" aria-label="Agent profiles">
         <div className="section-head first">
           <h2>Profiles</h2>
-          <NewProfileMenu templates={templates} error={templatesError} onPick={startNew} />
+          <NewProfileMenu key={openNew ?? 0} open={Boolean(openNew)} templates={templates} error={templatesError} onPick={startNew} />
         </div>
         {load.error ? <ErrorState message={load.error} onRetry={() => void reload()} /> : null}
         {list === null && !load.error ? <LoadingState /> : null}
@@ -151,16 +153,18 @@ export function ProfilesPanel({ client }: ProfilesPanelProps) {
  * opens an unsaved editor; nothing is written until Save.
  */
 function NewProfileMenu({
+  open,
   templates,
   error,
   onPick,
 }: {
+  open: boolean;
   templates: AgentProfile[] | null;
   error: string;
   onPick: (template: AgentProfile | null) => void;
 }) {
   return (
-    <MenuButton label="New" menuLabel="New profile" buttonClassName="btn small-btn" menuClassName="profiles-new-menu">
+    <MenuButton label="New" menuLabel="New profile" buttonClassName="btn small-btn" menuClassName="profiles-new-menu" defaultOpen={open}>
       {(close) => {
         const pick = (t: AgentProfile | null) => {
           close();

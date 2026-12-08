@@ -3,6 +3,7 @@ import type {
   ConnectVaultRequestSchema,
   DistillDraft,
   DistillRequestSchema,
+  GraphNote,
   SaveNotesRequestSchema,
   SaveNotesResult,
   Transcript,
@@ -494,6 +495,11 @@ export class AvenClient {
 
   async getVaultIndex(vaultId: string): Promise<VaultNote[]> {
     return (await this.request({ case: "getVaultIndex", value: { vaultId } }, "vaultIndex")).notes;
+  }
+
+  /** Every note with its tags, distill frontmatter and resolved wikilinks; read-only. */
+  async getVaultGraph(vaultId: string): Promise<GraphNote[]> {
+    return (await this.request({ case: "getVaultGraph", value: { vaultId } }, "vaultGraph")).notes;
   }
 
   async listTranscripts(cwd = "", limit = 0): Promise<TranscriptSummary[]> {

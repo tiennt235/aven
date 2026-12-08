@@ -223,7 +223,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     } catch (e) {
       return toast({ text: `Could not open ${r.url} from ${from}: ${describeError(e)}`, bad: true });
     }
-    if (!isOpenable(url)) return toast({ text: `Not opening ${r.url} from ${from}: only http, https and file URLs open.`, bad: true });
+    if (!isOpenable(url)) return toast({ text: `Not opening ${r.url} from ${from}: only http, https, file and obsidian://open URLs open.`, bad: true });
     const st = fleet.has(machineId) ? fleet.store(machineId).getState() : null;
     const wt =
       (r.sessionId && st?.sessions.get(r.sessionId)?.worktreeId) ||

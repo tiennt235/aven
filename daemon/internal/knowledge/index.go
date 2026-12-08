@@ -18,7 +18,17 @@ const maxNoteBytes = 256 << 10
 // .obsidian, .git, .trash and other dot folders.
 func vaultIndex(root string) ([]*avenv1.VaultNote, error) {
 	var notes []*avenv1.VaultNote
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err := walkNotes(root, func(rel string, m noteMeta) {
+		notes = append(notes, &avenv1.VaultNote{Path: rel, Title: m.title, Tags: m.tags})
+	})
+	return notes, err
+}
+
+// walkNotes calls fn for every markdown note under root (dot folders
+// skipped) with its slash path and what parseMeta found in its first
+// maxNoteBytes; the title falls back to the file name.
+func walkNotes(root string, fn func(rel string, m noteMeta)) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if p == root {
 				return err
@@ -35,18 +45,16 @@ func vaultIndex(root string) ([]*avenv1.VaultNote, error) {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, p)
-		n := &avenv1.VaultNote{Path: filepath.ToSlash(rel)}
-		data, err := readHead(p)
-		if err == nil {
-			n.Title, n.Tags = parseNote(string(data))
+		var m noteMeta
+		if data, err := readHead(p); err == nil {
+			m = parseMeta(string(data))
 		}
-		if n.Title == "" {
-			n.Title = strings.TrimSuffix(d.Name(), filepath.Ext(d.Name()))
+		if m.title == "" {
+			m.title = strings.TrimSuffix(d.Name(), filepath.Ext(d.Name()))
 		}
-		notes = append(notes, n)
+		fn(filepath.ToSlash(rel), m)
 		return nil
 	})
-	return notes, err
 }
 
 func readHead(p string) ([]byte, error) {
@@ -63,21 +71,48 @@ func readHead(p string) ([]byte, error) {
 var (
 	inlineTagRe = regexp.MustCompile(`(?:^|\s)#([\p{L}_][\p{L}\p{N}_/-]*)`)
 	headingRe   = regexp.MustCompile(`^#\s+(.+?)\s*#*\s*$`)
+	// [[target]], [[target|alias]], [[target#heading]], ![[embed]].
+	wikilinkRe = regexp.MustCompile(`\[\[([^\[\]\n]+?)\]\]`)
 )
+
+// noteMeta is what the graph and index read from a note.
+type noteMeta struct {
+	title   string
+	tags    []string
+	aliases []string
+	// Frontmatter keys distill writes.
+	source, project, kind string
+	// Wikilink and embed targets as written, without alias or heading, in
+	// order; duplicates kept.
+	links []string
+}
 
 // parseNote returns a note's title (frontmatter title, else first "# "
 // heading) and tags (frontmatter tags plus inline #tags outside code).
 func parseNote(md string) (string, []string) {
+	m := parseMeta(md)
+	return m.title, m.tags
+}
+
+// parseMeta reads a note's frontmatter, title, tags and wikilinks; tags
+// and links inside fenced code blocks and inline code are ignored.
+func parseMeta(md string) noteMeta {
 	md = strings.ReplaceAll(md, "\r\n", "\n")
 	fm, body := splitFrontmatter(md)
-	title := scalar(fm["title"])
-	var tags []string
+	m := noteMeta{
+		title:   scalar(fm["title"]),
+		aliases: listItems(fm["aliases"]),
+		source:  scalar(fm["source"]),
+		project: scalar(fm["project"]),
+		kind:    scalar(fm["kind"]),
+	}
+	m.aliases = append(m.aliases, listItems(fm["alias"])...)
 	seen := map[string]bool{}
 	add := func(t string) {
 		t = strings.TrimPrefix(strings.TrimSpace(t), "#")
 		if t != "" && !seen[t] {
 			seen[t] = true
-			tags = append(tags, t)
+			m.tags = append(m.tags, t)
 		}
 	}
 	for _, t := range listValue(fm["tags"]) {
@@ -93,28 +128,75 @@ func parseNote(md string) (string, []string) {
 		if inFence {
 			continue
 		}
-		if m := headingRe.FindStringSubmatch(trimmed); m != nil {
-			if title == "" {
-				title = m[1]
+		code := stripInlineCode(line)
+		for _, l := range wikilinkRe.FindAllStringSubmatch(code, -1) {
+			if t := linkTarget(l[1]); t != "" {
+				m.links = append(m.links, t)
+			}
+		}
+		if h := headingRe.FindStringSubmatch(trimmed); h != nil {
+			if m.title == "" {
+				m.title = h[1]
 			}
 			continue
 		}
-		for _, m := range inlineTagRe.FindAllStringSubmatch(stripInlineCode(line), -1) {
-			add(m[1])
+		for _, t := range inlineTagRe.FindAllStringSubmatch(code, -1) {
+			add(t[1])
 		}
 	}
-	sort.Strings(tags)
-	return title, tags
+	sort.Strings(m.tags)
+	return m
 }
 
+// linkTarget drops a wikilink's alias ("|", or "\|" inside a table) and
+// heading or block part ("#"); "" for a link to a heading of the same note.
+func linkTarget(inner string) string {
+	if i := strings.IndexByte(inner, '|'); i >= 0 {
+		inner = strings.TrimSuffix(inner[:i], "\\")
+	}
+	if i := strings.IndexByte(inner, '#'); i >= 0 {
+		inner = inner[:i]
+	}
+	return strings.TrimSpace(inner)
+}
+
+// stripInlineCode blanks code spans: a run of n backticks up to the next
+// run of exactly n (CommonMark); an unclosed run is literal text.
 func stripInlineCode(line string) string {
-	parts := strings.Split(line, "`")
 	var b strings.Builder
-	for i, p := range parts {
-		if i%2 == 0 {
-			b.WriteString(p)
-			b.WriteByte(' ')
+	for i := 0; i < len(line); {
+		if line[i] != '`' {
+			b.WriteByte(line[i])
+			i++
+			continue
 		}
+		n := 0
+		for i+n < len(line) && line[i+n] == '`' {
+			n++
+		}
+		end := -1
+		for j := i + n; j < len(line); {
+			if line[j] != '`' {
+				j++
+				continue
+			}
+			m := 0
+			for j+m < len(line) && line[j+m] == '`' {
+				m++
+			}
+			if m == n {
+				end = j + m
+				break
+			}
+			j += m
+		}
+		if end < 0 {
+			b.WriteString(line[i : i+n])
+			i += n
+			continue
+		}
+		b.WriteByte(' ')
+		i = end
 	}
 	return b.String()
 }
@@ -160,6 +242,23 @@ func scalar(v string) string {
 		v = v[1 : len(v)-1]
 	}
 	return v
+}
+
+// listItems reads a YAML list ([a, b] or "- a" lines) or a comma
+// separated string, keeping spaces inside items ("aliases: [Retry budget]").
+func listItems(v string) []string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil
+	}
+	v = strings.TrimSuffix(strings.TrimPrefix(v, "["), "]")
+	var out []string
+	for _, f := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == '\n' }) {
+		if f = scalar(strings.TrimSpace(f)); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // listValue reads a YAML list ([a, b] or "- a" lines) or a comma/space

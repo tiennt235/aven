@@ -83,6 +83,34 @@ message GetVaultIndexRequest {
   string vault_id = 1;
 }
 
+// A note with its outgoing links, for the knowledge graph.
+message GraphNote {
+  // Relative to the vault root, e.g. "Inbox/Retry budgets.md".
+  string path = 1;
+  string title = 2;
+  repeated string tags = 3;
+  // Notes this one links to ([[a]], [[a|alias]], [[a#heading]], ![[a]]),
+  // as vault paths, resolved like Obsidian: by path, file name, alias or
+  // title. Each target once, in order of appearance; no self links.
+  repeated string links = 4;
+  // Link targets with no note in the vault, as written (without alias or
+  // heading). Attachment embeds (![[x.png]]) are left out.
+  repeated string unresolved_links = 5;
+  // Frontmatter that distill writes; empty when absent.
+  string source = 6;
+  string project = 7;
+  string kind = 8;
+}
+
+message VaultGraph {
+  repeated GraphNote notes = 1;
+}
+
+// Read-only; links in code blocks and inline code are ignored.
+message GetVaultGraphRequest {
+  string vault_id = 1;
+}
+
 // --- Sources ---
 
 message TranscriptSummary {

@@ -55,7 +55,9 @@ import {
   type Device,
   type RemoteAccess,
   VaultSchema,
+  GraphNoteSchema,
   type DistillRequest,
+  type GraphNote,
   type TranscriptMessage,
   type TranscriptSummary,
   type Vault,
@@ -218,6 +220,8 @@ export class FakeDaemon {
   // --- knowledge (M8), host only ---
   readonly vaults = new Map<string, Vault>();
   readonly transcripts: { summary: TranscriptSummary; messages: TranscriptMessage[] }[] = [];
+  /** get_vault_graph per vault id; get_vault_index answers from it too. */
+  readonly vaultGraphs = new Map<string, GraphNote[]>();
   /** Answers distill; default: one note quoting the first text source. */
   distillDraft: (req: DistillRequest) => { notes: { path: string; markdown: string }[]; remarks: string } = (req) => {
     const text = req.sources.map((s) => (s.kind.case === "text" ? s.kind.value.text : "")).join("\n").trim();
@@ -632,6 +636,14 @@ export class FakeDaemon {
     return vault;
   }
 
+  /** Sets a vault's notes and links (get_vault_graph and get_vault_index) and its note count. */
+  setVaultGraph(vaultId: string, notes: MessageInitShape<typeof GraphNoteSchema>[]): void {
+    const graph = notes.map((n) => create(GraphNoteSchema, n));
+    this.vaultGraphs.set(vaultId, graph);
+    const v = this.vaults.get(vaultId);
+    if (v) this.vaults.set(vaultId, create(VaultSchema, { ...v, noteCount: graph.length }));
+  }
+
   /** A frame for a remote machine: its daemon answers on the same link. */
   private forward(c: Conn, f: ClientFrame): void {
     const m = this.machines.get(f.machine);
@@ -1040,8 +1052,13 @@ export class FakeDaemon {
         this.vaults.set(v.id, v);
         return { case: "vault", value: v };
       }
-      case "getVaultIndex":
-        return { case: "vaultIndex", value: { notes: [] } };
+      case "getVaultIndex": {
+        const graph = this.vaultGraphs.get(x.value.vaultId) ?? [];
+        return { case: "vaultIndex", value: { notes: graph.map(({ path, title, tags }) => ({ path, title, tags })) } };
+      }
+      case "getVaultGraph":
+        if (!this.vaults.has(x.value.vaultId)) throw new Fail(ErrorCode.NOT_FOUND, "vault not found");
+        return { case: "vaultGraph", value: { notes: this.vaultGraphs.get(x.value.vaultId) ?? [] } };
       case "listTranscripts": {
         const cwd = x.value.cwd;
         const list = this.transcripts.map((t) => t.summary).filter((t) => !cwd || t.cwd === cwd);

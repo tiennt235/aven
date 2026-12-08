@@ -1,3 +1,5 @@
+import { X } from "lucide-react";
+import { Icon } from "./icons.js";
 import { TransferState, type Transfer } from "@aven/protocol";
 import { baseName, formatSize } from "./files.js";
 import type { Store, StoreState } from "./store.js";
@@ -50,7 +52,7 @@ function TransferRow({ t, hostStore, label }: { t: Transfer; hostStore: Store; l
         </span>
         {active(t) ? (
           <button type="button" className="icon-btn" aria-label={`Cancel transfer of ${baseName(t.srcPath)}`} title="Cancel" disabled={cancel.busy} onClick={() => cancel.run(() => hostStore.cancelTransfer(t.id))}>
-            ×
+            <Icon icon={X} />
           </button>
         ) : null}
       </div>

@@ -1,3 +1,5 @@
+import { ArrowLeft } from "lucide-react";
+import { Icon } from "../icons.js";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Transcript, TranscriptSummary } from "@aven/protocol";
 import { useAction } from "../useAction.js";
@@ -77,7 +79,8 @@ export function TranscriptSource({
       <div className="kn-transcript">
         <div className="kn-transcript-head">
           <button type="button" className="btn small-btn ghost" onClick={() => setOpen(null)}>
-            ← Transcripts
+            <Icon icon={ArrowLeft} />
+            Transcripts
           </button>
           <strong className="kn-ellipsis">{open.summary?.title}</strong>
           <span className="muted small">

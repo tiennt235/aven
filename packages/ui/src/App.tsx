@@ -19,7 +19,6 @@ import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
 import { HostView } from "./HostView.js";
-import { MenuIcon } from "./icons.js";
 import { worktreeLabel } from "./model.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
 import { machineDot, machineStateText } from "./machines.js";
@@ -27,6 +26,8 @@ import { Sidebar } from "./Sidebar.js";
 import { useConnection } from "./useConnection.js";
 import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
+import { Menu } from "lucide-react";
+import { Icon, ICON } from "./icons.js";
 
 export interface AppProps {
   connection: Connection;
@@ -257,7 +258,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
       <header className="topbar">
         <button type="button" className="icon-btn nav-toggle" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)}>
-          <MenuIcon />
+          <Icon icon={Menu} size={ICON.nav} />
         </button>
         <span className="topbar-title ellipsis">{topbarTitle}</span>
         {needsInput > 0 ? (

@@ -5,11 +5,12 @@ import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "./forms.js"
 import type { DragPayload } from "./fileEnv.js";
 import { MachineList } from "./machines.js";
 import { TransfersPanel } from "./TransfersPanel.js";
-import { AgentsIcon, BranchIcon, ChevronIcon, FilesIcon, GearIcon, KnowledgeIcon, ProfilesIcon, TrunkIcon } from "./icons.js";
 import { PrBadge } from "./pr.js";
 import { statusClass, statusLabel, worktreeLabel, worktreeOrder } from "./model.js";
 import type { Store, StoreState } from "./store.js";
 import type { View } from "./view.js";
+import { BookOpen, Bot, ChevronRight, Folder, GitBranch, GitCommitVertical, Layers, PencilLine, Plus, Settings } from "lucide-react";
+import { Icon, ICON } from "./icons.js";
 
 export function Sidebar({
   hostStore,
@@ -60,7 +61,7 @@ export function Sidebar({
           aria-pressed={view.kind === "settings"}
           onClick={() => onView({ kind: "settings" })}
         >
-          <GearIcon />
+          <Icon icon={Settings} />
         </button>
       </div>
       <nav>
@@ -71,7 +72,7 @@ export function Sidebar({
           onClick={() => onView({ kind: "agents" })}
         >
           <span className="glyph" aria-hidden>
-            <AgentsIcon />
+            <Icon icon={Bot} size={ICON.nav} />
           </span>
           <span className="grow">Agents</span>
           {needsInput > 0 ? (
@@ -87,7 +88,7 @@ export function Sidebar({
           onClick={() => onView({ kind: "files" })}
         >
           <span className="glyph" aria-hidden>
-            <FilesIcon />
+            <Icon icon={Folder} size={ICON.nav} />
           </span>
           <span className="grow">Files{machine ? <span className="muted"> · {machineName}</span> : null}</span>
         </button>
@@ -98,7 +99,7 @@ export function Sidebar({
           onClick={() => onView({ kind: "profiles" })}
         >
           <span className="glyph" aria-hidden>
-            <ProfilesIcon />
+            <Icon icon={Layers} size={ICON.nav} />
           </span>
           <span className="grow">Profiles{machine ? <span className="muted"> · {machineName}</span> : null}</span>
         </button>
@@ -110,7 +111,7 @@ export function Sidebar({
           onClick={() => onView({ kind: "knowledge" })}
         >
           <span className="glyph" aria-hidden>
-            <KnowledgeIcon />
+            <Icon icon={BookOpen} size={ICON.nav} />
           </span>
           <span className="grow">Knowledge</span>
         </button>
@@ -127,7 +128,7 @@ export function Sidebar({
             disabled={!connected}
             onClick={() => setAdding((v) => !v)}
           >
-            +
+            <Icon icon={Plus} />
           </button>
         </div>
         {adding && store ? (
@@ -197,7 +198,7 @@ function ProjectNode({
           onClick={() => setOpen((v) => !v)}
         >
           <span className={`caret ${open ? "open" : ""}`} aria-hidden>
-            <ChevronIcon />
+            <Icon icon={ChevronRight} size={ICON.sm} />
           </span>
           <span className="grow ellipsis">{project.name}</span>
         </button>
@@ -212,7 +213,7 @@ function ProjectNode({
             setCreating((v) => !v);
           }}
         >
-          +
+          <Icon icon={Plus} />
         </button>
       </div>
       {creating ? (
@@ -240,13 +241,13 @@ function ProjectNode({
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}
                 >
                   <span className="branch-glyph" aria-hidden>
-                    {w.isMain ? <TrunkIcon /> : <BranchIcon />}
+                    <Icon icon={w.isMain ? GitCommitVertical : GitBranch} size={ICON.sm} />
                   </span>
                   <span className="grow ellipsis mono">{worktreeLabel(w)}</span>
                   <PrBadge entry={prs.get(w.id)} />
                   {w.dirty ? (
-                    <span className="dirty" title="Uncommitted changes" aria-label="uncommitted changes">
-                      M
+                    <span className="dirty" role="img" title="Uncommitted changes" aria-label="uncommitted changes">
+                      <Icon icon={PencilLine} size={12} />
                     </span>
                   ) : null}
                   {mine.map((a) => (

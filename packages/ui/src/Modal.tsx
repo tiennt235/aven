@@ -1,3 +1,5 @@
+import { X } from "lucide-react";
+import { Icon } from "./icons.js";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useOverlay } from "./overlay.js";
 
@@ -16,7 +18,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         <header className="modal-head">
           <h2>{title}</h2>
           <button type="button" className="icon-btn" aria-label="Close dialog" onClick={onClose}>
-            ×
+            <Icon icon={X} />
           </button>
         </header>
         <div className="modal-body">{children}</div>

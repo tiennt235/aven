@@ -1,3 +1,5 @@
+import { Plus } from "lucide-react";
+import { Icon } from "./icons.js";
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { CoderWorkspaceStatus, MachineState, type CoderStatus, type CoderWorkspace, type Machine, type SshConfigHost } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
@@ -92,7 +94,7 @@ export function MachineList({
           disabled={status.state !== "connected"}
           onClick={() => setAdding((v) => !v)}
         >
-          +
+          <Icon icon={Plus} />
         </button>
       </div>
       <button

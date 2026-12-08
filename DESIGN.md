@@ -262,7 +262,7 @@ Scale tokens: `--text-2xs` 11 · `--text-xs` 12 · `--text-sm` 13 · `--text-md`
 
 - **Shell:** a 240px sidebar spanning the window height (a 64px icon rail when collapsed, remembered per client), a 52px top bar over the page, and a fluid main area. The top bar holds the breadcrumb (machine / destination / project / worktree), the connection state and the waiting-agents badge; it is a window drag region on desktop. Pages keep their own h1. Worktree and Files views are flush (no padding) so terminals reach the edges; other views pad 28px 32px with content capped at 720 to 960px.
 - **Spacing scale:** 2, 4, 6, 8, 12, 16, 24, 32px (`--space-1` to `--space-8`). Rows use 4 to 6px vertical padding; panels 16px 20px; gaps between panels 16px.
-- **Worktree view, top to bottom:** header (title, actions, path), ports strip, PR panel, tab strip, terminals. Each chrome band is one border away from the next; the terminal takes all remaining height.
+- **Worktree view:** a one-row header (worktree label, full branch when it differs, state tags, path · sha truncating first, actions and the panel toggle), then the terminal tab strip and terminals, with the context panel on the right. The top bar's breadcrumb names machine and project, so the header does not repeat them. Each chrome band is one border away from the next; the terminal takes all remaining height.
 - **Instant sessions:** a fixed 46px button bottom right (20px inset) and a floating, resizable window above content; on narrow screens a bottom sheet. Bars along the bottom edge (exit bar) keep 84px right padding so the button never covers their controls.
 - **Narrow (<= 720px):** the sidebar becomes a full-width drawer (slides from the left over a scrim, Escape closes; the rail preference is ignored here) behind the 52px top bar, which then shows the menu button, the current place and the waiting count. Rows and buttons grow to 36px touch targets; multi-column grids collapse to one column; the agents dashboard stacks kind/age, place, detail.
 - macOS desktop sets `data-titlebar="inset"` on `<html>`, which adds 40px above the sidebar for the traffic lights; other shells do not pay for it.
@@ -325,6 +325,14 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 - Hover: `--surface-hover` fill. Active: Surface-elevated background with a 1px ring and `aria-current="page"`. Disabled: 45% opacity.
 - No slot is added for a feature that does not exist yet (palette, notifications, quick create): no dead buttons.
 
+### Worktree context panel
+- Right of the terminals, only while a worktree is open: tabs Files, PR, Ports (with a count) and Knowledge, and a close button. 300px by default; drag its left edge or focus the edge and use the arrow keys (Shift for 30px steps, Home/End for the limits) between 280 and 340px. Open/closed, width and tab are remembered (`aven.nav`).
+- Files: the worktree's folder in a file pane; a file opens in the Files view, "Open full view" opens Files at the pane's folder. PR: the pull request summary, checks and "Send log to agent". Ports: the worktree's listening ports as chips. Knowledge: an entry into Knowledge scoped to this worktree, until the local graph lands. Each tab has an empty state instead of disappearing.
+- At 1024px and below it is a sheet over the terminals from the right, over a scrim, closed until asked for and not remembered; on phones (<= 720px) a bottom sheet of 70vh. Sheets register with `useOverlay`, take focus on opening, and close on Escape or a scrim click.
+
+### Worktree labels
+One helper, `worktreeLabel(worktree, projectName)` in `model.ts`, names a worktree everywhere it is listed (sidebar, top bar, header, Agents, Ports, menus): its directory name, the way Orca names worktrees, because branches often share a long prefix (`user/ui-graph`, `user/ui-brief`). It falls back to the branch for the main checkout, a directory named like the project, or a generic name (`repo`, `src`, `worktree`, ...). The full branch (`worktreeBranch`) is in the row tooltip, beside the header title and in the breadcrumb tooltip.
+
 ### Keyboard shortcuts
 Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or terminal does not swallow them (`navShortcut` in `nav.ts`).
 
@@ -332,8 +340,9 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 |---|---|
 | Cmd/Ctrl+1 … 4 | Home, Projects, Agents, Knowledge |
 | Alt+Up / Alt+Down | Previous / next worktree in sidebar order, wrapping; worktrees of collapsed projects are skipped. Not inside the code editor (it moves lines there). |
+| Cmd/Ctrl+Alt+B | Show or hide the worktree context panel (VS Code's secondary side bar key). On Linux and Windows a focused terminal keeps it, since Ctrl+Alt is AltGr on many layouts. |
 | Cmd/Ctrl+B | Collapse or expand the sidebar (narrow: open or close the drawer). On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux). |
-| Escape | Closes the open menu, popover, flyout or drawer. |
+| Escape | Closes the open menu, popover, flyout, drawer or context-panel sheet. |
 
 ### Tabs
 - Surface strip, 32px; tabs separated by 1px rules; the active tab takes the terminal background and a 2px sage top edge. Exited sessions strike through their label.

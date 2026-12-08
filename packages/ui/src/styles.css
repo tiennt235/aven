@@ -236,7 +236,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .btn.ghost:hover:not(:disabled) { color: var(--text); border-color: var(--border); }
 .btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-bad); }
 .icon-btn {
-  width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-sm); flex: none;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); flex: none; display: inline-grid; place-items: center;
   background: transparent; color: var(--muted); font: inherit; font-size: var(--text-lg); line-height: 1; cursor: pointer;
 }
 .icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
@@ -268,10 +268,11 @@ textarea.input { resize: vertical; }
 .nav-row.active { background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
 .nav-row:disabled { opacity: 0.45; cursor: default; }
 .nav-row:disabled:hover { background: transparent; }
-.glyph { width: 16px; height: 16px; display: grid; place-items: center; flex: none; color: var(--muted); }
+.glyph { width: 18px; height: 18px; display: grid; place-items: center; flex: none; color: var(--muted); }
 .nav-row.active .glyph { color: var(--accent); }
 .icon { display: block; flex: none; }
 .icon-btn .icon { margin: auto; }
+.btn > .icon { display: inline-block; vertical-align: -3px; margin-right: 4px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; padding-right: 4px; }
 .section-head h2 { margin: 0; }
 .sidebar .quiet { padding: 0 8px; }
@@ -284,11 +285,11 @@ textarea.input { resize: vertical; }
 .project-row .icon-btn { visibility: hidden; }
 .project-row:hover .icon-btn, .project-row .icon-btn:focus-visible { visibility: visible; }
 .nav-row.project { font-weight: 500; }
-.caret { width: 12px; display: grid; place-items: center; color: var(--muted); transition: transform 150ms var(--ease-out); }
+.caret { width: 14px; display: grid; place-items: center; color: var(--muted); transition: transform 150ms var(--ease-out); }
 .caret.open { transform: rotate(90deg); }
-.branch-glyph { width: 12px; display: grid; place-items: center; flex: none; color: var(--muted); }
+.branch-glyph { width: 14px; display: grid; place-items: center; flex: none; color: var(--muted); }
 .nav-row.worktree .mono { font-size: var(--text-xs); }
-.dirty { font-family: var(--mono); font-size: var(--text-2xs); font-weight: 600; color: var(--warn); flex: none; }
+.dirty { display: grid; place-items: center; color: var(--warn); flex: none; }
 .inline-form { display: flex; flex-direction: column; gap: 6px; }
 
 /* Agent status marks (DESIGN.md, "Agent status"): shape + color + a text
@@ -382,11 +383,11 @@ textarea.input { resize: vertical; }
 }
 .tab.active .tab-label { color: var(--text); }
 .tab.exited .tab-label > span:not(.tab-status) { text-decoration: line-through; text-decoration-color: var(--muted); }
-.tab-glyph { font-family: var(--mono); font-size: var(--text-2xs); color: var(--muted); }
+.tab-glyph { display: grid; place-items: center; color: var(--muted); }
 .tab-status { font-size: var(--text-2xs); color: var(--muted); }
-.tab-close { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 8px 0 0; font-size: var(--text-md); }
+.tab-close { display: grid; place-items: center; width: 28px; height: 28px; margin-right: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
 .tab-close:hover { color: var(--text); }
-.tab-new { border: 0; background: transparent; color: var(--muted); font-size: var(--text-lg); padding: 0 12px; cursor: pointer; }
+.tab-new { display: grid; place-items: center; min-width: 28px; border: 0; background: transparent; color: var(--muted); padding: 0 10px; cursor: pointer; }
 .tab-new:hover:not(:disabled) { color: var(--text); }
 .tab-error { align-self: center; margin-left: 8px; white-space: nowrap; }
 .agent-banner {
@@ -538,7 +539,7 @@ textarea.input { resize: vertical; }
   background: transparent; color: var(--muted); cursor: pointer;
 }
 button.caret-btn:hover { background: var(--hover); color: var(--text); }
-.file-icon { width: 14px; flex: none; display: grid; place-items: center; color: var(--muted); }
+.file-icon { width: 16px; flex: none; display: grid; place-items: center; color: var(--muted); }
 .file-icon.dir { color: var(--accent); }
 .file-link {
   border: 0; background: transparent; color: inherit; font: inherit; padding: 2px 0; text-align: left; cursor: pointer; min-width: 0;

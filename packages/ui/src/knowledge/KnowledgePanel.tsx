@@ -1,3 +1,5 @@
+import { ArrowLeft } from "lucide-react";
+import { Icon } from "../icons.js";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { DistillDraft, SaveNotesResult, Vault } from "@aven/protocol";
 import { useAction } from "../useAction.js";
@@ -367,7 +369,8 @@ function Review({
       <div className="kn-panel-head">
         <h2>Review notes for {vault.name}</h2>
         <button type="button" className="btn small-btn ghost" onClick={onBack}>
-          ← Back
+          <Icon icon={ArrowLeft} />
+          Back
         </button>
       </div>
       {draft.remarks ? (

@@ -1,3 +1,5 @@
+import { Maximize2, Minimize2, Minus, Plus, SquareTerminal, X } from "lucide-react";
+import { Icon, ICON } from "../icons.js";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { SessionState, type Session } from "@aven/protocol";
 import { describeError } from "../errors.js";
@@ -304,7 +306,7 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
           }}
         >
           <span aria-hidden className="instant-fab-glyph">
-            ›_
+            <Icon icon={SquareTerminal} size={ICON.lg} />
           </span>
           {!open && running > 0 ? (
             <span className="instant-badge" aria-label={`${running} running`}>
@@ -336,7 +338,7 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
                         <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
                       ) : (
                         <span className="tab-glyph" aria-hidden>
-                          ›_
+                          <Icon icon={SquareTerminal} size={ICON.sm} />
                         </span>
                       )}
                       <span>{label}</span>
@@ -344,7 +346,7 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
                       {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
                     </button>
                     <button type="button" className="tab-close" aria-label={`Close ${label}`} onClick={() => requestClose([s.id])}>
-                      ×
+                      <Icon icon={X} />
                     </button>
                   </div>
                 );
@@ -358,12 +360,12 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
                 disabled={!client || busy}
                 onClick={() => setMenu((m) => (m === "tabs" ? null : "tabs"))}
               >
-                +
+                <Icon icon={Plus} />
               </button>
             </div>
             <div className="instant-controls">
               <button type="button" className="icon-btn" aria-label="Minimize" title="Minimize" onClick={() => setLayout((l) => ({ ...l, minimized: true }))}>
-                –
+                <Icon icon={Minus} />
               </button>
               {!narrow ? (
                 <button
@@ -373,11 +375,11 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
                   title={layout.maximized ? "Restore" : "Maximize"}
                   onClick={() => setLayout((l) => ({ ...l, maximized: !l.maximized }))}
                 >
-                  {layout.maximized ? "❐" : "□"}
+                  <Icon icon={layout.maximized ? Minimize2 : Maximize2} size={ICON.sm} />
                 </button>
               ) : null}
               <button type="button" className="icon-btn" aria-label="Close window" title="Close" onClick={() => requestClose(visible.map((s) => s.id))}>
-                ×
+                <Icon icon={X} />
               </button>
             </div>
             {menu === "tabs" ? <KindMenu state={state} onPick={start} error={null} background={[]} onShowBackground={showWindow} placement="tabs" /> : null}

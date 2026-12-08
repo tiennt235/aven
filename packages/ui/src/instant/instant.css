@@ -12,7 +12,7 @@
 .instant-fab:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-float); }
 .instant-fab:disabled { opacity: 0.55; cursor: default; }
 .instant-fab.active { background: var(--surface); color: var(--accent); border-color: var(--border-strong); }
-.instant-fab-glyph { font-family: var(--mono); font-size: var(--text-lg); font-weight: 600; letter-spacing: -1px; }
+.instant-fab-glyph { display: grid; place-items: center; }
 .instant-badge {
   position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: var(--radius-lg);
   display: grid; place-items: center; font-size: var(--text-2xs); font-weight: 600; line-height: 1;
@@ -40,7 +40,6 @@
 .instant-tabs { flex: 1; min-width: 0; border-bottom: 0; background: transparent; }
 .instant-tabs .tab { cursor: default; }
 .instant-controls { display: flex; align-items: center; gap: 2px; padding: 0 6px; flex: none; }
-.instant-controls .icon-btn { width: 26px; height: 24px; font-size: var(--text-sm); }
 
 .instant-folder {
   display: flex; align-items: center; gap: 8px; padding: 4px 10px; flex: none; font-size: var(--text-xs);

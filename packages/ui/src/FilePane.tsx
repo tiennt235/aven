@@ -1,5 +1,6 @@
+import { ArrowUp, ChevronRight, Columns2, File, Folder, Pencil, RotateCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from "react";
-import { ArrowUpIcon, ChevronIcon, FileIcon, FolderIcon, PencilIcon } from "./icons.js";
+import { Icon, ICON } from "./icons.js";
 import { TransferState, type DirListing, type FileEntry } from "@aven/protocol";
 import { describeError, isUnimplemented } from "./errors.js";
 import { acceptsDrag, downloadEntry, dropOsFiles, getDragPayload, setDragPayload, transferInto, type FileEnv } from "./fileEnv.js";
@@ -280,14 +281,14 @@ export function FilePane({
             {folder ? (
               <button type="button" className="caret-btn" aria-label={`${ex ? "Collapse" : "Expand"} ${e.name}`} onClick={() => void toggle(e)}>
                 <span className={`caret ${ex ? "open" : ""}`}>
-                  <ChevronIcon />
+                  <Icon icon={ChevronRight} size={ICON.sm} />
                 </span>
               </button>
             ) : (
               <span className="caret-btn" aria-hidden />
             )}
             <span className={`file-icon ${folder ? "dir" : ""}`} aria-hidden>
-              {folder ? <FolderIcon /> : <FileIcon />}
+              {folder ? <Icon icon={Folder} /> : <Icon icon={File} />}
             </span>
             {renaming === e.path ? (
               <InlineName initial={e.name} label={`New name for ${e.name}`} onDone={(n) => void rename(e, n)} onCancel={() => setRenaming(null)} />
@@ -334,13 +335,10 @@ export function FilePane({
           ))}
         </select>
         <button type="button" className="icon-btn" title="Up" aria-label="Up" onClick={() => onNavigate(parentPath(here))} disabled={here === "/"}>
-          <ArrowUpIcon />
+          <Icon icon={ArrowUp} />
         </button>
         <button type="button" className="icon-btn" title="Refresh" aria-label="Refresh" onClick={() => void reload()}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-            <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" strokeLinecap="round" />
-            <path d="M12.5 1.5v3h-3" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <Icon icon={RotateCw} />
         </button>
         <span className="grow" />
         <button type="button" className="btn ghost small-btn" disabled={!listing} onClick={() => setCreating({ kind: "file", dir: here })}>
@@ -355,15 +353,12 @@ export function FilePane({
         </label>
         {onSplit ? (
           <button type="button" className="icon-btn" title="Split" aria-label="Open a second pane" onClick={onSplit}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-              <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-              <path d="M8 2.5v11" />
-            </svg>
+            <Icon icon={Columns2} />
           </button>
         ) : null}
         {onClosePane ? (
           <button type="button" className="icon-btn" title="Close pane" aria-label="Close pane" onClick={onClosePane}>
-            ×
+            <Icon icon={X} />
           </button>
         ) : null}
       </div>
@@ -405,7 +400,7 @@ export function FilePane({
             </span>
           ))}
           <button type="button" className="icon-btn edit-path" title="Edit path" aria-label="Edit path" onClick={() => setEditing(true)}>
-            <PencilIcon />
+            <Icon icon={Pencil} size={ICON.sm} />
           </button>
         </nav>
       )}
@@ -500,7 +495,7 @@ function CreateRow({ kind, depth, onDone, onCancel }: { kind: "file" | "dir"; de
   return (
     <li className="file-row creating" style={{ paddingLeft: depth * 14 + 28 }}>
       <span className={`file-icon ${kind === "dir" ? "dir" : ""}`} aria-hidden>
-        {kind === "dir" ? <FolderIcon /> : <FileIcon />}
+        {kind === "dir" ? <Icon icon={Folder} /> : <Icon icon={File} />}
       </span>
       <InlineName initial="" label={kind === "dir" ? "New folder name" : "New file name"} onDone={onDone} onCancel={onCancel} />
     </li>

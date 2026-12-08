@@ -1,3 +1,5 @@
+import { Plus, SquareTerminal, X } from "lucide-react";
+import { Icon, ICON } from "./icons.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, Worktree } from "@aven/protocol";
 import { RemoveWorktreeConfirm } from "./forms.js";
@@ -139,7 +141,7 @@ export function WorktreeView({
                       <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
                     ) : (
                       <span className="tab-glyph" aria-hidden>
-                        ›_
+                        <Icon icon={SquareTerminal} size={ICON.sm} />
                       </span>
                     )}
                     <span>{sessionLabel(s, agent)}</span>
@@ -148,7 +150,7 @@ export function WorktreeView({
                   </button>
                   {exited ? (
                     <button type="button" className="tab-close" aria-label={`Close ${sessionLabel(s, agent)}`} onClick={() => close(s.id)}>
-                      ×
+                      <Icon icon={X} />
                     </button>
                   ) : null}
                 </div>
@@ -162,7 +164,7 @@ export function WorktreeView({
               disabled={!connected || action.busy}
               onClick={newShell}
             >
-              +
+              <Icon icon={Plus} />
             </button>
             {action.error ? <span className="quiet tab-error">{action.error}</span> : null}
           </div>

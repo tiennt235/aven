@@ -1,3 +1,5 @@
+import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from "lucide-react";
+import { Icon } from "./icons.js";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { BrowserState, type BrowserInstance, type Worktree } from "@aven/protocol";
 import type { BrowserPanes, PaneState, ViewBounds, WebTab } from "./browserHost.js";
@@ -56,7 +58,7 @@ export function BrowserPane({
               <span className="ellipsis">{t.title || hostOf(t.url) || "New tab"}</span>
             </button>
             <button type="button" className="tab-close" aria-label={`Close tab ${t.title || hostOf(t.url) || "New tab"}`} onClick={() => panes.closeTab(paneKey, t.id)}>
-              ×
+              <Icon icon={X} />
             </button>
           </div>
         ))}
@@ -69,7 +71,7 @@ export function BrowserPane({
           </div>
         ))}
         <button type="button" className="tab-new" aria-label="New browser tab" title="New tab" onClick={() => panes.openTab(paneKey, "")}>
-          +
+          <Icon icon={Plus} />
         </button>
         <span className="grow" />
         <button
@@ -82,7 +84,7 @@ export function BrowserPane({
           {start.busy ? "Starting…" : "Start browser"}
         </button>
         <button type="button" className="icon-btn" aria-label="Close browser pane" title="Close pane" onClick={() => panes.setOpen(paneKey, false)}>
-          ×
+          <Icon icon={X} />
         </button>
       </div>
       {start.error ? <p className="form-error pad" role="alert">{start.error}</p> : null}
@@ -142,16 +144,13 @@ function AddressBar({
   return (
     <form className="address-bar" onSubmit={submit}>
       <button type="button" className="icon-btn" aria-label="Back" title="Back" disabled={!back} onClick={back}>
-        ←
+        <Icon icon={ArrowLeft} />
       </button>
       <button type="button" className="icon-btn" aria-label="Forward" title="Forward" disabled={!forward} onClick={forward}>
-        →
+        <Icon icon={ArrowRight} />
       </button>
       <button type="button" className="icon-btn" aria-label="Reload" title="Reload" disabled={!reload} onClick={reload}>
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" strokeLinecap="round" />
-          <path d="M12.5 1.5v3h-3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <Icon icon={RotateCw} />
       </button>
       <input
         className="input mono"

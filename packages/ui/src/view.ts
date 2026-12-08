@@ -5,7 +5,7 @@ export type View =
   /** The selected machine's projects. */
   | { kind: "projects" }
   /** Agent runs, profiles (per machine) and providers (agent CLIs per machine). */
-  | { kind: "agents"; tab?: AgentsTab }
+  | { kind: "agents"; tab?: AgentsTab; /** Quick create: open Profiles' New menu (a new number each time). */ newProfile?: number }
   | { kind: "knowledge"; worktreeId?: string }
   /** The machines the host knows, and the selected one's daemon facts. */
   | { kind: "machines" }

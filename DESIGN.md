@@ -318,7 +318,7 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 ### Navigation (sidebar)
 - Top to bottom: brand and the collapse toggle; the four destinations Home, Projects, Agents, Knowledge (32px rows with counts: Agents counts agents waiting for input in the attention color, Knowledge counts candidates to review in a muted pill); the selected machine's project and worktree tree under "Projects · machine"; a bottom row. Only the middle scrolls. State lives in `nav.ts` (`useNav`), not in `App.tsx`.
 - Tree: projects expanded by default; collapsing one is remembered in localStorage (`aven.nav`) per machine and project. Worktrees show branch (mono), PR badge, a pencil for uncommitted changes and one status mark per agent. A worktree counts as Projects for the active destination.
-- Bottom row: the notification inbox (below); a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines…, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls and the daemon facts.
+- Bottom row: Search (the command palette), Create (quick create), the notification inbox (below); a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines…, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls and the daemon facts.
 - While a file or folder from a Files view is dragged, a "Copy to" group of connected machines appears above the bottom row as drop targets.
 - Collapsed rail: icons only with tooltips; labels stay for screen readers; count badges sit on the icon's corner. The Projects icon opens the tree in a flyout beside the rail on hover or focus; it follows the button in the DOM, so Tab moves into it, and Escape closes it and returns focus to the icon.
 - Group labels in small caps; rows 26px, 13px text, 16px Lucide icons through the `Icon` wrapper in `icons.tsx` (18px in the nav, 1.75 stroke, never Unicode glyphs).
@@ -342,7 +342,11 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 | Alt+Up / Alt+Down | Previous / next worktree in sidebar order, wrapping; worktrees of collapsed projects are skipped. Not inside the code editor (it moves lines there). |
 | Cmd/Ctrl+Alt+B | Show or hide the worktree context panel (VS Code's secondary side bar key). On Linux and Windows a focused terminal keeps it, since Ctrl+Alt is AltGr on many layouts. |
 | Cmd/Ctrl+B | Collapse or expand the sidebar (narrow: open or close the drawer). On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux). |
-| Escape | Closes the open menu, popover, flyout, drawer or context-panel sheet. |
+| Cmd/Ctrl+K | Open or close the command palette. Not inside the code editor (Cmd/Ctrl+K starts Monaco's chords there). On Linux and Windows a focused terminal keeps Ctrl+K (readline's kill-line); the sidebar's Search button opens it from there. On macOS Cmd+K always opens it: the terminal does not bind it. |
+| Ctrl+Shift+\` (⇧⌘\` on macOS) | Show the instant-session window, or its start menu when nothing runs (InstantSessions). |
+| Escape | Closes the open menu, popover, flyout, drawer, context-panel sheet or palette. |
+
+No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked against the terminal and Monaco as above. Inside the palette and menus: Up/Down move, Enter runs, Escape closes and focus returns to where it was.
 
 ### Tabs
 - Surface strip, 32px; tabs separated by 1px rules; the active tab takes the terminal background and a 2px sage top edge. Exited sessions strike through their label.
@@ -388,6 +392,16 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 - Reduced motion, and vaults over 1,500 nodes: the layout runs off screen in 12ms slices, then paints (a large vault paints progress every 300ms); no animation.
 - The canvas is `role="img"` with a summary; the List view (Tabs: Graph / List) carries the same notes, search and filters, with arrow-key roving focus.
 - "Open in Obsidian" (`obsidian://open?vault=<vault folder name>&file=<path>`) appears only in the desktop app on the host.
+
+### Command palette
+- Cmd/Ctrl+K or the sidebar's Search button (bottom row, with the shortcut shown) opens a `Dialog` (focus trap, focus restore, `useOverlay`) with a `SearchInput` over a listbox. Focus stays in the field (`aria-activedescendant`); Up/Down move and wrap, Home/End jump while the field is empty, Enter runs, Escape closes at once (the field does not clear first).
+- Results, grouped: Actions (the quick-create entries, show/hide context panel, collapse/expand sidebar, mark notifications read), Go to (the four destinations, Agents › Profiles and Providers, Machines, Files, Settings), Worktrees, Agents, Sessions and Projects of every connected machine, each naming its machine when there is more than one. Searching, the group holding the best match comes first; with an empty query, the last six items run (localStorage `aven.palette.recent`) come first.
+- One matcher, `palette/match.ts`, no dependency: a substring at a word start, then initials ("ap" → Agents › Profiles), then any substring, then scattered characters in order. Labels outrank keywords (branch, path, prompt).
+- A result that cannot run stays listed, dimmed, with its reason in place of the hint ("Open a worktree first"); Enter does nothing on it.
+
+### Quick create
+- A Create menu (+) in the sidebar's bottom row (expanded and rail), also the palette's Actions: New worktree… (a dialog with a project picker over the existing NewWorktreeForm), Start agent… (a dialog: installed CLIs, not-installed ones disabled with the daemon's reason, optional first prompt; the same call as the worktree's Start agent menu), New terminal (in the open worktree), Instant session… (the instant-session start menu), New agent profile… (Agents › Profiles with the New/templates menu open), Add project… (the existing AddProjectForm).
+- Each entry that cannot run is disabled and says why under its label: the machine is not connected, no worktree is open, no project yet. Arrow keys skip disabled entries.
 
 ### Notification inbox
 - A bell in the sidebar's bottom row (expanded and rail) with the unread count in an attention badge. It opens a Popover, registered with useOverlay: newest first, Up/Down/Home/End move (Down from the bell enters the list), Enter or click opens the target and marks it read, and "Mark all read" clears the count. In the rail it opens beside the rail.

@@ -1,0 +1,14 @@
+/* Quick create: the sidebar's Create menu and its dialogs. */
+.create-menu { width: max(100%, 280px); }
+.create-menu .menu-item { align-items: flex-start; }
+.create-menu .menu-item > .icon { margin-top: 2px; color: var(--muted-foreground); }
+.create-menu .grow { display: flex; flex-direction: column; gap: 1px; }
+.create-reason { font-size: var(--text-xs); color: var(--muted-foreground); }
+.create-btn.menu-button > .icon:last-child { display: none; }
+.create-btn > span:first-child { display: flex; align-items: center; gap: 8px; }
+.create-form { display: flex; flex-direction: column; gap: 12px; }
+.create-form .inline-form { margin: 0; }
+.create-field { display: flex; flex-direction: column; gap: 4px; }
+.create-label { font-size: var(--text-xs); font-weight: 600; color: var(--muted-foreground); }
+/* In the rail the menu opens beside it, not over its icons. */
+.sidebar.collapsed .create-menu.menu-up { left: calc(100% + 12px); right: auto; bottom: 0; }

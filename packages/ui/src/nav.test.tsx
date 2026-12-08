@@ -183,6 +183,14 @@ describe("navShortcut", () => {
     expect(navShortcut(key({ code: "Digit1", ctrlKey: true }), false, false)).toEqual({ kind: "destination", to: "home" });
     expect(navShortcut(key({ code: "Digit5", ctrlKey: true }), false, false)).toBeNull();
   });
+
+  it("opens the palette with Cmd/Ctrl+K, except Ctrl+K in a terminal off macOS", () => {
+    expect(navShortcut(key({ code: "KeyK", metaKey: true }), true, true)).toEqual({ kind: "palette" });
+    expect(navShortcut(key({ code: "KeyK", ctrlKey: true }), false, false)).toEqual({ kind: "palette" });
+    // readline's kill-line keeps Ctrl+K in a focused terminal.
+    expect(navShortcut(key({ code: "KeyK", ctrlKey: true }), false, true)).toBeNull();
+    expect(navShortcut(key({ code: "KeyK", ctrlKey: true, shiftKey: true }), false, false)).toBeNull();
+  });
   it("leaves Ctrl+B to a focused terminal off macOS", () => {
     expect(navShortcut(key({ code: "KeyB", ctrlKey: true }), false, true)).toBeNull();
     expect(navShortcut(key({ code: "KeyB", ctrlKey: true }), false, false)).toEqual({ kind: "toggle-sidebar" });

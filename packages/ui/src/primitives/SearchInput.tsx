@@ -8,15 +8,17 @@ export interface SearchInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
   onChange: (value: string) => void;
   /** Accessible name. */
   label: string;
+  /** Escape clears the text first (default); off where Escape must close at once (the palette). */
+  clearOnEscape?: boolean;
 }
 
 /** A search field: leading search icon, a clear button once it has text, Escape clears it (and only then passes on). */
 export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
-  { value, onChange, label, className = "", onKeyDown, ...rest },
+  { value, onChange, label, className = "", onKeyDown, clearOnEscape = true, ...rest },
   ref,
 ) {
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape" && value) {
+    if (e.key === "Escape" && value && clearOnEscape) {
       e.preventDefault();
       e.stopPropagation();
       onChange("");

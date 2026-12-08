@@ -36,6 +36,8 @@ export interface InstantSessionsProps {
   pickDirectory?: PickDirectory | undefined;
   /** Bring this session's tab forward (e.g. picked in the agents dashboard); seq makes repeats count. */
   reveal?: { sessionId: string; seq: number } | null | undefined;
+  /** Opens the start menu (quick create, the palette); a new number each time. */
+  startRequest?: number | undefined;
 }
 
 /**
@@ -43,7 +45,7 @@ export interface InstantSessionsProps {
  * Code or Codex on the host, with no project or worktree. The sessions are
  * daemon sessions marked instant, so they outlive the window and a reload.
  */
-export function InstantSessions({ state, pickDirectory, reveal }: InstantSessionsProps) {
+export function InstantSessions({ state, pickDirectory, reveal, startRequest }: InstantSessionsProps) {
   const client = state.client;
   const [layout, setLayoutState] = useState<WindowLayout>(loadLayout);
   const setLayout = useCallback((fn: (l: WindowLayout) => WindowLayout) => {
@@ -134,6 +136,13 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
     showWindow();
     setActiveId(reveal.sessionId);
   }, [reveal, showWindow]);
+
+  // Quick create: the start menu, by the tabs when the window shows, else by the button.
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => {
+    if (startRequest) setMenu(openRef.current ? "tabs" : "fab");
+  }, [startRequest]);
 
   // Ctrl/Cmd+Shift+`: show the window, or the menu when nothing runs. In
   // the capture phase so a focused terminal does not swallow it.

@@ -52,6 +52,7 @@ export function Sidebar({
   onView,
   pickDirectory,
   onDropPath,
+  tools,
   inbox,
 }: {
   nav: Nav;
@@ -70,7 +71,9 @@ export function Sidebar({
   pickDirectory?: PickDirectory | undefined;
   /** A file or folder from a Files view dropped on a machine: copy it there. */
   onDropPath?: (machineId: string, p: DragPayload) => void;
-  /** The notification inbox, first in the bottom row. */
+  /** Search and quick create, first in the bottom row. */
+  tools?: ReactNode;
+  /** The notification inbox, after the tools. */
   inbox?: ReactNode;
 }) {
   const { view, machine, collapsed } = nav;
@@ -125,6 +128,7 @@ export function Sidebar({
       </div>
       {onDropPath ? <DropTargets hostState={hostState} status={status} machineLabel={machineLabel} onDropPath={onDropPath} /> : null}
       <div className="sidebar-foot">
+        {tools}
         {inbox}
         <TransfersButton nav={nav} hostStore={hostStore} hostState={hostState} machineLabel={machineLabel} />
         <WorkspaceMenu nav={nav} hostState={hostState} status={status} machineLabel={machineLabel} onView={onView} />

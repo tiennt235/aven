@@ -5,6 +5,10 @@ import { AgentsPage } from "./AgentsPage.js";
 import { Inbox } from "./Inbox.js";
 import type { NoticeTarget } from "./notifications.js";
 import { useNotifications } from "./useNotifications.js";
+import { QuickCreateMenu, useQuickCreate } from "./create/QuickCreate.js";
+import { CommandPalette } from "./palette/CommandPalette.js";
+import { PaletteButton } from "./palette/PaletteButton.js";
+import { actionItems, navigationItems } from "./palette/items.js";
 import { BrowserPane } from "./BrowserPane.js";
 import { BrowserPanes, type BrowserHost } from "./browserHost.js";
 import { browserSocket, type CdpSocketFactory } from "./cdp.js";
@@ -197,15 +201,51 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
 
   // Cmd/Ctrl+1..4, Alt+Up/Down, Cmd/Ctrl+B (nav.ts). Capture phase, so a
   // focused terminal or form does not swallow them first.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  /** Bumped to open the instant-session start menu. */
+  const [instantStart, setInstantStart] = useState(0);
+  const create = useQuickCreate({
+    machineName: machineLabel(machine),
+    store,
+    state,
+    worktree,
+    hostConnected: Boolean(hostState.client),
+    pickDirectory: machine ? undefined : pickDirectory,
+    openWorktree: (id, sessionId) => nav.openWorktree(machine, id, sessionId),
+    startInstant: () => setInstantStart((n) => n + 1),
+    newProfile: () => go({ kind: "agents", tab: "profiles", newProfile: Date.now() }),
+    onProjectAdded: () => go({ kind: "projects" }),
+    onError: (text) => toast({ text, bad: true }),
+  });
+  const paletteItems = paletteOpen
+    ? [
+        ...actionItems(create.actions, {
+          toggleSidebar: () => (nav.narrow ? nav.setDrawerOpen(!nav.drawerOpen) : nav.toggleSidebar()),
+          sidebarCollapsed: nav.collapsed,
+          togglePanel: view.kind === "worktree" ? () => nav.setPanelOpen(!nav.panel.open) : null,
+          panelOpen: nav.panel.open,
+          markAllRead: inbox.markAllRead,
+          unread: inbox.unread,
+        }),
+        ...navigationItems(entries, machineLabel, {
+          go,
+          openWorktree: (m, id, sid) => nav.openWorktree(m, id, sid),
+          openSession,
+          openProjects: (m) => nav.selectMachine(m, { kind: "projects" }),
+        }),
+      ]
+    : [];
+
   const shortcut = useRef<(e: KeyboardEvent) => void>(() => {});
   shortcut.current = (e) => {
     const el = document.activeElement;
     const s = navShortcut(e, isMac(), Boolean(el?.closest(".xterm")));
     if (!s) return;
-    // Alt+Up/Down moves lines in the code editor.
-    if (s.kind === "worktree" && el?.closest(".monaco-editor")) return;
+    // Alt+Up/Down moves lines in the code editor; Cmd/Ctrl+K starts its chords.
+    if ((s.kind === "worktree" || s.kind === "palette") && el?.closest(".monaco-editor")) return;
     e.preventDefault();
     e.stopPropagation();
+    if (s.kind === "palette") return setPaletteOpen((o) => !o);
     if (s.kind === "destination") return go({ kind: s.to });
     if (s.kind === "toggle-panel") {
       if (view.kind === "worktree") nav.setPanelOpen(!nav.panel.open);
@@ -348,6 +388,12 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         onView={go}
         pickDirectory={pickDirectory}
         onDropPath={dropOnMachine}
+        tools={
+          <>
+            <PaletteButton onOpen={() => setPaletteOpen(true)} />
+            <QuickCreateMenu actions={create.actions} collapsed={nav.collapsed} />
+          </>
+        }
         inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
       />
       <main className={`main ${view.kind === "worktree" || view.kind === "files" ? "flush" : ""}`}>
@@ -453,6 +499,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 machineLabel={machineLabel}
                 tab={view.tab ?? "runs"}
                 onTab={(tab) => setView({ kind: "agents", tab })}
+                newProfile={view.newProfile}
                 onOpen={openSession}
               />
             ) : view.kind === "settings" ? (
@@ -522,7 +569,9 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           </>
         )}
       </main>
-      <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} />
+      <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} startRequest={instantStart} />
+      {paletteOpen ? <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} /> : null}
+      {create.dialog}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );

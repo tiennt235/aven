@@ -21,6 +21,7 @@ export function AgentsPage({
   tab,
   onTab,
   onOpen,
+  newProfile,
 }: {
   entries: MachineEntry[];
   /** The machine the sidebar shows: where Profiles starts. */
@@ -28,6 +29,8 @@ export function AgentsPage({
   machineLabel: (machineId: string) => string;
   tab: AgentsTab;
   onTab: (tab: AgentsTab) => void;
+  /** Open the New profile menu (quick create); a new number each time. */
+  newProfile?: number | undefined;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
 }) {
   return (
@@ -44,7 +47,7 @@ export function AgentsPage({
         {tab === "runs" ? (
           <AgentsDashboard entries={entries} machineLabel={machineLabel} onOpen={onOpen} />
         ) : tab === "profiles" ? (
-          <MachineProfiles entries={entries} machine={machine} machineLabel={machineLabel} />
+          <MachineProfiles entries={entries} machine={machine} machineLabel={machineLabel} newProfile={newProfile} />
         ) : (
           <Providers entries={entries} machineLabel={machineLabel} />
         )}
@@ -54,7 +57,17 @@ export function AgentsPage({
 }
 
 /** Profiles live in ~/.aven/profiles on each machine: pick the machine, then edit its profiles. */
-function MachineProfiles({ entries, machine, machineLabel }: { entries: MachineEntry[]; machine: string; machineLabel: (id: string) => string }) {
+function MachineProfiles({
+  entries,
+  machine,
+  machineLabel,
+  newProfile,
+}: {
+  entries: MachineEntry[];
+  machine: string;
+  machineLabel: (id: string) => string;
+  newProfile?: number | undefined;
+}) {
   const [picked, setPicked] = useState(machine);
   // Switching machine in the sidebar moves the picker with it.
   useEffect(() => setPicked(machine), [machine]);
@@ -78,7 +91,7 @@ function MachineProfiles({ entries, machine, machineLabel }: { entries: MachineE
         <p className="muted small">Profiles are YAML files in ~/.aven/profiles on {machineLabel(id)}.</p>
       </div>
       {client ? (
-        <ProfilesPanel key={id} client={client} />
+        <ProfilesPanel key={id} client={client} openNew={newProfile} />
       ) : (
         <EmptyState title={`${machineLabel(id)} is not connected`}>Connect it from Machines to edit its agent profiles.</EmptyState>
       )}

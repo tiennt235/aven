@@ -23,6 +23,7 @@ export function MenuButton({
   onOpenChange,
   buttonLabel,
   placement = "down",
+  defaultOpen = false,
 }: {
   /** Button text; a chevron follows it. The button's accessible name is this text. */
   label: ReactNode;
@@ -37,8 +38,10 @@ export function MenuButton({
   buttonLabel?: string;
   /** Open above the button (a bottom bar) instead of below. */
   placement?: "down" | "up";
+  /** Open on mount (another control asked for this menu). */
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpenState] = useState(false);
+  const [open, setOpenState] = useState(defaultOpen);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);

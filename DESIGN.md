@@ -316,7 +316,7 @@ The core vocabulary of the product. Shape, color and a text label (dashboard gro
 Machine marks follow the same grammar: connected filled circle, connecting ring, disconnected square, unknown muted ring. PR check dots: passed filled circle, pending ring, failed square.
 
 ### Navigation (sidebar)
-- Group labels in small caps; rows 26px, 13px text, 16px line icons (authored SVG in `icons.tsx`, 1.4px stroke, never Unicode glyphs).
+- Group labels in small caps; rows 26px, 13px text, 16px Lucide icons through the `Icon` wrapper in `icons.tsx` (18px in the nav, 1.75 stroke, never Unicode glyphs).
 - Hover: `--surface-hover` fill. Active: Surface-elevated background with a 1px ring. Disabled: 45% opacity.
 - Worktrees show branch (mono), PR badge, `M` for uncommitted changes and one status mark per agent.
 
@@ -343,7 +343,7 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 - **Do** pair every status color with a shape and a text label or `aria-label`.
 - **Do** keep terminals at full bleed and chrome bands one line tall where possible.
 - **Do** add every new color token to `tokens.test.ts`, which checks 4.5:1 for text (3:1 for control edges) on background, surface and surface-elevated in both themes.
-- **Do** draw new icons in `icons.tsx` on the 16px grid with a 1.4px stroke.
+- **Do** take new icons from lucide-react through `Icon` (16px, 18px nav, 1.75 stroke); draw one only when Lucide has none.
 
 ### Don't:
 - **Don't** load fonts or assets from the network; bundle them.

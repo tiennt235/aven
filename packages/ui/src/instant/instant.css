@@ -4,33 +4,33 @@
 .instant-fab-root { position: fixed; right: 20px; bottom: 20px; z-index: 45; }
 .instant-fab-root[hidden] { display: none; }
 .instant-fab {
-  position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); background: var(--accent); color: var(--surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18), 0 1px 0 rgba(255, 255, 255, 0.15) inset; cursor: pointer;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-xl);
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--border)); background: var(--accent); color: var(--on-accent);
+  box-shadow: var(--shadow-pop); cursor: pointer;
+  transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
 }
-.instant-fab:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22); }
+.instant-fab:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-float); }
 .instant-fab:disabled { opacity: 0.55; cursor: default; }
-.instant-fab.active { background: var(--surface); color: var(--accent); }
-.instant-fab-glyph { font-family: var(--mono); font-size: 15px; font-weight: 650; letter-spacing: -1px; }
+.instant-fab.active { background: var(--surface); color: var(--accent); border-color: var(--border-strong); }
+.instant-fab-glyph { font-family: var(--mono); font-size: var(--text-lg); font-weight: 600; letter-spacing: -1px; }
 .instant-badge {
-  position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px;
-  display: grid; place-items: center; font-size: 11px; font-weight: 650; line-height: 1;
-  background: var(--attention); color: #fff; border: 2px solid var(--bg);
+  position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: var(--radius-lg);
+  display: grid; place-items: center; font-size: var(--text-2xs); font-weight: 600; line-height: 1;
+  background: var(--attention); color: var(--on-attention); border: 2px solid var(--bg);
 }
 
 .instant-menu { width: 300px; }
 .instant-menu.fab { position: absolute; right: 0; bottom: calc(100% + 8px); top: auto; }
 .instant-menu.tabs { position: absolute; left: 8px; right: auto; top: calc(100% + 2px); z-index: 5; }
-.instant-menu-title { padding: 4px 8px 6px; font-size: 12px; color: var(--muted); font-weight: 550; }
+.instant-menu-title { padding: 4px 8px 6px; font-size: var(--text-xs); color: var(--muted); font-weight: 500; }
 
 .instant-window {
   position: fixed; z-index: 40; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.08);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
 }
 .instant-window[hidden] { display: none; }
-.instant-window.maximized { border-radius: 8px; }
+.instant-window.maximized { border-radius: var(--radius-lg); }
 
 .instant-titlebar {
   position: relative; display: flex; align-items: stretch; min-height: 34px; flex: none;
@@ -40,15 +40,15 @@
 .instant-tabs { flex: 1; min-width: 0; border-bottom: 0; background: transparent; }
 .instant-tabs .tab { cursor: default; }
 .instant-controls { display: flex; align-items: center; gap: 2px; padding: 0 6px; flex: none; }
-.instant-controls .icon-btn { width: 26px; height: 24px; font-size: 13px; }
+.instant-controls .icon-btn { width: 26px; height: 24px; font-size: var(--text-sm); }
 
 .instant-folder {
-  display: flex; align-items: center; gap: 8px; padding: 4px 10px; flex: none; font-size: 12px;
+  display: flex; align-items: center; gap: 8px; padding: 4px 10px; flex: none; font-size: var(--text-xs);
   border-bottom: 1px solid var(--border); background: var(--surface); min-width: 0;
 }
 .instant-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .instant-folder-form { flex: 1; flex-wrap: nowrap; }
-.instant-folder-form .input { padding: 3px 6px; font-size: 12px; }
+.instant-folder-form .input { padding: 3px 6px; font-size: var(--text-xs); }
 .instant-confirm { flex: none; }
 .instant-error { padding: 4px 10px; margin: 0; flex: none; }
 .instant-window .terminals { flex: 1; min-height: 0; }
@@ -70,11 +70,11 @@
 @media (max-width: 640px) {
   .instant-window.sheet {
     left: 0; right: 0; bottom: 0; top: auto; width: auto; height: 62vh; height: 62dvh;
-    border-radius: 14px 14px 0 0; border-bottom: 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0; border-bottom: 0;
   }
   .instant-window.sheet .instant-titlebar::before {
     content: ""; position: absolute; top: 4px; left: 50%; width: 36px; height: 4px; margin-left: -18px;
-    border-radius: 2px; background: var(--border);
+    border-radius: var(--radius-sm); background: var(--border);
   }
   .instant-window.sheet .instant-titlebar { padding-top: 8px; }
   .instant-fab-root { right: 14px; bottom: 14px; }

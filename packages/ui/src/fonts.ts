@@ -1,8 +1,9 @@
 /**
  * Terminal font stack: a good monospace face per OS first, then fonts that
  * cover the symbols agent CLIs print (bullets, check marks, arrows,
- * box-drawing, powerline / Nerd Font glyphs). Nothing is bundled; the first
- * installed face wins and the browser falls back per glyph down the list.
+ * box-drawing, powerline / Nerd Font glyphs). JetBrains Mono is bundled
+ * (styles.css @font-face, Latin + Vietnamese), so every machine gets the same
+ * cells; glyphs it lacks fall back per glyph down the list.
  * `ui-monospace` is left out: canvas (which xterm measures and draws with)
  * only knows it on macOS, and "SF Mono" / Menlo cover that case.
  */
@@ -48,6 +49,9 @@ export function onFontsLoaded(cb: () => void): () => void {
   const fonts = typeof document === "undefined" ? undefined : document.fonts;
   if (!fonts) return () => {};
   let live = true;
+  // Canvas text never triggers a web font load: ask for the bundled face so
+  // "loadingdone" fires and the terminal re-measures with it.
+  void fonts.load?.('13px "JetBrains Mono"').catch(() => {});
   void fonts.ready.then(() => live && cb());
   const loaded = () => live && cb();
   fonts.addEventListener?.("loadingdone", loaded);

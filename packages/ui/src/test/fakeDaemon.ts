@@ -195,6 +195,18 @@ export class FakeDaemon {
 
   // --- agent profiles (M7) and remote access (M9) ---
   readonly profiles = new Map<string, AgentProfile>();
+  /** What list_profile_templates answers; like the daemon's, never written. */
+  profileTemplates: AgentProfile[] = [
+    create(AgentProfileSchema, {
+      name: "reviewer",
+      kind: "claude-code",
+      description: "Reviews the current branch's changes without editing files",
+      permissionMode: "plan",
+      systemPrompt: "You are a code reviewer.",
+      initialPrompt: "Review the changes on this branch.",
+    }),
+    create(AgentProfileSchema, { name: "ci-fixer", kind: "claude-code", description: "Fixes a failing CI job from its log", systemPrompt: "You fix failing CI jobs." }),
+  ];
   remoteAccess: RemoteAccess = create(RemoteAccessSchema, {
     interfaces: [
       { name: "en0", addresses: ["192.168.1.20"] },
@@ -949,10 +961,13 @@ export class FakeDaemon {
       }
       case "listAgentProfiles":
         return { case: "agentProfileList", value: { profiles: [...this.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)) } };
+      case "listProfileTemplates":
+        return { case: "agentProfileList", value: { profiles: this.profileTemplates } };
       case "saveAgentProfile": {
         const p = x.value.profile;
         if (!p?.name) throw new Fail(ErrorCode.INVALID_ARGUMENT, "name is required");
-        return { case: "agentProfile", value: this.addProfile({ ...p, name: p.name }) };
+        // Like the daemon: the stored file's path, whatever the client sent.
+        return { case: "agentProfile", value: this.addProfile({ ...p, name: p.name, path: `/home/dev/.aven/profiles/${p.name}.yaml` }) };
       }
       case "deleteAgentProfile": {
         const p = this.profiles.get(x.value.name);

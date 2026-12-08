@@ -38,6 +38,17 @@ class FakeProfiles implements ProfilesClient, StartWithProfileClient {
   files = new Map<string, string>();
   saved: AgentProfile[] = [];
   started: Partial<StartAgentRequest>[] = [];
+  templates: AgentProfile[] | Error = [
+    create(AgentProfileSchema, {
+      name: "reviewer",
+      kind: "claude-code",
+      description: "Reviews the branch without editing",
+      permissionMode: "plan",
+      systemPrompt: "You are a code reviewer.",
+      initialPrompt: "Review the changes on this branch.",
+    }),
+    create(AgentProfileSchema, { name: "ci-fixer", kind: "claude-code", description: "Fixes a failing CI job", systemPrompt: "You fix failing CI jobs." }),
+  ];
 
   constructor(...names: string[]) {
     for (const n of names) this.put(create(AgentProfileSchema, { name: n, kind: "claude-code", path: `${DIR}/${n}.yaml` }));
@@ -55,6 +66,11 @@ class FakeProfiles implements ProfilesClient, StartWithProfileClient {
     const bad = new Set(errors.map((e) => e.split(":")[0]!.replace(".yaml", "")));
     const profiles = [...this.profiles.values()].filter((p) => !bad.has(p.name)).sort((a, b) => a.name.localeCompare(b.name));
     return create(AgentProfileListSchema, { profiles, errors });
+  }
+
+  async listProfileTemplates() {
+    if (this.templates instanceof Error) throw this.templates;
+    return this.templates;
   }
 
   async saveAgentProfile(init: Parameters<ProfilesClient["saveAgentProfile"]>[0]) {
@@ -158,6 +174,14 @@ describe("profile drafts", () => {
   });
 });
 
+const EMPTY = "No profiles yet. New can start one from a template.";
+
+/** Opens New ▾ and picks an item by its accessible name. */
+async function newFrom(item: string | RegExp) {
+  fireEvent.click(await screen.findByRole("button", { name: "New ▾" }));
+  fireEvent.click(within(screen.getByRole("menu", { name: "New profile" })).getByRole("menuitem", { name: item }));
+}
+
 describe("ProfilesPanel", () => {
   it("lists profiles and the files that failed to parse", async () => {
     const c = new FakeProfiles("reviewer", "ci-fixer");
@@ -165,14 +189,14 @@ describe("ProfilesPanel", () => {
     render(<ProfilesPanel client={c} />);
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("ci-fixer");
-    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["New", "ci-fixerClaude Code", "reviewerClaude Code"]);
+    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["New ▾", "ci-fixerClaude Code", "reviewerClaude Code"]);
     expect(within(screen.getByRole("status", { name: "Profiles that failed to load" })).getByText(/^broken\.yaml: yaml:/)).toBeTruthy();
   });
 
   it("creates a profile from the form, previews it and deletes it", async () => {
     const c = new FakeProfiles();
     render(<ProfilesPanel client={c} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    await newFrom("Blank");
     const form = screen.getByRole("form", { name: "Profile" });
     fireEvent.change(field(form, "Name"), { target: { value: "gem" } });
     fireEvent.change(within(form).getByRole("combobox", { name: "Kind" }), { target: { value: "gemini" } });
@@ -211,14 +235,14 @@ describe("ProfilesPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete gem" }));
-    await screen.findByText("No profiles yet.");
+    await screen.findByText(EMPTY);
     expect(c.profiles.size).toBe(0);
   });
 
   it("shows form problems and daemon errors instead of saving", async () => {
     const c = new FakeProfiles();
     render(<ProfilesPanel client={c} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    await newFrom("Blank");
     const form = screen.getByRole("form", { name: "Profile" });
     fireEvent.change(field(form, "Name"), { target: { value: "Has Spaces" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save" }));
@@ -247,9 +271,93 @@ describe("ProfilesPanel", () => {
     expect(c.files.get(`${DIR}/reviewer.yaml`)).toBe("kind: [\n");
   });
 
+  it("starts a new profile from a template without writing it until Save", async () => {
+    const c = new FakeProfiles();
+    render(<ProfilesPanel client={c} />);
+    await screen.findByText(EMPTY);
+    fireEvent.click(screen.getByRole("button", { name: "New ▾" }));
+    const menu = screen.getByRole("menu", { name: "New profile" });
+    expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
+      "Blank",
+      "reviewerReviews the branch without editing",
+      "ci-fixerFixes a failing CI job",
+    ]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /^reviewer/ }));
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    expect(screen.getByRole("heading", { name: "New profile" })).toBeTruthy();
+    const form = screen.getByRole("form", { name: "Profile" });
+    const name = field(form, "Name");
+    expect(name.value).toBe("reviewer");
+    expect(name.readOnly).toBe(false);
+    expect(field(form, "Description").value).toBe("Reviews the branch without editing");
+    expect(field(form, "System prompt").value).toBe("You are a code reviewer.");
+    expect(field(form, "Permission mode").value).toBe("plan");
+    expect(c.saved).toHaveLength(0);
+    expect(c.profiles.size).toBe(0);
+
+    fireEvent.change(name, { target: { value: "my-reviewer" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await screen.findByText(`${DIR}/my-reviewer.yaml`);
+    expect(c.saved).toHaveLength(1);
+    expect(c.saved[0]).toMatchObject({
+      name: "my-reviewer",
+      kind: "claude-code",
+      permissionMode: "plan",
+      systemPrompt: "You are a code reviewer.",
+      initialPrompt: "Review the changes on this branch.",
+    });
+    // Templates stay templates: the menu still offers them.
+    fireEvent.click(screen.getByRole("button", { name: "New ▾" }));
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem")).toHaveLength(3);
+  });
+
+  it("switching templates starts the editor over, and Blank clears it", async () => {
+    render(<ProfilesPanel client={new FakeProfiles()} />);
+    await newFrom(/^reviewer/);
+    fireEvent.change(field(screen.getByRole("form", { name: "Profile" }), "Model"), { target: { value: "opus" } });
+    await newFrom(/^ci-fixer/);
+    let form = screen.getByRole("form", { name: "Profile" });
+    expect(field(form, "Name").value).toBe("ci-fixer");
+    expect(field(form, "Model").value).toBe("");
+    await newFrom("Blank");
+    form = screen.getByRole("form", { name: "Profile" });
+    expect(field(form, "Name").value).toBe("");
+    expect(field(form, "System prompt").value).toBe("");
+  });
+
+  it("reaches the New menu from the keyboard", async () => {
+    render(<ProfilesPanel client={new FakeProfiles()} />);
+    const button = await screen.findByRole("button", { name: "New ▾" });
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    await waitFor(() => expect(document.activeElement).toBe(items[0]));
+    fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1]!, { key: "ArrowUp" });
+    fireEvent.keyDown(items[0]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(items[2]!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("still offers Blank when templates fail to load", async () => {
+    const c = new FakeProfiles();
+    c.templates = new AvenError(ErrorCode.UNIMPLEMENTED, "unknown call");
+    render(<ProfilesPanel client={c} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New ▾" }));
+    const menu = screen.getByRole("menu");
+    await within(menu).findByText(/Templates did not load: unknown call/);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Blank" }));
+    expect(field(screen.getByRole("form", { name: "Profile" }), "Name").value).toBe("");
+  });
+
   it("only offers YAML once a profile is saved", async () => {
     render(<ProfilesPanel client={new FakeProfiles()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    await newFrom("Blank");
     expect((screen.getByRole("tab", { name: "YAML" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

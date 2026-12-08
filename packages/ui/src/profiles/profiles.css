@@ -10,6 +10,9 @@
 }
 .profile-item:hover { background: var(--hover); }
 .profile-item.active { background: var(--selected); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, var(--border)); }
+/* The New button sits at the list's right edge: open the menu rightwards, over the editor. */
+.profiles-new-menu { right: auto; left: 0; width: 300px; }
+.profile-template { flex-direction: column; align-items: flex-start; gap: 2px; }
 .profile-errors { margin-top: 12px; }
 .profile-errors ul { margin: 4px 0 0; padding-left: 16px; color: var(--warn); }
 .profile-errors li { word-break: break-word; }

@@ -1,0 +1,50 @@
+/* Primitives (primitives/*.tsx). Buttons stay plain classes in styles.css:
+   .btn, .btn.primary, .btn.ghost, .btn.danger, .small-btn, .icon-btn. */
+
+/* Tooltip: a dark-on-light label in either theme (foreground on its own inverse). */
+.tooltip-anchor { display: inline-flex; }
+.tooltip {
+  position: fixed; z-index: 90; max-width: 260px; padding: 3px 8px; pointer-events: none;
+  font-size: var(--text-xs); line-height: 1.35; color: var(--background); background: var(--foreground);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
+  animation: tooltip-in var(--duration-fast) var(--ease-out);
+}
+@keyframes tooltip-in { from { opacity: 0; } }
+
+/* Menu button: label then chevron. */
+.menu-button { display: inline-flex; align-items: center; gap: 4px; }
+.menu-button > .icon { color: var(--muted-foreground); transition: transform var(--duration-control) var(--ease-out); }
+.menu-button[aria-expanded="true"] > .icon { transform: rotate(180deg); }
+.menu:focus { outline: none; }
+.menu-item:focus-visible { background: var(--surface-hover); outline: 2px solid var(--focus); outline-offset: -2px; }
+.menu-item:disabled { opacity: 0.45; cursor: default; }
+
+/* Tabs: the ring sits inside, so an overflowing strip does not clip it. */
+.tab-label:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+[role="tabpanel"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Status badge: mark plus the state's name. */
+.status-badge { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-2xs); color: var(--muted-foreground); white-space: nowrap; }
+.status-badge.agent-needs-input .status-badge-label { color: var(--attention); font-weight: 600; }
+.status-badge.agent-error .status-badge-label { color: var(--status-failed); }
+
+/* Search input: icon inside the field's left edge, clear button inside its right. */
+.search-input { position: relative; display: flex; align-items: center; min-width: 0; }
+.search-input > .icon { position: absolute; left: 8px; color: var(--muted-foreground); pointer-events: none; }
+.search-input .input { padding-left: 28px; padding-right: 28px; }
+.search-input .input::-webkit-search-cancel-button { display: none; }
+.search-clear {
+  position: absolute; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer;
+}
+.search-clear:hover { background: var(--surface-hover); color: var(--foreground); }
+
+/* Empty, loading and error blocks. */
+.state-block { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 0; color: var(--muted-foreground); font-size: var(--text-sm); }
+.state-title { margin: 0; color: var(--foreground); font-weight: 500; font-size: var(--text-md); }
+.state-text { max-width: 60ch; }
+.state-text p { margin: 0; }
+.state-action { margin-top: 4px; }
+.loading-state { flex-direction: row; align-items: center; gap: 8px; }
+.error-state { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px 12px; color: var(--danger); }
+.state-block.centered { align-items: center; text-align: center; justify-content: center; height: 100%; padding: 24px; }

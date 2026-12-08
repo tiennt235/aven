@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
-import { Icon } from "./icons.js";
+import { IconButton } from "./primitives/IconButton.js";
+import { tablistKeys } from "./primitives/Tabs.js";
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { CoderWorkspaceStatus, MachineState, type CoderStatus, type CoderWorkspace, type Machine, type SshConfigHost } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
@@ -86,16 +87,7 @@ export function MachineList({
     <>
       <div className="section-head first">
         <h2>Machines</h2>
-        <button
-          type="button"
-          className="icon-btn"
-          title="Add machine"
-          aria-label="Add machine"
-          disabled={status.state !== "connected"}
-          onClick={() => setAdding((v) => !v)}
-        >
-          <Icon icon={Plus} />
-        </button>
+        <IconButton icon={Plus} label="Add machine" disabled={status.state !== "connected"} onClick={() => setAdding((v) => !v)} />
       </div>
       <button
         className={`nav-row machine ${selected === "" ? "active" : ""} ${dropOn === "" ? "drop" : ""}`}
@@ -160,7 +152,7 @@ export function AddMachine({
   const [tab, setTab] = useState<"ssh" | "coder">("ssh");
   return (
     <div className="add-machine">
-      <div className="seg" role="tablist" aria-label="Machine type">
+      <div className="seg" role="tablist" aria-label="Machine type" onKeyDown={tablistKeys}>
         <button type="button" role="tab" aria-selected={tab === "ssh"} className={tab === "ssh" ? "active" : ""} onClick={() => setTab("ssh")}>
           SSH
         </button>

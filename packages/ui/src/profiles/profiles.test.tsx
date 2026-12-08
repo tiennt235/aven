@@ -180,9 +180,9 @@ describe("profile drafts", () => {
 
 const EMPTY = "No profiles yet. New can start one from a template.";
 
-/** Opens New ▾ and picks an item by its accessible name. */
+/** Opens New and picks an item by its accessible name. */
 async function newFrom(item: string | RegExp) {
-  fireEvent.click(await screen.findByRole("button", { name: "New ▾" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New" }));
   fireEvent.click(within(screen.getByRole("menu", { name: "New profile" })).getByRole("menuitem", { name: item }));
 }
 
@@ -193,7 +193,7 @@ describe("ProfilesPanel", () => {
     render(<ProfilesPanel client={c} />);
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("ci-fixer");
-    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["New ▾", "ci-fixerClaude Code", "reviewerClaude Code"]);
+    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["New", "ci-fixerClaude Code", "reviewerClaude Code"]);
     expect(within(screen.getByRole("status", { name: "Profiles that failed to load" })).getByText(/^broken\.yaml: yaml:/)).toBeTruthy();
   });
 
@@ -279,7 +279,7 @@ describe("ProfilesPanel", () => {
     const c = new FakeProfiles();
     render(<ProfilesPanel client={c} />);
     await screen.findByText(EMPTY);
-    fireEvent.click(screen.getByRole("button", { name: "New ▾" }));
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     const menu = screen.getByRole("menu", { name: "New profile" });
     expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
       "Blank",
@@ -313,7 +313,7 @@ describe("ProfilesPanel", () => {
       initialPrompt: "Review the changes on this branch.",
     });
     // Templates stay templates: the menu still offers them.
-    fireEvent.click(screen.getByRole("button", { name: "New ▾" }));
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     expect(within(screen.getByRole("menu")).getAllByRole("menuitem")).toHaveLength(3);
   });
 
@@ -333,7 +333,7 @@ describe("ProfilesPanel", () => {
 
   it("reaches the New menu from the keyboard", async () => {
     render(<ProfilesPanel client={new FakeProfiles()} />);
-    const button = await screen.findByRole("button", { name: "New ▾" });
+    const button = await screen.findByRole("button", { name: "New" });
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
@@ -353,7 +353,7 @@ describe("ProfilesPanel", () => {
     const c = new FakeProfiles();
     c.templates = new AvenError(ErrorCode.UNIMPLEMENTED, "unknown call");
     render(<ProfilesPanel client={c} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New ▾" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
     const menu = screen.getByRole("menu");
     await within(menu).findByText(/Templates did not load: unknown call/);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Blank" }));

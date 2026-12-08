@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { AgentProfile, AgentProfileList, AgentProfilePreview, AvenClient } from "@aven/protocol";
-import { useOverlay } from "../overlay.js";
+import { MenuButton, MenuItem, MenuSeparator } from "../primitives/Menu.js";
+import { tablistKeys } from "../primitives/Tabs.js";
 import { useAction } from "../useAction.js";
 import {
   CLAUDE_PERMISSION_MODES,
@@ -157,75 +158,31 @@ function NewProfileMenu({
   error: string;
   onPick: (template: AgentProfile | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  useOverlay(menu, open);
-
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) button.current?.focus();
-  };
-
-  // Close on outside click or Escape; focus the first item on open.
-  useEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    const down = (e: MouseEvent) => root.current?.contains(e.target as Node) || close(false);
-    const key = (e: globalThis.KeyboardEvent) => e.key === "Escape" && close(true);
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
-
-  // Arrow keys move between items; Tab works too.
-  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
-    items[next]?.focus();
-  };
-
-  const pick = (t: AgentProfile | null) => {
-    close(false);
-    onPick(t);
-  };
-
   return (
-    <div className="menu-root" ref={root}>
-      <button
-        ref={button}
-        type="button"
-        className="btn small-btn"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => (open ? close(false) : setOpen(true))}
-      >
-        New ▾
-      </button>
-      {open ? (
-        <div className="menu profiles-new-menu" role="menu" aria-label="New profile" ref={menu} onKeyDown={arrows}>
-          <button type="button" role="menuitem" className="menu-item" onClick={() => pick(null)}>
-            <span className="grow">Blank</span>
-          </button>
-          <div className="menu-sep" role="separator" />
-          {templates === null && !error ? <p className="quiet menu-note">Loading templates…</p> : null}
-          {error ? <p className="quiet menu-note">Templates did not load: {error}</p> : null}
-          {templates?.map((t) => (
-            <button key={t.name} type="button" role="menuitem" className="menu-item profile-template" onClick={() => pick(t)}>
-              <span className="mono">{t.name}</span>
-              {t.description ? <span className="muted small">{t.description}</span> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <MenuButton label="New" menuLabel="New profile" buttonClassName="btn small-btn" menuClassName="profiles-new-menu">
+      {(close) => {
+        const pick = (t: AgentProfile | null) => {
+          close();
+          onPick(t);
+        };
+        return (
+          <>
+            <MenuItem onClick={() => pick(null)}>
+              <span className="grow">Blank</span>
+            </MenuItem>
+            <MenuSeparator />
+            {templates === null && !error ? <p className="quiet menu-note">Loading templates…</p> : null}
+            {error ? <p className="quiet menu-note">Templates did not load: {error}</p> : null}
+            {templates?.map((t) => (
+              <MenuItem key={t.name} className="profile-template" onClick={() => pick(t)}>
+                <span className="mono">{t.name}</span>
+                {t.description ? <span className="muted small">{t.description}</span> : null}
+              </MenuItem>
+            ))}
+          </>
+        );
+      }}
+    </MenuButton>
   );
 }
 
@@ -305,7 +262,7 @@ function ProfileEditor({
         <h2 className="mono">{profile ? profile.name : "New profile"}</h2>
         {profile ? <span className="muted small mono">{profile.path}</span> : null}
       </div>
-      <div className="tabs profile-tabs" role="tablist">
+      <div className="tabs profile-tabs" role="tablist" aria-label="Profile editor" onKeyDown={tablistKeys}>
         <div className={`tab${tab === "form" ? " active" : ""}`}>
           <button type="button" role="tab" aria-selected={tab === "form"} className="tab-label" onClick={() => setTab("form")}>
             Form

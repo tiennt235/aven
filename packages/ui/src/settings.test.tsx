@@ -91,7 +91,7 @@ describe("Profiles", () => {
     start(d);
     fireEvent.click(await within(sidebar()).findByRole("button", { name: /^Profiles/ }));
     await screen.findByText("No profiles yet. New can start one from a template.");
-    fireEvent.click(screen.getByRole("button", { name: "New ▾" }));
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     fireEvent.click(await within(screen.getByRole("menu", { name: "New profile" })).findByRole("menuitem", { name: /^ci-fixer/ }));
     expect(d.callsOf("listProfileTemplates").length).toBeGreaterThan(0);
     expect(d.profiles.size).toBe(0);
@@ -106,7 +106,7 @@ describe("Profiles", () => {
     const { d, wt } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Start agent ▾" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start agent" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Start with profile…" }));
     const dialog = await screen.findByRole("dialog", { name: "Start with profile" });
     const profile = await within(dialog).findByRole("combobox", { name: "Profile" });
@@ -171,13 +171,13 @@ describe("web view overlap", () => {
     const shown = { x: 700, y: 120, width: 500, height: 500 };
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));
 
-    fireEvent.click(screen.getByRole("button", { name: "Start agent ▾" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     await waitFor(() => expect(rec.bounds().at(-1)).toBeNull());
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));
 
     // A dialog covers everything.
-    fireEvent.click(screen.getByRole("button", { name: "Start agent ▾" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Start with profile…" }));
     await screen.findByRole("dialog");
     expect(rec.bounds().at(-1)).toBeNull();

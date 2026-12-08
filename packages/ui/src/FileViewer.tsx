@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { Icon } from "./icons.js";
+import { IconButton } from "./primitives/IconButton.js";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FileEntry } from "@aven/protocol";
 import { describeError } from "./errors.js";
@@ -146,9 +146,7 @@ export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; mach
             Download
           </button>
         ) : null}
-        <button type="button" className="icon-btn" aria-label="Close file" title="Close" onClick={onClose}>
-          <Icon icon={X} />
-        </button>
+        <IconButton icon={X} label="Close file" onClick={onClose} />
       </header>
 
       {conflict ? (

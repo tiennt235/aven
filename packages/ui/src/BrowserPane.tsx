@@ -1,4 +1,6 @@
 import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from "lucide-react";
+import { IconButton } from "./primitives/IconButton.js";
+import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon } from "./icons.js";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { BrowserState, type BrowserInstance, type Worktree } from "@aven/protocol";
@@ -50,7 +52,7 @@ export function BrowserPane({
 
   return (
     <section className="browser-pane" aria-label="Browser">
-      <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
+      <div className="browser-tabs" role="tablist" aria-label="Browser tabs" onKeyDown={tablistKeys}>
         {pane.tabs.map((t) => (
           <div key={t.id} className={`btab ${t.id === active ? "active" : ""}`}>
             <button type="button" role="tab" aria-selected={t.id === active} className="btab-label" title={t.url} onClick={() => panes.activate(paneKey, t.id)}>
@@ -83,9 +85,7 @@ export function BrowserPane({
         >
           {start.busy ? "Starting…" : "Start browser"}
         </button>
-        <button type="button" className="icon-btn" aria-label="Close browser pane" title="Close pane" onClick={() => panes.setOpen(paneKey, false)}>
-          <Icon icon={X} />
-        </button>
+        <IconButton icon={X} label="Close browser pane" onClick={() => panes.setOpen(paneKey, false)} />
       </div>
       {start.error ? <p className="form-error pad" role="alert">{start.error}</p> : null}
       {webTab ? <WebTabView key={webTab.id} panes={panes} paneKey={paneKey} tab={webTab} /> : null}
@@ -143,15 +143,9 @@ function AddressBar({
   };
   return (
     <form className="address-bar" onSubmit={submit}>
-      <button type="button" className="icon-btn" aria-label="Back" title="Back" disabled={!back} onClick={back}>
-        <Icon icon={ArrowLeft} />
-      </button>
-      <button type="button" className="icon-btn" aria-label="Forward" title="Forward" disabled={!forward} onClick={forward}>
-        <Icon icon={ArrowRight} />
-      </button>
-      <button type="button" className="icon-btn" aria-label="Reload" title="Reload" disabled={!reload} onClick={reload}>
-        <Icon icon={RotateCw} />
-      </button>
+      <IconButton icon={ArrowLeft} label="Back" disabled={!back} onClick={back} />
+      <IconButton icon={ArrowRight} label="Forward" disabled={!forward} onClick={forward} />
+      <IconButton icon={RotateCw} label="Reload" disabled={!reload} onClick={reload} />
       <input
         className="input mono"
         aria-label="Address"

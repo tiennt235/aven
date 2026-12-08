@@ -332,6 +332,21 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 
 ### Menus and dialogs
 - Menus: Surface elevated, 10px radius, 4px padding, Pop shadow; items 6px 8px. Dialogs: 14px radius, Float shadow, `--scrim` behind.
+- Behaviour lives in `packages/ui/src/primitives/`:
+  - `MenuButton`: the label, then a chevron that turns when open. Opening focuses the first item; arrows, Home and End move between items; Escape closes and returns focus to the button.
+  - `Dialog`: focus moves in, Tab stays inside, and focus returns to the opener on close.
+- Every floating element registers with `useOverlay`, so the native browser view hides under it.
+
+### Tooltips
+- Foreground fill with background text, 12px, 5px radius, Pop shadow, just below the control. They show after a short hover delay and at once on keyboard focus; Escape hides them.
+- An icon-only control is an `IconButton`: its label is both its accessible name and its tooltip. No `title` attributes on those.
+
+### Status badge and states
+- `StatusMark` is the shape-and-color mark with an accessible name. `StatusBadge` adds the state's name in text ("needs input", "error").
+- `EmptyState` says what is missing and what to do. `LoadingState` is announced as a status. `ErrorState` is an alert with an optional Retry.
+
+### Tabs
+- `role="tablist"` strips use roving focus: only the selected tab is in the Tab order, and Left, Right, Home and End select. `tablistKeys` adds the keys to strips with their own markup.
 
 ### Instant-session window
 - Floating Surface-elevated window with a Surface title bar holding tabs and window controls; Float shadow; on narrow screens a full-width bottom sheet with a drag handle.

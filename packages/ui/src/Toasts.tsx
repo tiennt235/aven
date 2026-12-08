@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { Icon } from "./icons.js";
+import { IconButton } from "./primitives/IconButton.js";
 import { useEffect, useRef } from "react";
 import { useOverlay } from "./overlay.js";
 
@@ -44,9 +44,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
           {toast.action.label}
         </button>
       ) : null}
-      <button type="button" className="icon-btn" aria-label="Dismiss" onClick={onDismiss}>
-        <Icon icon={X} />
-      </button>
+      <IconButton icon={X} label="Dismiss" onClick={onDismiss} />
     </div>
   );
 }

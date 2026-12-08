@@ -1,4 +1,5 @@
 import { ArrowUp, ChevronRight, Columns2, File, Folder, Pencil, RotateCw, X } from "lucide-react";
+import { IconButton } from "./primitives/IconButton.js";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { Icon, ICON } from "./icons.js";
 import { TransferState, type DirListing, type FileEntry } from "@aven/protocol";
@@ -334,12 +335,8 @@ export function FilePane({
             </option>
           ))}
         </select>
-        <button type="button" className="icon-btn" title="Up" aria-label="Up" onClick={() => onNavigate(parentPath(here))} disabled={here === "/"}>
-          <Icon icon={ArrowUp} />
-        </button>
-        <button type="button" className="icon-btn" title="Refresh" aria-label="Refresh" onClick={() => void reload()}>
-          <Icon icon={RotateCw} />
-        </button>
+        <IconButton icon={ArrowUp} label="Up" onClick={() => onNavigate(parentPath(here))} disabled={here === "/"} />
+        <IconButton icon={RotateCw} label="Refresh" onClick={() => void reload()} />
         <span className="grow" />
         <button type="button" className="btn ghost small-btn" disabled={!listing} onClick={() => setCreating({ kind: "file", dir: here })}>
           New file
@@ -352,14 +349,10 @@ export function FilePane({
           Hidden
         </label>
         {onSplit ? (
-          <button type="button" className="icon-btn" title="Split" aria-label="Open a second pane" onClick={onSplit}>
-            <Icon icon={Columns2} />
-          </button>
+          <IconButton icon={Columns2} label="Open a second pane" onClick={onSplit} />
         ) : null}
         {onClosePane ? (
-          <button type="button" className="icon-btn" title="Close pane" aria-label="Close pane" onClick={onClosePane}>
-            <Icon icon={X} />
-          </button>
+          <IconButton icon={X} label="Close pane" onClick={onClosePane} />
         ) : null}
       </div>
 
@@ -399,9 +392,7 @@ export function FilePane({
               </button>
             </span>
           ))}
-          <button type="button" className="icon-btn edit-path" title="Edit path" aria-label="Edit path" onClick={() => setEditing(true)}>
-            <Icon icon={Pencil} size={ICON.sm} />
-          </button>
+          <IconButton icon={Pencil} label="Edit path" iconSize={ICON.sm} className="edit-path" onClick={() => setEditing(true)} />
         </nav>
       )}
 

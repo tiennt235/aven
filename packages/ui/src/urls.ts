@@ -26,10 +26,16 @@ export async function hostReachable(raw: string, machineId: string, hostStore: S
   return u.toString();
 }
 
-/** Only these open outside Aven. */
+/**
+ * Only these open outside Aven: http, https, file, and Obsidian's "open a
+ * note" action (obsidian://open?vault=…&file=…). The desktop main process
+ * checks the same before it opens anything.
+ */
 export function isOpenable(url: string): boolean {
   try {
-    return ["http:", "https:", "file:"].includes(new URL(url).protocol);
+    const u = new URL(url);
+    if (u.protocol === "obsidian:") return u.host === "open" && (u.pathname === "" || u.pathname === "/");
+    return ["http:", "https:", "file:"].includes(u.protocol);
   } catch {
     return false;
   }

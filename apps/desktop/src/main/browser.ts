@@ -13,10 +13,16 @@ export function isWebUrl(url: string): boolean {
   }
 }
 
-/** URLs shell.openExternal may get: http, https and file only. */
+/**
+ * URLs shell.openExternal may get: http, https, file, and Obsidian's
+ * "open a note" action (obsidian://open?vault=…&file=…). Other obsidian:
+ * actions (new, search, plugin handlers) stay closed.
+ */
 export function isExternalUrl(url: string): boolean {
   try {
-    return ["http:", "https:", "file:"].includes(new URL(url).protocol);
+    const u = new URL(url);
+    if (u.protocol === "obsidian:") return u.host === "open" && (u.pathname === "" || u.pathname === "/");
+    return ["http:", "https:", "file:"].includes(u.protocol);
   } catch {
     return false;
   }

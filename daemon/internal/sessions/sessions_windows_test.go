@@ -74,7 +74,12 @@ func TestDefaultShellIsPowerShellOrCmd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer m.Kill(s.Id)
+	// Wait for the shell to exit: until it does, it holds the temp dir as
+	// its cwd and Windows refuses to remove it at cleanup.
+	defer func() {
+		m.Kill(s.Id)
+		waitExit(t, m, s.Id)
+	}()
 	switch strings.ToLower(filepath.Base(s.Argv[0])) {
 	case "pwsh.exe", "powershell.exe", "cmd.exe":
 	default:

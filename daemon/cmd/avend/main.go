@@ -191,7 +191,15 @@ func serve(args []string) error {
 	srv.SetRouter(mach)
 
 	// Remote access for the web and mobile companions over the user's VPN.
-	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: resolveWebDir(*webDir, *binaryDir), Log: log})
+	acc, err := access.New(ctx, db, bus, srv, access.Options{
+		WebDir: resolveWebDir(*webDir, *binaryDir), Log: log,
+		// Spike: tailcat link, off until set_tailcat_access turns it on.
+		Tailcat: access.TailcatOptions{
+			Dir:        filepath.Join(dataDir, "tailcat"),
+			DERPMapURL: os.Getenv("AVEN_TAILCAT_DERPMAP_URL"),
+			Verbose:    *verbose,
+		},
+	})
 	if err != nil {
 		return err
 	}

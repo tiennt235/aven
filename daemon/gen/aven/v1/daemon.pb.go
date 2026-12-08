@@ -150,6 +150,8 @@ type ClientFrame struct {
 	//	*ClientFrame_CreatePairing
 	//	*ClientFrame_ListDevices
 	//	*ClientFrame_RevokeDevice
+	//	*ClientFrame_GetTailcatAccess
+	//	*ClientFrame_SetTailcatAccess
 	//	*ClientFrame_ListAgentProfiles
 	//	*ClientFrame_SaveAgentProfile
 	//	*ClientFrame_DeleteAgentProfile
@@ -771,6 +773,24 @@ func (x *ClientFrame) GetRevokeDevice() *RevokeDeviceRequest {
 	return nil
 }
 
+func (x *ClientFrame) GetGetTailcatAccess() *GetTailcatAccessRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_GetTailcatAccess); ok {
+			return x.GetTailcatAccess
+		}
+	}
+	return nil
+}
+
+func (x *ClientFrame) GetSetTailcatAccess() *SetTailcatAccessRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_SetTailcatAccess); ok {
+			return x.SetTailcatAccess
+		}
+	}
+	return nil
+}
+
 func (x *ClientFrame) GetListAgentProfiles() *ListAgentProfilesRequest {
 	if x != nil {
 		if x, ok := x.Call.(*ClientFrame_ListAgentProfiles); ok {
@@ -1172,6 +1192,15 @@ type ClientFrame_RevokeDevice struct {
 	RevokeDevice *RevokeDeviceRequest `protobuf:"bytes,104,opt,name=revoke_device,json=revokeDevice,proto3,oneof"`
 }
 
+type ClientFrame_GetTailcatAccess struct {
+	// Spike: tailcat link (access.proto); local socket only.
+	GetTailcatAccess *GetTailcatAccessRequest `protobuf:"bytes,105,opt,name=get_tailcat_access,json=getTailcatAccess,proto3,oneof"`
+}
+
+type ClientFrame_SetTailcatAccess struct {
+	SetTailcatAccess *SetTailcatAccessRequest `protobuf:"bytes,106,opt,name=set_tailcat_access,json=setTailcatAccess,proto3,oneof"`
+}
+
 type ClientFrame_ListAgentProfiles struct {
 	// Agent profiles (profiles.proto)
 	ListAgentProfiles *ListAgentProfilesRequest `protobuf:"bytes,110,opt,name=list_agent_profiles,json=listAgentProfiles,proto3,oneof"`
@@ -1363,6 +1392,10 @@ func (*ClientFrame_ListDevices) isClientFrame_Call() {}
 
 func (*ClientFrame_RevokeDevice) isClientFrame_Call() {}
 
+func (*ClientFrame_GetTailcatAccess) isClientFrame_Call() {}
+
+func (*ClientFrame_SetTailcatAccess) isClientFrame_Call() {}
+
 func (*ClientFrame_ListAgentProfiles) isClientFrame_Call() {}
 
 func (*ClientFrame_SaveAgentProfile) isClientFrame_Call() {}
@@ -1439,6 +1472,7 @@ type ServerFrame struct {
 	//	*ServerFrame_BrowserList
 	//	*ServerFrame_RemoteAccess
 	//	*ServerFrame_Pairing
+	//	*ServerFrame_TailcatAccess
 	//	*ServerFrame_DeviceList
 	//	*ServerFrame_AgentProfile
 	//	*ServerFrame_AgentProfileList
@@ -1849,6 +1883,15 @@ func (x *ServerFrame) GetPairing() *Pairing {
 	return nil
 }
 
+func (x *ServerFrame) GetTailcatAccess() *TailcatAccess {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_TailcatAccess); ok {
+			return x.TailcatAccess
+		}
+	}
+	return nil
+}
+
 func (x *ServerFrame) GetDeviceList() *DeviceList {
 	if x != nil {
 		if x, ok := x.Body.(*ServerFrame_DeviceList); ok {
@@ -2114,6 +2157,10 @@ type ServerFrame_Pairing struct {
 	Pairing *Pairing `protobuf:"bytes,101,opt,name=pairing,proto3,oneof"`
 }
 
+type ServerFrame_TailcatAccess struct {
+	TailcatAccess *TailcatAccess `protobuf:"bytes,103,opt,name=tailcat_access,json=tailcatAccess,proto3,oneof"`
+}
+
 type ServerFrame_DeviceList struct {
 	DeviceList *DeviceList `protobuf:"bytes,102,opt,name=device_list,json=deviceList,proto3,oneof"`
 }
@@ -2237,6 +2284,8 @@ func (*ServerFrame_BrowserList) isServerFrame_Body() {}
 func (*ServerFrame_RemoteAccess) isServerFrame_Body() {}
 
 func (*ServerFrame_Pairing) isServerFrame_Body() {}
+
+func (*ServerFrame_TailcatAccess) isServerFrame_Body() {}
 
 func (*ServerFrame_DeviceList) isServerFrame_Body() {}
 
@@ -3049,7 +3098,7 @@ var File_aven_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\n" +
-	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/access.proto\x1a\x14aven/v1/agents.proto\x1a\x13aven/v1/files.proto\x1a\x14aven/v1/github.proto\x1a\x17aven/v1/knowledge.proto\x1a\x16aven/v1/machines.proto\x1a\x13aven/v1/ports.proto\x1a\x16aven/v1/profiles.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xba+\n" +
+	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/access.proto\x1a\x14aven/v1/agents.proto\x1a\x13aven/v1/files.proto\x1a\x14aven/v1/github.proto\x1a\x17aven/v1/knowledge.proto\x1a\x16aven/v1/machines.proto\x1a\x13aven/v1/ports.proto\x1a\x16aven/v1/profiles.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\xde,\n" +
 	"\vClientFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x18\n" +
 	"\amachine\x18\x03 \x01(\tR\amachine\x120\n" +
@@ -3124,7 +3173,9 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x11set_remote_access\x18e \x01(\v2\x1f.aven.v1.SetRemoteAccessRequestH\x00R\x0fsetRemoteAccess\x12F\n" +
 	"\x0ecreate_pairing\x18f \x01(\v2\x1d.aven.v1.CreatePairingRequestH\x00R\rcreatePairing\x12@\n" +
 	"\flist_devices\x18g \x01(\v2\x1b.aven.v1.ListDevicesRequestH\x00R\vlistDevices\x12C\n" +
-	"\rrevoke_device\x18h \x01(\v2\x1c.aven.v1.RevokeDeviceRequestH\x00R\frevokeDevice\x12S\n" +
+	"\rrevoke_device\x18h \x01(\v2\x1c.aven.v1.RevokeDeviceRequestH\x00R\frevokeDevice\x12P\n" +
+	"\x12get_tailcat_access\x18i \x01(\v2 .aven.v1.GetTailcatAccessRequestH\x00R\x10getTailcatAccess\x12P\n" +
+	"\x12set_tailcat_access\x18j \x01(\v2 .aven.v1.SetTailcatAccessRequestH\x00R\x10setTailcatAccess\x12S\n" +
 	"\x13list_agent_profiles\x18n \x01(\v2!.aven.v1.ListAgentProfilesRequestH\x00R\x11listAgentProfiles\x12P\n" +
 	"\x12save_agent_profile\x18o \x01(\v2 .aven.v1.SaveAgentProfileRequestH\x00R\x10saveAgentProfile\x12V\n" +
 	"\x14delete_agent_profile\x18p \x01(\v2\".aven.v1.DeleteAgentProfileRequestH\x00R\x12deleteAgentProfile\x12Y\n" +
@@ -3144,7 +3195,7 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\n" +
 	"save_notes\x18\x81\x01 \x01(\v2\x19.aven.v1.SaveNotesRequestH\x00R\tsaveNotes\x12H\n" +
 	"\x0fget_vault_graph\x18\x82\x01 \x01(\v2\x1d.aven.v1.GetVaultGraphRequestH\x00R\rgetVaultGraphB\x06\n" +
-	"\x04call\"\x84\x17\n" +
+	"\x04call\"\xc5\x17\n" +
 	"\vServerFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x10\n" +
 	"\x03end\x18\x02 \x01(\bR\x03end\x12&\n" +
@@ -3191,7 +3242,8 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\abrowser\x18] \x01(\v2\x18.aven.v1.BrowserInstanceH\x00R\abrowser\x129\n" +
 	"\fbrowser_list\x18^ \x01(\v2\x14.aven.v1.BrowserListH\x00R\vbrowserList\x12<\n" +
 	"\rremote_access\x18d \x01(\v2\x15.aven.v1.RemoteAccessH\x00R\fremoteAccess\x12,\n" +
-	"\apairing\x18e \x01(\v2\x10.aven.v1.PairingH\x00R\apairing\x126\n" +
+	"\apairing\x18e \x01(\v2\x10.aven.v1.PairingH\x00R\apairing\x12?\n" +
+	"\x0etailcat_access\x18g \x01(\v2\x16.aven.v1.TailcatAccessH\x00R\rtailcatAccess\x126\n" +
 	"\vdevice_list\x18f \x01(\v2\x13.aven.v1.DeviceListH\x00R\n" +
 	"deviceList\x12<\n" +
 	"\ragent_profile\x18n \x01(\v2\x15.aven.v1.AgentProfileH\x00R\fagentProfile\x12I\n" +
@@ -3349,70 +3401,73 @@ var file_aven_v1_daemon_proto_goTypes = []any{
 	(*CreatePairingRequest)(nil),        // 66: aven.v1.CreatePairingRequest
 	(*ListDevicesRequest)(nil),          // 67: aven.v1.ListDevicesRequest
 	(*RevokeDeviceRequest)(nil),         // 68: aven.v1.RevokeDeviceRequest
-	(*ListAgentProfilesRequest)(nil),    // 69: aven.v1.ListAgentProfilesRequest
-	(*SaveAgentProfileRequest)(nil),     // 70: aven.v1.SaveAgentProfileRequest
-	(*DeleteAgentProfileRequest)(nil),   // 71: aven.v1.DeleteAgentProfileRequest
-	(*PreviewAgentProfileRequest)(nil),  // 72: aven.v1.PreviewAgentProfileRequest
-	(*ListProfileTemplatesRequest)(nil), // 73: aven.v1.ListProfileTemplatesRequest
-	(*ListVaultsRequest)(nil),           // 74: aven.v1.ListVaultsRequest
-	(*ConnectVaultRequest)(nil),         // 75: aven.v1.ConnectVaultRequest
-	(*UpdateVaultRequest)(nil),          // 76: aven.v1.UpdateVaultRequest
-	(*RemoveVaultRequest)(nil),          // 77: aven.v1.RemoveVaultRequest
-	(*SyncVaultRequest)(nil),            // 78: aven.v1.SyncVaultRequest
-	(*GetVaultIndexRequest)(nil),        // 79: aven.v1.GetVaultIndexRequest
-	(*ListTranscriptsRequest)(nil),      // 80: aven.v1.ListTranscriptsRequest
-	(*GetTranscriptRequest)(nil),        // 81: aven.v1.GetTranscriptRequest
-	(*DistillRequest)(nil),              // 82: aven.v1.DistillRequest
-	(*SaveNotesRequest)(nil),            // 83: aven.v1.SaveNotesRequest
-	(*GetVaultGraphRequest)(nil),        // 84: aven.v1.GetVaultGraphRequest
-	(*Project)(nil),                     // 85: aven.v1.Project
-	(*ProjectList)(nil),                 // 86: aven.v1.ProjectList
-	(*Worktree)(nil),                    // 87: aven.v1.Worktree
-	(*WorktreeList)(nil),                // 88: aven.v1.WorktreeList
-	(*Session)(nil),                     // 89: aven.v1.Session
-	(*SessionList)(nil),                 // 90: aven.v1.SessionList
-	(*SessionOutput)(nil),               // 91: aven.v1.SessionOutput
-	(*AgentKindList)(nil),               // 92: aven.v1.AgentKindList
-	(*Agent)(nil),                       // 93: aven.v1.Agent
-	(*AgentList)(nil),                   // 94: aven.v1.AgentList
-	(*GitHubStatus)(nil),                // 95: aven.v1.GitHubStatus
-	(*WorktreePullRequestList)(nil),     // 96: aven.v1.WorktreePullRequestList
-	(*PullRequest)(nil),                 // 97: aven.v1.PullRequest
-	(*CheckLog)(nil),                    // 98: aven.v1.CheckLog
-	(*Machine)(nil),                     // 99: aven.v1.Machine
-	(*MachineList)(nil),                 // 100: aven.v1.MachineList
-	(*SshConfigHostList)(nil),           // 101: aven.v1.SshConfigHostList
-	(*CoderStatus)(nil),                 // 102: aven.v1.CoderStatus
-	(*CoderWorkspaceList)(nil),          // 103: aven.v1.CoderWorkspaceList
-	(*CoderWorkspace)(nil),              // 104: aven.v1.CoderWorkspace
-	(*FileEntry)(nil),                   // 105: aven.v1.FileEntry
-	(*DirListing)(nil),                  // 106: aven.v1.DirListing
-	(*FileChunk)(nil),                   // 107: aven.v1.FileChunk
-	(*FileChange)(nil),                  // 108: aven.v1.FileChange
-	(*Transfer)(nil),                    // 109: aven.v1.Transfer
-	(*TransferList)(nil),                // 110: aven.v1.TransferList
-	(*PortList)(nil),                    // 111: aven.v1.PortList
-	(*PortForward)(nil),                 // 112: aven.v1.PortForward
-	(*PortForwardList)(nil),             // 113: aven.v1.PortForwardList
-	(*BrowserInstance)(nil),             // 114: aven.v1.BrowserInstance
-	(*BrowserList)(nil),                 // 115: aven.v1.BrowserList
-	(*RemoteAccess)(nil),                // 116: aven.v1.RemoteAccess
-	(*Pairing)(nil),                     // 117: aven.v1.Pairing
-	(*DeviceList)(nil),                  // 118: aven.v1.DeviceList
-	(*AgentProfile)(nil),                // 119: aven.v1.AgentProfile
-	(*AgentProfileList)(nil),            // 120: aven.v1.AgentProfileList
-	(*AgentProfilePreview)(nil),         // 121: aven.v1.AgentProfilePreview
-	(*Vault)(nil),                       // 122: aven.v1.Vault
-	(*VaultList)(nil),                   // 123: aven.v1.VaultList
-	(*VaultIndex)(nil),                  // 124: aven.v1.VaultIndex
-	(*TranscriptList)(nil),              // 125: aven.v1.TranscriptList
-	(*Transcript)(nil),                  // 126: aven.v1.Transcript
-	(*DistillDraft)(nil),                // 127: aven.v1.DistillDraft
-	(*SaveNotesResult)(nil),             // 128: aven.v1.SaveNotesResult
-	(*VaultGraph)(nil),                  // 129: aven.v1.VaultGraph
-	(*WorktreePullRequest)(nil),         // 130: aven.v1.WorktreePullRequest
-	(*UrlOpenRequested)(nil),            // 131: aven.v1.UrlOpenRequested
-	(*Device)(nil),                      // 132: aven.v1.Device
+	(*GetTailcatAccessRequest)(nil),     // 69: aven.v1.GetTailcatAccessRequest
+	(*SetTailcatAccessRequest)(nil),     // 70: aven.v1.SetTailcatAccessRequest
+	(*ListAgentProfilesRequest)(nil),    // 71: aven.v1.ListAgentProfilesRequest
+	(*SaveAgentProfileRequest)(nil),     // 72: aven.v1.SaveAgentProfileRequest
+	(*DeleteAgentProfileRequest)(nil),   // 73: aven.v1.DeleteAgentProfileRequest
+	(*PreviewAgentProfileRequest)(nil),  // 74: aven.v1.PreviewAgentProfileRequest
+	(*ListProfileTemplatesRequest)(nil), // 75: aven.v1.ListProfileTemplatesRequest
+	(*ListVaultsRequest)(nil),           // 76: aven.v1.ListVaultsRequest
+	(*ConnectVaultRequest)(nil),         // 77: aven.v1.ConnectVaultRequest
+	(*UpdateVaultRequest)(nil),          // 78: aven.v1.UpdateVaultRequest
+	(*RemoveVaultRequest)(nil),          // 79: aven.v1.RemoveVaultRequest
+	(*SyncVaultRequest)(nil),            // 80: aven.v1.SyncVaultRequest
+	(*GetVaultIndexRequest)(nil),        // 81: aven.v1.GetVaultIndexRequest
+	(*ListTranscriptsRequest)(nil),      // 82: aven.v1.ListTranscriptsRequest
+	(*GetTranscriptRequest)(nil),        // 83: aven.v1.GetTranscriptRequest
+	(*DistillRequest)(nil),              // 84: aven.v1.DistillRequest
+	(*SaveNotesRequest)(nil),            // 85: aven.v1.SaveNotesRequest
+	(*GetVaultGraphRequest)(nil),        // 86: aven.v1.GetVaultGraphRequest
+	(*Project)(nil),                     // 87: aven.v1.Project
+	(*ProjectList)(nil),                 // 88: aven.v1.ProjectList
+	(*Worktree)(nil),                    // 89: aven.v1.Worktree
+	(*WorktreeList)(nil),                // 90: aven.v1.WorktreeList
+	(*Session)(nil),                     // 91: aven.v1.Session
+	(*SessionList)(nil),                 // 92: aven.v1.SessionList
+	(*SessionOutput)(nil),               // 93: aven.v1.SessionOutput
+	(*AgentKindList)(nil),               // 94: aven.v1.AgentKindList
+	(*Agent)(nil),                       // 95: aven.v1.Agent
+	(*AgentList)(nil),                   // 96: aven.v1.AgentList
+	(*GitHubStatus)(nil),                // 97: aven.v1.GitHubStatus
+	(*WorktreePullRequestList)(nil),     // 98: aven.v1.WorktreePullRequestList
+	(*PullRequest)(nil),                 // 99: aven.v1.PullRequest
+	(*CheckLog)(nil),                    // 100: aven.v1.CheckLog
+	(*Machine)(nil),                     // 101: aven.v1.Machine
+	(*MachineList)(nil),                 // 102: aven.v1.MachineList
+	(*SshConfigHostList)(nil),           // 103: aven.v1.SshConfigHostList
+	(*CoderStatus)(nil),                 // 104: aven.v1.CoderStatus
+	(*CoderWorkspaceList)(nil),          // 105: aven.v1.CoderWorkspaceList
+	(*CoderWorkspace)(nil),              // 106: aven.v1.CoderWorkspace
+	(*FileEntry)(nil),                   // 107: aven.v1.FileEntry
+	(*DirListing)(nil),                  // 108: aven.v1.DirListing
+	(*FileChunk)(nil),                   // 109: aven.v1.FileChunk
+	(*FileChange)(nil),                  // 110: aven.v1.FileChange
+	(*Transfer)(nil),                    // 111: aven.v1.Transfer
+	(*TransferList)(nil),                // 112: aven.v1.TransferList
+	(*PortList)(nil),                    // 113: aven.v1.PortList
+	(*PortForward)(nil),                 // 114: aven.v1.PortForward
+	(*PortForwardList)(nil),             // 115: aven.v1.PortForwardList
+	(*BrowserInstance)(nil),             // 116: aven.v1.BrowserInstance
+	(*BrowserList)(nil),                 // 117: aven.v1.BrowserList
+	(*RemoteAccess)(nil),                // 118: aven.v1.RemoteAccess
+	(*Pairing)(nil),                     // 119: aven.v1.Pairing
+	(*TailcatAccess)(nil),               // 120: aven.v1.TailcatAccess
+	(*DeviceList)(nil),                  // 121: aven.v1.DeviceList
+	(*AgentProfile)(nil),                // 122: aven.v1.AgentProfile
+	(*AgentProfileList)(nil),            // 123: aven.v1.AgentProfileList
+	(*AgentProfilePreview)(nil),         // 124: aven.v1.AgentProfilePreview
+	(*Vault)(nil),                       // 125: aven.v1.Vault
+	(*VaultList)(nil),                   // 126: aven.v1.VaultList
+	(*VaultIndex)(nil),                  // 127: aven.v1.VaultIndex
+	(*TranscriptList)(nil),              // 128: aven.v1.TranscriptList
+	(*Transcript)(nil),                  // 129: aven.v1.Transcript
+	(*DistillDraft)(nil),                // 130: aven.v1.DistillDraft
+	(*SaveNotesResult)(nil),             // 131: aven.v1.SaveNotesResult
+	(*VaultGraph)(nil),                  // 132: aven.v1.VaultGraph
+	(*WorktreePullRequest)(nil),         // 133: aven.v1.WorktreePullRequest
+	(*UrlOpenRequested)(nil),            // 134: aven.v1.UrlOpenRequested
+	(*Device)(nil),                      // 135: aven.v1.Device
 }
 var file_aven_v1_daemon_proto_depIdxs = []int32{
 	4,   // 0: aven.v1.ClientFrame.cancel:type_name -> aven.v1.CancelRequest
@@ -3476,91 +3531,94 @@ var file_aven_v1_daemon_proto_depIdxs = []int32{
 	66,  // 58: aven.v1.ClientFrame.create_pairing:type_name -> aven.v1.CreatePairingRequest
 	67,  // 59: aven.v1.ClientFrame.list_devices:type_name -> aven.v1.ListDevicesRequest
 	68,  // 60: aven.v1.ClientFrame.revoke_device:type_name -> aven.v1.RevokeDeviceRequest
-	69,  // 61: aven.v1.ClientFrame.list_agent_profiles:type_name -> aven.v1.ListAgentProfilesRequest
-	70,  // 62: aven.v1.ClientFrame.save_agent_profile:type_name -> aven.v1.SaveAgentProfileRequest
-	71,  // 63: aven.v1.ClientFrame.delete_agent_profile:type_name -> aven.v1.DeleteAgentProfileRequest
-	72,  // 64: aven.v1.ClientFrame.preview_agent_profile:type_name -> aven.v1.PreviewAgentProfileRequest
-	73,  // 65: aven.v1.ClientFrame.list_profile_templates:type_name -> aven.v1.ListProfileTemplatesRequest
-	74,  // 66: aven.v1.ClientFrame.list_vaults:type_name -> aven.v1.ListVaultsRequest
-	75,  // 67: aven.v1.ClientFrame.connect_vault:type_name -> aven.v1.ConnectVaultRequest
-	76,  // 68: aven.v1.ClientFrame.update_vault:type_name -> aven.v1.UpdateVaultRequest
-	77,  // 69: aven.v1.ClientFrame.remove_vault:type_name -> aven.v1.RemoveVaultRequest
-	78,  // 70: aven.v1.ClientFrame.sync_vault:type_name -> aven.v1.SyncVaultRequest
-	79,  // 71: aven.v1.ClientFrame.get_vault_index:type_name -> aven.v1.GetVaultIndexRequest
-	80,  // 72: aven.v1.ClientFrame.list_transcripts:type_name -> aven.v1.ListTranscriptsRequest
-	81,  // 73: aven.v1.ClientFrame.get_transcript:type_name -> aven.v1.GetTranscriptRequest
-	82,  // 74: aven.v1.ClientFrame.distill:type_name -> aven.v1.DistillRequest
-	83,  // 75: aven.v1.ClientFrame.save_notes:type_name -> aven.v1.SaveNotesRequest
-	84,  // 76: aven.v1.ClientFrame.get_vault_graph:type_name -> aven.v1.GetVaultGraphRequest
-	3,   // 77: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
-	9,   // 78: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
-	6,   // 79: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
-	8,   // 80: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
-	11,  // 81: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
-	85,  // 82: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
-	86,  // 83: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
-	87,  // 84: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
-	88,  // 85: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
-	89,  // 86: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
-	90,  // 87: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
-	91,  // 88: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
-	92,  // 89: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
-	93,  // 90: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
-	94,  // 91: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
-	95,  // 92: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
-	96,  // 93: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
-	97,  // 94: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
-	98,  // 95: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
-	99,  // 96: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
-	100, // 97: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
-	101, // 98: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
-	102, // 99: aven.v1.ServerFrame.coder_status:type_name -> aven.v1.CoderStatus
-	103, // 100: aven.v1.ServerFrame.coder_workspace_list:type_name -> aven.v1.CoderWorkspaceList
-	104, // 101: aven.v1.ServerFrame.coder_workspace:type_name -> aven.v1.CoderWorkspace
-	105, // 102: aven.v1.ServerFrame.file_entry:type_name -> aven.v1.FileEntry
-	106, // 103: aven.v1.ServerFrame.dir_listing:type_name -> aven.v1.DirListing
-	107, // 104: aven.v1.ServerFrame.file_chunk:type_name -> aven.v1.FileChunk
-	108, // 105: aven.v1.ServerFrame.file_change:type_name -> aven.v1.FileChange
-	109, // 106: aven.v1.ServerFrame.transfer:type_name -> aven.v1.Transfer
-	110, // 107: aven.v1.ServerFrame.transfer_list:type_name -> aven.v1.TransferList
-	111, // 108: aven.v1.ServerFrame.port_list:type_name -> aven.v1.PortList
-	112, // 109: aven.v1.ServerFrame.port_forward:type_name -> aven.v1.PortForward
-	113, // 110: aven.v1.ServerFrame.port_forward_list:type_name -> aven.v1.PortForwardList
-	114, // 111: aven.v1.ServerFrame.browser:type_name -> aven.v1.BrowserInstance
-	115, // 112: aven.v1.ServerFrame.browser_list:type_name -> aven.v1.BrowserList
-	116, // 113: aven.v1.ServerFrame.remote_access:type_name -> aven.v1.RemoteAccess
-	117, // 114: aven.v1.ServerFrame.pairing:type_name -> aven.v1.Pairing
-	118, // 115: aven.v1.ServerFrame.device_list:type_name -> aven.v1.DeviceList
-	119, // 116: aven.v1.ServerFrame.agent_profile:type_name -> aven.v1.AgentProfile
-	120, // 117: aven.v1.ServerFrame.agent_profile_list:type_name -> aven.v1.AgentProfileList
-	121, // 118: aven.v1.ServerFrame.agent_profile_preview:type_name -> aven.v1.AgentProfilePreview
-	122, // 119: aven.v1.ServerFrame.vault:type_name -> aven.v1.Vault
-	123, // 120: aven.v1.ServerFrame.vault_list:type_name -> aven.v1.VaultList
-	124, // 121: aven.v1.ServerFrame.vault_index:type_name -> aven.v1.VaultIndex
-	125, // 122: aven.v1.ServerFrame.transcript_list:type_name -> aven.v1.TranscriptList
-	126, // 123: aven.v1.ServerFrame.transcript:type_name -> aven.v1.Transcript
-	127, // 124: aven.v1.ServerFrame.distill_draft:type_name -> aven.v1.DistillDraft
-	128, // 125: aven.v1.ServerFrame.save_notes_result:type_name -> aven.v1.SaveNotesResult
-	129, // 126: aven.v1.ServerFrame.vault_graph:type_name -> aven.v1.VaultGraph
-	0,   // 127: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
-	85,  // 128: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
-	87,  // 129: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
-	89,  // 130: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
-	93,  // 131: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
-	130, // 132: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
-	99,  // 133: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
-	109, // 134: aven.v1.Event.transfer_upserted:type_name -> aven.v1.Transfer
-	111, // 135: aven.v1.Event.ports_changed:type_name -> aven.v1.PortList
-	112, // 136: aven.v1.Event.port_forward_upserted:type_name -> aven.v1.PortForward
-	131, // 137: aven.v1.Event.url_open_requested:type_name -> aven.v1.UrlOpenRequested
-	114, // 138: aven.v1.Event.browser_upserted:type_name -> aven.v1.BrowserInstance
-	132, // 139: aven.v1.Event.device_paired:type_name -> aven.v1.Device
-	122, // 140: aven.v1.Event.vault_upserted:type_name -> aven.v1.Vault
-	141, // [141:141] is the sub-list for method output_type
-	141, // [141:141] is the sub-list for method input_type
-	141, // [141:141] is the sub-list for extension type_name
-	141, // [141:141] is the sub-list for extension extendee
-	0,   // [0:141] is the sub-list for field type_name
+	69,  // 61: aven.v1.ClientFrame.get_tailcat_access:type_name -> aven.v1.GetTailcatAccessRequest
+	70,  // 62: aven.v1.ClientFrame.set_tailcat_access:type_name -> aven.v1.SetTailcatAccessRequest
+	71,  // 63: aven.v1.ClientFrame.list_agent_profiles:type_name -> aven.v1.ListAgentProfilesRequest
+	72,  // 64: aven.v1.ClientFrame.save_agent_profile:type_name -> aven.v1.SaveAgentProfileRequest
+	73,  // 65: aven.v1.ClientFrame.delete_agent_profile:type_name -> aven.v1.DeleteAgentProfileRequest
+	74,  // 66: aven.v1.ClientFrame.preview_agent_profile:type_name -> aven.v1.PreviewAgentProfileRequest
+	75,  // 67: aven.v1.ClientFrame.list_profile_templates:type_name -> aven.v1.ListProfileTemplatesRequest
+	76,  // 68: aven.v1.ClientFrame.list_vaults:type_name -> aven.v1.ListVaultsRequest
+	77,  // 69: aven.v1.ClientFrame.connect_vault:type_name -> aven.v1.ConnectVaultRequest
+	78,  // 70: aven.v1.ClientFrame.update_vault:type_name -> aven.v1.UpdateVaultRequest
+	79,  // 71: aven.v1.ClientFrame.remove_vault:type_name -> aven.v1.RemoveVaultRequest
+	80,  // 72: aven.v1.ClientFrame.sync_vault:type_name -> aven.v1.SyncVaultRequest
+	81,  // 73: aven.v1.ClientFrame.get_vault_index:type_name -> aven.v1.GetVaultIndexRequest
+	82,  // 74: aven.v1.ClientFrame.list_transcripts:type_name -> aven.v1.ListTranscriptsRequest
+	83,  // 75: aven.v1.ClientFrame.get_transcript:type_name -> aven.v1.GetTranscriptRequest
+	84,  // 76: aven.v1.ClientFrame.distill:type_name -> aven.v1.DistillRequest
+	85,  // 77: aven.v1.ClientFrame.save_notes:type_name -> aven.v1.SaveNotesRequest
+	86,  // 78: aven.v1.ClientFrame.get_vault_graph:type_name -> aven.v1.GetVaultGraphRequest
+	3,   // 79: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
+	9,   // 80: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
+	6,   // 81: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
+	8,   // 82: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
+	11,  // 83: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
+	87,  // 84: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
+	88,  // 85: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
+	89,  // 86: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
+	90,  // 87: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
+	91,  // 88: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
+	92,  // 89: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
+	93,  // 90: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
+	94,  // 91: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
+	95,  // 92: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
+	96,  // 93: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
+	97,  // 94: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
+	98,  // 95: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
+	99,  // 96: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
+	100, // 97: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
+	101, // 98: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
+	102, // 99: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
+	103, // 100: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
+	104, // 101: aven.v1.ServerFrame.coder_status:type_name -> aven.v1.CoderStatus
+	105, // 102: aven.v1.ServerFrame.coder_workspace_list:type_name -> aven.v1.CoderWorkspaceList
+	106, // 103: aven.v1.ServerFrame.coder_workspace:type_name -> aven.v1.CoderWorkspace
+	107, // 104: aven.v1.ServerFrame.file_entry:type_name -> aven.v1.FileEntry
+	108, // 105: aven.v1.ServerFrame.dir_listing:type_name -> aven.v1.DirListing
+	109, // 106: aven.v1.ServerFrame.file_chunk:type_name -> aven.v1.FileChunk
+	110, // 107: aven.v1.ServerFrame.file_change:type_name -> aven.v1.FileChange
+	111, // 108: aven.v1.ServerFrame.transfer:type_name -> aven.v1.Transfer
+	112, // 109: aven.v1.ServerFrame.transfer_list:type_name -> aven.v1.TransferList
+	113, // 110: aven.v1.ServerFrame.port_list:type_name -> aven.v1.PortList
+	114, // 111: aven.v1.ServerFrame.port_forward:type_name -> aven.v1.PortForward
+	115, // 112: aven.v1.ServerFrame.port_forward_list:type_name -> aven.v1.PortForwardList
+	116, // 113: aven.v1.ServerFrame.browser:type_name -> aven.v1.BrowserInstance
+	117, // 114: aven.v1.ServerFrame.browser_list:type_name -> aven.v1.BrowserList
+	118, // 115: aven.v1.ServerFrame.remote_access:type_name -> aven.v1.RemoteAccess
+	119, // 116: aven.v1.ServerFrame.pairing:type_name -> aven.v1.Pairing
+	120, // 117: aven.v1.ServerFrame.tailcat_access:type_name -> aven.v1.TailcatAccess
+	121, // 118: aven.v1.ServerFrame.device_list:type_name -> aven.v1.DeviceList
+	122, // 119: aven.v1.ServerFrame.agent_profile:type_name -> aven.v1.AgentProfile
+	123, // 120: aven.v1.ServerFrame.agent_profile_list:type_name -> aven.v1.AgentProfileList
+	124, // 121: aven.v1.ServerFrame.agent_profile_preview:type_name -> aven.v1.AgentProfilePreview
+	125, // 122: aven.v1.ServerFrame.vault:type_name -> aven.v1.Vault
+	126, // 123: aven.v1.ServerFrame.vault_list:type_name -> aven.v1.VaultList
+	127, // 124: aven.v1.ServerFrame.vault_index:type_name -> aven.v1.VaultIndex
+	128, // 125: aven.v1.ServerFrame.transcript_list:type_name -> aven.v1.TranscriptList
+	129, // 126: aven.v1.ServerFrame.transcript:type_name -> aven.v1.Transcript
+	130, // 127: aven.v1.ServerFrame.distill_draft:type_name -> aven.v1.DistillDraft
+	131, // 128: aven.v1.ServerFrame.save_notes_result:type_name -> aven.v1.SaveNotesResult
+	132, // 129: aven.v1.ServerFrame.vault_graph:type_name -> aven.v1.VaultGraph
+	0,   // 130: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
+	87,  // 131: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
+	89,  // 132: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
+	91,  // 133: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
+	95,  // 134: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
+	133, // 135: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
+	101, // 136: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
+	111, // 137: aven.v1.Event.transfer_upserted:type_name -> aven.v1.Transfer
+	113, // 138: aven.v1.Event.ports_changed:type_name -> aven.v1.PortList
+	114, // 139: aven.v1.Event.port_forward_upserted:type_name -> aven.v1.PortForward
+	134, // 140: aven.v1.Event.url_open_requested:type_name -> aven.v1.UrlOpenRequested
+	116, // 141: aven.v1.Event.browser_upserted:type_name -> aven.v1.BrowserInstance
+	135, // 142: aven.v1.Event.device_paired:type_name -> aven.v1.Device
+	125, // 143: aven.v1.Event.vault_upserted:type_name -> aven.v1.Vault
+	144, // [144:144] is the sub-list for method output_type
+	144, // [144:144] is the sub-list for method input_type
+	144, // [144:144] is the sub-list for extension type_name
+	144, // [144:144] is the sub-list for extension extendee
+	0,   // [0:144] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_daemon_proto_init() }
@@ -3640,6 +3698,8 @@ func file_aven_v1_daemon_proto_init() {
 		(*ClientFrame_CreatePairing)(nil),
 		(*ClientFrame_ListDevices)(nil),
 		(*ClientFrame_RevokeDevice)(nil),
+		(*ClientFrame_GetTailcatAccess)(nil),
+		(*ClientFrame_SetTailcatAccess)(nil),
 		(*ClientFrame_ListAgentProfiles)(nil),
 		(*ClientFrame_SaveAgentProfile)(nil),
 		(*ClientFrame_DeleteAgentProfile)(nil),
@@ -3696,6 +3756,7 @@ func file_aven_v1_daemon_proto_init() {
 		(*ServerFrame_BrowserList)(nil),
 		(*ServerFrame_RemoteAccess)(nil),
 		(*ServerFrame_Pairing)(nil),
+		(*ServerFrame_TailcatAccess)(nil),
 		(*ServerFrame_DeviceList)(nil),
 		(*ServerFrame_AgentProfile)(nil),
 		(*ServerFrame_AgentProfileList)(nil),

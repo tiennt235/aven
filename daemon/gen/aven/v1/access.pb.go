@@ -274,8 +274,11 @@ type Pairing struct {
 	// URL that pairs on open (carries a one-time secret).
 	Url             string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
 	ExpiresAtUnixMs int64  `protobuf:"varint,3,opt,name=expires_at_unix_ms,json=expiresAtUnixMs,proto3" json:"expires_at_unix_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Set for a tailcat pairing: a one-time tailcat address that serves
+	// only pairing, for a QR code. Secret; never logged.
+	TailcatAddress string `protobuf:"bytes,4,opt,name=tailcat_address,json=tailcatAddress,proto3" json:"tailcat_address,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Pairing) Reset() {
@@ -329,12 +332,22 @@ func (x *Pairing) GetExpiresAtUnixMs() int64 {
 	return 0
 }
 
+func (x *Pairing) GetTailcatAddress() string {
+	if x != nil {
+		return x.TailcatAddress
+	}
+	return ""
+}
+
 type CreatePairingRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Shown in the device list.
 	DeviceNameHint string `protobuf:"bytes,1,opt,name=device_name_hint,json=deviceNameHint,proto3" json:"device_name_hint,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Pair over a tailcat tunnel instead of the VPN listener: the device's
+	// tunnel key joins the tailcat allowlist.
+	Tailcat       bool `protobuf:"varint,2,opt,name=tailcat,proto3" json:"tailcat,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreatePairingRequest) Reset() {
@@ -372,6 +385,13 @@ func (x *CreatePairingRequest) GetDeviceNameHint() string {
 		return x.DeviceNameHint
 	}
 	return ""
+}
+
+func (x *CreatePairingRequest) GetTailcat() bool {
+	if x != nil {
+		return x.Tailcat
+	}
+	return false
 }
 
 type Device struct {
@@ -574,6 +594,159 @@ func (x *RevokeDeviceRequest) GetDeviceId() string {
 	return ""
 }
 
+// Spike: tailcat link. An opt-in second listener reached over a tailcat
+// tunnel (WireGuard over Tailscale's DERP relays and direct UDP, no
+// Tailscale account). Only paired devices' tunnel keys are admitted.
+type TailcatAccess struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Enabled   bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Listening bool                   `protobuf:"varint,2,opt,name=listening,proto3" json:"listening,omitempty"`
+	// The stable tailcat address. Secret: local socket only, never logged.
+	Address string `protobuf:"bytes,3,opt,name=address,proto3" json:"address,omitempty"`
+	// Set when enabled but not listening.
+	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TailcatAccess) Reset() {
+	*x = TailcatAccess{}
+	mi := &file_aven_v1_access_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TailcatAccess) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TailcatAccess) ProtoMessage() {}
+
+func (x *TailcatAccess) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_access_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TailcatAccess.ProtoReflect.Descriptor instead.
+func (*TailcatAccess) Descriptor() ([]byte, []int) {
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *TailcatAccess) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *TailcatAccess) GetListening() bool {
+	if x != nil {
+		return x.Listening
+	}
+	return false
+}
+
+func (x *TailcatAccess) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *TailcatAccess) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type GetTailcatAccessRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTailcatAccessRequest) Reset() {
+	*x = GetTailcatAccessRequest{}
+	mi := &file_aven_v1_access_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTailcatAccessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTailcatAccessRequest) ProtoMessage() {}
+
+func (x *GetTailcatAccessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_access_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTailcatAccessRequest.ProtoReflect.Descriptor instead.
+func (*GetTailcatAccessRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{11}
+}
+
+type SetTailcatAccessRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetTailcatAccessRequest) Reset() {
+	*x = SetTailcatAccessRequest{}
+	mi := &file_aven_v1_access_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetTailcatAccessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetTailcatAccessRequest) ProtoMessage() {}
+
+func (x *SetTailcatAccessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_access_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetTailcatAccessRequest.ProtoReflect.Descriptor instead.
+func (*SetTailcatAccessRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SetTailcatAccessRequest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
 var File_aven_v1_access_proto protoreflect.FileDescriptor
 
 const file_aven_v1_access_proto_rawDesc = "" +
@@ -596,13 +769,15 @@ const file_aven_v1_access_proto_rawDesc = "" +
 	"\x16SetRemoteAccessRequest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x12\n" +
-	"\x04port\x18\x03 \x01(\rR\x04port\"\\\n" +
+	"\x04port\x18\x03 \x01(\rR\x04port\"\x85\x01\n" +
 	"\aPairing\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12+\n" +
-	"\x12expires_at_unix_ms\x18\x03 \x01(\x03R\x0fexpiresAtUnixMs\"@\n" +
+	"\x12expires_at_unix_ms\x18\x03 \x01(\x03R\x0fexpiresAtUnixMs\x12'\n" +
+	"\x0ftailcat_address\x18\x04 \x01(\tR\x0etailcatAddress\"Z\n" +
 	"\x14CreatePairingRequest\x12(\n" +
-	"\x10device_name_hint\x18\x01 \x01(\tR\x0edeviceNameHint\"\xa5\x01\n" +
+	"\x10device_name_hint\x18\x01 \x01(\tR\x0edeviceNameHint\x12\x18\n" +
+	"\atailcat\x18\x02 \x01(\bR\atailcat\"\xa5\x01\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12)\n" +
@@ -614,7 +789,15 @@ const file_aven_v1_access_proto_rawDesc = "" +
 	"\adevices\x18\x01 \x03(\v2\x0f.aven.v1.DeviceR\adevices\"\x14\n" +
 	"\x12ListDevicesRequest\"2\n" +
 	"\x13RevokeDeviceRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceIdB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"w\n" +
+	"\rTailcatAccess\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1c\n" +
+	"\tlistening\x18\x02 \x01(\bR\tlistening\x12\x18\n" +
+	"\aaddress\x18\x03 \x01(\tR\aaddress\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\x19\n" +
+	"\x17GetTailcatAccessRequest\"3\n" +
+	"\x17SetTailcatAccessRequest\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabledB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_access_proto_rawDescOnce sync.Once
@@ -628,18 +811,21 @@ func file_aven_v1_access_proto_rawDescGZIP() []byte {
 	return file_aven_v1_access_proto_rawDescData
 }
 
-var file_aven_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_aven_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_aven_v1_access_proto_goTypes = []any{
-	(*NetworkInterface)(nil),       // 0: aven.v1.NetworkInterface
-	(*RemoteAccess)(nil),           // 1: aven.v1.RemoteAccess
-	(*GetRemoteAccessRequest)(nil), // 2: aven.v1.GetRemoteAccessRequest
-	(*SetRemoteAccessRequest)(nil), // 3: aven.v1.SetRemoteAccessRequest
-	(*Pairing)(nil),                // 4: aven.v1.Pairing
-	(*CreatePairingRequest)(nil),   // 5: aven.v1.CreatePairingRequest
-	(*Device)(nil),                 // 6: aven.v1.Device
-	(*DeviceList)(nil),             // 7: aven.v1.DeviceList
-	(*ListDevicesRequest)(nil),     // 8: aven.v1.ListDevicesRequest
-	(*RevokeDeviceRequest)(nil),    // 9: aven.v1.RevokeDeviceRequest
+	(*NetworkInterface)(nil),        // 0: aven.v1.NetworkInterface
+	(*RemoteAccess)(nil),            // 1: aven.v1.RemoteAccess
+	(*GetRemoteAccessRequest)(nil),  // 2: aven.v1.GetRemoteAccessRequest
+	(*SetRemoteAccessRequest)(nil),  // 3: aven.v1.SetRemoteAccessRequest
+	(*Pairing)(nil),                 // 4: aven.v1.Pairing
+	(*CreatePairingRequest)(nil),    // 5: aven.v1.CreatePairingRequest
+	(*Device)(nil),                  // 6: aven.v1.Device
+	(*DeviceList)(nil),              // 7: aven.v1.DeviceList
+	(*ListDevicesRequest)(nil),      // 8: aven.v1.ListDevicesRequest
+	(*RevokeDeviceRequest)(nil),     // 9: aven.v1.RevokeDeviceRequest
+	(*TailcatAccess)(nil),           // 10: aven.v1.TailcatAccess
+	(*GetTailcatAccessRequest)(nil), // 11: aven.v1.GetTailcatAccessRequest
+	(*SetTailcatAccessRequest)(nil), // 12: aven.v1.SetTailcatAccessRequest
 }
 var file_aven_v1_access_proto_depIdxs = []int32{
 	0, // 0: aven.v1.RemoteAccess.interfaces:type_name -> aven.v1.NetworkInterface
@@ -662,7 +848,7 @@ func file_aven_v1_access_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_access_proto_rawDesc), len(file_aven_v1_access_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

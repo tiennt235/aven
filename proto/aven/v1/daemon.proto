@@ -106,6 +106,9 @@ message ClientFrame {
     CreatePairingRequest create_pairing = 102;
     ListDevicesRequest list_devices = 103;
     RevokeDeviceRequest revoke_device = 104;
+    // Spike: tailcat link (access.proto); local socket only.
+    GetTailcatAccessRequest get_tailcat_access = 105;
+    SetTailcatAccessRequest set_tailcat_access = 106;
 
     // Agent profiles (profiles.proto)
     ListAgentProfilesRequest list_agent_profiles = 110;
@@ -183,6 +186,7 @@ message ServerFrame {
 
     RemoteAccess remote_access = 100;
     Pairing pairing = 101;
+    TailcatAccess tailcat_access = 103;
     DeviceList device_list = 102;
 
     AgentProfile agent_profile = 110;

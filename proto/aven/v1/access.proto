@@ -45,11 +45,17 @@ message Pairing {
   // URL that pairs on open (carries a one-time secret).
   string url = 2;
   int64 expires_at_unix_ms = 3;
+  // Set for a tailcat pairing: a one-time tailcat address that serves
+  // only pairing, for a QR code. Secret; never logged.
+  string tailcat_address = 4;
 }
 
 message CreatePairingRequest {
   // Shown in the device list.
   string device_name_hint = 1;
+  // Pair over a tailcat tunnel instead of the VPN listener: the device's
+  // tunnel key joins the tailcat allowlist.
+  bool tailcat = 2;
 }
 
 message Device {
@@ -68,4 +74,22 @@ message ListDevicesRequest {}
 
 message RevokeDeviceRequest {
   string device_id = 1;
+}
+
+// Spike: tailcat link. An opt-in second listener reached over a tailcat
+// tunnel (WireGuard over Tailscale's DERP relays and direct UDP, no
+// Tailscale account). Only paired devices' tunnel keys are admitted.
+message TailcatAccess {
+  bool enabled = 1;
+  bool listening = 2;
+  // The stable tailcat address. Secret: local socket only, never logged.
+  string address = 3;
+  // Set when enabled but not listening.
+  string error = 4;
+}
+
+message GetTailcatAccessRequest {}
+
+message SetTailcatAccessRequest {
+  bool enabled = 1;
 }

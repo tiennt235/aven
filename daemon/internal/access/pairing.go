@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"tailscale.com/types/key"
+
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
@@ -24,6 +26,8 @@ type pairing struct {
 	secret   string
 	nameHint string
 	expires  time.Time
+	// tailcat: taken only on its own one-time tailcat pairing server.
+	tailcat bool
 }
 
 func randomString(n int) string {
@@ -82,6 +86,28 @@ func (s *Service) CreatePairing(nameHint string) (*avenv1.Pairing, error) {
 	return &avenv1.Pairing{Code: p.code, Url: s.lis.origin + "/pair#" + p.secret, ExpiresAtUnixMs: p.expires.UnixMilli()}, nil
 }
 
+// CreateTailcatPairing makes a one-time offer served on its own one-time
+// tailcat address (Pairing.tailcat_address); Url is the path to open
+// through it.
+func (s *Service) CreateTailcatPairing(nameHint string) (*avenv1.Pairing, error) {
+	p := &pairing{code: newCode(), secret: randomString(32), nameHint: cleanName(nameHint), expires: time.Now().Add(s.opts.PairingTTL), tailcat: true}
+	s.mu.Lock()
+	s.prunePairingsLocked(time.Now())
+	for s.pairings[p.code] != nil {
+		p.code = newCode()
+	}
+	s.pairings[p.code] = p
+	s.mu.Unlock()
+	addr, err := s.createTailcatPairing(p)
+	if err != nil {
+		s.mu.Lock()
+		delete(s.pairings, p.code)
+		s.mu.Unlock()
+		return nil, err
+	}
+	return &avenv1.Pairing{Code: p.code, Url: "/pair#" + p.secret, ExpiresAtUnixMs: p.expires.UnixMilli(), TailcatAddress: string(addr)}, nil
+}
+
 func (s *Service) prunePairingsLocked(now time.Time) {
 	for code, p := range s.pairings {
 		if !now.Before(p.expires) {
@@ -91,12 +117,17 @@ func (s *Service) prunePairingsLocked(now time.Time) {
 }
 
 // takePairing finds and consumes the offer matching secret or code.
-func (s *Service) takePairing(secret, code string) *pairing {
+// only, if set, is the one offer this endpoint may take; otherwise
+// tailcat offers are skipped.
+func (s *Service) takePairing(secret, code string, only *pairing) *pairing {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.prunePairingsLocked(time.Now())
 	code = normalizeCode(code)
 	for c, p := range s.pairings {
+		if p.tailcat != (only != nil) || (only != nil && p != only) {
+			continue
+		}
 		if (secret != "" && subtle.ConstantTimeCompare([]byte(secret), []byte(p.secret)) == 1) ||
 			(secret == "" && code != "" && subtle.ConstantTimeCompare([]byte(code), []byte(c)) == 1) {
 			delete(s.pairings, c)
@@ -147,7 +178,10 @@ type pairRequest struct {
 type pairResponse struct {
 	DeviceID string `json:"device_id"`
 	Token    string `json:"token,omitempty"`
-	Error    string `json:"error,omitempty"`
+	// TailcatAddress is the stable address, for a device that paired
+	// over tailcat and asked for the token (native apps).
+	TailcatAddress string `json:"tailcat_address,omitempty"`
+	Error          string `json:"error,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -157,9 +191,13 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func (s *Service) servePair(w http.ResponseWriter, r *http.Request, origin string) {
-	if !sameOrigin(r, origin) {
+func (s *Service) servePair(w http.ResponseWriter, r *http.Request, ep *endpoint) {
+	if !ep.allowOrigin(r) {
 		writeJSON(w, http.StatusForbidden, pairResponse{Error: "cross-origin request refused"})
+		return
+	}
+	if ep.peerKey != nil && !ep.pairOnly {
+		writeJSON(w, http.StatusForbidden, pairResponse{Error: "pair with a new tailcat pairing code from the Aven desktop app"})
 		return
 	}
 	if !s.allowAttempt(clientIP(r)) {
@@ -172,7 +210,15 @@ func (s *Service) servePair(w http.ResponseWriter, r *http.Request, origin strin
 		writeJSON(w, http.StatusBadRequest, pairResponse{Error: "bad request"})
 		return
 	}
-	p := s.takePairing(strings.TrimSpace(req.Secret), req.Code)
+	var peer key.NodePublic
+	if ep.pairOnly {
+		var ok bool
+		if peer, ok = ep.peerKey(r); !ok {
+			writeJSON(w, http.StatusForbidden, pairResponse{Error: "unknown tunnel peer"})
+			return
+		}
+	}
+	p := s.takePairing(strings.TrimSpace(req.Secret), req.Code, ep.pairing)
 	if p == nil {
 		writeJSON(w, http.StatusUnauthorized, pairResponse{Error: "this pairing code is wrong, used or expired; make a new one in the Aven desktop app"})
 		return
@@ -185,6 +231,9 @@ func (s *Service) servePair(w http.ResponseWriter, r *http.Request, origin strin
 		name = "Device"
 	}
 	d, token, err := s.addDevice(r.Context(), name, r.RemoteAddr)
+	if err == nil && ep.pairOnly {
+		err = s.bindTailcatKey(r.Context(), d.Id, peer)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, pairResponse{Error: "internal error"})
 		return
@@ -198,6 +247,13 @@ func (s *Service) servePair(w http.ResponseWriter, r *http.Request, origin strin
 	resp := pairResponse{DeviceID: d.Id}
 	if req.ReturnToken {
 		resp.Token = token
+		if ep.pairOnly {
+			resp.TailcatAddress = s.TailcatAccess().Address
+		}
+	}
+	if ep.pairOnly {
+		// One pairing per one-time address; let this response out first.
+		time.AfterFunc(5*time.Second, func() { s.endTailcatPairing(p.code) })
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

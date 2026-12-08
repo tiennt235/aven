@@ -47,6 +47,9 @@ type Options struct {
 	// PairAttemptsPerMinute per client address. Default 5.
 	PairAttemptsPerMinute int
 	Log                   *slog.Logger
+	// Tailcat configures the optional tailcat link (spike); it stays off
+	// until set_tailcat_access turns it on.
+	Tailcat TailcatOptions
 
 	// interfaces replaces the system's interface list in tests.
 	interfaces func() ([]rawInterface, error)
@@ -68,6 +71,13 @@ var schema = []string{
 		paired_at INTEGER NOT NULL,
 		last_seen INTEGER NOT NULL DEFAULT 0,
 		last_address TEXT NOT NULL DEFAULT ''
+	)`,
+	// Spike: tailcat link. tailcat_key: the device's tunnel public key
+	// (nodekey:...), set when it paired over tailcat.
+	`ALTER TABLE access_devices ADD COLUMN tailcat_key TEXT NOT NULL DEFAULT ''`,
+	`CREATE TABLE access_tailcat (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		enabled INTEGER NOT NULL
 	)`,
 }
 
@@ -93,6 +103,8 @@ type Service struct {
 	pairings map[string]*pairing        // by code
 	conns    map[string]map[*int]func() // device id -> open connections' closers
 	attempts map[string][]time.Time     // pairing attempts by client IP
+	tc       tcState
+	closed   bool
 }
 
 type settings struct {
@@ -138,10 +150,14 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, srv *rpc.Server, op
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
+	if err := s.loadTailcatSettings(ctx); err != nil {
+		return nil, err
+	}
 	loopCtx, stop := context.WithCancel(context.Background())
 	s.stop = stop
 	s.reconcile()
 	go s.loop(loopCtx)
+	go s.startTailcat()
 	return s, nil
 }
 
@@ -152,14 +168,19 @@ func (s *Service) Close() {
 	s.mu.Lock()
 	l := s.lis
 	s.lis = nil
+	s.closed = true
 	for _, cs := range s.conns {
 		for _, closeConn := range cs {
 			closeConn()
 		}
 	}
+	tcClosers := s.stopTailcatLocked()
 	s.mu.Unlock()
 	if l != nil {
 		l.close()
+	}
+	for _, c := range tcClosers {
+		c()
 	}
 }
 
@@ -257,7 +278,7 @@ func (s *Service) listen(addr string) (*listener, error) {
 		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	l := &listener{addr: ln.Addr().String(), origin: "http://" + ln.Addr().String()}
-	l.hs = &http.Server{Handler: s.handler(l.origin), ReadHeaderTimeout: 10 * time.Second}
+	l.hs = &http.Server{Handler: s.handlerFor(&endpoint{origin: l.origin}), ReadHeaderTimeout: 10 * time.Second}
 	go l.hs.Serve(ln)
 	return l, nil
 }
@@ -281,11 +302,26 @@ func (s *Service) Register(srv *rpc.Server) {
 		return remoteAccessFrame(ra), err
 	}))
 	srv.Unary("create_pairing", local(func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		p, err := s.CreatePairing(f.GetCreatePairing().GetDeviceNameHint())
+		req := f.GetCreatePairing()
+		create := s.CreatePairing
+		if req.GetTailcat() {
+			create = s.CreateTailcatPairing
+		}
+		p, err := create(req.GetDeviceNameHint())
 		if err != nil {
 			return nil, err
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Pairing{Pairing: p}}, nil
+	}))
+	srv.Unary("get_tailcat_access", local(func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_TailcatAccess{TailcatAccess: s.TailcatAccess()}}, nil
+	}))
+	srv.Unary("set_tailcat_access", local(func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		ta, err := s.SetTailcatAccess(ctx, f.GetSetTailcatAccess().GetEnabled())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_TailcatAccess{TailcatAccess: ta}}, nil
 	}))
 	srv.Unary("list_devices", local(func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		ds, err := s.Devices(ctx)
@@ -391,6 +427,10 @@ func (s *Service) Devices(ctx context.Context) ([]*avenv1.Device, error) {
 
 // RevokeDevice forgets the device and closes its open connections.
 func (s *Service) RevokeDevice(ctx context.Context, id string) error {
+	tcKey, err := s.deviceTailcatKey(ctx, id)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	res, err := s.db.ExecContext(ctx, `DELETE FROM access_devices WHERE id = ?`, id)
 	if err != nil {
 		return err
@@ -405,6 +445,7 @@ func (s *Service) RevokeDevice(ctx context.Context, id string) error {
 	for _, closeConn := range cs {
 		closeConn()
 	}
+	s.forgetTailcatKey(tcKey)
 	return nil
 }
 

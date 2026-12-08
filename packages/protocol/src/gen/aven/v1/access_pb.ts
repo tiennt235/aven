@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/access.proto.
  */
 export const file_aven_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FjY2Vzcy5wcm90bxIHYXZlbi52MSJJChBOZXR3b3JrSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSEQoJYWRkcmVzc2VzGAIgAygJEhQKDGlzX3RhaWxzY2FsZRgDIAEoCCKPAQoMUmVtb3RlQWNjZXNzEg8KB2VuYWJsZWQYASABKAgSFAoMYmluZF9hZGRyZXNzGAIgASgJEgwKBHBvcnQYAyABKA0SDAoEdXJscxgEIAMoCRItCgppbnRlcmZhY2VzGAUgAygLMhkuYXZlbi52MS5OZXR3b3JrSW50ZXJmYWNlEg0KBWVycm9yGAYgASgJIhgKFkdldFJlbW90ZUFjY2Vzc1JlcXVlc3QiTQoWU2V0UmVtb3RlQWNjZXNzUmVxdWVzdBIPCgdlbmFibGVkGAEgASgIEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIMCgRwb3J0GAMgASgNIkAKB1BhaXJpbmcSDAoEY29kZRgBIAEoCRILCgN1cmwYAiABKAkSGgoSZXhwaXJlc19hdF91bml4X21zGAMgASgDIjAKFENyZWF0ZVBhaXJpbmdSZXF1ZXN0EhgKEGRldmljZV9uYW1lX2hpbnQYASABKAkibgoGRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSGQoRcGFpcmVkX2F0X3VuaXhfbXMYAyABKAMSGQoRbGFzdF9zZWVuX3VuaXhfbXMYBCABKAMSFAoMbGFzdF9hZGRyZXNzGAUgASgJIi4KCkRldmljZUxpc3QSIAoHZGV2aWNlcxgBIAMoCzIPLmF2ZW4udjEuRGV2aWNlIhQKEkxpc3REZXZpY2VzUmVxdWVzdCIoChNSZXZva2VEZXZpY2VSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChRhdmVuL3YxL2FjY2Vzcy5wcm90bxIHYXZlbi52MSJJChBOZXR3b3JrSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSEQoJYWRkcmVzc2VzGAIgAygJEhQKDGlzX3RhaWxzY2FsZRgDIAEoCCKPAQoMUmVtb3RlQWNjZXNzEg8KB2VuYWJsZWQYASABKAgSFAoMYmluZF9hZGRyZXNzGAIgASgJEgwKBHBvcnQYAyABKA0SDAoEdXJscxgEIAMoCRItCgppbnRlcmZhY2VzGAUgAygLMhkuYXZlbi52MS5OZXR3b3JrSW50ZXJmYWNlEg0KBWVycm9yGAYgASgJIhgKFkdldFJlbW90ZUFjY2Vzc1JlcXVlc3QiTQoWU2V0UmVtb3RlQWNjZXNzUmVxdWVzdBIPCgdlbmFibGVkGAEgASgIEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIMCgRwb3J0GAMgASgNIlkKB1BhaXJpbmcSDAoEY29kZRgBIAEoCRILCgN1cmwYAiABKAkSGgoSZXhwaXJlc19hdF91bml4X21zGAMgASgDEhcKD3RhaWxjYXRfYWRkcmVzcxgEIAEoCSJBChRDcmVhdGVQYWlyaW5nUmVxdWVzdBIYChBkZXZpY2VfbmFtZV9oaW50GAEgASgJEg8KB3RhaWxjYXQYAiABKAgibgoGRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSGQoRcGFpcmVkX2F0X3VuaXhfbXMYAyABKAMSGQoRbGFzdF9zZWVuX3VuaXhfbXMYBCABKAMSFAoMbGFzdF9hZGRyZXNzGAUgASgJIi4KCkRldmljZUxpc3QSIAoHZGV2aWNlcxgBIAMoCzIPLmF2ZW4udjEuRGV2aWNlIhQKEkxpc3REZXZpY2VzUmVxdWVzdCIoChNSZXZva2VEZXZpY2VSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCSJTCg1UYWlsY2F0QWNjZXNzEg8KB2VuYWJsZWQYASABKAgSEQoJbGlzdGVuaW5nGAIgASgIEg8KB2FkZHJlc3MYAyABKAkSDQoFZXJyb3IYBCABKAkiGQoXR2V0VGFpbGNhdEFjY2Vzc1JlcXVlc3QiKgoXU2V0VGFpbGNhdEFjY2Vzc1JlcXVlc3QSDwoHZW5hYmxlZBgBIAEoCEI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * @generated from message aven.v1.NetworkInterface
@@ -155,6 +155,14 @@ export type Pairing = Message<"aven.v1.Pairing"> & {
    * @generated from field: int64 expires_at_unix_ms = 3;
    */
   expiresAtUnixMs: bigint;
+
+  /**
+   * Set for a tailcat pairing: a one-time tailcat address that serves
+   * only pairing, for a QR code. Secret; never logged.
+   *
+   * @generated from field: string tailcat_address = 4;
+   */
+  tailcatAddress: string;
 };
 
 /**
@@ -174,6 +182,14 @@ export type CreatePairingRequest = Message<"aven.v1.CreatePairingRequest"> & {
    * @generated from field: string device_name_hint = 1;
    */
   deviceNameHint: string;
+
+  /**
+   * Pair over a tailcat tunnel instead of the VPN listener: the device's
+   * tunnel key joins the tailcat allowlist.
+   *
+   * @generated from field: bool tailcat = 2;
+   */
+  tailcat: boolean;
 };
 
 /**
@@ -266,4 +282,74 @@ export type RevokeDeviceRequest = Message<"aven.v1.RevokeDeviceRequest"> & {
  */
 export const RevokeDeviceRequestSchema: GenMessage<RevokeDeviceRequest> = /*@__PURE__*/
   messageDesc(file_aven_v1_access, 9);
+
+/**
+ * Spike: tailcat link. An opt-in second listener reached over a tailcat
+ * tunnel (WireGuard over Tailscale's DERP relays and direct UDP, no
+ * Tailscale account). Only paired devices' tunnel keys are admitted.
+ *
+ * @generated from message aven.v1.TailcatAccess
+ */
+export type TailcatAccess = Message<"aven.v1.TailcatAccess"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: bool listening = 2;
+   */
+  listening: boolean;
+
+  /**
+   * The stable tailcat address. Secret: local socket only, never logged.
+   *
+   * @generated from field: string address = 3;
+   */
+  address: string;
+
+  /**
+   * Set when enabled but not listening.
+   *
+   * @generated from field: string error = 4;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message aven.v1.TailcatAccess.
+ * Use `create(TailcatAccessSchema)` to create a new message.
+ */
+export const TailcatAccessSchema: GenMessage<TailcatAccess> = /*@__PURE__*/
+  messageDesc(file_aven_v1_access, 10);
+
+/**
+ * @generated from message aven.v1.GetTailcatAccessRequest
+ */
+export type GetTailcatAccessRequest = Message<"aven.v1.GetTailcatAccessRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.GetTailcatAccessRequest.
+ * Use `create(GetTailcatAccessRequestSchema)` to create a new message.
+ */
+export const GetTailcatAccessRequestSchema: GenMessage<GetTailcatAccessRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_access, 11);
+
+/**
+ * @generated from message aven.v1.SetTailcatAccessRequest
+ */
+export type SetTailcatAccessRequest = Message<"aven.v1.SetTailcatAccessRequest"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+};
+
+/**
+ * Describes the message aven.v1.SetTailcatAccessRequest.
+ * Use `create(SetTailcatAccessRequestSchema)` to create a new message.
+ */
+export const SetTailcatAccessRequestSchema: GenMessage<SetTailcatAccessRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_access, 12);
 

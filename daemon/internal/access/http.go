@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"tailscale.com/types/key"
+
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
@@ -34,11 +36,38 @@ func init() {
 	}
 }
 
-// handler serves one listener, whose own origin is origin.
+// endpoint is what differs between listeners.
+type endpoint struct {
+	// origin is the VPN listener's own origin (http://host:port).
+	origin string
+	// sameOrigin, when set, replaces the fixed-origin check (tunnels).
+	sameOrigin func(*http.Request) bool
+	// peerKey, when set, returns the tunnel peer's key (tailcat).
+	peerKey func(*http.Request) (key.NodePublic, bool)
+	// pairOnly: a one-time tailcat pairing server for pairing.
+	pairOnly bool
+	pairing  *pairing
+}
+
+func (ep *endpoint) allowOrigin(r *http.Request) bool {
+	if ep.sameOrigin != nil {
+		return ep.sameOrigin(r)
+	}
+	return sameOrigin(r, ep.origin)
+}
+
+// handler serves one VPN listener, whose own origin is origin.
 func (s *Service) handler(origin string) http.Handler {
+	return s.handlerFor(&endpoint{origin: origin})
+}
+
+// handlerFor serves one listener.
+func (s *Service) handlerFor(ep *endpoint) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET "+rpc.Path, func(w http.ResponseWriter, r *http.Request) { s.serveRPC(w, r, origin) })
-	mux.HandleFunc("POST /api/pair", func(w http.ResponseWriter, r *http.Request) { s.servePair(w, r, origin) })
+	if !ep.pairOnly {
+		mux.HandleFunc("GET "+rpc.Path, func(w http.ResponseWriter, r *http.Request) { s.serveRPC(w, r, ep) })
+	}
+	mux.HandleFunc("POST /api/pair", func(w http.ResponseWriter, r *http.Request) { s.servePair(w, r, ep) })
 	mux.HandleFunc("GET /api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.HandleFunc("GET /", s.serveStatic)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -57,8 +86,8 @@ func sameOrigin(r *http.Request, origin string) bool {
 	return o == "" || o == origin
 }
 
-func (s *Service) serveRPC(w http.ResponseWriter, r *http.Request, origin string) {
-	if !sameOrigin(r, origin) {
+func (s *Service) serveRPC(w http.ResponseWriter, r *http.Request, ep *endpoint) {
+	if !ep.allowOrigin(r) {
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 		return
 	}
@@ -79,6 +108,16 @@ func (s *Service) serveRPC(w http.ResponseWriter, r *http.Request, origin string
 	if id == "" {
 		http.Error(w, "this device is not paired; open a pairing link from the Aven desktop app", http.StatusUnauthorized)
 		return
+	}
+	if ep.peerKey != nil {
+		// Over a tunnel the token must come with the key it paired with.
+		bound, err := s.deviceTailcatKey(r.Context(), id)
+		k, ok := ep.peerKey(r)
+		text, _ := k.MarshalText()
+		if err != nil || !ok || bound == "" || bound != string(text) {
+			http.Error(w, "this device is not paired over this link", http.StatusUnauthorized)
+			return
+		}
 	}
 	s.touchDevice(r.Context(), id, r.RemoteAddr)
 

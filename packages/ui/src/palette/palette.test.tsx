@@ -57,6 +57,8 @@ describe("Command palette", () => {
     expect(within(palette()).queryByRole("group", { name: "Recent" })).toBeNull();
 
     type("zzz");
+    expect(within(palette()).getByText("Nothing matches “zzz”")).toBeTruthy();
+    expect(within(palette()).queryAllByRole("option")).toEqual([]);
     key("Escape");
     expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
     expect(document.activeElement).toBe(before);
@@ -70,6 +72,8 @@ describe("Command palette", () => {
     type("fxlg");
     expect(active().textContent).toContain("aven / fix-login");
     expect(within(palette()).getAllByRole("group")[0]!.getAttribute("aria-label")).toBe("Worktrees");
+    // The matched characters are bold: f, x, l, g of "fix-login".
+    expect([...active().querySelectorAll("b.palette-hit")].map((b) => b.textContent).join("")).toBe("fxlg");
 
     key("ArrowDown");
     expect(active().textContent).toContain("claude-code · aven / fix-login");

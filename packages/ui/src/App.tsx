@@ -66,7 +66,7 @@ export interface AppProps {
   localClient?: boolean;
 }
 
-/** What "Distill selection…" and similar entry points hand to the knowledge flow. */
+/** What "Distill selection" and similar entry points hand to the knowledge flow. */
 export type KnowledgeRequest = { kind: "terminal"; text: string; worktreeId: string; machine: string; sessionId?: string | undefined };
 
 /** The knowledge view's source and a key that remounts the panel for each new request. */
@@ -650,7 +650,7 @@ function KnowledgeView({
   onClose: () => void;
 }) {
   const client = hostState.client;
-  if (!client) return <p className="quiet">Not connected to the daemon.</p>;
+  if (!client) return <EmptyState title="Not connected to the daemon">Knowledge needs this computer's daemon: notes are distilled and saved here.</EmptyState>;
   const remote = machine !== HOST;
   const wt = worktreeId ? state?.worktrees.get(worktreeId) : undefined;
   const projectId = !remote ? wt?.projectId : undefined;

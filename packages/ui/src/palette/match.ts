@@ -7,19 +7,33 @@
  * for word starts and runs of adjacent characters.
  */
 export function fuzzyScore(query: string, text: string): number | null {
+  return fuzzyMatch(query, text)?.score ?? null;
+}
+
+export interface Match {
+  score: number;
+  /** Positions in text of the matched characters, ascending: what the palette bolds. */
+  indices: number[];
+}
+
+const range = (from: number, n: number) => Array.from({ length: n }, (_, k) => from + k);
+
+/** fuzzyScore with the matched positions. */
+export function fuzzyMatch(query: string, text: string): Match | null {
   const q = query.trim().toLowerCase();
-  if (!q) return 0;
+  if (!q) return { score: 0, indices: [] };
   const t = text.toLowerCase();
   // Tiers: a substring at a word start, then every character at a word
   // start (initials), then any substring, then a scattered match.
   const lengthCost = (t.length - q.length) * 0.1;
   const at = t.indexOf(q);
-  if (at >= 0 && isWordStart(text, at)) return 3000 - at - lengthCost;
+  if (at >= 0 && isWordStart(text, at)) return { score: 3000 - at - lengthCost, indices: range(at, q.length) };
 
   let score = 0;
   let ti = 0;
   let prev = -2;
   let initials = true;
+  const indices: number[] = [];
   const chars = [...q].filter((c) => c !== " ");
   for (let k = 0; k < chars.length; k++) {
     const ch = chars[k]!;
@@ -35,12 +49,13 @@ export function fuzzyScore(query: string, text: string): number | null {
     else score += 1;
     if (i === 0) score += 10;
     score -= Math.min(5, i - ti) * 0.5;
+    indices.push(i);
     prev = i;
     ti = i + 1;
   }
-  if (initials && chars.length > 1) return 2000 + score - lengthCost;
-  if (at >= 0) return 1000 - at - lengthCost;
-  return score - lengthCost;
+  if (initials && chars.length > 1) return { score: 2000 + score - lengthCost, indices };
+  if (at >= 0) return { score: 1000 - at - lengthCost, indices: range(at, q.length) };
+  return { score: score - lengthCost, indices };
 }
 
 function fits(t: string, chars: string[], k: number, from: number): boolean {

@@ -113,6 +113,42 @@ describe("navigation", () => {
     expect(document.querySelector(".wt-title .muted")?.textContent).toContain("docs");
   });
 
+  it("is one Tab stop in the tree: arrows move, Right/Left expand, collapse and move between levels", async () => {
+    const { d } = seeded();
+    start(d);
+    await within(sidebar()).findByText("fix-login");
+    const tree = sidebar().querySelector("ul.tree") as HTMLElement;
+    const rows = () => [...tree.querySelectorAll<HTMLElement>(".nav-row.project, .nav-row.worktree")];
+    const tabStops = () => rows().filter((r) => r.tabIndex === 0);
+    const project = (name: string) => within(tree).getByRole("button", { name });
+    // Rows: aven, aven/main, fix-login, docs, docs/main.
+    expect(rows()).toHaveLength(5);
+    expect(tabStops()).toEqual([rows()[0]]);
+
+    rows()[0]!.focus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows()[1]);
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(document.activeElement).toBe(rows()[4]);
+    // The last focused row is now the tree's Tab stop.
+    expect(tabStops()).toEqual([rows()[4]]);
+    // Left from a worktree goes to its project; Left again collapses it.
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(project("docs"));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(project("docs").getAttribute("aria-expanded")).toBe("false");
+    expect(rows()).toHaveLength(4);
+    // Right expands, then moves into the first worktree.
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(project("docs").getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(rows()[4]);
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    expect(document.activeElement).toBe(rows()[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(rows()[4]);
+  });
+
   it("remembers the collapsed sidebar and collapsed projects", async () => {
     const { d } = seeded();
     start(d);

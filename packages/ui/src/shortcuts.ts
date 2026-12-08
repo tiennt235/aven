@@ -1,0 +1,78 @@
+/**
+ * Every keyboard shortcut the app handles, in one table: Settings lists it,
+ * and DESIGN.md's "Keyboard shortcuts" table is this table as markdown
+ * (shortcuts.test.ts keeps them the same). "Mod" is Cmd on macOS and Ctrl
+ * elsewhere.
+ */
+export interface Shortcut {
+  /** Alternatives, e.g. ["Alt+Up", "Alt+Down"]. */
+  keys: string[];
+  action: string;
+  /** Where it does not apply, and why. */
+  note?: string;
+  group: ShortcutGroup;
+}
+
+export type ShortcutGroup = "Navigation" | "Panels and windows" | "Lists, menus and dialogs" | "Terminal and editor";
+export const shortcutGroups: ShortcutGroup[] = ["Navigation", "Panels and windows", "Lists, menus and dialogs", "Terminal and editor"];
+
+export const shortcuts: Shortcut[] = [
+  { group: "Navigation", keys: ["Mod+1 … 4"], action: "Home, Projects, Agents, Knowledge." },
+  {
+    group: "Navigation",
+    keys: ["Mod+K"],
+    action: "Open or close the command palette.",
+    note: "Not inside the code editor (Mod+K starts Monaco's chords there). On Linux and Windows a focused terminal keeps Ctrl+K (readline's kill-line); the sidebar's Search button opens it from there. On macOS Cmd+K always opens it: the terminal does not bind it.",
+  },
+  { group: "Navigation", keys: ["1 … 9"], action: "On Home: open the numbered Needs you item.", note: "Without modifiers, and not while typing." },
+  {
+    group: "Navigation",
+    keys: ["Alt+Up", "Alt+Down"],
+    action: "Previous or next worktree in sidebar order, wrapping; worktrees of collapsed projects are skipped.",
+    note: "Not inside the code editor (it moves lines there).",
+  },
+  {
+    group: "Panels and windows",
+    keys: ["Mod+B"],
+    action: "Collapse or expand the sidebar (narrow: open or close the drawer).",
+    note: "On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux).",
+  },
+  {
+    group: "Panels and windows",
+    keys: ["Mod+Alt+B"],
+    action: "Show or hide the worktree context panel (VS Code's secondary side bar key).",
+    note: "On Linux and Windows a focused terminal keeps it, since Ctrl+Alt is AltGr on many layouts.",
+  },
+  { group: "Panels and windows", keys: ["Mod+Shift+`"], action: "Show the instant-session window, or its start menu when nothing runs." },
+  { group: "Lists, menus and dialogs", keys: ["Up", "Down", "Home", "End"], action: "Move in the sidebar tree, lists (agents, profiles, notifications), tables (sessions, projects), menus, tabs and palette results." },
+  { group: "Lists, menus and dialogs", keys: ["Left", "Right"], action: "In the sidebar tree: collapse or expand a project, or move between a project and its worktrees. In tab strips: the previous or next tab." },
+  { group: "Lists, menus and dialogs", keys: ["Enter"], action: "Open the focused row, run the palette result or menu item." },
+  { group: "Lists, menus and dialogs", keys: ["Shift+F10", "Menu"], action: "Open the right-click menu of the focused terminal or file." },
+  { group: "Lists, menus and dialogs", keys: ["Escape"], action: "Close the open menu, popover, flyout, drawer, context-panel sheet, dialog or palette; focus goes back where it was." },
+  { group: "Terminal and editor", keys: ["Mod+Shift+D"], action: "Distill the terminal's selection into knowledge notes." },
+  { group: "Terminal and editor", keys: ["Mod+S"], action: "Save the file open in the viewer." },
+  { group: "Terminal and editor", keys: ["Mod+Enter"], action: "Start the agent from a first-prompt field." },
+];
+
+/** A key combination for this platform: ⌘ glyphs on macOS, Ctrl+… elsewhere. */
+export function formatKeys(keys: string, mac: boolean): string {
+  if (!mac) return keys.replace(/Mod\+/g, "Ctrl+");
+  const glyph: Record<string, string> = { Mod: "⌘", Shift: "⇧", Alt: "⌥", Ctrl: "⌃" };
+  const parts = keys.split("+");
+  // "Mod+1 … 4": the range stays text.
+  if (parts.every((p, i) => i === parts.length - 1 || p in glyph)) {
+    const mods = parts.slice(0, -1).map((p) => glyph[p]!);
+    // macOS order: ⌃ ⌥ ⇧ ⌘.
+    const order = ["⌃", "⌥", "⇧", "⌘"];
+    mods.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    return mods.join("") + parts.at(-1)!;
+  }
+  return keys.replace(/Mod\+/g, "⌘");
+}
+
+/** The DESIGN.md table rows: "Mod" written as Cmd/Ctrl. */
+export function shortcutsMarkdown(): string {
+  const cell = (s: string) => s.replace(/Mod\+/g, "Cmd/Ctrl+").replace(/`/g, "\\`").replace(/\|/g, "\\|");
+  const rows = shortcuts.map((s) => `| ${s.keys.map(cell).join(" / ")} | ${cell(s.note ? `${s.action} ${s.note}` : s.action)} |`);
+  return ["| Keys | Action |", "|---|---|", ...rows].join("\n");
+}

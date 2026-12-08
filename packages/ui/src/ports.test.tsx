@@ -357,7 +357,7 @@ describe("Coder", () => {
     const { d } = seeded();
     start(d);
     await openCoderTab();
-    await screen.findByText("Not logged in to Coder.");
+    await screen.findByText("Not logged in to Coder");
     expect(screen.getByText("coder login <deployment URL>")).toBeTruthy();
     expect(d.callsOf("listCoderWorkspaces")).toEqual([]);
   });

@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import { Icon } from "../icons.js";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Transcript, TranscriptSummary } from "@aven/protocol";
@@ -124,10 +125,10 @@ export function TranscriptSource({
           All folders (not only <span className="mono">{cwd}</span>)
         </label>
       ) : null}
-      {load.error ? <p className="form-error" role="alert">{load.error}</p> : null}
+      {load.error ? <ErrorState message={load.error} /> : null}
       {opening.error ? <p className="form-error" role="alert">{opening.error}</p> : null}
-      {list === null && !load.error ? <p className="muted">Loading transcripts…</p> : null}
-      {list && list.length === 0 ? <p className="muted">No Claude Code or Codex transcripts{all ? "" : " for this folder"}.</p> : null}
+      {list === null && !load.error ? <LoadingState label="Loading transcripts…" /> : null}
+      {list && list.length === 0 ? <EmptyState>No Claude Code or Codex transcripts{all ? "" : " for this folder"}.</EmptyState> : null}
       <ul className="kn-transcript-list" aria-label="Transcripts">
         {list?.map((t) => (
           <li key={t.path}>

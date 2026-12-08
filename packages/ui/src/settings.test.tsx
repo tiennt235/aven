@@ -5,6 +5,7 @@ import { TranscriptSummarySchema, type StartAgentRequest } from "@aven/protocol"
 import { App } from "./App.js";
 import type { BrowserHost } from "./browserHost.js";
 import { getSettings, resetSettings } from "./settings.js";
+import { shortcutGroups, shortcuts } from "./shortcuts.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { openFromWorkspace, sidebar, switchMachine } from "./test/nav.js";
 
@@ -68,6 +69,19 @@ describe("Settings", () => {
     expect(screen.queryByRole("combobox", { name: "Interface" })).toBeNull();
     expect(d.callsOf("getRemoteAccess")).toEqual([]);
     expect(screen.getByRole("region", { name: "About" }).textContent).toContain("remote access");
+  });
+
+  it("lists every shortcut from the shortcut table, grouped, with this platform's keys", async () => {
+    const { d } = seeded();
+    start(d);
+    await openFromWorkspace("Settings");
+    const map = await screen.findByRole("region", { name: "Keyboard shortcuts" });
+    expect(within(map).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(shortcutGroups);
+    expect(map.querySelectorAll(".shortcut-row")).toHaveLength(shortcuts.length);
+    // jsdom is not a Mac: Ctrl, not ⌘.
+    const palette = within(map).getByText("Open or close the command palette.").closest(".shortcut-row") as HTMLElement;
+    expect([...palette.querySelectorAll("kbd")].map((k) => k.textContent)).toEqual(["Ctrl+K"]);
+    expect(palette.textContent).toContain("readline's kill-line");
   });
 });
 

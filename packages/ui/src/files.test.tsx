@@ -176,7 +176,7 @@ describe("Files view", () => {
     expect(d.fs.exists(`${REPO}/src/util/a.ts`)).toBe(false);
   });
 
-  it("shows listing errors quietly", async () => {
+  it("shows listing errors with a retry", async () => {
     const { d } = seeded();
     d.unimplemented.add("listDir");
     d.unimplemented.add("watchPath");
@@ -184,6 +184,10 @@ describe("Files view", () => {
     fireEvent.click(await within(sidebar()).findByText("main"));
     fireEvent.click(await within(await header()).findByRole("button", { name: "Files" }));
     expect(await within(pane()).findByText(/Not available yet/)).toBeTruthy();
+    // Retry lists again once the daemon answers.
+    d.unimplemented.delete("listDir");
+    fireEvent.click(within(pane()).getByRole("button", { name: "Retry" }));
+    expect(await within(pane()).findByRole("row", { name: "src" })).toBeTruthy();
   });
 });
 

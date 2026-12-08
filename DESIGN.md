@@ -346,18 +346,25 @@ Project management across every connected machine, top to bottom:
 One helper, `worktreeLabel(worktree, projectName)` in `model.ts`, names a worktree everywhere it is listed (sidebar, top bar, header, Agents, Ports, menus): its directory name, the way Orca names worktrees, because branches often share a long prefix (`user/ui-graph`, `user/ui-brief`). It falls back to the branch for the main checkout, a directory named like the project, or a generic name (`repo`, `src`, `worktree`, ...). The full branch (`worktreeBranch`) is in the row tooltip, beside the header title and in the breadcrumb tooltip.
 
 ### Keyboard shortcuts
-Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or terminal does not swallow them (`navShortcut` in `nav.ts`).
+Cmd on macOS, Ctrl elsewhere. Global ones are handled in the capture phase, so a focused form or terminal does not swallow them (`navShortcut` in `nav.ts`). The table below is `shortcuts.ts` as markdown (`shortcuts.test.ts` fails when they differ); Settings › Keyboard shortcuts lists the same table with this platform's keys (⌘ glyphs on macOS).
 
 | Keys | Action |
 |---|---|
-| Cmd/Ctrl+1 … 4 | Home, Projects, Agents, Knowledge |
-| Alt+Up / Alt+Down | Previous / next worktree in sidebar order, wrapping; worktrees of collapsed projects are skipped. Not inside the code editor (it moves lines there). |
-| Cmd/Ctrl+Alt+B | Show or hide the worktree context panel (VS Code's secondary side bar key). On Linux and Windows a focused terminal keeps it, since Ctrl+Alt is AltGr on many layouts. |
-| Cmd/Ctrl+B | Collapse or expand the sidebar (narrow: open or close the drawer). On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux). |
+| Cmd/Ctrl+1 … 4 | Home, Projects, Agents, Knowledge. |
 | Cmd/Ctrl+K | Open or close the command palette. Not inside the code editor (Cmd/Ctrl+K starts Monaco's chords there). On Linux and Windows a focused terminal keeps Ctrl+K (readline's kill-line); the sidebar's Search button opens it from there. On macOS Cmd+K always opens it: the terminal does not bind it. |
-| Ctrl+Shift+\` (⇧⌘\` on macOS) | Show the instant-session window, or its start menu when nothing runs (InstantSessions). |
-| 1 … 9 (Home) | Open the numbered Needs you item. Only on Home, without modifiers, and not while typing. |
-| Escape | Closes the open menu, popover, flyout, drawer, context-panel sheet or palette. |
+| 1 … 9 | On Home: open the numbered Needs you item. Without modifiers, and not while typing. |
+| Alt+Up / Alt+Down | Previous or next worktree in sidebar order, wrapping; worktrees of collapsed projects are skipped. Not inside the code editor (it moves lines there). |
+| Cmd/Ctrl+B | Collapse or expand the sidebar (narrow: open or close the drawer). On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux). |
+| Cmd/Ctrl+Alt+B | Show or hide the worktree context panel (VS Code's secondary side bar key). On Linux and Windows a focused terminal keeps it, since Ctrl+Alt is AltGr on many layouts. |
+| Cmd/Ctrl+Shift+\` | Show the instant-session window, or its start menu when nothing runs. |
+| Up / Down / Home / End | Move in the sidebar tree, lists (agents, profiles, notifications), tables (sessions, projects), menus, tabs and palette results. |
+| Left / Right | In the sidebar tree: collapse or expand a project, or move between a project and its worktrees. In tab strips: the previous or next tab. |
+| Enter | Open the focused row, run the palette result or menu item. |
+| Shift+F10 / Menu | Open the right-click menu of the focused terminal or file. |
+| Escape | Close the open menu, popover, flyout, drawer, context-panel sheet, dialog or palette; focus goes back where it was. |
+| Cmd/Ctrl+Shift+D | Distill the terminal's selection into knowledge notes. |
+| Cmd/Ctrl+S | Save the file open in the viewer. |
+| Cmd/Ctrl+Enter | Start the agent from a first-prompt field. |
 
 No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked against the terminal and Monaco as above. Inside the palette and menus: Up/Down move, Enter runs, Escape closes and focus returns to where it was.
 

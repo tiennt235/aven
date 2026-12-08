@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { AgentProfile, AgentProfileList, AgentProfilePreview, AvenClient } from "@aven/protocol";
+import { listKeys, useRoving } from "../primitives/focus.js";
 import { MenuButton, MenuItem, MenuSeparator } from "../primitives/Menu.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import { tablistKeys } from "../primitives/Tabs.js";
@@ -73,6 +74,8 @@ export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
 
   const selectedName = sel && "name" in sel ? sel.name : null;
   const selected = selectedName !== null ? list?.profiles.find((p) => p.name === selectedName) : undefined;
+  const items = useRef<HTMLUListElement>(null);
+  const roving = useRoving(items, ".profile-item");
   const startNew = (template: AgentProfile | null) => setSel((s) => ({ template, seq: s && "seq" in s ? s.seq + 1 : 0 }));
 
   return (
@@ -85,11 +88,12 @@ export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
         {load.error ? <ErrorState message={load.error} onRetry={() => void reload()} /> : null}
         {list === null && !load.error ? <LoadingState /> : null}
         {list && list.profiles.length === 0 ? <EmptyState>No profiles yet. New can start one from a template.</EmptyState> : null}
-        <ul className="tree">
+        <ul className="tree" ref={items} onKeyDown={(e) => listKeys(e, ".profile-item")} {...roving}>
           {list?.profiles.map((p) => (
             <li key={p.name}>
               <button
                 type="button"
+                data-rk={p.name}
                 className={`profile-item${selectedName === p.name ? " active" : ""}`}
                 aria-current={selectedName === p.name ? "true" : undefined}
                 onClick={() => setSel({ name: p.name })}

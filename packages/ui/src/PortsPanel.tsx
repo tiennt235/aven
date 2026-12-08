@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { PortForwardState, type ListeningPort, type PortForward, type Worktree } from "@aven/protocol";
 import { HOST } from "./fleet.js";
 import { worktreeBranch, worktreeLabel } from "./model.js";
@@ -69,8 +70,9 @@ export function PortsPanel({
           </label>
         ) : null}
       </div>
-      {state.errors.ports ? <p className="quiet">{state.errors.ports}</p> : null}
-      {state.ports && ports.length === 0 ? <p className="quiet">Nothing is listening on {label(machine)}.</p> : null}
+      {state.errors.ports ? <ErrorState message={state.errors.ports} /> : null}
+      {!state.ports && !state.errors.ports && connected ? <LoadingState label="Listing ports…" /> : null}
+      {state.ports && ports.length === 0 ? <EmptyState>Nothing is listening on {label(machine)}.</EmptyState> : null}
       {ports.length > 0 ? (
         <table className="table ports-table">
           <thead>
@@ -146,7 +148,7 @@ export function PortsPanel({
       ) : null}
 
       {forwards.length > 0 || hostState.errors.forwards ? <h3 className="sub-head">Forwards{remote ? ` from ${label(machine)}` : ""}</h3> : null}
-      {hostState.errors.forwards ? <p className="quiet">{hostState.errors.forwards}</p> : null}
+      {hostState.errors.forwards ? <ErrorState message={hostState.errors.forwards} /> : null}
       {forwards.length > 0 ? (
         <table className="table forwards-table" aria-label="Forwards">
           <tbody>

@@ -1,5 +1,7 @@
 import { ArrowUp, ChevronRight, Columns2, File, Folder, Pencil, RotateCw, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
+import { ContextMenu, MenuItem, menuPoint } from "./primitives/Menu.js";
+import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from "react";
 import { Icon, ICON } from "./icons.js";
 import { TransferState, type DirListing, type FileEntry } from "@aven/protocol";
@@ -120,19 +122,6 @@ export function FilePane({
       sub.cancel();
     };
   }, [client, dir, reload]);
-
-  // Context menu closes on outside click or Escape.
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
-    document.addEventListener("click", close);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("click", close);
-      document.removeEventListener("keydown", key);
-    };
-  }, [menu]);
 
   const toggle = async (e: FileEntry) => {
     if (expanded[e.path]) {
@@ -274,8 +263,7 @@ export function FilePane({
           onDrop={folder ? (ev) => void onDrop(ev, e.path) : undefined}
           onContextMenu={(ev: MouseEvent) => {
             ev.preventDefault();
-            const box = root.current!.getBoundingClientRect();
-            setMenu({ x: ev.clientX - box.left, y: ev.clientY - box.top, entry: e });
+            setMenu({ ...menuPoint(ev), entry: e });
           }}
         >
           <span className="file-name" style={{ paddingLeft: depth * 14 }}>
@@ -417,8 +405,9 @@ export function FilePane({
         onDragLeave={(ev) => ev.currentTarget === ev.target && setDropDir(null)}
         onDrop={(ev) => void onDrop(ev, here)}
       >
-        {!client ? <p className="quiet pad">{env.label(machine)} is not connected.</p> : null}
-        {error ? <p className="quiet pad">{error}</p> : null}
+        {!client ? <EmptyState className="pad">{env.label(machine)} is not connected.</EmptyState> : null}
+        {client && error ? <ErrorState className="pad" message={error} onRetry={() => void reload()} /> : null}
+        {client && !listing && !error ? <LoadingState className="pad" /> : null}
         {listing ? (
           <>
             <div className="file-head" aria-hidden>
@@ -430,7 +419,7 @@ export function FilePane({
               {creating?.dir === here ? <CreateRow kind={creating.kind} depth={0} onDone={create} onCancel={() => setCreating(null)} /> : null}
               {listing.entries.map((e) => row(e, 0))}
             </ul>
-            {listing.entries.length === 0 && !creating ? <p className="quiet pad">Empty folder. Drop files here to copy them in.</p> : null}
+            {listing.entries.length === 0 && !creating ? <EmptyState className="pad">Empty folder. Drop files here to copy them in.</EmptyState> : null}
             {listing.truncated ? <p className="quiet pad">Showing the first {listing.entries.length} entries.</p> : null}
           </>
         ) : null}
@@ -447,22 +436,20 @@ export function FilePane({
       </footer>
 
       {menu ? (
-        <div className="menu context-menu" role="menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+        <ContextMenu x={menu.x} y={menu.y} label={menu.entry.name} onClose={() => setMenu(null)}>
           {(() => {
             const e = menu.entry;
             const folder = isDir(e);
             const item = (label: string, fn: () => void, danger = false) => (
-              <button
-                type="button"
-                role="menuitem"
-                className={`menu-item ${danger ? "danger" : ""}`}
+              <MenuItem
+                className={danger ? "danger" : ""}
                 onClick={() => {
                   setMenu(null);
                   fn();
                 }}
               >
                 {label}
-              </button>
+              </MenuItem>
             );
             return (
               <>
@@ -476,7 +463,7 @@ export function FilePane({
               </>
             );
           })()}
-        </div>
+        </ContextMenu>
       ) : null}
     </section>
   );

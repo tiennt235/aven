@@ -1,7 +1,9 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog } from "../primitives/Dialog.js";
+import { EmptyState } from "../primitives/States.js";
 import { SearchInput } from "../primitives/SearchInput.js";
 import { loadRecent, pushRecent, search, type PaletteItem } from "./items.js";
+import { fuzzyMatch } from "./match.js";
 import "./palette.css";
 
 /**
@@ -72,7 +74,11 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
         className="palette-search"
       />
       <div ref={list} id={listId} role="listbox" aria-label="Results" className="palette-list">
-        {flat.length === 0 ? <p className="palette-empty muted">Nothing matches “{query.trim()}”.</p> : null}
+        {flat.length === 0 ? (
+          <EmptyState title={`Nothing matches “${query.trim()}”`} className="palette-empty">
+            Try fewer letters, or initials: “nw” finds New worktree.
+          </EmptyState>
+        ) : null}
         {sections.map((s) => (
           <div key={s.group} role="group" aria-label={s.group} className="palette-group">
             <div className="palette-group-label" aria-hidden>
@@ -92,7 +98,9 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => run(item)}
                 >
-                  <span className="palette-label ellipsis">{item.label}</span>
+                  <span className="palette-label ellipsis">
+                    <Highlight text={item.label} query={query} />
+                  </span>
                   <span className="palette-hint ellipsis">{item.reason ?? item.hint ?? ""}</span>
                 </div>
               );
@@ -101,5 +109,31 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
         ))}
       </div>
     </Dialog>
+  );
+}
+
+/** The label with the characters the query matched in bold; matches on a keyword (branch, path) leave it plain. */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const hits = new Set(fuzzyMatch(query, text)?.indices ?? []);
+  if (hits.size === 0) return <>{text}</>;
+  const parts: { s: string; hit: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const hit = hits.has(i);
+    const last = parts.at(-1);
+    if (last && last.hit === hit) last.s += text[i];
+    else parts.push({ s: text[i]!, hit });
+  }
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.hit ? (
+          <b key={i} className="palette-hit">
+            {p.s}
+          </b>
+        ) : (
+          <span key={i}>{p.s}</span>
+        ),
+      )}
+    </>
   );
 }

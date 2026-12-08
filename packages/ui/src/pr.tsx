@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { EmptyState, ErrorState } from "./primitives/States.js";
 import {
   AgentStatus,
   ChecksState,
@@ -107,9 +108,9 @@ export function PrPanel({
   if (gh && !gh.authenticated) {
     return (
       <div className="pr-panel quiet-panel">
-        <span className="quiet">
-          GitHub: {gh.error || "not signed in"}. Run <code>gh auth login</code> on this machine to track pull requests.
-        </span>
+        <EmptyState title="GitHub is not signed in">
+          {gh.error ? `${gh.error}. ` : ""}Run <code>gh auth login</code> on this machine to track pull requests.
+        </EmptyState>
       </div>
     );
   }
@@ -117,7 +118,7 @@ export function PrPanel({
     const err = state.errors.prs;
     return err && !worktree.isMain ? (
       <div className="pr-panel quiet-panel">
-        <span className="quiet">Pull requests: {err}</span>
+        <ErrorState message={`Pull requests: ${err}`} />
       </div>
     ) : fallback;
   }
@@ -137,7 +138,7 @@ export function PrPanel({
       ) : worktree.isMain ? null : (
         <CreatePr store={store} worktree={worktree} repo={entry.repo} refresh={refreshBtn} />
       )}
-      {entry.error ? <p className="quiet">Last fetch failed: {entry.error}</p> : null}
+      {entry.error ? <ErrorState message={`Last fetch failed: ${entry.error}`} onRetry={() => void refresh.run(() => store.refreshPullRequests(worktree.id))} /> : null}
       {refresh.error ? <p className="form-error">{refresh.error}</p> : null}
     </section>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import type { Project, Vault } from "@aven/protocol";
 import type { PickDirectory } from "../forms.js";
 import { useAction } from "../useAction.js";
@@ -61,9 +62,9 @@ export function VaultSettings({ client, pickDirectory }: VaultSettingsProps) {
           }}
         />
       ) : null}
-      {load.error ? <p className="form-error" role="alert">{load.error}</p> : null}
-      {vaults === null && !load.error ? <p className="muted">Loading…</p> : null}
-      {vaults && vaults.length === 0 && !connecting ? <p className="muted">No vault connected yet.</p> : null}
+      {load.error ? <ErrorState message={load.error} onRetry={() => void reload()} /> : null}
+      {vaults === null && !load.error ? <LoadingState label="Loading vaults…" /> : null}
+      {vaults && vaults.length === 0 && !connecting ? <EmptyState>No vault connected yet.</EmptyState> : null}
       <ul className="kn-vaults">
         {vaults?.map((v) => (
           <VaultRow

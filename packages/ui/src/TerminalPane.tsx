@@ -7,7 +7,7 @@ import type { AvenClient, Session } from "@aven/protocol";
 import { onFontsLoaded, terminalFontFamily } from "./fonts.js";
 import { markOpen } from "./attached.js";
 import { isExited } from "./model.js";
-import { useOverlay } from "./overlay.js";
+import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { TerminalLink } from "./terminalLink.js";
 
 /**
@@ -25,12 +25,10 @@ export function TerminalPane({
   session: Session;
   visible: boolean;
   onClose: () => void;
-  /** "Distill selection…": the selected terminal text, for the knowledge flow. */
+  /** "Distill selection": the selected terminal text, for the knowledge flow. */
   onDistill?: ((text: string) => void) | undefined;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
-  const menuEl = useRef<HTMLDivElement>(null);
-  useOverlay(menuEl, menu !== null);
   // "open here" in the Sessions table: this client has a terminal for it.
   useEffect(() => (client ? markOpen(session.id) : undefined), [client, session.id]);
   const distill = useRef(onDistill);
@@ -147,19 +145,6 @@ export function TerminalPane({
     term.current?.focus();
   }, [visible]);
 
-  // Close the context menu on outside click or Escape.
-  useEffect(() => {
-    if (!menu) return;
-    const down = (e: MouseEvent) => menuEl.current?.contains(e.target as Node) || setMenu(null);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [menu]);
-
   const act = (fn: () => void) => () => {
     setMenu(null);
     fn();
@@ -180,43 +165,30 @@ export function TerminalPane({
         ref={host}
         onContextMenu={(e) => {
           e.preventDefault();
-          setMenu({ x: e.clientX, y: e.clientY, selection: term.current?.getSelection() ?? "" });
+          setMenu({ ...menuPoint(e), selection: term.current?.getSelection() ?? "" });
         }}
       />
       {menu ? (
-        <div ref={menuEl} className="menu context-menu term-menu" role="menu" aria-label="Terminal" style={{ left: menu.x, top: menu.y, position: "fixed" }}>
-          <button
-            type="button"
-            role="menuitem"
-            className="menu-item"
-            disabled={!menu.selection}
-            onClick={act(() => void navigator.clipboard?.writeText(menu.selection).catch(() => {}))}
-          >
+        <ContextMenu x={menu.x} y={menu.y} label="Terminal" className="term-menu" onClose={() => (setMenu(null), term.current?.focus())}>
+          <MenuItem disabled={!menu.selection} onClick={act(() => void navigator.clipboard?.writeText(menu.selection).catch(() => {}))}>
             <span className="grow">Copy</span>
-          </button>
-          <button type="button" role="menuitem" className="menu-item" onClick={act(paste)}>
+          </MenuItem>
+          <MenuItem onClick={act(paste)}>
             <span className="grow">Paste</span>
-          </button>
-          <button type="button" role="menuitem" className="menu-item" onClick={act(() => term.current?.selectAll())}>
+          </MenuItem>
+          <MenuItem onClick={act(() => term.current?.selectAll())}>
             <span className="grow">Select all</span>
-          </button>
+          </MenuItem>
           {onDistill ? (
             <>
-              <div className="menu-sep" role="separator" />
-              <button
-                type="button"
-                role="menuitem"
-                className="menu-item"
-                disabled={!menu.selection.trim()}
-                title={menu.selection.trim() ? undefined : "Select terminal text first"}
-                onClick={act(() => onDistill(menu.selection))}
-              >
-                <span className="grow">Distill selection…</span>
+              <MenuSeparator />
+              <MenuItem disabled={!menu.selection.trim()} title={menu.selection.trim() ? undefined : "Select terminal text first"} onClick={act(() => onDistill(menu.selection))}>
+                <span className="grow">Distill selection</span>
                 <span className="muted small">{shortcut}</span>
-              </button>
+              </MenuItem>
             </>
           ) : null}
-        </div>
+        </ContextMenu>
       ) : null}
       {message ? <p className="terminal-message quiet">{message}</p> : null}
       {exitCode !== null ? (

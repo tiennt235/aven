@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   ArrowDownUp,
   BookOpen,
@@ -22,6 +22,8 @@ import { machineDot, machineStateText } from "./machines.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { projectWorktrees, sortedProjects, type Nav } from "./nav.js";
 import { useOverlay } from "./overlay.js";
+import { moveFocus, useRoving } from "./primitives/focus.js";
+import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { PrBadge } from "./pr.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { MenuButton, MenuItem, MenuLabel, MenuSeparator } from "./primitives/Menu.js";
@@ -303,6 +305,34 @@ function ProjectsSection({
 }
 
 /** Projects and their worktrees on the selected machine, with PR, change and agent marks. */
+const TREE_ROW = ".nav-row.project, .nav-row.worktree";
+
+/**
+ * Tree keys: Up/Down/Home/End move between visible rows; Right expands a
+ * project, or moves into its first worktree; Left collapses it, or moves
+ * from a worktree up to its project. Enter and Space are the buttons' own.
+ */
+function treeKeys(e: KeyboardEvent<HTMLUListElement>) {
+  const row = (e.target as HTMLElement).closest<HTMLElement>(TREE_ROW);
+  if (!row || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(TREE_ROW)];
+  if (moveFocus(rows, e.key, true)) return e.preventDefault();
+  const project = row.matches(".project");
+  const open = row.getAttribute("aria-expanded") === "true";
+  if (e.key === "ArrowRight" && project) {
+    e.preventDefault();
+    if (!open) row.click();
+    else row.closest("li")?.querySelector<HTMLElement>(".nav-row.worktree")?.focus();
+  } else if (e.key === "ArrowLeft") {
+    e.preventDefault();
+    if (project) {
+      if (open) row.click();
+    } else {
+      row.closest("ul.nested")?.closest("li")?.querySelector<HTMLElement>(".nav-row.project")?.focus();
+    }
+  }
+}
+
 function ProjectTree({
   nav,
   store,
@@ -316,15 +346,18 @@ function ProjectTree({
   machineName: string;
   onView: (v: View) => void;
 }) {
-  if (!state || !store) return <p className="quiet">Connect {machineName} to see its projects.</p>;
+  const list = useRef<HTMLUListElement>(null);
+  const roving = useRoving(list, TREE_ROW);
+  if (!state || !store) return <EmptyState className="tree-state">Connect {machineName} to see its projects.</EmptyState>;
   const projects = sortedProjects(state);
   const connected = state.client !== null;
   return (
     <>
-      {state.errors.projects ? <p className="quiet">{state.errors.projects}</p> : null}
-      {state.errors.worktrees && projects.length > 0 ? <p className="quiet">Worktrees: {state.errors.worktrees}</p> : null}
-      {state.loaded && projects.length === 0 && !state.errors.projects ? <p className="quiet">No projects yet.</p> : null}
-      <ul className="tree">
+      {state.errors.projects ? <ErrorState className="tree-state" message={state.errors.projects} /> : null}
+      {state.errors.worktrees && projects.length > 0 ? <ErrorState className="tree-state" message={`Worktrees: ${state.errors.worktrees}`} /> : null}
+      {!state.loaded && !state.errors.projects ? <LoadingState className="tree-state" label="Loading projects…" /> : null}
+      {state.loaded && projects.length === 0 && !state.errors.projects ? <EmptyState className="tree-state">No projects yet. Add one with + above.</EmptyState> : null}
+      <ul className="tree" ref={list} onKeyDown={treeKeys} {...roving}>
         {projects.map((p) => (
           <ProjectNode
             key={p.id}
@@ -373,7 +406,7 @@ function ProjectNode({
   return (
     <li>
       <div className="project-row">
-        <button type="button" className="nav-row project" aria-expanded={open} title={project.path} onClick={onToggle}>
+        <button type="button" className="nav-row project" data-rk={`p:${project.id}`} aria-expanded={open} title={project.path} onClick={onToggle}>
           <span className={`caret ${open ? "open" : ""}`} aria-hidden>
             <Icon icon={ChevronRight} size={ICON.sm} />
           </span>
@@ -410,6 +443,7 @@ function ProjectNode({
                 <button
                   type="button"
                   className={`nav-row worktree ${active ? "active" : ""}`}
+                  data-rk={`w:${w.id}`}
                   aria-current={active ? "page" : undefined}
                   title={`${worktreeBranch(w) || "no branch"} · ${w.path}`}
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}

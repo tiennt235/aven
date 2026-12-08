@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
@@ -124,7 +125,7 @@ export function MachineList({
           <span className="machine-kind">{m.target.case === "coder" ? "coder" : "ssh"}</span>
         </button>
       ))}
-      {hostState.errors.machines ? <p className="quiet">Remote machines: {hostState.errors.machines}</p> : null}
+      {hostState.errors.machines ? <ErrorState message={`Remote machines: ${hostState.errors.machines}`} /> : null}
       {adding ? (
         <AddMachine
           store={hostStore}
@@ -247,21 +248,21 @@ export function CoderWorkspaces({
   return (
     <div className="inline-form coder" aria-label="Coder workspaces">
       {status && !status.authenticated ? (
-        <div className="coder-login">
-          <p>Not logged in to Coder.</p>
-          <p className="muted">
+        <EmptyState title="Not logged in to Coder" className="coder-login">
+          <p>
             Run <code className="mono">coder login &lt;deployment URL&gt;</code> in a terminal on this computer, then refresh.
           </p>
-          {status.error ? <p className="quiet">{status.error}</p> : null}
-        </div>
+          {status.error ? <p className="muted">{status.error}</p> : null}
+        </EmptyState>
       ) : null}
       {status?.authenticated ? (
         <p className="muted small">
           {status.username || "Signed in"} · {status.deploymentUrl}
         </p>
       ) : null}
-      {load.error ? <p className="quiet">{load.error}</p> : null}
-      {workspaces && workspaces.length === 0 ? <p className="quiet">No workspaces. Create one in Coder first.</p> : null}
+      {load.error ? <ErrorState message={load.error} onRetry={() => void refresh()} /> : null}
+      {!workspaces && !load.error && status?.authenticated !== false ? <LoadingState label="Listing Coder workspaces…" /> : null}
+      {workspaces && workspaces.length === 0 ? <EmptyState>No workspaces. Create one in Coder first.</EmptyState> : null}
       {workspaces && workspaces.length > 0 ? (
         <ul className="coder-list">
           {workspaces.map((w) => {
@@ -370,7 +371,7 @@ export function AddMachineForm({ store, onDone, onCancel }: { store: Store; onDo
           ))}
         </div>
       ) : null}
-      {hostsError ? <p className="quiet">~/.ssh/config: {hostsError}</p> : null}
+      {hostsError ? <ErrorState message={`~/.ssh/config: ${hostsError}`} /> : null}
       <input className="input mono" aria-label="SSH host" placeholder="host or ~/.ssh/config alias" value={host} onChange={(e) => setHost(e.target.value)} autoFocus />
       <div className="row">
         <input className="input mono" aria-label="SSH user" placeholder="user" value={user} onChange={(e) => setUser(e.target.value)} />

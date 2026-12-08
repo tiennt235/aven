@@ -53,7 +53,7 @@ export function WorktreeView({
   browser?: ReactNode;
   browserOpen?: boolean;
   onToggleBrowser?: () => void;
-  /** "Distill selection…" in a terminal, with that terminal's session id. */
+  /** "Distill selection" in a terminal, with that terminal's session id. */
   onDistill?: (text: string, sessionId: string) => void;
 }) {
   const [withProfile, setWithProfile] = useState(false);

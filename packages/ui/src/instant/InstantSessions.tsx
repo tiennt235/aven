@@ -1,6 +1,7 @@
 import { Maximize2, Minimize2, Minus, Plus, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "../primitives/IconButton.js";
 import { tablistKeys } from "../primitives/Tabs.js";
+import { MenuItem, MenuPanel, MenuSeparator } from "../primitives/Menu.js";
 import { Icon, ICON } from "../icons.js";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { SessionState, type Session } from "@aven/protocol";
@@ -225,23 +226,6 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
   const win = useRef<HTMLDivElement>(null);
   useOverlay(win, open);
 
-  // Close the menu on outside click or Escape.
-  useEffect(() => {
-    if (!menu) return;
-    const down = (e: MouseEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest?.(".instant-menu, .instant-fab, .instant-add")) return;
-      setMenu(null);
-    };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [menu]);
-
   // --- drag and resize (pointer capture on the handle) ---
   const drag = useRef<{ x: number; y: number; start: WindowLayout; edge: Edge | null } | null>(null);
   const [live, setLive] = useState<WindowLayout | null>(null);
@@ -302,6 +286,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
             background={background}
             onShowBackground={showWindow}
             placement="fab"
+            onClose={() => setMenu(null)}
           />
         ) : null}
         <button
@@ -390,7 +375,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
               ) : null}
               <IconButton icon={X} label="Close window" onClick={() => requestClose(visible.map((s) => s.id))} />
             </div>
-            {menu === "tabs" ? <KindMenu state={state} onPick={start} error={null} background={[]} onShowBackground={showWindow} placement="tabs" /> : null}
+            {menu === "tabs" ? <KindMenu state={state} onPick={start} error={null} background={[]} onShowBackground={showWindow} placement="tabs" onClose={() => setMenu(null)} /> : null}
           </div>
 
           <FolderBar cwdLabel={cwdLabel} cwd={cwd} pickDirectory={pickDirectory} onChange={setCwd} />
@@ -452,52 +437,49 @@ function KindMenu({
   background,
   onShowBackground,
   placement,
+  onClose,
 }: {
   state: StoreState;
+  onClose: () => void;
   onPick: (choice: string) => void;
   error: string | null;
   background: Session[];
   onShowBackground: () => void;
   placement: "fab" | "tabs";
 }) {
-  const el = useRef<HTMLDivElement>(null);
-  useOverlay(el);
   const kinds = state.agentKinds;
   return (
-    <div ref={el} className={`menu instant-menu ${placement}`} role="menu" aria-label="Start instant session">
+    <MenuPanel label="Start instant session" className={`instant-menu ${placement}`} onClose={onClose} ignoreOutside=".instant-fab, .instant-add">
       <div className="menu-title instant-menu-title">Start on this computer</div>
       {CHOICES.map((c) => {
         if (c.id === "terminal") {
           return (
-            <button key={c.id} type="button" role="menuitem" className="menu-item" onClick={() => onPick(c.id)}>
+            <MenuItem key={c.id} onClick={() => onPick(c.id)}>
               <span className="grow">{c.label}</span>
               <span className="muted small">login shell</span>
-            </button>
+            </MenuItem>
           );
         }
         const k = kinds?.find((x) => x.id === c.id);
         const hint = !kinds ? (state.errors.agentKinds ?? "checking…") : !k ? "not known to the daemon" : k.installed ? k.version : `not installed: ${k.command} not on PATH`;
         return (
-          <button
+          <MenuItem
             key={c.id}
-            type="button"
-            role="menuitem"
-            className="menu-item"
             disabled={!k?.installed}
             title={k ? (k.installed ? `${k.command} ${k.version}` : `${k.command} not found on PATH`) : undefined}
             onClick={() => onPick(c.id)}
           >
             <span className="grow">{k?.displayName ?? c.label}</span>
             <span className="muted mono small">{hint}</span>
-          </button>
+          </MenuItem>
         );
       })}
       {background.length > 0 ? (
         <>
-          <div className="menu-sep" role="separator" />
-          <button type="button" role="menuitem" className="menu-item" onClick={onShowBackground}>
+          <MenuSeparator />
+          <MenuItem onClick={onShowBackground}>
             <span className="grow">Show {background.length === 1 ? "1 session" : `${background.length} sessions`} running in background</span>
-          </button>
+          </MenuItem>
         </>
       ) : null}
       {error ? (
@@ -505,7 +487,7 @@ function KindMenu({
           {error}
         </p>
       ) : null}
-    </div>
+    </MenuPanel>
   );
 }
 

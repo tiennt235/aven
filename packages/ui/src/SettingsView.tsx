@@ -1,7 +1,9 @@
 import { RemoteAccessSettings } from "./access/index.js";
 import type { PickDirectory } from "./forms.js";
 import { VaultSettings } from "./knowledge/index.js";
+import { EmptyState, ErrorState } from "./primitives/States.js";
 import { setSetting, useSettings } from "./settings.js";
+import { ShortcutMap } from "./ShortcutMap.js";
 import type { StoreState } from "./store.js";
 
 /**
@@ -34,7 +36,7 @@ export function SettingsView({
         {localClient && client ? (
           <RemoteAccessSettings client={client} />
         ) : localClient ? (
-          <p className="quiet">Not connected to the daemon.</p>
+          <EmptyState>Not connected to the daemon. Remote access settings appear once it is.</EmptyState>
         ) : (
           <p className="muted">
             This device reaches {info?.hostname ?? "the computer"} through remote access. Turning the listener on or off, pairing devices and
@@ -66,7 +68,7 @@ export function SettingsView({
         {client ? (
           <VaultSettings client={client} pickDirectory={localClient ? pickDirectory : undefined} />
         ) : (
-          <p className="quiet">Not connected to the daemon.</p>
+          <EmptyState>Not connected to the daemon. Vault settings appear once it is.</EmptyState>
         )}
       </section>
 
@@ -79,6 +81,11 @@ export function SettingsView({
         <button type="button" className="btn" onClick={onProfiles}>
           Open Profiles
         </button>
+      </section>
+
+      <section className="panel" aria-label="Keyboard shortcuts">
+        <h2>Keyboard shortcuts</h2>
+        <ShortcutMap />
       </section>
 
       <section className="panel" aria-label="About">
@@ -99,7 +106,7 @@ export function SettingsView({
             <dd>{localClient ? "local socket" : "remote access"}</dd>
           </dl>
         ) : (
-          <p className="quiet">{hostState.errors.info ?? "Not connected to the daemon."}</p>
+          hostState.errors.info ? <ErrorState message={hostState.errors.info} /> : <EmptyState>Not connected to the daemon.</EmptyState>
         )}
       </section>
     </div>

@@ -83,7 +83,12 @@ describe("instant sessions", () => {
     await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
     fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true, shiftKey: true });
     expect(menu()).toBeTruthy();
-    fireEvent.keyDown(document, { key: "Escape" });
+    // Focus moves into the menu; arrows move between its items.
+    const items = within(menu()).getAllByRole("menuitem").filter((i) => !i.hasAttribute("disabled"));
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
   });
 

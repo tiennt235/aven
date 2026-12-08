@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { onOverlaysChange } from "../overlay.js";
 import { Dialog } from "./Dialog.js";
 import { IconButton } from "./IconButton.js";
-import { MenuButton, MenuItem, MenuSeparator } from "./Menu.js";
+import { ContextMenu, MenuButton, MenuItem, MenuSeparator, menuPoint } from "./Menu.js";
 import { SearchInput } from "./SearchInput.js";
 import { StatusBadge, StatusMark } from "./StatusBadge.js";
 import { Tabs, panelProps } from "./Tabs.js";
@@ -246,5 +246,85 @@ describe("status and state blocks", () => {
     expect(screen.getByRole("alert").textContent).toContain("Daemon unreachable");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalled();
+  });
+});
+
+function ContextHarness({ onCopy }: { onCopy: () => void }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setAt(menuPoint(e));
+        }}
+      >
+        notes.txt
+      </button>
+      <button type="button">elsewhere</button>
+      {at ? (
+        <ContextMenu x={at.x} y={at.y} label="notes.txt" onClose={() => setAt(null)}>
+          <MenuItem onClick={() => (onCopy(), setAt(null))}>Copy path</MenuItem>
+          <MenuItem disabled>Open</MenuItem>
+          <MenuSeparator />
+          <MenuItem onClick={() => setAt(null)}>Delete</MenuItem>
+        </ContextMenu>
+      ) : null}
+    </>
+  );
+}
+
+describe("ContextMenu", () => {
+  const target = () => screen.getByRole("button", { name: "notes.txt" });
+  const menu = () => screen.queryByRole("menu", { name: "notes.txt" });
+
+  it("opens at the pointer with focus on the first item, moves with arrows, and gives focus back on Escape", () => {
+    render(<ContextHarness onCopy={() => {}} />);
+    target().focus();
+    fireEvent.contextMenu(target(), { clientX: 40, clientY: 60 });
+    const m = menu()!;
+    expect(m.parentElement).toBe(document.body);
+    expect(m.style.left).toBe("40px");
+    expect(m.style.top).toBe("60px");
+    const items = screen.getAllByRole("menuitem");
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    // Skips the disabled item.
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(target());
+  });
+
+  it("opens from the keyboard (Shift+F10) at the focused element, and closes on Tab and outside clicks", () => {
+    const copy = vi.fn();
+    render(<ContextHarness onCopy={copy} />);
+    target().getBoundingClientRect = () => ({ left: 10, top: 20, right: 110, bottom: 44, width: 100, height: 24, x: 10, y: 20, toJSON: () => ({}) });
+    // Shift+F10 fires contextmenu with no pointer position.
+    fireEvent.contextMenu(target(), { clientX: 0, clientY: 0 });
+    expect(menu()!.style.top).toBe("44px");
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(menu()).toBeNull();
+
+    fireEvent.contextMenu(target(), { clientX: 40, clientY: 60 });
+    fireEvent.mouseDown(screen.getByRole("button", { name: "elsewhere" }));
+    expect(menu()).toBeNull();
+
+    fireEvent.contextMenu(target(), { clientX: 40, clientY: 60 });
+    fireEvent.click(document.activeElement!);
+    expect(copy).toHaveBeenCalledTimes(1);
+    expect(menu()).toBeNull();
+  });
+
+  it("stays inside the viewport near the right and bottom edges", () => {
+    render(<ContextHarness onCopy={() => {}} />);
+    fireEvent.contextMenu(target(), { clientX: window.innerWidth - 5, clientY: window.innerHeight - 5 });
+    const m = menu()!;
+    expect(parseFloat(m.style.left)).toBeLessThanOrEqual(window.innerWidth - 220);
+    // Opens upward: anchored by its bottom edge.
+    expect(m.style.bottom).not.toBe("");
   });
 });

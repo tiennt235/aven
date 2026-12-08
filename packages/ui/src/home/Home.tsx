@@ -255,7 +255,7 @@ function NeedsYou({ items, onOpen }: { items: NeedsItem[]; onOpen: (n: NeedsItem
         Needs you{items.length ? <span className="badge attention">{items.length}</span> : null}
       </h2>
       {items.length === 0 ? (
-        <p className="quiet">Nothing is waiting on you.</p>
+        <EmptyState>Nothing is waiting on you.</EmptyState>
       ) : (
         <ol className="needs-list" {...roving}>
           {items.map((n, i) => (

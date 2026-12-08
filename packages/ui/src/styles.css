@@ -167,6 +167,9 @@ button, input, select, textarea { font-family: inherit; }
 input[type="checkbox"], input[type="radio"], progress { accent-color: var(--aven-accent); }
 ::selection { background: color-mix(in srgb, var(--aven-accent) 28%, transparent); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Full-width rows inside scrolling or clipped containers draw the ring inside, so overflow does not cut it. */
+.nav-row:focus-visible, .menu-item:focus-visible, .profile-item:focus-visible, .file-link:focus-visible,
+.provider-list :focus-visible { outline-offset: -2px; }
 input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opacity: 1; }
 /* Thin, theme-colored scrollbars; terminals keep xterm's own. */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
@@ -755,7 +758,7 @@ button.caret-btn:hover { background: var(--surface-hover); color: var(--foregrou
 .file-status .quiet, .file-status .form-error { margin: 0; }
 .upload { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); }
 .upload progress { width: 90px; }
-.context-menu { position: absolute; width: 190px; right: auto; }
+.context-menu { position: fixed; width: 220px; right: auto; z-index: 70; }
 .term-menu { width: 250px; }
 .term-menu .menu-item span { white-space: nowrap; }
 .menu-item.danger { color: var(--danger); }
@@ -1006,3 +1009,21 @@ button.caret-btn:hover { background: var(--surface-hover); color: var(--foregrou
 .pair-field .input { font-size: var(--text-md); padding: 9px 10px; color: var(--foreground); font-weight: 400; }
 .pair-field .pair-code { font-family: var(--font-code); font-size: var(--text-xl); letter-spacing: 0.15em; text-transform: uppercase; }
 .pair-submit { align-self: flex-start; padding: 8px 20px; font-size: var(--text-md); }
+
+/* Settings › Keyboard shortcuts (shortcuts.ts). */
+.shortcut-map { display: flex; flex-direction: column; gap: 16px; }
+.shortcut-group h3 { margin: 0 0 6px; font-size: var(--text-xs); font-weight: 600; color: var(--muted-foreground); }
+.shortcut-group dl { margin: 0; }
+.shortcut-row { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); font-size: var(--text-sm); }
+.shortcut-group .shortcut-row:first-child { border-top: 0; }
+.shortcut-row dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px; }
+.shortcut-row dd { margin: 0; }
+.shortcut-row kbd {
+  font-family: var(--font-code); font-size: var(--text-xs); padding: 1px 5px;
+  border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-sm); background: var(--surface-elevated);
+}
+.shortcut-note { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--muted-foreground); }
+@media (max-width: 720px) { .shortcut-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+/* State blocks inside the sidebar tree: compact, aligned with the rows. */
+.state-block.tree-state { padding: 4px 8px; font-size: var(--text-xs); }
+.state-block.pad { padding: 12px; }

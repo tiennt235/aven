@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { ErrorState, LoadingState } from "./primitives/States.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FileEntry } from "@aven/protocol";
@@ -163,11 +164,9 @@ export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; mach
 
       <div className="viewer-body">
         {content.kind === "loading" ? (
-          <p className="quiet pad">
-            Loading…{content.total > 0 ? ` ${formatSize(content.done)} / ${formatSize(content.total)}` : ""}
-          </p>
+          <LoadingState className="pad" label={`Loading…${content.total > 0 ? ` ${formatSize(content.done)} / ${formatSize(content.total)}` : ""}`} />
         ) : null}
-        {content.kind === "error" ? <p className="quiet pad">{content.message}</p> : null}
+        {content.kind === "error" ? <ErrorState className="pad" message={content.message} onRetry={() => void load()} /> : null}
         {content.kind === "large" || content.kind === "binary" ? (
           <div className="viewer-notice">
             <p>
@@ -191,7 +190,7 @@ export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; mach
           <article className="markdown" dangerouslySetInnerHTML={{ __html: html ?? "" }} />
         ) : null}
         {content.kind === "text" && !preview ? (
-          <Suspense fallback={<p className="quiet pad">Loading editor…</p>}>
+          <Suspense fallback={<LoadingState className="pad" label="Loading editor…" />}>
             <CodeEditor key={path} path={path} value={text} language={languageFor(path)} onChange={setText} onSave={() => void save()} />
           </Suspense>
         ) : null}

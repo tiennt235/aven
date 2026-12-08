@@ -1,7 +1,7 @@
 export { Dialog } from "./Dialog.js";
 export { EmptyState, ErrorState, LoadingState } from "./States.js";
 export { IconButton, type IconButtonProps } from "./IconButton.js";
-export { MenuButton, MenuItem, MenuLabel, MenuSeparator } from "./Menu.js";
+export { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuPanel, MenuSeparator, menuPoint } from "./Menu.js";
 export { Popover } from "./Popover.js";
 export { useRovingRows } from "./rovingRows.js";
 export { SearchInput, type SearchInputProps } from "./SearchInput.js";

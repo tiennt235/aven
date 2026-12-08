@@ -19,6 +19,9 @@ const CHOICES = [
 const INITIAL_COLS = 100;
 const INITIAL_ROWS = 28;
 const NARROW = "(max-width: 640px)";
+/** The button's distance from the right and bottom edges (instant.css), and its size. */
+const FAB_INSET = 20;
+const FAB_SIZE = 46;
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 const shortcutLabel = isMac ? "⇧⌘`" : "Ctrl+Shift+`";
 
@@ -63,6 +66,7 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const narrow = useMedia(NARROW);
+  const fabRight = useFabRight(FAB_INSET, narrow);
 
   // All instant sessions: the store's copy (kept live by events) wins.
   const all = new Map(extra);
@@ -275,7 +279,7 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
 
   return (
     <>
-      <div className="instant-fab-root" ref={fab} hidden={narrow && open}>
+      <div className="instant-fab-root" ref={fab} hidden={narrow && open} style={fabRight === FAB_INSET ? undefined : { right: fabRight }}>
         {menu === "fab" ? (
           <KindMenu
             state={state}
@@ -580,6 +584,40 @@ function without<K, V>(c: ReadonlyMap<K, V> | ReadonlySet<K>, key: K): ReadonlyM
   const s = new Set(c as ReadonlySet<K>);
   s.delete(key);
   return s;
+}
+
+/**
+ * The button's right offset. A native web view (the embedded browser pane's
+ * slot) draws above the page, so a button under one would be invisible;
+ * registering the button as an overlay instead would hide the browser for
+ * good. So the button moves left of any web view slot it would sit under.
+ */
+function useFabRight(inset: number, narrow: boolean): number {
+  const [right, setRight] = useState(inset);
+  useEffect(() => {
+    if (narrow) return setRight(inset);
+    const check = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const fab = { left: vw - inset - FAB_SIZE, right: vw - inset, top: vh - inset - FAB_SIZE, bottom: vh - inset };
+      let r = inset;
+      for (const el of document.querySelectorAll<HTMLElement>(".web-view-slot")) {
+        const b = el.getBoundingClientRect();
+        if (b.width <= 0 || b.height <= 0) continue;
+        if (b.left < fab.right && b.right > fab.left && b.top < fab.bottom && b.bottom > fab.top) r = Math.max(r, vw - b.left + 16);
+      }
+      setRight(r);
+    };
+    check();
+    // Slots appear, move and resize with the layout; a cheap poll catches all of it.
+    const timer = setInterval(check, 700);
+    window.addEventListener("resize", check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("resize", check);
+    };
+  }, [inset, narrow]);
+  return right;
 }
 
 function useMedia(query: string): boolean {

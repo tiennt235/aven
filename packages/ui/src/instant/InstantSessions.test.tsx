@@ -267,4 +267,19 @@ describe("instant sessions", () => {
     expect(within(win()!).getByRole("tab", { selected: true }).textContent).toContain("Claude Code");
     expect(a.instant).toBe(true);
   });
+
+  it("moves the button left of an embedded browser view it would sit under", async () => {
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    expect(fab().parentElement!.style.right).toBe("");
+    // A web view slot over the right half of jsdom's 1024x768 viewport.
+    const slot = document.createElement("div");
+    slot.className = "web-view-slot";
+    slot.getBoundingClientRect = () => ({ left: 600, right: 1024, top: 100, bottom: 768, width: 424, height: 668, x: 600, y: 100, toJSON: () => ({}) });
+    document.body.append(slot);
+    await waitFor(() => expect(fab().parentElement!.style.right).toBe(`${1024 - 600 + 16}px`));
+    slot.remove();
+    await waitFor(() => expect(fab().parentElement!.style.right).toBe(""));
+  });
 });

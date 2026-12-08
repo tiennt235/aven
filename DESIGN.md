@@ -1,80 +1,89 @@
 ---
 name: Aven
-description: A calm, dense workspace for one developer running many coding agents.
+description: "AVEN — Work, connected. A calm, dense workspace for one developer running many coding agents."
 colors:
-  bg: "#f6f5f2"
-  surface: "#ffffff"
-  sidebar: "#ecebe6"
-  text: "#1d1c1a"
-  muted: "#67645d"
-  faint: "#a29e95"
-  border: "#dcd9d1"
-  border-strong: "#c4c0b6"
-  accent: "#2c6a59"
+  background: "#f4f6f2"
+  surface: "#eaeee7"
+  surface-elevated: "#ffffff"
+  surface-hover: "#e1e7de"
+  foreground: "#161d18"
+  muted-foreground: "#535e56"
+  subtle-foreground: "#636e66"
+  border: "#d8ded5"
+  border-strong: "#bec7bb"
+  control-border: "#7d887f"
+  aven-accent: "#4a6844"
+  aven-accent-hover: "#3d5838"
   on-accent: "#ffffff"
-  ok: "#24734a"
-  warn: "#8f5b0d"
-  bad: "#b3362e"
-  attention: "#a15c00"
-  on-attention: "#ffffff"
-  attention-bg: "#fbf0db"
+  success: "#2b6c47"
+  warning: "#85570e"
+  danger: "#ae3838"
+  on-danger: "#ffffff"
+  info: "#2b6688"
+  attention-bg: "#f7eddb"
   merged: "#6f4fae"
-  term-bg: "#fbfaf8"
-  dark-bg: "#161615"
-  dark-surface: "#1f1f1d"
-  dark-sidebar: "#121211"
-  dark-text: "#e8e6e1"
-  dark-muted: "#a19d94"
-  dark-faint: "#5f5c55"
-  dark-border: "#2e2d2a"
-  dark-accent: "#6cc3a6"
-  dark-ok: "#62c48e"
-  dark-warn: "#e3ad55"
-  dark-bad: "#f07f73"
-  dark-attention: "#e8a33d"
-  dark-attention-bg: "#2c2416"
+  term-bg: "#fafbf9"
+  dark-background: "#111513"
+  dark-surface: "#191f1b"
+  dark-surface-elevated: "#222a24"
+  dark-surface-hover: "#29332b"
+  dark-foreground: "#edf1eb"
+  dark-muted-foreground: "#a1aca2"
+  dark-subtle-foreground: "#869288"
+  dark-border: "#303a32"
+  dark-border-strong: "#414d43"
+  dark-control-border: "#69756b"
+  dark-aven-accent: "#a3b99b"
+  dark-aven-accent-hover: "#b9cbaf"
+  dark-on-accent: "#111513"
+  dark-success: "#83b89a"
+  dark-warning: "#d6ad70"
+  dark-danger: "#d98282"
+  dark-on-danger: "#111513"
+  dark-info: "#86afc5"
+  dark-attention-bg: "#2a2619"
   dark-merged: "#b59ce4"
-  dark-term-bg: "#141413"
+  dark-term-bg: "#0f1311"
 typography:
-  page-title:
-    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+  display:
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 600
     lineHeight: 1.25
   title:
-    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 600
     lineHeight: 1.3
   body:
-    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.4
-  row:
-    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+  secondary:
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.35
-  control:
-    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+  caption:
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 400
     lineHeight: 1.3
-  label:
-    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+  micro:
+    fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "11px"
     fontWeight: 600
     letterSpacing: "0.06em"
-  mono:
+  code:
     fontFamily: "JetBrains Mono, ui-monospace, Menlo, monospace"
     fontSize: "12px"
     fontWeight: 400
 rounded:
-  sm: "4px"
-  md: "6px"
-  lg: "8px"
-  xl: "12px"
+  sm: "5px"
+  md: "7px"
+  lg: "10px"
+  xl: "14px"
   pill: "999px"
 spacing:
   "1": "2px"
@@ -87,55 +96,58 @@ spacing:
   "8": "32px"
 components:
   button:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    typography: "{typography.control}"
+    backgroundColor: "{colors.surface-elevated}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.caption}"
     rounded: "{rounded.md}"
     padding: "4px 10px"
   button-primary:
-    backgroundColor: "{colors.accent}"
+    backgroundColor: "{colors.aven-accent}"
     textColor: "{colors.on-accent}"
-    typography: "{typography.control}"
+    typography: "{typography.caption}"
     rounded: "{rounded.md}"
     padding: "4px 10px"
+  button-primary-hover:
+    backgroundColor: "{colors.aven-accent-hover}"
+    textColor: "{colors.on-accent}"
   button-ghost:
     backgroundColor: "transparent"
-    textColor: "{colors.muted}"
+    textColor: "{colors.muted-foreground}"
     rounded: "{rounded.md}"
     padding: "4px 10px"
   input:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
+    backgroundColor: "{colors.surface-elevated}"
+    textColor: "{colors.foreground}"
     rounded: "{rounded.md}"
     padding: "5px 8px"
   panel:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.surface-elevated}"
     rounded: "{rounded.lg}"
     padding: "16px 20px"
   nav-row:
     backgroundColor: "transparent"
-    textColor: "{colors.text}"
-    typography: "{typography.row}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.secondary}"
     rounded: "{rounded.md}"
     padding: "4px 8px"
     height: "26px"
   nav-row-active:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.surface-elevated}"
   tag:
-    textColor: "{colors.muted}"
+    textColor: "{colors.muted-foreground}"
     rounded: "{rounded.pill}"
     padding: "1px 7px"
   badge-attention:
-    backgroundColor: "{colors.attention}"
-    textColor: "{colors.on-attention}"
+    backgroundColor: "{colors.warning}"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.pill}"
     padding: "0 6px"
   menu:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.surface-elevated}"
     rounded: "{rounded.lg}"
     padding: "4px"
   modal:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.surface-elevated}"
     rounded: "{rounded.xl}"
 ---
 
@@ -143,84 +155,99 @@ components:
 
 ## Overview
 
+**Brand: AVEN — Work, connected.** "Work should create knowledge, not just output." Calm, not sterile; technical, not intimidating; intelligent, not futuristic; organic, not corporate; powerful without noise.
+
 **Creative North Star: "The Quiet Control Room"**
 
-Aven is the room the developer glances into between other work: many agents on many machines, and the one question that matters is "who needs me?". The interface stays still and low-contrast until something changes, then that thing (an agent waiting for input, a failed check, a dropped machine) is the only colored, shaped mark on screen. Terminals are the content; everything else is a thin frame around them.
+Aven is the room the developer glances into between other work: many agents on many machines, and the one question that matters is "who needs me?". The interface stays still and low-contrast until something changes. Then that thing (an agent waiting for input, a failed check, a dropped machine) is the only colored, shaped mark on screen. Terminals are the content; everything else is a thin frame around them.
 
-Density is a feature. Rows are 24 to 28px, type runs 11 to 20px, panels are bordered flat surfaces with no decoration. Warm paper neutrals in light mode and warm charcoal in dark mode keep long sessions comfortable; a single deep teal is the only brand color and it marks selection, primary actions and live work.
+Density is a feature. Rows are 24 to 28px, type runs 11 to 20px, and panels are bordered flat surfaces with no decoration. The palette is a green-grey family: deep moss charcoal in dark mode (the brief's own values) and pale sage paper in light mode, derived from the same hues. One muted sage accent is the only brand color. It marks selection, primary actions and focus. Dark is the reference theme; the app follows the OS theme (`prefers-color-scheme`).
 
-The source of truth is `packages/ui/src/styles.css` (tokens at the top) plus the per-feature files `instant/instant.css`, `knowledge/knowledge.css`, `profiles/profiles.css` and `access/access.css`, which use the same tokens.
+References for quality only, never to copy: Linear (hierarchy, interaction), Cursor (developer workflow), Vercel (restraint), Obsidian (connected knowledge). Avoid AI gradients, glows, oversized rounded cards, excess whitespace, excess accent, chatbot layouts, and decoration that carries no information.
+
+The source of truth is `packages/ui/src/styles.css` (tokens at the top) plus the per-feature files `instant/instant.css`, `knowledge/knowledge.css`, `profiles/profiles.css` and `access/access.css`, which use the same tokens. `packages/ui/src/tokens.test.ts` checks every token pair below for WCAG AA in both themes.
 
 **Key Characteristics:**
-- One sans family (IBM Plex Sans) for every UI role, one monospace (JetBrains Mono) for terminals, paths, branches, ports and code. Both bundled.
+- One sans family (Inter) for every UI role; one monospace (JetBrains Mono) for terminals, paths, branches, ports and code. Both are bundled.
 - Color only for state and the single accent; neutrals everywhere else.
 - Every state mark has its own shape, so status reads without color.
-- Flat surfaces, 1px borders; shadows only on things that float (menus, the instant-session window, dialogs).
-- Keyboard-reachable with a visible focus ring on every control.
+- Thin borders and subtle surface steps instead of shadows; shadows only on things that float (menus, the instant-session window, dialogs).
+- Keyboard-reachable, with a visible focus ring on every control.
 
 ## Colors
 
-Warm neutrals with one deep teal accent and a small, fixed state vocabulary. Light and dark each have their own values (frontmatter keys prefixed `dark-`), switched by `prefers-color-scheme`.
+A green-grey neutral family, one sage accent, and a small fixed state vocabulary. Light and dark each have their own values (frontmatter keys prefixed `dark-`), switched by `prefers-color-scheme`.
 
-### Primary
-- **Workshop Teal** (`#2c6a59` light, `#6cc3a6` dark): primary buttons, the active tab's top edge, selected rows (as a 10 to 12% tint, `--selected`), focus rings, links, the working-agent mark, the instant-session button. Text on it uses `--on-accent`.
+### Layers
+- **Background** `--background` (`#f4f6f2` / `#111513`): the page, behind panels and around the terminals' chrome.
+- **Surface** `--surface` (`#eaeee7` / `#191f1b`): shelves, meaning the sidebar, tab strips and exit bars. One step from Background.
+- **Surface elevated** `--surface-elevated` (`#ffffff` / `#222a24`): panels, menus, inputs, the active sidebar row.
+- **Surface hover** `--surface-hover` (`#e1e7de` / `#29332b`): the hover fill of rows and icon buttons, on any layer.
+- **Terminal** `--term-bg` (`#fafbf9` / `#0f1311`): the xterm background. The theme also passes `--term-fg`, `--term-cursor` and `--term-selection` to xterm.
+
+### Text and lines
+- **Foreground** `--foreground` (`#161d18` / `#edf1eb`) and **Muted** `--muted-foreground` (`#535e56` / `#a1aca2`): primary and secondary text.
+- **Subtle** `--subtle-foreground` (`#636e66` / `#869288`): placeholders, hollow marks and tertiary text. It is AA on the three layers but not on `--surface-hover`.
+- **Border** `--border` (`#d8ded5` / `#303a32`): dividers and panel edges. **Border strong** `--border-strong`: hovered panels and scrollbars.
+- **Control border** `--control-border` (`#7d887f` / `#69756b`): the edges of inputs and selects, at 3:1 or more on every layer (WCAG 1.4.11). Dividers keep `--border`.
+
+### Accent
+- **Sage** `--aven-accent` (`#4a6844` / `#a3b99b`), hover `--aven-accent-hover` (`#3d5838` / `#b9cbaf`): primary buttons, the active tab's top edge, selected rows (as a 10 to 12% tint, `--selected`), focus rings and links. Text on it uses `--on-accent`.
 
 ### State
-- **Needs-you Amber** (`--attention`, `#a15c00` / `#e8a33d`): agents waiting for input, their dashboard group, the waiting count badge. Background tint `--attention-bg` for rows that need the user.
-- **Pass Green** (`--ok`, `#24734a` / `#62c48e`): connected machines, idle agents, passing checks, open PRs.
-- **Pending Ochre** (`--warn`, `#8f5b0d` / `#e3ad55`): connecting machines, pending checks, uncommitted changes, waiting forwards.
-- **Fault Red** (`--bad`, `#b3362e` / `#f07f73`): errors, failed checks, closed PRs, destructive buttons (text `--on-bad`).
-- **Merge Violet** (`--merged`, `#6f4fae` / `#b59ce4`): merged PRs only.
-
-### Neutral
-- **Paper** `--bg` (`#f6f5f2` / `#161615`): the main area behind panels and terminals' chrome.
-- **Sheet** `--surface` (`#ffffff` / `#1f1f1d`): panels, menus, inputs, the active sidebar row.
-- **Shelf** `--sidebar` (`#ecebe6` / `#121211`): sidebar, tab strips, exit bars; one step away from Paper.
-- **Ink** `--text` (`#1d1c1a` / `#e8e6e1`), **Pencil** `--muted` (`#67645d` / `#a19d94`): primary and secondary text.
-- **Faint** `--faint` (`#a29e95` / `#5f5c55`): placeholders, hollow marks, never body text.
-- **Rule** `--border` (`#dcd9d1` / `#2e2d2a`) and `--border-strong` for hovered controls and scrollbars.
-- **Terminal** `--term-bg` (`#fbfaf8` / `#141413`): xterm background; the theme passes `--term-fg`, `--term-cursor`, `--term-selection` to xterm.
+- **Success** `--success` (`#2b6c47` / `#83b89a`): running agents, connected machines, passing checks, open PRs.
+- **Warning** `--warning` (`#85570e` / `#d6ad70`): waiting agents (`--attention` is an alias, the "needs you" color, with `--attention-bg` for rows that need the user), connecting machines, pending checks, uncommitted changes.
+- **Info** `--info` (`#2b6688` / `#86afc5`): completed agents.
+- **Danger** `--danger` (`#ae3838` / `#d98282`): failed agents, errors, failed checks, closed PRs, destructive buttons (text `--on-danger`).
+- **Merged** `--merged` (`#6f4fae` / `#b59ce4`): merged PRs only. It is the one hue outside the brief, kept for the GitHub convention.
+- **Status aliases** used by the status marks: `--status-running` (success), `--status-waiting` (warning), `--status-completed` (info), `--status-failed` (danger), `--status-idle` (muted).
 
 ### Contrast
 
-Measured (WCAG 2.1 relative luminance):
+Measured with WCAG 2.1 relative luminance, and enforced by `tokens.test.ts`.
 
-| Token | Light on bg / surface / sidebar | Dark on bg / surface / sidebar |
+| Token | Light on background / surface / elevated | Dark on background / surface / elevated |
 |---|---|---|
-| text | 15.6 / 17.0 / 14.3 | 14.5 / 13.2 / 15.0 |
-| muted | 5.4 / 5.9 / 4.9 | 6.7 / 6.1 / 6.9 |
-| accent | 5.8 / 6.3 / 5.3 | 8.6 / 7.9 / 8.9 |
-| ok | 5.3 / 5.8 / 4.9 | 8.5 / 7.7 / 8.8 |
-| warn | 5.3 / 5.7 / 4.8 | 9.0 / 8.2 / 9.3 |
-| attention | 4.8 / 5.2 / 4.4 (labels on bg only) | 8.4 / 7.7 / 8.7 |
-| bad | 5.5 / 6.0 / 5.1 | 6.9 / 6.3 / 7.1 |
-| merged | 5.7 / 6.2 / 5.2 | 7.6 / 7.0 / 7.9 |
+| foreground | 15.8 / 14.6 / 17.2 | 16.1 / 14.7 / 12.9 |
+| muted-foreground | 6.2 / 5.8 / 6.8 | 7.8 / 7.1 / 6.3 |
+| subtle-foreground | 4.9 / 4.5 / 5.3 | 5.7 / 5.2 / 4.5 |
+| aven-accent | 5.8 / 5.3 / 6.3 | 8.7 / 8.0 / 7.0 |
+| success | 5.8 / 5.4 / 6.3 | 8.1 / 7.4 / 6.5 |
+| warning | 5.7 / 5.3 / 6.2 | 8.8 / 8.0 / 7.1 |
+| danger | 5.6 / 5.2 / 6.1 | 6.5 / 6.0 / 5.2 |
+| info | 5.7 / 5.3 / 6.3 | 7.8 / 7.1 / 6.3 |
+| merged | 5.7 / 5.3 / 6.2 | 7.8 / 7.1 / 6.2 |
+| control-border (3:1) | 3.4 / 3.1 / 3.7 | 3.8 / 3.5 / 3.1 |
 
-On-fills: white on accent 6.3, white on attention 5.2 (light); `#10201a` on accent 8.0, `#1a1408` on attention 8.5 (dark).
+On fills: white on the accent is 6.3:1 and white on danger 6.1:1 (light). `#111513` on the accent is 8.7:1, on warning 8.8:1 and on danger 6.5:1 (dark).
+
+**Changes from the brief, recorded:** the brief's `--subtle-foreground` `#707d73` is 4.27 / 3.89 / 3.42:1, which fails AA for text, so dark uses `#869288`. `--control-border` is added, because the brief's `--border` (1.4:1) and `--border-strong` (1.9:1) are too faint for control edges. Light values are not in the brief; they are derived from its hues.
 
 ### Named Rules
-**The State-Only Color Rule.** Hue appears only for the accent and the six state colors above. Decoration, section headers and icons stay neutral.
+**The State-Only Color Rule.** Hue appears only for the accent and the state colors above. Decoration, section headers and icons stay neutral.
 
-**The Faint Is Not Text Rule.** `--faint` never carries words a user must read; it fails AA by design.
+**The No Subtle On Hover Rule.** `--subtle-foreground` drops below AA on `--surface-hover`. Rows that change fill on hover carry muted or foreground text.
 
 ## Typography
 
-**UI Font:** IBM Plex Sans (variable, 100 to 700), fallback `system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif`.
-**Mono Font:** JetBrains Mono (variable, 100 to 800), fallback `ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace`. The terminal stack (`packages/ui/src/fonts.ts`) adds symbol and emoji fallbacks after it.
+**UI Font:** Inter (variable, 100 to 900), fallback `system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif`.
+**Code Font:** JetBrains Mono (variable, 100 to 800), fallback `ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace`. The terminal stack (`packages/ui/src/fonts.ts`) adds symbol and emoji fallbacks after it.
 
-Both are SIL OFL 1.1, bundled as woff2 in `packages/ui/src/fonts/` (Latin, Latin Extended, Vietnamese; Plex also Latin italic for markdown). No network font loading: the app renders the same offline.
+Both are SIL OFL 1.1, bundled as woff2 in `packages/ui/src/fonts/`: Latin, Latin Extended and Vietnamese, plus Inter Latin italic for markdown. Inter comes from `@fontsource-variable/inter` 5.3.1; only the files are copied, with no runtime package. No network font loading: the app renders the same offline.
 
-**Character:** Plex is engineered and slightly condensed with distinct `Il1` and open apertures, so it stays legible at 11 to 13px in dense rows; it was drawn as a companion to a monospace, so it sits well next to JetBrains Mono paths and branch names.
+**Character:** Inter is a neutral, screen-first grotesque with a tall x-height, so 11 to 13px rows stay legible. It is the brief's choice, and its plainness lets state marks carry the color. Display text is Inter semibold.
+
+Tokens: `--font-ui` and `--font-code`.
 
 ### Hierarchy
-- **Page title** (600, 20px): the main header of host, agents, settings, profiles, knowledge.
+- **Display** (600, 20px): page titles of host, agents, settings, profiles, knowledge.
 - **Title** (600, 16px): dialog titles, profile and knowledge panel titles.
-- **Panel title** (600, 14px, text color, sentence case): the heading of each `.panel`.
+- **Panel title** (600, 14px, foreground, sentence case): the heading of each `.panel`.
 - **Body** (400, 14px, 1.4): default text; prose blocks keep under 75ch.
-- **Row** (400, 13px): sidebar rows, dashboard rows, file rows, menus.
-- **Control / meta** (400, 12px): buttons, tabs, tags, quiet notes, timestamps.
-- **Group label** (600, 11px, uppercase, +0.06em, muted): sidebar groups and table column heads only.
-- **Mono** (12px; 13px in fact lists): paths, branches, ports, SHAs, commands. Terminals use 13px.
+- **Secondary** (400, 13px): sidebar rows, dashboard rows, file rows, menus.
+- **Caption** (400, 12px): buttons, tabs, tags, quiet notes, timestamps.
+- **Micro** (600, 11px, uppercase, +0.06em, muted): sidebar groups and table column heads only.
+- **Code** (12px; 13px in fact lists): paths, branches, ports, SHAs, commands. Terminals use 13px.
 
 Scale tokens: `--text-2xs` 11 · `--text-xs` 12 · `--text-sm` 13 · `--text-md` 14 · `--text-lg` 16 · `--text-xl` 20. Weights: 400, 500, 600.
 
@@ -242,65 +269,72 @@ Scale tokens: `--text-2xs` 11 · `--text-xs` 12 · `--text-sm` 13 · `--text-md`
 
 ## Elevation & Depth
 
-Flat by default: depth comes from the three neutral layers (Shelf, Paper, Sheet) and 1px rules. Shadows appear only on things that float above content.
+Flat by default: depth comes from the neutral layers (Background, Surface, Surface elevated) and 1px rules. Shadows appear only on things that float above content.
 
 ### Shadow Vocabulary
-- **Pop** (`--shadow-pop`: `0 8px 24px rgba(0,0,0,.14), 0 1px 3px rgba(0,0,0,.06)`): menus, toasts.
-- **Float** (`--shadow-float`: `0 18px 48px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.08)`): the instant-session window, the narrow-screen drawer, dialogs.
-- Dark mode deepens both and adds a 1px light ring so edges stay visible on charcoal.
+- **Pop** (`--shadow-pop`: `0 8px 24px` at 14% plus `0 1px 3px` at 6%, tinted with the background hue): menus, toasts.
+- **Float** (`--shadow-float`: `0 18px 48px` at 22% plus `0 2px 6px` at 8%): the instant-session window, the narrow-screen drawer, dialogs.
+- Dark mode deepens both and adds a 1px foreground ring at 4 to 5% so edges stay visible on moss charcoal.
+- **Scrim** (`--scrim`): behind dialogs and the narrow-screen drawer.
 
 ### Named Rules
 **The Float-Only Shadow Rule.** If it does not overlap other content, it has no shadow.
 
 ## Shapes
 
-Small, consistent radii: 4px (`sm`: chips, badges in rows, breadcrumbs), 6px (`md`: buttons, inputs, rows), 8px (`lg`: panels, menus, lists), 12px (`xl`: dialogs, the instant window, the instant button), pill for tags and count badges. Borders are 1px `--border`; selected items get a full 1px ring or tint, never a bar down one side.
+Small, consistent radii from the brief: 5px (`sm`: chips, badges in rows, breadcrumbs), 7px (`md`: buttons, inputs, rows), 10px (`lg`: panels, menus, lists), 14px (`xl`: dialogs, the instant window, the instant button), pill for tags and count badges, and 2px (`xs`) for state marks only. Borders are 1px `--border`; selected items get a full 1px ring or tint, never a bar down one side.
+
+## Motion
+
+- Tokens: `--duration-fast` 120ms (hover, color), `--duration-control` 160ms (carets, toggles, buttons), `--duration-panel` 220ms (drawer, panels, sheets); easing `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`).
+- Under `prefers-reduced-motion: reduce`, the duration tokens are 0ms and animations run once, so state changes land at once without movement.
+- No entrance animations on pages; motion only shows that something opened, closed or changed state.
 
 ## Components
 
 ### Buttons
-- **Shape:** 6px radius, 4px 10px padding, 12px text.
-- **Default:** Sheet background, 1px Rule border; hover strengthens the border.
-- **Primary:** Teal fill, `--on-accent` text, 500 weight; hover darkens 12%.
+- **Shape:** 7px radius, 4px 10px padding, 12px text.
+- **Default:** Surface-elevated background, 1px `--border`; hover strengthens the border.
+- **Primary:** Sage fill, `--on-accent` text, 500 weight; hover uses `--aven-accent-hover`.
 - **Ghost:** transparent, muted text; hover shows text color and a border. Used for header actions (Files, Browser, Remove).
-- **Danger:** Fault Red fill, `--on-bad` text, only after a confirm step.
+- **Danger:** `--danger` fill, `--on-danger` text, only after a confirm step.
 - **Icon button:** 22px square (32px on narrow), transparent, muted; hover tints.
-- **Focus:** every control shows a 2px teal ring (`:focus-visible`).
+- **Focus:** every control shows a 2px sage ring (`:focus-visible`).
 
 ### Agent status
 The core vocabulary of the product. Shape, color and a text label (dashboard group heading, tab label, or tooltip plus `aria-label` in the sidebar) always travel together.
 
 | State | Shape | Color |
 |---|---|---|
-| starting | dashed ring | muted |
-| working | filled circle, slow pulse (off with reduced motion) | accent |
-| needs input | diamond with halo | attention |
-| idle | ring | ok |
-| done | check mark | muted |
-| error | cross | bad |
+| starting | dashed ring | `--status-idle` (muted) |
+| working (running) | filled circle, slow pulse (off with reduced motion) | `--status-running` (green) |
+| needs input (waiting) | diamond with halo | `--status-waiting` (amber) |
+| idle | ring | `--status-idle` (muted) |
+| done (completed) | check mark | `--status-completed` (blue) |
+| error (failed) | cross | `--status-failed` (red) |
 
 Machine marks follow the same grammar: connected filled circle, connecting ring, disconnected square, unknown muted ring. PR check dots: passed filled circle, pending ring, failed square.
 
 ### Navigation (sidebar)
-- Group labels in small caps; rows 26px, 13px text, 16px line icons (authored SVG in `icons.tsx`, 1.4px stroke, never Unicode glyphs).
-- Hover: `--hover` tint. Active: Sheet background with a 1px ring. Disabled: 45% opacity.
+- Group labels in small caps; rows 26px, 13px text, 16px Lucide icons through the `Icon` wrapper in `icons.tsx` (18px in the nav, 1.75 stroke, never Unicode glyphs).
+- Hover: `--surface-hover` fill. Active: Surface-elevated background with a 1px ring. Disabled: 45% opacity.
 - Worktrees show branch (mono), PR badge, `M` for uncommitted changes and one status mark per agent.
 
 ### Tabs
-- Shelf strip, 32px; tabs separated by 1px rules; the active tab takes the terminal background and a 2px teal top edge. Exited sessions strike through their label.
+- Surface strip, 32px; tabs separated by 1px rules; the active tab takes the terminal background and a 2px sage top edge. Exited sessions strike through their label.
 
 ### Panels and tables
-- Sheet background, 1px border, 8px radius, 16px 20px padding, sentence-case 14px title.
+- Surface-elevated background, 1px border, 10px radius, 16px 20px padding, sentence-case 14px title.
 - Tables: 6px row padding, top rule between rows, column heads as group labels, numbers tabular.
 
 ### Inputs
-- Sheet background, 1px border, 6px radius, 5px 8px padding; focus ring as above; placeholder in `--faint`.
+- Surface-elevated background, 1px `--control-border`, 7px radius, 5px 8px padding; focus ring as above; placeholder in `--subtle-foreground`.
 
 ### Menus and dialogs
-- Menus: Sheet, 8px radius, 4px padding, Pop shadow; items 6px 8px. Dialogs: 12px radius, Float shadow, scrim behind.
+- Menus: Surface elevated, 10px radius, 4px padding, Pop shadow; items 6px 8px. Dialogs: 14px radius, Float shadow, `--scrim` behind.
 
 ### Instant-session window
-- Floating Sheet with a Shelf title bar holding tabs and window controls; Float shadow; on narrow screens a full-width bottom sheet with a drag handle.
+- Floating Surface-elevated window with a Surface title bar holding tabs and window controls; Float shadow; on narrow screens a full-width bottom sheet with a drag handle.
 
 ## Do's and Don'ts
 
@@ -308,12 +342,12 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 - **Do** use the tokens in `styles.css` (`--text-*`, `--radius-*`, `--space-*`, colors) for every new rule.
 - **Do** pair every status color with a shape and a text label or `aria-label`.
 - **Do** keep terminals at full bleed and chrome bands one line tall where possible.
-- **Do** check new colors for 4.5:1 against bg, surface and sidebar in both themes.
-- **Do** draw new icons in `icons.tsx` on the 16px grid with a 1.4px stroke.
+- **Do** add every new color token to `tokens.test.ts`, which checks 4.5:1 for text (3:1 for control edges) on background, surface and surface-elevated in both themes.
+- **Do** take new icons from lucide-react through `Icon` (16px, 18px nav, 1.75 stroke); draw one only when Lucide has none.
 
 ### Don't:
 - **Don't** load fonts or assets from the network; bundle them.
-- **Don't** use Inter, or any font size outside the six-step scale.
+- **Don't** use a UI face other than Inter (the brief's choice; Inter replaced IBM Plex Sans), or any font size outside the six-step scale.
 - **Don't** mark selection with a bar down one side of a box; use a tint or a full ring.
 - **Don't** add shadows to flat, in-flow surfaces, or gradients anywhere.
 - **Don't** add marketing copy, onboarding carousels or decorative illustration.

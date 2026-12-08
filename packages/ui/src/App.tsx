@@ -19,6 +19,8 @@ import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
 import { HostView } from "./HostView.js";
+import { MenuIcon } from "./icons.js";
+import { worktreeLabel } from "./model.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { Sidebar } from "./Sidebar.js";
@@ -76,6 +78,14 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   /** The machine whose projects the sidebar and pages show. */
   const [machine, setMachine] = useState<string>(HOST);
   const [view, setView] = useState<View>({ kind: "host" });
+  /** Narrow screens: the sidebar is a drawer (styles.css, max-width 720px). */
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
   /** Active terminal tab per machine/worktree. */
   const [tabs, setTabs] = useState<Record<string, string>>({});
   /** Files view panes and open file, kept across view switches. */
@@ -132,6 +142,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
 
   const title =
     view.kind === "agents" ? "Agents" : view.kind === "settings" ? "Settings" : view.kind === "knowledge" ? "Knowledge" : view.kind === "profiles" ? `Profiles · ${machineLabel(machine)}` : machineLabel(machine);
+  const topbarTitle = worktree ? worktreeLabel(worktree) : view.kind === "files" ? `Files · ${machineLabel(machine)}` : title;
 
   const env: FileEnv = {
     machines: entries.filter((e) => e.state.client).map((e) => ({ id: e.id, label: machineLabel(e.id), client: e.state.client })),
@@ -243,7 +254,19 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   const pane = paneKey ? (paneStates[paneKey] ?? panes.pane(paneKey)) : null;
 
   return (
-    <div className="shell">
+    <div className={`shell ${navOpen ? "nav-open" : ""}`}>
+      <header className="topbar">
+        <button type="button" className="icon-btn nav-toggle" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)}>
+          <MenuIcon />
+        </button>
+        <span className="topbar-title ellipsis">{topbarTitle}</span>
+        {needsInput > 0 ? (
+          <button type="button" className="badge attention topbar-badge" title={`${needsInput} waiting for input`} onClick={() => setView({ kind: "agents" })}>
+            {needsInput} waiting
+          </button>
+        ) : null}
+      </header>
+      {navOpen ? <div className="nav-scrim" aria-hidden onClick={() => setNavOpen(false)} /> : null}
       <Sidebar
         hostStore={fleet.host}
         hostState={hostState}
@@ -255,6 +278,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         status={status}
         view={view}
         onView={(v) => {
+          setNavOpen(false);
           if (v.kind === "files") return openFiles();
           if (v.kind === "knowledge") {
             setKnowledge((k) => ({ seq: k.seq + 1, machine }));
@@ -263,7 +287,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           if (v.kind === "worktree") setLastWorktree((w) => ({ ...w, [machine]: v.worktreeId }));
           setView(v);
         }}
-        onMachine={selectMachine}
+        onMachine={(id) => {
+          setNavOpen(false);
+          selectMachine(id);
+        }}
         pickDirectory={pickDirectory}
         onDropPath={dropOnMachine}
         machineLabel={machineLabel}

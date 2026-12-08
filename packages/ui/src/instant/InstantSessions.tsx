@@ -1,4 +1,6 @@
 import { Maximize2, Minimize2, Minus, Plus, SquareTerminal, X } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
+import { tablistKeys } from "../primitives/Tabs.js";
 import { Icon, ICON } from "../icons.js";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { SessionState, type Session } from "@aven/protocol";
@@ -326,7 +328,7 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
           style={style}
         >
           <div className="instant-titlebar" {...dragProps(null)} onDoubleClick={() => !narrow && setLayout((l) => ({ ...l, maximized: !l.maximized }))}>
-            <div className="tabs instant-tabs" role="tablist" aria-label="Instant sessions">
+            <div className="tabs instant-tabs" role="tablist" aria-label="Instant sessions" onKeyDown={tablistKeys}>
               {visible.map((s) => {
                 const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
                 const label = instantLabel(s, agent);
@@ -364,9 +366,7 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
               </button>
             </div>
             <div className="instant-controls">
-              <button type="button" className="icon-btn" aria-label="Minimize" title="Minimize" onClick={() => setLayout((l) => ({ ...l, minimized: true }))}>
-                <Icon icon={Minus} />
-              </button>
+              <IconButton icon={Minus} label="Minimize" onClick={() => setLayout((l) => ({ ...l, minimized: true }))} />
               {!narrow ? (
                 <button
                   type="button"
@@ -378,9 +378,7 @@ export function InstantSessions({ state, pickDirectory, reveal }: InstantSession
                   <Icon icon={layout.maximized ? Minimize2 : Maximize2} size={ICON.sm} />
                 </button>
               ) : null}
-              <button type="button" className="icon-btn" aria-label="Close window" title="Close" onClick={() => requestClose(visible.map((s) => s.id))}>
-                <Icon icon={X} />
-              </button>
+              <IconButton icon={X} label="Close window" onClick={() => requestClose(visible.map((s) => s.id))} />
             </div>
             {menu === "tabs" ? <KindMenu state={state} onPick={start} error={null} background={[]} onShowBackground={showWindow} placement="tabs" /> : null}
           </div>

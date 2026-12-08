@@ -7,6 +7,7 @@ import { MarkdownPreview } from "./MarkdownPreview.js";
 import { TranscriptSource, type TranscriptSelection } from "./TranscriptSource.js";
 import { commitMessage, transcriptText, type KnowledgeClient, type KnowledgeSource, type TranscriptsClient } from "./model.js";
 import "./knowledge.css";
+import { panelProps, Tabs } from "../primitives/Tabs.js";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 
@@ -179,22 +180,19 @@ export function KnowledgePanel({
           </button>
         ) : null}
       </div>
-      <div className="tabs kn-tabs" role="tablist">
-        {(
-          [
-            ["transcripts", "Transcripts"],
-            ["terminal", "Terminal"],
-            ["paste", "Paste"],
-          ] as const
-        ).map(([id, label]) => (
-          <div key={id} className={`tab${tab === id ? " active" : ""}`}>
-            <button type="button" role="tab" aria-selected={tab === id} className="tab-label" onClick={() => setTab(id)}>
-              {label}
-            </button>
-          </div>
-        ))}
-      </div>
-      <div className="kn-source" role="tabpanel">
+      <Tabs
+        label="Source"
+        idPrefix="kn-source"
+        className="kn-tabs"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: "transcripts", label: "Transcripts" },
+          { id: "terminal", label: "Terminal" },
+          { id: "paste", label: "Paste" },
+        ]}
+      />
+      <div className="kn-source" {...panelProps("kn-source", tab)}>
         {/* Kept mounted so a selection survives switching tabs. */}
         <div hidden={tab !== "transcripts"}>
           <TranscriptSource

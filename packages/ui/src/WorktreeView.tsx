@@ -1,4 +1,7 @@
 import { Plus, SquareTerminal, X } from "lucide-react";
+import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
+import { EmptyState, ErrorState } from "./primitives/States.js";
+import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, Worktree } from "@aven/protocol";
@@ -6,7 +9,7 @@ import { RemoveWorktreeConfirm } from "./forms.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
 import { PrPanel } from "./pr.js";
-import { byCreated, isExited, sessionLabel, statusClass, statusLabel, worktreeLabel } from "./model.js";
+import { byCreated, isExited, sessionLabel, statusLabel, worktreeLabel } from "./model.js";
 import { StartAgentMenu } from "./StartAgentMenu.js";
 import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
@@ -123,7 +126,7 @@ export function WorktreeView({
 
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
         <div className="wt-main">
-          <div className="tabs" role="tablist" aria-label="Terminals" ref={tabsEl}>
+          <div className="tabs" role="tablist" aria-label="Terminals" ref={tabsEl} onKeyDown={tablistKeys}>
             {sessions.map((s) => {
               const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
               const exited = isExited(s);
@@ -138,7 +141,7 @@ export function WorktreeView({
                     title={s.argv.join(" ") || s.title}
                   >
                     {agent ? (
-                      <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
+                      <StatusMark status={agent.status} small decorative />
                     ) : (
                       <span className="tab-glyph" aria-hidden>
                         <Icon icon={SquareTerminal} size={ICON.sm} />
@@ -171,8 +174,8 @@ export function WorktreeView({
 
           {active?.agentId && state.agents.get(active.agentId)?.statusDetail ? (
             <div className="agent-banner">
-              <span className={`dot small ${statusClass(state.agents.get(active.agentId)!.status)}`} aria-hidden />
-              {state.agents.get(active.agentId)!.statusDetail}
+              <StatusBadge status={state.agents.get(active.agentId)!.status} />
+              <span>{state.agents.get(active.agentId)!.statusDetail}</span>
             </div>
           ) : null}
 
@@ -182,7 +185,11 @@ export function WorktreeView({
             ))}
             {sessions.length === 0 ? (
               <div className="terminals-empty">
-                <p className="quiet">{state.errors.sessions ?? "No terminals here. Open a shell with + or start an agent."}</p>
+                {state.errors.sessions ? (
+                  <ErrorState message={state.errors.sessions} className="centered" />
+                ) : (
+                  <EmptyState className="centered">No terminals here. Open a shell with + or start an agent.</EmptyState>
+                )}
               </div>
             ) : null}
           </div>

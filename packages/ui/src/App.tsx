@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsDashboard } from "./AgentsDashboard.js";
 import { BrowserPane } from "./BrowserPane.js";
@@ -27,7 +28,7 @@ import { useConnection } from "./useConnection.js";
 import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
 import { Menu } from "lucide-react";
-import { Icon, ICON } from "./icons.js";
+import { ICON } from "./icons.js";
 
 export interface AppProps {
   connection: Connection;
@@ -257,9 +258,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   return (
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
       <header className="topbar">
-        <button type="button" className="icon-btn nav-toggle" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)}>
-          <Icon icon={Menu} size={ICON.nav} />
-        </button>
+        <IconButton icon={Menu} label="Menu" iconSize={ICON.nav} className="nav-toggle" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)} />
         <span className="topbar-title ellipsis">{topbarTitle}</span>
         {needsInput > 0 ? (
           <button type="button" className="badge attention topbar-badge" title={`${needsInput} waiting for input`} onClick={() => setView({ kind: "agents" })}>

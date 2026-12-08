@@ -1,6 +1,8 @@
 import { AgentStatus, type Agent } from "@aven/protocol";
+import { StatusMark } from "./primitives/StatusBadge.js";
+import { EmptyState, LoadingState } from "./primitives/States.js";
 import type { MachineEntry } from "./fleet.js";
-import { age, statusClass, statusLabel, statusOrder, worktreeLabel } from "./model.js";
+import { age, statusLabel, statusOrder, worktreeLabel } from "./model.js";
 import type { StoreState } from "./store.js";
 
 interface Row {
@@ -42,7 +44,11 @@ export function AgentsDashboard({
         </p>
       ))}
       {rows.length === 0 && errors.length === 0 ? (
-        <p className="quiet">{loaded ? "No agents running. Start one from a worktree." : "Loading…"}</p>
+        loaded ? (
+          <EmptyState title="No agents running">Start one from a worktree with Start agent.</EmptyState>
+        ) : (
+          <LoadingState />
+        )
       ) : null}
       {groups.map((g) => (
         <section key={g.status} className={`agent-group ${g.status === AgentStatus.NEEDS_INPUT ? "attention" : ""}`}>
@@ -74,7 +80,7 @@ function AgentRow({
   return (
     <li>
       <button type="button" className={`agent-row ${machine !== null ? "with-machine" : ""}`} onClick={() => onOpen(machineId, a.worktreeId, a.sessionId)}>
-        <span className={`dot ${statusClass(a.status)}`} aria-hidden />
+        <StatusMark status={a.status} decorative />
         <span className="agent-kind">{a.kind}</span>
         {machine !== null ? <span className="agent-machine ellipsis">{machine}</span> : null}
         <span className="agent-where mono ellipsis">

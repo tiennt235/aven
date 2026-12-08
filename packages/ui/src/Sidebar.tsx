@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { IconButton } from "./primitives/IconButton.js";
+import { StatusMark } from "./primitives/StatusBadge.js";
 import type { Agent, Project, Worktree, WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "./forms.js";
@@ -6,7 +8,7 @@ import type { DragPayload } from "./fileEnv.js";
 import { MachineList } from "./machines.js";
 import { TransfersPanel } from "./TransfersPanel.js";
 import { PrBadge } from "./pr.js";
-import { statusClass, statusLabel, worktreeLabel, worktreeOrder } from "./model.js";
+import { statusLabel, worktreeLabel, worktreeOrder } from "./model.js";
 import type { Store, StoreState } from "./store.js";
 import type { View } from "./view.js";
 import { BookOpen, Bot, ChevronRight, Folder, GitBranch, GitCommitVertical, Layers, PencilLine, Plus, Settings } from "lucide-react";
@@ -53,16 +55,13 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <span className="grow">Aven</span>
-        <button
-          type="button"
-          className={`icon-btn gear ${view.kind === "settings" ? "active" : ""}`}
-          aria-label="Settings"
-          title="Settings"
+        <IconButton
+          icon={Settings}
+          label="Settings"
+          className={`gear ${view.kind === "settings" ? "active" : ""}`}
           aria-pressed={view.kind === "settings"}
           onClick={() => onView({ kind: "settings" })}
-        >
-          <Icon icon={Settings} />
-        </button>
+        />
       </div>
       <nav>
         <MachineList hostStore={hostStore} hostState={hostState} status={status} selected={view.kind === "agents" ? null : machine} onSelect={onMachine} onDropPath={onDropPath} />
@@ -120,16 +119,7 @@ export function Sidebar({
           <h2 className="ellipsis">
             Projects{machine ? <span className="section-sub"> · {machineName}</span> : null}
           </h2>
-          <button
-            type="button"
-            className="icon-btn"
-            title="Add project"
-            aria-label="Add project"
-            disabled={!connected}
-            onClick={() => setAdding((v) => !v)}
-          >
-            <Icon icon={Plus} />
-          </button>
+          <IconButton icon={Plus} label="Add project" disabled={!connected} onClick={() => setAdding((v) => !v)} />
         </div>
         {adding && store ? (
           <AddProjectForm
@@ -202,19 +192,15 @@ function ProjectNode({
           </span>
           <span className="grow ellipsis">{project.name}</span>
         </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title="New worktree"
-          aria-label={`New worktree in ${project.name}`}
+        <IconButton
+          icon={Plus}
+          label={`New worktree in ${project.name}`}
           disabled={!connected}
           onClick={() => {
             setOpen(true);
             setCreating((v) => !v);
           }}
-        >
-          <Icon icon={Plus} />
-        </button>
+        />
       </div>
       {creating ? (
         <NewWorktreeForm
@@ -251,11 +237,11 @@ function ProjectNode({
                     </span>
                   ) : null}
                   {mine.map((a) => (
-                    <span
+                    <StatusMark
                       key={a.id}
-                      className={`dot small ${statusClass(a.status)}`}
-                      role="img"
-                      aria-label={`${a.kind}: ${statusLabel(a.status)}`}
+                      status={a.status}
+                      small
+                      label={`${a.kind}: ${statusLabel(a.status)}`}
                       title={`${a.kind}: ${statusLabel(a.status)}${a.statusDetail ? ` · ${a.statusDetail}` : ""}`}
                     />
                   ))}

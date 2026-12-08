@@ -7,6 +7,7 @@ import type { BrowserHost, WebTabEvent } from "./browserHost.js";
 import { resetSettings, setSetting } from "./settings.js";
 import { FakeCdpBrowser } from "./test/fakeCdp.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
+import { main, openFromWorkspace, sidebar, switchMachine } from "./test/nav.js";
 import { hostReachable, normalizeAddress } from "./urls.js";
 import { Store } from "./store.js";
 
@@ -60,12 +61,9 @@ function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
   return { conn, openExternal };
 }
 
-const sidebar = () => document.querySelector(".sidebar") as HTMLElement;
 const ports = () => screen.findByRole("region", { name: "Ports" });
 
-async function selectMachine(name: string) {
-  fireEvent.click(await within(sidebar()).findByRole("button", { name: new RegExp(`^${name}`) }));
-}
+const selectMachine = switchMachine;
 
 describe("ports panel", () => {
   it("lists the host's ports and opens them on 127.0.0.1", async () => {
@@ -343,7 +341,8 @@ describe("headless browser", () => {
 
 describe("Coder", () => {
   async function openCoderTab() {
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: "Add machine" }));
+    if (!within(main()).queryByRole("heading", { name: "Machines", level: 1 })) await openFromWorkspace("Machines…");
+    fireEvent.click(await within(main()).findByRole("button", { name: "Add machine" }));
     fireEvent.click(await screen.findByRole("tab", { name: "Coder" }));
   }
 
@@ -380,7 +379,9 @@ describe("Coder", () => {
     const m = [...d.machines.values()].find((x) => x.name === "web")!;
     expect(m.kind).toBe(MachineKind.CODER);
     // The new machine is selected and shows as a Coder machine.
-    const row = await within(sidebar()).findByRole("button", { name: /^web/ });
+    await waitFor(() => expect(within(sidebar()).getByRole("button", { name: /^Workspace:/ }).textContent).toContain("web"));
+    await openFromWorkspace("Machines…");
+    const row = await within(main()).findByRole("button", { name: /^web/ });
     expect(row.className).toContain("active");
     expect(row.textContent).toContain("coder");
 

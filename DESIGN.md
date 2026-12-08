@@ -260,11 +260,11 @@ Scale tokens: `--text-2xs` 11 · `--text-xs` 12 · `--text-sm` 13 · `--text-md`
 
 ## Layout
 
-- **Shell:** a 260px sidebar and a fluid main area. Worktree and Files views are flush (no padding) so terminals reach the edges; other views pad 28px 32px with content capped at 720 to 960px.
+- **Shell:** a 240px sidebar spanning the window height (a 64px icon rail when collapsed, remembered per client), a 52px top bar over the page, and a fluid main area. The top bar holds the breadcrumb (machine / destination / project / worktree), the connection state and the waiting-agents badge; it is a window drag region on desktop. Pages keep their own h1. Worktree and Files views are flush (no padding) so terminals reach the edges; other views pad 28px 32px with content capped at 720 to 960px.
 - **Spacing scale:** 2, 4, 6, 8, 12, 16, 24, 32px (`--space-1` to `--space-8`). Rows use 4 to 6px vertical padding; panels 16px 20px; gaps between panels 16px.
 - **Worktree view, top to bottom:** header (title, actions, path), ports strip, PR panel, tab strip, terminals. Each chrome band is one border away from the next; the terminal takes all remaining height.
 - **Instant sessions:** a fixed 46px button bottom right (20px inset) and a floating, resizable window above content; on narrow screens a bottom sheet. Bars along the bottom edge (exit bar) keep 84px right padding so the button never covers their controls.
-- **Narrow (<= 720px):** the sidebar becomes a drawer (slides from the left over a scrim, Escape closes) behind a 44px top bar that shows the current place and the waiting count. Rows and buttons grow to 36px touch targets; multi-column grids collapse to one column; the agents dashboard stacks kind/age, place, detail.
+- **Narrow (<= 720px):** the sidebar becomes a full-width drawer (slides from the left over a scrim, Escape closes; the rail preference is ignored here) behind the 52px top bar, which then shows the menu button, the current place and the waiting count. Rows and buttons grow to 36px touch targets; multi-column grids collapse to one column; the agents dashboard stacks kind/age, place, detail.
 - macOS desktop sets `data-titlebar="inset"` on `<html>`, which adds 40px above the sidebar for the traffic lights; other shells do not pay for it.
 
 ## Elevation & Depth
@@ -316,9 +316,24 @@ The core vocabulary of the product. Shape, color and a text label (dashboard gro
 Machine marks follow the same grammar: connected filled circle, connecting ring, disconnected square, unknown muted ring. PR check dots: passed filled circle, pending ring, failed square.
 
 ### Navigation (sidebar)
+- Top to bottom: brand and the collapse toggle; the four destinations Home, Projects, Agents, Knowledge (32px rows with counts: Agents counts agents waiting for input in the attention color, Knowledge counts candidates to review in a muted pill); the selected machine's project and worktree tree under "Projects · machine"; a bottom row. Only the middle scrolls. State lives in `nav.ts` (`useNav`), not in `App.tsx`.
+- Tree: projects expanded by default; collapsing one is remembered in localStorage (`aven.nav`) per machine and project. Worktrees show branch (mono), PR badge, a pencil for uncommitted changes and one status mark per agent. A worktree counts as Projects for the active destination.
+- Bottom row: a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines…, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls and the daemon facts.
+- While a file or folder from a Files view is dragged, a "Copy to" group of connected machines appears above the bottom row as drop targets.
+- Collapsed rail: icons only with tooltips; labels stay for screen readers; count badges sit on the icon's corner. The Projects icon opens the tree in a flyout beside the rail on hover or focus; it follows the button in the DOM, so Tab moves into it, and Escape closes it and returns focus to the icon.
 - Group labels in small caps; rows 26px, 13px text, 16px Lucide icons through the `Icon` wrapper in `icons.tsx` (18px in the nav, 1.75 stroke, never Unicode glyphs).
-- Hover: `--surface-hover` fill. Active: Surface-elevated background with a 1px ring. Disabled: 45% opacity.
-- Worktrees show branch (mono), PR badge, `M` for uncommitted changes and one status mark per agent.
+- Hover: `--surface-hover` fill. Active: Surface-elevated background with a 1px ring and `aria-current="page"`. Disabled: 45% opacity.
+- No slot is added for a feature that does not exist yet (palette, notifications, quick create): no dead buttons.
+
+### Keyboard shortcuts
+Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or terminal does not swallow them (`navShortcut` in `nav.ts`).
+
+| Keys | Action |
+|---|---|
+| Cmd/Ctrl+1 … 4 | Home, Projects, Agents, Knowledge |
+| Alt+Up / Alt+Down | Previous / next worktree in sidebar order, wrapping; worktrees of collapsed projects are skipped. Not inside the code editor (it moves lines there). |
+| Cmd/Ctrl+B | Collapse or expand the sidebar (narrow: open or close the drawer). On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux). |
+| Escape | Closes the open menu, popover, flyout or drawer. |
 
 ### Tabs
 - Surface strip, 32px; tabs separated by 1px rules; the active tab takes the terminal background and a 2px sage top edge. Exited sessions strike through their label.

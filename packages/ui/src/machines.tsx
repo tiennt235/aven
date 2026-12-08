@@ -49,6 +49,7 @@ export function MachineList({
   selected,
   onSelect,
   onDropPath,
+  onAdded = onSelect,
 }: {
   hostStore: Store;
   hostState: StoreState;
@@ -58,6 +59,8 @@ export function MachineList({
   onSelect: (machineId: string) => void;
   /** Something from a Files view dropped on a machine row: copy it there. */
   onDropPath?: (machineId: string, p: DragPayload) => void;
+  /** A machine was just added (default: select it). */
+  onAdded?: (machineId: string) => void;
 }) {
   const [dropOn, setDropOn] = useState<string | null>(null);
   /** Drag handlers for a machine row that can take a drop (connected only). */
@@ -86,7 +89,7 @@ export function MachineList({
   return (
     <>
       <div className="section-head first">
-        <h2>Machines</h2>
+        <h2>All machines</h2>
         <IconButton icon={Plus} label="Add machine" disabled={status.state !== "connected"} onClick={() => setAdding((v) => !v)} />
       </div>
       <button
@@ -129,7 +132,7 @@ export function MachineList({
           onCancel={() => setAdding(false)}
           onDone={(m) => {
             setAdding(false);
-            onSelect(m.id);
+            onAdded(m.id);
           }}
         />
       ) : null}

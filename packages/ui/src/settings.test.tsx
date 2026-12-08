@@ -6,6 +6,7 @@ import { App } from "./App.js";
 import type { BrowserHost } from "./browserHost.js";
 import { getSettings, resetSettings } from "./settings.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
+import { openFromWorkspace, sidebar, switchMachine } from "./test/nav.js";
 
 // ProfilesPanel's YAML tab loads Monaco, which does not run in jsdom.
 vi.mock("./editor/CodeEditor.js", () => ({ default: () => <textarea aria-label="YAML editor" /> }));
@@ -34,13 +35,12 @@ function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
   render(<App connection={conn} {...props} />);
 }
 
-const sidebar = () => document.querySelector(".sidebar") as HTMLElement;
 
 describe("Settings", () => {
   it("shows remote access, the browser setting, profiles link and daemon facts on the desktop", async () => {
     const { d } = seeded();
     start(d, { localClient: true });
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: "Settings" }));
+    await openFromWorkspace("Settings");
     const ra = await screen.findByRole("region", { name: "Remote access" });
     // RemoteAccessSettings talks to the host daemon.
     await within(ra).findByRole("combobox", { name: "Interface" });
@@ -63,7 +63,7 @@ describe("Settings", () => {
   it("explains instead of offering remote access on a paired web client", async () => {
     const { d } = seeded();
     start(d);
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: "Settings" }));
+    await openFromWorkspace("Settings");
     await screen.findByText(/only work on that computer itself/);
     expect(screen.queryByRole("combobox", { name: "Interface" })).toBeNull();
     expect(d.callsOf("getRemoteAccess")).toEqual([]);
@@ -75,11 +75,12 @@ describe("Profiles", () => {
   it("lists each machine's own profiles", async () => {
     const { d, remote } = seeded();
     start(d);
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: /^Profiles/ }));
+    await openFromWorkspace("Agent profiles");
     await within(await screen.findByRole("complementary", { name: "Agent profiles" })).findByText("ci-fixer");
 
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: /^build-01/ }));
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: /^Profiles.*build-01/ }));
+    await switchMachine("build-01");
+    await openFromWorkspace("Agent profiles");
+    await screen.findByRole("heading", { name: "Profiles · build-01", level: 1 });
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("gpu-bench");
     expect(within(list).queryByText("reviewer")).toBeNull();
@@ -89,7 +90,7 @@ describe("Profiles", () => {
   it("starts a profile from the daemon's templates and saves it only on Save", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: /^Profiles/ }));
+    await openFromWorkspace("Agent profiles");
     await screen.findByText("No profiles yet. New can start one from a template.");
     fireEvent.click(screen.getByRole("button", { name: "New" }));
     fireEvent.click(await within(screen.getByRole("menu", { name: "New profile" })).findByRole("menuitem", { name: /^ci-fixer/ }));
@@ -247,7 +248,7 @@ describe("Distill selection", () => {
       messages: [],
     });
     start(d, { localClient: true });
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: "Settings" }));
+    await openFromWorkspace("Settings");
     const kn = await screen.findByRole("region", { name: "Knowledge vaults" });
     await within(kn).findByText("team-notes");
 

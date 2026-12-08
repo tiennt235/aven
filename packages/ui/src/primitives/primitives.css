@@ -48,3 +48,23 @@
 .loading-state { flex-direction: row; align-items: center; gap: 8px; }
 .error-state { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px 12px; color: var(--danger); }
 .state-block.centered { align-items: center; text-align: center; justify-content: center; height: 100%; padding: 24px; }
+
+/* A menu opening above its button (bottom bars). */
+.menu.menu-up { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
+.menu-label { padding: 6px 8px 2px; font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
+.menu-item[aria-checked="true"] { font-weight: 500; }
+
+/* Popover: a non-modal panel anchored to a button. */
+.popover-root { position: relative; }
+.popover {
+  position: absolute; z-index: 30; width: 320px; max-height: min(420px, 70vh); overflow: auto; padding: 8px;
+  background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop);
+}
+.popover.up { bottom: calc(100% + 4px); left: 0; }
+.popover.down { top: calc(100% + 4px); right: 0; }
+
+/* Hidden from sight, kept for screen readers (accessible names of icon-only controls). */
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}

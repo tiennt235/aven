@@ -1,11 +1,36 @@
 /** What the main area shows. */
 export type View =
-  | { kind: "host" }
+  /** The workspace overview of the selected machine. */
+  | { kind: "home" }
+  /** The selected machine's projects. */
+  | { kind: "projects" }
   | { kind: "agents" }
+  | { kind: "knowledge"; worktreeId?: string }
+  /** The machines the host knows, and the selected one's daemon facts. */
+  | { kind: "machines" }
   | { kind: "files" }
   | { kind: "settings" }
   /** Agent profiles of the selected machine. */
   | { kind: "profiles" }
-  /** Distill into a knowledge vault, about a worktree when one is given. */
-  | { kind: "knowledge"; worktreeId?: string }
   | { kind: "worktree"; worktreeId: string };
+
+/** The four sidebar destinations, in Cmd/Ctrl+1..4 order. */
+export const destinations = ["home", "projects", "agents", "knowledge"] as const;
+export type Destination = (typeof destinations)[number];
+
+/** The destination a view belongs to, for the sidebar highlight; null for workspace-menu pages. */
+export function destinationOf(v: View): Destination | null {
+  switch (v.kind) {
+    case "home":
+    case "projects":
+    case "agents":
+    case "knowledge":
+      return v.kind;
+    case "worktree":
+      return "projects";
+    case "profiles":
+      return "agents";
+    default:
+      return null;
+  }
+}

@@ -10,8 +10,7 @@ import { PortsPanel, PortsStrip } from "./PortsPanel.js";
 import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
 import { ProfilesPanel } from "./profiles/ProfilesPanel.js";
-import { KnowledgeGraph, KnowledgePanel, terminalSource, type KnowledgeSource } from "./knowledge/index.js";
-import { panelProps, Tabs } from "./primitives/Tabs.js";
+import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { hostReachable, isOpenable, isWebUrl } from "./urls.js";
@@ -103,6 +102,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
 
   const machineLabel = (id: string) =>
     id === HOST ? (hostState.info?.hostname ?? "This computer") : (hostState.machines.get(id)?.name ?? id);
+  const knowledgeCount = useDraftCount();
   const needsInput = entries.reduce(
     (n, e) => n + [...e.state.agents.values()].filter((a) => a.status === AgentStatus.NEEDS_INPUT).length,
     0,
@@ -324,7 +324,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         state={state}
         machineLabel={machineLabel}
         needsInput={needsInput}
-        knowledgeCount={0}
+        knowledgeCount={knowledgeCount}
         status={status}
         onView={go}
         pickDirectory={pickDirectory}
@@ -398,11 +398,16 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 key={knowledge.seq}
                 hostState={hostState}
                 state={state}
-                remote={knowledge.machine !== HOST}
+                machine={knowledge.machine}
                 machineLabel={machineLabel(knowledge.machine)}
                 worktreeId={view.worktreeId}
                 source={knowledge.source}
                 openExternal={localClient ? openSystem : undefined}
+                worktreeName={(m, id) => {
+                  const w = fleet.has(m) ? fleet.store(m).getState().worktrees.get(id) : undefined;
+                  return w ? worktreeLabel(w) : undefined;
+                }}
+                onOpenWorktree={(m, id) => nav.openWorktree(m, id)}
                 onClose={() =>
                   setView(view.worktreeId && state?.worktrees.has(view.worktreeId) ? { kind: "worktree", worktreeId: view.worktreeId } : { kind: "home" })
                 }
@@ -470,72 +475,48 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
 function KnowledgeView({
   hostState,
   state,
-  remote,
+  machine,
   machineLabel,
   worktreeId,
   source,
   openExternal,
+  worktreeName,
+  onOpenWorktree,
   onClose,
 }: {
   hostState: StoreState;
   state: StoreState | null;
-  remote: boolean;
+  /** Machine id of the worktree ("" = host). */
+  machine: string;
   machineLabel: string;
   worktreeId?: string | undefined;
   source?: KnowledgeSource | undefined;
   /** Desktop on the host only: opens notes in the host's Obsidian. */
   openExternal?: ((url: string) => void) | undefined;
+  worktreeName: (machine: string, worktreeId: string) => string | undefined;
+  onOpenWorktree: (machine: string, worktreeId: string) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<"distill" | "graph">("distill");
   const client = hostState.client;
   if (!client) return <p className="quiet">Not connected to the daemon.</p>;
+  const remote = machine !== HOST;
   const wt = worktreeId ? state?.worktrees.get(worktreeId) : undefined;
   const projectId = !remote ? wt?.projectId : undefined;
-  const tabs = (
-    <Tabs
-      className="kn-view-tabs"
-      label="Knowledge"
-      idPrefix="kn-view"
-      value={tab}
-      onChange={setTab}
-      items={[
-        { id: "distill", label: "Distill" },
-        { id: "graph", label: "Graph" },
-      ]}
-    />
-  );
-  if (tab === "graph")
-    return (
-      <div className="page knowledge-page graph-tab">
-        {tabs}
-        <div {...panelProps("kn-view", tab)} tabIndex={-1}>
-          <KnowledgeGraph client={client} projectId={projectId} openExternal={openExternal} />
-        </div>
-      </div>
-    );
   return (
-    <div className="page knowledge-page">
-      {tabs}
-      {wt ? (
-        <p className="quiet mono">
-          {remote ? `${machineLabel}: ` : ""}
-          {wt.path}
-        </p>
-      ) : null}
-      {remote ? <p className="quiet">Transcripts come from {machineLabel}; notes are distilled and saved on this computer.</p> : null}
-      <div {...panelProps("kn-view", tab)} tabIndex={-1}>
-        <KnowledgePanel
-          client={client}
-          transcriptsClient={remote ? (state?.client ?? undefined) : undefined}
-          transcriptsMachine={machineLabel}
-          cwd={wt?.path}
-          projectId={projectId}
-          initialSource={source}
-          onClose={onClose}
-        />
-      </div>
-    </div>
+    <KnowledgePage
+      client={client}
+      transcriptsClient={remote ? (state?.client ?? undefined) : undefined}
+      machine={machine}
+      machineLabel={machineLabel}
+      worktree={wt ? { id: wt.id, path: wt.path } : undefined}
+      projectId={projectId}
+      projectName={projectId ? hostState.projects.get(projectId)?.name : undefined}
+      initialSource={source}
+      openExternal={openExternal}
+      worktreeName={worktreeName}
+      onOpenWorktree={onOpenWorktree}
+      onClose={onClose}
+    />
   );
 }
 

@@ -1,15 +1,20 @@
-import { ArrowLeft } from "lucide-react";
-import { Icon } from "../icons.js";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type { DistillDraft, SaveNotesResult, Vault } from "@aven/protocol";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import type { DistillDraft, Vault } from "@aven/protocol";
 import { useAction } from "../useAction.js";
-import { MarkdownPreview } from "./MarkdownPreview.js";
 import { TranscriptSource, type TranscriptSelection } from "./TranscriptSource.js";
-import { commitMessage, transcriptText, type KnowledgeClient, type KnowledgeSource, type TranscriptsClient } from "./model.js";
+import { transcriptText, type KnowledgeClient, type KnowledgeSource, type TranscriptsClient } from "./model.js";
 import "./knowledge.css";
 import { panelProps, Tabs } from "../primitives/Tabs.js";
 
-const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
+/** A finished distill: the proposed notes and where they came from. */
+export interface Drafted {
+  vault: Vault;
+  draft: DistillDraft;
+  /** The sources, in words, e.g. `transcript "Fix the loop" (claude-code), terminal selection`. */
+  sourceLabel: string;
+  transcriptPath?: string;
+  agentId?: string;
+}
 
 export interface KnowledgePanelProps {
   client: KnowledgeClient;
@@ -28,6 +33,8 @@ export interface KnowledgePanelProps {
   initialSource?: KnowledgeSource;
   /** Agent CLI that distills; default claude-code. */
   kind?: string;
+  /** The agent proposed notes: they go to review (the candidates). */
+  onDrafted: (d: Drafted) => void;
   onClose?: () => void;
 }
 
@@ -36,18 +43,10 @@ type Tab = "transcripts" | "terminal" | "paste";
 /** One element of DistillRequest.sources, in init (plain object) form. */
 type SourceInit = NonNullable<Parameters<KnowledgeClient["distill"]>[0]["sources"]> extends readonly (infer E)[] ? E : never;
 
-/** A proposed note under review. */
-interface ReviewNote {
-  path: string;
-  markdown: string;
-  append: boolean;
-  accepted: boolean;
-}
-
 /**
  * Turn agent transcripts, terminal output or pasted chats into vault
- * notes: pick sources, distill with the user's agent CLI, review each
- * proposed note, then commit (and push) the accepted ones.
+ * notes: pick sources and distill with the user's agent CLI. The proposed
+ * notes go to onDrafted, which files them as candidates for review.
  */
 export function KnowledgePanel({
   client,
@@ -57,6 +56,7 @@ export function KnowledgePanel({
   projectId,
   initialSource,
   kind,
+  onDrafted,
   onClose,
 }: KnowledgePanelProps) {
   // The host distills; it can read a transcript file only if it is its own.
@@ -70,8 +70,9 @@ export function KnowledgePanel({
   const [instructions, setInstructions] = useState("");
   const [vaults, setVaults] = useState<Vault[] | null>(null);
   const [vaultId, setVaultId] = useState("");
-  const [draft, setDraft] = useState<DistillDraft | null>(null);
   const loadVaults = useAction();
+  /** Bumped after a distill: remounts the transcript picker without a selection. */
+  const [fresh, setFresh] = useState(0);
   const distill = useAction();
   // Cancel aborts the call, which stops the agent CLI on the daemon.
   const abort = useRef<AbortController | null>(null);
@@ -83,7 +84,6 @@ export function KnowledgePanel({
     if (initialSource?.kind === "terminal") {
       setTerminal(initialSource.text);
       setTab("terminal");
-      setDraft(null);
     }
   }, [initialSource]);
 
@@ -146,34 +146,35 @@ export function KnowledgePanel({
     }
     abort.current = null;
     setWaiting(false);
-    if (d) setDraft(d);
+    const vault = vaults?.find((v) => v.id === vaultId);
+    if (!d || !vault) return;
+    const t = transcript?.transcript.summary;
+    const sourceLabel = [
+      transcript ? `transcript “${t?.title || "untitled"}” (${t?.kind || "agent"}${remoteTranscripts ? ` on ${transcriptsMachine || "another machine"}` : ""})` : "",
+      terminal.trim() ? terminalLabel : "",
+      paste.trim() ? pasteLabel : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+    onDrafted({
+      vault,
+      draft: d,
+      sourceLabel,
+      ...(transcript ? { transcriptPath: transcript.path } : {}),
+      ...(t?.agentId ? { agentId: t.agentId } : {}),
+    });
+    // Filed for review: the next distill starts fresh.
+    setTranscript(null);
+    setFresh((n) => n + 1);
+    setTerminal("");
+    setPaste("");
+    setInstructions("");
   };
-
-  const vault = vaults?.find((v) => v.id === vaultId);
-
-  if (draft && vault) {
-    return (
-      <Review
-        client={client}
-        vault={vault}
-        draft={draft}
-        onBack={() => setDraft(null)}
-        onClose={onClose}
-        onSaved={() => {
-          // Saved: clear the selection so the next distill starts fresh.
-          setTranscript(null);
-          setTerminal("");
-          setPaste("");
-          setInstructions("");
-        }}
-      />
-    );
-  }
 
   return (
     <form className="kn-panel" onSubmit={run} aria-label="Distill into notes">
       <div className="kn-panel-head">
-        <h2>Distill into notes</h2>
+        <h2>New distill</h2>
         {onClose ? (
           <button type="button" className="btn small-btn ghost" onClick={onClose}>
             Close
@@ -196,10 +197,11 @@ export function KnowledgePanel({
         {/* Kept mounted so a selection survives switching tabs. */}
         <div hidden={tab !== "transcripts"}>
           <TranscriptSource
+            key={fresh}
             client={transcriptsClient ?? client}
             cwd={cwd}
-            initialPath={initialSource?.kind === "transcript" ? initialSource.path : undefined}
-            initialIndexes={initialSource?.kind === "transcript" ? initialSource.messageIndexes : undefined}
+            initialPath={initialSource?.kind === "transcript" && !fresh ? initialSource.path : undefined}
+            initialIndexes={initialSource?.kind === "transcript" && !fresh ? initialSource.messageIndexes : undefined}
             onChange={setTranscript}
           />
         </div>
@@ -284,152 +286,6 @@ export function KnowledgePanel({
               </span>
             </>
           ) : null}
-        </div>
-      </div>
-    </form>
-  );
-}
-
-function Review({
-  client,
-  vault,
-  draft,
-  onBack,
-  onSaved,
-  onClose,
-}: {
-  client: KnowledgeClient;
-  vault: Vault;
-  draft: DistillDraft;
-  onBack: () => void;
-  onSaved: () => void;
-  onClose?: (() => void) | undefined;
-}) {
-  const [notes, setNotes] = useState<ReviewNote[]>(() =>
-    draft.notes.map((n) => ({ path: n.path, markdown: n.markdown, append: n.appendToExisting, accepted: true })),
-  );
-  const accepted = notes.filter((n) => n.accepted && n.path.trim());
-  const [message, setMessage] = useState(() => commitMessage(accepted));
-  const [messageEdited, setMessageEdited] = useState(false);
-  const [push, setPush] = useState(vault.remoteUrl !== "");
-  const [result, setResult] = useState<SaveNotesResult | null>(null);
-  const save = useAction();
-
-  // Keep the prefilled message in step with the accepted notes until edited.
-  useEffect(() => {
-    if (!messageEdited) setMessage(commitMessage(accepted));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, messageEdited]);
-
-  const update = (i: number, patch: Partial<ReviewNote>) => setNotes((ns) => ns.map((n, j) => (j === i ? { ...n, ...patch } : n)));
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const r = await save.run(() =>
-      client.saveNotes({
-        vaultId: vault.id,
-        commitMessage: message.trim(),
-        push,
-        notes: accepted.map((n) => ({ path: n.path.trim(), markdown: n.markdown, appendToExisting: n.append })),
-      }),
-    );
-    if (r) {
-      setResult(r);
-      onSaved();
-    }
-  };
-
-  if (result) {
-    return (
-      <div className="kn-panel kn-saved" role="status" aria-label="Notes saved">
-        <h2>Saved to {vault.name}</h2>
-        <p>
-          Commit <code className="mono">{result.commitSha.slice(0, 12)}</code>{" "}
-          {result.pushed ? <span className="tag">pushed</span> : push ? <span className="tag warn">not pushed</span> : <span className="tag">local commit</span>}
-        </p>
-        {result.error ? <p className="form-error">{result.error}</p> : null}
-        <div className="row">
-          <button type="button" className="btn" onClick={onBack}>
-            Distill more
-          </button>
-          {onClose ? (
-            <button type="button" className="btn ghost" onClick={onClose}>
-              Close
-            </button>
-          ) : null}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <form className="kn-panel kn-review" onSubmit={submit} aria-label="Review notes">
-      <div className="kn-panel-head">
-        <h2>Review notes for {vault.name}</h2>
-        <button type="button" className="btn small-btn ghost" onClick={onBack}>
-          <Icon icon={ArrowLeft} />
-          Back
-        </button>
-      </div>
-      {draft.remarks ? (
-        <blockquote className="kn-remarks" aria-label="Remarks">
-          {draft.remarks}
-        </blockquote>
-      ) : null}
-      {notes.length === 0 ? <p className="muted">The agent proposed no notes.</p> : null}
-      {notes.map((n, i) => (
-        <article key={i} className={`kn-note${n.accepted ? "" : " skipped"}`} aria-label={`Note ${i + 1}`}>
-          <div className="kn-note-head">
-            <span className={`tag${n.append ? " warn" : ""}`}>{n.append ? "append" : "create"}</span>
-            <input
-              className="input mono"
-              aria-label="Path"
-              value={n.path}
-              onChange={(e) => update(i, { path: e.target.value })}
-              disabled={!n.accepted}
-            />
-            <label className="kn-check">
-              <input type="checkbox" checked={n.accepted} onChange={(e) => update(i, { accepted: e.target.checked })} />
-              Accept
-            </label>
-          </div>
-          {n.accepted ? (
-            <div className="kn-note-body">
-              <Suspense fallback={<pre className="kn-pre">{n.markdown}</pre>}>
-                <CodeEditor
-                  path={`/aven-review/note-${i}.md`}
-                  value={n.markdown}
-                  language="markdown"
-                  onChange={(text) => update(i, { markdown: text })}
-                  onSave={() => {}}
-                />
-              </Suspense>
-              <MarkdownPreview markdown={n.markdown} />
-            </div>
-          ) : null}
-        </article>
-      ))}
-      <div className="kn-save">
-        <label className="kn-field">
-          <span className="kn-label">Commit message</span>
-          <input
-            className="input mono"
-            value={message}
-            onChange={(e) => {
-              setMessage(e.target.value);
-              setMessageEdited(true);
-            }}
-          />
-        </label>
-        <label className="kn-check">
-          <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} disabled={!vault.remoteUrl} />
-          Push to {vault.remoteUrl || "remote (none configured)"}
-        </label>
-        {save.error ? <p className="form-error" role="alert">{save.error}</p> : null}
-        <div className="row">
-          <button type="submit" className="btn primary" disabled={save.busy || accepted.length === 0}>
-            {save.busy ? "Saving…" : `Save ${accepted.length} note${accepted.length === 1 ? "" : "s"}`}
-          </button>
         </div>
       </div>
     </form>

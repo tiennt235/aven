@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
+import { candidates } from "./knowledge/candidates.js";
 import { loadNavPrefs, navShortcut } from "./nav.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, sidebar, workspaceMenu } from "./test/nav.js";
@@ -50,6 +51,25 @@ describe("navigation", () => {
     await waitFor(() => expect(h1()).toBe("Knowledge"));
     press({ key: "1", code: "Digit1", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("laptop"));
+  });
+
+  it("counts knowledge drafts awaiting review on the Knowledge destination", async () => {
+    const { d } = seeded();
+    const v = d.addVault({ name: "brain" });
+    candidates.add(v.id, [
+      { path: "a.md", markdown: "# A", append: false },
+      { path: "b.md", markdown: "# B", append: false },
+    ], { label: "pasted chat" });
+    start(d);
+    const nav = destinations();
+    await waitFor(() => expect(within(nav).getByTitle("2 to review").textContent).toBe("2"));
+    act(() => candidates.reject(v.id, candidates.list(v.id)[0]!.id));
+    expect(within(nav).getByTitle("1 to review").textContent).toBe("1");
+    // Knowledge opens on Review while drafts wait.
+    fireEvent.click(within(nav).getByRole("button", { name: /Knowledge/ }));
+    expect((await within(main()).findByRole("tab", { name: /Review/ })).getAttribute("aria-selected")).toBe("true");
+    act(() => candidates.forgetVault(v.id));
+    expect(within(nav).queryByTitle(/to review/)).toBeNull();
   });
 
   it("opens a project's main checkout from the Projects page and names the place in the top bar", async () => {

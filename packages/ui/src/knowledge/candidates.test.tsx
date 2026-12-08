@@ -1,0 +1,287 @@
+import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { create } from "@bufbuild/protobuf";
+import { DistillDraftSchema, DraftNoteSchema, GraphNoteSchema, SaveNotesResultSchema, VaultSchema, type Vault } from "@aven/protocol";
+import type { CodeEditorProps } from "../editor/types.js";
+import { CandidateStore, candidateMeta, frontmatter } from "./candidates.js";
+import { KnowledgePage, type KnowledgePageProps } from "./KnowledgePage.js";
+
+vi.mock("../editor/CodeEditor.js", () => ({
+  default: ({ value, onChange }: CodeEditorProps) => (
+    <textarea aria-label="Markdown editor" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
+
+/** localStorage stand-in, shared by stores to show persistence across remounts. */
+function memoryStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() {
+      return m.size;
+    },
+    key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => void m.set(k, String(v)),
+    removeItem: (k) => void m.delete(k),
+    clear: () => m.clear(),
+  };
+}
+
+const retry =
+  "---\ntitle: Retry budget\ntags: [reliability]\nsource: claude-code\nproject: aven\nkind: decision\nreason: Explains why retries are capped at 10%.\ncreated: 2026-12-08\n---\n# Retry budget\n\nCap retries at **10%**.";
+const cookie = "---\ntitle: SameSite cookies\nkind: debugging\nreason: Root cause of the login loop.\nproject: aven\n---\nUse Lax for the callback.";
+const plain = "Pair with a budget."; // an append: no frontmatter
+
+const brain = create(VaultSchema, { id: "vlt_brain", name: "brain", remoteUrl: "https://github.com/me/brain.git", path: "/data/brain" });
+
+describe("candidate store", () => {
+  it("reads kind, reason, project and title from frontmatter, tolerating notes without it", () => {
+    expect(frontmatter(retry)).toMatchObject({ kind: "decision", project: "aven", reason: "Explains why retries are capped at 10%." });
+    expect(candidateMeta(retry, "Inbox/Retry budget.md")).toEqual({
+      title: "Retry budget",
+      kind: "decision",
+      reason: "Explains why retries are capped at 10%.",
+      project: "aven",
+    });
+    expect(candidateMeta(plain, "Topics/Exponential backoff.md", "web")).toEqual({ title: "Exponential backoff", kind: "", reason: "", project: "web" });
+    expect(candidateMeta('---\ntitle: "Q"\nproject: ""\n---\n', "x.md", "aven").project).toBe("aven");
+  });
+
+  it("adds drafts, edits, approves, rejects, restores and clears, persisting per vault", () => {
+    const storage = memoryStorage();
+    let t = 1000;
+    const s = new CandidateStore(storage, () => t);
+    const seen = vi.fn();
+    s.subscribe(seen);
+    const [a, b, c] = s.add(
+      "v1",
+      [
+        { path: "Inbox/Retry budget.md", markdown: retry, append: false },
+        { path: "Topics/Exponential backoff.md", markdown: plain, append: true },
+        { path: "Inbox/SameSite.md", markdown: cookie, append: false },
+      ],
+      { label: "terminal selection", machine: "", worktreeId: "wt_1" },
+      { project: "web", remarks: "Merged one idea." },
+    );
+    s.add("v2", [{ path: "x.md", markdown: "# X", append: false }], { label: "pasted chat" });
+    expect(s.draftCount()).toBe(4);
+    expect(a).toMatchObject({ status: "draft", kind: "decision", project: "aven", createdAt: 1000, remarks: "Merged one idea." });
+    expect(b!.project).toBe("web"); // no frontmatter: the distill's project
+
+    s.update("v1", a!.id, { markdown: retry.replace("kind: decision", "kind: pattern"), path: "Topics/Retry budget.md" });
+    expect(s.list("v1")[0]).toMatchObject({ kind: "pattern", path: "Topics/Retry budget.md" });
+
+    t = 2000;
+    s.approve("v1", [a!.id], "abc123", true);
+    s.reject("v1", b!.id);
+    expect(s.list("v1").map((x) => x.status)).toEqual(["approved", "rejected", "draft"]);
+    expect(s.list("v1")[0]).toMatchObject({ commitSha: "abc123", pushed: true, decidedAt: 2000 });
+    expect(s.draftCount()).toBe(2);
+
+    // A new store on the same storage (a reload, a remount) sees the same.
+    const again = new CandidateStore(storage);
+    expect(again.list("v1").map((x) => [x.id, x.status])).toEqual([
+      [a!.id, "approved"],
+      [b!.id, "rejected"],
+      [c!.id, "draft"],
+    ]);
+    expect(again.vaultIds().sort()).toEqual(["v1", "v2"]);
+
+    s.restore("v1", b!.id);
+    expect(s.list("v1")[1]!.status).toBe("draft");
+    expect(s.list("v1")[1]!.decidedAt).toBeUndefined();
+    s.reject("v1", b!.id);
+    s.clear("v1", "rejected");
+    s.clear("v1", "approved");
+    expect(s.list("v1").map((x) => x.id)).toEqual([c!.id]);
+    s.forgetVault("v2");
+    expect(storage.getItem("aven.knowledge.candidates.v2")).toBeNull();
+    expect(s.draftCount()).toBe(1);
+    expect(seen).toHaveBeenCalled();
+  });
+
+  it("survives unreadable storage", () => {
+    const storage = memoryStorage();
+    storage.setItem("aven.knowledge.candidates.v1", "{not json");
+    expect(new CandidateStore(storage).list("v1")).toEqual([]);
+    expect(new CandidateStore(undefined).draftCount()).toBe(0);
+  });
+});
+
+class FakeClient {
+  saves: unknown[] = [];
+  vaults: Vault[] = [brain];
+  draft = create(DistillDraftSchema, {
+    remarks: "Merged the backoff detail into the existing note.",
+    notes: [
+      create(DraftNoteSchema, { path: "Inbox/Retry budget.md", markdown: retry }),
+      create(DraftNoteSchema, { path: "Topics/Exponential backoff.md", markdown: plain, appendToExisting: true }),
+      create(DraftNoteSchema, { path: "Inbox/SameSite.md", markdown: cookie }),
+    ],
+  });
+  saveError = "";
+  async listVaults() {
+    return this.vaults;
+  }
+  async listProjects() {
+    return [];
+  }
+  async listTranscripts() {
+    return [];
+  }
+  async getTranscript(): Promise<never> {
+    throw new Error("none");
+  }
+  async distill() {
+    return this.draft;
+  }
+  async saveNotes(req: unknown) {
+    this.saves.push(req);
+    return create(SaveNotesResultSchema, { commitSha: `${this.saves.length}123456789abcdef`, pushed: true, error: this.saveError });
+  }
+  async getVaultGraph() {
+    return [create(GraphNoteSchema, { path: "a.md", title: "a" })];
+  }
+  connectVault = vi.fn();
+  updateVault = vi.fn();
+  removeVault = vi.fn();
+  syncVault = vi.fn();
+}
+
+function page(store: CandidateStore, extra: Partial<KnowledgePageProps> = {}) {
+  const client = new FakeClient();
+  const open = vi.fn();
+  const r = render(
+    <KnowledgePage
+      client={client as never}
+      store={store}
+      worktree={{ id: "wt_login", path: "/w/aven/fix-login" }}
+      projectName="aven"
+      worktreeName={(m, id) => (m === "" && id === "wt_login" ? "fix-login" : undefined)}
+      onOpenWorktree={open}
+      {...extra}
+    />,
+  );
+  return { client, open, ...r };
+}
+
+describe("KnowledgePage review", () => {
+  it("files a distill as drafts, opens Review, and approves a batch with an edited commit message", async () => {
+    const store = new CandidateStore(memoryStorage());
+    const { client, open } = page(store, { initialSource: { kind: "paste", text: "me: why retry budgets?" } });
+    // Opened with a source: Distill first.
+    expect(screen.getByRole("tab", { name: "Distill" }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
+    fireEvent.click(screen.getByRole("button", { name: "Distill" }));
+
+    // Review: three cards with source, why, project, status.
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Review/ }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getByRole("tab", { name: /Review/ }).textContent).toContain("3");
+    expect(store.draftCount()).toBe(3);
+    expect(screen.getByLabelText("Agent remarks").textContent).toContain("Merged the backoff detail");
+    const card = screen.getByRole("article", { name: "Candidate: Retry budget" });
+    expect(within(card).getByText("decision")).toBeTruthy();
+    expect(within(card).getByText("Explains why retries are capped at 10%.")).toBeTruthy();
+    expect(within(card).getByText("aven")).toBeTruthy();
+    expect(within(card).getByText("draft")).toBeTruthy();
+    expect(within(card).getByText(/pasted chat/)).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "fix-login" }));
+    expect(open).toHaveBeenCalledWith("", "wt_login");
+    const backoff = screen.getByRole("article", { name: "Candidate: Exponential backoff" });
+    expect(within(backoff).getByText("append")).toBeTruthy();
+    expect(within(backoff).getByText("The agent gave no reason.")).toBeTruthy();
+
+    // Edit inline: the editor and preview; kind follows the frontmatter.
+    fireEvent.click(within(card).getByRole("button", { name: "Edit" }));
+    fireEvent.change(await within(card).findByLabelText("Markdown editor"), {
+      target: { value: retry.replace("kind: decision", "kind: pattern").replace("Cap retries", "Edited: cap retries") },
+    });
+    expect(await within(card).findByText(/Edited: cap retries/, { selector: "p" })).toBeTruthy();
+    expect(within(card).getByText("pattern")).toBeTruthy();
+    fireEvent.change(within(card).getByLabelText("Path"), { target: { value: "Topics/Retry budget.md" } });
+
+    // Batch: untick one, edit the message, approve.
+    fireEvent.click(screen.getByLabelText("Select SameSite cookies"));
+    const msg = screen.getByLabelText("Commit message") as HTMLInputElement;
+    expect(msg.value).toBe("distill: Retry budget (+1 more)");
+    fireEvent.change(msg, { target: { value: "notes: retry budgets" } });
+    fireEvent.click(screen.getByRole("button", { name: "Approve 2 selected" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/Saved 2 notes in 1123456789ab/);
+    expect(client.saves[0]).toEqual({
+      vaultId: "vlt_brain",
+      commitMessage: "notes: retry budgets",
+      push: true,
+      notes: [
+        { path: "Topics/Retry budget.md", markdown: expect.stringContaining("Edited: cap retries"), appendToExisting: false },
+        { path: "Topics/Exponential backoff.md", markdown: plain, appendToExisting: true },
+      ],
+    });
+    expect(store.draftCount()).toBe(1);
+    expect(within(screen.getByRole("region", { name: "Approved (2)" })).getByText("Retry budget")).toBeTruthy();
+  });
+
+  it("approves one card alone, rejects another, which stays until Clear rejected", async () => {
+    const store = new CandidateStore(memoryStorage());
+    store.add("vlt_brain", [
+      { path: "Inbox/Retry budget.md", markdown: retry, append: false },
+      { path: "Inbox/SameSite.md", markdown: cookie, append: false },
+    ], { label: "terminal selection" });
+    const { client } = page(store);
+    // Drafts wait: Review is the default.
+    expect(screen.getByRole("tab", { name: /Review/ }).getAttribute("aria-selected")).toBe("true");
+    const cookieCard = await screen.findByRole("article", { name: "Candidate: SameSite cookies" });
+    fireEvent.click(within(cookieCard).getByRole("button", { name: "Reject" }));
+    const rejected = screen.getByRole("region", { name: "Rejected (1)" });
+    expect(within(rejected).getByText("SameSite cookies")).toBeTruthy();
+    expect(store.draftCount()).toBe(1);
+
+    fireEvent.click(within(screen.getByRole("article", { name: "Candidate: Retry budget" })).getByRole("button", { name: "Approve" }));
+    await screen.findByRole("region", { name: "Approved (1)" });
+    expect(client.saves[0]).toMatchObject({ commitMessage: "distill: Retry budget", notes: [{ path: "Inbox/Retry budget.md" }] });
+    expect(screen.getByText("No drafts waiting in brain.")).toBeTruthy();
+
+    // Restore, reject again, clear.
+    fireEvent.click(screen.getByRole("button", { name: "Restore SameSite cookies" }));
+    expect(screen.getByRole("article", { name: "Candidate: SameSite cookies" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("article", { name: "Candidate: SameSite cookies" })).getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear rejected" }));
+    expect(screen.queryByRole("region", { name: /Rejected/ })).toBeNull();
+    expect(store.list("vlt_brain").map((c) => c.status)).toEqual(["approved"]);
+  });
+
+  it("keeps drafts and edits across remounts (navigation)", async () => {
+    const storage = memoryStorage();
+    const first = new CandidateStore(storage);
+    first.add("vlt_brain", [{ path: "Inbox/Retry budget.md", markdown: retry, append: false }], { label: "pasted chat" });
+    const r1 = page(first);
+    const path = await screen.findByLabelText("Path");
+    fireEvent.change(path, { target: { value: "Topics/Kept.md" } });
+    r1.unmount();
+
+    // Another store on the same storage, as after a reload.
+    page(new CandidateStore(storage));
+    expect(((await screen.findByLabelText("Path")) as HTMLInputElement).value).toBe("Topics/Kept.md");
+    expect(screen.getByRole("tab", { name: /Review/ }).textContent).toContain("1");
+  });
+
+  it("says what to do when nothing waits, and keeps a running distill when switching tabs", async () => {
+    const store = new CandidateStore(memoryStorage());
+    const { client } = page(store);
+    let release = () => {};
+    client.distill = () => new Promise((res) => (release = () => res(client.draft)));
+    expect(screen.getByRole("tab", { name: "Distill" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: /Review/ }));
+    expect(await screen.findByText("Nothing to review")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New distill" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Paste" }));
+    fireEvent.change(screen.getByLabelText("Pasted chat"), { target: { value: "x" } });
+    await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
+    fireEvent.click(screen.getByRole("button", { name: "Distill" }));
+    await screen.findByText("Distilling…");
+    fireEvent.click(screen.getByRole("tab", { name: "Graph" }));
+    act(() => release());
+    // Finished while on Graph: filed, and Review opens.
+    await waitFor(() => expect(store.draftCount()).toBe(3));
+    expect(screen.getByRole("tab", { name: /Review/ }).getAttribute("aria-selected")).toBe("true");
+  });
+});

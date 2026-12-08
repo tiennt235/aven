@@ -40,8 +40,28 @@ export function worktreeOrder(a: Worktree, b: Worktree): number {
   return byCreated(a, b);
 }
 
-export function worktreeLabel(w: Worktree): string {
-  return w.branch || (w.headSha ? `detached ${w.headSha.slice(0, 7)}` : basename(w.path));
+/** Directory names that say nothing about which worktree it is. */
+const GENERIC_DIRS = new Set(["repo", "repos", "src", "code", "app", "work", "workspace", "worktree", "worktrees", "checkout", "main", "master", "trunk"]);
+
+/**
+ * A worktree's short name, everywhere a worktree is listed (sidebar, top
+ * bar, Agents, Ports, menus): its directory name, the way Orca names them,
+ * since branches often share a long prefix ("user/ui-graph",
+ * "user/ui-brief"). The branch when the directory name is generic or is the
+ * project's own (the main checkout). Show the full branch beside it or in
+ * its tooltip (worktreeBranch).
+ */
+export function worktreeLabel(w: Worktree, projectName?: string): string {
+  const dir = basename(w.path);
+  const lower = dir.toLowerCase();
+  const generic = !dir || GENERIC_DIRS.has(lower) || (projectName !== undefined && lower === projectName.toLowerCase());
+  if (!generic && !w.isMain) return dir;
+  return worktreeBranch(w) || dir;
+}
+
+/** The branch, or "detached <sha>" for a detached HEAD. */
+export function worktreeBranch(w: Worktree): string {
+  return w.branch || (w.headSha ? `detached ${w.headSha.slice(0, 7)}` : "");
 }
 
 export function basename(path: string): string {

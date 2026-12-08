@@ -164,7 +164,7 @@ describe("App", () => {
 
     fireEvent.click(row);
     expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
-    const tab = screen.getByRole("tab", { selected: true });
+    const tab = within(screen.getByRole("tablist", { name: "Terminals" })).getByRole("tab", { selected: true });
     expect(tab.closest(".tab")).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
     // The detail is repeated above the terminal.

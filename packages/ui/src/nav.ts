@@ -11,10 +11,22 @@ export interface NavPrefs {
   collapsed: boolean;
   /** Projects whose worktrees are hidden in the tree, as `${machine}/${projectId}`. */
   closedProjects: string[];
+  /** The worktree context panel beside the terminals (wide windows). */
+  panelOpen: boolean;
+  /** Its width in px, PANEL_MIN to PANEL_MAX. */
+  panelWidth: number;
+  /** Its selected tab. */
+  panelTab: PanelTab;
 }
 
+export const panelTabs = ["files", "pr", "ports", "knowledge"] as const;
+export type PanelTab = (typeof panelTabs)[number];
+export const PANEL_MIN = 280;
+export const PANEL_MAX = 340;
+export const clampPanel = (w: number) => Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
+
 const PREFS_KEY = "aven.nav";
-const defaults: NavPrefs = { collapsed: false, closedProjects: [] };
+const defaults: NavPrefs = { collapsed: false, closedProjects: [], panelOpen: true, panelWidth: 300, panelTab: "pr" };
 
 export function loadNavPrefs(): NavPrefs {
   try {
@@ -22,6 +34,9 @@ export function loadNavPrefs(): NavPrefs {
     return {
       collapsed: raw?.collapsed === true,
       closedProjects: Array.isArray(raw?.closedProjects) ? raw.closedProjects.filter((x): x is string => typeof x === "string") : [],
+      panelOpen: raw?.panelOpen !== false,
+      panelWidth: typeof raw?.panelWidth === "number" && Number.isFinite(raw.panelWidth) ? clampPanel(raw.panelWidth) : defaults.panelWidth,
+      panelTab: panelTabs.includes(raw?.panelTab as PanelTab) ? (raw!.panelTab as PanelTab) : defaults.panelTab,
     };
   } catch {
     return { ...defaults };
@@ -62,6 +77,8 @@ export function adjacentWorktree(state: StoreState, current: string | undefined,
 
 /** The width at and below which the sidebar is a drawer (styles.css). */
 export const DRAWER_QUERY = "(max-width: 720px)";
+/** At and below this width the context panel is a sheet over the terminals (styles.css). */
+export const SHEET_QUERY = "(max-width: 1024px)";
 
 function useMedia(query: string): boolean {
   const get = () => globalThis.matchMedia?.(query).matches ?? false;
@@ -77,7 +94,11 @@ function useMedia(query: string): boolean {
   return match;
 }
 
-export type NavShortcut = { kind: "destination"; to: Destination } | { kind: "worktree"; dir: 1 | -1 } | { kind: "toggle-sidebar" };
+export type NavShortcut =
+  | { kind: "destination"; to: Destination }
+  | { kind: "worktree"; dir: 1 | -1 }
+  | { kind: "toggle-sidebar" }
+  | { kind: "toggle-panel" };
 
 export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
@@ -98,6 +119,9 @@ export function navShortcut(
     if (n) return { kind: "destination", to: destinations[Number(n) - 1]! };
     if (e.code === "KeyB" && (mac || !inTerminal)) return { kind: "toggle-sidebar" };
   }
+  // Cmd/Ctrl+Alt+B: the context panel (VS Code's secondary side bar key).
+  // Ctrl+Alt is AltGr on Windows layouts, so a focused terminal keeps it there.
+  if (mod && e.altKey && !e.shiftKey && e.code === "KeyB" && (mac || !inTerminal)) return { kind: "toggle-panel" };
   if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
     return { kind: "worktree", dir: e.key === "ArrowDown" ? 1 : -1 };
   }
@@ -122,6 +146,9 @@ export function useNav() {
   const [prefs, setPrefs] = useState<NavPrefs>(loadNavPrefs);
   /** In the drawer the sidebar is always full width; the rail preference waits for a wide window. */
   const narrow = useMedia(DRAWER_QUERY);
+  /** Context panel as a sheet: open only on request, not remembered. */
+  const sheet = useMedia(SHEET_QUERY);
+  const [sheetOpen, setSheetOpen] = useState(false);
   /** The transfers popover in the sidebar's bottom row. */
   const [transfersOpen, setTransfersOpen] = useState(false);
 
@@ -156,6 +183,15 @@ export function useNav() {
     }));
   }, []);
   const toggleSidebar = useCallback(() => setPrefs((p) => ({ ...p, collapsed: !p.collapsed })), []);
+  const setPanelOpen = useCallback(
+    (open: boolean) => (sheet ? setSheetOpen(open) : setPrefs((p) => ({ ...p, panelOpen: open }))),
+    [sheet],
+  );
+  const panelOpen = sheet ? sheetOpen : prefs.panelOpen;
+  const setPanelWidth = useCallback((w: number) => setPrefs((p) => ({ ...p, panelWidth: clampPanel(w) })), []);
+  const setPanelTab = useCallback((t: PanelTab) => setPrefs((p) => ({ ...p, panelTab: t })), []);
+  // The sheet closes when the view changes.
+  useEffect(() => setSheetOpen(false), [view]);
 
   return {
     machine,
@@ -174,6 +210,11 @@ export function useNav() {
     toggleProject,
     transfersOpen,
     setTransfersOpen,
+    /** The context panel: a column beside the terminals, or a sheet over them (sheet true). */
+    panel: { open: panelOpen, sheet, width: prefs.panelWidth, tab: prefs.panelTab },
+    setPanelOpen,
+    setPanelWidth,
+    setPanelTab,
   };
 }
 

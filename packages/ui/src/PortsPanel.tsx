@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
 import { PortForwardState, type ListeningPort, type PortForward, type Worktree } from "@aven/protocol";
 import { HOST } from "./fleet.js";
+import { worktreeBranch, worktreeLabel } from "./model.js";
 import type { Store, StoreState } from "./store.js";
 import { useAction } from "./useAction.js";
 
@@ -94,8 +96,8 @@ export function PortsPanel({
                   </td>
                   <td className="ellipsis">
                     {wt ? (
-                      <button type="button" className="link-btn mono" onClick={() => onWorktree(wt.id)}>
-                        {wt.branch || wt.path}
+                      <button type="button" className="link-btn mono" title={`${worktreeBranch(wt) || "no branch"} · ${wt.path}`} onClick={() => onWorktree(wt.id)}>
+                        {worktreeLabel(wt, state.projects.get(wt.projectId)?.name)}
                       </button>
                     ) : (
                       <span className="muted">—</span>
@@ -208,7 +210,7 @@ function ForwardRow({
   );
 }
 
-/** A worktree's listening ports, compact, under its header. */
+/** A worktree's listening ports as chips (the context panel's Ports tab). */
 export function PortsStrip({
   hostStore,
   hostState,
@@ -216,6 +218,7 @@ export function PortsStrip({
   machine,
   worktree,
   onOpenUrl,
+  fallback = null,
 }: {
   hostStore: Store;
   hostState: StoreState;
@@ -223,13 +226,15 @@ export function PortsStrip({
   machine: string;
   worktree: Worktree;
   onOpenUrl: OpenUrl;
+  /** Shown when the worktree has no listening ports. */
+  fallback?: ReactNode;
 }) {
   const action = useAction();
   void hostState; // re-render on forward changes
   const ports = (state.ports ?? []).filter((p) => p.worktreeId === worktree.id).sort((a, b) => a.port - b.port);
   const seen = new Set<number>();
   const unique = ports.filter((p) => !seen.has(p.port) && seen.add(p.port));
-  if (unique.length === 0) return null;
+  if (unique.length === 0) return fallback;
   const open = async (p: ListeningPort) => {
     if (!machine) return onOpenUrl(`http://127.0.0.1:${p.port}/`, worktree.id);
     const fw = hostStore.forwardOf(machine, p.port) ?? (await action.run(() => hostStore.startPortForward(machine, p.port)));

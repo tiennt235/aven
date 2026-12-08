@@ -91,11 +91,14 @@ export function PrPanel({
   state,
   worktree,
   onActivate,
+  fallback = null,
 }: {
   store: Store;
   state: StoreState;
   worktree: Worktree;
   onActivate: (sessionId: string) => void;
+  /** Shown when there is nothing to track (no GitHub origin, main checkout without a PR). */
+  fallback?: ReactNode;
 }) {
   const entry = state.prs.get(worktree.id);
   const gh = state.github;
@@ -116,9 +119,10 @@ export function PrPanel({
       <div className="pr-panel quiet-panel">
         <span className="quiet">Pull requests: {err}</span>
       </div>
-    ) : null;
+    ) : fallback;
   }
-  if (!entry.repo) return null; // origin is not on GitHub: nothing to track
+  if (!entry.repo) return fallback; // origin is not on GitHub: nothing to track
+  if (!entry.pullRequest && worktree.isMain && !entry.error) return fallback;
 
   const refreshBtn = (
     <button type="button" className="btn ghost small-btn" disabled={refresh.busy} onClick={() => refresh.run(() => store.refreshPullRequests(worktree.id))}>

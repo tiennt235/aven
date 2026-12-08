@@ -19,7 +19,7 @@ import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
 import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "./forms.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
-import { statusLabel, worktreeLabel } from "./model.js";
+import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { projectWorktrees, sortedProjects, type Nav } from "./nav.js";
 import { useOverlay } from "./overlay.js";
 import { PrBadge } from "./pr.js";
@@ -403,13 +403,13 @@ function ProjectNode({
                   type="button"
                   className={`nav-row worktree ${active ? "active" : ""}`}
                   aria-current={active ? "page" : undefined}
-                  title={w.path}
+                  title={`${worktreeBranch(w) || "no branch"} · ${w.path}`}
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}
                 >
                   <span className="branch-glyph" aria-hidden>
                     <Icon icon={w.isMain ? GitCommitVertical : GitBranch} size={ICON.sm} />
                   </span>
-                  <span className="grow ellipsis mono">{worktreeLabel(w)}</span>
+                  <span className="grow ellipsis mono">{worktreeLabel(w, project.name)}</span>
                   <PrBadge entry={prs.get(w.id)} />
                   {w.dirty ? (
                     <span className="dirty" role="img" title="Uncommitted changes" aria-label="uncommitted changes">

@@ -72,7 +72,7 @@ export function StartWithProfile({ client, worktreeId = "", onStarted }: StartWi
         <select className="input" aria-label="Worktree" value={worktree} disabled={!profiles} onChange={(e) => setWorktree(e.target.value)}>
           {worktrees.map((w) => (
             <option key={w.id} value={w.id}>
-              {[projectName(w.projectId), worktreeLabel(w)].filter(Boolean).join(" / ")}
+              {[projectName(w.projectId), worktreeLabel(w, projectName(w.projectId))].filter(Boolean).join(" / ")}
             </option>
           ))}
         </select>

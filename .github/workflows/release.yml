@@ -69,6 +69,18 @@ jobs:
         # scripts/dist.mjs: avend for every target, apps/web, the desktop
         # bundle, then per arch a matching bin/host/avend and electron-builder.
         run: node scripts/dist.mjs --arch ${{ matrix.arch }}
+      - name: Check the macOS signature
+        # An app with no valid signature opens as "damaged" on Apple Silicon.
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apps=(apps/desktop/release/mac*/Aven.app)
+          [ ${#apps[@]} -gt 0 ] || { echo "no Aven.app found"; exit 1; }
+          for app in "${apps[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -E "Signature=adhoc|Authority="
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: aven-${{ matrix.name }}

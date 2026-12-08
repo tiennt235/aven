@@ -21,6 +21,11 @@ artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 mac:
   target: [dmg, zip]
   category: public.app-category.developer-tools
+  # Ad-hoc signature: no Apple certificate yet, but Apple Silicon refuses an
+  # unsigned or broken-signature app as "damaged". Users still get the
+  # Gatekeeper "unidentified developer" prompt (right-click → Open).
+  identity: "-"
+  hardenedRuntime: false
 linux:
   target: [AppImage, deb]
   category: Development

@@ -37,6 +37,8 @@ class FakeProfiles implements ProfilesClient, StartWithProfileClient {
   profiles = new Map<string, AgentProfile>();
   files = new Map<string, string>();
   saved: AgentProfile[] = [];
+  /** The create flag of each save call, in order. */
+  creates: boolean[] = [];
   started: Partial<StartAgentRequest>[] = [];
   templates: AgentProfile[] | Error = [
     create(AgentProfileSchema, {
@@ -73,7 +75,9 @@ class FakeProfiles implements ProfilesClient, StartWithProfileClient {
     return this.templates;
   }
 
-  async saveAgentProfile(init: Parameters<ProfilesClient["saveAgentProfile"]>[0]) {
+  async saveAgentProfile(init: Parameters<ProfilesClient["saveAgentProfile"]>[0], opts: { create?: boolean } = {}) {
+    this.creates.push(opts.create ?? false);
+    if (opts.create && this.profiles.has(init.name!)) throw new AvenError(ErrorCode.ALREADY_EXISTS, `a profile named ${init.name} already exists`);
     if (init.kind === "emacs") throw new AvenError(ErrorCode.INVALID_ARGUMENT, `unknown kind "emacs"`);
     const p = create(AgentProfileSchema, { ...init, path: `${DIR}/${init.name}.yaml` });
     this.saved.push(p);
@@ -300,6 +304,7 @@ describe("ProfilesPanel", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Save" }));
     await screen.findByText(`${DIR}/my-reviewer.yaml`);
     expect(c.saved).toHaveLength(1);
+    expect(c.creates).toEqual([true]);
     expect(c.saved[0]).toMatchObject({
       name: "my-reviewer",
       kind: "claude-code",
@@ -353,6 +358,63 @@ describe("ProfilesPanel", () => {
     await within(menu).findByText(/Templates did not load: unknown call/);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Blank" }));
     expect(field(screen.getByRole("form", { name: "Profile" }), "Name").value).toBe("");
+  });
+
+  it("will not let a new profile take an existing name", async () => {
+    const c = new FakeProfiles("reviewer");
+    render(<ProfilesPanel client={c} />);
+    await within(await screen.findByRole("complementary", { name: "Agent profiles" })).findByText("reviewer");
+    await newFrom(/^reviewer/);
+    const form = screen.getByRole("form", { name: "Profile" });
+    const name = field(form, "Name");
+    const save = within(form).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    const error = within(form).getByRole("alert");
+    expect(error.textContent).toBe("A profile named reviewer already exists");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(name.getAttribute("aria-describedby")).toBe(error.id);
+    expect(save.disabled).toBe(true);
+    fireEvent.submit(form);
+    expect(c.creates).toEqual([]);
+
+    // Blank, typing a taken name with stray spaces, says the same.
+    await newFrom("Blank");
+    const blank = screen.getByRole("form", { name: "Profile" });
+    fireEvent.change(field(blank, "Name"), { target: { value: " reviewer " } });
+    expect(within(blank).getByRole("alert").textContent).toBe("A profile named reviewer already exists");
+
+    fireEvent.change(field(blank, "Name"), { target: { value: "reviewer-2" } });
+    expect(within(blank).queryByRole("alert")).toBeNull();
+    expect(field(blank, "Name").getAttribute("aria-invalid")).toBeNull();
+    fireEvent.click(within(blank).getByRole("button", { name: "Save" }));
+    await screen.findByText(`${DIR}/reviewer-2.yaml`);
+    expect(c.creates).toEqual([true]);
+  });
+
+  it("shows the daemon's refusal when the name was taken after the list loaded", async () => {
+    const c = new FakeProfiles();
+    render(<ProfilesPanel client={c} />);
+    await screen.findByText(EMPTY);
+    await newFrom(/^ci-fixer/);
+    // Another client saves ci-fixer before this one does.
+    c.put(create(AgentProfileSchema, { name: "ci-fixer", kind: "codex", path: `${DIR}/ci-fixer.yaml` }));
+    const form = screen.getByRole("form", { name: "Profile" });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect((await within(form).findByRole("alert")).textContent).toBe("a profile named ci-fixer already exists");
+    expect(c.creates).toEqual([true]);
+    expect(c.profiles.get("ci-fixer")?.kind).toBe("codex");
+  });
+
+  it("saves an existing profile in place, as before", async () => {
+    const c = new FakeProfiles("reviewer");
+    render(<ProfilesPanel client={c} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^reviewer/ }));
+    const form = screen.getByRole("form", { name: "Profile" });
+    fireEvent.change(field(form, "Model"), { target: { value: "opus" } });
+    expect(within(form).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(c.saved).toHaveLength(1));
+    expect(c.creates).toEqual([false]);
+    expect(c.saved[0]).toMatchObject({ name: "reviewer", model: "opus" });
   });
 
   it("only offers YAML once a profile is saved", async () => {

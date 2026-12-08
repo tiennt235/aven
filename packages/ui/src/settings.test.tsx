@@ -99,6 +99,7 @@ describe("Profiles", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Save" }));
     await screen.findByText("/home/dev/.aven/profiles/ci-fixer.yaml");
     expect(d.profiles.get("ci-fixer")).toMatchObject({ kind: "claude-code", systemPrompt: "You fix failing CI jobs." });
+    expect(d.callsOf("saveAgentProfile")).toMatchObject([{ create: true }]);
   });
 
   it("starts an agent with a profile from the worktree menu and shows its terminal", async () => {

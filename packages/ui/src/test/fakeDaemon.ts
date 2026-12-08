@@ -966,6 +966,7 @@ export class FakeDaemon {
       case "saveAgentProfile": {
         const p = x.value.profile;
         if (!p?.name) throw new Fail(ErrorCode.INVALID_ARGUMENT, "name is required");
+        if (x.value.create && this.profiles.has(p.name)) throw new Fail(ErrorCode.ALREADY_EXISTS, `a profile named ${p.name} already exists`);
         // Like the daemon: the stored file's path, whatever the client sent.
         return { case: "agentProfile", value: this.addProfile({ ...p, name: p.name, path: `/home/dev/.aven/profiles/${p.name}.yaml` }) };
       }

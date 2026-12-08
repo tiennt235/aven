@@ -116,6 +116,7 @@ export function ProfilesPanel({ client }: ProfilesPanelProps) {
             client={client}
             profile={null}
             template={sel.template}
+            existing={list?.profiles.map((p) => p.name) ?? []}
             onSaved={async (p) => {
               await reload();
               setSel({ name: p.name });
@@ -236,6 +237,7 @@ function ProfileEditor({
   client,
   profile,
   template = null,
+  existing = [],
   onSaved,
   onDeleted,
 }: {
@@ -243,6 +245,8 @@ function ProfileEditor({
   profile: AgentProfile | null;
   /** Prefills a new profile; ignored when editing one. */
   template?: AgentProfile | null;
+  /** Names already taken; a new profile may not reuse one. */
+  existing?: string[];
   onSaved: (p: AgentProfile) => Promise<void> | void;
   onDeleted: () => Promise<void> | void;
 }) {
@@ -269,12 +273,17 @@ function ProfileEditor({
     setDirty(true);
   };
 
+  // A new profile never replaces one: Save waits for a free name, and the
+  // daemon refuses (create) if one appeared meanwhile.
+  const taken = !profile && existing.includes(draft.name.trim()) ? draft.name.trim() : "";
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (taken) return;
     const { profile: p, problems } = fromDraft(draft);
     setProblems(problems);
     if (problems.length) return;
-    const saved = await save.run(() => client.saveAgentProfile(p));
+    const saved = await save.run(() => client.saveAgentProfile(p, { create: !profile }));
     if (saved) {
       setDirty(false);
       await onSaved(saved);
@@ -321,10 +330,12 @@ function ProfileEditor({
         <YamlTab client={client} profile={profile} onSaved={() => onSaved(profile)} />
       ) : (
         <form className="profile-form" onSubmit={submit} aria-label="Profile">
-          <Field label="Name">
+          <Field label="Name" error={taken ? `A profile named ${taken} already exists` : undefined} errorId="profile-name-taken">
             <input
               className="input mono"
               value={draft.name}
+              aria-invalid={taken ? true : undefined}
+              aria-describedby={taken ? "profile-name-taken" : undefined}
               readOnly={!!profile}
               placeholder="pr-reviewer"
               onChange={(e) => set("name", e.target.value)}
@@ -396,7 +407,7 @@ function ProfileEditor({
           ) : null}
           {save.error ? <p className="form-error" role="alert">{save.error}</p> : null}
           <div className="row">
-            <button type="submit" className="btn primary" disabled={save.busy}>
+            <button type="submit" className="btn primary" disabled={save.busy || !!taken}>
               Save
             </button>
             {profile ? (
@@ -424,12 +435,30 @@ function ProfileEditor({
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Field({
+  label,
+  hint,
+  error,
+  errorId,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  /** Shown under the input; the input points at it with aria-describedby={errorId}. */
+  error?: string;
+  errorId?: string;
+  children: ReactNode;
+}) {
   return (
     <label className="profile-field">
       <span className="profile-label">{label}</span>
       {children}
       {hint ? <span className="muted small">{hint}</span> : null}
+      {error ? (
+        <span id={errorId} className="form-error" role="alert">
+          {error}
+        </span>
+      ) : null}
     </label>
   );
 }

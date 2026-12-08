@@ -68,15 +68,18 @@ func TestInheritedFDsAreClosed(t *testing.T) {
 			t.Logf("avend log:\n%s", log.String())
 		}
 	})
+	var st syscall.Stat_t
+	if err := syscall.Fstat(int(lf.Fd()), &st); err != nil {
+		t.Fatal(err)
+	}
+	ino := uint64(st.Ino)
 	lf.Close()
 	ln.Close()
 
-	// With our copies closed, the port is free unless avend kept fd 9.
+	// With our copies closed, the socket is free unless avend kept fd 9.
 	ws := dialDaemon(t, sock)
-	if l, err := net.Listen("tcp", addr); err != nil {
-		t.Fatalf("port still bound while avend runs: %v", err)
-	} else {
-		l.Close()
+	if socketHeld(ino, addr) {
+		t.Fatal("listener still held while avend runs")
 	}
 
 	out := runSession(t, ws, "if [ -e /dev/fd/9 ]; then echo fd9-open; else echo fd9-closed; fi; sleep 0.5")
@@ -90,10 +93,8 @@ func TestInheritedFDsAreClosed(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("avend did not exit on SIGTERM")
 	}
-	if l, err := net.Listen("tcp", addr); err != nil {
-		t.Fatalf("port still bound after avend exited: %v", err)
-	} else {
-		l.Close()
+	if socketHeld(ino, addr) {
+		t.Fatal("listener still held after avend exited")
 	}
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, type UrlOpenRequested } from "@aven/protocol";
-import { AgentsDashboard } from "./AgentsDashboard.js";
+import { AgentsPage } from "./AgentsPage.js";
 import { BrowserPane } from "./BrowserPane.js";
 import { BrowserPanes, type BrowserHost } from "./browserHost.js";
 import { browserSocket, type CdpSocketFactory } from "./cdp.js";
@@ -9,7 +9,6 @@ import { describeError } from "./errors.js";
 import { PortsPanel, PortsStrip } from "./PortsPanel.js";
 import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
-import { ProfilesPanel } from "./profiles/ProfilesPanel.js";
 import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
 import { Toasts, type Toast } from "./Toasts.js";
@@ -134,7 +133,6 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     knowledge: "Knowledge",
     projects: "Projects",
     machines: "Machines",
-    profiles: `Profiles · ${machineLabel(machine)}`,
   };
   const title = pageTitles[view.kind] ?? machineLabel(machine);
   const project = worktree ? state?.projects.get(worktree.projectId) : undefined;
@@ -436,13 +434,20 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
               <h1>{title}</h1>
             </header>
             {view.kind === "agents" ? (
-              <AgentsDashboard entries={entries} machineLabel={machineLabel} onOpen={openSession} />
+              <AgentsPage
+                entries={entries}
+                machine={machine}
+                machineLabel={machineLabel}
+                tab={view.tab ?? "runs"}
+                onTab={(tab) => setView({ kind: "agents", tab })}
+                onOpen={openSession}
+              />
             ) : view.kind === "settings" ? (
               <SettingsView
                 hostState={hostState}
                 localClient={localClient}
                 embeddedBrowser={Boolean(browserHost)}
-                onProfiles={() => setView({ kind: "profiles" })}
+                onProfiles={() => setView({ kind: "agents", tab: "profiles" })}
                 pickDirectory={pickDirectory}
               />
             ) : view.kind === "knowledge" ? (
@@ -478,14 +483,6 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 onAdded={(id) => nav.selectMachine(id)}
                 onDropPath={dropOnMachine}
               />
-            ) : view.kind === "profiles" ? (
-              <div className="page">
-                {state?.client ? (
-                  <ProfilesPanel key={machine} client={state.client} />
-                ) : (
-                  <p className="quiet">Connect {machineLabel(machine)} to edit its agent profiles.</p>
-                )}
-              </div>
             ) : (
               <HostView
                 store={store}

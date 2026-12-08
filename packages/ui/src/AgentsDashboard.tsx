@@ -1,19 +1,32 @@
+import { useState, type KeyboardEvent } from "react";
 import { AgentStatus, type Agent } from "@aven/protocol";
-import { StatusMark } from "./primitives/StatusBadge.js";
-import { EmptyState, LoadingState } from "./primitives/States.js";
+import { moveFocus } from "./primitives/focus.js";
+import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
+import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import type { MachineEntry } from "./fleet.js";
-import { age, statusLabel, statusOrder, worktreeLabel } from "./model.js";
+import { age, statusOrder, worktreeBranch, worktreeLabel } from "./model.js";
 import type { StoreState } from "./store.js";
 
 interface Row {
+  key: string;
   machine: string;
   state: StoreState;
   agent: Agent;
 }
 
+/** A finished agent's running time ends at its last update; a live one's is still counting. */
+const ENDED = new Set([AgentStatus.DONE, AgentStatus.ERROR]);
+
+export function runningTime(a: Agent, now = Date.now()): string {
+  const end = ENDED.has(a.status) ? Number(a.updatedAtUnixMs) : now;
+  return age(a.startedAtUnixMs, end);
+}
+
 /**
  * All agents on every connected machine, grouped by status, those waiting
- * on the user first. Each row names its machine when there is more than one.
+ * on the user first. The rows are one list for the keyboard: Up/Down/Home/End
+ * move between them (one row in the Tab order), Enter opens the agent in its
+ * worktree.
  */
 export function AgentsDashboard({
   entries,
@@ -24,24 +37,34 @@ export function AgentsDashboard({
   machineLabel: (machineId: string) => string;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
 }) {
-  const rows: Row[] = entries.flatMap((e) => [...e.state.agents.values()].map((agent) => ({ machine: e.id, state: e.state, agent })));
-  const multi = entries.length > 1;
+  const rows: Row[] = entries.flatMap((e) =>
+    [...e.state.agents.values()].map((agent) => ({ key: `${e.id}/${agent.id}`, machine: e.id, state: e.state, agent })),
+  );
   const groups = statusOrder
     .map((status) => ({
       status,
       rows: rows.filter((r) => r.agent.status === status).sort((a, b) => Number(b.agent.updatedAtUnixMs - a.agent.updatedAtUnixMs)),
     }))
     .filter((g) => g.rows.length > 0);
+  const ordered = groups.flatMap((g) => g.rows);
   const errors = entries.filter((e) => e.state.errors.agents);
   const loaded = entries.every((e) => e.state.loaded || !e.state.client);
+  const multi = entries.length > 1;
+
+  /** The row that takes Tab focus; the first one until the user moves. */
+  const [current, setCurrent] = useState<string | null>(null);
+  const tabStop = ordered.some((r) => r.key === current) ? current : (ordered[0]?.key ?? null);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>(".agent-row")];
+    if (moveFocus(items, e.key, true)) e.preventDefault();
+  };
 
   return (
     <div className="dashboard">
       {errors.map((e) => (
-        <p key={e.id} className="quiet">
-          {multi ? `${machineLabel(e.id)}: ` : ""}
-          {e.state.errors.agents}
-        </p>
+        <ErrorState key={e.id} message={`${multi ? `${machineLabel(e.id)}: ` : ""}${e.state.errors.agents}`} />
       ))}
       {rows.length === 0 && errors.length === 0 ? (
         loaded ? (
@@ -50,18 +73,26 @@ export function AgentsDashboard({
           <LoadingState />
         )
       ) : null}
-      {groups.map((g) => (
-        <section key={g.status} className={`agent-group ${g.status === AgentStatus.NEEDS_INPUT ? "attention" : ""}`}>
-          <h2>
-            {statusLabel(g.status)} <span className="count">{g.rows.length}</span>
-          </h2>
-          <ul>
-            {g.rows.map((r) => (
-              <AgentRow key={`${r.machine}/${r.agent.id}`} row={r} machine={multi ? machineLabel(r.machine) : null} onOpen={onOpen} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {groups.length > 0 ? (
+        <div className="agent-groups" onKeyDown={onKeyDown}>
+          {groups.map((g) => (
+            <section
+              key={g.status}
+              className={`agent-group ${g.status === AgentStatus.NEEDS_INPUT ? "attention" : ""}`}
+              aria-labelledby={`agent-group-${g.status}`}
+            >
+              <h2 id={`agent-group-${g.status}`}>
+                <StatusBadge status={g.status} /> <span className="count">{g.rows.length}</span>
+              </h2>
+              <ul>
+                {g.rows.map((r) => (
+                  <AgentRow key={r.key} row={r} machine={machineLabel(r.machine)} tabbable={r.key === tabStop} onFocus={() => setCurrent(r.key)} onOpen={onOpen} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -69,33 +100,44 @@ export function AgentsDashboard({
 function AgentRow({
   row: { machine: machineId, state, agent: a },
   machine,
+  tabbable,
+  onFocus,
   onOpen,
 }: {
   row: Row;
-  machine: string | null;
+  machine: string;
+  tabbable: boolean;
+  onFocus: () => void;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
 }) {
   const w = state.worktrees.get(a.worktreeId);
   const p = w ? state.projects.get(w.projectId) : undefined;
+  const where = a.instant ? "instant" : `${p ? `${p.name} / ` : ""}${w ? worktreeLabel(w, p?.name) : a.worktreeId}`;
+  const started = new Date(Number(a.startedAtUnixMs)).toLocaleString();
   return (
     <li>
-      <button type="button" className={`agent-row ${machine !== null ? "with-machine" : ""}`} onClick={() => onOpen(machineId, a.worktreeId, a.sessionId)}>
+      <button
+        type="button"
+        className="agent-row"
+        tabIndex={tabbable ? 0 : -1}
+        onFocus={onFocus}
+        onClick={() => onOpen(machineId, a.worktreeId, a.sessionId)}
+      >
         <StatusMark status={a.status} decorative />
-        <span className="agent-kind">{a.kind}</span>
-        {machine !== null ? <span className="agent-machine ellipsis">{machine}</span> : null}
-        <span className="agent-where mono ellipsis">
-          {a.instant ? `instant · ${a.cwd}` : (
-            <>
-              {p ? `${p.name} / ` : ""}
-              {w ? worktreeLabel(w, p?.name) : a.worktreeId}
-            </>
-          )}
+        <span className="agent-kind ellipsis">
+          {a.kind}
+          {a.profile ? <span className="muted"> · {a.profile}</span> : null}
         </span>
+        <span className="agent-where mono ellipsis" title={a.instant ? a.cwd : w ? worktreeBranch(w) || w.path : undefined}>
+          {where}
+          {a.instant && a.cwd ? <span className="muted"> · {a.cwd}</span> : null}
+        </span>
+        <span className="agent-machine ellipsis">{machine}</span>
         <span className="agent-detail ellipsis">
           {a.statusDetail || (a.prompt ? <span className="muted">“{a.prompt.split("\n")[0]}”</span> : null)}
         </span>
-        <span className="agent-age muted" title={new Date(Number(a.updatedAtUnixMs)).toLocaleString()}>
-          {age(a.updatedAtUnixMs)}
+        <span className="agent-age muted" title={`Started ${started}`} aria-label={`running ${runningTime(a)}`}>
+          {runningTime(a)}
         </span>
       </button>
     </li>

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { AgentProfile, AgentProfileList, AgentProfilePreview, AvenClient } from "@aven/protocol";
 import { MenuButton, MenuItem, MenuSeparator } from "../primitives/Menu.js";
+import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import { tablistKeys } from "../primitives/Tabs.js";
 import { useAction } from "../useAction.js";
 import {
@@ -79,9 +80,9 @@ export function ProfilesPanel({ client }: ProfilesPanelProps) {
           <h2>Profiles</h2>
           <NewProfileMenu templates={templates} error={templatesError} onPick={startNew} />
         </div>
-        {load.error ? <p className="form-error" role="alert">{load.error}</p> : null}
-        {list === null && !load.error ? <p className="muted">Loading…</p> : null}
-        {list && list.profiles.length === 0 ? <p className="muted">No profiles yet. New can start one from a template.</p> : null}
+        {load.error ? <ErrorState message={load.error} onRetry={() => void reload()} /> : null}
+        {list === null && !load.error ? <LoadingState /> : null}
+        {list && list.profiles.length === 0 ? <EmptyState>No profiles yet. New can start one from a template.</EmptyState> : null}
         <ul className="tree">
           {list?.profiles.map((p) => (
             <li key={p.name}>
@@ -138,7 +139,7 @@ export function ProfilesPanel({ client }: ProfilesPanelProps) {
             }}
           />
         ) : (
-          <p className="muted pad">Pick a profile, or create one with New.</p>
+          <EmptyState>Pick a profile, or create one with New.</EmptyState>
         )}
       </section>
     </div>

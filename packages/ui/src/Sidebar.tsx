@@ -600,7 +600,7 @@ function WorkspaceMenu({
           <MenuItem onClick={() => (close(), onView({ kind: "files" }))} disabled={!linked && nav.machine === ""}>
             Files
           </MenuItem>
-          <MenuItem onClick={() => (close(), onView({ kind: "profiles" }))}>Agent profiles</MenuItem>
+          <MenuItem onClick={() => (close(), onView({ kind: "agents", tab: "profiles" }))}>Agent profiles</MenuItem>
           <MenuItem onClick={() => (close(), onView({ kind: "settings" }))}>Settings</MenuItem>
         </>
       )}

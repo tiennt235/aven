@@ -237,7 +237,7 @@ describe("ProfilesPanel", () => {
     expect(within(preview).getByRole("list", { name: "Warnings" }).textContent).toContain("mcp_servers are ignored");
     expect(within(preview).getByText("/data/agents/agt_preview/mcp.json")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete gem" }));
     await screen.findByText(EMPTY);
     expect(c.profiles.size).toBe(0);

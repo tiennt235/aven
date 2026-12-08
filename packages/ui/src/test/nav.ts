@@ -17,8 +17,8 @@ export async function switchMachine(name: string | RegExp): Promise<void> {
   fireEvent.click(within(menu).getByRole("menuitemradio", { name: typeof name === "string" ? new RegExp(`^${name}`) : name }));
 }
 
-/** Opens Machines…, Files, Agent profiles or Settings from the workspace menu. */
-export async function openFromWorkspace(item: "Machines…" | "Files" | "Agent profiles" | "Settings"): Promise<void> {
+/** Opens Machines, Files, Agent profiles or Settings from the workspace menu. */
+export async function openFromWorkspace(item: "Machines" | "Files" | "Agent profiles" | "Settings"): Promise<void> {
   const menu = await workspaceMenu();
   fireEvent.click(within(menu).getByRole("menuitem", { name: item }));
 }

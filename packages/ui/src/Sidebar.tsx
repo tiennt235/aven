@@ -638,7 +638,7 @@ function WorkspaceMenu({
             </MenuItem>
           ))}
           <MenuSeparator />
-          <MenuItem onClick={() => (close(), onView({ kind: "machines" }))}>Machines…</MenuItem>
+          <MenuItem onClick={() => (close(), onView({ kind: "machines" }))}>Machines</MenuItem>
           <MenuItem onClick={() => (close(), onView({ kind: "files" }))} disabled={!linked && nav.machine === ""}>
             Files
           </MenuItem>

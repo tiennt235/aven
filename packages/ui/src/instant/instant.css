@@ -14,7 +14,7 @@
 .instant-fab.active { background: var(--surface-elevated); color: var(--aven-accent); border-color: var(--border-strong); }
 .instant-fab-glyph { display: grid; place-items: center; }
 .instant-badge {
-  position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: var(--radius-lg);
+  position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 6px; border-radius: var(--radius-lg);
   display: grid; place-items: center; font-size: var(--text-2xs); font-weight: 600; line-height: 1;
   background: var(--attention); color: var(--on-attention); border: 2px solid var(--background);
 }
@@ -42,14 +42,14 @@
 .instant-controls { display: flex; align-items: center; gap: 2px; padding: 0 6px; flex: none; }
 
 .instant-folder {
-  display: flex; align-items: center; gap: 8px; padding: 4px 10px; flex: none; font-size: var(--text-xs);
+  display: flex; align-items: center; gap: 8px; padding: 4px 12px; flex: none; font-size: var(--text-xs);
   border-bottom: 1px solid var(--border); background: var(--surface-elevated); min-width: 0;
 }
 .instant-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .instant-folder-form { flex: 1; flex-wrap: nowrap; }
-.instant-folder-form .input { padding: 3px 6px; font-size: var(--text-xs); }
+.instant-folder-form .input { padding: 4px 6px; font-size: var(--text-xs); }
 .instant-confirm { flex: none; }
-.instant-error { padding: 4px 10px; margin: 0; flex: none; }
+.instant-error { padding: 4px 12px; margin: 0; flex: none; }
 .instant-window .terminals { flex: 1; min-height: 0; }
 
 .instant-resize { position: absolute; z-index: 3; touch-action: none; }

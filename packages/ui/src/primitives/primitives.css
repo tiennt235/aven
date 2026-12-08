@@ -4,7 +4,7 @@
 /* Tooltip: a dark-on-light label in either theme (foreground on its own inverse). */
 .tooltip-anchor { display: inline-flex; }
 .tooltip {
-  position: fixed; z-index: 90; max-width: 260px; padding: 3px 8px; pointer-events: none;
+  position: fixed; z-index: 90; max-width: 260px; padding: 4px 8px; pointer-events: none;
   font-size: var(--text-xs); line-height: 1.35; color: var(--background); background: var(--foreground);
   border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
   animation: tooltip-in var(--duration-fast) var(--ease-out);

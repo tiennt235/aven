@@ -388,7 +388,7 @@ function ProfileEditor({
                 </>
               ) : (
                 <button type="button" className="btn ghost" onClick={() => setConfirmDelete(true)}>
-                  Delete…
+                  Delete
                 </button>
               )
             ) : null}

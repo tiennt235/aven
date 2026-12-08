@@ -49,6 +49,18 @@ Success: the developer never loses track of an agent that is waiting for input, 
 - Remote targets are Linux and macOS only; Windows is a desktop host target.
 - Open source, Apache-2.0. Third-party assets must be freely licensed and bundled.
 
+## Owner Decisions
+
+Settled with the maintainer during the 2026 redesign; change them only with the maintainer.
+
+- Four destinations: Home, Projects, Agents, Knowledge. Machines, Files, Agent profiles and Settings live in the workspace menu at the foot of the sidebar.
+- The sidebar shows the selected machine's projects and worktrees as a tree in the style of Orca: worktrees are named by their directory, with the branch in the tooltip.
+- One sans family, Inter, for every UI role, with JetBrains Mono for code; both bundled.
+- The app follows the OS theme (`prefers-color-scheme`); there is no theme switch. Dark is the reference theme; both meet WCAG AA.
+- Knowledge candidates (distilled drafts waiting for review) are kept on the device that distilled them, in local storage per vault; they do not sync between devices until approved into the vault.
+- Notifications are kept in memory for the running app only; nothing about them is stored or sent anywhere.
+- No model API calls or keys in the product: agents and distill run the user's own CLIs.
+
 ## Brand Commitments
 
 - Name: Aven. No logo work beyond the app icon.

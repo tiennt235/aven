@@ -79,7 +79,7 @@ export function SettingsView({
           machine. Start one from a worktree's Start agent menu.
         </p>
         <button type="button" className="btn" onClick={onProfiles}>
-          Open Profiles
+          Open agent profiles
         </button>
       </section>
 

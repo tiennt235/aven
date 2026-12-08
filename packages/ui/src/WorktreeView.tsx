@@ -1,5 +1,7 @@
 import { PanelRight, Plus, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
+import { MenuButton, MenuItem } from "./primitives/Menu.js";
+import { useNarrower } from "./useWidth.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
@@ -64,6 +66,9 @@ export function WorktreeView({
   const active = sessions.find((s) => s.id === activeSessionId) ?? sessions.at(-1);
   // Keep the active tab visible when the strip overflows (many tabs, or the browser pane beside it).
   const tabsEl = useRef<HTMLDivElement>(null);
+  // Below this header width Files, Browser and Remove go into a More menu.
+  const header = useRef<HTMLElement>(null);
+  const compact = useNarrower(header, 720);
   useEffect(() => {
     tabsEl.current?.querySelector(".tab.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [active?.id, browserOpen]);
@@ -79,7 +84,7 @@ export function WorktreeView({
   return (
     <div className="worktree-view">
       {/* The top bar's breadcrumb names the machine and project; this keeps the branch and its state. */}
-      <header className="wt-header">
+      <header className={`wt-header ${compact ? "compact" : ""}`} ref={header}>
         <div className="wt-title">
           <h1 className="mono">{worktreeLabel(worktree, project?.name)}</h1>
           {worktreeBranch(worktree) && worktreeBranch(worktree) !== worktreeLabel(worktree, project?.name) ? (
@@ -95,14 +100,18 @@ export function WorktreeView({
           </span>
         </div>
         <div className="wt-actions">
-          <button type="button" className="btn ghost" disabled={!connected} onClick={onFiles}>
-            Files
-          </button>
-          {onToggleBrowser ? (
-            <button type="button" className="btn ghost" aria-pressed={browserOpen} onClick={onToggleBrowser}>
-              Browser
-            </button>
-          ) : null}
+          {compact ? null : (
+            <>
+              <button type="button" className="btn ghost" disabled={!connected} onClick={onFiles}>
+                Files
+              </button>
+              {onToggleBrowser ? (
+                <button type="button" className="btn ghost" aria-pressed={browserOpen} onClick={onToggleBrowser}>
+                  Browser
+                </button>
+              ) : null}
+            </>
+          )}
           <StartAgentMenu
             store={store}
             state={state}
@@ -111,10 +120,31 @@ export function WorktreeView({
             onStarted={(a) => a.sessionId && onActivate(a.sessionId)}
             onStartWithProfile={state.client ? () => setWithProfile(true) : undefined}
           />
-          {!worktree.isMain ? (
+          {!worktree.isMain && !compact ? (
             <button type="button" className="btn ghost" disabled={!connected} onClick={() => setRemoving((v) => !v)}>
-              Remove…
+              Remove
             </button>
+          ) : null}
+          {compact ? (
+            <MenuButton label="More" menuLabel="Worktree actions" buttonClassName="btn ghost" menuClassName="wt-more">
+              {(close) => (
+                <>
+                  <MenuItem disabled={!connected} onClick={() => (close(), onFiles())}>
+                    Files
+                  </MenuItem>
+                  {onToggleBrowser ? (
+                    <MenuItem role="menuitemcheckbox" aria-checked={browserOpen} onClick={() => (close(), onToggleBrowser())}>
+                      Browser
+                    </MenuItem>
+                  ) : null}
+                  {!worktree.isMain ? (
+                    <MenuItem disabled={!connected} onClick={() => (close(), setRemoving((v) => !v))}>
+                      Remove worktree
+                    </MenuItem>
+                  ) : null}
+                </>
+              )}
+            </MenuButton>
           ) : null}
           {onTogglePanel ? (
             <IconButton

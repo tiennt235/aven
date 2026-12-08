@@ -165,7 +165,7 @@ Density is a feature. Rows are 24 to 28px, type runs 11 to 20px, and panels are 
 
 References for quality only, never to copy: Linear (hierarchy, interaction), Cursor (developer workflow), Vercel (restraint), Obsidian (connected knowledge). Avoid AI gradients, glows, oversized rounded cards, excess whitespace, excess accent, chatbot layouts, and decoration that carries no information.
 
-The source of truth is `packages/ui/src/styles.css` (tokens at the top) plus the per-feature files `instant/instant.css`, `knowledge/knowledge.css`, `profiles/profiles.css` and `access/access.css`, which use the same tokens. `packages/ui/src/tokens.test.ts` checks every token pair below for WCAG AA in both themes.
+The source of truth is `packages/ui/src/styles.css` (tokens at the top) plus the per-feature files `home/home.css`, `instant/instant.css`, `knowledge/knowledge.css`, `profiles/profiles.css` and `access/access.css`, which use the same tokens. `packages/ui/src/tokens.test.ts` checks every token pair below for WCAG AA in both themes.
 
 **Key Characteristics:**
 - One sans family (Inter) for every UI role; one monospace (JetBrains Mono) for terminals, paths, branches, ports and code. Both are bundled.
@@ -258,13 +258,24 @@ Scale tokens: `--text-2xs` 11 · `--text-xs` 12 · `--text-sm` 13 · `--text-md`
 
 **The Tabular Numbers Rule.** Columns of numbers, ages and sizes use `font-variant-numeric: tabular-nums`.
 
+**The Plain Label Rule.** Labels, headings, menu items and buttons are sentence case ("Add project", "Open agent profiles"); proper names keep their capitals (Knowledge, GitHub, Claude Code). A trailing ellipsis means the control opens a dialog or a picker that asks for more ("Start with profile…", "Browse…"); an inline confirmation, a page or a plain action gets none ("Remove", "Machines"). An ellipsis in progress text ("Refreshing…") stays.
+
 ## Layout
 
 - **Shell:** a 240px sidebar spanning the window height (a 64px icon rail when collapsed, remembered per client), a 52px top bar over the page, and a fluid main area. The top bar holds the breadcrumb (machine / destination / project / worktree), the connection state and the waiting-agents badge; it is a window drag region on desktop. Pages keep their own h1. Worktree and Files views are flush (no padding) so terminals reach the edges; other views pad 28px 32px with content capped at 720 to 960px.
-- **Spacing scale:** 2, 4, 6, 8, 12, 16, 24, 32px (`--space-1` to `--space-8`). Rows use 4 to 6px vertical padding; panels 16px 20px; gaps between panels 16px.
+- **Spacing scale:** 2, 4, 6, 8, 12, 16, 24, 32px (`--space-1` to `--space-8`); paddings, margins and gaps use these steps (or 20/28px page and panel insets). Odd values are only for positioning a mark, never for spacing.
+- **Touch targets:** every standalone control is at least 24px tall (WCAG 2.5.8): small buttons, link buttons, crumbs, tree carets, checkbox labels. Links inside a sentence are exempt. Rows use 4 to 6px vertical padding; panels 16px 20px; gaps between panels 16px.
 - **Worktree view:** a one-row header (worktree label, full branch when it differs, state tags, path · sha truncating first, actions and the panel toggle), then the terminal tab strip and terminals, with the context panel on the right. The top bar's breadcrumb names machine and project, so the header does not repeat them. Each chrome band is one border away from the next; the terminal takes all remaining height.
 - **Instant sessions:** a fixed 46px button bottom right (20px inset) and a floating, resizable window above content; on narrow screens a bottom sheet. Bars along the bottom edge (exit bar) keep 84px right padding so the button never covers their controls. The button moves aside for right-side overlays (an embedded web view, the worktree panel or its sheet, anything marked `data-fab-avoid`): to their left when there is room, else above them (a phone's bottom sheet). Only the button moves; the window keeps the place the user gave it.
-- **Narrow (<= 720px):** the sidebar becomes a full-width drawer (slides from the left over a scrim, Escape closes; the rail preference is ignored here) behind the 52px top bar, which then shows the menu button, the current place and the waiting count. Rows and buttons grow to 36px touch targets; multi-column grids collapse to one column; the agents dashboard stacks kind/age, place, detail.
+- **Breakpoints:** every screen is checked at 390, 768, 1024 and 1440px wide.
+  - 1100px: Home's status column drops below the projects.
+  - 1024px: the worktree context panel becomes a sheet over the terminals.
+  - 900px: Agents rows stack kind/age, place, detail.
+  - 720px: the drawer, one-column grids, the stacked Sessions table and 36px touch targets.
+  - Machines' ports and forwards stack when their panel is under 600px wide (a container query), so tablets with the sidebar get the list too.
+  - The Projects page table stacks each row when its panel is under 760px wide (project, counts with their names, path or branch, pull requests).
+  - The worktree header measures itself: below 720px of header width, Files, Browser and Remove move into a More menu, so the title never runs under the actions.
+- **Narrow (<= 720px):** the sidebar becomes a full-width drawer (slides from the left over a scrim, Escape closes; the rail preference is ignored here) behind the 52px top bar, which then shows the menu button, the current place and the waiting count. Rows and buttons grow to 36px touch targets, and every control in the drawer is at least 36px; multi-column grids collapse to one column; Machines' ports and forwards become a stacked list, one block per port.
 - macOS desktop sets `data-titlebar="inset"` on `<html>`, which adds 40px above the sidebar for the traffic lights; other shells do not pay for it.
 
 ## Elevation & Depth
@@ -317,8 +328,8 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 
 ### Navigation (sidebar)
 - Top to bottom: brand and the collapse toggle; the four destinations Home, Projects, Agents, Knowledge (32px rows with counts: Agents counts agents waiting for input in the attention color, Knowledge counts candidates to review in a muted pill); the selected machine's project and worktree tree under "Projects · machine"; a bottom row. Only the middle scrolls. State lives in `nav.ts` (`useNav`), not in `App.tsx`.
-- Tree: projects expanded by default; collapsing one is remembered in localStorage (`aven.nav`) per machine and project. Worktrees show branch (mono), PR badge, a pencil for uncommitted changes and one status mark per agent. A worktree counts as Projects for the active destination.
-- Bottom row: Search (the command palette), Create (quick create), the notification inbox (below); a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines…, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls, the daemon facts and the ports table. When the selected machine is not connected it says it shows the last known state and leaves the ports out.
+- Tree: projects expanded by default; collapsing one is remembered in localStorage (`aven.nav`) per machine and project. Worktrees show their label (mono, see Worktree labels), PR badge, a pencil for uncommitted changes and one status mark per agent. A worktree counts as Projects for the active destination.
+- Bottom row: Search (the command palette), Create (quick create), the notification inbox (below); a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls, the daemon facts and the ports table. When the selected machine is not connected it says it shows the last known state and leaves the ports out.
 - While a file or folder from a Files view is dragged, a "Copy to" group of connected machines appears above the bottom row as drop targets.
 - Collapsed rail: icons only with tooltips; labels stay for screen readers; count badges sit on the icon's corner. The Projects icon opens the tree in a flyout beside the rail on hover or focus; it follows the button in the DOM, so Tab moves into it, and Escape closes it and returns focus to the icon.
 - Group labels in small caps; rows 26px, 13px text, 16px Lucide icons through the `Icon` wrapper in `icons.tsx` (18px in the nav, 1.75 stroke, never Unicode glyphs).
@@ -335,7 +346,7 @@ Project management across every connected machine, top to bottom:
 - Every block has its Loading, Error and Empty state.
 
 ### Projects page
-- One panel per connected machine (named only when several): a table of project, path, worktree count, agent count and open PRs with their check rollup and review state ("2 open · 1 failing · 1 changes requested", or "none open"). The project name is a disclosure button; expanding lists its worktrees with label (opens the worktree), branch, uncommitted, status marks and the PR badge, title and review state. Then an Add project panel with a machine choice when several are connected.
+- One panel per connected machine (named only when several): a table of project, path, worktree count, agent count and open PRs with their check rollup and review state ("2 open · 1 failing · 1 changes requested", or "none open"). The project name is a disclosure button; expanding lists its worktrees with label (opens the worktree), branch with an "uncommitted" tag beside it, status marks and the PR badge, title and review state. Then an Add project panel with a machine choice when several are connected.
 
 ### Worktree context panel
 - Right of the terminals, only while a worktree is open: tabs Files, PR, Ports (with a count) and Knowledge, and a close button. 300px by default; drag its left edge or focus the edge and use the arrow keys (Shift for 30px steps, Home/End for the limits) between 280 and 340px. Open/closed, width and tab are remembered (`aven.nav`).

@@ -55,7 +55,7 @@ export function PortsPanel({
   };
 
   return (
-    <section className="panel" aria-label="Ports">
+    <section className="panel ports-panel" aria-label="Ports">
       <div className="panel-head">
         <h2>Ports</h2>
         {remote ? (
@@ -74,6 +74,7 @@ export function PortsPanel({
       {!state.ports && !state.errors.ports && connected ? <LoadingState label="Listing ports…" /> : null}
       {state.ports && ports.length === 0 ? <EmptyState>Nothing is listening on {label(machine)}.</EmptyState> : null}
       {ports.length > 0 ? (
+        <div className="table-scroll">
         <table className="table ports-table">
           <thead>
             <tr>
@@ -90,13 +91,13 @@ export function PortsPanel({
               const wt = p.worktreeId ? state.worktrees.get(p.worktreeId) : undefined;
               return (
                 <tr key={`${p.address}:${p.port}`} aria-label={`Port ${p.port}`}>
-                  <td className="mono">{p.port}</td>
-                  <td className="mono muted">{p.address}</td>
-                  <td className="ellipsis" title={p.command || undefined}>
+                  <td className="mono port-num">{p.port}</td>
+                  <td className="mono muted port-addr">{p.address}</td>
+                  <td className="ellipsis port-proc" title={p.command || undefined}>
                     {portProcess(p)}
                     {p.pid && p.processName ? <span className="muted"> · {p.pid}</span> : null}
                   </td>
-                  <td className="ellipsis">
+                  <td className="ellipsis port-wt">
                     {wt ? (
                       <button type="button" className="link-btn mono" title={`${worktreeBranch(wt) || "no branch"} · ${wt.path}`} onClick={() => onWorktree(wt.id)}>
                         {worktreeLabel(wt, state.projects.get(wt.projectId)?.name)}
@@ -105,7 +106,7 @@ export function PortsPanel({
                       <span className="muted">—</span>
                     )}
                   </td>
-                  <td>
+                  <td className="port-act">
                     <div className="port-actions">
                       {remote && !fw ? (
                         <button
@@ -140,6 +141,7 @@ export function PortsPanel({
             })}
           </tbody>
         </table>
+        </div>
       ) : null}
       {action.error ? (
         <p className="form-error" role="alert">
@@ -150,6 +152,7 @@ export function PortsPanel({
       {forwards.length > 0 || hostState.errors.forwards ? <h3 className="sub-head">Forwards{remote ? ` from ${label(machine)}` : ""}</h3> : null}
       {hostState.errors.forwards ? <ErrorState message={hostState.errors.forwards} /> : null}
       {forwards.length > 0 ? (
+        <div className="table-scroll">
         <table className="table forwards-table" aria-label="Forwards">
           <tbody>
             {forwards.map((f) => (
@@ -157,6 +160,7 @@ export function PortsPanel({
             ))}
           </tbody>
         </table>
+        </div>
       ) : null}
     </section>
   );
@@ -179,23 +183,23 @@ function ForwardRow({
   const target = `${showMachine ? `${label(f.machineId)}:` : ""}${f.remoteHost && f.remoteHost !== "127.0.0.1" ? `${f.remoteHost}:` : ""}${f.remotePort}`;
   return (
     <tr aria-label={`Forward ${target}`}>
-      <td className="mono ellipsis" title={target}>
+      <td className="mono ellipsis fw-target" title={target}>
         {target}
       </td>
-      <td className="mono ellipsis">
+      <td className="mono ellipsis fw-url">
         <button type="button" className="link-btn mono" onClick={() => onOpenUrl(f.localUrl)}>
           {f.localUrl.replace(/^https?:\/\//, "")}
         </button>
       </td>
-      <td className="ellipsis">
+      <td className="ellipsis fw-status">
         <span className={`fw-state ${forwardStateText[f.state]}`}>{forwardStateText[f.state]}</span>
         {f.error ? <span className="bad-text"> · {f.error}</span> : null}
       </td>
-      <td className="num muted">
+      <td className="num muted fw-conns">
         {f.activeConnections} conn{f.activeConnections === 1 ? "" : "s"}
         {f.auto ? <span className="tag">auto</span> : null}
       </td>
-      <td>
+      <td className="fw-act">
         <div className="port-actions">
           <button
             type="button"

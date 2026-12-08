@@ -63,7 +63,7 @@ function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
 
 /** The Ports panel lives on the Machines page (for the selected machine). */
 async function ports() {
-  if (!within(main()).queryByRole("heading", { name: "Machines", level: 1 })) await openFromWorkspace("Machines…");
+  if (!within(main()).queryByRole("heading", { name: "Machines", level: 1 })) await openFromWorkspace("Machines");
   return screen.findByRole("region", { name: "Ports" });
 }
 
@@ -348,7 +348,7 @@ describe("headless browser", () => {
 
 describe("Coder", () => {
   async function openCoderTab() {
-    if (!within(main()).queryByRole("heading", { name: "Machines", level: 1 })) await openFromWorkspace("Machines…");
+    if (!within(main()).queryByRole("heading", { name: "Machines", level: 1 })) await openFromWorkspace("Machines");
     fireEvent.click(await within(main()).findByRole("button", { name: "Add machine" }));
     fireEvent.click(await screen.findByRole("tab", { name: "Coder" }));
   }
@@ -387,7 +387,7 @@ describe("Coder", () => {
     expect(m.kind).toBe(MachineKind.CODER);
     // The new machine is selected and shows as a Coder machine.
     await waitFor(() => expect(within(sidebar()).getByRole("button", { name: /^Workspace:/ }).textContent).toContain("web"));
-    await openFromWorkspace("Machines…");
+    await openFromWorkspace("Machines");
     const row = await within(main()).findByRole("button", { name: /^web/ });
     expect(row.className).toContain("active");
     expect(row.textContent).toContain("coder");

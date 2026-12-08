@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { AvenClient, type Transport } from "./client.js";
+import { AvenClient, AvenError, type Transport } from "./client.js";
+import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 
 const win = process.platform === "win32";
 const bin = join(import.meta.dirname, "../../../daemon/bin/host", win ? "avend.exe" : "avend");
@@ -109,13 +110,27 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
     expect(seqs).toEqual([1n, 2n, 3n]);
   });
 
+  it("lists profile templates without writing them", async () => {
+    const templates = await client.listProfileTemplates();
+    expect(templates.map((p) => p.name)).toEqual(["reviewer", "ci-fixer"]);
+    expect(templates.every((p) => p.description !== "" && p.systemPrompt !== "" && p.path === "")).toBe(true);
+    expect(templates[0]).toMatchObject({ kind: "claude-code", permissionMode: "plan" });
+    expect((await client.listAgentProfiles()).profiles).toEqual([]);
+  });
+
   it("saves, previews and deletes an agent profile", async () => {
     const list = await client.listAgentProfiles();
-    expect(list.profiles.map((p) => p.name)).toEqual(["ci-fixer", "reviewer"]);
+    expect(list.profiles).toEqual([]);
     expect(list.errors).toEqual([]);
 
     const saved = await client.saveAgentProfile({ name: "gem", kind: "gemini", model: "pro", mcpServers: { fs: { command: "mcp-fs" } } });
     expect(saved.path).toBe(join(dir, "home", "profiles", "gem.yaml"));
+
+    // create refuses an existing name; the stored profile stays as it was.
+    const err = await client.saveAgentProfile({ name: "gem", kind: "codex" }, { create: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AvenError);
+    expect(err).toMatchObject({ code: ErrorCode.ALREADY_EXISTS, message: "a profile named gem already exists" });
+    expect((await client.listAgentProfiles()).profiles.map((p) => [p.name, p.kind])).toEqual([["gem", "gemini"]]);
 
     const pv = await client.previewAgentProfile("gem", "hello");
     expect(pv.argv).toEqual(["gemini", "--model", "pro", "-i", "hello"]);

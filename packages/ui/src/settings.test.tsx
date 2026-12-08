@@ -86,6 +86,22 @@ describe("Profiles", () => {
     expect(remote.callsOf("listAgentProfiles").length).toBeGreaterThan(0);
   });
 
+  it("starts a profile from the daemon's templates and saves it only on Save", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    start(d);
+    fireEvent.click(await within(sidebar()).findByRole("button", { name: /^Profiles/ }));
+    await screen.findByText("No profiles yet. New can start one from a template.");
+    fireEvent.click(screen.getByRole("button", { name: "New ▾" }));
+    fireEvent.click(await within(screen.getByRole("menu", { name: "New profile" })).findByRole("menuitem", { name: /^ci-fixer/ }));
+    expect(d.callsOf("listProfileTemplates").length).toBeGreaterThan(0);
+    expect(d.profiles.size).toBe(0);
+    const form = screen.getByRole("form", { name: "Profile" });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await screen.findByText("/home/dev/.aven/profiles/ci-fixer.yaml");
+    expect(d.profiles.get("ci-fixer")).toMatchObject({ kind: "claude-code", systemPrompt: "You fix failing CI jobs." });
+    expect(d.callsOf("saveAgentProfile")).toMatchObject([{ create: true }]);
+  });
+
   it("starts an agent with a profile from the worktree menu and shows its terminal", async () => {
     const { d, wt } = seeded();
     start(d);

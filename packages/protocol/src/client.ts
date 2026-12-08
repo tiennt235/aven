@@ -452,8 +452,14 @@ export class AvenClient {
     return this.request({ case: "listAgentProfiles", value: {} }, "agentProfileList");
   }
 
-  saveAgentProfile(profile: Init<typeof AgentProfileSchema>): Promise<AgentProfile> {
-    return this.request({ case: "saveAgentProfile", value: { profile } }, "agentProfile");
+  /** Built-in starting points for New; the daemon never writes them. */
+  async listProfileTemplates(): Promise<AgentProfile[]> {
+    return (await this.request({ case: "listProfileTemplates", value: {} }, "agentProfileList")).profiles;
+  }
+
+  /** With create, an existing profile of that name fails with ALREADY_EXISTS. */
+  saveAgentProfile(profile: Init<typeof AgentProfileSchema>, opts: { create?: boolean } = {}): Promise<AgentProfile> {
+    return this.request({ case: "saveAgentProfile", value: { profile, create: opts.create ?? false } }, "agentProfile");
   }
 
   async deleteAgentProfile(name: string): Promise<void> {

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/profiles.proto.
  */
 export const file_aven_v1_profiles: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Byb2ZpbGVzLnByb3RvEgdhdmVuLnYxItsDCgxBZ2VudFByb2ZpbGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIMCgRraW5kGAMgASgJEg0KBW1vZGVsGAQgASgJEhUKDXN5c3RlbV9wcm9tcHQYBSABKAkSFgoOaW5pdGlhbF9wcm9tcHQYBiABKAkSOgoLbWNwX3NlcnZlcnMYByADKAsyJS5hdmVuLnYxLkFnZW50UHJvZmlsZS5NY3BTZXJ2ZXJzRW50cnkSFQoNYWxsb3dlZF90b29scxgIIAMoCRIYChBkaXNhbGxvd2VkX3Rvb2xzGAkgAygJEhcKD3Blcm1pc3Npb25fbW9kZRgKIAEoCRISCgpleHRyYV9hcmdzGAsgAygJEisKA2VudhgMIAMoCzIeLmF2ZW4udjEuQWdlbnRQcm9maWxlLkVudkVudHJ5EhQKDG5ld193b3JrdHJlZRgNIAEoCBIMCgRwYXRoGA4gASgJGkUKD01jcFNlcnZlcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5hdmVuLnYxLk1jcFNlcnZlcjoCOAEaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLvAQoJTWNwU2VydmVyEg8KB2NvbW1hbmQYASABKAkSDAoEYXJncxgCIAMoCRIoCgNlbnYYAyADKAsyGy5hdmVuLnYxLk1jcFNlcnZlci5FbnZFbnRyeRILCgN1cmwYBCABKAkSMAoHaGVhZGVycxgFIAMoCzIfLmF2ZW4udjEuTWNwU2VydmVyLkhlYWRlcnNFbnRyeRoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi4KDEhlYWRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIksKEEFnZW50UHJvZmlsZUxpc3QSJwoIcHJvZmlsZXMYASADKAsyFS5hdmVuLnYxLkFnZW50UHJvZmlsZRIOCgZlcnJvcnMYAiADKAkiGgoYTGlzdEFnZW50UHJvZmlsZXNSZXF1ZXN0IkEKF1NhdmVBZ2VudFByb2ZpbGVSZXF1ZXN0EiYKB3Byb2ZpbGUYASABKAsyFS5hdmVuLnYxLkFnZW50UHJvZmlsZSIpChlEZWxldGVBZ2VudFByb2ZpbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkiOgoaUHJldmlld0FnZW50UHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIOCgZwcm9tcHQYAiABKAkiqAEKE0FnZW50UHJvZmlsZVByZXZpZXcSDAoEYXJndhgBIAMoCRILCgNlbnYYAiADKAkSNgoFZmlsZXMYAyADKAsyJy5hdmVuLnYxLkFnZW50UHJvZmlsZVByZXZpZXcuRmlsZXNFbnRyeRIQCgh3YXJuaW5ncxgEIAMoCRosCgpGaWxlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
+  fileDesc("ChZhdmVuL3YxL3Byb2ZpbGVzLnByb3RvEgdhdmVuLnYxItsDCgxBZ2VudFByb2ZpbGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIMCgRraW5kGAMgASgJEg0KBW1vZGVsGAQgASgJEhUKDXN5c3RlbV9wcm9tcHQYBSABKAkSFgoOaW5pdGlhbF9wcm9tcHQYBiABKAkSOgoLbWNwX3NlcnZlcnMYByADKAsyJS5hdmVuLnYxLkFnZW50UHJvZmlsZS5NY3BTZXJ2ZXJzRW50cnkSFQoNYWxsb3dlZF90b29scxgIIAMoCRIYChBkaXNhbGxvd2VkX3Rvb2xzGAkgAygJEhcKD3Blcm1pc3Npb25fbW9kZRgKIAEoCRISCgpleHRyYV9hcmdzGAsgAygJEisKA2VudhgMIAMoCzIeLmF2ZW4udjEuQWdlbnRQcm9maWxlLkVudkVudHJ5EhQKDG5ld193b3JrdHJlZRgNIAEoCBIMCgRwYXRoGA4gASgJGkUKD01jcFNlcnZlcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5hdmVuLnYxLk1jcFNlcnZlcjoCOAEaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLvAQoJTWNwU2VydmVyEg8KB2NvbW1hbmQYASABKAkSDAoEYXJncxgCIAMoCRIoCgNlbnYYAyADKAsyGy5hdmVuLnYxLk1jcFNlcnZlci5FbnZFbnRyeRILCgN1cmwYBCABKAkSMAoHaGVhZGVycxgFIAMoCzIfLmF2ZW4udjEuTWNwU2VydmVyLkhlYWRlcnNFbnRyeRoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi4KDEhlYWRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIksKEEFnZW50UHJvZmlsZUxpc3QSJwoIcHJvZmlsZXMYASADKAsyFS5hdmVuLnYxLkFnZW50UHJvZmlsZRIOCgZlcnJvcnMYAiADKAkiGgoYTGlzdEFnZW50UHJvZmlsZXNSZXF1ZXN0Ih0KG0xpc3RQcm9maWxlVGVtcGxhdGVzUmVxdWVzdCJRChdTYXZlQWdlbnRQcm9maWxlUmVxdWVzdBImCgdwcm9maWxlGAEgASgLMhUuYXZlbi52MS5BZ2VudFByb2ZpbGUSDgoGY3JlYXRlGAIgASgIIikKGURlbGV0ZUFnZW50UHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCSI6ChpQcmV2aWV3QWdlbnRQcm9maWxlUmVxdWVzdBIMCgRuYW1lGAEgASgJEg4KBnByb21wdBgCIAEoCSKoAQoTQWdlbnRQcm9maWxlUHJldmlldxIMCgRhcmd2GAEgAygJEgsKA2VudhgCIAMoCRI2CgVmaWxlcxgDIAMoCzInLmF2ZW4udjEuQWdlbnRQcm9maWxlUHJldmlldy5GaWxlc0VudHJ5EhAKCHdhcm5pbmdzGAQgAygJGiwKCkZpbGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * A reusable agent definition ("bot"). Stored as YAML files in
@@ -195,6 +195,23 @@ export const ListAgentProfilesRequestSchema: GenMessage<ListAgentProfilesRequest
   messageDesc(file_aven_v1_profiles, 3);
 
 /**
+ * Lists the built-in profile templates. A template is an AgentProfile
+ * without a path: the daemon never writes it; the UI saves a copy when
+ * the user starts a profile from it.
+ *
+ * @generated from message aven.v1.ListProfileTemplatesRequest
+ */
+export type ListProfileTemplatesRequest = Message<"aven.v1.ListProfileTemplatesRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.ListProfileTemplatesRequest.
+ * Use `create(ListProfileTemplatesRequestSchema)` to create a new message.
+ */
+export const ListProfileTemplatesRequestSchema: GenMessage<ListProfileTemplatesRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_profiles, 4);
+
+/**
  * Creates or replaces <name>.yaml.
  *
  * @generated from message aven.v1.SaveAgentProfileRequest
@@ -204,6 +221,14 @@ export type SaveAgentProfileRequest = Message<"aven.v1.SaveAgentProfileRequest">
    * @generated from field: aven.v1.AgentProfile profile = 1;
    */
   profile?: AgentProfile | undefined;
+
+  /**
+   * Create only: when <name>.yaml exists, fail with ALREADY_EXISTS and
+   * write nothing.
+   *
+   * @generated from field: bool create = 2;
+   */
+  create: boolean;
 };
 
 /**
@@ -211,7 +236,7 @@ export type SaveAgentProfileRequest = Message<"aven.v1.SaveAgentProfileRequest">
  * Use `create(SaveAgentProfileRequestSchema)` to create a new message.
  */
 export const SaveAgentProfileRequestSchema: GenMessage<SaveAgentProfileRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_profiles, 4);
+  messageDesc(file_aven_v1_profiles, 5);
 
 /**
  * @generated from message aven.v1.DeleteAgentProfileRequest
@@ -228,7 +253,7 @@ export type DeleteAgentProfileRequest = Message<"aven.v1.DeleteAgentProfileReque
  * Use `create(DeleteAgentProfileRequestSchema)` to create a new message.
  */
 export const DeleteAgentProfileRequestSchema: GenMessage<DeleteAgentProfileRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_profiles, 5);
+  messageDesc(file_aven_v1_profiles, 6);
 
 /**
  * Shows what a profile would run, without starting it.
@@ -252,7 +277,7 @@ export type PreviewAgentProfileRequest = Message<"aven.v1.PreviewAgentProfileReq
  * Use `create(PreviewAgentProfileRequestSchema)` to create a new message.
  */
 export const PreviewAgentProfileRequestSchema: GenMessage<PreviewAgentProfileRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_profiles, 6);
+  messageDesc(file_aven_v1_profiles, 7);
 
 /**
  * @generated from message aven.v1.AgentProfilePreview
@@ -289,5 +314,5 @@ export type AgentProfilePreview = Message<"aven.v1.AgentProfilePreview"> & {
  * Use `create(AgentProfilePreviewSchema)` to create a new message.
  */
 export const AgentProfilePreviewSchema: GenMessage<AgentProfilePreview> = /*@__PURE__*/
-  messageDesc(file_aven_v1_profiles, 7);
+  messageDesc(file_aven_v1_profiles, 8);
 

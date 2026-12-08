@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
 	"gopkg.in/yaml.v3"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
@@ -185,8 +186,9 @@ func (s *Service) Profile(name string) (*avenv1.AgentProfile, error) {
 }
 
 // SaveProfile creates or replaces <name>.yaml atomically and returns the
-// profile as stored.
-func (s *Service) SaveProfile(p *avenv1.AgentProfile) (*avenv1.AgentProfile, error) {
+// profile as stored. With create, an existing file is ALREADY_EXISTS and
+// stays as it is.
+func (s *Service) SaveProfile(p *avenv1.AgentProfile, create bool) (*avenv1.AgentProfile, error) {
 	if err := validateProfile(p); err != nil {
 		return nil, rpc.InvalidArgument("%v", err)
 	}
@@ -198,7 +200,10 @@ func (s *Service) SaveProfile(p *avenv1.AgentProfile) (*avenv1.AgentProfile, err
 		return nil, err
 	}
 	path := s.profilePath(p.GetName())
-	if err := writeFileAtomic(path, data); err != nil {
+	if err := writeFileAtomic(path, data, create); err != nil {
+		if create && errors.Is(err, fs.ErrExist) {
+			return nil, rpc.AlreadyExists("a profile named %s already exists", p.GetName())
+		}
 		return nil, err
 	}
 	return parseProfile(path, data)
@@ -235,7 +240,10 @@ func (s *Service) profilePath(name string) string {
 	return filepath.Join(s.opts.ProfilesDir, name+".yaml")
 }
 
-func writeFileAtomic(path string, data []byte) error {
+// writeFileAtomic writes data to a temp file in path's dir, then moves it
+// into place. With noReplace it links instead of renaming, so an existing
+// path fails with fs.ErrExist and is left untouched, even under a race.
+func writeFileAtomic(path string, data []byte, noReplace bool) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
@@ -252,11 +260,15 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+	if noReplace {
+		return os.Link(tmp.Name(), path) // the deferred Remove drops the temp name
+	}
 	return os.Rename(tmp.Name(), path)
 }
 
-// exampleProfiles are written once, when the profiles dir does not exist.
-var exampleProfiles = []*avenv1.AgentProfile{
+// profileTemplates are starting points the UI offers under New. The
+// daemon never writes them: a profile exists only once the user saves it.
+var profileTemplates = []*avenv1.AgentProfile{
 	{
 		Name:           "reviewer",
 		Description:    "Reviews the current branch's changes without editing files",
@@ -276,16 +288,11 @@ var exampleProfiles = []*avenv1.AgentProfile{
 	},
 }
 
-// ensureExampleProfiles writes the examples on first run only: an existing
-// dir, even an empty one, means the user has managed profiles already.
-func (s *Service) ensureExampleProfiles() error {
-	if _, err := os.Stat(s.opts.ProfilesDir); !errors.Is(err, fs.ErrNotExist) {
-		return err
+// ProfileTemplates returns copies of the built-in templates.
+func ProfileTemplates() *avenv1.AgentProfileList {
+	list := &avenv1.AgentProfileList{Profiles: make([]*avenv1.AgentProfile, 0, len(profileTemplates))}
+	for _, p := range profileTemplates {
+		list.Profiles = append(list.Profiles, proto.Clone(p).(*avenv1.AgentProfile))
 	}
-	for _, p := range exampleProfiles {
-		if _, err := s.SaveProfile(p); err != nil {
-			return fmt.Errorf("example profile %s: %w", p.Name, err)
-		}
-	}
-	return nil
+	return list
 }

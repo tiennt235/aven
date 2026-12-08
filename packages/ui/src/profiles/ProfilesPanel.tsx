@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { AgentProfile, AgentProfileList, AgentProfilePreview, AvenClient } from "@aven/protocol";
+import { useOverlay } from "../overlay.js";
 import { useAction } from "../useAction.js";
 import {
   CLAUDE_PERMISSION_MODES,
@@ -18,15 +19,18 @@ const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 /** The client calls the profiles UI uses; an AvenClient has them all. */
 export type ProfilesClient = Pick<
   AvenClient,
-  "listAgentProfiles" | "saveAgentProfile" | "deleteAgentProfile" | "previewAgentProfile" | "readFile" | "writeFile"
+  "listAgentProfiles" | "listProfileTemplates" | "saveAgentProfile" | "deleteAgentProfile" | "previewAgentProfile" | "readFile" | "writeFile"
 >;
 
 export interface ProfilesPanelProps {
   client: ProfilesClient;
 }
 
-/** "new" while creating a profile; otherwise the selected profile's name. */
-type Selection = { name: string } | "new" | null;
+/**
+ * The selected profile's name, or a new profile: blank, or prefilled from a
+ * template. seq keys the editor, so picking New again starts over.
+ */
+type Selection = { name: string } | { template: AgentProfile | null; seq: number } | null;
 
 /**
  * Agent profiles: the list (with files that failed to parse), an editor
@@ -36,6 +40,8 @@ type Selection = { name: string } | "new" | null;
 export function ProfilesPanel({ client }: ProfilesPanelProps) {
   const [list, setList] = useState<AgentProfileList | null>(null);
   const [sel, setSel] = useState<Selection>(null);
+  const [templates, setTemplates] = useState<AgentProfile[] | null>(null);
+  const [templatesError, setTemplatesError] = useState("");
   const load = useAction();
 
   const reload = useCallback(async () => {
@@ -49,27 +55,39 @@ export function ProfilesPanel({ client }: ProfilesPanelProps) {
     void reload();
   }, [reload]);
 
-  const selected = sel && sel !== "new" ? list?.profiles.find((p) => p.name === sel.name) : undefined;
+  // Templates only fill the New menu: without them, Blank still works.
+  useEffect(() => {
+    let live = true;
+    client.listProfileTemplates().then(
+      (t) => live && setTemplates(t),
+      (e: unknown) => live && setTemplatesError(e instanceof Error ? e.message : String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client]);
+
+  const selectedName = sel && "name" in sel ? sel.name : null;
+  const selected = selectedName !== null ? list?.profiles.find((p) => p.name === selectedName) : undefined;
+  const startNew = (template: AgentProfile | null) => setSel((s) => ({ template, seq: s && "seq" in s ? s.seq + 1 : 0 }));
 
   return (
     <div className="profiles">
       <aside className="profiles-list" aria-label="Agent profiles">
         <div className="section-head first">
           <h2>Profiles</h2>
-          <button type="button" className="btn small-btn" onClick={() => setSel("new")}>
-            New
-          </button>
+          <NewProfileMenu templates={templates} error={templatesError} onPick={startNew} />
         </div>
         {load.error ? <p className="form-error" role="alert">{load.error}</p> : null}
         {list === null && !load.error ? <p className="muted">Loading…</p> : null}
-        {list && list.profiles.length === 0 ? <p className="muted">No profiles yet.</p> : null}
+        {list && list.profiles.length === 0 ? <p className="muted">No profiles yet. New can start one from a template.</p> : null}
         <ul className="tree">
           {list?.profiles.map((p) => (
             <li key={p.name}>
               <button
                 type="button"
-                className={`profile-item${sel !== "new" && sel?.name === p.name ? " active" : ""}`}
-                aria-current={sel !== "new" && sel?.name === p.name ? "true" : undefined}
+                className={`profile-item${selectedName === p.name ? " active" : ""}`}
+                aria-current={selectedName === p.name ? "true" : undefined}
                 onClick={() => setSel({ name: p.name })}
               >
                 <span className="mono">{p.name}</span>
@@ -92,11 +110,13 @@ export function ProfilesPanel({ client }: ProfilesPanelProps) {
         ) : null}
       </aside>
       <section className="profiles-main">
-        {sel === "new" ? (
+        {sel && "seq" in sel ? (
           <ProfileEditor
-            key="new"
+            key={`new-${sel.seq}`}
             client={client}
             profile={null}
+            template={sel.template}
+            existing={list?.profiles.map((p) => p.name) ?? []}
             onSaved={async (p) => {
               await reload();
               setSel({ name: p.name });
@@ -124,6 +144,91 @@ export function ProfilesPanel({ client }: ProfilesPanelProps) {
   );
 }
 
+/**
+ * "New ▾": Blank, then each template with its description. Picking one
+ * opens an unsaved editor; nothing is written until Save.
+ */
+function NewProfileMenu({
+  templates,
+  error,
+  onPick,
+}: {
+  templates: AgentProfile[] | null;
+  error: string;
+  onPick: (template: AgentProfile | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useOverlay(menu, open);
+
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) button.current?.focus();
+  };
+
+  // Close on outside click or Escape; focus the first item on open.
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const down = (e: MouseEvent) => root.current?.contains(e.target as Node) || close(false);
+    const key = (e: globalThis.KeyboardEvent) => e.key === "Escape" && close(true);
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  // Arrow keys move between items; Tab works too.
+  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
+
+  const pick = (t: AgentProfile | null) => {
+    close(false);
+    onPick(t);
+  };
+
+  return (
+    <div className="menu-root" ref={root}>
+      <button
+        ref={button}
+        type="button"
+        className="btn small-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => (open ? close(false) : setOpen(true))}
+      >
+        New ▾
+      </button>
+      {open ? (
+        <div className="menu profiles-new-menu" role="menu" aria-label="New profile" ref={menu} onKeyDown={arrows}>
+          <button type="button" role="menuitem" className="menu-item" onClick={() => pick(null)}>
+            <span className="grow">Blank</span>
+          </button>
+          <div className="menu-sep" role="separator" />
+          {templates === null && !error ? <p className="quiet menu-note">Loading templates…</p> : null}
+          {error ? <p className="quiet menu-note">Templates did not load: {error}</p> : null}
+          {templates?.map((t) => (
+            <button key={t.name} type="button" role="menuitem" className="menu-item profile-template" onClick={() => pick(t)}>
+              <span className="mono">{t.name}</span>
+              {t.description ? <span className="muted small">{t.description}</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function kindLabel(id: string): string {
   return KINDS.find((k) => k.id === id)?.label ?? id;
 }
@@ -131,15 +236,24 @@ function kindLabel(id: string): string {
 function ProfileEditor({
   client,
   profile,
+  template = null,
+  existing = [],
   onSaved,
   onDeleted,
 }: {
   client: ProfilesClient;
   profile: AgentProfile | null;
+  /** Prefills a new profile; ignored when editing one. */
+  template?: AgentProfile | null;
+  /** Names already taken; a new profile may not reuse one. */
+  existing?: string[];
   onSaved: (p: AgentProfile) => Promise<void> | void;
   onDeleted: () => Promise<void> | void;
 }) {
-  const [draft, setDraft] = useState<ProfileDraft>(() => (profile ? toDraft(profile) : emptyDraft()));
+  const [draft, setDraft] = useState<ProfileDraft>(() => {
+    const from = profile ?? template;
+    return from ? toDraft(from) : emptyDraft();
+  });
   const [tab, setTab] = useState<"form" | "yaml">("form");
   const [problems, setProblems] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -159,12 +273,17 @@ function ProfileEditor({
     setDirty(true);
   };
 
+  // A new profile never replaces one: Save waits for a free name, and the
+  // daemon refuses (create) if one appeared meanwhile.
+  const taken = !profile && existing.includes(draft.name.trim()) ? draft.name.trim() : "";
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (taken) return;
     const { profile: p, problems } = fromDraft(draft);
     setProblems(problems);
     if (problems.length) return;
-    const saved = await save.run(() => client.saveAgentProfile(p));
+    const saved = await save.run(() => client.saveAgentProfile(p, { create: !profile }));
     if (saved) {
       setDirty(false);
       await onSaved(saved);
@@ -211,10 +330,12 @@ function ProfileEditor({
         <YamlTab client={client} profile={profile} onSaved={() => onSaved(profile)} />
       ) : (
         <form className="profile-form" onSubmit={submit} aria-label="Profile">
-          <Field label="Name">
+          <Field label="Name" error={taken ? `A profile named ${taken} already exists` : undefined} errorId="profile-name-taken">
             <input
               className="input mono"
               value={draft.name}
+              aria-invalid={taken ? true : undefined}
+              aria-describedby={taken ? "profile-name-taken" : undefined}
               readOnly={!!profile}
               placeholder="pr-reviewer"
               onChange={(e) => set("name", e.target.value)}
@@ -286,7 +407,7 @@ function ProfileEditor({
           ) : null}
           {save.error ? <p className="form-error" role="alert">{save.error}</p> : null}
           <div className="row">
-            <button type="submit" className="btn primary" disabled={save.busy}>
+            <button type="submit" className="btn primary" disabled={save.busy || !!taken}>
               Save
             </button>
             {profile ? (
@@ -314,12 +435,30 @@ function ProfileEditor({
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Field({
+  label,
+  hint,
+  error,
+  errorId,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  /** Shown under the input; the input points at it with aria-describedby={errorId}. */
+  error?: string;
+  errorId?: string;
+  children: ReactNode;
+}) {
   return (
     <label className="profile-field">
       <span className="profile-label">{label}</span>
       {children}
       {hint ? <span className="muted small">{hint}</span> : null}
+      {error ? (
+        <span id={errorId} className="form-error" role="alert">
+          {error}
+        </span>
+      ) : null}
     </label>
   );
 }

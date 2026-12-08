@@ -53,13 +53,17 @@ func Errorf(code avenv1.ErrorCode, format string, args ...any) *Error {
 	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
 }
 
-// NotFound, InvalidArgument: shorthands for the common cases.
+// NotFound, InvalidArgument, AlreadyExists: shorthands for the common cases.
 func NotFound(format string, args ...any) *Error {
 	return Errorf(avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, format, args...)
 }
 
 func InvalidArgument(format string, args ...any) *Error {
 	return Errorf(avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, format, args...)
+}
+
+func AlreadyExists(format string, args ...any) *Error {
+	return Errorf(avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS, format, args...)
 }
 
 type handler struct {

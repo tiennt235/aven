@@ -143,9 +143,6 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 	if err != nil {
 		return nil, fmt.Errorf("agents: recover: %w", err)
 	}
-	if err := s.ensureExampleProfiles(); err != nil {
-		return nil, fmt.Errorf("agents: %w", err)
-	}
 	return s, nil
 }
 
@@ -185,8 +182,12 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: list}}, nil
 	})
+	srv.Unary("list_profile_templates", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: ProfileTemplates()}}, nil
+	})
 	srv.Unary("save_agent_profile", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		p, err := s.SaveProfile(f.GetSaveAgentProfile().GetProfile())
+		r := f.GetSaveAgentProfile()
+		p, err := s.SaveProfile(r.GetProfile(), r.GetCreate())
 		if err != nil {
 			return nil, err
 		}

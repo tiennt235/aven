@@ -317,7 +317,7 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 .dot.connecting { background: transparent; border: 2px solid var(--warning); }
 .dot.disconnected { background: var(--danger); border-radius: var(--radius-xs); }
 
-.main { overflow: auto; padding: 28px 32px 40px; min-width: 0; }
+.main { position: relative; overflow: auto; padding: 28px 32px 40px; min-width: 0; }
 .main.flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .main-header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 20px; min-height: 28px; }
 .main-header h1 { font-size: var(--text-xl); font-weight: 600; margin: 0; }
@@ -953,6 +953,7 @@ button.caret-btn:hover { background: var(--surface-hover); color: var(--foregrou
   .facts { grid-template-columns: 110px minmax(0, 1fr); }
   .facts dd { overflow-wrap: anywhere; }
   .main-header h1 { display: none; } /* the top bar names the page */
+  .main-header:has(> h1:only-child) { display: none; }
   .table td:first-child { width: 96px; }
   .table td.num { width: 88px; white-space: nowrap; }
   .panel:has(.ports-table) { overflow-x: auto; }

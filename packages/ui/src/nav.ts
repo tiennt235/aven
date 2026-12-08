@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Project, Worktree } from "@aven/protocol";
 import { HOST } from "./fleet.js";
 import { worktreeOrder } from "./model.js";
@@ -186,15 +186,27 @@ export function useNav() {
     }));
   }, []);
   const toggleSidebar = useCallback(() => setPrefs((p) => ({ ...p, collapsed: !p.collapsed })), []);
+  /** Opened together with a view change (Home's "open PR"): the change does not close it. */
+  const keepSheet = useRef(false);
   const setPanelOpen = useCallback(
-    (open: boolean) => (sheet ? setSheetOpen(open) : setPrefs((p) => ({ ...p, panelOpen: open }))),
+    (open: boolean) => {
+      keepSheet.current = open;
+      if (sheet) setSheetOpen(open);
+      else setPrefs((p) => ({ ...p, panelOpen: open }));
+    },
     [sheet],
   );
   const panelOpen = sheet ? sheetOpen : prefs.panelOpen;
   const setPanelWidth = useCallback((w: number) => setPrefs((p) => ({ ...p, panelWidth: clampPanel(w) })), []);
   const setPanelTab = useCallback((t: PanelTab) => setPrefs((p) => ({ ...p, panelTab: t })), []);
   // The sheet closes when the view changes.
-  useEffect(() => setSheetOpen(false), [view]);
+  useEffect(() => {
+    if (!keepSheet.current) setSheetOpen(false);
+  }, [view]);
+  // The flag lasts one render: a later view change closes the sheet again.
+  useEffect(() => {
+    keepSheet.current = false;
+  });
 
   return {
     machine,

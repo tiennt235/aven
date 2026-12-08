@@ -61,7 +61,11 @@ function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
   return { conn, openExternal };
 }
 
-const ports = () => screen.findByRole("region", { name: "Ports" });
+/** The Ports panel lives on the Machines page (for the selected machine). */
+async function ports() {
+  if (!within(main()).queryByRole("heading", { name: "Machines", level: 1 })) await openFromWorkspace("Machines…");
+  return screen.findByRole("region", { name: "Ports" });
+}
 
 const selectMachine = switchMachine;
 
@@ -189,7 +193,7 @@ describe("URLs from agents", () => {
     const s = remote.addSession({ worktreeId: remoteWt.id });
     const bh = fakeBrowserHost();
     const { openExternal } = start(d, { browserHost: bh.host });
-    await screen.findByRole("region", { name: "Ports" });
+    await within(main()).findByRole("heading", { name: "Sessions" });
     await waitFor(() => expect(remote.callsOf("watchEvents").length).toBeGreaterThan(0));
 
     act(() => remote.requestUrl("http://localhost:5173/app/login?next=%2F#top", s.id));

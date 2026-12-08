@@ -50,7 +50,7 @@ describe("navigation", () => {
     press({ key: "4", code: "Digit4", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Knowledge"));
     press({ key: "1", code: "Digit1", ctrlKey: true });
-    await waitFor(() => expect(h1()).toBe("laptop"));
+    await waitFor(() => expect(h1()).toBe("Home"));
   });
 
   it("counts knowledge drafts awaiting review on the Knowledge destination", async () => {
@@ -76,7 +76,12 @@ describe("navigation", () => {
     const { d } = seeded();
     start(d);
     fireEvent.click(await within(destinations()).findByRole("button", { name: "Projects" }));
-    fireEvent.click(await within(main()).findByRole("button", { name: "docs" }));
+    // The Projects page: expand docs, open its main checkout.
+    const docs = await within(main()).findByRole("button", { name: "docs" });
+    expect(docs.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(docs);
+    expect(docs.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(within(main()).getByRole("button", { name: "main" }));
     await waitFor(() => expect(shownWorktree()).toBe("main"));
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
     expect([...crumbs.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["laptop", "Projects", "docs", "main"]);

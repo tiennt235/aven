@@ -5,6 +5,7 @@ import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { AvenClient, Session } from "@aven/protocol";
 import { onFontsLoaded, terminalFontFamily } from "./fonts.js";
+import { markOpen } from "./attached.js";
 import { isExited } from "./model.js";
 import { useOverlay } from "./overlay.js";
 import { TerminalLink } from "./terminalLink.js";
@@ -30,6 +31,8 @@ export function TerminalPane({
   const [menu, setMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
   const menuEl = useRef<HTMLDivElement>(null);
   useOverlay(menuEl, menu !== null);
+  // "open here" in the Sessions table: this client has a terminal for it.
+  useEffect(() => (client ? markOpen(session.id) : undefined), [client, session.id]);
   const distill = useRef(onDistill);
   distill.current = onDistill;
   const host = useRef<HTMLDivElement>(null);

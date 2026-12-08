@@ -452,6 +452,11 @@ export class AvenClient {
     return this.request({ case: "listAgentProfiles", value: {} }, "agentProfileList");
   }
 
+  /** Built-in starting points for New; the daemon never writes them. */
+  async listProfileTemplates(): Promise<AgentProfile[]> {
+    return (await this.request({ case: "listProfileTemplates", value: {} }, "agentProfileList")).profiles;
+  }
+
   saveAgentProfile(profile: Init<typeof AgentProfileSchema>): Promise<AgentProfile> {
     return this.request({ case: "saveAgentProfile", value: { profile } }, "agentProfile");
   }

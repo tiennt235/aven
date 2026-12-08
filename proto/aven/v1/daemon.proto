@@ -112,6 +112,8 @@ message ClientFrame {
     SaveAgentProfileRequest save_agent_profile = 111;
     DeleteAgentProfileRequest delete_agent_profile = 112;
     PreviewAgentProfileRequest preview_agent_profile = 113;
+    // Answered with agent_profile_list; errors is always empty.
+    ListProfileTemplatesRequest list_profile_templates = 114;
 
     // Knowledge vaults (knowledge.proto); host daemon.
     ListVaultsRequest list_vaults = 120;

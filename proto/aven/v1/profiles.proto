@@ -52,6 +52,11 @@ message AgentProfileList {
 
 message ListAgentProfilesRequest {}
 
+// Lists the built-in profile templates. A template is an AgentProfile
+// without a path: the daemon never writes it; the UI saves a copy when
+// the user starts a profile from it.
+message ListProfileTemplatesRequest {}
+
 // Creates or replaces <name>.yaml.
 message SaveAgentProfileRequest {
   AgentProfile profile = 1;

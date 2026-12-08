@@ -109,9 +109,17 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
     expect(seqs).toEqual([1n, 2n, 3n]);
   });
 
+  it("lists profile templates without writing them", async () => {
+    const templates = await client.listProfileTemplates();
+    expect(templates.map((p) => p.name)).toEqual(["reviewer", "ci-fixer"]);
+    expect(templates.every((p) => p.description !== "" && p.systemPrompt !== "" && p.path === "")).toBe(true);
+    expect(templates[0]).toMatchObject({ kind: "claude-code", permissionMode: "plan" });
+    expect((await client.listAgentProfiles()).profiles).toEqual([]);
+  });
+
   it("saves, previews and deletes an agent profile", async () => {
     const list = await client.listAgentProfiles();
-    expect(list.profiles.map((p) => p.name)).toEqual(["ci-fixer", "reviewer"]);
+    expect(list.profiles).toEqual([]);
     expect(list.errors).toEqual([]);
 
     const saved = await client.saveAgentProfile({ name: "gem", kind: "gemini", model: "pro", mcpServers: { fs: { command: "mcp-fs" } } });

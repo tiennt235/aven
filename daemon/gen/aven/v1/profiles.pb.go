@@ -349,6 +349,45 @@ func (*ListAgentProfilesRequest) Descriptor() ([]byte, []int) {
 	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{3}
 }
 
+// Lists the built-in profile templates. A template is an AgentProfile
+// without a path: the daemon never writes it; the UI saves a copy when
+// the user starts a profile from it.
+type ListProfileTemplatesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProfileTemplatesRequest) Reset() {
+	*x = ListProfileTemplatesRequest{}
+	mi := &file_aven_v1_profiles_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProfileTemplatesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProfileTemplatesRequest) ProtoMessage() {}
+
+func (x *ListProfileTemplatesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_profiles_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProfileTemplatesRequest.ProtoReflect.Descriptor instead.
+func (*ListProfileTemplatesRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{4}
+}
+
 // Creates or replaces <name>.yaml.
 type SaveAgentProfileRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -359,7 +398,7 @@ type SaveAgentProfileRequest struct {
 
 func (x *SaveAgentProfileRequest) Reset() {
 	*x = SaveAgentProfileRequest{}
-	mi := &file_aven_v1_profiles_proto_msgTypes[4]
+	mi := &file_aven_v1_profiles_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -371,7 +410,7 @@ func (x *SaveAgentProfileRequest) String() string {
 func (*SaveAgentProfileRequest) ProtoMessage() {}
 
 func (x *SaveAgentProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_profiles_proto_msgTypes[4]
+	mi := &file_aven_v1_profiles_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -384,7 +423,7 @@ func (x *SaveAgentProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAgentProfileRequest.ProtoReflect.Descriptor instead.
 func (*SaveAgentProfileRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{4}
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SaveAgentProfileRequest) GetProfile() *AgentProfile {
@@ -403,7 +442,7 @@ type DeleteAgentProfileRequest struct {
 
 func (x *DeleteAgentProfileRequest) Reset() {
 	*x = DeleteAgentProfileRequest{}
-	mi := &file_aven_v1_profiles_proto_msgTypes[5]
+	mi := &file_aven_v1_profiles_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -415,7 +454,7 @@ func (x *DeleteAgentProfileRequest) String() string {
 func (*DeleteAgentProfileRequest) ProtoMessage() {}
 
 func (x *DeleteAgentProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_profiles_proto_msgTypes[5]
+	mi := &file_aven_v1_profiles_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -428,7 +467,7 @@ func (x *DeleteAgentProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentProfileRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAgentProfileRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{5}
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DeleteAgentProfileRequest) GetName() string {
@@ -449,7 +488,7 @@ type PreviewAgentProfileRequest struct {
 
 func (x *PreviewAgentProfileRequest) Reset() {
 	*x = PreviewAgentProfileRequest{}
-	mi := &file_aven_v1_profiles_proto_msgTypes[6]
+	mi := &file_aven_v1_profiles_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -461,7 +500,7 @@ func (x *PreviewAgentProfileRequest) String() string {
 func (*PreviewAgentProfileRequest) ProtoMessage() {}
 
 func (x *PreviewAgentProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_profiles_proto_msgTypes[6]
+	mi := &file_aven_v1_profiles_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -474,7 +513,7 @@ func (x *PreviewAgentProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewAgentProfileRequest.ProtoReflect.Descriptor instead.
 func (*PreviewAgentProfileRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PreviewAgentProfileRequest) GetName() string {
@@ -506,7 +545,7 @@ type AgentProfilePreview struct {
 
 func (x *AgentProfilePreview) Reset() {
 	*x = AgentProfilePreview{}
-	mi := &file_aven_v1_profiles_proto_msgTypes[7]
+	mi := &file_aven_v1_profiles_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +557,7 @@ func (x *AgentProfilePreview) String() string {
 func (*AgentProfilePreview) ProtoMessage() {}
 
 func (x *AgentProfilePreview) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_profiles_proto_msgTypes[7]
+	mi := &file_aven_v1_profiles_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +570,7 @@ func (x *AgentProfilePreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentProfilePreview.ProtoReflect.Descriptor instead.
 func (*AgentProfilePreview) Descriptor() ([]byte, []int) {
-	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AgentProfilePreview) GetArgv() []string {
@@ -606,7 +645,8 @@ const file_aven_v1_profiles_proto_rawDesc = "" +
 	"\x10AgentProfileList\x121\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x15.aven.v1.AgentProfileR\bprofiles\x12\x16\n" +
 	"\x06errors\x18\x02 \x03(\tR\x06errors\"\x1a\n" +
-	"\x18ListAgentProfilesRequest\"J\n" +
+	"\x18ListAgentProfilesRequest\"\x1d\n" +
+	"\x1bListProfileTemplatesRequest\"J\n" +
 	"\x17SaveAgentProfileRequest\x12/\n" +
 	"\aprofile\x18\x01 \x01(\v2\x15.aven.v1.AgentProfileR\aprofile\"/\n" +
 	"\x19DeleteAgentProfileRequest\x12\x12\n" +
@@ -636,30 +676,31 @@ func file_aven_v1_profiles_proto_rawDescGZIP() []byte {
 	return file_aven_v1_profiles_proto_rawDescData
 }
 
-var file_aven_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_aven_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_aven_v1_profiles_proto_goTypes = []any{
-	(*AgentProfile)(nil),               // 0: aven.v1.AgentProfile
-	(*McpServer)(nil),                  // 1: aven.v1.McpServer
-	(*AgentProfileList)(nil),           // 2: aven.v1.AgentProfileList
-	(*ListAgentProfilesRequest)(nil),   // 3: aven.v1.ListAgentProfilesRequest
-	(*SaveAgentProfileRequest)(nil),    // 4: aven.v1.SaveAgentProfileRequest
-	(*DeleteAgentProfileRequest)(nil),  // 5: aven.v1.DeleteAgentProfileRequest
-	(*PreviewAgentProfileRequest)(nil), // 6: aven.v1.PreviewAgentProfileRequest
-	(*AgentProfilePreview)(nil),        // 7: aven.v1.AgentProfilePreview
-	nil,                                // 8: aven.v1.AgentProfile.McpServersEntry
-	nil,                                // 9: aven.v1.AgentProfile.EnvEntry
-	nil,                                // 10: aven.v1.McpServer.EnvEntry
-	nil,                                // 11: aven.v1.McpServer.HeadersEntry
-	nil,                                // 12: aven.v1.AgentProfilePreview.FilesEntry
+	(*AgentProfile)(nil),                // 0: aven.v1.AgentProfile
+	(*McpServer)(nil),                   // 1: aven.v1.McpServer
+	(*AgentProfileList)(nil),            // 2: aven.v1.AgentProfileList
+	(*ListAgentProfilesRequest)(nil),    // 3: aven.v1.ListAgentProfilesRequest
+	(*ListProfileTemplatesRequest)(nil), // 4: aven.v1.ListProfileTemplatesRequest
+	(*SaveAgentProfileRequest)(nil),     // 5: aven.v1.SaveAgentProfileRequest
+	(*DeleteAgentProfileRequest)(nil),   // 6: aven.v1.DeleteAgentProfileRequest
+	(*PreviewAgentProfileRequest)(nil),  // 7: aven.v1.PreviewAgentProfileRequest
+	(*AgentProfilePreview)(nil),         // 8: aven.v1.AgentProfilePreview
+	nil,                                 // 9: aven.v1.AgentProfile.McpServersEntry
+	nil,                                 // 10: aven.v1.AgentProfile.EnvEntry
+	nil,                                 // 11: aven.v1.McpServer.EnvEntry
+	nil,                                 // 12: aven.v1.McpServer.HeadersEntry
+	nil,                                 // 13: aven.v1.AgentProfilePreview.FilesEntry
 }
 var file_aven_v1_profiles_proto_depIdxs = []int32{
-	8,  // 0: aven.v1.AgentProfile.mcp_servers:type_name -> aven.v1.AgentProfile.McpServersEntry
-	9,  // 1: aven.v1.AgentProfile.env:type_name -> aven.v1.AgentProfile.EnvEntry
-	10, // 2: aven.v1.McpServer.env:type_name -> aven.v1.McpServer.EnvEntry
-	11, // 3: aven.v1.McpServer.headers:type_name -> aven.v1.McpServer.HeadersEntry
+	9,  // 0: aven.v1.AgentProfile.mcp_servers:type_name -> aven.v1.AgentProfile.McpServersEntry
+	10, // 1: aven.v1.AgentProfile.env:type_name -> aven.v1.AgentProfile.EnvEntry
+	11, // 2: aven.v1.McpServer.env:type_name -> aven.v1.McpServer.EnvEntry
+	12, // 3: aven.v1.McpServer.headers:type_name -> aven.v1.McpServer.HeadersEntry
 	0,  // 4: aven.v1.AgentProfileList.profiles:type_name -> aven.v1.AgentProfile
 	0,  // 5: aven.v1.SaveAgentProfileRequest.profile:type_name -> aven.v1.AgentProfile
-	12, // 6: aven.v1.AgentProfilePreview.files:type_name -> aven.v1.AgentProfilePreview.FilesEntry
+	13, // 6: aven.v1.AgentProfilePreview.files:type_name -> aven.v1.AgentProfilePreview.FilesEntry
 	1,  // 7: aven.v1.AgentProfile.McpServersEntry.value:type_name -> aven.v1.McpServer
 	8,  // [8:8] is the sub-list for method output_type
 	8,  // [8:8] is the sub-list for method input_type
@@ -679,7 +720,7 @@ func file_aven_v1_profiles_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_profiles_proto_rawDesc), len(file_aven_v1_profiles_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

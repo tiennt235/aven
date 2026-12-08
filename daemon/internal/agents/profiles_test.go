@@ -93,6 +93,9 @@ func TestProfileYAMLRoundTrip(t *testing.T) {
 func TestProfileErrorsAndValidation(t *testing.T) {
 	f := newFixture(t)
 	dir := filepath.Join(f.data, "profiles")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for name, body := range map[string]string{
 		"broken.yaml": "kind: [unclosed\n",
 		"nokind.yaml": "kind: emacs\n",
@@ -113,7 +116,7 @@ func TestProfileErrorsAndValidation(t *testing.T) {
 	for _, p := range list.Profiles {
 		names = append(names, p.Name)
 	}
-	if want := []string{"ci-fixer", "fine", "reviewer"}; !slices.Equal(names, want) {
+	if want := []string{"fine"}; !slices.Equal(names, want) {
 		t.Fatalf("profiles = %v, want %v", names, want)
 	}
 	if len(list.Errors) != 4 {
@@ -140,25 +143,50 @@ func TestProfileErrorsAndValidation(t *testing.T) {
 	}
 }
 
-func TestExampleProfilesFirstRunOnly(t *testing.T) {
+func TestStartupWritesNoProfiles(t *testing.T) {
 	f := newFixture(t)
-	list, _ := f.svc.ListProfiles()
-	if len(list.Profiles) != 2 || len(list.Errors) != 0 {
-		t.Fatalf("examples = %v", list)
+	dir := filepath.Join(f.data, "profiles")
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("profiles dir created on startup: %v", err)
 	}
-	rev, _ := f.svc.Profile("reviewer")
-	if rev.Kind != KindClaudeCode || rev.PermissionMode != "plan" || rev.SystemPrompt == "" {
-		t.Fatalf("reviewer = %v", rev)
+	list, err := f.svc.ListProfiles()
+	if err != nil || len(list.Profiles) != 0 || len(list.Errors) != 0 {
+		t.Fatalf("list = %v, %v", list, err)
 	}
-	// Deleted examples stay deleted on the next start.
-	_ = f.svc.DeleteProfile("reviewer")
-	_ = f.svc.DeleteProfile("ci-fixer")
-	svc, err := New(context.Background(), f.db, f.bus, f.terms, Options{DataDir: f.data})
-	if err != nil {
+	// Files from an earlier version stay as they are.
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := svc.ListProfiles(); len(list.Profiles) != 0 {
-		t.Fatalf("examples rewritten: %v", list.Profiles)
+	old := "kind: claude-code\ndescription: mine\n"
+	if err := os.WriteFile(filepath.Join(dir, "reviewer.yaml"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(context.Background(), f.db, f.bus, f.terms, Options{DataDir: f.data}); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	data, _ := os.ReadFile(filepath.Join(dir, "reviewer.yaml"))
+	if len(entries) != 1 || string(data) != old {
+		t.Fatalf("profiles dir changed: %v %q", entries, data)
+	}
+}
+
+func TestProfileTemplates(t *testing.T) {
+	list := ProfileTemplates()
+	var names []string
+	for _, p := range list.Profiles {
+		names = append(names, p.Name)
+		if err := validateProfile(p); err != nil || p.Description == "" || p.Path != "" {
+			t.Errorf("template %s: %v, %v", p.Name, p, err)
+		}
+	}
+	if want := []string{"reviewer", "ci-fixer"}; !slices.Equal(names, want) {
+		t.Fatalf("templates = %v, want %v", names, want)
+	}
+	// Callers get copies.
+	list.Profiles[0].Name = "changed"
+	if ProfileTemplates().Profiles[0].Name != "reviewer" {
+		t.Fatal("template mutated through a returned copy")
 	}
 }
 
@@ -390,8 +418,20 @@ func TestProfileHandlers(t *testing.T) {
 	}
 
 	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgentProfiles{ListAgentProfiles: &avenv1.ListAgentProfilesRequest{}}})
-	if n := len(r.GetAgentProfileList().GetProfiles()); n != 3 {
+	if n := len(r.GetAgentProfileList().GetProfiles()); n != 1 {
 		t.Fatalf("list: %v", r)
+	}
+
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListProfileTemplates{ListProfileTemplates: &avenv1.ListProfileTemplatesRequest{}}})
+	tl := r.GetAgentProfileList()
+	if len(tl.GetProfiles()) != 2 || tl.GetProfiles()[0].GetName() != "reviewer" || tl.GetProfiles()[1].GetName() != "ci-fixer" ||
+		tl.GetProfiles()[0].GetSystemPrompt() == "" || len(tl.GetErrors()) != 0 {
+		t.Fatalf("templates: %v", r)
+	}
+	// Listing templates writes nothing.
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgentProfiles{ListAgentProfiles: &avenv1.ListAgentProfilesRequest{}}})
+	if n := len(r.GetAgentProfileList().GetProfiles()); n != 1 {
+		t.Fatalf("list after templates: %v", r)
 	}
 
 	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_PreviewAgentProfile{PreviewAgentProfile: &avenv1.PreviewAgentProfileRequest{Name: "bot", Prompt: "hi"}}})

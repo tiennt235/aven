@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
 	"gopkg.in/yaml.v3"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
@@ -255,8 +256,9 @@ func writeFileAtomic(path string, data []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// exampleProfiles are written once, when the profiles dir does not exist.
-var exampleProfiles = []*avenv1.AgentProfile{
+// profileTemplates are starting points the UI offers under New. The
+// daemon never writes them: a profile exists only once the user saves it.
+var profileTemplates = []*avenv1.AgentProfile{
 	{
 		Name:           "reviewer",
 		Description:    "Reviews the current branch's changes without editing files",
@@ -276,16 +278,11 @@ var exampleProfiles = []*avenv1.AgentProfile{
 	},
 }
 
-// ensureExampleProfiles writes the examples on first run only: an existing
-// dir, even an empty one, means the user has managed profiles already.
-func (s *Service) ensureExampleProfiles() error {
-	if _, err := os.Stat(s.opts.ProfilesDir); !errors.Is(err, fs.ErrNotExist) {
-		return err
+// ProfileTemplates returns copies of the built-in templates.
+func ProfileTemplates() *avenv1.AgentProfileList {
+	list := &avenv1.AgentProfileList{Profiles: make([]*avenv1.AgentProfile, 0, len(profileTemplates))}
+	for _, p := range profileTemplates {
+		list.Profiles = append(list.Profiles, proto.Clone(p).(*avenv1.AgentProfile))
 	}
-	for _, p := range exampleProfiles {
-		if _, err := s.SaveProfile(p); err != nil {
-			return fmt.Errorf("example profile %s: %w", p.Name, err)
-		}
-	}
-	return nil
+	return list
 }

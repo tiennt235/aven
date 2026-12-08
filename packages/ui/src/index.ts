@@ -16,4 +16,9 @@ export {
   type KnowledgeSource,
   type TranscriptsClient,
   type VaultSettingsProps,
+  KnowledgeGraph,
+  LocalGraph,
+  obsidianUrl,
+  type KnowledgeGraphProps,
+  type LocalGraphProps,
 } from "./knowledge/index.js";

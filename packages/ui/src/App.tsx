@@ -10,7 +10,8 @@ import { PortsPanel, PortsStrip } from "./PortsPanel.js";
 import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
 import { ProfilesPanel } from "./profiles/ProfilesPanel.js";
-import { KnowledgePanel, terminalSource, type KnowledgeSource } from "./knowledge/index.js";
+import { KnowledgeGraph, KnowledgePanel, terminalSource, type KnowledgeSource } from "./knowledge/index.js";
+import { panelProps, Tabs } from "./primitives/Tabs.js";
 import { SettingsView } from "./SettingsView.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { hostReachable, isOpenable, isWebUrl } from "./urls.js";
@@ -401,6 +402,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 machineLabel={machineLabel(knowledge.machine)}
                 worktreeId={view.worktreeId}
                 source={knowledge.source}
+                openExternal={localClient ? openSystem : undefined}
                 onClose={() =>
                   setView(view.worktreeId && state?.worktrees.has(view.worktreeId) ? { kind: "worktree", worktreeId: view.worktreeId } : { kind: "home" })
                 }
@@ -472,6 +474,7 @@ function KnowledgeView({
   machineLabel,
   worktreeId,
   source,
+  openExternal,
   onClose,
 }: {
   hostState: StoreState;
@@ -480,13 +483,40 @@ function KnowledgeView({
   machineLabel: string;
   worktreeId?: string | undefined;
   source?: KnowledgeSource | undefined;
+  /** Desktop on the host only: opens notes in the host's Obsidian. */
+  openExternal?: ((url: string) => void) | undefined;
   onClose: () => void;
 }) {
+  const [tab, setTab] = useState<"distill" | "graph">("distill");
   const client = hostState.client;
   if (!client) return <p className="quiet">Not connected to the daemon.</p>;
   const wt = worktreeId ? state?.worktrees.get(worktreeId) : undefined;
+  const projectId = !remote ? wt?.projectId : undefined;
+  const tabs = (
+    <Tabs
+      className="kn-view-tabs"
+      label="Knowledge"
+      idPrefix="kn-view"
+      value={tab}
+      onChange={setTab}
+      items={[
+        { id: "distill", label: "Distill" },
+        { id: "graph", label: "Graph" },
+      ]}
+    />
+  );
+  if (tab === "graph")
+    return (
+      <div className="page knowledge-page graph-tab">
+        {tabs}
+        <div {...panelProps("kn-view", tab)} tabIndex={-1}>
+          <KnowledgeGraph client={client} projectId={projectId} openExternal={openExternal} />
+        </div>
+      </div>
+    );
   return (
     <div className="page knowledge-page">
+      {tabs}
       {wt ? (
         <p className="quiet mono">
           {remote ? `${machineLabel}: ` : ""}
@@ -494,15 +524,17 @@ function KnowledgeView({
         </p>
       ) : null}
       {remote ? <p className="quiet">Transcripts come from {machineLabel}; notes are distilled and saved on this computer.</p> : null}
-      <KnowledgePanel
-        client={client}
-        transcriptsClient={remote ? (state?.client ?? undefined) : undefined}
-        transcriptsMachine={machineLabel}
-        cwd={wt?.path}
-        projectId={!remote ? wt?.projectId : undefined}
-        initialSource={source}
-        onClose={onClose}
-      />
+      <div {...panelProps("kn-view", tab)} tabIndex={-1}>
+        <KnowledgePanel
+          client={client}
+          transcriptsClient={remote ? (state?.client ?? undefined) : undefined}
+          transcriptsMachine={machineLabel}
+          cwd={wt?.path}
+          projectId={projectId}
+          initialSource={source}
+          onClose={onClose}
+        />
+      </div>
     </div>
   );
 }

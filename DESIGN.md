@@ -363,6 +363,14 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 ### Tabs
 - `role="tablist"` strips use roving focus: only the selected tab is in the Tab order, and Left, Right, Home and End select. `tablistKeys` adds the keys to strips with their own markup.
 
+### Knowledge graph
+- `knowledge/graph/`: a d3-force layout on Canvas 2D. The canvas reads the color tokens and `--font-ui` at draw time and repaints when the OS theme flips; it is DPR-aware.
+- Shapes say what a node is: notes are filled dots sized by link count, tags are rings, projects squares, sources (the session kind that wrote a note) diamonds, unresolved targets faint rings. Edges: wikilinks solid, tags dotted, sources dashed. All neutral; the accent marks only the hovered or selected node, its edges and search matches (a ring). Everything else dims to 16%.
+- Labels are 12px Inter in screen space: all of them once zoomed in, otherwise only the focus and matches.
+- Reduced motion, and vaults over 1,500 nodes: the layout runs off screen in 12ms slices, then paints (a large vault paints progress every 300ms); no animation.
+- The canvas is `role="img"` with a summary; the List view (Tabs: Graph / List) carries the same notes, search and filters, with arrow-key roving focus.
+- "Open in Obsidian" (`obsidian://open?vault=<vault folder name>&file=<path>`) appears only in the desktop app on the host.
+
 ### Instant-session window
 - Floating Surface-elevated window with a Surface title bar holding tabs and window controls; Float shadow; on narrow screens a full-width bottom sheet with a drag handle.
 

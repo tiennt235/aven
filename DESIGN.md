@@ -346,6 +346,7 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 
 ### Tabs
 - Surface strip, 32px; tabs separated by 1px rules; the active tab takes the terminal background and a 2px sage top edge. Exited sessions strike through their label.
+- Page tabs (`.page-tabs`, the Agents page): no strip surface or rules, 14px medium labels, the active tab marked by a 2px sage bottom edge.
 
 ### Panels and tables
 - Surface-elevated background, 1px border, 10px radius, 16px 20px padding, sentence-case 14px title.
@@ -387,6 +388,12 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 - Reduced motion, and vaults over 1,500 nodes: the layout runs off screen in 12ms slices, then paints (a large vault paints progress every 300ms); no animation.
 - The canvas is `role="img"` with a summary; the List view (Tabs: Graph / List) carries the same notes, search and filters, with arrow-key roving focus.
 - "Open in Obsidian" (`obsidian://open?vault=<vault folder name>&file=<path>`) appears only in the desktop app on the host.
+
+### Agents page
+- Tabs Runs, Profiles, Providers. The workspace menu's Agent profiles and Settings' Open Profiles land on Profiles.
+- Runs: groups in status order (needs input first) headed by a `StatusBadge` and count; rows show the mark, kind (and profile), project / worktree or "instant · cwd", machine, status detail or first prompt, and running time (start to now, or to the last update once done or failed). The rows are one roving list: Up, Down, Home, End move; Enter or click opens the agent in its worktree.
+- Profiles: a machine picker (the sidebar's machine first; machines that are not connected say so) over the ProfilesPanel of that machine.
+- Providers: one section per connected machine, a row per agent CLI from ListAgentKinds: name, command, "installed" and the version (or "version unknown"), or "not installed" with the daemon's reason ("<command>" not found on PATH). No install actions: Aven does not install CLIs.
 
 ### Instant-session window
 - Floating Surface-elevated window with a Surface title bar holding tabs and window controls; Float shadow; on narrow screens a full-width bottom sheet with a drag handle.

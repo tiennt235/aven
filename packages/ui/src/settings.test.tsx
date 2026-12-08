@@ -80,7 +80,7 @@ describe("Profiles", () => {
 
     await switchMachine("build-01");
     await openFromWorkspace("Agent profiles");
-    await screen.findByRole("heading", { name: "Profiles · build-01", level: 1 });
+    expect((screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("build-01");
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("gpu-bench");
     expect(within(list).queryByText("reviewer")).toBeNull();

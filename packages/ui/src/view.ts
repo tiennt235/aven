@@ -4,15 +4,18 @@ export type View =
   | { kind: "home" }
   /** The selected machine's projects. */
   | { kind: "projects" }
-  | { kind: "agents" }
+  /** Agent runs, profiles (per machine) and providers (agent CLIs per machine). */
+  | { kind: "agents"; tab?: AgentsTab }
   | { kind: "knowledge"; worktreeId?: string }
   /** The machines the host knows, and the selected one's daemon facts. */
   | { kind: "machines" }
   | { kind: "files" }
   | { kind: "settings" }
-  /** Agent profiles of the selected machine. */
-  | { kind: "profiles" }
   | { kind: "worktree"; worktreeId: string };
+
+/** The Agents page's tabs, in order; runs when none is given. */
+export const agentsTabs = ["runs", "profiles", "providers"] as const;
+export type AgentsTab = (typeof agentsTabs)[number];
 
 /** The four sidebar destinations, in Cmd/Ctrl+1..4 order. */
 export const destinations = ["home", "projects", "agents", "knowledge"] as const;
@@ -28,8 +31,6 @@ export function destinationOf(v: View): Destination | null {
       return v.kind;
     case "worktree":
       return "projects";
-    case "profiles":
-      return "agents";
     default:
       return null;
   }

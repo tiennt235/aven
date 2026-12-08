@@ -14,6 +14,8 @@ export interface Drafted {
   sourceLabel: string;
   transcriptPath?: string;
   agentId?: string;
+  /** Terminal text was one of the sources. */
+  terminal: boolean;
 }
 
 export interface KnowledgePanelProps {
@@ -160,6 +162,7 @@ export function KnowledgePanel({
       vault,
       draft: d,
       sourceLabel,
+      terminal: terminal.trim() !== "",
       ...(transcript ? { transcriptPath: transcript.path } : {}),
       ...(t?.agentId ? { agentId: t.agentId } : {}),
     });

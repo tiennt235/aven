@@ -2,7 +2,8 @@ import { quadtree, type Quadtree } from "d3-quadtree";
 import type { Simulation } from "d3-force";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { BIG_GRAPH, createSimulation, settleInSlices, simData, type SimLink, type SimNode } from "./layout.js";
-import { draw, readTheme, type View } from "./draw.js";
+import { draw, LABEL_FONT_PX, LABEL_INSET, placeLabels, readTheme, type View } from "./draw.js";
+import { fitView } from "./fit.js";
 import { neighbours, type Graph } from "./model.js";
 
 export interface GraphCanvasHandle {
@@ -22,11 +23,15 @@ export interface GraphCanvasProps {
   matches?: Set<string>;
   /** Hover and focus changes, e.g. for a status line. */
   onHover?: (id: string | null) => void;
+  /** A node to pin at the middle of the layout and keep near the middle of the frame (a local graph's centre). */
+  centre?: string | undefined;
   className?: string;
 }
 
 const MIN_K = 0.05;
 const MAX_K = 8;
+/** Up to this many nodes the view refits on every layout tick. */
+const FOLLOW_MAX = 300;
 
 function throttle(fn: () => void, ms: number): () => void {
   let last = 0;
@@ -50,7 +55,7 @@ function reducedMotion(): boolean {
  * screen and is painted once.
  */
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
-  { graph, label, selected, onSelect, matches, onHover, className = "" },
+  { graph, label, selected, onSelect, matches, onHover, centre, className = "" },
   ref,
 ) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -102,27 +107,29 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     if (!frame.current) frame.current = requestAnimationFrame(paint);
   }, [paint]);
 
-  const bounds = () => {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const n of data.current.nodes) {
-      x0 = Math.min(x0, n.x - n.r);
-      y0 = Math.min(y0, n.y - n.r);
-      x1 = Math.max(x1, n.x + n.r);
-      y1 = Math.max(y1, n.y + n.r);
-    }
-    return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
-  };
   const fit = useCallback(() => {
-    const b = bounds();
     const { width, height } = size.current;
-    if (!b || !width || !height) return;
-    // Room for labels at the sides and under the lowest dots; small graphs are not blown up.
-    const padX = 64;
-    const padY = 32;
-    const k = Math.min(2, Math.max(MIN_K, Math.min((width - padX * 2) / (b.x1 - b.x0 || 1), (height - padY * 2) / (b.y1 - b.y0 || 1))));
-    view.current = { k, x: width / 2 - ((b.x0 + b.x1) / 2) * k, y: height / 2 - ((b.y0 + b.y1) / 2) * k };
+    const c = canvas.current;
+    const { graph: g, selected: sel, hover: hov, matches: m } = state.current;
+    const active = hov ?? sel;
+    const scene = { nodes: data.current.nodes, active, focus: active ? new Set([active, ...neighbours(g, active)]) : null, selected: sel, matches: m };
+    // Labels as draw() places them; without a 2D context (tests) an estimate.
+    const ctx = c?.getContext("2d") ?? null;
+    if (ctx && c) ctx.font = `${LABEL_FONT_PX}px ${readTheme(c).font}`;
+    const measured = new Map<string, number>();
+    const measure = {
+      measureText: (t: string) => {
+        let w = measured.get(t);
+        if (w === undefined) measured.set(t, (w = ctx ? ctx.measureText(t).width : t.length * 6.5));
+        return { width: w };
+      },
+    };
+    const labels = (k: number) => new Map(placeLabels({ ...scene, width }, k, measure).map((l) => [l.n.id, l.w + LABEL_INSET * 2]));
+    const v = fitView({ nodes: data.current.nodes, width, height, labels, centre: centre ? data.current.byId.get(centre) : undefined, minK: MIN_K });
+    if (!v) return;
+    view.current = v;
     schedule();
-  }, [schedule]);
+  }, [schedule, centre]);
 
   const zoomAt = useCallback(
     (factor: number, sx: number, sy: number) => {
@@ -188,6 +195,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const { nodes, links } = simData(graph, placed.current);
     data.current = { nodes, links, byId: new Map(nodes.map((n) => [n.id, n])) };
     tree.current = null;
+    // The centre stays put while the rest settles around it.
+    const pin = centre ? data.current.byId.get(centre) : undefined;
+    if (pin) {
+      if (fresh) pin.x = pin.y = 0;
+      pin.fx = pin.x;
+      pin.fy = pin.y;
+    }
     const s = createSimulation(nodes, links);
     sim.current = s;
     const remember = () => {
@@ -219,9 +233,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       );
     } else {
       if (fresh && !touched.current) fit();
+      // A small graph stays framed while it settles; a large one is framed at rest.
+      const follow = nodes.length <= FOLLOW_MAX;
       s.on("tick", () => {
         tree.current = null;
-        schedule();
+        if (follow && !touched.current) fit();
+        else schedule();
       });
       s.on("end", () => {
         remember();
@@ -233,7 +250,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       s.stop();
       remember();
     };
-  }, [graph, fit, schedule]);
+  }, [graph, fit, schedule, centre]);
 
   // Repaint on selection, hover or search changes, and when the theme flips.
   useEffect(schedule, [selected, hover, matches, schedule]);
@@ -315,7 +332,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     drag.current = null;
     if (!d) return;
     if (d.node) {
-      d.node.fx = d.node.fy = null;
+      // The centre stays where it was dropped; other dots rejoin the layout.
+      if (d.node.id === centre) {
+        d.node.fx = d.node.x;
+        d.node.fy = d.node.y;
+      } else d.node.fx = d.node.fy = null;
       sim.current?.alphaTarget(0);
     }
     if (!d.moved) {

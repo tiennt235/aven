@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { GraphCanvas } from "./GraphCanvas.js";
 import { buildGraph, graphSummary, localGraph, type GraphOptions, type NoteData } from "./model.js";
+import "./graph.css";
 
 export interface LocalGraphProps {
   notes: readonly NoteData[];
@@ -38,8 +39,9 @@ export function LocalGraph({ notes, center, options, defaultDepth = 1, onSelect,
         <GraphCanvas
           key={center}
           graph={g}
-          label={`Local ${graphSummary(g).replace(/^Knowledge g/, "g")}`}
+          label={graphSummary(g).replace(/^Knowledge graph/, "Local graph").replace(" The list view has the same notes.", "")}
           selected={center}
+          centre={center}
           onSelect={(id) => onSelect?.(id)}
         />
       ) : (

@@ -24,7 +24,18 @@ export interface CandidateSource {
   /** The agent transcript file and the Aven agent that wrote it, when known. */
   transcriptPath?: string;
   agentId?: string;
+  /** The terminal session a selection was distilled from. */
+  sessionId?: string;
 }
+
+/** Where a source link goes: the session when it still exists, else the worktree. */
+export interface SourceLink {
+  label: string;
+  open: () => void;
+}
+
+/** Resolves a candidate's source to a link; undefined when neither session nor worktree exists. */
+export type ResolveSource = (s: CandidateSource) => SourceLink | undefined;
 
 export interface Candidate {
   id: string;

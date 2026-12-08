@@ -4,7 +4,7 @@ import { describeError } from "../errors.js";
 import { ErrorState, LoadingState } from "../primitives/States.js";
 import { panelProps, Tabs } from "../primitives/Tabs.js";
 import { CandidateReview } from "./CandidateReview.js";
-import { candidates as defaultStore, useCandidates, type CandidateStore } from "./candidates.js";
+import { candidates as defaultStore, useCandidates, type CandidateStore, type ResolveSource } from "./candidates.js";
 import { KnowledgeGraph, type GraphClient } from "./graph/KnowledgeGraph.js";
 import { KnowledgePanel, type Drafted } from "./KnowledgePanel.js";
 import type { KnowledgeClient, KnowledgeSource, TranscriptsClient } from "./model.js";
@@ -24,8 +24,10 @@ export interface KnowledgePageProps {
   projectName?: string | undefined;
   initialSource?: KnowledgeSource | undefined;
   openExternal?: ((url: string) => void) | undefined;
-  worktreeName?: (machine: string, worktreeId: string) => string | undefined;
-  onOpenWorktree?: (machine: string, worktreeId: string) => void;
+  /** Links a candidate's source to its session (when it still exists) or worktree. */
+  sourceLink?: ResolveSource | undefined;
+  /** The terminal session a terminal selection (initialSource) came from. */
+  sourceSessionId?: string | undefined;
   onClose?: () => void;
   store?: CandidateStore;
 }
@@ -46,8 +48,8 @@ export function KnowledgePage({
   projectName,
   initialSource,
   openExternal,
-  worktreeName,
-  onOpenWorktree,
+  sourceLink,
+  sourceSessionId,
   onClose,
   store = defaultStore,
 }: KnowledgePageProps) {
@@ -78,6 +80,7 @@ export function KnowledgePage({
         ...(worktree ? { machine, worktreeId: worktree.id, worktreePath: worktree.path } : {}),
         ...(d.transcriptPath ? { transcriptPath: d.transcriptPath } : {}),
         ...(d.agentId ? { agentId: d.agentId } : {}),
+        ...(d.terminal && sourceSessionId && initialSource?.kind === "terminal" ? { sessionId: sourceSessionId } : {}),
       },
       { ...(projectName ? { project: projectName } : {}), ...(d.draft.remarks ? { remarks: d.draft.remarks } : {}) },
     );
@@ -123,8 +126,7 @@ export function KnowledgePage({
               client={client}
               vaults={vaults.list}
               store={store}
-              worktreeName={worktreeName}
-              onOpenWorktree={onOpenWorktree}
+              sourceLink={sourceLink}
               onNewDistill={() => setTab("distill")}
             />
           )

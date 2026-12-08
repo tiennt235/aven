@@ -20,7 +20,8 @@
 }
 .kg-main:focus { outline: none; }
 .kg-canvas { position: absolute; inset: 0; }
-.kg-canvas canvas { display: block; touch-action: none; }
+.kg-canvas canvas { position: absolute; top: 0; left: 0; display: block; touch-action: none; }
+.kg-local, .kg-local .kg-canvas { min-width: 0; }
 .kg-canvas canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius-lg); }
 .kg-zoom {
   position: absolute; top: var(--space-4); right: var(--space-4); display: flex; flex-direction: column; gap: 2px;

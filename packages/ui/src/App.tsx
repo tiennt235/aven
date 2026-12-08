@@ -594,7 +594,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 machine={machine}
                 machineLabel={machineLabel}
                 storeOf={(id) => fleet.store(id)}
-                knowledgeCount={0}
+                knowledgeCount={knowledgeCount}
                 pickDirectory={pickDirectory}
                 onView={go}
                 onOpenSession={openSession}

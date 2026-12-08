@@ -25,7 +25,9 @@ import { Fleet, HOST } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { FilesView, type FilesState } from "./FilesView.js";
 import type { PickDirectory } from "./forms.js";
-import { HostView, MachinesPage, ProjectsPage } from "./HostView.js";
+import { Home } from "./home/Home.js";
+import { MachinesPage } from "./MachinesPage.js";
+import { ProjectsPage } from "./ProjectsPage.js";
 import { sessionLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
 import { machineDot, machineStateText } from "./machines.js";
@@ -162,6 +164,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   }, [view, worktree, state]);
 
   const pageTitles: Partial<Record<View["kind"], string>> = {
+    home: "Home",
     agents: "Agents",
     settings: "Settings",
     knowledge: "Knowledge",
@@ -371,7 +374,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         />
         <Breadcrumb
           items={[
-            machineLabel(machine),
+            ...(view.kind === "home" ? ["Home"] : [machineLabel(machine)]),
             ...(view.kind === "worktree" ? ["Projects", project?.name ?? "project"] : view.kind === "home" ? [] : [pageTitles[view.kind] ?? (view.kind === "files" ? "Files" : "")]),
           ]}
           current={worktree ? worktreeLabel(worktree, project?.name) : undefined}
@@ -551,7 +554,14 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 }
               />
             ) : view.kind === "projects" ? (
-              <ProjectsPage store={store} state={state} machineName={machineLabel(machine)} pickDirectory={machine ? undefined : pickDirectory} onOpen={(id) => go({ kind: "worktree", worktreeId: id })} />
+              <ProjectsPage
+                entries={entries}
+                machine={machine}
+                machineLabel={machineLabel}
+                storeOf={(id) => fleet.store(id)}
+                pickDirectory={pickDirectory}
+                onOpen={(m, id) => nav.openWorktree(m, id)}
+              />
             ) : view.kind === "machines" ? (
               <MachinesPage
                 hostStore={fleet.host}
@@ -561,18 +571,8 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 remote={remote}
                 state={state}
                 onSelect={(id) => nav.selectMachine(id, { kind: "machines" })}
-                onAdded={(id) => nav.selectMachine(id)}
+                onAdded={(id) => nav.selectMachine(id, { kind: "machines" })}
                 onDropPath={dropOnMachine}
-              />
-            ) : (
-              <HostView
-                store={store}
-                state={state}
-                status={status}
-                pickDirectory={machine ? undefined : pickDirectory}
-                hostStore={fleet.host}
-                machine={remote}
-                onMachineRemoved={() => selectMachine(HOST)}
               >
                 {state ? (
                   <PortsPanel
@@ -585,7 +585,27 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                     onWorktree={(id) => go({ kind: "worktree", worktreeId: id })}
                   />
                 ) : null}
-              </HostView>
+              </MachinesPage>
+            ) : (
+              <Home
+                entries={entries}
+                hostState={hostState}
+                status={status}
+                machine={machine}
+                machineLabel={machineLabel}
+                storeOf={(id) => fleet.store(id)}
+                knowledgeCount={knowledgeCount}
+                pickDirectory={pickDirectory}
+                onView={go}
+                onOpenSession={openSession}
+                onOpenWorktree={(m, id) => nav.openWorktree(m, id)}
+                onOpenPr={(m, id) => {
+                  nav.setPanelTab("pr");
+                  nav.setPanelOpen(true);
+                  nav.openWorktree(m, id);
+                }}
+                onInstant={() => setInstantStart((n) => n + 1)}
+              />
             )}
           </>
         )}

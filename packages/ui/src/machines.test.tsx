@@ -123,9 +123,11 @@ describe("machines UI", () => {
 
     await waitFor(() => expect(host.callsOf("addMachine")).toHaveLength(1));
     expect(host.callsOf("addMachine")[0]).toMatchObject({ name: "gpu-box", connect: true, target: { case: "ssh", value: { host: "gpu-box" } } });
-    // It is selected, connected, and empty: add a project with a typed path only.
-    expect(await screen.findByRole("heading", { name: "gpu-box", level: 1 })).toBeTruthy();
-    const empty = await screen.findByRole("form", { name: "Add project" });
+    // It is selected and connected; Home shows it empty: add a project with a typed path only.
+    await waitFor(() => expect(within(sidebar()).getByRole("button", { name: /^Workspace:/ }).textContent).toContain("gpu-box"));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    const group = await within(main()).findByRole("region", { name: "Projects on gpu-box" });
+    const empty = await within(group).findByRole("form", { name: "Add project" });
     expect(within(empty).queryByRole("button", { name: "Browse…" })).toBeNull();
     fireEvent.change(within(empty).getByLabelText("Repository path"), { target: { value: "/home/dev/repo" } });
     fireEvent.click(within(empty).getByRole("button", { name: "Add project" }));
@@ -139,6 +141,7 @@ describe("machines UI", () => {
     const { host, m } = seeded();
     start(host);
     await switchMachine("build");
+    await openFromWorkspace("Machines…");
     fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
     expect(await within(sidebar()).findByText("api")).toBeTruthy(); // the remote's project
     expect(within(sidebar()).queryByText("aven")).toBeNull();

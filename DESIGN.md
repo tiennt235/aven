@@ -318,12 +318,24 @@ Machine marks follow the same grammar: connected filled circle, connecting ring,
 ### Navigation (sidebar)
 - Top to bottom: brand and the collapse toggle; the four destinations Home, Projects, Agents, Knowledge (32px rows with counts: Agents counts agents waiting for input in the attention color, Knowledge counts candidates to review in a muted pill); the selected machine's project and worktree tree under "Projects · machine"; a bottom row. Only the middle scrolls. State lives in `nav.ts` (`useNav`), not in `App.tsx`.
 - Tree: projects expanded by default; collapsing one is remembered in localStorage (`aven.nav`) per machine and project. Worktrees show branch (mono), PR badge, a pencil for uncommitted changes and one status mark per agent. A worktree counts as Projects for the active destination.
-- Bottom row: Search (the command palette), Create (quick create), the notification inbox (below); a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines…, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls and the daemon facts.
+- Bottom row: Search (the command palette), Create (quick create), the notification inbox (below); a transfers button, shown only while transfers exist, that opens the Transfers panel in a popover (it opens by itself when a drop starts a copy); then the workspace menu (opens upward): machine switcher as radio items with state dots, then Machines…, Files, Agent profiles, Settings. The Machines page holds the machine list, Add machine, the selected remote's controls, the daemon facts and the ports table. When the selected machine is not connected it says it shows the last known state and leaves the ports out.
 - While a file or folder from a Files view is dragged, a "Copy to" group of connected machines appears above the bottom row as drop targets.
 - Collapsed rail: icons only with tooltips; labels stay for screen readers; count badges sit on the icon's corner. The Projects icon opens the tree in a flyout beside the rail on hover or focus; it follows the button in the DOM, so Tab moves into it, and Escape closes it and returns focus to the icon.
 - Group labels in small caps; rows 26px, 13px text, 16px Lucide icons through the `Icon` wrapper in `icons.tsx` (18px in the nav, 1.75 stroke, never Unicode glyphs).
 - Hover: `--surface-hover` fill. Active: Surface-elevated background with a 1px ring and `aria-current="page"`. Disabled: 45% opacity.
 - No slot is added for a feature that does not exist yet (palette, notifications, quick create): no dead buttons.
+
+### Home
+Project management across every connected machine, top to bottom:
+- Quick actions, only for things that exist: Add project (a machine menu when several are connected), New worktree (a project menu; the form opens in that project's card), Start agent (a dialog: worktree, then the agent menu), New instant session (opens the instant-session window or its menu).
+- Needs you: agents waiting for input first, then open PRs with failing checks, then PRs with changes requested. Each item is numbered; the digit keys 1 to 9 open it (not while typing in a field, terminal, editor, menu or dialog). An agent opens its session; a PR opens its worktree with the PR tab of the context panel. Waiting items carry an attention left edge, PR items an error edge. Empty: "Nothing is waiting on you."
+- Projects: each project as a card with its worktrees (label, uncommitted pencil, PR badge, one status mark per agent, agent count); grouped under the machine name only when more than one machine is connected. "All projects" goes to the Projects page.
+- Beside it (below it under 1100px): machines status ("x of y connected", a dot per machine, Manage machines) and Knowledge candidates waiting (a count and Open Knowledge).
+- Sessions, full width: every terminal, agent and instant session on every machine, newest first. Columns: session and type, where (project / worktree label, or "instant", with the directory on a muted second line), machine (only with several), here, started, state ("running" or "exited N"), and Open / End / Clear. Filters by machine, project (including Instant), type and state; Clear exited forgets the exited sessions that match. "Here" says "open here" when this window shows the session in a terminal and "detached" otherwise; the daemon keeps no attach count, so it is a fact about this client (`attached.ts`). On phones each row wraps into a block.
+- Every block has its Loading, Error and Empty state.
+
+### Projects page
+- One panel per connected machine (named only when several): a table of project, path, worktree count, agent count and open PRs with their check rollup and review state ("2 open · 1 failing · 1 changes requested", or "none open"). The project name is a disclosure button; expanding lists its worktrees with label (opens the worktree), branch, uncommitted, status marks and the PR badge, title and review state. Then an Add project panel with a machine choice when several are connected.
 
 ### Worktree context panel
 - Right of the terminals, only while a worktree is open: tabs Files, PR, Ports (with a count) and Knowledge, and a close button. 300px by default; drag its left edge or focus the edge and use the arrow keys (Shift for 30px steps, Home/End for the limits) between 280 and 340px. Open/closed, width and tab are remembered (`aven.nav`).
@@ -344,6 +356,7 @@ Cmd on macOS, Ctrl elsewhere. Handled in the capture phase, so a focused form or
 | Cmd/Ctrl+B | Collapse or expand the sidebar (narrow: open or close the drawer). On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux). |
 | Cmd/Ctrl+K | Open or close the command palette. Not inside the code editor (Cmd/Ctrl+K starts Monaco's chords there). On Linux and Windows a focused terminal keeps Ctrl+K (readline's kill-line); the sidebar's Search button opens it from there. On macOS Cmd+K always opens it: the terminal does not bind it. |
 | Ctrl+Shift+\` (⇧⌘\` on macOS) | Show the instant-session window, or its start menu when nothing runs (InstantSessions). |
+| 1 … 9 (Home) | Open the numbered Needs you item. Only on Home, without modifiers, and not while typing. |
 | Escape | Closes the open menu, popover, flyout, drawer, context-panel sheet or palette. |
 
 No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked against the terminal and Monaco as above. Inside the palette and menus: Up/Down move, Enter runs, Escape closes and focus returns to where it was.
@@ -355,6 +368,7 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 ### Panels and tables
 - Surface-elevated background, 1px border, 10px radius, 16px 20px padding, sentence-case 14px title.
 - Tables: 6px row padding, top rule between rows, column heads as group labels, numbers tabular.
+- Tables of things you act on (Sessions, Projects) use roving focus (`useRovingRows`): one row is in the Tab order, Up, Down, Home and End move between rows, Enter opens, and the row's buttons are reachable only from the active row. Wide tables scroll sideways inside `.table-scroll`.
 
 ### Inputs
 - Surface-elevated background, 1px `--control-border`, 7px radius, 5px 8px padding; focus ring as above; placeholder in `--subtle-foreground`.

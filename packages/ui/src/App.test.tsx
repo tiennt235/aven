@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
+import { sidebar } from "./test/nav.js";
 
 function start(d: FakeDaemon, pickDirectory?: () => Promise<string | null>) {
   const conn = fakeConnection(d);
@@ -34,9 +35,8 @@ describe("App", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Add project" }));
 
     // The project and its main checkout show up in the sidebar.
-    const sidebar = document.querySelector(".sidebar") as HTMLElement;
-    await within(sidebar).findByText("picked");
-    await within(sidebar).findByText("main");
+    await within(sidebar()).findByText("picked");
+    await within(sidebar()).findByText("main");
     expect(screen.queryByText("No projects yet")).toBeNull();
   });
 
@@ -56,7 +56,7 @@ describe("App", () => {
     });
     start(d);
     expect(await screen.findAllByText(/not available yet/i)).not.toHaveLength(0);
-    expect(screen.getByText("devbox", { selector: "h1" })).toBeTruthy();
+    expect(screen.getByText("Home", { selector: "h1" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Agents" }));
     const main = document.querySelector("main") as HTMLElement;
     expect(await within(main).findByText(/not available yet/i)).toBeTruthy();
@@ -93,7 +93,7 @@ describe("App", () => {
   it("asks for force before removing a dirty worktree", async () => {
     const { d, wt } = seeded();
     start(d);
-    fireEvent.click(await screen.findByText("fix-login"));
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
     fireEvent.click(await screen.findByRole("button", { name: "Remove…" }));
     const form = screen.getByRole("form", { name: "Remove worktree" });
     const remove = within(form).getByRole("button", { name: "Remove worktree" });
@@ -104,13 +104,13 @@ describe("App", () => {
 
     await waitFor(() => expect(d.worktrees.has(wt.id)).toBe(false));
     expect(d.callsOf("removeWorktree")).toEqual([expect.objectContaining({ worktreeId: wt.id, force: true })]);
-    await waitFor(() => expect(screen.queryByText("fix-login")).toBeNull());
+    await waitFor(() => expect(within(sidebar()).queryByText("fix-login")).toBeNull());
   });
 
   it("starts an agent with a prompt and opens its tab", async () => {
     const { d, wt } = seeded();
     start(d);
-    fireEvent.click(await screen.findByText("fix-login"));
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
     fireEvent.click(await screen.findByRole("button", { name: "Start agent" }));
 
     const codex = await screen.findByRole("menuitem", { name: /Codex/ });
@@ -135,7 +135,7 @@ describe("App", () => {
   it("opens a shell with + and closes it after it exits", async () => {
     const { d } = seeded();
     start(d);
-    fireEvent.click(await screen.findByText("fix-login"));
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
     fireEvent.click(await screen.findByRole("button", { name: "New shell" }));
     const tab = await screen.findByRole("tab", { name: /zsh/ });
     const session = [...d.sessions.values()].at(-1)!;
@@ -174,11 +174,11 @@ describe("App", () => {
   it("re-lists after a reconnect", async () => {
     const { d, p } = seeded();
     const conn = start(d);
-    await screen.findByText("fix-login");
+    await within(sidebar()).findByText("fix-login");
     act(() => conn.disconnect());
     await screen.findByText("Disconnected");
     d.silently(() => d.addWorktree({ projectId: p.id, path: "/w/while-away", branch: "while-away" }));
     act(() => void conn.connect());
-    expect(await screen.findByText("while-away")).toBeTruthy();
+    expect(await within(sidebar()).findByText("while-away")).toBeTruthy();
   });
 });

@@ -10,9 +10,11 @@ export interface Settings {
   statusBarStats: boolean;
   /** Status bar: Claude Code and Codex subscription usage. */
   statusBarUsage: boolean;
+  /** × on a running worktree terminal tab asks first (Stop it / Keep running in background / Cancel). */
+  confirmCloseRunning: boolean;
 }
 
-const defaults: Settings = { openUrlsIn: "system", instantClaudeSkipPermissions: true, statusBarStats: true, statusBarUsage: true };
+const defaults: Settings = { openUrlsIn: "system", instantClaudeSkipPermissions: true, statusBarStats: true, statusBarUsage: true, confirmCloseRunning: true };
 const KEY = "aven.settings";
 const subs = new Set<() => void>();
 let current: Settings = load();

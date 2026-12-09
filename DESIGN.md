@@ -392,6 +392,12 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 - Surface strip, 32px; tabs separated by 1px rules; the active tab takes the terminal background and a 2px sage top edge. Exited sessions strike through their label.
 - Page tabs (`.page-tabs`, the Agents page): no strip surface or rules, 14px medium labels, the active tab marked by a 2px sage bottom edge.
 
+### Worktree terminals
+- One tab per shell or agent session of the worktree, then + (New shell). Every tab has a 28px × (aria-label "Close <label>"), shown on hover, keyboard focus and the active tab, always on touch and phones (<= 720px); it keeps its room when hidden so labels do not move. A middle-click on a tab does what × does.
+- An exited tab closes at once and is forgotten. A running one asks first, under the strip, with the instant window's `.confirm` alertdialog: "<label> is still running." **Stop it** (danger; agents stopAgent, shells killSession without forgetting: the tab shows "stopping…" and goes away when the session exits, or the strip shows the error), **Keep running in background**, **Cancel**. Focus starts on Cancel; Escape cancels and focus goes back to the tab. Settings › Terminal "Ask before closing a running terminal" (on by default, per device): off, × stops at once.
+- Keep running hides the tab in this window only (`hiddenTabs.ts`, localStorage `aven.hiddenTabs`, kept across reloads). The session keeps running and Home › Sessions lists it as running and detached. Opening it from Home › Sessions, the palette or Agents shows the tab again. A quiet "N hidden" chip at the end of the strip opens a menu of the hidden sessions; picking one shows and selects it.
+- No close-tab shortcut: Cmd/Ctrl+W is left to the window and the browser pane.
+
 ### Panels and tables
 - Surface-elevated background, 1px border, 10px radius, 16px 20px padding, sentence-case 14px title.
 - Tables: 6px row padding, top rule between rows, column heads as group labels, numbers tabular.

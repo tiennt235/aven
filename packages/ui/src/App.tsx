@@ -38,6 +38,7 @@ import { useConnection } from "./useConnection.js";
 import { adjacentWorktree, isMac, navShortcut, useNav } from "./nav.js";
 import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
+import { showTab } from "./hiddenTabs.js";
 import { PanelFiles, WorktreePanel } from "./WorktreePanel.js";
 import { PrPanel } from "./pr.js";
 import { EmptyState } from "./primitives/States.js";
@@ -174,6 +175,8 @@ export function App({
   const { selectMachine } = nav;
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
     if (machineId === HOST && !worktreeId) return setInstant((i) => ({ sessionId, seq: (i?.seq ?? 0) + 1 }));
+    // A tab closed with "Keep running in background" comes back when the session is opened.
+    showTab(sessionId);
     nav.openWorktree(machineId, worktreeId, sessionId);
   };
 
@@ -334,7 +337,7 @@ export function App({
     state,
     worktree,
     hostConnected: Boolean(hostState.client),
-    openWorktree: (id, sessionId) => nav.openWorktree(machine, id, sessionId),
+    openWorktree: (id, sessionId) => (sessionId && showTab(sessionId), nav.openWorktree(machine, id, sessionId)),
     startInstant: () => setInstantStart((n) => n + 1),
     newProfile: () => go({ kind: "agents", tab: "profiles", newProfile: Date.now() }),
     addProject: () => openAddProject(machine),
@@ -362,7 +365,7 @@ export function App({
         { id: "action:assistant", group: "Actions" as const, label: assistantOpen ? "Close AVEN assistant" : "Ask AVEN", keywords: ["assistant", "chat", "question"], run: () => assistant.toggle() },
         ...navigationItems(entries, machineLabel, {
           go,
-          openWorktree: (m, id, sid) => nav.openWorktree(m, id, sid),
+          openWorktree: (m, id, sid) => (sid && showTab(sid), nav.openWorktree(m, id, sid)),
           openSession,
           openProjects: (m) => nav.selectMachine(m, { kind: "projects" }),
         }),

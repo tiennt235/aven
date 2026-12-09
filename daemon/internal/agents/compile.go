@@ -40,10 +40,10 @@ func (s *Service) compile(k kindDef, p *avenv1.AgentProfile, agentID string, req
 	l := &launch{files: map[string]string{}}
 	warn := func(format string, args ...any) { l.warnings = append(l.warnings, fmt.Sprintf(format, args...)) }
 	addSkip := func() {
-		if skip && !hasFlag(l.argv, k.skipFlag) {
+		if skip && !SkipsPermissions(k.skipFlag, l.argv) {
 			l.argv = append(l.argv, k.skipFlag)
 		}
-		l.skip = hasFlag(l.argv, k.skipFlag)
+		l.skip = SkipsPermissions(k.skipFlag, l.argv)
 	}
 	dir := s.agentDir(agentID)
 	// Prompt parts; kinds without a system prompt flag put it first.

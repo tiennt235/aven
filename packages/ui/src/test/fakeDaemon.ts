@@ -1189,7 +1189,8 @@ export class FakeDaemon {
       case "listPortForwards":
         return { case: "portForwardList", value: { forwards: [...this.forwards.values()], autoForwardMachines: [...this.autoForward] } };
       case "startPortForward":
-        return { case: "portForward", value: this.startPortForward(x.value.machineId, x.value.remotePort, x.value.remoteHost, false, x.value.localPort) };
+        if (x.value.temporary && x.value.localPort) throw new Fail(ErrorCode.INVALID_ARGUMENT, "a temporary forward takes any free local port: local_port must be 0");
+        return { case: "portForward", value: this.startPortForward(x.value.machineId, x.value.remotePort, x.value.remoteHost, x.value.temporary, x.value.localPort) };
       case "stopPortForward": {
         if (!this.forwards.delete(x.value.forwardId)) throw new Fail(ErrorCode.NOT_FOUND, "forward not found");
         this.emit({ case: "portForwardRemoved", value: x.value.forwardId });

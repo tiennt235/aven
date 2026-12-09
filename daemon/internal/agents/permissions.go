@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
 
 	"google.golang.org/protobuf/proto"
 
@@ -57,7 +56,8 @@ func (s *Service) wantSkip(ctx context.Context, k kindDef, p *avenv1.AgentProfil
 // request's override, else the profile's skip_permissions, else the
 // machine setting (asked only when needed). A profile with a
 // permission_mode and no skip_permissions keeps its mode (e.g. the
-// reviewer template's "plan"). A kind without a flag never skips. The
+// reviewer template's "plan"), and skips only when that mode is Claude's
+// bypassPermissions. A kind without a flag never skips. The
 // assistant uses it to show what a proposed start will do.
 func DecideSkip(flag string, p *avenv1.AgentProfile, override *bool, machine func() (bool, error)) (bool, error) {
 	switch {
@@ -68,13 +68,40 @@ func DecideSkip(flag string, p *avenv1.AgentProfile, override *bool, machine fun
 	case p != nil && p.SkipPermissions != nil:
 		return p.GetSkipPermissions(), nil
 	case p.GetPermissionMode() != "":
-		return false, nil
+		// Claude's bypassPermissions mode skips the prompts like the flag.
+		return flag == ClaudeSkipPermissionsFlag && p.GetPermissionMode() == ClaudeBypassPermissionMode, nil
 	}
 	return machine()
 }
 
-// hasFlag reports whether argv already holds flag (from the profile's
-// extra_args or the request's argv).
-func hasFlag(argv []string, flag string) bool {
-	return flag != "" && slices.Contains(argv, flag)
+// SkipsPermissions reports whether argv (the profile's extra_args, the
+// request's argv, or a whole command line) already makes the CLI whose
+// skip flag is flag skip its permission prompts, under any spelling the
+// CLI accepts:
+//
+//   - Claude Code: --dangerously-skip-permissions, or --permission-mode
+//     bypassPermissions (also --permission-mode=bypassPermissions). Checked
+//     against `claude --help`. --allow-dangerously-skip-permissions only
+//     makes bypassing available, so it does not count.
+//   - Codex: --dangerously-bypass-approvals-and-sandbox, or --yolo.
+//     UNVERIFIED: from Codex's documentation, not an installed codex.
+func SkipsPermissions(flag string, argv []string) bool {
+	if flag == "" {
+		return false
+	}
+	for i, a := range argv {
+		switch {
+		case a == flag:
+			return true
+		case flag == ClaudeSkipPermissionsFlag:
+			if a == "--permission-mode="+ClaudeBypassPermissionMode || (a == "--permission-mode" && i+1 < len(argv) && argv[i+1] == ClaudeBypassPermissionMode) {
+				return true
+			}
+		case flag == CodexSkipPermissionsFlag:
+			if a == codexYoloFlag {
+				return true
+			}
+		}
+	}
+	return false
 }

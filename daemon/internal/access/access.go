@@ -221,11 +221,23 @@ func (s *Service) reconcile() {
 	}
 	if cur != nil {
 		cur.close()
+		// Shutdown leaves hijacked WebSockets open, so end every device
+		// connection here: they were all accepted on cur, the only
+		// listener, and each registers before its upgrade.
 		s.mu.Lock()
 		if s.lis == cur {
 			s.lis = nil
 		}
+		var closers []func()
+		for _, cs := range s.conns {
+			for _, closeConn := range cs {
+				closers = append(closers, closeConn)
+			}
+		}
 		s.mu.Unlock()
+		for _, closeConn := range closers {
+			closeConn()
+		}
 	}
 	errText := ""
 	var next *listener

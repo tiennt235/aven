@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { pasteSafe, type PasteSafe } from "./paste.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import {
   AgentStatus,
@@ -214,11 +215,27 @@ export function readyAgents(state: StoreState, worktreeId: string): Agent[] {
     .sort((a, b) => Number(b.updatedAtUnixMs - a.updatedAtUnixMs));
 }
 
-/** The prompt sent to an agent for a failed check. */
-export function logPrompt(log: CheckLog): string {
-  // Strip paste delimiters so the log cannot end the bracketed paste early.
-  const text = log.text.replace(/\x1b\[20[01]~/g, "").trimEnd();
-  return `The CI check "${log.checkName}" failed on this branch${log.url ? ` (${log.url})` : ""}. The end of its log is below. Find the cause and fix it.\n\n${text}\n`;
+/**
+ * The prompt sent to an agent for a failed check, and what was removed to
+ * make it safe to paste. The log, check name and URL come from CI and
+ * anyone who can post a status, so none of them may end the paste early
+ * or carry keys (pasteSafe).
+ */
+export function logPrompt(log: CheckLog): PasteSafe {
+  const name = pasteSafe(log.checkName);
+  const url = pasteSafe(log.url);
+  const body = pasteSafe(log.text);
+  const prompt = `The CI check "${name.text}" failed on this branch${url.text ? ` (${url.text})` : ""}. The end of its log is below. Find the cause and fix it.\n\n${body.text.trimEnd()}\n`;
+  // The joined parts cannot form a marker: none holds an ESC any more.
+  const removed = [name.removed && `from the check name: ${name.removed}`, url.removed && `from the URL: ${url.removed}`, body.removed]
+    .filter(Boolean)
+    .join("; ");
+  return { text: prompt, removed };
+}
+
+/** The row's note after a send: where it went, and what the paste left out. */
+function sentNote(what: string, p: PasteSafe): string {
+  return p.removed ? `${what} Removed ${p.removed}.` : what;
 }
 
 /**
@@ -256,26 +273,29 @@ function CheckRunRow({
     if (!l) return;
     const target = readyAgents(state, worktree.id)[0];
     if (!target) return setLog(l); // let the user choose
-    const ok = await action.run(async () => (await sendToAgent(store, target, logPrompt(l)), true));
+    const p = logPrompt(l);
+    const ok = await action.run(async () => (await sendToAgent(store, target, p.text), true));
     if (ok) {
-      setNote(`Sent to ${target.kind}.`);
+      setNote(sentNote(`Sent to ${target.kind}.`, p));
       onActivate(target.sessionId);
     }
   };
 
   const sendTo = async (a: Agent) => {
-    const ok = await action.run(async () => (await sendToAgent(store, a, logPrompt(log!)), true));
+    const p = logPrompt(log!);
+    const ok = await action.run(async () => (await sendToAgent(store, a, p.text), true));
     if (ok) {
       setLog(null);
-      setNote(`Sent to ${a.kind}.`);
+      setNote(sentNote(`Sent to ${a.kind}.`, p));
       onActivate(a.sessionId);
     }
   };
   const startWith = async (kind: string) => {
-    const a = await action.run(() => store.startAgent(worktree.id, kind, logPrompt(log!), 120, 32));
+    const p = logPrompt(log!);
+    const a = await action.run(() => store.startAgent(worktree.id, kind, p.text, 120, 32));
     if (a) {
       setLog(null);
-      setNote(`Started ${a.kind} with the log.`);
+      setNote(sentNote(`Started ${a.kind} with the log.`, p));
       onActivate(a.sessionId);
     }
   };

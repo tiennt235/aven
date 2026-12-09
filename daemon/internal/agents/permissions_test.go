@@ -212,3 +212,48 @@ func TestSkipPermissionsSettingSurvivesRestart(t *testing.T) {
 		t.Fatalf("after restart: %v %v", st, err)
 	}
 }
+
+func TestSkipsPermissionsSpellings(t *testing.T) {
+	for _, c := range []struct {
+		flag string
+		argv []string
+		want bool
+	}{
+		{ClaudeSkipPermissionsFlag, []string{"claude", "--dangerously-skip-permissions"}, true},
+		{ClaudeSkipPermissionsFlag, []string{"claude", "--permission-mode", "bypassPermissions"}, true},
+		{ClaudeSkipPermissionsFlag, []string{"claude", "--permission-mode=bypassPermissions"}, true},
+		{ClaudeSkipPermissionsFlag, []string{"claude", "--permission-mode", "plan"}, false},
+		{ClaudeSkipPermissionsFlag, []string{"claude", "--permission-mode"}, false},
+		{ClaudeSkipPermissionsFlag, []string{"claude", "--allow-dangerously-skip-permissions"}, false},
+		{ClaudeSkipPermissionsFlag, []string{"claude", "--yolo"}, false},
+		{CodexSkipPermissionsFlag, []string{"codex", "--dangerously-bypass-approvals-and-sandbox"}, true},
+		{CodexSkipPermissionsFlag, []string{"codex", "--yolo"}, true},
+		{CodexSkipPermissionsFlag, []string{"codex", "--permission-mode", "bypassPermissions"}, false},
+		{"", []string{"--dangerously-skip-permissions"}, false},
+	} {
+		if got := SkipsPermissions(c.flag, c.argv); got != c.want {
+			t.Errorf("SkipsPermissions(%s, %q) = %v", c.flag, c.argv, got)
+		}
+	}
+}
+
+// A start whose argv or profile skips prompts under another spelling is
+// recorded as skipping, and gets no second skip flag.
+func TestSkipPermissionsOtherSpellings(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	if _, err := f.svc.SaveProfile(&avenv1.AgentProfile{Name: "bypass", Kind: KindClaudeCode, PermissionMode: ClaudeBypassPermissionMode}, false); err != nil {
+		t.Fatal(err)
+	}
+	for name, req := range map[string]*avenv1.StartAgentRequest{
+		"argv":         {WorktreeId: "wt", Kind: KindClaudeCode, Argv: []string{"--permission-mode", "bypassPermissions"}, SkipPermissions: proto.Bool(false)},
+		"argv joined":  {WorktreeId: "wt", Kind: KindClaudeCode, Argv: []string{"--permission-mode=bypassPermissions"}, SkipPermissions: proto.Bool(false)},
+		"profile mode": {WorktreeId: "wt", Profile: "bypass"},
+	} {
+		a := f.start(t, req)
+		argv := f.terms.last().Argv
+		if !a.SkipPermissions || count(argv, ClaudeSkipPermissionsFlag) != 0 {
+			t.Errorf("%s: skip=%v argv=%q", name, a.SkipPermissions, argv)
+		}
+	}
+}

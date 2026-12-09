@@ -14,15 +14,17 @@ export function isWebUrl(url: string): boolean {
 }
 
 /**
- * URLs shell.openExternal may get: http, https, file, and Obsidian's
- * "open a note" action (obsidian://open?vault=…&file=…). Other obsidian:
- * actions (new, search, plugin handlers) stay closed.
+ * URLs shell.openExternal may get: http, https, mailto, and Obsidian's
+ * "open a note" action (obsidian://open?vault=…&file=…), which the
+ * knowledge graph opens. file: and every other scheme stay closed: the OS
+ * would hand them to whatever program it picks, and a remote machine or an
+ * agent can ask for a URL to be opened.
  */
 export function isExternalUrl(url: string): boolean {
   try {
     const u = new URL(url);
     if (u.protocol === "obsidian:") return u.host === "open" && (u.pathname === "" || u.pathname === "/");
-    return ["http:", "https:", "file:"].includes(u.protocol);
+    return ["http:", "https:", "mailto:"].includes(u.protocol);
   } catch {
     return false;
   }

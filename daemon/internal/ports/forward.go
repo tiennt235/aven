@@ -81,6 +81,12 @@ func (s *Service) startForward(req *avenv1.StartPortForwardRequest, auto bool) (
 	}
 	key := fwdKey{req.GetMachineId(), host, req.GetRemotePort()}
 	local := req.GetLocalPort()
+	if req.GetTemporary() {
+		if local != 0 {
+			return nil, rpc.InvalidArgument("a temporary forward takes any free local port: local_port must be 0")
+		}
+		auto = true
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -91,7 +97,11 @@ func (s *Service) startForward(req *avenv1.StartPortForwardRequest, auto bool) (
 	if old != nil && (local == 0 || local == old.pb.LocalPort) {
 		return proto.Clone(old.pb).(*avenv1.PortForward), nil
 	}
-	ln, err := listenLocal(local, req.GetRemotePort())
+	remotePort := req.GetRemotePort()
+	if req.GetTemporary() {
+		remotePort = 0 // never the port the machine chose
+	}
+	ln, err := listenLocal(local, remotePort)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +171,7 @@ func (s *Service) removeForwardLocked(f *forward) {
 
 // listenLocal listens on 127.0.0.1: the requested port (an error when it is
 // taken: never another port), else the remote port when free, else any
-// free port.
+// free port. Both 0 means any free port.
 func listenLocal(local, remote uint32) (net.Listener, error) {
 	if local != 0 {
 		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", local))
@@ -173,8 +183,10 @@ func listenLocal(local, remote uint32) (net.Listener, error) {
 		}
 		return nil, rpc.InvalidArgument("cannot listen on local port %d: %v", local, err)
 	}
-	if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", remote)); err == nil {
-		return ln, nil
+	if remote != 0 {
+		if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", remote)); err == nil {
+			return ln, nil
+		}
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

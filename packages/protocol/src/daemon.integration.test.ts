@@ -385,6 +385,10 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
         message: `local port ${port} is in use`,
       });
       await expect(client.startPortForward({ machineId: "m_none", remotePort: 80, remoteHost: "http://db" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+      // A temporary forward (a URL a machine asked to open) takes no local port.
+      await expect(client.startPortForward({ machineId: "m_none", remotePort: 80, localPort: 4000, temporary: true })).rejects.toMatchObject({
+        code: ErrorCode.INVALID_ARGUMENT,
+      });
       expect((await client.listPortForwards()).forwards).toEqual([]);
     } finally {
       busy.close();

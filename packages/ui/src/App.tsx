@@ -21,7 +21,7 @@ import { KnowledgePage, WorktreeKnowledge, terminalSource, useDraftCount, type K
 import { SettingsView } from "./SettingsView.js";
 import { DaemonBanner, UpdatePill, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
 import { Toasts, type Toast } from "./Toasts.js";
-import { hostReachable, isOpenable, isWebUrl } from "./urls.js";
+import { hostReachable, isExternal, isOpenable, isWebUrl } from "./urls.js";
 import type { Connection } from "./connection.js";
 import { Fleet, HOST } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
@@ -464,6 +464,10 @@ export function App({
   /** Copies a forward's URL and says so. */
   const copyUrl = (url: string) => copy(url);
   const openSystem = (url: string) => {
+    if (!isExternal(url)) {
+      toast({ text: `Not opening ${url}: outside the app, Aven opens only web, mail and Obsidian note links.`, bad: true });
+      return;
+    }
     if (openExternal) openExternal(url);
     else window.open(url, "_blank", "noopener,noreferrer");
   };
@@ -500,7 +504,12 @@ export function App({
     } catch (e) {
       return toast({ text: `Could not open ${r.url} from ${from}: ${describeError(e)}`, bad: true });
     }
-    if (!isOpenable(url)) return toast({ text: `Not opening ${r.url} from ${from}: only http, https, file and obsidian://open URLs open.`, bad: true });
+    if (!isOpenable(url)) {
+      return toast({
+        text: `Not opening ${r.url} from ${from}: a session can open only http, https and mailto links, since a file: or app link could start a program on this computer.`,
+        bad: true,
+      });
+    }
     const st = fleet.has(machineId) ? fleet.store(machineId).getState() : null;
     const wt =
       (r.sessionId && st?.sessions.get(r.sessionId)?.worktreeId) ||

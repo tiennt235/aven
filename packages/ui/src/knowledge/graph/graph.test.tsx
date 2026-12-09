@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { create } from "@bufbuild/protobuf";
 import { GraphNoteSchema, SaveNotesResultSchema, VaultSchema, type GraphNote, type Vault } from "@aven/protocol";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { isOpenable } from "../../urls.js";
+import { isExternal } from "../../urls.js";
 import { generateVault } from "../../test/graphFixture.js";
 import { createSimulation, settle, simData } from "./layout.js";
 import {
@@ -143,7 +143,7 @@ describe("obsidianUrl", () => {
     const u = new URL(obsidianUrl("/v/Ghi chú", "Dự án/Lỗi đăng nhập.md"));
     expect(u.searchParams.get("vault")).toBe("Ghi chú");
     expect(u.searchParams.get("file")).toBe("Dự án/Lỗi đăng nhập.md");
-    expect(isOpenable(u.toString())).toBe(true);
+    expect(isExternal(u.toString())).toBe(true);
   });
 });
 

@@ -117,6 +117,30 @@ describe("assistant action cards", () => {
     expect(c.getByText("Then Enter").nextElementSibling?.textContent).toBe("yes");
   });
 
+  it("says what the daemon removed from send_agent_input text", async () => {
+    const { d } = seeded();
+    const cleaned = {
+      ...input,
+      paramsJson: JSON.stringify({ ...JSON.parse(input.paramsJson), text: "echo ok", removed: "1 escape sequence, 1 control character (CR)" }),
+    };
+    storedCard(d, cleaned);
+    start(d);
+    await loaded();
+    await openPanel();
+    const c = within(await card(input.title));
+    expect(c.getByText("Removed").nextElementSibling?.textContent).toBe("1 escape sequence, 1 control character (CR)");
+  });
+
+  it("shows no Removed row when nothing was removed", async () => {
+    const { d } = seeded();
+    storedCard(d, input);
+    start(d);
+    await loaded();
+    await openPanel();
+    const c = within(await card(input.title));
+    expect(c.queryByText("Removed")).toBeNull();
+  });
+
   it("a failed run shows the error; Dismiss leaves a muted card and runs nothing", async () => {
     const { d } = seeded();
     const { th } = storedCard(d, input);

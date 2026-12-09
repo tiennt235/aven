@@ -371,6 +371,17 @@ export class Store {
     return fw;
   }
 
+  /**
+   * Host store: a forward for a URL a machine asked to open. It is not saved
+   * and listens on any free local port, never the one the machine named; an
+   * existing forward of that port is reused.
+   */
+  async startTemporaryForward(machineId: string, remotePort: number): Promise<PortForward> {
+    const fw = await this.need().startPortForward({ machineId, remotePort, temporary: true });
+    this.put("forwards", fw);
+    return fw;
+  }
+
   async stopPortForward(id: string): Promise<void> {
     await this.need().stopPortForward(id);
     this.drop("forwards", id);

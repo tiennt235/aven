@@ -200,7 +200,9 @@ describe("URLs from agents", () => {
     act(() => remote.requestUrl("http://localhost:5173/app/login?next=%2F#top", s.id));
     await waitFor(() => expect(openExternal).toHaveBeenCalled());
     const fw = [...d.forwards.values()][0]!;
-    expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 5173 } satisfies Partial<StartPortForwardRequest>]);
+    // The remote asked, not the user: the forward is temporary (not saved, any free port).
+    expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 5173, localPort: 0, temporary: true } satisfies Partial<StartPortForwardRequest>]);
+    expect(fw.auto).toBe(true);
     const url = `http://127.0.0.1:${fw.localPort}/app/login?next=%2F#top`;
     expect(openExternal).toHaveBeenCalledWith(url);
 
@@ -245,6 +247,30 @@ describe("URLs from agents", () => {
     await waitFor(() => expect(bh.of("setBounds").at(-1)).toEqual([second, { x: 600, y: 90, width: 500, height: 400 }]));
     expect(bh.of("setBounds")).toContainEqual([first, null]);
     rect.mockRestore();
+  });
+
+  it("makes a saved forward for a remote's URL only when auto-forward is on for that machine", async () => {
+    const { d, remote, machineId, remoteWt } = seeded();
+    d.autoForward.add(machineId);
+    const s = remote.addSession({ worktreeId: remoteWt.id });
+    const { openExternal } = start(d);
+    await waitFor(() => expect(remote.callsOf("watchEvents").length).toBeGreaterThan(0));
+    await waitFor(() => expect(d.callsOf("listPortForwards").length).toBeGreaterThan(0));
+    act(() => remote.requestUrl("http://localhost:5173/", s.id));
+    await waitFor(() => expect(openExternal).toHaveBeenCalled());
+    expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 5173, temporary: false }]);
+  });
+
+  it("refuses a file: URL from a remote and says why", async () => {
+    const { d, remote } = seeded();
+    const { openExternal } = start(d);
+    await waitFor(() => expect(remote.callsOf("watchEvents").length).toBeGreaterThan(0));
+    act(() => remote.requestUrl("file:///Applications/Calculator.app"));
+    const toast = await screen.findByText(/^Not opening file:\/\/\/Applications\/Calculator\.app from build-01:/);
+    expect(toast.textContent).toContain("a session can open only http, https and mailto links");
+    expect(toast.textContent).toContain("could start a program on this computer");
+    expect(openExternal).not.toHaveBeenCalled();
+    expect(d.callsOf("startPortForward")).toEqual([]);
   });
 
   it("refuses non-web URLs", async () => {

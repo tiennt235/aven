@@ -300,6 +300,8 @@ export function actionParams(a: AssistantAction): ActionParam[] {
         return [
           { label: "Agent", value: s(p.agent), id: s(p.agent_id) },
           { label: "Text", value: s(p.text), long: true },
+          // Control characters and escape sequences the daemon took out of the proposed text.
+          ...(s(p.removed) ? [{ label: "Removed", value: s(p.removed) }] : []),
           { label: "Then Enter", value: yesNo(p.submit) },
         ];
       case "stop_agent":

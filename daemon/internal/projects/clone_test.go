@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -264,9 +265,12 @@ func TestCloneUsesProjectsDirSetting(t *testing.T) {
 	}
 }
 
-// A fake git whose clone writes part of the destination and hangs, so the
-// test can cancel mid-clone. Other git commands go to the real git.
-func TestCloneCancelRemovesPartialClone(t *testing.T) {
+// fakeGit puts a git first on PATH whose clone writes part of the
+// destination, prints progress, runs hang (shell, with $marker set) and
+// waits for it. Other git commands go to the real git. hang must write
+// the helper's pid to $marker once it is running; the test waits for it.
+func fakeGit(t *testing.T, hang string) (marker string) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("fake git is a shell script")
 	}
@@ -275,7 +279,7 @@ func TestCloneCancelRemovesPartialClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	marker := filepath.Join(t.TempDir(), "pid")
+	marker = filepath.Join(t.TempDir(), "pid")
 	script := `#!/bin/sh
 for a; do last="$a"; done
 case " $* " in
@@ -284,26 +288,33 @@ case " $* " in
   echo "Cloning into '$last'..." >&2
   printf 'Receiving objects:  10%% (1/10)\r' >&2
   printf 'Receiving objects:  40%% (4/10)\r' >&2
-  echo $$ > ` + marker + `
-  sleep 30 &
+  marker='` + marker + `'
+  ` + hang + `
   wait
   exit 0 ;;
 esac
-exec ` + real + ` "$@"
+exec '` + real + `' "$@"
 `
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return marker
+}
 
-	cc := newCloneClient(t)
-	id := cc.c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CloneProject{CloneProject: &avenv1.CloneProjectRequest{Url: "octocat/Hello-World"}}})
-	dest := filepath.Join(cc.home, "aven", "projects", "Hello-World")
+// startCancellableClone starts a clone through the fake git and returns
+// once git has printed progress and its helper is running.
+func startCancellableClone(t *testing.T, cc *cloneClient, marker string) (id uint64, dest string, helperPid int) {
+	t.Helper()
+	id = cc.c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CloneProject{CloneProject: &avenv1.CloneProjectRequest{Url: "octocat/Hello-World"}}})
+	dest = filepath.Join(cc.home, "aven", "projects", "Hello-World")
+	// The first progress of a phase is always sent; later ones may be
+	// throttled, so take whichever "Receiving objects" frame comes first.
 	for {
 		r := cc.c.Next(id)
-		if pr := r.GetCloneEvent().GetProgress(); pr.GetPhase() == "Receiving objects" && pr.GetPercent() == 10 {
-			if pr.GetUrl() != "https://github.com/octocat/Hello-World.git" {
-				t.Fatalf("url %q", pr.GetUrl())
+		if pr := r.GetCloneEvent().GetProgress(); pr.GetPhase() == "Receiving objects" {
+			if pr.GetUrl() != "https://github.com/octocat/Hello-World.git" || pr.GetPercent() != 10 {
+				t.Fatalf("progress %v", pr)
 			}
 			break
 		}
@@ -311,9 +322,30 @@ exec ` + real + ` "$@"
 			t.Fatalf("ended early: %v", r)
 		}
 	}
+	// The fake git ran (not a git found some other way) and its helper is
+	// up, so cancelling does not race the helper's fork.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		b, err := os.ReadFile(marker)
+		if pid, perr := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && perr == nil && pid > 0 {
+			helperPid = pid
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("fake git did not run: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if _, err := os.Stat(filepath.Join(dest, ".git", "HEAD")); err != nil {
 		t.Fatal("fake clone wrote nothing")
 	}
+	return id, dest, helperPid
+}
+
+// cancelClone cancels id and checks the clone ends unadded and its
+// partial destination is removed.
+func cancelClone(t *testing.T, cc *cloneClient, id uint64, dest string) {
+	t.Helper()
 	cc.c.Cancel(id)
 	for {
 		r := cc.c.Next(id)
@@ -324,18 +356,19 @@ exec ` + real + ` "$@"
 			break
 		}
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := os.Stat(dest); os.IsNotExist(err) {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("partial clone not removed")
-		}
-		time.Sleep(20 * time.Millisecond)
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatalf("partial clone not removed: %v", err)
 	}
 	list, err := cc.svc.ListProjects(context.Background())
 	if err != nil || len(list) != 0 {
 		t.Fatalf("projects after cancel: %v %v", list, err)
 	}
+}
+
+// Cancelling kills git's process group, child processes included.
+func TestCloneCancelRemovesPartialClone(t *testing.T) {
+	marker := fakeGit(t, `sleep 30 & echo $! > "$marker"`)
+	cc := newCloneClient(t)
+	id, dest, _ := startCancellableClone(t, cc, marker)
+	cancelClone(t, cc, id, dest)
 }

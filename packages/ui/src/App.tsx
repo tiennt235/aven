@@ -465,7 +465,7 @@ export function App({
   const copyUrl = (url: string) => copy(url);
   const openSystem = (url: string) => {
     if (!isExternal(url)) {
-      toast({ text: `Not opening ${url}: Aven opens only http, https and mailto links outside the app.`, bad: true });
+      toast({ text: `Not opening ${url}: outside the app, Aven opens only web, mail and Obsidian note links.`, bad: true });
       return;
     }
     if (openExternal) openExternal(url);
@@ -506,7 +506,7 @@ export function App({
     }
     if (!isOpenable(url)) {
       return toast({
-        text: `Not opening ${r.url} from ${from}: sessions can open only http, https and mailto links. Other links, file: among them, could start programs on this computer.`,
+        text: `Not opening ${r.url} from ${from}: a session can open only http, https and mailto links, since a file: or app link could start a program on this computer.`,
         bad: true,
       });
     }

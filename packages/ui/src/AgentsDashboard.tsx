@@ -5,7 +5,7 @@ import { moveFocus } from "./primitives/focus.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import type { MachineEntry } from "./fleet.js";
-import { age, statusOrder, worktreeBranch, worktreeLabel } from "./model.js";
+import { age, statusOrder, subagentsLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import type { StoreState } from "./store.js";
 
 interface Row {
@@ -134,7 +134,8 @@ function AgentRow({
           {a.instant && a.cwd ? <span className="muted"> · {a.cwd}</span> : null}
         </span>
         <span className="agent-machine ellipsis">{machine}</span>
-        <span className="agent-detail ellipsis">
+        <span className="agent-detail ellipsis" title={a.statusDetail || undefined}>
+          {a.runningSubagents > 0 ? <span className="agent-subagents">{subagentsLabel(a.runningSubagents)}</span> : null}
           {a.statusDetail || (a.prompt ? <span className="muted">“{a.prompt.split("\n")[0]}”</span> : null)}
         </span>
         <span className="agent-age muted" title={`Started ${started}`} aria-label={`running ${runningTime(a)}`}>

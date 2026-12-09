@@ -374,10 +374,10 @@ export class FakeDaemon {
     return agent;
   }
 
-  setAgentStatus(id: string, status: AgentStatus, detail = ""): void {
+  setAgentStatus(id: string, status: AgentStatus, detail = "", more: Partial<Pick<Agent, "runningSubagents">> = {}): void {
     const a = this.agents.get(id);
     if (!a) return;
-    const next = create(AgentSchema, { ...a, status, statusDetail: detail, updatedAtUnixMs: BigInt(Date.now()) });
+    const next = create(AgentSchema, { ...a, status, statusDetail: detail, ...more, updatedAtUnixMs: BigInt(Date.now()) });
     this.agents.set(id, next);
     this.emit({ case: "agentUpserted", value: next });
   }

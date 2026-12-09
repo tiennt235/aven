@@ -63,6 +63,9 @@ message Agent {
   // Started with its kind's skip_permissions_flag: it runs commands and
   // edits files without asking.
   bool skip_permissions = 14;
+  // Sub-agents (Claude Code Agent tool calls) running now, counted from
+  // the SubagentStart / SubagentStop hooks; 0 for kinds without them.
+  uint32 running_subagents = 15;
 }
 
 message AgentList {

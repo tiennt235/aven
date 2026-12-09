@@ -228,7 +228,7 @@ func TestCompilePerKind(t *testing.T) {
 				t.Fatalf("argv:\n got %q\nwant %q", l.argv, want.argv)
 			}
 			// Profile env first and sorted; Aven's own last, so it wins.
-			wantEnv := []string{"AVEN_AGENT_ID=spoofed", "FOO=bar", "AVEN_AGENT_ID=agt_1", "AVEN_SOCKET=/run/a.sock"}
+			wantEnv := []string{"AVEN_AGENT_ID=spoofed", "FOO=bar", "AVEN_AGENT_ID=agt_1", "AVEN_SOCKET=/run/a.sock", "AVEN_HOOK_SPOOL=" + f.svc.spoolPath()}
 			if !slices.Equal(l.env, wantEnv) {
 				t.Fatalf("env = %q", l.env)
 			}
@@ -302,7 +302,7 @@ func TestStartWithProfile(t *testing.T) {
 		!slices.Contains(o.Argv, filepath.Join(dir, "mcp.json")) {
 		t.Fatalf("argv = %q", o.Argv)
 	}
-	if !slices.Contains(o.Env, "FOO=bar") || o.Env[len(o.Env)-2] != "AVEN_AGENT_ID="+a.Id {
+	if !slices.Contains(o.Env, "FOO=bar") || o.Env[len(o.Env)-3] != "AVEN_AGENT_ID="+a.Id {
 		t.Fatalf("env = %q", o.Env)
 	}
 	for _, name := range []string{"mcp.json", "claude-settings.json"} {

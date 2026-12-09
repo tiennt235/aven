@@ -281,8 +281,11 @@ type Agent struct {
 	// Started with its kind's skip_permissions_flag: it runs commands and
 	// edits files without asking.
 	SkipPermissions bool `protobuf:"varint,14,opt,name=skip_permissions,json=skipPermissions,proto3" json:"skip_permissions,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Sub-agents (Claude Code Agent tool calls) running now, counted from
+	// the SubagentStart / SubagentStop hooks; 0 for kinds without them.
+	RunningSubagents uint32 `protobuf:"varint,15,opt,name=running_subagents,json=runningSubagents,proto3" json:"running_subagents,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Agent) Reset() {
@@ -411,6 +414,13 @@ func (x *Agent) GetSkipPermissions() bool {
 		return x.SkipPermissions
 	}
 	return false
+}
+
+func (x *Agent) GetRunningSubagents() uint32 {
+	if x != nil {
+		return x.RunningSubagents
+	}
+	return 0
 }
 
 type AgentList struct {
@@ -888,7 +898,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x15skip_permissions_flag\x18\x06 \x01(\tR\x13skipPermissionsFlag\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
-	"\x15ListAgentKindsRequest\"\xca\x03\n" +
+	"\x15ListAgentKindsRequest\"\xf7\x03\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -906,7 +916,8 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\aprofile\x18\v \x01(\tR\aprofile\x12\x18\n" +
 	"\ainstant\x18\f \x01(\bR\ainstant\x12\x10\n" +
 	"\x03cwd\x18\r \x01(\tR\x03cwd\x12)\n" +
-	"\x10skip_permissions\x18\x0e \x01(\bR\x0fskipPermissions\"3\n" +
+	"\x10skip_permissions\x18\x0e \x01(\bR\x0fskipPermissions\x12+\n" +
+	"\x11running_subagents\x18\x0f \x01(\rR\x10runningSubagents\"3\n" +
 	"\tAgentList\x12&\n" +
 	"\x06agents\x18\x01 \x03(\v2\x0e.aven.v1.AgentR\x06agents\"N\n" +
 	"\x11ListAgentsRequest\x12\x1f\n" +

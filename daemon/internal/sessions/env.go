@@ -35,6 +35,7 @@ var (
 		"AVEN_SESSION_ID": true,
 		"AVEN_AGENT_ID":   true,
 		"AVEN_SOCKET":     true,
+		"AVEN_HOOK_SPOOL": true,
 	}
 	// Every variable with one of these prefixes is a parent marker.
 	parentSessionPrefixes = []string{

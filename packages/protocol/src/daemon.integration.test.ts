@@ -8,6 +8,7 @@ import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AvenClient, AvenError, type Transport } from "./client.js";
+import { AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 import { CloneFailureKind, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
@@ -63,6 +64,14 @@ case "$1" in
 esac
 # An agent started with the prompt PRINT-ARGV prints its arguments and waits.
 case " $* " in *" PRINT-ARGV "*) echo "argv: $* :end"; exec sleep 30 ;; esac
+# HOOKS: fire hooks as Claude Code would (two sub-agents start, then the
+# turn fails on an API error), then wait.
+case " $* " in *" HOOKS "*)
+  echo '{"agent_id":"a1","agent_type":"Explore"}' | "${bin}" hook SubagentStart
+  echo '{"agent_id":"a2","agent_type":"Plan"}' | "${bin}" hook SubagentStart
+  echo '{"error":"rate_limit","last_assistant_message":"API Error: Rate limit reached"}' | "${bin}" hook StopFailure
+  echo "hooks :end"; exec sleep 30 ;;
+esac
 prompt=$(cat)
 # The assistant: a short stream-json run, or a slow one to cancel, or one
 # that proposes a worktree through avend mcp (PROPOSE <project>).
@@ -516,6 +525,15 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect([r.a.skipPermissions, r.flags]).toEqual([true, 1]);
     expect((await client.listAgents({ instant: true })).find((x) => x.id === r.a.id)?.skipPermissions).toBe(true);
     await client.setAgentSettings({ skipPermissions: true });
+  });
+
+  it.skipIf(win)("tracks Claude Code sub-agents and turn failures from its hooks", async () => {
+    const cwd = mkdtempSync(join(dir, "hooks-"));
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd, prompt: "HOOKS" });
+    await outputUntil(a.sessionId, ":end");
+    const got = (await client.listAgents({ instant: true })).find((x) => x.id === a.id);
+    expect([got?.status, got?.statusDetail, got?.runningSubagents]).toEqual([AgentStatus.ERROR, "API Error: Rate limit reached", 2]);
+    await client.stopAgent(a.id);
   });
 
   it.skipIf(win)("records Claude Code usage from avend statusline and streams machine stats", async () => {

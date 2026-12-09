@@ -7,7 +7,7 @@ import { NewWorktreeForm } from "../forms.js";
 import { useAddProject } from "../addProject/context.js";
 import { Icon, ICON } from "../icons.js";
 import { machineDot, machineStateText } from "../machines.js";
-import { statusLabel, worktreeBranch, worktreeLabel } from "../model.js";
+import { agentStatusText, worktreeBranch, worktreeLabel } from "../model.js";
 import { projectWorktrees, sortedProjects } from "../nav.js";
 import { PrBadge } from "../pr.js";
 import { Dialog } from "../primitives/Dialog.js";
@@ -393,7 +393,7 @@ function WorktreeRow({ machine, state, project, worktree: w, onOpen }: { machine
         ) : null}
         <PrBadge entry={state.prs.get(w.id)} />
         {agents.map((a) => (
-          <StatusMark key={a.id} status={a.status} small label={`${a.kind}: ${statusLabel(a.status)}`} />
+          <StatusMark key={a.id} status={a.status} small label={`${a.kind}: ${agentStatusText(a)}`} />
         ))}
         {running.length > 0 ? <span className="muted small">{running.length === 1 ? "1 agent" : `${running.length} agents`}</span> : null}
       </button>

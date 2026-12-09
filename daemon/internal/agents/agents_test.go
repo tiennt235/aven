@@ -231,7 +231,7 @@ func TestStartArgvAndEnvPerKind(t *testing.T) {
 			if o.AgentID != a.Id || o.WorktreeID != "wt_1" || o.Cols != 120 || o.Rows != 40 {
 				t.Fatalf("create options = %+v", o)
 			}
-			wantEnv := []string{"AVEN_AGENT_ID=" + a.Id, "AVEN_SOCKET=/run/a.sock"}
+			wantEnv := []string{"AVEN_AGENT_ID=" + a.Id, "AVEN_SOCKET=/run/a.sock", "AVEN_HOOK_SPOOL=" + filepath.Join(f.data, "hook-spool.jsonl")}
 			if !slices.Equal(o.Env, wantEnv) {
 				t.Fatalf("env = %q, want %q", o.Env, wantEnv)
 			}

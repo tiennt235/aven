@@ -6,7 +6,7 @@ import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import type { Project, Session, Worktree } from "@aven/protocol";
+import { AgentStatus, type Project, type Session, type Worktree } from "@aven/protocol";
 import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
 import { RemoveWorktreeConfirm } from "./forms.js";
@@ -16,7 +16,7 @@ import { baseName } from "./files.js";
 import { fileIcon } from "./filetree/fileIcons.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
-import { byCreated, isExited, sessionLabel, statusLabel, worktreeLabel } from "./model.js";
+import { agentStatusText, bannerDetail, byCreated, isExited, sessionLabel, worktreeLabel } from "./model.js";
 import { StartAgentForm } from "./create/QuickCreate.js";
 import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
 import { NewTabButton } from "./kinds/NewTabButton.js";
@@ -99,6 +99,7 @@ export function WorktreeView({
   const sessions = all.filter((s) => !hidden.has(s.id));
   const hiddenHere = all.filter((s) => hidden.has(s.id));
   const active = sessions.find((s) => s.id === activeSessionId) ?? sessions.at(-1);
+  const activeAgent = active?.agentId ? state.agents.get(active.agentId) : undefined;
   const files = fileTabs?.tabs ?? [];
   /** The file tab in front, if any: then no terminal tab is selected. */
   const activeFile = fileTabs?.active ? files.find((t) => t.path === fileTabs.active) : undefined;
@@ -262,7 +263,7 @@ export function WorktreeView({
                     aria-selected={s.id === active?.id && !activeFile}
                     className="tab-label"
                     onClick={() => onActivate(s.id)}
-                    title={s.argv.join(" ") || s.title}
+                    title={[s.argv.join(" ") || s.title, bannerDetail(agent)].filter(Boolean).join("\n")}
                   >
                     {agent ? (
                       <StatusMark status={agent.status} small decorative />
@@ -276,7 +277,7 @@ export function WorktreeView({
                     {isStopping ? (
                       <span className="tab-status">stopping…</span>
                     ) : agent ? (
-                      <span className="tab-status">{statusLabel(agent.status)}</span>
+                      <span className="tab-status">{agentStatusText(agent)}</span>
                     ) : null}
                     {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
                   </button>
@@ -433,10 +434,10 @@ export function WorktreeView({
             />
           ) : null}
 
-          {!activeFile && active?.agentId && state.agents.get(active.agentId)?.statusDetail ? (
-            <div className="agent-banner">
-              <StatusBadge status={state.agents.get(active.agentId)!.status} />
-              <span>{state.agents.get(active.agentId)!.statusDetail}</span>
+          {!activeFile && activeAgent && bannerDetail(activeAgent) ? (
+            <div className={`agent-banner ${activeAgent.status === AgentStatus.ERROR ? "error" : ""}`}>
+              <StatusBadge status={activeAgent.status} />
+              <span>{activeAgent.statusDetail}</span>
             </div>
           ) : null}
 

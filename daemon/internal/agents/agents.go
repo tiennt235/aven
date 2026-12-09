@@ -94,7 +94,14 @@ type Service struct {
 	flagMu   sync.Mutex
 	stopping map[string]bool // agent ids ended by stop_agent
 	hooked   map[string]bool // agent ids that have reported a hook
-	now      func() time.Time
+	// failed: agent ids a StopFailure hook set to ERROR while the CLI
+	// still runs; later hooks and the session's exit may still move them.
+	failed map[string]bool
+	// eliciting: agent ids waiting on an MCP elicitation (Elicitation hook,
+	// no ElicitationResult yet).
+	eliciting map[string]bool
+	spoolMu   sync.Mutex // one ReplaySpool at a time
+	now       func() time.Time
 }
 
 var migrations = []string{
@@ -117,6 +124,7 @@ var migrations = []string{
 	`ALTER TABLE agents ADD COLUMN skip_permissions INTEGER NOT NULL DEFAULT 0`,
 	// Per-machine settings: skip_permissions (0/1; no row: the default).
 	`CREATE TABLE agent_settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
+	`ALTER TABLE agents ADD COLUMN running_subagents INTEGER NOT NULL DEFAULT 0`,
 }
 
 // New migrates the agents schema and returns the service. Agents that were
@@ -137,8 +145,8 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 		return nil, err
 	}
 	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, startWait: startWaitAfter, now: time.Now,
-		stopping: map[string]bool{}, hooked: map[string]bool{}}
-	_, err := db.ExecContext(ctx, `UPDATE agents SET status = ?, status_detail = 'daemon restarted', updated_at = ?
+		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{}}
+	_, err := db.ExecContext(ctx, `UPDATE agents SET status = ?, status_detail = 'daemon restarted', running_subagents = 0, updated_at = ?
 		WHERE status IN (?, ?, ?, ?)`,
 		avenv1.AgentStatus_AGENT_STATUS_ERROR, s.now().UnixMilli(),
 		avenv1.AgentStatus_AGENT_STATUS_STARTING, avenv1.AgentStatus_AGENT_STATUS_WORKING,
@@ -146,6 +154,9 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 	if err != nil {
 		return nil, fmt.Errorf("agents: recover: %w", err)
 	}
+	// Events hooks spooled while no daemon ran. Agents live then have just
+	// been marked ERROR above, so this drops theirs and clears the file.
+	s.ReplaySpool(ctx)
 	return s, nil
 }
 
@@ -189,6 +200,8 @@ func (s *Service) Register(srv *rpc.Server) {
 	// Inline: hook reports from one agent are applied in the order sent.
 	srv.UnaryInline("report_agent_hook", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		r := f.GetReportAgentHook()
+		// Events spooled while the daemon was unreachable come first.
+		s.ReplaySpool(ctx)
 		return nil, s.ReportHook(ctx, r.GetAgentId(), r.GetEvent(), r.GetPayloadJson())
 	})
 
@@ -422,7 +435,7 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if a.SessionId == "" || isFinal(a.Status) {
+	if a.SessionId == "" || !s.live(a) {
 		return nil
 	}
 	s.setStopping(id, true)
@@ -514,14 +527,54 @@ func (s *Service) hasHooked(id string) bool {
 
 func (s *Service) finish(ctx context.Context, id, detail string, st avenv1.AgentStatus) {
 	s.update(ctx, id, func(a *avenv1.Agent) {
-		if !isFinal(a.Status) {
+		// An exit error after a StopFailure keeps the failure's text.
+		if s.live(a) && !(a.Status == avenv1.AgentStatus_AGENT_STATUS_ERROR && st == a.Status) {
 			a.Status, a.StatusDetail = st, detail
 		}
+		a.RunningSubagents = 0
 	})
 	s.flagMu.Lock()
 	delete(s.hooked, id)
+	delete(s.failed, id)
+	delete(s.eliciting, id)
 	s.flagMu.Unlock()
 	s.cleanup(id)
+}
+
+// live reports whether a's CLI may still be running: its status is not
+// final, or it is an ERROR a StopFailure hook set.
+func (s *Service) live(a *avenv1.Agent) bool {
+	return !isFinal(a.Status) || a.Status == avenv1.AgentStatus_AGENT_STATUS_ERROR && s.hookFailed(a.Id)
+}
+
+func (s *Service) hookFailed(id string) bool {
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
+	return s.failed[id]
+}
+
+func (s *Service) setHookFailed(id string, on bool) {
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
+	if on {
+		s.failed[id] = true
+	} else {
+		delete(s.failed, id)
+	}
+}
+
+// setEliciting records whether id waits on an MCP elicitation and returns
+// whether it did before.
+func (s *Service) setEliciting(id string, on bool) bool {
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
+	was := s.eliciting[id]
+	if on {
+		s.eliciting[id] = true
+	} else {
+		delete(s.eliciting, id)
+	}
+	return was
 }
 
 // cleanup removes per-agent files once the CLI no longer needs them.
@@ -552,8 +605,8 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 	}
 	a.UpdatedAtUnixMs = s.now().UnixMilli()
 	_, err = s.db.ExecContext(ctx, `UPDATE agents SET session_id = ?, status = ?, status_detail = ?,
-		updated_at = ?, transcript_path = ?, cwd = ? WHERE id = ?`,
-		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Cwd, a.Id)
+		updated_at = ?, transcript_path = ?, cwd = ?, running_subagents = ? WHERE id = ?`,
+		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Cwd, a.RunningSubagents, a.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -562,9 +615,9 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 }
 
 func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
-		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions)
+		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions, a.RunningSubagents)
 	if err == nil {
 		s.publish(a)
 	}
@@ -575,13 +628,13 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
 	var st int32
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
-		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions)
+		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions, &a.RunningSubagents)
 	a.Status = avenv1.AgentStatus(st)
 	return a, err
 }

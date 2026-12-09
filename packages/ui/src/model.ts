@@ -25,6 +25,25 @@ export function statusLabel(s: AgentStatus): string {
   return labels[s] ?? "unknown";
 }
 
+/** "1 sub-agent", "2 sub-agents"; "" when none run. */
+export function subagentsLabel(n: number): string {
+  return n <= 0 ? "" : n === 1 ? "1 sub-agent" : `${n} sub-agents`;
+}
+
+/** An agent's status with its running sub-agents: "working · 2 sub-agents". */
+export function agentStatusText(a: Pick<Agent, "status" | "runningSubagents">): string {
+  return [statusLabel(a.status), subagentsLabel(a.runningSubagents)].filter(Boolean).join(" · ");
+}
+
+/**
+ * Whether the agent's status detail gets a banner over its terminal: when it
+ * waits on the user or has failed. While it works the detail is the last
+ * tool error, which the agent usually handles itself; the dashboard row shows it.
+ */
+export function bannerDetail(a: Pick<Agent, "status" | "statusDetail"> | undefined): string {
+  return !a || a.status === AgentStatus.WORKING ? "" : a.statusDetail;
+}
+
 /** CSS class for a status dot. */
 export function statusClass(s: AgentStatus): string {
   return `agent-${statusLabel(s).replace(" ", "-")}`;

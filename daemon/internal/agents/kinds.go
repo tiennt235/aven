@@ -117,8 +117,19 @@ func detect(ctx context.Context, command string) (installed bool, version string
 	return true, strings.TrimSpace(line)
 }
 
-// claudeHookEvents are the Claude Code hooks Aven installs per agent.
-var claudeHookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop"}
+// claudeHookEvents are the Claude Code hooks Aven installs per agent;
+// ReportHook says what each one does. Names checked against Claude Code
+// 2.1.335. `avend hook` prints nothing and exits 0, so none of them changes
+// what the CLI does (no decision for PermissionRequest or Elicitation).
+var claudeHookEvents = []string{
+	"SessionStart", "SessionEnd", "UserPromptSubmit",
+	"PreToolUse", "PostToolUseFailure", "PermissionRequest",
+	"Notification", "Elicitation", "ElicitationResult",
+	"SubagentStart", "SubagentStop", "Stop", "StopFailure",
+}
+
+// claudeToolEvents match on the tool name; Aven's hooks match every tool.
+var claudeToolEvents = map[string]bool{"PreToolUse": true, "PostToolUseFailure": true, "PermissionRequest": true}
 
 // claudeSettings is the per-agent settings file passed with --settings. It
 // adds hooks and a statusLine (`avend statusline`, which reports the
@@ -137,7 +148,7 @@ func (s *Service) claudeSettings(cwd string) string {
 	hooks := map[string][]matcher{}
 	for _, ev := range claudeHookEvents {
 		m := matcher{Hooks: []hookCmd{{Type: "command", Command: shellQuote(hookExe(s.opts.AvendPath)) + " hook " + ev, Timeout: 5}}}
-		if ev == "PreToolUse" {
+		if claudeToolEvents[ev] {
 			m.Matcher = "*"
 		}
 		hooks[ev] = []matcher{m}

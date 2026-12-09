@@ -12,12 +12,12 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { SessionState, type Session } from "@aven/protocol";
+import { AgentStatus, SessionState, type Session } from "@aven/protocol";
 import type { BrowserPanes, PaneState, WebTab } from "../browserHost.js";
 import { WebTabView } from "../BrowserPane.js";
 import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
-import { isExited, sessionLabel, statusClass, statusLabel } from "../model.js";
+import { agentStatusText, bannerDetail, isExited, sessionLabel, statusClass } from "../model.js";
 import { useOverlay } from "../overlay.js";
 import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
 import { KindRow, type KindChoice } from "../kinds/KindRow.js";
@@ -509,7 +509,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                 const exited = isExited(s);
                 return (
                   <div key={s.id} className={`tab ${s.id === activeItem?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
-                    <button type="button" role="tab" aria-selected={s.id === activeItem?.id} className="tab-label" onClick={() => setActiveId(s.id)} title={`${tildify(s.cwd, home)} · ${s.argv.join(" ")}`}>
+                    <button type="button" role="tab" aria-selected={s.id === activeItem?.id} className="tab-label" onClick={() => setActiveId(s.id)} title={[`${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, bannerDetail(agent)].filter(Boolean).join("\n")}>
                       {agent ? (
                         <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
                       ) : (
@@ -519,7 +519,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                       )}
                       <span>{label}</span>
                       <SkipsPromptsMark agent={agent} />
-                      {agent ? <span className="tab-status">{statusLabel(agent.status)}</span> : null}
+                      {agent ? <span className="tab-status">{agentStatusText(agent)}</span> : null}
                       {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
                     </button>
                     <button type="button" className="tab-close" aria-label={`Close ${label}`} onClick={() => requestClose([s.id])}>
@@ -595,10 +595,10 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
               {error}
             </p>
           ) : null}
-          {activeAgent?.statusDetail ? (
-            <div className="agent-banner">
-              <span className={`dot small ${statusClass(activeAgent.status)}`} aria-hidden />
-              {activeAgent.statusDetail}
+          {bannerDetail(activeAgent) ? (
+            <div className={`agent-banner ${activeAgent!.status === AgentStatus.ERROR ? "error" : ""}`}>
+              <span className={`dot small ${statusClass(activeAgent!.status)}`} aria-hidden />
+              {activeAgent!.statusDetail}
             </div>
           ) : null}
 

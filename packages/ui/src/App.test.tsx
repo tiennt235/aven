@@ -145,6 +145,18 @@ describe("App", () => {
     const agent = [...d.agents.values()][0]!;
     act(() => d.setAgentStatus(agent.id, AgentStatus.WORKING));
     await waitFor(() => expect(tab.textContent).toContain("working"));
+
+    // Running sub-agents follow the status; a tool error while it works
+    // gets no banner, a failed turn does.
+    act(() => d.setAgentStatus(agent.id, AgentStatus.WORKING, "Bash failed: Exit code 1", { runningSubagents: 2 }));
+    await waitFor(() => expect(tab.querySelector(".tab-status")?.textContent).toBe("working · 2 sub-agents"));
+    expect(document.querySelector(".agent-banner")).toBeNull();
+    act(() => d.setAgentStatus(agent.id, AgentStatus.ERROR, "API Error: Rate limit reached", { runningSubagents: 1 }));
+    await waitFor(() => expect(tab.querySelector(".tab-status")?.textContent).toBe("error · 1 sub-agent"));
+    const banner = document.querySelector(".agent-banner")!;
+    expect(banner.classList.contains("error")).toBe(true);
+    expect(banner.textContent).toContain("API Error: Rate limit reached");
+    expect(tab.getAttribute("title")).toContain("API Error: Rate limit reached");
   });
 
   it("opens a shell with + and closes it after it exits", async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
@@ -255,12 +255,33 @@ describe("App", () => {
     expect(screen.getByText("Allow Bash(rm -rf build)?")).toBeTruthy();
   });
 
+  it("says nothing about a connection that is fine, and only speaks up after a second of connecting", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { d } = seeded();
+    const conn = fakeConnection(d);
+    render(<App connection={conn} />);
+    expect(document.querySelector(".conn-banner")).toBeNull();
+    act(() => void vi.advanceTimersByTime(1100));
+    expect(screen.getByText("Connecting to the Aven daemon…")).toBeTruthy();
+    act(() => void conn.connect());
+    await within(sidebar()).findByText("fix-login");
+    expect(document.querySelector(".conn-banner")).toBeNull();
+    expect(screen.queryByText(/^Connected$/)).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+    vi.useRealTimers();
+  });
+
   it("re-lists after a reconnect", async () => {
     const { d, p } = seeded();
     const conn = start(d);
     await within(sidebar()).findByText("fix-login");
     act(() => conn.disconnect());
-    await screen.findByText("Disconnected");
+    // Only a lost link shows: a banner with the reason and Retry.
+    const banner = (await screen.findByText("Not connected to the Aven daemon.")).closest(".conn-banner") as HTMLElement;
+    expect(banner.getAttribute("role")).toBe("alert");
+    expect(banner.textContent).toContain("daemon went away");
+    fireEvent.click(within(banner).getByRole("button", { name: "Retry" }));
+    expect(conn.retries).toBe(1);
     d.silently(() => d.addWorktree({ projectId: p.id, path: "/w/while-away", branch: "while-away" }));
     act(() => void conn.connect());
     expect(await within(sidebar()).findByText("while-away")).toBeTruthy();

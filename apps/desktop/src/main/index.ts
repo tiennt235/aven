@@ -7,6 +7,7 @@ import { DaemonLink, daemonBinary } from "./daemon";
 import { DaemonGuard } from "./daemonGuard";
 import { bundledAvend } from "./daemonVersion";
 import { SettingsFile } from "./settings";
+import { ThemeFiles } from "./themes";
 import { installKind, RELEASES, RELEASES_API, Updater, updateFileName, type GitHubRelease, type ReleaseFallback } from "./updater";
 
 let win: BrowserWindow | null = null;
@@ -89,6 +90,7 @@ function createWindow(): void {
 
 ipcMain.on(IPC.send, (_e, data: Uint8Array) => link.send(data));
 ipcMain.on(IPC.requestStatus, (e) => e.sender.send(IPC.status, link.current()));
+ipcMain.on(IPC.reconnect, () => link.retryNow());
 ipcMain.on(IPC.openExternal, (_e, url: unknown) => {
   if (typeof url === "string" && isExternalUrl(url)) void shell.openExternal(url);
 });
@@ -102,6 +104,21 @@ ipcMain.on(IPC.requestUpdate, (e) => {
 });
 ipcMain.on(IPC.daemonCommand, (_e, c: DaemonCommand) => guard.handle(c));
 ipcMain.on(IPC.requestDaemon, (e) => e.sender.send(IPC.daemonNotice, guard.current()));
+// Themes: files in <userData>/themes (watched, so an agent can drop one in) and the choice.
+let themeFiles: ThemeFiles | null = null;
+const themes = () => (themeFiles ??= new ThemeFiles(join(app.getPath("userData"), "themes"), join(app.getPath("userData"), "theme.json")));
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+ipcMain.handle(IPC.themesFolder, () => themes().folder);
+ipcMain.handle(IPC.themesList, () => themes().list());
+ipcMain.handle(IPC.themesWrite, (_e, file: unknown, text: unknown) => themes().write(str(file), str(text)));
+ipcMain.handle(IPC.themesRemove, (_e, file: unknown) => themes().remove(str(file)));
+ipcMain.handle(IPC.themeChoiceLoad, () => themes().loadChoice());
+ipcMain.handle(IPC.themeChoiceSave, (_e, text: unknown) => themes().saveChoice(str(text)));
+ipcMain.on(IPC.themesOpenFolder, () => {
+  themes().list(); // creates the folder
+  void shell.openPath(themes().folder);
+});
+
 ipcMain.handle(IPC.pickDirectory, async (e) => {
   const opts: Electron.OpenDialogOptions = { title: "Add project", properties: ["openDirectory"] };
   const parent = BrowserWindow.fromWebContents(e.sender);
@@ -159,6 +176,7 @@ app.whenReady().then(() => {
   allowDevToolsSockets();
   startUpdater();
   link.start();
+  themes().watch(() => win?.webContents.send(IPC.themesChanged));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -172,5 +190,6 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   updater?.stop();
+  themeFiles?.close();
   link.stop();
 });

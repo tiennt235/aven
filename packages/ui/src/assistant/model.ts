@@ -65,6 +65,8 @@ export interface AssistantContextInit {
   worktreeId: string;
   agentId: string;
   page: string;
+  /** The client's theme (theme/engine.ts themeContext), for get_theme. */
+  themeJson?: string;
 }
 
 /** What the user is looking at: sent with assistant_send, shown as the chip. */

@@ -16,6 +16,7 @@ declare global {
 if (/Mac/i.test(navigator.platform)) document.documentElement.dataset.titlebar = "inset";
 
 const connection = bridgeConnection(window.aven);
+const themesFolder = await window.aven.themes.folder().catch(() => undefined);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -28,6 +29,7 @@ createRoot(document.getElementById("root")!).render(
       browserHost={window.aven.browser}
       updates={window.aven.updates}
       daemonHost={window.aven.daemon}
+      themeHost={{ ...window.aven.themes, folder: themesFolder }}
       localClient
     />
   </StrictMode>,

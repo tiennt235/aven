@@ -156,7 +156,8 @@ describe("worktree labels", () => {
     const header = await waitFor(() => document.querySelector(".wt-header") as HTMLElement);
     expect(within(header).getByRole("heading", { level: 1 }).textContent).toBe("ui-graph");
     expect(within(header).getByTitle("Branch").textContent).toBe("team-dev/ui-graph");
-    const here = screen.getByRole("navigation", { name: "Breadcrumb" }).querySelector("li.here")!;
-    expect([here.textContent, here.getAttribute("title")]).toEqual(["ui-graph", "team-dev/ui-graph"]);
+    // The phone bar names it too, with the branch as its tooltip.
+    const bar = document.querySelector(".mobile-title")!;
+    expect([bar.textContent, bar.getAttribute("title")]).toEqual(["ui-graph", "team-dev/ui-graph"]);
   });
 });

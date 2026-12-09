@@ -88,7 +88,12 @@ type AssistantContext struct {
 	WorktreeId string                 `protobuf:"bytes,3,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
 	AgentId    string                 `protobuf:"bytes,4,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	// UI page, e.g. "agents", "worktree", "knowledge".
-	Page          string `protobuf:"bytes,5,opt,name=page,proto3" json:"page,omitempty"`
+	Page string `protobuf:"bytes,5,opt,name=page,proto3" json:"page,omitempty"`
+	// The client's theme, as JSON: {"current": <theme file>, "choice": {...},
+	// "themes": [{id, name, mode, builtin}]}. Themes live in the UI, per
+	// device; the get_theme tool returns this, and apply_theme/create_theme
+	// proposals are checked against it. Empty from older clients.
+	ThemeJson     string `protobuf:"bytes,6,opt,name=theme_json,json=themeJson,proto3" json:"theme_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -154,6 +159,13 @@ func (x *AssistantContext) GetAgentId() string {
 func (x *AssistantContext) GetPage() string {
 	if x != nil {
 		return x.Page
+	}
+	return ""
+}
+
+func (x *AssistantContext) GetThemeJson() string {
+	if x != nil {
+		return x.ThemeJson
 	}
 	return ""
 }
@@ -1493,7 +1505,7 @@ var File_aven_v1_assistant_proto protoreflect.FileDescriptor
 
 const file_aven_v1_assistant_proto_rawDesc = "" +
 	"\n" +
-	"\x17aven/v1/assistant.proto\x12\aaven.v1\"\xa0\x01\n" +
+	"\x17aven/v1/assistant.proto\x12\aaven.v1\"\xbf\x01\n" +
 	"\x10AssistantContext\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1d\n" +
@@ -1502,7 +1514,9 @@ const file_aven_v1_assistant_proto_rawDesc = "" +
 	"\vworktree_id\x18\x03 \x01(\tR\n" +
 	"worktreeId\x12\x19\n" +
 	"\bagent_id\x18\x04 \x01(\tR\aagentId\x12\x12\n" +
-	"\x04page\x18\x05 \x01(\tR\x04page\"|\n" +
+	"\x04page\x18\x05 \x01(\tR\x04page\x12\x1d\n" +
+	"\n" +
+	"theme_json\x18\x06 \x01(\tR\tthemeJson\"|\n" +
 	"\x14AssistantSendRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x123\n" +

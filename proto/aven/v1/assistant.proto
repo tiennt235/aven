@@ -17,6 +17,11 @@ message AssistantContext {
   string agent_id = 4;
   // UI page, e.g. "agents", "worktree", "knowledge".
   string page = 5;
+  // The client's theme, as JSON: {"current": <theme file>, "choice": {...},
+  // "themes": [{id, name, mode, builtin}]}. Themes live in the UI, per
+  // device; the get_theme tool returns this, and apply_theme/create_theme
+  // proposals are checked against it. Empty from older clients.
+  string theme_json = 6;
 }
 
 // Stream of AssistantEvent frames until the run ends. An empty thread_id

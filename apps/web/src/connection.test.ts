@@ -87,6 +87,32 @@ describe("webConnection", () => {
     conn.close();
   });
 
+  it("Retry skips the backoff wait, and tries again after giving up", async () => {
+    vi.useFakeTimers();
+    const conn = webConnection("ws://h/rpc", { createSocket: (u) => new FakeSocket(u), minDelayMs: 10_000 });
+    last().drop("gone");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(conn.current().state).toBe("disconnected");
+    expect(FakeSocket.all).toHaveLength(1);
+    conn.retry!();
+    expect(FakeSocket.all).toHaveLength(2);
+    last().open();
+    expect(conn.current().state).toBe("connected");
+    conn.close();
+
+    let paired = false;
+    const c2 = webConnection("ws://h/rpc", { createSocket: (u) => new FakeSocket(u), probe: async () => (paired ? null : NOT_PAIRED), minDelayMs: 1 });
+    last().drop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c2.current()).toEqual({ state: "disconnected", reason: NOT_PAIRED });
+    paired = true;
+    const before = FakeSocket.all.length;
+    c2.retry!();
+    expect(FakeSocket.all.length).toBe(before + 1);
+    expect(c2.current().state).toBe("connecting");
+    c2.close();
+  });
+
   it("delivers binary frames to the client", async () => {
     const conn = webConnection("ws://h/rpc", { createSocket: (u) => new FakeSocket(u) });
     last().open();

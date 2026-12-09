@@ -72,7 +72,7 @@ describe("navigation", () => {
     expect(within(nav).queryByTitle(/to review/)).toBeNull();
   });
 
-  it("opens a project's main checkout from the Projects page and names the place in the top bar", async () => {
+  it("opens a project's main checkout from the Projects page", async () => {
     const { d } = seeded();
     start(d);
     fireEvent.click(await within(destinations()).findByRole("button", { name: "Projects" }));
@@ -83,8 +83,9 @@ describe("navigation", () => {
     expect(docs.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(within(main()).getByRole("button", { name: "main" }));
     await waitFor(() => expect(shownWorktree()).toBe("main"));
-    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-    expect([...crumbs.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["laptop", "Projects", "docs", "main"]);
+    // No breadcrumb: the page's own heading names the worktree.
+    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("main");
     // A worktree is under Projects.
     expect(within(destinations()).getByRole("button", { name: "Projects" }).getAttribute("aria-current")).toBe("page");
   });

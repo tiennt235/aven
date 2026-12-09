@@ -11,6 +11,8 @@ export interface AvenBridge {
   onStatus(cb: (s: LinkStatus) => void): () => void;
   /** Ask main for the current status (it is re-sent through onStatus). */
   requestStatus(): void;
+  /** Reconnect to the daemon now (starting it if it is not running) instead of waiting for the backoff. */
+  reconnect(): void;
   /** Native folder picker; resolves null when cancelled. */
   pickDirectory(): Promise<string | null>;
   /** Host path of a File dropped from the OS (Electron webUtils); null when it has none. */
@@ -25,6 +27,27 @@ export interface AvenBridge {
   updates: UpdatesBridge;
   /** The background service (avend) left from an older app version. */
   daemon: DaemonBridge;
+  /** User themes and the theme choice, in the app's data folder (packages/ui ThemeHost). */
+  themes: ThemesBridge;
+}
+
+/** A theme file in the themes folder. */
+export interface ThemeFileEntry {
+  file: string;
+  text: string;
+}
+
+export interface ThemesBridge {
+  /** The themes folder's path. */
+  folder(): Promise<string>;
+  list(): Promise<ThemeFileEntry[]>;
+  write(file: string, text: string): Promise<void>;
+  remove(file: string): Promise<void>;
+  /** Called when files in the folder change (an agent or a person wrote one). */
+  onChange(cb: () => void): () => void;
+  openFolder(): void;
+  loadChoice(): Promise<string | null>;
+  saveChoice(text: string): Promise<void>;
 }
 
 /**
@@ -126,6 +149,7 @@ export const IPC = {
   frame: "aven:frame",
   status: "aven:status",
   requestStatus: "aven:request-status",
+  reconnect: "aven:reconnect",
   pickDirectory: "aven:pick-directory",
   openExternal: "aven:open-external",
   copyText: "aven:copy-text",
@@ -137,4 +161,12 @@ export const IPC = {
   daemonCommand: "aven:daemon-command",
   daemonNotice: "aven:daemon-notice",
   requestDaemon: "aven:request-daemon",
+  themesFolder: "aven:themes-folder",
+  themesList: "aven:themes-list",
+  themesWrite: "aven:themes-write",
+  themesRemove: "aven:themes-remove",
+  themesChanged: "aven:themes-changed",
+  themesOpenFolder: "aven:themes-open-folder",
+  themeChoiceLoad: "aven:theme-choice-load",
+  themeChoiceSave: "aven:theme-choice-save",
 } as const;

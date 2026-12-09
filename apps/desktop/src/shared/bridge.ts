@@ -19,6 +19,72 @@ export interface AvenBridge {
   openExternal(url: string): void;
   /** Embedded browser tabs (WebContentsViews owned by main). */
   browser: BrowserBridge;
+  /** In-app updates (electron-updater, run by main). */
+  updates: UpdatesBridge;
+  /** The background service (avend) left from an older app version. */
+  daemon: DaemonBridge;
+}
+
+/**
+ * Where the app's own update stands. "available" with manual set: this
+ * install cannot replace itself (Linux .deb); install opens the release
+ * page. "unsupported": updates cannot run here at all (development build,
+ * or macOS running Aven from a disk image or a translocated copy).
+ */
+export type UpdateState =
+  | { state: "idle" }
+  | { state: "checking" }
+  | { state: "available"; version: string; notes: string; manual: boolean }
+  | { state: "downloading"; version: string; percent: number }
+  | { state: "ready"; version: string }
+  | { state: "none" }
+  | { state: "error"; message: string }
+  | { state: "unsupported"; message: string };
+
+/** Pre-releases: every GitHub release. Stable: only releases not marked pre-release. */
+export type UpdateChannel = "prerelease" | "stable";
+
+export interface UpdateView {
+  status: UpdateState;
+  currentVersion: string;
+  channel: UpdateChannel;
+  /** Check on launch and every 4 hours. */
+  auto: boolean;
+  /** Unix ms of the last finished check, null before the first. */
+  lastChecked: number | null;
+}
+
+export type UpdateCommand =
+  | { op: "check" }
+  /** Ready: quit and install. Manual: open the release page. */
+  | { op: "install" }
+  | { op: "setChannel"; channel: UpdateChannel }
+  | { op: "setAuto"; auto: boolean };
+
+export interface UpdatesBridge {
+  send(c: UpdateCommand): void;
+  onView(cb: (v: UpdateView) => void): () => void;
+  /** Ask main for the current view (it is re-sent through onView). */
+  request(): void;
+}
+
+/**
+ * A running avend from an older app version that main could not restart
+ * on its own because terminals or agents run in it. protocolMismatch: the
+ * app cannot talk to it, so the restart is required.
+ */
+export type DaemonNotice =
+  | { state: "none" }
+  | { state: "outdated"; running: string; bundled: string; terminals: number; agents: number; protocolMismatch: boolean }
+  | { state: "restarting" }
+  | { state: "failed"; message: string };
+
+export type DaemonCommand = { op: "restart" } | { op: "later" };
+
+export interface DaemonBridge {
+  send(c: DaemonCommand): void;
+  onNotice(cb: (n: DaemonNotice) => void): () => void;
+  request(): void;
 }
 
 /** A rectangle in the window's content area, in CSS pixels. */
@@ -61,4 +127,10 @@ export const IPC = {
   openExternal: "aven:open-external",
   browserCommand: "aven:browser-command",
   browserEvent: "aven:browser-event",
+  updateCommand: "aven:update-command",
+  updateView: "aven:update-view",
+  requestUpdate: "aven:request-update",
+  daemonCommand: "aven:daemon-command",
+  daemonNotice: "aven:daemon-notice",
+  requestDaemon: "aven:request-daemon",
 } as const;

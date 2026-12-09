@@ -61,4 +61,21 @@ describe.skipIf(process.platform === "win32")("DaemonLink", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(conns).toHaveLength(2);
   });
+
+  it("restartDaemon does not reconnect until the old daemon is gone", async () => {
+    const statuses: LinkStatus["state"][] = [];
+    link = new DaemonLink(() => {}, (s) => statuses.push(s.state));
+    link.start();
+    await until(() => statuses.at(-1) === "connected");
+
+    let release!: () => void;
+    const done = link.restartDaemon(() => new Promise<void>((r) => (release = r)));
+    // The old daemon is still exiting: no new connection to it meanwhile.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(conns).toHaveLength(1);
+    expect(statuses.at(-1)).toBe("connecting");
+    release();
+    await done;
+    await until(() => conns.length === 2 && statuses.at(-1) === "connected");
+  });
 });

@@ -37,7 +37,7 @@
 
 .appearance-rows { display: grid; gap: var(--space-5); margin-top: var(--space-6); }
 .appearance-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
-.appearance-label { width: 72px; font-size: var(--text-sm); color: var(--muted-foreground); }
+.appearance-label { width: var(--setting-label-w); flex: none; } /* the Settings label column */
 .appearance-row .quiet { margin: 0; }
 
 /* A segmented control: radios in one bordered row; the checked one is raised. */

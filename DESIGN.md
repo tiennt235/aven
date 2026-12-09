@@ -526,10 +526,20 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 - Settings › Status bar turns machine stats and usage off separately; with both off the bar and its row go away. Stats are sampled by the daemon only while watched.
 - Phones (<= 720px): icons with the percentage for CPU and memory, and each CLI's fullest current window ("Claude 27%"); popovers span the width. The bar is marked `data-fab-avoid`, so the instant-session button sits above it; toasts move up by the bar's height.
 
-### Settings › Terminal
+### Settings forms
 
-- A form of `.setting` rows with the labels in one 104px column (`.term-settings`), so the controls line up: font family (free text, mono, with a datalist of this OS's faces and the bundled one; empty means native), size and line height (narrow number inputs), regular and bold weight, GPU renderer (Auto: WebGL on a hardware GPU; On: also on a software rasterizer; Off: DOM), then the ligatures checkbox. Use the same column for any later settings section that has more than two fields.
-- When WebGL is not used, one quiet line says why (Chromium's reason, cut to 120 characters, the whole text in the tooltip). The closing note ends with a "Reset to defaults" link button. Changes apply to open terminals at once.
+One pattern for every Settings section (Appearance, Remote access, Updates, Browser, Projects folder, Terminal, Status bar, Agents, Assistant). The rules live under "Settings form" in `styles.css`; sections use the shared classes and add no sizes of their own.
+
+- **Field row** (`.setting`): the label in one column, `--setting-label-w` (184px), then the control, 12px apart; rows 8px apart. The same column holds read-only facts (`.settings .facts`), Appearance's Mode and Accent, the Projects folder machine name and Status bar's usage sources, so labels and values line up down the whole page. Labels are 14px foreground; long labels (a hostname) wrap inside the column. At 720px and below the label sits above the control and controls take the full width.
+- **Controls:** every single-line input and select in Settings is `--control-h` (32px) tall, 13px text (12px for mono values such as the font family), 0 8px padding. Widths: selects 240px (Remote access's Interface 360px), text inputs 320px, number fields `.input.narrow` 88px; all capped at 100%.
+- **Checkbox rows** (`.setting.setting-check`): a 16px box, then the label 8px after it, starting at the panel's left edge (not in the control column); a checkbox after field rows gets 12px above it.
+- **Help text:** `.quiet` (12px muted) directly under the row or group it explains, at most `--help-w` (72ch). A section's intro is help text too.
+- **Destructive actions** (Revoke, Remove, Delete, Clear): the trigger names the verb and sits last in its group. Inside a list row (a paired device, a vault) it is a ghost button at the row's trailing edge; after other buttons (Connect, Import/Export, Sync/Edit) it is a ghost button after them; as a section's only action (Clear all conversations) it is a default button. Where a confirm exists it is inline: a line saying what goes, a `.btn.danger` "Verb object" and a ghost Cancel. Never a modal.
+- **Paired devices:** a table (name, last seen, address, Revoke) on wide windows; at 720px and below each device is a two-line row (name, then "Last seen …" and "Address …") with Revoke beside it, so Revoke never scrolls out of view.
+- **Terminal section:** font family (free text, mono, with a datalist of this OS's faces and the bundled one; empty means native), size and line height, regular and bold weight, GPU renderer (Auto: WebGL on a hardware GPU; On: also on a software rasterizer; Off: DOM), ligatures; when WebGL is not used, one quiet line says why (Chromium's reason, cut to 120 characters, the whole text in the tooltip); the note ends with a "Reset to defaults" link button. Then "Ask before closing a running terminal". One Terminal panel holds all of it.
+
+### Machines list
+- Machine names and the host name wrap; they are what you scan for, so they are never cut. The state line under a remote (connecting, error) stays one line with an ellipsis, and shows in full on the selected row and on the keyboard-focused row; the row's tooltip carries the SSH target and state, and the Machine panel below repeats the full target and state.
 
 ## Do's and Don'ts
 

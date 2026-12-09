@@ -100,7 +100,7 @@ export function MachineList({
         {...dropProps("", status.state === "connected")}
       >
         <span className={`dot ${status.state}`} aria-hidden />
-        <span className="grow ellipsis">{hostState.info?.hostname ?? "This computer"}</span>
+        <span className="grow machine-name-text">{hostState.info?.hostname ?? "This computer"}</span>
         <span className="machine-kind">host</span>
       </button>
       {machines.map((m) => (
@@ -115,7 +115,7 @@ export function MachineList({
           {/* Remote states come through the host; with the host link down they are stale. */}
           <span className={`dot ${linked ? machineDot(m) : "idle"}`} aria-hidden />
           <span className="grow machine-text">
-            <span className="ellipsis">{m.name}</span>
+            <span className="machine-name-text">{m.name}</span>
             {linked && (m.state === MachineState.CONNECTING || m.state === MachineState.ERROR) ? (
               <span className={`machine-progress ellipsis ${m.state === MachineState.ERROR ? "bad" : ""}`}>
                 {m.stateDetail || machineStateText(m)}

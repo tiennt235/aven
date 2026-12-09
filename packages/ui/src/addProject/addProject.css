@@ -51,7 +51,8 @@
 
 /* Settings › Projects folder */
 .projects-folder-rows { display: flex; flex-direction: column; gap: var(--space-4); }
-.projects-folder-row { display: grid; grid-template-columns: minmax(120px, 200px) 1fr auto; gap: var(--space-4); align-items: center; }
+.projects-folder-row { display: grid; grid-template-columns: var(--setting-label-w) minmax(0, 1fr) auto; gap: var(--space-4) 12px; align-items: center; }
+.projects-folder-row > label { overflow-wrap: anywhere; }
 
 @media (max-width: 720px) {
   .add-project-machine .add-machine-select { width: 100%; min-width: 0; }
@@ -60,4 +61,5 @@
   .folder-tools { flex-wrap: wrap; }
   .folder-row { min-height: 36px; }
   .projects-folder-row { grid-template-columns: 1fr; }
+  .projects-folder-row > .btn { justify-self: start; }
 }

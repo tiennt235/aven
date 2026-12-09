@@ -94,18 +94,6 @@ export function SettingsView({
         </p>
       </section>
 
-      <section className="panel" aria-label="Terminal">
-        <h2>Terminal</h2>
-        <label className="setting setting-check">
-          <input type="checkbox" checked={settings.confirmCloseRunning} onChange={(e) => setSetting("confirmCloseRunning", e.target.checked)} />
-          <span>Ask before closing a running terminal</span>
-        </label>
-        <p className="quiet">
-          Closing a worktree tab whose shell or agent still runs asks whether to stop it or keep it running in the background. Off: the ×
-          stops it. Saved on this device.
-        </p>
-      </section>
-
       {projectsFolder ? (
         <section className="panel" aria-label="Projects folder">
           <h2>Projects folder</h2>
@@ -115,6 +103,14 @@ export function SettingsView({
       <section className="panel" aria-label="Terminal">
         <h2>Terminal</h2>
         <TerminalSettings />
+        <label className="setting setting-check">
+          <input type="checkbox" checked={settings.confirmCloseRunning} onChange={(e) => setSetting("confirmCloseRunning", e.target.checked)} />
+          <span>Ask before closing a running terminal</span>
+        </label>
+        <p className="quiet">
+          Closing a worktree tab whose shell or agent still runs asks whether to stop it or keep it running in the background. Off: the ×
+          stops it. Saved on this device.
+        </p>
       </section>
 
       <section className="panel" aria-label="Status bar">
@@ -133,7 +129,7 @@ export function SettingsView({
 
       <section className="panel" aria-label="Agents">
         <h2>Agents</h2>
-        <p className="muted">
+        <p className="quiet">
           Agent profiles are reusable agent setups (CLI, model, system prompt, MCP servers, tools) kept as YAML in ~/.aven/profiles on each
           machine. Start one from a worktree's Start agent menu.
         </p>

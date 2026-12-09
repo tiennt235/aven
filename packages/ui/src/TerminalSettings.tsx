@@ -41,7 +41,7 @@ export function TerminalSettings() {
       <label className="setting">
         <span>Font size</span>
         <input
-          className="input term-num"
+          className="input narrow term-num"
           type="number"
           min={FONT_SIZE_MIN}
           max={FONT_SIZE_MAX}
@@ -73,7 +73,7 @@ export function TerminalSettings() {
       <label className="setting">
         <span>Line height</span>
         <input
-          className="input term-num"
+          className="input narrow term-num"
           type="number"
           min={LINE_HEIGHT_MIN}
           max={LINE_HEIGHT_MAX}

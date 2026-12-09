@@ -168,7 +168,6 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
 
 .asst-head .icon-btn[aria-pressed="true"] { background: var(--selected); color: var(--foreground); }
 .asst-btn[aria-pressed="true"] { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border); }
-.setting .asst-model { max-width: 240px; font-size: var(--text-sm); }
 
 /* Phone width: a full-screen sheet over everything. */
 @media (max-width: 720px) {

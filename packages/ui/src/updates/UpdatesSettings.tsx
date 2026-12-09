@@ -28,7 +28,7 @@ export function UpdatesSettings({ host, view }: { host: UpdatesHost; view: Updat
           <option value="stable">Stable</option>
         </select>
       </label>
-      <label className="setting">
+      <label className="setting setting-check">
         <input type="checkbox" checked={view.auto} disabled={off} onChange={(e) => host.send({ op: "setAuto", auto: e.target.checked })} />
         <span>Check automatically</span>
       </label>

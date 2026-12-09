@@ -1,0 +1,215 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { create } from "@bufbuild/protobuf";
+import { UsageSnapshotSchema, UsageWindowSchema } from "@aven/protocol";
+import { App } from "../App.js";
+import { Fleet } from "../fleet.js";
+import { getSettings, resetSettings } from "../settings.js";
+import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
+import { openFromWorkspace, switchMachine } from "../test/nav.js";
+import { gb, level, levelWord, rate, ratePair, resets, windowLabel, windowStale } from "./format.js";
+import { USAGE_HINT } from "./StatusBar.js";
+import { StatusBar } from "./index.js";
+
+afterEach(() => resetSettings());
+
+const H = 3_600_000;
+const bar = () => screen.getByRole("contentinfo", { name: "Status bar" });
+
+function start(d: FakeDaemon) {
+  const conn = fakeConnection(d);
+  conn.connect();
+  render(<App connection={conn} />);
+}
+
+function claude(now = Date.now(), observedAgo = 3 * 60_000) {
+  return {
+    cli: "claude-code",
+    source: "statusline",
+    model: "Opus 5.5",
+    observedAtUnixMs: BigInt(now - observedAgo),
+    windows: [
+      { id: "five_hour", windowMinutes: 300, usedPercent: 4, resetsAtUnixMs: BigInt(now + 2 * H) },
+      { id: "seven_day", windowMinutes: 10080, usedPercent: 27, resetsAtUnixMs: BigInt(now + 50 * H) },
+    ],
+  };
+}
+
+describe("status bar formatting", () => {
+  it("applies the warn and danger thresholds", () => {
+    expect([level(84.9), level(85), level(94.9), level(95), level(100)]).toEqual(["ok", "warn", "warn", "danger", "danger"]);
+    expect([levelWord("ok"), levelWord("warn"), levelWord("danger")]).toEqual(["", "high", "critical"]);
+  });
+
+  it("formats sizes, rates and windows", () => {
+    expect(gb(6.1 * 1024 ** 3)).toBe("6.1");
+    expect(gb(16 * 1024 ** 3)).toBe("16");
+    expect(gb(512 * 1024 ** 3)).toBe("512");
+    expect(rate(1.2 * 1024 ** 2)).toBe("1.2 MB/s");
+    expect(rate(40 * 1024)).toBe("40 KB/s");
+    expect(ratePair(13 * 1024, 7 * 1024)).toBe("↓13 ↑7 KB/s");
+    expect(ratePair(1.2 * 1024 ** 2, 0.3 * 1024 ** 2)).toBe("↓1.2 ↑0.3 MB/s");
+    const w = (id: string, windowMinutes: number) => create(UsageWindowSchema, { id, windowMinutes });
+    expect([w("five_hour", 300), w("seven_day", 10080), w("seven_day_opus", 10080), w("1440m", 1440), w("90m", 90)].map(windowLabel)).toEqual([
+      "5h",
+      "7d",
+      "7d Opus",
+      "1d",
+      "90m",
+    ]);
+  });
+
+  it("calls a window out of date once it reset or outlived its length", () => {
+    const now = Date.UTC(2026, 11, 9, 12);
+    const five = create(UsageWindowSchema, { id: "five_hour", windowMinutes: 300, resetsAtUnixMs: BigInt(now + H) });
+    expect(windowStale(five, now - 10 * 60_000, now)).toBe(false);
+    expect(windowStale(five, now - 6 * H, now)).toBe(true); // seen longer ago than 5 h
+    expect(windowStale(create(UsageWindowSchema, { ...five, resetsAtUnixMs: BigInt(now - 1) }), now - 60_000, now)).toBe(true);
+    expect(resets(five, now)).toMatch(/^resets in 1 h \(.+\)$/);
+  });
+});
+
+describe("status bar", () => {
+  it("shows the host's stats on every page", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    start(d);
+    await waitFor(() => expect(bar().textContent).toContain("CPU 23%"));
+    const text = bar().textContent!;
+    expect(text).toContain("Mem 6.1/16 GB");
+    expect(text).toContain("Disk 78%");
+    expect(text).toContain("↓1.2 ↑0.3 MB/s");
+    // Nothing is over a threshold: no mark, no word.
+    expect(bar().querySelector(".sb-value.warn, .sb-value.danger")).toBeNull();
+    expect(d.callsOf("watchMachineStats")[0]).toMatchObject({ intervalMs: 2000 });
+
+    await openFromWorkspace("Settings");
+    expect(bar().textContent).toContain("CPU 23%");
+  });
+
+  it("marks values over the thresholds with a shape and a word", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    d.stats!.cpuPercent = 88;
+    d.stats!.memUsedBytes = (d.stats!.memTotalBytes * 96n) / 100n;
+    start(d);
+    await waitFor(() => expect(bar().textContent).toContain("high CPU 88%"));
+    expect(bar().querySelector(".sb-value.warn svg")).not.toBeNull();
+    expect(bar().querySelector(".sb-value.danger")?.textContent).toContain("critical");
+    // The tooltip says it in words too.
+    const button = within(bar()).getAllByRole("button")[0]!;
+    act(() => button.focus());
+    expect(screen.getByRole("tooltip").textContent).toMatch(/CPU 88% of 8 cores \(high\).*Memory .* \(96%\) \(critical\)/);
+  });
+
+  it("hints where usage comes from until a CLI reports it, then shows both windows", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    start(d);
+    const usage = await within(bar()).findByRole("button", { name: /Usage/ });
+    act(() => usage.focus());
+    expect(screen.getByRole("tooltip").textContent).toBe(USAGE_HINT);
+    act(() => usage.blur());
+
+    act(() => void d.setUsage(claude()));
+    const claudeBtn = await within(bar()).findByRole("button", { name: /Claude/ });
+    expect(claudeBtn.textContent).toBe("Claude5h 4%·7d 27%");
+    expect(within(bar()).queryByRole("button", { name: /^Usage$/ })).toBeNull();
+    act(() => claudeBtn.focus());
+    const tip = screen.getByRole("tooltip").textContent!;
+    expect(tip).toMatch(/^Claude Code\. 5h: 4% used, resets in 2 h \(.+\)\. 7d: 27% used, resets in 2 d 2 h \(.+\)\. As of 3 min ago\.$/);
+    // Codex is hidden until known.
+    expect(within(bar()).queryByRole("button", { name: /Codex/ })).toBeNull();
+  });
+
+  it("shows usage that is out of date muted, and names the machine it came from", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const remote = new FakeDaemon({ hostname: "build-01" });
+    const now = Date.now();
+    remote.usage.set("codex", create(UsageSnapshotSchema, {
+      cli: "codex",
+      source: "codex-session",
+      observedAtUnixMs: BigInt(now - 6 * H),
+      windows: [
+        { id: "five_hour", windowMinutes: 300, usedPercent: 91, resetsAtUnixMs: BigInt(now - H) },
+        { id: "seven_day", windowMinutes: 10080, usedPercent: 40 },
+      ],
+    }));
+    const m = d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01" } } }, remote);
+    d.connectMachine(m.id);
+    start(d);
+    const codex = await within(bar()).findByRole("button", { name: /Codex/ });
+    // 5h reset an hour ago: muted, not a warning, and says so.
+    const five = codex.querySelector(".sb-value.stale")!;
+    expect(five.textContent).toBe("5h 91% (out of date)");
+    expect(codex.querySelector(".sb-value.warn")).toBeNull();
+    act(() => codex.focus());
+    expect(screen.getByRole("tooltip").textContent).toMatch(/5h: 91% used, reset .* \(out of date\)\. 7d: 40% used\. From build-01\. As of 6 h ago\./);
+
+    // The popover lists both windows per CLI and the machine.
+    act(() => codex.blur());
+    fireEvent.click(codex);
+    const panel = screen.getByRole("dialog", { name: "Codex usage" });
+    expect(panel.textContent).toContain("build-01");
+    expect(within(panel).getByRole("region", { name: "Claude Code" }).textContent).toContain(USAGE_HINT);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Codex usage" })).toBeNull();
+  });
+
+  it("follows the selected machine and lists every machine in its popover", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const remote = new FakeDaemon({ hostname: "build-01" });
+    remote.stats!.cpuPercent = 61;
+    const m = d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01" } } }, remote);
+    d.connectMachine(m.id);
+    start(d);
+    await waitFor(() => expect(bar().textContent).toContain("CPU 23%"));
+    await switchMachine("build-01");
+    await waitFor(() => expect(bar().textContent).toContain("build-01CPU 61%"));
+
+    fireEvent.click(within(bar()).getAllByRole("button")[0]!);
+    const panel = screen.getByRole("dialog", { name: "Machine stats" });
+    await waitFor(() => expect(within(panel).getByRole("region", { name: "laptop" }).textContent).toContain("23% of 8 cores"));
+    expect(within(panel).getByRole("region", { name: "build-01" }).textContent).toContain("61% of 8 cores");
+    expect(panel.textContent).toContain("/home/dev");
+  });
+
+  it("says when a machine's daemon cannot report stats", async () => {
+    const d = new FakeDaemon({ hostname: "laptop", unimplemented: ["watchMachineStats", "getUsage"] });
+    start(d);
+    await waitFor(() => expect(bar().textContent).toContain("Stats need a newer avend"));
+  });
+
+  it("hides each half from Settings, and stops watching stats", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    start(d);
+    await waitFor(() => expect(bar().textContent).toContain("CPU 23%"));
+    await openFromWorkspace("Settings");
+    const section = screen.getByRole("region", { name: "Status bar" });
+    const statsBox = within(section).getByRole("checkbox", { name: /Machine stats/ });
+    fireEvent.click(statsBox);
+    expect(getSettings().statusBarStats).toBe(false);
+    await waitFor(() => expect(bar().textContent).not.toContain("CPU"));
+    expect(d.callsOf("cancel").length).toBeGreaterThan(0);
+    expect(document.querySelector(".shell.has-statusbar")).not.toBeNull();
+
+    fireEvent.click(within(section).getByRole("checkbox", { name: /usage/ }));
+    expect(screen.queryByRole("contentinfo", { name: "Status bar" })).toBeNull();
+    expect(document.querySelector(".shell.has-statusbar")).toBeNull();
+  });
+
+  it("collapses to icons and the most important number on a phone", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    d.setUsage(claude());
+    const conn = fakeConnection(d);
+    const fleet = new Fleet();
+    fleet.setClient(conn.connect());
+    await waitFor(() => expect(fleet.entries()[0]!.state.loaded).toBe(true));
+    render(<StatusBar fleet={fleet} entries={fleet.entries()} machine="" machineLabel={() => "laptop"} narrow />);
+    await waitFor(() => expect(bar().textContent).toContain("23%"));
+    const text = bar().textContent!;
+    expect(text).not.toContain("CPU");
+    expect(text).not.toContain("Disk");
+    expect(text).not.toContain("MB/s");
+    expect(bar().querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
+    // The fuller window only.
+    await waitFor(() => expect(within(bar()).getByRole("button", { name: /Claude/ }).textContent).toBe("Claude27%"));
+  });
+});

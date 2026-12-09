@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconButton } from "./primitives/IconButton.js";
-import { AgentStatus, type UrlOpenRequested } from "@aven/protocol";
+import { AgentStatus, MachineState, type Project, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsPage } from "./AgentsPage.js";
 import { Inbox } from "./Inbox.js";
 import type { NoticeTarget } from "./notifications.js";
@@ -44,6 +44,8 @@ import { EmptyState } from "./primitives/States.js";
 import { Menu } from "lucide-react";
 import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
 import { ICON } from "./icons.js";
+import { AddProjectContext, AddProjectDialog, ProjectsFolderSettings, type AddProjectMachine, type AddProjectTab, type OpenAddProject } from "./addProject/index.js";
+import { StatusBar, useStatusBarVisible } from "./statusbar/index.js";
 
 export interface AppProps {
   connection: Connection;
@@ -115,6 +117,7 @@ export function App({
 
   const nav = useNav();
   const { machine, view, setView, tabs, lastWorktree } = nav;
+  const statusBar = useStatusBarVisible();
   /** Files view panes and open file, kept across view switches. */
   const [files, setFiles] = useState<FilesState>({ panes: [], open: null });
   const [panes] = useState(() => new BrowserPanes(browserHost ?? null));
@@ -138,6 +141,31 @@ export function App({
   const machineLabel = (id: string) =>
     id === HOST ? (hostState.info?.hostname ?? "This computer") : (hostState.machines.get(id)?.name ?? id);
   const knowledgeCount = useDraftCount();
+
+  // --- Add project: one dialog for every entry point ---
+  const [adding, setAdding] = useState<{ machine: string; tab: AddProjectTab } | null>(null);
+  const openAddProject: OpenAddProject = (m = machine, tab = "folder") => {
+    nav.setDrawerOpen(false);
+    setAdding({ machine: m, tab });
+  };
+  const addTargets: AddProjectMachine[] = [
+    { id: HOST, label: machineLabel(HOST), os: hostState.info?.os ?? "", store: hostState.client ? fleet.host : null },
+    ...[...hostState.machines.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((m) => {
+        const st = m.state === MachineState.CONNECTED && fleet.has(m.id) ? fleet.store(m.id) : null;
+        return { id: m.id, label: m.name, os: m.os || st?.getState().info?.os || "", store: st?.getState().client ? st : null };
+      }),
+  ];
+  /** A project was added or cloned: open its main checkout. */
+  const projectAdded = (m: string, p: Project) => {
+    setAdding(null);
+    const wts = fleet.has(m) ? [...fleet.store(m).getState().worktrees.values()].filter((w) => w.projectId === p.id) : [];
+    const main = wts.find((w) => w.isMain) ?? wts[0];
+    if (main) nav.openWorktree(m, main.id);
+    else nav.selectMachine(m, { kind: "projects" });
+    toast({ text: `Added ${p.name} on ${machineLabel(m)}` });
+  };
   const needsInput = entries.reduce(
     (n, e) => n + [...e.state.agents.values()].filter((a) => a.status === AgentStatus.NEEDS_INPUT).length,
     0,
@@ -306,11 +334,10 @@ export function App({
     state,
     worktree,
     hostConnected: Boolean(hostState.client),
-    pickDirectory: machine ? undefined : pickDirectory,
     openWorktree: (id, sessionId) => nav.openWorktree(machine, id, sessionId),
     startInstant: () => setInstantStart((n) => n + 1),
     newProfile: () => go({ kind: "agents", tab: "profiles", newProfile: Date.now() }),
-    onProjectAdded: () => go({ kind: "projects" }),
+    addProject: () => openAddProject(machine),
     onError: (text) => toast({ text, bad: true }),
   });
   const paletteItems = paletteOpen
@@ -503,7 +530,8 @@ export function App({
   const pane = paneKey ? (paneStates[paneKey] ?? panes.pane(paneKey)) : null;
 
   return (
-    <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""}`}>
+    <AddProjectContext.Provider value={openAddProject}>
+    <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""} ${statusBar ? "has-statusbar" : ""}`}>
       <header className="topbar">
         <IconButton
           icon={Menu}
@@ -548,7 +576,6 @@ export function App({
         knowledgeCount={knowledgeCount}
         status={status}
         onView={go}
-        pickDirectory={pickDirectory}
         onDropPath={dropOnMachine}
         tools={
           <>
@@ -683,6 +710,7 @@ export function App({
                 onProfiles={() => setView({ kind: "agents", tab: "profiles" })}
                 pickDirectory={pickDirectory}
                 assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}
+                projectsFolder={<ProjectsFolderSettings machines={env.machines} />}
                 updates={updates}
                 updateView={updateView}
               />
@@ -707,9 +735,7 @@ export function App({
                 entries={entries}
                 machine={machine}
                 machineLabel={machineLabel}
-                storeOf={(id) => fleet.store(id)}
-                pickDirectory={pickDirectory}
-                onOpen={(m, id) => nav.openWorktree(m, id)}
+                        onOpen={(m, id) => nav.openWorktree(m, id)}
               />
             ) : view.kind === "machines" ? (
               <MachinesPage
@@ -745,8 +771,7 @@ export function App({
                 machineLabel={machineLabel}
                 storeOf={(id) => fleet.store(id)}
                 knowledgeCount={knowledgeCount}
-                pickDirectory={pickDirectory}
-                onView={go}
+                        onView={go}
                 onOpenSession={openSession}
                 onOpenWorktree={(m, id) => nav.openWorktree(m, id)}
                 onOpenPr={(m, id) => {
@@ -771,6 +796,7 @@ export function App({
           </>
         )}
       </main>
+      {statusBar ? <StatusBar fleet={fleet} entries={entries} machine={machine} machineLabel={machineLabel} narrow={nav.narrow} /> : null}
       <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} startRequest={instantStart} browser={browserHost ? panes : undefined} />
       {assistantOpen ? (
         <AssistantPanel
@@ -790,8 +816,23 @@ export function App({
       {paletteOpen ? <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} onAsk={(text) => assistant.open(text)} /> : null}
       {create.dialog}
       {forwarding ? <ForwardPortDialog hostStore={fleet.host} hostState={hostState} machine={machine} label={machineLabel} onClose={() => setForwarding(false)} /> : null}
+      {adding ? (
+        <AddProjectDialog
+          machines={addTargets}
+          initialMachine={adding.machine}
+          initialTab={adding.tab}
+          pickDirectory={pickDirectory}
+          onDone={projectAdded}
+          onClose={() => setAdding(null)}
+          onManageMachines={() => {
+            setAdding(null);
+            go({ kind: "machines" });
+          }}
+        />
+      ) : null}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
+    </AddProjectContext.Provider>
   );
 }
 

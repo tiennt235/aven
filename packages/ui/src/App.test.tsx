@@ -29,8 +29,9 @@ describe("App", () => {
     start(d, async () => "/src/picked");
     await screen.findByText("No projects yet");
 
-    const form = screen.getByRole("form", { name: "Add project" });
-    fireEvent.click(within(form).getByRole("button", { name: "Browse…" }));
+    fireEvent.click(within(screen.getByRole("main")).getAllByRole("button", { name: "Add project…" }).at(-1)!);
+    const form = within(await screen.findByRole("dialog", { name: "Add project" })).getByRole("form", { name: "Add existing folder" });
+    fireEvent.click(within(form).getByRole("button", { name: "System dialog…" }));
     await waitFor(() => expect(within(form).getByLabelText("Repository path")).toHaveProperty("value", "/src/picked"));
     fireEvent.click(within(form).getByRole("button", { name: "Add project" }));
 
@@ -43,8 +44,10 @@ describe("App", () => {
   it("shows add-project errors inline", async () => {
     const d = new FakeDaemon();
     start(d);
-    const form = await screen.findByRole("form", { name: "Add project" });
-    expect(within(form).queryByRole("button", { name: "Browse…" })).toBeNull(); // no picker given
+    await screen.findByText("No projects yet");
+    fireEvent.click(within(screen.getByRole("main")).getAllByRole("button", { name: "Add project…" }).at(-1)!);
+    const form = within(await screen.findByRole("dialog", { name: "Add project" })).getByRole("form", { name: "Add existing folder" });
+    expect(within(form).queryByRole("button", { name: "System dialog…" })).toBeNull(); // no picker given
     fireEvent.change(within(form).getByLabelText("Repository path"), { target: { value: "relative/path" } });
     fireEvent.click(within(form).getByRole("button", { name: "Add project" }));
     expect(await within(form).findByRole("alert")).toHaveProperty("textContent", "relative/path: not an absolute path");

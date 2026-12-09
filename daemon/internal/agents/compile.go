@@ -83,7 +83,7 @@ func (s *Service) compile(k kindDef, p *avenv1.AgentProfile, agentID string, req
 		}
 		l.argv = append(append(l.argv, p.GetExtraArgs()...), req.GetArgv()...)
 		settings := filepath.Join(dir, "claude-settings.json")
-		l.files[settings] = s.claudeSettings()
+		l.files[settings] = s.claudeSettings(req.GetCwd())
 		l.argv = append(l.argv, "--settings", settings)
 
 	case KindCodex:

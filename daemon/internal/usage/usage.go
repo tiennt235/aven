@@ -1,0 +1,335 @@
+// Package usage keeps the subscription usage that agent CLIs report on
+// this machine: Claude Code's rate_limits (statusLine input, through
+// `avend statusline`) and rate_limit_event lines of `claude -p` runs, and
+// Codex's rate_limits from its session files. It serves report_usage and
+// get_usage and publishes usage_upserted events.
+//
+// Aven makes no API calls and reads no credentials for this: every number
+// is what the user's own CLI printed or wrote.
+package usage
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/store"
+)
+
+// CLI ids, as agent kind ids.
+const (
+	CLIClaude = "claude-code"
+	CLICodex  = "codex"
+)
+
+// Sources of windows.
+const (
+	SourceStatusline   = "statusline"
+	SourceCodexSession = "codex-session"
+)
+
+// Publisher gets usage_upserted events; *events.Bus is one.
+type Publisher interface {
+	Publish(*avenv1.Event)
+}
+
+// Options configures the service.
+type Options struct {
+	// CodexHome is Codex's directory (default $CODEX_HOME or ~/.codex).
+	CodexHome string
+	// Now overrides the clock (tests).
+	Now func() time.Time
+}
+
+// refreshEvery bounds how often an unchanged statusline report is
+// persisted and published: Claude Code runs the statusLine command after
+// every message, and the numbers move slowly.
+const refreshEvery = time.Minute
+
+const maxReport = 1 << 20
+
+// Service is safe for concurrent use.
+type Service struct {
+	db   *store.DB
+	bus  Publisher
+	opts Options
+	now  func() time.Time
+
+	mu    sync.Mutex
+	snaps map[string]*avenv1.UsageSnapshot
+	// saved is when each CLI's snapshot was last persisted and published.
+	saved map[string]time.Time
+	codex codexCache
+}
+
+var migrations = []string{
+	`CREATE TABLE usage_snapshots (
+		cli TEXT PRIMARY KEY,
+		snapshot BLOB NOT NULL
+	)`,
+}
+
+// New loads the snapshots kept by the previous daemon.
+func New(ctx context.Context, db *store.DB, bus Publisher, opts Options) (*Service, error) {
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.CodexHome == "" {
+		opts.CodexHome = defaultCodexHome()
+	}
+	if err := db.Migrate(ctx, "usage", migrations); err != nil {
+		return nil, err
+	}
+	s := &Service{db: db, bus: bus, opts: opts, now: opts.Now, snaps: map[string]*avenv1.UsageSnapshot{}, saved: map[string]time.Time{}}
+	rows, err := db.QueryContext(ctx, `SELECT cli, snapshot FROM usage_snapshots`)
+	if err != nil {
+		return nil, fmt.Errorf("usage: load: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cli string
+		var b []byte
+		if err := rows.Scan(&cli, &b); err != nil {
+			return nil, err
+		}
+		snap := &avenv1.UsageSnapshot{}
+		if proto.Unmarshal(b, snap) == nil {
+			s.snaps[cli] = snap
+		}
+	}
+	return s, rows.Err()
+}
+
+// Register serves report_usage and get_usage.
+func (s *Service) Register(srv *rpc.Server) {
+	srv.Unary("report_usage", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		if !rpc.IsLocal(ctx) {
+			return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "report_usage is only accepted on the local socket")
+		}
+		r := f.GetReportUsage()
+		return nil, s.Report(ctx, r.GetCli(), r.GetStatuslineJson())
+	})
+	srv.Unary("get_usage", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_UsageList{UsageList: &avenv1.UsageList{Snapshots: s.List(ctx)}}}, nil
+	})
+}
+
+// List returns every known snapshot, Claude Code first. Codex's session
+// files are checked first (cheap when nothing changed).
+func (s *Service) List(ctx context.Context) []*avenv1.UsageSnapshot {
+	s.RefreshCodex(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]*avenv1.UsageSnapshot, 0, len(s.snaps))
+	for _, snap := range s.snaps {
+		out = append(out, proto.Clone(snap).(*avenv1.UsageSnapshot))
+	}
+	slices.SortFunc(out, func(a, b *avenv1.UsageSnapshot) int { return strings.Compare(a.GetCli(), b.GetCli()) })
+	return out
+}
+
+// statuslineInput is the part of Claude Code's statusLine stdin Aven reads
+// (checked with Claude Code 2.1.335). rate_limits appears after the first
+// reply of a session, and only for subscription logins.
+type statuslineInput struct {
+	SessionID string `json:"session_id"`
+	Model     struct {
+		ID          string `json:"id"`
+		DisplayName string `json:"display_name"`
+	} `json:"model"`
+	RateLimits map[string]struct {
+		UsedPercentage *float64        `json:"used_percentage"`
+		ResetsAt       json.RawMessage `json:"resets_at"`
+	} `json:"rate_limits"`
+}
+
+// Report applies one statusLine input. Input without rate_limits changes
+// nothing.
+func (s *Service) Report(ctx context.Context, cli string, payload []byte) error {
+	if cli == "" {
+		cli = CLIClaude
+	}
+	if cli != CLIClaude {
+		return rpc.InvalidArgument("report_usage: unknown cli %q", cli)
+	}
+	if len(payload) > maxReport {
+		return rpc.InvalidArgument("report_usage: statusline_json over %d bytes", maxReport)
+	}
+	var in statuslineInput
+	if err := json.Unmarshal(payload, &in); err != nil {
+		return rpc.InvalidArgument("report_usage: %v", err)
+	}
+	var windows []*avenv1.UsageWindow
+	for id, w := range in.RateLimits {
+		if w.UsedPercentage == nil {
+			continue
+		}
+		windows = append(windows, &avenv1.UsageWindow{
+			Id:             id,
+			WindowMinutes:  claudeWindowMinutes(id),
+			UsedPercent:    clampPercent(*w.UsedPercentage),
+			ResetsAtUnixMs: parseTime(w.ResetsAt),
+		})
+	}
+	if len(windows) == 0 {
+		return nil
+	}
+	sortWindows(windows)
+	model := in.Model.DisplayName
+	if model == "" {
+		model = in.Model.ID
+	}
+	s.upsert(ctx, cli, func(snap *avenv1.UsageSnapshot) bool {
+		changed := !windowsEqual(snap.Windows, windows) || snap.Model != model || snap.SessionId != in.SessionID
+		snap.Windows, snap.Model, snap.SessionId = windows, model, in.SessionID
+		snap.Source = SourceStatusline
+		snap.ObservedAtUnixMs = s.now().UnixMilli()
+		return changed
+	})
+	return nil
+}
+
+// ObserveLimit records a rate_limit_event of a `claude -p` stream
+// (assistant runs): status "allowed", "allowed_warning" or "rejected".
+func (s *Service) ObserveLimit(cli, status, limitType string, resetsAtUnixMs int64) {
+	if status == "" {
+		return
+	}
+	s.upsert(context.Background(), cli, func(snap *avenv1.UsageSnapshot) bool {
+		changed := snap.LimitStatus != status || snap.LimitType != limitType || snap.LimitResetsAtUnixMs != resetsAtUnixMs
+		snap.LimitStatus, snap.LimitType, snap.LimitResetsAtUnixMs = status, limitType, resetsAtUnixMs
+		snap.LimitObservedAtUnixMs = s.now().UnixMilli()
+		return changed
+	})
+}
+
+// upsert edits cli's snapshot. A change (edit returns true), or the first
+// report after refreshEvery, is persisted and published.
+func (s *Service) upsert(ctx context.Context, cli string, edit func(*avenv1.UsageSnapshot) bool) {
+	s.mu.Lock()
+	snap := s.snaps[cli]
+	if snap == nil {
+		snap = &avenv1.UsageSnapshot{Cli: cli}
+	} else {
+		snap = proto.Clone(snap).(*avenv1.UsageSnapshot)
+	}
+	changed := edit(snap)
+	s.snaps[cli] = snap
+	if !changed && s.now().Sub(s.saved[cli]) < refreshEvery {
+		s.mu.Unlock()
+		return
+	}
+	s.saved[cli] = s.now()
+	out := proto.Clone(snap).(*avenv1.UsageSnapshot)
+	s.mu.Unlock()
+
+	if b, err := proto.Marshal(out); err == nil {
+		_, _ = s.db.ExecContext(context.WithoutCancel(ctx),
+			`INSERT INTO usage_snapshots (cli, snapshot) VALUES (?, ?) ON CONFLICT(cli) DO UPDATE SET snapshot = excluded.snapshot`, cli, b)
+	}
+	if s.bus != nil {
+		s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_UsageUpserted{UsageUpserted: out}})
+	}
+}
+
+// claudeWindowMinutes is the length of a Claude Code rate-limit window by
+// its id ("five_hour", "seven_day", "seven_day_opus", ...).
+func claudeWindowMinutes(id string) uint32 {
+	switch {
+	case strings.HasPrefix(id, "five_hour"):
+		return 300
+	case strings.HasPrefix(id, "seven_day"):
+		return 7 * 24 * 60
+	}
+	return 0
+}
+
+// windowID names a window by its length, the way Claude Code does.
+func windowID(minutes uint32) string {
+	switch minutes {
+	case 300:
+		return "five_hour"
+	case 7 * 24 * 60:
+		return "seven_day"
+	}
+	return strconv.FormatUint(uint64(minutes), 10) + "m"
+}
+
+// sortWindows orders windows by length, unknown lengths last, then id.
+func sortWindows(ws []*avenv1.UsageWindow) {
+	slices.SortFunc(ws, func(a, b *avenv1.UsageWindow) int {
+		am, bm := a.WindowMinutes, b.WindowMinutes
+		if am == 0 {
+			am = math.MaxUint32
+		}
+		if bm == 0 {
+			bm = math.MaxUint32
+		}
+		if am != bm {
+			if am < bm {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Id, b.Id)
+	})
+}
+
+func windowsEqual(a, b []*avenv1.UsageWindow) bool {
+	return slices.EqualFunc(a, b, func(x, y *avenv1.UsageWindow) bool { return proto.Equal(x, y) })
+}
+
+func clampPercent(p float64) float64 {
+	switch {
+	case math.IsNaN(p) || p < 0:
+		return 0
+	case p > 100:
+		return 100
+	}
+	return p
+}
+
+// parseTime reads a reset time: unix seconds (or milliseconds) as a
+// number or numeric string, or an RFC 3339 string. 0 when absent.
+func parseTime(raw json.RawMessage) int64 {
+	if len(raw) == 0 || string(raw) == "null" {
+		return 0
+	}
+	var n float64
+	if json.Unmarshal(raw, &n) == nil {
+		return unixToMs(n)
+	}
+	var str string
+	if json.Unmarshal(raw, &str) != nil {
+		return 0
+	}
+	if n, err := strconv.ParseFloat(str, 64); err == nil {
+		return unixToMs(n)
+	}
+	if t, err := time.Parse(time.RFC3339Nano, str); err == nil {
+		return t.UnixMilli()
+	}
+	return 0
+}
+
+// unixToMs takes seconds, or milliseconds when the value is too large to
+// be seconds (after the year 5000).
+func unixToMs(n float64) int64 {
+	if n <= 0 {
+		return 0
+	}
+	if n > 1e11 {
+		return int64(n)
+	}
+	return int64(n * 1000)
+}

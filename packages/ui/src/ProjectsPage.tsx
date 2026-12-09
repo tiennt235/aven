@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { ChecksState, PullRequestState, ReviewDecision, type Project, type WorktreePullRequest } from "@aven/protocol";
 import type { MachineEntry } from "./fleet.js";
-import { AddProjectForm, type PickDirectory } from "./forms.js";
+import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { projectWorktrees, sortedProjects } from "./nav.js";
@@ -10,7 +10,7 @@ import { PrBadge } from "./pr.js";
 import { useRovingRows } from "./primitives/rovingRows.js";
 import { StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
-import type { Store, StoreState } from "./store.js";
+import type { StoreState } from "./store.js";
 
 /** Open PRs of a project's worktrees, with their check rollup and review state. */
 export function prRollup(state: StoreState, projectId: string): { open: number; failing: number; pending: number; changes: number; approved: number } {
@@ -42,21 +42,17 @@ export function ProjectsPage({
   entries,
   machine,
   machineLabel,
-  storeOf,
-  pickDirectory,
   onOpen,
 }: {
   entries: MachineEntry[];
   /** The machine Add project adds to by default (the sidebar's). */
   machine: string;
   machineLabel: (id: string) => string;
-  storeOf: (id: string) => Store;
-  pickDirectory?: PickDirectory | undefined;
   onOpen: (machineId: string, worktreeId: string) => void;
 }) {
   const connected = entries.filter((e) => e.state.client);
-  const [target, setTarget] = useState(machine);
-  const addOn = connected.find((e) => e.id === target) ?? connected[0];
+  const addProject = useAddProject();
+  const addOn = connected.find((e) => e.id === machine) ?? connected[0];
   if (connected.length === 0) {
     return (
       <div className="page">
@@ -73,23 +69,14 @@ export function ProjectsPage({
           <MachineProjects machine={e.id} state={e.state} onOpen={onOpen} />
         </section>
       ))}
-      {addOn ? (
-        <section className="panel" aria-labelledby="add-project-h">
-          <div className="panel-head">
-            <h2 id="add-project-h">Add project</h2>
-            {multi ? (
-              <select className="input small" aria-label="On machine" value={addOn.id} onChange={(ev) => setTarget(ev.target.value)}>
-                {connected.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {machineLabel(e.id)}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-          </div>
-          <AddProjectForm key={addOn.id} store={storeOf(addOn.id)} pickDirectory={addOn.id === "" ? pickDirectory : undefined} />
-        </section>
-      ) : null}
+      <section className="panel add-project-cta" aria-label="Add project">
+        <div className="row">
+          <p className="grow quiet">Add a folder that is already on a machine, or clone a repository onto one.</p>
+          <button type="button" className="btn primary" onClick={() => addProject(addOn?.id ?? machine)}>
+            Add project…
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

@@ -85,8 +85,11 @@ import type {
 } from "./gen/aven/v1/machines_pb.js";
 import type {
   AddProjectRequestSchema,
+  CloneEvent,
+  CloneProjectRequestSchema,
   CreateWorktreeRequestSchema,
   Project,
+  ProjectSettings,
   RemoveWorktreeRequestSchema,
   Worktree,
 } from "./gen/aven/v1/projects_pb.js";
@@ -96,6 +99,9 @@ import type {
   Session,
   SessionOutput,
 } from "./gen/aven/v1/sessions_pb.js";
+
+import type { UsageSnapshot } from "./gen/aven/v1/usage_pb.js";
+import type { MachineStats } from "./gen/aven/v1/stats_pb.js";
 
 type Init<S extends Parameters<typeof create>[0]> = MessageInitShape<S>;
 
@@ -216,6 +222,25 @@ export class AvenClient {
 
   addProject(req: Init<typeof AddProjectRequestSchema>): Promise<Project> {
     return this.request({ case: "addProject", value: req }, "project");
+  }
+
+  /**
+   * Clones a repository on this client's machine and adds it as a project:
+   * progress events, then one project or failure event, then the end.
+   * Cancel kills git and removes the partial clone.
+   */
+  cloneProject(req: Init<typeof CloneProjectRequestSchema>, onEvent: (e: CloneEvent) => void): Subscription {
+    return this.subscribe({ case: "cloneProject", value: req }, "cloneEvent", onEvent);
+  }
+
+  /** This machine's project settings (projects folder for clones). */
+  getProjectSettings(): Promise<ProjectSettings> {
+    return this.request({ case: "getProjectSettings", value: {} }, "projectSettings");
+  }
+
+  /** An empty projectsDir resets it to the default (~/aven/projects). */
+  setProjectSettings(projectsDir: string): Promise<ProjectSettings> {
+    return this.request({ case: "setProjectSettings", value: { projectsDir } }, "projectSettings");
   }
 
   async removeProject(projectId: string): Promise<void> {
@@ -615,6 +640,23 @@ export class AvenClient {
   /** Internal: what `avend mcp` sends; refused outside a live run. */
   assistantToolCall(req: Init<typeof AssistantToolCallRequestSchema>): Promise<AssistantToolResult> {
     return this.request({ case: "assistantToolCall", value: req }, "assistantToolResult");
+  }
+
+  // --- subscription usage and machine stats (any machine) ---
+
+  /** The latest usage each agent CLI reported on this machine. */
+  async getUsage(): Promise<UsageSnapshot[]> {
+    return (await this.request({ case: "getUsage", value: {} }, "usageList")).snapshots;
+  }
+
+  /** Internal: what `avend statusline` sends with Claude Code's statusLine input. */
+  async reportUsage(cli: string, statuslineJson: Uint8Array): Promise<void> {
+    await this.request({ case: "reportUsage", value: { cli, statuslineJson } }, "ok");
+  }
+
+  /** Streams CPU, memory, disk and network every intervalMs (at least 1000). */
+  watchMachineStats(intervalMs: number, onStats: (s: MachineStats) => void): Subscription {
+    return this.subscribe({ case: "watchMachineStats", value: { intervalMs } }, "machineStats", onStats);
   }
 
   /** Rejects all in-flight calls and detaches from the transport. */

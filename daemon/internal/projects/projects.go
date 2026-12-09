@@ -48,6 +48,9 @@ type Options struct {
 	// script exists, and should start the script in the background rather
 	// than wait for it. Nil skips setup.
 	RunSetup func(ctx context.Context, wt *avenv1.Worktree, scriptPath string) error
+	// HomeDir expands "~" in clone paths and the projects_dir setting.
+	// Empty uses the user's home directory.
+	HomeDir string
 }
 
 // Service is safe for concurrent use.
@@ -84,6 +87,11 @@ var schema = []string{
 			AND (o.created_at < projects.created_at OR (o.created_at = projects.created_at AND o.id < projects.id)))
 		THEN name || '-' || substr(id, -6)
 		ELSE name END`,
+	// Per-machine settings: projects_dir (where clone_project clones to).
+	`CREATE TABLE project_settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	)`,
 }
 
 // New migrates the projects schema and returns the service.
@@ -129,6 +137,26 @@ func (s *Service) Register(srv *rpc.Server) {
 	})
 	srv.Unary("remove_worktree", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return nil, s.RemoveWorktree(ctx, f.GetRemoveWorktree())
+	})
+	// Cancel cancels ctx, which kills git and removes the partial clone.
+	srv.Stream("clone_project", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		return s.CloneProject(ctx, f.GetCloneProject(), func(e *avenv1.CloneEvent) error {
+			return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_CloneEvent{CloneEvent: e}})
+		})
+	})
+	srv.Unary("get_project_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		st, err := s.ProjectSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ProjectSettings{ProjectSettings: st}}, nil
+	})
+	srv.Unary("set_project_settings", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		st, err := s.SetProjectSettings(ctx, f.GetSetProjectSettings())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ProjectSettings{ProjectSettings: st}}, nil
 	})
 }
 

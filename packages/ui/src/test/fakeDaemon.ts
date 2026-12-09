@@ -61,6 +61,14 @@ import {
   type TranscriptMessage,
   type TranscriptSummary,
   type Vault,
+  CloneFailureKind,
+  type CloneEvent,
+  type CloneFailure,
+  type CloneEventSchema,
+  MachineStatsSchema,
+  UsageSnapshotSchema,
+  type MachineStats,
+  type UsageSnapshot,
 } from "@aven/protocol";
 import { FakeFs, FsError, parent } from "./fakeFs.js";
 import { AssistantFail, FakeAssistant, type Write } from "./fakeAssistant.js";
@@ -147,6 +155,21 @@ export class FakeDaemon {
   readonly agents = new Map<string, Agent>();
   kinds: AgentKind[] = [];
   readonly unimplemented: Set<string>;
+  /** Subscription usage per CLI (get_usage); set with setUsage. */
+  readonly usage = new Map<string, UsageSnapshot>();
+  /** What watch_machine_stats sends; null sends nothing. Set with setStats. */
+  stats: MachineStats | null = create(MachineStatsSchema, {
+    cpuPercent: 23,
+    cpuCount: 8,
+    loadAverage: [1.2, 0.9, 0.7],
+    memUsedBytes: 6_550_000_000n,
+    memTotalBytes: 17_179_869_184n,
+    swapUsedBytes: 0n,
+    swapTotalBytes: 2_147_483_648n,
+    disks: [{ path: "/home/dev", usedBytes: 390_000_000_000n, totalBytes: 500_000_000_000n }],
+    netRxBytesPerSec: 1_258_291,
+    netTxBytesPerSec: 314_572,
+  });
   /** Every call received, by ClientFrame case, in order. */
   readonly calls: { call: string; value: unknown }[] = [];
 
@@ -228,6 +251,22 @@ export class FakeDaemon {
     const text = req.sources.map((s) => (s.kind.case === "text" ? s.kind.value.text : "")).join("\n").trim();
     return { notes: [{ path: "inbox/terminal-notes.md", markdown: `# Terminal notes\n\n\`\`\`\n${text}\n\`\`\`\n` }], remarks: "" };
   };
+
+  // --- add project: clone_project and the projects folder ---
+  /** projects_dir as set; "" is the default (~/aven/projects). */
+  projectsDir = "";
+  /** Progress steps a clone reports, one per cloneStepMs, before it finishes. */
+  cloneSteps: { phase: string; percent: number }[] = [
+    { phase: "Receiving objects", percent: 0 },
+    { phase: "Receiving objects", percent: 45 },
+    { phase: "Receiving objects", percent: 100 },
+    { phase: "Resolving deltas", percent: 100 },
+  ];
+  cloneStepMs = 0;
+  /** Makes clones of a URL fail like avend: by URL substring. */
+  cloneFailures = new Map<string, { kind: CloneFailureKind; message: string }>();
+  /** Destination of the clone in progress, for tests. */
+  cloning: string | null = null;
 
   // --- assistant (docs/specs/assistant.md), host only ---
   readonly assistant = new FakeAssistant();
@@ -386,6 +425,22 @@ export class FakeDaemon {
     } finally {
       this.emit = saved;
     }
+  }
+
+  /** Records a CLI's usage on this machine and announces it (usage_upserted). */
+  setUsage(init: MessageInitShape<typeof UsageSnapshotSchema>): UsageSnapshot {
+    const snap = create(UsageSnapshotSchema, init);
+    this.usage.set(snap.cli, snap);
+    this.emit({ case: "usageUpserted", value: snap });
+    return snap;
+  }
+
+  /** Replaces the machine's stats and sends them to every watch_machine_stats stream. */
+  setStats(init: MessageInitShape<typeof MachineStatsSchema> | null): void {
+    this.stats = init ? create(MachineStatsSchema, init) : null;
+    const stats = this.stats;
+    if (!stats) return;
+    this.forStreams("watchMachineStats", undefined, (c, id) => c.reply({ id, body: { case: "machineStats", value: stats } }));
   }
 
   emit(kind: EventKind): void {
@@ -663,6 +718,78 @@ export class FakeDaemon {
     if (v) this.vaults.set(vaultId, create(VaultSchema, { ...v, noteCount: graph.length }));
   }
 
+  projectSettings() {
+    const dir = this.projectsDir || "~/aven/projects";
+    return { projectsDir: dir, projectsDirPath: this.fs.resolve(dir), defaultProjectsDir: "~/aven/projects" };
+  }
+
+  /** clone_project like avend: Starting, git's phases, then a project or a failure; cancel removes the clone. */
+  private clone(c: Conn, id: bigint, req: { url: string; parentDir: string; name: string }): void {
+    const url = req.url.trim();
+    const m = /([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url);
+    if (!url || /\s/.test(url) || !m) throw new Fail(ErrorCode.INVALID_ARGUMENT, `"${req.url}" is not a repository URL`);
+    const name = req.name || m[1]!;
+    const parentDir = this.fs.resolve(req.parentDir || this.projectsDir || "~/aven/projects");
+    const dest = `${parentDir}/${name}`;
+    const send = (e: MessageInitShape<typeof CloneEventSchema>["kind"]) => {
+      if (c.streams.has(id)) c.reply({ id, body: { case: "cloneEvent", value: { kind: e } as CloneEvent } });
+    };
+    const end = () => {
+      if (!c.streams.has(id)) return;
+      c.streams.delete(id);
+      c.reply({ id, end: true });
+    };
+    const fail = (f: Partial<CloneFailure>) => {
+      send({ case: "failure", value: { destination: dest, ...f } as CloneFailure });
+      end();
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    c.streams.set(id, {
+      owner: this,
+      kind: "cloneProject",
+      stop: () => {
+        clearTimeout(timer);
+        if (this.cloning === dest) {
+          if (this.fs.exists(dest)) this.fs.remove(dest, true);
+          this.cloning = null;
+        }
+      },
+    });
+    const ghUrl = /^[\w-]+\/[\w.-]+$/.test(url) ? `https://github.com/${url.replace(/\.git$/, "")}.git` : url;
+    if (this.fs.exists(dest) && this.fs.list(dest, true).entries.length > 0) {
+      const same = this.fs.exists(`${dest}/.git/origin`) && this.fs.text(`${dest}/.git/origin`) === ghUrl;
+      return queueMicrotask(() =>
+        fail({ kind: CloneFailureKind.DESTINATION_EXISTS, message: `${dest} already exists${same ? " and is a clone of this repository" : ""}`, sameRepository: same }),
+      );
+    }
+    const failure = [...this.cloneFailures].find(([k]) => url.includes(k))?.[1];
+    const steps = [{ phase: "Starting", percent: -1 }, ...this.cloneSteps];
+    let i = 0;
+    const step = () => {
+      if (!c.streams.has(id)) return;
+      if (i === 0) {
+        this.fs.mkdirp(`${dest}/.git`);
+        this.cloning = dest;
+      }
+      if (i < steps.length) {
+        send({ case: "progress", value: { ...steps[i++]!, destination: dest, url: ghUrl } as never });
+        timer = setTimeout(step, this.cloneStepMs);
+        return;
+      }
+      this.cloning = null;
+      if (failure) {
+        if (this.fs.exists(dest)) this.fs.remove(dest, true);
+        return fail({ kind: failure.kind, message: failure.message });
+      }
+      this.fs.put(`${dest}/.git/origin`, ghUrl);
+      this.fs.put(`${dest}/README.md`, "hello\n");
+      const p = this.addProject({ path: dest, name });
+      send({ case: "project", value: p });
+      end();
+    };
+    timer = setTimeout(step, 0);
+  }
+
   /** A frame for a remote machine: its daemon answers on the same link. */
   private forward(c: Conn, f: ClientFrame): void {
     const m = this.machines.get(f.machine);
@@ -722,14 +849,40 @@ export class FakeDaemon {
       case "watchEvents":
         c.streams.set(f.id, { owner: this, kind: "watchEvents" });
         return undefined;
+      case "getUsage":
+        return { case: "usageList", value: { snapshots: [...this.usage.values()] } };
+      case "reportUsage":
+        return ok;
+      case "watchMachineStats": {
+        c.streams.set(f.id, { owner: this, kind: "watchMachineStats" });
+        const stats = this.stats;
+        const id = f.id;
+        if (stats) setTimeout(() => c.streams.has(id) && c.reply({ id, body: { case: "machineStats", value: stats } }), 0);
+        return undefined;
+      }
       case "listProjects":
         return { case: "projectList", value: { projects: [...this.projects.values()] } };
       case "addProject": {
         const path = x.value.path.trim();
         if (!path.startsWith("/")) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${path || "path"}: not an absolute path`);
+        // Folders the fake filesystem knows must hold .git, like avend's check.
+        if (this.fs.exists(path) && !this.fs.exists(`${path}/.git`)) {
+          throw new Fail(ErrorCode.INVALID_ARGUMENT, `${path} is not inside a git repository (fatal: not a git repository (or any of the parent directories): .git)`);
+        }
         if ([...this.projects.values()].some((p) => p.path === path)) throw new Fail(ErrorCode.INVALID_ARGUMENT, "project already added");
         return { case: "project", value: this.addProject({ path, name: x.value.name }) };
       }
+      case "getProjectSettings":
+        return { case: "projectSettings", value: this.projectSettings() };
+      case "setProjectSettings": {
+        const d = x.value.projectsDir.trim().replace(/(.)\/+$/, "$1");
+        if (d && !d.startsWith("/") && d !== "~" && !d.startsWith("~/")) throw new Fail(ErrorCode.INVALID_ARGUMENT, `"${d}" must be an absolute path or start with ~`);
+        this.projectsDir = d === "~/aven/projects" ? "" : d;
+        return { case: "projectSettings", value: this.projectSettings() };
+      }
+      case "cloneProject":
+        this.clone(c, f.id, x.value);
+        return undefined;
       case "removeProject":
         this.projects.delete(x.value.projectId);
         this.emit({ case: "projectRemoved", value: x.value.projectId });

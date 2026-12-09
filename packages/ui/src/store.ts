@@ -1,5 +1,7 @@
 import type {
   BrowserInstance,
+  CloneFailure,
+  CloneProgress,
   CoderStatus,
   CoderWorkspace,
   ListeningPort,
@@ -19,6 +21,7 @@ import type {
   SshConfigHost,
   Subscription,
   Transfer,
+  UsageSnapshot,
   Worktree,
   WorktreePullRequest,
 } from "@aven/protocol";
@@ -135,6 +138,7 @@ export class Store {
   /** The daemon answered watchEvents with UNIMPLEMENTED; lists still work. */
   private eventsUnsupported = false;
   private urlSubs = new Set<(r: UrlOpenRequested) => void>();
+  private usageSubs = new Set<(u: UsageSnapshot) => void>();
 
   constructor(opts: StoreOptions = {}) {
     this.resyncDelayMs = opts.resyncDelayMs ?? 1000;
@@ -171,12 +175,19 @@ export class Store {
     this.setClient(null);
     this.subs.clear();
     this.urlSubs.clear();
+    this.usageSubs.clear();
   }
 
   /** A session on this machine asked to open a URL (xdg-open, open, $BROWSER). */
   onUrlOpen(cb: (r: UrlOpenRequested) => void): () => void {
     this.urlSubs.add(cb);
     return () => this.urlSubs.delete(cb);
+  }
+
+  /** A CLI on this machine reported new subscription usage (the status bar). */
+  onUsage(cb: (u: UsageSnapshot) => void): () => void {
+    this.usageSubs.add(cb);
+    return () => this.usageSubs.delete(cb);
   }
 
   // --- actions: call the daemon, then apply the result without waiting for its event ---
@@ -186,6 +197,40 @@ export class Store {
     this.put("projects", p);
     await this.reload("worktrees", (c) => c.listWorktrees(p.id), (w) => w.projectId === p.id).catch(() => {});
     return p;
+  }
+
+  /**
+   * Clones a repository on this machine (clone_project). onProgress gets
+   * git's phases; done resolves with the added project or the daemon's
+   * failure, and rejects on an error frame. cancel() kills the clone.
+   */
+  cloneProject(
+    req: { url: string; parentDir: string; name: string },
+    onProgress: (p: CloneProgress) => void,
+  ): { cancel: () => void; done: Promise<{ project: Project } | { failure: CloneFailure } | { cancelled: true }> } {
+    const c = this.need();
+    let result: { project: Project } | { failure: CloneFailure } | null = null;
+    const sub = c.cloneProject(req, (e) => {
+      if (e.kind.case === "progress") onProgress(e.kind.value);
+      else if (e.kind.case === "project") result = { project: e.kind.value };
+      else if (e.kind.case === "failure") result = { failure: e.kind.value };
+    });
+    const done = sub.done.then(async () => {
+      const r = result as { project: Project } | { failure: CloneFailure } | null;
+      if (r && "project" in r) {
+        const p = r.project;
+        this.put("projects", p);
+        await this.reload("worktrees", (cl) => cl.listWorktrees(p.id), (w) => w.projectId === p.id).catch(() => {});
+      }
+      // No last event: the stream was cancelled.
+      return r ?? { cancelled: true as const };
+    });
+    return {
+      cancel: () => {
+        sub.cancel();
+      },
+      done,
+    };
   }
 
   /** runSetup starts the worktree's .aven/setup.sh in a terminal when the file exists. */
@@ -526,6 +571,9 @@ export class Store {
         return this.put("browsers", k.value);
       case "urlOpenRequested":
         for (const cb of this.urlSubs) cb(k.value);
+        return;
+      case "usageUpserted":
+        for (const cb of this.usageSubs) cb(k.value);
         return;
     }
   }

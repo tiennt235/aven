@@ -74,3 +74,88 @@ message RemoveWorktreeRequest {
   // Also delete the branch (only if merged, unless force).
   bool delete_branch = 3;
 }
+
+// Clones a git repository into parent_dir/<name> on this machine and adds
+// it as a project. A stream: progress events while git runs, then one
+// project or failure event, then end. Cancel kills git and removes the
+// partial clone. Credentials are this machine's own: its SSH keys and git
+// credential helpers; for https github.com URLs also its gh CLI login
+// (`gh auth token`) or GITHUB_TOKEN. Nothing comes from the host.
+message CloneProjectRequest {
+  // https://github.com/owner/repo(.git), git@github.com:owner/repo.git,
+  // owner/repo (GitHub), or any other https, ssh, git or file URL, or an
+  // absolute path to a repository on this machine.
+  string url = 1;
+  // Directory the clone goes in; "~" expands to the home directory. Empty
+  // uses the projects_dir setting. Created when missing.
+  string parent_dir = 2;
+  // Directory and project name. Defaults to the repository name.
+  string name = 3;
+}
+
+message CloneEvent {
+  oneof kind {
+    CloneProgress progress = 1;
+    // The clone finished and the project was added. Last event.
+    Project project = 2;
+    // The clone did not start or failed; nothing was left behind
+    // (except an existing destination). Last event.
+    CloneFailure failure = 3;
+  }
+}
+
+message CloneProgress {
+  // git's phase, e.g. "Receiving objects", "Resolving deltas"; "Starting"
+  // before git reports anything.
+  string phase = 1;
+  // 0-100 within the phase; -1 when git gives no percentage.
+  int32 percent = 2;
+  // Absolute destination directory.
+  string destination = 3;
+  // The URL git clones, after normalization.
+  string url = 4;
+}
+
+enum CloneFailureKind {
+  CLONE_FAILURE_KIND_UNSPECIFIED = 0;
+  // The destination exists and is not empty.
+  CLONE_FAILURE_KIND_DESTINATION_EXISTS = 1;
+  // The server refused the credentials, or there were none.
+  CLONE_FAILURE_KIND_AUTH = 2;
+  // No such repository (GitHub answers "not found" for private repos
+  // without access too).
+  CLONE_FAILURE_KIND_NOT_FOUND = 3;
+  // Could not reach the server.
+  CLONE_FAILURE_KIND_NETWORK = 4;
+  // Anything else git reported.
+  CLONE_FAILURE_KIND_OTHER = 5;
+}
+
+message CloneFailure {
+  CloneFailureKind kind = 1;
+  // git's message, or why the destination was refused.
+  string message = 2;
+  // Absolute destination directory.
+  string destination = 3;
+  // DESTINATION_EXISTS only: the destination is a checkout whose origin is
+  // the same repository, so add_project{path: destination} adds it.
+  bool same_repository = 4;
+}
+
+// Per-machine project settings.
+message GetProjectSettingsRequest {}
+
+message SetProjectSettingsRequest {
+  // Where clone_project puts new clones, e.g. "~/aven/projects" or an absolute
+  // path. Empty resets to the default.
+  string projects_dir = 1;
+}
+
+message ProjectSettings {
+  // As set, e.g. "~/aven/projects".
+  string projects_dir = 1;
+  // projects_dir with "~" expanded.
+  string projects_dir_path = 2;
+  // "~/aven/projects", beside the worktree root ~/aven/workspaces.
+  string default_projects_dir = 3;
+}

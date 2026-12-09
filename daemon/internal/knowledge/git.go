@@ -5,11 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/tiennt235/aven/daemon/internal/ghauth"
 )
 
 const (
@@ -51,54 +52,11 @@ func git(ctx context.Context, timeout time.Duration, dir string, args ...string)
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-// gitNet runs a git command that talks to remote (clone, pull, push).
-//
-// Credentials: git uses the user's own configuration (SSH keys, credential
-// helpers). For an https github.com remote we add one credential helper
-// for this command only, because the user may have several gh accounts
-// and git's configured helper would use gh's active one:
-//   - GITHUB_TOKEN set: the helper answers with it (read from the
-//     environment by the helper, never put on the command line);
-//   - the repo owner is one of gh's logins: the helper asks
-//     `gh auth token --user <owner>` at that moment.
-//
-// Otherwise git's configured helpers apply unchanged. Nothing is written
-// to the repo's config, and no token passes through the daemon.
+// gitNet runs a git command that talks to remote (clone, pull, push),
+// with the credential helper of ghauth.CredentialArgs: the user's own git
+// configuration, plus the gh account that owns an https github.com repo.
 func gitNet(ctx context.Context, dir, remote string, args ...string) (string, error) {
-	return git(ctx, gitNetTimeout, dir, append(credentialArgs(ctx, remote), args...)...)
-}
-
-func credentialArgs(ctx context.Context, remote string) []string {
-	owner := githubHTTPSOwner(remote)
-	if owner == "" {
-		return nil
-	}
-	var answer string
-	if os.Getenv("GITHUB_TOKEN") != "" {
-		answer = `echo "password=$GITHUB_TOKEN"`
-	} else if login := ownerLogin(ctx, owner); login != "" {
-		// login matched ^[A-Za-z0-9-]+$, so it is safe in the shell snippet.
-		answer = `echo "password=$(gh auth token --hostname github.com --user ` + login + `)"`
-	} else {
-		return nil
-	}
-	helper := `!f() { test "$1" = get || exit 0; echo username=x-access-token; ` + answer + `; }; f`
-	// The empty value clears inherited helpers for github.com first.
-	return []string{"-c", "credential.https://github.com.helper=", "-c", "credential.https://github.com.helper=" + helper}
-}
-
-// githubHTTPSOwner returns the owner of an https://github.com/<owner>/...
-// URL, or "".
-func githubHTTPSOwner(remote string) string {
-	u, err := url.Parse(strings.TrimSpace(remote))
-	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Hostname(), "github.com") {
-		return ""
-	}
-	owner, _, _ := strings.Cut(strings.Trim(u.Path, "/"), "/")
-	if !loginRe.MatchString(owner) {
-		return ""
-	}
-	return owner
+	return git(ctx, gitNetTimeout, dir, append(ghauth.CredentialArgs(ctx, remote, false), args...)...)
 }
 
 // isRepo reports whether dir is the top of a git work tree.

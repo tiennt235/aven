@@ -209,6 +209,8 @@ func (s *Service) runCLI(r *run, command string, args []string, dir, prompt stri
 					r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_TextDelta{TextDelta: ev.text}})
 				case ev.result != nil:
 					result = ev.result
+				case ev.limit != nil && s.opts.Usage != nil:
+					s.opts.Usage.ObserveLimit(cliOf(p), ev.limit.status, ev.limit.kind, ev.limit.resetsAtUnixMs)
 				}
 			}
 		}

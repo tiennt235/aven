@@ -127,8 +127,12 @@ describe("machines UI", () => {
     await waitFor(() => expect(within(sidebar()).getByRole("button", { name: /^Workspace:/ }).textContent).toContain("gpu-box"));
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
     const group = await within(main()).findByRole("region", { name: "Projects on gpu-box" });
-    const empty = await within(group).findByRole("form", { name: "Add project" });
-    expect(within(empty).queryByRole("button", { name: "Browse…" })).toBeNull();
+    fireEvent.click(await within(group).findByRole("button", { name: "Add project…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add project" });
+    expect((within(dialog).getByLabelText("Machine") as HTMLSelectElement).selectedOptions[0]!.textContent).toContain("gpu-box");
+    const empty = within(dialog).getByRole("form", { name: "Add existing folder" });
+    // The system dialog is the host's; remotes browse in the app.
+    expect(within(empty).queryByRole("button", { name: "System dialog…" })).toBeNull();
     fireEvent.change(within(empty).getByLabelText("Repository path"), { target: { value: "/home/dev/repo" } });
     fireEvent.click(within(empty).getByRole("button", { name: "Add project" }));
     expect(await within(sidebar()).findByText("repo")).toBeTruthy();

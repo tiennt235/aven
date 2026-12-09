@@ -30,7 +30,9 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/shellenv"
+	"github.com/tiennt235/aven/daemon/internal/stats"
 	"github.com/tiennt235/aven/daemon/internal/store"
+	"github.com/tiennt235/aven/daemon/internal/usage"
 	"github.com/tiennt235/aven/daemon/internal/version"
 )
 
@@ -57,6 +59,10 @@ func run(args []string) error {
 		// Never fail the agent because reporting failed.
 		_ = agents.RunHook(args)
 		return nil
+	case "statusline":
+		// Claude Code's statusLine command in Aven sessions; never fails it.
+		_ = usage.RunStatusline(args, os.Stdin, os.Stdout)
+		return nil
 	case "mcp":
 		// The assistant's MCP server, started by the agent CLI of a run.
 		return assistant.RunMCP(args)
@@ -64,7 +70,7 @@ func run(args []string) error {
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, mcp, version)", cmd)
+		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, statusline, mcp, version)", cmd)
 	}
 }
 
@@ -139,7 +145,7 @@ func serve(args []string) error {
 		})
 		return err
 	}
-	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup})
+	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup, HomeDir: home})
 	if err != nil {
 		return err
 	}
@@ -182,9 +188,23 @@ func serve(args []string) error {
 		return err
 	}
 
+	use, err := usage.New(ctx, db, bus, usage.Options{})
+	if err != nil {
+		return err
+	}
+	// Sampled only while a client watches.
+	mstats := stats.New(stats.Options{Home: home, Roots: func(ctx context.Context) []string {
+		list, _ := proj.ListProjects(ctx)
+		roots := make([]string, 0, len(list))
+		for _, p := range list {
+			roots = append(roots, p.GetPath())
+		}
+		return roots
+	}})
+
 	asst, err := assistant.New(ctx, db, assistant.Options{
 		AvendPath: self, SocketPath: *socket, RunRoot: filepath.Join(dataDir, "assistant", "runs"),
-		Remote: mach, Hostname: hostname, OS: runtime.GOOS, Events: bus,
+		Remote: mach, Hostname: hostname, OS: runtime.GOOS, Events: bus, Usage: use,
 	})
 	if err != nil {
 		return err
@@ -203,6 +223,8 @@ func serve(args []string) error {
 	psvc.Register(srv)
 	know.Register(srv)
 	asst.Register(srv)
+	use.Register(srv)
+	mstats.Register(srv)
 	srv.SetRouter(mach)
 
 	// Remote access for the web and mobile companions over the user's VPN.

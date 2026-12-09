@@ -17,6 +17,15 @@ type streamEvent struct {
 	tool string
 	// result ends the turn.
 	result *streamResult
+	// limit is a rate-limit status line (Claude Code's rate_limit_event).
+	limit *rateLimit
+}
+
+// rateLimit is what a rate_limit_event says: status "allowed",
+// "allowed_warning" or "rejected", for the limit named by kind.
+type rateLimit struct {
+	status, kind   string
+	resetsAtUnixMs int64
 }
 
 type streamResult struct {
@@ -48,4 +57,12 @@ func (j *textJoiner) emit(text string, start bool) []streamEvent {
 	}
 	j.wrote = true
 	return []streamEvent{{text: sep + text}}
+}
+
+// cliOf is the agent kind id of the CLI a parser reads.
+func cliOf(p parser) string {
+	if _, ok := p.(*codexParser); ok {
+		return "codex"
+	}
+	return "claude-code"
 }

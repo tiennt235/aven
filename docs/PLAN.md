@@ -93,7 +93,8 @@ Key decisions:
 
 ### 5.1 Projects & worktrees
 - Project = repo path on a machine + default base branch + setup script (`.aven/setup.sh`, run after worktree create: install deps, copy `.env`).
-- Worktree create: `git worktree add -b <branch> <root>/<project>/<name> <base>`. Configurable root (default `~/aven/workspaces`).
+- Add project: an existing repo folder on a machine (typed, or picked in the in-app folder browser over `list_dir`), or `clone_project` from a git URL into that machine's projects folder (`projects_dir`, per machine, default `~/aven/projects`), using the machine's own git credentials.
+- Worktree create: `git worktree add -b <branch> <root>/<project>/<name> <base>`. Configurable root (default `~/aven/workspaces`), beside the projects folder.
 - Cleanup: offer delete when PR merged and worktree clean.
 
 ### 5.2 Terminals

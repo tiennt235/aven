@@ -16,6 +16,7 @@ import (
 //	{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":...}}}
 //	{"type":"assistant","message":{"id":...,"content":[{"type":"text","text":...},{"type":"tool_use","name":...}]}}
 //	{"type":"result","subtype":"success","is_error":false,"result":...}
+//	{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","resetsAt":...}}
 //
 // Without partial messages only the whole "assistant" messages arrive; their
 // text is emitted then. With them, a message whose text already streamed
@@ -52,6 +53,11 @@ type claudeLine struct {
 			Name string `json:"name"`
 		} `json:"content"`
 	} `json:"message"`
+	RateLimitInfo *struct {
+		Status        string  `json:"status"`
+		RateLimitType string  `json:"rateLimitType"`
+		ResetsAt      float64 `json:"resetsAt"`
+	} `json:"rate_limit_info"`
 	Result  string   `json:"result"`
 	IsError bool     `json:"is_error"`
 	Errors  []string `json:"errors"`
@@ -103,6 +109,14 @@ func (p *claudeParser) feed(line []byte) []streamEvent {
 			}
 		}
 		return out
+	case "rate_limit_event":
+		if i := l.RateLimitInfo; i != nil && i.Status != "" {
+			var resets int64
+			if i.ResetsAt > 0 {
+				resets = int64(i.ResetsAt * 1000)
+			}
+			return []streamEvent{{limit: &rateLimit{status: i.Status, kind: i.RateLimitType, resetsAtUnixMs: resets}}}
+		}
 	case "result":
 		r := &streamResult{text: l.Result, isError: l.IsError || l.Subtype != "" && l.Subtype != "success"}
 		if r.isError {

@@ -1,0 +1,503 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Cpu, Gauge, MemoryStick, OctagonAlert, TriangleAlert } from "lucide-react";
+import type { AvenClient, UsageWindow } from "@aven/protocol";
+import { Icon } from "../icons.js";
+import { useOverlay } from "../overlay.js";
+import { useTooltip } from "../primitives/Tooltip.js";
+import { useSettings } from "../settings.js";
+import { HOST, type Fleet, type MachineEntry } from "../fleet.js";
+import {
+  CLI_FULL_NAMES,
+  CLI_NAMES,
+  ago,
+  gb,
+  level,
+  levelWord,
+  limitStatusText,
+  mainWindows,
+  pct,
+  percent,
+  rate,
+  ratePair,
+  resets,
+  statsView,
+  windowLabel,
+  windowStale,
+  type Level,
+} from "./format.js";
+import { latestPerCli, useMachineStats, useNow, useUsage, type StatsState, type UsageEntry } from "./hooks.js";
+import "./statusbar.css";
+
+export const USAGE_HINT = "Usage appears after your next Claude Code reply in a session Aven started.";
+
+/**
+ * The 24px bar at the bottom of the main window (DESIGN.md, Status bar):
+ * the selected machine's stats on the left, Claude Code and Codex usage on
+ * the right. Each side opens a popover with the details. Hidden when both
+ * are turned off in Settings › Status bar.
+ */
+export function StatusBar({
+  fleet,
+  entries,
+  machine,
+  machineLabel,
+  narrow,
+}: {
+  fleet: Fleet;
+  entries: readonly MachineEntry[];
+  /** The selected machine ("" is the host). */
+  machine: string;
+  machineLabel: (id: string) => string;
+  /** Phone width: icons and the most important number only. */
+  narrow: boolean;
+}) {
+  const settings = useSettings();
+  const now = useNow();
+  const entry = entries.find((e) => e.id === machine) ?? entries[0];
+  const client = entry?.state.client ?? null;
+  const stats = useMachineStats(client, settings.statusBarStats);
+  const usage = useUsage(fleet, entries, settings.statusBarUsage);
+  if (!settings.statusBarStats && !settings.statusBarUsage) return null;
+
+  const label = machine === HOST ? "" : machineLabel(machine);
+  return (
+    <footer className={`statusbar ${narrow ? "narrow" : ""}`} aria-label="Status bar" data-fab-avoid="">
+      {settings.statusBarStats && client ? (
+        <StatsSection state={stats} label={label} narrow={narrow} entries={entries} machine={machine} machineLabel={machineLabel} />
+      ) : (
+        <span />
+      )}
+      {settings.statusBarUsage ? <UsageSection usage={usage} now={now} narrow={narrow} machine={machine} machineLabel={machineLabel} /> : null}
+    </footer>
+  );
+}
+
+// --- one clickable section with a tooltip and a popover above it ---
+
+function Section({
+  label,
+  tooltip,
+  children,
+  panel,
+  align,
+  className = "",
+}: {
+  /** The popover's accessible name. */
+  label: string;
+  tooltip: string;
+  children: ReactNode;
+  panel: () => ReactNode;
+  align: "start" | "end";
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const { anchorProps, tooltip: tip } = useTooltip<HTMLButtonElement>(open ? "" : tooltip);
+  useOverlay(pop, open);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => root.current?.contains(e.target as Node) || setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      setOpen(false);
+      anchorProps.ref.current?.focus();
+    };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open, anchorProps.ref]);
+  return (
+    <div className={`sb-section ${className}`.trim()} ref={root}>
+      <button type="button" className="sb-button" aria-expanded={open} aria-haspopup="dialog" {...anchorProps} onClick={() => setOpen(!open)}>
+        {children}
+      </button>
+      {tip}
+      {open ? (
+        <div ref={pop} className={`popover sb-popover ${align}`} role="dialog" aria-label={label}>
+          {panel()}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A value with its threshold mark: a shape and a word, never color alone. */
+function Value({ p, children }: { p: number; children: ReactNode }) {
+  const l = level(p);
+  return (
+    <span className={`sb-value${l === "ok" ? "" : ` ${l}`}`}>
+      {l !== "ok" ? <ThresholdMark level={l} /> : null}
+      {children}
+    </span>
+  );
+}
+
+function ThresholdMark({ level: l }: { level: Level }) {
+  return (
+    <>
+      <Icon icon={l === "danger" ? OctagonAlert : TriangleAlert} size={12} />
+      <span className="visually-hidden">{levelWord(l)} </span>
+    </>
+  );
+}
+
+function withLevel(text: string, p: number): string {
+  const w = levelWord(level(p));
+  return w ? `${text} (${w})` : text;
+}
+
+// --- machine stats ---
+
+function StatsSection({
+  state,
+  label,
+  narrow,
+  entries,
+  machine,
+  machineLabel,
+}: {
+  state: StatsState;
+  label: string;
+  narrow: boolean;
+  entries: readonly MachineEntry[];
+  machine: string;
+  machineLabel: (id: string) => string;
+}) {
+  const panel = () => <StatsPanel entries={entries} current={machine} currentState={state} machineLabel={machineLabel} />;
+  if (state.kind !== "ok") {
+    const text = state.kind === "unsupported" ? "Stats need a newer avend" : "Stats…";
+    return (
+      <Section label="Machine stats" tooltip={state.kind === "unsupported" ? `${label || "This machine"}'s daemon is older than this app and does not report stats.` : "Reading machine stats."} panel={panel} align="start">
+        {label ? <span className="sb-machine">{label}</span> : null}
+        <span className="sb-muted">{text}</span>
+      </Section>
+    );
+  }
+  const v = statsView(state.stats);
+  const parts: ReactNode[] = [];
+  const tips: string[] = [];
+  if (v.cpu !== null) {
+    parts.push(
+      <Value key="cpu" p={v.cpu}>
+        {narrow ? <Icon icon={Cpu} size={12} /> : "CPU "}
+        <span className="sb-num">{pct(v.cpu)}</span>
+      </Value>,
+    );
+    tips.push(withLevel(`CPU ${pct(v.cpu)} of ${state.stats.cpuCount} cores`, v.cpu) + (state.stats.loadAverage.length ? `, load ${state.stats.loadAverage.map((n) => n.toFixed(2)).join(" ")}` : ""));
+  }
+  if (v.mem) {
+    parts.push(
+      <Value key="mem" p={v.mem.percent}>
+        {narrow ? (
+          <>
+            <Icon icon={MemoryStick} size={12} />
+            <span className="sb-num">{pct(v.mem.percent)}</span>
+          </>
+        ) : (
+          <>
+            Mem <span className="sb-num">{gb(v.mem.used)}/{gb(v.mem.total)} GB</span>
+          </>
+        )}
+      </Value>,
+    );
+    tips.push(withLevel(`Memory ${gb(v.mem.used)} of ${gb(v.mem.total)} GB (${pct(v.mem.percent)})`, v.mem.percent));
+  }
+  if (v.disk && !narrow) {
+    parts.push(
+      <Value key="disk" p={v.disk.percent}>
+        Disk <span className="sb-num">{pct(v.disk.percent)}</span>
+      </Value>,
+    );
+  }
+  if (v.disk) tips.push(withLevel(`Disk ${pct(v.disk.percent)} used at ${v.disk.path}`, v.disk.percent));
+  if (v.net && !narrow) {
+    parts.push(
+      <span key="net" className="sb-value sb-num">
+        {ratePair(v.net.rx, v.net.tx)}
+      </span>,
+    );
+  }
+  if (v.net) tips.push(`Network ${rate(v.net.rx)} in, ${rate(v.net.tx)} out`);
+  return (
+    <Section label="Machine stats" tooltip={`${label ? `${label}. ` : ""}${tips.join(". ")}.`} panel={panel} align="start">
+      {label ? <span className="sb-machine">{label}</span> : null}
+      {join(parts)}
+    </Section>
+  );
+}
+
+/** Parts with a middle dot between them. */
+function join(parts: ReactNode[]): ReactNode[] {
+  return parts.flatMap((p, i) =>
+    i === 0
+      ? [p]
+      : [
+          <span key={`sep${i}`} className="sb-sep" aria-hidden="true">
+            ·
+          </span>,
+          p,
+        ],
+  );
+}
+
+/** Every connected machine's stats; the others are watched only while this is open. */
+function StatsPanel({
+  entries,
+  current,
+  currentState,
+  machineLabel,
+}: {
+  entries: readonly MachineEntry[];
+  current: string;
+  currentState: StatsState;
+  machineLabel: (id: string) => string;
+}) {
+  // Disconnected machines keep a store without a client.
+  const connected = entries.filter((e) => e.state.client);
+  return (
+    <div className="sb-panel">
+      <h2 className="sb-panel-title">Machines</h2>
+      {connected.map((e) => (
+        <MachineStatsRow key={e.id} name={machineLabel(e.id)} client={e.state.client} state={e.id === current ? currentState : undefined} />
+      ))}
+    </div>
+  );
+}
+
+function MachineStatsRow({ name, client, state: given }: { name: string; client: AvenClient | null; state: StatsState | undefined }) {
+  const own = useMachineStats(given ? null : client);
+  const state = given ?? own;
+  return (
+    <section className="sb-machine-stats" aria-label={name}>
+      <h3>{name}</h3>
+      {state.kind === "waiting" ? (
+        <p className="quiet">Reading…</p>
+      ) : state.kind === "unsupported" ? (
+        <p className="quiet">This machine's daemon does not report stats; update it from Machines.</p>
+      ) : (
+        <StatsFacts state={state} />
+      )}
+    </section>
+  );
+}
+
+function StatsFacts({ state }: { state: Extract<StatsState, { kind: "ok" }> }) {
+  const s = state.stats;
+  const v = statsView(s);
+  const off = new Set(s.unavailable);
+  return (
+    <dl className="sb-facts">
+      <dt>CPU</dt>
+      <dd>
+        {v.cpu === null ? "unavailable" : <Value p={v.cpu}>{withLevel(`${pct(v.cpu)} of ${s.cpuCount} cores`, v.cpu)}</Value>}
+        {s.loadAverage.length ? <span className="sb-muted"> · load {s.loadAverage.map((n) => n.toFixed(2)).join(" ")}</span> : null}
+      </dd>
+      <dt>Memory</dt>
+      <dd>{v.mem ? <Value p={v.mem.percent}>{withLevel(`${gb(v.mem.used)} of ${gb(v.mem.total)} GB (${pct(v.mem.percent)})`, v.mem.percent)}</Value> : "unavailable"}</dd>
+      <dt>Swap</dt>
+      <dd>{off.has("swap") ? "unavailable" : s.swapTotalBytes === 0n ? "none" : `${gb(s.swapUsedBytes)} of ${gb(s.swapTotalBytes)} GB`}</dd>
+      {s.disks.map((d) => {
+        const p = percent(d.usedBytes, d.totalBytes);
+        return (
+          <DiskFact key={d.path} path={d.path}>
+            <Value p={p}>{withLevel(`${pct(p)} · ${gb(d.usedBytes)} of ${gb(d.totalBytes)} GB`, p)}</Value>
+          </DiskFact>
+        );
+      })}
+      <dt>Network</dt>
+      <dd>{v.net ? `↓ ${rate(v.net.rx)} · ↑ ${rate(v.net.tx)}` : "unavailable"}</dd>
+    </dl>
+  );
+}
+
+function DiskFact({ path, children }: { path: string; children: ReactNode }) {
+  return (
+    <>
+      <dt>Disk</dt>
+      <dd>
+        {children}
+        <span className="sb-path mono" title={path}>
+          {path}
+        </span>
+      </dd>
+    </>
+  );
+}
+
+// --- subscription usage ---
+
+function UsageSection({
+  usage,
+  now,
+  narrow,
+  machine,
+  machineLabel,
+}: {
+  usage: UsageEntry[];
+  now: number;
+  narrow: boolean;
+  machine: string;
+  machineLabel: (id: string) => string;
+}) {
+  const latest = latestPerCli(usage).filter((e) => e.snapshot.windows.length > 0);
+  const panel = () => <UsagePanel usage={usage} now={now} machineLabel={machineLabel} />;
+  if (latest.length === 0) {
+    return (
+      <Section label="Subscription usage" tooltip={USAGE_HINT} panel={panel} align="end" className="sb-usage">
+        <Icon icon={Gauge} size={12} />
+        <span className="sb-muted">Usage</span>
+      </Section>
+    );
+  }
+  return (
+    <div className="sb-usage-group">
+      {latest.map((e) => (
+        <Section
+          key={e.snapshot.cli}
+          label={`${CLI_FULL_NAMES[e.snapshot.cli] ?? e.snapshot.cli} usage`}
+          tooltip={usageTooltip(e, now, machine, machineLabel)}
+          panel={panel}
+          align="end"
+          className="sb-usage"
+        >
+          <CliUsage entry={e} now={now} narrow={narrow} />
+        </Section>
+      ))}
+    </div>
+  );
+}
+
+function CliUsage({ entry, now, narrow }: { entry: UsageEntry; now: number; narrow: boolean }) {
+  const s = entry.snapshot;
+  const observed = Number(s.observedAtUnixMs);
+  const windows = mainWindows(s);
+  const name = CLI_NAMES[s.cli] ?? s.cli;
+  if (narrow) {
+    // The fullest window that still holds.
+    const fresh = windows.filter((w) => !windowStale(w, observed, now));
+    const top = (fresh.length ? fresh : windows).reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
+    return (
+      <>
+        <span className="sb-label">{name}</span>
+        <WindowValue w={top} stale={fresh.length === 0} />
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="sb-label">{name}</span>
+      {join(windows.map((w) => <WindowValue key={w.id} w={w} label stale={windowStale(w, observed, now)} />))}
+      {s.limitStatus === "rejected" ? <span className="sb-value danger"><ThresholdMark level="danger" />limit reached</span> : null}
+    </>
+  );
+}
+
+function WindowValue({ w, label = false, stale }: { w: UsageWindow; label?: boolean; stale: boolean }) {
+  const inner = (
+    <>
+      {label ? `${windowLabel(w)} ` : null}
+      <span className="sb-num">{pct(w.usedPercent)}</span>
+    </>
+  );
+  if (stale) {
+    return (
+      <span className="sb-value stale">
+        {inner}
+        <span className="visually-hidden"> (out of date)</span>
+      </span>
+    );
+  }
+  return <Value p={w.usedPercent}>{inner}</Value>;
+}
+
+function windowText(w: UsageWindow, observed: number, now: number): string {
+  const stale = windowStale(w, observed, now);
+  const r = resets(w, now);
+  return `${windowLabel(w)}: ${withLevel(`${pct(w.usedPercent)} used`, stale ? 0 : w.usedPercent)}${r ? `, ${r}` : ""}${stale ? " (out of date)" : ""}`;
+}
+
+function usageTooltip(e: UsageEntry, now: number, current: string, machineLabel: (id: string) => string): string {
+  const s = e.snapshot;
+  const observed = Number(s.observedAtUnixMs);
+  const parts = [CLI_FULL_NAMES[s.cli] ?? s.cli, ...s.windows.map((w) => windowText(w, observed, now))];
+  if (e.machine !== current) parts.push(`From ${machineLabel(e.machine)}`);
+  parts.push(`As of ${ago(observed, now)}`);
+  return `${parts.join(". ")}.`;
+}
+
+function UsagePanel({ usage, now, machineLabel }: { usage: UsageEntry[]; now: number; machineLabel: (id: string) => string }) {
+  const clis = ["claude-code", "codex"];
+  return (
+    <div className="sb-panel">
+      <h2 className="sb-panel-title">Subscription usage</h2>
+      <p className="quiet">As your CLIs report it: Claude Code after each reply in sessions Aven started, Codex in its session files.</p>
+      {clis.map((cli) => {
+        const rows = usage.filter((u) => u.snapshot.cli === cli).sort((a, b) => Number(b.snapshot.observedAtUnixMs - a.snapshot.observedAtUnixMs));
+        return (
+          <section key={cli} className="sb-cli" aria-label={CLI_FULL_NAMES[cli]}>
+            <h3>{CLI_FULL_NAMES[cli]}</h3>
+            {rows.length === 0 ? (
+              <p className="quiet">{cli === "claude-code" ? USAGE_HINT : "Nothing yet: Codex writes it to its session files once a session ran."}</p>
+            ) : (
+              rows.map((r) => <CliFacts key={r.machine} entry={r} now={now} machine={machineLabel(r.machine)} />)
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function CliFacts({ entry, now, machine }: { entry: UsageEntry; now: number; machine: string }) {
+  const s = entry.snapshot;
+  const observed = Number(s.observedAtUnixMs);
+  return (
+    <dl className="sb-facts">
+      {s.windows.map((w) => {
+        const stale = windowStale(w, observed, now);
+        const r = resets(w, now);
+        return (
+          <WindowFact key={w.id} label={windowLabel(w)}>
+            <WindowValue w={w} stale={stale} />
+            {stale ? " out of date" : ` used${levelWord(level(w.usedPercent)) ? ` (${levelWord(level(w.usedPercent))})` : ""}`}
+            {r ? <span className="sb-muted"> · {r}</span> : null}
+          </WindowFact>
+        );
+      })}
+      <dt>From</dt>
+      <dd>
+        {machine}
+        {observed ? <span className="sb-muted"> · as of {ago(observed, now)}</span> : null}
+      </dd>
+      {s.model ? (
+        <>
+          <dt>Model</dt>
+          <dd>{s.model}</dd>
+        </>
+      ) : null}
+      {s.limitStatus ? (
+        <>
+          <dt>Last run</dt>
+          <dd>
+            {limitStatusText(s)}
+            <span className="sb-muted"> · {ago(Number(s.limitObservedAtUnixMs), now)}</span>
+          </dd>
+        </>
+      ) : null}
+    </dl>
+  );
+}
+
+function WindowFact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}

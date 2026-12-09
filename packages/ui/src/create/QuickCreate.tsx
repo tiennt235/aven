@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Bot, FolderPlus, GitBranchPlus, Plus, SquareTerminal, Terminal, UserRoundPlus, type LucideIcon } from "lucide-react";
 import type { Agent, Project, Session, Worktree } from "@aven/protocol";
 import { describeError } from "../errors.js";
-import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "../forms.js";
+import { NewWorktreeForm } from "../forms.js";
 import { Icon, ICON } from "../icons.js";
 import { worktreeLabel } from "../model.js";
 import { sortedProjects } from "../nav.js";
@@ -33,17 +33,17 @@ export interface QuickCreateContext {
   worktree: Worktree | undefined;
   /** Whether the host daemon is connected (instant sessions run there). */
   hostConnected: boolean;
-  pickDirectory?: PickDirectory | undefined;
   openWorktree: (worktreeId: string, sessionId?: string) => void;
   /** Opens the instant-session start menu. */
   startInstant: () => void;
   /** Agents > Profiles with the New menu open. */
   newProfile: () => void;
-  onProjectAdded: (p: Project) => void;
+  /** Opens the Add project dialog (on the sidebar's machine). */
+  addProject: () => void;
   onError: (text: string) => void;
 }
 
-type Open = { kind: "worktree" } | { kind: "agent"; worktree: Worktree } | { kind: "project" } | null;
+type Open = { kind: "worktree" } | { kind: "agent"; worktree: Worktree } | null;
 
 /**
  * The quick-create actions (new worktree, start agent, new terminal,
@@ -103,8 +103,7 @@ export function useQuickCreate(ctx: QuickCreateContext): { actions: CreateAction
       id: "add-project",
       label: "Add project…",
       icon: FolderPlus,
-      reason: connected ? undefined : offline,
-      run: () => setOpen({ kind: "project" }),
+      run: ctx.addProject,
     },
   ];
 
@@ -137,20 +136,6 @@ export function useQuickCreate(ctx: QuickCreateContext): { actions: CreateAction
             onStarted={(a) => {
               close();
               ctx.openWorktree(a.worktreeId, a.sessionId);
-            }}
-          />
-        </Dialog>
-      );
-    } else {
-      dialog = (
-        <Dialog title={`Add project on ${ctx.machineName}`} onClose={close}>
-          <AddProjectForm
-            store={store}
-            pickDirectory={ctx.pickDirectory}
-            onCancel={close}
-            onDone={(p) => {
-              close();
-              ctx.onProjectAdded(p);
             }}
           />
         </Dialog>

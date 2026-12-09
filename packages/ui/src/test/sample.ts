@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { AgentStatus, ChecksState, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema } from "@aven/protocol";
+import { AgentStatus, ChecksState, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema, UsageSnapshotSchema, MachineStatsSchema } from "@aven/protocol";
 import { FakeDaemon } from "./fakeDaemon.js";
 
 const esc = "\x1b[";
@@ -138,6 +138,29 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   build.addAgent({ worktreeId: perf.id, kind: "claude-code", prompt: "Write benchmarks", status: AgentStatus.WORKING });
   const m1 = d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01", user: "ci" } } }, build);
   d.connectMachine(m1.id);
+  // Status bar: Claude Code usage on the host, Codex on build-01, which is busy.
+  const now = Date.now();
+  const hour = 3_600_000;
+  d.usage.set("claude-code", create(UsageSnapshotSchema, {
+    cli: "claude-code", source: "statusline", model: "Opus 5.5", observedAtUnixMs: BigInt(now - 3 * 60_000),
+    windows: [
+      { id: "five_hour", windowMinutes: 300, usedPercent: 4, resetsAtUnixMs: BigInt(now + 3.2 * hour) },
+      { id: "seven_day", windowMinutes: 10080, usedPercent: 27, resetsAtUnixMs: BigInt(now + 52 * hour) },
+    ],
+  }));
+  build.usage.set("codex", create(UsageSnapshotSchema, {
+    cli: "codex", source: "codex-session", observedAtUnixMs: BigInt(now - 25 * 60_000),
+    windows: [
+      { id: "five_hour", windowMinutes: 300, usedPercent: 88, resetsAtUnixMs: BigInt(now + 1.5 * hour) },
+      { id: "seven_day", windowMinutes: 10080, usedPercent: 41, resetsAtUnixMs: BigInt(now + 100 * hour) },
+    ],
+  }));
+  build.stats = create(MachineStatsSchema, {
+    cpuPercent: 91, cpuCount: 32, loadAverage: [28.4, 22.1, 15.0], memUsedBytes: 118_000_000_000n, memTotalBytes: 128_849_018_880n,
+    swapUsedBytes: 1_000_000_000n, swapTotalBytes: 8_589_934_592n,
+    disks: [{ path: "/home/ci", usedBytes: 700_000_000_000n, totalBytes: 1_000_000_000_000n }, { path: "/srv/src/api", usedBytes: 1_900_000_000_000n, totalBytes: 2_000_000_000_000n }],
+    netRxBytesPerSec: 24_000_000, netTxBytesPerSec: 3_100_000,
+  });
   const m2 = d.addMachine({ name: "gpu-box", target: { case: "ssh", value: { host: "gpu-box", port: 2222 } } });
   d.setMachineState(m2.id, MachineState.CONNECTING, "uploading avend linux/amd64 (61%)");
   const m3 = d.addMachine({ name: "mac-mini", target: { case: "ssh", value: { host: "mac-mini" } } });

@@ -1,0 +1,62 @@
+/* Status bar (DESIGN.md, "Status bar"): a 24px Surface band along the
+   bottom of the window, under the sidebar and the page. */
+.shell.has-statusbar { grid-template-rows: 52px minmax(0, 1fr) 24px; }
+.shell.has-statusbar > .statusbar { grid-row: 3; grid-column: 1 / -1; }
+/* The instant-session button moves above the bar (data-fab-avoid); toasts too. */
+.shell.has-statusbar .toasts { bottom: 40px; }
+
+.statusbar {
+  display: flex; align-items: stretch; justify-content: space-between; gap: 8px; min-width: 0;
+  height: 24px; padding: 0 4px; overflow: visible;
+  background: var(--surface); border-top: 1px solid var(--border);
+  font-size: var(--text-xs); line-height: 1; color: var(--muted-foreground);
+}
+.sb-section { position: relative; display: flex; min-width: 0; }
+.sb-usage-group { display: flex; min-width: 0; }
+.sb-button {
+  display: inline-flex; align-items: center; gap: 6px; height: 23px; min-width: 0; padding: 0 8px;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer;
+  white-space: nowrap; overflow: hidden;
+}
+.sb-button:hover, .sb-button[aria-expanded="true"] { background: var(--surface-hover); color: var(--foreground); }
+.sb-button:focus-visible { outline: 2px solid var(--aven-accent); outline-offset: -2px; }
+.sb-machine { color: var(--foreground); font-weight: 500; }
+.sb-label { color: var(--foreground); }
+.sb-sep { color: var(--subtle-foreground); }
+.sb-num { color: var(--foreground); font-variant-numeric: tabular-nums; }
+.sb-value { display: inline-flex; align-items: center; gap: 3px; }
+.sb-value.warn, .sb-value.warn .sb-num { color: var(--warning); }
+.sb-value.danger, .sb-value.danger .sb-num { color: var(--danger); font-weight: 600; }
+/* Out of date (the window reset or it was seen longer ago than it lasts): muted, and "out of date" in the name. */
+.sb-value.stale, .sb-value.stale .sb-num { color: var(--muted-foreground); }
+.sb-value.stale .sb-num { text-decoration: underline dotted; text-underline-offset: 2px; }
+.sb-muted { color: var(--muted-foreground); }
+.sb-button .icon { flex: none; }
+
+.sb-popover { z-index: 46; bottom: calc(100% + 4px); top: auto; width: 340px; max-height: min(480px, 70vh); }
+.sb-popover.start { left: 0; right: auto; }
+.sb-popover.end { right: 0; left: auto; }
+.sb-panel { display: grid; gap: 12px; padding: 4px; color: var(--foreground); font-size: var(--text-sm); line-height: 1.35; }
+.sb-panel .quiet { margin: 0; }
+.sb-panel-title { margin: 0; font-size: var(--text-md); font-weight: 600; }
+.sb-panel h3 { margin: 0 0 4px; font-size: var(--text-sm); font-weight: 600; }
+.sb-machine-stats, .sb-cli { padding-top: 8px; border-top: 1px solid var(--border); }
+.sb-facts { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: var(--text-xs); }
+.sb-facts dt { color: var(--muted-foreground); }
+.sb-facts dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; }
+.sb-facts dd .sb-value { display: inline; }
+.sb-facts dd .icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }
+.sb-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
+
+/* Phones: icons and the most important number; the popovers span the width. */
+.statusbar.narrow { gap: 0; }
+.statusbar.narrow .sb-button { gap: 4px; padding: 0 6px; }
+@media (max-width: 720px) {
+  .shell.has-statusbar { grid-template-rows: auto minmax(0, 1fr) 24px; }
+  .sb-section { position: static; }
+  .statusbar { position: relative; }
+  .sb-popover.start, .sb-popover.end { left: 8px; right: 8px; width: auto; }
+}
+
+/* Settings › Status bar */
+.sb-setting { display: flex; font-size: var(--text-sm); }

@@ -45,6 +45,7 @@ import { Menu } from "lucide-react";
 import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
 import { ICON } from "./icons.js";
 import { AddProjectContext, AddProjectDialog, ProjectsFolderSettings, type AddProjectMachine, type AddProjectTab, type OpenAddProject } from "./addProject/index.js";
+import { StatusBar, useStatusBarVisible } from "./statusbar/index.js";
 
 export interface AppProps {
   connection: Connection;
@@ -116,6 +117,7 @@ export function App({
 
   const nav = useNav();
   const { machine, view, setView, tabs, lastWorktree } = nav;
+  const statusBar = useStatusBarVisible();
   /** Files view panes and open file, kept across view switches. */
   const [files, setFiles] = useState<FilesState>({ panes: [], open: null });
   const [panes] = useState(() => new BrowserPanes(browserHost ?? null));
@@ -529,7 +531,7 @@ export function App({
 
   return (
     <AddProjectContext.Provider value={openAddProject}>
-    <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""}`}>
+    <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""} ${statusBar ? "has-statusbar" : ""}`}>
       <header className="topbar">
         <IconButton
           icon={Menu}
@@ -794,6 +796,7 @@ export function App({
           </>
         )}
       </main>
+      {statusBar ? <StatusBar fleet={fleet} entries={entries} machine={machine} machineLabel={machineLabel} narrow={nav.narrow} /> : null}
       <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} startRequest={instantStart} browser={browserHost ? panes : undefined} />
       {assistantOpen ? (
         <AssistantPanel

@@ -65,6 +65,10 @@ import {
   type CloneEvent,
   type CloneFailure,
   type CloneEventSchema,
+  MachineStatsSchema,
+  UsageSnapshotSchema,
+  type MachineStats,
+  type UsageSnapshot,
 } from "@aven/protocol";
 import { FakeFs, FsError, parent } from "./fakeFs.js";
 import { AssistantFail, FakeAssistant, type Write } from "./fakeAssistant.js";
@@ -151,6 +155,21 @@ export class FakeDaemon {
   readonly agents = new Map<string, Agent>();
   kinds: AgentKind[] = [];
   readonly unimplemented: Set<string>;
+  /** Subscription usage per CLI (get_usage); set with setUsage. */
+  readonly usage = new Map<string, UsageSnapshot>();
+  /** What watch_machine_stats sends; null sends nothing. Set with setStats. */
+  stats: MachineStats | null = create(MachineStatsSchema, {
+    cpuPercent: 23,
+    cpuCount: 8,
+    loadAverage: [1.2, 0.9, 0.7],
+    memUsedBytes: 6_550_000_000n,
+    memTotalBytes: 17_179_869_184n,
+    swapUsedBytes: 0n,
+    swapTotalBytes: 2_147_483_648n,
+    disks: [{ path: "/home/dev", usedBytes: 390_000_000_000n, totalBytes: 500_000_000_000n }],
+    netRxBytesPerSec: 1_258_291,
+    netTxBytesPerSec: 314_572,
+  });
   /** Every call received, by ClientFrame case, in order. */
   readonly calls: { call: string; value: unknown }[] = [];
 
@@ -406,6 +425,22 @@ export class FakeDaemon {
     } finally {
       this.emit = saved;
     }
+  }
+
+  /** Records a CLI's usage on this machine and announces it (usage_upserted). */
+  setUsage(init: MessageInitShape<typeof UsageSnapshotSchema>): UsageSnapshot {
+    const snap = create(UsageSnapshotSchema, init);
+    this.usage.set(snap.cli, snap);
+    this.emit({ case: "usageUpserted", value: snap });
+    return snap;
+  }
+
+  /** Replaces the machine's stats and sends them to every watch_machine_stats stream. */
+  setStats(init: MessageInitShape<typeof MachineStatsSchema> | null): void {
+    this.stats = init ? create(MachineStatsSchema, init) : null;
+    const stats = this.stats;
+    if (!stats) return;
+    this.forStreams("watchMachineStats", undefined, (c, id) => c.reply({ id, body: { case: "machineStats", value: stats } }));
   }
 
   emit(kind: EventKind): void {
@@ -814,6 +849,17 @@ export class FakeDaemon {
       case "watchEvents":
         c.streams.set(f.id, { owner: this, kind: "watchEvents" });
         return undefined;
+      case "getUsage":
+        return { case: "usageList", value: { snapshots: [...this.usage.values()] } };
+      case "reportUsage":
+        return ok;
+      case "watchMachineStats": {
+        c.streams.set(f.id, { owner: this, kind: "watchMachineStats" });
+        const stats = this.stats;
+        const id = f.id;
+        if (stats) setTimeout(() => c.streams.has(id) && c.reply({ id, body: { case: "machineStats", value: stats } }), 0);
+        return undefined;
+      }
       case "listProjects":
         return { case: "projectList", value: { projects: [...this.projects.values()] } };
       case "addProject": {

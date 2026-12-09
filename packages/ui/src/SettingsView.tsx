@@ -6,6 +6,7 @@ import { EmptyState, ErrorState } from "./primitives/States.js";
 import { setSetting, useSettings } from "./settings.js";
 import { ShortcutMap } from "./ShortcutMap.js";
 import { StatusBarSettings } from "./statusbar/index.js";
+import { TerminalSettings } from "./TerminalSettings.js";
 import type { StoreState } from "./store.js";
 import { UpdatesSettings, type UpdatesHost, type UpdateView } from "./updates/index.js";
 
@@ -102,6 +103,11 @@ export function SettingsView({
           {projectsFolder}
         </section>
       ) : null}
+      <section className="panel" aria-label="Terminal">
+        <h2>Terminal</h2>
+        <TerminalSettings />
+      </section>
+
       <section className="panel" aria-label="Status bar">
         <h2>Status bar</h2>
         <StatusBarSettings />

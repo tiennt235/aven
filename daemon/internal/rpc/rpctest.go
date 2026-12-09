@@ -26,6 +26,9 @@ import (
 //	c := rpc.StartTest(t, srv)
 //	resp := c.Call(&avenv1.ClientFrame{Call: ...})
 type TestClient struct {
+	// Timeout bounds each Next wait; zero means 10s.
+	Timeout time.Duration
+
 	t      *testing.T
 	ws     *websocket.Conn
 	nextID uint64
@@ -43,15 +46,28 @@ func NewTestServer(t *testing.T) *Server {
 // named pipe on Windows) and connects a client to it.
 func StartTest(t *testing.T, srv *Server) *TestClient {
 	t.Helper()
+	return StartTestAt(t, srv, TestSocket(t))
+}
+
+// TestSocket returns a fresh local endpoint address for StartTestAt, for
+// tests whose handlers need to know it before serving starts.
+func TestSocket(t *testing.T) string {
+	t.Helper()
 	// Short dir: unix socket paths are limited to ~104 bytes on macOS.
 	dir, err := os.MkdirTemp("", "aven")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sock := filepath.Join(dir, "d.sock")
+	t.Cleanup(func() { os.RemoveAll(dir) })
 	if runtime.GOOS == "windows" {
-		sock = pipePrefix + "aven-test-" + filepath.Base(dir)
+		return pipePrefix + "aven-test-" + filepath.Base(dir)
 	}
+	return filepath.Join(dir, "d.sock")
+}
+
+// StartTestAt is StartTest on the endpoint sock (see TestSocket).
+func StartTestAt(t *testing.T, srv *Server, sock string) *TestClient {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- srv.ServeLocal(ctx, sock) }()
@@ -60,7 +76,6 @@ func StartTest(t *testing.T, srv *Server) *TestClient {
 		if err := <-done; err != nil {
 			t.Errorf("serve: %v", err)
 		}
-		os.RemoveAll(dir)
 	})
 	for i := 0; ; i++ {
 		if c, err := DialLocal(context.Background(), sock); err == nil {
@@ -103,7 +118,7 @@ func (c *TestClient) Send(f *avenv1.ClientFrame) uint64 {
 	return f.Id
 }
 
-// Next returns the next frame for id, waiting up to 10s.
+// Next returns the next frame for id, waiting up to Timeout (10s).
 func (c *TestClient) Next(id uint64) *avenv1.ServerFrame {
 	c.t.Helper()
 	for i, f := range c.backlog {
@@ -112,7 +127,11 @@ func (c *TestClient) Next(id uint64) *avenv1.ServerFrame {
 			return f
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	wait := c.Timeout
+	if wait == 0 {
+		wait = 10 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	for {
 		_, b, err := c.ws.Read(ctx)

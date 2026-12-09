@@ -369,3 +369,29 @@ func (c *conn) send(ctx context.Context, f *avenv1.ServerFrame) error {
 	defer c.writeMu.Unlock()
 	return c.ws.Write(ctx, websocket.MessageBinary, b)
 }
+
+// Call runs the unary handler for f in-process, as a local client, and
+// returns its body (Ok when the handler returned none). Handler errors are
+// returned as errors; streams and unknown calls are UNIMPLEMENTED. Used by
+// services that read other services' state through the wire API (the
+// assistant's tools), so they see exactly what a client would.
+func (s *Server) Call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+	var h handler
+	var ok bool
+	if fd := f.ProtoReflect().WhichOneof(callOneof); fd != nil {
+		s.mu.RLock()
+		h, ok = s.handlers[fd.Name()]
+		s.mu.RUnlock()
+	}
+	if !ok || h.unary == nil {
+		return nil, Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "no unary handler for %T", f.Call)
+	}
+	resp, err := h.unary(WithOrigin(ctx, Origin{}), f)
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil || resp.Body == nil {
+		resp = &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Ok{Ok: &avenv1.Ok{}}}
+	}
+	return resp, nil
+}

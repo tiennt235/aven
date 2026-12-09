@@ -156,3 +156,30 @@ func TestCancelBusyStreamKeepsConnection(t *testing.T) {
 		}
 	}
 }
+
+func TestInProcessCall(t *testing.T) {
+	srv := NewTestServer(t)
+	srv.Unary("list_projects", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		if !IsLocal(ctx) {
+			return nil, InvalidArgument("not local")
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ProjectList{ProjectList: &avenv1.ProjectList{}}}, nil
+	})
+	srv.Unary("remove_project", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, NotFound("gone")
+	})
+	remote := WithOrigin(context.Background(), Origin{Remote: true})
+	f, err := srv.Call(remote, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListProjects{ListProjects: &avenv1.ListProjectsRequest{}}})
+	if err != nil || f.GetProjectList() == nil {
+		t.Fatalf("list: %v %v", f, err)
+	}
+	_, err = srv.Call(context.Background(), &avenv1.ClientFrame{Call: &avenv1.ClientFrame_RemoveProject{RemoveProject: &avenv1.RemoveProjectRequest{}}})
+	if e, ok := err.(*Error); !ok || e.Code != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Fatalf("remove: %v", err)
+	}
+	// Streams are not unary.
+	_, err = srv.Call(context.Background(), &avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchHeartbeat{WatchHeartbeat: &avenv1.WatchHeartbeatRequest{}}})
+	if e, ok := err.(*Error); !ok || e.Code != avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED {
+		t.Fatalf("stream: %v", err)
+	}
+}

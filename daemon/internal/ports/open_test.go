@@ -3,6 +3,7 @@ package ports
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,18 +26,27 @@ func TestOpenURLValidation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	evs := bus.Subscribe(ctx)
-	for _, u := range []string{"http://localhost:3000/cb?code=1", "https://github.com/login", "file:///tmp/report.html", "HTTP://EXAMPLE.COM"} {
+	for _, u := range []string{"http://localhost:3000/cb?code=1", "https://github.com/login", "mailto:dev@example.com", "HTTP://EXAMPLE.COM"} {
 		wantOK(t, c.Call(openReq(u)))
 		e := (<-evs).GetUrlOpenRequested()
 		if e.GetUrl() != u || e.GetSessionId() != "ses_1" || e.GetAtUnixMs() == 0 {
 			t.Fatalf("event for %s = %v", u, e)
 		}
 	}
-	for _, u := range []string{"", "javascript:alert(1)", "ftp://host/file", "http://", "localhost:3000", "vscode://open"} {
+	// Schemes the app does not open: refused with the reason, and still
+	// published so the app can say what a session tried to open.
+	for _, u := range []string{"file:///tmp/report.html", "javascript:alert(1)", "ftp://host/file", "vscode://open"} {
+		wantErr(t, c.Call(openReq(u)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "only http, https and mailto")
+		if e := (<-evs).GetUrlOpenRequested(); e.GetUrl() != u {
+			t.Fatalf("event for refused %s = %v", u, e)
+		}
+	}
+	// Not URLs at all: refused, nothing published.
+	for _, u := range []string{"", "http://", "/tmp/report.html"} {
 		wantErr(t, c.Call(openReq(u)), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "")
 	}
 	if len(evs) != 0 {
-		t.Fatal("rejected URL published an event")
+		t.Fatal("invalid URL published an event")
 	}
 }
 
@@ -95,17 +105,27 @@ func TestShims(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	run := func(shim, url string) string {
+	exitCode := func(shim, url string) (int, string) {
 		t.Helper()
 		cmd := exec.Command(filepath.Join(dir, shimFile(shim)), url)
 		// No AVEN_SOCKET here: the shim carries the socket itself.
 		cmd.Env = append(os.Environ(), "AVEN_PORTS_TEST_HELPER=1", "AVEN_SESSION_ID=ses_shim", "AVEN_SOCKET=")
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
-		if err := cmd.Run(); err != nil {
-			t.Fatalf("%s %s: %v (%s)", shim, url, err, stderr.String())
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if err != nil && !errors.As(err, &exit) {
+			t.Fatalf("%s %s: %v", shim, url, err)
 		}
-		return stderr.String()
+		return cmd.ProcessState.ExitCode(), stderr.String()
+	}
+	run := func(shim, url string) string {
+		t.Helper()
+		code, out := exitCode(shim, url)
+		if code != 0 {
+			t.Fatalf("%s %s: exit %d (%s)", shim, url, code, out)
+		}
+		return out
 	}
 	for _, shim := range shimNames {
 		fi, err := os.Stat(filepath.Join(dir, shimFile(shim)))
@@ -126,12 +146,18 @@ func TestShims(t *testing.T) {
 		}
 	}
 
-	// A refused URL still exits 0 and says why.
-	if out := run("xdg-open", "javascript:alert(1)"); !strings.Contains(out, "only http, https and file") {
-		t.Fatalf("refused URL stderr = %q", out)
+	// A refused URL says why on stderr, never "Opening", and exits 1.
+	code, out := exitCode("xdg-open", "file:///etc/passwd")
+	if code != 1 || !strings.Contains(out, "not opening file:///etc/passwd: a session can open only http, https and mailto links") || strings.Contains(out, "Opening ") {
+		t.Fatalf("refused URL: exit %d, stderr %q", code, out)
 	}
-	if len(evs) != 0 {
-		t.Fatal("refused URL published")
+	select {
+	case e := <-evs:
+		if e.GetUrlOpenRequested().GetUrl() != "file:///etc/passwd" {
+			t.Fatalf("event = %v", e)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("refused URL: no event for the app's notice")
 	}
 }
 

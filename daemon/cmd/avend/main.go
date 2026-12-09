@@ -54,7 +54,11 @@ func run(args []string) error {
 	case "proxy":
 		return machines.RunProxy(args)
 	case "open":
-		return ports.RunOpen(args)
+		if err := ports.RunOpen(args); err != nil {
+			// The reason is on stderr already: only the exit status.
+			os.Exit(1)
+		}
+		return nil
 	case "hook":
 		// Never fail the agent because reporting failed.
 		_ = agents.RunHook(args)

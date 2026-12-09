@@ -81,17 +81,27 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
+// ErrRefused is RunOpen's error when the daemon refused the URL; the
+// reason is already on stderr, and avend exits 1.
+var ErrRefused = errors.New("URL refused")
+
+// refusedError is the daemon's answer to an open_url it refused.
+type refusedError struct{ msg string }
+
+func (e *refusedError) Error() string { return e.msg }
+
 // RunOpen implements `avend open <url>`: it sends open_url (with
 // AVEN_SESSION_ID) to the daemon at AVEN_SOCKET, or the default socket.
-// It never fails the program that asked: problems go to stderr and the
-// exit status stays 0.
+// A URL the app will not open (file:, app links) prints why and returns
+// ErrRefused, so the program that asked sees it failed. Other problems
+// (no daemon) go to stderr and leave the exit status 0, so a CLI never
+// fails because Aven is not running.
 func RunOpen(args []string) error {
 	if len(args) == 0 || args[0] == "" {
 		fmt.Fprintln(os.Stderr, "usage: avend open <url>")
 		return nil
 	}
 	u := args[0]
-	fmt.Fprintf(os.Stderr, "Opening %s in your browser\n", u)
 	sock := os.Getenv("AVEN_SOCKET")
 	if sock == "" {
 		var err error
@@ -102,8 +112,16 @@ func RunOpen(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
 	defer cancel()
-	if err := sendOpen(ctx, sock, &avenv1.OpenUrlRequest{Url: u, SessionId: os.Getenv("AVEN_SESSION_ID")}); err != nil {
+	err := sendOpen(ctx, sock, &avenv1.OpenUrlRequest{Url: u, SessionId: os.Getenv("AVEN_SESSION_ID")})
+	var refused *refusedError
+	switch {
+	case errors.As(err, &refused):
+		fmt.Fprintln(os.Stderr, "avend open:", refused.msg)
+		return ErrRefused
+	case err != nil:
 		fmt.Fprintln(os.Stderr, "avend open:", err)
+	default:
+		fmt.Fprintf(os.Stderr, "Opening %s in your browser\n", u)
 	}
 	return nil
 }
@@ -139,32 +157,40 @@ func sendOpen(ctx context.Context, sock string, req *avenv1.OpenUrlRequest) erro
 			continue
 		}
 		if e := f.GetError(); e != nil {
-			return errors.New(e.Message)
+			return &refusedError{msg: e.Message}
 		}
 		ws.Close(websocket.StatusNormalClosure, "")
 		return nil
 	}
 }
 
-// openURL validates the URL and tells watching clients to open it.
+// openURL validates the URL and tells watching clients to open it. The
+// clients open only http, https and mailto links (packages/ui urls.ts
+// isOpenable): a file: or app link could start a program on the computer
+// running Aven. Another scheme is refused here too, so `avend open` can say
+// so and fail; it is still published, so the app tells the user what a
+// session tried to open.
 func (s *Service) openURL(req *avenv1.OpenUrlRequest) error {
 	u, err := url.Parse(req.GetUrl())
 	if err != nil {
 		return rpc.InvalidArgument("invalid URL: %v", err)
 	}
+	var refused error
 	switch strings.ToLower(u.Scheme) {
 	case "http", "https":
 		if u.Host == "" {
 			return rpc.InvalidArgument("URL has no host: %q", req.GetUrl())
 		}
-	case "file":
+	case "mailto":
+	case "":
+		return rpc.InvalidArgument("not a URL (no scheme): %q", req.GetUrl())
 	default:
-		return rpc.InvalidArgument("only http, https and file URLs can be opened, got %q", req.GetUrl())
+		refused = rpc.InvalidArgument("not opening %s: a session can open only http, https and mailto links, since a %s: link could start a program on the computer running Aven", req.GetUrl(), strings.ToLower(u.Scheme))
 	}
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_UrlOpenRequested{UrlOpenRequested: &avenv1.UrlOpenRequested{
 		Url:       req.GetUrl(),
 		SessionId: req.GetSessionId(),
 		AtUnixMs:  time.Now().UnixMilli(),
 	}}})
-	return nil
+	return refused
 }

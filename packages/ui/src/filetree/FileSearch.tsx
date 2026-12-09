@@ -62,7 +62,17 @@ export function FileSearch({
   const names = useNameSearch(client, root, mode === "name" ? query : "");
   const text = useTextSearch(client, root, mode === "text" ? query : "", { caseSensitive, wholeWord, regex, include, exclude });
   const [active, setActive] = useState(0);
-  useEffect(() => setActive(0), [names.files]);
+  // A new query starts at the top. The same query's results arriving again
+  // (a stream, a refresh) keep the highlighted file, so Enter opens what the
+  // user picked. `shown` is what the last commit highlighted.
+  const shown = useRef<{ query: string; path: string | undefined }>({ query: "", path: undefined });
+  useEffect(() => {
+    const keep = shown.current.query === query ? names.files.findIndex((f) => f.path === shown.current.path) : -1;
+    setActive(keep >= 0 ? keep : 0);
+  }, [names.files, query]);
+  useEffect(() => {
+    shown.current = { query, path: names.files[active]?.path };
+  }, [names.files, query, active]);
 
   const onInputKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (mode === "name" && names.files.length > 0) {

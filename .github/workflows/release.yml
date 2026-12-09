@@ -19,7 +19,8 @@ name: Release
 #
 # Also:
 #   - pushing a tag v* by hand still builds and drafts that tag's release
-#     (the feed shows the tag during the build; the updater tolerates it);
+#     (the feed shows the tag during the build; the updater tolerates it),
+#     but the tag push that publishing a draft makes builds nothing;
 #   - workflow_dispatch without a version builds the packages as workflow
 #     artifacts only, with a dev version from the commit.
 #
@@ -62,6 +63,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       sha: ${{ steps.v.outputs.sha }}
       release: ${{ steps.v.outputs.release }}
+      build: ${{ steps.v.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -70,9 +72,20 @@ jobs:
         shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           sha=$(git rev-parse HEAD)
+          # Publishing a dispatched draft creates its tag, and that tag push
+          # starts this workflow again. That release is already built and
+          # published: build nothing (a rebuild would hold macOS runners and
+          # could replace files users are updating from).
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]] &&
+            [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
+            echo "$GITHUB_REF_NAME is already published; nothing to build"
+            { echo "version=$GITHUB_REF_NAME"; echo "sha=$sha"; echo "release=false"; echo "build=false"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -n "${INPUT_VERSION:-}" ]; then
             version="$INPUT_VERSION"; release=true
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -86,11 +99,13 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "build=true" >> "$GITHUB_OUTPUT"
           echo "$version at $sha (release: $release)"
 
   package:
     name: Package (${{ matrix.name }})
     needs: meta
+    if: needs.meta.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

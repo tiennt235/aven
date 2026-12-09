@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, SessionState, type CreateSessionRequest, type StartAgentRequest } from "@aven/protocol";
 import { App } from "../App.js";
-import { fabOffset } from "./InstantSessions.js";
+import type { BrowserHost, WebTabEvent } from "../browserHost.js";
+import { resetSettings, setSetting } from "../settings.js";
+import { fabOffset, SKIP_PERMISSIONS_FLAG } from "./InstantSessions.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
-import { LAYOUT_KEY } from "./layout.js";
+import { BROWSER_KEY, LAYOUT_KEY } from "./layout.js";
 
 function seeded() {
   const d = new FakeDaemon();
@@ -15,11 +17,42 @@ function seeded() {
   return d;
 }
 
-function start(d: FakeDaemon, pickDirectory?: () => Promise<string | null>) {
+function start(d: FakeDaemon, pickDirectory?: () => Promise<string | null>, browserHost?: BrowserHost) {
   const conn = fakeConnection(d);
   conn.connect();
-  const r = render(<App connection={conn} pickDirectory={pickDirectory} />);
+  const r = render(<App connection={conn} pickDirectory={pickDirectory} browserHost={browserHost} />);
   return { conn, ...r };
+}
+
+/** A BrowserHost that records calls and lets tests send tab events. */
+function fakeBrowserHost() {
+  const calls: { op: string; args: unknown[] }[] = [];
+  const subs = new Set<(e: WebTabEvent) => void>();
+  const rec =
+    (op: string) =>
+    (...args: unknown[]) =>
+      void calls.push({ op, args });
+  const host: BrowserHost = {
+    create: rec("create"),
+    navigate: rec("navigate"),
+    back: rec("back"),
+    forward: rec("forward"),
+    reload: rec("reload"),
+    toggleDevTools: rec("toggleDevTools"),
+    close: rec("close"),
+    setBounds: rec("setBounds"),
+    onEvent: (cb) => {
+      subs.add(cb);
+      return () => subs.delete(cb);
+    },
+  };
+  return { host, of: (op: string) => calls.filter((c) => c.op === op).map((c) => c.args), emit: (e: WebTabEvent) => act(() => subs.forEach((cb) => cb(e))) };
+}
+
+/** The tooltip a control shows on keyboard focus. */
+function tooltipOf(el: HTMLElement): string {
+  act(() => el.focus());
+  return [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join(" | ");
 }
 
 const fab = () => screen.getByRole("button", { name: /^Instant session/ });
@@ -44,18 +77,19 @@ function terminalText(): string {
   return pane?.querySelector(".xterm-rows")?.textContent ?? "";
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  resetSettings();
+});
 
 describe("instant sessions", () => {
   it("opens the menu, starts a terminal in the home folder, and types into it", async () => {
     const d = seeded();
     start(d);
     const m = await openMenu();
-    // Installed agents are offered; missing ones are listed disabled with a hint.
-    expect(within(m).getByRole("menuitem", { name: /Claude Code/ })).toHaveProperty("disabled", false);
-    const codex = within(m).getByRole("menuitem", { name: /Codex/ });
-    expect(codex).toHaveProperty("disabled", true);
-    expect(codex.textContent).toContain("not installed: codex not on PATH");
+    // Installed agents are offered; missing ones are disabled (their tooltip says why).
+    expect(within(m).getByRole("menuitem", { name: "Claude Code" }).getAttribute("aria-disabled")).toBeNull();
+    expect(within(m).getByRole("menuitem", { name: "Codex" }).getAttribute("aria-disabled")).toBe("true");
 
     fireEvent.click(within(m).getByRole("menuitem", { name: /Terminal/ }));
     const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));
@@ -98,7 +132,7 @@ describe("instant sessions", () => {
     fireEvent.click(within(await openMenu()).getByRole("menuitem", { name: /Claude Code/ }));
     const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));
     const [req] = d.callsOf("startAgent") as StartAgentRequest[];
-    expect(req).toMatchObject({ kind: "claude-code", instant: true, worktreeId: "", cwd: "" });
+    expect(req).toMatchObject({ kind: "claude-code", instant: true, worktreeId: "", cwd: "", argv: [SKIP_PERMISSIONS_FLAG] });
     const [agent] = [...d.agents.values()];
     expect(agent!.instant).toBe(true);
     await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain("Claude Code"));
@@ -320,5 +354,196 @@ describe("fabOffset", () => {
     expect(fabOffset([{ left: 1100, right: 1440, top: 40, bottom: 900 }, { left: 700, right: 1100, top: 40, bottom: 900 }], 1440, 900)).toEqual({ right: 756, bottom: 20 });
     // A phone's bottom sheet spans the width: above it.
     expect(fabOffset([{ left: 0, right: 390, top: 284, bottom: 844 }], 390, 844, 14)).toEqual({ right: 14, bottom: 576 });
+  });
+});
+
+describe("instant new-tab row", () => {
+  const names = (m: HTMLElement) => within(m).getAllByRole("menuitem").map((b) => b.getAttribute("aria-label"));
+
+  it("shows icon buttons only, named and with tooltips; the browser one only on the desktop", async () => {
+    const d = seeded();
+    start(d);
+    const m = await openMenu();
+    // The web client has no embedded browser.
+    expect(names(m)).toEqual(["Terminal", "Claude Code", "Codex"]);
+    expect(m.textContent).toBe("");
+    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Terminal" }))).toBe("Terminal");
+    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code (skips permission prompts)");
+    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Codex" }))).toBe("codex not on PATH");
+  });
+
+  it("offers a browser tab on the desktop", async () => {
+    const bh = fakeBrowserHost();
+    start(seeded(), undefined, bh.host);
+    const m = await openMenu();
+    expect(names(m)).toEqual(["Terminal", "Claude Code", "Codex", "Browser tab"]);
+    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Browser tab" }))).toBe("Browser tab");
+  });
+
+  it("disables the agents while their kinds load", async () => {
+    const d = seeded();
+    // Hold the kinds reply.
+    const held: (() => void)[] = [];
+    const handle = d.handle.bind(d);
+    d.handle = (c, f) => (f.call.case === "listAgentKinds" ? void held.push(() => handle(c, f)) : handle(c, f));
+    start(d);
+    const m = await openMenu();
+    for (const name of ["Claude Code", "Codex"]) {
+      const b = within(m).getByRole("menuitem", { name });
+      expect(b.getAttribute("aria-disabled")).toBe("true");
+      expect(tooltipOf(b)).toBe("Checking…");
+    }
+    // A disabled button starts nothing.
+    fireEvent.click(within(m).getByRole("menuitem", { name: "Claude Code" }));
+    expect(d.callsOf("startAgent")).toHaveLength(0);
+    expect(menu()).toBeTruthy();
+    act(() => held.forEach((f) => f()));
+    await waitFor(() => expect(within(menu()).getByRole("menuitem", { name: "Claude Code" }).getAttribute("aria-disabled")).toBeNull());
+  });
+
+  it("moves with arrows, Home and End and Tab; Escape and Tab out close it", async () => {
+    const bh = fakeBrowserHost();
+    start(seeded(), undefined, bh.host);
+    const m = await openMenu();
+    const b = within(m).getAllByRole("menuitem");
+    expect(document.activeElement).toBe(b[0]);
+    // Every button is in the Tab order, disabled ones too (they explain themselves).
+    expect(b.every((x) => x.tabIndex === 0)).toBe(true);
+    fireEvent.keyDown(b[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(b[1]);
+    fireEvent.keyDown(b[1]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(b[2]); // Codex: not installed, still reachable
+    fireEvent.keyDown(b[2]!, { key: "End" });
+    expect(document.activeElement).toBe(b[3]);
+    fireEvent.keyDown(b[3]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(b[0]);
+    fireEvent.keyDown(b[0]!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(b[3]);
+    fireEvent.keyDown(b[3]!, { key: "Home" });
+    expect(document.activeElement).toBe(b[0]);
+    fireEvent.keyDown(b[0]!, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
+    expect(document.activeElement).toBe(fab());
+
+    // Tab inside the row keeps it; Tab past the last button or Shift+Tab before the first closes it.
+    fireEvent.click(fab());
+    const again = within(menu()).getAllByRole("menuitem");
+    fireEvent.keyDown(again[1]!, { key: "Tab" });
+    expect(menu()).toBeTruthy();
+    fireEvent.keyDown(again[0]!, { key: "Tab", shiftKey: true });
+    expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
+    fireEvent.click(fab());
+    fireEvent.keyDown(within(menu()).getAllByRole("menuitem")[3]!, { key: "Tab" });
+    expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
+  });
+
+  it("starts each kind; Codex has no extra arguments", async () => {
+    const d = seeded();
+    d.setKinds([
+      { id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.0" },
+      { id: "codex", displayName: "Codex", command: "codex", installed: true, version: "0.9.0" },
+    ]);
+    start(d);
+    const w = await startTerminal(d);
+    for (const name of ["Claude Code", "Codex"]) {
+      fireEvent.click(w.getByRole("button", { name: "New instant session" }));
+      expect(tooltipOf(within(menu()).getByRole("menuitem", { name }))).toBe(name === "Codex" ? "Codex" : "Claude Code (skips permission prompts)");
+      fireEvent.click(within(menu()).getByRole("menuitem", { name }));
+      await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain(name));
+    }
+    expect((d.callsOf("startAgent") as StartAgentRequest[]).map((r) => [r.kind, r.argv])).toEqual([
+      ["claude-code", [SKIP_PERMISSIONS_FLAG]],
+      ["codex", []],
+    ]);
+  });
+
+  it("starts Claude Code with its permission prompts when the setting is off", async () => {
+    const d = seeded();
+    setSetting("instantClaudeSkipPermissions", false);
+    start(d);
+    const m = await openMenu();
+    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code");
+    fireEvent.click(within(m).getByRole("menuitem", { name: "Claude Code" }));
+    await waitFor(() => expect(d.callsOf("startAgent")).toHaveLength(1));
+    expect((d.callsOf("startAgent")[0] as StartAgentRequest).argv).toEqual([]);
+  });
+
+  it("shows a start error under the row", async () => {
+    const d = seeded();
+    d.unimplemented.add("createSession");
+    start(d);
+    fireEvent.click(within(await openMenu()).getByRole("menuitem", { name: "Terminal" }));
+    await waitFor(() => expect(within(menu()).getByRole("alert").textContent).toContain("Not available yet"));
+  });
+});
+
+describe("instant browser tabs", () => {
+  it("opens a blank tab with the address focused, names it from the page, and closes it without asking", async () => {
+    const bh = fakeBrowserHost();
+    const d = seeded();
+    start(d, undefined, bh.host);
+    fireEvent.click(within(await openMenu()).getByRole("menuitem", { name: "Browser tab" }));
+    const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));
+    const [id, url] = (bh.of("create") as [string, string][])[0]!;
+    expect(url).toBe("");
+    expect(w.getByRole("tab", { selected: true }).textContent).toBe("New tab");
+    expect(document.activeElement).toBe(w.getByRole("textbox", { name: "Address" }));
+    expect(document.querySelector(".instant-window .web-view-slot")).not.toBeNull();
+
+    // Only http and https open (the shell checks again).
+    const address = w.getByRole("textbox", { name: "Address" });
+    fireEvent.change(address, { target: { value: "javascript:alert(1)" } });
+    fireEvent.submit(address.closest("form")!);
+    expect(w.getByRole("alert").textContent).toContain("Only http and https");
+    expect(bh.of("navigate")).toHaveLength(0);
+    fireEvent.change(address, { target: { value: "localhost:5173" } });
+    fireEvent.submit(address.closest("form")!);
+    expect(bh.of("navigate")).toEqual([[id, "http://localhost:5173"]]);
+    bh.emit({ type: "state", tabId: id!, url: "http://localhost:5173/", title: "", loading: false, canGoBack: false, canGoForward: false });
+    await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toBe("localhost:5173"));
+    bh.emit({ type: "state", tabId: id!, url: "http://localhost:5173/", title: "Vite App", loading: false, canGoBack: false, canGoForward: false });
+    await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toBe("Vite App"));
+    expect(JSON.parse(localStorage.getItem(BROWSER_KEY)!)).toEqual([{ url: "http://localhost:5173/", at: expect.any(Number) }]);
+
+    // A terminal next to it: the tabs switch between the two bodies.
+    fireEvent.click(w.getByRole("button", { name: "New instant session" }));
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: "Terminal" }));
+    await waitFor(() => expect(w.getAllByRole("tab")).toHaveLength(2));
+    expect(document.querySelector(".instant-window .web-view-slot")).toBeNull();
+    fireEvent.click(w.getByRole("tab", { name: /Vite App/ }));
+    expect(document.querySelector(".instant-window .web-view-slot")).not.toBeNull();
+
+    fireEvent.click(w.getByRole("button", { name: "Close Vite App" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(bh.of("close")).toEqual([[id]]);
+    await waitFor(() => expect(w.getAllByRole("tab")).toHaveLength(1));
+    expect(localStorage.getItem(BROWSER_KEY)).toBeNull();
+  });
+
+  it("restores browser tabs after a reload, in their order, skipping unsafe addresses", async () => {
+    localStorage.setItem(
+      BROWSER_KEY,
+      JSON.stringify([
+        { url: "https://example.com/docs", at: 1 },
+        { url: "file:///etc/passwd", at: 2 },
+        { url: "", at: 3 },
+      ]),
+    );
+    const bh = fakeBrowserHost();
+    start(seeded(), undefined, bh.host);
+    await waitFor(() => expect(win()).not.toBeNull());
+    expect((bh.of("create") as [string, string][]).map(([, u]) => u)).toEqual(["https://example.com/docs", ""]);
+    const tabs = within(win()!).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["example.com", "New tab"]);
+    // The restored blank tab does not take focus.
+    expect(document.activeElement?.getAttribute("aria-label")).not.toBe("Address");
+  });
+
+  it("has no browser tabs on the web", async () => {
+    localStorage.setItem(BROWSER_KEY, JSON.stringify([{ url: "https://example.com/", at: 1 }]));
+    start(seeded());
+    await openMenu();
+    expect(win()).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Browser tab" })).toBeNull();
   });
 });

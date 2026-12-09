@@ -119,6 +119,7 @@ function AddressBar({
   forward,
   reload,
   extra,
+  autoFocus = false,
 }: {
   url: string;
   onGo: (url: string) => void;
@@ -126,6 +127,8 @@ function AddressBar({
   forward?: (() => void) | undefined;
   reload?: (() => void) | undefined;
   extra?: ReactNode;
+  /** Focus the address field on mount (a new, blank tab). */
+  autoFocus?: boolean;
 }) {
   const [text, setText] = useState(url);
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +154,7 @@ function AddressBar({
         aria-label="Address"
         placeholder="localhost:3000"
         value={text}
+        autoFocus={autoFocus}
         onFocus={(e) => {
           editing.current = true;
           e.currentTarget.select();
@@ -168,8 +172,11 @@ function AddressBar({
   );
 }
 
-/** An embedded tab: the shell's web view sits over the placeholder. Web clients get a link. */
-function WebTabView({ panes, paneKey, tab }: { panes: BrowserPanes; paneKey: string; tab: WebTab }) {
+/**
+ * An embedded tab: the shell's web view sits over the placeholder. Web
+ * clients get a link. Also the instant window's browser tabs.
+ */
+export function WebTabView({ panes, paneKey, tab, autoFocus = false }: { panes: BrowserPanes; paneKey: string; tab: WebTab; autoFocus?: boolean }) {
   const host = panes.host;
   const ref = useRef<HTMLDivElement>(null);
 
@@ -184,7 +191,7 @@ function WebTabView({ panes, paneKey, tab }: { panes: BrowserPanes; paneKey: str
           ? { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
           : null;
       // The native view would cover a menu, dialog or toast over it: hide it meanwhile.
-      if (b && overlapsOverlay(b)) b = null;
+      if (b && overlapsOverlay(b, el)) b = null;
       const k = JSON.stringify(b);
       if (k === last) return;
       last = k;
@@ -212,6 +219,7 @@ function WebTabView({ panes, paneKey, tab }: { panes: BrowserPanes; paneKey: str
     <div className="browser-body">
       <AddressBar
         url={tab.url}
+        autoFocus={autoFocus}
         onGo={(u) => panes.navigate(paneKey, tab.id, u)}
         back={host && tab.canGoBack ? () => host.back(tab.id) : undefined}
         forward={host && tab.canGoForward ? () => host.forward(tab.id) : undefined}

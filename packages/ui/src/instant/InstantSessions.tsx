@@ -1,25 +1,57 @@
-import { Maximize2, Minimize2, Minus, Plus, SquareTerminal, X } from "lucide-react";
+import { CodeXml, Globe, Maximize2, Minimize2, Minus, Plus, Sparkles, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { IconButton } from "../primitives/IconButton.js";
 import { tablistKeys } from "../primitives/Tabs.js";
-import { MenuItem, MenuPanel, MenuSeparator } from "../primitives/Menu.js";
+import { moveFocus } from "../primitives/focus.js";
+import { useTooltip } from "../primitives/Tooltip.js";
 import { Icon, ICON } from "../icons.js";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { SessionState, type Session } from "@aven/protocol";
+import type { BrowserPanes, PaneState, WebTab } from "../browserHost.js";
+import { WebTabView } from "../BrowserPane.js";
 import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
 import { isExited, sessionLabel, statusClass, statusLabel } from "../model.js";
 import { useOverlay } from "../overlay.js";
+import { useSettings } from "../settings.js";
 import type { StoreState } from "../store.js";
 import { TerminalPane } from "../TerminalPane.js";
-import { clampLayout, loadCwd, loadLayout, resizeBy, saveCwd, saveLayout, type Edge, type WindowLayout } from "./layout.js";
+import { isWebUrl } from "../urls.js";
+import {
+  clampLayout,
+  loadCwd,
+  loadLayout,
+  loadWebTabs,
+  resizeBy,
+  saveCwd,
+  saveLayout,
+  saveWebTabs,
+  type Edge,
+  type WindowLayout,
+} from "./layout.js";
 import "./instant.css";
 
-/** What the menu can start. Agent kinds are daemon AgentKind ids. */
-const CHOICES = [
-  { id: "terminal", label: "Terminal" },
-  { id: "claude-code", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-] as const;
+/** What the row can start. Agent kinds are daemon AgentKind ids; "browser" is a web tab (desktop only). */
+type Choice = "terminal" | "claude-code" | "codex" | "browser";
+const CHOICES: readonly { id: Choice; label: string; icon: LucideIcon }[] = [
+  { id: "terminal", label: "Terminal", icon: SquareTerminal },
+  { id: "claude-code", label: "Claude Code", icon: Sparkles },
+  { id: "codex", label: "Codex", icon: CodeXml },
+  { id: "browser", label: "Browser tab", icon: Globe },
+];
+/** Claude Code's flag for running without permission prompts (Settings › Agents). */
+export const SKIP_PERMISSIONS_FLAG = "--dangerously-skip-permissions";
+/** The BrowserPanes key of the instant window's web tabs. */
+export const INSTANT_PANE = "instant";
+const noPanes: Record<string, PaneState> = {};
+const noSubscribe = () => () => {};
 
 const INITIAL_COLS = 100;
 const INITIAL_ROWS = 28;
@@ -40,15 +72,21 @@ export interface InstantSessionsProps {
   reveal?: { sessionId: string; seq: number } | null | undefined;
   /** Opens the start menu (quick create, the palette); a new number each time. */
   startRequest?: number | undefined;
+  /** The embedded browser's tabs (desktop); without it there are no browser tabs. */
+  browser?: BrowserPanes | undefined;
 }
+
+/** One tab of the window: a daemon session or an embedded web page. */
+type Item = { kind: "session"; id: string; session: Session; at: number } | { kind: "web"; id: string; tab: WebTab; at: number };
 
 /**
  * The instant-session button and its floating window: a terminal, Claude
  * Code or Codex on the host, with no project or worktree. The sessions are
  * daemon sessions marked instant, so they outlive the window and a reload.
  */
-export function InstantSessions({ state, pickDirectory, reveal, startRequest }: InstantSessionsProps) {
+export function InstantSessions({ state, pickDirectory, reveal, startRequest, browser }: InstantSessionsProps) {
   const client = state.client;
+  const settings = useSettings();
   const [layout, setLayoutState] = useState<WindowLayout>(loadLayout);
   const setLayout = useCallback((fn: (l: WindowLayout) => WindowLayout) => {
     setLayoutState((l) => {
@@ -76,6 +114,33 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
   const narrow = useMedia(NARROW);
   const fabAt = useFabOffset(narrow ? FAB_INSET_NARROW : FAB_INSET);
 
+  // Browser tabs live in the shared BrowserPanes under INSTANT_PANE; when each opened orders them among the sessions.
+  const paneStates = useSyncExternalStore(browser?.subscribe ?? noSubscribe, browser?.getState ?? (() => noPanes));
+  const webTabs = browser ? (paneStates[INSTANT_PANE]?.tabs ?? []) : [];
+  const openedAt = useRef(new Map<string, number>());
+  /** The tab whose address field takes focus: one just opened from the row. */
+  const [focusTab, setFocusTab] = useState<string | null>(null);
+  const restored = useRef(false);
+  // Reopen the browser tabs of the last run; the shell closed their views when the page went away.
+  useEffect(() => {
+    if (!browser || restored.current) return;
+    restored.current = true;
+    if (browser.pane(INSTANT_PANE).tabs.length > 0) return;
+    for (const t of loadWebTabs()) {
+      if (t.url && !isWebUrl(t.url)) continue;
+      openedAt.current.set(browser.openTab(INSTANT_PANE, t.url), t.at);
+    }
+  }, [browser]);
+  useEffect(() => {
+    if (!browser || !restored.current) return;
+    saveWebTabs(webTabs.map((t) => ({ url: t.url, at: atOf(t.id) })));
+  });
+  const atOf = (id: string) => {
+    let at = openedAt.current.get(id);
+    if (at === undefined) openedAt.current.set(id, (at = Date.now()));
+    return at;
+  };
+
   // All instant sessions: the store's copy (kept live by events) wins.
   const all = new Map(extra);
   for (const s of state.sessions.values()) if (s.instant) all.set(s.id, s);
@@ -85,8 +150,14 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
   const visible = sessions.filter((s) => !hidden.has(s.id));
   const background = sessions.filter((s) => hidden.has(s.id) && !isExited(s));
   const running = sessions.filter((s) => s.state === SessionState.RUNNING).length;
-  const active = visible.find((s) => s.id === activeId) ?? visible.at(-1);
-  const open = visible.length > 0 && !layout.minimized;
+  const items: Item[] = [
+    ...visible.map((s): Item => ({ kind: "session", id: s.id, session: s, at: Number(s.createdAtUnixMs) })),
+    ...webTabs.map((t): Item => ({ kind: "web", id: t.id, tab: t, at: atOf(t.id) })),
+  ].sort((a, b) => a.at - b.at);
+  const activeItem = items.find((i) => i.id === activeId) ?? items.at(-1);
+  const active = activeItem?.kind === "session" ? activeItem.session : undefined;
+  const activeWeb = activeItem?.kind === "web" ? activeItem.tab : undefined;
+  const open = items.length > 0 && !layout.minimized;
 
   // Forget extra entries once the store has them, so removals there are not shadowed.
   useEffect(() => {
@@ -151,7 +222,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
   const toggle = useRef<() => void>(() => {});
   toggle.current = () => {
     if (open) return setLayout((l) => ({ ...l, minimized: true }));
-    if (visible.length > 0 || background.length > 0) return showWindow();
+    if (items.length > 0 || background.length > 0) return showWindow();
     setMenu((m) => (m ? null : "fab"));
   };
   useEffect(() => {
@@ -166,7 +237,17 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
     return () => window.removeEventListener("keydown", key, true);
   }, []);
 
-  const start = async (choice: string) => {
+  const start = async (choice: Choice) => {
+    if (choice === "browser") {
+      if (!browser) return;
+      setMenu(null);
+      setError(null);
+      const id = browser.openTab(INSTANT_PANE, "");
+      openedAt.current.set(id, Date.now());
+      setActiveId(id);
+      setFocusTab(id);
+      return showWindow();
+    }
     if (!client) return;
     setMenu(null);
     setBusy(true);
@@ -176,7 +257,9 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
       if (choice === "terminal") {
         session = await client.createSession({ instant: true, cwd, cols: INITIAL_COLS, rows: INITIAL_ROWS });
       } else {
-        const a = await client.startAgent({ kind: choice, instant: true, cwd, cols: INITIAL_COLS, rows: INITIAL_ROWS });
+        // Only instant Claude Code skips its prompts, and only while the setting is on.
+        const argv = choice === "claude-code" && settings.instantClaudeSkipPermissions ? [SKIP_PERMISSIONS_FLAG] : [];
+        const a = await client.startAgent({ kind: choice, instant: true, cwd, argv, cols: INITIAL_COLS, rows: INITIAL_ROWS });
         session = (await client.listSessions({ instant: true })).find((s) => s.id === a.sessionId);
       }
       if (session) {
@@ -188,20 +271,26 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
     } catch (e) {
       setError(describeError(e));
       // Show the error where the user looks: in the window when it is open, else by the button.
-      if (visible.length === 0) setMenu("fab");
+      if (items.length === 0) setMenu("fab");
     } finally {
       setBusy(false);
     }
   };
 
-  /** Closes tabs: exited ones go at once, running ones ask first. */
+  /** Closes tabs: browser and exited ones go at once, running ones ask first. */
   const requestClose = (ids: string[]) => {
+    for (const id of ids) if (webTabs.some((t) => t.id === id)) closeWeb(id);
+    ids = ids.filter((id) => all.has(id));
     const live = ids.filter((id) => {
       const s = all.get(id);
       return s && !isExited(s);
     });
     for (const id of ids) if (!live.includes(id)) forget(id);
     if (live.length > 0) setConfirm(live);
+  };
+  const closeWeb = (id: string) => {
+    browser?.closeTab(INSTANT_PANE, id);
+    openedAt.current.delete(id);
   };
   const forget = (id: string) => {
     setExtra((m) => without(m, id));
@@ -279,13 +368,15 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
     <>
       <div className="instant-fab-root" ref={fab} hidden={narrow && open} style={fabStyle(fabAt, narrow ? FAB_INSET_NARROW : FAB_INSET)}>
         {menu === "fab" ? (
-          <KindMenu
+          <KindRow
             state={state}
-            onPick={start}
-            error={visible.length === 0 ? error : null}
+            onPick={(c) => void start(c)}
+            error={items.length === 0 ? error : null}
             background={background}
             onShowBackground={showWindow}
             placement="fab"
+            browser={Boolean(browser)}
+            skipPermissions={settings.instantClaudeSkipPermissions}
             onClose={() => setMenu(null)}
           />
         ) : null}
@@ -298,7 +389,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
           aria-expanded={menu === "fab"}
           disabled={!client || busy}
           onClick={() => {
-            if (!open && visible.length > 0) return showWindow();
+            if (!open && items.length > 0) return showWindow();
             setMenu((m) => (m === "fab" ? null : "fab"));
           }}
         >
@@ -313,7 +404,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
         </button>
       </div>
 
-      {visible.length > 0 ? (
+      {items.length > 0 ? (
         <div
           ref={win}
           className={`instant-window ${narrow ? "sheet" : ""} ${shown.maximized ? "maximized" : ""}`}
@@ -324,13 +415,35 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
         >
           <div className="instant-titlebar" {...dragProps(null)} onDoubleClick={() => !narrow && setLayout((l) => ({ ...l, maximized: !l.maximized }))}>
             <div className="tabs instant-tabs" role="tablist" aria-label="Instant sessions" onKeyDown={tablistKeys}>
-              {visible.map((s) => {
+              {items.map((item) => {
+                if (item.kind === "web") {
+                  const t = item.tab;
+                  const label = t.title || hostOf(t.url) || "New tab";
+                  return (
+                    <div key={t.id} className={`tab ${t.id === activeItem?.id ? "active" : ""}`}>
+                      <button type="button" role="tab" aria-selected={t.id === activeItem?.id} className="tab-label" onClick={() => setActiveId(t.id)} title={t.url || "New tab"}>
+                        {t.loading ? (
+                          <span className="spinner" aria-label="loading" />
+                        ) : (
+                          <span className="tab-glyph" aria-hidden>
+                            <Icon icon={Globe} size={ICON.sm} />
+                          </span>
+                        )}
+                        <span className="ellipsis instant-web-label">{label}</span>
+                      </button>
+                      <button type="button" className="tab-close" aria-label={`Close ${label}`} onClick={() => closeWeb(t.id)}>
+                        <Icon icon={X} />
+                      </button>
+                    </div>
+                  );
+                }
+                const s = item.session;
                 const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
                 const label = instantLabel(s, agent);
                 const exited = isExited(s);
                 return (
-                  <div key={s.id} className={`tab ${s.id === active?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
-                    <button type="button" role="tab" aria-selected={s.id === active?.id} className="tab-label" onClick={() => setActiveId(s.id)} title={`${tildify(s.cwd, home)} · ${s.argv.join(" ")}`}>
+                  <div key={s.id} className={`tab ${s.id === activeItem?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
+                    <button type="button" role="tab" aria-selected={s.id === activeItem?.id} className="tab-label" onClick={() => setActiveId(s.id)} title={`${tildify(s.cwd, home)} · ${s.argv.join(" ")}`}>
                       {agent ? (
                         <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
                       ) : (
@@ -374,7 +487,19 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
               ) : null}
               <IconButton icon={Minus} label="Minimize" onClick={() => setLayout((l) => ({ ...l, minimized: true }))} />
             </div>
-            {menu === "tabs" ? <KindMenu state={state} onPick={start} error={null} background={[]} onShowBackground={showWindow} placement="tabs" onClose={() => setMenu(null)} /> : null}
+            {menu === "tabs" ? (
+              <KindRow
+                state={state}
+                onPick={(c) => void start(c)}
+                error={null}
+                background={[]}
+                onShowBackground={showWindow}
+                placement="tabs"
+                browser={Boolean(browser)}
+                skipPermissions={settings.instantClaudeSkipPermissions}
+                onClose={() => setMenu(null)}
+              />
+            ) : null}
           </div>
 
           <FolderBar cwdLabel={cwdLabel} cwd={cwd} pickDirectory={pickDirectory} onChange={setCwd} />
@@ -411,11 +536,14 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
             </div>
           ) : null}
 
-          <div className="terminals">
+          <div className="terminals" hidden={Boolean(activeWeb)}>
             {visible.map((s) => (
               <TerminalPane key={s.id} client={client} session={s} visible={!layout.minimized && s.id === active?.id} onClose={() => requestClose([s.id])} />
             ))}
           </div>
+          {browser && activeWeb && !layout.minimized ? (
+            <WebTabView key={activeWeb.id} panes={browser} paneKey={INSTANT_PANE} tab={activeWeb} autoFocus={focusTab === activeWeb.id} />
+          ) : null}
 
           {!narrow && !shown.maximized
             ? (["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const).map((edge) => (
@@ -428,65 +556,139 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
   );
 }
 
-/** Terminal, Claude Code, Codex; agents whose CLI is missing are listed disabled. */
-function KindMenu({
+const KIND = ".instant-kind";
+
+/**
+ * What a new tab can be, as a row of icon buttons: Terminal, Claude Code,
+ * Codex and (desktop) Browser tab. An agent whose CLI is missing stays
+ * focusable but disabled, its tooltip saying why. Arrow keys, Home and End
+ * move along the row as Tab does; Enter starts; Escape, a click outside or
+ * Tab past either end closes it.
+ */
+function KindRow({
   state,
   onPick,
   error,
   background,
   onShowBackground,
   placement,
+  browser,
+  skipPermissions,
   onClose,
 }: {
   state: StoreState;
-  onClose: () => void;
-  onPick: (choice: string) => void;
+  onPick: (choice: Choice) => void;
   error: string | null;
   background: Session[];
   onShowBackground: () => void;
   placement: "fab" | "tabs";
+  /** Offer a browser tab (the desktop shell's embedded browser). */
+  browser: boolean;
+  skipPermissions: boolean;
+  onClose: () => void;
 }) {
+  const el = useRef<HTMLDivElement>(null);
+  // Focus goes back to the button that opened the row (Safari does not focus a clicked button), else to where it was.
+  const [opener] = useState(
+    () => document.querySelector<HTMLElement>(placement === "fab" ? ".instant-fab" : ".instant-add") ?? (document.activeElement as HTMLElement | null),
+  );
+  useOverlay(el);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const outside = (t: Element | null) => Boolean(t && !el.current?.contains(t) && !t.closest(".instant-fab, .instant-add"));
+
+  useEffect(() => {
+    const row = el.current!;
+    (row.querySelector<HTMLElement>(`${KIND}:not([aria-disabled="true"])`) ?? row.querySelector<HTMLElement>(KIND) ?? row).focus();
+    const down = (e: MouseEvent) => outside(e.target as Element) && closeRef.current();
+    document.addEventListener("mousedown", down);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      const now = document.activeElement;
+      if ((!now || now === document.body || row.contains(now)) && opener?.isConnected && opener !== document.body) opener.focus();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      return closeRef.current();
+    }
+    const kinds = [...e.currentTarget.querySelectorAll<HTMLElement>(KIND)];
+    // Tab moves along the row; past either end of the whole menu it closes it.
+    if (e.key === "Tab") {
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button")];
+      if (e.target === (e.shiftKey ? all[0] : all.at(-1))) closeRef.current();
+      return;
+    }
+    if (!kinds.includes(e.target as HTMLElement)) return;
+    const key = e.key === "ArrowDown" ? "ArrowRight" : e.key === "ArrowUp" ? "ArrowLeft" : e.key;
+    if (moveFocus(kinds, key, false)) e.preventDefault();
+  };
+
   const kinds = state.agentKinds;
+  const choices = CHOICES.filter((c) => c.id !== "browser" || browser);
   return (
-    <MenuPanel label="Start instant session" className={`instant-menu ${placement}`} onClose={onClose} ignoreOutside=".instant-fab, .instant-add">
-      <div className="menu-title instant-menu-title">Start on this computer</div>
-      {CHOICES.map((c) => {
-        if (c.id === "terminal") {
-          return (
-            <MenuItem key={c.id} onClick={() => onPick(c.id)}>
-              <span className="grow">{c.label}</span>
-              <span className="muted small">login shell</span>
-            </MenuItem>
-          );
-        }
-        const k = kinds?.find((x) => x.id === c.id);
-        const hint = !kinds ? (state.errors.agentKinds ?? "checking…") : !k ? "not known to the daemon" : k.installed ? k.version : `not installed: ${k.command} not on PATH`;
-        return (
-          <MenuItem
-            key={c.id}
-            disabled={!k?.installed}
-            title={k ? (k.installed ? `${k.command} ${k.version}` : `${k.command} not found on PATH`) : undefined}
-            onClick={() => onPick(c.id)}
-          >
-            <span className="grow">{k?.displayName ?? c.label}</span>
-            <span className="muted mono small">{hint}</span>
-          </MenuItem>
-        );
-      })}
+    <div
+      ref={el}
+      className={`menu instant-menu ${placement}`}
+      role="menu"
+      aria-label="Start instant session"
+      aria-orientation="horizontal"
+      tabIndex={-1}
+      onKeyDown={onKey}
+    >
+      <div className="instant-kinds">
+        {choices.map((c) => {
+          if (c.id === "terminal" || c.id === "browser") return <KindButton key={c.id} choice={c} tip={c.label} onPick={onPick} />;
+          const k = kinds?.find((x) => x.id === c.id);
+          const tip = !kinds
+            ? (state.errors.agentKinds ?? "Checking…")
+            : !k
+              ? `${c.label}: not known to the daemon`
+              : !k.installed
+                ? `${k.command} not on PATH`
+                : c.id === "claude-code" && skipPermissions
+                  ? `${c.label} (skips permission prompts)`
+                  : c.label;
+          return <KindButton key={c.id} choice={c} tip={tip} disabled={!k?.installed} onPick={onPick} />;
+        })}
+      </div>
       {background.length > 0 ? (
-        <>
-          <MenuSeparator />
-          <MenuItem onClick={onShowBackground}>
-            <span className="grow">Show {background.length === 1 ? "1 session" : `${background.length} sessions`} running in background</span>
-          </MenuItem>
-        </>
+        <button type="button" role="menuitem" className="menu-item instant-background" onClick={onShowBackground}>
+          Show {background.length === 1 ? "1 session" : `${background.length} sessions`} running in background
+        </button>
       ) : null}
       {error ? (
-        <p className="form-error menu-note" role="alert">
+        <p className="form-error menu-note instant-menu-error" role="alert">
           {error}
         </p>
       ) : null}
-    </MenuPanel>
+    </div>
+  );
+}
+
+/** One icon of the row: its name is the label, the tooltip adds the state (missing CLI, skipped prompts). */
+function KindButton({ choice, tip, disabled = false, onPick }: { choice: (typeof CHOICES)[number]; tip: string; disabled?: boolean; onPick: (c: Choice) => void }) {
+  const { anchorProps, tooltip } = useTooltip<HTMLButtonElement>(tip, tip !== choice.label);
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        className="icon-btn instant-kind"
+        aria-label={choice.label}
+        aria-disabled={disabled || undefined}
+        data-kind={choice.id}
+        {...anchorProps}
+        onClick={() => !disabled && onPick(choice.id)}
+      >
+        <Icon icon={choice.icon} size={ICON.md} />
+      </button>
+      {tooltip}
+    </>
   );
 }
 
@@ -558,6 +760,14 @@ function instantLabel(s: Session, agent: Parameters<typeof sessionLabel>[1]): st
   return sessionLabel(s, agent);
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
+}
+
 function tildify(path: string, home: string): string {
   if (home && (path === home || path.startsWith(home + "/"))) return "~" + path.slice(home.length);
   return path;
@@ -624,6 +834,8 @@ function useFabOffset(inset: number): FabOffset {
     const check = () => {
       const rects: DOMRect[] = [];
       for (const el of document.querySelectorAll<HTMLElement>(FAB_AVOID)) {
+        // The instant window's own web view: the window already leaves the button its corner.
+        if (el.closest(".instant-window")) continue;
         const b = el.getBoundingClientRect();
         if (b.width > 0 && b.height > 0) rects.push(b);
       }

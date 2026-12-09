@@ -99,3 +99,31 @@ export function resizeBy(start: WindowLayout, edge: Edge, dx: number, dy: number
   }
   return { ...start, x, y, w, h };
 }
+
+export const BROWSER_KEY = "aven.instant.browser";
+
+/** An instant browser tab as saved: its address ("" for a blank tab) and when it opened, for tab order. */
+export interface SavedWebTab {
+  url: string;
+  at: number;
+}
+
+/** The instant window's browser tabs from the last run (desktop only). */
+export function loadWebTabs(): SavedWebTab[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BROWSER_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((t): t is SavedWebTab => typeof t?.url === "string" && num(t?.at));
+  } catch {
+    return [];
+  }
+}
+
+export function saveWebTabs(tabs: SavedWebTab[]): void {
+  try {
+    if (tabs.length > 0) localStorage.setItem(BROWSER_KEY, JSON.stringify(tabs));
+    else localStorage.removeItem(BROWSER_KEY);
+  } catch {
+    // See saveLayout.
+  }
+}

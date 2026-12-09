@@ -29,10 +29,13 @@ export function useOverlay(ref: RefObject<HTMLElement | null>, active = true): v
   }, [ref, active]);
 }
 
-/** Whether any floating UI covers part of b. */
-export function overlapsOverlay(b: ViewBounds): boolean {
+/**
+ * Whether any floating UI covers part of b. Floating UI that holds self
+ * (the instant window around its own web view) does not count.
+ */
+export function overlapsOverlay(b: ViewBounds, self?: Element | null): boolean {
   for (const el of elements) {
-    if (!el.isConnected) continue;
+    if (!el.isConnected || (self && el.contains(self))) continue;
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
     if (r.left < b.x + b.width && r.right > b.x && r.top < b.y + b.height && r.bottom > b.y) return true;

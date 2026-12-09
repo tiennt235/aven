@@ -14,8 +14,11 @@ import { panelProps, Tabs } from "./primitives/Tabs.js";
 const ID = "wt-context";
 
 /**
- * The worktree context panel: Files, PR, Ports and Knowledge for the open
- * worktree, beside the terminals. Wide windows: a resizable column
+ * The worktree context panel: Files, Changes, PR, Ports and Info of the
+ * worktree selected in the sidebar, on its machine, beside the terminals.
+ * A quiet line under the tabs names that scope ("fix-login · aven ·
+ * devbox"). Only on a worktree page: Home, Settings and the other pages
+ * have no panel (WorktreeView owns it and remounts it per worktree). Wide windows: a resizable column
  * (280 to 340px, width remembered). At 1024px and below: a sheet over the
  * terminals (from the right; from the bottom on phones) that Escape closes.
  */
@@ -27,10 +30,14 @@ export function WorktreePanel({
   sheet,
   onClose,
   portsCount,
+  changesCount,
+  scope,
   files,
+  changes,
   pr,
   ports,
-  knowledge,
+  portsFoot,
+  info,
 }: {
   tab: PanelTab;
   onTab: (t: PanelTab) => void;
@@ -39,11 +46,19 @@ export function WorktreePanel({
   /** Shown as a sheet over the terminals instead of a column. */
   sheet: boolean;
   onClose: () => void;
+  /** This worktree's listening ports. */
   portsCount: number;
+  /** Paths with uncommitted changes; null while unknown. */
+  changesCount: number | null;
+  /** Worktree, project and machine, named under the tabs. */
+  scope: { worktree: string; project: string; machine: string };
   files: ReactNode;
+  changes: ReactNode;
   pr: ReactNode;
   ports: ReactNode;
-  knowledge: ReactNode;
+  /** Under the Ports tab: the way to the machine-wide list. */
+  portsFoot?: ReactNode;
+  info: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
   useOverlay(root, sheet);
@@ -52,20 +67,31 @@ export function WorktreePanel({
     if (sheet) root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, [sheet]);
 
+  const counted = (label: string, n: number | null) => (
+    <>
+      {label}
+      {n ? <span className="tab-count">{n}</span> : null}
+    </>
+  );
   const items: { id: PanelTab; label: ReactNode }[] = [
     { id: "files", label: "Files" },
+    { id: "changes", label: counted("Changes", changesCount) },
     { id: "pr", label: "PR" },
-    {
-      id: "ports",
-      label: (
-        <>
-          Ports{portsCount > 0 ? <span className="tab-count">{portsCount}</span> : null}
-        </>
-      ),
-    },
-    { id: "knowledge", label: "Knowledge" },
+    { id: "ports", label: counted("Ports", portsCount) },
+    { id: "info", label: "Info" },
   ];
-  const body = { files, pr, ports, knowledge }[tab];
+  const body = {
+    files,
+    changes,
+    pr,
+    ports: (
+      <>
+        {ports}
+        {portsFoot ? <div className="ctx-foot">{portsFoot}</div> : null}
+      </>
+    ),
+    info,
+  }[tab];
 
   return (
     <aside
@@ -86,6 +112,9 @@ export function WorktreePanel({
         <Tabs label="Worktree details" items={items} value={tab} onChange={onTab} idPrefix={ID} className="ctx-tabs" />
         <IconButton icon={X} label="Close panel" aria-keyshortcuts="Control+Alt+B Meta+Alt+B" onClick={onClose} />
       </div>
+      <p className="ctx-scope" title={`${scope.worktree} · ${scope.project} · ${scope.machine}`}>
+        <b>{scope.worktree}</b> · {scope.project} · {scope.machine}
+      </p>
       <div className={`ctx-body ctx-${tab}`} {...panelProps(ID, tab)}>
         {body}
       </div>

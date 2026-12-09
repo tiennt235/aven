@@ -534,3 +534,50 @@ func TestForwardPersistence(t *testing.T) {
 		t.Fatalf("after stop and auto off: %v", l)
 	}
 }
+
+// A temporary forward (for a URL a machine asked to open) never takes the
+// port the machine named and is not saved.
+func TestForwardTemporary(t *testing.T) {
+	fastProbe(t)
+	db := store.OpenTest(t)
+	fc := &fakeCaller{fakeDialer: fakeDialer{connected: true}}
+	app := echoServer(t)
+	// The remote port is free on this machine, so a user forward would
+	// take it.
+	free := freeLocalPort(t)
+
+	newSvc := func() (*rpc.TestClient, *Service) {
+		svc := New(events.New(), nil, nil, Options{Dialer: fc, DB: db})
+		srv := rpc.NewTestServer(t)
+		svc.Register(srv)
+		return rpc.StartTest(t, srv), svc
+	}
+	c1, svc1 := newSvc()
+	if r := startFwd(c1, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(app), LocalPort: 4000, Temporary: true}); r.GetError() == nil {
+		t.Fatalf("temporary with local_port = %v", r)
+	}
+	tmp := wantOK(t, startFwd(c1, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: free, Temporary: true})).GetPortForward()
+	if !tmp.Auto || tmp.LocalPort == free || tmp.LocalPort == 0 {
+		t.Fatalf("temporary forward = %v (remote port %d)", tmp, free)
+	}
+	fwd := wantOK(t, startFwd(c1, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(app), Temporary: true})).GetPortForward()
+	echo(t, fwd.LocalPort, "temporary")
+	// Asked again, the same forward is reused.
+	if again := wantOK(t, startFwd(c1, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(app), Temporary: true})).GetPortForward(); again.Id != fwd.Id {
+		t.Fatalf("second temporary = %v, first %v", again, fwd)
+	}
+	svc1.Close()
+
+	c2, svc2 := newSvc()
+	defer svc2.Close()
+	if l := listFwds(t, c2); len(l.Forwards) != 0 {
+		t.Fatalf("temporary forwards restored: %v", l)
+	}
+}
+
+func freeLocalPort(t *testing.T) uint32 {
+	ln := listen(t, "127.0.0.1:0")
+	p := portOf(ln)
+	ln.Close()
+	return uint32(p)
+}

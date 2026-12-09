@@ -48,7 +48,8 @@ message PortForward {
   uint32 local_port = 5;
   PortForwardState state = 6;
   string error = 7;
-  // Started by auto-forward rather than by the user.
+  // Not started by the user: by auto-forward, or as a temporary forward
+  // for a URL a machine asked to open. Not saved across restarts.
   bool auto = 8;
   // http://127.0.0.1:<local_port>
   string local_url = 9;
@@ -75,6 +76,11 @@ message StartPortForwardRequest {
   // 0 tries remote_port, then any free port. Any other port is used as
   // given, or the call fails ALREADY_EXISTS ("local port N is in use").
   uint32 local_port = 4;
+  // For a URL a machine asked to open rather than a forward the user
+  // made: the forward is not saved (it ends with the daemon, like an auto
+  // forward) and listens on any free local port, never remote_port.
+  // local_port must be 0. An existing forward of the same port is reused.
+  bool temporary = 5;
 }
 
 message StopPortForwardRequest {

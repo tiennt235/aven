@@ -319,7 +319,8 @@ type PortForward struct {
 	LocalPort  uint32                 `protobuf:"varint,5,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
 	State      PortForwardState       `protobuf:"varint,6,opt,name=state,proto3,enum=aven.v1.PortForwardState" json:"state,omitempty"`
 	Error      string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
-	// Started by auto-forward rather than by the user.
+	// Not started by the user: by auto-forward, or as a temporary forward
+	// for a URL a machine asked to open. Not saved across restarts.
 	Auto bool `protobuf:"varint,8,opt,name=auto,proto3" json:"auto,omitempty"`
 	// http://127.0.0.1:<local_port>
 	LocalUrl          string `protobuf:"bytes,9,opt,name=local_url,json=localUrl,proto3" json:"local_url,omitempty"`
@@ -529,7 +530,12 @@ type StartPortForwardRequest struct {
 	RemoteHost string `protobuf:"bytes,3,opt,name=remote_host,json=remoteHost,proto3" json:"remote_host,omitempty"`
 	// 0 tries remote_port, then any free port. Any other port is used as
 	// given, or the call fails ALREADY_EXISTS ("local port N is in use").
-	LocalPort     uint32 `protobuf:"varint,4,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
+	LocalPort uint32 `protobuf:"varint,4,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
+	// For a URL a machine asked to open rather than a forward the user
+	// made: the forward is not saved (it ends with the daemon, like an auto
+	// forward) and listens on any free local port, never remote_port.
+	// local_port must be 0. An existing forward of the same port is reused.
+	Temporary     bool `protobuf:"varint,5,opt,name=temporary,proto3" json:"temporary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -590,6 +596,13 @@ func (x *StartPortForwardRequest) GetLocalPort() uint32 {
 		return x.LocalPort
 	}
 	return 0
+}
+
+func (x *StartPortForwardRequest) GetTemporary() bool {
+	if x != nil {
+		return x.Temporary
+	}
+	return false
 }
 
 type StopPortForwardRequest struct {
@@ -1122,7 +1135,7 @@ const file_aven_v1_ports_proto_rawDesc = "" +
 	"\x0fPortForwardList\x120\n" +
 	"\bforwards\x18\x01 \x03(\v2\x14.aven.v1.PortForwardR\bforwards\x122\n" +
 	"\x15auto_forward_machines\x18\x02 \x03(\tR\x13autoForwardMachines\"\x19\n" +
-	"\x17ListPortForwardsRequest\"\x99\x01\n" +
+	"\x17ListPortForwardsRequest\"\xb7\x01\n" +
 	"\x17StartPortForwardRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1f\n" +
@@ -1131,7 +1144,8 @@ const file_aven_v1_ports_proto_rawDesc = "" +
 	"\vremote_host\x18\x03 \x01(\tR\n" +
 	"remoteHost\x12\x1d\n" +
 	"\n" +
-	"local_port\x18\x04 \x01(\rR\tlocalPort\"7\n" +
+	"local_port\x18\x04 \x01(\rR\tlocalPort\x12\x1c\n" +
+	"\ttemporary\x18\x05 \x01(\bR\ttemporary\"7\n" +
 	"\x16StopPortForwardRequest\x12\x1d\n" +
 	"\n" +
 	"forward_id\x18\x01 \x01(\tR\tforwardId\"P\n" +

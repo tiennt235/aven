@@ -5,6 +5,10 @@ import { isLoopback, type Store } from "./store.js";
  * localhost URL on a remote machine gets a host port forward and is
  * rewritten to it, keeping path, query and fragment. Other URLs pass
  * through ("0.0.0.0" becomes 127.0.0.1, which browsers can open).
+ *
+ * The machine asked for this, not the user: unless the user turned on
+ * auto-forward for it, the forward is temporary (not saved, on a free
+ * local port rather than the one the machine named).
  */
 export async function hostReachable(raw: string, machineId: string, hostStore: Store): Promise<string> {
   let u: URL;
@@ -19,7 +23,9 @@ export async function hostReachable(raw: string, machineId: string, hostStore: S
     if (u.hostname === "0.0.0.0" || u.hostname === "[::]") u.hostname = "127.0.0.1";
     return u.toString();
   }
-  const fw = await hostStore.startPortForward(machineId, port);
+  const fw = hostStore.getState().autoForward.has(machineId)
+    ? await hostStore.startPortForward(machineId, port)
+    : await hostStore.startTemporaryForward(machineId, port);
   const local = new URL(fw.localUrl || `http://127.0.0.1:${fw.localPort}`);
   u.hostname = local.hostname;
   u.port = local.port;

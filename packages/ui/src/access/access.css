@@ -1,5 +1,8 @@
 .remote-access { display: flex; flex-direction: column; gap: 12px; }
 .remote-access h3 { font-size: var(--text-sm); font-weight: 600; color: var(--muted-foreground); margin: 0 0 6px; }
+/* Devices takes focus when the last device is revoked: the ring hugs the word, not the panel width. */
+.remote-access h3[tabindex="-1"] { width: fit-content; border-radius: var(--radius-sm); }
+.remote-access h3[tabindex="-1"]:focus-visible { outline-offset: 3px; }
 /* In Settings the first heading is the panel title: same role as .panel h2. */
 .remote-access > div:first-child h3 { font-size: var(--text-md); color: var(--foreground); margin-bottom: 4px; }
 .remote-access .setting.setting-check { margin-top: 0; }

@@ -70,6 +70,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   // The device whose Revoke asks for a confirm, inline under its row.
   const [revoking, setRevoking] = useState<string | null>(null);
   const triggers = useRef(new Map<string, HTMLButtonElement>());
+  const devicesHeading = useRef<HTMLHeadingElement>(null);
   const portId = useId();
 
   const apply = useCallback((next: RemoteAccess) => {
@@ -136,9 +137,14 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
     setError(null);
     try {
       await client.revokeDevice(d.id);
+      // Focus was on the confirm, which goes with the row: hand it to the
+      // next device's Revoke, else the previous one's, else the heading.
+      const at = devices.findIndex((x) => x.id === d.id);
+      const neighbour = devices[at + 1] ?? devices[at - 1];
       setRevoking(null);
       setDevices((ds) => ds.filter((x) => x.id !== d.id));
       setPaired((p) => (p?.id === d.id ? null : p));
+      requestAnimationFrame(() => (neighbour ? triggers.current.get(neighbour.id) : devicesHeading.current)?.focus());
     } catch (e) {
       setError(message(e));
     }
@@ -212,7 +218,9 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
       ) : null}
 
       <div>
-        <h3>Devices</h3>
+        <h3 ref={devicesHeading} tabIndex={-1}>
+          Devices
+        </h3>
         {pairing ? (
           <div className="pairing" aria-label="Pairing">
             <QrCode value={pairing.url} label="Pairing QR code" />

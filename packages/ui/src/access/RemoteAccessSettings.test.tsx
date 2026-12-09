@@ -189,6 +189,21 @@ describe("RemoteAccessSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Revoke device" }));
     await screen.findByText("No paired devices.");
     expect(fake.revoked).toEqual(["dev_1"]);
+    // The confirm went with the row: focus lands on the Devices heading, not the page.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Devices" })));
+  });
+
+  it("moves focus to the next device's Revoke after a revoke", async () => {
+    const fake = new FakeAccess();
+    await fake.setRemoteAccess({ enabled: true, bindAddress: "100.101.102.103", port: 7420 });
+    render(<RemoteAccessSettings client={fake} now={() => NOW} />);
+    await screen.findByText("Old tablet");
+    act(() => fake.pairDevice("Pixel"));
+    await screen.findByText("Pixel");
+    fireEvent.click(screen.getByRole("button", { name: "Revoke Old tablet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke device" }));
+    await waitFor(() => expect(screen.queryByText("Old tablet")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Revoke Pixel" })));
   });
 
   it("drops the paired note when that device is revoked or no longer listed", async () => {

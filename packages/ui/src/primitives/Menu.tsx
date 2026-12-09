@@ -232,8 +232,9 @@ export function ContextMenu({ x, y, label, onClose, children, className = "" }: 
   const vw = globalThis.innerWidth || 1024;
   const vh = globalThis.innerHeight || 768;
   const left = Math.max(4, Math.min(x, vw - MENU_W - 4));
-  // Near the bottom edge it opens upward from the point.
-  const style: CSSProperties = y > vh - 240 ? { position: "fixed", left, bottom: Math.max(4, vh - y) } : { position: "fixed", left, top: y };
+  // Near the bottom edge it opens upward from the point. top: auto, or
+  // .menu's own top would apply too and squeeze the menu below the window.
+  const style: CSSProperties = y > vh - 240 ? { position: "fixed", left, top: "auto", bottom: Math.max(4, vh - y) } : { position: "fixed", left, top: y };
   // In a portal: an animated (transformed) ancestor would move a fixed menu off the pointer.
   return createPortal(
     <MenuPanel label={label} onClose={onClose} className={`context-menu ${className}`.trim()} style={style}>

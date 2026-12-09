@@ -56,7 +56,8 @@ export function StatusBar({
 }) {
   const settings = useSettings();
   const now = useNow();
-  const entry = entries.find((e) => e.id === machine) ?? entries[0];
+  // A machine that has not connected yet has no entry: no stats, not the host's under its name.
+  const entry = entries.find((e) => e.id === machine) ?? (machine === HOST ? entries[0] : undefined);
   const client = entry?.state.client ?? null;
   const stats = useMachineStats(client, settings.statusBarStats);
   const usage = useUsage(fleet, entries, settings.statusBarUsage);

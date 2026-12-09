@@ -180,6 +180,16 @@ describe("status bar", () => {
     expect(panel.textContent).toContain("/home/dev");
   });
 
+  it("shows no stats for a machine that has not connected, rather than the host's under its name", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01" } } }, new FakeDaemon({ hostname: "build-01" }));
+    start(d);
+    await waitFor(() => expect(bar().textContent).toContain("CPU 23%"));
+    await switchMachine("build-01");
+    await waitFor(() => expect(bar().textContent).not.toContain("CPU 23%"));
+    expect(within(bar()).queryByRole("button", { name: /^build-01/ })).toBeNull();
+  });
+
   it("keeps a long machine name whole in the tooltip and the button's name", async () => {
     const long = "gpu-build-runner-eu-west-3-long-hostname-for-testing";
     const d = new FakeDaemon({ hostname: "laptop" });

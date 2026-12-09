@@ -1,5 +1,5 @@
 // Runs the TS client against a real avend binary (built by `pnpm build:daemon`).
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AvenClient, AvenError, type Transport } from "./client.js";
-import type { AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
+import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 
 const win = process.platform === "win32";
@@ -60,9 +60,11 @@ case "$1" in
   --help) echo "  --tools <tools...>"; echo "  --include-partial-messages"; exit 0 ;;
 esac
 prompt=$(cat)
-# The assistant: a short stream-json run, or a slow one to cancel.
+# The assistant: a short stream-json run, or a slow one to cancel, or one
+# that proposes a worktree through avend mcp (PROPOSE <project>).
 case " $* " in *" stream-json "*)
   case "$prompt" in *SLOW*) echo $$ > "${join(dir, "assistant.pid")}"; exec sleep 30 ;; esac
+  case "$prompt" in *PROPOSE*) printf '%s' "$prompt" | node "${join(dir, "bin", "propose.mjs")}" "$@"; exit $? ;; esac
   echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}'
   echo '{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}'
   echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"You have "}}}'
@@ -75,6 +77,24 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
 `,
     );
     chmodSync(join(fakeBin, "claude"), 0o755);
+    // PROPOSE <project>: call create_worktree through the run's avend mcp,
+    // as the CLI would, then answer.
+    writeFileSync(
+      join(fakeBin, "propose.mjs"),
+      `import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const cfg = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1], "utf8")).mcpServers.aven;
+const project = /PROPOSE ([\\w-]+)/.exec(readFileSync(0, "utf8"))[1];
+const input = [
+  { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+  { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "create_worktree", arguments: { project, branch: "it-branch" } } },
+].map((m) => JSON.stringify(m)).join("\\n") + "\\n";
+const out = spawnSync(cfg.command, cfg.args, { input, encoding: "utf8" });
+const ok = out.status === 0 && out.stdout.includes("proposed; waiting for the user");
+console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, result: ok ? "Proposed a worktree." : out.stdout + out.stderr }));
+`,
+    );
     // Keep the test daemon away from the user's ~/.aven data.
     daemon = spawn(bin, ["serve", "--socket", sock, "--db", join(dir, "a.db"), "--worktree-root", join(dir, "wt")], {
       stdio: "ignore",
@@ -224,7 +244,8 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
       [2, "assistant", "You have no projects."],
     ]);
 
-    // Stop kills the CLI; a second send to the running thread is refused.
+    // Cancel only detaches: the run goes on, a watch re-attaches from the
+    // start, and stop kills the CLI. A second send meanwhile is refused.
     const slow = client.assistantSend({ threadId, text: "SLOW" }, () => {});
     const pidFile = join(dir, "assistant.pid");
     for (let i = 0; i < 250 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 20));
@@ -233,11 +254,22 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
     expect((await client.listAssistantThreads())[0]?.running).toBe(true);
     slow.cancel();
     await slow.done;
+    expect(await gone(pid)).toBe(false);
+    const watched: AssistantEvent[] = [];
+    const watch = client.watchAssistantThread(threadId, (e) => watched.push(e));
+    for (let i = 0; i < 250 && watched.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(watched[0]?.kind.case === "started" && watched[0].kind.value.userMessage?.text).toBe("SLOW");
+    await client.stopAssistantRun(threadId);
+    await watch.done;
+    expect(watched.at(-1)?.kind.case).toBe("stopped");
     expect(await gone(pid)).toBe(true);
+    expect((await client.listAssistantThreads())[0]?.running).toBe(false);
+    await client.stopAssistantRun(threadId);
+    await client.watchAssistantThread(threadId, () => {}).done;
 
     // Tools work only inside a live run, with its token.
     await expect(client.assistantToolCall({ runId: first.runId, token: "x", tool: "list_projects" })).rejects.toThrow(/no live assistant run/);
-    await expect(client.resolveAssistantAction("act_1", true)).rejects.toMatchObject({ code: ErrorCode.UNIMPLEMENTED });
+    await expect(client.resolveAssistantAction("act_1", true)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
 
     expect(await client.setAssistantSettings({ cli: "codex", model: "gpt-5" })).toMatchObject({ cli: "codex", model: "gpt-5" });
     expect(await client.getAssistantSettings()).toMatchObject({ cli: "codex", model: "gpt-5" });
@@ -247,6 +279,30 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
     await client.deleteAssistantThread(threadId);
     expect(await client.listAssistantThreads()).toEqual([]);
     await expect(client.getAssistantThread(threadId)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+  });
+
+  it.skipIf(win)("proposes an action and runs it only when resolved", async () => {
+    const repo = join(dir, "act-repo");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
+    const project = await client.addProject({ path: repo });
+    const events: AssistantEvent[] = [];
+    await client.assistantSend({ text: `make a worktree PROPOSE ${project.name}` }, (e) => events.push(e)).done;
+    const card = events.flatMap((e) => (e.kind.case === "action" ? [e.kind.value] : []));
+    expect(card.map((a) => [a.tool, a.title, a.status])).toEqual([["create_worktree", `Create worktree it-branch in ${project.name}`, AssistantActionStatus.PENDING]]);
+    const threadId = events[0]!.threadId;
+    // Proposed, stored, and nothing made yet.
+    expect((await client.getAssistantThread(threadId)).actions.map((a) => a.id)).toEqual([card[0]!.id]);
+    expect((await client.listWorktrees(project.id)).map((w) => w.branch)).toEqual(["main"]);
+
+    const done = await client.resolveAssistantAction(card[0]!.id, true);
+    expect(done.status).toBe(AssistantActionStatus.DONE);
+    const wt = (await client.listWorktrees(project.id)).find((w) => w.branch === "it-branch");
+    expect(wt).toBeDefined();
+    expect(JSON.parse(done.resultJson)).toMatchObject({ link: `aven://worktree/${wt!.id}`, summary: "Created worktree it-branch" });
+    // A second click returns the same state.
+    expect((await client.resolveAssistantAction(card[0]!.id, false)).status).toBe(AssistantActionStatus.DONE);
+    await client.deleteAssistantThread(threadId);
   });
 
   it("reads a vault's link graph", async () => {

@@ -19,6 +19,7 @@ import type {
   AgentProfileSchema,
 } from "./gen/aven/v1/profiles_pb.js";
 import type {
+  AssistantAction,
   AssistantEvent,
   AssistantSendRequestSchema,
   AssistantSettings,
@@ -559,8 +560,10 @@ export class AvenClient {
 
   /**
    * Sends a message (an empty threadId starts a thread) and streams the
-   * run: started, text deltas, tool activity, then done or error. Cancel
-   * stops the CLI. A second send to a running thread fails with ALREADY_EXISTS.
+   * run: started, text deltas, tool activity, action cards, then done,
+   * error or stopped. Cancel only detaches: the run goes on (re-attach with
+   * watchAssistantThread, stop with stopAssistantRun). A second send to a
+   * running thread fails with ALREADY_EXISTS.
    */
   assistantSend(req: Init<typeof AssistantSendRequestSchema>, onEvent: (e: AssistantEvent) => void): Subscription {
     return this.subscribe({ case: "assistantSend", value: req }, "assistantEvent", onEvent);
@@ -580,9 +583,25 @@ export class AvenClient {
     await this.request({ case: "deleteAssistantThread", value: { threadId } }, "ok");
   }
 
-  /** Runs or dismisses a proposed action card (phase A3; UNIMPLEMENTED before). */
-  async resolveAssistantAction(actionId: string, run: boolean): Promise<void> {
-    await this.request({ case: "resolveAssistantAction", value: { actionId, run } }, "ok");
+  /**
+   * The thread's live run, from its first event, until it ends; ends at
+   * once when nothing runs. A reload or another window re-attaches this way.
+   */
+  watchAssistantThread(threadId: string, onEvent: (e: AssistantEvent) => void): Subscription {
+    return this.subscribe({ case: "watchAssistantThread", value: { threadId } }, "assistantEvent", onEvent);
+  }
+
+  /** Stops the thread's run (kills the CLI); what was said is kept. Ok when idle. */
+  async stopAssistantRun(threadId: string): Promise<void> {
+    await this.request({ case: "stopAssistantRun", value: { threadId } }, "ok");
+  }
+
+  /**
+   * Runs (the stored parameters, as this client) or dismisses a proposed
+   * action, and returns its state after. Not pending: returned as it is.
+   */
+  resolveAssistantAction(actionId: string, run: boolean): Promise<AssistantAction> {
+    return this.request({ case: "resolveAssistantAction", value: { actionId, run } }, "assistantAction");
   }
 
   getAssistantSettings(): Promise<AssistantSettings> {

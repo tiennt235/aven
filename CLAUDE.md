@@ -13,3 +13,18 @@ Read docs/PLAN.md for architecture and the milestone list before starting work.
   the user's own CLIs (`claude`, `codex`, ...).
 - Remote targets are Linux and macOS only; Windows is a desktop host target.
 - Run `pnpm typecheck && pnpm test` before committing.
+
+## UI changes: impeccable review
+
+Every change a user can see ends with an impeccable step (the `impeccable` skill), scaled
+to the change:
+
+| Change | Step |
+|---|---|
+| New screen, redesign, new component or theme | Full impeccable process: direction, build, critique, polish, update DESIGN.md |
+| Visible change to an existing screen (a button, row, dialog, menu) | Final review only: check the change against DESIGN.md and the screens around it, fix what it flags, record any new pattern in DESIGN.md |
+| Animation added or changed | Also the motion review (reduced motion included) |
+| Copy-only change, invisible fix, logic only | Skip |
+
+Put the review's findings in the PR body or the worker report: what it flagged, what was
+fixed, what was left and why. A UI change without that section is not done.

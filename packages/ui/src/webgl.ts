@@ -1,4 +1,4 @@
-let webglProbe: { reason: string | null; software: boolean } | undefined;
+let webglProbe: { reason: string | null; software: boolean; gpu?: string } | undefined;
 /**
  * Why WebGL2 cannot be used here, or null when it can (allowSoftware: a CPU
  * rasterizer counts). Probed once: Chromium
@@ -11,7 +11,13 @@ export function webglUnavailable(allowSoftware = false): string | null {
   return webglProbe.reason;
 }
 
-function probe(): { reason: string | null; software: boolean } {
+/** The GPU WebGL draws with (WEBGL_debug_renderer_info), "" when unknown. */
+export function webglGpu(): string {
+  if (webglProbe === undefined) webglProbe = probe();
+  return webglProbe.gpu ?? "";
+}
+
+function probe(): { reason: string | null; software: boolean; gpu?: string } {
   const no = (reason: string) => ({ reason, software: false });
   if (typeof document === "undefined") return no("no document");
   const c = document.createElement("canvas");
@@ -29,8 +35,8 @@ function probe(): { reason: string | null; software: boolean } {
     ctx.getExtension("WEBGL_lose_context")?.loseContext();
     // A software rasterizer draws WebGL on the CPU: slower than the DOM
     // renderer for a terminal, with the same glyphs. Orca makes the same call.
-    if (softwareGpu(gpu)) return { reason: `software renderer (${gpu})`, software: true };
-    return { reason: null, software: false };
+    if (softwareGpu(gpu)) return { reason: `software renderer (${gpu})`, software: true, gpu };
+    return { reason: null, software: false, gpu };
   }
   return no(why || "WebGL2 is not available");
 }

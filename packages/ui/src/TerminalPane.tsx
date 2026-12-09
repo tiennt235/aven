@@ -6,14 +6,15 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITerminalAddon, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { AvenClient, Session } from "@aven/protocol";
-import { onFontsLoaded, resolvedFont, terminalFontStack } from "./fonts.js";
+import { fontState, onFontsLoaded, resolvedFont, terminalFontStack } from "./fonts.js";
 import { markOpen } from "./attached.js";
 import { isExited } from "./model.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
 import { clampFontSize, clampLineHeight, crispGrid, pixelSnap } from "./terminalGrid.js";
 import { TerminalLink } from "./terminalLink.js";
-import { webglUnavailable } from "./webgl.js";
+import { redrawTerminals, registerTerminal } from "./terminalRedraw.js";
+import { webglGpu, webglUnavailable } from "./webgl.js";
 
 /** The xterm options that come from Settings › Terminal. */
 export function terminalFontOptions(s: Settings) {
@@ -77,8 +78,6 @@ export function TerminalPane({
         scrollback: 10_000,
         // terminal.unicode (wide emoji and symbols) and character joiners (ligatures) are proposed APIs.
         allowProposedApi: true,
-        // Draw box-drawing, block and powerline glyphs itself so they line up even without a font for them (WebGL).
-        customGlyphs: true,
         // Glyphs wider than their cell (some symbols in the fallback fonts) are scaled into it instead of overlapping the next one.
         rescaleOverlappingGlyphs: true,
         // A notch more than one line per wheel step, like Orca and VS Code's terminal.
@@ -113,7 +112,8 @@ export function TerminalPane({
         return;
       }
       try {
-        const a = new WebglAddon();
+        // Draw box-drawing, block and powerline glyphs itself so they line up even without a font for them.
+        const a = new WebglAddon({ customGlyphs: true });
         a.onContextLoss(() => {
           logOnce("WebGL context lost, using the DOM renderer");
           a.dispose();
@@ -124,6 +124,7 @@ export function TerminalPane({
         t.loadAddon(a);
         gl = a;
         renderer = "webgl";
+        logOnce(`WebGL renderer on ${webglGpu() || "an unknown GPU"}`);
       } catch (e) {
         logOnce(`WebGL renderer failed to start, using the DOM renderer: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -132,6 +133,7 @@ export function TerminalPane({
     renderers.current = (s) => {
       const key = `${s.terminalGpu}/${s.terminalLigatures}`;
       if (key === applied) return;
+      const first = applied === "";
       applied = key;
       gl?.dispose();
       gl = null;
@@ -141,8 +143,10 @@ export function TerminalPane({
       ligWanted = s.terminalLigatures;
       const withGl = () => {
         if (s.terminalGpu !== "off") loadGl(s.terminalGpu === "on");
-        t.clearTextureAtlas();
         fit.current();
+        // A fresh renderer has no cells to go stale. Clearing the shared
+        // atlas from a terminal that just opened would garble the others.
+        if (!first) redrawTerminals();
       };
       if (!ligWanted) return withGl();
       // Loaded on demand: it carries a font parser (~200 KB). Character
@@ -244,21 +248,32 @@ export function TerminalPane({
 
     // xterm measures the cell size once, with whatever font was ready then.
     // Make it measure again (setting the same fontFamily is a no-op, so
-    // toggle it), drop cached glyphs, and refit.
+    // toggle it), refit, and redraw every terminal (the glyph atlas is
+    // shared: see terminalRedraw.ts).
+    const fontNow = () => fontState(String(t.options.fontFamily), Number(t.options.fontSize));
+    let fonts = fontNow();
     remeasure.current = () => {
+      fonts = fontNow();
       const f = String(t.options.fontFamily);
       t.options.fontFamily = `${f}, monospace`;
       t.options.fontFamily = f;
-      t.clearTextureAtlas();
       fit.current();
+      redrawTerminals();
     };
-    const unfonts = onFontsLoaded(() => remeasure.current());
+    // Any font on the page finishing a load fires this; only a change in
+    // this terminal's own faces needs the re-measure.
+    const unfonts = onFontsLoaded(() => {
+      if (fontNow() !== fonts) remeasure.current();
+    });
+    const unregister = registerTerminal(t);
+    logOnce(`dpr ${window.devicePixelRatio || 1}`);
 
     // devicePixelRatio changes (window moved to another display, zoom):
     // glyphs were rasterized for the old ratio, and the cell size changes.
     let dprQuery: MediaQueryList | undefined;
     const onDpr = () => {
       watchDpr();
+      logOnce(`dpr changed to ${window.devicePixelRatio || 1}`);
       remeasure.current();
     };
     const watchDpr = () => {
@@ -269,9 +284,13 @@ export function TerminalPane({
     watchDpr();
 
     // Theme, mode or accent changed (Settings › Appearance, or the OS scheme).
-    const untheme = onThemeChange(() => (t.options.theme = readTheme()));
+    const untheme = onThemeChange(() => {
+      t.options.theme = readTheme();
+      redrawTerminals();
+    });
 
     return () => {
+      unregister();
       untheme();
       dprQuery?.removeEventListener?.("change", onDpr);
       window.removeEventListener("pointerup", resnap);
@@ -311,6 +330,10 @@ export function TerminalPane({
     if (!visible) return;
     fit.current();
     term.current?.focus();
+    // A shown tab repaints all its rows: cells drawn before it was hidden
+    // may point at atlas glyphs another terminal has since replaced, and
+    // xterm's own refresh on show skips cells that did not change.
+    redrawTerminals();
   }, [visible]);
 
   const act = (fn: () => void) => () => {

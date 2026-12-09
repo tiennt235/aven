@@ -119,6 +119,23 @@ export function resolvedFont(stack: string): string | null {
 }
 
 /**
+ * What a terminal's glyphs depend on in its font stack: the face it
+ * resolves to, and whether every face in it that needs loading has loaded
+ * (document.fonts.check). Another font on the page loading leaves this as
+ * it was, so the terminal need not re-measure or redraw for it.
+ */
+export function fontState(stack: string, size: number): string {
+  if (typeof document === "undefined") return "";
+  let ready = "";
+  try {
+    ready = String(document.fonts?.check?.(`${size}px ${stack}`) ?? "");
+  } catch {
+    // An unparsable stack: only the resolved face counts.
+  }
+  return `${resolvedFont(stack) ?? ""}|${ready}`;
+}
+
+/**
  * Calls cb when web/system fonts finish loading (document.fonts.ready and
  * any later loads), so the terminal can re-measure its cells. Returns an
  * unsubscribe function.

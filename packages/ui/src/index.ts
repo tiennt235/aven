@@ -1,4 +1,5 @@
 export { App, type AppProps } from "./App.js";
+export { redrawTerminals } from "./terminalRedraw.js";
 export { InstantSessions, type InstantSessionsProps } from "./instant/InstantSessions.js";
 export type { Connection, ConnectionStatus } from "./connection.js";
 export type { PickDirectory } from "./forms.js";

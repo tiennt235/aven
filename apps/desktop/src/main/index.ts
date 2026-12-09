@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, net, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, net, powerMonitor, screen, shell } from "electron";
 import electronUpdater from "electron-updater";
 import { IPC, type BrowserCommand, type DaemonCommand, type UpdateCommand } from "../shared/bridge";
 import { allowDevToolsSockets, BrowserTabs, isExternalUrl } from "./browser";
@@ -13,6 +13,11 @@ import { ThemeFiles } from "./themes";
 import { installKind, RELEASES, RELEASES_API, Updater, updateFileName, type GitHubRelease, type ReleaseFallback } from "./updater";
 
 let win: BrowserWindow | null = null;
+
+// Every terminal draws with its own WebGL context. Chromium keeps 16 per
+// page and drops the oldest past that, which sends that terminal to the
+// DOM renderer for good. VS Code raises the limit the same way.
+app.commandLine.appendSwitch("max-active-webgl-contexts", "32");
 
 // The update gate (.github/workflows/update-gate.yml) points a packaged
 // build at a localhost feed and installs as soon as the download is done.
@@ -76,6 +81,10 @@ function createWindow(): void {
     if (loaded) link.restart();
   });
   win.webContents.on("render-process-gone", () => tabs.closeAll());
+  // What the terminals report about their renderer (WebGL or DOM, GPU, DPR, context loss) goes to the app log.
+  win.webContents.on("console-message", (e) => {
+    if (e.message.startsWith("[terminal]")) console.log(e.message);
+  });
 
   // The window only shows the app: its preload reaches the daemon, so a
   // link (from a previewed README, say) must never load a page into it.
@@ -180,6 +189,8 @@ app.whenReady().then(() => {
     .then(() => {
       const st = app.getGPUFeatureStatus();
       log("gpu")(`webgl: ${st.webgl}, gpu compositing: ${st.gpu_compositing}, rasterization: ${st.rasterization}`);
+      const d = screen.getPrimaryDisplay();
+      log("gpu")(`displays: ${screen.getAllDisplays().length}, primary scale factor ${d.scaleFactor}`);
     })
     .catch(() => {});
   allowDevToolsSockets();
@@ -187,6 +198,14 @@ app.whenReady().then(() => {
   link.start();
   themes().watch(() => win?.webContents.send(IPC.themesChanged));
   createWindow();
+  // After sleep or a display change the GPU may have dropped the terminals'
+  // glyph textures: they repaint (packages/ui terminalRedraw.ts).
+  const redraw = () => win?.webContents.send(IPC.redrawTerminals);
+  powerMonitor.on("resume", redraw);
+  powerMonitor.on("unlock-screen", redraw);
+  screen.on("display-added", redraw);
+  screen.on("display-removed", redraw);
+  screen.on("display-metrics-changed", redraw);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

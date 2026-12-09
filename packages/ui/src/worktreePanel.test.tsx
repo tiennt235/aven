@@ -71,7 +71,6 @@ describe("worktree context panel", () => {
     expect(row.getAttribute("title")).toContain("Main checkout");
     const actions = document.querySelector(".wt-tabbar .wt-strip-actions") as HTMLElement;
     expect(within(actions).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
-      "Start agent",
       "Open in Files",
       "Show browser",
       "Hide worktree details",

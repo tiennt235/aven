@@ -280,8 +280,8 @@ function NeedsYou({
       ) : (
         <ol className="needs-list" {...roving}>
           {items.map((n, i) => (
-            <li key={n.key} className={n.kind === "ended" ? "needs-ended" : undefined}>
-              <button type="button" className={`needs-item needs-${n.kind}`} data-row={n.key} tabIndex={-1} aria-keyshortcuts={i < 9 ? String(i + 1) : undefined} onClick={() => onOpen(n)}>
+            <li key={n.key} className={n.kind === "ended" ? "needs-ended" : undefined} data-row={n.key}>
+              <button type="button" className={`needs-item needs-${n.kind}`} data-row-focus="" tabIndex={-1} aria-keyshortcuts={i < 9 ? String(i + 1) : undefined} onClick={() => onOpen(n)}>
                 {i < 9 ? (
                   <kbd className="needs-key" aria-hidden>
                     {i + 1}
@@ -296,7 +296,7 @@ function NeedsYou({
                 </span>
               </button>
               {n.kind === "ended" && n.agent && onRestart ? (
-                <RestartActions agent={n.agent} name={n.title.replace(/ ended by restart$/, "")} busy={busy === n.key} resumeFirst onRestart={(resume) => restart(n, resume)} />
+                <RestartActions agent={n.agent} name={n.title.replace(/ ended by restart$/, "")} busy={busy === n.key} tabbable={false} resumeFirst onRestart={(resume) => restart(n, resume)} />
               ) : null}
             </li>
           ))}

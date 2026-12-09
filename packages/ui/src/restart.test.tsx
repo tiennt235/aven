@@ -111,6 +111,34 @@ describe("Restart and resume an agent", () => {
     await waitFor(() => expect(d.agents.get(ended.id)?.endedByRestart).toBe(false));
   });
 
+  it("keeps Needs you's Resume and Restart in the cards' roving tab order", async () => {
+    const { d, wt } = seeded();
+    d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "approve a command" });
+    d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.ERROR, statusDetail: "ended by restart", endedByRestart: true, prompt: "fix the login" });
+    start(d);
+    const needs = await within(main()).findByRole("region", { name: /^Needs you/ });
+    const ended = (await within(needs).findByText("claude-code ended by restart")).closest("li")!;
+    const input = within(needs).getByText("claude-code needs input").closest("li")!;
+    const [inputMain] = within(input).getAllByRole("button");
+    const [endedMain, resume, restart] = within(ended).getAllByRole("button");
+    const tabbable = () => [...needs.querySelectorAll<HTMLElement>("button")].filter((b) => b.tabIndex === 0);
+
+    // One card in the Tab order: the first one's own button.
+    expect(tabbable()).toEqual([inputMain]);
+    // ArrowDown lands on the next card's main button; its Resume and Restart join the Tab order.
+    inputMain!.focus();
+    fireEvent.keyDown(inputMain!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(endedMain);
+    expect(tabbable()).toEqual([endedMain, resume, restart]);
+    // From an action, the arrows still move between cards.
+    restart!.focus();
+    fireEvent.keyDown(restart!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(inputMain);
+    expect(tabbable()).toEqual([inputMain]);
+    fireEvent.keyDown(inputMain!, { key: "End" });
+    expect(document.activeElement).toBe(endedMain);
+  });
+
   it("lists Restart and Resume conversation in the palette for ended agents", async () => {
     const { d, crashed } = seeded();
     start(d);

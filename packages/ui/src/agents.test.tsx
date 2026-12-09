@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { main, openFromWorkspace, sidebar } from "./test/nav.js";
+import { main, openFromWorkspace, sidebar, openPage } from "./test/nav.js";
 
 // ProfilesPanel's YAML tab loads Monaco, which does not run in jsdom.
 vi.mock("./editor/CodeEditor.js", () => ({ default: () => <textarea aria-label="YAML editor" /> }));
@@ -51,7 +51,8 @@ function start(d: FakeDaemon) {
 }
 
 async function openAgents() {
-  fireEvent.click(await within(sidebar()).findByRole("button", { name: /^Agents/ }));
+  await within(sidebar()).findByRole("button", { name: /^Home/ });
+    openPage("Agents");
   return within(main()).getByRole("tablist", { name: "Agents" });
 }
 
@@ -82,7 +83,7 @@ describe("Agents page", () => {
     start(d);
     await openFromWorkspace("Agent profiles");
     expect(within(main()).getByRole("tab", { name: "Profiles" }).getAttribute("aria-selected")).toBe("true");
-    expect(within(sidebar()).getByRole("button", { name: /^Agents/ }).getAttribute("aria-current")).toBeTruthy();
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
     await screen.findByText("reviewer");
   });
 });

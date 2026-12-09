@@ -7,7 +7,7 @@ import type { BrowserHost } from "./browserHost.js";
 import { getSettings, resetSettings } from "./settings.js";
 import { shortcutGroups, shortcuts } from "./shortcuts.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { openFromWorkspace, sidebar, switchMachine } from "./test/nav.js";
+import { openFromWorkspace, sidebar, switchMachine, openPage } from "./test/nav.js";
 
 // ProfilesPanel's YAML tab loads Monaco, which does not run in jsdom.
 vi.mock("./editor/CodeEditor.js", () => ({ default: () => <textarea aria-label="YAML editor" /> }));
@@ -297,7 +297,7 @@ describe("Distill selection", () => {
 
     fireEvent.click(await within(sidebar()).findByText("main"));
     await screen.findByRole("tablist", { name: "Terminals" });
-    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Knowledge/ }));
+    openPage("Knowledge");
     await screen.findByRole("form", { name: "Distill into notes" });
     await screen.findByText("Fix cache staleness");
     expect(d.callsOf("listTranscripts")).toContainEqual(expect.objectContaining({ cwd: wt.path }));

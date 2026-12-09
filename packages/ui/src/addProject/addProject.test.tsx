@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { CloneFailureKind } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
-import { main, openFromWorkspace, sidebar, switchMachine } from "../test/nav.js";
+import { main, openFromWorkspace, sidebar, switchMachine, openPage } from "../test/nav.js";
 
 /**
  * A host "laptop" with a few folders (one a repo) under /home/dev, a
@@ -306,11 +306,11 @@ describe("Add project dialog", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     };
     await dialogFrom(async () => {
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Projects" }));
+      openPage("Projects");
       fireEvent.click(await within(main()).findByRole("button", { name: "Add project…" }));
     });
     await dialogFrom(async () => {
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+      fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
       fireEvent.click((await within(main()).findAllByRole("button", { name: "Add project…" }))[0]!);
     });
     await dialogFrom(async () => {

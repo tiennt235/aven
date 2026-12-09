@@ -150,7 +150,7 @@ describe("worktree labels", () => {
     d.addWorktree({ projectId: p.id, path: "/w/aven/ui-brief", branch: "team-dev/ui-brief" });
     start(d);
     const row = (await within(sidebar()).findByText("ui-graph")).closest("button")!;
-    expect(row.title).toBe("team-dev/ui-graph · /w/aven/ui-graph");
+    expect(row.title).toMatch(/^ui-graph\nBranch team-dev\/ui-graph\n\/w\/aven\/ui-graph · [0-9a-f]{8}$/);
     expect(within(sidebar()).getByText("ui-brief")).toBeTruthy();
     fireEvent.click(row);
     const header = await waitFor(() => document.querySelector(".wt-header") as HTMLElement);

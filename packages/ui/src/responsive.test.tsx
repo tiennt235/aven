@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { main, sidebar } from "./test/nav.js";
+import { main, sidebar, openPage } from "./test/nav.js";
 
 function seeded() {
   const d = new FakeDaemon({ hostname: "laptop" });
@@ -65,7 +65,7 @@ describe("Projects page", () => {
   it("marks uncommitted changes beside the branch, not in the worktree count column", async () => {
     const { d } = seeded();
     start(d);
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Projects" }));
+    openPage("Projects");
     fireEvent.click(await within(main()).findByRole("button", { name: "aven" }));
     const row = within(main()).getByRole("button", { name: "fix-login" }).closest("tr")!;
     const cells = within(row).getAllByRole("cell");

@@ -47,7 +47,7 @@ describe("Command palette", () => {
     const { d } = seeded();
     start(d);
     await ready();
-    const before = within(sidebar()).getByRole("button", { name: /^Agents/ });
+    const before = within(sidebar()).getByRole("button", { name: /^Home/ });
     before.focus();
     ctrlK(before);
     expect(document.activeElement).toBe(field());
@@ -124,7 +124,7 @@ describe("Command palette", () => {
     await within(main()).findByRole("heading", { name: "fix-login" });
 
     // The worktree's terminal has focus there, and keeps Ctrl+K: start from the sidebar.
-    within(sidebar()).getByRole("button", { name: /^Agents/ }).focus();
+    within(sidebar()).getByRole("button", { name: /^Home/ }).focus();
     ctrlK();
     type("start agent");
     expect(active().textContent).toContain("Start agent in fix-login");

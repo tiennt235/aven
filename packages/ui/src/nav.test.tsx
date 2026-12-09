@@ -32,28 +32,32 @@ const shownWorktree = () => document.querySelector(".wt-title h1")?.textContent;
 beforeEach(() => localStorage.clear());
 
 describe("navigation", () => {
-  it("has four destinations with counts, and Ctrl+1..4 opens them", async () => {
+  it("has only Home, with the count of agents that need you; Ctrl+1..4 opens the pages, each with a way back", async () => {
     const { d, fix } = seeded();
     d.addAgent({ worktreeId: fix.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow?" });
     start(d);
     await within(sidebar()).findByText("fix-login");
     const nav = destinations();
-    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Projects", "Agents1", "Knowledge"]);
-    expect(within(nav).getByTitle("1 waiting for input").textContent).toBe("1");
-    expect(within(nav).getByRole("button", { name: "Home" }).getAttribute("aria-current")).toBe("page");
+    const home = within(nav).getByRole("button", { name: "Home 1 agent needs you" });
+    expect(within(nav).getAllByRole("button")).toEqual([home]);
+    expect(home.getAttribute("aria-current")).toBe("page");
 
     press({ key: "2", code: "Digit2", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Projects"));
-    expect(within(nav).getByRole("button", { name: "Projects" }).getAttribute("aria-current")).toBe("page");
+    expect(home.getAttribute("aria-current")).toBeNull();
     press({ key: "3", code: "Digit3", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Agents"));
     press({ key: "4", code: "Digit4", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Knowledge"));
+    fireEvent.click(within(main()).getByRole("button", { name: "Back to Home" }));
+    await waitFor(() => expect(h1()).toBe("Home"));
+    press({ key: "3", code: "Digit3", ctrlKey: true });
+    await waitFor(() => expect(h1()).toBe("Agents"));
     press({ key: "1", code: "Digit1", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Home"));
   });
 
-  it("counts knowledge drafts awaiting review on the Knowledge destination", async () => {
+  it("counts knowledge drafts awaiting review on Home's Knowledge card", async () => {
     const { d } = seeded();
     const v = d.addVault({ name: "brain" });
     candidates.add(v.id, [
@@ -61,21 +65,20 @@ describe("navigation", () => {
       { path: "b.md", markdown: "# B", append: false },
     ], { label: "pasted chat" });
     start(d);
-    const nav = destinations();
-    await waitFor(() => expect(within(nav).getByTitle("2 to review").textContent).toBe("2"));
+    const card = () => within(main()).getByRole("region", { name: "Knowledge" });
+    await waitFor(() => expect(card().textContent).toContain("2 candidates waiting for review"));
     act(() => candidates.reject(v.id, candidates.list(v.id)[0]!.id));
-    expect(within(nav).getByTitle("1 to review").textContent).toBe("1");
+    expect(card().textContent).toContain("1 candidate waiting for review");
     // Knowledge opens on Review while drafts wait.
-    fireEvent.click(within(nav).getByRole("button", { name: /Knowledge/ }));
+    fireEvent.click(within(card()).getByRole("button", { name: /Open Knowledge/ }));
     expect((await within(main()).findByRole("tab", { name: /Review/ })).getAttribute("aria-selected")).toBe("true");
-    act(() => candidates.forgetVault(v.id));
-    expect(within(nav).queryByTitle(/to review/)).toBeNull();
   });
 
   it("opens a project's main checkout from the Projects page", async () => {
     const { d } = seeded();
     start(d);
-    fireEvent.click(await within(destinations()).findByRole("button", { name: "Projects" }));
+    await within(destinations()).findByRole("button", { name: /^Home/ });
+    press({ key: "2", code: "Digit2", ctrlKey: true });
     // The Projects page: expand docs, open its main checkout.
     const docs = await within(main()).findByRole("button", { name: "docs" });
     expect(docs.getAttribute("aria-expanded")).toBe("false");
@@ -86,8 +89,6 @@ describe("navigation", () => {
     // No breadcrumb: the page's own heading names the worktree.
     expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
     expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("main");
-    // A worktree is under Projects.
-    expect(within(destinations()).getByRole("button", { name: "Projects" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("moves to the previous and next worktree with Alt+Up/Down, skipping collapsed projects", async () => {
@@ -172,33 +173,16 @@ describe("navigation", () => {
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
   });
 
-  it("shows the tree in a flyout when the collapsed Projects icon gets focus, reachable by keyboard", async () => {
+  it("collapses to a rail with Home and the bottom row, without the tree", async () => {
     const { d } = seeded();
     start(d);
     await within(sidebar()).findByText("fix-login");
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
-
-    const projects = within(destinations()).getByRole("button", { name: "Projects" });
-    act(() => projects.focus());
-    expect(projects.getAttribute("aria-expanded")).toBe("true");
-    const flyout = within(sidebar()).getByRole("group", { name: "Projects" });
-    // The flyout follows the button in the DOM, so Tab goes from one into the other.
-    expect(projects.compareDocumentPosition(flyout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const row = within(flyout).getByRole("button", { name: /^fix-login/ });
-    act(() => row.focus());
-    expect(document.activeElement).toBe(row);
-    expect(within(sidebar()).getByRole("group", { name: "Projects" })).toBe(flyout);
-
-    fireEvent.keyDown(row, { key: "Escape" });
-    expect(within(sidebar()).queryByRole("group", { name: "Projects" })).toBeNull();
-    expect(document.activeElement).toBe(projects);
-
-    // Open it again and pick a worktree.
-    act(() => projects.blur());
-    act(() => projects.focus());
-    fireEvent.click(within(within(sidebar()).getByRole("group", { name: "Projects" })).getByRole("button", { name: /^fix-login/ }));
-    await waitFor(() => expect(shownWorktree()).toBe("fix-login"));
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home"]);
+    // Worktrees stay a key away.
+    press({ key: "ArrowDown", altKey: true });
+    await waitFor(() => expect(shownWorktree()).toBe("main"));
   });
 
   it("switches machines and opens Machines and Settings from the workspace menu", async () => {

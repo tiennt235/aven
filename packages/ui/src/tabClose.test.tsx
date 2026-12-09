@@ -105,7 +105,7 @@ describe("Worktree tab close", () => {
     fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
     fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Keep running in background" }));
     await waitFor(() => expect(within(tabs()).queryByRole("tab", { name: /zsh/ })).toBeNull());
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     const sessions = await within(main()).findByRole("region", { name: "Sessions" });
     const row = await within(sessions).findByRole("row", { name: /^zsh/ });
     expect(row.textContent).toContain("running");

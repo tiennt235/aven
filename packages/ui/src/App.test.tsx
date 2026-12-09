@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { sidebar } from "./test/nav.js";
+import { sidebar, openPage } from "./test/nav.js";
 
 function start(d: FakeDaemon, pickDirectory?: () => Promise<string | null>) {
   const conn = fakeConnection(d);
@@ -66,7 +66,7 @@ describe("App", () => {
     start(d);
     expect(await screen.findAllByText(/not available yet/i)).not.toHaveLength(0);
     expect(screen.getByText("Home", { selector: "h1" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Agents" }));
+    openPage("Agents");
     const main = document.querySelector("main") as HTMLElement;
     expect(await within(main).findByText(/not available yet/i)).toBeTruthy();
   });
@@ -239,7 +239,8 @@ describe("App", () => {
     const waiting = d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(rm -rf build)?" });
     start(d);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Agents/ }));
+    await within(sidebar()).findByRole("button", { name: /^Home/ });
+    openPage("Agents");
     const main = document.querySelector("main") as HTMLElement;
     const groups = await within(main).findAllByRole("heading", { level: 2 });
     expect(groups.map((g) => g.textContent)).toEqual(["needs input 1", "working 1"]);

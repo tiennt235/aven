@@ -603,7 +603,6 @@ export function App({
         state={state}
         machineLabel={machineLabel}
         needsInput={needsInput}
-        knowledgeCount={knowledgeCount}
         status={status}
         onView={go}
         onDropPath={dropOnMachine}
@@ -615,6 +614,7 @@ export function App({
           </>
         }
         inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
+        onCopyPath={copyUrl}
         update={updates ? <UpdatePill host={updates} view={updateView} collapsed={nav.collapsed} /> : null}
       />
       <main className={`main ${view.kind === "worktree" || view.kind === "files" ? "flush" : ""}`}>

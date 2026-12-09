@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AgentStatus, ChecksState, PullRequestState, ReviewDecision } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { main, sidebar } from "./test/nav.js";
+import { main, sidebar, openPage } from "./test/nav.js";
 
 function seeded(opts: { remote?: boolean } = {}) {
   const d = new FakeDaemon({ hostname: "laptop" });
@@ -64,7 +64,7 @@ describe("Home", () => {
     expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
 
     // Back Home: 2 opens the PR in the worktree's context panel.
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     await within(main()).findByRole("region", { name: /^Needs you/ });
     fireEvent.keyDown(window, { key: "2", code: "Digit2" });
     const panel = await screen.findByRole("complementary", { name: "Worktree details" });
@@ -144,7 +144,7 @@ describe("Home", () => {
     const label = rows[1]!.getAttribute("aria-label")!;
     fireEvent.keyDown(rows[1]!, { key: "Enter" });
     await screen.findByRole("tablist", { name: "Terminals" });
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     await waitFor(() => expect(sessionRows()).toHaveLength(3));
     // Leaving the worktree unmounts its terminals: nothing is open here now.
     expect(within(sessions()).getByRole("row", { name: label }).textContent).toContain("detached");
@@ -165,7 +165,7 @@ describe("Home", () => {
     await waitFor(() => expect(d.callsOf("startAgent")).toContainEqual(expect.objectContaining({ worktreeId: login.id, kind: "claude-code", prompt: "go" })));
     await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
 
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     fireEvent.click(await within(main()).findByRole("button", { name: "New worktree" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /aven/ }));
     expect(within(main()).getByRole("form", { name: "New worktree in aven" })).toBeTruthy();
@@ -189,7 +189,7 @@ describe("Projects page", () => {
   it("lists repos with worktree, agent and PR rollups and expands a project to its worktrees", async () => {
     const { d } = seeded();
     start(d);
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Projects" }));
+    openPage("Projects");
     const expand = await within(main()).findByRole("button", { name: "aven" });
     const row = expand.closest("tr")!;
     await waitFor(() => expect(row.textContent).toContain("2 open"));
@@ -208,7 +208,7 @@ describe("Projects page", () => {
   it("adds a project", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Projects" }));
+    openPage("Projects");
     fireEvent.click(await within(main()).findByRole("button", { name: "Add project…" }));
     const form = within(await screen.findByRole("dialog", { name: "Add project" })).getByRole("form", { name: "Add existing folder" });
     fireEvent.change(within(form).getByLabelText("Repository path"), { target: { value: "/src/new" } });

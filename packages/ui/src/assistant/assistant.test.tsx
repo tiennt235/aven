@@ -52,7 +52,7 @@ describe("AVEN assistant panel", () => {
     const { d } = seeded();
     start(d);
     await loaded();
-    const before = within(sidebar()).getByRole("button", { name: /^Agents/ });
+    const before = within(sidebar()).getByRole("button", { name: /^Home/ });
     before.focus();
     ctrlJ(before);
     await waitFor(() => expect(panel()).not.toBeNull());

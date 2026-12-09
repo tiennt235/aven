@@ -51,7 +51,8 @@ describe("Settings", () => {
     localStorage.setItem("aven.settings", JSON.stringify({ openUrlsIn: "aven", instantClaudeSkipPermissions: false }));
     vi.resetModules();
     const fresh = await import("./settings.js");
-    expect(fresh.getSettings()).toEqual({ openUrlsIn: "aven", statusBarStats: true, statusBarUsage: true, confirmCloseRunning: true });
+    expect(fresh.getSettings()).toEqual({ ...fresh.defaultSettings(), openUrlsIn: "aven" });
+    expect(fresh.getSettings()).not.toHaveProperty("instantClaudeSkipPermissions");
     localStorage.removeItem("aven.settings");
   });
 

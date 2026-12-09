@@ -1,9 +1,27 @@
 name: Release
 
-# Tags v* build every desktop package and attach them to a draft GitHub
-# Release, with the update files (latest*.yml, *.blockmap) the in-app
-# updater reads. Run it by hand (workflow_dispatch) to build the same
-# packages as workflow artifacts without releasing.
+# Builds every desktop package and, for a release, attaches them to a draft
+# GitHub Release with the update files (latest*.yml, *.blockmap) the in-app
+# updater reads.
+#
+# Releasing (the normal path):
+#   gh workflow run release.yml -f version=vX.Y.Z -f ref=<sha>
+#   # wait for the run (gh run watch), then:
+#   gh release edit vX.Y.Z --draft=false --prerelease
+# The run builds <sha>, runs the update gate and creates a draft release
+# with tag_name vX.Y.Z and target_commitish <sha>. No tag is pushed: a
+# draft has no git tag, and publishing it creates the tag at
+# target_commitish. GitHub's releases feed (releases.atom, which the
+# updater reads) lists tags, so a tag pushed before the files exist makes
+# every pre-release user's update check pick a release with no
+# latest*.yml; with a draft, the release shows up once its files are
+# attached.
+#
+# Also:
+#   - pushing a tag v* by hand still builds and drafts that tag's release
+#     (the feed shows the tag during the build; the updater tolerates it);
+#   - workflow_dispatch without a version builds the packages as workflow
+#     artifacts only, with a dev version from the commit.
 #
 # macOS is signed with the self-signed "Aven Self-Signed Code Signing"
 # identity (secrets MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD). Every release must
@@ -15,17 +33,64 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, vX.Y.Z or vX.Y.Z-pre (empty: build artifacts only)"
+        type: string
+        required: false
+        default: ""
+      ref:
+        description: "Commit or branch to build (default: the ref this run is dispatched on)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.version || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
+  meta:
+    # What this run builds: the version, the exact commit, and whether it
+    # drafts a release (a tag push, or a dispatch with a version).
+    name: Version and commit
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      sha: ${{ steps.v.outputs.sha }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - id: v
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            version="$INPUT_VERSION"; release=true
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="$GITHUB_REF_NAME"; release=true
+          else
+            version="v0.0.0-dev.${sha::7}"; release=false
+          fi
+          if [ "$release" = true ] && ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "version must look like v1.2.3 or v1.2.3-beta.1, got '$version'"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "$version at $sha (release: $release)"
+
   package:
     name: Package (${{ matrix.name }})
+    needs: meta
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -60,8 +125,12 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
       # Step conditions cannot read secrets; this can.
       HAS_MAC_CERT: ${{ secrets.MAC_CSC_LINK != '' }}
+      AVEN_VERSION: ${{ needs.meta.outputs.version }}
+      RELEASE: ${{ needs.meta.outputs.release }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.meta.outputs.sha }}
       - uses: actions/setup-go@v6
         with:
           go-version-file: daemon/go.mod
@@ -72,15 +141,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Version
-        shell: bash
-        # Tags give v1.2.3; manual runs get a dev version from the commit.
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "AVEN_VERSION=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
-          else
-            echo "AVEN_VERSION=v0.0.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-          fi
       - name: Trust the signing certificate (macOS)
         # Never untrusted: the runner is thrown away after the job (removing
         # the trust waits for a GUI prompt). The checks that need an
@@ -112,8 +172,8 @@ jobs:
           shopt -s nullglob
           apps=(apps/desktop/release/mac*/Aven.app)
           [ ${#apps[@]} -gt 0 ] || { echo "no Aven.app found"; exit 1; }
-          if [ "$HAS_MAC_CERT" != true ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "tag builds must be signed: set the MAC_CSC_LINK and MAC_CSC_KEY_PASSWORD secrets"; exit 1
+          if [ "$HAS_MAC_CERT" != true ] && [ "$RELEASE" = true ]; then
+            echo "release builds must be signed: set the MAC_CSC_LINK and MAC_CSC_KEY_PASSWORD secrets"; exit 1
           fi
           for app in "${apps[@]}"; do
             echo "== $app"
@@ -148,18 +208,41 @@ jobs:
     # A release whose macOS build could not update the previous one never
     # ships: see update-gate.yml.
     name: Update gate
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: meta
+    if: needs.meta.outputs.release == 'true'
     uses: ./.github/workflows/update-gate.yml
+    with:
+      ref: ${{ needs.meta.outputs.sha }}
     secrets: inherit
 
   release:
     name: Draft release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [package, update-gate]
+    needs: [meta, package, update-gate]
+    if: needs.meta.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      SHA: ${{ needs.meta.outputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - name: The version is not released, its tag free or this commit
+        # target_commitish is ignored when the tag exists already, and the
+        # draft upload below would turn a published release back into a draft.
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "$VERSION is published already"; exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$VERSION" >/dev/null 2>&1; then
+            # A pushed tag (the tag-push trigger) is fine if it is this commit;
+            # an annotated tag points at a tag object, so peel it.
+            commit=$(gh api "repos/$GH_REPO/commits/$VERSION" --jq .sha)
+            [ "$commit" = "$SHA" ] || { echo "tag $VERSION exists at $commit, not $SHA"; exit 1; }
+          fi
       - uses: actions/download-artifact@v5
         with:
           # Only the packages: the update gate's test builds are artifacts too.
@@ -172,7 +255,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
-          name: Aven ${{ github.ref_name }}
+          tag_name: ${{ needs.meta.outputs.version }}
+          target_commitish: ${{ needs.meta.outputs.sha }}
+          name: Aven ${{ needs.meta.outputs.version }}
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(needs.meta.outputs.version, '-') }}
           files: dist/*

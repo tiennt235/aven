@@ -26,6 +26,12 @@ name: Update gate
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      ref:
+        description: Commit to build and test (release.yml passes the release's sha)
+        type: string
+        required: false
+        default: ""
   push:
     branches: ["gate/**"]
 
@@ -47,6 +53,8 @@ jobs:
       - name: Signing secrets present
         run: '[ "$HAS_MAC_CERT" = true ] || { echo "set the MAC_CSC_LINK and MAC_CSC_KEY_PASSWORD secrets"; exit 1; }'
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-go@v6
         with:
           go-version-file: daemon/go.mod
@@ -96,6 +104,8 @@ jobs:
       - name: Gate folder
         run: echo "GATE=$RUNNER_TEMP/gate" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/download-artifact@v5
         with:
           name: update-gate-builds

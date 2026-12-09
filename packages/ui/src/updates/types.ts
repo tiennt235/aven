@@ -10,7 +10,8 @@ export type UpdateState =
   | { state: "available"; version: string; notes: string; manual: boolean }
   | { state: "downloading"; version: string; percent: number }
   | { state: "ready"; version: string }
-  | { state: "none" }
+  /** pending: a newer release whose files are still being published (e.g. "v0.4.3"). */
+  | { state: "none"; pending?: string }
   | { state: "error"; message: string }
   | { state: "unsupported"; message: string };
 

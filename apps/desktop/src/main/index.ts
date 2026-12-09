@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, net, shell } from "electron";
 import electronUpdater from "electron-updater";
 import { IPC, type BrowserCommand, type DaemonCommand, type UpdateCommand } from "../shared/bridge";
 import { allowDevToolsSockets, BrowserTabs, isExternalUrl } from "./browser";
@@ -7,7 +7,7 @@ import { DaemonLink, daemonBinary } from "./daemon";
 import { DaemonGuard } from "./daemonGuard";
 import { bundledAvend } from "./daemonVersion";
 import { SettingsFile } from "./settings";
-import { installKind, Updater } from "./updater";
+import { installKind, RELEASES, RELEASES_API, Updater, updateFileName, type GitHubRelease, type ReleaseFallback } from "./updater";
 
 let win: BrowserWindow | null = null;
 
@@ -109,6 +109,21 @@ ipcMain.handle(IPC.pickDirectory, async (e) => {
   return r.canceled ? null : (r.filePaths[0] ?? null);
 });
 
+/** The newest complete GitHub release, read from the public releases API (no token). */
+function releaseFallback(u: typeof electronUpdater.autoUpdater): ReleaseFallback {
+  return {
+    updateFile: updateFileName(process.platform, process.arch),
+    releases: async () => {
+      const r = await net.fetch(RELEASES_API, { headers: { accept: "application/vnd.github+json" } });
+      if (!r.ok) throw new Error(`GitHub releases: HTTP ${r.status}`);
+      return (await r.json()) as GitHubRelease[];
+    },
+    // The generic provider reads <url>/latest*.yml and the files beside it.
+    feed: (tag) =>
+      u.setFeedURL(tag ? { provider: "generic", url: `${RELEASES}/download/${tag}` } : { provider: "github", owner: "tiennt235", repo: "aven" }),
+  };
+}
+
 function startUpdater(): void {
   const { autoUpdater } = electronUpdater;
   if (testFeed) {
@@ -126,6 +141,7 @@ function startUpdater(): void {
     firstCheckMs: testFeed ? 1000 : undefined,
     installWhenReady: Boolean(testFeed && process.env.AVEN_UPDATE_TEST_INSTALL),
     log: log("updater"),
+    fallback: testFeed ? undefined : releaseFallback(autoUpdater),
   });
   updater.start();
 }

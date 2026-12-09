@@ -2,7 +2,38 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdateView } from "../shared/bridge";
 import { defaultSettings, type DesktopSettings } from "./settings";
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, installKind, macBundle, notesText, Updater, type AutoUpdater, type InstallKind } from "./updater";
+import {
+  CHECK_EVERY_MS,
+  completeRelease,
+  FIRST_CHECK_MS,
+  installKind,
+  macBundle,
+  missingUpdateFile,
+  notesText,
+  RETRY_PUBLISHING_MS,
+  updateFileName,
+  Updater,
+  type AutoUpdater,
+  type GitHubRelease,
+  type InstallKind,
+  type ReleaseFallback,
+} from "./updater";
+
+/** electron-updater's error for a release with no update file, as GitHubProvider throws it. */
+function missingFile(tag: string, file = "latest-mac.yml") {
+  const url = `https://github.com/tiennt235/aven/releases/download/${tag}/${file}`;
+  return Object.assign(new Error(`Cannot find ${file} in the latest release artifacts (${url}): HttpError: 404 \n"method: GET url: ${url}"`), {
+    code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
+  });
+}
+
+const rel = (tag_name: string, files: string[], o: Partial<GitHubRelease> = {}): GitHubRelease => ({
+  tag_name,
+  draft: false,
+  prerelease: true,
+  assets: files.map((name) => ({ name })),
+  ...o,
+});
 
 /** electron-updater's autoUpdater, driven by the test. */
 class FakeUpdater extends EventEmitter implements AutoUpdater {
@@ -29,12 +60,43 @@ function memSettings(init: Partial<DesktopSettings> = {}) {
   return { get: () => cur, set: (p: Partial<DesktopSettings>) => (cur = { ...cur, ...p }) };
 }
 
-function setup(install: InstallKind = { kind: "inPlace" }, settings = memSettings()) {
+function setup(install: InstallKind = { kind: "inPlace" }, settings = memSettings(), fallback?: ReleaseFallback) {
   const u = new FakeUpdater();
   const views: UpdateView[] = [];
   const opened: string[] = [];
-  const up = new Updater({ updater: u, install, currentVersion: "1.0.0", settings, openExternal: (x) => opened.push(x), onView: (v) => views.push(v), now: () => 1000 });
-  return { u, up, views, opened, settings, last: () => views.at(-1)! };
+  const logs: string[] = [];
+  const up = new Updater({
+    updater: u,
+    install,
+    currentVersion: "1.0.0",
+    settings,
+    openExternal: (x) => opened.push(x),
+    onView: (v) => views.push(v),
+    now: () => 1000,
+    log: (m) => logs.push(m),
+    fallback,
+  });
+  return { u, up, views, opened, settings, logs, last: () => views.at(-1)! };
+}
+
+/** A fallback over a fixed releases list, recording the feeds it sets. */
+function fakeFallback(releases: GitHubRelease[] | (() => Promise<GitHubRelease[]>)) {
+  const feeds: (string | null)[] = [];
+  const f: ReleaseFallback = {
+    updateFile: "latest-mac.yml",
+    releases: typeof releases === "function" ? releases : async () => releases,
+    feed: (tag) => void feeds.push(tag),
+  };
+  return { f, feeds };
+}
+
+/** electron-updater emits the error, then rejects the check with it. */
+function failWith(u: FakeUpdater, err: Error) {
+  return async () => {
+    u.emit("checking-for-update");
+    u.emit("error", err);
+    throw err;
+  };
 }
 
 describe("Updater", () => {
@@ -104,6 +166,95 @@ describe("Updater", () => {
     expect(last().status).toEqual({ state: "error", message: "bad sha512" });
   });
 
+  it("a release with no update file yet is not an error: up to date, noted, checked again in 10 minutes", async () => {
+    const { u, up, views, logs, last } = setup();
+    u.result = failWith(u, missingFile("v0.4.3"));
+    await up.check();
+    expect(last().status).toEqual({ state: "none", pending: "v0.4.3" });
+    expect(views.some((v) => v.status.state === "error")).toBe(false);
+    expect(logs).toContain("v0.4.3 is still being published (no update file yet); checking again in 10 minutes");
+
+    // Published now: the retry finds nothing pending.
+    u.result = async () => void u.emit("update-not-available", { version: "1.0.0" });
+    await vi.advanceTimersByTimeAsync(RETRY_PUBLISHING_MS - 1);
+    expect(u.checks).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(u.checks).toBe(2);
+    expect(last().status).toEqual({ state: "none" });
+    await vi.advanceTimersByTimeAsync(RETRY_PUBLISHING_MS);
+    expect(u.checks).toBe(2);
+  });
+
+  it("no retry with Check automatically off, and stop() cancels it", async () => {
+    const off = setup({ kind: "inPlace" }, memSettings({ autoUpdate: false }));
+    off.u.result = failWith(off.u, missingFile("v0.4.3"));
+    await off.up.check();
+    await vi.advanceTimersByTimeAsync(RETRY_PUBLISHING_MS);
+    expect(off.u.checks).toBe(1);
+
+    const on = setup();
+    on.u.result = failWith(on.u, missingFile("v0.4.3"));
+    await on.up.check();
+    on.up.stop();
+    await vi.advanceTimersByTimeAsync(RETRY_PUBLISHING_MS);
+    expect(on.u.checks).toBe(1);
+  });
+
+  it("other errors stay errors, even with the same code but no release URL", async () => {
+    const { u, up, last } = setup();
+    u.result = failWith(u, Object.assign(new Error("Cannot find channel \"latest-mac.yml\" update info: HttpError: 404"), { code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND" }));
+    await up.check();
+    expect(last().status.state).toBe("error");
+    u.result = failWith(u, new Error("HttpError: 500 on https://github.com/tiennt235/aven/releases/download/v0.4.3/latest-mac.yml"));
+    await up.check();
+    expect(last().status.state).toBe("error");
+  });
+
+  it("falls back to the newest complete release and offers it", async () => {
+    const { f, feeds } = fakeFallback([
+      rel("v0.4.3", []),
+      rel("v0.4.2", ["Aven-0.4.2-mac-arm64.zip", "latest-mac.yml"]),
+      rel("v0.4.1", ["latest-mac.yml"]),
+    ]);
+    const { u, up, last } = setup({ kind: "inPlace" }, memSettings(), f);
+    // The second check is the fallback's, against v0.4.2's files.
+    u.result = ((first) => async () => {
+      if (u.checks === 1) return first();
+      u.emit("checking-for-update");
+      u.emit("update-available", { version: "0.4.2", releaseNotes: null });
+    })(failWith(u, missingFile("v0.4.3")));
+    await up.check();
+    expect(u.checks).toBe(2);
+    expect(feeds).toEqual(["v0.4.2", null]);
+    expect(last().status).toEqual({ state: "available", version: "0.4.2", notes: "", manual: false });
+  });
+
+  it("the fallback finding nothing newer, or failing, still reads as up to date", async () => {
+    const { f, feeds } = fakeFallback([rel("v0.4.3", []), rel("v0.4.2", ["latest-mac.yml"])]);
+    const a = setup({ kind: "inPlace" }, memSettings(), f);
+    a.u.result = ((first) => async () => {
+      if (a.u.checks === 1) return first();
+      a.u.emit("checking-for-update");
+      a.u.emit("error", new Error("bad yaml"));
+      throw new Error("bad yaml");
+    })(failWith(a.u, missingFile("v0.4.3")));
+    await a.up.check();
+    expect(feeds).toEqual(["v0.4.2", null]);
+    expect(a.last().status).toEqual({ state: "none", pending: "v0.4.3" });
+    expect(a.logs).toContain("fallback check: bad yaml");
+
+    const offline = fakeFallback(async () => {
+      throw new Error("GitHub releases: HTTP 403");
+    });
+    const b = setup({ kind: "inPlace" }, memSettings(), offline.f);
+    b.u.result = failWith(b.u, missingFile("v0.4.3"));
+    await b.up.check();
+    expect(b.u.checks).toBe(1);
+    expect(offline.feeds).toEqual([]);
+    expect(b.last().status).toEqual({ state: "none", pending: "v0.4.3" });
+    expect(b.logs).toContain("fallback failed: GitHub releases: HTTP 403");
+  });
+
   it(".deb: announces the version and opens the release page instead of installing", async () => {
     const { u, up, last, opened } = setup({ kind: "manual" });
     u.result = async () => void u.emit("update-available", { version: "1.1.0", releaseNotes: null });
@@ -162,6 +313,33 @@ describe("installKind", () => {
   });
   it("macBundle finds the .app", () => {
     expect(macBundle("/Applications/Aven.app/Contents/MacOS/Aven")).toBe("/Applications/Aven.app");
+  });
+});
+
+describe("release fallback helpers", () => {
+  it("missingUpdateFile reads the tag from electron-updater's 404", () => {
+    expect(missingUpdateFile(missingFile("v0.4.3"))).toBe("v0.4.3");
+    expect(missingUpdateFile(missingFile("v1.0.0-beta.2", "latest-linux-arm64.yml"))).toBe("v1.0.0-beta.2");
+    expect(missingUpdateFile(new Error("net::ERR_INTERNET_DISCONNECTED"))).toBeNull();
+    expect(missingUpdateFile(null)).toBeNull();
+  });
+  it("completeRelease skips the pending tag, drafts, files missing and pre-releases on Stable", () => {
+    const list = [
+      rel("v0.4.3", ["latest-mac.yml"]),
+      rel("v0.4.2", ["latest-mac.yml"], { draft: true }),
+      rel("v0.4.1", ["latest.yml"]),
+      rel("v0.4.0", ["latest-mac.yml"]),
+      rel("v0.3.0", ["latest-mac.yml"], { prerelease: false }),
+    ];
+    expect(completeRelease(list, "latest-mac.yml", true, "v0.4.3")).toBe("v0.4.0");
+    expect(completeRelease(list, "latest-mac.yml", false, "v0.4.3")).toBe("v0.3.0");
+    expect(completeRelease(list, "latest-linux.yml", true, "v0.4.3")).toBeNull();
+  });
+  it("updateFileName matches electron-updater's names", () => {
+    expect(updateFileName("darwin", "arm64")).toBe("latest-mac.yml");
+    expect(updateFileName("win32", "x64")).toBe("latest.yml");
+    expect(updateFileName("linux", "x64")).toBe("latest-linux.yml");
+    expect(updateFileName("linux", "arm64")).toBe("latest-linux-arm64.yml");
   });
 });
 

@@ -4,7 +4,7 @@ import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, openFromWorkspace, sidebar } from "../test/nav.js";
 import type { DaemonCommand, DaemonHost, DaemonNotice, UpdateCommand, UpdatesHost, UpdateState, UpdateView } from "./types.js";
-import { updateStatusText } from "./useUpdates.js";
+import { pendingText, updateStatusText } from "./useUpdates.js";
 
 /** The shell's updater and daemon check, driven by the test. */
 function fakeHosts() {
@@ -68,6 +68,11 @@ describe("in-app updates", () => {
 
     h.setStatus({ state: "error", message: "offline" });
     expect(within(panel).getByText("Update check failed: offline")).toBeTruthy();
+    // A release still being published reads as up to date, with a quiet note.
+    h.setStatus({ state: "none", pending: "v0.4.3" });
+    expect(within(panel).getByRole("status").textContent).toBe("Aven 0.3.0 is up to date.");
+    expect(within(panel).getByText("Aven 0.4.3 is still being published; checking again in 10 minutes.")).toBeTruthy();
+    expect(within(panel).queryByText(/failed/)).toBeNull();
     h.setStatus({ state: "available", version: "0.4.0", notes: "Fixes", manual: true });
     fireEvent.click(within(panel).getByRole("button", { name: "Open the 0.4.0 release page" }));
     expect(h.sent.at(-1)).toEqual({ op: "install" });
@@ -115,7 +120,11 @@ describe("updateStatusText", () => {
   const v = (status: UpdateState, lastChecked: number | null = null): UpdateView => ({ status, currentVersion: "0.3.0", channel: "prerelease", auto: true, lastChecked });
   it("describes each state", () => {
     expect(updateStatusText(v({ state: "none" }, 0), 120_000)).toBe("Aven 0.3.0 is up to date (checked 2 min ago).");
+    expect(updateStatusText(v({ state: "none", pending: "v0.4.3" }, 0), 120_000)).toBe("Aven 0.3.0 is up to date (checked 2 min ago).");
     expect(updateStatusText(v({ state: "ready", version: "0.4.0" }))).toBe("Aven 0.4.0 is ready. Restart to update.");
+    expect(pendingText(v({ state: "none", pending: "v0.4.3" }))).toBe("Aven 0.4.3 is still being published; checking again in 10 minutes.");
+    expect(pendingText({ ...v({ state: "none", pending: "v0.4.3" }), auto: false })).toBe("Aven 0.4.3 is still being published. Check again in a few minutes.");
+    expect(pendingText(v({ state: "none" }))).toBeNull();
     expect(updateStatusText(v({ state: "unsupported", message: "Move Aven to Applications to get updates." }))).toBe("Move Aven to Applications to get updates.");
   });
 });

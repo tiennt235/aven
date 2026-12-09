@@ -21,6 +21,70 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type CloneFailureKind int32
+
+const (
+	CloneFailureKind_CLONE_FAILURE_KIND_UNSPECIFIED CloneFailureKind = 0
+	// The destination exists and is not empty.
+	CloneFailureKind_CLONE_FAILURE_KIND_DESTINATION_EXISTS CloneFailureKind = 1
+	// The server refused the credentials, or there were none.
+	CloneFailureKind_CLONE_FAILURE_KIND_AUTH CloneFailureKind = 2
+	// No such repository (GitHub answers "not found" for private repos
+	// without access too).
+	CloneFailureKind_CLONE_FAILURE_KIND_NOT_FOUND CloneFailureKind = 3
+	// Could not reach the server.
+	CloneFailureKind_CLONE_FAILURE_KIND_NETWORK CloneFailureKind = 4
+	// Anything else git reported.
+	CloneFailureKind_CLONE_FAILURE_KIND_OTHER CloneFailureKind = 5
+)
+
+// Enum value maps for CloneFailureKind.
+var (
+	CloneFailureKind_name = map[int32]string{
+		0: "CLONE_FAILURE_KIND_UNSPECIFIED",
+		1: "CLONE_FAILURE_KIND_DESTINATION_EXISTS",
+		2: "CLONE_FAILURE_KIND_AUTH",
+		3: "CLONE_FAILURE_KIND_NOT_FOUND",
+		4: "CLONE_FAILURE_KIND_NETWORK",
+		5: "CLONE_FAILURE_KIND_OTHER",
+	}
+	CloneFailureKind_value = map[string]int32{
+		"CLONE_FAILURE_KIND_UNSPECIFIED":        0,
+		"CLONE_FAILURE_KIND_DESTINATION_EXISTS": 1,
+		"CLONE_FAILURE_KIND_AUTH":               2,
+		"CLONE_FAILURE_KIND_NOT_FOUND":          3,
+		"CLONE_FAILURE_KIND_NETWORK":            4,
+		"CLONE_FAILURE_KIND_OTHER":              5,
+	}
+)
+
+func (x CloneFailureKind) Enum() *CloneFailureKind {
+	p := new(CloneFailureKind)
+	*p = x
+	return p
+}
+
+func (x CloneFailureKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CloneFailureKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_projects_proto_enumTypes[0].Descriptor()
+}
+
+func (CloneFailureKind) Type() protoreflect.EnumType {
+	return &file_aven_v1_projects_proto_enumTypes[0]
+}
+
+func (x CloneFailureKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CloneFailureKind.Descriptor instead.
+func (CloneFailureKind) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{0}
+}
+
 // A git repository registered with the daemon on this machine.
 type Project struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -612,6 +676,470 @@ func (x *RemoveWorktreeRequest) GetDeleteBranch() bool {
 	return false
 }
 
+// Clones a git repository into parent_dir/<name> on this machine and adds
+// it as a project. A stream: progress events while git runs, then one
+// project or failure event, then end. Cancel kills git and removes the
+// partial clone. Credentials are this machine's own: its SSH keys and git
+// credential helpers; for https github.com URLs also its gh CLI login
+// (`gh auth token`) or GITHUB_TOKEN. Nothing comes from the host.
+type CloneProjectRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// https://github.com/owner/repo(.git), git@github.com:owner/repo.git,
+	// owner/repo (GitHub), or any other https, ssh, git or file URL, or an
+	// absolute path to a repository on this machine.
+	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	// Directory the clone goes in; "~" expands to the home directory. Empty
+	// uses the projects_dir setting. Created when missing.
+	ParentDir string `protobuf:"bytes,2,opt,name=parent_dir,json=parentDir,proto3" json:"parent_dir,omitempty"`
+	// Directory and project name. Defaults to the repository name.
+	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloneProjectRequest) Reset() {
+	*x = CloneProjectRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloneProjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloneProjectRequest) ProtoMessage() {}
+
+func (x *CloneProjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloneProjectRequest.ProtoReflect.Descriptor instead.
+func (*CloneProjectRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *CloneProjectRequest) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *CloneProjectRequest) GetParentDir() string {
+	if x != nil {
+		return x.ParentDir
+	}
+	return ""
+}
+
+func (x *CloneProjectRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type CloneEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*CloneEvent_Progress
+	//	*CloneEvent_Project
+	//	*CloneEvent_Failure
+	Kind          isCloneEvent_Kind `protobuf_oneof:"kind"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloneEvent) Reset() {
+	*x = CloneEvent{}
+	mi := &file_aven_v1_projects_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloneEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloneEvent) ProtoMessage() {}
+
+func (x *CloneEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloneEvent.ProtoReflect.Descriptor instead.
+func (*CloneEvent) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CloneEvent) GetKind() isCloneEvent_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+func (x *CloneEvent) GetProgress() *CloneProgress {
+	if x != nil {
+		if x, ok := x.Kind.(*CloneEvent_Progress); ok {
+			return x.Progress
+		}
+	}
+	return nil
+}
+
+func (x *CloneEvent) GetProject() *Project {
+	if x != nil {
+		if x, ok := x.Kind.(*CloneEvent_Project); ok {
+			return x.Project
+		}
+	}
+	return nil
+}
+
+func (x *CloneEvent) GetFailure() *CloneFailure {
+	if x != nil {
+		if x, ok := x.Kind.(*CloneEvent_Failure); ok {
+			return x.Failure
+		}
+	}
+	return nil
+}
+
+type isCloneEvent_Kind interface {
+	isCloneEvent_Kind()
+}
+
+type CloneEvent_Progress struct {
+	Progress *CloneProgress `protobuf:"bytes,1,opt,name=progress,proto3,oneof"`
+}
+
+type CloneEvent_Project struct {
+	// The clone finished and the project was added. Last event.
+	Project *Project `protobuf:"bytes,2,opt,name=project,proto3,oneof"`
+}
+
+type CloneEvent_Failure struct {
+	// The clone did not start or failed; nothing was left behind
+	// (except an existing destination). Last event.
+	Failure *CloneFailure `protobuf:"bytes,3,opt,name=failure,proto3,oneof"`
+}
+
+func (*CloneEvent_Progress) isCloneEvent_Kind() {}
+
+func (*CloneEvent_Project) isCloneEvent_Kind() {}
+
+func (*CloneEvent_Failure) isCloneEvent_Kind() {}
+
+type CloneProgress struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// git's phase, e.g. "Receiving objects", "Resolving deltas"; "Starting"
+	// before git reports anything.
+	Phase string `protobuf:"bytes,1,opt,name=phase,proto3" json:"phase,omitempty"`
+	// 0-100 within the phase; -1 when git gives no percentage.
+	Percent int32 `protobuf:"varint,2,opt,name=percent,proto3" json:"percent,omitempty"`
+	// Absolute destination directory.
+	Destination string `protobuf:"bytes,3,opt,name=destination,proto3" json:"destination,omitempty"`
+	// The URL git clones, after normalization.
+	Url           string `protobuf:"bytes,4,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloneProgress) Reset() {
+	*x = CloneProgress{}
+	mi := &file_aven_v1_projects_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloneProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloneProgress) ProtoMessage() {}
+
+func (x *CloneProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloneProgress.ProtoReflect.Descriptor instead.
+func (*CloneProgress) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *CloneProgress) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *CloneProgress) GetPercent() int32 {
+	if x != nil {
+		return x.Percent
+	}
+	return 0
+}
+
+func (x *CloneProgress) GetDestination() string {
+	if x != nil {
+		return x.Destination
+	}
+	return ""
+}
+
+func (x *CloneProgress) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+type CloneFailure struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  CloneFailureKind       `protobuf:"varint,1,opt,name=kind,proto3,enum=aven.v1.CloneFailureKind" json:"kind,omitempty"`
+	// git's message, or why the destination was refused.
+	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// Absolute destination directory.
+	Destination string `protobuf:"bytes,3,opt,name=destination,proto3" json:"destination,omitempty"`
+	// DESTINATION_EXISTS only: the destination is a checkout whose origin is
+	// the same repository, so add_project{path: destination} adds it.
+	SameRepository bool `protobuf:"varint,4,opt,name=same_repository,json=sameRepository,proto3" json:"same_repository,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CloneFailure) Reset() {
+	*x = CloneFailure{}
+	mi := &file_aven_v1_projects_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloneFailure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloneFailure) ProtoMessage() {}
+
+func (x *CloneFailure) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloneFailure.ProtoReflect.Descriptor instead.
+func (*CloneFailure) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *CloneFailure) GetKind() CloneFailureKind {
+	if x != nil {
+		return x.Kind
+	}
+	return CloneFailureKind_CLONE_FAILURE_KIND_UNSPECIFIED
+}
+
+func (x *CloneFailure) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *CloneFailure) GetDestination() string {
+	if x != nil {
+		return x.Destination
+	}
+	return ""
+}
+
+func (x *CloneFailure) GetSameRepository() bool {
+	if x != nil {
+		return x.SameRepository
+	}
+	return false
+}
+
+// Per-machine project settings.
+type GetProjectSettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProjectSettingsRequest) Reset() {
+	*x = GetProjectSettingsRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProjectSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProjectSettingsRequest) ProtoMessage() {}
+
+func (x *GetProjectSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProjectSettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetProjectSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{14}
+}
+
+type SetProjectSettingsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where clone_project puts new clones, e.g. "~/aven" or an absolute
+	// path. Empty resets to the default.
+	ProjectsDir   string `protobuf:"bytes,1,opt,name=projects_dir,json=projectsDir,proto3" json:"projects_dir,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetProjectSettingsRequest) Reset() {
+	*x = SetProjectSettingsRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProjectSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProjectSettingsRequest) ProtoMessage() {}
+
+func (x *SetProjectSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProjectSettingsRequest.ProtoReflect.Descriptor instead.
+func (*SetProjectSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SetProjectSettingsRequest) GetProjectsDir() string {
+	if x != nil {
+		return x.ProjectsDir
+	}
+	return ""
+}
+
+type ProjectSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// As set, e.g. "~/aven".
+	ProjectsDir string `protobuf:"bytes,1,opt,name=projects_dir,json=projectsDir,proto3" json:"projects_dir,omitempty"`
+	// projects_dir with "~" expanded.
+	ProjectsDirPath string `protobuf:"bytes,2,opt,name=projects_dir_path,json=projectsDirPath,proto3" json:"projects_dir_path,omitempty"`
+	// "~/aven".
+	DefaultProjectsDir string `protobuf:"bytes,3,opt,name=default_projects_dir,json=defaultProjectsDir,proto3" json:"default_projects_dir,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ProjectSettings) Reset() {
+	*x = ProjectSettings{}
+	mi := &file_aven_v1_projects_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProjectSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProjectSettings) ProtoMessage() {}
+
+func (x *ProjectSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProjectSettings.ProtoReflect.Descriptor instead.
+func (*ProjectSettings) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ProjectSettings) GetProjectsDir() string {
+	if x != nil {
+		return x.ProjectsDir
+	}
+	return ""
+}
+
+func (x *ProjectSettings) GetProjectsDirPath() string {
+	if x != nil {
+		return x.ProjectsDirPath
+	}
+	return ""
+}
+
+func (x *ProjectSettings) GetDefaultProjectsDir() string {
+	if x != nil {
+		return x.DefaultProjectsDir
+	}
+	return ""
+}
+
 var File_aven_v1_projects_proto protoreflect.FileDescriptor
 
 const file_aven_v1_projects_proto_rawDesc = "" +
@@ -658,7 +1186,42 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x14\n" +
 	"\x05force\x18\x02 \x01(\bR\x05force\x12#\n" +
-	"\rdelete_branch\x18\x03 \x01(\bR\fdeleteBranchB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\rdelete_branch\x18\x03 \x01(\bR\fdeleteBranch\"Z\n" +
+	"\x13CloneProjectRequest\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1d\n" +
+	"\n" +
+	"parent_dir\x18\x02 \x01(\tR\tparentDir\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\xab\x01\n" +
+	"\n" +
+	"CloneEvent\x124\n" +
+	"\bprogress\x18\x01 \x01(\v2\x16.aven.v1.CloneProgressH\x00R\bprogress\x12,\n" +
+	"\aproject\x18\x02 \x01(\v2\x10.aven.v1.ProjectH\x00R\aproject\x121\n" +
+	"\afailure\x18\x03 \x01(\v2\x15.aven.v1.CloneFailureH\x00R\afailureB\x06\n" +
+	"\x04kind\"s\n" +
+	"\rCloneProgress\x12\x14\n" +
+	"\x05phase\x18\x01 \x01(\tR\x05phase\x12\x18\n" +
+	"\apercent\x18\x02 \x01(\x05R\apercent\x12 \n" +
+	"\vdestination\x18\x03 \x01(\tR\vdestination\x12\x10\n" +
+	"\x03url\x18\x04 \x01(\tR\x03url\"\xa2\x01\n" +
+	"\fCloneFailure\x12-\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x19.aven.v1.CloneFailureKindR\x04kind\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12 \n" +
+	"\vdestination\x18\x03 \x01(\tR\vdestination\x12'\n" +
+	"\x0fsame_repository\x18\x04 \x01(\bR\x0esameRepository\"\x1b\n" +
+	"\x19GetProjectSettingsRequest\">\n" +
+	"\x19SetProjectSettingsRequest\x12!\n" +
+	"\fprojects_dir\x18\x01 \x01(\tR\vprojectsDir\"\x92\x01\n" +
+	"\x0fProjectSettings\x12!\n" +
+	"\fprojects_dir\x18\x01 \x01(\tR\vprojectsDir\x12*\n" +
+	"\x11projects_dir_path\x18\x02 \x01(\tR\x0fprojectsDirPath\x120\n" +
+	"\x14default_projects_dir\x18\x03 \x01(\tR\x12defaultProjectsDir*\xde\x01\n" +
+	"\x10CloneFailureKind\x12\"\n" +
+	"\x1eCLONE_FAILURE_KIND_UNSPECIFIED\x10\x00\x12)\n" +
+	"%CLONE_FAILURE_KIND_DESTINATION_EXISTS\x10\x01\x12\x1b\n" +
+	"\x17CLONE_FAILURE_KIND_AUTH\x10\x02\x12 \n" +
+	"\x1cCLONE_FAILURE_KIND_NOT_FOUND\x10\x03\x12\x1e\n" +
+	"\x1aCLONE_FAILURE_KIND_NETWORK\x10\x04\x12\x1c\n" +
+	"\x18CLONE_FAILURE_KIND_OTHER\x10\x05B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_projects_proto_rawDescOnce sync.Once
@@ -672,27 +1235,40 @@ func file_aven_v1_projects_proto_rawDescGZIP() []byte {
 	return file_aven_v1_projects_proto_rawDescData
 }
 
-var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_aven_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_aven_v1_projects_proto_goTypes = []any{
-	(*Project)(nil),               // 0: aven.v1.Project
-	(*ProjectList)(nil),           // 1: aven.v1.ProjectList
-	(*ListProjectsRequest)(nil),   // 2: aven.v1.ListProjectsRequest
-	(*AddProjectRequest)(nil),     // 3: aven.v1.AddProjectRequest
-	(*RemoveProjectRequest)(nil),  // 4: aven.v1.RemoveProjectRequest
-	(*Worktree)(nil),              // 5: aven.v1.Worktree
-	(*WorktreeList)(nil),          // 6: aven.v1.WorktreeList
-	(*ListWorktreesRequest)(nil),  // 7: aven.v1.ListWorktreesRequest
-	(*CreateWorktreeRequest)(nil), // 8: aven.v1.CreateWorktreeRequest
-	(*RemoveWorktreeRequest)(nil), // 9: aven.v1.RemoveWorktreeRequest
+	(CloneFailureKind)(0),             // 0: aven.v1.CloneFailureKind
+	(*Project)(nil),                   // 1: aven.v1.Project
+	(*ProjectList)(nil),               // 2: aven.v1.ProjectList
+	(*ListProjectsRequest)(nil),       // 3: aven.v1.ListProjectsRequest
+	(*AddProjectRequest)(nil),         // 4: aven.v1.AddProjectRequest
+	(*RemoveProjectRequest)(nil),      // 5: aven.v1.RemoveProjectRequest
+	(*Worktree)(nil),                  // 6: aven.v1.Worktree
+	(*WorktreeList)(nil),              // 7: aven.v1.WorktreeList
+	(*ListWorktreesRequest)(nil),      // 8: aven.v1.ListWorktreesRequest
+	(*CreateWorktreeRequest)(nil),     // 9: aven.v1.CreateWorktreeRequest
+	(*RemoveWorktreeRequest)(nil),     // 10: aven.v1.RemoveWorktreeRequest
+	(*CloneProjectRequest)(nil),       // 11: aven.v1.CloneProjectRequest
+	(*CloneEvent)(nil),                // 12: aven.v1.CloneEvent
+	(*CloneProgress)(nil),             // 13: aven.v1.CloneProgress
+	(*CloneFailure)(nil),              // 14: aven.v1.CloneFailure
+	(*GetProjectSettingsRequest)(nil), // 15: aven.v1.GetProjectSettingsRequest
+	(*SetProjectSettingsRequest)(nil), // 16: aven.v1.SetProjectSettingsRequest
+	(*ProjectSettings)(nil),           // 17: aven.v1.ProjectSettings
 }
 var file_aven_v1_projects_proto_depIdxs = []int32{
-	0, // 0: aven.v1.ProjectList.projects:type_name -> aven.v1.Project
-	5, // 1: aven.v1.WorktreeList.worktrees:type_name -> aven.v1.Worktree
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1,  // 0: aven.v1.ProjectList.projects:type_name -> aven.v1.Project
+	6,  // 1: aven.v1.WorktreeList.worktrees:type_name -> aven.v1.Worktree
+	13, // 2: aven.v1.CloneEvent.progress:type_name -> aven.v1.CloneProgress
+	1,  // 3: aven.v1.CloneEvent.project:type_name -> aven.v1.Project
+	14, // 4: aven.v1.CloneEvent.failure:type_name -> aven.v1.CloneFailure
+	0,  // 5: aven.v1.CloneFailure.kind:type_name -> aven.v1.CloneFailureKind
+	6,  // [6:6] is the sub-list for method output_type
+	6,  // [6:6] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_projects_proto_init() }
@@ -700,18 +1276,24 @@ func file_aven_v1_projects_proto_init() {
 	if File_aven_v1_projects_proto != nil {
 		return
 	}
+	file_aven_v1_projects_proto_msgTypes[11].OneofWrappers = []any{
+		(*CloneEvent_Progress)(nil),
+		(*CloneEvent_Project)(nil),
+		(*CloneEvent_Failure)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_projects_proto_rawDesc), len(file_aven_v1_projects_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   10,
+			NumEnums:      1,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_aven_v1_projects_proto_goTypes,
 		DependencyIndexes: file_aven_v1_projects_proto_depIdxs,
+		EnumInfos:         file_aven_v1_projects_proto_enumTypes,
 		MessageInfos:      file_aven_v1_projects_proto_msgTypes,
 	}.Build()
 	File_aven_v1_projects_proto = out.File

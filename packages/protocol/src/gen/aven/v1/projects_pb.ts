@@ -2,15 +2,15 @@
 // @generated from file aven/v1/projects.proto (package aven.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file aven/v1/projects.proto.
  */
 export const file_aven_v1_projects: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Byb2plY3RzLnByb3RvEgdhdmVuLnYxImoKB1Byb2plY3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwYXRoGAMgASgJEhsKE2RlZmF1bHRfYmFzZV9icmFuY2gYBCABKAkSGgoSY3JlYXRlZF9hdF91bml4X21zGAUgASgDIjEKC1Byb2plY3RMaXN0EiIKCHByb2plY3RzGAEgAygLMhAuYXZlbi52MS5Qcm9qZWN0IhUKE0xpc3RQcm9qZWN0c1JlcXVlc3QiLwoRQWRkUHJvamVjdFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJIioKFFJlbW92ZVByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkilgEKCFdvcmt0cmVlEgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSDAoEcGF0aBgDIAEoCRIOCgZicmFuY2gYBCABKAkSEAoIaGVhZF9zaGEYBSABKAkSDwoHaXNfbWFpbhgGIAEoCBINCgVkaXJ0eRgHIAEoCBIaChJjcmVhdGVkX2F0X3VuaXhfbXMYCCABKAMiNAoMV29ya3RyZWVMaXN0EiQKCXdvcmt0cmVlcxgBIAMoCzIRLmF2ZW4udjEuV29ya3RyZWUiKgoUTGlzdFdvcmt0cmVlc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSJuChVDcmVhdGVXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIRCglydW5fc2V0dXAYBSABKAgiUgoVUmVtb3ZlV29ya3RyZWVSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAhCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
+  fileDesc("ChZhdmVuL3YxL3Byb2plY3RzLnByb3RvEgdhdmVuLnYxImoKB1Byb2plY3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwYXRoGAMgASgJEhsKE2RlZmF1bHRfYmFzZV9icmFuY2gYBCABKAkSGgoSY3JlYXRlZF9hdF91bml4X21zGAUgASgDIjEKC1Byb2plY3RMaXN0EiIKCHByb2plY3RzGAEgAygLMhAuYXZlbi52MS5Qcm9qZWN0IhUKE0xpc3RQcm9qZWN0c1JlcXVlc3QiLwoRQWRkUHJvamVjdFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJIioKFFJlbW92ZVByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkilgEKCFdvcmt0cmVlEgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSDAoEcGF0aBgDIAEoCRIOCgZicmFuY2gYBCABKAkSEAoIaGVhZF9zaGEYBSABKAkSDwoHaXNfbWFpbhgGIAEoCBINCgVkaXJ0eRgHIAEoCBIaChJjcmVhdGVkX2F0X3VuaXhfbXMYCCABKAMiNAoMV29ya3RyZWVMaXN0EiQKCXdvcmt0cmVlcxgBIAMoCzIRLmF2ZW4udjEuV29ya3RyZWUiKgoUTGlzdFdvcmt0cmVlc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSJuChVDcmVhdGVXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIRCglydW5fc2V0dXAYBSABKAgiUgoVUmVtb3ZlV29ya3RyZWVSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiRAoTQ2xvbmVQcm9qZWN0UmVxdWVzdBILCgN1cmwYASABKAkSEgoKcGFyZW50X2RpchgCIAEoCRIMCgRuYW1lGAMgASgJIo8BCgpDbG9uZUV2ZW50EioKCHByb2dyZXNzGAEgASgLMhYuYXZlbi52MS5DbG9uZVByb2dyZXNzSAASIwoHcHJvamVjdBgCIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEigKB2ZhaWx1cmUYAyABKAsyFS5hdmVuLnYxLkNsb25lRmFpbHVyZUgAQgYKBGtpbmQiUQoNQ2xvbmVQcm9ncmVzcxINCgVwaGFzZRgBIAEoCRIPCgdwZXJjZW50GAIgASgFEhMKC2Rlc3RpbmF0aW9uGAMgASgJEgsKA3VybBgEIAEoCSJ2CgxDbG9uZUZhaWx1cmUSJwoEa2luZBgBIAEoDjIZLmF2ZW4udjEuQ2xvbmVGYWlsdXJlS2luZBIPCgdtZXNzYWdlGAIgASgJEhMKC2Rlc3RpbmF0aW9uGAMgASgJEhcKD3NhbWVfcmVwb3NpdG9yeRgEIAEoCCIbChlHZXRQcm9qZWN0U2V0dGluZ3NSZXF1ZXN0IjEKGVNldFByb2plY3RTZXR0aW5nc1JlcXVlc3QSFAoMcHJvamVjdHNfZGlyGAEgASgJImAKD1Byb2plY3RTZXR0aW5ncxIUCgxwcm9qZWN0c19kaXIYASABKAkSGQoRcHJvamVjdHNfZGlyX3BhdGgYAiABKAkSHAoUZGVmYXVsdF9wcm9qZWN0c19kaXIYAyABKAkq3gEKEENsb25lRmFpbHVyZUtpbmQSIgoeQ0xPTkVfRkFJTFVSRV9LSU5EX1VOU1BFQ0lGSUVEEAASKQolQ0xPTkVfRkFJTFVSRV9LSU5EX0RFU1RJTkFUSU9OX0VYSVNUUxABEhsKF0NMT05FX0ZBSUxVUkVfS0lORF9BVVRIEAISIAocQ0xPTkVfRkFJTFVSRV9LSU5EX05PVF9GT1VORBADEh4KGkNMT05FX0ZBSUxVUkVfS0lORF9ORVRXT1JLEAQSHAoYQ0xPTkVfRkFJTFVSRV9LSU5EX09USEVSEAVCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
 
 /**
  * A git repository registered with the daemon on this machine.
@@ -297,4 +297,287 @@ export type RemoveWorktreeRequest = Message<"aven.v1.RemoveWorktreeRequest"> & {
  */
 export const RemoveWorktreeRequestSchema: GenMessage<RemoveWorktreeRequest> = /*@__PURE__*/
   messageDesc(file_aven_v1_projects, 9);
+
+/**
+ * Clones a git repository into parent_dir/<name> on this machine and adds
+ * it as a project. A stream: progress events while git runs, then one
+ * project or failure event, then end. Cancel kills git and removes the
+ * partial clone. Credentials are this machine's own: its SSH keys and git
+ * credential helpers; for https github.com URLs also its gh CLI login
+ * (`gh auth token`) or GITHUB_TOKEN. Nothing comes from the host.
+ *
+ * @generated from message aven.v1.CloneProjectRequest
+ */
+export type CloneProjectRequest = Message<"aven.v1.CloneProjectRequest"> & {
+  /**
+   * https://github.com/owner/repo(.git), git@github.com:owner/repo.git,
+   * owner/repo (GitHub), or any other https, ssh, git or file URL, or an
+   * absolute path to a repository on this machine.
+   *
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * Directory the clone goes in; "~" expands to the home directory. Empty
+   * uses the projects_dir setting. Created when missing.
+   *
+   * @generated from field: string parent_dir = 2;
+   */
+  parentDir: string;
+
+  /**
+   * Directory and project name. Defaults to the repository name.
+   *
+   * @generated from field: string name = 3;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message aven.v1.CloneProjectRequest.
+ * Use `create(CloneProjectRequestSchema)` to create a new message.
+ */
+export const CloneProjectRequestSchema: GenMessage<CloneProjectRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 10);
+
+/**
+ * @generated from message aven.v1.CloneEvent
+ */
+export type CloneEvent = Message<"aven.v1.CloneEvent"> & {
+  /**
+   * @generated from oneof aven.v1.CloneEvent.kind
+   */
+  kind: {
+    /**
+     * @generated from field: aven.v1.CloneProgress progress = 1;
+     */
+    value: CloneProgress;
+    case: "progress";
+  } | {
+    /**
+     * The clone finished and the project was added. Last event.
+     *
+     * @generated from field: aven.v1.Project project = 2;
+     */
+    value: Project;
+    case: "project";
+  } | {
+    /**
+     * The clone did not start or failed; nothing was left behind
+     * (except an existing destination). Last event.
+     *
+     * @generated from field: aven.v1.CloneFailure failure = 3;
+     */
+    value: CloneFailure;
+    case: "failure";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message aven.v1.CloneEvent.
+ * Use `create(CloneEventSchema)` to create a new message.
+ */
+export const CloneEventSchema: GenMessage<CloneEvent> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 11);
+
+/**
+ * @generated from message aven.v1.CloneProgress
+ */
+export type CloneProgress = Message<"aven.v1.CloneProgress"> & {
+  /**
+   * git's phase, e.g. "Receiving objects", "Resolving deltas"; "Starting"
+   * before git reports anything.
+   *
+   * @generated from field: string phase = 1;
+   */
+  phase: string;
+
+  /**
+   * 0-100 within the phase; -1 when git gives no percentage.
+   *
+   * @generated from field: int32 percent = 2;
+   */
+  percent: number;
+
+  /**
+   * Absolute destination directory.
+   *
+   * @generated from field: string destination = 3;
+   */
+  destination: string;
+
+  /**
+   * The URL git clones, after normalization.
+   *
+   * @generated from field: string url = 4;
+   */
+  url: string;
+};
+
+/**
+ * Describes the message aven.v1.CloneProgress.
+ * Use `create(CloneProgressSchema)` to create a new message.
+ */
+export const CloneProgressSchema: GenMessage<CloneProgress> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 12);
+
+/**
+ * @generated from message aven.v1.CloneFailure
+ */
+export type CloneFailure = Message<"aven.v1.CloneFailure"> & {
+  /**
+   * @generated from field: aven.v1.CloneFailureKind kind = 1;
+   */
+  kind: CloneFailureKind;
+
+  /**
+   * git's message, or why the destination was refused.
+   *
+   * @generated from field: string message = 2;
+   */
+  message: string;
+
+  /**
+   * Absolute destination directory.
+   *
+   * @generated from field: string destination = 3;
+   */
+  destination: string;
+
+  /**
+   * DESTINATION_EXISTS only: the destination is a checkout whose origin is
+   * the same repository, so add_project{path: destination} adds it.
+   *
+   * @generated from field: bool same_repository = 4;
+   */
+  sameRepository: boolean;
+};
+
+/**
+ * Describes the message aven.v1.CloneFailure.
+ * Use `create(CloneFailureSchema)` to create a new message.
+ */
+export const CloneFailureSchema: GenMessage<CloneFailure> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 13);
+
+/**
+ * Per-machine project settings.
+ *
+ * @generated from message aven.v1.GetProjectSettingsRequest
+ */
+export type GetProjectSettingsRequest = Message<"aven.v1.GetProjectSettingsRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.GetProjectSettingsRequest.
+ * Use `create(GetProjectSettingsRequestSchema)` to create a new message.
+ */
+export const GetProjectSettingsRequestSchema: GenMessage<GetProjectSettingsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 14);
+
+/**
+ * @generated from message aven.v1.SetProjectSettingsRequest
+ */
+export type SetProjectSettingsRequest = Message<"aven.v1.SetProjectSettingsRequest"> & {
+  /**
+   * Where clone_project puts new clones, e.g. "~/aven" or an absolute
+   * path. Empty resets to the default.
+   *
+   * @generated from field: string projects_dir = 1;
+   */
+  projectsDir: string;
+};
+
+/**
+ * Describes the message aven.v1.SetProjectSettingsRequest.
+ * Use `create(SetProjectSettingsRequestSchema)` to create a new message.
+ */
+export const SetProjectSettingsRequestSchema: GenMessage<SetProjectSettingsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 15);
+
+/**
+ * @generated from message aven.v1.ProjectSettings
+ */
+export type ProjectSettings = Message<"aven.v1.ProjectSettings"> & {
+  /**
+   * As set, e.g. "~/aven".
+   *
+   * @generated from field: string projects_dir = 1;
+   */
+  projectsDir: string;
+
+  /**
+   * projects_dir with "~" expanded.
+   *
+   * @generated from field: string projects_dir_path = 2;
+   */
+  projectsDirPath: string;
+
+  /**
+   * "~/aven".
+   *
+   * @generated from field: string default_projects_dir = 3;
+   */
+  defaultProjectsDir: string;
+};
+
+/**
+ * Describes the message aven.v1.ProjectSettings.
+ * Use `create(ProjectSettingsSchema)` to create a new message.
+ */
+export const ProjectSettingsSchema: GenMessage<ProjectSettings> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 16);
+
+/**
+ * @generated from enum aven.v1.CloneFailureKind
+ */
+export enum CloneFailureKind {
+  /**
+   * @generated from enum value: CLONE_FAILURE_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The destination exists and is not empty.
+   *
+   * @generated from enum value: CLONE_FAILURE_KIND_DESTINATION_EXISTS = 1;
+   */
+  DESTINATION_EXISTS = 1,
+
+  /**
+   * The server refused the credentials, or there were none.
+   *
+   * @generated from enum value: CLONE_FAILURE_KIND_AUTH = 2;
+   */
+  AUTH = 2,
+
+  /**
+   * No such repository (GitHub answers "not found" for private repos
+   * without access too).
+   *
+   * @generated from enum value: CLONE_FAILURE_KIND_NOT_FOUND = 3;
+   */
+  NOT_FOUND = 3,
+
+  /**
+   * Could not reach the server.
+   *
+   * @generated from enum value: CLONE_FAILURE_KIND_NETWORK = 4;
+   */
+  NETWORK = 4,
+
+  /**
+   * Anything else git reported.
+   *
+   * @generated from enum value: CLONE_FAILURE_KIND_OTHER = 5;
+   */
+  OTHER = 5,
+}
+
+/**
+ * Describes the enum aven.v1.CloneFailureKind.
+ */
+export const CloneFailureKindSchema: GenEnum<CloneFailureKind> = /*@__PURE__*/
+  enumDesc(file_aven_v1_projects, 0);
 

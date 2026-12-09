@@ -85,8 +85,11 @@ import type {
 } from "./gen/aven/v1/machines_pb.js";
 import type {
   AddProjectRequestSchema,
+  CloneEvent,
+  CloneProjectRequestSchema,
   CreateWorktreeRequestSchema,
   Project,
+  ProjectSettings,
   RemoveWorktreeRequestSchema,
   Worktree,
 } from "./gen/aven/v1/projects_pb.js";
@@ -216,6 +219,25 @@ export class AvenClient {
 
   addProject(req: Init<typeof AddProjectRequestSchema>): Promise<Project> {
     return this.request({ case: "addProject", value: req }, "project");
+  }
+
+  /**
+   * Clones a repository on this client's machine and adds it as a project:
+   * progress events, then one project or failure event, then the end.
+   * Cancel kills git and removes the partial clone.
+   */
+  cloneProject(req: Init<typeof CloneProjectRequestSchema>, onEvent: (e: CloneEvent) => void): Subscription {
+    return this.subscribe({ case: "cloneProject", value: req }, "cloneEvent", onEvent);
+  }
+
+  /** This machine's project settings (projects folder for clones). */
+  getProjectSettings(): Promise<ProjectSettings> {
+    return this.request({ case: "getProjectSettings", value: {} }, "projectSettings");
+  }
+
+  /** An empty projectsDir resets it to the default (~/aven). */
+  setProjectSettings(projectsDir: string): Promise<ProjectSettings> {
+    return this.request({ case: "setProjectSettings", value: { projectsDir } }, "projectSettings");
   }
 
   async removeProject(projectId: string): Promise<void> {

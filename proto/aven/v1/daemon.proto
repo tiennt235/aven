@@ -41,6 +41,10 @@ message ClientFrame {
     ListWorktreesRequest list_worktrees = 23;
     CreateWorktreeRequest create_worktree = 24;
     RemoveWorktreeRequest remove_worktree = 25;
+    // Stream of clone_event frames; cancel kills git and removes the clone.
+    CloneProjectRequest clone_project = 26;
+    GetProjectSettingsRequest get_project_settings = 27;
+    SetProjectSettingsRequest set_project_settings = 28;
 
     // Terminal sessions (sessions.proto)
     ListSessionsRequest list_sessions = 30;
@@ -165,6 +169,8 @@ message ServerFrame {
     ProjectList project_list = 21;
     Worktree worktree = 22;
     WorktreeList worktree_list = 23;
+    CloneEvent clone_event = 24;
+    ProjectSettings project_settings = 25;
 
     Session session = 30;
     SessionList session_list = 31;

@@ -10,6 +10,7 @@ import WebSocket from "ws";
 import { AvenClient, AvenError, type Transport } from "./client.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
+import { CloneFailureKind, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
 
 const win = process.platform === "win32";
 const bin = join(import.meta.dirname, "../../../daemon/bin/host", win ? "avend.exe" : "avend");
@@ -279,6 +280,54 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.deleteAssistantThread(threadId);
     expect(await client.listAssistantThreads()).toEqual([]);
     await expect(client.getAssistantThread(threadId)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+  });
+
+  it.skipIf(win)("clones a repository, streams progress, and cancels a clone", async () => {
+    const src = join(dir, "clone-src");
+    execFileSync("git", ["init", "-q", "-b", "main", src]);
+    writeFileSync(join(src, "README.md"), "hi\n");
+    execFileSync("git", ["-C", src, "add", "."]);
+    execFileSync("git", ["-C", src, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"]);
+    const bare = join(dir, "clone-src.git");
+    execFileSync("git", ["clone", "-q", "--bare", src, bare]);
+
+    const parent = join(dir, "projects");
+    expect((await client.getProjectSettings()).defaultProjectsDir).toBe("~/aven");
+    expect(await client.setProjectSettings(parent)).toMatchObject({ projectsDir: parent, projectsDirPath: parent });
+
+    const events: CloneEvent[] = [];
+    await client.cloneProject({ url: `file://${bare}`, name: "cloned" }, (e) => events.push(e)).done;
+    expect(events[0]?.kind).toMatchObject({ case: "progress", value: { phase: "Starting", destination: join(parent, "cloned") } });
+    const last = events.at(-1)!.kind;
+    expect(last.case).toBe("project");
+    const project = last.value as Project;
+    expect(project).toMatchObject({ name: "cloned", path: join(parent, "cloned") });
+    expect((await client.listProjects()).some((p) => p.id === project.id)).toBe(true);
+
+    // Again: the destination exists and is a clone of the same repository.
+    const again: CloneEvent[] = [];
+    await client.cloneProject({ url: bare, name: "cloned" }, (e) => again.push(e)).done;
+    expect(again.at(-1)!.kind).toMatchObject({
+      case: "failure",
+      value: { kind: CloneFailureKind.DESTINATION_EXISTS, sameRepository: true },
+    });
+
+    // Bad input is an error.
+    await expect(client.cloneProject({ url: "not a url" }, () => {}).done).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    // Cancel at the first event: the stream ends, and unless the tiny clone
+    // won the race, no project or partial clone is left. (The Go tests
+    // cancel a clone that hangs.)
+    const cancelled = join(parent, "cancelled");
+    let sub: ReturnType<AvenClient["cloneProject"]> | undefined = undefined;
+    sub = client.cloneProject({ url: bare, name: "cancelled" }, () => sub?.cancel());
+    await sub.done;
+    const won = (await client.listProjects()).find((p) => p.path === cancelled);
+    if (won) await client.removeProject(won.id);
+    else expect(existsSync(cancelled)).toBe(false);
+    await client.removeProject(project.id);
+    await client.setProjectSettings("");
+    expect((await client.getProjectSettings()).projectsDir).toBe("~/aven");
   });
 
   it.skipIf(win)("proposes an action and runs it only when resolved", async () => {

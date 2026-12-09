@@ -139,7 +139,7 @@ func serve(args []string) error {
 		})
 		return err
 	}
-	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup})
+	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup, HomeDir: home})
 	if err != nil {
 		return err
 	}

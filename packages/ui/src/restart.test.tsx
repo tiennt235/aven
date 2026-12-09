@@ -111,6 +111,27 @@ describe("Restart and resume an agent", () => {
     await waitFor(() => expect(d.agents.get(ended.id)?.endedByRestart).toBe(false));
   });
 
+  it("lists an agent ended by restart in Home's Agents table when its session went with the old daemon", async () => {
+    const { d, wt } = seeded();
+    const ended = d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.ERROR, statusDetail: "ended by restart", endedByRestart: true, resumable: true, cliSessionId: "c1" });
+    // A new daemon has no record of the old one's sessions.
+    d.sessions.delete(ended.sessionId);
+    start(d);
+    const sessions = await within(main()).findByRole("region", { name: "Agents" });
+    const endedRow = () => within(sessions).queryAllByRole("row").find((r) => r.querySelector(".session-state")?.textContent === "ended by restart");
+    await waitFor(() => expect(endedRow()).toBeTruthy());
+    const row = endedRow()!;
+    expect(row.getAttribute("aria-label")).toMatch(/^claude-code · /);
+    // Nothing to end or clear, and Clear exited leaves it alone.
+    expect(within(row).queryByRole("button", { name: /^(End|Clear) / })).toBeNull();
+    expect(within(row).getByRole("button", { name: /^Open / })).toBeTruthy();
+    fireEvent.click(within(row).getByRole("button", { name: /^Resume conversation of claude-code/ }));
+    await waitFor(() => expect(d.callsOf("restartAgent")).toEqual([expect.objectContaining({ agentId: ended.id, resume: true })]));
+    // Resumed, its new session's row takes its place.
+    await waitFor(() => expect(endedRow()).toBeUndefined());
+    expect(d.callsOf("killSession")).toEqual([]);
+  });
+
   it("keeps Needs you's Resume and Restart in the cards' roving tab order", async () => {
     const { d, wt } = seeded();
     d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "approve a command" });

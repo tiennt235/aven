@@ -47,7 +47,16 @@ const (
 	// drainTimeout bounds how long output is drained after the process
 	// exits, in case a background child keeps writing to the terminal.
 	drainTimeout = time.Second
+	// eofTimeout bounds the wait for EOF where the output ends after exit
+	// (ConPTY). conhost closes the pipe once it has painted its last frame,
+	// so this is reached only on a stalled console.
+	eofTimeout = 5 * time.Second
 )
+
+// errReadToEOF is what Pending returns where the output reaches EOF once
+// the process has exited (ConPTY): run then reads until EOF, not until the
+// PTY is empty.
+var errReadToEOF = errors.New("output ends at EOF")
 
 // Locator resolves a worktree id to its directory (projects.Service).
 type Locator interface {
@@ -260,10 +269,11 @@ func (s *session) run() {
 	}()
 
 	code := s.proc.Wait()
-	// The daemon holds the PTY slave open, so the reader never sees EOF:
-	// drain what the process wrote, then close. A background child that
-	// keeps writing is cut off after drainTimeout.
-	s.drain(drainTimeout)
+	// On Unix the daemon holds the PTY slave open, so the reader never sees
+	// EOF: drain what the process wrote, then close. A background child
+	// that keeps writing is cut off after drainTimeout. ConPTY output does
+	// end (Wait closed the console): read it to EOF.
+	s.drain(drainTimeout, readDone)
 	s.proc.Close()
 	// Close wakes the reader where the PTY is pollable; elsewhere it may
 	// linger, and appendOutput discards what it reads after exit.
@@ -288,11 +298,19 @@ func (s *session) run() {
 }
 
 // drain waits until the PTY has no unread output, twice in a row so the
-// reader has caught up, or until max has passed.
-func (s *session) drain(max time.Duration) {
+// reader has caught up, or until max has passed. Where the output ends at
+// EOF, it waits for the reader to finish (readDone) instead.
+func (s *session) drain(max time.Duration, readDone <-chan struct{}) {
 	deadline := time.Now().Add(max)
 	for empty := 0; empty < 2 && time.Now().Before(deadline); {
 		n, err := s.proc.Pending()
+		if errors.Is(err, errReadToEOF) {
+			select {
+			case <-readDone:
+			case <-time.After(eofTimeout):
+			}
+			return
+		}
 		if err != nil {
 			// No FIONREAD: give the reader a short grace period instead.
 			time.Sleep(100 * time.Millisecond)
@@ -685,7 +703,8 @@ type process interface {
 	Signal(kill bool) error
 	// Wait returns the exit code; signal deaths give 128+signal.
 	Wait() int
-	// Pending returns how many output bytes wait to be read.
+	// Pending returns how many output bytes wait to be read, or
+	// errReadToEOF where the output ends at EOF after exit.
 	Pending() (int, error)
 	Pid() int
 	Close() error

@@ -1,5 +1,7 @@
 import type {
   BrowserInstance,
+  CloneFailure,
+  CloneProgress,
   CoderStatus,
   CoderWorkspace,
   ListeningPort,
@@ -186,6 +188,40 @@ export class Store {
     this.put("projects", p);
     await this.reload("worktrees", (c) => c.listWorktrees(p.id), (w) => w.projectId === p.id).catch(() => {});
     return p;
+  }
+
+  /**
+   * Clones a repository on this machine (clone_project). onProgress gets
+   * git's phases; done resolves with the added project or the daemon's
+   * failure, and rejects on an error frame. cancel() kills the clone.
+   */
+  cloneProject(
+    req: { url: string; parentDir: string; name: string },
+    onProgress: (p: CloneProgress) => void,
+  ): { cancel: () => void; done: Promise<{ project: Project } | { failure: CloneFailure } | { cancelled: true }> } {
+    const c = this.need();
+    let result: { project: Project } | { failure: CloneFailure } | null = null;
+    const sub = c.cloneProject(req, (e) => {
+      if (e.kind.case === "progress") onProgress(e.kind.value);
+      else if (e.kind.case === "project") result = { project: e.kind.value };
+      else if (e.kind.case === "failure") result = { failure: e.kind.value };
+    });
+    const done = sub.done.then(async () => {
+      const r = result as { project: Project } | { failure: CloneFailure } | null;
+      if (r && "project" in r) {
+        const p = r.project;
+        this.put("projects", p);
+        await this.reload("worktrees", (cl) => cl.listWorktrees(p.id), (w) => w.projectId === p.id).catch(() => {});
+      }
+      // No last event: the stream was cancelled.
+      return r ?? { cancelled: true as const };
+    });
+    return {
+      cancel: () => {
+        sub.cancel();
+      },
+      done,
+    };
   }
 
   /** runSetup starts the worktree's .aven/setup.sh in a terminal when the file exists. */

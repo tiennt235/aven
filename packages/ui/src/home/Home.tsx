@@ -3,14 +3,15 @@ import { BookOpen, GitBranch, GitCommitVertical, PencilLine, Plus, SquareTermina
 import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Project, type Worktree } from "@aven/protocol";
 import type { ConnectionStatus } from "../connection.js";
 import type { MachineEntry } from "../fleet.js";
-import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "../forms.js";
+import { NewWorktreeForm } from "../forms.js";
+import { useAddProject } from "../addProject/context.js";
 import { Icon, ICON } from "../icons.js";
 import { machineDot, machineStateText } from "../machines.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "../model.js";
 import { projectWorktrees, sortedProjects } from "../nav.js";
 import { PrBadge } from "../pr.js";
 import { Dialog } from "../primitives/Dialog.js";
-import { MenuButton, MenuItem, MenuLabel } from "../primitives/Menu.js";
+import { MenuButton, MenuItem } from "../primitives/Menu.js";
 import { useRovingRows } from "../primitives/rovingRows.js";
 import { StatusMark } from "../primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
@@ -97,7 +98,6 @@ export function Home({
   machineLabel,
   storeOf,
   knowledgeCount,
-  pickDirectory,
   onView,
   onOpenSession,
   onOpenWorktree,
@@ -113,7 +113,6 @@ export function Home({
   machineLabel: (machineId: string) => string;
   storeOf: (machineId: string) => Store;
   knowledgeCount: number;
-  pickDirectory?: PickDirectory | undefined;
   onView: (v: View) => void;
   onOpenSession: (machineId: string, worktreeId: string, sessionId: string) => void;
   onOpenWorktree: (machineId: string, worktreeId: string) => void;
@@ -124,7 +123,7 @@ export function Home({
   forwards?: ReactNode;
 }) {
   const connected = entries.filter((e) => e.state.client);
-  const [adding, setAdding] = useState<string | null>(null);
+  const addProject = useAddProject();
   const [creating, setCreating] = useState<string | null>(null); // `${machine}/${projectId}`
   const [starting, setStarting] = useState(false);
   const items = needsYou(connected, machineLabel);
@@ -155,24 +154,9 @@ export function Home({
   return (
     <div className="page home">
       <div className="quick-actions" role="group" aria-label="Quick actions">
-        {connected.length > 1 ? (
-          <MenuButton label="Add project" menuLabel="Add project on" buttonClassName="btn">
-            {(close) => (
-              <>
-                <MenuLabel>On machine</MenuLabel>
-                {connected.map((e) => (
-                  <MenuItem key={e.id} onClick={() => (close(), setAdding(e.id))}>
-                    {machineLabel(e.id)}
-                  </MenuItem>
-                ))}
-              </>
-            )}
-          </MenuButton>
-        ) : (
-          <button type="button" className="btn" disabled={!addTarget} onClick={() => setAdding((a) => (a === null ? (addTarget?.id ?? null) : null))}>
-            <Icon icon={Plus} size={ICON.sm} /> Add project
-          </button>
-        )}
+        <button type="button" className="btn" onClick={() => addProject(addTarget?.id ?? machine)}>
+          <Icon icon={Plus} size={ICON.sm} /> Add project…
+        </button>
         <MenuButton label="New worktree" menuLabel="New worktree in" buttonClassName="btn" disabled={projects.length === 0}>
           {(close) =>
             projects.map(({ e, p }) => (
@@ -190,12 +174,6 @@ export function Home({
           <Icon icon={SquareTerminal} size={ICON.sm} /> New instant session
         </button>
       </div>
-      {adding !== null && connected.some((e) => e.id === adding) ? (
-        <section className="panel" aria-label="Add project">
-          <h2>Add project{connected.length > 1 ? ` on ${machineLabel(adding)}` : ""}</h2>
-          <AddProjectForm store={storeOf(adding)} pickDirectory={adding === "" ? pickDirectory : undefined} onDone={() => setAdding(null)} onCancel={() => setAdding(null)} />
-        </section>
-      ) : null}
       {starting ? (
         <StartAgentDialog
           entries={connected}
@@ -225,7 +203,6 @@ export function Home({
               status={status}
               machineLabel={machineLabel}
               storeOf={storeOf}
-              pickDirectory={pickDirectory}
               creating={creating}
               onCreating={setCreating}
               onOpenWorktree={onOpenWorktree}
@@ -289,7 +266,6 @@ function HomeProjects({
   status,
   machineLabel,
   storeOf,
-  pickDirectory,
   creating,
   onCreating,
   onOpenWorktree,
@@ -298,11 +274,11 @@ function HomeProjects({
   status: ConnectionStatus;
   machineLabel: (id: string) => string;
   storeOf: (id: string) => Store;
-  pickDirectory?: PickDirectory | undefined;
   creating: string | null;
   onCreating: (key: string | null) => void;
   onOpenWorktree: (machineId: string, worktreeId: string) => void;
 }) {
+  const addProject = useAddProject();
   if (entries.length === 0) {
     return status.state === "connecting" ? <LoadingState label="Connecting…" /> : <EmptyState>Not connected to the daemon.</EmptyState>;
   }
@@ -318,7 +294,9 @@ function HomeProjects({
         ) : projects.length === 0 ? (
           <EmptyState title="No projects yet">
             <p>Add a git repository on {machineLabel(e.id)}. Its worktrees, terminals and agents show up here and in the sidebar.</p>
-            <AddProjectForm store={storeOf(e.id)} pickDirectory={e.id === "" ? pickDirectory : undefined} />
+            <button type="button" className="btn primary" onClick={() => addProject(e.id)}>
+              Add project…
+            </button>
           </EmptyState>
         ) : (
           <ul className="home-projects">

@@ -6,65 +6,6 @@ import { useAction } from "./useAction.js";
 /** Optional native folder picker, supplied by shells that have one. */
 export type PickDirectory = () => Promise<string | null>;
 
-export function AddProjectForm({
-  store,
-  pickDirectory,
-  onDone,
-  onCancel,
-}: {
-  store: Store;
-  pickDirectory?: PickDirectory | undefined;
-  onDone?: (p: Project) => void;
-  onCancel?: () => void;
-}) {
-  const [path, setPath] = useState("");
-  const { busy, error, run } = useAction();
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const p = await run(() => store.addProject(path.trim()));
-    if (p) {
-      setPath("");
-      onDone?.(p);
-    }
-  };
-  const browse = async () => {
-    const dir = await run(() => pickDirectory!());
-    if (dir) setPath(dir);
-  };
-
-  return (
-    <form className="inline-form" onSubmit={submit} aria-label="Add project">
-      <div className="row">
-        <input
-          className="input mono"
-          aria-label="Repository path"
-          placeholder="/path/to/repo"
-          value={path}
-          onChange={(e) => setPath(e.target.value)}
-          autoFocus
-        />
-        {pickDirectory ? (
-          <button type="button" className="btn" onClick={browse} disabled={busy}>
-            Browse…
-          </button>
-        ) : null}
-      </div>
-      <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || !path.trim()}>
-          Add project
-        </button>
-        {onCancel ? (
-          <button type="button" className="btn ghost" onClick={onCancel}>
-            Cancel
-          </button>
-        ) : null}
-      </div>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
-    </form>
-  );
-}
-
 export function NewWorktreeForm({
   store,
   project,

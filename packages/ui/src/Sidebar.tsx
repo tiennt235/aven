@@ -16,7 +16,8 @@ import {
 import { MachineState, TransferState, type Agent, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
-import { AddProjectForm, NewWorktreeForm, type PickDirectory } from "./forms.js";
+import { NewWorktreeForm } from "./forms.js";
+import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
@@ -52,7 +53,6 @@ export function Sidebar({
   knowledgeCount,
   status,
   onView,
-  pickDirectory,
   onDropPath,
   tools,
   inbox,
@@ -71,7 +71,6 @@ export function Sidebar({
   knowledgeCount: number;
   status: ConnectionStatus;
   onView: (v: View) => void;
-  pickDirectory?: PickDirectory | undefined;
   /** A file or folder from a Files view dropped on a machine: copy it there. */
   onDropPath?: (machineId: string, p: DragPayload) => void;
   /** Search and quick create, first in the bottom row. */
@@ -128,7 +127,7 @@ export function Sidebar({
           />
         </nav>
         {collapsed ? null : (
-          <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} pickDirectory={pickDirectory} />
+          <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} />
         )}
       </div>
       {onDropPath ? <DropTargets hostState={hostState} status={status} machineLabel={machineLabel} onDropPath={onDropPath} /> : null}
@@ -276,33 +275,22 @@ function ProjectsSection({
   state,
   machineName,
   onView,
-  pickDirectory,
 }: {
   nav: Nav;
   store: Store | null;
   state: StoreState | null;
   machineName: string;
   onView: (v: View) => void;
-  pickDirectory?: PickDirectory | undefined;
 }) {
-  const [adding, setAdding] = useState(false);
-  const connected = state?.client != null;
+  const addProject = useAddProject();
   return (
     <section className="tree-section" aria-label={`Projects on ${machineName}`}>
       <div className="section-head">
         <h2 className="ellipsis">
           Projects<span className="section-sub"> · {machineName}</span>
         </h2>
-        <IconButton icon={Plus} label="Add project" disabled={!connected} onClick={() => setAdding((v) => !v)} />
+        <IconButton icon={Plus} label="Add project" onClick={() => addProject(nav.machine)} />
       </div>
-      {adding && store ? (
-        <AddProjectForm
-          store={store}
-          pickDirectory={nav.machine ? undefined : pickDirectory}
-          onDone={() => setAdding(false)}
-          onCancel={() => setAdding(false)}
-        />
-      ) : null}
       <ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} />
     </section>
   );

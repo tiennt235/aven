@@ -209,9 +209,12 @@ describe("Projects page", () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Projects" }));
-    const form = await within(main()).findByRole("form", { name: "Add project" });
+    fireEvent.click(await within(main()).findByRole("button", { name: "Add project…" }));
+    const form = within(await screen.findByRole("dialog", { name: "Add project" })).getByRole("form", { name: "Add existing folder" });
     fireEvent.change(within(form).getByLabelText("Repository path"), { target: { value: "/src/new" } });
     fireEvent.click(within(form).getByRole("button", { name: "Add project" }));
-    expect(await within(main()).findByRole("button", { name: "new" })).toBeTruthy();
+    // The dialog closes and the new project's main checkout opens.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add project" })).toBeNull());
+    expect(await within(sidebar()).findByText("new")).toBeTruthy();
   });
 });

@@ -19,6 +19,7 @@ export function SettingsView({
   onProfiles,
   pickDirectory,
   assistant,
+  projectsFolder,
   updates,
   updateView,
 }: {
@@ -31,6 +32,8 @@ export function SettingsView({
   pickDirectory?: PickDirectory | undefined;
   /** Settings › Assistant (the CLI, model and clearing conversations). */
   assistant?: ReactNode;
+  /** Settings › Projects folder (where clones go, per machine). */
+  projectsFolder?: ReactNode;
   /** The desktop shell's updater; web clients have none and show no Updates section. */
   updates?: UpdatesHost | undefined;
   updateView?: UpdateView | null;
@@ -79,6 +82,13 @@ export function SettingsView({
           Saved on this device.
         </p>
       </section>
+
+      {projectsFolder ? (
+        <section className="panel" aria-label="Projects folder">
+          <h2>Projects folder</h2>
+          {projectsFolder}
+        </section>
+      ) : null}
 
       <section className="panel" aria-label="Knowledge">
         <h2>Knowledge</h2>

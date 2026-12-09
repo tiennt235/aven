@@ -12,11 +12,11 @@ export function StatusBarSettings() {
   const s = useSettings();
   return (
     <>
-      <label className="check sb-setting">
+      <label className="setting setting-check">
         <input type="checkbox" checked={s.statusBarStats} onChange={(e) => setSetting("statusBarStats", e.target.checked)} />
         <span>Machine stats (CPU, memory, disk, network of the selected machine)</span>
       </label>
-      <label className="check sb-setting">
+      <label className="setting setting-check">
         <input type="checkbox" checked={s.statusBarUsage} onChange={(e) => setSetting("statusBarUsage", e.target.checked)} />
         <span>Claude Code and Codex usage</span>
       </label>

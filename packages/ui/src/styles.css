@@ -114,6 +114,10 @@
   --space-6: 16px;
   --space-7: 24px;
   --space-8: 32px;
+  /* Settings form: one control height for inputs and selects, one label column, one help measure. */
+  --control-h: 32px;
+  --setting-label-w: 184px;
+  --help-w: 72ch;
   --radius-xs: 2px; /* state marks only */
   --radius-sm: 5px;
   --radius-md: 7px;
@@ -676,6 +680,14 @@ textarea.input { resize: vertical; }
 .machine-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .machine-progress { font-size: var(--text-2xs); color: var(--muted-foreground); }
 .machine-progress.bad, .bad { color: var(--danger); }
+/* Machines page: names wrap (they are what you scan for); the state line stays one
+   line, ellipsized, and shows in full on the selected or keyboard-focused row. */
+.machine-list .machine { align-items: flex-start; }
+.machine-list .machine > .dot { margin-top: 5px; }
+.machine-list .machine > .machine-kind { line-height: 18px; }
+.machine-list .machine-name-text { white-space: normal; overflow-wrap: anywhere; line-height: 18px; }
+.machine-list .machine.active .machine-progress, .machine-list .machine:focus-visible .machine-progress { white-space: normal; overflow-wrap: anywhere; }
+.machines-page > .quiet { margin: -8px 0 16px; }
 .ok { color: var(--success); }
 .chip {
   font: inherit; font-size: var(--text-xs); font-family: var(--font-code); color: var(--foreground); cursor: pointer;
@@ -1102,13 +1114,33 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   font-family: var(--font-code); font-size: var(--text-xs); color: var(--muted-foreground);
   background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-md);
 }
-.settings .setting + .setting { margin-top: 8px; }
-.term-settings .setting > span:first-child { flex: none; width: 104px; }
-.term-settings .setting-check > span:first-child { width: auto; }
-.term-settings .term-font { width: 320px; max-width: 100%; }
-.term-settings .term-num { width: 88px; }
-.term-settings > p { max-width: 640px; }
-.term-settings .machine-select { max-width: 240px; }
+/* --- Settings form: one pattern for every section (DESIGN.md › Settings forms) ---
+   A field row is label column + control; checkboxes run from the left edge;
+   inputs and selects share --control-h; help text stops at --help-w. */
+.settings .setting + .setting, .settings .setting + .setting-check { margin-top: var(--space-4); }
+.settings .setting > :first-child:not(input) { flex: none; width: var(--setting-label-w); overflow-wrap: anywhere; }
+.settings .setting-check { align-items: flex-start; gap: var(--space-4); margin-top: var(--space-5); width: fit-content; }
+.settings .setting-check > input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; }
+.settings .setting-check > span { line-height: 20px; }
+.settings input.input, .settings select {
+  height: var(--control-h); box-sizing: border-box; padding: 0 8px; font-size: var(--text-sm); line-height: normal;
+}
+.settings input.input.mono { font-size: var(--text-xs); }
+.settings .setting select { width: 240px; max-width: 100%; }
+.settings .setting .input { width: 320px; max-width: 100%; flex: 0 1 auto; }
+.settings .setting .input.narrow { width: 88px; }
+.settings .facts { grid-template-columns: var(--setting-label-w) minmax(0, 1fr); }
+.settings .facts + .setting { margin-top: var(--space-5); }
+.settings .quiet, .settings .panel > p, .settings .muted { max-width: var(--help-w); }
+.settings .panel > p + .btn { margin-top: var(--space-2); }
+.settings .quiet > .icon { display: inline-block; vertical-align: -3px; margin: 0 2px; }
+@media (max-width: 720px) {
+  .settings .setting:not(.setting-check) { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+  .settings .setting > :first-child:not(input) { width: auto; }
+  .settings .setting select, .settings .setting .input { width: 100%; }
+  .settings .setting .input.narrow { width: 120px; }
+  .settings .facts { grid-template-columns: 110px minmax(0, 1fr); }
+}
 .daemon-banner {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 16px; font-size: var(--text-xs);
   background: var(--attention-bg); border-bottom: 1px solid var(--border);

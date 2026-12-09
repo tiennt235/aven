@@ -1,19 +1,29 @@
-.remote-access { display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
+.remote-access { display: flex; flex-direction: column; gap: 12px; }
 .remote-access h3 { font-size: var(--text-sm); font-weight: 600; color: var(--muted-foreground); margin: 0 0 6px; }
 /* In Settings the first heading is the panel title: same role as .panel h2. */
 .remote-access > div:first-child h3 { font-size: var(--text-md); color: var(--foreground); margin-bottom: 4px; }
-.remote-access .field { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); }
-.remote-access select.input { width: 100%; }
+.remote-access .setting.setting-check { margin-top: 0; }
+.remote-access .ra-fields .setting select { width: 360px; }
 .remote-access .urls { margin: 0; padding-left: 16px; font-family: var(--font-code); font-size: var(--text-xs); }
 .remote-access .warn-text { color: var(--warning); font-size: var(--text-xs); margin: 0; }
 .pairing { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-elevated); }
 .pairing .qr { border-radius: var(--radius-md); flex: none; }
 .pairing .code { font-family: var(--font-code); font-size: var(--text-2xl); letter-spacing: 3px; margin: 4px 0; }
-.devices { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
-.devices th { text-align: left; color: var(--muted-foreground); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px; }
-.devices td { padding: 6px; border-top: 1px solid var(--border); }
-.devices td.addr { font-family: var(--font-code); font-size: var(--text-xs); }
-/* .row .input grows along the row; inside a column .field that made inputs tall. */
-.remote-access .row { align-items: flex-end; }
-.remote-access .field .input { flex: none; }
-.remote-access .field .input.port { width: 90px; }
+/* Devices: Revoke sits at each row's trailing edge (the Settings destructive-action rule). */
+.devices { width: 100%; border-collapse: collapse; font-size: var(--text-xs); margin-top: var(--space-4); }
+.devices th { text-align: left; color: var(--muted-foreground); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px; white-space: nowrap; }
+.devices td { padding: 6px; border-top: 1px solid var(--border); vertical-align: middle; }
+.devices td.name { overflow-wrap: anywhere; }
+.devices td.seen { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.devices td.addr { font-family: var(--font-code); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.devices td.actions { width: 1%; text-align: right; white-space: nowrap; padding-right: 0; }
+/* Narrow: each device is a two-line row (name, then last seen · address) with Revoke beside it. */
+@media (max-width: 720px) {
+  .devices thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .devices tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+  .devices td { border-top: 0; padding: 0; }
+  .devices td.name { grid-column: 1; font-size: var(--text-sm); }
+  .devices td.seen, .devices td.addr { grid-column: 1; color: var(--muted-foreground); }
+  .devices td.seen::before, .devices td.addr::before { content: attr(data-label) " "; font-family: var(--font-ui); }
+  .devices td.actions { grid-column: 2; grid-row: 1 / span 3; align-self: center; width: auto; }
+}

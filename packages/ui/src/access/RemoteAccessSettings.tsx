@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { AvenClient, Device, NetworkInterface, Pairing, RemoteAccess } from "@aven/protocol";
 import { QrCode } from "./qr.js";
 import "./access.css";
@@ -67,6 +67,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   // The device that paired while this view was open, for the note under Devices.
   const [paired, setPaired] = useState<Device | null>(null);
   const [clock, setClock] = useState(now);
+  const portId = useId();
 
   const apply = useCallback((next: RemoteAccess) => {
     setRa(next);
@@ -157,14 +158,14 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
         </p>
       </div>
 
-      <label className="check">
+      <label className="setting setting-check">
         <input type="checkbox" checked={ra.enabled} disabled={busy || (!ra.enabled && (!bind || !portOk))} onChange={(e) => void save(e.target.checked)} />
-        Allow paired devices to connect
+        <span>Allow paired devices to connect</span>
       </label>
 
-      <div className="row">
-        <label className="field" style={{ flex: 1 }}>
-          Interface
+      <div className="ra-fields">
+        <label className="setting">
+          <span>Interface</span>
           <select className="input" aria-label="Interface" value={bind} onChange={(e) => setBind(e.target.value)} disabled={busy}>
             {choices.length === 0 ? <option value="">No network interfaces found</option> : null}
             {bind && !choices.some((c) => c.address === bind) ? <option value={bind}>{bind} (not available now)</option> : null}
@@ -175,15 +176,15 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
             ))}
           </select>
         </label>
-        <label className="field">
-          Port
-          <input className="input port" aria-label="Port" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.trim())} disabled={busy} />
-        </label>
-        {ra.enabled && dirty ? (
-          <button type="button" className="btn primary" disabled={busy || !portOk || !bind} onClick={() => void save(true)}>
-            Apply
-          </button>
-        ) : null}
+        <div className="setting">
+          <label htmlFor={portId}>Port</label>
+          <input id={portId} className="input narrow" aria-label="Port" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.trim())} disabled={busy} />
+          {ra.enabled && dirty ? (
+            <button type="button" className="btn primary" disabled={busy || !portOk || !bind} onClick={() => void save(true)}>
+              Apply
+            </button>
+          ) : null}
+        </div>
       </div>
       {!choices.some((c) => c.label.includes("(Tailscale)")) ? (
         <p className="quiet">No Tailscale interface found. Any VPN interface works; avoid addresses on networks you do not trust.</p>
@@ -248,16 +249,22 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
                 <th>Name</th>
                 <th>Last seen</th>
                 <th>Address</th>
-                <th />
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {devices.map((d) => (
                 <tr key={d.id}>
-                  <td>{d.name}</td>
-                  <td>{ago(d.lastSeenUnixMs, clock)}</td>
-                  <td className="addr">{d.lastAddress || "—"}</td>
-                  <td>
+                  <td className="name">{d.name}</td>
+                  <td className="seen" data-label="Last seen">
+                    {ago(d.lastSeenUnixMs, clock)}
+                  </td>
+                  <td className="addr" data-label="Address">
+                    {d.lastAddress || "—"}
+                  </td>
+                  <td className="actions">
                     <button type="button" className="btn ghost" aria-label={`Revoke ${d.name}`} onClick={() => void revoke(d)}>
                       Revoke
                     </button>

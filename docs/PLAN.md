@@ -2,7 +2,7 @@
 
 Status: draft v2, 2026-12-07. Nothing is built yet.
 
-Decisions: name Aven · open source, Apache-2.0 · repo `github.com/tiennt235/aven` · remotes Linux/macOS only · no Anthropic API calls from the product (it drives the CLIs the user is logged into with their own subscription) · unsigned builds until 1.0.
+Decisions: name Aven · open source, Apache-2.0 · repo `github.com/tiennt235/aven` · remotes Linux/macOS only · no Anthropic API calls from the product (it drives the CLIs the user is logged into with their own subscription) · no Apple Developer ID until 1.0 (macOS self-signed for in-app updates, Windows unsigned).
 
 ## 1. Goals
 
@@ -231,7 +231,7 @@ Not yet verified on real hardware: macOS and Windows packages (only the Linux Ap
 - Scope: v1 is large for part-time. Each milestone must be usable alone.
 
 ## 10. Distribution
-Builds stay unsigned until 1.0. Without signing, macOS Gatekeeper blocks the first launch (workaround: right-click → Open, or `xattr -dr com.apple.quarantine Aven.app`) and Windows SmartScreen shows a warning. Signing later: Apple Developer Program (99 USD/year) for macOS signing + notarization; for Windows, Azure Trusted Signing or an OV certificate. Linux AppImage/deb need no signing. Releases via GitHub Releases + electron-updater.
+No Apple Developer ID until 1.0. macOS builds are signed with one self-signed identity ("Aven Self-Signed Code Signing", repo secrets `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD`), not notarized, hardened runtime off. Gatekeeper still blocks the first launch (Open Anyway, or right-click → Open), but in-app updates work: Squirrel.Mac installs an update only if its signature meets the running app's designated requirement (`identifier "dev.aven.desktop" and certificate leaf = H"…"`), which an ad-hoc signature never can. The identity must never change between releases (a new certificate breaks updates for every installed copy; users would reinstall by hand). `.github/workflows/update-gate.yml` proves it on every tag: 0.0.2 meets 0.0.1's requirement, an ad-hoc copy does not, and 0.0.1 updates itself to 0.0.2 from a localhost feed. Windows stays unsigned (SmartScreen warns); Linux needs no signing. Releases via GitHub Releases + electron-updater: latest-mac.yml (both arch zips, from one electron-builder run), latest.yml, latest-linux.yml, blockmaps. Signing later: Apple Developer Program for signing + notarization (changing the identity then needs one manual reinstall); for Windows, Azure Trusted Signing or an OV certificate.
 
 ## 11. License
 Apache-2.0: permissive like MIT (Orca uses MIT, Vibe Kanban Apache-2.0), plus an explicit patent grant and contribution terms. AGPL-3.0 (Coder, Claude Squad) is the alternative if you want to stop closed-source hosted forks, at the cost of fewer corporate contributors.

@@ -57,13 +57,18 @@ import type {
   WorktreePullRequest,
 } from "./gen/aven/v1/github_pb.js";
 import type {
+  ContentMatches,
   DirListing,
   FileChange,
   FileChunk,
   FileEntry,
+  FindFilesRequestSchema,
+  FoundFiles,
+  GitPathStatusList,
   ListDirRequestSchema,
   ReadFileRequestSchema,
   RenamePathRequestSchema,
+  SearchContentRequestSchema,
   StartTransferRequestSchema,
   Transfer,
   WatchPathRequestSchema,
@@ -424,6 +429,30 @@ export class AvenClient {
 
   watchPath(req: Init<typeof WatchPathRequestSchema>, onChange: (c: FileChange) => void): Subscription {
     return this.subscribe({ case: "watchPath", value: req }, "fileChange", onChange);
+  }
+
+  /** Fuzzy file-name search under root; resolves with the ranked list. Abort to cancel. */
+  findFiles(req: Init<typeof FindFilesRequestSchema>, signal?: AbortSignal): Promise<FoundFiles> {
+    return new Promise((resolve, reject) => {
+      let result: FoundFiles | null = null;
+      const sub = this.subscribe({ case: "findFiles", value: req }, "foundFiles", (f) => (result = f));
+      const abort = () => sub.cancel();
+      signal?.addEventListener("abort", abort, { once: true });
+      sub.done.then(
+        () => (signal?.aborted ? reject(abortReason(signal)) : result ? resolve(result) : reject(new AvenError(ErrorCode.INTERNAL, "find_files ended without results"))),
+        reject,
+      ).finally(() => signal?.removeEventListener("abort", abort));
+    });
+  }
+
+  /** Text search under root: batches of matches stream to onBatch; the last has done set. Cancel when the query changes. */
+  searchContent(req: Init<typeof SearchContentRequestSchema>, onBatch: (m: ContentMatches) => void): Subscription {
+    return this.subscribe({ case: "searchContent", value: req }, "contentMatches", onBatch);
+  }
+
+  /** Changed, untracked and ignored paths under root (git status), relative to it. */
+  gitPathStatus(root: string): Promise<GitPathStatusList> {
+    return this.request({ case: "gitPathStatus", value: { root } }, "gitPathStatusList");
   }
 
   /** Host only: copy between machines ("" = host). Progress via transferUpserted events. */

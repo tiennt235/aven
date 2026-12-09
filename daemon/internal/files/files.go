@@ -1,6 +1,7 @@
 // Package files serves file access on this daemon's machine (list_dir,
 // stat_path, read_file, write_file, make_dir, rename_path, delete_path,
-// watch_path) and, on the host daemon, transfers between machines
+// watch_path), search (find_files, search_content, git_path_status) and,
+// on the host daemon, transfers between machines
 // (start/list/cancel_transfer, transfer_upserted events).
 //
 // File calls act as the daemon's user with no sandboxing beyond requiring
@@ -26,6 +27,10 @@ type Options struct {
 	// Remote enables transfers to and from remote machines. Nil limits
 	// transfers to this machine.
 	Remote Remote
+
+	// searchEngine forces a search_content engine (tests): engineRg,
+	// engineGit or engineWalk. Empty picks the first available.
+	searchEngine string
 }
 
 // Service is safe for concurrent use.
@@ -33,6 +38,7 @@ type Service struct {
 	bus       *events.Bus
 	opts      Options
 	transfers *transfers
+	fileLists fileLists
 }
 
 // New returns the service.
@@ -120,6 +126,25 @@ func (s *Service) Register(srv *rpc.Server) {
 		return watch(ctx, p, req.GetRecursive(), func(c *avenv1.FileChange) error {
 			return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_FileChange{FileChange: c}})
 		})
+	})
+	srv.Stream("find_files", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		found, err := s.findFiles(ctx, f.GetFindFiles())
+		if err != nil {
+			return err
+		}
+		return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_FoundFiles{FoundFiles: found}})
+	})
+	srv.Stream("search_content", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		return s.searchContent(ctx, f.GetSearchContent(), func(m *avenv1.ContentMatches) error {
+			return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_ContentMatches{ContentMatches: m}})
+		})
+	})
+	srv.Unary("git_path_status", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		l, err := gitPathStatus(ctx, f.GetGitPathStatus().GetRoot())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GitPathStatusList{GitPathStatusList: l}}, nil
 	})
 
 	srv.Unary("start_transfer", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {

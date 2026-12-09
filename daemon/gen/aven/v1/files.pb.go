@@ -1311,6 +1311,684 @@ func (x *CancelTransferRequest) GetTransferId() string {
 	return ""
 }
 
+// Stream: one found_files frame, then end.
+type FindFilesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Root  string                 `protobuf:"bytes,1,opt,name=root,proto3" json:"root,omitempty"`
+	// Fuzzy, case-insensitive. Empty lists the first files.
+	Query string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
+	// Default 100, max 1000.
+	Limit uint32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	// Also list git-ignored files (.git itself is never listed).
+	IncludeIgnored bool `protobuf:"varint,4,opt,name=include_ignored,json=includeIgnored,proto3" json:"include_ignored,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *FindFilesRequest) Reset() {
+	*x = FindFilesRequest{}
+	mi := &file_aven_v1_files_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FindFilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FindFilesRequest) ProtoMessage() {}
+
+func (x *FindFilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FindFilesRequest.ProtoReflect.Descriptor instead.
+func (*FindFilesRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *FindFilesRequest) GetRoot() string {
+	if x != nil {
+		return x.Root
+	}
+	return ""
+}
+
+func (x *FindFilesRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *FindFilesRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *FindFilesRequest) GetIncludeIgnored() bool {
+	if x != nil {
+		return x.IncludeIgnored
+	}
+	return false
+}
+
+type FoundFile struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Relative to the root.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Higher is better; results come best first.
+	Score int32 `protobuf:"varint,2,opt,name=score,proto3" json:"score,omitempty"`
+	// Matched characters, as UTF-16 offsets into path (for highlighting).
+	Positions     []uint32 `protobuf:"varint,3,rep,packed,name=positions,proto3" json:"positions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FoundFile) Reset() {
+	*x = FoundFile{}
+	mi := &file_aven_v1_files_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FoundFile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FoundFile) ProtoMessage() {}
+
+func (x *FoundFile) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FoundFile.ProtoReflect.Descriptor instead.
+func (*FoundFile) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *FoundFile) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FoundFile) GetScore() int32 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *FoundFile) GetPositions() []uint32 {
+	if x != nil {
+		return x.Positions
+	}
+	return nil
+}
+
+type FoundFiles struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Files []*FoundFile           `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
+	// Paths considered (the worktree's file count, up to the scan cap).
+	Scanned uint32 `protobuf:"varint,2,opt,name=scanned,proto3" json:"scanned,omitempty"`
+	// More paths matched than the limit, or the scan cap was reached.
+	Truncated     bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FoundFiles) Reset() {
+	*x = FoundFiles{}
+	mi := &file_aven_v1_files_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FoundFiles) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FoundFiles) ProtoMessage() {}
+
+func (x *FoundFiles) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FoundFiles.ProtoReflect.Descriptor instead.
+func (*FoundFiles) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *FoundFiles) GetFiles() []*FoundFile {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
+func (x *FoundFiles) GetScanned() uint32 {
+	if x != nil {
+		return x.Scanned
+	}
+	return 0
+}
+
+func (x *FoundFiles) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+// Stream of content_matches frames (batches); the last has done = true.
+type SearchContentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Root          string                 `protobuf:"bytes,1,opt,name=root,proto3" json:"root,omitempty"`
+	Query         string                 `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
+	CaseSensitive bool                   `protobuf:"varint,3,opt,name=case_sensitive,json=caseSensitive,proto3" json:"case_sensitive,omitempty"`
+	WholeWord     bool                   `protobuf:"varint,4,opt,name=whole_word,json=wholeWord,proto3" json:"whole_word,omitempty"`
+	// query is a regular expression (RE2 syntax) instead of literal text.
+	Regex bool `protobuf:"varint,5,opt,name=regex,proto3" json:"regex,omitempty"`
+	// Globs on the relative path ("*.ts", "src/**", "{a,b}/*.go"). A glob
+	// without "/" matches the base name at any depth. Empty include means
+	// every file.
+	Include []string `protobuf:"bytes,6,rep,name=include,proto3" json:"include,omitempty"`
+	Exclude []string `protobuf:"bytes,7,rep,name=exclude,proto3" json:"exclude,omitempty"`
+	// Matches to return. Default 2000, max 20000.
+	Limit         uint32 `protobuf:"varint,8,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchContentRequest) Reset() {
+	*x = SearchContentRequest{}
+	mi := &file_aven_v1_files_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchContentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchContentRequest) ProtoMessage() {}
+
+func (x *SearchContentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchContentRequest.ProtoReflect.Descriptor instead.
+func (*SearchContentRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *SearchContentRequest) GetRoot() string {
+	if x != nil {
+		return x.Root
+	}
+	return ""
+}
+
+func (x *SearchContentRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *SearchContentRequest) GetCaseSensitive() bool {
+	if x != nil {
+		return x.CaseSensitive
+	}
+	return false
+}
+
+func (x *SearchContentRequest) GetWholeWord() bool {
+	if x != nil {
+		return x.WholeWord
+	}
+	return false
+}
+
+func (x *SearchContentRequest) GetRegex() bool {
+	if x != nil {
+		return x.Regex
+	}
+	return false
+}
+
+func (x *SearchContentRequest) GetInclude() []string {
+	if x != nil {
+		return x.Include
+	}
+	return nil
+}
+
+func (x *SearchContentRequest) GetExclude() []string {
+	if x != nil {
+		return x.Exclude
+	}
+	return nil
+}
+
+func (x *SearchContentRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type MatchRange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// UTF-16 offsets into ContentMatch.preview, end exclusive.
+	Start         uint32 `protobuf:"varint,1,opt,name=start,proto3" json:"start,omitempty"`
+	End           uint32 `protobuf:"varint,2,opt,name=end,proto3" json:"end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MatchRange) Reset() {
+	*x = MatchRange{}
+	mi := &file_aven_v1_files_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MatchRange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MatchRange) ProtoMessage() {}
+
+func (x *MatchRange) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MatchRange.ProtoReflect.Descriptor instead.
+func (*MatchRange) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *MatchRange) GetStart() uint32 {
+	if x != nil {
+		return x.Start
+	}
+	return 0
+}
+
+func (x *MatchRange) GetEnd() uint32 {
+	if x != nil {
+		return x.End
+	}
+	return 0
+}
+
+// One matching line.
+type ContentMatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Relative to the root.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// 1-based.
+	Line uint32 `protobuf:"varint,2,opt,name=line,proto3" json:"line,omitempty"`
+	// 1-based UTF-16 column of the first match in the full line.
+	Column uint32 `protobuf:"varint,3,opt,name=column,proto3" json:"column,omitempty"`
+	// The line, cut around the first match when long.
+	Preview       string        `protobuf:"bytes,4,opt,name=preview,proto3" json:"preview,omitempty"`
+	Ranges        []*MatchRange `protobuf:"bytes,5,rep,name=ranges,proto3" json:"ranges,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContentMatch) Reset() {
+	*x = ContentMatch{}
+	mi := &file_aven_v1_files_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContentMatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContentMatch) ProtoMessage() {}
+
+func (x *ContentMatch) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContentMatch.ProtoReflect.Descriptor instead.
+func (*ContentMatch) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ContentMatch) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ContentMatch) GetLine() uint32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *ContentMatch) GetColumn() uint32 {
+	if x != nil {
+		return x.Column
+	}
+	return 0
+}
+
+func (x *ContentMatch) GetPreview() string {
+	if x != nil {
+		return x.Preview
+	}
+	return ""
+}
+
+func (x *ContentMatch) GetRanges() []*MatchRange {
+	if x != nil {
+		return x.Ranges
+	}
+	return nil
+}
+
+type ContentMatches struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Matches []*ContentMatch        `protobuf:"bytes,1,rep,name=matches,proto3" json:"matches,omitempty"`
+	// Set on the last frame.
+	Done bool `protobuf:"varint,2,opt,name=done,proto3" json:"done,omitempty"`
+	// Stopped at the limit (or the timeout) with more to find.
+	Truncated bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// "rg", "git-grep" or "walk".
+	Engine string `protobuf:"bytes,4,opt,name=engine,proto3" json:"engine,omitempty"`
+	// Set with done when the timeout stopped the search.
+	TimedOut      bool `protobuf:"varint,5,opt,name=timed_out,json=timedOut,proto3" json:"timed_out,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContentMatches) Reset() {
+	*x = ContentMatches{}
+	mi := &file_aven_v1_files_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContentMatches) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContentMatches) ProtoMessage() {}
+
+func (x *ContentMatches) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContentMatches.ProtoReflect.Descriptor instead.
+func (*ContentMatches) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ContentMatches) GetMatches() []*ContentMatch {
+	if x != nil {
+		return x.Matches
+	}
+	return nil
+}
+
+func (x *ContentMatches) GetDone() bool {
+	if x != nil {
+		return x.Done
+	}
+	return false
+}
+
+func (x *ContentMatches) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *ContentMatches) GetEngine() string {
+	if x != nil {
+		return x.Engine
+	}
+	return ""
+}
+
+func (x *ContentMatches) GetTimedOut() bool {
+	if x != nil {
+		return x.TimedOut
+	}
+	return false
+}
+
+// Git state of the paths under root, for the file tree. Not a stream.
+type GitPathStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Root          string                 `protobuf:"bytes,1,opt,name=root,proto3" json:"root,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitPathStatusRequest) Reset() {
+	*x = GitPathStatusRequest{}
+	mi := &file_aven_v1_files_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitPathStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitPathStatusRequest) ProtoMessage() {}
+
+func (x *GitPathStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitPathStatusRequest.ProtoReflect.Descriptor instead.
+func (*GitPathStatusRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *GitPathStatusRequest) GetRoot() string {
+	if x != nil {
+		return x.Root
+	}
+	return ""
+}
+
+type GitPathStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Relative to root; a directory ends with "/" (untracked or ignored as a whole).
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// `git status --porcelain` XY code: " M", "A ", "??", "!!", "UU", ...
+	Code          string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitPathStatus) Reset() {
+	*x = GitPathStatus{}
+	mi := &file_aven_v1_files_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitPathStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitPathStatus) ProtoMessage() {}
+
+func (x *GitPathStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitPathStatus.ProtoReflect.Descriptor instead.
+func (*GitPathStatus) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GitPathStatus) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *GitPathStatus) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+type GitPathStatusList struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// False when root is not inside a git work tree (entries is empty).
+	IsRepo  bool             `protobuf:"varint,1,opt,name=is_repo,json=isRepo,proto3" json:"is_repo,omitempty"`
+	Entries []*GitPathStatus `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	// Stopped at 20000 entries.
+	Truncated     bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitPathStatusList) Reset() {
+	*x = GitPathStatusList{}
+	mi := &file_aven_v1_files_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitPathStatusList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitPathStatusList) ProtoMessage() {}
+
+func (x *GitPathStatusList) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitPathStatusList.ProtoReflect.Descriptor instead.
+func (*GitPathStatusList) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GitPathStatusList) GetIsRepo() bool {
+	if x != nil {
+		return x.IsRepo
+	}
+	return false
+}
+
+func (x *GitPathStatusList) GetEntries() []*GitPathStatus {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *GitPathStatusList) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 var File_aven_v1_files_proto protoreflect.FileDescriptor
 
 const file_aven_v1_files_proto_rawDesc = "" +
@@ -1409,7 +2087,56 @@ const file_aven_v1_files_proto_rawDesc = "" +
 	"\x14ListTransfersRequest\"8\n" +
 	"\x15CancelTransferRequest\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
-	"transferId*x\n" +
+	"transferId\"{\n" +
+	"\x10FindFilesRequest\x12\x12\n" +
+	"\x04root\x18\x01 \x01(\tR\x04root\x12\x14\n" +
+	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\rR\x05limit\x12'\n" +
+	"\x0finclude_ignored\x18\x04 \x01(\bR\x0eincludeIgnored\"S\n" +
+	"\tFoundFile\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x14\n" +
+	"\x05score\x18\x02 \x01(\x05R\x05score\x12\x1c\n" +
+	"\tpositions\x18\x03 \x03(\rR\tpositions\"n\n" +
+	"\n" +
+	"FoundFiles\x12(\n" +
+	"\x05files\x18\x01 \x03(\v2\x12.aven.v1.FoundFileR\x05files\x12\x18\n" +
+	"\ascanned\x18\x02 \x01(\rR\ascanned\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\xe6\x01\n" +
+	"\x14SearchContentRequest\x12\x12\n" +
+	"\x04root\x18\x01 \x01(\tR\x04root\x12\x14\n" +
+	"\x05query\x18\x02 \x01(\tR\x05query\x12%\n" +
+	"\x0ecase_sensitive\x18\x03 \x01(\bR\rcaseSensitive\x12\x1d\n" +
+	"\n" +
+	"whole_word\x18\x04 \x01(\bR\twholeWord\x12\x14\n" +
+	"\x05regex\x18\x05 \x01(\bR\x05regex\x12\x18\n" +
+	"\ainclude\x18\x06 \x03(\tR\ainclude\x12\x18\n" +
+	"\aexclude\x18\a \x03(\tR\aexclude\x12\x14\n" +
+	"\x05limit\x18\b \x01(\rR\x05limit\"4\n" +
+	"\n" +
+	"MatchRange\x12\x14\n" +
+	"\x05start\x18\x01 \x01(\rR\x05start\x12\x10\n" +
+	"\x03end\x18\x02 \x01(\rR\x03end\"\x95\x01\n" +
+	"\fContentMatch\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04line\x18\x02 \x01(\rR\x04line\x12\x16\n" +
+	"\x06column\x18\x03 \x01(\rR\x06column\x12\x18\n" +
+	"\apreview\x18\x04 \x01(\tR\apreview\x12+\n" +
+	"\x06ranges\x18\x05 \x03(\v2\x13.aven.v1.MatchRangeR\x06ranges\"\xa8\x01\n" +
+	"\x0eContentMatches\x12/\n" +
+	"\amatches\x18\x01 \x03(\v2\x15.aven.v1.ContentMatchR\amatches\x12\x12\n" +
+	"\x04done\x18\x02 \x01(\bR\x04done\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12\x16\n" +
+	"\x06engine\x18\x04 \x01(\tR\x06engine\x12\x1b\n" +
+	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\"*\n" +
+	"\x14GitPathStatusRequest\x12\x12\n" +
+	"\x04root\x18\x01 \x01(\tR\x04root\"7\n" +
+	"\rGitPathStatus\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"|\n" +
+	"\x11GitPathStatusList\x12\x17\n" +
+	"\ais_repo\x18\x01 \x01(\bR\x06isRepo\x120\n" +
+	"\aentries\x18\x02 \x03(\v2\x16.aven.v1.GitPathStatusR\aentries\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated*x\n" +
 	"\bFileKind\x12\x19\n" +
 	"\x15FILE_KIND_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eFILE_KIND_FILE\x10\x01\x12\x11\n" +
@@ -1443,7 +2170,7 @@ func file_aven_v1_files_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_files_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_aven_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_aven_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_aven_v1_files_proto_goTypes = []any{
 	(FileKind)(0),                 // 0: aven.v1.FileKind
 	(FileChangeOp)(0),             // 1: aven.v1.FileChangeOp
@@ -1465,6 +2192,16 @@ var file_aven_v1_files_proto_goTypes = []any{
 	(*StartTransferRequest)(nil),  // 17: aven.v1.StartTransferRequest
 	(*ListTransfersRequest)(nil),  // 18: aven.v1.ListTransfersRequest
 	(*CancelTransferRequest)(nil), // 19: aven.v1.CancelTransferRequest
+	(*FindFilesRequest)(nil),      // 20: aven.v1.FindFilesRequest
+	(*FoundFile)(nil),             // 21: aven.v1.FoundFile
+	(*FoundFiles)(nil),            // 22: aven.v1.FoundFiles
+	(*SearchContentRequest)(nil),  // 23: aven.v1.SearchContentRequest
+	(*MatchRange)(nil),            // 24: aven.v1.MatchRange
+	(*ContentMatch)(nil),          // 25: aven.v1.ContentMatch
+	(*ContentMatches)(nil),        // 26: aven.v1.ContentMatches
+	(*GitPathStatusRequest)(nil),  // 27: aven.v1.GitPathStatusRequest
+	(*GitPathStatus)(nil),         // 28: aven.v1.GitPathStatus
+	(*GitPathStatusList)(nil),     // 29: aven.v1.GitPathStatusList
 }
 var file_aven_v1_files_proto_depIdxs = []int32{
 	0,  // 0: aven.v1.FileEntry.kind:type_name -> aven.v1.FileKind
@@ -1473,11 +2210,15 @@ var file_aven_v1_files_proto_depIdxs = []int32{
 	1,  // 3: aven.v1.FileChange.op:type_name -> aven.v1.FileChangeOp
 	2,  // 4: aven.v1.Transfer.state:type_name -> aven.v1.TransferState
 	15, // 5: aven.v1.TransferList.transfers:type_name -> aven.v1.Transfer
-	6,  // [6:6] is the sub-list for method output_type
-	6,  // [6:6] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	21, // 6: aven.v1.FoundFiles.files:type_name -> aven.v1.FoundFile
+	24, // 7: aven.v1.ContentMatch.ranges:type_name -> aven.v1.MatchRange
+	25, // 8: aven.v1.ContentMatches.matches:type_name -> aven.v1.ContentMatch
+	28, // 9: aven.v1.GitPathStatusList.entries:type_name -> aven.v1.GitPathStatus
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_files_proto_init() }
@@ -1491,7 +2232,7 @@ func file_aven_v1_files_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_files_proto_rawDesc), len(file_aven_v1_files_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   17,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

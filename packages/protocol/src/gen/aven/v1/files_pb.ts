@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/files.proto.
  */
 export const file_aven_v1_files: GenFile = /*@__PURE__*/
-  fileDesc("ChNhdmVuL3YxL2ZpbGVzLnByb3RvEgdhdmVuLnYxIr0BCglGaWxlRW50cnkSDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEh8KBGtpbmQYAyABKA4yES5hdmVuLnYxLkZpbGVLaW5kEgwKBHNpemUYBCABKAQSDAoEbW9kZRgFIAEoDRIVCg1tdGltZV91bml4X21zGAYgASgDEhMKC2xpbmtfdGFyZ2V0GAcgASgJEisKEGxpbmtfdGFyZ2V0X2tpbmQYCCABKA4yES5hdmVuLnYxLkZpbGVLaW5kIlIKCkRpckxpc3RpbmcSDAoEcGF0aBgBIAEoCRIjCgdlbnRyaWVzGAIgAygLMhIuYXZlbi52MS5GaWxlRW50cnkSEQoJdHJ1bmNhdGVkGAMgASgIIkIKDkxpc3REaXJSZXF1ZXN0EgwKBHBhdGgYASABKAkSEwoLc2hvd19oaWRkZW4YAiABKAgSDQoFbGltaXQYAyABKA0iHwoPU3RhdFBhdGhSZXF1ZXN0EgwKBHBhdGgYASABKAkiPwoPUmVhZEZpbGVSZXF1ZXN0EgwKBHBhdGgYASABKAkSDgoGb2Zmc2V0GAIgASgEEg4KBmxlbmd0aBgDIAEoDSJKCglGaWxlQ2h1bmsSDAoEZGF0YRgBIAEoDBIOCgZvZmZzZXQYAiABKAQSEgoKdG90YWxfc2l6ZRgDIAEoBBILCgNlb2YYBCABKAgiqAEKEFdyaXRlRmlsZVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRkYXRhGAIgASgMEg4KBm9mZnNldBgDIAEoBBIQCgh0cnVuY2F0ZRgEIAEoCBIWCg5jcmVhdGVfcGFyZW50cxgFIAEoCBIeChZleHBlY3RlZF9tdGltZV91bml4X21zGAYgASgDEgwKBG1vZGUYByABKA0SEAoIc2V0X21vZGUYCCABKAgiPQoOTWFrZURpclJlcXVlc3QSDAoEcGF0aBgBIAEoCRIPCgdwYXJlbnRzGAIgASgIEgwKBG1vZGUYAyABKA0iQAoRUmVuYW1lUGF0aFJlcXVlc3QSDAoEZnJvbRgBIAEoCRIKCgJ0bxgCIAEoCRIRCglvdmVyd3JpdGUYAyABKAgiNAoRRGVsZXRlUGF0aFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIRCglyZWN1cnNpdmUYAiABKAgiMwoQV2F0Y2hQYXRoUmVxdWVzdBIMCgRwYXRoGAEgASgJEhEKCXJlY3Vyc2l2ZRgCIAEoCCI9CgpGaWxlQ2hhbmdlEgwKBHBhdGgYASABKAkSIQoCb3AYAiABKA4yFS5hdmVuLnYxLkZpbGVDaGFuZ2VPcCKkAgoIVHJhbnNmZXISCgoCaWQYASABKAkSEwoLc3JjX21hY2hpbmUYAiABKAkSEAoIc3JjX3BhdGgYAyABKAkSEwoLZHN0X21hY2hpbmUYBCABKAkSEAoIZHN0X3BhdGgYBSABKAkSJQoFc3RhdGUYBiABKA4yFi5hdmVuLnYxLlRyYW5zZmVyU3RhdGUSEgoKYnl0ZXNfZG9uZRgHIAEoBBITCgtieXRlc190b3RhbBgIIAEoBBISCgpmaWxlc19kb25lGAkgASgNEhMKC2ZpbGVzX3RvdGFsGAogASgNEg0KBWVycm9yGAsgASgJEhoKEnN0YXJ0ZWRfYXRfdW5peF9tcxgMIAEoAxIaChJ1cGRhdGVkX2F0X3VuaXhfbXMYDSABKAMiNAoMVHJhbnNmZXJMaXN0EiQKCXRyYW5zZmVycxgBIAMoCzIRLmF2ZW4udjEuVHJhbnNmZXIidwoUU3RhcnRUcmFuc2ZlclJlcXVlc3QSEwoLc3JjX21hY2hpbmUYASABKAkSEAoIc3JjX3BhdGgYAiABKAkSEwoLZHN0X21hY2hpbmUYAyABKAkSEAoIZHN0X3BhdGgYBCABKAkSEQoJb3ZlcndyaXRlGAUgASgIIhYKFExpc3RUcmFuc2ZlcnNSZXF1ZXN0IiwKFUNhbmNlbFRyYW5zZmVyUmVxdWVzdBITCgt0cmFuc2Zlcl9pZBgBIAEoCSp4CghGaWxlS2luZBIZChVGSUxFX0tJTkRfVU5TUEVDSUZJRUQQABISCg5GSUxFX0tJTkRfRklMRRABEhEKDUZJTEVfS0lORF9ESVIQAhIVChFGSUxFX0tJTkRfU1lNTElOSxADEhMKD0ZJTEVfS0lORF9PVEhFUhAEKp8BCgxGaWxlQ2hhbmdlT3ASHgoaRklMRV9DSEFOR0VfT1BfVU5TUEVDSUZJRUQQABIaChZGSUxFX0NIQU5HRV9PUF9DUkVBVEVEEAESGwoXRklMRV9DSEFOR0VfT1BfTU9ESUZJRUQQAhIaChZGSUxFX0NIQU5HRV9PUF9SRU1PVkVEEAMSGgoWRklMRV9DSEFOR0VfT1BfUkVOQU1FRBAEKrgBCg1UcmFuc2ZlclN0YXRlEh4KGlRSQU5TRkVSX1NUQVRFX1VOU1BFQ0lGSUVEEAASGQoVVFJBTlNGRVJfU1RBVEVfUVVFVUVEEAESGgoWVFJBTlNGRVJfU1RBVEVfUlVOTklORxACEhcKE1RSQU5TRkVSX1NUQVRFX0RPTkUQAxIZChVUUkFOU0ZFUl9TVEFURV9GQUlMRUQQBBIcChhUUkFOU0ZFUl9TVEFURV9DQU5DRUxMRUQQBUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChNhdmVuL3YxL2ZpbGVzLnByb3RvEgdhdmVuLnYxIr0BCglGaWxlRW50cnkSDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEh8KBGtpbmQYAyABKA4yES5hdmVuLnYxLkZpbGVLaW5kEgwKBHNpemUYBCABKAQSDAoEbW9kZRgFIAEoDRIVCg1tdGltZV91bml4X21zGAYgASgDEhMKC2xpbmtfdGFyZ2V0GAcgASgJEisKEGxpbmtfdGFyZ2V0X2tpbmQYCCABKA4yES5hdmVuLnYxLkZpbGVLaW5kIlIKCkRpckxpc3RpbmcSDAoEcGF0aBgBIAEoCRIjCgdlbnRyaWVzGAIgAygLMhIuYXZlbi52MS5GaWxlRW50cnkSEQoJdHJ1bmNhdGVkGAMgASgIIkIKDkxpc3REaXJSZXF1ZXN0EgwKBHBhdGgYASABKAkSEwoLc2hvd19oaWRkZW4YAiABKAgSDQoFbGltaXQYAyABKA0iHwoPU3RhdFBhdGhSZXF1ZXN0EgwKBHBhdGgYASABKAkiPwoPUmVhZEZpbGVSZXF1ZXN0EgwKBHBhdGgYASABKAkSDgoGb2Zmc2V0GAIgASgEEg4KBmxlbmd0aBgDIAEoDSJKCglGaWxlQ2h1bmsSDAoEZGF0YRgBIAEoDBIOCgZvZmZzZXQYAiABKAQSEgoKdG90YWxfc2l6ZRgDIAEoBBILCgNlb2YYBCABKAgiqAEKEFdyaXRlRmlsZVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRkYXRhGAIgASgMEg4KBm9mZnNldBgDIAEoBBIQCgh0cnVuY2F0ZRgEIAEoCBIWCg5jcmVhdGVfcGFyZW50cxgFIAEoCBIeChZleHBlY3RlZF9tdGltZV91bml4X21zGAYgASgDEgwKBG1vZGUYByABKA0SEAoIc2V0X21vZGUYCCABKAgiPQoOTWFrZURpclJlcXVlc3QSDAoEcGF0aBgBIAEoCRIPCgdwYXJlbnRzGAIgASgIEgwKBG1vZGUYAyABKA0iQAoRUmVuYW1lUGF0aFJlcXVlc3QSDAoEZnJvbRgBIAEoCRIKCgJ0bxgCIAEoCRIRCglvdmVyd3JpdGUYAyABKAgiNAoRRGVsZXRlUGF0aFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIRCglyZWN1cnNpdmUYAiABKAgiMwoQV2F0Y2hQYXRoUmVxdWVzdBIMCgRwYXRoGAEgASgJEhEKCXJlY3Vyc2l2ZRgCIAEoCCI9CgpGaWxlQ2hhbmdlEgwKBHBhdGgYASABKAkSIQoCb3AYAiABKA4yFS5hdmVuLnYxLkZpbGVDaGFuZ2VPcCKkAgoIVHJhbnNmZXISCgoCaWQYASABKAkSEwoLc3JjX21hY2hpbmUYAiABKAkSEAoIc3JjX3BhdGgYAyABKAkSEwoLZHN0X21hY2hpbmUYBCABKAkSEAoIZHN0X3BhdGgYBSABKAkSJQoFc3RhdGUYBiABKA4yFi5hdmVuLnYxLlRyYW5zZmVyU3RhdGUSEgoKYnl0ZXNfZG9uZRgHIAEoBBITCgtieXRlc190b3RhbBgIIAEoBBISCgpmaWxlc19kb25lGAkgASgNEhMKC2ZpbGVzX3RvdGFsGAogASgNEg0KBWVycm9yGAsgASgJEhoKEnN0YXJ0ZWRfYXRfdW5peF9tcxgMIAEoAxIaChJ1cGRhdGVkX2F0X3VuaXhfbXMYDSABKAMiNAoMVHJhbnNmZXJMaXN0EiQKCXRyYW5zZmVycxgBIAMoCzIRLmF2ZW4udjEuVHJhbnNmZXIidwoUU3RhcnRUcmFuc2ZlclJlcXVlc3QSEwoLc3JjX21hY2hpbmUYASABKAkSEAoIc3JjX3BhdGgYAiABKAkSEwoLZHN0X21hY2hpbmUYAyABKAkSEAoIZHN0X3BhdGgYBCABKAkSEQoJb3ZlcndyaXRlGAUgASgIIhYKFExpc3RUcmFuc2ZlcnNSZXF1ZXN0IiwKFUNhbmNlbFRyYW5zZmVyUmVxdWVzdBITCgt0cmFuc2Zlcl9pZBgBIAEoCSJXChBGaW5kRmlsZXNSZXF1ZXN0EgwKBHJvb3QYASABKAkSDQoFcXVlcnkYAiABKAkSDQoFbGltaXQYAyABKA0SFwoPaW5jbHVkZV9pZ25vcmVkGAQgASgIIjsKCUZvdW5kRmlsZRIMCgRwYXRoGAEgASgJEg0KBXNjb3JlGAIgASgFEhEKCXBvc2l0aW9ucxgDIAMoDSJTCgpGb3VuZEZpbGVzEiEKBWZpbGVzGAEgAygLMhIuYXZlbi52MS5Gb3VuZEZpbGUSDwoHc2Nhbm5lZBgCIAEoDRIRCgl0cnVuY2F0ZWQYAyABKAginwEKFFNlYXJjaENvbnRlbnRSZXF1ZXN0EgwKBHJvb3QYASABKAkSDQoFcXVlcnkYAiABKAkSFgoOY2FzZV9zZW5zaXRpdmUYAyABKAgSEgoKd2hvbGVfd29yZBgEIAEoCBINCgVyZWdleBgFIAEoCBIPCgdpbmNsdWRlGAYgAygJEg8KB2V4Y2x1ZGUYByADKAkSDQoFbGltaXQYCCABKA0iKAoKTWF0Y2hSYW5nZRINCgVzdGFydBgBIAEoDRILCgNlbmQYAiABKA0icAoMQ29udGVudE1hdGNoEgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoDRIOCgZjb2x1bW4YAyABKA0SDwoHcHJldmlldxgEIAEoCRIjCgZyYW5nZXMYBSADKAsyEy5hdmVuLnYxLk1hdGNoUmFuZ2UifAoOQ29udGVudE1hdGNoZXMSJgoHbWF0Y2hlcxgBIAMoCzIVLmF2ZW4udjEuQ29udGVudE1hdGNoEgwKBGRvbmUYAiABKAgSEQoJdHJ1bmNhdGVkGAMgASgIEg4KBmVuZ2luZRgEIAEoCRIRCgl0aW1lZF9vdXQYBSABKAgiJAoUR2l0UGF0aFN0YXR1c1JlcXVlc3QSDAoEcm9vdBgBIAEoCSIrCg1HaXRQYXRoU3RhdHVzEgwKBHBhdGgYASABKAkSDAoEY29kZRgCIAEoCSJgChFHaXRQYXRoU3RhdHVzTGlzdBIPCgdpc19yZXBvGAEgASgIEicKB2VudHJpZXMYAiADKAsyFi5hdmVuLnYxLkdpdFBhdGhTdGF0dXMSEQoJdHJ1bmNhdGVkGAMgASgIKngKCEZpbGVLaW5kEhkKFUZJTEVfS0lORF9VTlNQRUNJRklFRBAAEhIKDkZJTEVfS0lORF9GSUxFEAESEQoNRklMRV9LSU5EX0RJUhACEhUKEUZJTEVfS0lORF9TWU1MSU5LEAMSEwoPRklMRV9LSU5EX09USEVSEAQqnwEKDEZpbGVDaGFuZ2VPcBIeChpGSUxFX0NIQU5HRV9PUF9VTlNQRUNJRklFRBAAEhoKFkZJTEVfQ0hBTkdFX09QX0NSRUFURUQQARIbChdGSUxFX0NIQU5HRV9PUF9NT0RJRklFRBACEhoKFkZJTEVfQ0hBTkdFX09QX1JFTU9WRUQQAxIaChZGSUxFX0NIQU5HRV9PUF9SRU5BTUVEEAQquAEKDVRyYW5zZmVyU3RhdGUSHgoaVFJBTlNGRVJfU1RBVEVfVU5TUEVDSUZJRUQQABIZChVUUkFOU0ZFUl9TVEFURV9RVUVVRUQQARIaChZUUkFOU0ZFUl9TVEFURV9SVU5OSU5HEAISFwoTVFJBTlNGRVJfU1RBVEVfRE9ORRADEhkKFVRSQU5TRkVSX1NUQVRFX0ZBSUxFRBAEEhwKGFRSQU5TRkVSX1NUQVRFX0NBTkNFTExFRBAFQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
 
 /**
  * @generated from message aven.v1.FileEntry
@@ -551,6 +551,364 @@ export type CancelTransferRequest = Message<"aven.v1.CancelTransferRequest"> & {
  */
 export const CancelTransferRequestSchema: GenMessage<CancelTransferRequest> = /*@__PURE__*/
   messageDesc(file_aven_v1_files, 16);
+
+/**
+ * Stream: one found_files frame, then end.
+ *
+ * @generated from message aven.v1.FindFilesRequest
+ */
+export type FindFilesRequest = Message<"aven.v1.FindFilesRequest"> & {
+  /**
+   * @generated from field: string root = 1;
+   */
+  root: string;
+
+  /**
+   * Fuzzy, case-insensitive. Empty lists the first files.
+   *
+   * @generated from field: string query = 2;
+   */
+  query: string;
+
+  /**
+   * Default 100, max 1000.
+   *
+   * @generated from field: uint32 limit = 3;
+   */
+  limit: number;
+
+  /**
+   * Also list git-ignored files (.git itself is never listed).
+   *
+   * @generated from field: bool include_ignored = 4;
+   */
+  includeIgnored: boolean;
+};
+
+/**
+ * Describes the message aven.v1.FindFilesRequest.
+ * Use `create(FindFilesRequestSchema)` to create a new message.
+ */
+export const FindFilesRequestSchema: GenMessage<FindFilesRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 17);
+
+/**
+ * @generated from message aven.v1.FoundFile
+ */
+export type FoundFile = Message<"aven.v1.FoundFile"> & {
+  /**
+   * Relative to the root.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * Higher is better; results come best first.
+   *
+   * @generated from field: int32 score = 2;
+   */
+  score: number;
+
+  /**
+   * Matched characters, as UTF-16 offsets into path (for highlighting).
+   *
+   * @generated from field: repeated uint32 positions = 3;
+   */
+  positions: number[];
+};
+
+/**
+ * Describes the message aven.v1.FoundFile.
+ * Use `create(FoundFileSchema)` to create a new message.
+ */
+export const FoundFileSchema: GenMessage<FoundFile> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 18);
+
+/**
+ * @generated from message aven.v1.FoundFiles
+ */
+export type FoundFiles = Message<"aven.v1.FoundFiles"> & {
+  /**
+   * @generated from field: repeated aven.v1.FoundFile files = 1;
+   */
+  files: FoundFile[];
+
+  /**
+   * Paths considered (the worktree's file count, up to the scan cap).
+   *
+   * @generated from field: uint32 scanned = 2;
+   */
+  scanned: number;
+
+  /**
+   * More paths matched than the limit, or the scan cap was reached.
+   *
+   * @generated from field: bool truncated = 3;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message aven.v1.FoundFiles.
+ * Use `create(FoundFilesSchema)` to create a new message.
+ */
+export const FoundFilesSchema: GenMessage<FoundFiles> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 19);
+
+/**
+ * Stream of content_matches frames (batches); the last has done = true.
+ *
+ * @generated from message aven.v1.SearchContentRequest
+ */
+export type SearchContentRequest = Message<"aven.v1.SearchContentRequest"> & {
+  /**
+   * @generated from field: string root = 1;
+   */
+  root: string;
+
+  /**
+   * @generated from field: string query = 2;
+   */
+  query: string;
+
+  /**
+   * @generated from field: bool case_sensitive = 3;
+   */
+  caseSensitive: boolean;
+
+  /**
+   * @generated from field: bool whole_word = 4;
+   */
+  wholeWord: boolean;
+
+  /**
+   * query is a regular expression (RE2 syntax) instead of literal text.
+   *
+   * @generated from field: bool regex = 5;
+   */
+  regex: boolean;
+
+  /**
+   * Globs on the relative path ("*.ts", "src/**", "{a,b}/*.go"). A glob
+   * without "/" matches the base name at any depth. Empty include means
+   * every file.
+   *
+   * @generated from field: repeated string include = 6;
+   */
+  include: string[];
+
+  /**
+   * @generated from field: repeated string exclude = 7;
+   */
+  exclude: string[];
+
+  /**
+   * Matches to return. Default 2000, max 20000.
+   *
+   * @generated from field: uint32 limit = 8;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message aven.v1.SearchContentRequest.
+ * Use `create(SearchContentRequestSchema)` to create a new message.
+ */
+export const SearchContentRequestSchema: GenMessage<SearchContentRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 20);
+
+/**
+ * @generated from message aven.v1.MatchRange
+ */
+export type MatchRange = Message<"aven.v1.MatchRange"> & {
+  /**
+   * UTF-16 offsets into ContentMatch.preview, end exclusive.
+   *
+   * @generated from field: uint32 start = 1;
+   */
+  start: number;
+
+  /**
+   * @generated from field: uint32 end = 2;
+   */
+  end: number;
+};
+
+/**
+ * Describes the message aven.v1.MatchRange.
+ * Use `create(MatchRangeSchema)` to create a new message.
+ */
+export const MatchRangeSchema: GenMessage<MatchRange> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 21);
+
+/**
+ * One matching line.
+ *
+ * @generated from message aven.v1.ContentMatch
+ */
+export type ContentMatch = Message<"aven.v1.ContentMatch"> & {
+  /**
+   * Relative to the root.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * 1-based.
+   *
+   * @generated from field: uint32 line = 2;
+   */
+  line: number;
+
+  /**
+   * 1-based UTF-16 column of the first match in the full line.
+   *
+   * @generated from field: uint32 column = 3;
+   */
+  column: number;
+
+  /**
+   * The line, cut around the first match when long.
+   *
+   * @generated from field: string preview = 4;
+   */
+  preview: string;
+
+  /**
+   * @generated from field: repeated aven.v1.MatchRange ranges = 5;
+   */
+  ranges: MatchRange[];
+};
+
+/**
+ * Describes the message aven.v1.ContentMatch.
+ * Use `create(ContentMatchSchema)` to create a new message.
+ */
+export const ContentMatchSchema: GenMessage<ContentMatch> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 22);
+
+/**
+ * @generated from message aven.v1.ContentMatches
+ */
+export type ContentMatches = Message<"aven.v1.ContentMatches"> & {
+  /**
+   * @generated from field: repeated aven.v1.ContentMatch matches = 1;
+   */
+  matches: ContentMatch[];
+
+  /**
+   * Set on the last frame.
+   *
+   * @generated from field: bool done = 2;
+   */
+  done: boolean;
+
+  /**
+   * Stopped at the limit (or the timeout) with more to find.
+   *
+   * @generated from field: bool truncated = 3;
+   */
+  truncated: boolean;
+
+  /**
+   * "rg", "git-grep" or "walk".
+   *
+   * @generated from field: string engine = 4;
+   */
+  engine: string;
+
+  /**
+   * Set with done when the timeout stopped the search.
+   *
+   * @generated from field: bool timed_out = 5;
+   */
+  timedOut: boolean;
+};
+
+/**
+ * Describes the message aven.v1.ContentMatches.
+ * Use `create(ContentMatchesSchema)` to create a new message.
+ */
+export const ContentMatchesSchema: GenMessage<ContentMatches> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 23);
+
+/**
+ * Git state of the paths under root, for the file tree. Not a stream.
+ *
+ * @generated from message aven.v1.GitPathStatusRequest
+ */
+export type GitPathStatusRequest = Message<"aven.v1.GitPathStatusRequest"> & {
+  /**
+   * @generated from field: string root = 1;
+   */
+  root: string;
+};
+
+/**
+ * Describes the message aven.v1.GitPathStatusRequest.
+ * Use `create(GitPathStatusRequestSchema)` to create a new message.
+ */
+export const GitPathStatusRequestSchema: GenMessage<GitPathStatusRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 24);
+
+/**
+ * @generated from message aven.v1.GitPathStatus
+ */
+export type GitPathStatus = Message<"aven.v1.GitPathStatus"> & {
+  /**
+   * Relative to root; a directory ends with "/" (untracked or ignored as a whole).
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * `git status --porcelain` XY code: " M", "A ", "??", "!!", "UU", ...
+   *
+   * @generated from field: string code = 2;
+   */
+  code: string;
+};
+
+/**
+ * Describes the message aven.v1.GitPathStatus.
+ * Use `create(GitPathStatusSchema)` to create a new message.
+ */
+export const GitPathStatusSchema: GenMessage<GitPathStatus> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 25);
+
+/**
+ * @generated from message aven.v1.GitPathStatusList
+ */
+export type GitPathStatusList = Message<"aven.v1.GitPathStatusList"> & {
+  /**
+   * False when root is not inside a git work tree (entries is empty).
+   *
+   * @generated from field: bool is_repo = 1;
+   */
+  isRepo: boolean;
+
+  /**
+   * @generated from field: repeated aven.v1.GitPathStatus entries = 2;
+   */
+  entries: GitPathStatus[];
+
+  /**
+   * Stopped at 20000 entries.
+   *
+   * @generated from field: bool truncated = 3;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message aven.v1.GitPathStatusList.
+ * Use `create(GitPathStatusListSchema)` to create a new message.
+ */
+export const GitPathStatusListSchema: GenMessage<GitPathStatusList> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 26);
 
 /**
  * @generated from enum aven.v1.FileKind

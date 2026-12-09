@@ -69,7 +69,8 @@
 .sessions-table .col-machine { width: 76px; }
 .sessions-table .col-here { width: 76px; }
 .sessions-table .col-age { width: 68px; padding-right: 12px; }
-.sessions-table .col-state { width: 76px; }
+.sessions-table .col-state { width: 104px; }
+.session-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .sessions-table .col-actions { width: 120px; }
 /* Where: the project / worktree, with the directory on a muted second line. */
 .where-cell > span { display: block; }

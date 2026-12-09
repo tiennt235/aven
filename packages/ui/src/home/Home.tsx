@@ -223,7 +223,7 @@ export function Home({
           </section>
         </aside>
       </div>
-      <SessionsTable entries={connected} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} />
+      <SessionsTable entries={connected} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onAll={() => onView({ kind: "agents" })} />
     </div>
   );
 }

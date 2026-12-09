@@ -194,7 +194,7 @@ describe("URLs from agents", () => {
     const s = remote.addSession({ worktreeId: remoteWt.id });
     const bh = fakeBrowserHost();
     const { openExternal } = start(d, { browserHost: bh.host });
-    await within(main()).findByRole("heading", { name: "Sessions" });
+    await within(main()).findByRole("heading", { name: "Agents" });
     await waitFor(() => expect(remote.callsOf("watchEvents").length).toBeGreaterThan(0));
 
     act(() => remote.requestUrl("http://localhost:5173/app/login?next=%2F#top", s.id));

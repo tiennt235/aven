@@ -162,6 +162,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v5
         with:
+          # Only the packages: the update gate's test builds are artifacts too.
+          pattern: aven-*
           path: dist
           merge-multiple: true
       - name: Checksums

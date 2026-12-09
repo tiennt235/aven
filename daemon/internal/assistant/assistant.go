@@ -65,6 +65,13 @@ type Options struct {
 	RunTimeout time.Duration
 	// Now overrides the clock (tests).
 	Now func() time.Time
+	// Usage records rate-limit events of the CLI streams; nil ignores them.
+	Usage UsageRecorder
+}
+
+// UsageRecorder is the part of *usage.Service the assistant uses.
+type UsageRecorder interface {
+	ObserveLimit(cli, status, limitType string, resetsAtUnixMs int64)
 }
 
 // Service is safe for concurrent use.

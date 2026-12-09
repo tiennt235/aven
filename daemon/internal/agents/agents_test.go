@@ -180,9 +180,13 @@ func TestStartArgvAndEnvPerKind(t *testing.T) {
 					Matcher string
 					Hooks   []struct{ Type, Command string }
 				}
+				StatusLine struct{ Type, Command string }
 			}
 			if err := json.Unmarshal(b, &cfg); err != nil {
 				t.Fatal(err)
+			}
+			if sl := cfg.StatusLine; sl.Type != "command" || !strings.HasPrefix(sl.Command, "'/opt/my aven/avend' statusline --socket ") {
+				t.Fatalf("statusLine = %+v", sl)
 			}
 			for _, ev := range claudeHookEvents {
 				h := cfg.Hooks[ev]

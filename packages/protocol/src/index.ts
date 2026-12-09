@@ -11,3 +11,5 @@ export * from "./gen/aven/v1/ports_pb.js";
 export * from "./gen/aven/v1/profiles_pb.js";
 export * from "./gen/aven/v1/projects_pb.js";
 export * from "./gen/aven/v1/sessions_pb.js";
+export * from "./gen/aven/v1/stats_pb.js";
+export * from "./gen/aven/v1/usage_pb.js";

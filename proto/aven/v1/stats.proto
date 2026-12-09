@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// Streams machine_stats frames every interval_ms (default 2000, at least
+// 1000) until cancelled. Nothing is sampled while nobody watches. The
+// first frame comes about half a second after the call, once CPU and
+// network rates have a baseline.
+message WatchMachineStatsRequest {
+  uint32 interval_ms = 1;
+}
+
+message DiskUsage {
+  // The path measured: the home directory, or a project root on another
+  // filesystem.
+  string path = 1;
+  uint64 used_bytes = 2;
+  uint64 total_bytes = 3;
+}
+
+message MachineStats {
+  int64 sampled_at_unix_ms = 1;
+  // All cores together, 0 to 100.
+  double cpu_percent = 2;
+  uint32 cpu_count = 3;
+  // 1, 5 and 15 minutes; empty where the OS has none (Windows).
+  repeated double load_average = 4;
+  uint64 mem_used_bytes = 5;
+  uint64 mem_total_bytes = 6;
+  uint64 swap_used_bytes = 7;
+  uint64 swap_total_bytes = 8;
+  // The home directory's filesystem first, then project roots on others.
+  repeated DiskUsage disks = 9;
+  // Summed over interfaces other than loopback.
+  double net_rx_bytes_per_sec = 10;
+  double net_tx_bytes_per_sec = 11;
+  // Readers this OS lacks or that failed this time: "cpu", "load",
+  // "memory", "swap", "disk", "net". Their fields are zero.
+  repeated string unavailable = 12;
+}

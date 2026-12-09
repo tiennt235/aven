@@ -45,10 +45,11 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
   let daemon: ChildProcess;
   let ws: WebSocket;
   let client: AvenClient;
+  let sock: string;
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "aven-"));
-    const sock = win ? `\\\\.\\pipe\\aven-it-${randomBytes(6).toString("hex")}` : join(dir, "d.sock");
+    sock = win ? `\\\\.\\pipe\\aven-it-${randomBytes(6).toString("hex")}` : join(dir, "d.sock");
     // A fake `claude` for distill: answers with a canned draft, or sleeps
     // (recording its pid) when the prompt says SLOW.
     const fakeBin = join(dir, "bin");
@@ -102,6 +103,8 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
       env: {
         ...process.env,
         AVEN_HOME: join(dir, "home"),
+        // No usage from the user's own Codex sessions.
+        CODEX_HOME: join(dir, "codex"),
         // The fake CLIs must stay first on PATH.
         AVEN_SKIP_SHELL_PATH: "1",
         PATH: `${fakeBin}${delimiter}${process.env.PATH}`,
@@ -437,5 +440,44 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(sessions.find((x) => x.id === a.sessionId)?.agentId).toBe(a.id);
     await client.stopAgent(a.id);
     await expect(client.startAgent({ kind: "shell", argv: ["true"] })).rejects.toThrow(/worktree_id is required/);
+  });
+  it.skipIf(win)("records Claude Code usage from avend statusline and streams machine stats", async () => {
+    const events: string[] = [];
+    const sub = client.watchEvents((e) => {
+      if (e.kind.case === "usageUpserted") events.push(e.kind.value.cli);
+    });
+    // Before the first reply there are no rate_limits.
+    expect(await client.getUsage()).toEqual([]);
+    const input = JSON.stringify({
+      session_id: "s1",
+      model: { id: "claude-opus-5-5", display_name: "Opus 5.5" },
+      workspace: { project_dir: dir },
+      rate_limits: { five_hour: { used_percentage: 4, resets_at: 1796821200 }, seven_day: { used_percentage: 27, resets_at: 1796986800 } },
+    });
+    // What Claude Code runs; no statusLine of the user's (empty config dir), so it prints nothing.
+    const out = execFileSync(bin, ["statusline", "--socket", sock], { input, env: { ...process.env, CLAUDE_CONFIG_DIR: join(dir, "claude") } });
+    expect(out.toString()).toBe("");
+    const [snap] = await client.getUsage();
+    expect(snap).toMatchObject({ cli: "claude-code", source: "statusline", model: "Opus 5.5", sessionId: "s1" });
+    expect(snap!.windows.map((w) => [w.id, w.usedPercent, w.windowMinutes, w.resetsAtUnixMs])).toEqual([
+      ["five_hour", 4, 300, 1796821200000n],
+      ["seven_day", 27, 10080, 1796986800000n],
+    ]);
+    // The direct call works too, and bad input is refused.
+    await expect(client.reportUsage("claude-code", new TextEncoder().encode("{"))).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    for (let i = 0; i < 100 && events.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(events).toEqual(["claude-code"]);
+    sub.cancel();
+
+    const frames: { cpu: number; mem: bigint; disks: number }[] = [];
+    const stats = client.watchMachineStats(1000, (s) => {
+      frames.push({ cpu: s.cpuPercent, mem: s.memTotalBytes, disks: s.disks.length });
+      stats.cancel();
+    });
+    await stats.done;
+    expect(frames).toHaveLength(1);
+    expect(frames[0]!.cpu).toBeGreaterThanOrEqual(0);
+    expect(frames[0]!.mem > 0n).toBe(true);
+    expect(frames[0]!.disks).toBeGreaterThan(0);
   });
 });

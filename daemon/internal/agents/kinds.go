@@ -11,6 +11,7 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/usage"
 )
 
 // Kind ids.
@@ -110,8 +111,10 @@ func detect(ctx context.Context, command string) (installed bool, version string
 var claudeHookEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop"}
 
 // claudeSettings is the per-agent settings file passed with --settings. It
-// only adds hooks; the user's own settings still apply.
-func (s *Service) claudeSettings() string {
+// adds hooks and a statusLine (`avend statusline`, which reports the
+// session's rate limits and then runs the user's own statusLine command);
+// the user's own settings still apply and are never edited.
+func (s *Service) claudeSettings(cwd string) string {
 	type hookCmd struct {
 		Type    string `json:"type"`
 		Command string `json:"command"`
@@ -129,7 +132,15 @@ func (s *Service) claudeSettings() string {
 		}
 		hooks[ev] = []matcher{m}
 	}
-	b, _ := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
+	statusLine := usage.StatusLine{Type: "command", Command: shellQuote(hookExe(s.opts.AvendPath)) + " statusline"}
+	if s.opts.SocketPath != "" {
+		statusLine.Command += " --socket " + shellQuote(hookExe(s.opts.SocketPath))
+	}
+	// --settings outranks the user's statusLine, so keep its padding.
+	if own := usage.UserStatusLine(cwd); own != nil {
+		statusLine.Padding = own.Padding
+	}
+	b, _ := json.MarshalIndent(map[string]any{"hooks": hooks, "statusLine": statusLine}, "", "  ")
 	return string(b) + "\n"
 }
 

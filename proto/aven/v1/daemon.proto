@@ -13,6 +13,8 @@ import "aven/v1/ports.proto";
 import "aven/v1/profiles.proto";
 import "aven/v1/projects.proto";
 import "aven/v1/sessions.proto";
+import "aven/v1/stats.proto";
+import "aven/v1/usage.proto";
 
 option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 
@@ -151,6 +153,13 @@ message ClientFrame {
     StopAssistantRunRequest stop_assistant_run = 148;
     // Stream of assistant_event frames.
     WatchAssistantThreadRequest watch_assistant_thread = 149;
+
+    // Subscription usage (usage.proto). Internal: `avend statusline`.
+    ReportUsageRequest report_usage = 150;
+    GetUsageRequest get_usage = 151;
+    // Machine stats (stats.proto); every daemon, routed by machine.
+    // Stream of machine_stats frames.
+    WatchMachineStatsRequest watch_machine_stats = 152;
   }
 }
 
@@ -228,6 +237,9 @@ message ServerFrame {
     AssistantSettings assistant_settings = 143;
     AssistantToolResult assistant_tool_result = 144;
     AssistantAction assistant_action = 145;
+
+    UsageList usage_list = 150;
+    MachineStats machine_stats = 151;
   }
 }
 
@@ -317,5 +329,7 @@ message Event {
     AssistantAction assistant_action_upserted = 22;
     // Host only: thread id.
     string assistant_thread_removed = 23;
+    // A CLI on this daemon's machine reported new usage.
+    UsageSnapshot usage_upserted = 24;
   }
 }

@@ -117,3 +117,30 @@ func TestStripANSI(t *testing.T) {
 		t.Errorf("lastLines %v", got)
 	}
 }
+
+// The recorded stream carries one rate_limit_event (no resetsAt in it).
+func TestClaudeStreamRateLimit(t *testing.T) {
+	b, err := os.ReadFile("testdata/claude-2.1.335.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &claudeParser{}
+	var limits []*rateLimit
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		for _, ev := range p.feed(line) {
+			if ev.limit != nil {
+				limits = append(limits, ev.limit)
+			}
+		}
+	}
+	if len(limits) != 1 || limits[0].status != "allowed" || limits[0].kind != "five_hour" {
+		t.Fatalf("limits = %+v", limits)
+	}
+	evs := (&claudeParser{}).feed([]byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"seven_day","resetsAt":1796986800}}`))
+	if len(evs) != 1 || evs[0].limit.status != "rejected" || evs[0].limit.resetsAtUnixMs != 1796986800000 {
+		t.Fatalf("events = %+v", evs)
+	}
+	if cliOf(&claudeParser{}) != "claude-code" || cliOf(&codexParser{}) != "codex" {
+		t.Fatal("cliOf")
+	}
+}

@@ -1,0 +1,51 @@
+/* Obsidian pieces of Knowledge: lint warnings on review cards, Aven views
+   in Settings → Knowledge, Export to Canvas on the graph. Tokens only. */
+
+/* Lint warnings: a quiet warning-tinted block under the card's reason. */
+.kn-lint {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid color-mix(in srgb, var(--warning) 32%, var(--border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface-elevated));
+  font-size: var(--text-sm);
+}
+.kn-lint-head { display: flex; align-items: center; gap: var(--space-4); min-height: 24px; }
+.kn-lint-mark { flex: none; width: 8px; height: 8px; border-radius: var(--radius-xs); background: var(--warning); }
+.kn-lint-count { flex: 1; min-width: 0; font-weight: 600; color: var(--warning); }
+.kn-lint-count .muted { font-weight: 400; }
+.kn-lint-list { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; }
+.kn-lint-list li { display: contents; }
+.kn-lint-line { color: var(--muted-foreground); font-size: var(--text-xs); line-height: 20px; font-variant-numeric: tabular-nums; }
+.kn-lint-msg { min-width: 0; line-height: 20px; overflow-wrap: anywhere; }
+.kn-lint-msg code { font-size: var(--text-xs); }
+.kn-lint-fix {
+  align-self: start; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--muted-foreground); font-size: var(--text-2xs); line-height: 18px;
+}
+
+/* Aven views: one row per vault in Settings → Knowledge. */
+.kn-views {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4) var(--space-6);
+  padding-top: var(--space-4); border-top: 1px solid var(--border);
+}
+.kn-views-offer {
+  padding: var(--space-4) var(--space-5); border: 1px solid color-mix(in srgb, var(--aven-accent) 35%, var(--border));
+  border-radius: var(--radius-md); background: var(--selected);
+}
+.kn-views-text { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 320px; min-width: 0; }
+.kn-views-title { font-size: var(--text-sm); font-weight: 600; }
+.kn-views-actions { gap: var(--space-3); flex-wrap: wrap; }
+
+/* Export to Canvas: the graph toolbar's result line. */
+.kn-canvas-export { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.kn-canvas-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
+
+@media (max-width: 640px) {
+  .kn-lint-list { grid-template-columns: auto minmax(0, 1fr); }
+  .kn-lint-list li > :nth-child(3) { display: none; }
+  .kn-views-actions { width: 100%; }
+  /* The export result wraps under the button instead of hiding the commit and the Obsidian link. */
+  .kn-canvas-export { flex-wrap: wrap; width: 100%; }
+  .kn-canvas-status { white-space: normal; }
+}

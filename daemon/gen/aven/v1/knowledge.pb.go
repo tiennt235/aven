@@ -1226,6 +1226,7 @@ type DistillSource struct {
 	//
 	//	*DistillSource_Transcript
 	//	*DistillSource_Text
+	//	*DistillSource_Url
 	Kind          isDistillSource_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1286,6 +1287,15 @@ func (x *DistillSource) GetText() *TextSource {
 	return nil
 }
 
+func (x *DistillSource) GetUrl() *UrlSource {
+	if x != nil {
+		if x, ok := x.Kind.(*DistillSource_Url); ok {
+			return x.Url
+		}
+	}
+	return nil
+}
+
 type isDistillSource_Kind interface {
 	isDistillSource_Kind()
 }
@@ -1299,9 +1309,61 @@ type DistillSource_Text struct {
 	Text *TextSource `protobuf:"bytes,2,opt,name=text,proto3,oneof"`
 }
 
+type DistillSource_Url struct {
+	// A web page, clipped to markdown with the defuddle CLI on the host.
+	Url *UrlSource `protobuf:"bytes,3,opt,name=url,proto3,oneof"`
+}
+
 func (*DistillSource_Transcript) isDistillSource_Kind() {}
 
 func (*DistillSource_Text) isDistillSource_Kind() {}
+
+func (*DistillSource_Url) isDistillSource_Kind() {}
+
+type UrlSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// http or https.
+	Url           string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UrlSource) Reset() {
+	*x = UrlSource{}
+	mi := &file_aven_v1_knowledge_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UrlSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UrlSource) ProtoMessage() {}
+
+func (x *UrlSource) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_knowledge_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UrlSource.ProtoReflect.Descriptor instead.
+func (*UrlSource) Descriptor() ([]byte, []int) {
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *UrlSource) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
 
 type TranscriptSelection struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1314,7 +1376,7 @@ type TranscriptSelection struct {
 
 func (x *TranscriptSelection) Reset() {
 	*x = TranscriptSelection{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[20]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1326,7 +1388,7 @@ func (x *TranscriptSelection) String() string {
 func (*TranscriptSelection) ProtoMessage() {}
 
 func (x *TranscriptSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[20]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1339,7 +1401,7 @@ func (x *TranscriptSelection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscriptSelection.ProtoReflect.Descriptor instead.
 func (*TranscriptSelection) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{20}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TranscriptSelection) GetPath() string {
@@ -1366,7 +1428,7 @@ type TextSource struct {
 
 func (x *TextSource) Reset() {
 	*x = TextSource{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[21]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1378,7 +1440,7 @@ func (x *TextSource) String() string {
 func (*TextSource) ProtoMessage() {}
 
 func (x *TextSource) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[21]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1391,7 +1453,7 @@ func (x *TextSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextSource.ProtoReflect.Descriptor instead.
 func (*TextSource) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{21}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TextSource) GetLabel() string {
@@ -1427,7 +1489,7 @@ type DistillRequest struct {
 
 func (x *DistillRequest) Reset() {
 	*x = DistillRequest{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[22]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1439,7 +1501,7 @@ func (x *DistillRequest) String() string {
 func (*DistillRequest) ProtoMessage() {}
 
 func (x *DistillRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[22]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1452,7 +1514,7 @@ func (x *DistillRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DistillRequest.ProtoReflect.Descriptor instead.
 func (*DistillRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{22}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *DistillRequest) GetVaultId() string {
@@ -1496,13 +1558,17 @@ type DraftNote struct {
 	Markdown string                 `protobuf:"bytes,2,opt,name=markdown,proto3" json:"markdown,omitempty"`
 	// Set when the draft proposes appending to an existing note.
 	AppendToExisting bool `protobuf:"varint,3,opt,name=append_to_existing,json=appendToExisting,proto3" json:"append_to_existing,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Lint findings (distill and lint_notes fill them; save_notes ignores them).
+	Lint []*LintIssue `protobuf:"bytes,4,rep,name=lint,proto3" json:"lint,omitempty"`
+	// The markdown with every safe fix applied; empty when nothing is fixable.
+	FixedMarkdown string `protobuf:"bytes,5,opt,name=fixed_markdown,json=fixedMarkdown,proto3" json:"fixed_markdown,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DraftNote) Reset() {
 	*x = DraftNote{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[23]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1514,7 +1580,7 @@ func (x *DraftNote) String() string {
 func (*DraftNote) ProtoMessage() {}
 
 func (x *DraftNote) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[23]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1527,7 +1593,7 @@ func (x *DraftNote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DraftNote.ProtoReflect.Descriptor instead.
 func (*DraftNote) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{23}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *DraftNote) GetPath() string {
@@ -1551,6 +1617,378 @@ func (x *DraftNote) GetAppendToExisting() bool {
 	return false
 }
 
+func (x *DraftNote) GetLint() []*LintIssue {
+	if x != nil {
+		return x.Lint
+	}
+	return nil
+}
+
+func (x *DraftNote) GetFixedMarkdown() string {
+	if x != nil {
+		return x.FixedMarkdown
+	}
+	return ""
+}
+
+// One problem lint found in a draft note: frontmatter, tags, links,
+// callouts or embeds that Obsidian would not read as intended.
+type LintIssue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// frontmatter, property, tag, link, alias_link, callout or embed.
+	Code    string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// 1-based line in the markdown; 0 for the whole note.
+	Line uint32 `protobuf:"varint,3,opt,name=line,proto3" json:"line,omitempty"`
+	// fixed_markdown fixes it.
+	Fixable       bool `protobuf:"varint,4,opt,name=fixable,proto3" json:"fixable,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LintIssue) Reset() {
+	*x = LintIssue{}
+	mi := &file_aven_v1_knowledge_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LintIssue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LintIssue) ProtoMessage() {}
+
+func (x *LintIssue) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_knowledge_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LintIssue.ProtoReflect.Descriptor instead.
+func (*LintIssue) Descriptor() ([]byte, []int) {
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *LintIssue) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *LintIssue) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *LintIssue) GetLine() uint32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *LintIssue) GetFixable() bool {
+	if x != nil {
+		return x.Fixable
+	}
+	return false
+}
+
+type LintNotesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	VaultId       string                 `protobuf:"bytes,1,opt,name=vault_id,json=vaultId,proto3" json:"vault_id,omitempty"`
+	Notes         []*DraftNote           `protobuf:"bytes,2,rep,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LintNotesRequest) Reset() {
+	*x = LintNotesRequest{}
+	mi := &file_aven_v1_knowledge_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LintNotesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LintNotesRequest) ProtoMessage() {}
+
+func (x *LintNotesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_knowledge_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LintNotesRequest.ProtoReflect.Descriptor instead.
+func (*LintNotesRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *LintNotesRequest) GetVaultId() string {
+	if x != nil {
+		return x.VaultId
+	}
+	return ""
+}
+
+func (x *LintNotesRequest) GetNotes() []*DraftNote {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+// The notes in request order, with lint and fixed_markdown filled.
+type LintNotesResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Notes         []*DraftNote           `protobuf:"bytes,1,rep,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LintNotesResult) Reset() {
+	*x = LintNotesResult{}
+	mi := &file_aven_v1_knowledge_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LintNotesResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LintNotesResult) ProtoMessage() {}
+
+func (x *LintNotesResult) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_knowledge_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LintNotesResult.ProtoReflect.Descriptor instead.
+func (*LintNotesResult) Descriptor() ([]byte, []int) {
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *LintNotesResult) GetNotes() []*DraftNote {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+// Writes Aven/Knowledge.base (Obsidian Bases views of Aven's notes) and
+// commits it.
+type AddAvenViewsRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	VaultId string                 `protobuf:"bytes,1,opt,name=vault_id,json=vaultId,proto3" json:"vault_id,omitempty"`
+	// Overwrite an existing Aven/Knowledge.base; without it that is
+	// ALREADY_EXISTS.
+	Replace       bool `protobuf:"varint,2,opt,name=replace,proto3" json:"replace,omitempty"`
+	Push          bool `protobuf:"varint,3,opt,name=push,proto3" json:"push,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddAvenViewsRequest) Reset() {
+	*x = AddAvenViewsRequest{}
+	mi := &file_aven_v1_knowledge_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddAvenViewsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddAvenViewsRequest) ProtoMessage() {}
+
+func (x *AddAvenViewsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_knowledge_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddAvenViewsRequest.ProtoReflect.Descriptor instead.
+func (*AddAvenViewsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *AddAvenViewsRequest) GetVaultId() string {
+	if x != nil {
+		return x.VaultId
+	}
+	return ""
+}
+
+func (x *AddAvenViewsRequest) GetReplace() bool {
+	if x != nil {
+		return x.Replace
+	}
+	return false
+}
+
+func (x *AddAvenViewsRequest) GetPush() bool {
+	if x != nil {
+		return x.Push
+	}
+	return false
+}
+
+// Writes the graph as Aven/Graph <date>.canvas (JSON Canvas 1.0) and
+// commits it. Links come from the vault; positions from the client's layout.
+type ExportGraphCanvasRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	VaultId string                 `protobuf:"bytes,1,opt,name=vault_id,json=vaultId,proto3" json:"vault_id,omitempty"`
+	// The notes to export, at their graph positions (any unit; the daemon
+	// scales them). Empty exports every note on a grid.
+	Positions     []*CanvasPosition `protobuf:"bytes,2,rep,name=positions,proto3" json:"positions,omitempty"`
+	Push          bool              `protobuf:"varint,3,opt,name=push,proto3" json:"push,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportGraphCanvasRequest) Reset() {
+	*x = ExportGraphCanvasRequest{}
+	mi := &file_aven_v1_knowledge_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportGraphCanvasRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportGraphCanvasRequest) ProtoMessage() {}
+
+func (x *ExportGraphCanvasRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_knowledge_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportGraphCanvasRequest.ProtoReflect.Descriptor instead.
+func (*ExportGraphCanvasRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ExportGraphCanvasRequest) GetVaultId() string {
+	if x != nil {
+		return x.VaultId
+	}
+	return ""
+}
+
+func (x *ExportGraphCanvasRequest) GetPositions() []*CanvasPosition {
+	if x != nil {
+		return x.Positions
+	}
+	return nil
+}
+
+func (x *ExportGraphCanvasRequest) GetPush() bool {
+	if x != nil {
+		return x.Push
+	}
+	return false
+}
+
+type CanvasPosition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	X             float64                `protobuf:"fixed64,2,opt,name=x,proto3" json:"x,omitempty"`
+	Y             float64                `protobuf:"fixed64,3,opt,name=y,proto3" json:"y,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CanvasPosition) Reset() {
+	*x = CanvasPosition{}
+	mi := &file_aven_v1_knowledge_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CanvasPosition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CanvasPosition) ProtoMessage() {}
+
+func (x *CanvasPosition) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_knowledge_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CanvasPosition.ProtoReflect.Descriptor instead.
+func (*CanvasPosition) Descriptor() ([]byte, []int) {
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *CanvasPosition) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *CanvasPosition) GetX() float64 {
+	if x != nil {
+		return x.X
+	}
+	return 0
+}
+
+func (x *CanvasPosition) GetY() float64 {
+	if x != nil {
+		return x.Y
+	}
+	return 0
+}
+
 type DistillDraft struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Notes []*DraftNote           `protobuf:"bytes,1,rep,name=notes,proto3" json:"notes,omitempty"`
@@ -1562,7 +2000,7 @@ type DistillDraft struct {
 
 func (x *DistillDraft) Reset() {
 	*x = DistillDraft{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[24]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1574,7 +2012,7 @@ func (x *DistillDraft) String() string {
 func (*DistillDraft) ProtoMessage() {}
 
 func (x *DistillDraft) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[24]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1587,7 +2025,7 @@ func (x *DistillDraft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DistillDraft.ProtoReflect.Descriptor instead.
 func (*DistillDraft) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{24}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DistillDraft) GetNotes() []*DraftNote {
@@ -1617,7 +2055,7 @@ type SaveNotesRequest struct {
 
 func (x *SaveNotesRequest) Reset() {
 	*x = SaveNotesRequest{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[25]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1629,7 +2067,7 @@ func (x *SaveNotesRequest) String() string {
 func (*SaveNotesRequest) ProtoMessage() {}
 
 func (x *SaveNotesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[25]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1642,7 +2080,7 @@ func (x *SaveNotesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveNotesRequest.ProtoReflect.Descriptor instead.
 func (*SaveNotesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{25}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SaveNotesRequest) GetVaultId() string {
@@ -1678,14 +2116,16 @@ type SaveNotesResult struct {
 	CommitSha string                 `protobuf:"bytes,1,opt,name=commit_sha,json=commitSha,proto3" json:"commit_sha,omitempty"`
 	Pushed    bool                   `protobuf:"varint,2,opt,name=pushed,proto3" json:"pushed,omitempty"`
 	// Push or pull failure; the commit is kept locally.
-	Error         string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	// Vault-relative paths written by this call.
+	Paths         []string `protobuf:"bytes,4,rep,name=paths,proto3" json:"paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SaveNotesResult) Reset() {
 	*x = SaveNotesResult{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[26]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1697,7 +2137,7 @@ func (x *SaveNotesResult) String() string {
 func (*SaveNotesResult) ProtoMessage() {}
 
 func (x *SaveNotesResult) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[26]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1710,7 +2150,7 @@ func (x *SaveNotesResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveNotesResult.ProtoReflect.Descriptor instead.
 func (*SaveNotesResult) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{26}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SaveNotesResult) GetCommitSha() string {
@@ -1732,6 +2172,13 @@ func (x *SaveNotesResult) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *SaveNotesResult) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
 }
 
 var File_aven_v1_knowledge_proto protoreflect.FileDescriptor
@@ -1823,13 +2270,16 @@ const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"\asummary\x18\x01 \x01(\v2\x1a.aven.v1.TranscriptSummaryR\asummary\x126\n" +
 	"\bmessages\x18\x02 \x03(\v2\x1a.aven.v1.TranscriptMessageR\bmessages\"*\n" +
 	"\x14GetTranscriptRequest\x12\x12\n" +
-	"\x04path\x18\x01 \x01(\tR\x04path\"\x82\x01\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\"\xaa\x01\n" +
 	"\rDistillSource\x12>\n" +
 	"\n" +
 	"transcript\x18\x01 \x01(\v2\x1c.aven.v1.TranscriptSelectionH\x00R\n" +
 	"transcript\x12)\n" +
-	"\x04text\x18\x02 \x01(\v2\x13.aven.v1.TextSourceH\x00R\x04textB\x06\n" +
-	"\x04kind\"R\n" +
+	"\x04text\x18\x02 \x01(\v2\x13.aven.v1.TextSourceH\x00R\x04text\x12&\n" +
+	"\x03url\x18\x03 \x01(\v2\x12.aven.v1.UrlSourceH\x00R\x03urlB\x06\n" +
+	"\x04kind\"\x1d\n" +
+	"\tUrlSource\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"R\n" +
 	"\x13TranscriptSelection\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12'\n" +
 	"\x0fmessage_indexes\x18\x02 \x03(\rR\x0emessageIndexes\"6\n" +
@@ -1843,11 +2293,35 @@ const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"\finstructions\x18\x03 \x01(\tR\finstructions\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x05 \x01(\tR\tprojectId\"i\n" +
+	"project_id\x18\x05 \x01(\tR\tprojectId\"\xb8\x01\n" +
 	"\tDraftNote\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1a\n" +
 	"\bmarkdown\x18\x02 \x01(\tR\bmarkdown\x12,\n" +
-	"\x12append_to_existing\x18\x03 \x01(\bR\x10appendToExisting\"R\n" +
+	"\x12append_to_existing\x18\x03 \x01(\bR\x10appendToExisting\x12&\n" +
+	"\x04lint\x18\x04 \x03(\v2\x12.aven.v1.LintIssueR\x04lint\x12%\n" +
+	"\x0efixed_markdown\x18\x05 \x01(\tR\rfixedMarkdown\"g\n" +
+	"\tLintIssue\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x12\n" +
+	"\x04line\x18\x03 \x01(\rR\x04line\x12\x18\n" +
+	"\afixable\x18\x04 \x01(\bR\afixable\"W\n" +
+	"\x10LintNotesRequest\x12\x19\n" +
+	"\bvault_id\x18\x01 \x01(\tR\avaultId\x12(\n" +
+	"\x05notes\x18\x02 \x03(\v2\x12.aven.v1.DraftNoteR\x05notes\";\n" +
+	"\x0fLintNotesResult\x12(\n" +
+	"\x05notes\x18\x01 \x03(\v2\x12.aven.v1.DraftNoteR\x05notes\"^\n" +
+	"\x13AddAvenViewsRequest\x12\x19\n" +
+	"\bvault_id\x18\x01 \x01(\tR\avaultId\x12\x18\n" +
+	"\areplace\x18\x02 \x01(\bR\areplace\x12\x12\n" +
+	"\x04push\x18\x03 \x01(\bR\x04push\"\x80\x01\n" +
+	"\x18ExportGraphCanvasRequest\x12\x19\n" +
+	"\bvault_id\x18\x01 \x01(\tR\avaultId\x125\n" +
+	"\tpositions\x18\x02 \x03(\v2\x17.aven.v1.CanvasPositionR\tpositions\x12\x12\n" +
+	"\x04push\x18\x03 \x01(\bR\x04push\"@\n" +
+	"\x0eCanvasPosition\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\f\n" +
+	"\x01x\x18\x02 \x01(\x01R\x01x\x12\f\n" +
+	"\x01y\x18\x03 \x01(\x01R\x01y\"R\n" +
 	"\fDistillDraft\x12(\n" +
 	"\x05notes\x18\x01 \x03(\v2\x12.aven.v1.DraftNoteR\x05notes\x12\x18\n" +
 	"\aremarks\x18\x02 \x01(\tR\aremarks\"\x92\x01\n" +
@@ -1855,12 +2329,13 @@ const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"\bvault_id\x18\x01 \x01(\tR\avaultId\x12(\n" +
 	"\x05notes\x18\x02 \x03(\v2\x12.aven.v1.DraftNoteR\x05notes\x12%\n" +
 	"\x0ecommit_message\x18\x03 \x01(\tR\rcommitMessage\x12\x12\n" +
-	"\x04push\x18\x04 \x01(\bR\x04push\"^\n" +
+	"\x04push\x18\x04 \x01(\bR\x04push\"t\n" +
 	"\x0fSaveNotesResult\x12\x1d\n" +
 	"\n" +
 	"commit_sha\x18\x01 \x01(\tR\tcommitSha\x12\x16\n" +
 	"\x06pushed\x18\x02 \x01(\bR\x06pushed\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05errorB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x14\n" +
+	"\x05paths\x18\x04 \x03(\tR\x05pathsB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_knowledge_proto_rawDescOnce sync.Once
@@ -1874,35 +2349,42 @@ func file_aven_v1_knowledge_proto_rawDescGZIP() []byte {
 	return file_aven_v1_knowledge_proto_rawDescData
 }
 
-var file_aven_v1_knowledge_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_aven_v1_knowledge_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_aven_v1_knowledge_proto_goTypes = []any{
-	(*Vault)(nil),                  // 0: aven.v1.Vault
-	(*VaultList)(nil),              // 1: aven.v1.VaultList
-	(*ListVaultsRequest)(nil),      // 2: aven.v1.ListVaultsRequest
-	(*ConnectVaultRequest)(nil),    // 3: aven.v1.ConnectVaultRequest
-	(*UpdateVaultRequest)(nil),     // 4: aven.v1.UpdateVaultRequest
-	(*RemoveVaultRequest)(nil),     // 5: aven.v1.RemoveVaultRequest
-	(*SyncVaultRequest)(nil),       // 6: aven.v1.SyncVaultRequest
-	(*VaultNote)(nil),              // 7: aven.v1.VaultNote
-	(*VaultIndex)(nil),             // 8: aven.v1.VaultIndex
-	(*GetVaultIndexRequest)(nil),   // 9: aven.v1.GetVaultIndexRequest
-	(*GraphNote)(nil),              // 10: aven.v1.GraphNote
-	(*VaultGraph)(nil),             // 11: aven.v1.VaultGraph
-	(*GetVaultGraphRequest)(nil),   // 12: aven.v1.GetVaultGraphRequest
-	(*TranscriptSummary)(nil),      // 13: aven.v1.TranscriptSummary
-	(*TranscriptList)(nil),         // 14: aven.v1.TranscriptList
-	(*ListTranscriptsRequest)(nil), // 15: aven.v1.ListTranscriptsRequest
-	(*TranscriptMessage)(nil),      // 16: aven.v1.TranscriptMessage
-	(*Transcript)(nil),             // 17: aven.v1.Transcript
-	(*GetTranscriptRequest)(nil),   // 18: aven.v1.GetTranscriptRequest
-	(*DistillSource)(nil),          // 19: aven.v1.DistillSource
-	(*TranscriptSelection)(nil),    // 20: aven.v1.TranscriptSelection
-	(*TextSource)(nil),             // 21: aven.v1.TextSource
-	(*DistillRequest)(nil),         // 22: aven.v1.DistillRequest
-	(*DraftNote)(nil),              // 23: aven.v1.DraftNote
-	(*DistillDraft)(nil),           // 24: aven.v1.DistillDraft
-	(*SaveNotesRequest)(nil),       // 25: aven.v1.SaveNotesRequest
-	(*SaveNotesResult)(nil),        // 26: aven.v1.SaveNotesResult
+	(*Vault)(nil),                    // 0: aven.v1.Vault
+	(*VaultList)(nil),                // 1: aven.v1.VaultList
+	(*ListVaultsRequest)(nil),        // 2: aven.v1.ListVaultsRequest
+	(*ConnectVaultRequest)(nil),      // 3: aven.v1.ConnectVaultRequest
+	(*UpdateVaultRequest)(nil),       // 4: aven.v1.UpdateVaultRequest
+	(*RemoveVaultRequest)(nil),       // 5: aven.v1.RemoveVaultRequest
+	(*SyncVaultRequest)(nil),         // 6: aven.v1.SyncVaultRequest
+	(*VaultNote)(nil),                // 7: aven.v1.VaultNote
+	(*VaultIndex)(nil),               // 8: aven.v1.VaultIndex
+	(*GetVaultIndexRequest)(nil),     // 9: aven.v1.GetVaultIndexRequest
+	(*GraphNote)(nil),                // 10: aven.v1.GraphNote
+	(*VaultGraph)(nil),               // 11: aven.v1.VaultGraph
+	(*GetVaultGraphRequest)(nil),     // 12: aven.v1.GetVaultGraphRequest
+	(*TranscriptSummary)(nil),        // 13: aven.v1.TranscriptSummary
+	(*TranscriptList)(nil),           // 14: aven.v1.TranscriptList
+	(*ListTranscriptsRequest)(nil),   // 15: aven.v1.ListTranscriptsRequest
+	(*TranscriptMessage)(nil),        // 16: aven.v1.TranscriptMessage
+	(*Transcript)(nil),               // 17: aven.v1.Transcript
+	(*GetTranscriptRequest)(nil),     // 18: aven.v1.GetTranscriptRequest
+	(*DistillSource)(nil),            // 19: aven.v1.DistillSource
+	(*UrlSource)(nil),                // 20: aven.v1.UrlSource
+	(*TranscriptSelection)(nil),      // 21: aven.v1.TranscriptSelection
+	(*TextSource)(nil),               // 22: aven.v1.TextSource
+	(*DistillRequest)(nil),           // 23: aven.v1.DistillRequest
+	(*DraftNote)(nil),                // 24: aven.v1.DraftNote
+	(*LintIssue)(nil),                // 25: aven.v1.LintIssue
+	(*LintNotesRequest)(nil),         // 26: aven.v1.LintNotesRequest
+	(*LintNotesResult)(nil),          // 27: aven.v1.LintNotesResult
+	(*AddAvenViewsRequest)(nil),      // 28: aven.v1.AddAvenViewsRequest
+	(*ExportGraphCanvasRequest)(nil), // 29: aven.v1.ExportGraphCanvasRequest
+	(*CanvasPosition)(nil),           // 30: aven.v1.CanvasPosition
+	(*DistillDraft)(nil),             // 31: aven.v1.DistillDraft
+	(*SaveNotesRequest)(nil),         // 32: aven.v1.SaveNotesRequest
+	(*SaveNotesResult)(nil),          // 33: aven.v1.SaveNotesResult
 }
 var file_aven_v1_knowledge_proto_depIdxs = []int32{
 	0,  // 0: aven.v1.VaultList.vaults:type_name -> aven.v1.Vault
@@ -1911,16 +2393,21 @@ var file_aven_v1_knowledge_proto_depIdxs = []int32{
 	13, // 3: aven.v1.TranscriptList.transcripts:type_name -> aven.v1.TranscriptSummary
 	13, // 4: aven.v1.Transcript.summary:type_name -> aven.v1.TranscriptSummary
 	16, // 5: aven.v1.Transcript.messages:type_name -> aven.v1.TranscriptMessage
-	20, // 6: aven.v1.DistillSource.transcript:type_name -> aven.v1.TranscriptSelection
-	21, // 7: aven.v1.DistillSource.text:type_name -> aven.v1.TextSource
-	19, // 8: aven.v1.DistillRequest.sources:type_name -> aven.v1.DistillSource
-	23, // 9: aven.v1.DistillDraft.notes:type_name -> aven.v1.DraftNote
-	23, // 10: aven.v1.SaveNotesRequest.notes:type_name -> aven.v1.DraftNote
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	21, // 6: aven.v1.DistillSource.transcript:type_name -> aven.v1.TranscriptSelection
+	22, // 7: aven.v1.DistillSource.text:type_name -> aven.v1.TextSource
+	20, // 8: aven.v1.DistillSource.url:type_name -> aven.v1.UrlSource
+	19, // 9: aven.v1.DistillRequest.sources:type_name -> aven.v1.DistillSource
+	25, // 10: aven.v1.DraftNote.lint:type_name -> aven.v1.LintIssue
+	24, // 11: aven.v1.LintNotesRequest.notes:type_name -> aven.v1.DraftNote
+	24, // 12: aven.v1.LintNotesResult.notes:type_name -> aven.v1.DraftNote
+	30, // 13: aven.v1.ExportGraphCanvasRequest.positions:type_name -> aven.v1.CanvasPosition
+	24, // 14: aven.v1.DistillDraft.notes:type_name -> aven.v1.DraftNote
+	24, // 15: aven.v1.SaveNotesRequest.notes:type_name -> aven.v1.DraftNote
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_knowledge_proto_init() }
@@ -1936,6 +2423,7 @@ func file_aven_v1_knowledge_proto_init() {
 	file_aven_v1_knowledge_proto_msgTypes[19].OneofWrappers = []any{
 		(*DistillSource_Transcript)(nil),
 		(*DistillSource_Text)(nil),
+		(*DistillSource_Url)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1943,7 +2431,7 @@ func file_aven_v1_knowledge_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_knowledge_proto_rawDesc), len(file_aven_v1_knowledge_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

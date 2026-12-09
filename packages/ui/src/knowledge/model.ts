@@ -12,6 +12,8 @@ export type KnowledgeClient = Pick<
   | "getTranscript"
   | "distill"
   | "saveNotes"
+  | "lintNotes"
+  | "addAvenViews"
   | "listProjects"
 >;
 

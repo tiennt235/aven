@@ -49,6 +49,12 @@ func (s *Service) SaveNotes(ctx context.Context, req *avenv1.SaveNotesRequest) (
 			msg += fmt.Sprintf(" (+%d more)", len(paths)-1)
 		}
 	}
+	return s.commitPaths(ctx, v, paths, msg, req.GetPush())
+}
+
+// commitPaths commits exactly paths (vault-relative, already written),
+// pushes when asked and publishes the vault. The caller holds the lock.
+func (s *Service) commitPaths(ctx context.Context, v *vaultRow, paths []string, msg string, doPush bool) (*avenv1.SaveNotesResult, error) {
 	if _, err := git(ctx, gitLocalTimeout, v.Path, append([]string{"add", "--"}, paths...)...); err != nil {
 		return nil, err
 	}
@@ -56,11 +62,12 @@ func (s *Service) SaveNotes(ctx context.Context, req *avenv1.SaveNotesRequest) (
 	if _, err := git(ctx, gitLocalTimeout, v.Path, append([]string{"commit", "-q", "-m", msg, "--"}, paths...)...); err != nil {
 		return nil, err
 	}
-	res := &avenv1.SaveNotesResult{}
+	res := &avenv1.SaveNotesResult{Paths: paths}
+	var err error
 	if res.CommitSha, err = git(ctx, gitLocalTimeout, v.Path, "rev-parse", "HEAD"); err != nil {
 		return nil, err
 	}
-	if req.GetPush() {
+	if doPush {
 		if remote := originURL(ctx, v.Path); remote == "" {
 			res.Error = "the vault has no origin remote; the commit is kept locally"
 		} else if err := push(ctx, v.Path, remote); err != nil {

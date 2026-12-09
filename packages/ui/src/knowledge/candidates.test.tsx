@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
-import { DistillDraftSchema, DraftNoteSchema, GraphNoteSchema, SaveNotesResultSchema, VaultSchema, type Vault } from "@aven/protocol";
+import {
+  DistillDraftSchema,
+  DraftNoteSchema,
+  GraphNoteSchema,
+  LintIssueSchema,
+  SaveNotesResultSchema,
+  VaultSchema,
+  type DraftNote,
+  type Vault,
+} from "@aven/protocol";
 import type { CodeEditorProps } from "../editor/types.js";
 import { CandidateStore, candidateMeta, frontmatter } from "./candidates.js";
 import { KnowledgePage, type KnowledgePageProps } from "./KnowledgePage.js";
@@ -148,8 +157,7 @@ class FakeClient {
   syncVault = vi.fn();
 }
 
-function page(store: CandidateStore, extra: Partial<KnowledgePageProps> = {}) {
-  const client = new FakeClient();
+function page(store: CandidateStore, extra: Partial<KnowledgePageProps> = {}, client: FakeClient = new FakeClient()) {
   const open = vi.fn();
   const r = render(
     <KnowledgePage
@@ -261,6 +269,48 @@ describe("KnowledgePage review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear rejected" }));
     expect(screen.queryByRole("region", { name: /Rejected/ })).toBeNull();
     expect(store.list("vlt_brain").map((c) => c.status)).toEqual(["approved"]);
+  });
+
+  it("shows Obsidian lint warnings on a draft and applies the safe fixes", async () => {
+    const store = new CandidateStore(memoryStorage());
+    store.add("vlt_brain", [
+      { path: "Inbox/Retry budget.md", markdown: retry, append: false },
+      { path: "Inbox/SameSite.md", markdown: cookie + " See [[Login loop]].", append: false },
+    ], { label: "pasted chat" });
+    const client = new FakeClient() as FakeClient & { lintNotes: (v: string, n: { path: string; markdown: string }[]) => Promise<DraftNote[]> };
+    const calls: { path: string; markdown: string }[][] = [];
+    client.lintNotes = async (_v, notes) => {
+      calls.push(notes);
+      return notes.map((n) =>
+        n.markdown.includes("[[Login loop]]")
+          ? create(DraftNoteSchema, {
+              path: n.path,
+              markdown: n.markdown,
+              fixedMarkdown: n.markdown.replace("[[Login loop]]", "Login loop"),
+              lint: [
+                create(LintIssueSchema, { code: "property", line: 1, message: "Missing frontmatter keys: tags, source, created." }),
+                create(LintIssueSchema, { code: "link", line: 6, fixable: true, message: "[[Login loop]] matches no note in the vault or this draft; the fix makes it plain text." }),
+              ],
+            })
+          : create(DraftNoteSchema, { path: n.path, markdown: n.markdown }),
+      );
+    };
+    page(store, {}, client);
+    const card = await screen.findByRole("article", { name: "Candidate: SameSite cookies" });
+    const warnings = await within(card).findByRole("region", { name: "Obsidian checks for SameSite cookies" });
+    expect(warnings.textContent).toContain("2 Obsidian warnings");
+    expect(warnings.textContent).toContain("1 fixable");
+    expect(within(warnings).getByText("L6")).toBeTruthy();
+    expect(within(warnings).getByText(/matches no note/)).toBeTruthy();
+    // A clean draft shows nothing.
+    expect(within(screen.getByRole("article", { name: "Candidate: Retry budget" })).queryByRole("region", { name: /Obsidian checks/ })).toBeNull();
+
+    fireEvent.click(within(warnings).getByRole("button", { name: "Apply fix" }));
+    expect(store.list("vlt_brain").find((c) => c.title === "SameSite cookies")!.markdown).toContain("See Login loop.");
+    // The edit is linted again: the link warning is gone.
+    await waitFor(() => expect(within(card).queryByText(/matches no note/)).toBeNull());
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(calls[0]!.map((n) => n.path)).toEqual(["Inbox/Retry budget.md", "Inbox/SameSite.md"]);
   });
 
   it("keeps drafts and edits across remounts (navigation)", async () => {

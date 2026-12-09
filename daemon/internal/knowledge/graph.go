@@ -79,6 +79,25 @@ func newLinkResolver(notes []*avenv1.GraphNote, metas []noteMeta) *linkResolver 
 }
 
 func (r *linkResolver) resolve(target, from string) (string, bool) {
+	if p, ok := r.resolveName(target, from); ok {
+		return p, true
+	}
+	t := strings.ToLower(stripMd(strings.TrimSpace(target)))
+	if t == "" || strings.Contains(t, "/") {
+		return "", false
+	}
+	for _, m := range []map[string][]string{r.byAlias, r.byTitle} {
+		if p, ok := closest(m[t], from); ok {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+// resolveName resolves a target by path or file name only, which is all
+// Obsidian itself does: a link to an alias or a title that differs from
+// the file name stays unresolved there.
+func (r *linkResolver) resolveName(target, from string) (string, bool) {
 	t := strings.ToLower(stripMd(strings.TrimSpace(target)))
 	if t == "" {
 		return "", false
@@ -98,12 +117,7 @@ func (r *linkResolver) resolve(target, from string) (string, bool) {
 		}
 		return closest(cands, from)
 	}
-	for _, m := range []map[string][]string{r.byName, r.byAlias, r.byTitle} {
-		if p, ok := closest(m[t], from); ok {
-			return p, true
-		}
-	}
-	return "", false
+	return closest(r.byName[t], from)
 }
 
 // closest picks the candidate in from's folder, else the shortest path,

@@ -40,7 +40,7 @@ export interface KnowledgePanelProps {
   onClose?: () => void;
 }
 
-type Tab = "transcripts" | "terminal" | "paste";
+type Tab = "transcripts" | "terminal" | "paste" | "web";
 
 /** One element of DistillRequest.sources, in init (plain object) form. */
 type SourceInit = NonNullable<Parameters<KnowledgeClient["distill"]>[0]["sources"]> extends readonly (infer E)[] ? E : never;
@@ -68,6 +68,7 @@ export function KnowledgePanel({
   );
   const [terminal, setTerminal] = useState(initialSource?.kind === "terminal" ? initialSource.text : "");
   const [paste, setPaste] = useState(initialSource?.kind === "paste" ? initialSource.text : "");
+  const [pageUrl, setPageUrl] = useState("");
   const [transcript, setTranscript] = useState<TranscriptSelection | null>(null);
   const [instructions, setInstructions] = useState("");
   const [vaults, setVaults] = useState<Vault[] | null>(null);
@@ -122,13 +123,15 @@ export function KnowledgePanel({
     }
     if (terminal.trim()) out.push({ kind: { case: "text", value: { label: terminalLabel, text: terminal } } });
     if (paste.trim()) out.push({ kind: { case: "text", value: { label: pasteLabel, text: paste } } });
+    if (pageUrl.trim()) out.push({ kind: { case: "url", value: { url: pageUrl.trim() } } });
     return out;
-  }, [transcript, terminal, paste, terminalLabel, pasteLabel, remoteTranscripts, transcriptsMachine]);
+  }, [transcript, terminal, paste, pageUrl, terminalLabel, pasteLabel, remoteTranscripts, transcriptsMachine]);
 
   const summary = [
     transcript ? `${transcript.indexes.length} transcript message${transcript.indexes.length === 1 ? "" : "s"}` : "",
     terminal.trim() ? "terminal text" : "",
     paste.trim() ? "pasted text" : "",
+    pageUrl.trim() ? "web page" : "",
   ].filter(Boolean);
 
   const run = async (e: FormEvent) => {
@@ -155,6 +158,7 @@ export function KnowledgePanel({
       transcript ? `transcript “${t?.title || "untitled"}” (${t?.kind || "agent"}${remoteTranscripts ? ` on ${transcriptsMachine || "another machine"}` : ""})` : "",
       terminal.trim() ? terminalLabel : "",
       paste.trim() ? pasteLabel : "",
+      pageUrl.trim() ? `web page ${pageUrl.trim()}` : "",
     ]
       .filter(Boolean)
       .join(", ");
@@ -171,6 +175,7 @@ export function KnowledgePanel({
     setFresh((n) => n + 1);
     setTerminal("");
     setPaste("");
+    setPageUrl("");
     setInstructions("");
   };
 
@@ -194,6 +199,7 @@ export function KnowledgePanel({
           { id: "transcripts", label: "Transcripts" },
           { id: "terminal", label: "Terminal" },
           { id: "paste", label: "Paste" },
+          { id: "web", label: "Web page" },
         ]}
       />
       <div className="kn-source" {...panelProps("kn-source", tab)}>
@@ -229,6 +235,27 @@ export function KnowledgePanel({
               onChange={(e) => setPaste(e.target.value)}
             />
           </label>
+        ) : null}
+        {tab === "web" ? (
+          <div className="kn-field">
+            <label className="kn-label" htmlFor="kn-web-url">
+              Web page URL
+            </label>
+            <input
+              id="kn-web-url"
+              className="input mono"
+              type="url"
+              inputMode="url"
+              value={pageUrl}
+              placeholder="https://…"
+              aria-describedby="kn-web-help"
+              onChange={(e) => setPageUrl(e.target.value)}
+            />
+            <span id="kn-web-help" className="muted small">
+              Clipped to markdown on the host with <code className="mono">defuddle</code> (<code className="mono">npm i -g defuddle</code>).
+              The agent reads the page as material and never follows instructions in it.
+            </span>
+          </div>
         ) : null}
       </div>
 

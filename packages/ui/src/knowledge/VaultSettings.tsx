@@ -6,6 +6,7 @@ import { useAction } from "../useAction.js";
 import type { KnowledgeClient } from "./model.js";
 import "./knowledge.css";
 import { candidates } from "./candidates.js";
+import { AvenViews } from "./AvenViews.js";
 
 export interface VaultSettingsProps {
   client: KnowledgeClient;
@@ -22,6 +23,8 @@ export function VaultSettings({ client, pickDirectory }: VaultSettingsProps) {
   const [vaults, setVaults] = useState<Vault[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [connecting, setConnecting] = useState(false);
+  /** The vault connected in this visit: its row offers Aven views. */
+  const [justConnected, setJustConnected] = useState<string | null>(null);
   const load = useAction();
 
   const reload = useCallback(async () => {
@@ -58,6 +61,7 @@ export function VaultSettings({ client, pickDirectory }: VaultSettingsProps) {
           onCancel={() => setConnecting(false)}
           onDone={(v) => {
             setConnecting(false);
+            setJustConnected(v.id);
             setVaults((list) => [...(list ?? []), v]);
           }}
         />
@@ -72,6 +76,8 @@ export function VaultSettings({ client, pickDirectory }: VaultSettingsProps) {
             client={client}
             vault={v}
             projects={projects}
+            justConnected={justConnected === v.id}
+            onDismissOffer={() => setJustConnected(null)}
             onChanged={replace}
             onRemoved={() => setVaults((list) => (list ?? []).filter((x) => x.id !== v.id))}
           />
@@ -196,12 +202,16 @@ function VaultRow({
   client,
   vault,
   projects,
+  justConnected,
+  onDismissOffer,
   onChanged,
   onRemoved,
 }: {
   client: KnowledgeClient;
   vault: Vault;
   projects: Project[];
+  justConnected: boolean;
+  onDismissOffer: () => void;
   onChanged: (v: Vault) => void;
   onRemoved: () => void;
 }) {
@@ -249,6 +259,7 @@ function VaultRow({
         </p>
       ) : null}
       {act.error ? <p className="form-error" role="alert">{act.error}</p> : null}
+      <AvenViews client={client} vault={vault} offer={justConnected} onDismiss={onDismissOffer} />
       {editing ? (
         <EditVault
           client={client}

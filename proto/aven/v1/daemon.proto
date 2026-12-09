@@ -146,6 +146,11 @@ message ClientFrame {
     DistillRequest distill = 128;
     SaveNotesRequest save_notes = 129;
     GetVaultGraphRequest get_vault_graph = 130;
+    // Answered with lint_notes_result.
+    LintNotesRequest lint_notes = 131;
+    // Write and commit Aven files; answered with save_notes_result.
+    AddAvenViewsRequest add_aven_views = 132;
+    ExportGraphCanvasRequest export_graph_canvas = 133;
 
     // Assistant (assistant.proto); host daemon only.
     // Stream of assistant_event frames; cancel detaches, the run goes on.
@@ -242,6 +247,7 @@ message ServerFrame {
     DistillDraft distill_draft = 125;
     SaveNotesResult save_notes_result = 126;
     VaultGraph vault_graph = 127;
+    LintNotesResult lint_notes_result = 128;
 
     AssistantEvent assistant_event = 140;
     AssistantThreadList assistant_thread_list = 141;

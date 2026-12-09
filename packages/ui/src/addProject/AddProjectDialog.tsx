@@ -278,7 +278,7 @@ function CloneRepo({
   const home = store.getState().info?.homeDir ?? "";
   const [url, setUrl] = useState("");
   const [nameEdit, setNameEdit] = useState<string | null>(null);
-  /** The machine's projects folder setting, as set ("~/aven"). */
+  /** The machine's projects folder setting, as set ("~/aven/projects"). */
   const [folder, setFolder] = useState<string | null>(null);
   const [folderEdit, setFolderEdit] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
@@ -291,7 +291,7 @@ function CloneRepo({
     client
       ?.getProjectSettings()
       .then((s) => live && setFolder(s.projectsDir))
-      .catch(() => live && setFolder("~/aven"));
+      .catch(() => live && setFolder("~/aven/projects"));
     return () => {
       live = false;
     };
@@ -301,7 +301,7 @@ function CloneRepo({
 
   const parsed = parseRepo(url);
   const name = nameEdit ?? parsed?.name ?? "";
-  const dir = folder ?? "~/aven";
+  const dir = folder ?? "~/aven/projects";
   const dest = name ? joinDest(dir, name) : "";
   const busy = state.kind === "running";
 

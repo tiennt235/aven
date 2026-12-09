@@ -235,7 +235,7 @@ export class AvenClient {
     return this.request({ case: "getProjectSettings", value: {} }, "projectSettings");
   }
 
-  /** An empty projectsDir resets it to the default (~/aven). */
+  /** An empty projectsDir resets it to the default (~/aven/projects). */
   setProjectSettings(projectsDir: string): Promise<ProjectSettings> {
     return this.request({ case: "setProjectSettings", value: { projectsDir } }, "projectSettings");
   }

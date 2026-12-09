@@ -163,12 +163,12 @@ func TestCloneProjectHandler(t *testing.T) {
 	cc := newCloneClient(t)
 	bare := newBare(t, "tool")
 
-	// file:// URL into the default projects folder (~/aven).
+	// file:// URL into the default projects folder (~/aven/projects).
 	events, e := cc.clone(t, &avenv1.CloneProjectRequest{Url: "file://" + filepath.ToSlash(bare)})
 	if e != nil {
 		t.Fatalf("clone: %v", e)
 	}
-	dest := filepath.Join(cc.home, "aven", "tool")
+	dest := filepath.Join(cc.home, "aven", "projects", "tool")
 	p := last(events).GetProject()
 	if p.GetPath() != dest || p.GetName() != "tool" {
 		t.Fatalf("project: %v (events %v)", p, events)
@@ -242,7 +242,7 @@ func TestCloneProjectHandler(t *testing.T) {
 func TestCloneUsesProjectsDirSetting(t *testing.T) {
 	cc := newCloneClient(t)
 	r := cc.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetProjectSettings{GetProjectSettings: &avenv1.GetProjectSettingsRequest{}}})
-	if st := r.GetProjectSettings(); st.GetProjectsDir() != "~/aven" || st.GetProjectsDirPath() != filepath.Join(cc.home, "aven") || st.GetDefaultProjectsDir() != "~/aven" {
+	if st := r.GetProjectSettings(); st.GetProjectsDir() != "~/aven/projects" || st.GetProjectsDirPath() != filepath.Join(cc.home, "aven", "projects") || st.GetDefaultProjectsDir() != "~/aven/projects" {
 		t.Fatalf("defaults: %v", r)
 	}
 	r = cc.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetProjectSettings{SetProjectSettings: &avenv1.SetProjectSettingsRequest{ProjectsDir: "~/code/"}}})
@@ -259,7 +259,7 @@ func TestCloneUsesProjectsDirSetting(t *testing.T) {
 	}
 	// Reset.
 	r = cc.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetProjectSettings{SetProjectSettings: &avenv1.SetProjectSettingsRequest{}}})
-	if r.GetProjectSettings().GetProjectsDir() != "~/aven" {
+	if r.GetProjectSettings().GetProjectsDir() != "~/aven/projects" {
 		t.Fatalf("reset: %v", r)
 	}
 }
@@ -298,7 +298,7 @@ exec ` + real + ` "$@"
 
 	cc := newCloneClient(t)
 	id := cc.c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CloneProject{CloneProject: &avenv1.CloneProjectRequest{Url: "octocat/Hello-World"}}})
-	dest := filepath.Join(cc.home, "aven", "Hello-World")
+	dest := filepath.Join(cc.home, "aven", "projects", "Hello-World")
 	for {
 		r := cc.c.Next(id)
 		if pr := r.GetCloneEvent().GetProgress(); pr.GetPhase() == "Receiving objects" && pr.GetPercent() == 10 {

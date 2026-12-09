@@ -25,7 +25,7 @@ import (
 
 // DefaultProjectsDir is where clone_project puts clones unless the
 // projects_dir setting says otherwise.
-const DefaultProjectsDir = "~/aven"
+const DefaultProjectsDir = "~/aven/projects"
 
 // cloneTimeout bounds one clone; big repositories take a while.
 const cloneTimeout = 2 * time.Hour

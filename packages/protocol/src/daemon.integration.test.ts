@@ -292,7 +292,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     execFileSync("git", ["clone", "-q", "--bare", src, bare]);
 
     const parent = join(dir, "projects");
-    expect((await client.getProjectSettings()).defaultProjectsDir).toBe("~/aven");
+    expect((await client.getProjectSettings()).defaultProjectsDir).toBe("~/aven/projects");
     expect(await client.setProjectSettings(parent)).toMatchObject({ projectsDir: parent, projectsDirPath: parent });
 
     const events: CloneEvent[] = [];
@@ -327,7 +327,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     else expect(existsSync(cancelled)).toBe(false);
     await client.removeProject(project.id);
     await client.setProjectSettings("");
-    expect((await client.getProjectSettings()).projectsDir).toBe("~/aven");
+    expect((await client.getProjectSettings()).projectsDir).toBe("~/aven/projects");
   });
 
   it.skipIf(win)("proposes an action and runs it only when resolved", async () => {

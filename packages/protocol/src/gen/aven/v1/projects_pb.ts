@@ -481,7 +481,7 @@ export const GetProjectSettingsRequestSchema: GenMessage<GetProjectSettingsReque
  */
 export type SetProjectSettingsRequest = Message<"aven.v1.SetProjectSettingsRequest"> & {
   /**
-   * Where clone_project puts new clones, e.g. "~/aven" or an absolute
+   * Where clone_project puts new clones, e.g. "~/aven/projects" or an absolute
    * path. Empty resets to the default.
    *
    * @generated from field: string projects_dir = 1;
@@ -501,7 +501,7 @@ export const SetProjectSettingsRequestSchema: GenMessage<SetProjectSettingsReque
  */
 export type ProjectSettings = Message<"aven.v1.ProjectSettings"> & {
   /**
-   * As set, e.g. "~/aven".
+   * As set, e.g. "~/aven/projects".
    *
    * @generated from field: string projects_dir = 1;
    */
@@ -515,7 +515,7 @@ export type ProjectSettings = Message<"aven.v1.ProjectSettings"> & {
   projectsDirPath: string;
 
   /**
-   * "~/aven".
+   * "~/aven/projects", beside the worktree root ~/aven/workspaces.
    *
    * @generated from field: string default_projects_dir = 3;
    */

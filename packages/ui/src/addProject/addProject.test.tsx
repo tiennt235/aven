@@ -184,14 +184,14 @@ describe("Add project dialog", () => {
     fireEvent.change(url, { target: { value: "https://github.com/octocat/Hello-World.git" } });
     // Destination: <projects folder>/<repo>, editable.
     await waitFor(() => expect(within(dlg).getByLabelText("Folder name")).toHaveProperty("value", "Hello-World"));
-    expect(within(dlg).getByText("~/aven/")).toBeTruthy();
+    expect(within(dlg).getByText("~/aven/projects/")).toBeTruthy();
     fireEvent.click(await cloneButton(dlg));
     const progress = await within(dlg).findByRole("status");
     await waitFor(() => expect(progress.textContent).toMatch(/Receiving objects · \d+%/));
     expect(within(dlg).getByRole("button", { name: "Cancel clone" })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(host.callsOf("cloneProject")).toEqual([expect.objectContaining({ url: "https://github.com/octocat/Hello-World.git", parentDir: "~/aven", name: "" })]);
-    expect([...host.projects.values()].map((p) => p.path)).toEqual(["/home/dev/aven/Hello-World"]);
+    expect(host.callsOf("cloneProject")).toEqual([expect.objectContaining({ url: "https://github.com/octocat/Hello-World.git", parentDir: "~/aven/projects", name: "" })]);
+    expect([...host.projects.values()].map((p) => p.path)).toEqual(["/home/dev/aven/projects/Hello-World"]);
     await waitFor(() => expect(within(sidebar()).getByText("Hello-World")).toBeTruthy());
   });
 
@@ -203,12 +203,12 @@ describe("Add project dialog", () => {
     fireEvent.click(within(dlg).getByRole("tab", { name: "Clone from GitHub" }));
     fireEvent.change(within(dlg).getByLabelText("Repository"), { target: { value: "octocat/Hello-World" } });
     fireEvent.click(await cloneButton(dlg));
-    await waitFor(() => expect(host.cloning).toBe("/home/dev/aven/Hello-World"));
+    await waitFor(() => expect(host.cloning).toBe("/home/dev/aven/projects/Hello-World"));
     // Machine and tab are locked while git runs.
     expect(machineSelect(dlg).disabled).toBe(true);
     fireEvent.click(within(dlg).getByRole("button", { name: "Cancel clone" }));
     expect(await within(dlg).findByText("Clone cancelled. The partial clone was removed.")).toBeTruthy();
-    expect(host.fs.exists("/home/dev/aven/Hello-World")).toBe(false);
+    expect(host.fs.exists("/home/dev/aven/projects/Hello-World")).toBe(false);
     expect(host.projects.size).toBe(0);
     expect(within(dlg).getByRole("button", { name: "Clone" })).toBeTruthy();
   });
@@ -236,7 +236,7 @@ describe("Add project dialog", () => {
     expect(alert.textContent).toContain("Repository not found.");
     alert = await clone("acme/offline");
     expect(alert.textContent).toContain("laptop could not reach the server.");
-    expect(host.fs.exists("/home/dev/aven/offline")).toBe(false);
+    expect(host.fs.exists("/home/dev/aven/projects/offline")).toBe(false);
 
     // Not a URL: no request, a hint.
     fireEvent.change(url, { target: { value: "just words" } });
@@ -246,8 +246,8 @@ describe("Add project dialog", () => {
 
   it("offers Add existing folder when the destination is already a clone of the repository", async () => {
     const { host } = seeded();
-    host.fs.put("/home/dev/aven/Hello-World/.git/origin", "https://github.com/octocat/Hello-World.git");
-    host.fs.mkdirp("/home/dev/aven/other/.git");
+    host.fs.put("/home/dev/aven/projects/Hello-World/.git/origin", "https://github.com/octocat/Hello-World.git");
+    host.fs.mkdirp("/home/dev/aven/projects/other/.git");
     start(host);
     const dlg = await openDialog();
     fireEvent.click(within(dlg).getByRole("tab", { name: "Clone from GitHub" }));
@@ -256,7 +256,7 @@ describe("Add project dialog", () => {
     fireEvent.change(within(dlg).getByLabelText("Folder name"), { target: { value: "other" } });
     fireEvent.click(await cloneButton(dlg));
     let alert = await within(dlg).findByRole("alert");
-    expect(alert.textContent).toContain("~/aven/other already exists.");
+    expect(alert.textContent).toContain("~/aven/projects/other already exists.");
     expect(within(alert).queryByRole("button", { name: "Add existing folder" })).toBeNull();
 
     fireEvent.change(within(dlg).getByLabelText("Folder name"), { target: { value: "Hello-World" } });
@@ -265,7 +265,7 @@ describe("Add project dialog", () => {
     alert = within(dlg).getByRole("alert");
     fireEvent.click(within(alert).getByRole("button", { name: "Add existing folder" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(host.callsOf("addProject")).toEqual([expect.objectContaining({ path: "/home/dev/aven/Hello-World" })]);
+    expect(host.callsOf("addProject")).toEqual([expect.objectContaining({ path: "/home/dev/aven/projects/Hello-World" })]);
   });
 
   it("remembers the projects folder per machine", async () => {
@@ -276,7 +276,7 @@ describe("Add project dialog", () => {
     fireEvent.change(within(dlg).getByLabelText("Repository"), { target: { value: "octocat/Hello-World" } });
     fireEvent.click(await within(dlg).findByRole("button", { name: "Change folder" }));
     const folder = within(dlg).getByLabelText("Projects folder on laptop");
-    expect(folder).toHaveProperty("value", "~/aven");
+    expect(folder).toHaveProperty("value", "~/aven/projects");
     fireEvent.change(folder, { target: { value: "~/code" } });
     fireEvent.click(within(dlg).getByRole("button", { name: "Save folder" }));
     expect(await within(dlg).findByText("~/code/")).toBeTruthy();
@@ -285,7 +285,7 @@ describe("Add project dialog", () => {
     // Another machine keeps its own folder.
     fireEvent.change(machineSelect(dlg), { target: { value: [...host.machines.values()].find((m) => m.name === "build")!.id } });
     fireEvent.click(within(dlg).getByRole("tab", { name: "Clone from GitHub" }));
-    expect(await within(dlg).findByText("~/aven/")).toBeTruthy();
+    expect(await within(dlg).findByText("~/aven/projects/")).toBeTruthy();
     expect(build.callsOf("getProjectSettings")).toHaveLength(1);
     fireEvent.click(within(dlg).getByRole("button", { name: "Close dialog" }));
 
@@ -333,8 +333,8 @@ describe("Add project dialog", () => {
     const panel = await screen.findByRole("region", { name: "Projects folder" });
     const laptop = await within(panel).findByLabelText("laptop");
     const remote = await within(panel).findByLabelText("build");
-    await waitFor(() => expect(laptop).toHaveProperty("value", "~/aven"));
-    await waitFor(() => expect(remote).toHaveProperty("value", "~/aven"));
+    await waitFor(() => expect(laptop).toHaveProperty("value", "~/aven/projects"));
+    await waitFor(() => expect(remote).toHaveProperty("value", "~/aven/projects"));
     fireEvent.change(remote, { target: { value: "/srv/projects/" } });
     fireEvent.keyDown(remote, { key: "Enter" });
     expect(await within(panel).findByText("Saved: /srv/projects")).toBeTruthy();

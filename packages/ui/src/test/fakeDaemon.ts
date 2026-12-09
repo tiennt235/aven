@@ -234,7 +234,7 @@ export class FakeDaemon {
   };
 
   // --- add project: clone_project and the projects folder ---
-  /** projects_dir as set; "" is the default (~/aven). */
+  /** projects_dir as set; "" is the default (~/aven/projects). */
   projectsDir = "";
   /** Progress steps a clone reports, one per cloneStepMs, before it finishes. */
   cloneSteps: { phase: string; percent: number }[] = [
@@ -684,8 +684,8 @@ export class FakeDaemon {
   }
 
   projectSettings() {
-    const dir = this.projectsDir || "~/aven";
-    return { projectsDir: dir, projectsDirPath: this.fs.resolve(dir), defaultProjectsDir: "~/aven" };
+    const dir = this.projectsDir || "~/aven/projects";
+    return { projectsDir: dir, projectsDirPath: this.fs.resolve(dir), defaultProjectsDir: "~/aven/projects" };
   }
 
   /** clone_project like avend: Starting, git's phases, then a project or a failure; cancel removes the clone. */
@@ -694,7 +694,7 @@ export class FakeDaemon {
     const m = /([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url);
     if (!url || /\s/.test(url) || !m) throw new Fail(ErrorCode.INVALID_ARGUMENT, `"${req.url}" is not a repository URL`);
     const name = req.name || m[1]!;
-    const parentDir = this.fs.resolve(req.parentDir || this.projectsDir || "~/aven");
+    const parentDir = this.fs.resolve(req.parentDir || this.projectsDir || "~/aven/projects");
     const dest = `${parentDir}/${name}`;
     const send = (e: MessageInitShape<typeof CloneEventSchema>["kind"]) => {
       if (c.streams.has(id)) c.reply({ id, body: { case: "cloneEvent", value: { kind: e } as CloneEvent } });
@@ -831,7 +831,7 @@ export class FakeDaemon {
       case "setProjectSettings": {
         const d = x.value.projectsDir.trim().replace(/(.)\/+$/, "$1");
         if (d && !d.startsWith("/") && d !== "~" && !d.startsWith("~/")) throw new Fail(ErrorCode.INVALID_ARGUMENT, `"${d}" must be an absolute path or start with ~`);
-        this.projectsDir = d === "~/aven" ? "" : d;
+        this.projectsDir = d === "~/aven/projects" ? "" : d;
         return { case: "projectSettings", value: this.projectSettings() };
       }
       case "cloneProject":

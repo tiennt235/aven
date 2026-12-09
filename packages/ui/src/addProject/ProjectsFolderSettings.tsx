@@ -8,7 +8,7 @@ export function ProjectsFolderSettings({ machines }: { machines: { id: string; l
   if (live.length === 0) return <p className="quiet">Connect a machine to set where its clones go.</p>;
   return (
     <div className="projects-folder-rows">
-      <p className="quiet">Clone from GitHub puts new projects in this folder on each machine. Default: ~/aven.</p>
+      <p className="quiet">Clone from GitHub puts new projects in this folder on each machine. Default: ~/aven/projects, beside the worktrees in ~/aven/workspaces.</p>
       {live.map((m) => (
         <FolderRow key={m.id || "host"} label={m.label} client={m.client!} />
       ))}

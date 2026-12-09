@@ -1033,7 +1033,7 @@ func (*GetProjectSettingsRequest) Descriptor() ([]byte, []int) {
 
 type SetProjectSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Where clone_project puts new clones, e.g. "~/aven" or an absolute
+	// Where clone_project puts new clones, e.g. "~/aven/projects" or an absolute
 	// path. Empty resets to the default.
 	ProjectsDir   string `protobuf:"bytes,1,opt,name=projects_dir,json=projectsDir,proto3" json:"projects_dir,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1079,11 +1079,11 @@ func (x *SetProjectSettingsRequest) GetProjectsDir() string {
 
 type ProjectSettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// As set, e.g. "~/aven".
+	// As set, e.g. "~/aven/projects".
 	ProjectsDir string `protobuf:"bytes,1,opt,name=projects_dir,json=projectsDir,proto3" json:"projects_dir,omitempty"`
 	// projects_dir with "~" expanded.
 	ProjectsDirPath string `protobuf:"bytes,2,opt,name=projects_dir_path,json=projectsDirPath,proto3" json:"projects_dir_path,omitempty"`
-	// "~/aven".
+	// "~/aven/projects", beside the worktree root ~/aven/workspaces.
 	DefaultProjectsDir string `protobuf:"bytes,3,opt,name=default_projects_dir,json=defaultProjectsDir,proto3" json:"default_projects_dir,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache

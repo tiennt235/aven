@@ -1,0 +1,15 @@
+[user] The payments client keeps timing out against the ledger service during deploys. We retry 5 times with exponential backoff but the ledger falls over anyway. What's going on?
+
+[assistant] Every client failed at the same moment (the deploy drained connections), so with plain exponential backoff they all retry at the same moments too: 100ms, 200ms, 400ms... That's a synchronized retry storm. Two changes: add full jitter (sleep a random duration between 0 and the backoff cap), and stop retrying once your retry budget is spent: you already have a 10% budget rule in other services, apply it here.
+
+[user] OK. Full jitter or equal jitter?
+
+[assistant] Full jitter: sleep = random(0, min(cap, base * 2^attempt)). AWS's analysis showed it spreads load best and finishes the work in the fewest calls. Equal jitter keeps half the backoff fixed and spreads less. Use full jitter unless you need a guaranteed minimum wait.
+
+[user] And the circuit breaker? Should we add one too?
+
+[assistant] Yes, a circuit breaker on the ledger client: open after 50% of calls fail in a 10s window, half-open after 30s with one probe call. Careful: don't retry calls the breaker rejected; count a rejection as a failure for the budget, not as a retry. Otherwise the breaker and the retries fight each other.
+
+[user] We decided: full jitter, base 100ms, cap 5s, max 3 attempts, the 10% retry budget, and a breaker at 50%/10s/30s. Writing it up in the payments ADR.
+
+[assistant] Sounds right. One gotcha from the logs: the Go client wraps context.DeadlineExceeded, so check errors.Is(err, context.DeadlineExceeded) before deciding a call is retryable; a plain == comparison misses it and you retry calls whose context is already gone.

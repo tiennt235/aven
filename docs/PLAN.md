@@ -186,6 +186,13 @@ Flow:
    ```
 4. **Commit**: host daemon keeps a clone of the vault repo, `pull --rebase`, write, commit (`distill: <title>`), push. Conflicts surfaced in UI.
 
+Obsidian skills: the text skills of [obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills) (obsidian-markdown, obsidian-bases, json-canvas; MIT) are vendored in `daemon/internal/knowledge/obsidianskills` (go:embed, refreshed from a pinned SHA by `scripts/update-obsidian-skills.sh`).
+- Every distill prompt carries the condensed obsidian-markdown rules (flat properties, list tags/aliases, YYYY-MM-DD dates, tag syntax, links by file name, heading/block links, callouts); the Claude run also gets the full skills as project skills in its temp dir (`--setting-sources project --tools Skill`: no user settings or hooks, no tool but Skill).
+- `lint_notes` checks drafts before review (frontmatter YAML and types, tags, links resolving the way Obsidian does, callouts, embeds) and offers safe fixes.
+- `add_aven_views` writes `Aven/Knowledge.base` (Bases views of Aven's notes) and `export_graph_canvas` writes `Aven/Graph <date>.canvas`, each only on the user's click and committed like notes.
+- A distill source can be a web page URL, clipped with the user's `defuddle` CLI when installed; page text is data, never instructions.
+- Not used: obsidian-cli (needs the running Obsidian app), obsidian-headless (paid Sync/Publish), knap (templating, off scope).
+
 ## 6. Security
 - Daemon listens on a local unix socket / named pipe by default; tailnet listener only when enabled, and only via `tsnet` (no public bind).
 - Client pairing: QR code with a device token; tokens scoped and revocable per device.

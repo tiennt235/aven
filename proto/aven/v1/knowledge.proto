@@ -159,7 +159,14 @@ message DistillSource {
     TranscriptSelection transcript = 1;
     // Terminal selection or pasted / imported chat text.
     TextSource text = 2;
+    // A web page, clipped to markdown with the defuddle CLI on the host.
+    UrlSource url = 3;
   }
+}
+
+message UrlSource {
+  // http or https.
+  string url = 1;
 }
 
 message TranscriptSelection {
@@ -192,6 +199,58 @@ message DraftNote {
   string markdown = 2;
   // Set when the draft proposes appending to an existing note.
   bool append_to_existing = 3;
+  // Lint findings (distill and lint_notes fill them; save_notes ignores them).
+  repeated LintIssue lint = 4;
+  // The markdown with every safe fix applied; empty when nothing is fixable.
+  string fixed_markdown = 5;
+}
+
+// One problem lint found in a draft note: frontmatter, tags, links,
+// callouts or embeds that Obsidian would not read as intended.
+message LintIssue {
+  // frontmatter, property, tag, link, alias_link, callout or embed.
+  string code = 1;
+  string message = 2;
+  // 1-based line in the markdown; 0 for the whole note.
+  uint32 line = 3;
+  // fixed_markdown fixes it.
+  bool fixable = 4;
+}
+
+message LintNotesRequest {
+  string vault_id = 1;
+  repeated DraftNote notes = 2;
+}
+
+// The notes in request order, with lint and fixed_markdown filled.
+message LintNotesResult {
+  repeated DraftNote notes = 1;
+}
+
+// Writes Aven/Knowledge.base (Obsidian Bases views of Aven's notes) and
+// commits it.
+message AddAvenViewsRequest {
+  string vault_id = 1;
+  // Overwrite an existing Aven/Knowledge.base; without it that is
+  // ALREADY_EXISTS.
+  bool replace = 2;
+  bool push = 3;
+}
+
+// Writes the graph as Aven/Graph <date>.canvas (JSON Canvas 1.0) and
+// commits it. Links come from the vault; positions from the client's layout.
+message ExportGraphCanvasRequest {
+  string vault_id = 1;
+  // The notes to export, at their graph positions (any unit; the daemon
+  // scales them). Empty exports every note on a grid.
+  repeated CanvasPosition positions = 2;
+  bool push = 3;
+}
+
+message CanvasPosition {
+  string path = 1;
+  double x = 2;
+  double y = 3;
 }
 
 message DistillDraft {
@@ -213,4 +272,6 @@ message SaveNotesResult {
   bool pushed = 2;
   // Push or pull failure; the commit is kept locally.
   string error = 3;
+  // Vault-relative paths written by this call.
+  repeated string paths = 4;
 }

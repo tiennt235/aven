@@ -3,12 +3,14 @@
 // (on every machine), distilling selections into notes by running the
 // user's agent CLI headless (claude -p), and committing reviewed notes.
 // It serves list/connect/update/remove/sync_vault, get_vault_index,
-// get_vault_graph, list/get_transcript(s), distill and save_notes, and
-// publishes vault events.
+// get_vault_graph, list/get_transcript(s), distill, lint_notes, save_notes,
+// add_aven_views and export_graph_canvas, and publishes vault events.
 //
 // Aven never calls a model API: distill runs the CLI the user already
 // logged in to. Imported vaults keep their layout; Aven only adds and
-// edits markdown notes and never touches .obsidian/ in them.
+// edits markdown notes, plus the Bases and Canvas files under Aven/ that
+// the user asks for, and never touches .obsidian/ in them. The Obsidian
+// syntax it writes follows the skills vendored in obsidianskills.
 package knowledge
 
 import (
@@ -46,6 +48,7 @@ type Service struct {
 	opts Options
 
 	distillTimeout time.Duration
+	clipTimeout    time.Duration
 
 	// gitMu serializes git work per vault id.
 	gitMu sync.Map // vault id → *sync.Mutex
@@ -74,7 +77,7 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, proj Projects, opts
 	if err := db.Migrate(ctx, "knowledge", schema); err != nil {
 		return nil, err
 	}
-	return &Service{db: db, bus: bus, proj: proj, opts: opts, distillTimeout: 5 * time.Minute}, nil
+	return &Service{db: db, bus: bus, proj: proj, opts: opts, distillTimeout: 5 * time.Minute, clipTimeout: time.Minute}, nil
 }
 
 // Register serves the knowledge calls on s.
@@ -148,6 +151,25 @@ func (s *Service) Register(srv *rpc.Server) {
 			return err
 		}
 		return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_DistillDraft{DistillDraft: d}})
+	})
+	srv.Unary("lint_notes", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		r, err := s.LintNotes(ctx, f.GetLintNotes())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_LintNotesResult{LintNotesResult: r}}, nil
+	})
+	saved := func(r *avenv1.SaveNotesResult, err error) (*avenv1.ServerFrame, error) {
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SaveNotesResult{SaveNotesResult: r}}, nil
+	}
+	srv.Unary("add_aven_views", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return saved(s.AddAvenViews(ctx, f.GetAddAvenViews()))
+	})
+	srv.Unary("export_graph_canvas", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return saved(s.ExportGraphCanvas(ctx, f.GetExportGraphCanvas()))
 	})
 	srv.Unary("save_notes", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		r, err := s.SaveNotes(ctx, f.GetSaveNotes())

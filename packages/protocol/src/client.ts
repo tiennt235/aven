@@ -1,8 +1,12 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import type {
+  AddAvenViewsRequestSchema,
   ConnectVaultRequestSchema,
   DistillDraft,
   DistillRequestSchema,
+  DraftNote,
+  DraftNoteSchema,
+  ExportGraphCanvasRequestSchema,
   GraphNote,
   SaveNotesRequestSchema,
   SaveNotesResult,
@@ -620,6 +624,25 @@ export class AvenClient {
 
   saveNotes(req: Init<typeof SaveNotesRequestSchema>): Promise<SaveNotesResult> {
     return this.request({ case: "saveNotes", value: req }, "saveNotesResult");
+  }
+
+  /**
+   * Lints draft notes against the vault and each other (frontmatter, tags,
+   * links, callouts, embeds); returns them in order with lint and
+   * fixedMarkdown filled.
+   */
+  async lintNotes(vaultId: string, notes: Init<typeof DraftNoteSchema>[]): Promise<DraftNote[]> {
+    return (await this.request({ case: "lintNotes", value: { vaultId, notes } }, "lintNotesResult")).notes;
+  }
+
+  /** Writes and commits Aven/Knowledge.base; ALREADY_EXISTS unless replace when one is there. */
+  addAvenViews(req: Init<typeof AddAvenViewsRequestSchema>): Promise<SaveNotesResult> {
+    return this.request({ case: "addAvenViews", value: req }, "saveNotesResult");
+  }
+
+  /** Writes and commits Aven/Graph <date>.canvas from the graph's positions. */
+  exportGraphCanvas(req: Init<typeof ExportGraphCanvasRequestSchema>): Promise<SaveNotesResult> {
+    return this.request({ case: "exportGraphCanvas", value: req }, "saveNotesResult");
   }
 
   // --- assistant (host) ---

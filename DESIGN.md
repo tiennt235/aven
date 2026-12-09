@@ -452,6 +452,8 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 - Rejected and approved candidates stay as compact rows (Restore; commit SHA) until "Clear rejected" / "Clear approved".
 - The Knowledge destination's count is the number of drafts awaiting review.
 - A card's source link opens the agent or terminal session it came from while that session exists, else its worktree; with neither, the source is plain text.
+- Obsidian checks (`knowledge/LintWarnings.tsx`, styles in `knowledge/obsidian.css`): the daemon's `lint_notes` runs on every draft (again 400ms after an edit) and a card with findings shows a warning-tinted block under "Why": a warning square plus "n Obsidian warnings · k fixable", one row per finding (line number, message with wikilinks and values in mono, a "fix" chip only when fixable and manual rows are mixed) and "Apply n fixes", which replaces the draft's markdown with the daemon's `fixed_markdown`. A clean draft shows nothing.
+- Distill's fourth source tab, Web page, takes a URL; the host clips it with the user's `defuddle` CLI, and without it the distill error says how to install it.
 
 ### Knowledge graph
 - `knowledge/graph/`: a d3-force layout on Canvas 2D. The canvas reads the color tokens and `--font-ui` at draw time and repaints when the OS theme flips; it is DPR-aware.
@@ -460,6 +462,8 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 - Reduced motion, and vaults over 1,500 nodes: the layout runs off screen in 12ms slices, then paints (a large vault paints progress every 300ms); no animation.
 - The canvas is `role="img"` with a summary; the List view (Tabs: Graph / List) carries the same notes, search and filters, with arrow-key roving focus.
 - "Open in Obsidian" (`obsidian://open?vault=<vault folder name>&file=<path>`) appears only in the desktop app on the host.
+- "Export to Canvas" (toolbar, `graph/ExportCanvas.tsx`) writes the notes shown, at their current layout positions (a grid from the List view), to `Aven/Graph <date>.canvas` and commits it; the result line names the file and commit (and "Open in Obsidian" on the desktop host) and wraps under the button on a phone.
+- Settings → Knowledge: each vault row ends with "Aven views" and "Add Aven views", which writes and commits `Aven/Knowledge.base`; right after connecting a vault the row offers it (accent tint, "Not now"). An existing file asks "Replace" / "Keep mine".
 
 ### Command palette
 - Cmd/Ctrl+K or the sidebar's Search button (bottom row, with the shortcut shown) opens a `Dialog` (focus trap, focus restore, `useOverlay`) with a `SearchInput` over a listbox. Focus stays in the field (`aria-activedescendant`); Up/Down move and wrap, Home/End jump while the field is empty, Enter runs, Escape closes at once (the field does not clear first).

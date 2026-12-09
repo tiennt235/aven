@@ -109,6 +109,11 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
         CODEX_HOME: join(dir, "codex"),
         // The fake CLIs must stay first on PATH.
         AVEN_SKIP_SHELL_PATH: "1",
+        // Vault commits (add_aven_views, export_graph_canvas) need an identity.
+        GIT_AUTHOR_NAME: "Aven Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Aven Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
         PATH: `${fakeBin}${delimiter}${process.env.PATH}`,
       },
     });
@@ -390,6 +395,52 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
       ["Topics/Backoff.md", "Backoff", ["Retry.md"], [], "", ""],
     ]);
     await expect(client.getVaultGraph("vlt_nope")).rejects.toThrow(/not found/);
+  });
+
+  it("lints drafts, adds Aven views and exports the graph to a canvas", async () => {
+    const folder = join(dir, "obsidian-vault");
+    mkdirSync(join(folder, "Topics"), { recursive: true });
+    writeFileSync(join(folder, "Topics", "retry-budgets.md"), "---\ntitle: Retry budgets\n---\n# Retry budgets\nSee [[Backoff]].\n");
+    writeFileSync(join(folder, "Topics", "Backoff.md"), "# Backoff\n");
+    const vault = await client.connectVault({ source: { case: "localPath", value: folder } });
+
+    const fm = "---\ntitle: T\ntags: [a]\nsource: import\nproject: aven\nkind: detail\nreason: r\ncreated: 2026-12-09\n---\n";
+    const [linted, clean] = await client.lintNotes(vault.id, [
+      { path: "Inbox/A.md", markdown: fm + "See [[Retry budgets]] and [[Nowhere]].\n" },
+      { path: "Inbox/B.md", markdown: fm + "Fine, see [[A]].\n" },
+    ]);
+    expect(linted!.lint.map((i) => [i.code, i.line, i.fixable])).toEqual([
+      ["link", 10, true],
+      ["link", 10, true],
+    ]);
+    expect(linted!.fixedMarkdown).toBe(fm + "See [[retry-budgets|Retry budgets]] and Nowhere.\n");
+    expect(clean!.lint).toEqual([]);
+    expect(clean!.fixedMarkdown).toBe("");
+
+    const views = await client.addAvenViews({ vaultId: vault.id });
+    expect(views.paths).toEqual(["Aven/Knowledge.base"]);
+    expect(views.commitSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(readFileSync(join(folder, "Aven", "Knowledge.base"), "utf8")).toContain('name: "Needs links"');
+    await expect(client.addAvenViews({ vaultId: vault.id })).rejects.toMatchObject({ code: ErrorCode.ALREADY_EXISTS });
+
+    const exported = await client.exportGraphCanvas({
+      vaultId: vault.id,
+      positions: [
+        { path: "Topics/retry-budgets.md", x: 0, y: 0 },
+        { path: "Topics/Backoff.md", x: 40, y: 10 },
+      ],
+    });
+    expect(exported.paths[0]).toMatch(/^Aven\/Graph \d{4}-\d{2}-\d{2}\.canvas$/);
+    const canvas = JSON.parse(readFileSync(join(folder, ...exported.paths[0]!.split("/")), "utf8")) as {
+      nodes: { id: string; type: string; file: string }[];
+      edges: { fromNode: string; toNode: string }[];
+    };
+    expect(canvas.nodes.map((n) => [n.type, n.file])).toEqual([
+      ["file", "Topics/retry-budgets.md"],
+      ["file", "Topics/Backoff.md"],
+    ]);
+    expect(canvas.nodes.every((n) => /^[0-9a-f]{16}$/.test(n.id))).toBe(true);
+    expect(canvas.edges).toEqual([{ id: expect.stringMatching(/^[0-9a-f]{16}$/), fromNode: canvas.nodes[0]!.id, toNode: canvas.nodes[1]!.id, toEnd: "arrow" }]);
   });
   // Collects a session's output until it contains `want`.
   function outputUntil(sessionId: string, want: string): Promise<string> {

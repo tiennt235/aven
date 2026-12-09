@@ -13,6 +13,7 @@ import {
   TranscriptSummarySchema,
   VaultSchema,
   type DistillDraft,
+  type DraftNote,
   type Vault,
 } from "@aven/protocol";
 import type { CodeEditorProps } from "../editor/types.js";
@@ -152,6 +153,17 @@ class FakeKnowledge implements KnowledgeClient {
     this.saves.push(req);
     return create(SaveNotesResultSchema, { commitSha: "0123456789abcdef0123456789abcdef01234567", pushed: !!req.push });
   }
+  async lintNotes(): Promise<DraftNote[]> {
+    return [];
+  }
+  views: Args<"addAvenViews">[0][] = [];
+  hasBase = false;
+  async addAvenViews(req: Args<"addAvenViews">[0]) {
+    this.views.push(req);
+    if (this.hasBase && !req.replace) throw new AvenError(ErrorCode.ALREADY_EXISTS, "Aven/Knowledge.base already exists; replace it to write Aven's views again");
+    this.hasBase = true;
+    return create(SaveNotesResultSchema, { commitSha: "abcdef0123456789", pushed: !!req.push, paths: ["Aven/Knowledge.base"] });
+  }
 }
 
 const vaultRow = (name: string) => screen.getByRole("listitem", { name: `Vault ${name}` });
@@ -265,7 +277,59 @@ describe("VaultSettings", () => {
   });
 });
 
+describe("Aven views", () => {
+  it("adds Aven/Knowledge.base on click and asks before replacing one that exists", async () => {
+    const client = new FakeKnowledge();
+    client.hasBase = true;
+    render(<VaultSettings client={client} />);
+    const brain = await waitFor(() => vaultRow("brain"));
+    // Nothing is written until the user clicks.
+    expect(client.views).toEqual([]);
+    fireEvent.click(within(brain).getByRole("button", { name: "Add Aven views" }));
+    expect(await within(brain).findByText("Aven/Knowledge.base already exists.")).toBeTruthy();
+    fireEvent.click(within(brain).getByRole("button", { name: "Replace" }));
+    expect((await within(brain).findByText(/Committed/)).textContent).toMatch(/Committed abcdef0 and pushed/);
+    expect(client.views).toEqual([
+      { vaultId: "vlt_brain", replace: false, push: true },
+      { vaultId: "vlt_brain", replace: true, push: true },
+    ]);
+    // A local-only vault commits without pushing.
+    fireEvent.click(within(vaultRow("work")).getByRole("button", { name: "Add Aven views" }));
+    await waitFor(() => expect(client.views[2]).toEqual({ vaultId: "vlt_work", replace: false, push: false }));
+  });
+
+  it("offers Aven views right after a vault is connected", async () => {
+    const client = new FakeKnowledge();
+    render(<VaultSettings client={client} />);
+    await waitFor(() => vaultRow("brain"));
+    expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Connect vault" }));
+    const form = screen.getByRole("form", { name: "Connect vault" });
+    fireEvent.click(within(form).getByLabelText("Use a local folder"));
+    fireEvent.change(within(form).getByLabelText("Folder"), { target: { value: "/home/me/notes" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Connect" }));
+    const row = await waitFor(() => vaultRow("notes"));
+    fireEvent.click(within(row).getByRole("button", { name: "Not now" }));
+    expect(within(row).queryByRole("button", { name: "Not now" })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Add Aven views" })).toBeTruthy();
+  });
+});
+
 describe("KnowledgePanel", () => {
+  it("clips a web page as a source", async () => {
+    const client = new FakeKnowledge();
+    render(<KnowledgePanel client={client} onDrafted={() => {}} />);
+    await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
+    fireEvent.click(screen.getByRole("tab", { name: "Web page" }));
+    expect(screen.getByText(/npm i -g defuddle/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Web page URL"), { target: { value: " https://example.com/post " } });
+    expect(screen.getByText("web page")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Distill" }));
+    await waitFor(() => expect(client.distills).toHaveLength(1));
+    expect(client.distills[0]!.sources).toEqual([{ kind: { case: "url", value: { url: "https://example.com/post" } } }]);
+    act(() => client.release());
+  });
+
   it("distills selected transcript messages, reviews and saves the accepted notes", async () => {
     const fake = new FakeKnowledge();
     const drafted = vi.fn();

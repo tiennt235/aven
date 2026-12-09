@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
-import { GraphNoteSchema, VaultSchema, type GraphNote, type Vault } from "@aven/protocol";
+import { GraphNoteSchema, SaveNotesResultSchema, VaultSchema, type GraphNote, type Vault } from "@aven/protocol";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { isOpenable } from "../../urls.js";
 import { generateVault } from "../../test/graphFixture.js";
@@ -234,6 +234,34 @@ describe("KnowledgeGraph", () => {
     fireEvent.click(screen.getByRole("button", { name: /^a, a\.md,/ }));
     fireEvent.click(screen.getByRole("button", { name: "Open in Obsidian" }));
     expect(open).toHaveBeenCalledWith("obsidian://open?vault=team%20notes&file=a.md");
+  });
+
+  it("exports the shown notes to a canvas at their layout positions", async () => {
+    const c = client(notes) as unknown as GraphClient & { exportGraphCanvas: ReturnType<typeof vi.fn> };
+    c.exportGraphCanvas = vi.fn(async () => create(SaveNotesResultSchema, { commitSha: "fedcba9876543210", paths: ["Aven/Graph 2026-12-09.canvas"] }));
+    render(<KnowledgeGraph client={c} />);
+    await screen.findByRole("img");
+    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "aven" } });
+    fireEvent.click(screen.getByRole("button", { name: "Export to Canvas" }));
+    expect((await screen.findByText(/Saved/)).textContent).toBe("Saved Graph 2026-12-09.canvas · fedcba9");
+    const req = c.exportGraphCanvas.mock.calls[0]![0];
+    expect(req.vaultId).toBe(vault().id);
+    expect(req.positions.map((p: { path: string }) => p.path).sort()).toEqual(["a.md", "b.md"]);
+    expect(req.positions.every((p: { x: number; y: number }) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
+    // The list view has no layout: a grid of the shown notes.
+    fireEvent.click(screen.getByRole("tab", { name: "List" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export to Canvas" }));
+    await waitFor(() => expect(c.exportGraphCanvas).toHaveBeenCalledTimes(2));
+    expect(c.exportGraphCanvas.mock.calls[1]![0].positions).toEqual([
+      { path: "a.md", x: 0, y: 0 },
+      { path: "b.md", x: 1, y: 0 },
+    ]);
+  });
+
+  it("hides Export to Canvas when the client cannot export", async () => {
+    render(<KnowledgeGraph client={client(notes)} />);
+    await screen.findByRole("img");
+    expect(screen.queryByRole("button", { name: "Export to Canvas" })).toBeNull();
   });
 
   it("hides Open in Obsidian on web and phone clients (no openExternal)", async () => {

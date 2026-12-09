@@ -4,12 +4,15 @@ import { EmptyState } from "../primitives/States.js";
 import { useAction } from "../useAction.js";
 import { useCandidates, type Candidate, type CandidateStore, type ResolveSource } from "./candidates.js";
 import { MarkdownPreview } from "./MarkdownPreview.js";
+import { LintWarnings, useDraftLint } from "./LintWarnings.js";
+import type { DraftNote } from "@aven/protocol";
 import { commitMessage, type KnowledgeClient } from "./model.js";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 
 export interface CandidateReviewProps {
-  client: Pick<KnowledgeClient, "saveNotes">;
+  /** lintNotes, when present, checks drafts against Obsidian's rules. */
+  client: Pick<KnowledgeClient, "saveNotes"> & Partial<Pick<KnowledgeClient, "lintNotes">>;
   vaults: Vault[];
   store: CandidateStore;
   /** The candidate's session (if it still exists) or worktree, as a link. */
@@ -85,6 +88,7 @@ function VaultCandidates({
   const save = useAction();
   const [result, setResult] = useState<{ sha: string; pushed: boolean; count: number; error: string } | null>(null);
   const remarks = drafts.find((c) => c.remarks)?.remarks;
+  const lint = useDraftLint(client, vault.id, drafts);
 
   useEffect(() => setPush(vault.remoteUrl !== ""), [vault.remoteUrl]);
 
@@ -153,6 +157,7 @@ function VaultCandidates({
                   }
                   busy={save.busy}
                   sourceLink={sourceLink}
+                  lint={lint.get(c.id)}
                   onEdit={(patch) => store.update(vault.id, c.id, patch)}
                   onApprove={() => void approve([c], commitMessage([c]))}
                   onReject={() => store.reject(vault.id, c.id)}
@@ -225,6 +230,7 @@ function CandidateCard({
   onCheck,
   busy,
   sourceLink,
+  lint,
   onEdit,
   onApprove,
   onReject,
@@ -234,6 +240,7 @@ function CandidateCard({
   onCheck: (on: boolean) => void;
   busy: boolean;
   sourceLink: CandidateReviewProps["sourceLink"];
+  lint: DraftNote | undefined;
   onEdit: (patch: Partial<Pick<Candidate, "path" | "markdown">>) => void;
   onApprove: () => void;
   onReject: () => void;
@@ -254,6 +261,7 @@ function CandidateCard({
         <span className="kn-label">Why </span>
         {c.reason || "The agent gave no reason."}
       </p>
+      <LintWarnings title={c.title} lint={lint} onFix={(markdown) => onEdit({ markdown })} />
       <dl className="kn-card-facts">
         <dt>Source</dt>
         <dd>

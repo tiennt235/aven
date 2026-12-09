@@ -12,6 +12,8 @@ export interface GraphCanvasHandle {
   zoomBy(factor: number): void;
   /** Zooms and pans so every node is in view. */
   fit(): void;
+  /** Where each note sits in the layout now (world units), for Export to Canvas. */
+  notePositions(): { path: string; x: number; y: number }[];
 }
 
 export interface GraphCanvasProps {
@@ -160,6 +162,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         touched.current = false;
         fit();
       },
+      notePositions: () =>
+        data.current.nodes.flatMap((n) => (n.node.kind === "note" && n.node.note ? [{ path: n.node.note.path, x: n.x, y: n.y }] : [])),
     }),
     [fit, schedule, zoomAt],
   );

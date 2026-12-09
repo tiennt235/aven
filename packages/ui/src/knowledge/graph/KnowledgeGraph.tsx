@@ -1,4 +1,5 @@
 import { Maximize, Minus, Plus } from "lucide-react";
+import { ExportCanvas } from "./ExportCanvas.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AvenClient, Vault } from "@aven/protocol";
 import { describeError } from "../../errors.js";
@@ -22,7 +23,7 @@ import {
 } from "./model.js";
 import "./graph.css";
 
-export type GraphClient = Pick<AvenClient, "listVaults" | "getVaultGraph">;
+export type GraphClient = Pick<AvenClient, "listVaults" | "getVaultGraph"> & Partial<Pick<AvenClient, "exportGraphCanvas">>;
 
 export interface KnowledgeGraphProps {
   client: GraphClient;
@@ -153,6 +154,23 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
           <Toggle label="Sources" checked={options.showSources} onChange={(v) => set("showSources", v)} />
           <Toggle label="Unresolved" checked={options.showUnresolved} onChange={(v) => set("showUnresolved", v)} />
         </div>
+        {client.exportGraphCanvas && vault && graph.nodes.some((n) => n.kind === "note") ? (
+          <ExportCanvas
+            client={client as Pick<AvenClient, "exportGraphCanvas">}
+            vault={vault}
+            positions={() =>
+              canvas.current?.notePositions() ??
+              // The list view has no layout: the shown notes on a grid.
+              graph.nodes
+                .filter((n) => n.kind === "note" && n.note)
+                .map((n, i, all) => {
+                  const cols = Math.ceil(Math.sqrt(all.length));
+                  return { path: n.note!.path, x: i % cols, y: Math.floor(i / cols) };
+                })
+            }
+            onOpen={openExternal ? (path) => openExternal(obsidianUrl(vault.path, path)) : undefined}
+          />
+        ) : null}
         <Tabs
           className="kg-mode"
           label="View"

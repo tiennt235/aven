@@ -175,16 +175,45 @@ describe("navigation", () => {
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
   });
 
-  it("collapses to a rail with Home and the bottom row, without the tree", async () => {
+  it("expands with Home only above the tree; Alt+Up/Down still walks worktrees on the rail", async () => {
+    const { d } = seeded();
+    start(d);
+    await within(sidebar()).findByText("fix-login");
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home"]);
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
+    press({ key: "ArrowDown", altKey: true });
+    await waitFor(() => expect(shownWorktree()).toBe("main"));
+  });
+
+  it("shows the tree in a flyout when the collapsed Projects icon gets focus, reachable by keyboard", async () => {
     const { d } = seeded();
     start(d);
     await within(sidebar()).findByText("fix-login");
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
-    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home"]);
-    // Worktrees stay a key away.
-    press({ key: "ArrowDown", altKey: true });
-    await waitFor(() => expect(shownWorktree()).toBe("main"));
+    // The rail: Home plus the Projects icon that opens the tree (the expanded sidebar has Home only).
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Projects"]);
+
+    const projects = within(destinations()).getByRole("button", { name: "Projects" });
+    act(() => projects.focus());
+    expect(projects.getAttribute("aria-expanded")).toBe("true");
+    const flyout = within(sidebar()).getByRole("group", { name: "Projects" });
+    // The flyout follows the button in the DOM, so Tab goes from one into the other.
+    expect(projects.compareDocumentPosition(flyout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const row = within(flyout).getByRole("button", { name: /^fix-login/ });
+    act(() => row.focus());
+    expect(document.activeElement).toBe(row);
+    expect(within(sidebar()).getByRole("group", { name: "Projects" })).toBe(flyout);
+
+    fireEvent.keyDown(row, { key: "Escape" });
+    expect(within(sidebar()).queryByRole("group", { name: "Projects" })).toBeNull();
+    expect(document.activeElement).toBe(projects);
+
+    // Open it again and pick a worktree.
+    act(() => projects.blur());
+    act(() => projects.focus());
+    fireEvent.click(within(within(sidebar()).getByRole("group", { name: "Projects" })).getByRole("button", { name: /^fix-login/ }));
+    await waitFor(() => expect(shownWorktree()).toBe("fix-login"));
   });
 
   it("switches machines and opens Machines and Settings from the workspace menu", async () => {

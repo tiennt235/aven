@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   ArrowDownUp,
   ChevronRight,
+  FolderTree,
   GitBranch,
   GitCommitVertical,
   House,
@@ -22,6 +23,7 @@ import { projectWorktrees, sortedProjects, type Nav } from "./nav.js";
 import { moveFocus, useRoving } from "./primitives/focus.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { PrBadge } from "./pr.js";
+import { useOverlay } from "./overlay.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { Popover } from "./primitives/Popover.js";
@@ -105,6 +107,14 @@ export function Sidebar({
             attention
             onClick={() => go("home")}
           />
+          {collapsed ? (
+            <ProjectsItem
+              nav={nav}
+              active={dest === "projects"}
+              onClick={() => go("projects")}
+              flyout={<ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} />}
+            />
+          ) : null}
         </nav>
         {collapsed ? null : (
           <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} />
@@ -169,6 +179,86 @@ function DestItem({
       </button>
       {tooltip}
     </>
+  );
+}
+
+
+/**
+ * The rail's Projects icon (collapsed sidebar only): hovering or focusing it
+ * shows the tree in a flyout beside the rail, so worktrees stay a click
+ * away; Tab moves from the button into the flyout, Escape closes it and
+ * returns to the button. Clicking opens the Projects page.
+ */
+function ProjectsItem({ nav, active, onClick, flyout }: { nav: Nav; active: boolean; onClick: () => void; flyout: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(0);
+  useOverlay(panel, open && flyout !== null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Closed with Escape: focus going back to the button does not reopen it. */
+  const dismissed = useRef(false);
+
+  const show = () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (button.current) setTop(button.current.getBoundingClientRect().top);
+    setOpen(true);
+  };
+  // A short grace period so the pointer can cross from the rail into the flyout.
+  const hideSoon = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setOpen(false), 150);
+  };
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  useEffect(() => {
+    if (!flyout) setOpen(false);
+  }, [flyout]);
+
+  const blur = (e: FocusEvent<HTMLDivElement>) => {
+    if (root.current?.contains(e.relatedTarget as Node | null)) return;
+    dismissed.current = false;
+    setOpen(false);
+  };
+
+  return (
+    <div
+      ref={root}
+      className="projects-item"
+      onMouseEnter={flyout ? () => ((dismissed.current = false), show()) : undefined}
+      onMouseLeave={flyout ? hideSoon : undefined}
+      onFocus={flyout ? () => dismissed.current || show() : undefined}
+      onBlur={flyout ? blur : undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.preventDefault();
+          e.stopPropagation();
+          dismissed.current = true;
+          setOpen(false);
+          button.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className={`nav-row dest ${active ? "active" : ""}`}
+        aria-current={active ? "page" : undefined}
+        aria-expanded={flyout ? open : undefined}
+        aria-controls={flyout ? "projects-flyout" : undefined}
+        onClick={onClick}
+      >
+        <span className="glyph" aria-hidden>
+          <Icon icon={FolderTree} size={ICON.nav} />
+        </span>
+        <span className="nav-label grow">Projects</span>
+      </button>
+      {flyout && open ? (
+        <div ref={panel} id="projects-flyout" className="projects-flyout" role="group" aria-label="Projects" style={{ top }}>
+          {flyout}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

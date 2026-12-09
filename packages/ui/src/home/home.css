@@ -78,9 +78,12 @@
 .sessions-table .col-machine { width: 76px; }
 .sessions-table .col-here { width: 76px; }
 .sessions-table .col-age { width: 68px; padding-right: 12px; }
-.sessions-table .col-state { width: 104px; }
+.sessions-table .col-state { width: 112px; }
 .session-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .sessions-table .col-actions { width: 120px; }
+/* Rows with Restart and Resume conversation: the column takes their width, Where gives it up. */
+.sessions-table.restart-3 .col-actions { width: 264px; }
+.sessions-table.restart-4 .col-actions { width: 320px; }
 /* Where: the project / worktree, with the directory on a muted second line. */
 .where-cell > span { display: block; }
 .table tr[data-row]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -88,6 +91,7 @@
 .table tr.exited td { color: var(--muted-foreground); }
 .session-name { font-weight: 500; }
 .row-actions { text-align: right; white-space: nowrap; }
+.row-actions > * + * { margin-left: 4px; }
 .expander { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
 .projects-table th:nth-child(1) { width: 20%; }
 .projects-table th:nth-child(3), .projects-table th:nth-child(4) { width: 96px; }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdateView } from "../shared/bridge";
 import { defaultSettings, type DesktopSettings } from "./settings";
 import {
+  displayVersion,
   CHECK_EVERY_MS,
   completeRelease,
   FIRST_CHECK_MS,
@@ -348,5 +349,16 @@ describe("notesText", () => {
     expect(notesText("<h2>What&#39;s new</h2><ul><li>A &amp; B</li><li>C</li></ul>")).toBe("What's new\n• A & B\n• C");
     expect(notesText([{ version: "1", note: "<p>x</p>" }, { version: "2", note: null }])).toBe("x");
     expect(notesText(undefined)).toBe("");
+  });
+});
+
+describe("displayVersion", () => {
+  it("shows a packaged app's own version", () => {
+    expect(displayVersion({ packaged: true, appVersion: "1.2.3", envVersion: "v9.9.9", packageVersion: "0.0.0" })).toBe("1.2.3");
+  });
+  it("shows AVEN_VERSION or the package version, marked dev, never Electron's, when unpackaged", () => {
+    expect(displayVersion({ packaged: false, appVersion: "45.6.1", envVersion: "v1.4.0-beta.2", packageVersion: "0.0.0" })).toBe("1.4.0-beta.2 (dev)");
+    expect(displayVersion({ packaged: false, appVersion: "45.6.1", envVersion: undefined, packageVersion: "0.3.0" })).toBe("0.3.0 (dev)");
+    expect(displayVersion({ packaged: false, appVersion: "45.6.1", envVersion: "", packageVersion: "0.3.0" })).toBe("0.3.0 (dev)");
   });
 });

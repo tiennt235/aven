@@ -324,7 +324,9 @@ describe("ContextMenu", () => {
     fireEvent.contextMenu(target(), { clientX: window.innerWidth - 5, clientY: window.innerHeight - 5 });
     const m = menu()!;
     expect(parseFloat(m.style.left)).toBeLessThanOrEqual(window.innerWidth - 220);
-    // Opens upward: anchored by its bottom edge.
+    // Opens upward: anchored by its bottom edge, with the stylesheet's top
+    // (.menu: below its button) turned off, which would squeeze it off screen.
     expect(m.style.bottom).not.toBe("");
+    expect(m.style.top).toBe("auto");
   });
 });

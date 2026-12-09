@@ -99,6 +99,26 @@ describe("pull requests", () => {
     await waitFor(() => expect(d.callsOf("refreshPullRequests")).toEqual([expect.objectContaining({ worktreeId: expect.any(String) })]));
   });
 
+  it("shows remote labels without control characters", async () => {
+    const { d, login } = seeded();
+    d.setPr(login.id, {
+      number: 42,
+      url: "https://github.com/dev/aven/pull/42",
+      state: PullRequestState.OPEN,
+      checksState: ChecksState.FAILURE,
+      title: "Fix\x1b[31m the\x07 login",
+      unfinishedOrFailedChecks: [{ name: "ci /\x07 test\x1b[0m", state: "failure", url: "https://github.com/dev/aven/actions/runs/1" }],
+    });
+    d.checkLogs.set("ci /\x07 test\x1b[0m", "FAIL");
+    start(d);
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
+    const p = await screen.findByRole("region", { name: "Pull request" });
+    expect(within(p).getByRole("link", { name: /^#42 Fix the login$/ })).toBeTruthy();
+    expect(within(p).getByRole("link", { name: "ci / test" })).toBeTruthy();
+    expect(within(sidebar()).getByLabelText(/^#42 Fix the login · open/)).toBeTruthy();
+    expect(p.textContent).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/);
+  });
+
   it("creates a PR with the title taken from the branch", async () => {
     const { d, fresh } = seeded();
     start(d);

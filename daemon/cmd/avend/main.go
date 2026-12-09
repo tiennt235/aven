@@ -54,7 +54,11 @@ func run(args []string) error {
 	case "proxy":
 		return machines.RunProxy(args)
 	case "open":
-		return ports.RunOpen(args)
+		if err := ports.RunOpen(args); err != nil {
+			// The reason is on stderr already: only the exit status.
+			os.Exit(1)
+		}
+		return nil
 	case "hook":
 		// Never fail the agent because reporting failed.
 		_ = agents.RunHook(args)
@@ -155,6 +159,9 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Runs before terms.Close: agents whose sessions the shutdown ends stay
+	// resumable ("ended by restart") instead of exiting with SIGHUP's code.
+	defer ag.Shutdown()
 
 	gh := github.New(bus, proj, github.Options{})
 	go gh.Run(ctx)

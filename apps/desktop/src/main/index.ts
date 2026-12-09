@@ -11,7 +11,7 @@ import { clipboardHasImage, clipboardImagePng } from "./clipboardImage";
 import { bundledAvend } from "./daemonVersion";
 import { SettingsFile } from "./settings";
 import { ThemeFiles } from "./themes";
-import { installKind, RELEASES, RELEASES_API, Updater, updateFileName, type GitHubRelease, type ReleaseFallback } from "./updater";
+import { displayVersion, installKind, RELEASES, RELEASES_API, Updater, updateFileName, type GitHubRelease, type ReleaseFallback } from "./updater";
 
 let win: BrowserWindow | null = null;
 
@@ -172,7 +172,7 @@ function startUpdater(): void {
   updater = new Updater({
     updater: autoUpdater,
     install: installKind({ platform: process.platform, appImage: process.env.APPIMAGE, execPath: process.execPath, packaged: app.isPackaged }),
-    currentVersion: app.getVersion(),
+    currentVersion: displayVersion({ packaged: app.isPackaged, appVersion: app.getVersion(), envVersion: process.env.AVEN_VERSION, packageVersion: __AVEN_PACKAGE_VERSION__ }),
     settings,
     openExternal: (url) => void shell.openExternal(url),
     onView: (v) => win?.webContents.send(IPC.updateView, v),

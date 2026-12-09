@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pasteSafe } from "./paste.js";
+import { displaySafe, pasteSafe } from "./paste.js";
 
 describe("pasteSafe", () => {
   it("leaves plain text, tabs and newlines alone", () => {
@@ -23,5 +23,13 @@ describe("pasteSafe", () => {
     for (const s of ["\x1b", "\x1b[", "\x1b[20\x1b[0m1~x", "\x1b\x1b[201~[201~", "\x1b]unterminated"]) {
       expect(pasteSafe(s).text, JSON.stringify(s)).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/);
     }
+  });
+});
+
+describe("displaySafe", () => {
+  it("drops control characters and sequences and keeps a label on one line", () => {
+    expect(displaySafe("ci /\x07 test\x1b[31m red\x1b[0m")).toBe("ci / test red");
+    expect(displaySafe(" build\r\n\tlinux\u0085 ")).toBe("build linux");
+    expect(displaySafe("Fix the login redirect loop")).toBe("Fix the login redirect loop");
   });
 });

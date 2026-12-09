@@ -1,0 +1,118 @@
+import { useEffect, useState } from "react";
+import { fontSuggestions } from "./fonts.js";
+import { defaultSettings, setSetting, useSettings, type TerminalFontWeight, type TerminalGpu } from "./settings.js";
+import { clampFontSize, clampLineHeight, FONT_SIZE_MAX, FONT_SIZE_MIN, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "./terminalGrid.js";
+import { webglUnavailable } from "./webgl.js";
+
+const weights: { value: TerminalFontWeight; label: string }[] = [
+  { value: "300", label: "Light (300)" },
+  { value: "normal", label: "Regular (400)" },
+  { value: "500", label: "Medium (500)" },
+  { value: "600", label: "Semibold (600)" },
+  { value: "bold", label: "Bold (700)" },
+];
+
+/** Settings › Terminal: font, size, weights, line height, ligatures, renderer. Saved on this device; open terminals follow. */
+export function TerminalSettings() {
+  const s = useSettings();
+  const d = defaultSettings();
+  const [family, setFamily] = useState(s.terminalFontFamily);
+  useEffect(() => setFamily(s.terminalFontFamily), [s.terminalFontFamily]);
+  const gpuProblem = s.terminalGpu === "off" ? null : webglUnavailable(s.terminalGpu === "on");
+  return (
+    <div className="term-settings">
+      <label className="setting">
+        <span>Font family</span>
+        <input
+          className="input mono term-font"
+          list="terminal-font-suggestions"
+          placeholder="Native monospace of this system"
+          value={family}
+          onChange={(e) => setFamily(e.target.value)}
+          onBlur={() => setSetting("terminalFontFamily", family.trim())}
+          onKeyDown={(e) => e.key === "Enter" && setSetting("terminalFontFamily", family.trim())}
+        />
+        <datalist id="terminal-font-suggestions">
+          {fontSuggestions().map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+      </label>
+      <label className="setting">
+        <span>Font size</span>
+        <input
+          className="input term-num"
+          type="number"
+          min={FONT_SIZE_MIN}
+          max={FONT_SIZE_MAX}
+          step={0.5}
+          value={s.terminalFontSize}
+          onChange={(e) => e.target.value && setSetting("terminalFontSize", clampFontSize(Number(e.target.value), d.terminalFontSize))}
+        />
+      </label>
+      <label className="setting">
+        <span>Font weight</span>
+        <select className="machine-select" value={s.terminalFontWeight} onChange={(e) => setSetting("terminalFontWeight", e.target.value as TerminalFontWeight)}>
+          {weights.map((w) => (
+            <option key={w.value} value={w.value}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="setting">
+        <span>Bold weight</span>
+        <select className="machine-select" value={s.terminalFontWeightBold} onChange={(e) => setSetting("terminalFontWeightBold", e.target.value as TerminalFontWeight)}>
+          {weights.map((w) => (
+            <option key={w.value} value={w.value}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="setting">
+        <span>Line height</span>
+        <input
+          className="input term-num"
+          type="number"
+          min={LINE_HEIGHT_MIN}
+          max={LINE_HEIGHT_MAX}
+          step={0.05}
+          value={s.terminalLineHeight}
+          onChange={(e) => e.target.value && setSetting("terminalLineHeight", clampLineHeight(Number(e.target.value)))}
+        />
+      </label>
+      <label className="setting">
+        <span>GPU renderer</span>
+        <select className="machine-select" value={s.terminalGpu} onChange={(e) => setSetting("terminalGpu", e.target.value as TerminalGpu)}>
+          <option value="auto">Auto (hardware GPU)</option>
+          <option value="on">On (also software GPU)</option>
+          <option value="off">Off (DOM renderer)</option>
+        </select>
+      </label>
+      <label className="setting setting-check">
+        <input type="checkbox" checked={s.terminalLigatures} onChange={(e) => setSetting("terminalLigatures", e.target.checked)} />
+        <span>Ligatures (fonts that have them, such as Fira Code; WebGL renderer only)</span>
+      </label>
+      {gpuProblem ? (
+        <p className="quiet" title={gpuProblem}>
+          Terminals use the DOM renderer here: {gpuProblem.length > 120 ? `${gpuProblem.slice(0, 120)}…` : gpuProblem}
+        </p>
+      ) : null}
+      <p className="quiet">
+        Line height 1 keeps box drawing and Claude Code's borders seamless. Empty font family uses this system's monospace face, then the
+        bundled JetBrains Mono. Saved on this device; open terminals follow.{" "}
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => {
+            for (const k of ["terminalFontFamily", "terminalFontSize", "terminalFontWeight", "terminalFontWeightBold", "terminalLineHeight", "terminalLigatures", "terminalGpu"] as const)
+              setSetting(k, d[k] as never);
+          }}
+        >
+          Reset to defaults
+        </button>
+      </p>
+    </div>
+  );
+}

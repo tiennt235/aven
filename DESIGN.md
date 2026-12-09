@@ -231,9 +231,9 @@ On fills: white on the accent is 6.3:1 and white on danger 6.1:1 (light). `#1115
 ## Typography
 
 **UI Font:** Inter (variable, 100 to 900), fallback `system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif`.
-**Code Font:** JetBrains Mono (variable, 100 to 800), fallback `ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace`. The terminal stack (`packages/ui/src/fonts.ts`) adds symbol and emoji fallbacks after it.
+**Code Font:** JetBrains Mono (variable, 100 to 800), fallback `ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace`. The terminal is different: its stack (`packages/ui/src/fonts.ts`) puts the native monospace of the OS first (SF Mono / Menlo, Cascadia Mono / Consolas, DejaVu Sans Mono / Ubuntu Mono / Noto Sans Mono), then JetBrains Mono, then symbol and emoji fallbacks. Settings › Terminal can name another family; defaults are 13px on macOS and 14px elsewhere, line height 1, regular and semibold.
 
-Both are SIL OFL 1.1, bundled as woff2 in `packages/ui/src/fonts/`: Latin, Latin Extended and Vietnamese, plus Inter Latin italic for markdown. Inter comes from `@fontsource-variable/inter` 5.3.1; only the files are copied, with no runtime package. No network font loading: the app renders the same offline.
+Both are SIL OFL 1.1, bundled as woff2 in `packages/ui/src/fonts/`: Latin, Latin Extended and Vietnamese, plus Inter Latin italic for markdown and a JetBrains Mono symbols subset (box drawing, blocks, arrows, the marks agent CLIs print), cut from the 2.304 release with pyftsubset. Inter comes from `@fontsource-variable/inter` 5.3.1; only the files are copied, with no runtime package. No network font loading: the app renders the same offline.
 
 **Character:** Inter is a neutral, screen-first grotesque with a tall x-height, so 11 to 13px rows stay legible. It is the brief's choice, and its plainness lets state marks carry the color. Display text is Inter semibold.
 
@@ -492,6 +492,11 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 - Each section is a button opening a popover above it (Escape closes, focus returns): every connected machine's stats (CPU and load, memory, swap, each measured disk with its path, network), or both windows of each CLI per machine with model and the last `claude -p` limit status. Other machines' stats are watched only while that popover is open.
 - Settings › Status bar turns machine stats and usage off separately; with both off the bar and its row go away. Stats are sampled by the daemon only while watched.
 - Phones (<= 720px): icons with the percentage for CPU and memory, and each CLI's fullest current window ("Claude 27%"); popovers span the width. The bar is marked `data-fab-avoid`, so the instant-session button sits above it; toasts move up by the bar's height.
+
+### Settings › Terminal
+
+- A form of `.setting` rows with the labels in one 104px column (`.term-settings`), so the controls line up: font family (free text, mono, with a datalist of this OS's faces and the bundled one; empty means native), size and line height (narrow number inputs), regular and bold weight, GPU renderer (Auto: WebGL on a hardware GPU; On: also on a software rasterizer; Off: DOM), then the ligatures checkbox. Use the same column for any later settings section that has more than two fields.
+- When WebGL is not used, one quiet line says why (Chromium's reason, cut to 120 characters, the whole text in the tooltip). The closing note ends with a "Reset to defaults" link button. Changes apply to open terminals at once.
 
 ## Do's and Don'ts
 

@@ -1,18 +1,38 @@
+/// <reference path="./ligatures.d.ts" />
 import { useEffect, useRef, useState } from "react";
 import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal, type ITheme } from "@xterm/xterm";
+import { Terminal, type ITerminalAddon, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { AvenClient, Session } from "@aven/protocol";
-import { onFontsLoaded, terminalFontFamily } from "./fonts.js";
+import { onFontsLoaded, resolvedFont, terminalFontStack } from "./fonts.js";
 import { markOpen } from "./attached.js";
 import { isExited } from "./model.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
+import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
+import { clampFontSize, clampLineHeight, crispGrid, pixelSnap } from "./terminalGrid.js";
 import { TerminalLink } from "./terminalLink.js";
+import { webglUnavailable } from "./webgl.js";
+
+/** The xterm options that come from Settings › Terminal. */
+export function terminalFontOptions(s: Settings) {
+  return {
+    fontFamily: terminalFontStack(s.terminalFontFamily),
+    fontSize: clampFontSize(s.terminalFontSize, defaultSettings().terminalFontSize),
+    fontWeight: s.terminalFontWeight,
+    fontWeightBold: s.terminalFontWeightBold,
+    lineHeight: clampLineHeight(s.terminalLineHeight),
+  };
+}
 
 /**
  * One daemon session in an xterm.js terminal. Mount it with key={session.id}:
  * the terminal and its link live as long as the component.
+ *
+ * The pane carries what it measured as data attributes (data-renderer
+ * webgl|dom, data-dpr, data-cell = device px per cell, data-grid, data-font =
+ * the face the stack resolved to), and in development logs them on change.
  */
 export function TerminalPane({
   client,
@@ -33,26 +53,35 @@ export function TerminalPane({
   useEffect(() => (client ? markOpen(session.id) : undefined), [client, session.id]);
   const distill = useRef(onDistill);
   distill.current = onDistill;
+  const pane = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const link = useRef<TerminalLink | null>(null);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<() => void>(() => {});
+  const renderers = useRef<(s: Settings) => void>(() => {});
+  const remeasure = useRef<() => void>(() => {});
   const [message, setMessage] = useState<string | null>(null);
   const [streamExit, setStreamExit] = useState<number | null>(null);
+  const settings = useSettings();
 
   useEffect(() => {
     const el = host.current!;
+    const paneEl = pane.current!;
+    const start = getSettings();
     let t: Terminal;
     try {
       t = new Terminal({
-        fontFamily: terminalFontFamily,
-        fontSize: 13,
-        lineHeight: 1.15,
+        ...terminalFontOptions(start),
         cursorBlink: true,
         scrollback: 10_000,
-        allowProposedApi: false,
-        // Draw box-drawing and powerline glyphs itself so they line up even without a font for them.
+        // terminal.unicode (wide emoji and symbols) and character joiners (ligatures) are proposed APIs.
+        allowProposedApi: true,
+        // Draw box-drawing, block and powerline glyphs itself so they line up even without a font for them (WebGL).
         customGlyphs: true,
+        // Glyphs wider than their cell (some symbols in the fallback fonts) are scaled into it instead of overlapping the next one.
+        rescaleOverlappingGlyphs: true,
+        // A notch more than one line per wheel step, like Orca and VS Code's terminal.
+        scrollSensitivity: 1.15,
         theme: readTheme(),
       });
       t.open(el);
@@ -63,15 +92,79 @@ export function TerminalPane({
     term.current = t;
     const fitAddon = new FitAddon();
     t.loadAddon(fitAddon);
-    try {
-      const gl = new WebglAddon();
-      gl.onContextLoss(() => gl.dispose());
-      t.loadAddon(gl);
-    } catch {
-      // No WebGL here: xterm keeps its DOM renderer.
-    }
+    // Unicode 11 widths: emoji and wide symbols take two cells, the way the
+    // CLIs (which measure with wcwidth tables of that age or newer) expect,
+    // so their redraws do not drift by a column.
+    t.loadAddon(new Unicode11Addon());
+    t.unicode.activeVersion = "11";
+
+    // Renderer: WebGL when allowed (GPU setting auto or on), else the
+    // DOM renderer. Ligatures go first: the WebGL atlas picks up their
+    // font-feature-settings only when it is (re)activated after them.
+    let gl: WebglAddon | null = null;
+    let lig: ITerminalAddon | null = null;
+    let ligWanted = false;
+    let renderer: "webgl" | "dom" = "dom";
+    const loadGl = (allowSoftware: boolean) => {
+      const reason = webglUnavailable(allowSoftware);
+      if (reason) {
+        logOnce(`WebGL renderer unavailable, using the DOM renderer: ${reason}`);
+        return;
+      }
+      try {
+        const a = new WebglAddon();
+        a.onContextLoss(() => {
+          logOnce("WebGL context lost, using the DOM renderer");
+          a.dispose();
+          if (gl === a) gl = null;
+          renderer = "dom";
+          measure();
+        });
+        t.loadAddon(a);
+        gl = a;
+        renderer = "webgl";
+      } catch (e) {
+        logOnce(`WebGL renderer failed to start, using the DOM renderer: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
+    let applied = "";
+    renderers.current = (s) => {
+      const key = `${s.terminalGpu}/${s.terminalLigatures}`;
+      if (key === applied) return;
+      applied = key;
+      gl?.dispose();
+      gl = null;
+      renderer = "dom";
+      lig?.dispose();
+      lig = null;
+      ligWanted = s.terminalLigatures;
+      const withGl = () => {
+        if (s.terminalGpu !== "off") loadGl(s.terminalGpu === "on");
+        t.clearTextureAtlas();
+        fit.current();
+      };
+      if (!ligWanted) return withGl();
+      // Loaded on demand: it carries a font parser (~200 KB). Character
+      // joiners only take effect in the WebGL renderer.
+      // The package names a CommonJS main it does not ship; import its ES module.
+      void import("@xterm/addon-ligatures/lib/addon-ligatures.mjs")
+        .then(({ LigaturesAddon }) => {
+          if (!term.current || !ligWanted || applied !== key) return;
+          const a: ITerminalAddon = new LigaturesAddon();
+          lig = a;
+          t.loadAddon(a);
+        })
+        .catch((e: unknown) => logOnce(`Ligatures unavailable: ${e instanceof Error ? e.message : String(e)}`))
+        .finally(() => {
+          if (term.current && applied === key) withGl();
+        });
+    };
+    renderers.current(start);
 
     const l = new TerminalLink(session.id, {
+      // Chunks go straight to xterm: it parses them as they come (UTF-8 and
+      // escape sequences may span chunks, synchronized output DEC 2026
+      // included) and paints at most once per animation frame.
       output: (d) => t.write(d),
       exited: (code) => setStreamExit(code),
       status: setMessage,
@@ -94,29 +187,85 @@ export function TerminalPane({
     t.onBinary((d) => l.write(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
     t.onResize(({ cols, rows }) => l.resize(cols, rows));
 
+    // Put the grid's top-left corner on a device pixel: a window or pane at
+    // a fractional position (DPR 1.5, a dragged window) otherwise shifts
+    // every glyph by part of a pixel.
+    const snap = () => {
+      const x = t.element;
+      if (!x) return;
+      x.style.transform = "";
+      const r = x.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const dx = pixelSnap(r.left, dpr);
+      const dy = pixelSnap(r.top, dpr);
+      x.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : "";
+    };
+    let last = "";
+    const measure = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const cell = deviceCell(t);
+      const info = {
+        renderer,
+        dpr: String(dpr),
+        cell: cell ? `${round2(cell.width)}x${round2(cell.height)}` : "",
+        grid: `${t.cols}x${t.rows}`,
+        font: resolvedFont(String(t.options.fontFamily)) ?? "",
+      };
+      Object.assign(paneEl.dataset, info);
+      const line = JSON.stringify(info);
+      if (line !== last && debugTerminal()) console.debug(`[terminal ${session.id}] ${line}`);
+      last = line;
+    };
+
     fit.current = () => {
       // A hidden tab has no size; fitting it would shrink the PTY to nothing.
       if (el.clientWidth === 0 || el.clientHeight === 0) return;
       try {
-        fitAddon.fit();
+        const p = fitAddon.proposeDimensions();
+        if (!p || !Number.isFinite(p.cols) || !Number.isFinite(p.rows)) return;
+        const cell = deviceCell(t);
+        const g = cell ? crispGrid(p, cell, window.devicePixelRatio || 1) : p;
+        if (g.cols !== t.cols || g.rows !== t.rows) t.resize(g.cols, g.rows);
       } catch {
         // Not measurable yet (renderer still starting); the next resize fits it.
       }
+      snap();
+      measure();
     };
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => fit.current());
     ro?.observe(el);
     fit.current();
+    measure();
     l.resize(t.cols, t.rows);
+    // A dragged window moves the pane without resizing it.
+    const resnap = () => requestAnimationFrame(snap);
+    window.addEventListener("pointerup", resnap);
 
     // xterm measures the cell size once, with whatever font was ready then.
-    // When fonts finish loading, make it measure again (setting the same
-    // fontFamily is a no-op, so toggle it), drop cached glyphs, and refit.
-    const unfonts = onFontsLoaded(() => {
-      t.options.fontFamily = `${terminalFontFamily}, monospace`;
-      t.options.fontFamily = terminalFontFamily;
+    // Make it measure again (setting the same fontFamily is a no-op, so
+    // toggle it), drop cached glyphs, and refit.
+    remeasure.current = () => {
+      const f = String(t.options.fontFamily);
+      t.options.fontFamily = `${f}, monospace`;
+      t.options.fontFamily = f;
       t.clearTextureAtlas();
       fit.current();
-    });
+    };
+    const unfonts = onFontsLoaded(() => remeasure.current());
+
+    // devicePixelRatio changes (window moved to another display, zoom):
+    // glyphs were rasterized for the old ratio, and the cell size changes.
+    let dprQuery: MediaQueryList | undefined;
+    const onDpr = () => {
+      watchDpr();
+      remeasure.current();
+    };
+    const watchDpr = () => {
+      dprQuery?.removeEventListener?.("change", onDpr);
+      dprQuery = window.matchMedia?.(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      dprQuery?.addEventListener?.("change", onDpr);
+    };
+    watchDpr();
 
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
     const retheme = () => (t.options.theme = readTheme());
@@ -124,9 +273,12 @@ export function TerminalPane({
 
     return () => {
       media?.removeEventListener?.("change", retheme);
+      dprQuery?.removeEventListener?.("change", onDpr);
+      window.removeEventListener("pointerup", resnap);
       unfonts();
       ro?.disconnect();
       l.dispose();
+      ligWanted = false;
       t.dispose();
       link.current = null;
       term.current = null;
@@ -134,6 +286,22 @@ export function TerminalPane({
     // Keyed by session id by the parent, so this runs once per terminal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Settings › Terminal apply to open terminals as they change.
+  const font = terminalFontOptions(settings);
+  const fontKey = JSON.stringify(font);
+  useEffect(() => {
+    const t = term.current;
+    if (!t) return;
+    const o = t.options;
+    if (o.fontFamily === font.fontFamily && o.fontSize === font.fontSize && o.fontWeight === font.fontWeight && o.fontWeightBold === font.fontWeightBold && o.lineHeight === font.lineHeight) return;
+    Object.assign(t.options, font);
+    remeasure.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontKey]);
+  useEffect(() => {
+    renderers.current(settings);
+  }, [settings.terminalGpu, settings.terminalLigatures]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     link.current?.setClient(client);
@@ -159,7 +327,7 @@ export function TerminalPane({
   const exitCode = streamExit ?? (isExited(session) ? session.exitCode : null);
 
   return (
-    <div className="terminal-pane" hidden={!visible} data-session={session.id}>
+    <div className="terminal-pane" ref={pane} hidden={!visible} data-session={session.id}>
       <div
         className="terminal-host"
         ref={host}
@@ -204,6 +372,33 @@ export function TerminalPane({
 }
 
 const shortcut = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⇧⌘D" : "Ctrl+Shift+D";
+
+/** Device pixels per cell, from the renderer xterm is using (not public API: null if it changes). */
+function deviceCell(t: Terminal): { width: number; height: number } | null {
+  const core = (t as unknown as { _core?: { _renderService?: { dimensions?: { device?: { cell?: { width: number; height: number } } } } } })._core;
+  const c = core?._renderService?.dimensions?.device?.cell;
+  return c && c.width > 0 && c.height > 0 ? { width: c.width, height: c.height } : null;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Dev builds, or localStorage aven.debug.terminal = "1" in a packaged one. */
+function debugTerminal(): boolean {
+  if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) return true;
+  try {
+    return globalThis.localStorage?.getItem("aven.debug.terminal") === "1";
+  } catch {
+    return false;
+  }
+}
+
+const logged = new Set<string>();
+/** Each renderer problem is reported once per page, not once per terminal or frame. */
+function logOnce(msg: string): void {
+  if (logged.has(msg)) return;
+  logged.add(msg);
+  console.info(`[terminal] ${msg}`);
+}
 
 /** xterm colors from the page's CSS variables, so light and dark follow the app. */
 function readTheme(): ITheme {

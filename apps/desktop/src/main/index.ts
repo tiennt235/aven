@@ -131,6 +131,15 @@ function startUpdater(): void {
 }
 
 app.whenReady().then(() => {
+  // Terminals draw with WebGL when Chromium allows it; say once what it
+  // decided, so a DOM-renderer fallback (no GPU, blocklisted driver) is visible in the log.
+  void app
+    .getGPUInfo("basic")
+    .then(() => {
+      const st = app.getGPUFeatureStatus();
+      log("gpu")(`webgl: ${st.webgl}, gpu compositing: ${st.gpu_compositing}, rasterization: ${st.rasterization}`);
+    })
+    .catch(() => {});
   allowDevToolsSockets();
   startUpdater();
   link.start();

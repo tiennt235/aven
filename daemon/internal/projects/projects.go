@@ -1,6 +1,7 @@
 // Package projects keeps the list of git repositories this daemon manages
 // and their worktrees. It serves list/add/remove_project and
-// list/create/remove_worktree, and publishes project/worktree events.
+// list/create/remove_worktree, the worktree git calls (git_changes,
+// git_diff, worktree_info), and publishes project/worktree events.
 //
 // Git is the source of truth for worktrees: lists come from
 // `git worktree list`, and the database only gives each worktree path a
@@ -143,6 +144,27 @@ func (s *Service) Register(srv *rpc.Server) {
 		return s.CloneProject(ctx, f.GetCloneProject(), func(e *avenv1.CloneEvent) error {
 			return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_CloneEvent{CloneEvent: e}})
 		})
+	})
+	srv.Unary("git_changes", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		c, err := s.GitChanges(ctx, f.GetGitChanges())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GitChanges{GitChanges: c}}, nil
+	})
+	srv.Unary("git_diff", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		d, err := s.GitDiff(ctx, f.GetGitDiff())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GitDiff{GitDiff: d}}, nil
+	})
+	srv.Unary("worktree_info", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		i, err := s.WorktreeInfo(ctx, f.GetWorktreeInfo())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_WorktreeInfo{WorktreeInfo: i}}, nil
 	})
 	srv.Unary("get_project_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		st, err := s.ProjectSettings(ctx)

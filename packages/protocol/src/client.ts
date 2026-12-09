@@ -99,10 +99,14 @@ import type {
   CloneEvent,
   CloneProjectRequestSchema,
   CreateWorktreeRequestSchema,
+  GitChanges,
+  GitDiff,
+  GitDiffRequestSchema,
   Project,
   ProjectSettings,
   RemoveWorktreeRequestSchema,
   Worktree,
+  WorktreeInfo,
 } from "./gen/aven/v1/projects_pb.js";
 import type {
   CreateSessionRequestSchema,
@@ -458,6 +462,21 @@ export class AvenClient {
   /** Changed, untracked and ignored paths under root (git status), relative to it. */
   gitPathStatus(root: string): Promise<GitPathStatusList> {
     return this.request({ case: "gitPathStatus", value: { root } }, "gitPathStatusList");
+  }
+
+  /** A worktree's staged, unstaged, untracked and conflicted files with line counts (read-only). */
+  gitChanges(worktreeId: string): Promise<GitChanges> {
+    return this.request({ case: "gitChanges", value: { worktreeId } }, "gitChanges");
+  }
+
+  /** The unified diff of one path in a worktree: staged, or the work tree against the index. */
+  gitDiff(req: Init<typeof GitDiffRequestSchema>): Promise<GitDiff> {
+    return this.request({ case: "gitDiff", value: req }, "gitDiff");
+  }
+
+  /** Branch, upstream with ahead/behind, HEAD and remote URL of a worktree. */
+  worktreeInfo(worktreeId: string): Promise<WorktreeInfo> {
+    return this.request({ case: "worktreeInfo", value: { worktreeId } }, "worktreeInfo");
   }
 
   /** Host only: copy between machines ("" = host). Progress via transferUpserted events. */

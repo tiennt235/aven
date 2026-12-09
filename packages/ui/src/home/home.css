@@ -13,19 +13,19 @@
 .needs-list > li { display: flex; }
 .needs-item {
   display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 12px 12px; text-align: left; cursor: pointer;
-  font: inherit; color: inherit; background: var(--surface-elevated); border: 1px solid var(--border);
-  border-left: 3px solid var(--status-waiting); border-radius: var(--radius-md);
+  font: inherit; color: inherit; background: var(--surface-elevated);
+  border: 1px solid color-mix(in srgb, var(--status-waiting) 45%, var(--border)); border-radius: var(--radius-md);
   transition: background var(--duration-fast) var(--ease-out);
 }
-.needs-item.needs-checks { border-left-color: var(--status-failed); }
-.needs-item.needs-review { border-left-color: var(--danger); }
+/* The state is the whole edge's tint plus the mark's shape, never a stripe down one side. */
+.needs-item.needs-checks, .needs-item.needs-review { border-color: color-mix(in srgb, var(--status-failed) 40%, var(--border)); }
 .needs-item:hover { background: var(--surface-hover); }
 .needs-key {
   flex: none; min-width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong); font: 600 var(--text-2xs) var(--font-code); color: var(--muted-foreground);
 }
 .needs-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.needs-title { font-weight: 600; font-size: var(--text-sm); }
+.needs-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--text-sm); }
 .needs-detail { font-size: var(--text-xs); color: var(--muted-foreground); }
 
 /* Main column and status column; one column at 1024px and below. */

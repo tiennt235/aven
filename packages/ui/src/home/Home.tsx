@@ -248,7 +248,10 @@ function NeedsYou({ items, onOpen }: { items: NeedsItem[]; onOpen: (n: NeedsItem
                   </kbd>
                 ) : null}
                 <span className="needs-text">
-                  <span className="needs-title">{n.title}</span>
+                  <span className="needs-title">
+                    <StatusMark status={n.kind === "input" ? AgentStatus.NEEDS_INPUT : AgentStatus.ERROR} small decorative />
+                    {n.title}
+                  </span>
                   <span className="needs-detail ellipsis">{n.detail}</span>
                 </span>
               </button>

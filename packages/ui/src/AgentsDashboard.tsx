@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { AgentStatus, type Agent } from "@aven/protocol";
 import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
+import { RestartActions } from "./agents/Restart.js";
 import { moveFocus } from "./primitives/focus.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
@@ -27,16 +28,20 @@ export function runningTime(a: Agent, now = Date.now()): string {
  * All agents on every connected machine, grouped by status, those waiting
  * on the user first. The rows are one list for the keyboard: Up/Down/Home/End
  * move between them (one row in the Tab order), Enter opens the agent in its
- * worktree.
+ * worktree. An ended agent's row has Restart and Resume conversation, in the
+ * Tab order while its row is the current one.
  */
 export function AgentsDashboard({
   entries,
   machineLabel,
   onOpen,
+  onRestart,
 }: {
   entries: MachineEntry[];
   machineLabel: (machineId: string) => string;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
+  /** Restart (or resume) an ended agent; resolves when the call is done. */
+  onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
 }) {
   const rows: Row[] = entries.flatMap((e) =>
     [...e.state.agents.values()].map((agent) => ({ key: `${e.id}/${agent.id}`, machine: e.id, state: e.state, agent })),
@@ -87,7 +92,15 @@ export function AgentsDashboard({
               </h2>
               <ul>
                 {g.rows.map((r) => (
-                  <AgentRow key={r.key} row={r} machine={machineLabel(r.machine)} tabbable={r.key === tabStop} onFocus={() => setCurrent(r.key)} onOpen={onOpen} />
+                  <AgentRow
+                    key={r.key}
+                    row={r}
+                    machine={machineLabel(r.machine)}
+                    tabbable={r.key === tabStop}
+                    onFocus={() => setCurrent(r.key)}
+                    onOpen={onOpen}
+                    onRestart={onRestart}
+                  />
                 ))}
               </ul>
             </section>
@@ -104,19 +117,28 @@ function AgentRow({
   tabbable,
   onFocus,
   onOpen,
+  onRestart,
 }: {
   row: Row;
   machine: string;
   tabbable: boolean;
   onFocus: () => void;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
+  onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
 }) {
+  const [busy, setBusy] = useState(false);
   const w = state.worktrees.get(a.worktreeId);
   const p = w ? state.projects.get(w.projectId) : undefined;
   const where = a.instant ? "instant" : `${p ? `${p.name} / ` : ""}${w ? worktreeLabel(w, p?.name) : a.worktreeId}`;
   const started = new Date(Number(a.startedAtUnixMs)).toLocaleString();
+  const name = `${a.profile || a.kind} · ${where}`;
+  const restart = (resume: boolean) => {
+    if (!onRestart) return;
+    setBusy(true);
+    void onRestart(machineId, a.id, resume).finally(() => setBusy(false));
+  };
   return (
-    <li>
+    <li className="agent-item">
       <button
         type="button"
         className="agent-row"
@@ -142,6 +164,7 @@ function AgentRow({
           {runningTime(a)}
         </span>
       </button>
+      {onRestart ? <RestartActions agent={a} name={name} busy={busy || !state.client} tabbable={tabbable} onRestart={restart} /> : null}
     </li>
   );
 }

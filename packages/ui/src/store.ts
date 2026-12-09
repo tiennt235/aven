@@ -270,6 +270,17 @@ export class Store {
     return a;
   }
 
+  /** Restart or resume an ended agent; its new session replaces the ended one. */
+  async restartAgent(agentId: string, resume: boolean): Promise<Agent> {
+    const a = await this.need().restartAgent(agentId, resume);
+    this.put("agents", a);
+    const reload = a.worktreeId
+      ? this.reload("sessions", (c) => c.listSessions(a.worktreeId), (s) => s.worktreeId === a.worktreeId)
+      : this.reload("sessions", (c) => c.listSessions(), () => true);
+    await reload.catch(() => {});
+    return a;
+  }
+
   async stopAgent(agentId: string): Promise<void> {
     await this.need().stopAgent(agentId);
   }

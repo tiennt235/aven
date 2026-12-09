@@ -224,6 +224,10 @@ type agentOut struct {
 	Detail   string `json:"status_detail,omitempty"`
 	Started  string `json:"started,omitempty"`
 	Prompt   string `json:"prompt,omitempty"`
+	// An ended agent restart_agent can resume, and whether a daemon
+	// restart ended it.
+	Resumable      bool `json:"resumable,omitempty"`
+	EndedByRestart bool `json:"ended_by_restart,omitempty"`
 }
 
 func (e *toolEnv) agents(ctx context.Context, m string) ([]*avenv1.Agent, error) {
@@ -271,7 +275,10 @@ func listAgents(ctx context.Context, e *toolEnv, args json.RawMessage) (any, str
 				continue
 			}
 			o := agentOut{ID: ag.Id, Kind: ag.Kind, Profile: ag.Profile, Status: st, Detail: oneLine(ag.StatusDetail, maxPromptChars),
-				Started: ts(ag.StartedAtUnixMs), Prompt: oneLine(ag.Prompt, maxPromptChars)}
+				Started: ts(ag.StartedAtUnixMs), Prompt: oneLine(ag.Prompt, maxPromptChars), EndedByRestart: ag.EndedByRestart}
+			if st == "done" || st == "error" {
+				o.Resumable = ag.Resumable
+			}
 			if ag.WorktreeId != "" {
 				o.Worktree = br[ag.WorktreeId]
 				if o.Worktree == "" {

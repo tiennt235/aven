@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AgentStatus, SessionState, type Agent, type Session } from "@aven/protocol";
+import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { useOpenSessions } from "../attached.js";
 import type { MachineEntry } from "../fleet.js";
 import { age, sessionLabel, statusLabel, worktreeLabel } from "../model.js";
@@ -76,6 +77,7 @@ export function SessionsTable({
   storeOf,
   onOpen,
   onAll,
+  onRestart,
 }: {
   entries: MachineEntry[];
   machineLabel: (machineId: string) => string;
@@ -83,6 +85,8 @@ export function SessionsTable({
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
   /** Opens the Agents page. */
   onAll?: () => void;
+  /** Restart or resume an exited session's ended agent. */
+  onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
 }) {
   const [filter, setFilter] = useState<Filter>(ALL);
   const here = useOpenSessions();
@@ -225,6 +229,9 @@ export function SessionsTable({
                       <button type="button" className="btn ghost small-btn" onClick={() => open(r)} aria-label={`Open ${label}`}>
                         Open
                       </button>
+                      {onRestart && r.agent.sessionId === s.id && agentEnded(r.agent) ? (
+                        <RestartActions agent={r.agent} name={label} busy={action.busy} onRestart={(resume) => void action.run(() => onRestart(r.machine, r.agent.id, resume))} />
+                      ) : null}
                       {r.running ? (
                         <button type="button" className="btn ghost small-btn" disabled={action.busy} onClick={() => end(r)} aria-label={`End ${label}`}>
                           End

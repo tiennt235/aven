@@ -65,6 +65,8 @@ func stubWorkspaceTail(t *testing.T, vault, tail string) func(srv *rpc.Server) {
 		reply("list_agents", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentList{AgentList: &avenv1.AgentList{Agents: []*avenv1.Agent{
 			{Id: "agt_1", Kind: "claude-code", WorktreeId: "wt_1", SessionId: "ses_1", Status: avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, StatusDetail: "Allow Bash?", Prompt: "fix the login\nplease"},
 			{Id: "agt_2", Kind: "codex", Cwd: "/tmp/x", SessionId: "ses_2", Status: avenv1.AgentStatus_AGENT_STATUS_WORKING, Instant: true},
+			{Id: "agt_3", Kind: "claude-code", WorktreeId: "wt_1", SessionId: "ses_9", Status: avenv1.AgentStatus_AGENT_STATUS_ERROR, StatusDetail: "ended by restart", EndedByRestart: true, Resumable: true},
+			{Id: "agt_4", Kind: "shell", WorktreeId: "wt_1", SessionId: "ses_8", Status: avenv1.AgentStatus_AGENT_STATUS_DONE},
 		}}}})
 		reply("read_session_tail", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{Data: []byte(tail), Seq: 9}}})
 		reply("get_check_log", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_CheckLog{CheckLog: &avenv1.CheckLog{CheckName: "test", Text: numbered(1000, false)}}})

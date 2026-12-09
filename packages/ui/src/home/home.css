@@ -20,6 +20,15 @@
 /* The state is the whole edge's tint plus the mark's shape, never a stripe down one side. */
 .needs-item.needs-checks, .needs-item.needs-review { border-color: color-mix(in srgb, var(--status-failed) 40%, var(--border)); }
 .needs-item:hover { background: var(--surface-hover); }
+/* Ended by a daemon restart: nothing is asking, so no colored edge; the card, then
+   Resume conversation / Restart under its text. */
+.needs-list > li.needs-ended {
+  flex-direction: column; background: var(--surface-elevated); border: 1px solid var(--border);
+  border-radius: var(--radius-md); overflow: hidden;
+}
+.needs-ended .needs-item { border: 0; border-radius: 0; background: transparent; padding-bottom: 6px; }
+.needs-ended .needs-item:hover { background: var(--surface-hover); }
+.needs-ended .restart-actions { padding: 0 12px 10px 40px; }
 .needs-key {
   flex: none; min-width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong); font: 600 var(--text-2xs) var(--font-code); color: var(--muted-foreground);

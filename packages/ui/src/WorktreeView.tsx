@@ -6,7 +6,7 @@ import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { AgentStatus, type Project, type Session, type Worktree } from "@aven/protocol";
+import { AgentStatus, type Agent, type Project, type Session, type Worktree } from "@aven/protocol";
 import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
 import { RemoveWorktreeConfirm } from "./forms.js";
@@ -19,6 +19,7 @@ import { StartWithProfile } from "./profiles/StartWithProfile.js";
 import { agentStatusText, bannerDetail, byCreated, isExited, sessionLabel, worktreeLabel } from "./model.js";
 import { StartAgentForm } from "./create/QuickCreate.js";
 import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
+import { RestartActions, agentEnded } from "./agents/Restart.js";
 import { NewTabButton } from "./kinds/NewTabButton.js";
 import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
@@ -145,6 +146,13 @@ export function WorktreeView({
   const newAgent = async (kind: string) => {
     const a = await action.run(() => store.startAgent(worktree.id, kind, "", 120, 32));
     if (a?.sessionId) onActivate(a.sessionId);
+  };
+  // Only the agent's current session restarts it (an older one is replaced on restart).
+  const activeEnded = Boolean(activeAgent && agentEnded(activeAgent) && activeAgent.sessionId === active?.id);
+  /** Restart or resume an ended agent: its new session takes the ended tab's place. */
+  const restart = async (a: Agent, resume: boolean) => {
+    const next = await action.run(() => store.restartAgent(a.id, resume));
+    if (next?.sessionId) onActivate(next.sessionId);
   };
   const close = async (id: string) => {
     await action.run(() => store.killSession(id, true));
@@ -436,10 +444,11 @@ export function WorktreeView({
             />
           ) : null}
 
-          {!activeFile && activeAgent && bannerDetail(activeAgent) ? (
-            <div className={`agent-banner ${activeAgent.status === AgentStatus.ERROR ? "error" : ""}`}>
+          {!activeFile && activeAgent && (bannerDetail(activeAgent) || activeEnded) ? (
+            <div className={`agent-banner ${activeAgent.status === AgentStatus.ERROR ? "error" : ""} ${activeEnded ? "ended" : ""}`}>
               <StatusBadge status={activeAgent.status} />
-              <span>{activeAgent.statusDetail}</span>
+              <span className="grow">{bannerDetail(activeAgent)}</span>
+              {activeEnded ? <RestartActions agent={activeAgent} busy={!connected || action.busy} onRestart={(resume) => void restart(activeAgent, resume)} /> : null}
             </div>
           ) : null}
 

@@ -306,6 +306,11 @@ export function actionParams(a: AssistantAction): ActionParam[] {
         ];
       case "stop_agent":
         return [{ label: "Agent", value: s(p.agent), id: s(p.agent_id) }];
+      case "restart_agent":
+        return [
+          { label: "Agent", value: s(p.agent), id: s(p.agent_id) },
+          { label: "Conversation", value: p.resume ? "resume where it stopped" : "start a new one" },
+        ];
       case "create_pull_request":
         return [
           { label: "Worktree", value: s(p.worktree), id: s(p.worktree_id) },

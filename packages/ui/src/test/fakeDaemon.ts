@@ -373,6 +373,8 @@ export class FakeDaemon {
       status: AgentStatus.STARTING,
       startedAtUnixMs: BigInt(Date.now()),
       updatedAtUnixMs: BigInt(Date.now()),
+      // As avend says: Claude Code and Codex can resume a conversation.
+      resumable: a.kind === "claude-code" || a.kind === "codex",
       ...a,
     });
     session.agentId = agent.id;
@@ -1024,6 +1026,25 @@ export class FakeDaemon {
             [...x.value.argv, ...(prof?.extraArgs ?? [])].includes(flag));
         const a = this.addAgent({ worktreeId, kind: kind.id, prompt: x.value.prompt, profile: prof?.name ?? "", instant, cwd, skipPermissions }, `${kind.displayName} starting…\r\n`);
         return { case: "agent", value: a };
+      }
+      case "restartAgent": {
+        // As avend does: refuse a live agent; a new session of the same agent replaces the ended one.
+        const a = this.agents.get(x.value.agentId);
+        if (!a) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
+        if (a.status !== AgentStatus.DONE && a.status !== AgentStatus.ERROR) throw new Fail(ErrorCode.INVALID_ARGUMENT, `agent ${a.id} is still running; stop it before restarting it`);
+        if (x.value.resume && !a.resumable) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${a.kind} cannot resume a conversation`);
+        const kind = this.kinds.find((k) => k.id === a.kind);
+        const session = this.addSession({ worktreeId: a.worktreeId, argv: [kind?.command ?? a.kind], title: kind?.displayName ?? a.kind, agentId: a.id, instant: a.instant, ...(a.cwd ? { cwd: a.cwd } : {}) });
+        const old = this.sessions.get(a.sessionId);
+        if (old && old.state === SessionState.EXITED) {
+          this.sessions.delete(old.id);
+          this.output.delete(old.id);
+          this.emit({ case: "sessionRemoved", value: old.id });
+        }
+        const next = create(AgentSchema, { ...a, sessionId: session.id, status: AgentStatus.STARTING, statusDetail: "", endedByRestart: false, startedAtUnixMs: BigInt(Date.now()), updatedAtUnixMs: BigInt(Date.now()) });
+        this.agents.set(a.id, next);
+        this.emit({ case: "agentUpserted", value: next });
+        return { case: "agent", value: next };
       }
       case "stopAgent": {
         const a = this.agents.get(x.value.agentId);

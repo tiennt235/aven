@@ -1,6 +1,6 @@
 // Package agents runs coding-agent CLIs (Claude Code, Codex, Gemini, any
 // shell command) in terminal sessions inside worktrees, and tracks their
-// status. It serves list_agent_kinds, list/start/stop_agent and
+// status. It serves list_agent_kinds, list/start/stop/restart_agent and
 // report_agent_hook, get/set_agent_settings, and publishes agent events.
 //
 // Status comes from the CLI's own hooks where it has them (Claude Code
@@ -14,6 +14,7 @@ package agents
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -40,6 +41,8 @@ type Terminals interface {
 	Create(ctx context.Context, opts sessions.CreateOptions) (*avenv1.Session, error)
 	Write(id string, data []byte) error
 	Kill(id string) error
+	// Forget drops a session; restart_agent drops the ended one it replaces.
+	Forget(id string) error
 	Watch(ctx context.Context, id string, afterSeq uint64) (<-chan sessions.Output, error)
 }
 
@@ -125,11 +128,21 @@ var migrations = []string{
 	// Per-machine settings: skip_permissions (0/1; no row: the default).
 	`CREATE TABLE agent_settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
 	`ALTER TABLE agents ADD COLUMN running_subagents INTEGER NOT NULL DEFAULT 0`,
+	// JSON list: StartAgentRequest.argv, run again by restart_agent.
+	`ALTER TABLE agents ADD COLUMN argv TEXT NOT NULL DEFAULT '[]'`,
+	`ALTER TABLE agents ADD COLUMN cli_session_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE agents ADD COLUMN ended_by_restart INTEGER NOT NULL DEFAULT 0`,
 }
+
+// endedByRestartDetail is the status detail of agents a daemon restart ended.
+const endedByRestartDetail = "ended by restart"
+
 
 // New migrates the agents schema and returns the service. Agents that were
 // live when a previous daemon stopped lost their session with it; they are
-// marked ERROR.
+// marked ERROR "ended by restart" with ended_by_restart set (only those of
+// the latest restart), so clients can offer to resume them. They are not
+// restarted automatically.
 func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, opts Options) (*Service, error) {
 	if opts.DataDir == "" {
 		d, err := paths.DataDir()
@@ -146,9 +159,12 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 	}
 	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, startWait: startWaitAfter, now: time.Now,
 		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{}}
-	_, err := db.ExecContext(ctx, `UPDATE agents SET status = ?, status_detail = 'daemon restarted', running_subagents = 0, updated_at = ?
+	if _, err := db.ExecContext(ctx, `UPDATE agents SET ended_by_restart = 0 WHERE ended_by_restart != 0`); err != nil {
+		return nil, fmt.Errorf("agents: recover: %w", err)
+	}
+	_, err := db.ExecContext(ctx, `UPDATE agents SET status = ?, status_detail = ?, ended_by_restart = 1, running_subagents = 0, updated_at = ?
 		WHERE status IN (?, ?, ?, ?)`,
-		avenv1.AgentStatus_AGENT_STATUS_ERROR, s.now().UnixMilli(),
+		avenv1.AgentStatus_AGENT_STATUS_ERROR, endedByRestartDetail, s.now().UnixMilli(),
 		avenv1.AgentStatus_AGENT_STATUS_STARTING, avenv1.AgentStatus_AGENT_STATUS_WORKING,
 		avenv1.AgentStatus_AGENT_STATUS_IDLE, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT)
 	if err != nil {
@@ -175,6 +191,13 @@ func (s *Service) Register(srv *rpc.Server) {
 	})
 	srv.Unary("start_agent", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		a, err := s.Start(ctx, f.GetStartAgent())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Agent{Agent: a}}, nil
+	})
+	srv.Unary("restart_agent", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		a, err := s.Restart(ctx, f.GetRestartAgent())
 		if err != nil {
 			return nil, err
 		}
@@ -317,6 +340,8 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		UpdatedAtUnixMs: now,
 		Profile:         prof.GetName(),
 		Instant:         req.GetInstant(),
+		Argv:            req.GetArgv(),
+		Resumable:       canResume(k.id),
 	}
 	cwd := ""
 	if a.Instant {
@@ -349,14 +374,21 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		s.cleanup(a.Id)
 		return nil, err
 	}
+	return s.run(ctx, a, k, l, cwd, req.GetCols(), req.GetRows(), nil)
+}
+
+// run starts the stored agent a's launch l in a new terminal session and
+// follows it. Start and Restart share it. edit, when set, is applied with
+// the new session id in the same update.
+func (s *Service) run(ctx context.Context, a *avenv1.Agent, k kindDef, l *launch, cwd string, cols, rows uint32, edit func(*avenv1.Agent)) (*avenv1.Agent, error) {
 	sess, err := s.terms.Create(ctx, sessions.CreateOptions{
 		WorktreeID: a.WorktreeId,
 		Cwd:        cwd,
 		Instant:    a.Instant,
 		Argv:       l.argv,
 		Env:        l.env,
-		Cols:       clamp16(req.GetCols()),
-		Rows:       clamp16(req.GetRows()),
+		Cols:       clamp16(cols),
+		Rows:       clamp16(rows),
 		Title:      k.name,
 		AgentID:    a.Id,
 	})
@@ -371,7 +403,12 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		}
 		return nil, err
 	}
-	a, err = s.update(ctx, a.Id, func(a *avenv1.Agent) { a.SessionId, a.Cwd = sess.GetId(), sess.GetCwd() })
+	a, err = s.update(ctx, a.Id, func(a *avenv1.Agent) {
+		a.SessionId, a.Cwd = sess.GetId(), sess.GetCwd()
+		if edit != nil {
+			edit(a)
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -379,10 +416,10 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	if err != nil {
 		// Without output we never learn the exit; don't leave it STARTING.
 		_ = s.terms.Kill(sess.GetId())
-		s.finish(context.WithoutCancel(ctx), a.Id, "cannot watch terminal: "+err.Error(), avenv1.AgentStatus_AGENT_STATUS_ERROR)
+		s.finish(context.WithoutCancel(ctx), a.Id, sess.GetId(), "cannot watch terminal: "+err.Error(), avenv1.AgentStatus_AGENT_STATUS_ERROR)
 		return nil, err
 	}
-	go s.track(a.Id, !k.hooks, out)
+	go s.track(a.Id, sess.GetId(), !k.hooks, out)
 	return a, nil
 }
 
@@ -450,7 +487,10 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 // set, output moves the agent to WORKING and idleAfter of quiet to IDLE.
 // Any kind still STARTING after startWait of quiet, with no hook report,
 // is NEEDS_INPUT: the CLI is most likely asking something before it starts.
-func (s *Service) track(id string, activity bool, out <-chan sessions.Output) {
+//
+// Every change is for session sess only: once restart_agent has given the
+// agent a new session, the old one's output and exit leave it alone.
+func (s *Service) track(id, sess string, activity bool, out <-chan sessions.Output) {
 	ctx := context.Background()
 	idle := time.NewTimer(time.Hour)
 	idle.Stop()
@@ -462,16 +502,16 @@ func (s *Service) track(id string, activity bool, out <-chan sessions.Output) {
 		case o, ok := <-out:
 			if !ok {
 				s.takeStopping(id)
-				s.finish(ctx, id, "terminal session lost", avenv1.AgentStatus_AGENT_STATUS_ERROR)
+				s.finish(ctx, id, sess, "terminal session lost", avenv1.AgentStatus_AGENT_STATUS_ERROR)
 				return
 			}
 			if o.Exited {
 				if s.takeStopping(id) {
-					s.finish(ctx, id, "stopped", avenv1.AgentStatus_AGENT_STATUS_DONE)
+					s.finish(ctx, id, sess, "stopped", avenv1.AgentStatus_AGENT_STATUS_DONE)
 				} else if o.ExitCode == 0 {
-					s.finish(ctx, id, "", avenv1.AgentStatus_AGENT_STATUS_DONE)
+					s.finish(ctx, id, sess, "", avenv1.AgentStatus_AGENT_STATUS_DONE)
 				} else {
-					s.finish(ctx, id, fmt.Sprintf("exited with code %d", o.ExitCode), avenv1.AgentStatus_AGENT_STATUS_ERROR)
+					s.finish(ctx, id, sess, fmt.Sprintf("exited with code %d", o.ExitCode), avenv1.AgentStatus_AGENT_STATUS_ERROR)
 				}
 				return
 			}
@@ -479,17 +519,17 @@ func (s *Service) track(id string, activity bool, out <-chan sessions.Output) {
 				startWait.Reset(s.startWait)
 			}
 			if activity && len(o.Data) > 0 {
-				s.setStatus(ctx, id, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+				s.setStatus(ctx, id, sess, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
 				idle.Reset(s.idleAfter)
 			}
 		case <-startWait.C:
 			s.update(ctx, id, func(a *avenv1.Agent) {
-				if a.Status == avenv1.AgentStatus_AGENT_STATUS_STARTING && !s.hasHooked(id) {
+				if a.SessionId == sess && a.Status == avenv1.AgentStatus_AGENT_STATUS_STARTING && !s.hasHooked(id) {
 					a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, startWaitDetail
 				}
 			})
 		case <-idle.C:
-			s.setStatus(ctx, id, avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
+			s.setStatus(ctx, id, sess, avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
 		}
 	}
 }
@@ -525,20 +565,27 @@ func (s *Service) hasHooked(id string) bool {
 	return s.hooked[id]
 }
 
-func (s *Service) finish(ctx context.Context, id, detail string, st avenv1.AgentStatus) {
+// finish ends the agent's run in session sessionID. A session the agent
+// has moved on from (restart_agent replaced it) changes nothing. Its files
+// and flags go in the same update that makes it final, under s.mu, so a
+// restart that follows never loses the next session's.
+func (s *Service) finish(ctx context.Context, id, sessionID, detail string, st avenv1.AgentStatus) {
 	s.update(ctx, id, func(a *avenv1.Agent) {
+		if a.SessionId != sessionID {
+			return
+		}
 		// An exit error after a StopFailure keeps the failure's text.
 		if s.live(a) && !(a.Status == avenv1.AgentStatus_AGENT_STATUS_ERROR && st == a.Status) {
 			a.Status, a.StatusDetail = st, detail
 		}
 		a.RunningSubagents = 0
+		s.flagMu.Lock()
+		delete(s.hooked, id)
+		delete(s.failed, id)
+		delete(s.eliciting, id)
+		s.flagMu.Unlock()
+		s.cleanup(id)
 	})
-	s.flagMu.Lock()
-	delete(s.hooked, id)
-	delete(s.failed, id)
-	delete(s.eliciting, id)
-	s.flagMu.Unlock()
-	s.cleanup(id)
 }
 
 // live reports whether a's CLI may still be running: its status is not
@@ -580,10 +627,11 @@ func (s *Service) setEliciting(id string, on bool) bool {
 // cleanup removes per-agent files once the CLI no longer needs them.
 func (s *Service) cleanup(id string) { _ = os.RemoveAll(s.agentDir(id)) }
 
-// setStatus changes a live agent's status; finished agents keep theirs.
-func (s *Service) setStatus(ctx context.Context, id string, st avenv1.AgentStatus, detail string) (*avenv1.Agent, error) {
+// setStatus changes a live agent's status in session sess; finished agents,
+// and sessions the agent has moved on from, keep theirs.
+func (s *Service) setStatus(ctx context.Context, id, sess string, st avenv1.AgentStatus, detail string) (*avenv1.Agent, error) {
 	return s.update(ctx, id, func(a *avenv1.Agent) {
-		if !isFinal(a.Status) {
+		if a.SessionId == sess && !isFinal(a.Status) {
 			a.Status, a.StatusDetail = st, detail
 		}
 	})
@@ -605,8 +653,10 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 	}
 	a.UpdatedAtUnixMs = s.now().UnixMilli()
 	_, err = s.db.ExecContext(ctx, `UPDATE agents SET session_id = ?, status = ?, status_detail = ?,
-		updated_at = ?, transcript_path = ?, cwd = ?, running_subagents = ? WHERE id = ?`,
-		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Cwd, a.RunningSubagents, a.Id)
+		updated_at = ?, transcript_path = ?, cwd = ?, running_subagents = ?, started_at = ?, skip_permissions = ?,
+		cli_session_id = ?, ended_by_restart = ? WHERE id = ?`,
+		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Cwd, a.RunningSubagents, a.StartedAtUnixMs,
+		a.SkipPermissions, a.CliSessionId, a.EndedByRestart, a.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -615,9 +665,14 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 }
 
 func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	argv, err := json.Marshal(nonNil(a.Argv))
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
-		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions, a.RunningSubagents)
+		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions, a.RunningSubagents,
+		string(argv), a.CliSessionId, a.EndedByRestart)
 	if err == nil {
 		s.publish(a)
 	}
@@ -628,15 +683,34 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
 	var st int32
+	var argv string
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
-		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions, &a.RunningSubagents)
+		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions, &a.RunningSubagents,
+		&argv, &a.CliSessionId, &a.EndedByRestart)
+	if err != nil {
+		return nil, err
+	}
 	a.Status = avenv1.AgentStatus(st)
-	return a, err
+	if err := json.Unmarshal([]byte(argv), &a.Argv); err != nil {
+		return nil, fmt.Errorf("agent %s: argv: %w", a.Id, err)
+	}
+	if len(a.Argv) == 0 {
+		a.Argv = nil // as an agent built in memory has it
+	}
+	a.Resumable = canResume(a.Kind)
+	return a, nil
+}
+
+func nonNil(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 func isFinal(st avenv1.AgentStatus) bool {

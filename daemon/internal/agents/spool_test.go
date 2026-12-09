@@ -120,7 +120,7 @@ func TestHookSpoolReplayOnStart(t *testing.T) {
 	if b, _ := os.ReadFile(f.svc.spoolPath()); len(b) != 0 {
 		t.Fatalf("spool not emptied: %q", b)
 	}
-	if ag, _ := f.svc.Get(ctx, a.Id); ag.Status != avenv1.AgentStatus_AGENT_STATUS_ERROR || ag.StatusDetail != "daemon restarted" {
+	if ag, _ := f.svc.Get(ctx, a.Id); ag.Status != avenv1.AgentStatus_AGENT_STATUS_ERROR || ag.StatusDetail != endedByRestartDetail || !ag.EndedByRestart {
 		t.Fatalf("agent = %v %q", ag.Status, ag.StatusDetail)
 	}
 }

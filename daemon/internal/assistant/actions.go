@@ -85,6 +85,11 @@ func actionTools() []*tool {
 			}), required: []string{"agent", "text"}, run: propose("send_agent_input", proposeSendInput)},
 		{name: "stop_agent", description: "Propose stopping an agent (its terminal is closed). Does not act: the user runs or dismisses it.",
 			props: withMachine(map[string]any{"agent": str("Agent id.")}), required: []string{"agent"}, run: propose("stop_agent", proposeStopAgent)},
+		{name: "restart_agent", description: "Propose starting an ended agent (done or error) again in its own worktree, with the same profile, arguments and permission mode; with resume, it continues its conversation (only agents list_agents marks resumable). Does not act: the user runs or dismisses it.",
+			props: withMachine(map[string]any{
+				"agent":  str("Agent id."),
+				"resume": map[string]any{"type": "boolean", "description": "Continue the agent's conversation instead of starting a new one (default false)."},
+			}), required: []string{"agent"}, run: propose("restart_agent", proposeRestartAgent)},
 		{name: "create_pull_request", description: "Propose pushing a worktree's branch and opening a GitHub pull request for it. Does not act: the user runs or dismisses it.",
 			props: withMachine(map[string]any{
 				"worktree": str("Worktree id, or branch name."),
@@ -287,6 +292,12 @@ type stopParams struct {
 	Agent   string `json:"agent"`
 }
 
+type restartParams struct {
+	AgentID string `json:"agent_id"`
+	Agent   string `json:"agent"`
+	Resume  bool   `json:"resume"`
+}
+
 type prParams struct {
 	WorktreeID string `json:"worktree_id"`
 	Worktree   string `json:"worktree"`
@@ -348,6 +359,14 @@ func actionFrame(a *avenv1.AssistantAction) (*avenv1.ClientFrame, string, error)
 			return nil, "", err
 		}
 		return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: p.AgentID}}}, a.MachineId, nil
+	case "restart_agent":
+		var p restartParams
+		if err := unmarshalParams(a, &p); err != nil {
+			return nil, "", err
+		}
+		return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_RestartAgent{RestartAgent: &avenv1.RestartAgentRequest{
+			AgentId: p.AgentID, Resume: p.Resume, Cols: 120, Rows: 32,
+		}}}, a.MachineId, nil
 	case "create_pull_request":
 		var p prParams
 		if err := unmarshalParams(a, &p); err != nil {
@@ -388,6 +407,14 @@ func actionResult(a *avenv1.AssistantAction, resp *avenv1.ServerFrame) map[strin
 		var p stopParams
 		_ = unmarshalParams(a, &p)
 		return map[string]any{"summary": "Stopped agent " + p.Agent, "link": appLink("agent", p.AgentID, m)}
+	case "restart_agent":
+		var p restartParams
+		_ = unmarshalParams(a, &p)
+		verb := "Restarted"
+		if p.Resume {
+			verb = "Resumed"
+		}
+		return map[string]any{"summary": verb + " agent " + p.Agent, "link": appLink("agent", p.AgentID, m)}
 	case "create_pull_request":
 		var p prParams
 		_ = unmarshalParams(a, &p)
@@ -603,6 +630,19 @@ func (e *toolEnv) skipPermissions(ctx context.Context, machine string, kinds []*
 
 // liveAgent finds an agent on machine t that is still running.
 func (e *toolEnv) liveAgent(ctx context.Context, t target, id string) (*avenv1.Agent, string, error) {
+	ag, label, err := e.findAgent(ctx, t, id)
+	if err != nil {
+		return nil, "", err
+	}
+	switch ag.Status {
+	case avenv1.AgentStatus_AGENT_STATUS_DONE, avenv1.AgentStatus_AGENT_STATUS_ERROR:
+		return nil, "", rpc.InvalidArgument("agent %s has ended (%s)", ag.Id, agentStatus(ag.Status))
+	}
+	return ag, label, nil
+}
+
+// findAgent finds an agent on machine t, and the label cards name it by.
+func (e *toolEnv) findAgent(ctx context.Context, t target, id string) (*avenv1.Agent, string, error) {
 	id, err := required("agent", id)
 	if err != nil {
 		return nil, "", err
@@ -614,10 +654,6 @@ func (e *toolEnv) liveAgent(ctx context.Context, t target, id string) (*avenv1.A
 	for _, ag := range as {
 		if ag.Id != id {
 			continue
-		}
-		switch ag.Status {
-		case avenv1.AgentStatus_AGENT_STATUS_DONE, avenv1.AgentStatus_AGENT_STATUS_ERROR:
-			return nil, "", rpc.InvalidArgument("agent %s has ended (%s)", id, agentStatus(ag.Status))
 		}
 		label := ag.Profile
 		if label == "" {
@@ -679,6 +715,37 @@ func proposeStopAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*p
 		return nil, err
 	}
 	return &proposal{machine: t, title: "Stop agent " + label, params: stopParams{AgentID: ag.Id, Agent: label}}, nil
+}
+
+func proposeRestartAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*proposal, error) {
+	var a struct {
+		Machine, Agent string
+		Resume         bool
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	t, err := e.target(ctx, a.Machine)
+	if err != nil {
+		return nil, err
+	}
+	ag, label, err := e.findAgent(ctx, t, a.Agent)
+	if err != nil {
+		return nil, err
+	}
+	switch ag.Status {
+	case avenv1.AgentStatus_AGENT_STATUS_DONE, avenv1.AgentStatus_AGENT_STATUS_ERROR:
+	default:
+		return nil, rpc.InvalidArgument("agent %s is still running (%s); only an ended agent can be restarted", ag.Id, agentStatus(ag.Status))
+	}
+	if a.Resume && !ag.Resumable {
+		return nil, rpc.InvalidArgument("agent %s (%s) cannot resume its conversation; propose a restart without resume", ag.Id, ag.Kind)
+	}
+	title := "Restart agent " + label
+	if a.Resume {
+		title = "Resume agent " + label
+	}
+	return &proposal{machine: t, title: title, params: restartParams{AgentID: ag.Id, Agent: label, Resume: a.Resume}}, nil
 }
 
 func proposeCreatePR(ctx context.Context, e *toolEnv, args json.RawMessage) (*proposal, error) {

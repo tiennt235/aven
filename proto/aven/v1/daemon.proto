@@ -66,6 +66,8 @@ message ClientFrame {
     ReportAgentHookRequest report_agent_hook = 44;
     GetAgentSettingsRequest get_agent_settings = 45;
     SetAgentSettingsRequest set_agent_settings = 46;
+    // Answered with agent.
+    RestartAgentRequest restart_agent = 47;
 
     // GitHub pull request tracking (github.proto)
     GetGitHubStatusRequest get_github_status = 50;

@@ -243,35 +243,3 @@ func TestCreateGitHubRepo(t *testing.T) {
 		t.Fatal("left a folder behind")
 	}
 }
-
-func TestCredentialArgs(t *testing.T) {
-	ctx := context.Background()
-	if a := credentialArgs(ctx, "git@github.com:me/brain.git"); a != nil {
-		t.Fatalf("ssh: %v", a)
-	}
-	if a := credentialArgs(ctx, "https://gitlab.com/me/brain.git"); a != nil {
-		t.Fatalf("gitlab: %v", a)
-	}
-	t.Setenv("GITHUB_TOKEN", "secret-token")
-	a := strings.Join(credentialArgs(ctx, "https://github.com/me/brain.git"), " ")
-	if !strings.Contains(a, `$GITHUB_TOKEN`) || strings.Contains(a, "secret-token") {
-		t.Fatalf("env helper: %s", a)
-	}
-	// gh account matching the owner.
-	t.Setenv("GITHUB_TOKEN", "")
-	dir := t.TempDir()
-	writeScript(t, dir, "gh", `#!/bin/sh
-case "$*" in
-"auth status --json hosts --hostname github.com") echo '{"hosts":{"github.com":[{"state":"success","active":true,"login":"work"},{"state":"success","active":false,"login":"me"}]}}' ;;
-*) exit 1 ;;
-esac
-`)
-	onPath(t, dir)
-	a = strings.Join(credentialArgs(ctx, "https://github.com/Me/brain.git"), " ")
-	if !strings.Contains(a, "gh auth token --hostname github.com --user me") {
-		t.Fatalf("gh helper: %s", a)
-	}
-	if a := credentialArgs(ctx, "https://github.com/stranger/brain.git"); a != nil {
-		t.Fatalf("unknown owner should use git's own helpers: %v", a)
-	}
-}

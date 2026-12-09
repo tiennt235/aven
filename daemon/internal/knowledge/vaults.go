@@ -16,6 +16,7 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/ghauth"
 	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
@@ -298,14 +299,14 @@ func (s *Service) createGitHubVault(ctx context.Context, name, spec string) (str
 	if !ok {
 		owner, repo = "", owner
 	}
-	if !nameRe.MatchString(repo) || (owner != "" && !loginRe.MatchString(owner)) {
+	if !nameRe.MatchString(repo) || (owner != "" && !ghauth.ValidLogin(owner)) {
 		return "", "", rpc.InvalidArgument("create_github_repo %q: want <owner>/<name>", spec)
 	}
 	dir, err := s.newVaultDir(name, repo)
 	if err != nil {
 		return "", "", err
 	}
-	token, err := githubToken(ctx, owner)
+	token, err := ghauth.Token(ctx, owner)
 	if err != nil {
 		return "", "", err
 	}

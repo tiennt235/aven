@@ -56,6 +56,7 @@ export function Sidebar({
   onDropPath,
   tools,
   inbox,
+  update,
 }: {
   nav: Nav;
   hostStore: Store;
@@ -77,6 +78,8 @@ export function Sidebar({
   tools?: ReactNode;
   /** The notification inbox, after the tools. */
   inbox?: ReactNode;
+  /** The update pill (desktop), shown while an update downloads or waits. */
+  update?: ReactNode;
 }) {
   const { view, machine, collapsed } = nav;
   const dest = destinationOf(view);
@@ -130,6 +133,7 @@ export function Sidebar({
       </div>
       {onDropPath ? <DropTargets hostState={hostState} status={status} machineLabel={machineLabel} onDropPath={onDropPath} /> : null}
       <div className="sidebar-foot">
+        {update}
         {tools}
         {inbox}
         <TransfersButton nav={nav} hostStore={hostStore} hostState={hostState} machineLabel={machineLabel} />

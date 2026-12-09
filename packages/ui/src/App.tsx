@@ -18,6 +18,7 @@ import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
 import { KnowledgePage, WorktreeKnowledge, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
+import { DaemonBanner, UpdatePill, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { hostReachable, isOpenable, isWebUrl } from "./urls.js";
 import type { Connection } from "./connection.js";
@@ -57,6 +58,10 @@ export interface AppProps {
   openExternal?: (url: string) => void;
   /** Embedded web views (desktop). Without one, browser tabs offer a link instead. */
   browserHost?: BrowserHost;
+  /** The desktop shell's in-app updater. Web clients have none. */
+  updates?: UpdatesHost;
+  /** The desktop shell's check of the background service's version after an update. */
+  daemonHost?: DaemonHost;
   /** Opens DevTools websockets to headless browsers; tests and the harness pass a fake. */
   cdpSocket?: CdpSocketFactory;
   /**
@@ -81,8 +86,20 @@ interface KnowledgeOpen {
 
 let toastSeq = 0;
 
-export function App({ connection, pickDirectory, hostPathForFile, openExternal, browserHost, cdpSocket = browserSocket, localClient = false }: AppProps) {
+export function App({
+  connection,
+  pickDirectory,
+  hostPathForFile,
+  openExternal,
+  browserHost,
+  updates,
+  daemonHost,
+  cdpSocket = browserSocket,
+  localClient = false,
+}: AppProps) {
   const status = useConnection(connection);
+  const updateView = useUpdates(updates);
+  const daemonNotice = useDaemonNotice(daemonHost);
   const client = status.state === "connected" ? status.client : null;
   const [fleet] = useState(() => new Fleet());
   useEffect(() => {
@@ -299,6 +316,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           panelOpen: nav.panel.open,
           markAllRead: inbox.markAllRead,
           unread: inbox.unread,
+          updates: updates && updateView ? { view: updateView, send: (c) => updates.send(c) } : null,
         }),
         { id: "action:assistant", group: "Actions" as const, label: assistantOpen ? "Close AVEN assistant" : "Ask AVEN", keywords: ["assistant", "chat", "question"], run: () => assistant.toggle() },
         ...navigationItems(entries, machineLabel, {
@@ -518,8 +536,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           </>
         }
         inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
+        update={updates ? <UpdatePill host={updates} view={updateView} collapsed={nav.collapsed} /> : null}
       />
       <main className={`main ${view.kind === "worktree" || view.kind === "files" ? "flush" : ""}`}>
+        {daemonHost ? <DaemonBanner host={daemonHost} notice={daemonNotice} /> : null}
         {view.kind === "files" ? (
           files.panes.length > 0 ? (
             <FilesView env={env} files={files} onChange={setFiles} />
@@ -639,6 +659,8 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 onProfiles={() => setView({ kind: "agents", tab: "profiles" })}
                 pickDirectory={pickDirectory}
                 assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}
+                updates={updates}
+                updateView={updateView}
               />
             ) : view.kind === "knowledge" ? (
               <KnowledgeView

@@ -1,4 +1,5 @@
 import { Check, ChevronDown, ChevronRight, Globe, Maximize2, Minimize2, Minus, Plus, SquareTerminal, X } from "lucide-react";
+import { onInstantRequest } from "./request.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { tablistKeys } from "../primitives/Tabs.js";
 import { Icon, ICON } from "../icons.js";
@@ -279,6 +280,11 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
       setBusy(false);
     }
   };
+
+  // "Start Claude Code" from the usage empty states (status bar, Settings): the same path as the buttons here.
+  const startRef = useRef(start);
+  startRef.current = start;
+  useEffect(() => onInstantRequest((kind) => void startRef.current(kind)), []);
 
   /** Closes tabs: browser and exited ones go at once, running ones ask first. */
   const requestClose = (ids: string[]) => {

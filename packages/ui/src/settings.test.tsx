@@ -91,6 +91,17 @@ describe("Settings", () => {
     await within(list).findByText("reviewer");
   });
 
+  it("says where subscription usage comes from and starts Claude Code from there", async () => {
+    const { d } = seeded();
+    start(d, { localClient: true });
+    await openFromWorkspace("Settings");
+    const usage = await screen.findByRole("region", { name: "Subscription usage" });
+    expect(usage.textContent).toContain("Sessions started in other apps or terminals don't report here.");
+    expect(usage.textContent).toContain("Shows after a Codex session runs on this machine.");
+    fireEvent.click(within(usage).getByRole("button", { name: "Start Claude Code" }));
+    await waitFor(() => expect(d.callsOf("startAgent")).toMatchObject([{ kind: "claude-code", instant: true }]));
+  });
+
   it("explains instead of offering remote access on a paired web client", async () => {
     const { d } = seeded();
     start(d);

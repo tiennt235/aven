@@ -100,18 +100,27 @@ describe("status bar", () => {
     expect(screen.getByRole("tooltip").textContent).toMatch(/CPU 88% of 8 cores \(high\).*Memory .* \(96%\) \(critical\)/);
   });
 
-  it("hints where usage comes from until a CLI reports it, then shows both windows", async () => {
+  it("shows a quiet Claude dash until Claude Code reports, with where it comes from and a way to start it", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    const usage = await within(bar()).findByRole("button", { name: /Usage/ });
+    const usage = await within(bar()).findByRole("button", { name: /^Claude\s*nothing reported yet$/ });
+    expect(usage.querySelector(".sb-muted")!.textContent).toBe("—");
     act(() => usage.focus());
     expect(screen.getByRole("tooltip").textContent).toBe(USAGE_HINT);
     act(() => usage.blur());
+    fireEvent.click(usage);
+    const panel = screen.getByRole("dialog", { name: "Claude Code usage" });
+    expect(within(panel).getByRole("region", { name: "Codex" }).textContent).toContain("Shows after a Codex session runs on this machine.");
+    fireEvent.click(within(panel).getByRole("button", { name: "Start Claude Code" }));
+    expect(screen.queryByRole("dialog", { name: "Claude Code usage" })).toBeNull();
+    // The instant window's own path: an instant Claude Code agent on the host.
+    await waitFor(() => expect(d.callsOf("startAgent")).toMatchObject([{ kind: "claude-code", instant: true }]));
 
     act(() => void d.setUsage(claude()));
-    const claudeBtn = await within(bar()).findByRole("button", { name: /Claude/ });
+    await waitFor(() => expect(within(bar()).queryByRole("button", { name: /nothing reported yet/ })).toBeNull());
+    const claudeBtn = within(bar()).getByRole("button", { name: /Claude/ });
     expect(claudeBtn.textContent).toBe("Claude5h 4%·7d 27%");
-    expect(within(bar()).queryByRole("button", { name: /^Usage$/ })).toBeNull();
+    expect(within(bar()).queryByRole("button", { name: /nothing reported yet/ })).toBeNull();
     act(() => claudeBtn.focus());
     const tip = screen.getByRole("tooltip").textContent!;
     expect(tip).toMatch(/^Claude Code\. 5h: 4% used, resets in 2 h \(.+\)\. 7d: 27% used, resets in 2 d 2 h \(.+\)\. As of 3 min ago\.$/);

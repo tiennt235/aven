@@ -17,6 +17,8 @@ export interface AvenBridge {
   getPathForFile(file: File): string | null;
   /** Opens an http(s) or file URL in the user's default browser; anything else is ignored. */
   openExternal(url: string): void;
+  /** Puts text on the system clipboard (main's Electron clipboard). */
+  copyText(text: string): Promise<void>;
   /** Embedded browser tabs (WebContentsViews owned by main). */
   browser: BrowserBridge;
   /** In-app updates (electron-updater, run by main). */
@@ -125,6 +127,7 @@ export const IPC = {
   requestStatus: "aven:request-status",
   pickDirectory: "aven:pick-directory",
   openExternal: "aven:open-external",
+  copyText: "aven:copy-text",
   browserCommand: "aven:browser-command",
   browserEvent: "aven:browser-event",
   updateCommand: "aven:update-command",

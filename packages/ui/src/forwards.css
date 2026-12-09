@@ -1,0 +1,38 @@
+/* Port forwards: the split Forward button, the forward dialogs, the Home card. */
+
+.split-btn { display: inline-flex; align-items: stretch; }
+.split-btn > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-btn > .drop-btn { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 2px 4px; }
+.drop-btn { display: inline-grid; place-items: center; min-width: 24px; }
+.drop-btn > .icon { color: var(--muted-foreground); transition: transform var(--duration-control) var(--ease-out); }
+.drop-btn[aria-expanded="true"] > .icon { transform: rotate(180deg); }
+
+.fwd-form { min-width: min(440px, 80vw); }
+.fwd-form .field > span:first-child, .fwd-form .field > label { font-size: var(--text-xs); color: var(--muted-foreground); }
+.fwd-form .field .input { flex: none; }
+.fwd-form .input.port { width: 110px; }
+.fwd-form .form-error, .fwd-form .muted.small, .fwd-form .warn-text.small { font-size: var(--text-xs); }
+.fwd-detail { margin: 0; }
+.fwd-fields { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.fwd-fields .grow { flex: 1 1 180px; min-width: 0; }
+.fwd-form .row { margin-top: 4px; }
+
+/* Worktree Ports tab: a chip, then its menu chevron joined to it. */
+.port-item { display: inline-flex; align-items: stretch; }
+.port-item > .port-chip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.port-item > .port-drop { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 1px 4px; }
+.ports-strip-actions { padding: 0 12px 12px; }
+
+/* Home: Forwarded ports. */
+.fwd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fwd-item { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
+.fwd-item:first-child { border-top: 0; padding-top: 0; }
+.fwd-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: var(--text-xs); }
+.fwd-target { font-size: var(--text-sm); }
+.fwd-sub { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--text-xs); }
+.fwd-item .port-actions { justify-content: flex-start; flex-wrap: wrap; }
+.fw-state { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); white-space: nowrap; }
+/* Shape as well as color: active a filled dot, waiting a ring, error a square. */
+.fw-mark { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.fw-mark.waiting { background: transparent; border: 1.5px solid currentColor; }
+.fw-mark.error { border-radius: 1px; }

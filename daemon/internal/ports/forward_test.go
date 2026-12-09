@@ -214,11 +214,103 @@ func TestForwardLocalPort(t *testing.T) {
 	if f.LocalPort != uint32(freePort) {
 		t.Fatalf("local port %d, want remote port %d", f.LocalPort, freePort)
 	}
-	// An explicit busy local port is an error.
+	// An explicit busy local port is an error, never another port.
 	busy := listen(t, "127.0.0.1:0")
-	wantErr(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(remote), LocalPort: uint32(portOf(busy))}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "cannot listen")
+	wantErr(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(remote), LocalPort: uint32(portOf(busy))}), avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS, fmt.Sprintf("local port %d is in use", portOf(busy)))
+	if l := listFwds(t, c); len(l.Forwards) != 1 {
+		t.Fatalf("a failed start left forwards: %v", l)
+	}
+	// A free explicit local port is used as given.
+	pick := listen(t, "127.0.0.1:0")
+	pickPort := portOf(pick)
+	pick.Close()
+	g := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(remote), LocalPort: uint32(pickPort)})).GetPortForward()
+	if g.LocalPort != uint32(pickPort) {
+		t.Fatalf("local port %d, want %d", g.LocalPort, pickPort)
+	}
+	echo(t, g.LocalPort, "picked")
 	wantErr(t, startFwd(c, &avenv1.StartPortForwardRequest{RemotePort: 80}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "machine_id")
 	wantErr(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1"}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "port")
+}
+
+// freePort returns a port nothing listens on right now.
+func freePort(t *testing.T) uint32 {
+	ln := listen(t, "127.0.0.1:0")
+	p := portOf(ln)
+	ln.Close()
+	return uint32(p)
+}
+
+func TestForwardChangeLocalPort(t *testing.T) {
+	d := &fakeDialer{connected: true}
+	db := store.OpenTest(t)
+	c, bus, _ := start(t, nil, nil, Options{Dialer: d, DB: db})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evs := bus.Subscribe(ctx)
+	remote := uint32(echoServer(t))
+
+	f := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: remote})).GetPortForward()
+	// The same port, or none, returns the forward as is.
+	if again := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: remote, LocalPort: f.LocalPort})).GetPortForward(); again.Id != f.Id || again.LocalPort != f.LocalPort {
+		t.Fatalf("same port: %v", again)
+	}
+
+	// A busy new port fails and keeps the forward where it was.
+	busy := listen(t, "127.0.0.1:0")
+	wantErr(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: remote, LocalPort: uint32(portOf(busy))}), avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS, "in use")
+	echo(t, f.LocalPort, "still here")
+
+	// A free new port moves it: same id, new port, old port closed, saved.
+	to := freePort(t)
+	for len(evs) > 0 {
+		<-evs
+	}
+	g := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: remote, LocalPort: to})).GetPortForward()
+	if g.Id != f.Id || g.LocalPort != to || g.LocalUrl != fmt.Sprintf("http://127.0.0.1:%d", to) {
+		t.Fatalf("moved forward = %v", g)
+	}
+	echo(t, to, "moved")
+	if _, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(int(f.LocalPort)), time.Second); err == nil {
+		t.Fatal("old local port still listening")
+	}
+	if l := listFwds(t, c); len(l.Forwards) != 1 || l.Forwards[0].LocalPort != to {
+		t.Fatalf("forwards = %v", l)
+	}
+	for len(evs) > 0 {
+		if e := <-evs; e.GetPortForwardRemoved() == f.Id {
+			t.Fatal("moving a forward announced it removed")
+		}
+	}
+	var saved uint32
+	if err := db.QueryRow(`SELECT local_port FROM ports_forwards WHERE id = ?`, f.Id).Scan(&saved); err != nil || saved != to {
+		t.Fatalf("saved local port %d, %v; want %d", saved, err, to)
+	}
+}
+
+func TestForwardRemoteHost(t *testing.T) {
+	d := &fakeDialer{connected: true}
+	c, _, _ := start(t, nil, nil, Options{Dialer: d})
+	remote := uint32(echoServer(t))
+
+	for _, h := range []string{"http://db", "db host", "db:5432", "db/x", "-db", "a..b", "user@db", "db\tx"} {
+		wantErr(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: 5432, RemoteHost: h}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "remote_host")
+	}
+	if l := listFwds(t, c); len(l.Forwards) != 0 {
+		t.Fatalf("rejected hosts made forwards: %v", l)
+	}
+	for in, want := range map[string]string{"": "127.0.0.1", " 127.0.0.1 ": "127.0.0.1", "localhost": "localhost", "[::1]": "::1", "10.0.3.7": "10.0.3.7", "db_1.internal": "db_1.internal"} {
+		h, err := remoteHost(in)
+		if err != nil || h != want {
+			t.Fatalf("remoteHost(%q) = %q, %v; want %q", in, h, err, want)
+		}
+	}
+	// A hostname the machine resolves works end to end.
+	f := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: remote, RemoteHost: "localhost"})).GetPortForward()
+	if f.RemoteHost != "localhost" {
+		t.Fatalf("forward = %v", f)
+	}
+	echo(t, f.LocalPort, "by name")
 }
 
 func TestForwardNeedsDialer(t *testing.T) {

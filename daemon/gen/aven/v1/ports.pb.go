@@ -518,14 +518,17 @@ func (*ListPortForwardsRequest) Descriptor() ([]byte, []int) {
 }
 
 // Idempotent: an existing forward for (machine, remote_host, remote_port)
-// is returned as is.
+// is returned as is, unless local_port names a different port: then the
+// forward moves there (same id; ALREADY_EXISTS and unchanged when busy).
 type StartPortForwardRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	MachineId  string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
 	RemotePort uint32                 `protobuf:"varint,2,opt,name=remote_port,json=remotePort,proto3" json:"remote_port,omitempty"`
-	// Defaults to 127.0.0.1.
+	// As the machine sees it: a hostname or IP address (no scheme, port or
+	// spaces; INVALID_ARGUMENT otherwise). Defaults to 127.0.0.1.
 	RemoteHost string `protobuf:"bytes,3,opt,name=remote_host,json=remoteHost,proto3" json:"remote_host,omitempty"`
-	// 0 tries remote_port, then any free port.
+	// 0 tries remote_port, then any free port. Any other port is used as
+	// given, or the call fails ALREADY_EXISTS ("local port N is in use").
 	LocalPort     uint32 `protobuf:"varint,4,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

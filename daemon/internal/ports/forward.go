@@ -8,7 +8,9 @@ import (
 	"net"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -73,25 +75,45 @@ func (s *Service) startForward(req *avenv1.StartPortForwardRequest, auto bool) (
 	if req.GetRemotePort() == 0 || req.GetRemotePort() > 65535 || req.GetLocalPort() > 65535 {
 		return nil, rpc.InvalidArgument("invalid port")
 	}
-	host := req.GetRemoteHost()
-	if host == "" {
-		host = "127.0.0.1"
+	host, err := remoteHost(req.GetRemoteHost())
+	if err != nil {
+		return nil, err
 	}
 	key := fwdKey{req.GetMachineId(), host, req.GetRemotePort()}
+	local := req.GetLocalPort()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "daemon is shutting down")
 	}
-	if f := s.byKey[key]; f != nil {
-		return proto.Clone(f.pb).(*avenv1.PortForward), nil
+	old := s.byKey[key]
+	if old != nil && (local == 0 || local == old.pb.LocalPort) {
+		return proto.Clone(old.pb).(*avenv1.PortForward), nil
 	}
-	ln, err := listenLocal(req.GetLocalPort(), req.GetRemotePort())
+	ln, err := listenLocal(local, req.GetRemotePort())
 	if err != nil {
-		return nil, rpc.InvalidArgument("cannot listen: %v", err)
+		return nil, err
 	}
-	f := s.addForwardLocked(ids.New("fwd"), key, ln, auto, avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE)
+	id := ids.New("fwd")
+	if old != nil {
+		// A new local port for an existing forward: the new listener is
+		// open, so swap it in under the same id. Wait for the old one to
+		// finish outside the lock; another start may win the key meanwhile.
+		s.removeForwardLocked(old)
+		s.mu.Unlock()
+		<-old.done
+		s.mu.Lock()
+		if s.closed || s.byKey[key] != nil {
+			ln.Close()
+			if f := s.byKey[key]; f != nil {
+				return proto.Clone(f.pb).(*avenv1.PortForward), nil
+			}
+			return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "daemon is shutting down")
+		}
+		id, auto = old.pb.Id, false
+	}
+	f := s.addForwardLocked(id, key, ln, auto, avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE)
 	if !auto {
 		if err := s.saveForward(f.pb); err != nil {
 			s.removeForwardLocked(f)
@@ -137,16 +159,81 @@ func (s *Service) removeForwardLocked(f *forward) {
 	}
 }
 
-// listenLocal listens on 127.0.0.1: the requested port, else the remote
-// port when free, else any free port.
+// listenLocal listens on 127.0.0.1: the requested port (an error when it is
+// taken: never another port), else the remote port when free, else any
+// free port.
 func listenLocal(local, remote uint32) (net.Listener, error) {
 	if local != 0 {
-		return net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", local))
+		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", local))
+		if err == nil {
+			return ln, nil
+		}
+		if addrInUse(err) {
+			return nil, rpc.AlreadyExists("local port %d is in use", local)
+		}
+		return nil, rpc.InvalidArgument("cannot listen on local port %d: %v", local, err)
 	}
 	if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", remote)); err == nil {
 		return ln, nil
 	}
-	return net.Listen("tcp", "127.0.0.1:0")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, rpc.InvalidArgument("cannot listen: %v", err)
+	}
+	return ln, nil
+}
+
+// addrInUse reports a listen failure because something else has the port.
+func addrInUse(err error) bool {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	// Windows: WSAEADDRINUSE / WSAEACCES (a port another socket holds exclusively).
+	return strings.Contains(msg, "address already in use") || strings.Contains(msg, "only one usage of each socket address") ||
+		strings.Contains(msg, "forbidden by its access permissions")
+}
+
+// remoteHost checks the host a forward dials from the machine: a hostname
+// or IP address, nothing else (no scheme, port, path or spaces). Empty
+// means 127.0.0.1; brackets around an IPv6 address are dropped.
+func remoteHost(h string) (string, error) {
+	h = strings.TrimSpace(h)
+	if h == "" {
+		return "127.0.0.1", nil
+	}
+	if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+		h = h[1 : len(h)-1]
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return h, nil
+	}
+	bad := func(why string) (string, error) {
+		return "", rpc.InvalidArgument("remote_host %q %s: give a hostname or IP address, such as 127.0.0.1 or db.internal", h, why)
+	}
+	switch {
+	case strings.Contains(h, "://"):
+		return bad("has a scheme")
+	case strings.ContainsAny(h, " \t\r\n"):
+		return bad("has spaces")
+	case strings.ContainsAny(h, "/?#@"):
+		return bad("is not a hostname")
+	case strings.Contains(h, ":"):
+		return bad("has a port (the remote port is separate)")
+	case len(h) > 253:
+		return bad("is too long")
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(h, "."), ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return bad("is not a hostname")
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+				return bad("is not a hostname")
+			}
+		}
+	}
+	return h, nil
 }
 
 func (s *Service) publishForwardLocked(f *forward) {

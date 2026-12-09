@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from "electron";
 import electronUpdater from "electron-updater";
 import { IPC, type BrowserCommand, type DaemonCommand, type UpdateCommand } from "../shared/bridge";
 import { allowDevToolsSockets, BrowserTabs, isExternalUrl } from "./browser";
@@ -91,6 +91,9 @@ ipcMain.on(IPC.send, (_e, data: Uint8Array) => link.send(data));
 ipcMain.on(IPC.requestStatus, (e) => e.sender.send(IPC.status, link.current()));
 ipcMain.on(IPC.openExternal, (_e, url: unknown) => {
   if (typeof url === "string" && isExternalUrl(url)) void shell.openExternal(url);
+});
+ipcMain.handle(IPC.copyText, (_e, text: unknown) => {
+  if (typeof text === "string") clipboard.writeText(text);
 });
 ipcMain.on(IPC.browserCommand, (_e, c: BrowserCommand) => tabs.handle(c));
 ipcMain.on(IPC.updateCommand, (_e, c: UpdateCommand) => updater?.handle(c));

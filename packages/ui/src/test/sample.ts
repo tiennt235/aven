@@ -185,6 +185,10 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.updateForward(waiting.id, { activeConnections: 0, state: PortForwardState.WAITING });
   const fw = [...d.forwards.values()][0]!;
   d.updateForward(fw.id, { activeConnections: 3 });
+  // Forwarded by hand (Forward port…): a database by IP, and a closed port.
+  d.startPortForward(m1.id, 5432, "10.0.3.7", false, 15432);
+  const closed = d.startPortForward(m1.id, 6007);
+  d.updateForward(closed.id, { state: PortForwardState.ERROR, error: "nothing listening on 127.0.0.1:6007" });
 
   // M7: agent profiles; M9: remote access on the Tailscale address with a paired phone.
   d.addProfile({ name: "reviewer", kind: "claude-code", model: "opus", description: "Reviews the branch diff and leaves notes" });

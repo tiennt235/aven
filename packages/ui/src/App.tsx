@@ -14,6 +14,7 @@ import { BrowserPanes, type BrowserHost } from "./browserHost.js";
 import { browserSocket, type CdpSocketFactory } from "./cdp.js";
 import { describeError } from "./errors.js";
 import { PortsPanel, PortsStrip } from "./PortsPanel.js";
+import { ForwardPortDialog, ForwardsCard } from "./forwards.js";
 import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
 import { KnowledgePage, WorktreeKnowledge, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
@@ -56,6 +57,8 @@ export interface AppProps {
   hostPathForFile?: (f: File) => string | null;
   /** Opens a URL in the user's default browser (desktop: shell.openExternal). Default: window.open. */
   openExternal?: (url: string) => void;
+  /** Puts text on the system clipboard (desktop: the bridge to main). Default: navigator.clipboard. */
+  copyText?: (text: string) => Promise<void>;
   /** Embedded web views (desktop). Without one, browser tabs offer a link instead. */
   browserHost?: BrowserHost;
   /** The desktop shell's in-app updater. Web clients have none. */
@@ -91,6 +94,7 @@ export function App({
   pickDirectory,
   hostPathForFile,
   openExternal,
+  copyText,
   browserHost,
   updates,
   daemonHost,
@@ -292,6 +296,8 @@ export function App({
   // Cmd/Ctrl+1..4, Alt+Up/Down, Cmd/Ctrl+B (nav.ts). Capture phase, so a
   // focused terminal or form does not swallow them first.
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /** The palette's "Forward port…" dialog. */
+  const [forwarding, setForwarding] = useState(false);
   /** Bumped to open the instant-session start menu. */
   const [instantStart, setInstantStart] = useState(0);
   const create = useQuickCreate({
@@ -318,6 +324,14 @@ export function App({
           unread: inbox.unread,
           updates: updates && updateView ? { view: updateView, send: (c) => updates.send(c) } : null,
         }),
+        {
+          id: "action:forward-port",
+          group: "Actions" as const,
+          label: "Forward port…",
+          keywords: ["port forward", "tunnel", "ssh -L", "localhost"],
+          ...(hostState.client ? {} : { reason: "Not connected to the daemon" }),
+          run: () => setForwarding(true),
+        },
         { id: "action:assistant", group: "Actions" as const, label: assistantOpen ? "Close AVEN assistant" : "Ask AVEN", keywords: ["assistant", "chat", "question"], run: () => assistant.toggle() },
         ...navigationItems(entries, machineLabel, {
           go,
@@ -366,6 +380,14 @@ export function App({
   };
   const dismiss = (id: number) => setToasts((ts) => ts.filter((t) => t.id !== id));
 
+  /** Copies a forward's URL and says so. */
+  const copyUrl = (url: string) => {
+    const write = copyText ?? ((t: string) => navigator.clipboard.writeText(t));
+    void write(url).then(
+      () => toast({ text: `Copied ${url}` }),
+      (e: unknown) => toast({ text: `Could not copy ${url}: ${describeError(e)}`, bad: true }),
+    );
+  };
   const openSystem = (url: string) => {
     if (openExternal) openExternal(url);
     else window.open(url, "_blank", "noopener,noreferrer");
@@ -594,8 +616,10 @@ export function App({
                     hostState={hostState}
                     state={state}
                     machine={machine}
+                    machineName={machineLabel(machine)}
                     worktree={worktree}
                     onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
+                    onCopyUrl={copyUrl}
                     fallback={<EmptyState>Nothing in this worktree is listening on a port.</EmptyState>}
                   />
                 }
@@ -707,6 +731,7 @@ export function App({
                     machine={machine}
                     label={machineLabel}
                     onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
+                    onCopyUrl={copyUrl}
                     onWorktree={(id) => go({ kind: "worktree", worktreeId: id })}
                   />
                 ) : null}
@@ -730,6 +755,17 @@ export function App({
                   nav.openWorktree(m, id);
                 }}
                 onInstant={() => setInstantStart((n) => n + 1)}
+                forwards={
+                  <ForwardsCard
+                    entries={entries}
+                    hostState={hostState}
+                    hostStore={fleet.host}
+                    machineLabel={machineLabel}
+                    onOpenUrl={(m, url) => openUrl(m, url)}
+                    onCopyUrl={copyUrl}
+                    onManage={() => nav.selectMachine(HOST, { kind: "machines" })}
+                  />
+                }
               />
             )}
           </>
@@ -753,6 +789,7 @@ export function App({
       ) : null}
       {paletteOpen ? <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} onAsk={(text) => assistant.open(text)} /> : null}
       {create.dialog}
+      {forwarding ? <ForwardPortDialog hostStore={fleet.host} hostState={hostState} machine={machine} label={machineLabel} onClose={() => setForwarding(false)} /> : null}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );

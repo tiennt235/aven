@@ -20,19 +20,19 @@
   background: var(--sw-bg); border: 1px solid var(--sw-border); border-radius: var(--radius-md);
 }
 .sw-shelf { display: grid; align-content: start; gap: 4px; padding: 8px 6px; background: var(--sw-surface); border-right: 1px solid var(--sw-border); }
-.sw-row { height: 5px; border-radius: 2px; background: var(--sw-muted); opacity: 0.35; }
+.sw-row { height: 5px; border-radius: var(--radius-xs); background: var(--sw-muted); opacity: 0.35; }
 .sw-row.on { background: var(--sw-accent); opacity: 1; }
 .sw-main { display: grid; grid-template-rows: 1fr auto; gap: 5px; padding: 7px; min-width: 0; }
-.sw-panel { display: grid; align-content: start; gap: 4px; padding: 6px; background: var(--sw-elevated); border: 1px solid var(--sw-border); border-radius: 4px; }
-.sw-line { height: 4px; width: 80%; border-radius: 2px; background: var(--sw-fg); }
+.sw-panel { display: grid; align-content: start; gap: 4px; padding: 6px; background: var(--sw-elevated); border: 1px solid var(--sw-border); border-radius: var(--radius-xs); }
+.sw-line { height: 4px; width: 80%; border-radius: var(--radius-xs); background: var(--sw-fg); }
 .sw-line.short { width: 52%; background: var(--sw-muted); }
 .sw-marks { display: flex; align-items: center; gap: 4px; margin-top: 1px; }
-.sw-button { width: 18px; height: 6px; border-radius: 2px; background: var(--sw-accent); margin-right: auto; }
+.sw-button { width: 18px; height: 6px; border-radius: var(--radius-xs); background: var(--sw-accent); margin-right: auto; }
 .sw-marks i { width: 5px; height: 5px; border-radius: 50%; }
-.sw-marks i.diamond { border-radius: 1px; transform: rotate(45deg); }
-.sw-marks i.square { border-radius: 1px; }
-.sw-term { display: flex; gap: 3px; padding: 4px 5px; background: var(--sw-term); border: 1px solid var(--sw-border); border-radius: 3px; }
-.sw-term b { width: 9px; height: 3px; border-radius: 1px; }
+.sw-marks i.diamond { border-radius: var(--radius-xs); transform: rotate(45deg); }
+.sw-marks i.square { border-radius: var(--radius-xs); }
+.sw-term { display: flex; gap: 3px; padding: 4px 5px; background: var(--sw-term); border: 1px solid var(--sw-border); border-radius: var(--radius-xs); }
+.sw-term b { width: 9px; height: 3px; border-radius: var(--radius-xs); }
 .sw-term b.long { flex: 1; opacity: 0.7; }
 
 .appearance-rows { display: grid; gap: var(--space-5); margin-top: var(--space-6); }

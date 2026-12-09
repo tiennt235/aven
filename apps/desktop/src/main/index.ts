@@ -1,9 +1,11 @@
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, shell } from "electron";
 import electronUpdater from "electron-updater";
 import { IPC, type BrowserCommand, type DaemonCommand, type UpdateCommand } from "../shared/bridge";
 import { allowDevToolsSockets, BrowserTabs, isExternalUrl } from "./browser";
 import { DaemonLink, daemonBinary } from "./daemon";
+import { mainWindowNavigation } from "./navigation";
 import { DaemonGuard } from "./daemonGuard";
 import { bundledAvend } from "./daemonVersion";
 import { SettingsFile } from "./settings";
@@ -75,17 +77,24 @@ function createWindow(): void {
   });
   win.webContents.on("render-process-gone", () => tabs.closeAll());
 
-  // Links open in the user's browser, never inside the app window.
+  // The window only shows the app: its preload reaches the daemon, so a
+  // link (from a previewed README, say) must never load a page into it.
+  // Web links open in the user's browser; anything else is refused.
+  const appUrl = process.env.ELECTRON_RENDERER_URL ?? pathToFileURL(join(import.meta.dirname, "../renderer/index.html")).href;
+  const keepInApp = (e: Electron.Event, url: string) => {
+    const d = mainWindowNavigation(url, appUrl);
+    if (d === "allow") return;
+    e.preventDefault();
+    if (d === "external") void shell.openExternal(url);
+  };
+  win.webContents.on("will-navigate", keepInApp);
+  win.webContents.on("will-redirect", keepInApp);
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https:") || url.startsWith("http:")) void shell.openExternal(url);
+    if (mainWindowNavigation(url, appUrl) === "external") void shell.openExternal(url);
     return { action: "deny" };
   });
 
-  if (process.env.ELECTRON_RENDERER_URL) {
-    void win.loadURL(process.env.ELECTRON_RENDERER_URL);
-  } else {
-    void win.loadFile(join(import.meta.dirname, "../renderer/index.html"));
-  }
+  void win.loadURL(appUrl);
 }
 
 ipcMain.on(IPC.send, (_e, data: Uint8Array) => link.send(data));

@@ -61,6 +61,7 @@ const bridge: AvenBridge = {
     loadChoice: () => ipcRenderer.invoke(IPC.themeChoiceLoad) as Promise<string | null>,
     saveChoice: (text) => ipcRenderer.invoke(IPC.themeChoiceSave, text) as Promise<void>,
   },
+  onRedrawTerminals: (cb) => listen<void>(IPC.redrawTerminals, () => cb()),
 };
 
 contextBridge.exposeInMainWorld("aven", bridge);

@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "@aven/ui";
+import { App, redrawTerminals } from "@aven/ui";
 import "@aven/ui/styles.css";
 import type { AvenBridge } from "../shared/bridge";
 import { bridgeConnection } from "./connection";
@@ -16,6 +16,7 @@ declare global {
 if (/Mac/i.test(navigator.platform)) document.documentElement.dataset.titlebar = "inset";
 
 const connection = bridgeConnection(window.aven);
+window.aven.onRedrawTerminals(() => redrawTerminals());
 const themesFolder = await window.aven.themes.folder().catch(() => undefined);
 
 createRoot(document.getElementById("root")!).render(

@@ -29,6 +29,8 @@ export interface AvenBridge {
   daemon: DaemonBridge;
   /** User themes and the theme choice, in the app's data folder (packages/ui ThemeHost). */
   themes: ThemesBridge;
+  /** Called when the GPU may have dropped what terminals drew: the system woke from sleep, or a display was added, removed or changed. */
+  onRedrawTerminals(cb: () => void): () => void;
 }
 
 /** A theme file in the themes folder. */
@@ -169,4 +171,5 @@ export const IPC = {
   themesOpenFolder: "aven:themes-open-folder",
   themeChoiceLoad: "aven:theme-choice-load",
   themeChoiceSave: "aven:theme-choice-save",
+  redrawTerminals: "aven:redraw-terminals",
 } as const;

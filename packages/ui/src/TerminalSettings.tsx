@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fontSuggestions } from "./fonts.js";
 import { defaultSettings, setSetting, useSettings, type TerminalFontWeight, type TerminalGpu } from "./settings.js";
 import { clampFontSize, clampLineHeight, FONT_SIZE_MAX, FONT_SIZE_MIN, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "./terminalGrid.js";
+import { redrawTerminals } from "./terminalRedraw.js";
 import { webglUnavailable } from "./webgl.js";
 
 const weights: { value: TerminalFontWeight; label: string }[] = [
@@ -112,6 +113,13 @@ export function TerminalSettings() {
         >
           Reset to defaults
         </button>
+      </p>
+      <p className="quiet">
+        Text in a terminal looks broken?{" "}
+        <button type="button" className="link-btn" onClick={() => redrawTerminals()}>
+          Redraw terminals
+        </button>{" "}
+        repaints every open terminal (also Terminal: Redraw in the command palette).
       </p>
     </div>
   );

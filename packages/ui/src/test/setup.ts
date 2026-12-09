@@ -18,6 +18,16 @@ if (typeof window !== "undefined" && !window.matchMedia) {
     }) as MediaQueryList;
 }
 
+// jsdom has no canvas. xterm.js 6.1's DOM renderer measures glyph widths
+// with a 2D context (WidthCache): give it one where every glyph is 8px wide.
+if (typeof HTMLCanvasElement !== "undefined") {
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+    if (kind !== "2d") return (getContext as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+    return { canvas: this, font: "", measureText: (s: string) => ({ width: 8 * s.length }), fillText() {}, clearRect() {}, fillRect() {} };
+  } as never;
+}
+
 // The full suite runs next to Go tests; give async UI queries room under load.
 configure({ asyncUtilTimeout: 5000 });
 

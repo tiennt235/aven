@@ -2,6 +2,7 @@ import { HOST, type MachineEntry } from "../fleet.js";
 import { isExited, sessionLabel, statusLabel, worktreeLabel } from "../model.js";
 import type { StoreState } from "../store.js";
 import type { View } from "../view.js";
+import { redrawTerminals } from "../terminalRedraw.js";
 import type { UpdateCommand, UpdateView } from "../updates/types.js";
 import { bestScore } from "./match.js";
 
@@ -192,6 +193,13 @@ export function actionItems(
       keywords: ["toggle panel", "files", "pr", "ports"],
       reason: extra.togglePanel ? undefined : "Open a worktree first",
       run: () => extra.togglePanel?.(),
+    },
+    {
+      id: "action:terminal-redraw",
+      group: "Actions",
+      label: "Terminal: Redraw",
+      keywords: ["repaint", "refresh", "broken text", "glyphs", "atlas"],
+      run: redrawTerminals,
     },
     {
       id: "action:read",

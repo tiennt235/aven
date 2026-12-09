@@ -1,7 +1,7 @@
 // Runs the TS client against a real avend binary (built by `pnpm build:daemon`).
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -578,6 +578,29 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(frames[0]!.cpu).toBeGreaterThanOrEqual(0);
     expect(frames[0]!.mem > 0n).toBe(true);
     expect(frames[0]!.disks).toBeGreaterThan(0);
+  });
+
+  it.skipIf(win)("writes a pasted image as the terminal paste does: folder 0700, file 0600 in chunks", async () => {
+    // The UI's uploadPaste makes ~/.cache/aven/paste and writes 1 MiB chunks; here under dir, not the real home.
+    const folder = join(dir, "home", ".cache", "aven", "paste");
+    await client.makeDir(folder, true, 0o700);
+    await client.makeDir(folder, true, 0o700); // already there: fine
+    const path = join(folder, "20261209-101010-abcd.png");
+    const first = new Uint8Array(1 << 20).fill(1);
+    const rest = Uint8Array.from([2, 3, 4]);
+    await client.writeFile({ path, data: first, offset: 0n, truncate: true, mode: 0o600 });
+    const e = await client.writeFile({ path, data: rest, offset: BigInt(first.length), truncate: false, mode: 0o600 });
+    expect(e.path).toBe(path);
+    expect(Number(e.size)).toBe(first.length + rest.length);
+    expect(statSync(folder).mode & 0o777).toBe(0o700);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(readFileSync(path).subarray(-3)).toEqual(Buffer.from(rest));
+    // A cancelled upload deletes its folder.
+    const drop = join(folder, "20261209-101011-ef01");
+    await client.makeDir(drop, false, 0o700);
+    await client.writeFile({ path: join(drop, "notes.txt"), data: rest, offset: 0n, truncate: true, mode: 0o600 });
+    await client.deletePath(drop, true);
+    expect(existsSync(drop)).toBe(false);
   });
 
   it.skipIf(win)("finds files by name, searches content, cancels a search and reads git status", async () => {

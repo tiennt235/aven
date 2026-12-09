@@ -419,8 +419,9 @@ export class AvenClient {
     return this.request({ case: "writeFile", value: req }, "fileEntry");
   }
 
-  async makeDir(path: string, parents = true): Promise<void> {
-    await this.request({ case: "makeDir", value: { path, parents } }, "ok");
+  /** mode: permission bits for the folder this creates (0 = 0755 minus umask); an existing folder keeps its own. */
+  async makeDir(path: string, parents = true, mode = 0): Promise<void> {
+    await this.request({ case: "makeDir", value: { path, parents, mode } }, "ok");
   }
 
   async renamePath(req: Init<typeof RenamePathRequestSchema>): Promise<void> {

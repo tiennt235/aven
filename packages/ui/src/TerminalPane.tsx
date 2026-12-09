@@ -1,5 +1,5 @@
 /// <reference path="./ligatures.d.ts" />
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
@@ -8,12 +8,26 @@ import "@xterm/xterm/css/xterm.css";
 import type { AvenClient, Session } from "@aven/protocol";
 import { fontState, onFontsLoaded, resolvedFont, terminalFontStack } from "./fonts.js";
 import { markOpen } from "./attached.js";
+import { describeError } from "./errors.js";
+import { DRAG_TYPE } from "./fileEnv.js";
+import { parentPath } from "./files.js";
 import { isExited } from "./model.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
 import { clampFontSize, clampLineHeight, crispGrid, pixelSnap } from "./terminalGrid.js";
 import { TerminalLink } from "./terminalLink.js";
 import { redrawTerminals, registerTerminal } from "./terminalRedraw.js";
+import {
+  browserClipboardHasImage,
+  formatBytes,
+  isPastableImage,
+  PASTE_MAX_BYTES,
+  pasteText,
+  readBrowserClipboardImage,
+  TerminalEnvContext,
+  uploadPaste,
+  type PasteItem,
+} from "./terminalPaste.js";
 import { webglGpu, webglUnavailable } from "./webgl.js";
 
 /** The xterm options that come from Settings › Terminal. */
@@ -50,7 +64,15 @@ export function TerminalPane({
   /** "Distill selection": the selected terminal text, for the knowledge flow. */
   onDistill?: ((text: string) => void) | undefined;
 }) {
-  const [menu, setMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; selection: string; image: boolean } | null>(null);
+  const env = useContext(TerminalEnvContext);
+  const envRef = useRef(env);
+  envRef.current = env;
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const [upload, setUpload] = useState<{ label: string; where: string; done: number; total: number; cancel: () => void } | null>(null);
+  const uploading = useRef(false);
+  const [dropping, setDropping] = useState(false);
   // "open here" in the Sessions table: this client has a terminal for it.
   useEffect(() => (client ? markOpen(session.id) : undefined), [client, session.id]);
   const distill = useRef(onDistill);
@@ -65,6 +87,64 @@ export function TerminalPane({
   const [message, setMessage] = useState<string | null>(null);
   const [streamExit, setStreamExit] = useState<number | null>(null);
   const settings = useSettings();
+
+  /**
+   * Uploads images or dropped files to the session's machine and pastes
+   * their paths (bracketed when the program asked for it, then a space, no
+   * Enter). A host session on the desktop gets dropped files' own paths.
+   */
+  const pasteItems = async (items: PasteItem[], dropped?: File[]) => {
+    const e = envRef.current;
+    const c = clientRef.current;
+    const notify = (text: string, bad = false) => (e.toast ? e.toast({ text, bad }) : setMessage(text));
+    if (!term.current || items.length === 0) return;
+    if (!c) return notify("Not connected: nothing was uploaded", true);
+    const where = e.machineLabel?.(c.machine) ?? (c.machine || "this computer");
+    if (!c.machine && dropped && e.hostPathForFile) {
+      const own = dropped.map((f) => e.hostPathForFile!(f));
+      if (own.every((p): p is string => !!p)) {
+        term.current.paste(pasteText(own));
+        term.current.focus();
+        return;
+      }
+    }
+    const name = (i: PasteItem) => i.name ?? "The image";
+    const big = items.filter((i) => i.blob.size > PASTE_MAX_BYTES);
+    for (const i of big) notify(`${name(i)} is ${formatBytes(i.blob.size)}, over the 20 MB limit for pasting: not uploaded`, true);
+    const ok = items.filter((i) => i.blob.size <= PASTE_MAX_BYTES);
+    if (ok.length === 0) return;
+    if (uploading.current) return notify("This terminal is still uploading: wait for it or cancel it first", true);
+    uploading.current = true;
+    const label = ok.length > 1 ? `${ok.length} files` : (ok[0]!.name ?? "image");
+    const ac = new AbortController();
+    setUpload({ label, where, done: 0, total: ok.reduce((n, i) => n + i.blob.size, 0), cancel: () => ac.abort() });
+    try {
+      const paths = await uploadPaste(c, ok, { signal: ac.signal, onProgress: (done) => setUpload((u) => u && { ...u, done }) });
+      if (!term.current) return;
+      term.current.paste(pasteText(paths));
+      term.current.focus();
+      const what = ok.length > 1 ? `${ok.length} files uploaded` : ok[0]!.name === undefined ? "Image uploaded" : isPastableImage(ok[0]!.blob.type) ? "Image uploaded" : "File uploaded";
+      notify(`${what} to ${where}: ${ok.length > 1 ? parentPath(paths[0]!) : paths[0]}`);
+    } catch (err) {
+      if (ac.signal.aborted) notify("Upload cancelled");
+      else notify(`Could not upload ${label === "image" ? "the image" : label} to ${where}: ${describeError(err)}`, true);
+    } finally {
+      uploading.current = false;
+      setUpload(null);
+    }
+  };
+  const pasteRef = useRef(pasteItems);
+  pasteRef.current = pasteItems;
+
+  /** The clipboard's image: the desktop reads it in main; a browser asks the async clipboard API. */
+  const readImage = async (): Promise<Blob | null> => {
+    const read = envRef.current.readClipboardImage;
+    if (!read) return readBrowserClipboardImage();
+    const bytes = await read().catch(() => null);
+    return bytes && bytes.length > 0 ? new Blob([bytes as BlobPart], { type: "image/png" }) : null;
+  };
+  const readImageRef = useRef(readImage);
+  readImageRef.current = readImage;
 
   useEffect(() => {
     const el = host.current!;
@@ -177,6 +257,14 @@ export function TerminalPane({
     link.current = l;
     // Ctrl/Cmd+Shift+D: distill the selection (the shell never sees the key).
     t.attachCustomKeyEventHandler((e) => {
+      // Ctrl+V (not macOS, where Cmd+V is the paste event below): an image on
+      // the desktop's clipboard is pasted as its path; otherwise the
+      // program gets ^V as before.
+      if (e.type === "keydown" && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.code === "KeyV" && !isMac && envRef.current.readClipboardImage && getSettings().terminalPasteImages) {
+        e.preventDefault();
+        void readImageRef.current().then((img) => (img ? pasteRef.current([{ blob: img }]) : l.write(new Uint8Array([0x16]))));
+        return false;
+      }
       if (e.type === "keydown" && (e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyD") {
         const text = t.getSelection();
         if (text.trim() && distill.current) {
@@ -191,6 +279,20 @@ export function TerminalPane({
     t.onData((d) => l.write(enc.encode(d)));
     t.onBinary((d) => l.write(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
     t.onResize(({ cols, rows }) => l.resize(cols, rows));
+
+    // A paste with no text but an image (Cmd+V, Ctrl+Shift+V, a browser's
+    // paste): upload it and paste its path. Text pastes go on to xterm.
+    const onPaste = (e: ClipboardEvent) => {
+      const dt = e.clipboardData;
+      if (!dt || !getSettings().terminalPasteImages || dt.getData("text/plain")) return;
+      const files = [...dt.files].filter((f) => isPastableImage(f.type));
+      if (files.length === 0 && !envRef.current.readClipboardImage) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (files.length > 0) return void pasteRef.current(files.map((blob) => ({ blob })));
+      void readImageRef.current().then((img) => img && pasteRef.current([{ blob: img }]));
+    };
+    el.addEventListener("paste", onPaste, true);
 
     // Put the grid's top-left corner on a device pixel: a window or pane at
     // a fractional position (DPR 1.5, a dragged window) otherwise shifts
@@ -292,6 +394,7 @@ export function TerminalPane({
     return () => {
       unregister();
       untheme();
+      el.removeEventListener("paste", onPaste, true);
       dprQuery?.removeEventListener?.("change", onDpr);
       window.removeEventListener("pointerup", resnap);
       unfonts();
@@ -341,22 +444,61 @@ export function TerminalPane({
     fn();
     term.current?.focus();
   };
+  const pasteImage = () => void readImage().then((img) => (img ? pasteItems([{ blob: img }]) : (envRef.current.toast ?? ((t) => setMessage(t.text)))({ text: "The clipboard has no image", bad: true })));
   const paste = () =>
-    void navigator.clipboard
-      ?.readText()
-      .then((t) => t && term.current?.paste(t))
-      .catch(() => {});
+    void (navigator.clipboard?.readText() ?? Promise.resolve(""))
+      .catch(() => "")
+      .then((t) => {
+        if (t) term.current?.paste(t);
+        else if (getSettings().terminalPasteImages) void readImage().then((img) => img && pasteItems([{ blob: img }]));
+      });
+  const openMenu = (x: number, y: number) => {
+    const selection = term.current?.getSelection() ?? "";
+    setMenu({ x, y, selection, image: false });
+    if (!getSettings().terminalPasteImages) return;
+    const has = envRef.current.clipboardHasImage ?? (envRef.current.readClipboardImage ? null : browserClipboardHasImage);
+    void (has ? has() : readImage().then(Boolean))
+      .catch(() => false)
+      .then((image) => image && setMenu((m) => (m && m.x === x && m.y === y ? { ...m, image: true } : m)));
+  };
+  const isFileDrag = (dt: DataTransfer) => dt.types.includes("Files") && !dt.types.includes(DRAG_TYPE);
 
   const exitCode = streamExit ?? (isExited(session) ? session.exitCode : null);
 
   return (
-    <div className="terminal-pane" ref={pane} hidden={!visible} data-session={session.id}>
+    <div
+      className="terminal-pane"
+      ref={pane}
+      hidden={!visible}
+      data-session={session.id}
+      data-drop={dropping ? "" : undefined}
+      onDragOver={(e) => {
+        if (!isFileDrag(e.dataTransfer)) return;
+        // Always claimed, so a file dropped here never opens in the window.
+        e.preventDefault();
+        const on = settings.terminalPasteImages && !!client;
+        e.dataTransfer.dropEffect = on ? "copy" : "none";
+        setDropping(on);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        if (!isFileDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        setDropping(false);
+        if (!getSettings().terminalPasteImages) return;
+        const files = [...e.dataTransfer.files];
+        void pasteItems(files.map((f) => ({ blob: f, name: f.name })), files);
+      }}
+    >
       <div
         className="terminal-host"
         ref={host}
         onContextMenu={(e) => {
           e.preventDefault();
-          setMenu({ ...menuPoint(e), selection: term.current?.getSelection() ?? "" });
+          const p = menuPoint(e);
+          openMenu(p.x, p.y);
         }}
       />
       {menu ? (
@@ -367,6 +509,11 @@ export function TerminalPane({
           <MenuItem onClick={act(paste)}>
             <span className="grow">Paste</span>
           </MenuItem>
+          {menu.image && settings.terminalPasteImages ? (
+            <MenuItem disabled={!client} title={client ? "Uploads it to this terminal's machine and pastes the path" : "Not connected"} onClick={act(pasteImage)}>
+              <span className="grow">Paste image</span>
+            </MenuItem>
+          ) : null}
           <MenuItem onClick={act(() => term.current?.selectAll())}>
             <span className="grow">Select all</span>
           </MenuItem>
@@ -382,6 +529,23 @@ export function TerminalPane({
         </ContextMenu>
       ) : null}
       {message ? <p className="terminal-message quiet">{message}</p> : null}
+      {upload ? (
+        <div className="exit-bar paste-bar">
+          <span role="status">
+            Uploading{" "}
+            <span className="paste-name" title={upload.label}>
+              {upload.label}
+            </span>{" "}
+            to {upload.where}…{" "}
+            <span className="paste-progress">
+              {formatBytes(upload.done)} of {formatBytes(upload.total)}
+            </span>
+          </span>
+          <button type="button" className="btn" onClick={upload.cancel}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
       {exitCode !== null ? (
         <div className="exit-bar">
           <span className="mono">[exited {exitCode}]</span>
@@ -394,7 +558,8 @@ export function TerminalPane({
   );
 }
 
-const shortcut = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⇧⌘D" : "Ctrl+Shift+D";
+const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
+const shortcut = isMac ? "⇧⌘D" : "Ctrl+Shift+D";
 
 /** Device pixels per cell, from the renderer xterm is using (not public API: null if it changes). */
 function deviceCell(t: Terminal): { width: number; height: number } | null {

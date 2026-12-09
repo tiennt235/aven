@@ -21,6 +21,7 @@ import { KnowledgePage, WorktreeKnowledge, terminalSource, useDraftCount, type K
 import { SettingsView } from "./SettingsView.js";
 import { DaemonBanner, UpdatePill, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
 import { Toasts, type Toast } from "./Toasts.js";
+import { TerminalEnvContext, type TerminalEnv } from "./terminalPaste.js";
 import { hostReachable, isExternal, isOpenable, isWebUrl } from "./urls.js";
 import type { Connection } from "./connection.js";
 import { Fleet, HOST } from "./fleet.js";
@@ -67,6 +68,14 @@ export interface AppProps {
   openExternal?: (url: string) => void;
   /** Puts text on the system clipboard (desktop: the bridge to main). Default: navigator.clipboard. */
   copyText?: (text: string) => Promise<void>;
+  /**
+   * Desktop: the system clipboard's image as PNG bytes (null when it has
+   * none) and whether it has one. Terminals upload a pasted image to the
+   * session's machine and paste its path. Without them (web, mobile)
+   * terminals use the browser's paste event and clipboard API.
+   */
+  readClipboardImage?: () => Promise<Uint8Array | null>;
+  clipboardHasImage?: () => Promise<boolean>;
   /** Embedded web views (desktop). Without one, browser tabs offer a link instead. */
   browserHost?: BrowserHost;
   /** The desktop shell's in-app updater. Web clients have none. */
@@ -105,6 +114,8 @@ export function App({
   hostPathForFile,
   openExternal,
   copyText,
+  readClipboardImage,
+  clipboardHasImage,
   browserHost,
   updates,
   daemonHost,
@@ -596,8 +607,11 @@ export function App({
   const paneKey = worktree ? `${machine}/${worktree.id}` : "";
   const pane = paneKey ? (paneStates[paneKey] ?? panes.pane(paneKey)) : null;
 
+  const terminalEnv: TerminalEnv = { readClipboardImage, clipboardHasImage, hostPathForFile, toast, machineLabel };
+
   return (
     <AddProjectContext.Provider value={openAddProject}>
+    <TerminalEnvContext.Provider value={terminalEnv}>
     <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""} ${statusBar ? "has-statusbar" : ""}`}>
       {/* Phones only: the drawer's Menu button and where you are. Wide windows have no top bar. */}
       <header className="mobile-bar">
@@ -925,6 +939,7 @@ export function App({
       ) : null}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
+    </TerminalEnvContext.Provider>
     </AddProjectContext.Provider>
   );
 }

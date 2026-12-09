@@ -95,6 +95,10 @@ export function TerminalSettings() {
         <input type="checkbox" checked={s.terminalLigatures} onChange={(e) => setSetting("terminalLigatures", e.target.checked)} />
         <span>Ligatures (fonts that have them, such as Fira Code; WebGL renderer only)</span>
       </label>
+      <label className="setting setting-check">
+        <input type="checkbox" checked={s.terminalPasteImages} onChange={(e) => setSetting("terminalPasteImages", e.target.checked)} />
+        <span>Paste images as file paths (uploads pasted images and dropped files to the terminal's machine)</span>
+      </label>
       {gpuProblem ? (
         <p className="quiet" title={gpuProblem}>
           Terminals use the DOM renderer here: {gpuProblem.length > 120 ? `${gpuProblem.slice(0, 120)}…` : gpuProblem}
@@ -107,7 +111,7 @@ export function TerminalSettings() {
           type="button"
           className="link-btn"
           onClick={() => {
-            for (const k of ["terminalFontFamily", "terminalFontSize", "terminalFontWeight", "terminalFontWeightBold", "terminalLineHeight", "terminalLigatures", "terminalGpu"] as const)
+            for (const k of ["terminalFontFamily", "terminalFontSize", "terminalFontWeight", "terminalFontWeightBold", "terminalLineHeight", "terminalLigatures", "terminalGpu", "terminalPasteImages"] as const)
               setSetting(k, d[k] as never);
           }}
         >

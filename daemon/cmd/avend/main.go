@@ -168,6 +168,8 @@ func serve(args []string) error {
 	// Transfers reach remote machines through their links.
 	fsvc := files.New(bus, files.Options{Remote: mach})
 	defer fsvc.Close()
+	// Images pasted into terminals land in ~/.cache/aven/paste; a week later they go.
+	go files.RunPasteCleanup(ctx, home, log)
 
 	// Sessions inherit the daemon's env: URL opens from any terminal or
 	// agent reach the client through `avend open`.

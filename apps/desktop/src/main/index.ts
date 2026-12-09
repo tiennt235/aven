@@ -7,6 +7,7 @@ import { allowDevToolsSockets, BrowserTabs, isExternalUrl } from "./browser";
 import { DaemonLink, daemonBinary } from "./daemon";
 import { mainWindowNavigation } from "./navigation";
 import { DaemonGuard } from "./daemonGuard";
+import { clipboardHasImage, clipboardImagePng } from "./clipboardImage";
 import { bundledAvend } from "./daemonVersion";
 import { SettingsFile } from "./settings";
 import { ThemeFiles } from "./themes";
@@ -115,6 +116,8 @@ ipcMain.on(IPC.openExternal, (_e, url: unknown) => {
 ipcMain.handle(IPC.copyText, (_e, text: unknown) => {
   if (typeof text === "string") clipboard.writeText(text);
 });
+ipcMain.handle(IPC.readClipboardImage, () => clipboardImagePng(clipboard));
+ipcMain.handle(IPC.clipboardHasImage, () => clipboardHasImage(clipboard));
 ipcMain.on(IPC.browserCommand, (_e, c: BrowserCommand) => tabs.handle(c));
 ipcMain.on(IPC.updateCommand, (_e, c: UpdateCommand) => updater?.handle(c));
 ipcMain.on(IPC.requestUpdate, (e) => {

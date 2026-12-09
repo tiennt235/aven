@@ -656,6 +656,11 @@ textarea.input { resize: vertical; }
   /* Right padding keeps "Close" clear of the instant-session button (instant.css). */
   padding: 6px 84px 6px 12px; border-top: 1px solid var(--border); background: var(--surface); font-size: var(--text-xs); color: var(--muted-foreground);
 }
+/* Pasting an image or file: progress under the terminal, in the exit bar's band. */
+.paste-bar .paste-progress { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.paste-bar .paste-name { display: inline-block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media (max-width: 720px) { .paste-bar .paste-name { max-width: 12ch; } }
+.terminal-pane[data-drop] .terminal-host { outline: 2px dashed var(--focus); outline-offset: -4px; }
 .terminals-empty { display: grid; place-items: center; height: 100%; }
 
 /* --- menu --- */

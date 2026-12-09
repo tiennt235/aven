@@ -120,7 +120,7 @@ export function TerminalSettings() {
       </p>
       <p className="quiet">
         Text in a terminal looks broken?{" "}
-        <button type="button" className="link-btn" onClick={() => redrawTerminals()}>
+        <button type="button" className="link-btn inline" onClick={() => redrawTerminals()}>
           Redraw terminals
         </button>{" "}
         repaints every open terminal (also Terminal: Redraw in the command palette).

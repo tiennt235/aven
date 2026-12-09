@@ -237,6 +237,14 @@ describe("navShortcut", () => {
     expect(navShortcut(key({ code: "KeyB", ctrlKey: true }), false, false)).toEqual({ kind: "toggle-sidebar" });
     expect(navShortcut(key({ code: "KeyB", metaKey: true }), true, true)).toEqual({ kind: "toggle-sidebar" });
   });
+  it("searches files with Cmd/Ctrl+P and Cmd/Ctrl+Shift+F, leaving Ctrl+P to a focused terminal off macOS", () => {
+    expect(navShortcut(key({ code: "KeyP", metaKey: true }), true, true)).toEqual({ kind: "find-file" });
+    expect(navShortcut(key({ code: "KeyP", ctrlKey: true }), false, false)).toEqual({ kind: "find-file" });
+    expect(navShortcut(key({ code: "KeyP", ctrlKey: true }), false, true)).toBeNull();
+    expect(navShortcut(key({ code: "KeyF", ctrlKey: true, shiftKey: true }), false, true)).toEqual({ kind: "find-text" });
+    expect(navShortcut(key({ code: "KeyF", metaKey: true, shiftKey: true }), true, false)).toEqual({ kind: "find-text" });
+    expect(navShortcut(key({ code: "KeyF", ctrlKey: true }), false, false)).toBeNull();
+  });
   it("maps Alt+Up/Down to the previous and next worktree", () => {
     expect(navShortcut(key({ key: "ArrowDown", altKey: true }), false, false)).toEqual({ kind: "worktree", dir: 1 });
     expect(navShortcut(key({ key: "ArrowUp", altKey: true }), true, true)).toEqual({ kind: "worktree", dir: -1 });

@@ -11,6 +11,10 @@ import type { Project, Session, Worktree } from "@aven/protocol";
 import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
 import { RemoveWorktreeConfirm } from "./forms.js";
+import type { FileTab, FileTabs } from "./fileTabs.js";
+import type { FileControl } from "./FileViewer.js";
+import { baseName } from "./files.js";
+import { fileIcon } from "./filetree/fileIcons.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
 import { byCreated, isExited, sessionLabel, statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
@@ -39,6 +43,9 @@ export function WorktreeView({
   browserOpen,
   onToggleBrowser,
   onDistill,
+  fileTabs,
+  fileActions,
+  renderFile,
 }: {
   store: Store;
   state: StoreState;
@@ -61,6 +68,16 @@ export function WorktreeView({
   onToggleBrowser?: () => void;
   /** "Distill selection" in a terminal, with that terminal's session id. */
   onDistill?: (text: string, sessionId: string) => void;
+  /** Files open as tabs after the terminals (opened from the Files panel). */
+  fileTabs?: FileTabs;
+  fileActions?: {
+    /** A file to front, or null for the terminals. */
+    activate: (path: string | null) => void;
+    pin: (path: string) => void;
+    close: (path: string) => void;
+  };
+  /** The viewer of one file tab; visible is false while another tab is in front. */
+  renderFile?: (tab: FileTab, visible: boolean, control: (c: FileControl | null) => void) => ReactNode;
 }) {
   const [withProfile, setWithProfile] = useState(false);
   // The + row's "…": an agent with a first prompt, or a profile.
@@ -75,6 +92,33 @@ export function WorktreeView({
   const sessions = all.filter((s) => !hidden.has(s.id));
   const hiddenHere = all.filter((s) => hidden.has(s.id));
   const active = sessions.find((s) => s.id === activeSessionId) ?? sessions.at(-1);
+  const files = fileTabs?.tabs ?? [];
+  /** The file tab in front, if any: then no terminal tab is selected. */
+  const activeFile = fileTabs?.active ? files.find((t) => t.path === fileTabs.active) : undefined;
+  /** Each file viewer's save, for "Save" when closing a tab with unsaved edits. */
+  const controls = useRef(new Map<string, FileControl>());
+  const controlFor = useRef(new Map<string, (c: FileControl | null) => void>());
+  const control = (path: string) => {
+    let fn = controlFor.current.get(path);
+    if (!fn) {
+      fn = (c) => (c ? controls.current.set(path, c) : controls.current.delete(path));
+      controlFor.current.set(path, fn);
+    }
+    return fn;
+  };
+  /** The file tab whose × asked "Save / Discard / Cancel". */
+  const [confirmFile, setConfirmFile] = useState<string | null>(null);
+  const requestCloseFile = (t: FileTab) => {
+    if (t.dirty) return setConfirmFile(t.path);
+    fileActions?.close(t.path);
+  };
+  const saveAndClose = async (path: string) => {
+    const ok = (await controls.current.get(path)?.save()) ?? false;
+    setConfirmFile(null);
+    if (ok) fileActions?.close(path);
+    else fileActions?.activate(path); // the viewer shows why (conflict, error)
+  };
+  const confirmingFile = confirmFile ? files.find((t) => t.path === confirmFile) : undefined;
   /** The running tab whose × asked "Stop it / Keep running / Cancel". */
   const [confirm, setConfirm] = useState<string | null>(null);
   /** Stopped from a tab: shown as "stopping…", forgotten once they exit. */
@@ -86,7 +130,7 @@ export function WorktreeView({
   const compact = useNarrower(header, 720);
   useEffect(() => {
     tabsEl.current?.querySelector(".tab.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [active?.id, browserOpen]);
+  }, [active?.id, browserOpen, activeFile?.path]);
 
   const newShell = async () => {
     const s = await action.run(() => store.createSession(worktree.id, 120, 32));
@@ -263,7 +307,7 @@ export function WorktreeView({
                 <div
                   key={s.id}
                   data-session={s.id}
-                  className={`tab ${s.id === active?.id ? "active" : ""} ${exited ? "exited" : ""}`}
+                  className={`tab ${s.id === active?.id && !activeFile ? "active" : ""} ${exited ? "exited" : ""}`}
                   onAuxClick={(e) => {
                     if (e.button !== 1) return;
                     e.preventDefault();
@@ -275,7 +319,7 @@ export function WorktreeView({
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={s.id === active?.id}
+                    aria-selected={s.id === active?.id && !activeFile}
                     className="tab-label"
                     onClick={() => onActivate(s.id)}
                     title={s.argv.join(" ") || s.title}
@@ -304,6 +348,50 @@ export function WorktreeView({
                     data-asking={confirm === s.id ? "" : undefined}
                     disabled={isStopping}
                     onClick={() => requestClose(s)}
+                  >
+                    <Icon icon={X} />
+                  </button>
+                </div>
+              );
+            })}
+            {files.map((t) => {
+              const name = baseName(t.path);
+              const rel = t.path.startsWith(worktree.path + "/") ? t.path.slice(worktree.path.length + 1) : t.path;
+              return (
+                <div
+                  key={t.path}
+                  data-file={t.path}
+                  className={`tab file-tab ${t.path === activeFile?.path ? "active" : ""} ${t.preview ? "preview" : ""}`}
+                  onAuxClick={(e) => {
+                    if (e.button !== 1) return;
+                    e.preventDefault();
+                    requestCloseFile(t);
+                  }}
+                  onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={t.path === activeFile?.path}
+                    className="tab-label"
+                    aria-label={`${name}${t.preview ? " (preview)" : ""}${t.dirty ? ", unsaved changes" : ""}`}
+                    title={t.preview ? `${rel} (preview: double-click to keep)` : rel}
+                    onClick={() => fileActions?.activate(t.path)}
+                    onDoubleClick={() => fileActions?.pin(t.path)}
+                  >
+                    <span className="tab-glyph" aria-hidden>
+                      <Icon icon={fileIcon(name)} size={ICON.sm} />
+                    </span>
+                    <span className="file-tab-name">{name}</span>
+                    {t.dirty ? <span className="dirty-dot" aria-hidden /> : null}
+                  </button>
+                  <button
+                    type="button"
+                    className="tab-close"
+                    aria-label={`Close ${name}`}
+                    title="Close"
+                    data-asking={confirmFile === t.path ? "" : undefined}
+                    onClick={() => requestCloseFile(t)}
                   >
                     <Icon icon={X} />
                   </button>
@@ -348,6 +436,24 @@ export function WorktreeView({
           ) : null}
           </div>
 
+          {confirmingFile ? (
+            <FileCloseConfirm
+              name={baseName(confirmingFile.path)}
+              onSave={() => void saveAndClose(confirmingFile.path)}
+              onDiscard={() => {
+                setConfirmFile(null);
+                fileActions?.close(confirmingFile.path);
+              }}
+              onCancel={() => {
+                setConfirmFile(null);
+                [...(tabsEl.current?.querySelectorAll<HTMLElement>("[data-file]") ?? [])]
+                  .find((el) => el.dataset.file === confirmingFile.path)
+                  ?.querySelector<HTMLElement>('[role="tab"]')
+                  ?.focus();
+              }}
+            />
+          ) : null}
+
           {confirming ? (
             <CloseConfirm
               label={labelOf(confirming)}
@@ -357,16 +463,26 @@ export function WorktreeView({
             />
           ) : null}
 
-          {active?.agentId && state.agents.get(active.agentId)?.statusDetail ? (
+          {!activeFile && active?.agentId && state.agents.get(active.agentId)?.statusDetail ? (
             <div className="agent-banner">
               <StatusBadge status={state.agents.get(active.agentId)!.status} />
               <span>{state.agents.get(active.agentId)!.statusDetail}</span>
             </div>
           ) : null}
 
-          <div className="terminals">
+          {renderFile && files.length > 0 ? (
+            <div className="file-tabs-body" hidden={!activeFile}>
+              {files.map((t) => (
+                <div key={t.path} className="file-tab-pane" hidden={t.path !== activeFile?.path}>
+                  {renderFile(t, t.path === activeFile?.path, control(t.path))}
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="terminals" hidden={Boolean(activeFile)}>
             {sessions.map((s) => (
-              <TerminalPane key={s.id} client={state.client} session={s} visible={s.id === active?.id} onClose={() => close(s.id)} onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined} />
+              <TerminalPane key={s.id} client={state.client} session={s} visible={s.id === active?.id && !activeFile} onClose={() => close(s.id)} onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined} />
             ))}
             {sessions.length === 0 ? (
               <div className="terminals-empty">
@@ -387,6 +503,34 @@ export function WorktreeView({
       </div>
       {panelOpen && panelSheet && onTogglePanel ? <div className="ctx-scrim" aria-hidden onClick={onTogglePanel} /> : null}
       {panelOpen ? panel : null}
+      </div>
+    </div>
+  );
+}
+
+/** A file tab with unsaved edits asks before closing. Focus starts on Save; Escape cancels. */
+function FileCloseConfirm({ name, onSave, onDiscard, onCancel }: { name: string; onSave: () => void; onDiscard: () => void; onCancel: () => void }) {
+  const saveBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => saveBtn.current?.focus(), []);
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    onCancel();
+  };
+  return (
+    <div className="confirm wt-confirm" role="alertdialog" aria-label="Unsaved changes" aria-describedby="wt-file-confirm-text" onKeyDown={onKey}>
+      <p id="wt-file-confirm-text">{name} has unsaved changes.</p>
+      <div className="row">
+        <button type="button" className="btn" ref={saveBtn} onClick={onSave}>
+          Save
+        </button>
+        <button type="button" className="btn danger" onClick={onDiscard}>
+          Discard
+        </button>
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          Cancel
+        </button>
       </div>
     </div>
   );

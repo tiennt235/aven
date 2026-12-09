@@ -178,6 +178,8 @@ export class FakeDaemon {
   });
   /** Every call received, by ClientFrame case, in order. */
   readonly calls: { call: string; value: unknown }[] = [];
+  /** git_path_status per root: relative path → porcelain code. Roots not set are not repositories. */
+  readonly gitStatus = new Map<string, Record<string, string>>();
 
   readonly conns = new Set<Conn>();
   private readonly output = new Map<string, Output>();
@@ -811,6 +813,18 @@ export class FakeDaemon {
     remote.handle(c, create(ClientFrameSchema, { ...f, machine: "" }));
   }
 
+  /** Files under root for find_files and search_content: no .git, and no git-ignored paths unless asked. */
+  private searchable(root: string, ignored: boolean) {
+    const st = this.gitStatus.get(root) ?? {};
+    const ign = Object.entries(st).filter(([, c]) => c === "!!").map(([p]) => p.replace(/\/$/, ""));
+    return this.fs
+      .walk(root)
+      .filter((f) => f.kind === FileKind.FILE)
+      .map((f) => ({ ...f, rel: f.rel.replace(/^\//, "") }))
+      .filter((f) => !f.rel.split("/").includes(".git"))
+      .filter((f) => ignored || !ign.some((p) => f.rel === p || f.rel.startsWith(p + "/")));
+  }
+
   // --- wire ---
 
   handle(c: Conn, f: ClientFrame): void {
@@ -1122,6 +1136,44 @@ export class FakeDaemon {
         c.streams.set(id, { owner: this, kind: "watchPath", stop });
         return undefined;
       }
+      case "gitPathStatus": {
+        const st = this.gitStatus.get(x.value.root);
+        return { case: "gitPathStatusList", value: { isRepo: Boolean(st), entries: Object.entries(st ?? {}).map(([path, code]) => ({ path, code })) } };
+      }
+      case "findFiles": {
+        const v = x.value;
+        const files = this.searchable(v.root, v.includeIgnored).map((f) => f.rel);
+        const q = v.query.toLowerCase();
+        const found = files
+          .map((path) => ({ path, ...fuzzy(q, path) }))
+          .filter((f) => f.ok)
+          .sort((a, b) => b.score - a.score || a.path.length - b.path.length || a.path.localeCompare(b.path))
+          .slice(0, v.limit || 100);
+        c.reply({ id: f.id, body: { case: "foundFiles", value: { files: found.map(({ path, score, positions }) => ({ path, score, positions })), scanned: files.length } } });
+        return { case: "ok", value: {} };
+      }
+      case "searchContent": {
+        const v = x.value;
+        const flags = v.caseSensitive ? "g" : "gi";
+        let src = v.regex ? v.query : v.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (v.wholeWord) src = `\\b(?:${src})\\b`;
+        const re = new RegExp(src, flags);
+        const limit = v.limit || 2000;
+        const matches: { path: string; line: number; column: number; preview: string; ranges: { start: number; end: number }[] }[] = [];
+        const glob = (g: string, rel: string) => (g.startsWith("*.") ? rel.endsWith(g.slice(1)) : rel === g || rel.startsWith(g.replace(/\/?\*\*$/, "") + "/"));
+        const files = this.searchable(v.root, false).filter(
+          (f) => (v.include.length === 0 || v.include.some((g) => glob(g, f.rel))) && !v.exclude.some((g) => glob(g, f.rel)),
+        );
+        for (const file of files) {
+          const lines = new TextDecoder().decode(file.data).split("\n");
+          lines.forEach((line, i) => {
+            const ranges = [...line.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+            if (ranges.length && matches.length < limit) matches.push({ path: file.rel, line: i + 1, column: ranges[0]!.start + 1, preview: line, ranges });
+          });
+        }
+        c.reply({ id: f.id, body: { case: "contentMatches", value: { matches, done: true, engine: "walk", truncated: matches.length >= limit } } });
+        return { case: "ok", value: {} };
+      }
       case "startTransfer":
         return { case: "transfer", value: this.startTransfer(x.value) };
       case "listTransfers":
@@ -1391,4 +1443,25 @@ export function fakeConnection(daemon: FakeDaemon) {
     },
   };
   return conn;
+}
+
+/** A small fuzzy match for the fake find_files: base name first, then the path. */
+function fuzzy(q: string, path: string): { ok: boolean; score: number; positions: number[] } {
+  const lower = path.toLowerCase();
+  const cut = path.lastIndexOf("/") + 1;
+  const from = (start: number) => {
+    const positions: number[] = [];
+    let at = start;
+    for (const ch of q) {
+      const i = lower.indexOf(ch, at);
+      if (i < 0) return null;
+      positions.push(i);
+      at = i + 1;
+    }
+    return positions;
+  };
+  const base = from(cut);
+  if (base) return { ok: true, score: 1000 - path.length, positions: base };
+  const any = from(0);
+  return any ? { ok: true, score: -path.length, positions: any } : { ok: false, score: 0, positions: [] };
 }

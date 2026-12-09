@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import {
@@ -54,6 +54,9 @@ function start(d: FakeDaemon) {
 
 const sidebar = () => document.querySelector(".sidebar") as HTMLElement;
 const panel = () => screen.getByRole("region", { name: "Pull request" });
+
+// These tests read the context panel's PR tab; Files is the default tab.
+beforeEach(() => localStorage.setItem("aven.nav", JSON.stringify({ panelTab: "pr" })));
 
 describe("pull requests", () => {
   it("shows a compact badge per worktree and keeps it live", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, MachineState, type Project, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsPage } from "./AgentsPage.js";
@@ -39,7 +39,10 @@ import { adjacentWorktree, isMac, navShortcut, useNav } from "./nav.js";
 import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
 import { showTab } from "./hiddenTabs.js";
-import { PanelFiles, WorktreePanel } from "./WorktreePanel.js";
+import { PanelFiles, WorktreePanel, type SearchRequest } from "./WorktreePanel.js";
+import { activateFile, closeFile, movePath, noFileTabs, openFile, pinFile, setDirty, type FileTabs } from "./fileTabs.js";
+import { FileViewer } from "./FileViewer.js";
+import { parentPath } from "./files.js";
 import { PrPanel } from "./pr.js";
 import { EmptyState } from "./primitives/States.js";
 import { Menu } from "lucide-react";
@@ -122,6 +125,16 @@ export function App({
   const statusBar = useStatusBarVisible();
   /** Files view panes and open file, kept across view switches. */
   const [files, setFiles] = useState<FilesState>({ panes: [], open: null });
+  /** File tabs per `${machine}/${worktreeId}`, beside that worktree's terminals. */
+  const [fileTabs, setFileTabs] = useState<Record<string, FileTabs>>({});
+  const updateFileTabs = useCallback((key: string, fn: (t: FileTabs) => FileTabs) => setFileTabs((all) => {
+    const cur = all[key] ?? noFileTabs;
+    const next = fn(cur);
+    return next === cur ? all : { ...all, [key]: next };
+  }), []);
+  /** Cmd/Ctrl+P or Cmd/Ctrl+Shift+F: the Files tab's search box should take focus. */
+  const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null);
+  const searchHandled = useCallback(() => setSearchRequest(null), []);
   const [panes] = useState(() => new BrowserPanes(browserHost ?? null));
   useEffect(() => panes.listen(), [panes]);
   const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
@@ -389,6 +402,14 @@ export function App({
       if (view.kind === "worktree") togglePanel();
       return;
     }
+    if (s.kind === "find-file" || s.kind === "find-text") {
+      if (view.kind !== "worktree") return;
+      if (assistantColumn) assistant.close();
+      nav.setPanelTab("files");
+      nav.setPanelOpen(true);
+      setSearchRequest((r) => ({ mode: s.kind === "find-file" ? "name" : "text", seq: (r?.seq ?? 0) + 1 }));
+      return;
+    }
     if (s.kind === "toggle-sidebar") {
       if (nav.narrow) return nav.setDrawerOpen(!nav.drawerOpen);
       return nav.toggleSidebar();
@@ -411,14 +432,16 @@ export function App({
   };
   const dismiss = (id: number) => setToasts((ts) => ts.filter((t) => t.id !== id));
 
-  /** Copies a forward's URL and says so. */
-  const copyUrl = (url: string) => {
+  /** Copies text and says so ("Copied <what>"). */
+  const copy = (text: string, what = text) => {
     const write = copyText ?? ((t: string) => navigator.clipboard.writeText(t));
-    void write(url).then(
-      () => toast({ text: `Copied ${url}` }),
-      (e: unknown) => toast({ text: `Could not copy ${url}: ${describeError(e)}`, bad: true }),
+    void write(text).then(
+      () => toast({ text: `Copied ${what}` }),
+      (e: unknown) => toast({ text: `Could not copy ${what}: ${describeError(e)}`, bad: true }),
     );
   };
+  /** Copies a forward's URL and says so. */
+  const copyUrl = (url: string) => copy(url);
   const openSystem = (url: string) => {
     if (openExternal) openExternal(url);
     else window.open(url, "_blank", "noopener,noreferrer");
@@ -607,7 +630,28 @@ export function App({
             worktree={worktree}
             project={state.projects.get(worktree.projectId)}
             activeSessionId={tabs[`${machine}/${worktree.id}`]}
-            onActivate={(id) => openSession(machine, worktree.id, id)}
+            onActivate={(id) => {
+              updateFileTabs(`${machine}/${worktree.id}`, (t) => activateFile(t, null));
+              openSession(machine, worktree.id, id);
+            }}
+            fileTabs={fileTabs[`${machine}/${worktree.id}`] ?? noFileTabs}
+            fileActions={{
+              activate: (p) => updateFileTabs(`${machine}/${worktree.id}`, (t) => activateFile(t, p)),
+              pin: (p) => updateFileTabs(`${machine}/${worktree.id}`, (t) => pinFile(t, p)),
+              close: (p) => updateFileTabs(`${machine}/${worktree.id}`, (t) => closeFile(t, p)),
+            }}
+            renderFile={(tab, visible, control) => (
+              <FileViewer
+                key={tab.path}
+                env={env}
+                machine={machine}
+                path={tab.path}
+                reveal={tab.reveal}
+                autoFocus={tab.focus && visible}
+                control={control}
+                onDirty={(d) => updateFileTabs(`${machine}/${worktree.id}`, (t) => setDirty(t, tab.path, d))}
+              />
+            )}
             onRemoved={() => setView({ kind: "home" })}
             onFiles={() => openFiles(worktree.path)}
             panelOpen={nav.panel.open && !assistantColumn}
@@ -628,8 +672,18 @@ export function App({
                     env={env}
                     machine={machine}
                     worktree={worktree}
-                    onOpenFile={(m, p) => openFiles(p.slice(0, p.lastIndexOf("/")) || "/", m, p)}
+                    activePath={fileTabs[`${machine}/${worktree.id}`]?.active ?? null}
+                    onOpen={(p, how) => {
+                      updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, p, how));
+                      // A sheet covers the file: get it out of the way.
+                      if (nav.panel.sheet) nav.setPanelOpen(false);
+                    }}
                     onFullView={(m, p) => openFiles(p, m)}
+                    onReveal={(m, p, dir) => (dir ? openFiles(p, m) : openFiles(parentPath(p), m, p))}
+                    onMoved={(from, to) => updateFileTabs(`${machine}/${worktree.id}`, (t) => movePath(t, from, to))}
+                    onCopy={(text, what) => copy(text, what)}
+                    request={searchRequest}
+                    onRequestHandled={searchHandled}
                   />
                 }
                 pr={

@@ -49,6 +49,13 @@ export const shortcuts: Shortcut[] = [
     action: "Open or close the AVEN assistant.",
     note: "On Linux and Windows a focused terminal keeps Ctrl+J (a newline there); the sidebar's Ask AVEN button opens it from there.",
   },
+  {
+    group: "Panels and windows",
+    keys: ["Mod+P"],
+    action: "In a worktree: search its file names in the Files tab (opens the panel).",
+    note: "On Linux and Windows a focused terminal keeps Ctrl+P (readline's previous command).",
+  },
+  { group: "Panels and windows", keys: ["Mod+Shift+F"], action: "In a worktree: search the text of its files in the Files tab (opens the panel)." },
   { group: "Panels and windows", keys: ["Mod+Shift+`"], action: "Show the instant-session window, or its start menu when nothing runs." },
   { group: "Lists, menus and dialogs", keys: ["Up", "Down", "Home", "End"], action: "Move in the sidebar tree, lists (agents, profiles, notifications), tables (sessions, projects), menus, tabs and palette results." },
   { group: "Lists, menus and dialogs", keys: ["Left", "Right"], action: "In the sidebar tree: collapse or expand a project, or move between a project and its worktrees. In tab strips: the previous or next tab." },

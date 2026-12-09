@@ -101,16 +101,17 @@ describe("Worktree tab close", () => {
     await within(tabs()).findByRole("tab", { name: /zsh/ });
     expect(screen.queryByRole("button", { name: /hidden tab/ })).toBeNull();
 
-    // Hide again, then open it from Home › Sessions: detached there, a tab again after Open.
+    // Hide again, then open it from the palette (Home lists agents only): a tab again.
     fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
     fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Keep running in background" }));
     await waitFor(() => expect(within(tabs()).queryByRole("tab", { name: /zsh/ })).toBeNull());
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
-    const sessions = await within(main()).findByRole("region", { name: "Sessions" });
-    const row = await within(sessions).findByRole("row", { name: /^zsh/ });
-    expect(row.textContent).toContain("running");
-    expect(row.textContent).toContain("detached");
-    fireEvent.click(within(row).getByRole("button", { name: /^Open/ }));
+    // Ctrl+K belongs to the shell while a terminal has focus.
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    fireEvent.change(within(palette).getByRole("combobox", { name: "Search Aven" }), { target: { value: "zsh" } });
+    await waitFor(() => expect(within(palette).getAllByRole("option")[0]!.textContent).toMatch(/^zsh · aven/));
+    fireEvent.click(within(palette).getAllByRole("option")[0]!);
     const back = await within(await screen.findByRole("tablist", { name: "Terminals" })).findByRole("tab", { name: /zsh/ });
     expect(back.getAttribute("aria-selected")).toBe("true");
     expect(hiddenTabs().has(shell.id)).toBe(false);

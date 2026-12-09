@@ -194,7 +194,7 @@ describe("URLs from agents", () => {
     const s = remote.addSession({ worktreeId: remoteWt.id });
     const bh = fakeBrowserHost();
     const { openExternal } = start(d, { browserHost: bh.host });
-    await within(main()).findByRole("heading", { name: "Sessions" });
+    await within(main()).findByRole("heading", { name: "Agents" });
     await waitFor(() => expect(remote.callsOf("watchEvents").length).toBeGreaterThan(0));
 
     act(() => remote.requestUrl("http://localhost:5173/app/login?next=%2F#top", s.id));
@@ -210,7 +210,7 @@ describe("URLs from agents", () => {
     // The agent's worktree opens with the URL in a new embedded tab.
     await screen.findByRole("region", { name: "Browser" });
     expect(bh.of("create")).toEqual([[expect.any(String), url]]);
-    expect(document.querySelector(".wt-header h1")?.textContent).toContain(remoteWt.branch || "main");
+    expect(document.querySelector(".worktree-view > h1")?.textContent).toContain(remoteWt.branch || "main");
   });
 
   it("opens straight in the Aven browser when the setting says so, and leaves host URLs alone", async () => {
@@ -280,7 +280,7 @@ describe("headless browser", () => {
     start(d, { cdpSocket: cdp.factory });
     await selectMachine("build-01");
     fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show browser" }));
     const pane = await screen.findByRole("region", { name: "Browser" });
     fireEvent.click(within(pane).getByRole("button", { name: "Start browser" }));
 
@@ -335,7 +335,7 @@ describe("headless browser", () => {
     d.browserExecutable = "";
     start(d);
     fireEvent.click(await within(sidebar()).findByText(hostWt.branch || "main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show browser" }));
     const pane = await screen.findByRole("region", { name: "Browser" });
     expect((within(pane).getByRole("button", { name: "Start browser" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(pane).getByRole("button", { name: "New browser tab" }));

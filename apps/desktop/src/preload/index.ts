@@ -7,6 +7,7 @@ import {
   type DaemonCommand,
   type DaemonNotice,
   type LinkStatus,
+  type ThemeFileEntry,
   type UpdateCommand,
   type UpdateView,
 } from "../shared/bridge";
@@ -24,6 +25,7 @@ const bridge: AvenBridge = {
   onFrame: (cb) => listen<Uint8Array>(IPC.frame, cb),
   onStatus: (cb) => listen<LinkStatus>(IPC.status, cb),
   requestStatus: () => ipcRenderer.send(IPC.requestStatus),
+  reconnect: () => ipcRenderer.send(IPC.reconnect),
   pickDirectory: () => ipcRenderer.invoke(IPC.pickDirectory) as Promise<string | null>,
   getPathForFile: (file) => webUtils.getPathForFile(file) || null,
   openExternal: (url) => ipcRenderer.send(IPC.openExternal, url),
@@ -48,6 +50,16 @@ const bridge: AvenBridge = {
     send: (c: DaemonCommand) => ipcRenderer.send(IPC.daemonCommand, c),
     onNotice: (cb) => listen<DaemonNotice>(IPC.daemonNotice, cb),
     request: () => ipcRenderer.send(IPC.requestDaemon),
+  },
+  themes: {
+    folder: () => ipcRenderer.invoke(IPC.themesFolder) as Promise<string>,
+    list: () => ipcRenderer.invoke(IPC.themesList) as Promise<ThemeFileEntry[]>,
+    write: (file, text) => ipcRenderer.invoke(IPC.themesWrite, file, text) as Promise<void>,
+    remove: (file) => ipcRenderer.invoke(IPC.themesRemove, file) as Promise<void>,
+    onChange: (cb) => listen<void>(IPC.themesChanged, () => cb()),
+    openFolder: () => ipcRenderer.send(IPC.themesOpenFolder),
+    loadChoice: () => ipcRenderer.invoke(IPC.themeChoiceLoad) as Promise<string | null>,
+    saveChoice: (text) => ipcRenderer.invoke(IPC.themeChoiceSave, text) as Promise<void>,
   },
 };
 

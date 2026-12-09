@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aven theme",
+  "description": "An Aven color theme. Tokens are the custom properties of packages/ui/src/styles.css without the leading --. Without extends, every token of each scheme the mode names is required. See docs/themes.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "mode"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "mode": {
+      "enum": [
+        "light",
+        "dark",
+        "both"
+      ]
+    },
+    "extends": {
+      "type": "string",
+      "description": "Name or id of a theme whose matching scheme fills in missing tokens."
+    },
+    "light": {
+      "$ref": "#/$defs/variant"
+    },
+    "dark": {
+      "$ref": "#/$defs/variant"
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/color"
+        },
+        "surface": {
+          "$ref": "#/$defs/color"
+        },
+        "surface-elevated": {
+          "$ref": "#/$defs/color"
+        },
+        "surface-hover": {
+          "$ref": "#/$defs/color"
+        },
+        "foreground": {
+          "$ref": "#/$defs/color"
+        },
+        "muted-foreground": {
+          "$ref": "#/$defs/color"
+        },
+        "subtle-foreground": {
+          "$ref": "#/$defs/color"
+        },
+        "border": {
+          "$ref": "#/$defs/color"
+        },
+        "border-strong": {
+          "$ref": "#/$defs/color"
+        },
+        "control-border": {
+          "$ref": "#/$defs/color"
+        },
+        "aven-accent": {
+          "$ref": "#/$defs/color"
+        },
+        "aven-accent-hover": {
+          "$ref": "#/$defs/color"
+        },
+        "on-accent": {
+          "$ref": "#/$defs/color"
+        },
+        "success": {
+          "$ref": "#/$defs/color"
+        },
+        "warning": {
+          "$ref": "#/$defs/color"
+        },
+        "danger": {
+          "$ref": "#/$defs/color"
+        },
+        "on-danger": {
+          "$ref": "#/$defs/color"
+        },
+        "info": {
+          "$ref": "#/$defs/color"
+        },
+        "on-attention": {
+          "$ref": "#/$defs/color"
+        },
+        "attention-bg": {
+          "$ref": "#/$defs/color"
+        },
+        "merged": {
+          "$ref": "#/$defs/color"
+        },
+        "term-bg": {
+          "$ref": "#/$defs/color"
+        },
+        "term-fg": {
+          "$ref": "#/$defs/color"
+        },
+        "term-cursor": {
+          "$ref": "#/$defs/color"
+        },
+        "term-selection": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|rgba?\\(.*\\))$"
+        },
+        "ansi": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "black": {
+              "$ref": "#/$defs/color"
+            },
+            "red": {
+              "$ref": "#/$defs/color"
+            },
+            "green": {
+              "$ref": "#/$defs/color"
+            },
+            "yellow": {
+              "$ref": "#/$defs/color"
+            },
+            "blue": {
+              "$ref": "#/$defs/color"
+            },
+            "magenta": {
+              "$ref": "#/$defs/color"
+            },
+            "cyan": {
+              "$ref": "#/$defs/color"
+            },
+            "white": {
+              "$ref": "#/$defs/color"
+            },
+            "brightBlack": {
+              "$ref": "#/$defs/color"
+            },
+            "brightRed": {
+              "$ref": "#/$defs/color"
+            },
+            "brightGreen": {
+              "$ref": "#/$defs/color"
+            },
+            "brightYellow": {
+              "$ref": "#/$defs/color"
+            },
+            "brightBlue": {
+              "$ref": "#/$defs/color"
+            },
+            "brightMagenta": {
+              "$ref": "#/$defs/color"
+            },
+            "brightCyan": {
+              "$ref": "#/$defs/color"
+            },
+            "brightWhite": {
+              "$ref": "#/$defs/color"
+            }
+          }
+        }
+      }
+    }
+  }
+}

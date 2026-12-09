@@ -4,7 +4,7 @@ import { create } from "@bufbuild/protobuf";
 import { GraphNoteSchema, VaultSchema, type GraphNote, type Vault } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
-import { main, sidebar } from "../test/nav.js";
+import { main, sidebar, openPage } from "../test/nav.js";
 import { CandidateStore, candidates } from "./candidates.js";
 import { WorktreeKnowledge } from "./WorktreeKnowledge.js";
 
@@ -129,7 +129,8 @@ describe("candidate source links", () => {
     const conn = fakeConnection(d);
     conn.connect();
     render(<App connection={conn} />);
-    fireEvent.click(await within(sidebar()).findByRole("button", { name: /Knowledge/ }));
+    await within(sidebar()).findByRole("button", { name: /^Home/ });
+    openPage("Knowledge");
     const card = await within(main()).findByRole("article", { name: "Candidate: From the agent" });
     const link = within(card).getAllByRole("button").find((b) => b.className === "kn-link")!;
     expect(link.textContent).toBe("claude-code session");
@@ -144,7 +145,7 @@ describe("candidate source links", () => {
       d.sessions.delete(agent.sessionId);
       d.emit({ case: "sessionRemoved", value: agent.sessionId });
     });
-    fireEvent.click(within(sidebar()).getByRole("button", { name: /Knowledge/ }));
+    openPage("Knowledge");
     const again = await within(main()).findByRole("article", { name: "Candidate: From the agent" });
     await waitFor(() => expect(within(again).getAllByRole("button").find((b) => b.className === "kn-link")!.textContent).toBe("fix-login"));
     candidates.forgetVault(v.id);

@@ -35,5 +35,6 @@ export function bridgeConnection(bridge: AvenBridge): Connection {
   return {
     current: () => status,
     subscribe: (cb) => (subs.add(cb), () => subs.delete(cb)),
+    retry: () => bridge.reconnect(),
   };
 }

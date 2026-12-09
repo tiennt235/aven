@@ -1,7 +1,7 @@
 /* Status bar (DESIGN.md, "Status bar"): a 24px Surface band along the
    bottom of the window, under the sidebar and the page. */
-.shell.has-statusbar { grid-template-rows: 52px minmax(0, 1fr) 24px; }
-.shell.has-statusbar > .statusbar { grid-row: 3; grid-column: 1 / -1; }
+.shell.has-statusbar { grid-template-rows: minmax(0, 1fr) 24px; }
+.shell.has-statusbar > .statusbar { grid-row: 2; grid-column: 1 / -1; }
 /* The instant-session button moves above the bar (data-fab-avoid); toasts too. */
 .shell.has-statusbar .toasts { bottom: 40px; }
 
@@ -53,10 +53,21 @@
 .statusbar.narrow .sb-button { gap: 4px; padding: 0 6px; }
 @media (max-width: 720px) {
   .shell.has-statusbar { grid-template-rows: auto minmax(0, 1fr) 24px; }
+  .shell.has-statusbar > .statusbar { grid-row: 3; }
   .sb-section { position: static; }
   .statusbar { position: relative; }
   .sb-popover.start, .sb-popover.end { left: 8px; right: 8px; width: auto; }
 }
 
 /* Settings › Status bar */
-.sb-setting { display: flex; font-size: var(--text-sm); }
+label.check.sb-setting { display: flex; width: fit-content; font-size: var(--text-sm); }
+label.check.sb-setting + label.check.sb-setting { margin-top: 6px; }
+/* Usage empty states: where it comes from, and one way to make it appear. */
+.sb-cli .sb-start { margin-top: 2px; }
+.sb-settings-usage { margin-top: 12px; }
+.sb-settings-usage h3 { margin: 0 0 6px; font-size: var(--text-sm); font-weight: 600; }
+.sb-settings-sources { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: var(--text-sm); }
+.sb-settings-sources dt { color: var(--muted-foreground); }
+.sb-settings-sources dd { margin: 0; color: var(--muted-foreground); }
+.sb-settings-sources dd { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+@media (max-width: 720px) { .sb-settings-sources { grid-template-columns: minmax(0, 1fr); } }

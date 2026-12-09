@@ -38,7 +38,7 @@ export const DEFAULT_PLACE: FabPlace = { corner: "br", dx: FAB_INSET, dy: FAB_IN
  * Things the button must not sit under: native web views (they draw above the page), panels and sheets that opt
  * in, and the page and worktree headers and the terminal tab strip (in a top corner it goes below them).
  */
-export const FAB_AVOID = ".web-view-slot, [data-fab-avoid], .main-header, .wt-header, .wt-tabbar";
+export const FAB_AVOID = ".web-view-slot, [data-fab-avoid], .main-header, .wt-tabbar";
 
 /**
  * The button's top-left in the viewport: the place's corner of area, moved aside for every rect it would sit

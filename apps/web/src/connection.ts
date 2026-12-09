@@ -112,7 +112,7 @@ export function webConnection(url: string, opts: WebConnectionOptions = {}): Con
     delay = Math.min(delay * 2, maxDelay);
   };
 
-  /** Skip the wait when the network or the page comes back. */
+  /** Skip the wait when the network or the page comes back, or on Retry. */
   const now = () => {
     if (timer === null || closed) return;
     clearTimeout(timer);
@@ -130,6 +130,16 @@ export function webConnection(url: string, opts: WebConnectionOptions = {}): Con
   return {
     current: () => status,
     subscribe: (cb) => (subs.add(cb), () => subs.delete(cb)),
+    retry() {
+      if (closed) return;
+      if (timer !== null) return now();
+      // Stopped for good (not paired): a pairing link reloads the page, so try once more.
+      if (!socket && status.state === "disconnected") {
+        delay = minDelay;
+        set({ state: "connecting" });
+        connect();
+      }
+    },
     close() {
       closed = true;
       if (timer !== null) clearTimeout(timer);

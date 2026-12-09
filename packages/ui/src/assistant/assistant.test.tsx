@@ -52,7 +52,7 @@ describe("AVEN assistant panel", () => {
     const { d } = seeded();
     start(d);
     await loaded();
-    const before = within(sidebar()).getByRole("button", { name: /^Agents/ });
+    const before = within(sidebar()).getByRole("button", { name: /^Home/ });
     before.focus();
     ctrlJ(before);
     await waitFor(() => expect(panel()).not.toBeNull());
@@ -239,6 +239,8 @@ describe("AVEN assistant panel", () => {
     ask("What changed?");
     await waitFor(() => expect(sends(d)).toHaveLength(1));
     expect(sends(d)[0]!.context).toMatchObject({ worktreeId: login.id, projectId: login.projectId, page: "worktree" });
+    // The theme rides along for get_theme.
+    expect(JSON.parse(sends(d)[0]!.context!.themeJson).current).toMatchObject({ id: "aven-green", name: "Aven Green" });
     await thePanel().findByText(/on this computer/);
 
     fireEvent.click(chip);

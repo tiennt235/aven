@@ -39,6 +39,21 @@ describe.skipIf(process.platform === "win32")("DaemonLink", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
+  it("retryNow does nothing while connected, and reconnects at once after a drop", async () => {
+    const statuses: LinkStatus["state"][] = [];
+    link = new DaemonLink(() => {}, (s) => statuses.push(s.state));
+    link.start();
+    await until(() => statuses.at(-1) === "connected");
+    link.retryNow();
+    expect(conns).toHaveLength(1);
+    expect(statuses.at(-1)).toBe("connected");
+
+    conns[0]!.terminate();
+    await until(() => statuses.at(-1) === "disconnected");
+    link.retryNow();
+    await until(() => conns.length === 2 && statuses.at(-1) === "connected");
+  });
+
   it("restart closes the connection and opens a fresh one", async () => {
     const statuses: LinkStatus["state"][] = [];
     link = new DaemonLink(() => {}, (s) => statuses.push(s.state));

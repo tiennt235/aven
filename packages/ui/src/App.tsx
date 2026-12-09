@@ -32,7 +32,6 @@ import { MachinesPage } from "./MachinesPage.js";
 import { ProjectsPage } from "./ProjectsPage.js";
 import { sessionLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
-import { machineDot, machineStateText } from "./machines.js";
 import { Sidebar } from "./Sidebar.js";
 import { useConnection } from "./useConnection.js";
 import { adjacentWorktree, isMac, navShortcut, useNav } from "./nav.js";
@@ -45,7 +44,9 @@ import { FileViewer } from "./FileViewer.js";
 import { parentPath } from "./files.js";
 import { PrPanel } from "./pr.js";
 import { EmptyState } from "./primitives/States.js";
-import { Menu } from "lucide-react";
+import { ArrowLeft, Menu } from "lucide-react";
+import { ConnectionBanner } from "./ConnectionBanner.js";
+import { connectThemeHost, localThemeHost, themeContext, type ThemeHost } from "./theme/engine.js";
 import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
 import { ICON } from "./icons.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
@@ -80,6 +81,8 @@ export interface AppProps {
    * an explanation instead.
    */
   localClient?: boolean;
+  /** Where user themes and the theme choice are kept (desktop: its data folder). Default: localStorage. */
+  themeHost?: ThemeHost;
 }
 
 /** What "Distill selection" and similar entry points hand to the knowledge flow. */
@@ -107,8 +110,11 @@ export function App({
   daemonHost,
   cdpSocket = browserSocket,
   localClient = false,
+  themeHost,
 }: AppProps) {
   const status = useConnection(connection);
+  // Themes are per device; the shell keeps them (theme/engine.ts).
+  useEffect(() => connectThemeHost(themeHost ?? localThemeHost()), [themeHost]);
   const updateView = useUpdates(updates);
   const daemonNotice = useDaemonNotice(daemonHost);
   const client = status.state === "connected" ? status.client : null;
@@ -343,6 +349,8 @@ export function App({
   const [paletteOpen, setPaletteOpen] = useState(false);
   /** The palette's "Forward port…" dialog. */
   const [forwarding, setForwarding] = useState(false);
+  /** Bumped by the palette's "Remove worktree…": the worktree view asks to confirm. */
+  const [removeRequest, setRemoveRequest] = useState(0);
   /** Bumped to open the instant-session start menu. */
   const [instantStart, setInstantStart] = useState(0);
   const create = useQuickCreate({
@@ -376,6 +384,19 @@ export function App({
           ...(hostState.client ? {} : { reason: "Not connected to the daemon" }),
           run: () => setForwarding(true),
         },
+        ...(view.kind === "worktree" && worktree
+          ? (() => {
+              const key = `${machine}/${worktree.id}`;
+              const open = (paneStates[key] ?? panes.pane(key)).open;
+              return [
+                { id: "action:wt-files", group: "Actions" as const, label: "Open worktree in Files", keywords: ["files", "browse"], run: () => openFiles(worktree.path) },
+                { id: "action:wt-browser", group: "Actions" as const, label: open ? "Hide browser" : "Show browser", keywords: ["browser", "preview", "web"], run: () => panes.setOpen(key, !open) },
+                ...(worktree.isMain
+                  ? []
+                  : [{ id: "action:wt-remove", group: "Actions" as const, label: "Remove worktree…", keywords: ["delete worktree"], run: () => setRemoveRequest((n) => n + 1) }]),
+              ];
+            })()
+          : []),
         { id: "action:assistant", group: "Actions" as const, label: assistantOpen ? "Close AVEN assistant" : "Ask AVEN", keywords: ["assistant", "chat", "question"], run: () => assistant.toggle() },
         ...navigationItems(entries, machineLabel, {
           go,
@@ -514,7 +535,17 @@ export function App({
     }
     nav.setPanelOpen(!nav.panel.open);
   };
-  const route = routeContext(view, machine, state, machineLabel(machine), worktree ? tabs[`${machine}/${worktree.id}`] : undefined);
+  const baseRoute = routeContext(view, machine, state, machineLabel(machine), worktree ? tabs[`${machine}/${worktree.id}`] : undefined);
+  // The current theme rides along for get_theme; read when a message is sent.
+  const route = {
+    ...baseRoute,
+    context: {
+      ...baseRoute.context,
+      get themeJson() {
+        return themeContext();
+      },
+    },
+  };
   /** An in-app link in a reply. On phones the sheet closes so the target shows. */
   const openAppLink = (l: AppLink) => {
     const m = l.machine && fleet.has(l.machine) ? l.machine : HOST;
@@ -559,7 +590,8 @@ export function App({
   return (
     <AddProjectContext.Provider value={openAddProject}>
     <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""} ${statusBar ? "has-statusbar" : ""}`}>
-      <header className="topbar">
+      {/* Phones only: the drawer's Menu button and where you are. Wide windows have no top bar. */}
+      <header className="mobile-bar">
         <IconButton
           icon={Menu}
           label="Menu"
@@ -568,26 +600,12 @@ export function App({
           aria-expanded={nav.drawerOpen}
           onClick={() => nav.setDrawerOpen(!nav.drawerOpen)}
         />
-        <Breadcrumb
-          items={[
-            ...(view.kind === "home" ? ["Home"] : [machineLabel(machine)]),
-            ...(view.kind === "worktree" ? ["Projects", project?.name ?? "project"] : view.kind === "home" ? [] : [pageTitles[view.kind] ?? (view.kind === "files" ? "Files" : "")]),
-          ]}
-          current={worktree ? worktreeLabel(worktree, project?.name) : undefined}
-          currentTitle={worktree ? worktreeBranch(worktree) : undefined}
-        />
-        <span className="grow" />
-        {remote && view.kind !== "agents" ? (
-          <span className="status topbar-status">
-            <span className={`dot ${status.state === "connected" ? machineDot(remote) : "idle"}`} aria-hidden />
-            {status.state === "connected" ? machineStateText(remote) : "unknown"}
-          </span>
-        ) : (
-          <StatusLabel status={status.state} reason={status.state === "disconnected" ? status.reason : undefined} className="topbar-status" />
-        )}
+        <span className="mobile-title ellipsis" title={worktree ? worktreeBranch(worktree) : undefined}>
+          {worktree ? worktreeLabel(worktree, project?.name) : view.kind === "files" ? "Files" : title}
+        </span>
         {needsInput > 0 ? (
-          <button type="button" className="badge attention topbar-badge" title={`${needsInput} waiting for input`} onClick={() => go({ kind: "agents" })}>
-            {needsInput} waiting
+          <button type="button" className="badge attention mobile-badge" aria-label={`${needsInput} ${needsInput === 1 ? "agent needs" : "agents need"} you`} onClick={() => go({ kind: "agents" })}>
+            {needsInput}
           </button>
         ) : null}
       </header>
@@ -600,7 +618,6 @@ export function App({
         state={state}
         machineLabel={machineLabel}
         needsInput={needsInput}
-        knowledgeCount={knowledgeCount}
         status={status}
         onView={go}
         onDropPath={dropOnMachine}
@@ -612,9 +629,13 @@ export function App({
           </>
         }
         inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
+        onCopyPath={copyUrl}
         update={updates ? <UpdatePill host={updates} view={updateView} collapsed={nav.collapsed} /> : null}
       />
       <main className={`main ${view.kind === "worktree" || view.kind === "files" ? "flush" : ""}`}>
+        {/* macOS inset title bar: a strip to drag the window by; worktree views drag by their tab strip. */}
+        {view.kind === "worktree" || view.kind === "files" ? null : <div className="page-drag" aria-hidden />}
+        <ConnectionBanner status={status} connection={connection} remote={view.kind === "machines" ? undefined : remote} onMachines={() => go({ kind: "machines" })} />
         {daemonHost ? <DaemonBanner host={daemonHost} notice={daemonNotice} /> : null}
         {view.kind === "files" ? (
           files.panes.length > 0 ? (
@@ -727,6 +748,7 @@ export function App({
             }
             browserOpen={pane?.open ?? false}
             onToggleBrowser={() => panes.setOpen(paneKey, !pane?.open)}
+            removeRequest={removeRequest}
             onDistill={(text, sessionId) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine, sessionId })}
             browser={
               pane ? (
@@ -748,6 +770,9 @@ export function App({
         ) : (
           <>
             <header className="main-header">
+              {view.kind === "projects" || view.kind === "agents" || view.kind === "knowledge" ? (
+                <IconButton icon={ArrowLeft} label="Back to Home" className="back-home" onClick={() => go({ kind: "home" })} />
+              ) : null}
               <h1>{title}</h1>
             </header>
             {view.kind === "agents" ? (
@@ -953,36 +978,4 @@ function KnowledgeView({
 function FilesStarter({ onStart }: { onStart: () => void }) {
   useEffect(() => onStart(), []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
-}
-
-/** Where the page sits: machine › destination › project › worktree. */
-function Breadcrumb({ items, current, currentTitle }: { items: string[]; current?: string | undefined; currentTitle?: string | undefined }) {
-  const all = [...items.filter(Boolean), ...(current ? [current] : [])];
-  return (
-    <nav aria-label="Breadcrumb" className="breadcrumb ellipsis">
-      <ol>
-        {all.map((t, i) => (
-          <li
-            key={i}
-            aria-current={i === all.length - 1 ? "location" : undefined}
-            className={i === all.length - 1 ? "here" : ""}
-            title={current && i === all.length - 1 ? currentTitle : undefined}
-          >
-            {t}
-          </li>
-        ))}
-      </ol>
-    </nav>
-  );
-}
-
-function StatusLabel({ status, reason, className = "" }: { status: string; reason?: string | undefined; className?: string }) {
-  const text = { connecting: "Connecting", connected: "Connected", disconnected: "Disconnected" }[status] ?? status;
-  return (
-    <span className={`status ${status} ${className}`} title={reason}>
-      <span className={`dot ${status}`} aria-hidden />
-      {text}
-      {reason ? <span className="muted"> · {reason}</span> : null}
-    </span>
-  );
 }

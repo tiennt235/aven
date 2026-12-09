@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AgentStatus, ChecksState, PullRequestState, ReviewDecision } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { main, sidebar } from "./test/nav.js";
+import { main, sidebar, openPage } from "./test/nav.js";
 
 function seeded(opts: { remote?: boolean } = {}) {
   const d = new FakeDaemon({ hostname: "laptop" });
@@ -26,6 +26,9 @@ function seeded(opts: { remote?: boolean } = {}) {
   const shell = d.addSession({ worktreeId: docs.id });
   const old = d.addSession({ worktreeId: docs.id, title: "make" });
   d.exitSession(old.id, 2);
+  const codex = d.addAgent({ worktreeId: docs.id, kind: "codex", status: AgentStatus.WORKING, prompt: "Write docs" });
+  const failed = d.addAgent({ worktreeId: docs.id, kind: "codex", status: AgentStatus.ERROR, statusDetail: "exit status 2" });
+  d.exitSession(failed.sessionId, 2);
   let remote: FakeDaemon | undefined;
   if (opts.remote) {
     remote = new FakeDaemon({ hostname: "build-01" });
@@ -34,7 +37,7 @@ function seeded(opts: { remote?: boolean } = {}) {
     const m = d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01" } } }, remote);
     d.connectMachine(m.id);
   }
-  return { d, p, login, docs, waiting, shell, old, remote: remote! };
+  return { d, p, login, docs, waiting, shell, old, codex, failed, remote: remote! };
 }
 
 function start(d: FakeDaemon) {
@@ -44,7 +47,7 @@ function start(d: FakeDaemon) {
 }
 
 const needs = () => within(main()).getByRole("region", { name: /^Needs you/ });
-const sessions = () => within(main()).getByRole("region", { name: "Sessions" });
+const sessions = () => within(main()).getByRole("region", { name: "Agents" });
 const sessionRows = () => within(within(sessions()).getAllByRole("rowgroup")[1]!).queryAllByRole("row");
 
 describe("Home", () => {
@@ -58,13 +61,13 @@ describe("Home", () => {
     expect(items.map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual(["1", "2", "3"]);
 
     fireEvent.keyDown(window, { key: "1", code: "Digit1" });
-    await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
     const tab = within(screen.getByRole("tablist", { name: "Terminals" })).getByRole("tab", { selected: true });
     expect(tab.closest(".tab")).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
 
     // Back Home: 2 opens the PR in the worktree's context panel.
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     await within(main()).findByRole("region", { name: /^Needs you/ });
     fireEvent.keyDown(window, { key: "2", code: "Digit2" });
     const panel = await screen.findByRole("complementary", { name: "Worktree details" });
@@ -75,7 +78,7 @@ describe("Home", () => {
     const { d } = seeded();
     start(d);
     await waitFor(() => expect(within(needs()).queryAllByRole("button")).toHaveLength(3));
-    const filter = within(sessions()).getByRole("combobox", { name: "Type" });
+    const filter = within(sessions()).getByRole("combobox", { name: "Agent" });
     filter.focus();
     fireEvent.keyDown(filter, { key: "1", code: "Digit1" });
     expect(within(main()).getByRole("heading", { name: "Home", level: 1 })).toBeTruthy();
@@ -91,7 +94,7 @@ describe("Home", () => {
     expect(within(row).getByRole("img", { name: "claude-code: needs input" })).toBeTruthy();
     expect(within(projects).queryByRole("region", { name: /^Projects on/ })).toBeNull();
     fireEvent.click(row);
-    await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
   });
 
   it("groups by machine with a second machine connected", async () => {
@@ -99,32 +102,45 @@ describe("Home", () => {
     start(d);
     expect(await within(main()).findByRole("region", { name: "Projects on build-01" })).toBeTruthy();
     expect(within(main()).getByRole("region", { name: "Projects on laptop" })).toBeTruthy();
-    // The Sessions table names the machine then.
+    // The Agents table names the machine then.
     await waitFor(() => expect(within(sessions()).getByRole("columnheader", { name: "Machine" })).toBeTruthy());
   });
 
-  it("lists every session with filters, ends one and clears exited ones", async () => {
-    const { d, shell, old } = seeded();
+  it("lists agents only, needs-you first, with filters by kind and state, ends one and clears exited ones", async () => {
+    const { d, codex, failed } = seeded();
     start(d);
     await waitFor(() => expect(sessionRows()).toHaveLength(3));
     const rows = sessionRows();
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["claude-code · aven / fix-login", "zsh · aven / docs", "make · aven / docs"]));
+    // Shells (zsh, make) are not listed; the agent waiting for the user comes first.
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["claude-code · aven / fix-login", "codex · aven / docs", "codex · aven / docs"]);
+    expect(rows.map((r) => r.querySelector(".session-state")?.textContent)).toEqual(["needs you", "working", "exited 2"]);
+    expect(rows[0]!.querySelector(".session-state .dot.agent-needs-input")).toBeTruthy();
     expect(within(sessions()).queryByRole("columnheader", { name: "Machine" })).toBeNull();
-    const exited = within(sessions()).getByRole("row", { name: "make · aven / docs" });
-    expect(exited.textContent).toContain("exited 2");
-    expect(exited.textContent).toContain("detached");
 
-    fireEvent.change(within(sessions()).getByRole("combobox", { name: "Type" }), { target: { value: "agent" } });
+    fireEvent.change(within(sessions()).getByRole("combobox", { name: "Agent" }), { target: { value: "claude-code" } });
     expect(sessionRows().map((r) => r.getAttribute("aria-label"))).toEqual(["claude-code · aven / fix-login"]);
-    fireEvent.change(within(sessions()).getByRole("combobox", { name: "Type" }), { target: { value: "" } });
+    fireEvent.change(within(sessions()).getByRole("combobox", { name: "Agent" }), { target: { value: "" } });
     fireEvent.change(within(sessions()).getByRole("combobox", { name: "State" }), { target: { value: "exited" } });
     expect(sessionRows()).toHaveLength(1);
     fireEvent.change(within(sessions()).getByRole("combobox", { name: "State" }), { target: { value: "" } });
 
-    fireEvent.click(within(sessions()).getByRole("button", { name: "End zsh · aven / docs" }));
-    await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: shell.id, forget: false })));
+    fireEvent.click(within(sessionRows()[1]!).getByRole("button", { name: "End codex · aven / docs" }));
+    await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: codex.sessionId, forget: false })));
     fireEvent.click(within(sessions()).getByRole("button", { name: /^Clear exited/ }));
-    await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: old.id, forget: true })));
+    await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: failed.sessionId, forget: true })));
+    fireEvent.click(within(sessions()).getByRole("button", { name: "All agents" }));
+    expect(await within(main()).findByRole("heading", { name: "Agents", level: 1 })).toBeTruthy();
+  });
+
+  it("drops the kind filter when only one kind of agent runs", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const p = d.addProject({ path: "/src/aven" });
+    const main0 = [...d.worktrees.values()].find((w) => w.projectId === p.id)!;
+    d.addAgent({ worktreeId: main0.id, kind: "claude-code", status: AgentStatus.WORKING });
+    d.addSession({ worktreeId: main0.id });
+    start(d);
+    await waitFor(() => expect(sessionRows()).toHaveLength(1));
+    expect(within(sessions()).queryByRole("combobox", { name: "Agent" })).toBeNull();
   });
 
   it("moves between session rows with the arrow keys and opens one with Enter, marking it open here", async () => {
@@ -141,10 +157,10 @@ describe("Home", () => {
     fireEvent.keyDown(rows[1]!, { key: "End" });
     expect(document.activeElement).toBe(rows[2]);
 
-    const label = rows[1]!.getAttribute("aria-label")!;
-    fireEvent.keyDown(rows[1]!, { key: "Enter" });
+    const label = rows[0]!.getAttribute("aria-label")!;
+    fireEvent.keyDown(rows[0]!, { key: "Enter" });
     await screen.findByRole("tablist", { name: "Terminals" });
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     await waitFor(() => expect(sessionRows()).toHaveLength(3));
     // Leaving the worktree unmounts its terminals: nothing is open here now.
     expect(within(sessions()).getByRole("row", { name: label }).textContent).toContain("detached");
@@ -163,9 +179,9 @@ describe("Home", () => {
     fireEvent.change(within(dialog).getByLabelText("Prompt"), { target: { value: "go" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(d.callsOf("startAgent")).toContainEqual(expect.objectContaining({ worktreeId: login.id, kind: "claude-code", prompt: "go" })));
-    await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
 
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     fireEvent.click(await within(main()).findByRole("button", { name: "New worktree" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /aven/ }));
     expect(within(main()).getByRole("form", { name: "New worktree in aven" })).toBeTruthy();
@@ -189,7 +205,7 @@ describe("Projects page", () => {
   it("lists repos with worktree, agent and PR rollups and expands a project to its worktrees", async () => {
     const { d } = seeded();
     start(d);
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Projects" }));
+    openPage("Projects");
     const expand = await within(main()).findByRole("button", { name: "aven" });
     const row = expand.closest("tr")!;
     await waitFor(() => expect(row.textContent).toContain("2 open"));
@@ -202,13 +218,13 @@ describe("Projects page", () => {
     expect(wt.closest("tr")!.textContent).toContain("Fix the login redirect loop");
     expect(wt.closest("tr")!.textContent).toContain("changes requested");
     fireEvent.click(wt);
-    await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
   });
 
   it("adds a project", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Projects" }));
+    openPage("Projects");
     fireEvent.click(await within(main()).findByRole("button", { name: "Add project…" }));
     const form = within(await screen.findByRole("dialog", { name: "Add project" })).getByRole("form", { name: "Add existing folder" });
     fireEvent.change(within(form).getByLabelText("Repository path"), { target: { value: "/src/new" } });

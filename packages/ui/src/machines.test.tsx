@@ -4,7 +4,7 @@ import { AgentStatus, AvenClient, MachineState } from "@aven/protocol";
 import { App } from "./App.js";
 import { Fleet } from "./fleet.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { main, openFromWorkspace, sidebar, switchMachine } from "./test/nav.js";
+import { main, openFromWorkspace, sidebar, switchMachine, openPage } from "./test/nav.js";
 
 /** A host with one project and a remote machine "build" with its own project. */
 function seeded() {
@@ -125,7 +125,7 @@ describe("machines UI", () => {
     expect(host.callsOf("addMachine")[0]).toMatchObject({ name: "gpu-box", connect: true, target: { case: "ssh", value: { host: "gpu-box" } } });
     // It is selected and connected; Home shows it empty: add a project with a typed path only.
     await waitFor(() => expect(within(sidebar()).getByRole("button", { name: /^Workspace:/ }).textContent).toContain("gpu-box"));
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Home" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     const group = await within(main()).findByRole("region", { name: "Projects on gpu-box" });
     fireEvent.click(await within(group).findByRole("button", { name: "Add project…" }));
     const dialog = await screen.findByRole("dialog", { name: "Add project" });
@@ -166,12 +166,13 @@ describe("machines UI", () => {
     host.connectMachine(m.id);
     start(host);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Agents/ }));
+    await within(sidebar()).findByRole("button", { name: /^Home/ });
+    openPage("Agents");
     const main = document.querySelector("main") as HTMLElement;
     const row = (await within(main).findByText("Approve rm -rf dist?")).closest("button")!;
     expect(row.querySelector(".agent-machine")?.textContent).toBe("build");
     expect(within(main).getByText("local work", { exact: false }).closest("button")!.querySelector(".agent-machine")?.textContent).toBe("laptop");
-    expect(within(sidebar()).getByTitle("1 waiting for input")).toBeTruthy();
+    expect(within(sidebar()).getByRole("img", { name: "1 agent needs you" })).toBeTruthy();
 
     fireEvent.click(row);
     expect(await screen.findByRole("heading", { name: "perf" })).toBeTruthy();

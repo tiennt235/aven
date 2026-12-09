@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AssistantActionStatus } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, sidebar } from "../test/nav.js";
+import { getThemeState, resetThemes } from "../theme/engine.js";
 
 // Action cards (docs/specs/assistant.md §5): what will run, where, every
 // parameter, then Run / Dismiss; states pending, running, done, failed,
@@ -202,5 +203,52 @@ describe("assistant action cards", () => {
     fireEvent.click(notice);
     await card(input.title);
     act(() => d.assistant.live().done());
+  });
+});
+
+describe("theme cards", () => {
+  afterEach(() => resetThemes());
+  const dusk = {
+    name: "Dusk",
+    mode: "dark",
+    extends: "Aven Green",
+    dark: { background: "#14121a", "aven-accent": "#b48cff" },
+  };
+
+  it("create_theme previews the theme, shows its JSON collapsed, and Run saves and applies it here", async () => {
+    const { d } = seeded();
+    storedCard(d, { tool: "create_theme", title: "Create theme Dusk and apply it", machineName: "laptop (host)", paramsJson: JSON.stringify({ theme: dusk, apply: true }) });
+    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: "Saved theme Dusk and applied it", applied_by: "client" }) });
+    start(d);
+    await loaded();
+    await openPanel();
+    const c = within(await card("Create theme Dusk and apply it"));
+    expect(c.getByText(/Preview of Dusk, dark/)).toBeTruthy();
+    expect(c.getByText("Theme JSON").closest("details")!.open).toBe(false);
+    expect(c.getByLabelText("Theme JSON").textContent).toContain('"#b48cff"');
+    fireEvent.click(c.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(getThemeState().applied.theme.id).toBe("user:dusk"));
+    expect(document.getElementById("aven-theme")!.textContent).toContain("--aven-accent: #b48cff");
+    expect(resolves(d)).toEqual([expect.objectContaining({ run: true })]);
+  });
+
+  it("refuses to run a theme this device cannot load, and Dismiss changes nothing", async () => {
+    const { d } = seeded();
+    const { th } = storedCard(d, { tool: "create_theme", title: "Create theme Bad", machineName: "laptop (host)", paramsJson: JSON.stringify({ theme: { name: "Bad", mode: "dark", dark: { background: "#000000" } } }) });
+    d.assistant.addAction(th.id, 2, { tool: "apply_theme", title: "Apply theme Clay", machineName: "laptop (host)", paramsJson: JSON.stringify({ theme_id: "clay", theme: "Clay" }) });
+    start(d);
+    await loaded();
+    await openPanel();
+    const bad = within(await card("Create theme Bad"));
+    expect(bad.getByRole("list", { name: "Problems" }).textContent).toMatch(/missing/);
+    fireEvent.click(bad.getByRole("button", { name: "Run" }));
+    await bad.findByText(/^Not run:/);
+    expect(resolves(d)).toEqual([]);
+
+    const clay = within(await card("Apply theme Clay"));
+    expect(clay.getByText(/Preview of Clay/)).toBeTruthy();
+    fireEvent.click(clay.getByRole("button", { name: "Dismiss" }));
+    await clay.findByText(/Dismissed\. Nothing ran\./);
+    expect(getThemeState().applied.theme.id).toBe("aven-green");
   });
 });

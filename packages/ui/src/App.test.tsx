@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { sidebar } from "./test/nav.js";
+import { sidebar, openPage } from "./test/nav.js";
 
 function start(d: FakeDaemon, pickDirectory?: () => Promise<string | null>) {
   const conn = fakeConnection(d);
@@ -66,7 +66,7 @@ describe("App", () => {
     start(d);
     expect(await screen.findAllByText(/not available yet/i)).not.toHaveLength(0);
     expect(screen.getByText("Home", { selector: "h1" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Agents" }));
+    openPage("Agents");
     const main = document.querySelector("main") as HTMLElement;
     expect(await within(main).findByText(/not available yet/i)).toBeTruthy();
   });
@@ -103,7 +103,8 @@ describe("App", () => {
     const { d, wt } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("fix-login"));
-    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More worktree actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove worktree…" }));
     const form = screen.getByRole("form", { name: "Remove worktree" });
     const remove = within(form).getByRole("button", { name: "Remove worktree" });
     expect(remove).toHaveProperty("disabled", true);
@@ -239,7 +240,8 @@ describe("App", () => {
     const waiting = d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(rm -rf build)?" });
     start(d);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Agents/ }));
+    await within(sidebar()).findByRole("button", { name: /^Home/ });
+    openPage("Agents");
     const main = document.querySelector("main") as HTMLElement;
     const groups = await within(main).findAllByRole("heading", { level: 2 });
     expect(groups.map((g) => g.textContent)).toEqual(["needs input 1", "working 1"]);
@@ -255,12 +257,33 @@ describe("App", () => {
     expect(screen.getByText("Allow Bash(rm -rf build)?")).toBeTruthy();
   });
 
+  it("says nothing about a connection that is fine, and only speaks up after a second of connecting", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { d } = seeded();
+    const conn = fakeConnection(d);
+    render(<App connection={conn} />);
+    expect(document.querySelector(".conn-banner")).toBeNull();
+    act(() => void vi.advanceTimersByTime(1100));
+    expect(screen.getByText("Connecting to the Aven daemon…")).toBeTruthy();
+    act(() => void conn.connect());
+    await within(sidebar()).findByText("fix-login");
+    expect(document.querySelector(".conn-banner")).toBeNull();
+    expect(screen.queryByText(/^Connected$/)).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+    vi.useRealTimers();
+  });
+
   it("re-lists after a reconnect", async () => {
     const { d, p } = seeded();
     const conn = start(d);
     await within(sidebar()).findByText("fix-login");
     act(() => conn.disconnect());
-    await screen.findByText("Disconnected");
+    // Only a lost link shows: a banner with the reason and Retry.
+    const banner = (await screen.findByText("Not connected to the Aven daemon.")).closest(".conn-banner") as HTMLElement;
+    expect(banner.getAttribute("role")).toBe("alert");
+    expect(banner.textContent).toContain("daemon went away");
+    fireEvent.click(within(banner).getByRole("button", { name: "Retry" }));
+    expect(conn.retries).toBe(1);
     d.silently(() => d.addWorktree({ projectId: p.id, path: "/w/while-away", branch: "while-away" }));
     act(() => void conn.connect());
     expect(await within(sidebar()).findByText("while-away")).toBeTruthy();

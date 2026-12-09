@@ -65,12 +65,14 @@ func TestMCPProtocol(t *testing.T) {
 		tool := x.(map[string]any)
 		names = append(names, tool["name"].(string))
 		schema := tool["inputSchema"].(map[string]any)
-		if schema["type"] != "object" || schema["properties"].(map[string]any)["machine"] == nil {
+		// Themes belong to the user's device, not a machine: the theme tools take none.
+		theme := strings.HasSuffix(tool["name"].(string), "_theme")
+		if schema["type"] != "object" || (schema["properties"].(map[string]any)["machine"] == nil) != theme {
 			t.Errorf("schema of %s: %v", tool["name"], schema)
 		}
 	}
 	want := "list_machines,list_projects,list_worktrees,list_agents,get_agent_output,list_sessions,get_pull_request,get_check_log,list_ports,list_profiles,search_notes,read_note," +
-		"create_worktree,start_agent,send_agent_input,stop_agent,create_pull_request,start_port_forward,open_in_app"
+		"create_worktree,start_agent,send_agent_input,stop_agent,create_pull_request,start_port_forward,open_in_app,get_theme,apply_theme,create_theme"
 	if strings.Join(names, ",") != want {
 		t.Errorf("tools %v", names)
 	}

@@ -1,0 +1,75 @@
+/* Settings › Appearance (DESIGN.md, Themes). */
+.theme-grid {
+  display: grid; gap: var(--space-5);
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+}
+.theme-card {
+  display: grid; gap: var(--space-1); padding: var(--space-3); text-align: left;
+  background: var(--surface-elevated); color: var(--foreground);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); cursor: pointer;
+  font: inherit; transition: border-color var(--duration-fast) var(--ease-out);
+}
+.theme-card:hover { border-color: var(--border-strong); }
+/* Selected: a full accent ring, never an edge bar. */
+.theme-card.on { border-color: var(--aven-accent); box-shadow: 0 0 0 1px var(--aven-accent); background: var(--selected); }
+.theme-card-name { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2); font-size: var(--text-sm); font-weight: 600; }
+.theme-card-mode { font-size: var(--text-xs); color: var(--muted-foreground); }
+
+.theme-swatch {
+  display: grid; grid-template-columns: 26% 1fr; height: 72px; overflow: hidden;
+  background: var(--sw-bg); border: 1px solid var(--sw-border); border-radius: var(--radius-md);
+}
+.sw-shelf { display: grid; align-content: start; gap: 4px; padding: 8px 6px; background: var(--sw-surface); border-right: 1px solid var(--sw-border); }
+.sw-row { height: 5px; border-radius: var(--radius-xs); background: var(--sw-muted); opacity: 0.35; }
+.sw-row.on { background: var(--sw-accent); opacity: 1; }
+.sw-main { display: grid; grid-template-rows: 1fr auto; gap: 5px; padding: 7px; min-width: 0; }
+.sw-panel { display: grid; align-content: start; gap: 4px; padding: 6px; background: var(--sw-elevated); border: 1px solid var(--sw-border); border-radius: var(--radius-xs); }
+.sw-line { height: 4px; width: 80%; border-radius: var(--radius-xs); background: var(--sw-fg); }
+.sw-line.short { width: 52%; background: var(--sw-muted); }
+.sw-marks { display: flex; align-items: center; gap: 4px; margin-top: 1px; }
+.sw-button { width: 18px; height: 6px; border-radius: var(--radius-xs); background: var(--sw-accent); margin-right: auto; }
+.sw-marks i { width: 5px; height: 5px; border-radius: 50%; }
+.sw-marks i.diamond { border-radius: var(--radius-xs); transform: rotate(45deg); }
+.sw-marks i.square { border-radius: var(--radius-xs); }
+.sw-term { display: flex; gap: 3px; padding: 4px 5px; background: var(--sw-term); border: 1px solid var(--sw-border); border-radius: var(--radius-xs); }
+.sw-term b { width: 9px; height: 3px; border-radius: var(--radius-xs); }
+.sw-term b.long { flex: 1; opacity: 0.7; }
+
+.appearance-rows { display: grid; gap: var(--space-5); margin-top: var(--space-6); }
+.appearance-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
+.appearance-label { width: 72px; font-size: var(--text-sm); color: var(--muted-foreground); }
+.appearance-row .quiet { margin: 0; }
+
+/* A segmented control: radios in one bordered row; the checked one is raised. */
+.segmented { display: inline-flex; padding: 2px; gap: 2px; background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-md); }
+.segmented label { position: relative; display: inline-flex; align-items: center; min-height: 24px; padding: 2px 12px; border-radius: var(--radius-sm); font-size: var(--text-xs); color: var(--muted-foreground); cursor: pointer; }
+.segmented label.on { background: var(--surface-elevated); color: var(--foreground); font-weight: 500; box-shadow: 0 0 0 1px var(--border); }
+.segmented input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.segmented label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.segmented label:has(input:disabled) { opacity: 0.45; cursor: default; }
+
+.accent-field { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--text-xs); color: var(--muted-foreground); }
+.accent-field input[type="color"] {
+  width: 32px; height: 24px; padding: 2px; border: 1px solid var(--control-border); border-radius: var(--radius-sm);
+  background: var(--surface-elevated); cursor: pointer;
+}
+
+.appearance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-top: var(--space-6); }
+.appearance-actions .btn { display: inline-flex; align-items: center; gap: var(--space-3); }
+.confirm-inline { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--text-xs); }
+.theme-notice p, .theme-broken p, .theme-warnings p { margin: 2px 0; }
+.theme-notice { margin-top: var(--space-4); }
+.theme-broken, .theme-warnings {
+  margin-top: var(--space-5); padding: var(--space-4) var(--space-5); font-size: var(--text-xs);
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius-md);
+  background: var(--attention-bg); color: var(--foreground);
+}
+.theme-warnings ul { margin: 4px 0 0; padding-left: 18px; }
+.appearance-help { margin-top: var(--space-6); max-width: 72ch; line-height: 1.5; }
+.appearance-help .link { display: inline-flex; align-items: center; gap: 4px; font-size: inherit; }
+
+@media (max-width: 720px) {
+  .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+  .segmented label { min-height: 36px; }
+  .appearance-label { width: 100%; }
+}

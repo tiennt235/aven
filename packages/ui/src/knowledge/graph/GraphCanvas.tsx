@@ -5,6 +5,7 @@ import { BIG_GRAPH, createSimulation, settleInSlices, simData, type SimLink, typ
 import { draw, LABEL_FONT_PX, LABEL_INSET, placeLabels, readTheme, type View } from "./draw.js";
 import { fitView } from "./fit.js";
 import { neighbours, type Graph } from "./model.js";
+import { onThemeChange } from "../../theme/engine.js";
 
 export interface GraphCanvasHandle {
   /** Pans so the node is in the middle (zooming in if far out). */
@@ -259,10 +260,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   // Repaint on selection, hover or search changes, and when the theme flips.
   useEffect(schedule, [selected, hover, matches, schedule]);
   useEffect(() => {
-    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
-    mq?.addEventListener("change", schedule);
+    const untheme = onThemeChange(schedule);
     return () => {
-      mq?.removeEventListener("change", schedule);
+      untheme();
       if (frame.current) cancelAnimationFrame(frame.current);
       frame.current = 0;
     };

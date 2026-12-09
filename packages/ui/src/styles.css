@@ -188,15 +188,16 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 }
 
 /* Shell (DESIGN.md, "Layout"): a 240px sidebar (64px rail when collapsed)
-   spanning the window height, a 52px top bar, the page below it. */
+   spanning the window height and the page beside it. No top bar: each page
+   names itself; phones get a 52px bar with the drawer's Menu button. */
 .shell {
   display: grid; height: 100%;
-  grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
 }
 .shell.rail { grid-template-columns: 64px minmax(0, 1fr); }
-.shell > .sidebar { grid-row: 1 / 3; grid-column: 1; }
-.shell > .topbar { grid-row: 1; grid-column: 2; }
-.shell > .main { grid-row: 2; grid-column: 2; }
+.shell > .sidebar { grid-row: 1; grid-column: 1; }
+.shell > .main { grid-row: 1; grid-column: 2; }
+.shell > .mobile-bar { display: none; }
 
 .sidebar {
   display: flex; flex-direction: column; min-height: 0;
@@ -280,20 +281,18 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
   box-shadow: var(--shadow-float);
 }
 
-/* Top bar: where the page sits, the connection, waiting agents. */
-.topbar {
-  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 20px;
-  background: var(--background); border-bottom: 1px solid var(--border);
-  -webkit-app-region: drag;
+/* macOS inset title bar: the window drags by a strip over the page's top
+   padding (sticky, so it stays while the page scrolls) and by the worktree
+   tab strip's empty space. Elsewhere the strip is not drawn. */
+.page-drag { display: none; }
+:root[data-titlebar="inset"] .page-drag {
+  display: block; position: sticky; top: -28px; z-index: 3; height: 28px; margin: -28px -32px 0;
+  background: var(--background); -webkit-app-region: drag;
 }
-.topbar button { -webkit-app-region: no-drag; }
-.breadcrumb { min-width: 0; font-size: var(--text-sm); color: var(--muted-foreground); }
-.breadcrumb ol { display: flex; align-items: center; gap: 6px; list-style: none; margin: 0; padding: 0; min-width: 0; }
-.breadcrumb li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.breadcrumb li + li::before { content: "/"; color: var(--subtle-foreground); margin-right: 6px; }
-.breadcrumb li.here { color: var(--foreground); font-weight: 500; }
-.badge.topbar-badge { border: 0; font: inherit; font-size: var(--text-xs); font-weight: 600; line-height: 24px; padding: 0 12px; cursor: pointer; flex: none; }
-.topbar-status { flex: none; }
+/* Not fine, only: connecting for more than a second, disconnected, or the selected remote down. */
+.conn-banner .spinner { flex: none; }
+.conn-banner.bad { background: color-mix(in srgb, var(--danger) 10%, var(--background)); }
+.main-header .back-home { align-self: center; margin-left: -6px; }
 /* A text link that acts in the app (opens a view), not a URL. */
 .link {
   padding: 0; border: 0; background: none; font: inherit; color: var(--foreground); cursor: pointer;
@@ -332,6 +331,7 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 .main { position: relative; overflow: auto; padding: 28px 32px 40px; min-width: 0; }
 .main.flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .main-header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 20px; min-height: 28px; }
+.main-header:has(.back-home) { gap: 8px; }
 .main-header h1 { font-size: var(--text-xl); font-weight: 600; margin: 0; }
 .status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: var(--text-sm); }
 
@@ -514,18 +514,9 @@ textarea.input { resize: vertical; }
 
 /* --- worktree view --- */
 .worktree-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-/* One row: branch, state tags, path · sha (truncates first), actions. The
-   top bar's breadcrumb already names the machine and project. */
-.wt-header {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center;
-  padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--border); background: var(--background);
-}
-.wt-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.wt-title h1 { font-size: var(--text-md); font-weight: 600; margin: 0; white-space: nowrap; }
-.wt-title .tag { flex: none; }
-.wt-branch { font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
-.wt-actions { display: flex; gap: 4px; align-items: center; }
-.wt-path { min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* No header row (DESIGN.md, "Worktree view"): the h1 is visually hidden, the
+   sidebar row's tooltip carries branch, path, sha and state, and the tab
+   strip ends in the worktree's actions. */
 
 /* --- worktree context panel (DESIGN.md, "Worktree context panel") --- */
 .wt-split { position: relative; flex: 1; min-height: 0; display: flex; }
@@ -613,6 +604,17 @@ textarea.input { resize: vertical; }
 .wt-tabbar { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); background: var(--surface); }
 .wt-tabbar > .tabs { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
 .wt-tabbar > .menu-root { display: flex; align-items: center; padding: 0 8px; flex: none; }
+/* The strip's right end: Files, Browser, … (Remove), the details panel. Agents start from the + row. */
+.wt-strip-actions { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 8px; border-left: 1px solid var(--border); }
+.wt-strip-actions > .menu-root { display: flex; align-items: center; }
+.wt-strip-actions .icon-btn[aria-pressed="true"] { color: var(--foreground); background: var(--surface-hover); }
+.wt-strip-actions .menu.wt-more { right: 0; left: auto; }
+/* An icon-only menu button: no chevron after the … */
+.wt-more-btn > span { display: contents; }
+.wt-more-btn > svg:last-child { display: none; }
+/* macOS inset title bar: the strip's empty space drags the window; tabs and buttons do not. */
+:root[data-titlebar="inset"] .wt-tabbar, :root[data-titlebar="inset"] .wt-tabs { -webkit-app-region: drag; }
+:root[data-titlebar="inset"] .wt-tabbar :is(.tab, button, .menu, .tab-error) { -webkit-app-region: no-drag; }
 /* × shows on hover, focus and the active tab; it keeps its room so labels do not shift. */
 .wt-tabs .tab-close { opacity: 0; }
 .wt-tabs .tab:hover .tab-close, .wt-tabs .tab:focus-within .tab-close, .wt-tabs .tab.active .tab-close, .wt-tabs .tab-close[data-asking] { opacity: 1; }
@@ -965,18 +967,17 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
 .nav-toggle, .nav-scrim { display: none; }
 @media (max-width: 720px) {
   .shell, .shell.rail { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .shell > .topbar, .shell > .main { grid-column: 1; }
-  .topbar {
-    gap: 8px; min-height: 52px; padding: 0 12px 0 8px;
+  .shell > .mobile-bar { grid-row: 1; grid-column: 1; }
+  .shell > .main { grid-row: 2; grid-column: 1; }
+  .shell > .mobile-bar {
+    display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 52px; padding: 0 12px 0 8px;
     padding-top: env(safe-area-inset-top);
-    background: var(--surface);
+    background: var(--surface); border-bottom: 1px solid var(--border);
   }
   .nav-toggle { display: grid; width: 36px; height: 36px; color: var(--foreground); }
-  .breadcrumb li:not(.here) { display: none; }
-  .breadcrumb li.here::before { content: none; }
-  .breadcrumb { font-size: var(--text-md); }
-  .breadcrumb li.here { font-weight: 600; }
-  .topbar-status { display: none; }
+  .mobile-title { flex: 1; font-size: var(--text-md); font-weight: 600; }
+  .badge.mobile-badge { border: 0; font: inherit; font-size: var(--text-xs); font-weight: 600; min-width: 28px; min-height: 28px; padding: 0 8px; cursor: pointer; }
+  .page-drag { display: none !important; }
   .sidebar {
     position: fixed; z-index: 55; top: 0; bottom: 0; left: 0; width: min(300px, 86vw);
     padding-top: calc(16px + env(safe-area-inset-top));
@@ -998,14 +999,10 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   .panel { padding: 12px 16px; }
   .facts { grid-template-columns: 110px minmax(0, 1fr); }
   .facts dd { overflow-wrap: anywhere; }
-  .main-header h1 { display: none; } /* the top bar names the page */
-  .main-header:has(> h1:only-child) { display: none; }
+  .main-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the phone bar names the page */
+  .main-header:has(> h1:only-child) { position: absolute; margin: 0; }
   .table td:first-child { width: 96px; }
   .table td.num { width: 88px; white-space: nowrap; }
-  /* Worktree header: title row, then actions, then the path. */
-  .wt-header { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 8px; gap: 6px; }
-  .wt-title { flex-wrap: wrap; row-gap: 2px; }
-  .wt-path { flex-basis: 100%; }
   /* Phones: the context panel is a bottom sheet. */
   .ctx-panel.sheet {
     position: fixed; z-index: 58; top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(70vh, 560px);
@@ -1014,9 +1011,9 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   }
   .ctx-scrim { position: fixed; z-index: 57; }
   @keyframes ctx-up { from { transform: translateY(24px); opacity: 0; } }
-  .wt-title h1 { overflow-wrap: anywhere; }
-  .wt-actions { flex-wrap: wrap; }
-  .wt-actions .menu { right: auto; left: 0; width: min(340px, calc(100vw - 24px)); }
+  /* Phones: the strip keeps its actions; their menus open across the screen. */
+  .wt-strip-actions { padding: 0 4px; }
+  .wt-strip-actions .menu { right: 4px; left: auto; width: min(340px, calc(100vw - 24px)); }
   .pr-row { flex-wrap: wrap; }
   .pr-facts { margin-left: 0; flex-wrap: wrap; white-space: normal; gap: 4px 12px; }
   .wt-body.with-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }

@@ -113,8 +113,21 @@ Action tools (always a card):
 UI-only tool, no card, no daemon effect: `open_in_app{target}` returns a link the panel renders
 (project, worktree, agent, PR, note).
 
+Theme tools (the theme belongs to the user's device, so they take no machine; see
+[docs/themes.md](../themes.md)):
+
+| Tool | Does |
+|---|---|
+| `get_theme` | read: the current theme with every token, the choice (mode, accent), the themes on this device, the token list and the file format |
+| `apply_theme` | card: switch to a theme on this device, with an optional mode and accent |
+| `create_theme` | card: a new theme file (preview swatch, JSON collapsed); Run saves it here and applies it |
+
+Run on a theme card marks the action done in the daemon without a call; the window that
+clicked validates, saves and applies it. A theme that does not load there is refused before
+the daemon is told.
+
 Left out on purpose: remove worktree, forget session, kill session, file read/write/delete, vault
-commit/push, machine and access changes, settings. Revisit after v1 with evidence.
+commit/push, machine and access changes, settings (themes excepted). Revisit after v1 with evidence.
 
 Terminal output, PR text, check logs and notes can contain text written by someone else. That text
 reaches the user's own model provider, the same as distill. The guard against injected instructions

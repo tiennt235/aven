@@ -226,6 +226,9 @@ func (s *Service) Resolve(ctx context.Context, req *avenv1.ResolveAssistantActio
 // execute1 runs one stored action through the normal handler: in-process
 // on the host, or through the machine's link, and returns the result JSON.
 func (s *Service) execute1(ctx context.Context, o rpc.Origin, a *avenv1.AssistantAction) (string, error) {
+	if out, ok, err := themeResult(a); ok {
+		return out, err
+	}
 	f, machine, err := actionFrame(a)
 	if err != nil {
 		return "", err

@@ -7,7 +7,7 @@ import type { BrowserHost } from "./browserHost.js";
 import { getSettings, resetSettings } from "./settings.js";
 import { shortcutGroups, shortcuts } from "./shortcuts.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { openFromWorkspace, sidebar, switchMachine } from "./test/nav.js";
+import { openFromWorkspace, sidebar, switchMachine, openPage } from "./test/nav.js";
 
 // ProfilesPanel's YAML tab loads Monaco, which does not run in jsdom.
 vi.mock("./editor/CodeEditor.js", () => ({ default: () => <textarea aria-label="YAML editor" /> }));
@@ -89,6 +89,17 @@ describe("Settings", () => {
     fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open agent profiles" }));
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("reviewer");
+  });
+
+  it("says where subscription usage comes from and starts Claude Code from there", async () => {
+    const { d } = seeded();
+    start(d, { localClient: true });
+    await openFromWorkspace("Settings");
+    const usage = await screen.findByRole("region", { name: "Subscription usage" });
+    expect(usage.textContent).toContain("Sessions started in other apps or terminals don't report here.");
+    expect(usage.textContent).toContain("Shows after a Codex session runs on this machine.");
+    fireEvent.click(within(usage).getByRole("button", { name: "Start Claude Code" }));
+    await waitFor(() => expect(d.callsOf("startAgent")).toMatchObject([{ kind: "claude-code", instant: true }]));
   });
 
   it("explains instead of offering remote access on a paired web client", async () => {
@@ -211,7 +222,7 @@ describe("web view overlap", () => {
     });
     start(d, { browserHost: rec.host });
     fireEvent.click(await within(sidebar()).findByText("main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show browser" }));
     fireEvent.click(await screen.findByRole("button", { name: "New browser tab" }));
     const shown = { x: 700, y: 120, width: 500, height: 500 };
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));
@@ -297,7 +308,7 @@ describe("Distill selection", () => {
 
     fireEvent.click(await within(sidebar()).findByText("main"));
     await screen.findByRole("tablist", { name: "Terminals" });
-    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Knowledge/ }));
+    openPage("Knowledge");
     await screen.findByRole("form", { name: "Distill into notes" });
     await screen.findByText("Fix cache staleness");
     expect(d.callsOf("listTranscripts")).toContainEqual(expect.objectContaining({ cwd: wt.path }));

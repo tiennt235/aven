@@ -24,3 +24,14 @@ export async function openFromWorkspace(item: "Machines" | "Files" | "Agent prof
 }
 
 export { screen };
+
+const pageKeys = { Home: "1", Projects: "2", Agents: "3", Knowledge: "4" } as const;
+/**
+ * Opens Home, Projects, Agents or Knowledge with Cmd/Ctrl+1…4. The sidebar
+ * has only Home; the other pages are reached from Home's cards, the palette
+ * and these keys.
+ */
+export function openPage(page: keyof typeof pageKeys): void {
+  const key = pageKeys[page];
+  fireEvent.keyDown(window, { key, code: `Digit${key}`, ctrlKey: true });
+}

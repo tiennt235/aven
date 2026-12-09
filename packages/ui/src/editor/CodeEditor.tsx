@@ -4,13 +4,14 @@ import "./monacoImports.js";
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import type { CodeEditorProps } from "./types.js";
+import { getThemeState, onThemeChange } from "../theme/engine.js";
 
 // Only the core editor worker: language services are not bundled (see monacoImports.ts).
 (self as unknown as { MonacoEnvironment: monaco.Environment }).MonacoEnvironment = {
   getWorker: () => new EditorWorker(),
 };
 
-const dark = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+const dark = () => getThemeState().applied.scheme === "dark";
 
 /** Monaco bound to one file's text. The parent owns the text; Mod+S calls onSave. */
 export default function CodeEditor({ path, value, language, onChange, onSave, reveal, autoFocus = true }: CodeEditorProps) {
@@ -35,12 +36,10 @@ export default function CodeEditor({ path, value, language, onChange, onSave, re
     editor.current = ed;
     const sub = model.onDidChangeContent(() => cb.current.onChange(model.getValue()));
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => cb.current.onSave());
-    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
-    const retheme = () => monaco.editor.setTheme(dark() ? "vs-dark" : "vs");
-    media?.addEventListener?.("change", retheme);
+    const untheme = onThemeChange(() => monaco.editor.setTheme(dark() ? "vs-dark" : "vs"));
     if (autoFocus) ed.focus();
     return () => {
-      media?.removeEventListener?.("change", retheme);
+      untheme();
       sub.dispose();
       ed.dispose();
       model.dispose();

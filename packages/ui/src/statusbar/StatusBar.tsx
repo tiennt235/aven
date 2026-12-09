@@ -1,3 +1,4 @@
+import { requestInstant } from "../instant/request.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Cpu, Gauge, MemoryStick, OctagonAlert, TriangleAlert } from "lucide-react";
 import type { AvenClient, UsageWindow } from "@aven/protocol";
@@ -28,7 +29,9 @@ import {
 import { latestPerCli, useMachineStats, useNow, useUsage, type StatsState, type UsageEntry } from "./hooks.js";
 import "./statusbar.css";
 
-export const USAGE_HINT = "Usage appears after your next Claude Code reply in a session Aven started.";
+/** Claude Code usage comes only from the avend statusline in sessions Aven started (no credentials, no API calls). */
+export const USAGE_HINT = "Shows after a Claude Code reply in a session started from Aven. Sessions started in other apps or terminals don't report here.";
+export const CODEX_USAGE_HINT = "Shows after a Codex session runs on this machine.";
 
 /**
  * The 24px bar at the bottom of the main window (DESIGN.md, Status bar):
@@ -86,7 +89,8 @@ function Section({
   label: string;
   tooltip: string;
   children: ReactNode;
-  panel: () => ReactNode;
+  /** The popover's content; close() shuts it (a button that moves focus elsewhere). */
+  panel: (close: () => void) => ReactNode;
   align: "start" | "end";
   className?: string;
 }) {
@@ -119,7 +123,7 @@ function Section({
       {tip}
       {open ? (
         <div ref={pop} className={`popover sb-popover ${align}`} role="dialog" aria-label={label}>
-          {panel()}
+          {panel(() => setOpen(false))}
         </div>
       ) : null}
     </div>
@@ -345,17 +349,21 @@ function UsageSection({
   machineLabel: (id: string) => string;
 }) {
   const latest = latestPerCli(usage).filter((e) => e.snapshot.windows.length > 0);
-  const panel = () => <UsagePanel usage={usage} now={now} machineLabel={machineLabel} />;
-  if (latest.length === 0) {
-    return (
-      <Section label="Subscription usage" tooltip={USAGE_HINT} panel={panel} align="end" className="sb-usage">
-        <Icon icon={Gauge} size={12} />
-        <span className="sb-muted">Usage</span>
-      </Section>
-    );
-  }
+  const panel = (close: () => void) => <UsagePanel usage={usage} now={now} machineLabel={machineLabel} onClose={close} />;
+  const hasClaude = latest.some((e) => e.snapshot.cli === "claude-code");
   return (
     <div className="sb-usage-group">
+      {/* Nothing from Claude Code yet: a quiet dash, not a blank, with where it comes from. */}
+      {hasClaude ? null : (
+        <Section label="Claude Code usage" tooltip={USAGE_HINT} panel={panel} align="end" className="sb-usage">
+          <Icon icon={Gauge} size={12} />
+          <span className="sb-label">{CLI_NAMES["claude-code"] ?? "Claude"}</span>
+          <span className="sb-muted" aria-hidden>
+            —
+          </span>
+          <span className="visually-hidden"> nothing reported yet</span>
+        </Section>
+      )}
       {latest.map((e) => (
         <Section
           key={e.snapshot.cli}
@@ -430,7 +438,7 @@ function usageTooltip(e: UsageEntry, now: number, current: string, machineLabel:
   return `${parts.join(". ")}.`;
 }
 
-function UsagePanel({ usage, now, machineLabel }: { usage: UsageEntry[]; now: number; machineLabel: (id: string) => string }) {
+function UsagePanel({ usage, now, machineLabel, onClose }: { usage: UsageEntry[]; now: number; machineLabel: (id: string) => string; onClose: () => void }) {
   const clis = ["claude-code", "codex"];
   return (
     <div className="sb-panel">
@@ -442,7 +450,14 @@ function UsagePanel({ usage, now, machineLabel }: { usage: UsageEntry[]; now: nu
           <section key={cli} className="sb-cli" aria-label={CLI_FULL_NAMES[cli]}>
             <h3>{CLI_FULL_NAMES[cli]}</h3>
             {rows.length === 0 ? (
-              <p className="quiet">{cli === "claude-code" ? USAGE_HINT : "Nothing yet: Codex writes it to its session files once a session ran."}</p>
+              cli === "claude-code" ? (
+                <>
+                  <p className="quiet">{USAGE_HINT}</p>
+                  <StartClaudeButton onStarted={onClose} />
+                </>
+              ) : (
+                <p className="quiet">{CODEX_USAGE_HINT}</p>
+              )
             ) : (
               rows.map((r) => <CliFacts key={r.machine} entry={r} now={now} machine={machineLabel(r.machine)} />)
             )}
@@ -499,5 +514,21 @@ function WindowFact({ label, children }: { label: string; children: ReactNode })
       <dt>{label}</dt>
       <dd>{children}</dd>
     </>
+  );
+}
+
+/** Opens an instant Claude Code session, the way the instant window's Claude Code button does. */
+export function StartClaudeButton({ onStarted }: { onStarted?: () => void }) {
+  return (
+    <button
+      type="button"
+      className="btn small-btn sb-start"
+      onClick={() => {
+        onStarted?.();
+        requestInstant("claude-code");
+      }}
+    >
+      Start Claude Code
+    </button>
   );
 }

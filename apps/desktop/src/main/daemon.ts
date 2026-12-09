@@ -134,6 +134,20 @@ export class DaemonLink {
     }
   }
 
+  /**
+   * Retry: connect now instead of after the backoff, and allow starting
+   * the daemon again. Nothing while connected or while a connect is open.
+   */
+  retryNow(): void {
+    if (this.stopped || this.holding || this.ws || this.status.state === "connected") return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.spawned = false;
+    this.retryMs = 200;
+    this.setStatus({ state: "connecting" });
+    this.connect();
+  }
+
   current(): LinkStatus {
     return this.status;
   }

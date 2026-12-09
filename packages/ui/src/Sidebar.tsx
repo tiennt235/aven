@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   ArrowDownUp,
-  BookOpen,
-  Bot,
   ChevronRight,
-  FolderGit2,
+  FolderTree,
   GitBranch,
   GitCommitVertical,
   House,
@@ -22,12 +20,12 @@ import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { projectWorktrees, sortedProjects, type Nav } from "./nav.js";
-import { useOverlay } from "./overlay.js";
 import { moveFocus, useRoving } from "./primitives/focus.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { PrBadge } from "./pr.js";
+import { useOverlay } from "./overlay.js";
 import { IconButton } from "./primitives/IconButton.js";
-import { MenuButton, MenuItem, MenuLabel, MenuSeparator } from "./primitives/Menu.js";
+import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { Popover } from "./primitives/Popover.js";
 import { StatusMark } from "./primitives/StatusBadge.js";
 import { useTooltip } from "./primitives/Tooltip.js";
@@ -36,11 +34,10 @@ import { TransfersPanel } from "./TransfersPanel.js";
 import { destinationOf, type Destination, type View } from "./view.js";
 
 /**
- * The sidebar: Home, Projects, Agents and Knowledge with their counts, the
- * selected machine's project and worktree tree, and a bottom row with
- * notifications, transfers and the workspace menu (machine switcher, Machines, Settings).
- * Collapsed it is a 64px icon rail; Projects then shows the tree in a
- * flyout on hover or focus.
+ * The sidebar: Home with the count of agents that need you, the selected
+ * machine's project and worktree tree, and a bottom row with notifications,
+ * transfers and the workspace menu (machine switcher, Machines, Settings).
+ * Collapsed it is a 64px icon rail without the tree.
  */
 export function Sidebar({
   nav,
@@ -50,13 +47,13 @@ export function Sidebar({
   state,
   machineLabel,
   needsInput,
-  knowledgeCount,
   status,
   onView,
   onDropPath,
   tools,
   inbox,
   update,
+  onCopyPath,
 }: {
   nav: Nav;
   hostStore: Store;
@@ -67,8 +64,6 @@ export function Sidebar({
   machineLabel: (machineId: string) => string;
   /** Agents waiting for input across all machines. */
   needsInput: number;
-  /** Knowledge candidates waiting for review. */
-  knowledgeCount: number;
   status: ConnectionStatus;
   onView: (v: View) => void;
   /** A file or folder from a Files view dropped on a machine: copy it there. */
@@ -79,6 +74,8 @@ export function Sidebar({
   inbox?: ReactNode;
   /** The update pill (desktop), shown while an update downloads or waits. */
   update?: ReactNode;
+  /** A worktree row's "Copy path". */
+  onCopyPath?: (path: string) => void;
 }) {
   const { view, machine, collapsed } = nav;
   const dest = destinationOf(view);
@@ -99,35 +96,28 @@ export function Sidebar({
       </div>
       <div className="sidebar-scroll">
         <nav aria-label="Main" className="destinations">
-          <DestItem icon={House} label="Home" active={dest === "home"} collapsed={collapsed} onClick={() => go("home")} />
-          <ProjectsItem
-            nav={nav}
-            active={dest === "projects"}
-            onClick={() => go("projects")}
-            flyout={collapsed ? <ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} /> : null}
-          />
+          {/* Projects, Agents and Knowledge are reached from Home's cards, the palette and Cmd/Ctrl+2…4. */}
           <DestItem
-            icon={Bot}
-            label="Agents"
-            active={dest === "agents"}
+            icon={House}
+            label="Home"
+            active={dest === "home"}
             collapsed={collapsed}
             count={needsInput}
-            countTitle={`${needsInput} waiting for input`}
+            countLabel={`${needsInput} ${needsInput === 1 ? "agent needs" : "agents need"} you`}
             attention
-            onClick={() => go("agents")}
+            onClick={() => go("home")}
           />
-          <DestItem
-            icon={BookOpen}
-            label="Knowledge"
-            active={dest === "knowledge"}
-            collapsed={collapsed}
-            count={knowledgeCount}
-            countTitle={`${knowledgeCount} to review`}
-            onClick={() => go("knowledge")}
-          />
+          {collapsed ? (
+            <ProjectsItem
+              nav={nav}
+              active={dest === "projects"}
+              onClick={() => go("projects")}
+              flyout={<ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} />}
+            />
+          ) : null}
         </nav>
         {collapsed ? null : (
-          <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} />
+          <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} />
         )}
       </div>
       {onDropPath ? <DropTargets hostState={hostState} status={status} machineLabel={machineLabel} onDropPath={onDropPath} /> : null}
@@ -149,7 +139,7 @@ function DestItem({
   active,
   collapsed,
   count = 0,
-  countTitle,
+  countLabel,
   attention,
   disabled,
   onClick,
@@ -159,7 +149,8 @@ function DestItem({
   active: boolean;
   collapsed: boolean;
   count?: number;
-  countTitle?: string;
+  /** The count in words, e.g. "2 agents need you": its accessible name and tooltip. */
+  countLabel?: string;
   attention?: boolean;
   disabled?: boolean;
   onClick: () => void;
@@ -179,8 +170,9 @@ function DestItem({
           <Icon icon={icon} size={ICON.nav} />
         </span>
         <span className="nav-label grow">{label}</span>
+        {count > 0 ? " " : null}
         {count > 0 ? (
-          <span className={`badge ${attention ? "attention" : "count"}`} title={countTitle}>
+          <span className={`badge ${attention ? "attention" : "count"}`} title={countLabel} role="img" aria-label={countLabel}>
             {count}
           </span>
         ) : null}
@@ -190,10 +182,12 @@ function DestItem({
   );
 }
 
+
 /**
- * The Projects destination. Collapsed, hovering or focusing it shows the
- * tree in a flyout beside the rail; Tab moves from the button into the
- * flyout, Escape closes it and returns to the button.
+ * The rail's Projects icon (collapsed sidebar only): hovering or focusing it
+ * shows the tree in a flyout beside the rail, so worktrees stay a click
+ * away; Tab moves from the button into the flyout, Escape closes it and
+ * returns to the button. Clicking opens the Projects page.
  */
 function ProjectsItem({ nav, active, onClick, flyout }: { nav: Nav; active: boolean; onClick: () => void; flyout: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -255,7 +249,7 @@ function ProjectsItem({ nav, active, onClick, flyout }: { nav: Nav; active: bool
         onClick={onClick}
       >
         <span className="glyph" aria-hidden>
-          <Icon icon={FolderGit2} size={ICON.nav} />
+          <Icon icon={FolderTree} size={ICON.nav} />
         </span>
         <span className="nav-label grow">Projects</span>
       </button>
@@ -275,12 +269,14 @@ function ProjectsSection({
   state,
   machineName,
   onView,
+  onCopyPath,
 }: {
   nav: Nav;
   store: Store | null;
   state: StoreState | null;
   machineName: string;
   onView: (v: View) => void;
+  onCopyPath?: ((path: string) => void) | undefined;
 }) {
   const addProject = useAddProject();
   return (
@@ -291,7 +287,7 @@ function ProjectsSection({
         </h2>
         <IconButton icon={Plus} label="Add project" onClick={() => addProject(nav.machine)} />
       </div>
-      <ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} />
+      <ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} />
     </section>
   );
 }
@@ -331,12 +327,14 @@ function ProjectTree({
   state,
   machineName,
   onView,
+  onCopyPath,
 }: {
   nav: Nav;
   store: Store | null;
   state: StoreState | null;
   machineName: string;
   onView: (v: View) => void;
+  onCopyPath?: ((path: string) => void) | undefined;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const roving = useRoving(list, TREE_ROW);
@@ -362,6 +360,7 @@ function ProjectTree({
             open={!nav.isProjectClosed(nav.machine, p.id)}
             onToggle={() => nav.toggleProject(nav.machine, p.id)}
             onView={onView}
+            onCopyPath={onCopyPath}
             connected={connected}
           />
         ))}
@@ -380,6 +379,7 @@ function ProjectNode({
   open,
   onToggle,
   onView,
+  onCopyPath,
   connected,
 }: {
   store: Store;
@@ -391,9 +391,11 @@ function ProjectNode({
   open: boolean;
   onToggle: () => void;
   onView: (v: View) => void;
+  onCopyPath?: ((path: string) => void) | undefined;
   connected: boolean;
 }) {
   const [creating, setCreating] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; w: Worktree; row: HTMLElement } | null>(null);
 
   return (
     <li>
@@ -437,8 +439,18 @@ function ProjectNode({
                   className={`nav-row worktree ${active ? "active" : ""}`}
                   data-rk={`w:${w.id}`}
                   aria-current={active ? "page" : undefined}
-                  title={`${worktreeBranch(w) || "no branch"} · ${w.path}`}
+                  title={worktreeFacts(w, project.name)}
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ ...menuPoint(e), w, row: e.currentTarget });
+                  }}
+                  onKeyDown={(e) => {
+                    if (!((e.shiftKey && e.key === "F10") || e.key === "ContextMenu")) return;
+                    e.preventDefault();
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setMenu({ x: r.left + 24, y: r.bottom, w, row: e.currentTarget });
+                  }}
                 >
                   <span className="branch-glyph" aria-hidden>
                     <Icon icon={w.isMain ? GitCommitVertical : GitBranch} size={ICON.sm} />
@@ -465,6 +477,19 @@ function ProjectNode({
           })}
           {worktrees.length === 0 ? <li className="quiet indent">No worktrees listed.</li> : null}
         </ul>
+      ) : null}
+      {menu ? (
+        <ContextMenu x={menu.x} y={menu.y} label={`Worktree ${worktreeLabel(menu.w, project.name)}`} onClose={() => (setMenu(null), menu.row.focus())}>
+          <MenuItem onClick={() => (setMenu(null), onView({ kind: "worktree", worktreeId: menu.w.id }))}>Open</MenuItem>
+          <MenuItem disabled={!onCopyPath} onClick={() => (setMenu(null), onCopyPath?.(menu.w.path), menu.row.focus())}>
+            Copy path
+          </MenuItem>
+          {menu.w.headSha ? (
+            <MenuItem disabled={!onCopyPath} onClick={() => (setMenu(null), onCopyPath?.(menu.w.headSha), menu.row.focus())}>
+              Copy commit SHA
+            </MenuItem>
+          ) : null}
+        </ContextMenu>
       ) : null}
     </li>
   );
@@ -640,4 +665,17 @@ function WorkspaceMenu({
       )}
     </MenuButton>
   );
+}
+
+/** A worktree row's tooltip: what the old worktree header showed, one fact per line. */
+export function worktreeFacts(w: Worktree, projectName: string): string {
+  const branch = worktreeBranch(w);
+  return [
+    worktreeLabel(w, projectName),
+    branch ? `Branch ${branch}` : "No branch (detached)",
+    `${w.path}${w.headSha ? ` · ${w.headSha.slice(0, 8)}` : ""}`,
+    [w.isMain ? "Main checkout" : "", w.dirty ? "Uncommitted changes" : ""].filter(Boolean).join(" · "),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

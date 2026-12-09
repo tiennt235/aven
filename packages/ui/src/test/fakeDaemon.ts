@@ -1426,9 +1426,13 @@ export function fakeConnection(daemon: FakeDaemon) {
     status = s;
     subs.forEach((cb) => cb(s));
   };
-  const conn: Connection & { connect(): AvenClient; disconnect(reason?: string): void } = {
+  const conn: Connection & { connect(): AvenClient; disconnect(reason?: string): void; retries: number } = {
+    retries: 0,
     current: () => status,
     subscribe: (cb) => (subs.add(cb), () => subs.delete(cb)),
+    retry() {
+      conn.retries++;
+    },
     connect() {
       link?.drop("reconnecting");
       link = daemon.connect();

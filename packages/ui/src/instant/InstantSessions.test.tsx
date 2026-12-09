@@ -1,3 +1,4 @@
+import { openPage, sidebar } from "../test/nav.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, SessionState, type CreateSessionRequest, type StartAgentRequest } from "@aven/protocol";
@@ -315,7 +316,7 @@ describe("instant sessions", () => {
     const a = d.addAgent({ worktreeId: "", kind: "claude-code", instant: true, cwd: "/home/dev" });
     start(d);
     await waitFor(() => expect(win()).not.toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Agents" }));
+    openPage("Agents");
     fireEvent.click(await screen.findByRole("button", { name: /claude-code/ }));
     await waitFor(() => expect(win()!.hidden).toBe(false));
     expect(within(win()!).getByRole("tab", { selected: true }).textContent).toContain("Claude Code");

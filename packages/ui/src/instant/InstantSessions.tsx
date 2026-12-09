@@ -361,7 +361,6 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
               </button>
             </div>
             <div className="instant-controls">
-              <IconButton icon={Minus} label="Minimize" onClick={() => setLayout((l) => ({ ...l, minimized: true }))} />
               {!narrow ? (
                 <button
                   type="button"
@@ -373,7 +372,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest }: 
                   <Icon icon={layout.maximized ? Minimize2 : Maximize2} size={ICON.sm} />
                 </button>
               ) : null}
-              <IconButton icon={X} label="Close window" onClick={() => requestClose(visible.map((s) => s.id))} />
+              <IconButton icon={Minus} label="Minimize" onClick={() => setLayout((l) => ({ ...l, minimized: true }))} />
             </div>
             {menu === "tabs" ? <KindMenu state={state} onPick={start} error={null} background={[]} onShowBackground={showWindow} placement="tabs" onClose={() => setMenu(null)} /> : null}
           </div>

@@ -78,7 +78,7 @@ func actionTools() []*tool {
 				"prompt":   str("First prompt for the agent; optional."),
 				"command":  str("For kind shell: the command line to run, e.g. \"bash\" or \"npm test\"."),
 			}), required: []string{"worktree"}, run: propose("start_agent", proposeStartAgent)},
-		{name: "send_agent_input", description: "Propose typing text into an agent's terminal (then Enter, unless submit is false). The card shows the full text. Does not act: the user runs or dismisses it.",
+		{name: "send_agent_input", description: "Propose typing text into an agent's terminal (then Enter, unless submit is false). Control characters other than tab and newline, and escape sequences, are removed: this types text, not keys. The card shows the full text and what was removed. Does not act: the user runs or dismisses it.",
 			props: withMachine(map[string]any{
 				"agent":  str("Agent id."),
 				"text":   str(fmt.Sprintf("Text to type, at most %d characters.", maxInputTextChars)),
@@ -279,6 +279,8 @@ type inputParams struct {
 	SessionID string `json:"session_id"`
 	Text      string `json:"text"`
 	Submit    bool   `json:"submit"`
+	// What pasteSafe took out of the proposed text, shown on the card.
+	Removed string `json:"removed,omitempty"`
 }
 
 type stopParams struct {
@@ -333,7 +335,8 @@ func actionFrame(a *avenv1.AssistantAction) (*avenv1.ClientFrame, string, error)
 		if err := unmarshalParams(a, &p); err != nil {
 			return nil, "", err
 		}
-		data := p.Text
+		// Cleaned at proposal already; again for actions stored before that.
+		data, _ := pasteSafe(p.Text)
 		if p.Submit {
 			data += "\r"
 		}
@@ -644,6 +647,13 @@ func proposeSendInput(ctx context.Context, e *toolEnv, args json.RawMessage) (*p
 	if strings.TrimSpace(a.Text) == "" {
 		return nil, rpc.InvalidArgument("text is required")
 	}
+	// The text can carry what the model read (logs, pages, transcripts):
+	// keys the card would not show are removed, and the card says so.
+	text, removed := pasteSafe(a.Text)
+	if strings.TrimSpace(text) == "" {
+		return nil, rpc.InvalidArgument("text has nothing to type once control characters are removed (%s)", removed)
+	}
+	a.Text = text
 	if utf8.RuneCountInString(a.Text) > maxInputTextChars {
 		return nil, rpc.InvalidArgument("text is longer than %d characters", maxInputTextChars)
 	}
@@ -653,7 +663,7 @@ func proposeSendInput(ctx context.Context, e *toolEnv, args json.RawMessage) (*p
 	}
 	submit := a.Submit == nil || *a.Submit
 	return &proposal{machine: t, title: "Send input to agent " + label,
-		params: inputParams{AgentID: ag.Id, Agent: label, SessionID: ag.SessionId, Text: a.Text, Submit: submit}}, nil
+		params: inputParams{AgentID: ag.Id, Agent: label, SessionID: ag.SessionId, Text: a.Text, Submit: submit, Removed: removed}}, nil
 }
 
 func proposeStopAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*proposal, error) {

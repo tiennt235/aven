@@ -176,6 +176,10 @@ func TestActionToolsOnlyPropose(t *testing.T) {
 			map[string]any{"worktree_id": "wt_r", "worktree": "remote-fix", "kind": "claude-code"}},
 		{"send_agent_input", `{"agent":"agt_1","text":"yes, allow it\nand continue"}`, "Send input to agent claude-code on auth-fix", "",
 			map[string]any{"agent_id": "agt_1", "agent": "claude-code on auth-fix", "session_id": "ses_1", "text": "yes, allow it\nand continue", "submit": true}},
+		// Keys the card would not show are removed, and the card says what went.
+		{"send_agent_input", `{"agent":"agt_1","text":"echo a\recho b\u001b[A\u0010\u001b[201~x","submit":false}`, "Send input to agent claude-code on auth-fix", "",
+			map[string]any{"agent_id": "agt_1", "agent": "claude-code on auth-fix", "session_id": "ses_1", "text": "echo aecho bx", "submit": false,
+				"removed": "1 paste marker, 1 escape sequence, 2 control characters (CR, U+0010)"}},
 		{"stop_agent", `{"agent":"agt_2"}`, "Stop agent codex", "", map[string]any{"agent_id": "agt_2", "agent": "codex"}},
 		{"create_pull_request", `{"machine":"buildbox","worktree":"remote-fix","title":"Fix remote","body":"Why:\n- it broke","draft":true}`, "Open draft pull request “Fix remote” for remote-fix", "mch_1",
 			map[string]any{"worktree_id": "wt_r", "worktree": "remote-fix", "title": "Fix remote", "body": "Why:\n- it broke", "draft": true}},
@@ -237,6 +241,7 @@ func TestActionToolValidation(t *testing.T) {
 		{"start_agent", `{"machine":"mars","worktree":"auth-fix","kind":"shell"}`, `no machine named "mars"`},
 		{"send_agent_input", `{"agent":"agt_9","text":"hi"}`, `no agent "agt_9"`},
 		{"send_agent_input", `{"agent":"agt_1","text":"  "}`, "text is required"},
+		{"send_agent_input", `{"agent":"agt_1","text":"\u0010\u0010"}`, "nothing to type once control characters are removed"},
 		{"send_agent_input", `{"agent":"agt_1","text":"` + strings.Repeat("x", maxInputTextChars+1) + `"}`, "longer than"},
 		{"stop_agent", `{}`, "agent is required"},
 		{"create_pull_request", `{"worktree":"auth-fix","title":"Fix"}`, "already has open pull request #41"},

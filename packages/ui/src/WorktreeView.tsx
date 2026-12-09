@@ -1,13 +1,15 @@
 import { PanelRight, Plus, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
-import { MenuButton, MenuItem } from "./primitives/Menu.js";
+import { MenuButton, MenuItem, MenuLabel } from "./primitives/Menu.js";
 import { useNarrower } from "./useWidth.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Project, Worktree } from "@aven/protocol";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import type { Project, Session, Worktree } from "@aven/protocol";
+import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
+import { useSettings } from "./settings.js";
 import { RemoveWorktreeConfirm } from "./forms.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
@@ -62,8 +64,17 @@ export function WorktreeView({
   const [removing, setRemoving] = useState(false);
   const action = useAction();
   const connected = state.client !== null;
-  const sessions = [...state.sessions.values()].filter((s) => s.worktreeId === worktree.id).sort(byCreated);
+  const settings = useSettings();
+  const hidden = useHiddenTabs();
+  const all = [...state.sessions.values()].filter((s) => s.worktreeId === worktree.id).sort(byCreated);
+  // Tabs closed with "Keep running in background" are left out until opened again.
+  const sessions = all.filter((s) => !hidden.has(s.id));
+  const hiddenHere = all.filter((s) => hidden.has(s.id));
   const active = sessions.find((s) => s.id === activeSessionId) ?? sessions.at(-1);
+  /** The running tab whose × asked "Stop it / Keep running / Cancel". */
+  const [confirm, setConfirm] = useState<string | null>(null);
+  /** Stopped from a tab: shown as "stopping…", forgotten once they exit. */
+  const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
   // Keep the active tab visible when the strip overflows (many tabs, or the browser pane beside it).
   const tabsEl = useRef<HTMLDivElement>(null);
   // Below this header width Files, Browser and Remove go into a More menu.
@@ -80,6 +91,53 @@ export function WorktreeView({
   const close = async (id: string) => {
     await action.run(() => store.killSession(id, true));
   };
+  const labelOf = (s: Session) => sessionLabel(s, s.agentId ? state.agents.get(s.agentId) : undefined);
+  const focusTab = (id: string) =>
+    [...(tabsEl.current?.querySelectorAll<HTMLElement>("[data-session]") ?? [])]
+      .find((el) => el.dataset.session === id)
+      ?.querySelector<HTMLElement>('[role="tab"]')
+      ?.focus();
+  /** × or middle-click: an exited tab closes; a running one asks first (Settings › Terminal), or stops. */
+  const requestClose = (s: Session) => {
+    if (isExited(s)) return void close(s.id);
+    if (stopping.has(s.id)) return;
+    if (settings.confirmCloseRunning) return setConfirm(s.id);
+    void stop(s);
+  };
+  const stop = async (s: Session) => {
+    setConfirm(null);
+    setStopping((st) => new Set(st).add(s.id));
+    const ok = await action.run(async () => {
+      if (s.agentId) await store.stopAgent(s.agentId);
+      else await store.killSession(s.id, false);
+      return true;
+    });
+    if (!ok) setStopping((st) => without(st, s.id));
+  };
+  const keep = (s: Session) => {
+    setConfirm(null);
+    hideTab(s.id);
+    const next = sessions.filter((x) => x.id !== s.id).at(-1);
+    if (next && s.id === active?.id) onActivate(next.id);
+  };
+  const cancel = (id: string) => {
+    setConfirm(null);
+    focusTab(id);
+  };
+  // Tabs being stopped go away once their session has exited.
+  useEffect(() => {
+    for (const id of stopping) {
+      const s = state.sessions.get(id);
+      if (s && !isExited(s)) continue;
+      setStopping((st) => without(st, id));
+      if (s) void store.killSession(id, true).catch(() => {});
+    }
+  }, [stopping, state.sessions, store]);
+  const confirming = confirm ? sessions.find((s) => s.id === confirm) : undefined;
+  // The session exited or went away while asking: nothing left to ask.
+  useEffect(() => {
+    if (confirm && (!confirming || isExited(confirming))) setConfirm(null);
+  }, [confirm, confirming]);
 
   return (
     <div className="worktree-view">
@@ -175,12 +233,25 @@ export function WorktreeView({
       <div className="wt-split">
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
         <div className="wt-main">
-          <div className="tabs" role="tablist" aria-label="Terminals" ref={tabsEl} onKeyDown={tablistKeys}>
+          <div className="wt-tabbar">
+          <div className="tabs wt-tabs" role="tablist" aria-label="Terminals" ref={tabsEl} onKeyDown={tablistKeys}>
             {sessions.map((s) => {
               const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
               const exited = isExited(s);
+              const isStopping = stopping.has(s.id) && !exited;
               return (
-                <div key={s.id} className={`tab ${s.id === active?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
+                <div
+                  key={s.id}
+                  data-session={s.id}
+                  className={`tab ${s.id === active?.id ? "active" : ""} ${exited ? "exited" : ""}`}
+                  onAuxClick={(e) => {
+                    if (e.button !== 1) return;
+                    e.preventDefault();
+                    requestClose(s);
+                  }}
+                  // Middle button down would start autoscroll on some platforms.
+                  onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+                >
                   <button
                     type="button"
                     role="tab"
@@ -197,14 +268,24 @@ export function WorktreeView({
                       </span>
                     )}
                     <span>{sessionLabel(s, agent)}</span>
-                    {agent ? <span className="tab-status">{statusLabel(agent.status)}</span> : null}
+                    {isStopping ? (
+                      <span className="tab-status">stopping…</span>
+                    ) : agent ? (
+                      <span className="tab-status">{statusLabel(agent.status)}</span>
+                    ) : null}
                     {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
                   </button>
-                  {exited ? (
-                    <button type="button" className="tab-close" aria-label={`Close ${sessionLabel(s, agent)}`} onClick={() => close(s.id)}>
-                      <Icon icon={X} />
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    className="tab-close"
+                    aria-label={`Close ${sessionLabel(s, agent)}`}
+                    title="Close"
+                    data-asking={confirm === s.id ? "" : undefined}
+                    disabled={isStopping}
+                    onClick={() => requestClose(s)}
+                  >
+                    <Icon icon={X} />
+                  </button>
                 </div>
               );
             })}
@@ -220,6 +301,44 @@ export function WorktreeView({
             </button>
             {action.error ? <span className="quiet tab-error">{action.error}</span> : null}
           </div>
+          {hiddenHere.length > 0 ? (
+            <MenuButton
+              label={`${hiddenHere.length} hidden`}
+              buttonLabel={`${hiddenHere.length} hidden ${hiddenHere.length === 1 ? "tab" : "tabs"}`}
+              menuLabel="Hidden tabs"
+              buttonClassName="tab-hidden"
+              menuClassName="tab-hidden-menu"
+            >
+              {(closeMenu) => (
+                <>
+                  <MenuLabel>Hidden in this window</MenuLabel>
+                  {hiddenHere.map((s) => (
+                    <MenuItem
+                      key={s.id}
+                      onClick={() => {
+                        closeMenu();
+                        showTab(s.id);
+                        onActivate(s.id);
+                      }}
+                    >
+                      <span>Show {labelOf(s)}</span>
+                      {isExited(s) ? <span className="muted">exited {s.exitCode}</span> : null}
+                    </MenuItem>
+                  ))}
+                </>
+              )}
+            </MenuButton>
+          ) : null}
+          </div>
+
+          {confirming ? (
+            <CloseConfirm
+              label={labelOf(confirming)}
+              onStop={() => void stop(confirming)}
+              onKeep={() => keep(confirming)}
+              onCancel={() => cancel(confirming.id)}
+            />
+          ) : null}
 
           {active?.agentId && state.agents.get(active.agentId)?.statusDetail ? (
             <div className="agent-banner">
@@ -237,7 +356,11 @@ export function WorktreeView({
                 {state.errors.sessions ? (
                   <ErrorState message={state.errors.sessions} className="centered" />
                 ) : (
-                  <EmptyState className="centered">No terminals here. Open a shell with + or start an agent.</EmptyState>
+                  <EmptyState className="centered">
+                    {hiddenHere.length > 0
+                      ? `${hiddenHere.length} hidden in this window: show them from "${hiddenHere.length} hidden", or open a shell with +.`
+                      : "No terminals here. Open a shell with + or start an agent."}
+                  </EmptyState>
                 )}
               </div>
             ) : null}
@@ -247,6 +370,43 @@ export function WorktreeView({
       </div>
       {panelOpen && panelSheet && onTogglePanel ? <div className="ctx-scrim" aria-hidden onClick={onTogglePanel} /> : null}
       {panelOpen ? panel : null}
+      </div>
+    </div>
+  );
+}
+
+function without<T>(set: ReadonlySet<T>, v: T): ReadonlySet<T> {
+  const next = new Set(set);
+  next.delete(v);
+  return next;
+}
+
+/**
+ * The instant window's question for a running tab, under the strip. Focus
+ * starts on Cancel; Escape cancels (focus goes back to the tab).
+ */
+function CloseConfirm({ label, onStop, onKeep, onCancel }: { label: string; onStop: () => void; onKeep: () => void; onCancel: () => void }) {
+  const cancelBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancelBtn.current?.focus(), []);
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    onCancel();
+  };
+  return (
+    <div className="confirm wt-confirm" role="alertdialog" aria-label="Session still running" aria-describedby="wt-confirm-text" onKeyDown={onKey}>
+      <p id="wt-confirm-text">{label} is still running.</p>
+      <div className="row">
+        <button type="button" className="btn danger" onClick={onStop}>
+          Stop it
+        </button>
+        <button type="button" className="btn" onClick={onKeep}>
+          Keep running in background
+        </button>
+        <button type="button" className="btn ghost" ref={cancelBtn} onClick={onCancel}>
+          Cancel
+        </button>
       </div>
     </div>
   );

@@ -84,6 +84,18 @@ export function SettingsView({
         </p>
       </section>
 
+      <section className="panel" aria-label="Terminal">
+        <h2>Terminal</h2>
+        <label className="setting setting-check">
+          <input type="checkbox" checked={settings.confirmCloseRunning} onChange={(e) => setSetting("confirmCloseRunning", e.target.checked)} />
+          <span>Ask before closing a running terminal</span>
+        </label>
+        <p className="quiet">
+          Closing a worktree tab whose shell or agent still runs asks whether to stop it or keep it running in the background. Off: the ×
+          stops it. Saved on this device.
+        </p>
+      </section>
+
       {projectsFolder ? (
         <section className="panel" aria-label="Projects folder">
           <h2>Projects folder</h2>

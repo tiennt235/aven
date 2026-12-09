@@ -3,11 +3,14 @@ package ports
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,10 +42,21 @@ func fakeChrome(t *testing.T, body string) (argsFile string) {
 	return argsFile
 }
 
+// devToolsServer serves /json/version on a free port, as Chromium would.
+func devToolsServer(t *testing.T) int {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("{}"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.Listener.Addr().(*net.TCPAddr).Port
+}
+
 func TestBrowserFake(t *testing.T) {
-	args := fakeChrome(t, `echo "[0101/000000.000:ERROR:x] noise" >&2
-echo "DevTools listening on ws://127.0.0.1:9333/devtools/browser/abc-123" >&2
-exec /bin/sleep 300`)
+	port := devToolsServer(t)
+	args := fakeChrome(t, fmt.Sprintf(`echo "[0101/000000.000:ERROR:x] noise" >&2
+echo "DevTools listening on ws://127.0.0.1:%d/devtools/browser/abc-123" >&2
+exec /bin/sleep 300`, port))
 	c, bus, _ := start(t, nil, nil, Options{})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -53,7 +67,7 @@ exec /bin/sleep 300`)
 		t.Fatalf("list = %v", l)
 	}
 	b := wantOK(t, c.Call(startBrowserReq(false))).GetBrowser()
-	if b.State != avenv1.BrowserState_BROWSER_STATE_RUNNING || b.CdpPort != 9333 || b.BrowserWsUrl != "ws://127.0.0.1:9333/devtools/browser/abc-123" || b.WorktreeId != "wt_1" {
+	if b.State != avenv1.BrowserState_BROWSER_STATE_RUNNING || b.CdpPort != uint32(port) || b.BrowserWsUrl != fmt.Sprintf("ws://127.0.0.1:%d/devtools/browser/abc-123", port) || b.WorktreeId != "wt_1" {
 		t.Fatalf("browser = %v", b)
 	}
 	raw, _ := os.ReadFile(args)
@@ -94,6 +108,26 @@ exec /bin/sleep 300`)
 		t.Fatal("headed browser got --headless")
 	}
 	wantOK(t, c.Call(stopBrowserReq(b.Id)))
+}
+
+func TestBrowserDevToolsNeverReady(t *testing.T) {
+	// A port that refuses connections: reported, but never serves.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	fakeChrome(t, fmt.Sprintf(`echo "DevTools listening on ws://127.0.0.1:%d/devtools/browser/x" >&2
+exec /bin/sleep 300`, port))
+	old := browserStartTimeout
+	browserStartTimeout = time.Second
+	t.Cleanup(func() { browserStartTimeout = old })
+	c, _, svc := start(t, nil, nil, Options{})
+	wantErr(t, c.Call(startBrowserReq(false)), avenv1.ErrorCode_ERROR_CODE_INTERNAL, "DevTools endpoint")
+	if l := svc.listBrowsers(); len(l.Browsers) != 0 {
+		t.Fatalf("browser left running: %v", l.Browsers)
+	}
 }
 
 func TestBrowserCrashAndMissing(t *testing.T) {
@@ -144,7 +178,9 @@ func TestBrowserReal(t *testing.T) {
 	if err != nil {
 		t.Skipf("Chromium is installed but cannot start here: %v", err)
 	}
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(fmt.Sprintf("http://127.0.0.1:%d/json/version", b.CdpPort))
+	// startBrowser waited for this endpoint to answer; a slow runner still
+	// gets a generous per-request timeout.
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Get(fmt.Sprintf("http://127.0.0.1:%d/json/version", b.CdpPort))
 	if err != nil {
 		t.Fatalf("DevTools endpoint: %v", err)
 	}
@@ -153,4 +189,50 @@ func TestBrowserReal(t *testing.T) {
 		t.Fatalf("browser = %v, status %d", b, resp.StatusCode)
 	}
 	wantOK(t, c.Call(stopBrowserReq(b.Id)))
+}
+
+func TestWaitDevToolsPollsUntilReady(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/json/version" {
+			http.NotFound(w, r)
+			return
+		}
+		if calls.Add(1) < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte("{}"))
+	}))
+	defer srv.Close()
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	if err := waitDevTools(context.Background(), port, time.Now().Add(10*time.Second), nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := calls.Load(); n != 3 {
+		t.Fatalf("%d requests, want 3", n)
+	}
+}
+
+func TestWaitDevToolsDeadlineAndExit(t *testing.T) {
+	// A listener that accepts and never answers, like a busy Chromium.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+	began := time.Now()
+	err = waitDevTools(context.Background(), port, time.Now().Add(500*time.Millisecond), nil)
+	if err == nil {
+		t.Fatal("no error from a server that never answers")
+	}
+	if d := time.Since(began); d > 3*time.Second {
+		t.Fatalf("waited %v past a 500ms deadline", d)
+	}
+	exited := make(chan struct{})
+	close(exited)
+	if err := waitDevTools(context.Background(), port, time.Now().Add(10*time.Second), exited); err == nil || time.Since(began) > 6*time.Second {
+		t.Fatalf("exit not seen: %v after %v", err, time.Since(began))
+	}
 }

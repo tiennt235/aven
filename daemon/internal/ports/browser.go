@@ -3,8 +3,10 @@ package ports
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -158,6 +160,7 @@ func (s *Service) startBrowser(ctx context.Context, req *avenv1.StartBrowserRequ
 	}()
 	go func() { s.browserExited(b, cmd.Wait()) }()
 
+	deadline := time.Now().Add(browserStartTimeout)
 	timeout := time.NewTimer(browserStartTimeout)
 	defer timeout.Stop()
 	poll := time.NewTicker(100 * time.Millisecond)
@@ -185,6 +188,16 @@ func (s *Service) startBrowser(ctx context.Context, req *avenv1.StartBrowserRequ
 	if u, err := url.Parse(ws); err == nil {
 		port, _ = strconv.Atoi(u.Port())
 	}
+	// The port is reported once Chromium listens, but on a slow machine
+	// its DevTools HTTP server can take seconds more to answer: wait for
+	// it, so callers get a browser they can connect to.
+	if err := waitDevTools(ctx, port, deadline, b.exited); err != nil {
+		s.stopBrowser(b.pb.Id)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "browser DevTools endpoint on port %d not ready within %v: %v", port, browserStartTimeout, err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if b.pb.State == avenv1.BrowserState_BROWSER_STATE_STARTING {
@@ -194,6 +207,53 @@ func (s *Service) startBrowser(ctx context.Context, req *avenv1.StartBrowserRequ
 		s.publishBrowserLocked(b)
 	}
 	return proto.Clone(b.pb).(*avenv1.BrowserInstance), nil
+}
+
+// waitDevTools polls http://127.0.0.1:port/json/version until it answers
+// 200, with backoff, until deadline. It returns the last failure.
+func waitDevTools(ctx context.Context, port int, deadline time.Time, exited <-chan struct{}) error {
+	if port == 0 {
+		return errors.New("no port in the DevTools URL")
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	u := fmt.Sprintf("http://127.0.0.1:%d/json/version", port)
+	wait, attempt := 50*time.Millisecond, 2*time.Second
+	for {
+		err := getDevTools(ctx, u, attempt)
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-exited:
+			return errors.New("browser exited")
+		case <-time.After(wait):
+		}
+		// A slow server gets longer per-attempt waits, not more requests.
+		wait = min(2*wait, time.Second)
+		attempt = min(2*attempt, 10*time.Second)
+	}
+}
+
+func getDevTools(ctx context.Context, u string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("GET %s: %s", u, resp.Status)
+	}
+	return nil
 }
 
 // readActivePort reads <profile>/DevToolsActivePort ("port\n/devtools/browser/<id>").

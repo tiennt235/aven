@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# macOS CI only. Trusts or untrusts the self-signed "Aven Self-Signed Code
-# Signing" certificate from CSC_LINK (base64 .p12) / CSC_KEY_PASSWORD.
+# macOS CI only. Trusts the self-signed "Aven Self-Signed Code Signing"
+# certificate from CSC_LINK (base64 .p12) / CSC_KEY_PASSWORD for code
+# signing, before electron-builder: its identity lookup (security
+# find-identity -v) only lists trusted identities.
 #
-#   scripts/ci/mac-cert.sh trust     before electron-builder: its identity
-#                                    lookup (security find-identity -v) only
-#                                    lists trusted identities
-#   scripts/ci/mac-cert.sh untrust   after signing, so later checks see the
-#                                    certificate the way users' Macs do
+#   scripts/ci/mac-cert.sh trust
+#
+# There is no untrust: removing the trust waits for a GUI authorization that
+# a runner never answers. Signing runners are thrown away instead, and the
+# checks that must see the certificate as users' Macs do run on a fresh
+# runner (update-gate.yml). sudo -n fails instead of waiting for a password.
 #
 # Prints nothing from the certificate or key. Only the public certificate is
 # written to disk (RUNNER_TEMP), the .p12 copy is removed at once.
@@ -30,17 +33,11 @@ case "${1:-}" in
     security import "$dir/cert.p12" -k "$kc" -f pkcs12 -P "$CSC_KEY_PASSWORD" >/dev/null
     security find-certificate -c "$NAME" -p "$kc" > "$pem"
     [ -s "$pem" ] || { echo "no certificate named \"$NAME\" in CSC_LINK" >&2; exit 1; }
-    sudo security add-trusted-cert -d -r trustRoot -p codeSign -k "$SYSTEM" "$pem"
+    sudo -n security add-trusted-cert -d -r trustRoot -p codeSign -k "$SYSTEM" "$pem"
     echo "trusted \"$NAME\" for code signing"
     ;;
-  untrust)
-    [ -f "$pem" ] || { echo "nothing to untrust"; exit 0; }
-    sudo security remove-trusted-cert -d "$pem" || true
-    sudo security delete-certificate -c "$NAME" "$SYSTEM" >/dev/null 2>&1 || true
-    echo "removed trust for \"$NAME\""
-    ;;
   *)
-    echo "usage: $0 trust|untrust" >&2
+    echo "usage: $0 trust" >&2
     exit 2
     ;;
 esac

@@ -82,12 +82,18 @@ jobs:
             echo "AVEN_VERSION=v0.0.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
       - name: Trust the signing certificate (macOS)
+        # Never untrusted: the runner is thrown away after the job (removing
+        # the trust waits for a GUI prompt). The checks that need an
+        # untrusting Mac run on a fresh runner in update-gate.yml.
         if: runner.os == 'macOS' && env.HAS_MAC_CERT == 'true'
+        timeout-minutes: 5
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
         run: scripts/ci/mac-cert.sh trust
       - name: Build avend, web client, desktop packages
+        # Signs on macOS: a keychain prompt fails the step, not the job.
+        timeout-minutes: 40
         # scripts/dist.mjs: avend for every target, apps/web, the desktop
         # bundle, then one electron-builder run for every arch.
         # The signing secrets reach the macOS build only; dist.mjs drops
@@ -96,10 +102,8 @@ jobs:
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
         run: node scripts/dist.mjs --arch ${{ matrix.arch }}
-      - name: Untrust the signing certificate (macOS)
-        if: always() && runner.os == 'macOS'
-        run: scripts/ci/mac-cert.sh untrust
       - name: Check the macOS signature
+        timeout-minutes: 5
         # An app with no valid signature opens as "damaged" on Apple Silicon;
         # one without the Aven identity can never update in place.
         if: runner.os == 'macOS'

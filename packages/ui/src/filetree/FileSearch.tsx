@@ -61,25 +61,25 @@ export function FileSearch({
 
   const names = useNameSearch(client, root, mode === "name" ? query : "");
   const text = useTextSearch(client, root, mode === "text" ? query : "", { caseSensitive, wholeWord, regex, include, exclude });
-  const [active, setActive] = useState(0);
-  // A new query starts at the top. The same query's results arriving again
-  // (a stream, a refresh) keep the highlighted file, so Enter opens what the
-  // user picked. `shown` is what the last commit highlighted.
-  const shown = useRef<{ query: string; path: string | undefined }>({ query: "", path: undefined });
-  useEffect(() => {
-    const keep = shown.current.query === query ? names.files.findIndex((f) => f.path === shown.current.path) : -1;
-    setActive(keep >= 0 ? keep : 0);
-  }, [names.files, query]);
-  useEffect(() => {
-    shown.current = { query, path: names.files[active]?.path };
-  }, [names.files, query, active]);
+  // The highlight is the picked file's path for the query it was picked in,
+  // and the row index is worked out from it on every render: a new query
+  // starts at the top, and the same query's results arriving again (a stream,
+  // a refresh) keep the pick, so Enter opens what the user chose. No effect
+  // resets it, so a key pressed as results land is never undone.
+  const [pick, setPick] = useState<{ query: string; path: string } | null>(null);
+  const picked = pick && pick.query === query ? names.files.findIndex((f) => f.path === pick.path) : -1;
+  const active = picked >= 0 ? picked : 0;
+  const setActive = (i: number) => {
+    const f = names.files[i];
+    if (f) setPick({ query, path: f.path });
+  };
 
   const onInputKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (mode === "name" && names.files.length > 0) {
       const n = names.files.length;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        setActive((a) => (a + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+        setActive((active + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
       } else if (e.key === "Enter") {
         e.preventDefault();
         const f = names.files[active];

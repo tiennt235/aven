@@ -2,7 +2,7 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -303,6 +303,23 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     // A second click returns the same state.
     expect((await client.resolveAssistantAction(card[0]!.id, false)).status).toBe(AssistantActionStatus.DONE);
     await client.deleteAssistantThread(threadId);
+  });
+
+  it("refuses a busy local port and a remote host that is not a hostname", async () => {
+    const busy = createServer();
+    await new Promise<void>((r) => busy.listen(0, "127.0.0.1", r));
+    const port = (busy.address() as AddressInfo).port;
+    try {
+      // Checked before the machine is dialed: no machine is needed.
+      await expect(client.startPortForward({ machineId: "m_none", remotePort: 80, localPort: port })).rejects.toMatchObject({
+        code: ErrorCode.ALREADY_EXISTS,
+        message: `local port ${port} is in use`,
+      });
+      await expect(client.startPortForward({ machineId: "m_none", remotePort: 80, remoteHost: "http://db" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+      expect((await client.listPortForwards()).forwards).toEqual([]);
+    } finally {
+      busy.close();
+    }
   });
 
   it("reads a vault's link graph", async () => {

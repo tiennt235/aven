@@ -560,22 +560,36 @@ export class FakeDaemon {
     this.emit({ case: "portsChanged", value: { ports: this.ports } });
   }
 
-  /** Host: forwards machine:port to a local port (idempotent per machine, host and port). */
-  startPortForward(machineId: string, remotePort: number, remoteHost = "127.0.0.1", auto = false): PortForward {
+  /** Local ports something else holds: a forward asking for one fails "in use". */
+  readonly busyLocalPorts = new Set<number>();
+
+  /**
+   * Host: forwards machine:port to a local port (idempotent per machine, host
+   * and port). Like avend: a given local port is used or fails "in use", and
+   * a new local port for an existing forward moves it (same id).
+   */
+  startPortForward(machineId: string, remotePort: number, remoteHost = "127.0.0.1", auto = false, localPort = 0): PortForward {
     if (!machineId) throw new Fail(ErrorCode.INVALID_ARGUMENT, "machine_id is required (the host needs no forward)");
+    if (!remotePort || remotePort > 65535 || localPort > 65535) throw new Fail(ErrorCode.INVALID_ARGUMENT, "invalid port");
+    const host = remoteHost.trim() || "127.0.0.1";
+    if (/:\/\/|\s|[/?#@]/.test(host)) throw new Fail(ErrorCode.INVALID_ARGUMENT, `remote_host "${host}" is not a hostname: give a hostname or IP address, such as 127.0.0.1 or db.internal`);
     this.daemonFor(machineId);
-    const host = remoteHost || "127.0.0.1";
     const prev = [...this.forwards.values()].find((f) => f.machineId === machineId && f.remotePort === remotePort && f.remoteHost === host);
-    if (prev) return prev;
-    const localPort = this.nextLocalPort++;
+    if (prev && (!localPort || localPort === prev.localPort)) return prev;
+    const taken = (p: number) => this.busyLocalPorts.has(p) || [...this.forwards.values()].some((f) => f.localPort === p);
+    if (localPort && taken(localPort)) throw new Fail(ErrorCode.ALREADY_EXISTS, `local port ${localPort} is in use`);
+    if (!localPort) {
+      localPort = this.nextLocalPort++;
+      while (taken(localPort)) localPort = this.nextLocalPort++;
+    }
     const fw = create(PortForwardSchema, {
-      id: this.id("fwd"),
+      id: prev?.id ?? this.id("fwd"),
       machineId,
       remoteHost: host,
       remotePort,
       localPort,
       state: PortForwardState.ACTIVE,
-      auto,
+      auto: prev ? false : auto,
       localUrl: `http://127.0.0.1:${localPort}`,
     });
     this.forwards.set(fw.id, fw);
@@ -949,7 +963,7 @@ export class FakeDaemon {
       case "listPortForwards":
         return { case: "portForwardList", value: { forwards: [...this.forwards.values()], autoForwardMachines: [...this.autoForward] } };
       case "startPortForward":
-        return { case: "portForward", value: this.startPortForward(x.value.machineId, x.value.remotePort, x.value.remoteHost) };
+        return { case: "portForward", value: this.startPortForward(x.value.machineId, x.value.remotePort, x.value.remoteHost, false, x.value.localPort) };
       case "stopPortForward": {
         if (!this.forwards.delete(x.value.forwardId)) throw new Fail(ErrorCode.NOT_FOUND, "forward not found");
         this.emit({ case: "portForwardRemoved", value: x.value.forwardId });

@@ -206,7 +206,8 @@ export const ListPortForwardsRequestSchema: GenMessage<ListPortForwardsRequest> 
 
 /**
  * Idempotent: an existing forward for (machine, remote_host, remote_port)
- * is returned as is.
+ * is returned as is, unless local_port names a different port: then the
+ * forward moves there (same id; ALREADY_EXISTS and unchanged when busy).
  *
  * @generated from message aven.v1.StartPortForwardRequest
  */
@@ -222,14 +223,16 @@ export type StartPortForwardRequest = Message<"aven.v1.StartPortForwardRequest">
   remotePort: number;
 
   /**
-   * Defaults to 127.0.0.1.
+   * As the machine sees it: a hostname or IP address (no scheme, port or
+   * spaces; INVALID_ARGUMENT otherwise). Defaults to 127.0.0.1.
    *
    * @generated from field: string remote_host = 3;
    */
   remoteHost: string;
 
   /**
-   * 0 tries remote_port, then any free port.
+   * 0 tries remote_port, then any free port. Any other port is used as
+   * given, or the call fails ALREADY_EXISTS ("local port N is in use").
    *
    * @generated from field: uint32 local_port = 4;
    */

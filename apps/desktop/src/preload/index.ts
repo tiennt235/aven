@@ -27,6 +27,7 @@ const bridge: AvenBridge = {
   pickDirectory: () => ipcRenderer.invoke(IPC.pickDirectory) as Promise<string | null>,
   getPathForFile: (file) => webUtils.getPathForFile(file) || null,
   openExternal: (url) => ipcRenderer.send(IPC.openExternal, url),
+  copyText: (text) => ipcRenderer.invoke(IPC.copyText, text) as Promise<void>,
   browser: {
     create: (tabId, url) => cmd({ op: "create", tabId, url }),
     navigate: (tabId, url) => cmd({ op: "navigate", tabId, url }),

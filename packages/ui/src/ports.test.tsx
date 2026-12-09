@@ -10,6 +10,7 @@ import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, openFromWorkspace, sidebar, switchMachine } from "./test/nav.js";
 import { hostReachable, normalizeAddress } from "./urls.js";
 import { Store } from "./store.js";
+import { worktreeLabel } from "./model.js";
 
 afterEach(() => resetSettings());
 
@@ -180,7 +181,7 @@ describe("ports panel", () => {
     fireEvent.click(portsTab);
     const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("group", { name: "Ports" });
     expect(within(strip).queryByText("5432")).toBeNull();
-    fireEvent.click(within(strip).getByRole("button", { name: /8000/ }));
+    fireEvent.click(within(strip).getByRole("button", { name: /^8000/ }));
     await waitFor(() => expect(openExternal).toHaveBeenCalled());
     expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 8000 }]);
     expect(openExternal).toHaveBeenCalledWith([...d.forwards.values()][0]!.localUrl);
@@ -396,5 +397,221 @@ describe("Coder", () => {
     await openCoderTab();
     const again = await screen.findByRole("listitem", { name: "Workspace web" });
     expect(within(again).getByRole("button", { name: "Machine: web" })).toBeTruthy();
+  });
+});
+
+describe("choosing ports and forwarding anything", () => {
+  const dialog = (name: string | RegExp) => screen.findByRole("dialog", { name });
+  const setField = (root: HTMLElement, name: string, value: string) => fireEvent.change(within(root).getByRole("textbox", { name }), { target: { value } });
+
+  it("forwards to a chosen local port, checks it, and shows the daemon's in-use error", async () => {
+    const { d, remote, machineId } = seeded();
+    remote.setPorts([{ port: 3000, address: "127.0.0.1", processName: "next-server" }]);
+    d.busyLocalPorts.add(4000);
+    start(d);
+    await selectMachine("build-01");
+    const row = await within(await ports()).findByRole("row", { name: "Port 3000" });
+    fireEvent.click(within(row).getByRole("button", { name: "More ways to forward port 3000" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Forward to port…" }));
+    const dlg = await dialog("Forward port 3000");
+    // The field starts at the remote port.
+    expect((within(dlg).getByRole("textbox", { name: "Local port" }) as HTMLInputElement).value).toBe("3000");
+
+    for (const bad of ["abc", "0", "70000"]) {
+      setField(dlg, "Local port", bad);
+      fireEvent.click(within(dlg).getByRole("button", { name: "Forward" }));
+      expect(within(dlg).getByRole("alert").textContent).toBe("A port is a number from 1 to 65535");
+    }
+    expect(d.callsOf("startPortForward")).toEqual([]);
+
+    setField(dlg, "Local port", "4000");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Forward" }));
+    expect((await within(dlg).findByRole("alert")).textContent).toBe("local port 4000 is in use");
+    expect(d.forwards.size).toBe(0);
+
+    setField(dlg, "Local port", "4001");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Forward" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Forward port 3000" })).toBeNull());
+    expect(d.callsOf("startPortForward").at(-1)).toMatchObject({ machineId, remotePort: 3000, localPort: 4001 });
+    expect([...d.forwards.values()][0]!.localPort).toBe(4001);
+    expect(await within(row).findByText("→ 4001")).toBeTruthy();
+  });
+
+  it("changes an active forward's local port in one step, keeping it when the port is busy", async () => {
+    const { d, remote, machineId } = seeded();
+    remote.setPorts([{ port: 3000, address: "127.0.0.1" }]);
+    const fw = d.startPortForward(machineId, 3000);
+    d.busyLocalPorts.add(5000);
+    start(d);
+    await selectMachine("build-01");
+    const list = await within(await ports()).findByRole("table", { name: "Forwards" });
+    fireEvent.click(within(within(list).getByRole("row", { name: "Forward 3000" })).getByRole("button", { name: "Change port…" }));
+    const dlg = await dialog("Change local port for build-01:3000");
+    expect((within(dlg).getByRole("textbox", { name: "Local port" }) as HTMLInputElement).value).toBe(String(fw.localPort));
+
+    setField(dlg, "Local port", "5000");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Change port" }));
+    expect((await within(dlg).findByRole("alert")).textContent).toBe("local port 5000 is in use");
+    expect(d.forwards.get(fw.id)!.localPort).toBe(fw.localPort);
+
+    setField(dlg, "Local port", "5001");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Change port" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Same forward (id), new port: no separate stop and start.
+    expect(d.callsOf("stopPortForward")).toEqual([]);
+    expect([...d.forwards.values()].map((f) => [f.id, f.localPort])).toEqual([[fw.id, 5001]]);
+    await waitFor(() => expect(within(list).getByRole("row", { name: "Forward 3000" }).textContent).toContain("127.0.0.1:5001"));
+  });
+
+  it("Forward port… forwards any host and port the machine reaches, and refuses the host", async () => {
+    const { d, machineId } = seeded();
+    start(d);
+    await selectMachine("build-01");
+    fireEvent.click(within(await ports()).getByRole("button", { name: "Forward port…" }));
+    const dlg = await dialog("Forward port");
+    const machineBox = within(dlg).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
+    expect(machineBox.value).toBe(machineId);
+    expect((within(dlg).getByRole("textbox", { name: "Remote host" }) as HTMLInputElement).value).toBe("127.0.0.1");
+
+    // The host: no forward needed, and nothing to submit.
+    fireEvent.change(machineBox, { target: { value: "" } });
+    expect(within(dlg).getByRole("status").textContent).toMatch(/Ports on this computer need no forward/);
+    expect((within(dlg).getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(machineBox, { target: { value: machineId } });
+
+    // Field checks before anything is sent.
+    setField(dlg, "Remote host", "http://db.internal");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Forward" }));
+    expect(within(dlg).getByText(/Leave out the scheme/)).toBeTruthy();
+    expect(within(dlg).getByText("Enter a port")).toBeTruthy();
+    setField(dlg, "Remote host", "db internal");
+    setField(dlg, "Remote port", "5432");
+    setField(dlg, "Local port", "99999");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Forward" }));
+    expect(within(dlg).getByText("A hostname has no spaces")).toBeTruthy();
+    expect(within(dlg).getByText("A port is a number from 1 to 65535")).toBeTruthy();
+    expect(d.callsOf("startPortForward")).toEqual([]);
+
+    // A daemon error shows inline and keeps the form.
+    d.busyLocalPorts.add(15432);
+    setField(dlg, "Remote host", "10.0.3.7");
+    setField(dlg, "Local port", "15432");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Forward" }));
+    expect((await within(dlg).findByRole("alert")).textContent).toBe("local port 15432 is in use");
+
+    setField(dlg, "Local port", "");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Forward" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(d.callsOf("startPortForward").at(-1)).toMatchObject({ machineId, remoteHost: "10.0.3.7", remotePort: 5432, localPort: 0 });
+    const list = await within(await ports()).findByRole("table", { name: "Forwards" });
+    expect(within(list).getByRole("row", { name: "Forward 10.0.3.7:5432" })).toBeTruthy();
+  });
+
+  it("starts Forward port… on the first remote from the host, and from the palette", async () => {
+    const { d, machineId } = seeded();
+    start(d);
+    fireEvent.click(within(await ports()).getByRole("button", { name: "Forward port…" }));
+    let dlg = await dialog("Forward port");
+    expect((within(dlg).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement).value).toBe(machineId);
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+    const pal = await screen.findByRole("dialog", { name: "Command palette" });
+    fireEvent.change(within(pal).getByRole("combobox", { name: "Search Aven" }), { target: { value: "forward port" } });
+    fireEvent.click(within(pal).getByRole("option", { name: /Forward port…/ }));
+    dlg = await dialog("Forward port");
+    expect((within(dlg).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement).value).toBe(machineId);
+  });
+
+  it("copies a forward's URL through the shell's clipboard and says so", async () => {
+    const { d, remote, machineId } = seeded();
+    remote.setPorts([{ port: 3000, address: "127.0.0.1" }]);
+    const fw = d.startPortForward(machineId, 3000);
+    const copyText = vi.fn(() => Promise.resolve());
+    start(d, { copyText });
+    await selectMachine("build-01");
+    const row = await within(await ports()).findByRole("row", { name: "Port 3000" });
+    fireEvent.click(within(row).getByRole("button", { name: "Copy URL" }));
+    expect(copyText).toHaveBeenCalledWith(`http://127.0.0.1:${fw.localPort}/`);
+    expect(await screen.findByText(`Copied http://127.0.0.1:${fw.localPort}/`)).toBeTruthy();
+
+    copyText.mockImplementationOnce(() => Promise.reject(new Error("no clipboard")));
+    const list = within(await ports()).getByRole("table", { name: "Forwards" });
+    fireEvent.click(within(within(list).getByRole("row", { name: "Forward 3000" })).getByRole("button", { name: "Copy URL" }));
+    expect(await screen.findByText(/Could not copy .*no clipboard/)).toBeTruthy();
+  });
+
+  it("forwards to a chosen port from the worktree's Ports tab, and offers Forward port… there", async () => {
+    const { d, remote, machineId, remoteWt } = seeded();
+    remote.setPorts([{ port: 8000, address: "127.0.0.1", processName: "uvicorn", worktreeId: remoteWt.id }]);
+    const copyText = vi.fn(() => Promise.resolve());
+    start(d, { copyText });
+    await selectMachine("build-01");
+    fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
+    fireEvent.click(await screen.findByRole("tab", { name: "Ports1" }));
+    const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("group", { name: "Ports" });
+    fireEvent.click(within(strip).getByRole("button", { name: "Port 8000 options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Forward to port…" }));
+    const dlg = await dialog("Forward port 8000");
+    setField(dlg, "Local port", "18000");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Forward" }));
+    await waitFor(() => expect(d.forwards.size).toBe(1));
+    expect([...d.forwards.values()][0]).toMatchObject({ machineId, remotePort: 8000, localPort: 18000 });
+    expect(await within(strip).findByText("→ 18000")).toBeTruthy();
+
+    // A forwarded chip's menu copies, moves and stops it.
+    fireEvent.click(within(strip).getByRole("button", { name: "Port 8000 options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy URL" }));
+    expect(copyText).toHaveBeenCalledWith("http://127.0.0.1:18000/");
+    fireEvent.click(within(strip).getByRole("button", { name: "Port 8000 options" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop forward" }));
+    await waitFor(() => expect(d.forwards.size).toBe(0));
+
+    fireEvent.click(within(strip).getByRole("button", { name: "Forward port…" }));
+    expect((within(await dialog("Forward port")).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement).value).toBe(machineId);
+  });
+});
+
+describe("Home: Forwarded ports", () => {
+  it("is absent without forwards", async () => {
+    const { d } = seeded();
+    start(d);
+    await screen.findByRole("region", { name: "Projects" }).catch(() => undefined);
+    await within(main()).findByRole("heading", { name: "Machines" });
+    expect(screen.queryByRole("region", { name: "Forwarded ports" })).toBeNull();
+  });
+
+  it("lists every forward with its state, process and worktree, and opens, copies and stops them", async () => {
+    const { d, remote, machineId, remoteWt } = seeded();
+    remote.setPorts([{ port: 3000, address: "127.0.0.1", processName: "next-server", worktreeId: remoteWt.id }]);
+    const a = d.startPortForward(machineId, 3000);
+    const b = d.startPortForward(machineId, 5432, "10.0.3.7");
+    const c = d.startPortForward(machineId, 9000);
+    d.updateForward(b.id, { state: PortForwardState.WAITING, error: "waiting for machine build-01" });
+    d.updateForward(c.id, { state: PortForwardState.ERROR, error: "nothing listening on 127.0.0.1:9000" });
+    const copyText = vi.fn(() => Promise.resolve());
+    const { openExternal } = start(d, { copyText });
+    const card = await screen.findByRole("region", { name: "Forwarded ports" });
+    const item = (name: string) => within(card).getByRole("listitem", { name });
+    await waitFor(() => expect(item("Forward build-01:3000").textContent).toContain("next-server"));
+    expect(item("Forward build-01:3000").textContent).toContain(`3000 → ${a.localPort}`);
+    expect(item("Forward build-01:3000").textContent).toContain("active");
+    expect(item("Forward build-01:3000").textContent).toContain(`next-server · ${worktreeLabel(remoteWt, "api")}`);
+    expect(item("Forward build-01:10.0.3.7:5432").textContent).toContain("waiting");
+    expect(item("Forward build-01:9000").textContent).toContain("nothing listening on 127.0.0.1:9000");
+
+    fireEvent.click(within(item("Forward build-01:3000")).getByRole("button", { name: "Open" }));
+    expect(openExternal).toHaveBeenCalledWith(a.localUrl);
+    fireEvent.click(within(item("Forward build-01:3000")).getByRole("button", { name: "Copy URL" }));
+    expect(copyText).toHaveBeenCalledWith(`http://127.0.0.1:${a.localPort}/`);
+    fireEvent.click(within(item("Forward build-01:9000")).getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(within(card).queryByRole("listitem", { name: "Forward build-01:9000" })).toBeNull());
+    expect(d.forwards.has(c.id)).toBe(false);
+
+    // Manage: the host's Machines page, which lists every machine's forwards.
+    fireEvent.click(within(card).getByRole("button", { name: "Manage" }));
+    const list = await within(await ports()).findByRole("table", { name: "Forwards" });
+    expect(within(list).getAllByRole("row").map((r) => r.getAttribute("aria-label"))).toEqual(["Forward build-01:3000", "Forward build-01:10.0.3.7:5432"]);
+    expect(within(within(list).getByRole("row", { name: "Forward build-01:3000" })).getByRole("button", { name: "Copy URL" })).toBeTruthy();
   });
 });

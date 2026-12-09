@@ -822,10 +822,10 @@ button.caret-btn:hover { background: var(--surface-hover); color: var(--foregrou
 .ports-table td:first-child, .ports-table th:first-child { width: 64px; }
 .ports-table td:nth-child(2), .ports-table th:nth-child(2) { width: 96px; }
 .ports-table td:nth-child(4), .ports-table th:nth-child(4) { width: 120px; }
-.ports-table td:last-child, .ports-table th:last-child { width: 230px; }
+.ports-table td:last-child, .ports-table th:last-child { width: 300px; }
 .forwards-table td:first-child { width: 150px; font-weight: 400; }
-.forwards-table td.num { width: 120px; }
-.forwards-table td:last-child { width: 70px; }
+.forwards-table td.num { width: 110px; }
+.forwards-table td:last-child { width: 330px; }
 .port-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
 .port-actions .tag { font-family: var(--font-code); }
 .link-btn { border: 0; background: transparent; padding: 0; color: var(--aven-accent); font: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -1002,13 +1002,14 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   }
   .table.ports-table tbody tr:first-child, .table.forwards-table tr:first-child { border-top: 0; }
   .table.ports-table td, .table.forwards-table td { border: 0; padding: 0; width: auto !important; min-width: 0; }
-  .ports-table tr { grid-template-areas: "num addr act" "proc proc proc" "wt wt wt"; }
+  .ports-table tr { grid-template-areas: "num addr addr" "proc proc proc" "wt wt wt" "act act act"; }
   .ports-table .port-num { grid-area: num; font-weight: 600; }
   .ports-table .port-addr { grid-area: addr; }
   .ports-table .port-proc { grid-area: proc; font-size: var(--text-xs); }
   .ports-table .port-wt { grid-area: wt; font-size: var(--text-xs); }
   .ports-table .port-act { grid-area: act; }
-  .forwards-table tr { grid-template-areas: "target target act" "url url url" "status status conns"; }
+  .ports-table .port-actions, .forwards-table .port-actions { justify-content: flex-start; flex-wrap: wrap; }
+  .forwards-table tr { grid-template-areas: "target target conns" "url url url" "status status status" "act act act"; }
   .forwards-table .fw-target { grid-area: target; }
   .forwards-table .fw-url { grid-area: url; }
   .forwards-table .fw-status { grid-area: status; font-size: var(--text-xs); }

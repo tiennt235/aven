@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, GitBranch, GitCommitVertical, PencilLine, Plus, SquareTerminal } from "lucide-react";
 import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Project, type Worktree } from "@aven/protocol";
 import type { ConnectionStatus } from "../connection.js";
@@ -103,6 +103,7 @@ export function Home({
   onOpenWorktree,
   onOpenPr,
   onInstant,
+  forwards,
 }: {
   entries: MachineEntry[];
   hostState: StoreState;
@@ -119,6 +120,8 @@ export function Home({
   /** Opens the worktree with its context panel on the PR tab. */
   onOpenPr: (machineId: string, worktreeId: string) => void;
   onInstant: () => void;
+  /** The Forwarded ports card (it renders nothing when there are none). */
+  forwards?: ReactNode;
 }) {
   const connected = entries.filter((e) => e.state.client);
   const [adding, setAdding] = useState<string | null>(null);
@@ -231,6 +234,7 @@ export function Home({
         </div>
         <aside className="home-side" aria-label="Status">
           <MachinesCard hostState={hostState} status={status} machineLabel={machineLabel} onMachines={() => onView({ kind: "machines" })} />
+          {forwards}
           <section className="panel" aria-labelledby="home-knowledge-h">
             <h2 id="home-knowledge-h">Knowledge</h2>
             <p className="stat">

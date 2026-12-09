@@ -309,9 +309,14 @@ export class Store {
 
   // --- ports and forwards ---
 
-  /** Host store: forwards port on machineId to the host. Idempotent per machine and port. */
-  async startPortForward(machineId: string, remotePort: number, remoteHost = ""): Promise<PortForward> {
-    const fw = await this.need().startPortForward({ machineId, remotePort, remoteHost });
+  /**
+   * Host store: forwards remoteHost:remotePort as seen from machineId to the
+   * host. Idempotent per machine, host and port. localPort 0 takes the remote
+   * port when free, else any; a given local port is used or the call fails
+   * ("in use"). For an existing forward a new local port moves it there.
+   */
+  async startPortForward(machineId: string, remotePort: number, remoteHost = "", localPort = 0): Promise<PortForward> {
+    const fw = await this.need().startPortForward({ machineId, remotePort, remoteHost, localPort });
     this.put("forwards", fw);
     return fw;
   }

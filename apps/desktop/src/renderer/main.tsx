@@ -24,6 +24,7 @@ createRoot(document.getElementById("root")!).render(
       pickDirectory={() => window.aven.pickDirectory()}
       hostPathForFile={(f) => window.aven.getPathForFile(f)}
       openExternal={(url) => window.aven.openExternal(url)}
+      copyText={(text) => window.aven.copyText(text)}
       browserHost={window.aven.browser}
       updates={window.aven.updates}
       daemonHost={window.aven.daemon}

@@ -172,7 +172,7 @@ describe("AVEN assistant panel", () => {
 
     ask("hello again");
     await waitFor(() => expect(thePanel().getByRole("alert").textContent).toContain("Claude Code is not logged in"));
-    expect(thePanel().getByRole("alert").textContent).toContain("Run `claude` in a terminal");
+    expect(thePanel().getByRole("alert").textContent).toContain("Run claude in a terminal");
     expect(thePanel().getByRole("button", { name: "Claude Code · not logged in" })).toBeTruthy();
 
     fireEvent.click(within(thePanel().getByRole("alert")).getByRole("button", { name: "Try again" }));

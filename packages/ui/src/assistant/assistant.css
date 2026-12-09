@@ -22,7 +22,7 @@
 .asst-head button { -webkit-app-region: no-drag; }
 .asst-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .asst-title h2 { margin: 0; font-size: var(--text-md); font-weight: 600; min-width: 0; }
-.asst-cli { flex: none; background: transparent; font-family: var(--font-ui); cursor: pointer; min-height: 20px; }
+.asst-title .asst-cli { flex: none; background: transparent; font-family: var(--font-ui); cursor: pointer; min-height: 20px; }
 .asst-cli:hover { border-color: var(--border-strong); color: var(--foreground); }
 .asst-cli.warn:hover { color: var(--warning); }
 
@@ -36,7 +36,7 @@
   max-width: 85%; padding: 6px 12px; border-radius: var(--radius-lg); background: var(--surface-elevated); border: 1px solid var(--border);
   font-size: var(--text-sm); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.asst-md { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
+.asst-md { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: break-word; min-width: 0; }
 .asst-plain { white-space: pre-wrap; }
 .asst-md > :first-child { margin-top: 0; }
 .asst-md > :last-child { margin-bottom: 0; }
@@ -49,6 +49,7 @@
 .asst-md pre code { background: transparent; padding: 0; }
 .asst-md table { border-collapse: collapse; font-size: var(--text-xs); display: block; overflow-x: auto; margin: 0 0 8px; }
 .asst-md th, .asst-md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+.asst-md th { white-space: nowrap; }
 .asst-cursor { display: inline-block; width: 7px; height: 14px; background: var(--muted-foreground); border-radius: 1px; animation: asst-blink 1s steps(2, start) infinite; }
 @keyframes asst-blink { to { visibility: hidden; } }
 .asst-thinking { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: var(--text-sm); }
@@ -117,13 +118,14 @@
 }
 .asst-chip-x:hover { background: var(--surface-hover); color: var(--foreground); }
 .asst-input-row { display: flex; align-items: flex-end; gap: 6px; }
-.asst-input { flex: 1; resize: none; min-height: 34px; max-height: 200px; field-sizing: content; font-size: var(--text-sm); line-height: 1.4; }
-.asst-send { width: 34px; height: 34px; border-radius: var(--radius-md); background: var(--aven-accent); color: var(--on-accent); }
-.asst-send:hover:not(:disabled) { background: var(--aven-accent-hover); color: var(--on-accent); }
-.asst-send.stop { background: var(--surface-elevated); color: var(--foreground); border: 1px solid var(--control-border); }
-.asst-send.stop:hover { background: var(--surface-hover); color: var(--foreground); }
+.asst-composer textarea.asst-input { flex: 1; resize: none; min-height: 34px; max-height: 200px; field-sizing: content; font-size: var(--text-sm); line-height: 1.4; }
+.asst-composer .asst-send { width: 34px; height: 34px; border-radius: var(--radius-md); background: var(--aven-accent); color: var(--on-accent); }
+.asst-composer .asst-send:hover:not(:disabled) { background: var(--aven-accent-hover); color: var(--on-accent); }
+.asst-composer .asst-send.stop { background: var(--surface-elevated); color: var(--foreground); border: 1px solid var(--control-border); }
+.asst-composer .asst-send.stop:hover { background: var(--surface-hover); color: var(--foreground); }
 .asst-hint { margin: 0; font-size: var(--text-2xs); color: var(--subtle-foreground); }
 
+.asst-head .icon-btn[aria-pressed="true"] { background: var(--selected); color: var(--foreground); }
 .asst-btn[aria-pressed="true"] { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border); }
 .setting .asst-model { max-width: 240px; font-size: var(--text-sm); }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronRight, CircleAlert, ExternalLink } from "lucide-react";
 import type { AssistantAction, AssistantMessage, AssistantToolCall } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
@@ -180,9 +180,18 @@ export function TurnErrorState({
       </div>
     );
   }
-  const copy: Record<Exclude<TurnError["kind"], "cancelled">, { title: string; text: string; providers?: boolean; retry?: boolean }> = {
+  const copy: Record<Exclude<TurnError["kind"], "cancelled">, { title: string; text: ReactNode; providers?: boolean; retry?: boolean }> = {
     "cli-missing": { title: `${name} is not installed on this computer`, text: `The assistant runs your own ${name} CLI. Install it, log in once in a terminal, then try again.`, providers: true, retry: true },
-    "not-logged-in": { title: `${name} is not logged in`, text: `Run \`${login}\` in a terminal and log in, then try again.`, providers: true, retry: true },
+    "not-logged-in": {
+      title: `${name} is not logged in`,
+      text: (
+        <>
+          Run <code>{login}</code> in a terminal and log in, then try again.
+        </>
+      ),
+      providers: true,
+      retry: true,
+    },
     timeout: { title: "The reply took too long and was stopped", text: "Ask a narrower question, or try again.", retry: true },
     busy: { title: "A reply is already running in this thread", text: "Wait for it to finish, or stop it first." },
     failed: { title: "The reply failed", text: "Try again; if it keeps failing, check the CLI in Agents › Providers.", providers: true, retry: true },

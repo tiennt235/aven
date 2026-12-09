@@ -7,7 +7,8 @@ and a knowledge base you distill from agent conversations into your own
 Obsidian vault.
 
 Status: pre-1.0. Milestones M0–M9 are implemented (the Expo mobile wrapper is
-not started); builds are unsigned. See [docs/PLAN.md](docs/PLAN.md) for the
+not started); macOS builds carry a self-signed signature, Windows and Linux
+builds are unsigned. See [docs/PLAN.md](docs/PLAN.md) for the
 design, roadmap and what is not yet verified.
 
 ## Layout
@@ -34,6 +35,28 @@ pnpm gen          # regenerate code after editing proto/
 pnpm --filter @aven/ui harness   # UI against an in-memory fake daemon with sample data (http://localhost:5199)
 ```
 
+## Install and update
+
+Install Aven once by hand from the
+[GitHub Releases](https://github.com/tiennt235/aven/releases) page (macOS
+zip or dmg, Windows installer, Linux AppImage or deb). Later versions
+update inside the app: it checks 30 s after launch and every 4 hours,
+downloads in the background, and the sidebar shows "Update ready ·
+Restart". Settings → Updates has the channel (Pre-releases or Stable),
+automatic checks and Check now.
+
+- macOS: the first self-signed version still needs **Open Anyway** once
+  (System Settings → Privacy & Security, or right-click → Open), because
+  the signature is not from Apple. Updates after that install without the
+  prompt. Run Aven from Applications: from the disk image or Downloads
+  (App Translocation) it cannot replace itself and says so.
+- Linux: the AppImage updates itself; the deb shows the new version and a
+  button to the release page (install it with your package manager).
+- After an update, the background service (avend) still runs the old
+  version. Aven restarts it by itself when no terminal or agent runs;
+  otherwise it asks first. Remote machines' avend is upgraded on the next
+  connect while nothing runs there.
+
 ## Remote access from a phone
 
 Settings → Remote access turns on a listener on one network interface of
@@ -51,11 +74,19 @@ node scripts/dist.mjs --target AppImage    # only some electron-builder targets
 ```
 
 `dist` builds avend for every target, the web client and the desktop
-bundle first. Builds are unsigned. Pushing a `v*` tag runs
+bundle first. Local macOS builds get an ad-hoc signature; with `CSC_LINK`
+(base64 .p12) and `CSC_KEY_PASSWORD` set they are signed with the
+self-signed "Aven Self-Signed Code Signing" identity, which every release
+must keep (macOS installs an update only if it meets the running app's
+designated requirement). Pushing a `v*` tag runs
 `.github/workflows/release.yml`, which packages macOS (dmg, zip; x64 and
-arm64), Windows (nsis) and Linux (AppImage, deb) and attaches them to a
-draft GitHub Release; run it by hand to get the packages as workflow
-artifacts without a release.
+arm64, signed from the `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` secrets),
+Windows (nsis) and Linux (AppImage, deb), runs the update gate, and
+attaches the packages and the update files (`latest*.yml`, `*.blockmap`)
+to a draft GitHub Release; run it by hand to get the packages as workflow
+artifacts without a release. `.github/workflows/update-gate.yml` builds
+0.0.1 and 0.0.2 and proves on macOS that one updates to the other
+(`gh workflow run update-gate.yml --ref <branch>`).
 
 The daemon keeps state in `~/.aven` (override with `AVEN_HOME`) and listens
 on `~/.aven/run/avend.sock`. It keeps running after the app closes, so

@@ -1057,3 +1057,25 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
 /* State blocks inside the sidebar tree: compact, aligned with the rows. */
 .state-block.tree-state { padding: 4px 8px; font-size: var(--text-xs); }
 .state-block.pad { padding: 12px; }
+
+/* Updates: the sidebar pill while an update downloads or waits, Settings → Updates, and the banner
+   for a background service left from the previous version. */
+.foot-btn.update-pill > .icon { color: var(--aven-accent); }
+.foot-btn.update-pill.ready { font-weight: 500; }
+.foot-btn.update-pill[aria-disabled="true"] { cursor: default; }
+.foot-btn.update-pill[aria-disabled="true"]:hover { background: transparent; }
+.update-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.update-notes {
+  max-height: 160px; overflow: auto; margin: 8px 0 0; padding: 8px; white-space: pre-wrap;
+  font-family: var(--font-code); font-size: var(--text-xs); color: var(--muted-foreground);
+  background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-md);
+}
+.settings .setting + .setting { margin-top: 8px; }
+.daemon-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 16px; font-size: var(--text-xs);
+  background: var(--attention-bg); border-bottom: 1px solid var(--border);
+}
+.daemon-banner > span { flex: 1 1 240px; }
+.main > .daemon-banner { margin: -28px -32px 20px; }
+.main.flush > .daemon-banner { margin: 0; flex: none; }
+@media (max-width: 720px) { .main > .daemon-banner { margin: -16px -16px 16px; } }

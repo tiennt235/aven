@@ -1,0 +1,145 @@
+name: Update gate
+
+# Proves on macOS that one self-signed release can update in place to the
+# next: macOS (Squirrel.Mac, which electron-updater drives) installs an
+# update only if its signature meets the running app's designated
+# requirement.
+#
+#   build  trusts the certificate (electron-builder's identity lookup needs
+#          that), builds 0.0.1 and 0.0.2 signed with the Aven identity and
+#          uploads the zips. The runner is thrown away afterwards, so the
+#          trust is never removed (removing it waits for a GUI prompt).
+#   gate   a fresh runner that never trusted the certificate, as on users'
+#          Macs:
+#     1. 0.0.2 satisfies 0.0.1's designated requirement, and an ad-hoc
+#        signed copy of 0.0.2 does not (negative control);
+#     2. end to end: 0.0.1, installed to a temp Applications folder and
+#        pointed at a localhost feed holding 0.0.2 (AVEN_UPDATE_TEST_FEED),
+#        downloads, installs and relaunches as 0.0.2.
+# Steps that touch the keychain, codesign or the app carry timeouts, so a
+# prompt nobody can answer fails the step instead of eating the job.
+#
+# Run it on a branch:  gh workflow run update-gate.yml --ref <branch>
+# (only once this file is on the default branch), or push the branch as
+# gate/<name>. Release tags run it before the draft release (release.yml).
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: ["gate/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build signed 0.0.1 and 0.0.2
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      HAS_MAC_CERT: ${{ secrets.MAC_CSC_LINK != '' }}
+    steps:
+      - name: Gate folder
+        # The runner context is not available in job env.
+        run: echo "GATE=$RUNNER_TEMP/gate" >> "$GITHUB_ENV"
+      - name: Signing secrets present
+        run: '[ "$HAS_MAC_CERT" = true ] || { echo "set the MAC_CSC_LINK and MAC_CSC_KEY_PASSWORD secrets"; exit 1; }'
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Trust the signing certificate
+        timeout-minutes: 5
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+        run: scripts/ci/mac-cert.sh trust
+      - name: Build 0.0.1 and 0.0.2 (signed, arm64 zip)
+        # Signs twice; a keychain prompt would hang here.
+        timeout-minutes: 25
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in 0.0.1 0.0.2; do
+            rm -rf apps/desktop/release
+            AVEN_VERSION=v$v node scripts/dist.mjs --arch arm64 --target zip
+            mkdir -p "$GATE/$v"
+            cp apps/desktop/release/*.zip apps/desktop/release/*.blockmap apps/desktop/release/latest-mac.yml "$GATE/$v/"
+          done
+          ls -l "$GATE"/*
+          cat "$GATE/0.0.2/latest-mac.yml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update-gate-builds
+          path: ${{ runner.temp }}/gate
+          if-no-files-found: error
+          retention-days: 3
+
+  gate:
+    name: macOS self-signed update
+    needs: build
+    # A fresh runner: the certificate was never trusted here.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Gate folder
+        run: echo "GATE=$RUNNER_TEMP/gate" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: update-gate-builds
+          path: ${{ runner.temp }}/gate
+      - name: Unpack both apps
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          ls -l "$GATE"/*
+          for v in 0.0.1 0.0.2; do
+            mkdir -p "$GATE/$v/app"
+            ditto -x -k "$GATE/$v/Aven-$v-mac-arm64.zip" "$GATE/$v/app"
+          done
+          security find-certificate -c "Aven Self-Signed Code Signing" >/dev/null 2>&1 \
+            && { echo "FAIL: this runner already knows the Aven certificate"; exit 1; } || true
+      - name: "Gate 1: 0.0.2 meets 0.0.1's designated requirement; ad-hoc does not"
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          old="$GATE/0.0.1/app/Aven.app"; new="$GATE/0.0.2/app/Aven.app"
+          for app in "$old" "$new"; do
+            # Authority lines need verbosity 2 (-dvv); -dv omits them.
+            codesign -dvv "$app" 2>&1 | grep -E "Identifier=|Authority=|Signature"
+            codesign -dvv "$app" 2>&1 | grep -qx "Authority=Aven Self-Signed Code Signing" || { echo "FAIL: $app is not signed with the Aven identity"; exit 1; }
+          done
+          req=$(codesign -d -r- "$old" 2>&1 | sed -n 's/^designated => //p')
+          echo "0.0.1 designated requirement: $req"
+          case "$req" in ""|cdhash*) echo "FAIL: 0.0.1 has no certificate-based designated requirement"; exit 1 ;; esac
+
+          # -R "=<text>": the leading "=" makes codesign read the requirement as text.
+          codesign --verify --deep --strict --verbose=2 -R "=$req" "$new"
+          echo "PASS: 0.0.2 satisfies 0.0.1's designated requirement"
+
+          adhoc="$GATE/adhoc/Aven.app"
+          mkdir -p "$GATE/adhoc"
+          ditto "$new" "$adhoc"
+          codesign --force --deep --sign - "$adhoc"
+          if out=$(codesign --verify --deep --strict -R "=$req" "$adhoc" 2>&1); then
+            echo "$out"; echo "FAIL: the ad-hoc copy passed (negative control)"; exit 1
+          fi
+          echo "$out"
+          echo "$out" | grep -q "failed to satisfy" || { echo "FAIL: the ad-hoc copy failed for another reason"; exit 1; }
+          echo "PASS: the ad-hoc signed copy fails it"
+      - name: "Gate 2: end-to-end update 0.0.1 -> 0.0.2"
+        # The script waits up to 4 minutes for the update.
+        timeout-minutes: 8
+        run: scripts/ci/mac-update-e2e.sh "$GATE"

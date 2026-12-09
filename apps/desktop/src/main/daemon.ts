@@ -72,6 +72,8 @@ export class DaemonLink {
   private retryMs = 200;
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
+  /** Set while restartDaemon waits for the old daemon to exit: no reconnects. */
+  private holding = false;
 
   constructor(
     private readonly onFrame: (data: Uint8Array) => void,
@@ -108,6 +110,30 @@ export class DaemonLink {
     this.connect();
   }
 
+  /**
+   * Replaces the running daemon: drops the connection, runs kill (which
+   * stops the old process and waits for it to exit) without reconnecting
+   * meanwhile, then connects again, starting the bundled avend.
+   */
+  async restartDaemon(kill: () => Promise<void>): Promise<void> {
+    if (this.stopped) return;
+    this.holding = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const old = this.ws;
+    this.ws = null;
+    old?.terminate();
+    this.setStatus({ state: "connecting" });
+    try {
+      await kill();
+    } finally {
+      this.holding = false;
+      this.spawned = false;
+      this.retryMs = 200;
+      this.connect();
+    }
+  }
+
   current(): LinkStatus {
     return this.status;
   }
@@ -122,7 +148,7 @@ export class DaemonLink {
   }
 
   private connect(): void {
-    if (this.stopped) return;
+    if (this.stopped || this.holding) return;
     const sock = socketPath();
     if (process.platform !== "win32") mkdirSync(dirname(sock), { recursive: true });
     const ws = connectDaemon(sock);

@@ -2,6 +2,7 @@ import { HOST, type MachineEntry } from "../fleet.js";
 import { isExited, sessionLabel, statusLabel, worktreeLabel } from "../model.js";
 import type { StoreState } from "../store.js";
 import type { View } from "../view.js";
+import type { UpdateCommand, UpdateView } from "../updates/types.js";
 import { bestScore } from "./match.js";
 
 export type PaletteGroup = "Recent" | "Actions" | "Go to" | "Projects" | "Worktrees" | "Agents" | "Sessions" | "Ask AVEN";
@@ -176,9 +177,12 @@ export function actionItems(
     panelOpen: boolean;
     markAllRead: () => void;
     unread: number;
+    /** The desktop updater; null on web clients (no update items). */
+    updates?: { view: UpdateView; send: (c: UpdateCommand) => void } | null;
   },
 ): PaletteItem[] {
   return [
+    ...updateItems(extra.updates ?? null),
     ...create.map((c) => ({ id: `create:${c.id}`, group: "Actions" as const, label: c.label.replace(/…$/, ""), reason: c.reason, keywords: ["new", "create"], run: c.run })),
     { id: "action:sidebar", group: "Actions", label: extra.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar", keywords: ["toggle sidebar", "rail"], run: extra.toggleSidebar },
     {
@@ -196,6 +200,32 @@ export function actionItems(
       keywords: ["inbox", "notifications"],
       reason: extra.unread === 0 ? "No unread notifications" : undefined,
       run: extra.markAllRead,
+    },
+  ];
+}
+
+/** "Check for updates" and "Restart to update", desktop only. */
+function updateItems(u: { view: UpdateView; send: (c: UpdateCommand) => void } | null): PaletteItem[] {
+  if (!u) return [];
+  const s = u.view.status;
+  const busy = s.state === "checking" || s.state === "downloading" || (s.state === "available" && !s.manual);
+  return [
+    {
+      id: "action:update-check",
+      group: "Actions",
+      label: "Check for updates",
+      keywords: ["update", "upgrade", "version"],
+      reason: s.state === "unsupported" ? s.message : busy ? "Already checking or downloading" : s.state === "ready" ? `Aven ${s.version} is ready` : undefined,
+      run: () => u.send({ op: "check" }),
+    },
+    {
+      id: "action:update-install",
+      group: "Actions",
+      label: "Restart to update",
+      hint: s.state === "ready" ? s.version : undefined,
+      keywords: ["update", "install", "relaunch"],
+      reason: s.state === "ready" ? undefined : "No update downloaded yet",
+      run: () => u.send({ op: "install" }),
     },
   ];
 }

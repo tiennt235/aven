@@ -3,6 +3,7 @@ export { InstantSessions, type InstantSessionsProps } from "./instant/InstantSes
 export type { Connection, ConnectionStatus } from "./connection.js";
 export type { PickDirectory } from "./forms.js";
 export type { BrowserHost, ViewBounds, WebTabEvent } from "./browserHost.js";
+export type { DaemonCommand, DaemonHost, DaemonNotice, UpdateChannel, UpdateCommand, UpdatesHost, UpdateState, UpdateView } from "./updates/index.js";
 export type { CdpSocket, CdpSocketFactory } from "./cdp.js";
 export { RemoteAccessSettings, type RemoteAccessClient, type RemoteAccessSettingsProps } from "./access/index.js";
 export { ProfilesPanel, type ProfilesClient, type ProfilesPanelProps } from "./profiles/ProfilesPanel.js";

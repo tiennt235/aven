@@ -1,15 +1,39 @@
 import { join } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
-import { IPC, type BrowserCommand } from "../shared/bridge";
+import electronUpdater from "electron-updater";
+import { IPC, type BrowserCommand, type DaemonCommand, type UpdateCommand } from "../shared/bridge";
 import { allowDevToolsSockets, BrowserTabs, isExternalUrl } from "./browser";
-import { DaemonLink } from "./daemon";
+import { DaemonLink, daemonBinary } from "./daemon";
+import { DaemonGuard } from "./daemonGuard";
+import { bundledAvend } from "./daemonVersion";
+import { SettingsFile } from "./settings";
+import { installKind, Updater } from "./updater";
 
 let win: BrowserWindow | null = null;
 
+// The update gate (.github/workflows/update-gate.yml) points a packaged
+// build at a localhost feed and installs as soon as the download is done.
+// Unset, packaged builds read GitHub Releases (electron-builder.yml publish).
+const testFeed = process.env.AVEN_UPDATE_TEST_FEED;
+const log = (scope: string) => (msg: string) => console.log(`[${scope}] ${msg}`);
+
+const guard = new DaemonGuard({
+  link: { restartDaemon: (kill) => link.restartDaemon(kill) },
+  // Only packaged apps: a development daemon is whatever the developer runs.
+  bundled: async () => (app.isPackaged || process.env.AVEN_DAEMON_VERSION_CHECK ? bundledAvend(daemonBinary()) : null),
+  onNotice: (n) => win?.webContents.send(IPC.daemonNotice, n),
+  log: log("daemon"),
+});
+
 const link = new DaemonLink(
   (data) => win?.webContents.send(IPC.frame, data),
-  (status) => win?.webContents.send(IPC.status, status),
+  (status) => {
+    win?.webContents.send(IPC.status, status);
+    if (status.state === "connected") void guard.onConnected();
+  },
 );
+
+let updater: Updater | null = null;
 
 const tabs = new BrowserTabs(
   () => win,
@@ -69,6 +93,12 @@ ipcMain.on(IPC.openExternal, (_e, url: unknown) => {
   if (typeof url === "string" && isExternalUrl(url)) void shell.openExternal(url);
 });
 ipcMain.on(IPC.browserCommand, (_e, c: BrowserCommand) => tabs.handle(c));
+ipcMain.on(IPC.updateCommand, (_e, c: UpdateCommand) => updater?.handle(c));
+ipcMain.on(IPC.requestUpdate, (e) => {
+  if (updater) e.sender.send(IPC.updateView, updater.view());
+});
+ipcMain.on(IPC.daemonCommand, (_e, c: DaemonCommand) => guard.handle(c));
+ipcMain.on(IPC.requestDaemon, (e) => e.sender.send(IPC.daemonNotice, guard.current()));
 ipcMain.handle(IPC.pickDirectory, async (e) => {
   const opts: Electron.OpenDialogOptions = { title: "Add project", properties: ["openDirectory"] };
   const parent = BrowserWindow.fromWebContents(e.sender);
@@ -76,8 +106,30 @@ ipcMain.handle(IPC.pickDirectory, async (e) => {
   return r.canceled ? null : (r.filePaths[0] ?? null);
 });
 
+function startUpdater(): void {
+  const { autoUpdater } = electronUpdater;
+  if (testFeed) {
+    autoUpdater.setFeedURL({ provider: "generic", url: testFeed });
+    autoUpdater.logger = console;
+  }
+  const settings = new SettingsFile(join(app.getPath("userData"), "settings.json"));
+  updater = new Updater({
+    updater: autoUpdater,
+    install: installKind({ platform: process.platform, appImage: process.env.APPIMAGE, execPath: process.execPath, packaged: app.isPackaged }),
+    currentVersion: app.getVersion(),
+    settings,
+    openExternal: (url) => void shell.openExternal(url),
+    onView: (v) => win?.webContents.send(IPC.updateView, v),
+    firstCheckMs: testFeed ? 1000 : undefined,
+    installWhenReady: Boolean(testFeed && process.env.AVEN_UPDATE_TEST_INSTALL),
+    log: log("updater"),
+  });
+  updater.start();
+}
+
 app.whenReady().then(() => {
   allowDevToolsSockets();
+  startUpdater();
   link.start();
   createWindow();
   app.on("activate", () => {
@@ -90,4 +142,7 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => link.stop());
+app.on("before-quit", () => {
+  updater?.stop();
+  link.stop();
+});

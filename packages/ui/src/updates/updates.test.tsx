@@ -1,0 +1,121 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "../App.js";
+import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
+import { main, openFromWorkspace, sidebar } from "../test/nav.js";
+import type { DaemonCommand, DaemonHost, DaemonNotice, UpdateCommand, UpdatesHost, UpdateState, UpdateView } from "./types.js";
+import { updateStatusText } from "./useUpdates.js";
+
+/** The shell's updater and daemon check, driven by the test. */
+function fakeHosts() {
+  let view: UpdateView = { status: { state: "idle" }, currentVersion: "0.3.0", channel: "prerelease", auto: true, lastChecked: null };
+  let notice: DaemonNotice = { state: "none" };
+  const viewSubs = new Set<(v: UpdateView) => void>();
+  const noticeSubs = new Set<(n: DaemonNotice) => void>();
+  const sent: UpdateCommand[] = [];
+  const daemonSent: DaemonCommand[] = [];
+  const updates: UpdatesHost = {
+    send: (c) => sent.push(c),
+    onView: (cb) => (viewSubs.add(cb), () => viewSubs.delete(cb)),
+    request: () => viewSubs.forEach((cb) => cb(view)),
+  };
+  const daemonHost: DaemonHost = {
+    send: (c) => daemonSent.push(c),
+    onNotice: (cb) => (noticeSubs.add(cb), () => noticeSubs.delete(cb)),
+    request: () => noticeSubs.forEach((cb) => cb(notice)),
+  };
+  return {
+    updates,
+    daemonHost,
+    sent,
+    daemonSent,
+    setStatus: (status: UpdateState) => act(() => ((view = { ...view, status }), viewSubs.forEach((cb) => cb(view)))),
+    setNotice: (n: DaemonNotice) => act(() => ((notice = n), noticeSubs.forEach((cb) => cb(n)))),
+  };
+}
+
+function start(h: ReturnType<typeof fakeHosts>) {
+  const conn = fakeConnection(new FakeDaemon({ hostname: "laptop" }));
+  conn.connect();
+  render(<App connection={conn} updates={h.updates} daemonHost={h.daemonHost} localClient />);
+}
+
+describe("in-app updates", () => {
+  it("shows the sidebar pill only while downloading or ready, and restarts from it", async () => {
+    const h = fakeHosts();
+    start(h);
+    await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
+    expect(within(sidebar()).queryByText(/Update/)).toBeNull();
+
+    h.setStatus({ state: "downloading", version: "0.4.0", percent: 40 });
+    expect(within(sidebar()).getByText("Updating · 40%")).toBeTruthy();
+
+    h.setStatus({ state: "ready", version: "0.4.0" });
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Update ready · Restart" }));
+    expect(h.sent).toEqual([{ op: "install" }]);
+  });
+
+  it("Settings → Updates: version, channel, automatic checks, Check now", async () => {
+    const h = fakeHosts();
+    start(h);
+    await openFromWorkspace("Settings");
+    const panel = await screen.findByRole("region", { name: "Updates" });
+    expect(within(panel).getByText("0.3.0")).toBeTruthy();
+    fireEvent.change(within(panel).getByRole("combobox", { name: "Update channel" }), { target: { value: "stable" } });
+    fireEvent.click(within(panel).getByRole("checkbox", { name: "Check automatically" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Check now" }));
+    expect(h.sent).toEqual([{ op: "setChannel", channel: "stable" }, { op: "setAuto", auto: false }, { op: "check" }]);
+
+    h.setStatus({ state: "error", message: "offline" });
+    expect(within(panel).getByText("Update check failed: offline")).toBeTruthy();
+    h.setStatus({ state: "available", version: "0.4.0", notes: "Fixes", manual: true });
+    fireEvent.click(within(panel).getByRole("button", { name: "Open the 0.4.0 release page" }));
+    expect(h.sent.at(-1)).toEqual({ op: "install" });
+  });
+
+  it("the palette offers Check for updates and Restart to update", async () => {
+    const h = fakeHosts();
+    start(h);
+    await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
+    h.setStatus({ state: "ready", version: "0.4.0" });
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /Search/ }));
+    expect((await screen.findByRole("option", { name: /Check for updates/ })).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(screen.getByRole("option", { name: /Restart to update/ }));
+    // The palette runs an item after it has closed.
+    await waitFor(() => expect(h.sent).toEqual([{ op: "install" }]));
+  });
+
+  it("the daemon banner offers Restart and Later, without Later on a protocol mismatch", async () => {
+    const h = fakeHosts();
+    start(h);
+    await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
+    h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 2, agents: 1, protocolMismatch: false });
+    const banner = within(main()).getByRole("alert");
+    expect(banner.textContent).toContain("the background service is still v0.3.0");
+    fireEvent.click(within(banner).getByRole("button", { name: "Restart it now (stops 2 terminals, 1 agent)" }));
+    fireEvent.click(within(banner).getByRole("button", { name: "Later" }));
+    expect(h.daemonSent).toEqual([{ op: "restart" }, { op: "later" }]);
+
+    h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 0, protocolMismatch: true });
+    expect(within(main()).queryByRole("button", { name: "Later" })).toBeNull();
+    expect(within(main()).getByRole("alert").textContent).toContain("has to restart");
+  });
+
+  it("web clients get no Updates section", async () => {
+    const conn = fakeConnection(new FakeDaemon({ hostname: "laptop" }));
+    conn.connect();
+    render(<App connection={conn} />);
+    await openFromWorkspace("Settings");
+    await screen.findByRole("region", { name: "Browser" });
+    expect(screen.queryByRole("region", { name: "Updates" })).toBeNull();
+  });
+});
+
+describe("updateStatusText", () => {
+  const v = (status: UpdateState, lastChecked: number | null = null): UpdateView => ({ status, currentVersion: "0.3.0", channel: "prerelease", auto: true, lastChecked });
+  it("describes each state", () => {
+    expect(updateStatusText(v({ state: "none" }, 0), 120_000)).toBe("Aven 0.3.0 is up to date (checked 2 min ago).");
+    expect(updateStatusText(v({ state: "ready", version: "0.4.0" }))).toBe("Aven 0.4.0 is ready. Restart to update.");
+    expect(updateStatusText(v({ state: "unsupported", message: "Move Aven to Applications to get updates." }))).toBe("Move Aven to Applications to get updates.");
+  });
+});

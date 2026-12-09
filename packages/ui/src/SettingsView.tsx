@@ -6,6 +6,7 @@ import { EmptyState, ErrorState } from "./primitives/States.js";
 import { setSetting, useSettings } from "./settings.js";
 import { ShortcutMap } from "./ShortcutMap.js";
 import type { StoreState } from "./store.js";
+import { UpdatesSettings, type UpdatesHost, type UpdateView } from "./updates/index.js";
 
 /**
  * App settings: remote access (host, local socket only), where agents'
@@ -18,6 +19,8 @@ export function SettingsView({
   onProfiles,
   pickDirectory,
   assistant,
+  updates,
+  updateView,
 }: {
   hostState: StoreState;
   /** This client talks to the host daemon over its local socket (desktop), not through remote access. */
@@ -28,6 +31,9 @@ export function SettingsView({
   pickDirectory?: PickDirectory | undefined;
   /** Settings › Assistant (the CLI, model and clearing conversations). */
   assistant?: ReactNode;
+  /** The desktop shell's updater; web clients have none and show no Updates section. */
+  updates?: UpdatesHost | undefined;
+  updateView?: UpdateView | null;
 }) {
   const settings = useSettings();
   const info = hostState.info;
@@ -49,6 +55,13 @@ export function SettingsView({
           </p>
         )}
       </section>
+
+      {updates ? (
+        <section className="panel" aria-label="Updates">
+          <h2>Updates</h2>
+          <UpdatesSettings host={updates} view={updateView ?? null} />
+        </section>
+      ) : null}
 
       <section className="panel" aria-label="Browser">
         <h2>Browser</h2>

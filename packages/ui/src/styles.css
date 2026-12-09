@@ -489,6 +489,11 @@ textarea.input { resize: vertical; }
 }
 .agent-row:hover, .agent-group.attention .agent-row:hover { background: var(--surface-hover); }
 .agent-row:focus-visible { outline-offset: -2px; }
+/* An ended agent's Restart / Resume conversation sit after its row. */
+.agent-item { display: flex; align-items: center; }
+.agent-item .agent-row { flex: 1; min-width: 0; }
+.agent-item .restart-actions { padding: 0 12px 0 4px; }
+.restart-actions { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .agent-kind { font-weight: 500; }
 .agent-machine { font-size: var(--text-xs); color: var(--muted-foreground); }
 .agent-age { text-align: right; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
@@ -632,6 +637,9 @@ textarea.input { resize: vertical; }
   background: var(--attention-bg); border-bottom: 1px solid var(--border);
 }
 .agent-banner.error { background: color-mix(in srgb, var(--danger) 7%, var(--background)); }
+/* Ended: not asking for anything, so no attention tint; Restart / Resume on the right. */
+.agent-banner.ended { padding-block: 4px; }
+.agent-banner.ended:not(.error) { background: var(--surface); }
 
 .terminals { position: relative; flex: 1; min-height: 0; background: var(--term-bg); }
 .terminal-pane { position: absolute; inset: 0; display: flex; flex-direction: column; }
@@ -1071,6 +1079,10 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   .agent-age { grid-area: age; }
   .agent-where { grid-area: where; }
   .agent-detail { grid-area: detail; }
+  /* Restart / Resume conversation go under the row's text instead of squeezing it. */
+  .agent-item { flex-wrap: wrap; }
+  .agent-item .agent-row { flex-basis: 100%; }
+  .agent-item .restart-actions { padding: 0 12px 10px 32px; }
 }
 
 /* --- web: pair a device (apps/web/src/pair.tsx) --- */

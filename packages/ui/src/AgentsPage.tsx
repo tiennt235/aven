@@ -21,6 +21,7 @@ export function AgentsPage({
   tab,
   onTab,
   onOpen,
+  onRestart,
   newProfile,
 }: {
   entries: MachineEntry[];
@@ -32,6 +33,7 @@ export function AgentsPage({
   /** Open the New profile menu (quick create); a new number each time. */
   newProfile?: number | undefined;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
+  onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
 }) {
   return (
     <div className="agents-page">
@@ -45,7 +47,7 @@ export function AgentsPage({
       />
       <div className="agents-panel" {...panelProps("agents", tab)}>
         {tab === "runs" ? (
-          <AgentsDashboard entries={entries} machineLabel={machineLabel} onOpen={onOpen} />
+          <AgentsDashboard entries={entries} machineLabel={machineLabel} onOpen={onOpen} onRestart={onRestart} />
         ) : tab === "profiles" ? (
           <MachineProfiles entries={entries} machine={machine} machineLabel={machineLabel} newProfile={newProfile} />
         ) : (

@@ -27,6 +27,7 @@ type fakeTerms struct {
 	created []sessions.CreateOptions
 	outs    map[string]chan sessions.Output
 	killed  []string
+	forgot  []string
 	failErr error
 }
 
@@ -51,6 +52,13 @@ func (f *fakeTerms) Kill(id string) error {
 	f.killed = append(f.killed, id)
 	f.mu.Unlock()
 	f.exit(id, 129) // SIGHUP
+	return nil
+}
+
+func (f *fakeTerms) Forget(id string) error {
+	f.mu.Lock()
+	f.forgot = append(f.forgot, id)
+	f.mu.Unlock()
 	return nil
 }
 
@@ -428,7 +436,7 @@ func TestRestartRecoveryAndListFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _ := svc.Get(ctx, live.Id)
-	if a.Status != avenv1.AgentStatus_AGENT_STATUS_ERROR || a.StatusDetail != "daemon restarted" {
+	if a.Status != avenv1.AgentStatus_AGENT_STATUS_ERROR || a.StatusDetail != "ended by restart" || !a.EndedByRestart {
 		t.Fatalf("live agent after restart = %v", a)
 	}
 	if d, _ := svc.Get(ctx, done.Id); d.Status != avenv1.AgentStatus_AGENT_STATUS_DONE {

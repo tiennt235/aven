@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/agents.proto.
  */
 export const file_aven_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKBAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCSIyCg1BZ2VudEtpbmRMaXN0EiEKBWtpbmRzGAEgAygLMhIuYXZlbi52MS5BZ2VudEtpbmQiFwoVTGlzdEFnZW50S2luZHNSZXF1ZXN0IswCCgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC3dvcmt0cmVlX2lkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSJAoGc3RhdHVzGAUgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAYgASgJEg4KBnByb21wdBgHIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYCCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAkgASgDEhcKD3RyYW5zY3JpcHRfcGF0aBgKIAEoCRIPCgdwcm9maWxlGAsgASgJEg8KB2luc3RhbnQYDCABKAgSCwoDY3dkGA0gASgJEhgKEHNraXBfcGVybWlzc2lvbnMYDiABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYDyABKA0iKwoJQWdlbnRMaXN0Eh4KBmFnZW50cxgBIAMoCzIOLmF2ZW4udjEuQWdlbnQiOQoRTGlzdEFnZW50c1JlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDwoHaW5zdGFudBgCIAEoCCLTAQoRU3RhcnRBZ2VudFJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDAoEa2luZBgCIAEoCRIOCgZwcm9tcHQYAyABKAkSDAoEYXJndhgEIAMoCRIMCgRjb2xzGAUgASgNEgwKBHJvd3MYBiABKA0SDwoHcHJvZmlsZRgHIAEoCRILCgNjd2QYCCABKAkSDwoHaW5zdGFudBgJIAEoCBIdChBza2lwX3Blcm1pc3Npb25zGAogASgISACIAQFCEwoRX3NraXBfcGVybWlzc2lvbnMiJAoQU3RvcEFnZW50UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJPChZSZXBvcnRBZ2VudEhvb2tSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWV2ZW50GAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoDCIZChdHZXRBZ2VudFNldHRpbmdzUmVxdWVzdCJNChdTZXRBZ2VudFNldHRpbmdzUmVxdWVzdBIdChBza2lwX3Blcm1pc3Npb25zGAEgASgISACIAQFCEwoRX3NraXBfcGVybWlzc2lvbnMiKQoNQWdlbnRTZXR0aW5ncxIYChBza2lwX3Blcm1pc3Npb25zGAEgASgIKsQBCgtBZ2VudFN0YXR1cxIcChhBR0VOVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVBR0VOVF9TVEFUVVNfU1RBUlRJTkcQARIYChRBR0VOVF9TVEFUVVNfV09SS0lORxACEhwKGEFHRU5UX1NUQVRVU19ORUVEU19JTlBVVBADEhUKEUFHRU5UX1NUQVRVU19JRExFEAQSFQoRQUdFTlRfU1RBVFVTX0RPTkUQBRIWChJBR0VOVF9TVEFUVVNfRVJST1IQBkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKBAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCSIyCg1BZ2VudEtpbmRMaXN0EiEKBWtpbmRzGAEgAygLMhIuYXZlbi52MS5BZ2VudEtpbmQiFwoVTGlzdEFnZW50S2luZHNSZXF1ZXN0Ip8DCgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC3dvcmt0cmVlX2lkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSJAoGc3RhdHVzGAUgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAYgASgJEg4KBnByb21wdBgHIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYCCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAkgASgDEhcKD3RyYW5zY3JpcHRfcGF0aBgKIAEoCRIPCgdwcm9maWxlGAsgASgJEg8KB2luc3RhbnQYDCABKAgSCwoDY3dkGA0gASgJEhgKEHNraXBfcGVybWlzc2lvbnMYDiABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYDyABKA0SDAoEYXJndhgQIAMoCRIWCg5jbGlfc2Vzc2lvbl9pZBgRIAEoCRIRCglyZXN1bWFibGUYEiABKAgSGAoQZW5kZWRfYnlfcmVzdGFydBgTIAEoCCIrCglBZ2VudExpc3QSHgoGYWdlbnRzGAEgAygLMg4uYXZlbi52MS5BZ2VudCI5ChFMaXN0QWdlbnRzUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIItMBChFTdGFydEFnZW50UmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRraW5kGAIgASgJEg4KBnByb21wdBgDIAEoCRIMCgRhcmd2GAQgAygJEgwKBGNvbHMYBSABKA0SDAoEcm93cxgGIAEoDRIPCgdwcm9maWxlGAcgASgJEgsKA2N3ZBgIIAEoCRIPCgdpbnN0YW50GAkgASgIEh0KEHNraXBfcGVybWlzc2lvbnMYCiABKAhIAIgBAUITChFfc2tpcF9wZXJtaXNzaW9ucyIkChBTdG9wQWdlbnRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIlMKE1Jlc3RhcnRBZ2VudFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDgoGcmVzdW1lGAIgASgIEgwKBGNvbHMYAyABKA0SDAoEcm93cxgEIAEoDSJPChZSZXBvcnRBZ2VudEhvb2tSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWV2ZW50GAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoDCIZChdHZXRBZ2VudFNldHRpbmdzUmVxdWVzdCJNChdTZXRBZ2VudFNldHRpbmdzUmVxdWVzdBIdChBza2lwX3Blcm1pc3Npb25zGAEgASgISACIAQFCEwoRX3NraXBfcGVybWlzc2lvbnMiKQoNQWdlbnRTZXR0aW5ncxIYChBza2lwX3Blcm1pc3Npb25zGAEgASgIKsQBCgtBZ2VudFN0YXR1cxIcChhBR0VOVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVBR0VOVF9TVEFUVVNfU1RBUlRJTkcQARIYChRBR0VOVF9TVEFUVVNfV09SS0lORxACEhwKGEFHRU5UX1NUQVRVU19ORUVEU19JTlBVVBADEhUKEUFHRU5UX1NUQVRVU19JRExFEAQSFQoRQUdFTlRfU1RBVFVTX0RPTkUQBRIWChJBR0VOVF9TVEFUVVNfRVJST1IQBkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
@@ -190,6 +190,38 @@ export type Agent = Message<"aven.v1.Agent"> & {
    * @generated from field: uint32 running_subagents = 15;
    */
   runningSubagents: number;
+
+  /**
+   * Extra CLI arguments it was started with (StartAgentRequest.argv); a
+   * restart runs them again.
+   *
+   * @generated from field: repeated string argv = 16;
+   */
+  argv: string[];
+
+  /**
+   * The CLI's own conversation id when known (Claude Code: session_id from
+   * its SessionStart hook). Resume continues this conversation.
+   *
+   * @generated from field: string cli_session_id = 17;
+   */
+  cliSessionId: string;
+
+  /**
+   * Its kind can resume a conversation (restart_agent with resume).
+   *
+   * @generated from field: bool resumable = 18;
+   */
+  resumable: boolean;
+
+  /**
+   * It was live when the previous daemon stopped and ended with it (its
+   * PTY is gone). Cleared when it is restarted, and at the next daemon
+   * start.
+   *
+   * @generated from field: bool ended_by_restart = 19;
+   */
+  endedByRestart: boolean;
 };
 
 /**
@@ -339,6 +371,46 @@ export const StopAgentRequestSchema: GenMessage<StopAgentRequest> = /*@__PURE__*
   messageDesc(file_aven_v1_agents, 7);
 
 /**
+ * Starts an ended agent again as a new terminal session of the same Agent:
+ * same kind, worktree or cwd, profile, argv and skip-permissions mode. No
+ * prompt is sent. Refused while the agent is running.
+ *
+ * @generated from message aven.v1.RestartAgentRequest
+ */
+export type RestartAgentRequest = Message<"aven.v1.RestartAgentRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * Continue its conversation (Agent.resumable kinds): Claude Code
+   * --resume <cli_session_id>, or --continue in its cwd when the id is not
+   * known; Codex `resume --last`.
+   *
+   * @generated from field: bool resume = 2;
+   */
+  resume: boolean;
+
+  /**
+   * @generated from field: uint32 cols = 3;
+   */
+  cols: number;
+
+  /**
+   * @generated from field: uint32 rows = 4;
+   */
+  rows: number;
+};
+
+/**
+ * Describes the message aven.v1.RestartAgentRequest.
+ * Use `create(RestartAgentRequestSchema)` to create a new message.
+ */
+export const RestartAgentRequestSchema: GenMessage<RestartAgentRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_agents, 8);
+
+/**
  * Sent by `avend hook` when an agent CLI fires a hook (e.g. Claude Code's
  * Notification / Stop hooks). The agent id comes from AVEN_AGENT_ID, which
  * the daemon sets in the agent's environment.
@@ -371,7 +443,7 @@ export type ReportAgentHookRequest = Message<"aven.v1.ReportAgentHookRequest"> &
  * Use `create(ReportAgentHookRequestSchema)` to create a new message.
  */
 export const ReportAgentHookRequestSchema: GenMessage<ReportAgentHookRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 8);
+  messageDesc(file_aven_v1_agents, 9);
 
 /**
  * Per-machine agent settings, kept by that machine's daemon.
@@ -386,7 +458,7 @@ export type GetAgentSettingsRequest = Message<"aven.v1.GetAgentSettingsRequest">
  * Use `create(GetAgentSettingsRequestSchema)` to create a new message.
  */
 export const GetAgentSettingsRequestSchema: GenMessage<GetAgentSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 9);
+  messageDesc(file_aven_v1_agents, 10);
 
 /**
  * @generated from message aven.v1.SetAgentSettingsRequest
@@ -405,7 +477,7 @@ export type SetAgentSettingsRequest = Message<"aven.v1.SetAgentSettingsRequest">
  * Use `create(SetAgentSettingsRequestSchema)` to create a new message.
  */
 export const SetAgentSettingsRequestSchema: GenMessage<SetAgentSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 10);
+  messageDesc(file_aven_v1_agents, 11);
 
 /**
  * @generated from message aven.v1.AgentSettings
@@ -425,7 +497,7 @@ export type AgentSettings = Message<"aven.v1.AgentSettings"> & {
  * Use `create(AgentSettingsSchema)` to create a new message.
  */
 export const AgentSettingsSchema: GenMessage<AgentSettings> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 11);
+  messageDesc(file_aven_v1_agents, 12);
 
 /**
  * @generated from enum aven.v1.AgentStatus

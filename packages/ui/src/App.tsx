@@ -216,6 +216,21 @@ export function App({
     nav.openWorktree(machineId, worktreeId, sessionId);
   };
 
+  /**
+   * Restart or resume an ended agent and open its new session; a failure is
+   * a toast. Resolves false when it failed.
+   */
+  const restartAgent = async (machineId: string, agentId: string, resume: boolean): Promise<boolean> => {
+    try {
+      const a = await fleet.store(machineId).restartAgent(agentId, resume);
+      if (a.sessionId) openSession(machineId, a.worktreeId, a.sessionId);
+      return true;
+    } catch (e) {
+      toast({ text: `Could not ${resume ? "resume" : "restart"} the agent: ${describeError(e)}`, bad: true });
+      return false;
+    }
+  };
+
   /** A candidate's source as a link: its session while that exists, else its worktree. */
   const sourceLink: ResolveSource = (s) => {
     const m = s.machine ?? HOST;
@@ -427,6 +442,7 @@ export function App({
           openWorktree: (m, id, sid) => (sid && showTab(sid), nav.openWorktree(m, id, sid)),
           openSession,
           openProjects: (m) => nav.selectMachine(m, { kind: "projects" }),
+          restartAgent: (m, id, resume) => void restartAgent(m, id, resume),
         }),
       ]
     : [];
@@ -862,6 +878,7 @@ export function App({
                 onTab={(tab) => setView({ kind: "agents", tab })}
                 newProfile={view.newProfile}
                 onOpen={openSession}
+                onRestart={restartAgent}
               />
             ) : view.kind === "settings" ? (
               <SettingsView
@@ -935,6 +952,7 @@ export function App({
                 knowledgeCount={knowledgeCount}
                         onView={go}
                 onOpenSession={openSession}
+                onRestartAgent={restartAgent}
                 onOpenWorktree={(m, id) => nav.openWorktree(m, id)}
                 onOpenPr={(m, id) => {
                   nav.setPanelTab("pr");

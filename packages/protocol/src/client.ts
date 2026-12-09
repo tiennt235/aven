@@ -336,6 +336,15 @@ export class AvenClient {
     return this.request({ case: "setAgentSettings", value: req }, "agentSettings");
   }
 
+  /**
+   * Starts an ended agent again as a new session of the same agent (same
+   * worktree, profile, argv and skip mode, no prompt); with resume it
+   * continues the CLI's conversation. Refused while the agent runs.
+   */
+  restartAgent(agentId: string, resume: boolean, cols = 120, rows = 32): Promise<Agent> {
+    return this.request({ case: "restartAgent", value: { agentId, resume, cols, rows } }, "agent");
+  }
+
   async stopAgent(agentId: string): Promise<void> {
     await this.request({ case: "stopAgent", value: { agentId } }, "ok");
   }

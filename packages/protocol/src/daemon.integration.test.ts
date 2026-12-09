@@ -540,6 +540,46 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.stopAgent(a.id);
   });
 
+  // Polls cond every 50 ms for up to 5 s.
+  async function until(cond: () => Promise<boolean>): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+      if (await cond()) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error("condition not met in 5 s");
+  }
+
+  it.skipIf(win)("restarts and resumes a Claude Code agent as a new session of the same agent", async () => {
+    const cwd = mkdtempSync(join(dir, "restart-"));
+    // PRINT-ARGV in argv (not the prompt): a restart runs the same argv again.
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd, argv: ["PRINT-ARGV"], prompt: "first task", skipPermissions: false });
+    const first = await outputUntil(a.sessionId, ":end");
+    expect(first).toContain("first task");
+    await expect(client.restartAgent(a.id, false)).rejects.toThrow(/still running/);
+
+    // The CLI's SessionStart hook, through avend hook as Claude Code runs it, gives its session id.
+    execFileSync(bin, ["hook", "SessionStart"], {
+      input: JSON.stringify({ session_id: "sess-it-1", hook_event_name: "SessionStart", source: "startup" }),
+      env: { ...process.env, AVEN_AGENT_ID: a.id, AVEN_SOCKET: sock },
+    });
+    expect((await client.listAgents({ instant: true })).find((x) => x.id === a.id)?.cliSessionId).toBe("sess-it-1");
+    await client.stopAgent(a.id);
+    await until(async () => (await client.listAgents({ instant: true })).find((x) => x.id === a.id)?.status === AgentStatus.DONE);
+
+    const b = await client.restartAgent(a.id, true);
+    expect([b.id, b.cwd, b.skipPermissions, b.status]).toEqual([a.id, realpathSync(cwd), false, AgentStatus.STARTING]);
+    expect(b.sessionId).not.toBe(a.sessionId);
+    const argv = (await outputUntil(b.sessionId, ":end")).split(/\s+/);
+    expect(argv[argv.indexOf("--resume") + 1]).toBe("sess-it-1");
+    expect(argv).not.toContain("first");
+    expect(argv).not.toContain("--dangerously-skip-permissions");
+    // The ended session made way for the new one.
+    const sessions = await client.listSessions({ instant: true });
+    expect(sessions.some((s) => s.id === a.sessionId)).toBe(false);
+    expect(sessions.find((s) => s.id === b.sessionId)?.agentId).toBe(a.id);
+    await client.stopAgent(a.id);
+  });
+
   it.skipIf(win)("records Claude Code usage from avend statusline and streams machine stats", async () => {
     const events: string[] = [];
     const sub = client.watchEvents((e) => {

@@ -66,6 +66,18 @@ message Agent {
   // Sub-agents (Claude Code Agent tool calls) running now, counted from
   // the SubagentStart / SubagentStop hooks; 0 for kinds without them.
   uint32 running_subagents = 15;
+  // Extra CLI arguments it was started with (StartAgentRequest.argv); a
+  // restart runs them again.
+  repeated string argv = 16;
+  // The CLI's own conversation id when known (Claude Code: session_id from
+  // its SessionStart hook). Resume continues this conversation.
+  string cli_session_id = 17;
+  // Its kind can resume a conversation (restart_agent with resume).
+  bool resumable = 18;
+  // It was live when the previous daemon stopped and ended with it (its
+  // PTY is gone). Cleared when it is restarted, and at the next daemon
+  // start.
+  bool ended_by_restart = 19;
 }
 
 message AgentList {
@@ -104,6 +116,19 @@ message StartAgentRequest {
 
 message StopAgentRequest {
   string agent_id = 1;
+}
+
+// Starts an ended agent again as a new terminal session of the same Agent:
+// same kind, worktree or cwd, profile, argv and skip-permissions mode. No
+// prompt is sent. Refused while the agent is running.
+message RestartAgentRequest {
+  string agent_id = 1;
+  // Continue its conversation (Agent.resumable kinds): Claude Code
+  // --resume <cli_session_id>, or --continue in its cwd when the id is not
+  // known; Codex `resume --last`.
+  bool resume = 2;
+  uint32 cols = 3;
+  uint32 rows = 4;
 }
 
 // Sent by `avend hook` when an agent CLI fires a hook (e.g. Claude Code's

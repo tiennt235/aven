@@ -1,0 +1,71 @@
+import { AgentStatus, type Agent } from "@aven/protocol";
+
+/** The agent's PTY has exited: it can be started again. */
+export const agentEnded = (a: Pick<Agent, "status">) => a.status === AgentStatus.DONE || a.status === AgentStatus.ERROR;
+
+/** An ended agent whose CLI can continue its conversation (Agent.resumable). */
+export const canResume = (a: Pick<Agent, "status" | "resumable">) => agentEnded(a) && a.resumable;
+
+export const RESTART_TIP = "Start it again with the same profile, arguments and permission mode, in a new conversation";
+
+/** What Resume conversation does for this agent, as avend runs it (restart.go). */
+export function resumeTip(a: Pick<Agent, "kind" | "cliSessionId">): string {
+  if (a.kind === "codex") return "Continue its latest Codex session (codex resume --last)";
+  if (!a.cliSessionId) return "Continue the latest conversation in its folder: Aven has no session id for this one";
+  return "Continue its conversation where it stopped";
+}
+
+/**
+ * Restart and Resume conversation for an ended agent; nothing for a running
+ * one. `name` goes into the buttons' accessible names where several agents
+ * share a screen; `tabbable` false keeps them out of the Tab order (rows
+ * reached with the arrow keys).
+ */
+export function RestartActions({
+  agent,
+  name,
+  busy,
+  tabbable = true,
+  resumeFirst = false,
+  onRestart,
+}: {
+  agent: Agent;
+  name?: string;
+  busy?: boolean;
+  tabbable?: boolean;
+  /** Put Resume conversation first (Needs you: agents a daemon restart ended). */
+  resumeFirst?: boolean;
+  onRestart: (resume: boolean) => void;
+}) {
+  if (!agentEnded(agent)) return null;
+  const tab = tabbable ? undefined : -1;
+  const resume = canResume(agent) ? (
+    <button
+      key="resume"
+      type="button"
+      className={`btn small-btn ${resumeFirst ? "" : "ghost"}`}
+      disabled={busy}
+      tabIndex={tab}
+      title={resumeTip(agent)}
+      aria-label={name ? `Resume conversation of ${name}` : undefined}
+      onClick={() => onRestart(true)}
+    >
+      Resume conversation
+    </button>
+  ) : null;
+  const restart = (
+    <button
+      key="restart"
+      type="button"
+      className="btn ghost small-btn"
+      disabled={busy}
+      tabIndex={tab}
+      title={RESTART_TIP}
+      aria-label={name ? `Restart ${name}` : undefined}
+      onClick={() => onRestart(false)}
+    >
+      Restart
+    </button>
+  );
+  return <span className="restart-actions">{resumeFirst ? [resume, restart] : [restart, resume]}</span>;
+}

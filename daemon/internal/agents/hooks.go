@@ -31,6 +31,9 @@ const codexNotifyEvent = "codex-notify"
 // only its docs.
 type hookPayload struct {
 	TranscriptPath string `json:"transcript_path"`
+	// Claude Code's conversation id (claude 2.1.x hook input), used by
+	// restart_agent's --resume.
+	SessionID string `json:"session_id"`
 	Message        string `json:"message"`   // Notification, Elicitation
 	Type           string `json:"type"`      // Codex: "agent-turn-complete"
 	ToolName       string `json:"tool_name"` // PermissionRequest, PostToolUseFailure
@@ -84,6 +87,9 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 				a.TranscriptPath = p.TranscriptPath
 			}
 			a.RunningSubagents = 0
+			if p.SessionID != "" {
+				a.CliSessionId = p.SessionID
+			}
 			// The CLI is up and waiting for a prompt (a prompt given at
 			// start follows as UserPromptSubmit). This also ends the
 			// startup wait (e.g. the folder-trust prompt was answered).

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, GitBranch, GitCommitVertical, PencilLine, Plus, SquareTerminal } from "lucide-react";
-import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Project, type Worktree } from "@aven/protocol";
+import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Agent, type Project, type Worktree } from "@aven/protocol";
+import { RestartActions, agentEnded } from "../agents/Restart.js";
 import type { ConnectionStatus } from "../connection.js";
 import type { MachineEntry } from "../fleet.js";
 import { NewWorktreeForm } from "../forms.js";
@@ -24,15 +25,21 @@ import "./home.css";
 /** Something waiting on the user, opened with its number key on Home. */
 export interface NeedsItem {
   key: string;
-  kind: "input" | "checks" | "review";
+  /** ended: an agent the last daemon restart ended, to resume or restart. */
+  kind: "input" | "checks" | "review" | "ended";
   machine: string;
   worktreeId: string;
   sessionId?: string;
+  agent?: Agent;
   title: string;
   detail: string;
 }
 
-/** Agents waiting for input, then open PRs with failing checks or changes requested, on every machine. */
+/**
+ * Agents waiting for input, then open PRs with failing checks or changes
+ * requested, then agents the last daemon restart ended (still in their
+ * worktree), on every machine.
+ */
 export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => string): NeedsItem[] {
   const multi = entries.length > 1;
   const where = (e: MachineEntry, worktreeId: string) => {
@@ -77,7 +84,22 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
       return out;
     }),
   );
-  return [...input, ...prs];
+  const ended = entries.flatMap((e) =>
+    [...e.state.agents.values()]
+      .filter((a) => a.endedByRestart && agentEnded(a) && (a.instant || e.state.worktrees.has(a.worktreeId)))
+      .map(
+        (a): NeedsItem => ({
+          key: `ended/${e.id}/${a.id}`,
+          kind: "ended",
+          machine: e.id,
+          worktreeId: a.worktreeId,
+          agent: a,
+          title: `${a.profile || a.kind} ended by restart`,
+          detail: [where(e, a.worktreeId), a.prompt ? `“${a.prompt.split("\n")[0]}”` : ""].filter(Boolean).join(" · "),
+        }),
+      ),
+  );
+  return [...input, ...prs, ...ended];
 }
 
 /** True when a bare key press belongs to a field or a terminal, not to the page. */
@@ -100,6 +122,7 @@ export function Home({
   knowledgeCount,
   onView,
   onOpenSession,
+  onRestartAgent,
   onOpenWorktree,
   onOpenPr,
   onInstant,
@@ -115,6 +138,8 @@ export function Home({
   knowledgeCount: number;
   onView: (v: View) => void;
   onOpenSession: (machineId: string, worktreeId: string, sessionId: string) => void;
+  /** Restart or resume an ended agent (Needs you, Sessions), then open it. */
+  onRestartAgent?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
   onOpenWorktree: (machineId: string, worktreeId: string) => void;
   /** Opens the worktree with its context panel on the PR tab. */
   onOpenPr: (machineId: string, worktreeId: string) => void;
@@ -130,8 +155,9 @@ export function Home({
 
   const open = (n: NeedsItem) => {
     if (n.kind === "input" && n.sessionId) onOpenSession(n.machine, n.worktreeId, n.sessionId);
-    else if (n.kind === "input") onOpenWorktree(n.machine, n.worktreeId);
-    else onOpenPr(n.machine, n.worktreeId);
+    else if (n.kind === "input" || n.kind === "ended") {
+      if (n.worktreeId) onOpenWorktree(n.machine, n.worktreeId);
+    } else onOpenPr(n.machine, n.worktreeId);
   };
   // One-key open: 1..9 opens the matching "Needs you" item.
   const latest = useRef({ items, open });
@@ -187,7 +213,7 @@ export function Home({
         />
       ) : null}
 
-      <NeedsYou items={items} onOpen={open} />
+      <NeedsYou items={items} onOpen={open} onRestart={onRestartAgent} />
 
       <div className="home-grid">
         <div className="home-main">
@@ -223,13 +249,27 @@ export function Home({
           </section>
         </aside>
       </div>
-      <SessionsTable entries={connected} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onAll={() => onView({ kind: "agents" })} />
+      <SessionsTable entries={connected} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onRestart={onRestartAgent} onAll={() => onView({ kind: "agents" })} />
     </div>
   );
 }
 
-function NeedsYou({ items, onOpen }: { items: NeedsItem[]; onOpen: (n: NeedsItem) => void }) {
+function NeedsYou({
+  items,
+  onOpen,
+  onRestart,
+}: {
+  items: NeedsItem[];
+  onOpen: (n: NeedsItem) => void;
+  onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
+}) {
   const roving = useRovingRows<HTMLOListElement>();
+  const [busy, setBusy] = useState<string | null>(null);
+  const restart = (n: NeedsItem, resume: boolean) => {
+    if (!onRestart || !n.agent) return;
+    setBusy(n.key);
+    void onRestart(n.machine, n.agent.id, resume).finally(() => setBusy(null));
+  };
   return (
     <section className={`needs-you ${items.length ? "has-items" : ""}`} aria-labelledby="needs-h">
       <h2 id="needs-h">
@@ -240,7 +280,7 @@ function NeedsYou({ items, onOpen }: { items: NeedsItem[]; onOpen: (n: NeedsItem
       ) : (
         <ol className="needs-list" {...roving}>
           {items.map((n, i) => (
-            <li key={n.key}>
+            <li key={n.key} className={n.kind === "ended" ? "needs-ended" : undefined}>
               <button type="button" className={`needs-item needs-${n.kind}`} data-row={n.key} tabIndex={-1} aria-keyshortcuts={i < 9 ? String(i + 1) : undefined} onClick={() => onOpen(n)}>
                 {i < 9 ? (
                   <kbd className="needs-key" aria-hidden>
@@ -255,6 +295,9 @@ function NeedsYou({ items, onOpen }: { items: NeedsItem[]; onOpen: (n: NeedsItem
                   <span className="needs-detail ellipsis">{n.detail}</span>
                 </span>
               </button>
+              {n.kind === "ended" && n.agent && onRestart ? (
+                <RestartActions agent={n.agent} name={n.title.replace(/ ended by restart$/, "")} busy={busy === n.key} resumeFirst onRestart={(resume) => restart(n, resume)} />
+              ) : null}
             </li>
           ))}
         </ol>

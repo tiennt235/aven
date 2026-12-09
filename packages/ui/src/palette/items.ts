@@ -5,6 +5,7 @@ import type { View } from "../view.js";
 import { redrawTerminals } from "../terminalRedraw.js";
 import type { UpdateCommand, UpdateView } from "../updates/types.js";
 import { bestScore } from "./match.js";
+import { agentEnded, canResume } from "../agents/Restart.js";
 
 export type PaletteGroup = "Recent" | "Actions" | "Go to" | "Projects" | "Worktrees" | "Agents" | "Sessions" | "Ask AVEN";
 export const groupOrder: PaletteGroup[] = ["Recent", "Actions", "Go to", "Worktrees", "Agents", "Sessions", "Projects"];
@@ -29,6 +30,8 @@ export interface PaletteActions {
   openWorktree: (machine: string, worktreeId: string, sessionId?: string) => void;
   openSession: (machine: string, worktreeId: string, sessionId: string) => void;
   openProjects: (machine: string) => void;
+  /** Restart or resume an ended agent, then open its new session. */
+  restartAgent?: (machine: string, agentId: string, resume: boolean) => void;
 }
 
 const destinations: { id: string; label: string; view: View; keywords?: string[] }[] = [
@@ -77,6 +80,23 @@ export function navigationItems(entries: MachineEntry[], machineLabel: (id: stri
         keywords: [ag.kind, ag.statusDetail, ag.prompt.split("\n")[0] ?? ""].filter(Boolean),
         run: () => a.openSession(m, ag.worktreeId, ag.sessionId),
       });
+      if (a.restartAgent && agentEnded(ag)) {
+        const name = `${ag.profile || ag.kind} · ${place(state, ag.worktreeId, ag.instant)}`;
+        const restart = a.restartAgent;
+        const reason = state.client ? {} : { reason: `${machineLabel(m)} is not connected` };
+        items.push({ id: `agent-restart:${m}/${ag.id}`, group: "Agents", label: `Restart ${name}`, hint: on(m), keywords: [ag.kind, "restart"], ...reason, run: () => restart(m, ag.id, false) });
+        if (canResume(ag)) {
+          items.push({
+            id: `agent-resume:${m}/${ag.id}`,
+            group: "Agents",
+            label: `Resume conversation: ${name}`,
+            hint: [ag.endedByRestart ? "ended by restart" : "", on(m)].filter(Boolean).join(" · ") || undefined,
+            keywords: [ag.kind, "resume", "continue"],
+            ...reason,
+            run: () => restart(m, ag.id, true),
+          });
+        }
+      }
     }
     for (const s of state.sessions.values()) {
       if (s.agentId) continue; // listed under Agents

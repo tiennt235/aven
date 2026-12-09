@@ -105,6 +105,9 @@ func actionWorkspace(t *testing.T, vault, tail string, rec *recorder) func(srv *
 		})
 		changing("write_session", func(*avenv1.ClientFrame) *avenv1.ServerFrame { return nil })
 		changing("stop_agent", func(*avenv1.ClientFrame) *avenv1.ServerFrame { return nil })
+		changing("restart_agent", func(f *avenv1.ClientFrame) *avenv1.ServerFrame {
+			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Agent{Agent: &avenv1.Agent{Id: f.GetRestartAgent().AgentId}}}
+		})
 		changing("create_pull_request", func(*avenv1.ClientFrame) *avenv1.ServerFrame {
 			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_PullRequest{PullRequest: &avenv1.PullRequest{Number: 42, Url: "https://github.com/me/zebra/pull/42"}}}
 		})
@@ -186,6 +189,8 @@ func TestActionToolsOnlyPropose(t *testing.T) {
 			map[string]any{"agent_id": "agt_1", "agent": "claude-code on auth-fix", "session_id": "ses_1", "text": "echo aecho bx", "submit": false,
 				"removed": "1 paste marker, 1 escape sequence, 2 control characters (CR, U+0010)"}},
 		{"stop_agent", `{"agent":"agt_2"}`, "Stop agent codex", "", map[string]any{"agent_id": "agt_2", "agent": "codex"}},
+		{"restart_agent", `{"agent":"agt_3","resume":true}`, "Resume agent claude-code on auth-fix", "", map[string]any{"agent_id": "agt_3", "agent": "claude-code on auth-fix", "resume": true}},
+		{"restart_agent", `{"agent":"agt_4"}`, "Restart agent shell on auth-fix", "", map[string]any{"agent_id": "agt_4", "agent": "shell on auth-fix", "resume": false}},
 		{"create_pull_request", `{"machine":"buildbox","worktree":"remote-fix","title":"Fix remote","body":"Why:\n- it broke","draft":true}`, "Open draft pull request “Fix remote” for remote-fix", "mch_1",
 			map[string]any{"worktree_id": "wt_r", "worktree": "remote-fix", "title": "Fix remote", "body": "Why:\n- it broke", "draft": true}},
 		{"start_port_forward", `{"machine":"buildbox","port":8080}`, "Forward port 8080 from buildbox", "mch_1", map[string]any{"machine_id": "mch_1", "port": float64(8080)}},
@@ -249,6 +254,10 @@ func TestActionToolValidation(t *testing.T) {
 		{"send_agent_input", `{"agent":"agt_1","text":"\u0010\u0010"}`, "nothing to type once control characters are removed"},
 		{"send_agent_input", `{"agent":"agt_1","text":"` + strings.Repeat("x", maxInputTextChars+1) + `"}`, "longer than"},
 		{"stop_agent", `{}`, "agent is required"},
+		{"stop_agent", `{"agent":"agt_3"}`, "has ended"},
+		{"restart_agent", `{"agent":"agt_1"}`, "still running"},
+		{"restart_agent", `{"agent":"agt_4","resume":true}`, "cannot resume"},
+		{"restart_agent", `{"agent":"agt_9"}`, `no agent "agt_9"`},
 		{"create_pull_request", `{"worktree":"auth-fix","title":"Fix"}`, "already has open pull request #41"},
 		{"create_pull_request", `{"worktree":"main","title":"Fix"}`, "main checkout"},
 		{"create_pull_request", `{"worktree":"auth-fix","title":""}`, "title is required"},
@@ -391,6 +400,14 @@ func TestResolveAction(t *testing.T) {
 	json.Unmarshal([]byte(a.ResultJson), &res)
 	if res["url"] != "http://localhost:8081" || rec.ran()[3].GetStartPortForward().GetMachineId() != "mch_1" {
 		t.Errorf("forward: %v", a)
+	}
+
+	// restart_agent runs restart_agent with the stored resume choice.
+	resume := h.propose(t, h.newLiveRun(t), "restart_agent", `{"agent":"agt_3","resume":true}`)
+	a = h.resolve(resume.ActionID, true).GetAssistantAction()
+	json.Unmarshal([]byte(a.ResultJson), &res)
+	if got := rec.ran()[4].GetRestartAgent(); got.GetAgentId() != "agt_3" || !got.GetResume() || res["summary"] != "Resumed agent claude-code on auth-fix" || res["link"] != "aven://agent/agt_3" {
+		t.Errorf("restart: %v %v", got, res)
 	}
 
 	// The handler's failure fails the action, with its message.

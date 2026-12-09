@@ -107,6 +107,7 @@ Action tools (always a card):
 | `start_agent` | worktree, profile or kind, prompt |
 | `send_agent_input` | agent, text (the card shows the full text) |
 | `stop_agent` | agent |
+| `restart_agent` | an ended agent, resume or a new conversation |
 | `create_pull_request` | worktree, title, body, draft |
 | `start_port_forward` | machine, port |
 

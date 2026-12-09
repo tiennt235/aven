@@ -18,6 +18,7 @@ import { WebTabView } from "../BrowserPane.js";
 import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
 import { agentStatusText, bannerDetail, isExited, sessionLabel, statusClass } from "../model.js";
+import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { useOverlay } from "../overlay.js";
 import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
 import { KindRow, type KindChoice } from "../kinds/KindRow.js";
@@ -366,6 +367,25 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   const home = state.info?.homeDir ?? "";
   const cwdLabel = cwd ? tildify(cwd, home) : "~";
   const activeAgent = active?.agentId ? state.agents.get(active.agentId) : undefined;
+  const activeEnded = Boolean(activeAgent && agentEnded(activeAgent) && activeAgent.sessionId === active?.id);
+  /** Restart or resume the ended agent in front; its new session replaces the ended tab. */
+  const restart = async (agentId: string, resume: boolean) => {
+    if (!client) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const a = await client.restartAgent(agentId, resume, INITIAL_COLS, INITIAL_ROWS);
+      const s = (await client.listSessions({ instant: true })).find((x) => x.id === a.sessionId);
+      if (s) {
+        setExtra((m) => new Map(m).set(s.id, s));
+        setActiveId(s.id);
+      }
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const style = narrow
     ? undefined
@@ -595,10 +615,11 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
               {error}
             </p>
           ) : null}
-          {bannerDetail(activeAgent) ? (
-            <div className={`agent-banner ${activeAgent!.status === AgentStatus.ERROR ? "error" : ""}`}>
-              <span className={`dot small ${statusClass(activeAgent!.status)}`} aria-hidden />
-              {activeAgent!.statusDetail}
+          {activeAgent && (bannerDetail(activeAgent) || activeEnded) ? (
+            <div className={`agent-banner ${activeAgent.status === AgentStatus.ERROR ? "error" : ""} ${activeEnded ? "ended" : ""}`}>
+              <span className={`dot small ${statusClass(activeAgent.status)}`} aria-hidden />
+              <span className="grow">{bannerDetail(activeAgent)}</span>
+              {activeEnded ? <RestartActions agent={activeAgent} busy={busy || !client} onRestart={(resume) => void restart(activeAgent.id, resume)} /> : null}
             </div>
           ) : null}
 

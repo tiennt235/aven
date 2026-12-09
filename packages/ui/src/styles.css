@@ -514,18 +514,9 @@ textarea.input { resize: vertical; }
 
 /* --- worktree view --- */
 .worktree-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-/* One row: branch, state tags, path · sha (truncates first), actions. The
-   top bar's breadcrumb already names the machine and project. */
-.wt-header {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center;
-  padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--border); background: var(--background);
-}
-.wt-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.wt-title h1 { font-size: var(--text-md); font-weight: 600; margin: 0; white-space: nowrap; }
-.wt-title .tag { flex: none; }
-.wt-branch { font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
-.wt-actions { display: flex; gap: 4px; align-items: center; }
-.wt-path { min-width: 0; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* No header row (DESIGN.md, "Worktree view"): the h1 is visually hidden, the
+   sidebar row's tooltip carries branch, path, sha and state, and the tab
+   strip ends in the worktree's actions. */
 
 /* --- worktree context panel (DESIGN.md, "Worktree context panel") --- */
 .wt-split { position: relative; flex: 1; min-height: 0; display: flex; }
@@ -613,6 +604,16 @@ textarea.input { resize: vertical; }
 .wt-tabbar { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); background: var(--surface); }
 .wt-tabbar > .tabs { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
 .wt-tabbar > .menu-root { display: flex; align-items: center; padding: 0 8px; flex: none; }
+/* The strip's right end: Start agent, Files, Browser, More (Remove), the details panel. */
+.wt-strip-actions { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 8px; border-left: 1px solid var(--border); }
+.wt-strip-actions > .menu-root { display: flex; align-items: center; }
+.wt-strip-actions > .menu-root:first-child { margin-right: 4px; }
+.wt-strip-actions > .menu-root:first-child > .btn { height: 24px; padding: 0 8px; font-size: var(--text-xs); }
+.wt-strip-actions .icon-btn[aria-pressed="true"] { color: var(--foreground); background: var(--surface-hover); }
+.wt-strip-actions .menu.wt-more { right: 0; left: auto; }
+/* macOS inset title bar: the strip's empty space drags the window; tabs and buttons do not. */
+:root[data-titlebar="inset"] .wt-tabbar, :root[data-titlebar="inset"] .wt-tabs { -webkit-app-region: drag; }
+:root[data-titlebar="inset"] .wt-tabbar :is(.tab, button, .menu, .tab-error) { -webkit-app-region: no-drag; }
 /* × shows on hover, focus and the active tab; it keeps its room so labels do not shift. */
 .wt-tabs .tab-close { opacity: 0; }
 .wt-tabs .tab:hover .tab-close, .wt-tabs .tab:focus-within .tab-close, .wt-tabs .tab.active .tab-close, .wt-tabs .tab-close[data-asking] { opacity: 1; }
@@ -1001,10 +1002,6 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   .main-header:has(> h1:only-child) { position: absolute; margin: 0; }
   .table td:first-child { width: 96px; }
   .table td.num { width: 88px; white-space: nowrap; }
-  /* Worktree header: title row, then actions, then the path. */
-  .wt-header { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 8px; gap: 6px; }
-  .wt-title { flex-wrap: wrap; row-gap: 2px; }
-  .wt-path { flex-basis: 100%; }
   /* Phones: the context panel is a bottom sheet. */
   .ctx-panel.sheet {
     position: fixed; z-index: 58; top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(70vh, 560px);
@@ -1013,9 +1010,9 @@ button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-bl
   }
   .ctx-scrim { position: fixed; z-index: 57; }
   @keyframes ctx-up { from { transform: translateY(24px); opacity: 0; } }
-  .wt-title h1 { overflow-wrap: anywhere; }
-  .wt-actions { flex-wrap: wrap; }
-  .wt-actions .menu { right: auto; left: 0; width: min(340px, calc(100vw - 24px)); }
+  /* Phones: the strip keeps its actions; Start agent's menu opens across the screen. */
+  .wt-strip-actions { padding: 0 4px; }
+  .wt-strip-actions .menu { right: 4px; left: auto; width: min(340px, calc(100vw - 24px)); }
   .pr-row { flex-wrap: wrap; }
   .pr-facts { margin-left: 0; flex-wrap: wrap; white-space: normal; gap: 4px 12px; }
   .wt-body.with-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }

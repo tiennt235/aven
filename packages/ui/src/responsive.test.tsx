@@ -35,28 +35,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("worktree header", () => {
-  it("shows Files and Remove as buttons when there is room", async () => {
+describe("worktree tab strip", () => {
+  it("keeps its icon actions at any width, Remove in the … menu", async () => {
+    stubWidth(390);
     const { d } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("fix-login"));
-    expect(await screen.findByRole("button", { name: "Files" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
-  });
-
-  it("collapses Files and Remove into a More menu when narrow", async () => {
-    stubWidth(500);
-    const { d } = seeded();
-    start(d);
-    fireEvent.click(await within(sidebar()).findByText("fix-login"));
-    const more = await screen.findByRole("button", { name: "More" });
-    expect(screen.queryByRole("button", { name: "Files" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
-    fireEvent.click(more);
+    const strip = (await screen.findByRole("tablist", { name: "Terminals" })).parentElement!;
+    expect(within(strip).getByRole("button", { name: "Open in Files" })).toBeTruthy();
+    fireEvent.click(within(strip).getByRole("button", { name: "More worktree actions" }));
     const menu = screen.getByRole("menu", { name: "Worktree actions" });
-    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Files", "Remove worktree"]);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove worktree" }));
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Remove worktree…"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove worktree…" }));
     expect(await screen.findByRole("form", { name: "Remove worktree" })).toBeTruthy();
   });
 });

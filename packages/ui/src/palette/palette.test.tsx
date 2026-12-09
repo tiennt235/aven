@@ -88,6 +88,25 @@ describe("Command palette", () => {
     expect(await within(main()).findByRole("heading", { name: "fix-login" })).toBeTruthy();
   });
 
+  it("reaches the worktree strip's actions: Files, browser and Remove worktree", async () => {
+    const { d } = seeded();
+    start(d);
+    await ready();
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await screen.findByRole("heading", { level: 1, name: "fix-login" });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    ctrlK();
+    type("show browser");
+    expect(active().textContent).toBe("Show browser");
+    key("Enter");
+    expect(await screen.findByRole("region", { name: "Browser" })).toBeTruthy();
+    ctrlK();
+    type("remove worktree");
+    expect(active().textContent).toBe("Remove worktree…");
+    key("Enter");
+    expect(await screen.findByRole("form", { name: "Remove worktree" })).toBeTruthy();
+  });
+
   it("lists recent items first when opened again", async () => {
     const { d } = seeded();
     start(d);

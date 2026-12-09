@@ -349,6 +349,8 @@ export function App({
   const [paletteOpen, setPaletteOpen] = useState(false);
   /** The palette's "Forward port…" dialog. */
   const [forwarding, setForwarding] = useState(false);
+  /** Bumped by the palette's "Remove worktree…": the worktree view asks to confirm. */
+  const [removeRequest, setRemoveRequest] = useState(0);
   /** Bumped to open the instant-session start menu. */
   const [instantStart, setInstantStart] = useState(0);
   const create = useQuickCreate({
@@ -382,6 +384,19 @@ export function App({
           ...(hostState.client ? {} : { reason: "Not connected to the daemon" }),
           run: () => setForwarding(true),
         },
+        ...(view.kind === "worktree" && worktree
+          ? (() => {
+              const key = `${machine}/${worktree.id}`;
+              const open = (paneStates[key] ?? panes.pane(key)).open;
+              return [
+                { id: "action:wt-files", group: "Actions" as const, label: "Open worktree in Files", keywords: ["files", "browse"], run: () => openFiles(worktree.path) },
+                { id: "action:wt-browser", group: "Actions" as const, label: open ? "Hide browser" : "Show browser", keywords: ["browser", "preview", "web"], run: () => panes.setOpen(key, !open) },
+                ...(worktree.isMain
+                  ? []
+                  : [{ id: "action:wt-remove", group: "Actions" as const, label: "Remove worktree…", keywords: ["delete worktree"], run: () => setRemoveRequest((n) => n + 1) }]),
+              ];
+            })()
+          : []),
         { id: "action:assistant", group: "Actions" as const, label: assistantOpen ? "Close AVEN assistant" : "Ask AVEN", keywords: ["assistant", "chat", "question"], run: () => assistant.toggle() },
         ...navigationItems(entries, machineLabel, {
           go,
@@ -733,6 +748,7 @@ export function App({
             }
             browserOpen={pane?.open ?? false}
             onToggleBrowser={() => panes.setOpen(paneKey, !pane?.open)}
+            removeRequest={removeRequest}
             onDistill={(text, sessionId) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine, sessionId })}
             browser={
               pane ? (

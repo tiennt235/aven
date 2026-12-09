@@ -27,7 +27,9 @@ const press = (init: KeyboardEventInit) => fireEvent.keyDown(window, init);
 const destinations = () => within(sidebar()).getByRole("navigation", { name: "Main" });
 const h1 = () => within(main()).queryByRole("heading", { level: 1 })?.textContent;
 /** The worktree shown: its header's title. */
-const shownWorktree = () => document.querySelector(".wt-title h1")?.textContent;
+const shownWorktree = () => document.querySelector(".worktree-view > h1")?.textContent;
+/** The open worktree's facts: its sidebar row's tooltip (label, branch, path · sha). */
+const shownFacts = () => document.querySelector('.sidebar [aria-current="page"]')?.getAttribute("title") ?? "";
 
 beforeEach(() => localStorage.clear());
 
@@ -98,21 +100,21 @@ describe("navigation", () => {
     // Sidebar order: aven/main, aven/fix-login, docs/main.
     press({ key: "ArrowDown", altKey: true });
     await waitFor(() => expect(shownWorktree()).toBe("main"));
-    expect(document.querySelector(".wt-title .muted")?.textContent).toContain("aven");
+    expect(shownFacts()).toContain("aven");
     press({ key: "ArrowDown", altKey: true });
     await waitFor(() => expect(shownWorktree()).toBe("fix-login"));
     press({ key: "ArrowDown", altKey: true });
-    await waitFor(() => expect(document.querySelector(".wt-title .muted")?.textContent).toContain("docs"));
+    await waitFor(() => expect(shownFacts()).toContain("docs"));
     press({ key: "ArrowDown", altKey: true }); // wraps around
-    await waitFor(() => expect(document.querySelector(".wt-title .muted")?.textContent).toContain("aven"));
+    await waitFor(() => expect(shownFacts()).toContain("aven"));
     press({ key: "ArrowUp", altKey: true });
-    await waitFor(() => expect(document.querySelector(".wt-title .muted")?.textContent).toContain("docs"));
+    await waitFor(() => expect(shownFacts()).toContain("docs"));
 
     // Collapse aven: its worktrees drop out of the order.
     fireEvent.click(within(sidebar()).getByRole("button", { name: "aven" }));
     press({ key: "ArrowDown", altKey: true });
     await new Promise((r) => setTimeout(r, 50));
-    expect(document.querySelector(".wt-title .muted")?.textContent).toContain("docs");
+    expect(shownFacts()).toContain("docs");
   });
 
   it("is one Tab stop in the tree: arrows move, Right/Left expand, collapse and move between levels", async () => {

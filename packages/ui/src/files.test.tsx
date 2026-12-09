@@ -79,13 +79,13 @@ function start(d: FakeDaemon, hostPathForFile?: (f: File) => string | null) {
 
 const sidebar = () => document.querySelector(".sidebar") as HTMLElement;
 const pane = (name = "laptop") => screen.getByRole("region", { name: `Files on ${name}` });
-const header = () => waitFor(() => document.querySelector(".wt-header") as HTMLElement & { tagName: string });
+const header = () => waitFor(() => document.querySelector(".wt-strip-actions") as HTMLElement & { tagName: string });
 const rowNames = (el: HTMLElement) => within(el).getAllByRole("row").map((r) => r.getAttribute("aria-label"));
 
 /** Opens the main checkout's worktree, then its Files view. */
 async function openFiles() {
   fireEvent.click(await within(sidebar()).findByText("main"));
-  fireEvent.click(await within(await header()).findByRole("button", { name: "Files" }));
+  fireEvent.click(await within(await header()).findByRole("button", { name: "Open in Files" }));
   await within(pane()).findByRole("row", { name: "README.md" });
 }
 
@@ -183,7 +183,7 @@ describe("Files view", () => {
     d.unimplemented.add("watchPath");
     start(d);
     fireEvent.click(await within(sidebar()).findByText("main"));
-    fireEvent.click(await within(await header()).findByRole("button", { name: "Files" }));
+    fireEvent.click(await within(await header()).findByRole("button", { name: "Open in Files" }));
     expect(await within(pane()).findByText(/Not available yet/)).toBeTruthy();
     // Retry lists again once the daemon answers.
     d.unimplemented.delete("listDir");

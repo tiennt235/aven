@@ -1,7 +1,6 @@
-import { PanelRight, SquareTerminal, X } from "lucide-react";
+import { Ellipsis, FolderOpen, Globe, PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { MenuButton, MenuItem, MenuLabel } from "./primitives/Menu.js";
-import { useNarrower } from "./useWidth.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
@@ -17,7 +16,7 @@ import { baseName } from "./files.js";
 import { fileIcon } from "./filetree/fileIcons.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
-import { byCreated, isExited, sessionLabel, statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
+import { byCreated, isExited, sessionLabel, statusLabel, worktreeLabel } from "./model.js";
 import { StartAgentForm } from "./create/QuickCreate.js";
 import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
 import { NewTabButton } from "./kinds/NewTabButton.js";
@@ -25,7 +24,7 @@ import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
 import { useAction } from "./useAction.js";
 
-/** A worktree: header with actions, a tab per terminal session, the active terminal. */
+/** A worktree: a tab per terminal session ending in the worktree's actions, then the active terminal. */
 export function WorktreeView({
   store,
   state,
@@ -42,6 +41,7 @@ export function WorktreeView({
   browser,
   browserOpen,
   onToggleBrowser,
+  removeRequest = 0,
   onDistill,
   fileTabs,
   fileActions,
@@ -66,6 +66,8 @@ export function WorktreeView({
   browser?: ReactNode;
   browserOpen?: boolean;
   onToggleBrowser?: () => void;
+  /** Changes when the palette asks to remove this worktree. */
+  removeRequest?: number;
   /** "Distill selection" in a terminal, with that terminal's session id. */
   onDistill?: (text: string, sessionId: string) => void;
   /** Files open as tabs after the terminals (opened from the Files panel). */
@@ -83,6 +85,11 @@ export function WorktreeView({
   // The + row's "…": an agent with a first prompt, or a profile.
   const [withPrompt, setWithPrompt] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // The palette's "Remove worktree…" (the value on mount is not a request).
+  const firstRequest = useRef(removeRequest);
+  useEffect(() => {
+    if (removeRequest !== firstRequest.current && !worktree.isMain) setRemoving(true);
+  }, [removeRequest, worktree.isMain]);
   const action = useAction();
   const connected = state.client !== null;
   const settings = useSettings();
@@ -125,9 +132,6 @@ export function WorktreeView({
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
   // Keep the active tab visible when the strip overflows (many tabs, or the browser pane beside it).
   const tabsEl = useRef<HTMLDivElement>(null);
-  // Below this header width Files, Browser and Remove go into a More menu.
-  const header = useRef<HTMLElement>(null);
-  const compact = useNarrower(header, 720);
   useEffect(() => {
     tabsEl.current?.querySelector(".tab.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [active?.id, browserOpen, activeFile?.path]);
@@ -194,72 +198,8 @@ export function WorktreeView({
 
   return (
     <div className="worktree-view">
-      {/* The top bar's breadcrumb names the machine and project; this keeps the branch and its state. */}
-      <header className={`wt-header ${compact ? "compact" : ""}`} ref={header}>
-        <div className="wt-title">
-          <h1 className="mono">{worktreeLabel(worktree, project?.name)}</h1>
-          {worktreeBranch(worktree) && worktreeBranch(worktree) !== worktreeLabel(worktree, project?.name) ? (
-            <span className="wt-branch mono" title="Branch">
-              {worktreeBranch(worktree)}
-            </span>
-          ) : null}
-          {worktree.dirty ? <span className="tag warn">uncommitted changes</span> : null}
-          {worktree.isMain ? <span className="tag">main checkout</span> : null}
-          <span className="wt-path mono muted" title={worktree.path}>
-            {worktree.path}
-            {worktree.headSha ? <span> · {worktree.headSha.slice(0, 8)}</span> : null}
-          </span>
-        </div>
-        <div className="wt-actions">
-          {compact ? null : (
-            <>
-              <button type="button" className="btn ghost" disabled={!connected} onClick={onFiles}>
-                Files
-              </button>
-              {onToggleBrowser ? (
-                <button type="button" className="btn ghost" aria-pressed={browserOpen} onClick={onToggleBrowser}>
-                  Browser
-                </button>
-              ) : null}
-            </>
-          )}
-          {!worktree.isMain && !compact ? (
-            <button type="button" className="btn ghost" disabled={!connected} onClick={() => setRemoving((v) => !v)}>
-              Remove
-            </button>
-          ) : null}
-          {compact ? (
-            <MenuButton label="More" menuLabel="Worktree actions" buttonClassName="btn ghost" menuClassName="wt-more">
-              {(close) => (
-                <>
-                  <MenuItem disabled={!connected} onClick={() => (close(), onFiles())}>
-                    Files
-                  </MenuItem>
-                  {onToggleBrowser ? (
-                    <MenuItem role="menuitemcheckbox" aria-checked={browserOpen} onClick={() => (close(), onToggleBrowser())}>
-                      Browser
-                    </MenuItem>
-                  ) : null}
-                  {!worktree.isMain ? (
-                    <MenuItem disabled={!connected} onClick={() => (close(), setRemoving((v) => !v))}>
-                      Remove worktree
-                    </MenuItem>
-                  ) : null}
-                </>
-              )}
-            </MenuButton>
-          ) : null}
-          {onTogglePanel ? (
-            <IconButton
-              icon={PanelRight}
-              label={panelOpen ? "Hide worktree details" : "Show worktree details"}
-              aria-pressed={panelOpen}
-              aria-keyshortcuts="Control+Alt+B Meta+Alt+B"
-              onClick={onTogglePanel}
-            />
-          ) : null}
-        </div>
-      </header>
+      {/* No header row: the sidebar row's tooltip has the branch, path, sha and state; the strip ends in the actions. */}
+      <h1 className="visually-hidden">{worktreeLabel(worktree, project?.name)}</h1>
 
       {withPrompt ? (
         <Modal title={`Start agent in ${worktreeLabel(worktree, project?.name)}`} onClose={() => setWithPrompt(false)}>
@@ -434,6 +374,36 @@ export function WorktreeView({
               )}
             </MenuButton>
           ) : null}
+          <div className="wt-strip-actions">
+            <IconButton icon={FolderOpen} label="Open in Files" disabled={!connected} onClick={onFiles} />
+            {onToggleBrowser ? (
+              <IconButton icon={Globe} label={browserOpen ? "Hide browser" : "Show browser"} aria-pressed={browserOpen} onClick={onToggleBrowser} />
+            ) : null}
+            {!worktree.isMain ? (
+              <MenuButton
+                label={<Icon icon={Ellipsis} size={ICON.md} />}
+                buttonLabel="More worktree actions"
+                menuLabel="Worktree actions"
+                buttonClassName="icon-btn"
+                menuClassName="wt-more"
+              >
+                {(closeMenu) => (
+                  <MenuItem disabled={!connected} onClick={() => (closeMenu(), setRemoving(true))}>
+                    Remove worktree…
+                  </MenuItem>
+                )}
+              </MenuButton>
+            ) : null}
+            {onTogglePanel ? (
+              <IconButton
+                icon={PanelRight}
+                label={panelOpen ? "Hide worktree details" : "Show worktree details"}
+                aria-pressed={panelOpen}
+                aria-keyshortcuts="Control+Alt+B Meta+Alt+B"
+                onClick={onTogglePanel}
+              />
+            ) : null}
+          </div>
           </div>
 
           {confirmingFile ? (

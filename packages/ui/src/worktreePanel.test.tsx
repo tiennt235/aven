@@ -59,15 +59,23 @@ describe("worktree context panel", () => {
     expect(loadNavPrefs().panelTab).toBe("ports");
   });
 
-  it("keeps the header to the branch, its state, path and actions", async () => {
+  it("has no header row: a hidden h1, the facts in the sidebar tooltip, the actions at the strip's end", async () => {
     const { d, wt } = seeded();
     start(d);
     await openMain();
-    const header = document.querySelector(".wt-header") as HTMLElement;
-    expect(within(header).getByRole("heading", { level: 1 }).textContent).toBe("main");
-    expect(header.textContent).not.toContain("aven /"); // the top bar names the project
-    expect(header.textContent).toContain(wt.path);
-    expect(within(header).getByText("main checkout")).toBeTruthy();
+    expect(document.querySelector(".wt-header")).toBeNull();
+    const h1 = screen.getByRole("heading", { level: 1, name: "main" });
+    expect(h1.className).toBe("visually-hidden");
+    const row = document.querySelector('.sidebar [aria-current="page"]')!;
+    expect(row.getAttribute("title")).toContain(wt.path);
+    expect(row.getAttribute("title")).toContain("Main checkout");
+    const actions = document.querySelector(".wt-tabbar .wt-strip-actions") as HTMLElement;
+    expect(within(actions).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
+      "Start agent",
+      "Open in Files",
+      "Show browser",
+      "Hide worktree details",
+    ]);
   });
 
   it("hides and shows with the header button and Ctrl+Alt+B, and remembers that", async () => {
@@ -153,9 +161,7 @@ describe("worktree labels", () => {
     expect(row.title).toMatch(/^ui-graph\nBranch team-dev\/ui-graph\n\/w\/aven\/ui-graph · [0-9a-f]{8}$/);
     expect(within(sidebar()).getByText("ui-brief")).toBeTruthy();
     fireEvent.click(row);
-    const header = await waitFor(() => document.querySelector(".wt-header") as HTMLElement);
-    expect(within(header).getByRole("heading", { level: 1 }).textContent).toBe("ui-graph");
-    expect(within(header).getByTitle("Branch").textContent).toBe("team-dev/ui-graph");
+    expect(await screen.findByRole("heading", { level: 1, name: "ui-graph" })).toBeTruthy();
     // The phone bar names it too, with the branch as its tooltip.
     const bar = document.querySelector(".mobile-title")!;
     expect([bar.textContent, bar.getAttribute("title")]).toEqual(["ui-graph", "team-dev/ui-graph"]);

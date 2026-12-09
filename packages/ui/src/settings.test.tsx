@@ -211,7 +211,7 @@ describe("web view overlap", () => {
     });
     start(d, { browserHost: rec.host });
     fireEvent.click(await within(sidebar()).findByText("main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show browser" }));
     fireEvent.click(await screen.findByRole("button", { name: "New browser tab" }));
     const shown = { x: 700, y: 120, width: 500, height: 500 };
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));

@@ -61,7 +61,7 @@ describe("Home", () => {
     expect(items.map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual(["1", "2", "3"]);
 
     fireEvent.keyDown(window, { key: "1", code: "Digit1" });
-    await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
     const tab = within(screen.getByRole("tablist", { name: "Terminals" })).getByRole("tab", { selected: true });
     expect(tab.closest(".tab")).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
@@ -94,7 +94,7 @@ describe("Home", () => {
     expect(within(row).getByRole("img", { name: "claude-code: needs input" })).toBeTruthy();
     expect(within(projects).queryByRole("region", { name: /^Projects on/ })).toBeNull();
     fireEvent.click(row);
-    await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
   });
 
   it("groups by machine with a second machine connected", async () => {
@@ -179,7 +179,7 @@ describe("Home", () => {
     fireEvent.change(within(dialog).getByLabelText("Prompt"), { target: { value: "go" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(d.callsOf("startAgent")).toContainEqual(expect.objectContaining({ worktreeId: login.id, kind: "claude-code", prompt: "go" })));
-    await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
 
     fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     fireEvent.click(await within(main()).findByRole("button", { name: "New worktree" }));
@@ -218,7 +218,7 @@ describe("Projects page", () => {
     expect(wt.closest("tr")!.textContent).toContain("Fix the login redirect loop");
     expect(wt.closest("tr")!.textContent).toContain("changes requested");
     fireEvent.click(wt);
-    await waitFor(() => expect(document.querySelector(".wt-title h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
   });
 
   it("adds a project", async () => {

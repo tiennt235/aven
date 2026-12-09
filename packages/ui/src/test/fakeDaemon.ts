@@ -63,7 +63,7 @@ import {
   type Vault,
 } from "@aven/protocol";
 import { FakeFs, FsError, parent } from "./fakeFs.js";
-import { AssistantFail, FakeAssistant } from "./fakeAssistant.js";
+import { AssistantFail, FakeAssistant, type Write } from "./fakeAssistant.js";
 import type { Connection, ConnectionStatus } from "../connection.js";
 
 type Reply = MessageInitShape<typeof ServerFrameSchema>;
@@ -236,6 +236,7 @@ export class FakeDaemon {
     this.latencyMs = opts.latencyMs ?? 0;
     this.hostname = opts.hostname ?? "devbox";
     this.unimplemented = new Set(opts.unimplemented ?? []);
+    this.assistant.publish = (kind) => this.emit(kind);
   }
 
   /** Opens a new client link. */
@@ -1078,20 +1079,37 @@ export class FakeDaemon {
         return { case: "distillDraft", value: this.distillDraft(x.value) };
       case "saveNotes":
         return { case: "saveNotesResult", value: { commitSha: "3f2a9c1e", pushed: x.value.push } };
-      case "assistantSend": {
+      case "assistantSend":
+      case "watchAssistantThread": {
+        // Like avend: the run does not belong to this stream; cancel or a
+        // dropped link only detaches it.
         const id = f.id;
-        const stream: { owner: FakeDaemon; kind: string; stop?: () => void } = { owner: this, kind: "assistantSend" };
-        c.streams.set(id, stream);
+        const write: Write = (value, end) => {
+          if (!c.streams.has(id)) return false;
+          if (end) c.streams.delete(id);
+          c.reply({ id, end: end ?? false, body: { case: "assistantEvent", value } });
+          return true;
+        };
+        c.streams.set(id, { owner: this, kind: x.case, stop: () => this.assistant.detach(write) });
         try {
-          stream.stop = this.assistant.send(x.value, (value, end) => {
-            if (!c.streams.has(id)) return;
-            if (end) c.streams.delete(id);
-            c.reply({ id, end: end ?? false, body: { case: "assistantEvent", value } });
-          });
+          if (x.case === "assistantSend") this.assistant.send(x.value, write);
+          else if (!this.assistant.watch(x.value.threadId, write)) {
+            // Nothing runs: the stream ends at once.
+            c.streams.delete(id);
+            c.reply({ id, end: true });
+          }
         } catch (e) {
           c.streams.delete(id);
           throw e;
         }
+        return undefined;
+      }
+      case "stopAssistantRun":
+        this.assistant.stopRun(x.value.threadId);
+        return ok;
+      case "resolveAssistantAction": {
+        const id = f.id;
+        this.assistant.resolve(x.value.actionId, x.value.run, (value) => c.reply({ id, end: true, body: { case: "assistantAction", value } }));
         return undefined;
       }
       case "listAssistantThreads":

@@ -1,4 +1,4 @@
-import type { AssistantAction, AssistantEvent, AssistantMessage, AssistantSettings, AssistantThread, AssistantToolCall, AvenClient, Subscription } from "@aven/protocol";
+import { AssistantActionStatus, AvenError, ErrorCode, type AssistantAction, type AssistantEvent, type AssistantMessage, type AssistantSettings, type AssistantThread, type AssistantToolCall, type AvenClient, type Event as DaemonEvent, type Subscription } from "@aven/protocol";
 import { describeError } from "../errors.js";
 import { classifyError, type AssistantContextInit, type TurnError } from "./model.js";
 
@@ -9,7 +9,7 @@ export const clampAssistant = (w: number) => Math.round(Math.min(ASSISTANT_MAX, 
 /** Key of the thread a new conversation starts in, before the daemon names it. */
 export const NEW = "";
 
-/** A reply being streamed into this window. */
+/** A reply being streamed into this window: sent here, or re-attached with watch_assistant_thread. */
 export interface LiveRun {
   key: string;
   text: string;
@@ -18,18 +18,18 @@ export interface LiveRun {
   userText: string;
   answer: string;
   tools: AssistantToolCall[];
+  /** Re-attached to a run started elsewhere (another window, before a reload). */
+  watched: boolean;
 }
 
 /** One thread as the panel shows it. */
 export interface ThreadView {
   thread: AssistantThread | null;
   messages: AssistantMessage[];
-  /** Phase A3 cards; kept so the panel has them when it learns to draw them. */
+  /** Action cards, by the message seq they belong to. */
   actions: AssistantAction[];
   loading: boolean;
   error: string | null;
-  /** A run started elsewhere (another window) is still going: polled until it ends. */
-  runningElsewhere: boolean;
 }
 
 export interface AssistantState {
@@ -50,6 +50,16 @@ export interface AssistantState {
   notLoggedIn: boolean;
   /** Text to put in the composer (palette's "Ask AVEN"), with a counter so the same text twice still lands. */
   draft: { text: string; seq: number };
+  /** Why Run or Dismiss failed to reach the daemon, per action id (the card shows it). */
+  actionErrors: ReadonlyMap<string, string>;
+}
+
+/** A new card waiting for Run or Dismiss, for the inbox while the panel is closed. */
+export interface CardProposed {
+  threadId: string;
+  actionId: string;
+  title: string;
+  machine: string;
 }
 
 /** A finished run, for the inbox while the panel is closed. */
@@ -80,10 +90,12 @@ function loadPrefs(): Prefs {
   }
 }
 
-/** Poll interval for a run that another window is streaming. */
-export const POLL_MS = 2000;
+/** Pause before watching events again after the stream failed. */
+const EVENTS_RETRY_MS = 1000;
 
-const emptyView = (): ThreadView => ({ thread: null, messages: [], actions: [], loading: true, error: null, runningElsewhere: false });
+const emptyView = (): ThreadView => ({ thread: null, messages: [], actions: [], loading: true, error: null });
+
+const newRun = (key: string, text: string, watched: boolean): LiveRun => ({ key, text, user: null, userText: text, answer: "", tools: [], watched });
 
 /**
  * The assistant panel's state, kept above the panel so a reply keeps
@@ -95,11 +107,16 @@ export class AssistantStore {
   private state: AssistantState;
   private readonly subs = new Set<() => void>();
   private readonly finished = new Set<(r: RunFinished) => void>();
+  private readonly proposed = new Set<(c: CardProposed) => void>();
   private client: AvenClient | null = null;
+  private events: Subscription | null = null;
   private readonly streams = new Map<string, Subscription>();
-  private readonly polls = new Map<string, ReturnType<typeof setTimeout>>();
   /** Runs the user stopped: their stream ending is not an error. */
   private readonly stopped = new Set<string>();
+  /** Stop pressed before a new thread had its id: stop once it does. */
+  private readonly stopOnStart = new Set<string>();
+  /** Cards already announced to the inbox. */
+  private readonly announced = new Set<string>();
 
   constructor() {
     const p = loadPrefs();
@@ -117,6 +134,7 @@ export class AssistantStore {
       settingsError: null,
       notLoggedIn: false,
       draft: { text: "", seq: 0 },
+      actionErrors: new Map(),
     };
   }
 
@@ -128,6 +146,11 @@ export class AssistantStore {
   onFinished(cb: (r: RunFinished) => void): () => void {
     this.finished.add(cb);
     return () => this.finished.delete(cb);
+  }
+  /** A new card (from any window) waits for Run or Dismiss. */
+  onProposed(cb: (c: CardProposed) => void): () => void {
+    this.proposed.add(cb);
+    return () => this.proposed.delete(cb);
   }
 
   private set(patch: Partial<AssistantState>): void {
@@ -150,16 +173,84 @@ export class AssistantStore {
     this.set({ views });
   }
 
-  /** The host daemon's client; null while disconnected. Live streams end with the link. */
+  /**
+   * The host daemon's client; null while disconnected. Runs live in the
+   * daemon, not in the link: a new client re-attaches to them.
+   */
   setClient(client: AvenClient | null): void {
     if (client === this.client) return;
     this.client = client;
-    this.polls.forEach(clearTimeout);
-    this.polls.clear();
-    this.set({ connected: Boolean(client), views: new Map(), threads: null, settings: null });
+    this.events?.cancel();
+    this.events = null;
+    // Streams of the old link are gone; their runs go on in the daemon.
+    this.streams.clear();
+    this.stopped.clear();
+    this.set({ connected: Boolean(client), views: new Map(), runs: new Map(), threads: null, settings: null });
     if (!client) return;
+    this.watchEvents(client);
     void this.loadSettings();
     if (this.state.open) this.loadCurrent();
+  }
+
+  /** Thread and card changes from every window (watch_events). */
+  private watchEvents(client: AvenClient): void {
+    const sub = client.watchEvents((e) => this.client === client && this.onDaemonEvent(e));
+    this.events = sub;
+    sub.done.catch((e: unknown) => {
+      if (this.client !== client || this.events !== sub) return;
+      // A daemon without events: cards still update from this window's own calls.
+      if (e instanceof AvenError && e.code === ErrorCode.UNIMPLEMENTED) return;
+      // Fell behind: re-list what is on screen and watch again, after a pause.
+      setTimeout(() => {
+        if (this.client !== client || this.events !== sub) return;
+        this.loadCurrent();
+        this.watchEvents(client);
+      }, EVENTS_RETRY_MS);
+    });
+  }
+
+  private onDaemonEvent(e: DaemonEvent): void {
+    const k = e.kind;
+    switch (k.case) {
+      case "assistantActionUpserted":
+        return this.upsertAction(k.value, true);
+      case "assistantThreadUpserted": {
+        const th = k.value;
+        const threads = this.state.threads;
+        if (threads) {
+          const rest = threads.filter((t) => t.id !== th.id);
+          this.set({ threads: [th, ...rest].sort((a, b) => Number(b.updatedAtUnixMs - a.updatedAtUnixMs)) });
+        }
+        if (!this.state.views.has(th.id)) return;
+        this.setView(th.id, { thread: th });
+        // A run started in another window: follow it here too.
+        if (th.running) this.attach(th.id);
+        return;
+      }
+      case "assistantThreadRemoved": {
+        const id = k.value;
+        const views = new Map(this.state.views);
+        views.delete(id);
+        this.set({ views, threads: this.state.threads?.filter((t) => t.id !== id) ?? null, current: this.state.current === id ? NEW : this.state.current });
+        return;
+      }
+    }
+  }
+
+  /** Puts a card's new state in its thread; a new pending card from the bus tells the inbox. */
+  private upsertAction(a: AssistantAction, fromBus = false): void {
+    const view = this.state.views.get(a.threadId);
+    if (view) {
+      const i = view.actions.findIndex((x) => x.id === a.id);
+      const actions = [...view.actions];
+      if (i < 0) actions.push(a);
+      else if (actions[i]!.status === AssistantActionStatus.PENDING || a.status !== AssistantActionStatus.PENDING) actions[i] = a;
+      this.setView(a.threadId, { actions });
+    }
+    if (fromBus && a.status === AssistantActionStatus.PENDING && !this.announced.has(a.id)) {
+      this.announced.add(a.id);
+      if (!this.state.open) this.proposed.forEach((cb) => cb({ threadId: a.threadId, actionId: a.id, title: a.title, machine: a.machineName }));
+    }
   }
 
   // --- panel ---
@@ -206,9 +297,10 @@ export class AssistantStore {
     client.getAssistantThread(id).then(
       (d) => {
         if (this.client !== client) return;
-        const elsewhere = Boolean(d.thread?.running) && !this.state.runs.has(id);
-        this.setView(id, { thread: d.thread ?? null, messages: d.messages, actions: d.actions, loading: false, error: null, runningElsewhere: elsewhere });
-        this.schedulePoll(id, elsewhere);
+        for (const a of d.actions) this.announced.add(a.id);
+        this.setView(id, { thread: d.thread ?? null, messages: d.messages, actions: d.actions, loading: false, error: null });
+        // A reply still running (sent before a reload, or in another window): re-attach.
+        if (d.thread?.running) this.attach(id);
       },
       (e) => {
         if (this.client !== client) return;
@@ -223,17 +315,18 @@ export class AssistantStore {
     );
   }
 
-  private schedulePoll(id: string, on: boolean): void {
-    const t = this.polls.get(id);
-    if (t) clearTimeout(t);
-    this.polls.delete(id);
-    if (!on) return;
-    this.polls.set(
-      id,
-      setTimeout(() => {
-        this.polls.delete(id);
-        this.loadThread(id);
-      }, POLL_MS),
+  /** Follows the thread's live run from its first event (watch_assistant_thread). */
+  private attach(id: string): void {
+    const client = this.client;
+    if (!client || this.streams.has(id) || this.state.runs.has(id)) return;
+    const runs = new Map(this.state.runs);
+    runs.set(id, newRun(id, "", true));
+    this.set({ runs });
+    const sub = client.watchAssistantThread(id, (e) => this.client === client && this.onEvent(id, e));
+    this.streams.set(id, sub);
+    sub.done.then(
+      () => this.client === client && this.endRun(id, null),
+      (e) => this.client === client && this.endRun(id, describeError(e)),
     );
   }
 
@@ -249,11 +342,8 @@ export class AssistantStore {
   async deleteThread(id: string): Promise<void> {
     const client = this.client;
     if (!client) throw new Error("Not connected to the daemon");
-    const sub = this.streams.get(id);
-    if (sub) {
-      this.stopped.add(id);
-      sub.cancel();
-    }
+    if (this.streams.has(id)) this.stopped.add(id);
+    // The daemon stops the run first; its stream ends with "stopped".
     await client.deleteAssistantThread(id);
     const views = new Map(this.state.views);
     views.delete(id);
@@ -304,7 +394,7 @@ export class AssistantStore {
     const client = this.client;
     const key = this.state.current;
     const body = text.trim();
-    if (!body || this.state.runs.has(key) || this.state.views.get(key)?.runningElsewhere) return false;
+    if (!body || this.state.runs.has(key) || this.state.views.get(key)?.thread?.running) return false;
     const errors = new Map(this.state.errors);
     errors.delete(key);
     if (!client) {
@@ -312,30 +402,72 @@ export class AssistantStore {
       this.set({ errors });
       return false;
     }
-    const run: LiveRun = { key, text: body, user: null, userText: body, answer: "", tools: [] };
+    const run = newRun(key, body, false);
     const runs = new Map(this.state.runs);
     runs.set(key, run);
     this.set({ runs, errors });
 
     let at = key;
     const sub = client.assistantSend({ threadId: key, text: body, context: context ?? undefined }, (e) => {
-      at = this.onEvent(at, e);
+      if (this.client === client) at = this.onEvent(at, e);
     });
     this.streams.set(key, sub);
     sub.done.then(
-      () => this.endRun(at, null),
-      (e) => this.endRun(at, describeError(e)),
+      () => this.client === client && this.endRun(at, null),
+      (e) => this.client === client && this.endRun(at, describeError(e)),
     );
     return true;
   }
 
-  /** Stop: the cancel frame kills the CLI; what was said so far stays. */
+  /**
+   * Stop: stop_assistant_run kills the CLI; what was said so far stays.
+   * Closing the stream would not: the run belongs to the daemon.
+   */
   stop(): void {
     const key = this.state.current;
-    const sub = this.streams.get(key);
-    if (!sub) return;
+    if (!this.state.runs.has(key)) return;
     this.stopped.add(key);
-    sub.cancel();
+    if (key === NEW) {
+      this.stopOnStart.add(key);
+      return;
+    }
+    this.stopRun(key);
+  }
+
+  private stopRun(threadId: string): void {
+    const client = this.client;
+    client?.stopAssistantRun(threadId).catch((e: unknown) => {
+      this.stopped.delete(threadId);
+      const errors = new Map(this.state.errors);
+      errors.set(threadId, { kind: "failed", message: `Could not stop the reply: ${describeError(e)}`, text: this.state.runs.get(threadId)?.text ?? "" });
+      this.set({ errors });
+    });
+  }
+
+  // --- action cards ---
+
+  /**
+   * Run (the stored parameters, as this client) or Dismiss. The card shows
+   * running at once; the daemon's answer (or another window's event) sets
+   * the rest. A second click while it runs does nothing.
+   */
+  async resolveAction(a: AssistantAction, run: boolean): Promise<void> {
+    const client = this.client;
+    if (!client || a.status !== AssistantActionStatus.PENDING) return;
+    const actionErrors = new Map(this.state.actionErrors);
+    actionErrors.delete(a.id);
+    this.set({ actionErrors });
+    if (run) this.upsertAction({ ...a, status: AssistantActionStatus.RUNNING });
+    try {
+      this.upsertAction(await client.resolveAssistantAction(a.id, run));
+    } catch (e) {
+      if (this.client !== client) return;
+      const errs = new Map(this.state.actionErrors);
+      errs.set(a.id, describeError(e));
+      this.set({ actionErrors: errs });
+      // Not run: back to pending, unless the daemon says otherwise.
+      this.loadThread(a.threadId);
+    }
   }
 
   private patchRun(key: string, patch: Partial<LiveRun>): void {
@@ -364,6 +496,7 @@ export class AssistantStore {
           this.streams.delete(key);
           if (sub) this.streams.set(id, sub);
           if (this.stopped.delete(key)) this.stopped.add(id);
+          if (this.stopOnStart.delete(key)) this.stopRun(id);
           const views = new Map(this.state.views);
           const prev = views.get(id);
           views.set(id, { ...(prev ?? emptyView()), thread: th, loading: false });
@@ -385,25 +518,46 @@ export class AssistantStore {
         if (r) this.patchRun(key, { tools: [...r.tools, k.value] });
         return key;
       }
+      case "action": {
+        this.upsertAction(k.value);
+        return key;
+      }
       case "done": {
         this.finish(key, k.value.text || k.value.tools.length ? k.value : null, null);
+        return key;
+      }
+      case "stopped": {
+        this.stopped.delete(key);
+        this.finish(key, k.value.text || k.value.tools.length ? k.value : null, "", true);
         return key;
       }
       case "error": {
         this.finish(key, null, k.value);
         return key;
       }
-      // "action" (phase A3) and kinds this client does not know: nothing to show yet.
+      // Kinds this client does not know.
       default:
         return key;
     }
   }
 
-  /** The stream ended: without done or error it was stopped, or the call itself failed. */
+  /**
+   * The stream ended without done, error or stopped. A watch that found
+   * nothing running (the run ended just before) only reloads the thread;
+   * otherwise the call itself failed.
+   */
   private endRun(key: string, err: string | null): void {
     this.streams.delete(key);
-    if (!this.state.runs.has(key)) {
+    const run = this.state.runs.get(key);
+    if (!run) {
       this.stopped.delete(key);
+      return;
+    }
+    if (run.watched && err === null) {
+      const runs = new Map(this.state.runs);
+      runs.delete(key);
+      this.set({ runs });
+      this.loadThread(key);
       return;
     }
     const stopped = this.stopped.delete(key);
@@ -419,14 +573,17 @@ export class AssistantStore {
     runs.delete(key);
     const view = this.state.views.get(key) ?? { ...emptyView(), loading: false };
     const messages = [...view.messages];
-    if (run.user && !messages.some((m) => m.seq === run.user!.seq)) messages.push(run.user);
-    if (answer) messages.push(answer);
+    const seen = (seq: number) => messages.some((m) => m.seq === seq);
+    if (run.user && !seen(run.user.seq)) messages.push(run.user);
+    if (answer) {
+      if (!seen(answer.seq)) messages.push(answer);
+    }
     else if (err !== null && (run.answer.trim() || run.tools.length)) {
       // avend stored what was said; show the same without a reload.
       messages.push({ $typeName: "aven.v1.AssistantMessage", seq: (run.user?.seq ?? 0) + 1, role: "assistant", text: run.answer, tools: run.tools, createdAtUnixMs: BigInt(Date.now()) });
     }
     const views = new Map(this.state.views);
-    views.set(key, { ...view, messages, loading: false });
+    views.set(key, { ...view, messages, loading: false, thread: view.thread ? { ...view.thread, running: false } : view.thread });
     const errors = new Map(this.state.errors);
     let notLoggedIn = this.state.notLoggedIn;
     if (err !== null) {
@@ -436,7 +593,7 @@ export class AssistantStore {
     } else notLoggedIn = false;
     this.set({ runs, views, errors, notLoggedIn });
     if (key !== NEW) this.loadThreads();
-    if (!cancelled && key !== NEW) {
+    if (!cancelled && key !== NEW && !run.watched) {
       const title = view.thread?.title || run.text.slice(0, 60);
       const detail = err !== null ? classifyError(err).message : (answer?.text ?? run.answer).trim().split("\n")[0] ?? "";
       this.finished.forEach((cb) => cb({ threadId: key, title, ok: err === null, detail }));

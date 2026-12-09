@@ -36,10 +36,18 @@ settings, machines or remote access.
    "proposed; waiting for the user". The UI shows it as a card.
 5. **Run** sends `resolve_assistant_action{id, run: true}`. avend runs the stored parameters through
    the normal handler, as the client that clicked (a paired phone keeps its restrictions), and adds
-   the result to the thread. **Dismiss** marks it dismissed. The CLI is not started again until the
+   the result to the action (the next turn's history says what became of it). **Dismiss** marks it
+   dismissed. Resolving an action that is not pending returns its state and changes nothing. The CLI is not started again until the
    user sends another message, so a result costs no extra model turn.
 
-Cancel (the existing `cancel` frame, or **Stop** in the panel) kills the CLI process group.
+A run belongs to the daemon, not to the stream that started it (A3). Its events go to a log:
+`assistant_send` follows it, and `watch_assistant_thread{thread_id}` replays it from `started`
+and then follows it live, so a reload or a second window re-attaches. Closing or cancelling either
+stream only detaches; the run keeps going until the CLI ends, the 10-minute timeout, or
+`stop_assistant_run{thread_id}` (**Stop** in the panel), which kills the CLI process group and
+ends the log with `stopped` (what was said so far, stored). Deleting a thread stops its run first.
+Thread and card changes also go out on `watch_events` (`assistant_thread_upserted`,
+`assistant_action_upserted`, `assistant_thread_removed`).
 
 ### CLI invocation
 

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronRight, CircleAlert, ExternalLink } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, CircleSlash, ExternalLink, Play } from "lucide-react";
 import type { AssistantAction, AssistantMessage, AssistantToolCall } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
-import { activityLine, appLinksThrough, cliName, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
+import { actionParams, actionResult, actionState, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
 import type { LiveRun } from "./store.js";
 
 type Render = (md: string) => string;
@@ -89,12 +89,102 @@ function AppLinks({ tools, onOpenLink }: { tools: readonly AssistantToolCall[]; 
   );
 }
 
+const stateLabel = { pending: "Waiting for you", running: "Running", done: "Done", failed: "Failed", dismissed: "Dismissed" } as const;
+
 /**
- * A proposed action (phase A3). Cards are not drawn yet: this is where the
- * card component goes. Until then an action shows as nothing.
+ * A proposed action (spec §5): what will run, where, with every parameter,
+ * then Run or Dismiss. Nothing happens until Run. The card is focusable,
+ * and its buttons are reached with Tab; no shortcut runs an action.
  */
-function ActionSlot(_: { action: AssistantAction }) {
-  return null;
+export function ActionCard({ action: a, error, onResolve, onOpenLink, onOpenUrl }: { action: AssistantAction; error?: string; onResolve: (a: AssistantAction, run: boolean) => void } & LinkProps) {
+  const state = actionState(a);
+  const params = actionParams(a);
+  const result = state === "done" ? actionResult(a) : null;
+  const titleId = `act-${a.id}-title`;
+  return (
+    <section className={`asst-card ${state}`} tabIndex={0} aria-labelledby={titleId} aria-describedby={`act-${a.id}-state`} data-action={a.id}>
+      <header className="asst-card-head">
+        <h3 id={titleId} className="asst-card-title">
+          {a.title || a.tool.replace(/_/g, " ")}
+        </h3>
+        <span id={`act-${a.id}-state`} className={`tag asst-card-state ${state}`}>
+          {state === "running" ? <span className="spinner" aria-hidden /> : null}
+          {stateLabel[state]}
+        </span>
+      </header>
+      <p className="asst-card-where">
+        on {a.machineName || "this computer"}
+      </p>
+      <dl className="asst-params">
+        {params.map((p) => (
+          <div key={p.label} className={p.long ? "long" : ""}>
+            <dt>{p.label}</dt>
+            <dd className="mono" title={p.id ? `${p.value} (${p.id})` : undefined}>
+              {p.long ? (
+                <pre className="asst-param-long" tabIndex={0} aria-label={p.label}>
+                  {p.value}
+                </pre>
+              ) : (
+                p.value
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {state === "pending" || state === "running" ? (
+        <div className="asst-card-actions">
+          <button type="button" className="btn primary small-btn" disabled={state === "running"} onClick={() => onResolve(a, true)}>
+            <Icon icon={Play} size={ICON.sm} />
+            Run
+          </button>
+          <button type="button" className="btn ghost small-btn" disabled={state === "running"} onClick={() => onResolve(a, false)}>
+            Dismiss
+          </button>
+          {state === "running" ? <span className="asst-card-note">Running…</span> : <span className="asst-card-note">Nothing runs until you click Run.</span>}
+        </div>
+      ) : null}
+      {result ? (
+        <div className="asst-card-result" role="status">
+          <span className="asst-card-outcome good">
+            <Icon icon={CircleCheck} size={ICON.sm} />
+            {result.summary}
+          </span>
+          {result.link ? (
+            <button type="button" className="btn small-btn" onClick={() => onOpenLink(result.link!)}>
+              <Icon icon={ExternalLink} size={ICON.sm} />
+              {linkLabel(result.link)}
+            </button>
+          ) : null}
+          {result.url ? (
+            <button type="button" className="btn small-btn" onClick={() => onOpenUrl(result.url)}>
+              <Icon icon={ExternalLink} size={ICON.sm} />
+              <span className="mono">{result.url.replace(/^https?:\/\//, "")}</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {state === "failed" ? (
+        <div className="asst-card-result" role="alert">
+          <span className="asst-card-outcome bad">
+            <Icon icon={CircleAlert} size={ICON.sm} />
+            It did not run through
+          </span>
+          <p className="mono asst-card-error">{a.error || "No reason given."}</p>
+        </div>
+      ) : null}
+      {state === "dismissed" ? (
+        <p className="asst-card-outcome muted">
+          <Icon icon={CircleSlash} size={ICON.sm} />
+          Dismissed. Nothing ran.
+        </p>
+      ) : null}
+      {error ? (
+        <p className="asst-card-error" role="alert">
+          Could not reach the daemon: {error}
+        </p>
+      ) : null}
+    </section>
+  );
 }
 
 interface LinkProps {
@@ -111,7 +201,20 @@ export function UserBubble({ text }: { text: string }) {
   );
 }
 
-export function AssistantBubble({ text, tools, actions = [], live = false, ...links }: { text: string; tools: readonly AssistantToolCall[]; actions?: readonly AssistantAction[]; live?: boolean } & LinkProps) {
+/** Cards in a message, with what Run and Dismiss do. */
+export interface CardProps {
+  actionErrors: ReadonlyMap<string, string>;
+  onResolve: (a: AssistantAction, run: boolean) => void;
+}
+
+export function AssistantBubble({
+  text,
+  tools,
+  actions = [],
+  live = false,
+  cards,
+  ...links
+}: { text: string; tools: readonly AssistantToolCall[]; actions?: readonly AssistantAction[]; live?: boolean; cards: CardProps } & LinkProps) {
   const thinking = live && !text && tools.length === 0;
   return (
     <div className={`asst-msg assistant ${live ? "live" : ""}`}>
@@ -128,28 +231,31 @@ export function AssistantBubble({ text, tools, actions = [], live = false, ...li
       {live && !thinking ? <span className="asst-cursor" aria-hidden /> : null}
       <AppLinks tools={tools} onOpenLink={links.onOpenLink} />
       {actions.map((a) => (
-        <ActionSlot key={a.id} action={a} />
+        <ActionCard key={a.id} action={a} error={cards.actionErrors.get(a.id)} onResolve={cards.onResolve} {...links} />
       ))}
     </div>
   );
 }
 
-/** Stored messages and the reply streaming now. */
-export function MessageList({ messages, actions, run, ...links }: { messages: readonly AssistantMessage[]; actions: readonly AssistantAction[]; run: LiveRun | undefined } & LinkProps) {
+/** Stored messages and the reply streaming now; cards go with the message they were proposed in. */
+export function MessageList({ messages, actions, run, cards, ...links }: { messages: readonly AssistantMessage[]; actions: readonly AssistantAction[]; run: LiveRun | undefined; cards: CardProps } & LinkProps) {
   const runUserShown = run?.user ? messages.some((m) => m.seq === run.user!.seq) : false;
+  const stored = new Set(messages.map((m) => m.seq));
+  // Cards of the reply being written (its message is stored when it ends).
+  const liveCards = actions.filter((a) => !stored.has(a.seq));
   return (
     <>
       {messages.map((m) =>
         m.role === "user" ? (
           <UserBubble key={m.seq} text={m.text} />
         ) : (
-          <AssistantBubble key={m.seq} text={m.text} tools={m.tools} actions={actions.filter((a) => a.seq === m.seq)} {...links} />
+          <AssistantBubble key={m.seq} text={m.text} tools={m.tools} actions={actions.filter((a) => a.seq === m.seq)} cards={cards} {...links} />
         ),
       )}
       {run ? (
         <>
-          {runUserShown ? null : <UserBubble text={run.user?.text ?? run.userText} />}
-          <AssistantBubble text={run.answer} tools={run.tools} live {...links} />
+          {runUserShown || (run.watched && !run.user) ? null : <UserBubble text={run.user?.text ?? run.userText} />}
+          <AssistantBubble text={run.answer} tools={run.tools} actions={liveCards} live cards={cards} {...links} />
         </>
       ) : null}
     </>

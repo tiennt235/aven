@@ -53,7 +53,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
   const error = s.errors.get(id);
   const title = view?.thread?.title || (id === NEW ? "New conversation" : "Conversation");
   const cli = s.settings?.cli ?? "claude-code";
-  const running = Boolean(run) || Boolean(view?.runningElsewhere);
+  const running = Boolean(run) || Boolean(view?.thread?.running);
 
   // The chip comes back whenever the place changes.
   const [chipOff, setChipOff] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
 
   // Keep the newest message in view while a reply streams.
   const scroller = useRef<HTMLDivElement>(null);
-  const messagesKey = `${id}:${view?.messages.length ?? 0}:${run?.answer.length ?? 0}:${run?.tools.length ?? 0}:${error ? 1 : 0}`;
+  const messagesKey = `${id}:${view?.messages.length ?? 0}:${view?.actions.length ?? 0}:${run?.answer.length ?? 0}:${run?.tools.length ?? 0}:${error ? 1 : 0}`;
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -158,8 +158,14 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
             </div>
           ) : (
             <>
-              <MessageList messages={view?.messages ?? []} actions={view?.actions ?? []} run={run} onOpenLink={onOpenLink} onOpenUrl={onOpenUrl} />
-              {view?.runningElsewhere && !run ? <LoadingState label="A reply is running in another window. It shows here when it is done." /> : null}
+              <MessageList
+                messages={view?.messages ?? []}
+                actions={view?.actions ?? []}
+                run={run}
+                cards={{ actionErrors: s.actionErrors, onResolve: (a, run) => void store.resolveAction(a, run) }}
+                onOpenLink={onOpenLink}
+                onOpenUrl={onOpenUrl}
+              />
               {error ? <TurnErrorState error={error} cli={cli} onRetry={() => store.retry(attach ? route.context : null)} onProviders={onProviders} /> : null}
             </>
           )}

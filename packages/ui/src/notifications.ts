@@ -13,7 +13,8 @@ export type NoticeKind =
   | "transfer-done"
   | "transfer-failed"
   | "assistant-done"
-  | "assistant-error";
+  | "assistant-error"
+  | "assistant-action";
 
 /** What opening a notice shows. */
 export type NoticeTarget =

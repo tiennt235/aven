@@ -1,11 +1,16 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import {
+  AssistantActionSchema,
+  AssistantActionStatus,
   AssistantEventSchema,
   AssistantMessageSchema,
   AssistantSettingsSchema,
   AssistantThreadSchema,
   AssistantToolCallSchema,
   ErrorCode,
+  EventSchema,
+  type AssistantAction,
+  type AssistantEvent,
   type AssistantMessage,
   type AssistantSendRequest,
   type AssistantSettings,
@@ -14,11 +19,15 @@ import {
 } from "@aven/protocol";
 
 type EventKind = MessageInitShape<typeof AssistantEventSchema>["kind"];
+type BusKind = MessageInitShape<typeof EventSchema>["kind"];
+type ActionInit = Pick<MessageInitShape<typeof AssistantActionSchema>, "tool" | "title" | "paramsJson" | "machineId" | "machineName">;
 
 /** One step of a scripted reply. */
 export type AssistantStep =
   | { text: string }
   | { tool: MessageInitShape<typeof AssistantToolCallSchema> }
+  /** An action tool proposed a card. */
+  | { action: ActionInit }
   /** Ends the run with this error (the stream then ends without done). */
   | { error: string }
   /** Stops the script: the run stays live until the test drives it (FakeAssistant.live). */
@@ -31,11 +40,18 @@ export interface LiveAssistantRun {
   request: AssistantSendRequest;
   delta(text: string): void;
   tool(t: MessageInitShape<typeof AssistantToolCallSchema>): void;
-  /** Sends an event kind the UI may not know (A3 actions), raw. */
+  /** Proposes a card, as an action tool does. */
+  action(a: ActionInit): AssistantAction;
+  /** Sends an event kind raw. */
   raw(kind: EventKind): void;
   done(): void;
   fail(message: string): void;
+  /** Stop: what was said is stored, watchers get stopped. */
+  stop(): void;
 }
+
+/** Writes one frame of a stream; end closes it. Returns false once the stream is gone. */
+export type Write = (e: AssistantEvent, end?: boolean) => boolean;
 
 export class AssistantFail extends Error {
   constructor(
@@ -46,18 +62,32 @@ export class AssistantFail extends Error {
   }
 }
 
+/** How a resolved action ends: its result, or a failure. */
+export type ActionOutcome = { resultJson: string } | { error: string };
+
+interface RunState {
+  log: AssistantEvent[];
+  watchers: Set<Write>;
+  ended: boolean;
+}
+
 /**
  * The host daemon's assistant (docs/specs/assistant.md §4), in memory:
- * threads, messages, settings, and runs that play a script. The default
- * script reads the projects and answers; tests replace `script` or hold a
- * run and drive it through `live`.
+ * threads, messages, settings, action cards, and runs that play a script.
+ * Like avend, a run does not belong to the stream that started it: its
+ * events go to a log any watcher follows, cancelling a stream only
+ * detaches, and stop ends the run. The default script reads the projects
+ * and answers; tests replace `script` or hold a run and drive it through
+ * `live`.
  */
 export class FakeAssistant {
   readonly threads = new Map<string, AssistantThread>();
   readonly messages = new Map<string, AssistantMessage[]>();
+  readonly actions = new Map<string, AssistantAction>();
   settings: AssistantSettings = create(AssistantSettingsSchema, { cli: "claude-code", model: "" });
   /** Live runs by thread id. */
   readonly runs = new Map<string, LiveAssistantRun>();
+  private readonly state = new Map<string, RunState>();
   /** Wait between script steps, so streaming is visible in the harness. */
   stepMs = 0;
   script: (req: AssistantSendRequest) => AssistantStep[] = () => [
@@ -65,12 +95,22 @@ export class FakeAssistant {
     { text: "You have **one project**, " },
     { text: "`aven`, on this computer." },
   ];
+  /** How Run ends; default done with a summary. Return null to hold it running (finishAction ends it). */
+  outcome: (a: AssistantAction) => ActionOutcome | null = (a) => ({ resultJson: JSON.stringify({ summary: `Ran ${a.tool}` }) });
+  /** watch_events of the daemon (set by FakeDaemon). */
+  publish: (kind: BusKind) => void = () => {};
+  /** Resolve calls still running: their reply waits for finishAction. */
+  private readonly held = new Map<string, (a: AssistantAction) => void>();
   private n = 0;
 
   constructor(private readonly now: () => number = Date.now) {}
 
+  private id(prefix: string) {
+    return `${prefix}_${(++this.n).toString().padStart(4, "0")}`;
+  }
+
   addThread(title: string, messages: { role: "user" | "assistant"; text: string; tools?: MessageInitShape<typeof AssistantToolCallSchema>[] }[] = [], at = this.now()): AssistantThread {
-    const id = `ath_${(++this.n).toString().padStart(4, "0")}`;
+    const id = this.id("ath");
     const th = create(AssistantThreadSchema, { id, title: title.slice(0, 60), createdAtUnixMs: BigInt(at), updatedAtUnixMs: BigInt(at), cli: this.settings.cli });
     this.threads.set(id, th);
     this.messages.set(
@@ -80,22 +120,35 @@ export class FakeAssistant {
     return th;
   }
 
+  /** Adds a card to a stored message (no run), e.g. a pending one from before a reload. */
+  addAction(threadId: string, seq: number, a: ActionInit & { status?: AssistantActionStatus; resultJson?: string; error?: string }): AssistantAction {
+    const action = create(AssistantActionSchema, { id: this.id("act"), threadId, seq, status: AssistantActionStatus.PENDING, createdAtUnixMs: BigInt(this.now()), ...a });
+    this.actions.set(action.id, action);
+    return action;
+  }
+
+  private threadOf(id: string): AssistantThread {
+    const th = this.threads.get(id);
+    if (!th) throw new AssistantFail(ErrorCode.NOT_FOUND, `assistant thread "${id}" not found`);
+    return create(AssistantThreadSchema, { ...th, running: this.runs.has(id) });
+  }
+
   list(): AssistantThread[] {
-    return [...this.threads.values()]
-      .map((t) => create(AssistantThreadSchema, { ...t, running: this.runs.has(t.id) }))
-      .sort((a, b) => Number(b.updatedAtUnixMs - a.updatedAtUnixMs));
+    return [...this.threads.keys()].map((id) => this.threadOf(id)).sort((a, b) => Number(b.updatedAtUnixMs - a.updatedAtUnixMs));
   }
 
   get(id: string) {
-    const th = this.threads.get(id);
-    if (!th) throw new AssistantFail(ErrorCode.NOT_FOUND, `assistant thread "${id}" not found`);
-    return { thread: create(AssistantThreadSchema, { ...th, running: this.runs.has(id) }), messages: this.messages.get(id) ?? [], actions: [] };
+    const thread = this.threadOf(id);
+    const actions = [...this.actions.values()].filter((a) => a.threadId === id).sort((a, b) => a.seq - b.seq);
+    return { thread, messages: this.messages.get(id) ?? [], actions };
   }
 
   delete(id: string): void {
-    this.runs.get(id)?.fail("thread deleted");
+    this.runs.get(id)?.stop();
     this.threads.delete(id);
     this.messages.delete(id);
+    for (const a of [...this.actions.values()]) if (a.threadId === id) this.actions.delete(a.id);
+    this.publish({ case: "assistantThreadRemoved", value: id });
   }
 
   setSettings(cli: string, model: string): AssistantSettings {
@@ -104,11 +157,28 @@ export class FakeAssistant {
     return this.settings;
   }
 
-  /**
-   * Starts a run. send(event, end) writes one frame of the stream; it
-   * returns a stop function for cancel.
-   */
-  send(req: AssistantSendRequest, write: (e: MessageInitShape<typeof AssistantEventSchema>, end?: boolean) => void): () => void {
+  /** Follows a thread's live run from its first event; false when none is live (the stream ends at once). */
+  watch(threadId: string, write: Write): boolean {
+    this.threadOf(threadId);
+    const st = this.state.get(threadId);
+    if (!st || st.ended) return false;
+    for (const e of st.log) if (!write(e)) return true;
+    st.watchers.add(write);
+    return true;
+  }
+
+  /** Detaches a stream from its run (cancel, or the connection dropped). */
+  detach(write: Write): void {
+    for (const st of this.state.values()) st.watchers.delete(write);
+  }
+
+  stopRun(threadId: string): void {
+    this.threadOf(threadId);
+    this.runs.get(threadId)?.stop();
+  }
+
+  /** Starts a run and attaches write to it. */
+  send(req: AssistantSendRequest, write: Write): void {
     const text = req.text.trim();
     if (!text) throw new AssistantFail(ErrorCode.INVALID_ARGUMENT, "text is required");
     let th = req.threadId ? this.threads.get(req.threadId) : undefined;
@@ -121,22 +191,33 @@ export class FakeAssistant {
     msgs.push(user);
     const updated = create(AssistantThreadSchema, { ...th, updatedAtUnixMs: BigInt(this.now()), cli: this.settings.cli });
     this.threads.set(threadId, updated);
-    const runId = `arun_${(++this.n).toString().padStart(4, "0")}`;
-    const send = (kind: EventKind, end?: boolean) => write({ threadId, runId, kind }, end);
+    const runId = this.id("arun");
+    const st: RunState = { log: [], watchers: new Set([write]), ended: false };
+    this.state.set(threadId, st);
+    const send = (kind: EventKind, last = false) => {
+      const e = create(AssistantEventSchema, { threadId, runId, kind });
+      st.log.push(e);
+      for (const w of [...st.watchers]) if (!w(e, last)) st.watchers.delete(w);
+      if (last) st.watchers.clear();
+    };
     let answer = "";
     const tools: AssistantToolCall[] = [];
     let ended = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const seq = user.seq + 1;
     const store = () => {
       if (!this.threads.has(threadId) || (!answer.trim() && tools.length === 0)) return undefined;
-      const m = create(AssistantMessageSchema, { seq: msgs.length + 1, role: "assistant", text: answer, tools, createdAtUnixMs: BigInt(this.now()) });
+      const m = create(AssistantMessageSchema, { seq, role: "assistant", text: answer, tools, createdAtUnixMs: BigInt(this.now()) });
       msgs.push(m);
       return m;
     };
-    const end = () => {
+    const end = (kind: EventKind) => {
       ended = true;
       timers.forEach(clearTimeout);
       this.runs.delete(threadId);
+      send(kind, true);
+      st.ended = true;
+      if (this.threads.has(threadId)) this.publish({ case: "assistantThreadUpserted", value: this.threadOf(threadId) });
     };
     const run: LiveAssistantRun = {
       threadId,
@@ -153,22 +234,34 @@ export class FakeAssistant {
         tools.push(call);
         send({ case: "tool", value: call });
       },
+      action: (init) => {
+        const a = this.addAction(threadId, seq, init);
+        if (ended) return a;
+        const call = create(AssistantToolCallSchema, { name: init.tool, argumentsJson: init.paramsJson, summary: `Proposed: ${init.title}` });
+        tools.push(call);
+        send({ case: "tool", value: call });
+        send({ case: "action", value: a });
+        this.publish({ case: "assistantActionUpserted", value: a });
+        return a;
+      },
       raw: (k) => !ended && send(k),
       done: () => {
         if (ended) return;
-        const m = store() ?? create(AssistantMessageSchema, { role: "assistant" });
-        end();
-        send({ case: "done", value: m }, true);
+        end({ case: "done", value: store() ?? create(AssistantMessageSchema, { role: "assistant" }) });
       },
       fail: (message) => {
         if (ended) return;
         store();
-        end();
-        send({ case: "error", value: message }, true);
+        end({ case: "error", value: message });
+      },
+      stop: () => {
+        if (ended) return;
+        end({ case: "stopped", value: store() ?? create(AssistantMessageSchema, { role: "assistant" }) });
       },
     };
     this.runs.set(threadId, run);
     send({ case: "started", value: { thread: create(AssistantThreadSchema, { ...updated, running: true }), userMessage: user } });
+    this.publish({ case: "assistantThreadUpserted", value: this.threadOf(threadId) });
 
     const steps = this.script(req);
     let i = 0;
@@ -179,16 +272,52 @@ export class FakeAssistant {
       if ("hold" in s) return;
       if ("text" in s) run.delta(s.text);
       else if ("tool" in s) run.tool(s.tool);
+      else if ("action" in s) run.action(s.action);
       else if ("error" in s) return run.fail(s.error);
       timers.push(setTimeout(next, this.stepMs));
     };
     timers.push(setTimeout(next, this.stepMs));
-    // Cancel: the CLI is killed; what was said is kept, like avend.
-    return () => {
-      if (ended) return;
-      store();
-      end();
-    };
+  }
+
+  private setAction(a: AssistantAction): AssistantAction {
+    this.actions.set(a.id, a);
+    this.publish({ case: "assistantActionUpserted", value: a });
+    return a;
+  }
+
+  /**
+   * resolve_assistant_action: dismiss, or run (pending → running → the
+   * outcome). reply gets the action afterwards; a held run replies when
+   * finishAction ends it. Not pending: replies with the state as it is.
+   */
+  resolve(id: string, run: boolean, reply: (a: AssistantAction) => void): void {
+    const a = this.actions.get(id);
+    if (!a) throw new AssistantFail(ErrorCode.NOT_FOUND, `assistant action "${id}" not found`);
+    if (a.status !== AssistantActionStatus.PENDING) return reply(a);
+    if (!run) return reply(this.setAction(create(AssistantActionSchema, { ...a, status: AssistantActionStatus.DISMISSED })));
+    const running = this.setAction(create(AssistantActionSchema, { ...a, status: AssistantActionStatus.RUNNING }));
+    const out = this.outcome(running);
+    if (!out) {
+      this.held.set(id, reply);
+      return;
+    }
+    reply(this.finishAction(id, out));
+  }
+
+  /** Ends a running action (a held resolve gets its reply). */
+  finishAction(id: string, out: ActionOutcome): AssistantAction {
+    const a = this.actions.get(id);
+    if (!a) throw new Error(`no action ${id}`);
+    const next = this.setAction(
+      create(AssistantActionSchema, {
+        ...a,
+        ...("error" in out ? { status: AssistantActionStatus.FAILED, error: out.error } : { status: AssistantActionStatus.DONE, resultJson: out.resultJson }),
+      }),
+    );
+    const reply = this.held.get(id);
+    this.held.delete(id);
+    reply?.(next);
+    return next;
   }
 
   /** The live run of a thread, or the only live run. */
@@ -198,4 +327,3 @@ export class FakeAssistant {
     return r;
   }
 }
-

@@ -23,6 +23,7 @@ const kindIcon: Partial<Record<NoticeKind, LucideIcon>> = {
   "transfer-failed": ArrowDownUp,
   "assistant-done": Sparkles,
   "assistant-error": Sparkles,
+  "assistant-action": Sparkles,
 };
 /** Tone of a notice's leading icon; agents use their status mark. */
 const tone: Partial<Record<NoticeKind, string>> = {
@@ -31,6 +32,7 @@ const tone: Partial<Record<NoticeKind, string>> = {
   "assistant-error": "bad",
   "checks-passing": "good",
   "changes-requested": "warn",
+  "assistant-action": "warn",
 };
 
 /**

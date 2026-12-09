@@ -185,3 +185,13 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
   .asst-hint { display: none; }
 }
 @keyframes asst-up { from { transform: translateY(16px); opacity: 0; } }
+
+/* Theme cards (apply_theme, create_theme): a live swatch, problems, and the file collapsed. */
+.asst-theme { display: grid; gap: 8px; }
+.asst-theme-preview { display: grid; gap: 4px; }
+.theme-swatch.large { height: 96px; }
+.asst-theme-errors { margin: 0; padding-left: 18px; color: var(--danger); font-size: var(--text-xs); }
+.asst-theme-warn, .asst-theme-json { font-size: var(--text-xs); }
+.asst-theme-warn summary, .asst-theme-json summary { cursor: pointer; color: var(--muted-foreground); min-height: 24px; display: list-item; }
+.asst-theme-warn ul { margin: 4px 0 0; padding-left: 18px; }
+.asst-theme-json pre { margin-top: 4px; }

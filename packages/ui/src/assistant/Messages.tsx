@@ -4,6 +4,8 @@ import type { AssistantAction, AssistantMessage, AssistantToolCall } from "@aven
 import { Icon, ICON } from "../icons.js";
 import { actionParams, actionResult, actionState, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
 import type { LiveRun } from "./store.js";
+import { isThemeAction, themeProposal } from "../theme/proposal.js";
+import { ThemeSwatch } from "../theme/ThemeSwatch.js";
 
 type Render = (md: string) => string;
 let renderer: Promise<Render> | null = null;
@@ -131,6 +133,7 @@ export function ActionCard({ action: a, error, onResolve, onOpenLink, onOpenUrl 
           </div>
         ))}
       </dl>
+      {isThemeAction(a) ? <ThemeCardPreview action={a} /> : null}
       {state === "pending" || state === "running" ? (
         <div className="asst-card-actions">
           <button type="button" className="btn primary small-btn" disabled={state === "running"} onClick={() => onResolve(a, true)}>
@@ -180,10 +183,57 @@ export function ActionCard({ action: a, error, onResolve, onOpenLink, onOpenUrl 
       ) : null}
       {error ? (
         <p className="asst-card-error" role="alert">
-          Could not reach the daemon: {error}
+          {error}
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** A theme card's preview: the swatch in the scheme it would show, warnings, and the file (collapsed). */
+function ThemeCardPreview({ action }: { action: AssistantAction }) {
+  const p = themeProposal(action);
+  return (
+    <div className="asst-theme">
+      {p.variant && p.scheme ? (
+        <div className="asst-theme-preview">
+          <ThemeSwatch variant={p.variant} scheme={p.scheme} className="large" />
+          <span className="asst-card-note">
+            Preview of {p.theme?.name}, {p.scheme}
+            {p.accent ? ` with accent ${p.accent}` : ""}
+          </span>
+        </div>
+      ) : null}
+      {p.errors.length ? (
+        <ul className="asst-card-error asst-theme-errors" aria-label="Problems">
+          {p.errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      ) : null}
+      {p.warnings.length ? (
+        <details className="asst-theme-warn">
+          <summary>
+            {p.warnings.length} color {p.warnings.length === 1 ? "pair" : "pairs"} below WCAG AA
+          </summary>
+          <ul>
+            {p.warnings.map((w) => (
+              <li key={w} className="mono">
+                {w}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {p.json ? (
+        <details className="asst-theme-json">
+          <summary>Theme JSON</summary>
+          <pre className="asst-param-long mono" tabIndex={0} aria-label="Theme JSON">
+            {p.json}
+          </pre>
+        </details>
+      ) : null}
+    </div>
   );
 }
 

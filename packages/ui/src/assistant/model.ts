@@ -314,6 +314,21 @@ export function actionParams(a: AssistantAction): ActionParam[] {
         ];
       case "start_port_forward":
         return [{ label: "Remote port", value: s(p.port) }];
+      case "apply_theme":
+        return [
+          { label: "Theme", value: s(p.theme), id: s(p.theme_id) },
+          { label: "Mode", value: s(p.mode) || "unchanged" },
+          { label: "Accent", value: p.accent === "none" ? "theme default" : s(p.accent) || "unchanged" },
+        ];
+      case "create_theme": {
+        const t = (p.theme ?? {}) as Record<string, unknown>;
+        return [
+          { label: "Name", value: s(t.name) },
+          { label: "Mode", value: s(t.mode) },
+          t.extends ? { label: "Based on", value: s(t.extends) } : null,
+          { label: "Then", value: p.apply === false ? "save only" : "save and apply" },
+        ];
+      }
     }
     // A tool this client does not know: every field as it is.
     return Object.entries(p).map(([k, v]) => ({ label: k.replace(/_/g, " "), value: typeof v === "string" ? v : JSON.stringify(v), long: typeof v === "string" && v.length > 60 }));

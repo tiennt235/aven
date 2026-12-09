@@ -1,5 +1,6 @@
 import { AssistantActionStatus, AvenError, ErrorCode, type AssistantAction, type AssistantEvent, type AssistantMessage, type AssistantSettings, type AssistantThread, type AssistantToolCall, type AvenClient, type Event as DaemonEvent, type Subscription } from "@aven/protocol";
 import { describeError } from "../errors.js";
+import { isThemeAction, runThemeAction, themeProposal } from "../theme/proposal.js";
 import { classifyError, type AssistantContextInit, type TurnError } from "./model.js";
 
 export const ASSISTANT_MIN = 360;
@@ -457,13 +458,29 @@ export class AssistantStore {
     const actionErrors = new Map(this.state.actionErrors);
     actionErrors.delete(a.id);
     this.set({ actionErrors });
+    const fail = (text: string) => {
+      const errs = new Map(this.state.actionErrors);
+      errs.set(a.id, text);
+      this.set({ actionErrors: errs });
+    };
+    // Themes are applied here, on this device (theme/proposal.ts): refuse what cannot load before telling the daemon.
+    const theme = isThemeAction(a);
+    if (run && theme) {
+      const p = themeProposal(a);
+      if (p.errors.length) return fail(`Not run: ${p.errors.join(" ")}`);
+    }
     if (run) this.upsertAction({ ...a, status: AssistantActionStatus.RUNNING });
     try {
-      this.upsertAction(await client.resolveAssistantAction(a.id, run));
+      const done = await client.resolveAssistantAction(a.id, run);
+      this.upsertAction(done);
+      if (theme && run && done.status === AssistantActionStatus.DONE) {
+        const err = await runThemeAction(done);
+        if (err) fail(`Could not apply it here: ${err}`);
+      }
     } catch (e) {
       if (this.client !== client) return;
       const errs = new Map(this.state.actionErrors);
-      errs.set(a.id, describeError(e));
+      errs.set(a.id, `Could not reach the daemon: ${describeError(e)}`);
       this.set({ actionErrors: errs });
       // Not run: back to pending, unless the daemon says otherwise.
       this.loadThread(a.threadId);

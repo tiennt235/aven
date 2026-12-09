@@ -101,6 +101,7 @@ func init() {
 			required: []string{"path"}, run: readNote},
 	}
 	tools = append(tools, actionTools()...)
+	tools = append(tools, themeTools()...)
 }
 
 // ---- environment: calls into this daemon and remote ones ----

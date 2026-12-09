@@ -156,7 +156,7 @@ func (s *Service) compile(k kindDef, p *avenv1.AgentProfile, agentID string, req
 	for _, key := range slices.Sorted(maps.Keys(p.GetEnv())) {
 		l.env = append(l.env, key+"="+p.GetEnv()[key])
 	}
-	l.env = append(l.env, "AVEN_AGENT_ID="+agentID, "AVEN_SOCKET="+s.opts.SocketPath)
+	l.env = append(l.env, "AVEN_AGENT_ID="+agentID, "AVEN_SOCKET="+s.opts.SocketPath, spoolEnv+"="+s.spoolPath())
 	return l, nil
 }
 

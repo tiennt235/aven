@@ -113,6 +113,14 @@ func TestRunHookUpdatesAgent(t *testing.T) {
 	if got.StatusDetail != "Claude needs your permission to use Bash" {
 		t.Fatalf("detail = %q", got.StatusDetail)
 	}
+	// Sub-agent count, over the same call.
+	withStdin(t, `{"agent_id":"a1","agent_type":"Explore"}`)
+	if err := RunHook([]string{"SubagentStart"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.svc.Get(context.Background(), a.Id); got.RunningSubagents != 1 {
+		t.Fatalf("running sub-agents = %d", got.RunningSubagents)
+	}
 
 	// The daemon's NOT_FOUND comes back as an error (avend hook ignores it).
 	t.Setenv("AVEN_AGENT_ID", "agt_gone")

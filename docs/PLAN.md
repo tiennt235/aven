@@ -112,10 +112,28 @@ transcript() -> messages (if available)
 ```
 | Adapter | Status source | Transcript source |
 |---|---|---|
-| Claude Code | hooks (`Notification`, `Stop`, `PreToolUse`) configured per session → POST to avend local socket | `~/.claude/projects/**/*.jsonl` |
+| Claude Code | hooks configured per session (`--settings`) run `avend hook <event>`, which reports to the avend local socket | `~/.claude/projects/**/*.jsonl` |
 | Codex | `notify` hook + output heuristics | `~/.codex/sessions/**` |
 | Gemini / other CLI | output-idle heuristics + optional hook command | scrollback |
 | Shell command | process exit code, idle timer | scrollback |
+
+Claude Code hooks (names and input fields checked against Claude Code 2.1.335; `agents.ReportHook` holds the mapping):
+
+| Event | Status |
+|---|---|
+| `SessionStart` | idle once the CLI is up; sub-agent count reset |
+| `UserPromptSubmit`, `PreToolUse` | working |
+| `PostToolUseFailure` | still working; "<tool> failed: <first line of error>" as detail (no banner) |
+| `Notification`, `PermissionRequest` (only with the skip default off), `Elicitation` | needs input, with the message |
+| `ElicitationResult` | working again when an elicitation was the wait |
+| `Stop` | idle |
+| `StopFailure` | error, with the text the CLI showed (`last_assistant_message`, else `error_details`, else the `error` code). The CLI still runs, so the next prompt brings it back |
+| `SubagentStart` / `SubagentStop` | `Agent.running_subagents` up / down ("2 sub-agents" beside the status) |
+| `SessionEnd` | done, except reasons `clear` and `resume` (the CLI goes on). UNVERIFIED: which exits report `other` |
+
+`avend hook` never blocks the CLI: when it cannot reach the socket (avend down or restarting) it appends the event as one JSON line to `$AVEN_HOME/hook-spool.jsonl` (0600, at most 1 MB, oldest dropped, flock / LockFileEx between writers) and exits 0, in about 10 ms. avend replays the spool in order at startup and before each hook report, drops events older than 24 h or for agents it does not know or that have ended, then empties it. A restart still ends the agents that ran under the old avend (their PTYs die with it), so at startup the replay only clears their events; it is the hooks fired while avend is briefly unreachable whose events now arrive.
+
+Codex (not installed here, so from its documentation, UNVERIFIED): `notify` runs a program with one JSON argument, and the only event it sends is `agent-turn-complete` (fields `thread-id`, `turn-id`, `cwd`, `input-messages`, `last-assistant-message`). Nothing for approvals, errors, sub-agents or session end, so Codex keeps output heuristics for those. Its TUI's own notifications (`tui.notifications`, also `approval-requested`) go to the terminal, not to a program. Newer releases are said to have experimental lifecycle hooks in `config.toml`; check them against an installed codex before relying on them.
 
 Dashboard: all agents across machines, filter by status; "needs input" pushes a notification (desktop notification, mobile push in phase 2).
 

@@ -492,6 +492,7 @@ textarea.input { resize: vertical; }
 .agent-kind { font-weight: 500; }
 .agent-machine { font-size: var(--text-xs); color: var(--muted-foreground); }
 .agent-age { text-align: right; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.agent-subagents { margin-right: 8px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 
 /* --- agents page: Runs / Profiles / Providers --- */
 .tabs.page-tabs { min-height: 34px; padding: 0; margin-bottom: 20px; background: transparent; gap: 4px; overflow: visible; }
@@ -596,7 +597,7 @@ textarea.input { resize: vertical; }
 .tab.active .tab-label { color: var(--foreground); }
 .tab.exited .tab-label > span:not(.tab-status) { text-decoration: line-through; text-decoration-color: var(--muted-foreground); }
 .tab-glyph { display: grid; place-items: center; color: var(--muted-foreground); }
-.tab-status { font-size: var(--text-2xs); color: var(--muted-foreground); }
+.tab-status { font-size: var(--text-2xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 /* An agent that runs without permission prompts (agents/SkipsPrompts.tsx). */
 .skips-prompts { display: inline-grid; place-items: center; vertical-align: -2px; color: var(--muted-foreground); }
 .tab-close { display: grid; place-items: center; width: 28px; height: 28px; margin-right: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
@@ -638,6 +639,7 @@ textarea.input { resize: vertical; }
   display: flex; align-items: center; gap: 8px; padding: 6px 16px; font-size: var(--text-xs);
   background: var(--attention-bg); border-bottom: 1px solid var(--border);
 }
+.agent-banner.error { background: color-mix(in srgb, var(--danger) 7%, var(--background)); }
 
 .terminals { position: relative; flex: 1; min-height: 0; background: var(--term-bg); }
 .terminal-pane { position: absolute; inset: 0; display: flex; flex-direction: column; }

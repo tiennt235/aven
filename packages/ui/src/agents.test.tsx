@@ -113,6 +113,17 @@ describe("Runs", () => {
     expect(idle.querySelector(".agent-where")?.textContent).toMatch(/^api \/ /);
   });
 
+  it("shows running sub-agents before the status detail", async () => {
+    const { d, waiting } = seeded();
+    start(d);
+    await openAgents();
+    await waitFor(() => expect(rows().length).toBe(4));
+    expect(main().querySelector(".agent-subagents")).toBeNull();
+    act(() => d.setAgentStatus(waiting.id, AgentStatus.NEEDS_INPUT, "Allow Bash(pnpm test)?", { runningSubagents: 2 }));
+    await waitFor(() => expect(rows()[0]!.querySelector(".agent-detail")?.textContent).toBe("2 sub-agentsAllow Bash(pnpm test)?"));
+    expect(rows()[0]!.querySelector(".agent-subagents")?.textContent).toBe("2 sub-agents");
+  });
+
   it("marks the agents that skip permission prompts with an icon and a tooltip", async () => {
     const { d } = seeded();
     start(d);

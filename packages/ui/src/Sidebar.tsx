@@ -18,7 +18,7 @@ import { NewWorktreeForm } from "./forms.js";
 import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
-import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
+import { agentStatusText, worktreeBranch, worktreeLabel } from "./model.js";
 import { projectWorktrees, sortedProjects, type Nav } from "./nav.js";
 import { moveFocus, useRoving } from "./primitives/focus.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
@@ -467,8 +467,8 @@ function ProjectNode({
                       key={a.id}
                       status={a.status}
                       small
-                      label={`${a.kind}: ${statusLabel(a.status)}`}
-                      title={`${a.kind}: ${statusLabel(a.status)}${a.statusDetail ? ` · ${a.statusDetail}` : ""}`}
+                      label={`${a.kind}: ${agentStatusText(a)}`}
+                      title={`${a.kind}: ${agentStatusText(a)}${a.statusDetail ? ` · ${a.statusDetail}` : ""}`}
                     />
                   ))}
                 </button>

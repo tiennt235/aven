@@ -90,6 +90,9 @@ type Manager struct {
 	// Tunables, set before the first Create (tests shorten them).
 	scrollback int
 	killGrace  time.Duration
+	// beforeExitPublish, when set, runs on exit just before the exited
+	// upsert is published (tests use it to race Forget).
+	beforeExitPublish func(id string)
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -194,12 +197,14 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		watchers: map[*watcher]struct{}{},
 		changed:  make(chan struct{}),
 	}
+	snap := s.snapshot()
+	// Insert and publish under m.mu, so a Forget of this id publishes its
+	// session_removed after this upsert.
 	m.mu.Lock()
 	m.sessions[id] = s
+	m.publishUpsert(snap)
 	m.mu.Unlock()
 
-	snap := s.snapshot()
-	m.publishUpsert(snap)
 	go s.writeLoop()
 	go s.run()
 	return snap, nil
@@ -272,17 +277,14 @@ func (s *session) run() {
 	s.info.State = avenv1.SessionState_SESSION_STATE_EXITED
 	s.info.ExitCode = int32(code)
 	s.notifyLocked()
-	snap := proto.Clone(s.info).(*avenv1.Session)
+	if s.m.beforeExitPublish != nil {
+		s.m.beforeExitPublish(s.info.Id)
+	}
+	// Published under s.mu: a client that sees the exit (Get, Watch) can
+	// count on the event already being out.
+	s.m.publishUpsertIfLive(s, proto.Clone(s.info).(*avenv1.Session))
 	s.mu.Unlock()
 	close(s.done)
-
-	// Skip the event if the session was forgotten meanwhile.
-	s.m.mu.Lock()
-	live := s.m.sessions[snap.Id] == s
-	s.m.mu.Unlock()
-	if live {
-		s.m.publishUpsert(snap)
-	}
 }
 
 // drain waits until the PTY has no unread output, twice in a row so the
@@ -374,6 +376,20 @@ func (m *Manager) publishUpsert(snap *avenv1.Session) {
 	m.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_SessionUpserted{SessionUpserted: snap}})
 }
 
+// publishUpsertIfLive publishes snap unless s was forgotten. The check and
+// the publish share m.mu with Forget's delete, so no upsert for an id can
+// follow its session_removed (a client would re-add the forgotten row).
+// Callers hold s.mu, so upserts of one session go out in the order they
+// were taken. Lock order: s.mu, then m.mu, then the bus's own lock; Publish
+// never blocks and never takes m.mu.
+func (m *Manager) publishUpsertIfLive(s *session, snap *avenv1.Session) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.sessions[snap.Id] == s {
+		m.publishUpsert(snap)
+	}
+}
+
 // Get returns a snapshot of a session.
 func (m *Manager) Get(id string) (*avenv1.Session, error) {
 	s, err := m.get(id)
@@ -454,9 +470,8 @@ func (m *Manager) Resize(id string, cols, rows uint16) error {
 		return err
 	}
 	s.info.Cols, s.info.Rows = uint32(cols), uint32(rows)
-	snap := proto.Clone(s.info).(*avenv1.Session)
+	m.publishUpsertIfLive(s, proto.Clone(s.info).(*avenv1.Session))
 	s.mu.Unlock()
-	m.publishUpsert(snap)
 	return nil
 }
 
@@ -504,6 +519,8 @@ func (m *Manager) Forget(id string) error {
 		close(w.stop)
 	}
 	s.mu.Unlock()
+	// Last event for this id: every upsert checks liveness under m.mu, and
+	// the delete above has made the session not live.
 	m.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_SessionRemoved{SessionRemoved: id}})
 	return nil
 }

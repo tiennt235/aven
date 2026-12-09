@@ -277,6 +277,60 @@ func TestForgetRemoves(t *testing.T) {
 	}
 }
 
+// Forget landing while a session exits must not let the exited upsert
+// follow session_removed: a client would re-add the row the user forgot.
+func TestForgetDuringExitPublishesNoUpsertAfterRemoved(t *testing.T) {
+	m, bus := newManager(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evs := bus.Subscribe(ctx)
+
+	forgot := make(chan error, 1)
+	var sess *session
+	m.beforeExitPublish = func(id string) {
+		sess, _ = m.get(id)
+		// Forget deletes the session, then blocks on the session lock this
+		// exit holds; wait for the delete, then let the exit go on.
+		go func() { forgot <- m.Forget(id) }()
+		for {
+			if _, err := m.get(id); errors.Is(err, ErrNotFound) {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	s := create(t, m, "true")
+	select {
+	case err := <-forgot:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("forget did not finish")
+	}
+	// done closes after the exit's publish, so every event is out now.
+	<-sess.done
+
+	var got []string
+	for done := false; !done; {
+		select {
+		case e := <-evs:
+			switch {
+			case e.GetSessionUpserted().GetId() == s.Id:
+				got = append(got, e.GetSessionUpserted().State.String())
+			case e.GetSessionRemoved() == s.Id:
+				got = append(got, "removed")
+			}
+		default:
+			done = true
+		}
+	}
+	want := []string{"SESSION_STATE_RUNNING", "removed"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("events %v, want %v", got, want)
+	}
+}
+
 func TestWorktreeCwd(t *testing.T) {
 	dir := t.TempDir()
 	m, _ := newManager(t, fakeLocator{"wt_1": dir})

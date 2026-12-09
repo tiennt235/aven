@@ -886,6 +886,8 @@ button.caret-btn:hover { background: var(--surface-hover); color: var(--foregrou
 .link-btn:hover { text-decoration: underline; }
 /* Controls that stand alone are at least 24px tall (WCAG 2.5.8); links inside a sentence are exempt. */
 button.link, .link-btn, .pr-title, .file-link, .check-run a { display: inline-block; line-height: 24px; }
+/* A button inside a sentence (WCAG 2.5.8 exempts it): the paragraph's line height, so its line is no taller than the rest. */
+.link-btn.inline { line-height: inherit; vertical-align: baseline; overflow: visible; text-underline-offset: 3px; }
 .file-link { min-width: 24px; }
 .expander, .crumb-btn { min-height: 24px; min-width: 24px; }
 .bad-text { color: var(--danger); font-size: var(--text-xs); }

@@ -12,7 +12,7 @@
   font-size: var(--text-xs); line-height: 1; color: var(--muted-foreground);
 }
 .sb-section { position: relative; display: flex; min-width: 0; }
-.sb-usage-group { display: flex; min-width: 0; }
+.sb-usage-group { display: flex; flex: none; }
 .sb-button {
   display: inline-flex; align-items: center; gap: 6px; height: 23px; min-width: 0; padding: 0 8px;
   border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer;
@@ -20,7 +20,9 @@
 }
 .sb-button:hover, .sb-button[aria-expanded="true"] { background: var(--surface-hover); color: var(--foreground); }
 .sb-button:focus-visible { outline: 2px solid var(--aven-accent); outline-offset: -2px; }
-.sb-machine { color: var(--foreground); font-weight: 500; }
+/* The machine name gives way first: an ellipsis, the full name in the tooltip and the button's name. The values never shrink. */
+.sb-machine { flex: 0 1 auto; min-width: 2ch; overflow: hidden; text-overflow: ellipsis; color: var(--foreground); font-weight: 500; }
+.sb-button > :not(.sb-machine) { flex: none; }
 .sb-label { color: var(--foreground); }
 .sb-sep { color: var(--subtle-foreground); }
 .sb-num { color: var(--foreground); font-variant-numeric: tabular-nums; }

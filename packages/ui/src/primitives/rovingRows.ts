@@ -1,11 +1,15 @@
 import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent } from "react";
 
 const ROW = "[data-row]";
+const FOCUS = "[data-row-focus]";
 const CONTROLS = "button, a[href], input, select";
+
+/** Where the arrow keys land in a row: its [data-row-focus] control (a card's main button), else the row itself. */
+const focusTarget = (row: HTMLElement) => row.querySelector<HTMLElement>(FOCUS) ?? row;
 
 /** The active row and its controls are in the Tab order; other rows are not. */
 function setActive(row: HTMLElement, active: boolean) {
-  row.tabIndex = active ? 0 : -1;
+  if (focusTarget(row) === row) row.tabIndex = active ? 0 : -1;
   for (const c of row.querySelectorAll<HTMLElement>(CONTROLS)) c.tabIndex = active ? 0 : -1;
 }
 
@@ -14,6 +18,8 @@ function setActive(row: HTMLElement, active: boolean) {
  * ArrowUp/ArrowDown/Home/End move between rows, and Tab inside a row reaches
  * its buttons. Spread the result on the tbody (or list); mark rows with
  * data-row and tabIndex={-1}; only the active row's controls are tabbable. Enter on a row is the row's own handler.
+ * A row that is a list item holding a main button and more actions (a card) marks the
+ * main button data-row-focus: the arrow keys land on it, Tab then reaches the rest.
  */
 export function useRovingRows<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -42,7 +48,7 @@ export function useRovingRows<T extends HTMLElement>() {
     const i = rows.findIndex((r) => r.contains(target));
     const to = { ArrowDown: Math.min(i + 1, rows.length - 1), ArrowUp: Math.max(i - 1, 0), Home: 0, End: rows.length - 1 }[e.key]!;
     e.preventDefault();
-    rows[i < 0 ? 0 : to]!.focus();
+    focusTarget(rows[i < 0 ? 0 : to]!).focus();
   };
 
   return { ref, onFocus, onKeyDown };

@@ -17,6 +17,10 @@
 .devices td.seen { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .devices td.addr { font-family: var(--font-code); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .devices td.actions { width: 1%; text-align: right; white-space: nowrap; padding-right: 0; }
+/* Revoke's inline confirm: a line under the device's own row, no border between them. */
+.devices tr.revoke-confirm td { border-top: 0; padding: 0 0 8px 6px; }
+.devices tr.revoke-confirm .row { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.devices tr.revoke-confirm .warn-text { font-size: var(--text-xs); margin-right: auto; }
 /* Narrow: each device is a two-line row (name, then last seen · address) with Revoke beside it. */
 @media (max-width: 720px) {
   .devices thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -26,4 +30,6 @@
   .devices td.seen, .devices td.addr { grid-column: 1; color: var(--muted-foreground); }
   .devices td.seen::before, .devices td.addr::before { content: attr(data-label) " "; font-family: var(--font-ui); }
   .devices td.actions { grid-column: 2; grid-row: 1 / span 3; align-self: center; width: auto; }
+  .devices tr.revoke-confirm { display: block; border-top: 0; padding: 0 0 8px; }
+  .devices tr.revoke-confirm td { display: block; padding: 0; }
 }

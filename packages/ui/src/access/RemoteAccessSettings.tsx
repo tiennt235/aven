@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AvenClient, Device, NetworkInterface, Pairing, RemoteAccess } from "@aven/protocol";
 import { QrCode } from "./qr.js";
 import "./access.css";
@@ -67,6 +67,9 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   // The device that paired while this view was open, for the note under Devices.
   const [paired, setPaired] = useState<Device | null>(null);
   const [clock, setClock] = useState(now);
+  // The device whose Revoke asks for a confirm, inline under its row.
+  const [revoking, setRevoking] = useState<string | null>(null);
+  const triggers = useRef(new Map<string, HTMLButtonElement>());
   const portId = useId();
 
   const apply = useCallback((next: RemoteAccess) => {
@@ -133,11 +136,17 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
     setError(null);
     try {
       await client.revokeDevice(d.id);
+      setRevoking(null);
       setDevices((ds) => ds.filter((x) => x.id !== d.id));
       setPaired((p) => (p?.id === d.id ? null : p));
     } catch (e) {
       setError(message(e));
     }
+  };
+
+  const cancelRevoke = (id: string) => {
+    setRevoking(null);
+    triggers.current.get(id)?.focus();
   };
 
   if (!ra) {
@@ -256,20 +265,57 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
             </thead>
             <tbody>
               {devices.map((d) => (
-                <tr key={d.id}>
-                  <td className="name">{d.name}</td>
-                  <td className="seen" data-label="Last seen">
-                    {ago(d.lastSeenUnixMs, clock)}
-                  </td>
-                  <td className="addr" data-label="Address">
-                    {d.lastAddress || "—"}
-                  </td>
-                  <td className="actions">
-                    <button type="button" className="btn ghost" aria-label={`Revoke ${d.name}`} onClick={() => void revoke(d)}>
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
+                <Fragment key={d.id}>
+                  <tr>
+                    <td className="name">{d.name}</td>
+                    <td className="seen" data-label="Last seen">
+                      {ago(d.lastSeenUnixMs, clock)}
+                    </td>
+                    <td className="addr" data-label="Address">
+                      {d.lastAddress || "—"}
+                    </td>
+                    <td className="actions">
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        aria-label={`Revoke ${d.name}`}
+                        aria-expanded={revoking === d.id}
+                        ref={(el) => {
+                          if (el) triggers.current.set(d.id, el);
+                          else triggers.current.delete(d.id);
+                        }}
+                        onClick={() => (revoking === d.id ? cancelRevoke(d.id) : setRevoking(d.id))}
+                      >
+                        Revoke
+                      </button>
+                    </td>
+                  </tr>
+                  {revoking === d.id ? (
+                    <tr className="revoke-confirm">
+                      <td colSpan={4}>
+                        <div
+                          className="row"
+                          role="group"
+                          aria-label={`Revoke ${d.name}`}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                              e.stopPropagation();
+                              cancelRevoke(d.id);
+                            }
+                          }}
+                        >
+                          <span className="warn-text">Revoke {d.name}? It must pair again.</span>
+                          <button type="button" className="btn danger" onClick={() => void revoke(d)}>
+                            Revoke device
+                          </button>
+                          <button type="button" className="btn ghost" autoFocus onClick={() => cancelRevoke(d.id)}>
+                            Cancel
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               ))}
             </tbody>
           </table>

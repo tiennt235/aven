@@ -1,0 +1,164 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// The AVEN assistant (docs/specs/assistant.md): a chat that runs the user's
+// own agent CLI headless on the host, with read access to Aven's state
+// through `avend mcp`. Host daemon only.
+
+// What the user is looking at when they send a message. Every field is
+// optional.
+message AssistantContext {
+  string machine_id = 1;
+  string project_id = 2;
+  string worktree_id = 3;
+  string agent_id = 4;
+  // UI page, e.g. "agents", "worktree", "knowledge".
+  string page = 5;
+}
+
+// Stream of AssistantEvent frames until the run ends. An empty thread_id
+// starts a new thread. A second send to a thread with a live run fails
+// with ALREADY_EXISTS. Cancel kills the CLI.
+message AssistantSendRequest {
+  string thread_id = 1;
+  string text = 2;
+  AssistantContext context = 3;
+}
+
+message AssistantEvent {
+  string thread_id = 1;
+  string run_id = 2;
+  oneof kind {
+    // First event: the thread (new or existing) and the stored user message.
+    AssistantStarted started = 10;
+    // Assistant text as it streams.
+    string text_delta = 11;
+    // A tool call the CLI made through `avend mcp`.
+    AssistantToolCall tool = 12;
+    // An action tool proposed a card (phase A3).
+    AssistantAction action = 13;
+    // The run finished; the stored assistant message.
+    AssistantMessage done = 14;
+    // The run failed; the stream then ends without done.
+    string error = 15;
+  }
+}
+
+message AssistantStarted {
+  AssistantThread thread = 1;
+  AssistantMessage user_message = 2;
+}
+
+message AssistantThread {
+  string id = 1;
+  // First user message, 60 characters.
+  string title = 2;
+  int64 created_at_unix_ms = 3;
+  int64 updated_at_unix_ms = 4;
+  // CLI of the last run: "claude-code" or "codex".
+  string cli = 5;
+  // A run is live for this thread.
+  bool running = 6;
+}
+
+message AssistantThreadList {
+  // Most recently updated first.
+  repeated AssistantThread threads = 1;
+}
+
+message AssistantMessage {
+  uint32 seq = 1;
+  // "user" or "assistant".
+  string role = 2;
+  string text = 3;
+  // Tool calls made while producing this (assistant) message.
+  repeated AssistantToolCall tools = 4;
+  int64 created_at_unix_ms = 5;
+}
+
+message AssistantToolCall {
+  // MCP tool name, e.g. "list_agents".
+  string name = 1;
+  string arguments_json = 2;
+  // One line for the activity row, e.g. "Read 3 agents".
+  string summary = 3;
+  bool is_error = 4;
+}
+
+enum AssistantActionStatus {
+  ASSISTANT_ACTION_STATUS_UNSPECIFIED = 0;
+  ASSISTANT_ACTION_STATUS_PENDING = 1;
+  ASSISTANT_ACTION_STATUS_RUNNING = 2;
+  ASSISTANT_ACTION_STATUS_DONE = 3;
+  ASSISTANT_ACTION_STATUS_FAILED = 4;
+  ASSISTANT_ACTION_STATUS_DISMISSED = 5;
+}
+
+// A proposed action (phase A3): nothing runs until resolve_assistant_action.
+message AssistantAction {
+  string id = 1;
+  string thread_id = 2;
+  // The message it belongs to.
+  uint32 seq = 3;
+  string tool = 4;
+  string params_json = 5;
+  AssistantActionStatus status = 6;
+  string result_json = 7;
+}
+
+message AssistantThreadDetail {
+  AssistantThread thread = 1;
+  // Oldest first.
+  repeated AssistantMessage messages = 2;
+  repeated AssistantAction actions = 3;
+}
+
+message ListAssistantThreadsRequest {}
+
+message GetAssistantThreadRequest {
+  string thread_id = 1;
+}
+
+// Cancels a live run of the thread first.
+message DeleteAssistantThreadRequest {
+  string thread_id = 1;
+}
+
+// Phase A3; UNIMPLEMENTED until then.
+message ResolveAssistantActionRequest {
+  string action_id = 1;
+  // true runs the stored parameters, false dismisses the card.
+  bool run = 2;
+}
+
+message GetAssistantSettingsRequest {}
+
+message AssistantSettings {
+  // "claude-code" (default) or "codex".
+  string cli = 1;
+  // Passed to the CLI's own --model flag; empty uses the CLI's default.
+  string model = 2;
+}
+
+message SetAssistantSettingsRequest {
+  string cli = 1;
+  string model = 2;
+}
+
+// Internal: `avend mcp` forwards a tool call of a live run. Local socket
+// only; refused unless run_id is live and token is its run token.
+message AssistantToolCallRequest {
+  string run_id = 1;
+  string token = 2;
+  string tool = 3;
+  string arguments_json = 4;
+}
+
+message AssistantToolResult {
+  // Compact JSON (or a message when is_error).
+  string text = 1;
+  bool is_error = 2;
+}

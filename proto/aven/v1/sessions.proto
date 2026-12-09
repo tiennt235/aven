@@ -91,3 +91,11 @@ message KillSessionRequest {
   // Forget an exited session instead of signalling a running one.
   bool forget = 2;
 }
+
+// The newest output of a session, for readers that want a snapshot rather
+// than a stream (the assistant's get_agent_output). Answered with
+// session_output; data is at most max_bytes (default and cap 256 KiB).
+message ReadSessionTailRequest {
+  string session_id = 1;
+  uint32 max_bytes = 2;
+}

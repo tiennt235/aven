@@ -33,15 +33,28 @@ export async function hostReachable(raw: string, machineId: string, hostStore: S
 }
 
 /**
- * Only these open outside Aven: http, https, file, and Obsidian's "open a
- * note" action (obsidian://open?vault=…&file=…). The desktop main process
- * checks the same before it opens anything.
+ * What a session or agent may ask Aven to open: http, https and mailto.
+ * file: and other schemes would go to whatever program the OS picks for
+ * them, which could run something on this computer.
  */
 export function isOpenable(url: string): boolean {
   try {
+    return ["http:", "https:", "mailto:"].includes(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What Aven itself opens outside the app: the above, plus Obsidian's "open
+ * a note" action (obsidian://open?vault=…&file=…) from the knowledge graph.
+ * The desktop main process checks the same before it opens anything.
+ */
+export function isExternal(url: string): boolean {
+  if (isOpenable(url)) return true;
+  try {
     const u = new URL(url);
-    if (u.protocol === "obsidian:") return u.host === "open" && (u.pathname === "" || u.pathname === "/");
-    return ["http:", "https:", "file:"].includes(u.protocol);
+    return u.protocol === "obsidian:" && u.host === "open" && (u.pathname === "" || u.pathname === "/");
   } catch {
     return false;
   }

@@ -261,6 +261,18 @@ describe("URLs from agents", () => {
     expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 5173, temporary: false }]);
   });
 
+  it("refuses a file: URL from a remote and says why", async () => {
+    const { d, remote } = seeded();
+    const { openExternal } = start(d);
+    await waitFor(() => expect(remote.callsOf("watchEvents").length).toBeGreaterThan(0));
+    act(() => remote.requestUrl("file:///Applications/Calculator.app"));
+    const toast = await screen.findByText(/^Not opening file:\/\/\/Applications\/Calculator\.app from build-01:/);
+    expect(toast.textContent).toContain("sessions can open only http, https and mailto links");
+    expect(toast.textContent).toContain("could start programs on this computer");
+    expect(openExternal).not.toHaveBeenCalled();
+    expect(d.callsOf("startPortForward")).toEqual([]);
+  });
+
   it("refuses non-web URLs", async () => {
     const { d } = seeded();
     const { openExternal } = start(d);

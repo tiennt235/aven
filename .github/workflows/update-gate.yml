@@ -13,11 +13,14 @@ name: Update gate
 # lookup needs that), so the checks run the way users' Macs see it.
 #
 # Run it on a branch:  gh workflow run update-gate.yml --ref <branch>
-# Release tags run it before the draft release (release.yml).
+# (only once this file is on the default branch), or push the branch as
+# gate/<name>. Release tags run it before the draft release (release.yml).
 
 on:
   workflow_dispatch:
   workflow_call:
+  push:
+    branches: ["gate/**"]
 
 permissions:
   contents: read

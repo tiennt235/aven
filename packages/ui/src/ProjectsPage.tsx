@@ -10,7 +10,7 @@ import { PrBadge } from "./pr.js";
 import { useRovingRows } from "./primitives/rovingRows.js";
 import { StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
-import type { Store, StoreState } from "./store.js";
+import type { StoreState } from "./store.js";
 
 /** Open PRs of a project's worktrees, with their check rollup and review state. */
 export function prRollup(state: StoreState, projectId: string): { open: number; failing: number; pending: number; changes: number; approved: number } {

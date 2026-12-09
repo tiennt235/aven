@@ -3,7 +3,7 @@
 .field-label { display: block; font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground); margin: 0 0 var(--space-2); }
 .add-project-machine .add-machine-select { width: auto; min-width: 260px; max-width: 100%; }
 .add-offline { margin: var(--space-3) 0 0; }
-.add-project-tabs { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.add-project .tabs.page-tabs.add-project-tabs { margin-bottom: 0; border-bottom: 1px solid var(--border); }
 .add-project-panel { outline: none; }
 .add-project-panel:focus-visible { outline: 2px solid color-mix(in srgb, var(--aven-accent) 45%, transparent); outline-offset: 2px; border-radius: var(--radius-sm); }
 .add-folder, .add-clone { gap: var(--space-4); }

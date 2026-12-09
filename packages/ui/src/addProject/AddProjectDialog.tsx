@@ -114,7 +114,7 @@ export function AddProjectDialog({
           <Tabs
             label="How to add"
             idPrefix={idPrefix}
-            className="add-project-tabs"
+            className="page-tabs add-project-tabs"
             value={tab}
             onChange={(t) => !cloning && setTab(t)}
             items={[

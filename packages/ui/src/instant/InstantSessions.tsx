@@ -1,8 +1,6 @@
-import { CodeXml, Globe, Maximize2, Minimize2, Minus, Plus, Sparkles, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { Globe, Maximize2, Minimize2, Minus, Plus, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "../primitives/IconButton.js";
 import { tablistKeys } from "../primitives/Tabs.js";
-import { moveFocus } from "../primitives/focus.js";
-import { useTooltip } from "../primitives/Tooltip.js";
 import { Icon, ICON } from "../icons.js";
 import {
   useCallback,
@@ -10,7 +8,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { SessionState, type Session } from "@aven/protocol";
@@ -20,7 +17,8 @@ import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
 import { isExited, sessionLabel, statusClass, statusLabel } from "../model.js";
 import { useOverlay } from "../overlay.js";
-import { SkipsPromptsMark, startSkipsPrompts } from "../agents/SkipsPrompts.js";
+import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
+import { KindRow, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
 import { TerminalPane } from "../TerminalPane.js";
 import { isWebUrl } from "../urls.js";
@@ -38,14 +36,8 @@ import {
 } from "./layout.js";
 import "./instant.css";
 
-/** What the row can start. Agent kinds are daemon AgentKind ids; "browser" is a web tab (desktop only). */
-type Choice = "terminal" | "claude-code" | "codex" | "browser";
-const CHOICES: readonly { id: Choice; label: string; icon: LucideIcon }[] = [
-  { id: "terminal", label: "Terminal", icon: SquareTerminal },
-  { id: "claude-code", label: "Claude Code", icon: Sparkles },
-  { id: "codex", label: "Codex", icon: CodeXml },
-  { id: "browser", label: "Browser tab", icon: Globe },
-];
+type Choice = KindChoice;
+const INSTANT_CHOICES: readonly KindChoice[] = ["terminal", "claude-code", "codex", "browser"];
 /** The BrowserPanes key of the instant window's web tabs. */
 export const INSTANT_PANE = "instant";
 const noPanes: Record<string, PaneState> = {};
@@ -364,7 +356,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
     <>
       <div className="instant-fab-root" ref={fab} hidden={narrow && open} style={fabStyle(fabAt, narrow ? FAB_INSET_NARROW : FAB_INSET)}>
         {menu === "fab" ? (
-          <KindRow
+          <InstantKindRow
             state={state}
             onPick={(c) => void start(c)}
             error={items.length === 0 ? error : null}
@@ -484,7 +476,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
               <IconButton icon={Minus} label="Minimize" onClick={() => setLayout((l) => ({ ...l, minimized: true }))} />
             </div>
             {menu === "tabs" ? (
-              <KindRow
+              <InstantKindRow
                 state={state}
                 onPick={(c) => void start(c)}
                 error={null}
@@ -551,16 +543,8 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   );
 }
 
-const KIND = ".instant-kind";
-
-/**
- * What a new tab can be, as a row of icon buttons: Terminal, Claude Code,
- * Codex and (desktop) Browser tab. An agent whose CLI is missing stays
- * focusable but disabled, its tooltip saying why. Arrow keys, Home and End
- * move along the row as Tab does; Enter starts; Escape, a click outside or
- * Tab past either end closes it.
- */
-function KindRow({
+/** The instant window's KindRow: Browser tab on the desktop, and a "running in background" item. */
+function InstantKindRow({
   state,
   onPick,
   error,
@@ -580,75 +564,16 @@ function KindRow({
   browser: boolean;
   onClose: () => void;
 }) {
-  const el = useRef<HTMLDivElement>(null);
-  // Focus goes back to the button that opened the row (Safari does not focus a clicked button), else to where it was.
-  const [opener] = useState(
-    () => document.querySelector<HTMLElement>(placement === "fab" ? ".instant-fab" : ".instant-add") ?? (document.activeElement as HTMLElement | null),
-  );
-  useOverlay(el);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  const outside = (t: Element | null) => Boolean(t && !el.current?.contains(t) && !t.closest(".instant-fab, .instant-add"));
-
-  useEffect(() => {
-    const row = el.current!;
-    (row.querySelector<HTMLElement>(`${KIND}:not([aria-disabled="true"])`) ?? row.querySelector<HTMLElement>(KIND) ?? row).focus();
-    const down = (e: MouseEvent) => outside(e.target as Element) && closeRef.current();
-    document.addEventListener("mousedown", down);
-    return () => {
-      document.removeEventListener("mousedown", down);
-      const now = document.activeElement;
-      if ((!now || now === document.body || row.contains(now)) && opener?.isConnected && opener !== document.body) opener.focus();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      return closeRef.current();
-    }
-    const kinds = [...e.currentTarget.querySelectorAll<HTMLElement>(KIND)];
-    // Tab moves along the row; past either end of the whole menu it closes it.
-    if (e.key === "Tab") {
-      const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button")];
-      if (e.target === (e.shiftKey ? all[0] : all.at(-1))) closeRef.current();
-      return;
-    }
-    if (!kinds.includes(e.target as HTMLElement)) return;
-    const key = e.key === "ArrowDown" ? "ArrowRight" : e.key === "ArrowUp" ? "ArrowLeft" : e.key;
-    if (moveFocus(kinds, key, false)) e.preventDefault();
-  };
-
-  const kinds = state.agentKinds;
-  const choices = CHOICES.filter((c) => c.id !== "browser" || browser);
   return (
-    <div
-      ref={el}
-      className={`menu instant-menu ${placement}`}
-      role="menu"
-      aria-label="Start instant session"
-      aria-orientation="horizontal"
-      tabIndex={-1}
-      onKeyDown={onKey}
+    <KindRow
+      state={state}
+      choices={INSTANT_CHOICES.filter((c) => c !== "browser" || browser)}
+      label="Start instant session"
+      className={`instant-menu ${placement}`}
+      opener=".instant-fab, .instant-add"
+      onPick={onPick}
+      onClose={onClose}
     >
-      <div className="instant-kinds">
-        {choices.map((c) => {
-          if (c.id === "terminal" || c.id === "browser") return <KindButton key={c.id} choice={c} tip={c.label} onPick={onPick} />;
-          const k = kinds?.find((x) => x.id === c.id);
-          const tip = !kinds
-            ? (state.errors.agentKinds ?? "Checking…")
-            : !k
-              ? `${c.label}: not known to the daemon`
-              : !k.installed
-                ? `${k.command} not on PATH`
-                : startSkipsPrompts(k, state.agentSettings)
-                  ? `${c.label} (skips permission prompts)`
-                  : c.label;
-          return <KindButton key={c.id} choice={c} tip={tip} disabled={!k?.installed} onPick={onPick} />;
-        })}
-      </div>
       {background.length > 0 ? (
         <button type="button" role="menuitem" className="menu-item instant-background" onClick={onShowBackground}>
           Show {background.length === 1 ? "1 session" : `${background.length} sessions`} running in background
@@ -659,29 +584,7 @@ function KindRow({
           {error}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-/** One icon of the row: its name is the label, the tooltip adds the state (missing CLI, skipped prompts). */
-function KindButton({ choice, tip, disabled = false, onPick }: { choice: (typeof CHOICES)[number]; tip: string; disabled?: boolean; onPick: (c: Choice) => void }) {
-  const { anchorProps, tooltip } = useTooltip<HTMLButtonElement>(tip, tip !== choice.label);
-  return (
-    <>
-      <button
-        type="button"
-        role="menuitem"
-        className="icon-btn instant-kind"
-        aria-label={choice.label}
-        aria-disabled={disabled || undefined}
-        data-kind={choice.id}
-        {...anchorProps}
-        onClick={() => !disabled && onPick(choice.id)}
-      >
-        <Icon icon={choice.icon} size={ICON.md} />
-      </button>
-      {tooltip}
-    </>
+    </KindRow>
   );
 }
 

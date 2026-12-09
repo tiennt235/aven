@@ -30,6 +30,15 @@ function seeded() {
   return { d, remote, wt };
 }
 
+/** The tab strip's + row, then its "…": the Start agent dialog. */
+async function openStartDialog() {
+  const plus = await screen.findByRole("button", { name: "New tab" });
+  await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+  fireEvent.click(plus);
+  fireEvent.click(within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Start with a prompt or profile…" }));
+  await screen.findByRole("dialog", { name: /^Start agent in / });
+}
+
 function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
   const conn = fakeConnection(d);
   conn.connect();
@@ -42,7 +51,7 @@ describe("Settings", () => {
     localStorage.setItem("aven.settings", JSON.stringify({ openUrlsIn: "aven", instantClaudeSkipPermissions: false }));
     vi.resetModules();
     const fresh = await import("./settings.js");
-    expect(fresh.getSettings()).toEqual({ openUrlsIn: "aven", statusBarStats: true, statusBarUsage: true });
+    expect(fresh.getSettings()).toEqual({ openUrlsIn: "aven", statusBarStats: true, statusBarUsage: true, confirmCloseRunning: true });
     localStorage.removeItem("aven.settings");
   });
 
@@ -141,8 +150,8 @@ describe("Profiles", () => {
     const { d, wt } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Start agent" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Start with profile…" }));
+    await openStartDialog();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start with profile…" }));
     const dialog = await screen.findByRole("dialog", { name: "Start with profile" });
     const profile = await within(dialog).findByRole("combobox", { name: "Profile" });
     await waitFor(() => expect((profile as HTMLSelectElement).options.length).toBe(2));
@@ -206,15 +215,14 @@ describe("web view overlap", () => {
     const shown = { x: 700, y: 120, width: 500, height: 500 };
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));
 
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    // The + row is a menu over the pane's corner.
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
     await waitFor(() => expect(rec.bounds().at(-1)).toBeNull());
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(within(screen.getByRole("menu", { name: "New tab" })).getAllByRole("menuitem")[0]!, { key: "Escape" });
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));
 
     // A dialog covers everything.
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Start with profile…" }));
-    await screen.findByRole("dialog");
+    await openStartDialog();
     expect(rec.bounds().at(-1)).toBeNull();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close dialog" }));
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));

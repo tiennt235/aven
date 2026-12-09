@@ -47,7 +47,7 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.addSession({ worktreeId: login.id }, `${prompt("fix-login", "fix-login")}git status -s\r\n M src/auth/session.ts\r\n${prompt("fix-login", "fix-login")}`);
 
   d.addAgent(
-    { worktreeId: prs.id, kind: "codex", prompt: "Poll GitHub GraphQL for PR checks", status: AgentStatus.WORKING },
+    { worktreeId: prs.id, kind: "codex", prompt: "Poll GitHub GraphQL for PR checks", status: AgentStatus.WORKING, skipPermissions: true },
     `${bold("codex")} ${dim("0.98.0")}\r\n> Poll GitHub GraphQL for PR checks\r\n\r\n• Planning changes to daemon/internal/github\r\n• Running ${bold("go test ./internal/github/...")}\r\n`,
   );
   const shell = d.addSession({ worktreeId: prs.id }, `${prompt("pr-tracking", "pr-tracking")}make lint\r\nok\r\n${prompt("pr-tracking", "pr-tracking")}exit 1\r\n`);

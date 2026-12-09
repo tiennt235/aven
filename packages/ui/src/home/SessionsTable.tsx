@@ -25,11 +25,12 @@ export interface SessionRow {
 
 /**
  * Every agent session on every connected machine, worktree and instant
- * alike: the ones that need the user first, then newest first. Plain
+ * alike: the ones that need the user first, then running ones, then exited
+ * ones, newest first within each group. Plain
  * shells are left out (the worktree tab strip and the palette list them).
  */
 export function sessionRows(entries: MachineEntry[]): SessionRow[] {
-  const rank = (r: SessionRow) => (r.running && r.agent.status === AgentStatus.NEEDS_INPUT ? 0 : 1);
+  const rank = (r: SessionRow) => (!r.running ? 2 : r.agent.status === AgentStatus.NEEDS_INPUT ? 0 : 1);
   return entries
     .flatMap((e) =>
       [...e.state.sessions.values()].flatMap((s): SessionRow[] => {

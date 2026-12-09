@@ -25,6 +25,7 @@ export function terminalFontOptions(s: Settings) {
     lineHeight: clampLineHeight(s.terminalLineHeight),
   };
 }
+import { onThemeChange } from "./theme/engine.js";
 
 /**
  * One daemon session in an xterm.js terminal. Mount it with key={session.id}:
@@ -267,12 +268,11 @@ export function TerminalPane({
     };
     watchDpr();
 
-    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
-    const retheme = () => (t.options.theme = readTheme());
-    media?.addEventListener?.("change", retheme);
+    // Theme, mode or accent changed (Settings › Appearance, or the OS scheme).
+    const untheme = onThemeChange(() => (t.options.theme = readTheme()));
 
     return () => {
-      media?.removeEventListener?.("change", retheme);
+      untheme();
       dprQuery?.removeEventListener?.("change", onDpr);
       window.removeEventListener("pointerup", resnap);
       unfonts();
@@ -400,7 +400,9 @@ function logOnce(msg: string): void {
   console.info(`[terminal] ${msg}`);
 }
 
-/** xterm colors from the page's CSS variables, so light and dark follow the app. */
+const ansiNames = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const;
+
+/** xterm colors from the page's CSS variables (the theme's tokens and its 16 ANSI colors). */
 function readTheme(): ITheme {
   if (typeof getComputedStyle === "undefined") return {};
   const css = getComputedStyle(document.documentElement);
@@ -411,5 +413,11 @@ function readTheme(): ITheme {
     cursor: v("--term-cursor"),
     cursorAccent: v("--term-bg"),
     selectionBackground: v("--term-selection"),
+    ...Object.fromEntries(
+      ansiNames.flatMap((n) => [
+        [n, v(`--ansi-${n}`)],
+        [`bright${n[0]!.toUpperCase()}${n.slice(1)}`, v(`--ansi-bright-${n}`)],
+      ]),
+    ),
   };
 }

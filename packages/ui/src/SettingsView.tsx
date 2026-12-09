@@ -8,6 +8,7 @@ import { ShortcutMap } from "./ShortcutMap.js";
 import { StatusBarSettings } from "./statusbar/index.js";
 import { TerminalSettings } from "./TerminalSettings.js";
 import type { StoreState } from "./store.js";
+import { AppearanceSettings } from "./theme/Appearance.js";
 import { UpdatesSettings, type UpdatesHost, type UpdateView } from "./updates/index.js";
 
 /**
@@ -48,6 +49,11 @@ export function SettingsView({
   const client = hostState.client;
   return (
     <div className="page settings">
+      <section className="panel" aria-label="Appearance">
+        <h2>Appearance</h2>
+        <AppearanceSettings />
+      </section>
+
       <section className="panel">
         {/* RemoteAccessSettings brings its own heading. */}
         {localClient && client ? null : <h2>Remote access</h2>}

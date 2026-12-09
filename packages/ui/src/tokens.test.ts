@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { BUILTIN_THEMES } from "./theme/builtin.js";
+import { contrastProblems } from "./theme/contrast.js";
+import { ANSI, TOKENS } from "./theme/tokens.js";
+import schema from "./theme/theme.schema.json" with { type: "json" };
 
 /**
  * WCAG 2.1 contrast of the color tokens in styles.css, in both themes.
@@ -90,5 +94,45 @@ describe.each([
 
   it.each(layers)("--control-border on %s is at least 3:1", (b) => {
     expect(contrast(get("--control-border"), get(b))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+/** Built-in themes (theme/builtin.ts), every scheme they have. */
+describe.each(BUILTIN_THEMES.flatMap((t) => (["light", "dark"] as const).filter((s) => t[s]).map((s) => [`${t.name} ${s}`, t[s]!] as const)))("%s", (_name, v) => {
+  it("meets AA: text 4.5:1 on every layer and fill, control edges 3:1", () => {
+    expect(contrastProblems(v)).toEqual([]);
+  });
+
+  it("has every token as a color", () => {
+    for (const t of TOKENS) expect(v[t], t).toMatch(t === "term-selection" ? /^(#[0-9a-f]{6}|rgba\(.+\))$/i : /^#[0-9a-f]{6}$/i);
+    for (const a of ANSI) expect(v.ansi[a], a).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it("keeps the terminal's colors readable: ANSI text 4.5:1 on the terminal background", () => {
+    for (const a of ANSI.filter((n) => !/black|white/i.test(n))) expect(contrast(v.ansi[a], v["term-bg"]), a).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("built-in themes", () => {
+  it("High contrast puts primary, secondary and tertiary text at 7:1", () => {
+    const hc = BUILTIN_THEMES.find((t) => t.id === "high-contrast")!;
+    for (const v of [hc.light!, hc.dark!])
+      for (const f of ["foreground", "muted-foreground", "subtle-foreground"] as const)
+        for (const b of ["background", "surface", "surface-elevated"] as const) expect(contrast(v[f], v[b]), `${f} on ${b}`).toBeGreaterThanOrEqual(7);
+  });
+
+  it("Aven Green is the styles.css default, so the first paint matches", () => {
+    const aven = BUILTIN_THEMES.find((t) => t.id === "aven-green")!;
+    for (const t of TOKENS) {
+      if (t === "term-selection") continue;
+      expect(light[`--${t}`], `light --${t}`).toBe(aven.light![t]);
+      expect(dark[`--${t}`], `dark --${t}`).toBe(aven.dark![t]);
+    }
+  });
+
+  it("theme.schema.json lists the same tokens and ANSI names", () => {
+    const variant = schema.$defs.variant.properties as Record<string, unknown>;
+    expect(Object.keys(variant).filter((k) => k !== "ansi")).toEqual([...TOKENS]);
+    expect(Object.keys((variant.ansi as { properties: object }).properties)).toEqual([...ANSI]);
   });
 });

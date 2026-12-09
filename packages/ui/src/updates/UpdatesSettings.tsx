@@ -1,4 +1,4 @@
-import { updateStatusText } from "./useUpdates.js";
+import { pendingText, updateStatusText } from "./useUpdates.js";
 import type { UpdateChannel, UpdatesHost, UpdateView } from "./types.js";
 
 /** Settings → Updates: version, channel, automatic checks, Check now, status. */
@@ -6,6 +6,7 @@ export function UpdatesSettings({ host, view }: { host: UpdatesHost; view: Updat
   if (!view) return <p className="muted">Reading the updater…</p>;
   const s = view.status;
   const off = s.state === "unsupported";
+  const pending = pendingText(view);
   const busy = s.state === "checking" || s.state === "downloading" || (s.state === "available" && !s.manual);
   return (
     <>
@@ -34,6 +35,7 @@ export function UpdatesSettings({ host, view }: { host: UpdatesHost; view: Updat
       <p className={s.state === "error" ? "form-error" : "quiet"} role="status">
         {updateStatusText(view)}
       </p>
+      {pending ? <p className="quiet">{pending}</p> : null}
       {s.state === "available" && s.manual && s.notes ? <pre className="update-notes">{s.notes}</pre> : null}
       <div className="update-actions">
         <button type="button" className="btn" disabled={off || busy || s.state === "ready"} onClick={() => host.send({ op: "check" })}>

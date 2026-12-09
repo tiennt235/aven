@@ -24,6 +24,17 @@ export function useDaemonNotice(host: DaemonHost | undefined): DaemonNotice {
   return notice;
 }
 
+/**
+ * Settings → Updates: a newer release whose files are not attached yet.
+ * Not an error; the shell checks again in 10 minutes (with automatic checks on).
+ */
+export function pendingText(v: UpdateView): string | null {
+  const s = v.status;
+  if (s.state !== "none" || !s.pending) return null;
+  const name = `Aven ${s.pending.replace(/^v/, "")} is still being published`;
+  return v.auto ? `${name}; checking again in 10 minutes.` : `${name}. Check again in a few minutes.`;
+}
+
 /** One line for the status: Settings → Updates and the palette hint. */
 export function updateStatusText(v: UpdateView, now = Date.now()): string {
   const s = v.status;

@@ -735,7 +735,7 @@ export function App({
           </>
         )}
       </main>
-      <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} startRequest={instantStart} />
+      <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} startRequest={instantStart} browser={browserHost ? panes : undefined} />
       {assistantOpen ? (
         <AssistantPanel
           store={assistant}

@@ -19,10 +19,18 @@
   background: var(--attention); color: var(--on-attention); border: 2px solid var(--background);
 }
 
-.instant-menu { width: 300px; }
+/* The new-tab row: icon buttons only, their names in tooltips. */
+.menu.instant-menu { width: max-content; min-width: 0; max-width: 260px; padding: 4px; }
 .instant-menu.fab { position: absolute; right: 0; bottom: calc(100% + 8px); top: auto; }
 .instant-menu.tabs { position: absolute; left: 8px; right: auto; top: calc(100% + 2px); z-index: 5; }
-.instant-menu-title { padding: 4px 8px 6px; font-size: var(--text-xs); color: var(--muted-foreground); font-weight: 500; }
+.instant-kinds { display: flex; gap: 2px; }
+.instant-kind { width: 32px; height: 32px; color: var(--foreground); }
+.instant-kind:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--surface-hover); }
+.instant-kind[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+.instant-menu .instant-kind[aria-disabled="true"]:hover { background: transparent; color: var(--foreground); }
+.instant-background { width: 100%; margin-top: 4px; font-size: var(--text-xs); white-space: normal; text-align: left; }
+.instant-menu-error { margin: 4px 2px 0; font-size: var(--text-xs); }
+.instant-web-label { max-width: 180px; }
 
 .instant-window {
   position: fixed; z-index: 40; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
@@ -51,6 +59,8 @@
 .instant-confirm { flex: none; }
 .instant-error { padding: 4px 12px; margin: 0; flex: none; }
 .instant-window .terminals { flex: 1; min-height: 0; }
+.instant-window .terminals[hidden] { display: none; }
+.instant-window .browser-body { flex: 1; min-height: 0; background: var(--background); }
 
 .instant-resize { position: absolute; z-index: 3; touch-action: none; }
 .instant-resize.n, .instant-resize.s { left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
@@ -77,5 +87,5 @@
   }
   .instant-window.sheet .instant-titlebar { padding-top: 8px; }
   .instant-fab-root { right: 14px; bottom: 14px; }
-  .instant-menu { width: min(300px, calc(100vw - 28px)); }
+  .menu.instant-menu { max-width: calc(100vw - 28px); }
 }

@@ -56,6 +56,13 @@ describe("Settings", () => {
     expect(about.textContent).toContain("Protocol");
     expect(about.textContent).toContain("local socket");
 
+    // Instant Claude Code skips its permission prompts unless turned off here.
+    const skip = within(screen.getByRole("region", { name: "Agents" })).getByRole("checkbox", { name: "Instant Claude Code: skip permission prompts" });
+    expect(skip).toHaveProperty("checked", true);
+    fireEvent.click(skip);
+    expect(getSettings().instantClaudeSkipPermissions).toBe(false);
+    expect(skip).toHaveProperty("checked", false);
+
     fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open agent profiles" }));
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("reviewer");

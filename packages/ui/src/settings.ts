@@ -4,9 +4,11 @@ import { useSyncExternalStore } from "react";
 export interface Settings {
   /** Where URLs that agents and terminals open go. */
   openUrlsIn: "system" | "aven";
+  /** Instant Claude Code sessions start with --dangerously-skip-permissions. */
+  instantClaudeSkipPermissions: boolean;
 }
 
-const defaults: Settings = { openUrlsIn: "system" };
+const defaults: Settings = { openUrlsIn: "system", instantClaudeSkipPermissions: true };
 const KEY = "aven.settings";
 const subs = new Set<() => void>();
 let current: Settings = load();

@@ -20,7 +20,8 @@ export function iframeBrowserHost(): BrowserHost {
   return {
     create(tabId, url) {
       const f = document.createElement("iframe");
-      f.style.cssText = "position:fixed;border:0;display:none;background:#fff;z-index:5";
+      // Above all page UI, like a native view; the UI hides it under menus and dialogs.
+      f.style.cssText = "position:fixed;border:0;display:none;background:#fff;z-index:80";
       document.body.appendChild(f);
       frames.set(tabId, f);
       load(tabId, url);

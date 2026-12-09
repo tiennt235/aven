@@ -463,6 +463,8 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 
 ### Instant-session window
 - Floating Surface-elevated window with a Surface title bar holding tabs and window controls; Float shadow; on narrow screens a full-width bottom sheet with a drag handle.
+- New tab (the tab bar's + and the button's menu): a row of 32px icon buttons with no text: Terminal (SquareTerminal), Claude Code (Sparkles), Codex (CodeXml), Browser tab (Globe, desktop only). Names are aria-labels and tooltips; an agent whose CLI is missing, or while kinds load, is `aria-disabled` but focusable, its tooltip saying why ("codex not on PATH", "Checking…"). Arrows, Home, End and Tab move along the row; Escape or Tab past an end closes it. A start error shows under the row. "Show N sessions running in background" is a text row in the button's menu only.
+- Browser tabs embed the worktree browser's web view (address bar, http/https only), named by page title or host; × closes without asking. Their addresses are kept with the window layout and reopen after a reload.
 
 ## Do's and Don'ts
 

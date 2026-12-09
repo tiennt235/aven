@@ -87,6 +87,12 @@ func StartTestAt(t *testing.T, srv *Server, sock string) *TestClient {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	return DialTest(t, sock)
+}
+
+// DialTest connects another client to a server StartTestAt serves on sock.
+func DialTest(t *testing.T, sock string) *TestClient {
+	t.Helper()
 	hc := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return DialLocal(ctx, sock)
@@ -100,6 +106,9 @@ func StartTestAt(t *testing.T, srv *Server, sock string) *TestClient {
 	t.Cleanup(func() { ws.CloseNow() })
 	return &TestClient{t: t, ws: ws}
 }
+
+// Close drops the connection, as a client that went away.
+func (c *TestClient) Close() { c.ws.CloseNow() }
 
 // Send sends f with a fresh id (unless f.Id is set) and returns the id.
 func (c *TestClient) Send(f *avenv1.ClientFrame) uint64 {

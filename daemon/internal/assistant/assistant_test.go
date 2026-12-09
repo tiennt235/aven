@@ -266,39 +266,103 @@ func waitDead(t *testing.T, pids []int) {
 	t.Errorf("processes still alive: %v", pids)
 }
 
-func TestOneRunPerThreadAndCancel(t *testing.T) {
+// A run belongs to no stream: cancelling assistant_send or dropping the
+// connection only stops the frames. watch_assistant_thread replays the run
+// from the start, and stop_assistant_run kills it.
+func TestRunLifecycle(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
-	id := h.send("", "SLOW")
-	started := h.c.Next(id).GetAssistantEvent().GetStarted()
+	other := rpc.DialTest(t, h.sock)
+	id := other.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AssistantSend{AssistantSend: &avenv1.AssistantSendRequest{Text: "SLOW"}}})
+	started := other.Next(id).GetAssistantEvent().GetStarted()
 	if started == nil {
 		t.Fatal("no started event")
 	}
+	thread := started.Thread.Id
 	pids := waitPids(t, h.dir)
-	if f := h.c.Next(id); f.GetAssistantEvent().GetTextDelta() != "Working" {
+	if f := other.Next(id); f.GetAssistantEvent().GetTextDelta() != "Working" {
 		t.Fatalf("delta %v", f)
 	}
 
-	_, end := h.events(h.send(started.Thread.Id, "again"))
+	// The window that started it goes away (a reload): the run goes on.
+	other.Close()
+	time.Sleep(100 * time.Millisecond)
+	if !alive(pids[0]) || !alive(pids[1]) {
+		t.Fatal("disconnecting killed the run")
+	}
+	if !h.s.isRunning(thread) {
+		t.Fatal("run forgotten after disconnect")
+	}
+
+	// A second send is refused while it runs.
+	_, end := h.events(h.send(thread, "again"))
 	if end.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS {
 		t.Errorf("second send: %v", end)
 	}
-	list, _ := h.s.ListThreads(context.Background())
-	if len(list) != 1 || !list[0].Running {
-		t.Errorf("threads %v", list)
+
+	// Re-attach: the events so far, from started.
+	watch := func() uint64 {
+		return h.c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAssistantThread{WatchAssistantThread: &avenv1.WatchAssistantThreadRequest{ThreadId: thread}}})
+	}
+	w1 := watch()
+	if f := h.c.Next(w1); f.GetAssistantEvent().GetStarted().GetUserMessage().GetText() != "SLOW" {
+		t.Fatalf("replay started: %v", f)
+	}
+	if f := h.c.Next(w1); f.GetAssistantEvent().GetTextDelta() != "Working" {
+		t.Fatalf("replay delta: %v", f)
+	}
+	// Cancelling a watch detaches it too.
+	w2 := watch()
+	h.c.Next(w2)
+	h.c.Cancel(w2)
+	for f := h.c.Next(w2); !f.End; f = h.c.Next(w2) {
+	}
+	if !alive(pids[0]) {
+		t.Fatal("cancelling a watch killed the run")
 	}
 
-	h.c.Cancel(id)
-	for f := h.c.Next(id); !f.End; f = h.c.Next(id) {
+	// Stop: the CLI dies, watchers get stopped with what was said, and the
+	// stream ends.
+	if r := h.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAssistantRun{StopAssistantRun: &avenv1.StopAssistantRunRequest{ThreadId: thread}}}); r.GetOk() == nil {
+		t.Fatalf("stop: %v", r)
 	}
 	waitDead(t, pids)
-	// The partial answer is kept.
-	d, _ := h.s.GetThread(context.Background(), started.Thread.Id)
+	evs, end := h.events(w1)
+	if end.GetError() != nil || len(evs) != 1 || evs[0].GetStopped().GetText() != "Working" || evs[0].GetStopped().GetSeq() != 2 {
+		t.Fatalf("after stop: %v %v", evs, end)
+	}
+	d, _ := h.s.GetThread(context.Background(), thread)
 	if len(d.Messages) != 2 || d.Messages[1].Text != "Working" || d.Thread.Running {
-		t.Errorf("after cancel: %v", d)
+		t.Errorf("after stop: %v", d)
 	}
 	ents, _ := os.ReadDir(filepath.Join(h.dir, "runs"))
 	if len(ents) != 0 {
 		t.Errorf("run dirs left: %v", ents)
+	}
+
+	// Idle: watch ends at once, stop is a no-op, unknown threads are errors.
+	if evs, end := h.events(watch()); len(evs) != 0 || end.GetError() != nil {
+		t.Errorf("idle watch: %v %v", evs, end)
+	}
+	if r := h.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAssistantRun{StopAssistantRun: &avenv1.StopAssistantRunRequest{ThreadId: thread}}}); r.GetOk() == nil {
+		t.Errorf("idle stop: %v", r)
+	}
+	if r := h.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAssistantThread{WatchAssistantThread: &avenv1.WatchAssistantThreadRequest{ThreadId: "ath_nope"}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Errorf("watch unknown: %v", r)
+	}
+	if r := h.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAssistantRun{StopAssistantRun: &avenv1.StopAssistantRunRequest{ThreadId: "ath_nope"}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Errorf("stop unknown: %v", r)
+	}
+}
+
+func TestCloseStopsRuns(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	id := h.send("", "SLOW")
+	h.c.Next(id)
+	pids := waitPids(t, h.dir)
+	h.s.Close()
+	waitDead(t, pids)
+	if _, end := h.events(h.send("", "hi")); end.GetError() == nil {
+		t.Error("send after close was served")
 	}
 }
 
@@ -351,14 +415,6 @@ func TestSettings(t *testing.T) {
 	}
 	if r := set("", ""); r.GetAssistantSettings().GetCli() != CLIClaude {
 		t.Errorf("reset %v", r)
-	}
-}
-
-func TestResolveActionUnimplemented(t *testing.T) {
-	h := newHarness(t, harnessOpts{})
-	r := h.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ResolveAssistantAction{ResolveAssistantAction: &avenv1.ResolveAssistantActionRequest{ActionId: "act_1", Run: true}}})
-	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED {
-		t.Errorf("%v", r)
 	}
 }
 

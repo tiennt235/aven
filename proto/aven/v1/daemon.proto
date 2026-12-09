@@ -134,7 +134,7 @@ message ClientFrame {
     GetVaultGraphRequest get_vault_graph = 130;
 
     // Assistant (assistant.proto); host daemon only.
-    // Stream of assistant_event frames; cancel kills the CLI.
+    // Stream of assistant_event frames; cancel detaches, the run goes on.
     AssistantSendRequest assistant_send = 140;
     ListAssistantThreadsRequest list_assistant_threads = 141;
     GetAssistantThreadRequest get_assistant_thread = 142;
@@ -144,6 +144,9 @@ message ClientFrame {
     SetAssistantSettingsRequest set_assistant_settings = 146;
     // Internal, used by `avend mcp`.
     AssistantToolCallRequest assistant_tool_call = 147;
+    StopAssistantRunRequest stop_assistant_run = 148;
+    // Stream of assistant_event frames.
+    WatchAssistantThreadRequest watch_assistant_thread = 149;
   }
 }
 
@@ -218,6 +221,7 @@ message ServerFrame {
     AssistantThreadDetail assistant_thread = 142;
     AssistantSettings assistant_settings = 143;
     AssistantToolResult assistant_tool_result = 144;
+    AssistantAction assistant_action = 145;
   }
 }
 
@@ -301,5 +305,11 @@ message Event {
     Vault vault_upserted = 19;
     // Vault id.
     string vault_removed = 20;
+    // Host only: a thread changed (a run started or ended, a new message).
+    AssistantThread assistant_thread_upserted = 21;
+    // Host only: an action was proposed or changed state.
+    AssistantAction assistant_action_upserted = 22;
+    // Host only: thread id.
+    string assistant_thread_removed = 23;
   }
 }

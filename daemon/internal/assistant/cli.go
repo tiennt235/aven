@@ -128,7 +128,7 @@ func (s *Service) mcpArgs(r *run, tokenFile string) []string {
 
 // execute runs the CLI for one turn in its own run directory and returns
 // the answer text.
-func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv1.AssistantMessage, text string) (string, error) {
+func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv1.AssistantMessage, acts []*avenv1.AssistantAction, text string) (string, error) {
 	dir := filepath.Join(s.opts.RunRoot, r.id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -139,7 +139,7 @@ func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv
 		return "", err
 	}
 	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, now: s.opts.Now(), ctx: r.ctxInfo})
-	prompt := userPrompt(history, text)
+	prompt := userPrompt(history, acts, text)
 	mcp := s.mcpArgs(r, tokenFile)
 
 	var command string

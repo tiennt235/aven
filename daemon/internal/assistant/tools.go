@@ -13,8 +13,8 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
-// tool is one MCP tool. Read tools run at once; action tools (phase A3)
-// will store a pending action instead of acting.
+// tool is one MCP tool. Read tools run at once; action tools store a
+// pending action instead of acting (actions.go).
 type tool struct {
 	name, description string
 	// props are the JSON Schema properties of the arguments object.
@@ -66,7 +66,7 @@ func withMachine(props map[string]any) map[string]any {
 	return props
 }
 
-// tools is the registry. A3 adds the action tools here.
+// tools is the registry: read tools, then action tools.
 var tools []*tool
 
 func init() {
@@ -100,6 +100,7 @@ func init() {
 			props:    withMachine(map[string]any{"path": str("Path relative to the vault, as search_notes returns it."), "vault": str("Vault name or id; needed when several vaults have this path.")}),
 			required: []string{"path"}, run: readNote},
 	}
+	tools = append(tools, actionTools()...)
 }
 
 // ---- environment: calls into this daemon and remote ones ----

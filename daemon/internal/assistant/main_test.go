@@ -106,8 +106,9 @@ func (h *harness) liveRun(t *testing.T) (*run, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &run{id: "arun_test" + th.Id[4:], threadID: th.Id, token: newToken(), ctx: ctx, cancel: cancel, done: make(chan struct{}),
-		emit: func(*avenv1.AssistantEvent) error { return nil }}
+	r := newRun(th.Id, ctx, cancel, nil)
+	r.id = "arun_test" + th.Id[4:]
+	r.seq = 1
 	h.s.mu.Lock()
 	h.s.byThread[th.Id], h.s.byID[r.id] = r, r
 	h.s.mu.Unlock()

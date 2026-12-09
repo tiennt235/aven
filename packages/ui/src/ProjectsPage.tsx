@@ -9,6 +9,7 @@ import { projectWorktrees, sortedProjects } from "./nav.js";
 import { PrBadge } from "./pr.js";
 import { useRovingRows } from "./primitives/rovingRows.js";
 import { StatusMark } from "./primitives/StatusBadge.js";
+import { displaySafe } from "./paste.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import type { StoreState } from "./store.js";
 
@@ -195,7 +196,7 @@ function ProjectRows({
                   {pr ? (
                     <span className="pr-cell">
                       <PrBadge entry={entry} />
-                      <span className="ellipsis">{pr.title}</span>
+                      <span className="ellipsis">{displaySafe(pr.title)}</span>
                       {reviewText[pr.reviewDecision] ? <span className="muted small">{reviewText[pr.reviewDecision]}</span> : null}
                     </span>
                   ) : (

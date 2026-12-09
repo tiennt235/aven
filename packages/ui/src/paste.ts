@@ -44,3 +44,12 @@ export function pasteSafe(raw: string): PasteSafe {
   if (controls.length) parts.push(`${count(controls.length, "control character")} (${[...new Set(controls)].join(", ")})`);
   return { text, removed: parts.join(", ") };
 }
+
+/**
+ * A remote-sourced label (a PR title, a check name) as the UI shows it:
+ * pasteSafe's text with line breaks and tabs as single spaces, so control
+ * characters never render as boxes and a label stays on one line.
+ */
+export function displaySafe(raw: string): string {
+  return pasteSafe(raw).text.replace(/[\n\t]+/g, " ").trim();
+}

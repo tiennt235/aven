@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { pasteSafe, type PasteSafe } from "./paste.js";
+import { displaySafe, pasteSafe, type PasteSafe } from "./paste.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import {
   AgentStatus,
@@ -64,7 +64,7 @@ export function PrBadge({ entry }: { entry: WorktreePullRequest | undefined }) {
   if (!pr) return null;
   const r = review[pr.reviewDecision];
   const title = [
-    `#${pr.number} ${pr.title}`,
+    `#${pr.number} ${displaySafe(pr.title)}`,
     `${prStateKey(pr)}`,
     `checks ${checksText[pr.checksState]}`,
     r ? r.text : "",
@@ -168,7 +168,7 @@ function PrSummary({
       <div className="pr-row">
         <span className={`tag pr-tag pr-${key}`}>{key}</span>
         <a className="pr-title ellipsis" href={pr.url} target="_blank" rel="noreferrer">
-          <span className="muted">#{pr.number}</span> {pr.title}
+          <span className="muted">#{pr.number}</span> {displaySafe(pr.title)}
         </a>
         <span className="pr-facts">
           <span className={`checks ${checksClass(pr.checksState)}`} title={`checks ${checksText[pr.checksState]}`}>
@@ -263,6 +263,8 @@ function CheckRunRow({
   onActivate: (sessionId: string) => void;
 }) {
   const failed = runClass(run.state) === "bad";
+  // Shown cleaned; the raw name still picks the check for get_check_log.
+  const name = displaySafe(run.name);
   const action = useAction();
   const [log, setLog] = useState<CheckLog | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -311,10 +313,10 @@ function CheckRunRow({
         <span className={`checks-dot ${runClass(run.state)}`} aria-hidden />
         {run.url ? (
           <a href={run.url} target="_blank" rel="noreferrer">
-            {run.name}
+            {name}
           </a>
         ) : (
-          <span>{run.name}</span>
+          <span>{name}</span>
         )}
         <span className="muted small">{run.state.replace(/_/g, " ")}</span>
         {failed ? (
@@ -326,7 +328,7 @@ function CheckRunRow({
         {action.error ? <span className="form-error">{action.error}</span> : null}
       </div>
       {log ? (
-        <div className="send-choice" role="group" aria-label={`Send ${run.name} log`}>
+        <div className="send-choice" role="group" aria-label={`Send ${name} log`}>
           <span className="quiet">No agent here is waiting for input.</span>
           {busyAgents.map((a) => (
             <button key={a.id} type="button" className="btn small-btn" onClick={() => sendTo(a)}>

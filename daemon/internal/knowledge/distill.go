@@ -300,6 +300,36 @@ func orNone(s string) string {
 // project settings (the temp dir's skills, no user hooks).
 var claudeDistillArgs = []string{"-p", "--output-format", "json", "--no-session-persistence", "--setting-sources", "project", "--tools", "Skill"}
 
+// userClaudeModel is the model the user picked in their Claude Code
+// settings (settings.json, overridden by settings.local.json, in
+// $CLAUDE_CONFIG_DIR or ~/.claude), which --setting-sources project would
+// otherwise drop. Only the model is read: hooks, env and permissions stay
+// out of the distill run. Unreadable or invalid files are skipped.
+func userClaudeModel() string {
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(home, ".claude")
+	}
+	model := ""
+	for _, name := range []string{"settings.json", "settings.local.json"} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
+		var s struct {
+			Model string `json:"model"`
+		}
+		if json.Unmarshal(data, &s) == nil && strings.TrimSpace(s.Model) != "" {
+			model = strings.TrimSpace(s.Model)
+		}
+	}
+	return model
+}
+
 func runCLI(ctx context.Context, kind, prompt string, timeout time.Duration) (string, error) {
 	dir, err := os.MkdirTemp("", "aven-distill-")
 	if err != nil {
@@ -320,7 +350,11 @@ func runCLI(ctx context.Context, kind, prompt string, timeout time.Duration) (st
 		if err := obsidianskills.WriteProjectSkills(dir); err != nil {
 			return "", err
 		}
-		cmd = exec.CommandContext(ctx, "claude", claudeDistillArgs...)
+		args := append([]string(nil), claudeDistillArgs...)
+		if m := userClaudeModel(); m != "" {
+			args = append(args, "--model", m)
+		}
+		cmd = exec.CommandContext(ctx, "claude", args...)
 	}
 	cmd.Dir = dir
 	// Started from inside an agent session, the daemon's environment marks

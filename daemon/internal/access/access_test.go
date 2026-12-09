@@ -477,3 +477,45 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// Turning remote access off, or moving it to another port, ends the
+// paired devices' open connections, not only the listener.
+func TestDisableClosesDeviceConnections(t *testing.T) {
+	f := newFixture(t, Options{})
+	connect := func(origin string) *websocket.Conn {
+		t.Helper()
+		p := f.pairing()
+		code, pr := pair(t, http.DefaultClient, origin, pairRequest{Code: p.GetCode(), ReturnToken: true})
+		if code != http.StatusOK || pr.Token == "" {
+			t.Fatalf("pair = %d %+v", code, pr)
+		}
+		ws, _, err := dialRPC(origin, nil, rpc.Subprotocol, tokenProtocolPrefix+pr.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ws.CloseNow() })
+		if r := call(t, ws, getInfo(1)); r.GetGetInfo() == nil {
+			t.Fatalf("get_info = %v", r)
+		}
+		return ws
+	}
+	closed := func(ws *websocket.Conn, what string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, _, err := ws.Read(ctx); err == nil || ctx.Err() != nil {
+			t.Fatalf("%s: connection still open: %v", what, err)
+		}
+	}
+
+	ws := connect(f.enable())
+	if ra := f.setAccess(false, "127.0.0.1").GetRemoteAccess(); ra.GetEnabled() {
+		t.Fatalf("disable = %v", ra)
+	}
+	closed(ws, "after disable")
+
+	ws = connect(f.enable())
+	f.port = freePort(t)
+	connect(f.enable()) // the new listener's own device stays usable
+	closed(ws, "after a port change")
+}

@@ -1,8 +1,15 @@
 name: Release
 
 # Tags v* build every desktop package and attach them to a draft GitHub
-# Release. Run it by hand (workflow_dispatch) to build the same packages
-# as workflow artifacts without releasing. Builds are unsigned until 1.0.
+# Release, with the update files (latest*.yml, *.blockmap) the in-app
+# updater reads. Run it by hand (workflow_dispatch) to build the same
+# packages as workflow artifacts without releasing.
+#
+# macOS is signed with the self-signed "Aven Self-Signed Code Signing"
+# identity (secrets MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD). Every release must
+# carry that same identity: macOS only installs an update whose signature
+# meets the running app's designated requirement. Windows and Linux stay
+# unsigned.
 
 on:
   push:
@@ -30,20 +37,29 @@ jobs:
             files: |
               apps/desktop/release/*.dmg
               apps/desktop/release/*.zip
+              apps/desktop/release/*.blockmap
+              apps/desktop/release/latest-mac.yml
           - name: Windows
             os: windows-latest
             arch: x64
             files: |
               apps/desktop/release/*.exe
+              apps/desktop/release/*.blockmap
+              apps/desktop/release/latest.yml
           - name: Linux
             os: ubuntu-latest
             arch: x64
             files: |
               apps/desktop/release/*.AppImage
               apps/desktop/release/*.deb
+              apps/desktop/release/*.blockmap
+              apps/desktop/release/latest-linux*.yml
     env:
-      # Unsigned: do not look for signing identities in the keychain.
+      # Never pick an identity from the keychain by itself: dist.mjs names
+      # the macOS one when CSC_LINK is set.
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # Step conditions cannot read secrets; this can.
+      HAS_MAC_CERT: ${{ secrets.MAC_CSC_LINK != '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -65,21 +81,57 @@ jobs:
           else
             echo "AVEN_VERSION=v0.0.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
+      - name: Trust the signing certificate (macOS)
+        if: runner.os == 'macOS' && env.HAS_MAC_CERT == 'true'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+        run: scripts/ci/mac-cert.sh trust
       - name: Build avend, web client, desktop packages
         # scripts/dist.mjs: avend for every target, apps/web, the desktop
-        # bundle, then per arch a matching bin/host/avend and electron-builder.
+        # bundle, then one electron-builder run for every arch.
+        # The signing secrets reach the macOS build only; dist.mjs drops
+        # the empty values elsewhere.
+        env:
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
         run: node scripts/dist.mjs --arch ${{ matrix.arch }}
+      - name: Untrust the signing certificate (macOS)
+        if: always() && runner.os == 'macOS'
+        run: scripts/ci/mac-cert.sh untrust
       - name: Check the macOS signature
-        # An app with no valid signature opens as "damaged" on Apple Silicon.
+        # An app with no valid signature opens as "damaged" on Apple Silicon;
+        # one without the Aven identity can never update in place.
         if: runner.os == 'macOS'
         shell: bash
         run: |
           shopt -s nullglob
           apps=(apps/desktop/release/mac*/Aven.app)
           [ ${#apps[@]} -gt 0 ] || { echo "no Aven.app found"; exit 1; }
+          if [ "$HAS_MAC_CERT" != true ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "tag builds must be signed: set the MAC_CSC_LINK and MAC_CSC_KEY_PASSWORD secrets"; exit 1
+          fi
           for app in "${apps[@]}"; do
+            echo "== $app"
             codesign --verify --deep --strict --verbose=2 "$app"
-            codesign -dv "$app" 2>&1 | grep -E "Signature=adhoc|Authority="
+            details=$(codesign -dv "$app" 2>&1)
+            echo "$details" | grep -E "Identifier=|Signature=adhoc|Authority="
+            if [ "$HAS_MAC_CERT" = true ]; then
+              echo "$details" | grep -qx "Authority=Aven Self-Signed Code Signing" \
+                || { echo "not signed with the Aven identity"; exit 1; }
+            fi
+            codesign -d -r- "$app" 2>&1 | grep "designated =>"
+          done
+      - name: Check the macOS update file
+        # One electron-builder run for x64 and arm64 writes one
+        # latest-mac.yml listing both zips; the updater picks by arch.
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          f=apps/desktop/release/latest-mac.yml
+          cat "$f"
+          for arch in $(echo "${{ matrix.arch }}" | tr , ' '); do
+            grep -Eq "url: .*-mac-$arch\.zip" "$f" || { echo "latest-mac.yml lists no $arch zip"; exit 1; }
           done
       - uses: actions/upload-artifact@v4
         with:
@@ -88,10 +140,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  update-gate:
+    # A release whose macOS build could not update the previous one never
+    # ships: see update-gate.yml.
+    name: Update gate
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/update-gate.yml
+    secrets: inherit
+
   release:
     name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: package
+    needs: [package, update-gate]
     runs-on: ubuntu-latest
     permissions:
       contents: write

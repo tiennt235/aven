@@ -1,0 +1,153 @@
+import { useEffect, useState } from "react";
+
+/**
+ * Where the instant-session button sits: a corner of the main content area (the <main> element: left of the
+ * assistant column, above the status bar) at a fixed inset, kept per device. A drag snaps to the nearest
+ * corner rather than keeping a free offset: a corner keeps its meaning when panels open, close or resize
+ * and when the window changes size, and the button never ends up parked over the middle of the content.
+ */
+export type Corner = "tl" | "tr" | "bl" | "br";
+export interface FabPlace {
+  corner: Corner;
+  /** Inset from the corner's two edges. */
+  dx: number;
+  dy: number;
+}
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export const FAB_KEY = "aven.instant.fab";
+export const FAB_SIZE = 46;
+export const FAB_INSET = 16;
+export const FAB_INSET_NARROW = 14;
+/** Gap kept between the button and something it moves aside for. */
+const FAB_GAP = 16;
+export const CORNERS: readonly { corner: Corner; label: string }[] = [
+  { corner: "tl", label: "Top left" },
+  { corner: "tr", label: "Top right" },
+  { corner: "bl", label: "Bottom left" },
+  { corner: "br", label: "Bottom right" },
+];
+export const DEFAULT_PLACE: FabPlace = { corner: "br", dx: FAB_INSET, dy: FAB_INSET };
+
+/**
+ * Things the button must not sit under: native web views (they draw above the page), panels and sheets that opt
+ * in, and the page and worktree headers and the terminal tab strip (in a top corner it goes below them).
+ */
+export const FAB_AVOID = ".web-view-slot, [data-fab-avoid], .main-header, .wt-header, .wt-tabbar";
+
+/**
+ * The button's top-left in the viewport: the place's corner of area, moved aside for every rect it would sit
+ * under (sideways, away from its corner's edge, when there is room in area; else up or down), then kept inside
+ * area.
+ */
+export function fabPosition(area: Box, rects: readonly Box[], place: FabPlace, size = FAB_SIZE): { left: number; top: number } {
+  const right = place.corner.endsWith("r");
+  const bottom = place.corner.startsWith("b");
+  let left = right ? area.right - place.dx - size : area.left + place.dx;
+  let top = bottom ? area.bottom - place.dy - size : area.top + place.dy;
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const b of rects) {
+      if (!(b.left < left + size && b.right > left && b.top < top + size && b.bottom > top)) continue;
+      const side = right ? b.left - FAB_GAP - size : b.right + FAB_GAP;
+      if (right ? side >= area.left + place.dx : side + size <= area.right - place.dx) left = side;
+      else top = bottom ? b.top - FAB_GAP - size : b.bottom + FAB_GAP;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  return { left: clamp(left, area.left, area.right - size), top: clamp(top, area.top, area.bottom - size) };
+}
+
+/** The corner nearest to a point (the button's center at the end of a drag). */
+export function nearestCorner(area: Box, x: number, y: number): Corner {
+  const v = y < (area.top + area.bottom) / 2 ? "t" : "b";
+  const h = x < (area.left + area.right) / 2 ? "l" : "r";
+  return `${v}${h}` as Corner;
+}
+
+export function loadFabPlace(): FabPlace {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FAB_KEY) ?? "null") as Partial<FabPlace> | null;
+    if (raw && CORNERS.some((c) => c.corner === raw.corner)) {
+      const inset = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 200 ? v : FAB_INSET);
+      return { corner: raw.corner!, dx: inset(raw.dx), dy: inset(raw.dy) };
+    }
+  } catch {
+    // Unreadable or no storage: the default corner.
+  }
+  return DEFAULT_PLACE;
+}
+
+export function saveFabPlace(p: FabPlace | null): void {
+  try {
+    if (p) localStorage.setItem(FAB_KEY, JSON.stringify(p));
+    else localStorage.removeItem(FAB_KEY);
+  } catch {
+    // Private mode or no storage: keep it for this run.
+  }
+}
+
+const boxOf = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+
+/** The main content area, or the viewport when there is no laid-out <main> (tests, a page without one). */
+export function mainArea(): Box {
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 800;
+  const main = document.querySelector<HTMLElement>("main.main");
+  const r = main?.getBoundingClientRect();
+  if (!r || r.width <= 0 || r.height <= 0) return { left: 0, top: 0, right: vw, bottom: vh };
+  // Only what is on screen.
+  return { left: Math.max(0, r.left), top: Math.max(0, r.top), right: Math.min(vw, r.right), bottom: Math.min(vh, r.bottom) };
+}
+
+/**
+ * The button's position for place (narrow: always the bottom-right corner at FAB_INSET_NARROW), kept current as
+ * the main area and the things to avoid change: a ResizeObserver on <main>, window resizes, and a cheap poll for
+ * panels and web views that appear or move.
+ */
+export function useFabPosition(place: FabPlace, narrow: boolean): { left: number; top: number; area: Box } {
+  const effective = narrow ? { corner: "br" as const, dx: FAB_INSET_NARROW, dy: FAB_INSET_NARROW } : place;
+  const compute = () => {
+    const area = mainArea();
+    const rects: Box[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(FAB_AVOID)) {
+      // The instant window's own web view: the window already leaves the button its corner.
+      if (el.closest(".instant-window")) continue;
+      const b = el.getBoundingClientRect();
+      if (b.width > 0 && b.height > 0) rects.push(boxOf(b));
+    }
+    return { ...fabPosition(area, rects, effective), area };
+  };
+  const [pos, setPos] = useState(compute);
+  const key = `${effective.corner}:${effective.dx}:${effective.dy}`;
+  useEffect(() => {
+    const check = () => {
+      const next = compute();
+      setPos((p) =>
+        p.left === next.left && p.top === next.top && p.area.left === next.area.left && p.area.right === next.area.right && p.area.top === next.area.top && p.area.bottom === next.area.bottom
+          ? p
+          : next,
+      );
+    };
+    check();
+    const timer = setInterval(check, 700);
+    window.addEventListener("resize", check);
+    const main = document.querySelector("main.main");
+    const ro = typeof ResizeObserver !== "undefined" && main ? new ResizeObserver(check) : null;
+    if (ro && main) ro.observe(main);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("resize", check);
+      ro?.disconnect();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return pos;
+}

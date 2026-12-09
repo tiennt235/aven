@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, SessionState, type CreateSessionRequest, type StartAgentRequest } from "@aven/protocol";
 import { App } from "../App.js";
 import type { BrowserHost, WebTabEvent } from "../browserHost.js";
 import { resetSettings, setSetting } from "../settings.js";
-import { fabOffset } from "./InstantSessions.js";
+import { FAB_KEY, fabPosition, nearestCorner } from "./fab.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { BROWSER_KEY, LAYOUT_KEY } from "./layout.js";
 
@@ -56,6 +56,16 @@ function tooltipOf(el: HTMLElement): string {
 }
 
 const fab = () => screen.getByRole("button", { name: /^Instant session/ });
+/** The button's left and top, as fab.ts placed it. */
+const fabAt = () => [parseFloat(fab().parentElement!.style.left), parseFloat(fab().parentElement!.style.top)];
+const rectOf = (r: { left: number; right: number; top: number; bottom: number }) =>
+  ({ ...r, width: r.right - r.left, height: r.bottom - r.top, x: r.left, y: r.top, toJSON: () => ({}) }) as DOMRect;
+/** Gives the app's <main> a laid-out rect (jsdom has none). */
+function mainArea(r: { left: number; right: number; top: number; bottom: number }, get = () => r) {
+  const main = document.querySelector<HTMLElement>("main.main")!;
+  main.getBoundingClientRect = () => rectOf(get());
+  return { remove: () => delete (main as Partial<HTMLElement>).getBoundingClientRect };
+}
 const win = () => document.querySelector<HTMLElement>(".instant-window");
 const menu = () => screen.getByRole("menu", { name: "Start instant session" });
 
@@ -316,53 +326,189 @@ describe("instant sessions", () => {
     const d = seeded();
     start(d);
     await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
-    expect(fab().parentElement!.style.right).toBe("");
-    // A web view slot over the right half of jsdom's 1024x768 viewport.
+    // No laid-out <main> in jsdom: the viewport (1024x768) is the area.
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 768 - 16 - 46]));
     const slot = document.createElement("div");
     slot.className = "web-view-slot";
-    slot.getBoundingClientRect = () => ({ left: 600, right: 1024, top: 100, bottom: 768, width: 424, height: 668, x: 600, y: 100, toJSON: () => ({}) });
+    slot.getBoundingClientRect = () => rectOf({ left: 600, right: 1024, top: 100, bottom: 768 });
     document.body.append(slot);
-    await waitFor(() => expect(fab().parentElement!.style.right).toBe(`${1024 - 600 + 16}px`));
+    await waitFor(() => expect(fabAt()).toEqual([600 - 16 - 46, 768 - 16 - 46]));
     slot.remove();
-    await waitFor(() => expect(fab().parentElement!.style.right).toBe(""));
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 768 - 16 - 46]));
   });
 
-  it("moves the button left of the worktree panel, and above a phone's bottom sheet", async () => {
+  it("sits in the main area's corner, left of the worktree panel while it is open, and above a phone's bottom sheet", async () => {
     const d = seeded();
     start(d);
     await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    // The main area: right of a 240px sidebar, above the 24px status bar.
+    const main = mainArea({ left: 240, right: 1024, top: 0, bottom: 744 });
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 744 - 16 - 46]));
     const before = localStorage.getItem(LAYOUT_KEY);
     const panel = document.createElement("aside");
     panel.setAttribute("data-fab-avoid", "");
-    let rect = { left: 1024 - 300, right: 1024, top: 0, bottom: 768 };
-    panel.getBoundingClientRect = () => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top, x: rect.left, y: rect.top, toJSON: () => ({}) });
+    let rect = { left: 1024 - 300, right: 1024, top: 0, bottom: 744 };
+    panel.getBoundingClientRect = () => rectOf(rect);
     document.body.append(panel);
-    await waitFor(() => expect(fab().parentElement!.style.right).toBe(`${300 + 16}px`));
+    await waitFor(() => expect(fabAt()).toEqual([724 - 16 - 46, 744 - 16 - 46]));
     // A full-width sheet: no room beside it, so above it.
-    rect = { left: 0, right: 1024, top: 768 - 400, bottom: 768 };
-    await waitFor(() => expect(fab().parentElement!.style.bottom).toBe(`${400 + 16}px`));
-    expect(fab().parentElement!.style.right).toBe("");
+    rect = { left: 240, right: 1024, top: 744 - 400, bottom: 744 };
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 344 - 16 - 46]));
     panel.remove();
-    await waitFor(() => expect(fab().parentElement!.getAttribute("style") ?? "").toBe(""));
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 744 - 16 - 46]));
     // Only the button moved: the window's saved place is untouched.
     expect(localStorage.getItem(LAYOUT_KEY)).toBe(before);
+    main.remove();
+  });
+
+  it("snaps a drag to the nearest corner, keeps it per device, and a drag does not open the menu", async () => {
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    const main = mainArea({ left: 240, right: 1024, top: 40, bottom: 744 });
+    await waitFor(() => expect(fabAt()).toEqual([962, 682]));
+    // Drag from the bottom-right corner to near the top left.
+    fireEvent.pointerDown(fab(), { button: 0, clientX: 980, clientY: 700, pointerId: 7 });
+    fireEvent.pointerMove(fab(), { clientX: 400, clientY: 200, pointerId: 7 });
+    expect(fab().parentElement!.classList.contains("dragging")).toBe(true);
+    expect(fabAt()).toEqual([962 - 580, 682 - 500]);
+    fireEvent.pointerUp(fab(), { clientX: 400, clientY: 200, pointerId: 7 });
+    fireEvent.click(fab());
+    expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
+    expect(fabAt()).toEqual([240 + 16, 40 + 16]);
+    expect(JSON.parse(localStorage.getItem(FAB_KEY)!)).toEqual({ corner: "tl", dx: 16, dy: 16 });
+    // A click still opens the menu, which now opens below the button.
+    fireEvent.click(fab());
+    expect(menu()).toBeTruthy();
+    expect(fab().parentElement!.classList.contains("fab-tl")).toBe(true);
+    // A small wobble is a click, not a drag.
+    fireEvent.keyDown(within(menu()).getAllByRole("menuitem")[0]!, { key: "Escape" });
+    fireEvent.pointerDown(fab(), { button: 0, clientX: 280, clientY: 80, pointerId: 8 });
+    fireEvent.pointerMove(fab(), { clientX: 282, clientY: 81, pointerId: 8 });
+    fireEvent.pointerUp(fab(), { clientX: 282, clientY: 81, pointerId: 8 });
+    fireEvent.click(fab());
+    expect(menu()).toBeTruthy();
+    main.remove();
+  });
+
+  it("goes below the page header and the terminal tab strip in a top corner", async () => {
+    localStorage.setItem(FAB_KEY, JSON.stringify({ corner: "tr", dx: 16, dy: 16 }));
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    const main = mainArea({ left: 240, right: 1024, top: 52, bottom: 744 });
+    const header = document.createElement("header");
+    header.className = "main-header";
+    header.getBoundingClientRect = () => rectOf({ left: 240, right: 1024, top: 52, bottom: 96 });
+    const strip = document.createElement("div");
+    strip.className = "wt-tabbar";
+    strip.getBoundingClientRect = () => rectOf({ left: 240, right: 1024, top: 96, bottom: 128 });
+    document.body.append(header, strip);
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 128 + 16]));
+    header.remove();
+    strip.remove();
+    main.remove();
+  });
+
+  it("keeps the saved corner after a reload, inside the main area as it resizes", async () => {
+    localStorage.setItem(FAB_KEY, JSON.stringify({ corner: "tr", dx: 16, dy: 16 }));
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    let area = { left: 240, right: 1024, top: 40, bottom: 744 };
+    const main = mainArea(area, () => area);
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 40 + 16]));
+    // The window narrows: the button follows the area's right edge.
+    area = { left: 240, right: 700, top: 40, bottom: 500 };
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await waitFor(() => expect(fabAt()).toEqual([700 - 16 - 46, 56]));
+    // An area smaller than the button: it still stays inside it.
+    area = { left: 240, right: 270, top: 40, bottom: 60 };
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await waitFor(() => expect(fabAt()).toEqual([240, 40]));
+    main.remove();
+  });
+
+  it("moves to a corner and back from the button's menu, by keyboard or right-click", async () => {
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    fireEvent.contextMenu(fab());
+    const m = within(menu());
+    // Right-click opens Move to corner already expanded.
+    expect(m.getByRole("menuitem", { name: /Move to corner/ }).getAttribute("aria-expanded")).toBe("true");
+    expect(m.getAllByRole("menuitemradio").map((i) => [i.textContent, i.getAttribute("aria-checked")])).toEqual([
+      ["Top left", "false"],
+      ["Top right", "false"],
+      ["Bottom left", "false"],
+      ["Bottom right", "true"],
+    ]);
+    // The checked corner carries a check mark, not only a weight.
+    expect(m.getByRole("menuitemradio", { name: "Bottom right" }).querySelector("svg")).toBeTruthy();
+    expect(m.getByRole("menuitemradio", { name: "Top left" }).querySelector("svg")).toBeNull();
+    fireEvent.click(m.getByRole("menuitemradio", { name: "Bottom left" }));
+    // The menu closes: the button moves away from under it.
+    expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
+    await waitFor(() => expect(fabAt()).toEqual([16, 768 - 16 - 46]));
+    expect(JSON.parse(localStorage.getItem(FAB_KEY)!).corner).toBe("bl");
+    fireEvent.click(fab());
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: "Reset position" }));
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 768 - 16 - 46]));
+    expect(localStorage.getItem(FAB_KEY)).toBeNull();
+    // Keyboard: Move to corner opens the four corners in place.
+    fireEvent.click(fab());
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: /Move to corner/ }));
+    expect(within(menu()).getAllByRole("menuitemradio")).toHaveLength(4);
   });
 });
 
-describe("fabOffset", () => {
-  it("stays in the corner when nothing is there, and clears every overlay it would sit under", () => {
-    expect(fabOffset([], 1440, 900)).toEqual({ right: 20, bottom: 20 });
-    // Something elsewhere does not move it.
-    expect(fabOffset([{ left: 0, right: 300, top: 0, bottom: 900 }], 1440, 900)).toEqual({ right: 20, bottom: 20 });
-    // A 340px panel, then a web view left of it: the button ends up left of both.
-    expect(fabOffset([{ left: 1100, right: 1440, top: 40, bottom: 900 }, { left: 700, right: 1100, top: 40, bottom: 900 }], 1440, 900)).toEqual({ right: 756, bottom: 20 });
-    // A phone's bottom sheet spans the width: above it.
-    expect(fabOffset([{ left: 0, right: 390, top: 284, bottom: 844 }], 390, 844, 14)).toEqual({ right: 14, bottom: 576 });
+describe("instant button on a phone", () => {
+  const real = window.matchMedia;
+  afterEach(() => void (window.matchMedia = real));
+  it("sits bottom-right above the status bar, cannot be dragged and has no position items", async () => {
+    window.matchMedia = (q: string) => ({ ...real(q), matches: q === "(max-width: 640px)" });
+    localStorage.setItem(FAB_KEY, JSON.stringify({ corner: "tl", dx: 16, dy: 16 }));
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    const main = mainArea({ left: 0, right: 390, top: 0, bottom: 744 });
+    await waitFor(() => expect(fabAt()).toEqual([390 - 14 - 46, 744 - 14 - 46]));
+    fireEvent.pointerDown(fab(), { button: 0, clientX: 350, clientY: 780, pointerId: 3 });
+    fireEvent.pointerMove(fab(), { clientX: 50, clientY: 50, pointerId: 3 });
+    fireEvent.pointerUp(fab(), { clientX: 50, clientY: 50, pointerId: 3 });
+    expect(fabAt()).toEqual([330, 684]);
+    expect(JSON.parse(localStorage.getItem(FAB_KEY)!).corner).toBe("tl");
+    fireEvent.click(fab());
+    expect(within(menu()).queryByRole("menuitem", { name: "Reset position" })).toBeNull();
+    main.remove();
   });
 });
+
+describe("fabPosition", () => {
+  const area = { left: 0, top: 0, right: 1440, bottom: 900 };
+  const br = { corner: "br" as const, dx: 16, dy: 16 };
+  it("stays in its corner when nothing is there, and clears every overlay it would sit under", () => {
+    expect(fabPosition(area, [], br)).toEqual({ left: 1440 - 62, top: 900 - 62 });
+    expect(fabPosition(area, [], { corner: "tl", dx: 16, dy: 16 })).toEqual({ left: 16, top: 16 });
+    // Something elsewhere does not move it.
+    expect(fabPosition(area, [{ left: 0, right: 300, top: 0, bottom: 900 }], br)).toEqual({ left: 1378, top: 838 });
+    // A 340px panel, then a web view left of it: the button ends up left of both.
+    expect(fabPosition(area, [{ left: 1100, right: 1440, top: 40, bottom: 900 }, { left: 700, right: 1100, top: 40, bottom: 900 }], br)).toEqual({ left: 638, top: 838 });
+    // From a left corner it moves right of what covers it.
+    expect(fabPosition(area, [{ left: 0, right: 300, top: 0, bottom: 900 }], { corner: "bl", dx: 16, dy: 16 })).toEqual({ left: 316, top: 838 });
+    // A phone's bottom sheet spans the width: above it.
+    expect(fabPosition({ left: 0, top: 0, right: 390, bottom: 820 }, [{ left: 0, right: 390, top: 284, bottom: 820 }], { corner: "br", dx: 14, dy: 14 })).toEqual({ left: 390 - 60, top: 284 - 16 - 46 });
+  });
+  it("snaps to the nearest corner", () => {
+    expect([nearestCorner(area, 100, 100), nearestCorner(area, 1400, 100), nearestCorner(area, 100, 800), nearestCorner(area, 1400, 800)]).toEqual(["tl", "tr", "bl", "br"]);
+  });
+});
+
 
 describe("instant new-tab row", () => {
-  const names = (m: HTMLElement) => within(m).getAllByRole("menuitem").map((b) => b.getAttribute("aria-label"));
+  /** The row's icons (the button position items under them have no aria-label). */
+  const icons = (m: HTMLElement) => within(m).getAllByRole("menuitem").filter((b) => b.classList.contains("kind-btn"));
+  const names = (m: HTMLElement) => icons(m).map((b) => b.getAttribute("aria-label"));
 
   it("shows icon buttons only, named and with tooltips; the browser one only on the desktop", async () => {
     const d = seeded();
@@ -370,7 +516,8 @@ describe("instant new-tab row", () => {
     const m = await openMenu();
     // The web client has no embedded browser.
     expect(names(m)).toEqual(["Terminal", "Claude Code", "Codex"]);
-    expect(m.textContent).toBe("");
+    // The icons have no text; only the button's position items under them do.
+    expect(m.querySelector(".kind-row-items")!.textContent).toBe("");
     expect(tooltipOf(within(m).getByRole("menuitem", { name: "Terminal" }))).toBe("Terminal");
     expect(tooltipOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code (skips permission prompts)");
     expect(tooltipOf(within(m).getByRole("menuitem", { name: "Codex" }))).toBe("codex not on PATH");
@@ -409,7 +556,7 @@ describe("instant new-tab row", () => {
     const bh = fakeBrowserHost();
     start(seeded(), undefined, bh.host);
     const m = await openMenu();
-    const b = within(m).getAllByRole("menuitem");
+    const b = icons(m);
     expect(document.activeElement).toBe(b[0]);
     // Every button is in the Tab order, disabled ones too (they explain themselves).
     expect(b.every((x) => x.tabIndex === 0)).toBe(true);
@@ -437,7 +584,10 @@ describe("instant new-tab row", () => {
     fireEvent.keyDown(again[0]!, { key: "Tab", shiftKey: true });
     expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
     fireEvent.click(fab());
-    fireEvent.keyDown(within(menu()).getAllByRole("menuitem")[3]!, { key: "Tab" });
+    // The last item: Reset position, under the icons.
+    const last = within(menu()).getAllByRole("menuitem").at(-1)!;
+    expect(last.textContent).toBe("Reset position");
+    fireEvent.keyDown(last, { key: "Tab" });
     expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
   });
 

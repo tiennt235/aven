@@ -166,7 +166,27 @@ describe("RemoteAccessSettings", () => {
     const row = (await screen.findByText("Old tablet")).closest("tr")!;
     expect(within(row).getByText("3 h ago")).toBeTruthy();
     expect(within(row).getByText("100.90.1.1:51234")).toBeTruthy();
-    fireEvent.click(within(row).getByRole("button", { name: "Revoke Old tablet" }));
+    const trigger = within(row).getByRole("button", { name: "Revoke Old tablet" });
+    fireEvent.click(trigger);
+    // An inline confirm, nothing revoked yet; Cancel has focus.
+    const confirm = screen.getByRole("group", { name: "Revoke Old tablet" });
+    expect(within(confirm).getByText("Revoke Old tablet? It must pair again.")).toBeTruthy();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(fake.revoked).toEqual([]);
+
+    // Cancel closes it and hands focus back to Revoke; so does Escape.
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("group", { name: "Revoke Old tablet" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Cancel" }), { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Revoke Old tablet" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(fake.revoked).toEqual([]);
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Revoke device" }));
     await screen.findByText("No paired devices.");
     expect(fake.revoked).toEqual(["dev_1"]);
   });
@@ -180,10 +200,12 @@ describe("RemoteAccessSettings", () => {
     act(() => fake.pairDevice("Pixel"));
     await screen.findByText("Paired “Pixel”.");
     fireEvent.click(screen.getByRole("button", { name: "Revoke Old tablet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke device" }));
     await waitFor(() => expect(screen.queryByText("Old tablet")).toBeNull());
     expect(screen.getByText("Paired “Pixel”.")).toBeTruthy(); // another device's revoke keeps it
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke Pixel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke device" }));
     await screen.findByText("No paired devices.");
     expect(screen.queryByText(/Paired “/)).toBeNull();
     expect(fake.revoked).toEqual(["dev_1", "dev_Pixel"]);

@@ -109,7 +109,7 @@ export function TerminalSettings() {
         bundled JetBrains Mono. Saved on this device; open terminals follow.{" "}
         <button
           type="button"
-          className="link-btn"
+          className="link-btn inline"
           onClick={() => {
             for (const k of ["terminalFontFamily", "terminalFontSize", "terminalFontWeight", "terminalFontWeightBold", "terminalLineHeight", "terminalLigatures", "terminalGpu", "terminalPasteImages"] as const)
               setSetting(k, d[k] as never);

@@ -180,6 +180,22 @@ describe("status bar", () => {
     expect(panel.textContent).toContain("/home/dev");
   });
 
+  it("keeps a long machine name whole in the tooltip and the button's name", async () => {
+    const long = "gpu-build-runner-eu-west-3-long-hostname-for-testing";
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const remote = new FakeDaemon({ hostname: long });
+    const m = d.addMachine({ name: long, target: { case: "ssh", value: { host: long } } }, remote);
+    d.connectMachine(m.id);
+    start(d);
+    await waitFor(() => expect(bar().textContent).toContain("CPU 23%"));
+    await switchMachine(long);
+    const stats = await within(bar()).findByRole("button", { name: new RegExp(`^${long}CPU`) });
+    // The name is the part that gives way (CSS ellipsis); its text stays whole.
+    expect(stats.querySelector(".sb-machine")!.textContent).toBe(long);
+    act(() => stats.focus());
+    expect(screen.getByRole("tooltip").textContent!.startsWith(`${long}. CPU`)).toBe(true);
+  });
+
   it("says when a machine's daemon cannot report stats", async () => {
     const d = new FakeDaemon({ hostname: "laptop", unimplemented: ["watchMachineStats", "getUsage"] });
     start(d);

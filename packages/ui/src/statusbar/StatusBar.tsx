@@ -176,7 +176,7 @@ function StatsSection({
   if (state.kind !== "ok") {
     const text = state.kind === "unsupported" ? "Stats need a newer avend" : "Stats…";
     return (
-      <Section label="Machine stats" tooltip={state.kind === "unsupported" ? `${label || "This machine"}'s daemon is older than this app and does not report stats.` : "Reading machine stats."} panel={panel} align="start">
+      <Section label="Machine stats" tooltip={state.kind === "unsupported" ? `${label || "This machine"}'s daemon is older than this app and does not report stats.` : `${label ? `${label}. ` : ""}Reading machine stats.`} panel={panel} align="start">
         {label ? <span className="sb-machine">{label}</span> : null}
         <span className="sb-muted">{text}</span>
       </Section>

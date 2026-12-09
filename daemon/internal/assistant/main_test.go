@@ -106,8 +106,9 @@ func (h *harness) liveRun(t *testing.T) (*run, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &run{id: "arun_test" + th.Id[4:], threadID: th.Id, token: newToken(), ctx: ctx, cancel: cancel, done: make(chan struct{}),
-		emit: func(*avenv1.AssistantEvent) error { return nil }}
+	r := newRun(th.Id, ctx, cancel, nil)
+	r.id = "arun_test" + th.Id[4:]
+	r.seq = 1
 	h.s.mu.Lock()
 	h.s.byThread[th.Id], h.s.byID[r.id] = r, r
 	h.s.mu.Unlock()
@@ -136,4 +137,22 @@ func runMCPProcess(t *testing.T, args []string, lines ...string) string {
 		t.Fatalf("avend mcp: %v", err)
 	}
 	return string(out)
+}
+
+func kinds(evs []*avenv1.AssistantEvent) (started *avenv1.AssistantStarted, text string, tools []*avenv1.AssistantToolCall, done *avenv1.AssistantMessage, errMsg string) {
+	for _, e := range evs {
+		switch k := e.Kind.(type) {
+		case *avenv1.AssistantEvent_Started:
+			started = k.Started
+		case *avenv1.AssistantEvent_TextDelta:
+			text += k.TextDelta
+		case *avenv1.AssistantEvent_Tool:
+			tools = append(tools, k.Tool)
+		case *avenv1.AssistantEvent_Done:
+			done = k.Done
+		case *avenv1.AssistantEvent_Error:
+			errMsg = k.Error
+		}
+	}
+	return
 }

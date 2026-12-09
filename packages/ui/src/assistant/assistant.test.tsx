@@ -111,15 +111,16 @@ describe("AVEN assistant panel", () => {
     ask("And now?");
     expect(sends(d)).toHaveLength(1);
 
-    // An action proposal (phase A3) is not drawn yet: it shows as nothing.
-    act(() => run.raw({ case: "action", value: { id: "act_1", tool: "stop_agent", paramsJson: "{}" } }));
+    // A proposed action shows as a card under the reply while it streams.
+    act(() => void run.action({ tool: "stop_agent", title: "Stop agent codex", paramsJson: '{"agent_id":"agt_2","agent":"codex"}', machineName: "laptop (host)" }));
+    await thePanel().findByRole("region", { name: "Stop agent codex" });
     act(() => run.done());
     await waitFor(() => expect(thePanel().queryByRole("button", { name: "Stop" })).toBeNull());
     expect(thePanel().getByText(/wait for you\./)).toBeTruthy();
 
-    fireEvent.click(line.isConnected ? line : thePanel().getByRole("button", { name: "Read 3 agents, 1 check log" }));
+    fireEvent.click(line.isConnected ? line : thePanel().getByRole("button", { name: "Read 3 agents, 1 check log, Proposed: Stop agent codex" }));
     const calls = thePanel().getByRole("list", { name: "Tool calls" });
-    expect(within(calls).getAllByRole("listitem").map((li) => li.querySelector(".mono")?.textContent)).toEqual(["list_agents", "get_check_log"]);
+    expect(within(calls).getAllByRole("listitem").map((li) => li.querySelector(".mono")?.textContent)).toEqual(["list_agents", "get_check_log", "stop_agent"]);
     expect(calls.textContent).toContain('"check":"test"');
   });
 
@@ -139,7 +140,7 @@ describe("AVEN assistant panel", () => {
     await thePanel().findByRole("button", { name: "Read 1 project" });
   });
 
-  it("Stop cancels the run and keeps what was said", async () => {
+  it("Stop stops the run in the daemon and keeps what was said", async () => {
     const { d } = seeded();
     hold(d);
     start(d);
@@ -151,7 +152,9 @@ describe("AVEN assistant panel", () => {
     await thePanel().findByText(/So far: one project/);
     fireEvent.click(thePanel().getByRole("button", { name: "Stop" }));
     await thePanel().findByText(/Stopped\. What was said so far is kept\./);
-    expect(d.callsOf("cancel")).toHaveLength(1);
+    // stop_assistant_run, not a cancel frame: closing a stream only detaches.
+    expect(d.callsOf("stopAssistantRun")).toEqual([expect.objectContaining({ threadId: expect.stringMatching(/^ath_/) })]);
+    expect(d.callsOf("cancel")).toHaveLength(0);
     expect(d.assistant.runs.size).toBe(0);
     expect(thePanel().getByText(/So far: one project/)).toBeTruthy();
     expect((thePanel().getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true); // empty composer
@@ -319,26 +322,56 @@ describe("AVEN assistant panel", () => {
     expect(thePanel().getByText("Which projects do I have?", { selector: ".asst-bubble" })).toBeTruthy();
   });
 
-  it("shows a run another window is streaming as running, then its answer", async () => {
+  it("re-attaches to a run another window (or this one before a reload) started, and streams it live", async () => {
     const { d } = seeded();
     hold(d);
-    // Another window starts a reply.
+    // Another window starts a reply, then goes away: the run goes on.
     const other = fakeConnection(d).connect();
     const sub = other.assistantSend({ text: "Long question" }, () => {});
     await waitFor(() => expect(d.assistant.runs.size).toBe(1));
     const run = d.assistant.live();
+    act(() => run.delta("Part one. "));
+    sub.cancel();
+    expect(d.assistant.runs.size).toBe(1);
     localStorage.setItem("aven.assistant", JSON.stringify({ width: 400, threadId: run.threadId }));
     start(d);
     await loaded();
     await openPanel();
-    await thePanel().findByText("A reply is running in another window. It shows here when it is done.");
-    expect((thePanel().getByRole("button", { name: "A reply is running" }) as HTMLButtonElement).disabled).toBe(true);
-    act(() => {
-      run.delta("Here is the long answer.");
-      run.done();
-    });
-    await thePanel().findByText("Here is the long answer.", {}, { timeout: 5000 });
-    sub.cancel();
+    // The replay: what was said so far, then live text, with Stop.
+    await thePanel().findByText(/Part one\./);
+    expect(thePanel().getAllByText("Long question", { selector: ".asst-bubble" })).toHaveLength(1);
+    expect(d.callsOf("watchAssistantThread")).toHaveLength(1);
+    expect(thePanel().getByRole("button", { name: "Stop" })).toBeTruthy();
+    act(() => run.delta("Part two."));
+    await thePanel().findByText(/Part two\./);
+    const loads = d.callsOf("getAssistantThread").length;
+    act(() => run.done());
+    await waitFor(() => expect(thePanel().queryByRole("button", { name: "Stop" })).toBeNull());
+    expect(thePanel().getByText(/Part one\. Part two\./)).toBeTruthy();
+    // No polling while it ran.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(d.callsOf("getAssistantThread").length).toBeLessThanOrEqual(loads + 1);
+  });
+
+  it("follows a run another window starts while this one shows the thread", async () => {
+    const { d } = seeded();
+    hold(d);
+    const th = d.assistant.addThread("Earlier", [
+      { role: "user", text: "Earlier" },
+      { role: "assistant", text: "Answer one." },
+    ]);
+    localStorage.setItem("aven.assistant", JSON.stringify({ width: 400, threadId: th.id }));
+    start(d);
+    await loaded();
+    await openPanel();
+    await thePanel().findByText("Answer one.");
+    const other = fakeConnection(d).connect();
+    other.assistantSend({ threadId: th.id, text: "Follow-up from the phone" }, () => {});
+    await thePanel().findByText("Follow-up from the phone");
+    act(() => d.assistant.live().delta("Streaming here too."));
+    await thePanel().findByText(/Streaming here too\./);
+    act(() => d.assistant.live().done());
+    await waitFor(() => expect(thePanel().queryByRole("button", { name: "Stop" })).toBeNull());
   });
 
   it("palette's Ask AVEN opens the panel with the typed text", async () => {

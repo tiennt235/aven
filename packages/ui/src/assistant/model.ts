@@ -1,4 +1,4 @@
-import type { AssistantToolCall } from "@aven/protocol";
+import { AssistantActionStatus, type AssistantAction, type AssistantToolCall } from "@aven/protocol";
 import { HOST } from "../fleet.js";
 import { worktreeLabel } from "../model.js";
 import type { StoreState } from "../store.js";
@@ -181,6 +181,9 @@ export const formatAppLink = (l: AppLink) => `aven://${l.kind}/${encodeURICompon
  */
 export function openInAppLink(t: AssistantToolCall): { link: AppLink; label: string } | null {
   if (t.name !== "open_in_app" || t.isError) return null;
+  // avend resolves the target and sends the canonical link.
+  const canonical = t.link ? parseAppLink(t.link) : null;
+  if (canonical) return { link: canonical, label: t.summary || `Open ${canonical.kind}` };
   let args: unknown;
   try {
     args = JSON.parse(t.argumentsJson || "{}");
@@ -238,3 +241,93 @@ export function restrictLinks(html: string): string {
   }
   return doc.body.innerHTML;
 }
+
+// --- action cards ---
+
+export type ActionState = "pending" | "running" | "done" | "failed" | "dismissed";
+
+const stateNames: Record<number, ActionState> = {
+  [AssistantActionStatus.PENDING]: "pending",
+  [AssistantActionStatus.RUNNING]: "running",
+  [AssistantActionStatus.DONE]: "done",
+  [AssistantActionStatus.FAILED]: "failed",
+  [AssistantActionStatus.DISMISSED]: "dismissed",
+};
+export const actionState = (a: AssistantAction): ActionState => stateNames[a.status] ?? "pending";
+
+/** One parameter row of a card. Long values (prompts, input text, PR bodies) show in full, scrollable. */
+export interface ActionParam {
+  label: string;
+  value: string;
+  long?: boolean;
+  /** The id behind a name, for the tooltip. */
+  id?: string;
+}
+
+const yesNo = (v: unknown) => (v ? "yes" : "no");
+const s = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
+
+/** Every stored parameter of an action, labelled, in the order the card shows them. */
+export function actionParams(a: AssistantAction): ActionParam[] {
+  let p: Record<string, unknown>;
+  try {
+    p = (JSON.parse(a.paramsJson || "{}") ?? {}) as Record<string, unknown>;
+  } catch {
+    return [{ label: "Parameters", value: a.paramsJson, long: true }];
+  }
+  const rows: (ActionParam | null)[] = (() => {
+    switch (a.tool) {
+      case "create_worktree":
+        return [
+          { label: "Project", value: s(p.project), id: s(p.project_id) },
+          { label: "Branch", value: s(p.branch) },
+          { label: "Directory", value: s(p.name) },
+          { label: "From", value: s(p.base) || "the default branch" },
+        ];
+      case "start_agent":
+        return [
+          { label: "Worktree", value: s(p.worktree), id: s(p.worktree_id) },
+          p.profile ? { label: "Profile", value: s(p.profile) } : null,
+          { label: "Kind", value: s(p.kind) },
+          Array.isArray(p.argv) && p.argv.length ? { label: "Command", value: p.argv.map(s).join(" ") } : null,
+          { label: "Prompt", value: s(p.prompt) || "none", long: Boolean(p.prompt) },
+        ];
+      case "send_agent_input":
+        return [
+          { label: "Agent", value: s(p.agent), id: s(p.agent_id) },
+          { label: "Text", value: s(p.text), long: true },
+          { label: "Then Enter", value: yesNo(p.submit) },
+        ];
+      case "stop_agent":
+        return [{ label: "Agent", value: s(p.agent), id: s(p.agent_id) }];
+      case "create_pull_request":
+        return [
+          { label: "Worktree", value: s(p.worktree), id: s(p.worktree_id) },
+          { label: "Title", value: s(p.title) },
+          { label: "Description", value: s(p.body) || "none", long: Boolean(p.body) },
+          { label: "Draft", value: yesNo(p.draft) },
+          { label: "Base", value: s(p.base) || "the default branch" },
+        ];
+      case "start_port_forward":
+        return [{ label: "Remote port", value: s(p.port) }];
+    }
+    // A tool this client does not know: every field as it is.
+    return Object.entries(p).map(([k, v]) => ({ label: k.replace(/_/g, " "), value: typeof v === "string" ? v : JSON.stringify(v), long: typeof v === "string" && v.length > 60 }));
+  })();
+  return rows.filter((r): r is ActionParam => Boolean(r));
+}
+
+/** What a done action made: its summary and in-app link or URL. */
+export function actionResult(a: AssistantAction): { summary: string; link: AppLink | null; url: string } {
+  let r: Record<string, unknown> = {};
+  try {
+    r = (JSON.parse(a.resultJson || "{}") ?? {}) as Record<string, unknown>;
+  } catch {
+    // An unreadable result still says done.
+  }
+  const url = s(r.url);
+  return { summary: s(r.summary) || "Done", link: parseAppLink(s(r.link)), url: /^https?:\/\//i.test(url) ? url : "" };
+}
+
+/** Button text for a result link. */
+export const linkLabel = (l: AppLink) => ({ project: "Open project", worktree: "Open worktree", agent: "Open agent", pr: "Open pull request", note: "Open note", page: "Open page" })[l.kind];

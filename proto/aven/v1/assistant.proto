@@ -21,7 +21,9 @@ message AssistantContext {
 
 // Stream of AssistantEvent frames until the run ends. An empty thread_id
 // starts a new thread. A second send to a thread with a live run fails
-// with ALREADY_EXISTS. Cancel kills the CLI.
+// with ALREADY_EXISTS. The run does not depend on the stream: cancelling
+// it or disconnecting only stops the frames (watch_assistant_thread
+// re-attaches); stop_assistant_run stops the run.
 message AssistantSendRequest {
   string thread_id = 1;
   string text = 2;
@@ -44,6 +46,9 @@ message AssistantEvent {
     AssistantMessage done = 14;
     // The run failed; the stream then ends without done.
     string error = 15;
+    // The run was stopped (stop_assistant_run or delete); what was said so
+    // far, as stored (empty when nothing was said). The stream then ends.
+    AssistantMessage stopped = 16;
   }
 }
 
@@ -86,6 +91,8 @@ message AssistantToolCall {
   // One line for the activity row, e.g. "Read 3 agents".
   string summary = 3;
   bool is_error = 4;
+  // open_in_app: the canonical in-app link, aven://<kind>/<id>[?machine=<id>].
+  string link = 5;
 }
 
 enum AssistantActionStatus {
@@ -106,7 +113,17 @@ message AssistantAction {
   string tool = 4;
   string params_json = 5;
   AssistantActionStatus status = 6;
+  // Done: compact JSON of the outcome; "link" (aven://...) and "url", when
+  // present, point at what was made.
   string result_json = 7;
+  // Machine the action runs on; empty for the host.
+  string machine_id = 8;
+  string machine_name = 9;
+  // Plain words, e.g. "Start agent reviewer on auth-fix".
+  string title = 10;
+  // Failed: why.
+  string error = 11;
+  int64 created_at_unix_ms = 12;
 }
 
 message AssistantThreadDetail {
@@ -127,11 +144,26 @@ message DeleteAssistantThreadRequest {
   string thread_id = 1;
 }
 
-// Phase A3; UNIMPLEMENTED until then.
+// Answered with assistant_action, the action's state afterwards. Run
+// executes the stored parameters through the normal handler as the
+// calling client; a second resolve of an action that is not pending
+// returns its current state and changes nothing.
 message ResolveAssistantActionRequest {
   string action_id = 1;
   // true runs the stored parameters, false dismisses the card.
   bool run = 2;
+}
+
+// Stops the thread's live run (kills the CLI). Ok when nothing runs.
+message StopAssistantRunRequest {
+  string thread_id = 1;
+}
+
+// Stream of AssistantEvent frames of the thread's live run: the events so
+// far (from started), then live ones, ending with the run. Ends at once
+// when no run is live.
+message WatchAssistantThreadRequest {
+  string thread_id = 1;
 }
 
 message GetAssistantSettingsRequest {}

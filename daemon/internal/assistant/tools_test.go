@@ -39,6 +39,11 @@ func numbered(n int, ansi bool) string {
 }
 
 func stubWorkspace(t *testing.T, vault string) func(srv *rpc.Server) {
+	return stubWorkspaceTail(t, vault, numbered(1000, true))
+}
+
+// stubWorkspaceTail is stubWorkspace with tail as every agent's terminal output.
+func stubWorkspaceTail(t *testing.T, vault, tail string) func(srv *rpc.Server) {
 	return func(srv *rpc.Server) {
 		reply := func(call string, body *avenv1.ServerFrame) {
 			srv.Unary(call, func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) { return body, nil })
@@ -61,7 +66,7 @@ func stubWorkspace(t *testing.T, vault string) func(srv *rpc.Server) {
 			{Id: "agt_1", Kind: "claude-code", WorktreeId: "wt_1", SessionId: "ses_1", Status: avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, StatusDetail: "Allow Bash?", Prompt: "fix the login\nplease"},
 			{Id: "agt_2", Kind: "codex", Cwd: "/tmp/x", SessionId: "ses_2", Status: avenv1.AgentStatus_AGENT_STATUS_WORKING, Instant: true},
 		}}}})
-		reply("read_session_tail", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{Data: []byte(numbered(1000, true)), Seq: 9}}})
+		reply("read_session_tail", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{Data: []byte(tail), Seq: 9}}})
 		reply("get_check_log", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_CheckLog{CheckLog: &avenv1.CheckLog{CheckName: "test", Text: numbered(1000, false)}}})
 		reply("list_sessions", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionList{SessionList: &avenv1.SessionList{Sessions: []*avenv1.Session{
 			{Id: "ses_1", WorktreeId: "wt_1", Argv: []string{"claude"}, State: avenv1.SessionState_SESSION_STATE_RUNNING, AgentId: "agt_1"},
@@ -93,11 +98,6 @@ func TestReadTools(t *testing.T) {
 	h := newHarness(t, harnessOpts{register: stubWorkspace(t, vault)})
 	h.s.opts.Remote = fakeRemote{}
 	r, _ := h.liveRun(t)
-	var events []*avenv1.AssistantToolCall
-	r.emit = func(e *avenv1.AssistantEvent) error {
-		events = append(events, e.GetTool())
-		return nil
-	}
 	call := func(name, args string) map[string]any {
 		t.Helper()
 		text, isErr := h.tool(t, r, name, args)
@@ -204,6 +204,10 @@ func TestReadTools(t *testing.T) {
 
 	// Every call showed up as tool activity, failures included.
 	var failed int
+	var events []*avenv1.AssistantToolCall
+	for _, e := range r.log {
+		events = append(events, e.GetTool())
+	}
 	for _, e := range events {
 		if e.IsError {
 			failed++

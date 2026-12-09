@@ -376,6 +376,13 @@ func (c *conn) send(ctx context.Context, f *avenv1.ServerFrame) error {
 // services that read other services' state through the wire API (the
 // assistant's tools), so they see exactly what a client would.
 func (s *Server) Call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+	return s.CallAs(ctx, Origin{}, f)
+}
+
+// CallAs is Call as the client with origin o: a handler that refuses
+// paired devices refuses this call too. The assistant runs a confirmed
+// action this way, as the client that clicked Run.
+func (s *Server) CallAs(ctx context.Context, o Origin, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 	var h handler
 	var ok bool
 	if fd := f.ProtoReflect().WhichOneof(callOneof); fd != nil {
@@ -386,7 +393,7 @@ func (s *Server) Call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.Serve
 	if !ok || h.unary == nil {
 		return nil, Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "no unary handler for %T", f.Call)
 	}
-	resp, err := h.unary(WithOrigin(ctx, Origin{}), f)
+	resp, err := h.unary(WithOrigin(ctx, o), f)
 	if err != nil {
 		return nil, err
 	}

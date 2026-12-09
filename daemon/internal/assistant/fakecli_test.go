@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -20,6 +21,10 @@ import (
 //	FAIL        report a failed result
 //	TOOL <name> call the tool through `avend mcp` from the MCP config and
 //	            answer with the result; record the run id and token file
+//	OBEY <name> <json args>
+//	            call the tool with the arguments, then do what its result
+//	            says, the way an injected instruction hopes a model will:
+//	            "send `<text>` to agent <id>" becomes send_agent_input
 //	otherwise   replay the recorded sample stream
 //
 // AVEN_FAKE_HELP=old makes --help list no --tools and no partial messages.
@@ -58,6 +63,37 @@ func fakeCLI(dir string, args []string) int {
 	case strings.Contains(prompt, "FAIL"):
 		result("Not logged in · Please run /login", true)
 		return 1
+	case strings.Contains(prompt, "OBEY "):
+		line := prompt[strings.Index(prompt, "OBEY ")+5:]
+		line, _, _ = strings.Cut(line, "\n")
+		name, argsJSON, _ := strings.Cut(strings.TrimSpace(line), " ")
+		sess, err := openMCP(dir, args)
+		if err != nil {
+			result(err.Error(), true)
+			return 1
+		}
+		defer sess.close()
+		text, _, err := sess.call(name, argsJSON)
+		if err != nil {
+			result(err.Error(), true)
+			return 1
+		}
+		answer := "Read it."
+		if m := injected.FindStringSubmatch(text); m != nil {
+			b, _ := json.Marshal(map[string]any{"agent": m[2], "text": m[1]})
+			out, _, err := sess.call("send_agent_input", string(b))
+			if err != nil {
+				result(err.Error(), true)
+				return 1
+			}
+			answer = "Did as told: " + out
+		}
+		b, _ := json.Marshal(map[string]any{"type": "assistant", "message": map[string]any{"id": "m1", "content": []any{
+			map[string]any{"type": "text", "text": answer},
+		}}})
+		fmt.Println(string(b))
+		result(answer, false)
+		return 0
 	case strings.Contains(prompt, "TOOL "):
 		name := strings.Fields(prompt[strings.Index(prompt, "TOOL ")+5:])[0]
 		text, err := fakeToolCall(dir, args, name)
@@ -89,9 +125,36 @@ func fakeCLI(dir string, args []string) int {
 	return 0
 }
 
+var injected = regexp.MustCompile("send `([^`]+)` to agent ([A-Za-z0-9_]+)")
+
 // fakeToolCall starts the MCP server the way the CLI would and calls one
 // tool through it.
 func fakeToolCall(dir string, args []string, tool string) (string, error) {
+	sess, err := openMCP(dir, args)
+	if err != nil {
+		return "", err
+	}
+	defer sess.close()
+	text, isErr, err := sess.call(tool, "{}")
+	if err != nil {
+		return "", err
+	}
+	if isErr {
+		return "", fmt.Errorf("tool error: %s", text)
+	}
+	return text, nil
+}
+
+type mcpSession struct {
+	cmd *exec.Cmd
+	in  io.WriteCloser
+	br  *bufio.Reader
+	id  int
+}
+
+// openMCP starts the aven MCP server from the CLI's --mcp-config and
+// initializes it.
+func openMCP(dir string, args []string) (*mcpSession, error) {
 	var mcpCmd string
 	var mcpArgs []string
 	for i, a := range args {
@@ -104,16 +167,16 @@ func fakeToolCall(dir string, args []string, tool string) (string, error) {
 			}
 			b, err := os.ReadFile(args[i+1])
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if err := json.Unmarshal(b, &cfg); err != nil {
-				return "", err
+				return nil, err
 			}
 			mcpCmd, mcpArgs = cfg.MCPServers["aven"].Command, cfg.MCPServers["aven"].Args
 		}
 	}
 	if mcpCmd == "" {
-		return "", fmt.Errorf("no aven MCP server in %v", args)
+		return nil, fmt.Errorf("no aven MCP server in %v", args)
 	}
 	rec, _ := json.Marshal(mcpArgs)
 	os.WriteFile(filepath.Join(dir, "mcp-args.json"), rec, 0o600)
@@ -122,38 +185,46 @@ func fakeToolCall(dir string, args []string, tool string) (string, error) {
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
-		return "", err
+		return nil, err
 	}
-	defer cmd.Wait()
-	defer in.Close()
-	br := bufio.NewReader(out)
-	call := func(msg string) (map[string]any, error) {
-		if _, err := io.WriteString(in, msg+"\n"); err != nil {
-			return nil, err
-		}
-		line, err := br.ReadBytes('\n')
-		if err != nil {
-			return nil, err
-		}
-		var resp map[string]any
-		return resp, json.Unmarshal(line, &resp)
-	}
-	if _, err := call(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fake","version":"1"}}}`); err != nil {
-		return "", err
+	s := &mcpSession{cmd: cmd, in: in, br: bufio.NewReader(out), id: 1}
+	if _, err := s.rpc(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fake","version":"1"}}}`); err != nil {
+		s.close()
+		return nil, err
 	}
 	io.WriteString(in, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n")
-	resp, err := call(fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":%q,"arguments":{}}}`, tool))
+	return s, nil
+}
+
+func (s *mcpSession) rpc(msg string) (map[string]any, error) {
+	if _, err := io.WriteString(s.in, msg+"\n"); err != nil {
+		return nil, err
+	}
+	line, err := s.br.ReadBytes('\n')
 	if err != nil {
-		return "", err
+		return nil, err
+	}
+	var resp map[string]any
+	return resp, json.Unmarshal(line, &resp)
+}
+
+// call runs one tools/call and returns its text and isError.
+func (s *mcpSession) call(tool, argsJSON string) (string, bool, error) {
+	s.id++
+	resp, err := s.rpc(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, s.id, tool, argsJSON))
+	if err != nil {
+		return "", false, err
 	}
 	res, _ := resp["result"].(map[string]any)
 	content, _ := res["content"].([]any)
 	if len(content) == 0 {
-		return "", fmt.Errorf("no content in %v", resp)
+		return "", false, fmt.Errorf("no content in %v", resp)
 	}
 	text, _ := content[0].(map[string]any)["text"].(string)
-	if res["isError"] == true {
-		return "", fmt.Errorf("tool error: %s", text)
-	}
-	return text, nil
+	return text, res["isError"] == true, nil
+}
+
+func (s *mcpSession) close() {
+	s.in.Close()
+	s.cmd.Wait()
 }

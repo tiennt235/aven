@@ -4,9 +4,11 @@
 // that forwards each tool call to this service with the run's one-time
 // token. Aven makes no model API calls and holds no keys.
 //
-// It serves assistant_send (a stream of AssistantEvent), list/get/delete of
-// threads, get/set settings, assistant_tool_call (internal, for `avend
-// mcp`) and resolve_assistant_action (UNIMPLEMENTED until phase A3).
+// It serves assistant_send and watch_assistant_thread (streams of
+// AssistantEvent), stop_assistant_run, list/get/delete of threads, get/set
+// settings, resolve_assistant_action and assistant_tool_call (internal,
+// for `avend mcp`). Action tools only store a pending action; it runs when
+// the user resolves it with Run (actions.go).
 package assistant
 
 import (
@@ -38,8 +40,15 @@ type Remote interface {
 	Call(ctx context.Context, machineID string, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error)
 }
 
+// Publisher fans events out to watching clients (*events.Bus).
+type Publisher interface {
+	Publish(e *avenv1.Event)
+}
+
 // Options configures the service.
 type Options struct {
+	// Events gets thread and action changes; nil publishes nothing.
+	Events Publisher
 	// AvendPath is the avend binary the CLI launches as `avend mcp`.
 	AvendPath string
 	// SocketPath is the host socket `avend mcp` dials.
@@ -65,6 +74,7 @@ type Service struct {
 	// local runs calls on this daemon in-process; set by Register.
 	local interface {
 		Call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error)
+		CallAs(ctx context.Context, o rpc.Origin, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error)
 	}
 
 	probes probeCache
@@ -74,6 +84,7 @@ type Service struct {
 	mu       sync.Mutex
 	byThread map[string]*run // live run per thread
 	byID     map[string]*run // live run per run id
+	closed   bool
 }
 
 var schema = []string{
@@ -108,6 +119,11 @@ var schema = []string{
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	)`,
+	// Phase A3: where an action runs, its card title and why it failed.
+	`ALTER TABLE assistant_actions ADD COLUMN machine TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE assistant_actions ADD COLUMN machine_name TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE assistant_actions ADD COLUMN title TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE assistant_actions ADD COLUMN error TEXT NOT NULL DEFAULT ''`,
 }
 
 // New migrates the assistant schema and returns the service.
@@ -127,7 +143,27 @@ func New(ctx context.Context, db *store.DB, opts Options) (*Service, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	// An action that was running when the daemon stopped did not report
+	// back; say so instead of leaving it spinning.
+	if _, err := db.ExecContext(ctx, `UPDATE assistant_actions SET status = 'failed', error = ? WHERE status = 'running'`,
+		"Aven stopped while this was running. Check whether it happened before you ask again."); err != nil {
+		return nil, err
+	}
 	return &Service{db: db, opts: opts, byThread: map[string]*run{}, byID: map[string]*run{}}, nil
+}
+
+func (s *Service) publish(e *avenv1.Event) {
+	if s.opts.Events != nil {
+		s.opts.Events.Publish(e)
+	}
+}
+
+func (s *Service) publishThread(th *avenv1.AssistantThread) {
+	s.publish(&avenv1.Event{Kind: &avenv1.Event_AssistantThreadUpserted{AssistantThreadUpserted: th}})
+}
+
+func eventFrame(e *avenv1.AssistantEvent) *avenv1.ServerFrame {
+	return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AssistantEvent{AssistantEvent: e}}
 }
 
 // Register serves the assistant calls on srv and uses srv for in-process
@@ -135,9 +171,13 @@ func New(ctx context.Context, db *store.DB, opts Options) (*Service, error) {
 func (s *Service) Register(srv *rpc.Server) {
 	s.local = srv
 	srv.Stream("assistant_send", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
-		return s.Send(ctx, f.GetAssistantSend(), func(e *avenv1.AssistantEvent) error {
-			return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_AssistantEvent{AssistantEvent: e}})
-		})
+		return s.Send(ctx, f.GetAssistantSend(), func(e *avenv1.AssistantEvent) error { return send(eventFrame(e)) })
+	})
+	srv.Stream("watch_assistant_thread", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		return s.Watch(ctx, f.GetWatchAssistantThread().GetThreadId(), func(e *avenv1.AssistantEvent) error { return send(eventFrame(e)) })
+	})
+	srv.Unary("stop_assistant_run", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.Stop(ctx, f.GetStopAssistantRun().GetThreadId())
 	})
 	srv.Unary("list_assistant_threads", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		list, err := s.ListThreads(ctx)
@@ -156,8 +196,12 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Unary("delete_assistant_thread", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return nil, s.DeleteThread(ctx, f.GetDeleteAssistantThread().GetThreadId())
 	})
-	srv.Unary("resolve_assistant_action", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "assistant actions arrive in phase A3")
+	srv.Unary("resolve_assistant_action", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		a, err := s.Resolve(ctx, f.GetResolveAssistantAction())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AssistantAction{AssistantAction: a}}, nil
 	})
 	srv.Unary("get_assistant_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		st, err := s.Settings(ctx)
@@ -361,21 +405,33 @@ func (s *Service) messages(ctx context.Context, threadID string, limit int) ([]*
 	return list, rows.Err()
 }
 
+const actionCols = `id, thread_id, seq, tool, params_json, status, result_json, machine, machine_name, title, error, created`
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scanAction(sc scanner) (*avenv1.AssistantAction, error) {
+	a := &avenv1.AssistantAction{}
+	var status string
+	if err := sc.Scan(&a.Id, &a.ThreadId, &a.Seq, &a.Tool, &a.ParamsJson, &status, &a.ResultJson,
+		&a.MachineId, &a.MachineName, &a.Title, &a.Error, &a.CreatedAtUnixMs); err != nil {
+		return nil, err
+	}
+	a.Status = actionStatus[status]
+	return a, nil
+}
+
 func (s *Service) actions(ctx context.Context, threadID string) ([]*avenv1.AssistantAction, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, thread_id, seq, tool, params_json, status, result_json
-		FROM assistant_actions WHERE thread_id = ? ORDER BY seq, created, id`, threadID)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+actionCols+` FROM assistant_actions WHERE thread_id = ? ORDER BY seq, created, id`, threadID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var list []*avenv1.AssistantAction
 	for rows.Next() {
-		a := &avenv1.AssistantAction{}
-		var status string
-		if err := rows.Scan(&a.Id, &a.ThreadId, &a.Seq, &a.Tool, &a.ParamsJson, &status, &a.ResultJson); err != nil {
+		a, err := scanAction(rows)
+		if err != nil {
 			return nil, err
 		}
-		a.Status = actionStatus[status]
 		list = append(list, a)
 	}
 	return list, rows.Err()
@@ -394,12 +450,13 @@ type storedTool struct {
 	Arguments string `json:"arguments,omitempty"`
 	Summary   string `json:"summary,omitempty"`
 	IsError   bool   `json:"is_error,omitempty"`
+	Link      string `json:"link,omitempty"`
 }
 
 func encodeTools(tools []*avenv1.AssistantToolCall) string {
 	out := make([]storedTool, 0, len(tools))
 	for _, t := range tools {
-		out = append(out, storedTool{Name: t.Name, Arguments: t.ArgumentsJson, Summary: t.Summary, IsError: t.IsError})
+		out = append(out, storedTool{Name: t.Name, Arguments: t.ArgumentsJson, Summary: t.Summary, IsError: t.IsError, Link: t.Link})
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
@@ -410,7 +467,7 @@ func decodeTools(s string) []*avenv1.AssistantToolCall {
 	_ = json.Unmarshal([]byte(s), &in)
 	var out []*avenv1.AssistantToolCall
 	for _, t := range in {
-		out = append(out, &avenv1.AssistantToolCall{Name: t.Name, ArgumentsJson: t.Arguments, Summary: t.Summary, IsError: t.IsError})
+		out = append(out, &avenv1.AssistantToolCall{Name: t.Name, ArgumentsJson: t.Arguments, Summary: t.Summary, IsError: t.IsError, Link: t.Link})
 	}
 	return out
 }
@@ -451,13 +508,13 @@ func (s *Service) DeleteThread(ctx context.Context, id string) error {
 	r := s.byThread[id]
 	s.mu.Unlock()
 	if r != nil {
-		r.cancel()
-		select {
-		case <-r.done:
-		case <-ctx.Done():
-			return ctx.Err()
+		if err := stopRun(ctx, r); err != nil {
+			return err
 		}
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM assistant_threads WHERE id = ?`, id)
-	return err
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM assistant_threads WHERE id = ?`, id); err != nil {
+		return err
+	}
+	s.publish(&avenv1.Event{Kind: &avenv1.Event_AssistantThreadRemoved{AssistantThreadRemoved: id}})
+	return nil
 }

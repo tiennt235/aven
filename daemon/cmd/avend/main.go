@@ -184,11 +184,13 @@ func serve(args []string) error {
 
 	asst, err := assistant.New(ctx, db, assistant.Options{
 		AvendPath: self, SocketPath: *socket, RunRoot: filepath.Join(dataDir, "assistant", "runs"),
-		Remote: mach, Hostname: hostname, OS: runtime.GOOS,
+		Remote: mach, Hostname: hostname, OS: runtime.GOOS, Events: bus,
 	})
 	if err != nil {
 		return err
 	}
+	// Runs outlive their streams; stop them (and their CLIs) on exit.
+	defer asst.Close()
 
 	srv := rpc.NewServer(info, log)
 	bus.Register(srv)

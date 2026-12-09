@@ -182,4 +182,12 @@ func TestInProcessCall(t *testing.T) {
 	if e, ok := err.(*Error); !ok || e.Code != avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED {
 		t.Fatalf("stream: %v", err)
 	}
+	// CallAs keeps the caller's origin: a paired device stays one.
+	_, err = srv.CallAs(context.Background(), Origin{Remote: true, DeviceID: "dev_1"}, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListProjects{ListProjects: &avenv1.ListProjectsRequest{}}})
+	if e, ok := err.(*Error); !ok || e.Message != "not local" {
+		t.Fatalf("call as device: %v", err)
+	}
+	if f, err := srv.CallAs(remote, Origin{}, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListProjects{ListProjects: &avenv1.ListProjectsRequest{}}}); err != nil || f.GetProjectList() == nil {
+		t.Fatalf("call as local: %v %v", f, err)
+	}
 }

@@ -173,6 +173,25 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
       }),
     [assistant, addNotices],
   );
+  useEffect(
+    () =>
+      assistant.onProposed((c) => {
+        const at = Date.now();
+        addNotices([
+          {
+            id: `assistant:card:${c.actionId}`,
+            kind: "assistant-action",
+            machine: HOST,
+            title: "AVEN proposes an action",
+            where: c.machine,
+            detail: `${c.title} · waiting for Run or Dismiss`,
+            atUnixMs: at,
+            target: { kind: "assistant", threadId: c.threadId },
+          },
+        ]);
+      }),
+    [assistant, addNotices],
+  );
   const openNotice = (t: NoticeTarget) => {
     nav.setDrawerOpen(false);
     if (t.kind === "session") return openSession(t.machine, t.worktreeId, t.sessionId);

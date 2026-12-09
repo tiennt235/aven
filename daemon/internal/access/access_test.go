@@ -211,7 +211,7 @@ func TestSetRemoteAccessValidation(t *testing.T) {
 
 	origin := f.enable()
 	ra := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetRemoteAccess{GetRemoteAccess: &avenv1.GetRemoteAccessRequest{}}}).GetRemoteAccess()
-	if !ra.GetEnabled() || ra.GetBindAddress() != "127.0.0.1" || ra.GetPort() != f.port || ra.GetUrls()[0] != origin+"/" || len(ra.GetInterfaces()) != 1 {
+	if !ra.GetEnabled() || ra.GetBindAddress() != "127.0.0.1" || ra.GetPort() != f.port || len(ra.GetUrls()) != 1 || ra.GetUrls()[0] != origin+"/" || len(ra.GetInterfaces()) != 1 {
 		t.Fatalf("get_remote_access = %v", ra)
 	}
 	if ra := f.setAccess(false, "127.0.0.1").GetRemoteAccess(); ra.GetEnabled() || len(ra.GetUrls()) != 0 {
@@ -219,6 +219,29 @@ func TestSetRemoteAccessValidation(t *testing.T) {
 	}
 	if _, err := http.Get(origin + "/"); err == nil {
 		t.Fatal("still listening after disable")
+	}
+}
+
+// The poll loop reconciles while set_remote_access does: a pass that read
+// the settings before an enable must not drop the listener the enable
+// opened (it used to store nil over it and leak it on the port).
+func TestEnableSurvivesConcurrentPoll(t *testing.T) {
+	f := newFixture(t, Options{PollInterval: time.Microsecond})
+	for i := 0; i < 20; i++ {
+		origin := f.enable()
+		for j := 0; j < 20; j++ {
+			ra, _ := f.svc.RemoteAccess()
+			if len(ra.GetUrls()) != 1 || ra.GetError() != "" {
+				t.Fatalf("round %d: listener dropped after enable: %v", i, ra)
+			}
+			time.Sleep(100 * time.Microsecond)
+		}
+		if ra := f.setAccess(false, "127.0.0.1").GetRemoteAccess(); len(ra.GetUrls()) != 0 {
+			t.Fatalf("round %d: disable = %v", i, ra)
+		}
+		if _, err := http.Get(origin + "/"); err == nil {
+			t.Fatalf("round %d: still listening after disable", i)
+		}
 	}
 }
 

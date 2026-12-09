@@ -86,6 +86,13 @@ type Service struct {
 	loopDone chan struct{}
 	kick     chan struct{} // cap 1: reconcile now
 
+	// reconcileMu serializes reconcile: the poll loop and SetRemoteAccess
+	// both call it, and each pass acts on a snapshot of the settings. Two
+	// passes at once let one taken before an enable store nil over the
+	// listener the other just opened, leaking it on the port.
+	reconcileMu sync.Mutex
+	closed      bool // under reconcileMu: Close ran, never listen again
+
 	mu       sync.Mutex
 	settings settings
 	lis      *listener // nil when not listening
@@ -149,6 +156,9 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, srv *rpc.Server, op
 func (s *Service) Close() {
 	s.stop()
 	<-s.loopDone
+	s.reconcileMu.Lock()
+	defer s.reconcileMu.Unlock()
+	s.closed = true
 	s.mu.Lock()
 	l := s.lis
 	s.lis = nil
@@ -190,6 +200,11 @@ func (s *Service) Interfaces() ([]*avenv1.NetworkInterface, error) {
 
 // reconcile makes the listener match the settings and the interfaces.
 func (s *Service) reconcile() {
+	s.reconcileMu.Lock()
+	defer s.reconcileMu.Unlock()
+	if s.closed {
+		return
+	}
 	s.mu.Lock()
 	want := s.settings
 	cur := s.lis

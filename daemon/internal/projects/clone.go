@@ -30,6 +30,10 @@ const DefaultProjectsDir = "~/aven/projects"
 // cloneTimeout bounds one clone; big repositories take a while.
 const cloneTimeout = 2 * time.Hour
 
+// cloneWaitDelay: how long a clone waits, once git has exited or been
+// killed, for other processes to let go of git's stderr.
+const cloneWaitDelay = 2 * time.Second
+
 // ---- URL normalization ----
 
 var (
@@ -349,50 +353,64 @@ func runClone(ctx context.Context, cloneURL, dest string, progress func(string, 
 		killProcessGroup(cmd)
 		return nil
 	}
-	cmd.WaitDelay = 5 * time.Second
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return "", err
-	}
+	// stderr goes through a pipe that Wait owns, not StderrPipe: reading
+	// StderrPipe to EOF before Wait waits for every process holding the
+	// pipe, and a helper that outlives git (one that escaped the group
+	// kill, an ssh ControlPersist master) would hold a cancelled clone
+	// open for its lifetime. WaitDelay bounds that wait once git exits or
+	// ctx ends.
+	cmd.WaitDelay = cloneWaitDelay
+	pr, pw := io.Pipe()
+	cmd.Stderr = pw
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("git clone: %w", err)
 	}
 
 	var tail []string // non-progress lines, for the error message
 	var sendErr error
-	lastPhase, lastPct := "", int32(-2)
-	lastSent := time.Time{}
-	sc := bufio.NewScanner(stderr)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	sc.Split(splitCRLF)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		if m := progressRe.FindStringSubmatch(line); m != nil {
-			pct, _ := strconv.Atoi(m[2])
-			phase := m[1]
-			// Phase changes and the end of a phase always go out; within
-			// a phase at most ten updates a second.
-			if sendErr == nil && (phase != lastPhase || (int32(pct) != lastPct && (pct == 100 || time.Since(lastSent) > 100*time.Millisecond))) {
-				sendErr = progress(phase, int32(pct))
-				lastPhase, lastPct, lastSent = phase, int32(pct), time.Now()
-				if sendErr != nil {
-					cancel()
-				}
+	scanned := make(chan struct{})
+	go func() {
+		defer close(scanned)
+		defer io.Copy(io.Discard, pr) // a too-long line stops the scanner; keep git unblocked
+		lastPhase, lastPct := "", int32(-2)
+		lastSent := time.Time{}
+		sc := bufio.NewScanner(pr)
+		sc.Buffer(make([]byte, 64<<10), 1<<20)
+		sc.Split(splitCRLF)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" {
+				continue
 			}
-			continue
+			if m := progressRe.FindStringSubmatch(line); m != nil {
+				pct, _ := strconv.Atoi(m[2])
+				phase := m[1]
+				// Phase changes and the end of a phase always go out;
+				// within a phase at most ten updates a second.
+				if sendErr == nil && (phase != lastPhase || (int32(pct) != lastPct && (pct == 100 || time.Since(lastSent) > 100*time.Millisecond))) {
+					sendErr = progress(phase, int32(pct))
+					lastPhase, lastPct, lastSent = phase, int32(pct), time.Now()
+					if sendErr != nil {
+						cancel()
+					}
+				}
+				continue
+			}
+			if strings.HasPrefix(line, "Cloning into") || strings.HasPrefix(line, "remote: ") && !strings.Contains(strings.ToLower(line), "error") {
+				continue
+			}
+			tail = append(tail, line)
+			if len(tail) > 8 {
+				tail = tail[1:]
+			}
 		}
-		if strings.HasPrefix(line, "Cloning into") || strings.HasPrefix(line, "remote: ") && !strings.Contains(strings.ToLower(line), "error") {
-			continue
-		}
-		tail = append(tail, line)
-		if len(tail) > 8 {
-			tail = tail[1:]
-		}
-	}
+	}()
 	werr := cmd.Wait()
+	pw.Close()
+	<-scanned
+	if errors.Is(werr, exec.ErrWaitDelay) {
+		werr = nil // git exited 0; a leftover helper held stderr
+	}
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}

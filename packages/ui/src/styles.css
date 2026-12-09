@@ -611,6 +611,9 @@ textarea.input { resize: vertical; }
 .wt-strip-actions > .menu-root:first-child > .btn { height: 24px; padding: 0 8px; font-size: var(--text-xs); }
 .wt-strip-actions .icon-btn[aria-pressed="true"] { color: var(--foreground); background: var(--surface-hover); }
 .wt-strip-actions .menu.wt-more { right: 0; left: auto; }
+/* An icon-only menu button: no chevron after the … */
+.wt-more-btn > span { display: contents; }
+.wt-more-btn > svg:last-child { display: none; }
 /* macOS inset title bar: the strip's empty space drags the window; tabs and buttons do not. */
 :root[data-titlebar="inset"] .wt-tabbar, :root[data-titlebar="inset"] .wt-tabs { -webkit-app-region: drag; }
 :root[data-titlebar="inset"] .wt-tabbar :is(.tab, button, .menu, .tab-error) { -webkit-app-region: no-drag; }

@@ -384,7 +384,7 @@ export function WorktreeView({
                 label={<Icon icon={Ellipsis} size={ICON.md} />}
                 buttonLabel="More worktree actions"
                 menuLabel="Worktree actions"
-                buttonClassName="icon-btn"
+                buttonClassName="icon-btn wt-more-btn"
                 menuClassName="wt-more"
               >
                 {(closeMenu) => (

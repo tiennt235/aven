@@ -1,7 +1,7 @@
 /* Settings › Appearance (DESIGN.md, Themes). */
 .theme-grid {
   display: grid; gap: var(--space-5);
-  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
 }
 .theme-card {
   display: grid; gap: var(--space-1); padding: var(--space-3); text-align: left;

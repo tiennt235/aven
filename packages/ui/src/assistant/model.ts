@@ -291,6 +291,8 @@ export function actionParams(a: AssistantAction): ActionParam[] {
           { label: "Kind", value: s(p.kind) },
           Array.isArray(p.argv) && p.argv.length ? { label: "Command", value: p.argv.map(s).join(" ") } : null,
           { label: "Prompt", value: s(p.prompt) || "none", long: Boolean(p.prompt) },
+          // Set by the daemon when the kind has a skip-permissions flag; absent for shell and older daemons.
+          typeof p.skip_permissions === "boolean" ? { label: "Skips permission prompts", value: yesNo(p.skip_permissions) } : null,
         ];
       case "send_agent_input":
         return [

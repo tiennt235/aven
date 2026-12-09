@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
@@ -262,6 +264,10 @@ type agentParams struct {
 	Kind       string   `json:"kind"`
 	Prompt     string   `json:"prompt,omitempty"`
 	Argv       []string `json:"argv,omitempty"`
+	// What the card promised: sent as start_agent's skip_permissions so a
+	// setting changed before Run does not change it. Unset (actions stored
+	// before it, or a daemon without agent settings): the machine decides.
+	SkipPermissions *bool `json:"skip_permissions,omitempty"`
 }
 
 type inputParams struct {
@@ -317,6 +323,7 @@ func actionFrame(a *avenv1.AssistantAction) (*avenv1.ClientFrame, string, error)
 		}
 		return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_StartAgent{StartAgent: &avenv1.StartAgentRequest{
 			WorktreeId: p.WorktreeID, Kind: p.Kind, Profile: p.Profile, Prompt: p.Prompt, Argv: p.Argv,
+			SkipPermissions: p.SkipPermissions,
 		}}}, a.MachineId, nil
 	case "send_agent_input":
 		var p inputParams
@@ -498,7 +505,13 @@ func proposeStartAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*
 	if utf8.RuneCountInString(p.Prompt) > maxInputChars {
 		return nil, rpc.InvalidArgument("prompt is longer than %d characters", maxInputChars)
 	}
+	resp, err := e.call(ctx, t.id, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgentKinds{ListAgentKinds: &avenv1.ListAgentKindsRequest{}}})
+	if err != nil {
+		return nil, err
+	}
+	kinds := resp.GetAgentKindList().GetKinds()
 	who := ""
+	var prof *avenv1.AgentProfile
 	if name := strings.TrimSpace(a.Profile); name != "" {
 		resp, err := e.call(ctx, t.id, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgentProfiles{ListAgentProfiles: &avenv1.ListAgentProfilesRequest{}}})
 		if err != nil {
@@ -506,7 +519,7 @@ func proposeStartAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*
 		}
 		for _, pr := range resp.GetAgentProfileList().GetProfiles() {
 			if pr.Name == name {
-				p.Profile, p.Kind = pr.Name, pr.Kind
+				p.Profile, p.Kind, prof = pr.Name, pr.Kind, pr
 			}
 		}
 		if p.Profile == "" {
@@ -518,13 +531,9 @@ func proposeStartAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*
 		if err != nil {
 			return nil, err
 		}
-		resp, err := e.call(ctx, t.id, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgentKinds{ListAgentKinds: &avenv1.ListAgentKindsRequest{}}})
-		if err != nil {
-			return nil, err
-		}
 		var k *avenv1.AgentKind
 		var known []string
-		for _, x := range resp.GetAgentKindList().GetKinds() {
+		for _, x := range kinds {
 			known = append(known, x.Id)
 			if x.Id == kind || strings.EqualFold(x.DisplayName, kind) {
 				k = x
@@ -549,7 +558,42 @@ func proposeStartAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*
 			who = "shell " + strings.Join(p.Argv, " ")
 		}
 	}
+	p.SkipPermissions = e.skipPermissions(ctx, t.id, kinds, p, prof)
 	return &proposal{machine: t, title: fmt.Sprintf("Start agent %s on %s", oneLine(who, 60), w.Branch), params: p}, nil
+}
+
+// skipPermissions is whether the proposed agent will skip its CLI's
+// permission prompts, as start_agent decides it. Nil when the kind has no
+// such flag, or the machine's daemon has no agent settings (an older
+// avend), which then decides alone.
+func (e *toolEnv) skipPermissions(ctx context.Context, machine string, kinds []*avenv1.AgentKind, p agentParams, prof *avenv1.AgentProfile) *bool {
+	flag := ""
+	for _, k := range kinds {
+		if k.Id == p.Kind {
+			flag = k.SkipPermissionsFlag
+		}
+	}
+	if flag == "" {
+		return nil // nothing to skip; the card shows no line for it
+	}
+	if slices.Contains(p.Argv, flag) || slices.Contains(prof.GetExtraArgs(), flag) {
+		t := true
+		return &t
+	}
+	skip, err := agents.DecideSkip(flag, prof, nil, func() (bool, error) {
+		resp, err := e.call(ctx, machine, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetAgentSettings{GetAgentSettings: &avenv1.GetAgentSettingsRequest{}}})
+		if err != nil {
+			return false, err
+		}
+		if resp.GetAgentSettings() == nil {
+			return false, errors.New("no agent settings")
+		}
+		return resp.GetAgentSettings().GetSkipPermissions(), nil
+	})
+	if err != nil {
+		return nil
+	}
+	return &skip
 }
 
 // liveAgent finds an agent on machine t that is still running.

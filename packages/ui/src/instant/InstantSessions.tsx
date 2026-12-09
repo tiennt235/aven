@@ -20,7 +20,7 @@ import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
 import { isExited, sessionLabel, statusClass, statusLabel } from "../model.js";
 import { useOverlay } from "../overlay.js";
-import { useSettings } from "../settings.js";
+import { SkipsPromptsMark, startSkipsPrompts } from "../agents/SkipsPrompts.js";
 import type { StoreState } from "../store.js";
 import { TerminalPane } from "../TerminalPane.js";
 import { isWebUrl } from "../urls.js";
@@ -46,8 +46,6 @@ const CHOICES: readonly { id: Choice; label: string; icon: LucideIcon }[] = [
   { id: "codex", label: "Codex", icon: CodeXml },
   { id: "browser", label: "Browser tab", icon: Globe },
 ];
-/** Claude Code's flag for running without permission prompts (Settings › Agents). */
-export const SKIP_PERMISSIONS_FLAG = "--dangerously-skip-permissions";
 /** The BrowserPanes key of the instant window's web tabs. */
 export const INSTANT_PANE = "instant";
 const noPanes: Record<string, PaneState> = {};
@@ -86,7 +84,6 @@ type Item = { kind: "session"; id: string; session: Session; at: number } | { ki
  */
 export function InstantSessions({ state, pickDirectory, reveal, startRequest, browser }: InstantSessionsProps) {
   const client = state.client;
-  const settings = useSettings();
   const [layout, setLayoutState] = useState<WindowLayout>(loadLayout);
   const setLayout = useCallback((fn: (l: WindowLayout) => WindowLayout) => {
     setLayoutState((l) => {
@@ -257,9 +254,8 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
       if (choice === "terminal") {
         session = await client.createSession({ instant: true, cwd, cols: INITIAL_COLS, rows: INITIAL_ROWS });
       } else {
-        // Only instant Claude Code skips its prompts, and only while the setting is on.
-        const argv = choice === "claude-code" && settings.instantClaudeSkipPermissions ? [SKIP_PERMISSIONS_FLAG] : [];
-        const a = await client.startAgent({ kind: choice, instant: true, cwd, argv, cols: INITIAL_COLS, rows: INITIAL_ROWS });
+        // Whether it skips permission prompts is the machine's setting (Settings › Agents), applied by the daemon.
+        const a = await client.startAgent({ kind: choice, instant: true, cwd, cols: INITIAL_COLS, rows: INITIAL_ROWS });
         session = (await client.listSessions({ instant: true })).find((s) => s.id === a.sessionId);
       }
       if (session) {
@@ -376,7 +372,6 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             onShowBackground={showWindow}
             placement="fab"
             browser={Boolean(browser)}
-            skipPermissions={settings.instantClaudeSkipPermissions}
             onClose={() => setMenu(null)}
           />
         ) : null}
@@ -452,6 +447,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                         </span>
                       )}
                       <span>{label}</span>
+                      <SkipsPromptsMark agent={agent} />
                       {agent ? <span className="tab-status">{statusLabel(agent.status)}</span> : null}
                       {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
                     </button>
@@ -496,7 +492,6 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                 onShowBackground={showWindow}
                 placement="tabs"
                 browser={Boolean(browser)}
-                skipPermissions={settings.instantClaudeSkipPermissions}
                 onClose={() => setMenu(null)}
               />
             ) : null}
@@ -573,7 +568,6 @@ function KindRow({
   onShowBackground,
   placement,
   browser,
-  skipPermissions,
   onClose,
 }: {
   state: StoreState;
@@ -584,7 +578,6 @@ function KindRow({
   placement: "fab" | "tabs";
   /** Offer a browser tab (the desktop shell's embedded browser). */
   browser: boolean;
-  skipPermissions: boolean;
   onClose: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -650,7 +643,7 @@ function KindRow({
               ? `${c.label}: not known to the daemon`
               : !k.installed
                 ? `${k.command} not on PATH`
-                : c.id === "claude-code" && skipPermissions
+                : startSkipsPrompts(k, state.agentSettings)
                   ? `${c.label} (skips permission prompts)`
                   : c.label;
           return <KindButton key={c.id} choice={c} tip={tip} disabled={!k?.installed} onPick={onPick} />;

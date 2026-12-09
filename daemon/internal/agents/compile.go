@@ -22,20 +22,29 @@ type launch struct {
 	files map[string]string
 	// warnings name profile settings this kind cannot apply.
 	warnings []string
+	// skip: argv holds the kind's skip-permissions flag.
+	skip bool
 }
 
 // compile turns a kind, an optional profile and the request into a launch.
+// With skip, the kind's skip-permissions flag is added unless argv has it.
 //
 // Argv order: command, profile flags, profile extra_args, request argv,
-// hook flags, prompt. Claude's list flags (--allowedTools, --mcp-config)
+// skip-permissions flag, hook flags, prompt. Claude's list flags (--allowedTools, --mcp-config)
 // take every following argument up to the next flag, so its single-valued
 // --settings goes last: the prompt after it stays positional.
-func (s *Service) compile(k kindDef, p *avenv1.AgentProfile, agentID string, req *avenv1.StartAgentRequest) (*launch, error) {
+func (s *Service) compile(k kindDef, p *avenv1.AgentProfile, agentID string, req *avenv1.StartAgentRequest, skip bool) (*launch, error) {
 	if p == nil {
 		p = &avenv1.AgentProfile{}
 	}
 	l := &launch{files: map[string]string{}}
 	warn := func(format string, args ...any) { l.warnings = append(l.warnings, fmt.Sprintf(format, args...)) }
+	addSkip := func() {
+		if skip && !hasFlag(l.argv, k.skipFlag) {
+			l.argv = append(l.argv, k.skipFlag)
+		}
+		l.skip = hasFlag(l.argv, k.skipFlag)
+	}
 	dir := s.agentDir(agentID)
 	// Prompt parts; kinds without a system prompt flag put it first.
 	var promptParts []string
@@ -82,6 +91,7 @@ func (s *Service) compile(k kindDef, p *avenv1.AgentProfile, agentID string, req
 			l.argv = append(l.argv, "--permission-mode", pm)
 		}
 		l.argv = append(append(l.argv, p.GetExtraArgs()...), req.GetArgv()...)
+		addSkip()
 		settings := filepath.Join(dir, "claude-settings.json")
 		l.files[settings] = s.claudeSettings(req.GetCwd())
 		l.argv = append(l.argv, "--settings", settings)
@@ -109,6 +119,7 @@ func (s *Service) compile(k kindDef, p *avenv1.AgentProfile, agentID string, req
 			warn("codex: permission_mode is ignored; use extra_args (e.g. --sandbox, --ask-for-approval)")
 		}
 		l.argv = append(append(l.argv, p.GetExtraArgs()...), req.GetArgv()...)
+		addSkip()
 
 	case KindGemini:
 		l.argv = []string{k.command}

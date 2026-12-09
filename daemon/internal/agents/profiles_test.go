@@ -220,7 +220,7 @@ func TestCompilePerKind(t *testing.T) {
 	for kind, want := range cases {
 		t.Run(kind, func(t *testing.T) {
 			k, _ := findKind(kind)
-			l, err := f.svc.compile(k, fullProfile(kind), "agt_1", req)
+			l, err := f.svc.compile(k, fullProfile(kind), "agt_1", req, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -242,7 +242,7 @@ func TestCompilePerKind(t *testing.T) {
 func TestClaudeMCPConfigFile(t *testing.T) {
 	f := newFixture(t)
 	k, _ := findKind(KindClaudeCode)
-	l, err := f.svc.compile(k, fullProfile(KindClaudeCode), "agt_1", &avenv1.StartAgentRequest{})
+	l, err := f.svc.compile(k, fullProfile(KindClaudeCode), "agt_1", &avenv1.StartAgentRequest{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestClaudeMCPConfigFile(t *testing.T) {
 		t.Fatalf("mcp.json = %s\nwant %s", gotJSON, wantJSON)
 	}
 	// No servers, no --mcp-config.
-	l, _ = f.svc.compile(k, &avenv1.AgentProfile{Kind: KindClaudeCode}, "agt_1", &avenv1.StartAgentRequest{})
+	l, _ = f.svc.compile(k, &avenv1.AgentProfile{Kind: KindClaudeCode}, "agt_1", &avenv1.StartAgentRequest{}, false)
 	if slices.Contains(l.argv, "--mcp-config") || len(l.files) != 1 {
 		t.Fatalf("argv = %q, files = %v", l.argv, l.files)
 	}
@@ -366,7 +366,7 @@ func TestPreviewProfile(t *testing.T) {
 	if _, err := f.svc.SaveProfile(fullProfile(KindGemini), false); err != nil {
 		t.Fatal(err)
 	}
-	pv, err := f.svc.PreviewProfile("pr-bot", "Hi.")
+	pv, err := f.svc.PreviewProfile(t.Context(), "pr-bot", "Hi.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ func TestPreviewProfile(t *testing.T) {
 	if _, err := f.svc.SaveProfile(fullProfile(KindClaudeCode), false); err != nil {
 		t.Fatal(err)
 	}
-	pv, err = f.svc.PreviewProfile("pr-bot", "")
+	pv, err = f.svc.PreviewProfile(t.Context(), "pr-bot", "")
 	if err != nil {
 		t.Fatal(err)
 	}

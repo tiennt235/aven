@@ -22,16 +22,26 @@ const (
 	KindShell      = "shell"
 )
 
+// Flags that skip a CLI's permission prompts.
+const (
+	ClaudeSkipPermissionsFlag = "--dangerously-skip-permissions"
+	// UNVERIFIED: taken from Codex's documentation, not checked against an
+	// installed codex binary.
+	CodexSkipPermissionsFlag = "--dangerously-bypass-approvals-and-sandbox"
+)
+
 // kindDef describes how to run one agent CLI.
 type kindDef struct {
 	id, name, command string
 	// hooks: status comes from CLI hooks instead of output activity.
 	hooks bool
+	// skipFlag skips the CLI's permission prompts; empty: the kind has none.
+	skipFlag string
 }
 
 var kindDefs = []kindDef{
-	{id: KindClaudeCode, name: "Claude Code", command: "claude", hooks: true},
-	{id: KindCodex, name: "Codex", command: "codex"},
+	{id: KindClaudeCode, name: "Claude Code", command: "claude", hooks: true, skipFlag: ClaudeSkipPermissionsFlag},
+	{id: KindCodex, name: "Codex", command: "codex", skipFlag: CodexSkipPermissionsFlag},
 	{id: KindGemini, name: "Gemini CLI", command: "gemini"},
 	{id: KindShell, name: "Shell command"},
 }
@@ -66,7 +76,7 @@ func (c *kindCache) list(ctx context.Context) []*avenv1.AgentKind {
 	kinds := make([]*avenv1.AgentKind, len(kindDefs))
 	var wg sync.WaitGroup
 	for i, k := range kindDefs {
-		kinds[i] = &avenv1.AgentKind{Id: k.id, DisplayName: k.name, Command: k.command}
+		kinds[i] = &avenv1.AgentKind{Id: k.id, DisplayName: k.name, Command: k.command, SkipPermissionsFlag: k.skipFlag}
 		if k.command == "" {
 			kinds[i].Installed = true // shell runs whatever argv says
 			continue

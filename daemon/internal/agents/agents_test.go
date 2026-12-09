@@ -167,7 +167,7 @@ func TestStartArgvAndEnvPerKind(t *testing.T) {
 	}{
 		{kind: KindClaudeCode, argv: []string{"--model", "opus"}, prompt: "fix the bug", check: func(t *testing.T, a *avenv1.Agent, argv []string) {
 			settings := filepath.Join(f.data, "agents", a.Id, "claude-settings.json")
-			want := []string{"claude", "--model", "opus", "--settings", settings, "fix the bug"}
+			want := []string{"claude", "--model", "opus", ClaudeSkipPermissionsFlag, "--settings", settings, "fix the bug"}
 			if !slices.Equal(argv, want) {
 				t.Fatalf("argv = %q, want %q", argv, want)
 			}
@@ -200,7 +200,7 @@ func TestStartArgvAndEnvPerKind(t *testing.T) {
 			}
 		}},
 		{kind: KindCodex, prompt: "hello", check: func(t *testing.T, _ *avenv1.Agent, argv []string) {
-			want := []string{"codex", "-c", `notify=["/opt/my aven/avend","hook","codex-notify"]`, "hello"}
+			want := []string{"codex", "-c", `notify=["/opt/my aven/avend","hook","codex-notify"]`, CodexSkipPermissionsFlag, "hello"}
 			if !slices.Equal(argv, want) {
 				t.Fatalf("argv = %q, want %q", argv, want)
 			}

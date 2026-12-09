@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
@@ -25,6 +25,7 @@ function seeded() {
     kind: "claude-code",
     status: AgentStatus.NEEDS_INPUT,
     statusDetail: "Allow Bash(pnpm test)?",
+    skipPermissions: true,
     startedAtUnixMs: BigInt(now - 2 * 3600_000),
     updatedAtUnixMs: BigInt(now),
   });
@@ -109,6 +110,23 @@ describe("Runs", () => {
     const idle = rows()[2]!;
     expect(idle.querySelector(".agent-machine")?.textContent).toBe("build-01");
     expect(idle.querySelector(".agent-where")?.textContent).toMatch(/^api \/ /);
+  });
+
+  it("marks the agents that skip permission prompts with an icon and a tooltip", async () => {
+    const { d } = seeded();
+    start(d);
+    await openAgents();
+    await waitFor(() => expect(rows().length).toBe(4));
+    const marks = rows().map((r) => within(r).queryByRole("img", { name: "skips prompts" }));
+    expect(marks.map(Boolean)).toEqual([true, false, false, false]);
+    vi.useFakeTimers();
+    try {
+      fireEvent.mouseEnter(marks[0]!.parentElement!);
+      act(() => void vi.advanceTimersByTime(600));
+      expect(screen.getByRole("tooltip").textContent).toBe("Skips permission prompts: runs commands and edits files without asking");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("roves focus with the arrow keys and keeps one row in the Tab order", async () => {

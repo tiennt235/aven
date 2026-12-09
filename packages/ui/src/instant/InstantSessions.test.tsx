@@ -4,7 +4,7 @@ import { AgentStatus, SessionState, type CreateSessionRequest, type StartAgentRe
 import { App } from "../App.js";
 import type { BrowserHost, WebTabEvent } from "../browserHost.js";
 import { resetSettings, setSetting } from "../settings.js";
-import { fabOffset, SKIP_PERMISSIONS_FLAG } from "./InstantSessions.js";
+import { fabOffset } from "./InstantSessions.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { BROWSER_KEY, LAYOUT_KEY } from "./layout.js";
 
@@ -132,10 +132,14 @@ describe("instant sessions", () => {
     fireEvent.click(within(await openMenu()).getByRole("menuitem", { name: /Claude Code/ }));
     const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));
     const [req] = d.callsOf("startAgent") as StartAgentRequest[];
-    expect(req).toMatchObject({ kind: "claude-code", instant: true, worktreeId: "", cwd: "", argv: [SKIP_PERMISSIONS_FLAG] });
+    // The daemon adds the skip-permissions flag (its machine setting), not the client.
+    expect(req).toMatchObject({ kind: "claude-code", instant: true, worktreeId: "", cwd: "", argv: [] });
+    expect(req!.skipPermissions).toBeUndefined();
     const [agent] = [...d.agents.values()];
     expect(agent!.instant).toBe(true);
     await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain("Claude Code"));
+    // The tab marks an agent that runs without asking.
+    expect(within(w.getByRole("tab", { selected: true })).getByRole("img", { name: "skips prompts" })).toBeTruthy();
     expect(w.getByRole("tab", { selected: true }).textContent).toContain("starting");
 
     act(() => d.setAgentStatus(agent!.id, AgentStatus.NEEDS_INPUT, "Claude needs your permission to use Bash"));
@@ -447,25 +451,32 @@ describe("instant new-tab row", () => {
     const w = await startTerminal(d);
     for (const name of ["Claude Code", "Codex"]) {
       fireEvent.click(w.getByRole("button", { name: "New instant session" }));
-      expect(tooltipOf(within(menu()).getByRole("menuitem", { name }))).toBe(name === "Codex" ? "Codex" : "Claude Code (skips permission prompts)");
+      expect(tooltipOf(within(menu()).getByRole("menuitem", { name }))).toBe(`${name} (skips permission prompts)`);
       fireEvent.click(within(menu()).getByRole("menuitem", { name }));
       await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain(name));
     }
     expect((d.callsOf("startAgent") as StartAgentRequest[]).map((r) => [r.kind, r.argv])).toEqual([
-      ["claude-code", [SKIP_PERMISSIONS_FLAG]],
+      ["claude-code", []],
       ["codex", []],
+    ]);
+    expect([...d.agents.values()].map((a) => [a.kind, a.skipPermissions])).toEqual([
+      ["claude-code", true],
+      ["codex", true],
     ]);
   });
 
-  it("starts Claude Code with its permission prompts when the setting is off", async () => {
+  it("starts Claude Code with its permission prompts when the machine setting is off", async () => {
     const d = seeded();
-    setSetting("instantClaudeSkipPermissions", false);
+    d.skipPermissions = false;
     start(d);
     const m = await openMenu();
     expect(tooltipOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code");
     fireEvent.click(within(m).getByRole("menuitem", { name: "Claude Code" }));
     await waitFor(() => expect(d.callsOf("startAgent")).toHaveLength(1));
-    expect((d.callsOf("startAgent")[0] as StartAgentRequest).argv).toEqual([]);
+    const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));
+    await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain("Claude Code"));
+    expect([...d.agents.values()][0]!.skipPermissions).toBe(false);
+    expect(within(w.getByRole("tab", { selected: true })).queryByRole("img", { name: "skips prompts" })).toBeNull();
   });
 
   it("shows a start error under the row", async () => {

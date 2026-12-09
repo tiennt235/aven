@@ -32,6 +32,8 @@ import type {
 import type { Device, Pairing, RemoteAccess, SetRemoteAccessRequestSchema } from "./gen/aven/v1/access_pb.js";
 import type {
   AgentKind,
+  AgentSettings,
+  SetAgentSettingsRequestSchema,
   Agent,
   ListAgentsRequestSchema,
   StartAgentRequestSchema,
@@ -309,6 +311,16 @@ export class AvenClient {
 
   startAgent(req: Init<typeof StartAgentRequestSchema>): Promise<Agent> {
     return this.request({ case: "startAgent", value: req }, "agent");
+  }
+
+  /** This machine's agent settings (skip permission prompts, default on). */
+  getAgentSettings(): Promise<AgentSettings> {
+    return this.request({ case: "getAgentSettings", value: {} }, "agentSettings");
+  }
+
+  /** Changes the fields set in req; the rest stay as they are. */
+  setAgentSettings(req: Init<typeof SetAgentSettingsRequestSchema>): Promise<AgentSettings> {
+    return this.request({ case: "setAgentSettings", value: req }, "agentSettings");
   }
 
   async stopAgent(agentId: string): Promise<void> {

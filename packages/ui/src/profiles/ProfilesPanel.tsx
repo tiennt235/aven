@@ -350,6 +350,13 @@ function ProfileEditor({
               ))}
             </datalist>
           </Field>
+          <Field label="Permission prompts" hint="Claude Code and Codex only">
+            <select className="input" value={draft.skipPermissions} onChange={(e) => set("skipPermissions", e.target.value as ProfileDraft["skipPermissions"])}>
+              <option value="">As the machine setting says (kept off with a permission mode)</option>
+              <option value="on">Skip them</option>
+              <option value="off">Ask</option>
+            </select>
+          </Field>
           <McpEditor servers={draft.mcp} onChange={(mcp) => set("mcp", mcp)} />
           <div className="profile-pair">
             <Field label="Environment" hint="KEY=VALUE, one per line">

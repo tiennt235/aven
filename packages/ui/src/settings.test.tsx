@@ -38,8 +38,16 @@ function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
 
 
 describe("Settings", () => {
+  it("drops the old per-device instant skip-permissions setting without touching the machine's", async () => {
+    localStorage.setItem("aven.settings", JSON.stringify({ openUrlsIn: "aven", instantClaudeSkipPermissions: false }));
+    vi.resetModules();
+    const fresh = await import("./settings.js");
+    expect(fresh.getSettings()).toEqual({ openUrlsIn: "aven", statusBarStats: true, statusBarUsage: true });
+    localStorage.removeItem("aven.settings");
+  });
+
   it("shows remote access, the browser setting, profiles link and daemon facts on the desktop", async () => {
-    const { d } = seeded();
+    const { d, remote } = seeded();
     start(d, { localClient: true });
     await openFromWorkspace("Settings");
     const ra = await screen.findByRole("region", { name: "Remote access" });
@@ -56,12 +64,17 @@ describe("Settings", () => {
     expect(about.textContent).toContain("Protocol");
     expect(about.textContent).toContain("local socket");
 
-    // Instant Claude Code skips its permission prompts unless turned off here.
-    const skip = within(screen.getByRole("region", { name: "Agents" })).getByRole("checkbox", { name: "Instant Claude Code: skip permission prompts" });
-    expect(skip).toHaveProperty("checked", true);
-    fireEvent.click(skip);
-    expect(getSettings().instantClaudeSkipPermissions).toBe(false);
-    expect(skip).toHaveProperty("checked", false);
+    // Skipping permission prompts is each machine's own setting, on by default.
+    const agents = within(screen.getByRole("region", { name: "Agents" }));
+    const skipLabel = "Skip permission prompts when starting agents (Claude Code: --dangerously-skip-permissions; Codex: --dangerously-bypass-approvals-and-sandbox)";
+    const skips = await agents.findAllByRole("checkbox", { name: new RegExp(`^${skipLabel.replace(/[()]/g, "\\$&")}`) });
+    expect(skips.map((c) => c.closest("label")!.textContent)).toEqual([`${skipLabel} · laptop`, `${skipLabel} · build-01`]);
+    await waitFor(() => expect(skips.map((c) => (c as HTMLInputElement).checked)).toEqual([true, true]));
+    expect(agents.getByText("When on, agents started on that machine run commands and edit files there without asking you first.")).toBeTruthy();
+    fireEvent.click(skips[0]!);
+    await waitFor(() => expect(d.skipPermissions).toBe(false));
+    expect(remote.skipPermissions).toBe(true);
+    expect(skips[0]).toHaveProperty("checked", false);
 
     fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open agent profiles" }));
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });

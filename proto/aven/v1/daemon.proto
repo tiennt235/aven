@@ -64,6 +64,8 @@ message ClientFrame {
     StartAgentRequest start_agent = 42;
     StopAgentRequest stop_agent = 43;
     ReportAgentHookRequest report_agent_hook = 44;
+    GetAgentSettingsRequest get_agent_settings = 45;
+    SetAgentSettingsRequest set_agent_settings = 46;
 
     // GitHub pull request tracking (github.proto)
     GetGitHubStatusRequest get_github_status = 50;
@@ -188,6 +190,7 @@ message ServerFrame {
     AgentKindList agent_kind_list = 40;
     Agent agent = 41;
     AgentList agent_list = 42;
+    AgentSettings agent_settings = 43;
 
     GitHubStatus github_status = 50;
     WorktreePullRequestList worktree_pull_request_list = 51;
@@ -331,5 +334,7 @@ message Event {
     string assistant_thread_removed = 23;
     // A CLI on this daemon's machine reported new usage.
     UsageSnapshot usage_upserted = 24;
+    // set_agent_settings changed this machine's agent settings.
+    AgentSettings agent_settings_changed = 25;
   }
 }

@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Bot, FolderPlus, GitBranchPlus, Plus, SquareTerminal, Terminal, UserRoundPlus, type LucideIcon } from "lucide-react";
 import type { Agent, Project, Session, Worktree } from "@aven/protocol";
+import { startSkipsPrompts } from "../agents/SkipsPrompts.js";
 import { describeError } from "../errors.js";
 import { NewWorktreeForm } from "../forms.js";
 import { Icon, ICON } from "../icons.js";
@@ -228,6 +229,12 @@ export function StartAgentForm({
           }}
         />
       </label>
+      {startSkipsPrompts(
+        kinds.find((k) => k.id === kind),
+        state.agentSettings,
+      ) ? (
+        <p className="quiet">Skips permission prompts · change in Settings</p>
+      ) : null}
       <div className="row">
         <button type="submit" className="btn primary" disabled={busy || !kind}>
           Start

@@ -96,9 +96,12 @@ type AgentKind struct {
 	Command   string `protobuf:"bytes,3,opt,name=command,proto3" json:"command,omitempty"`
 	Installed bool   `protobuf:"varint,4,opt,name=installed,proto3" json:"installed,omitempty"`
 	// From `<command> --version` when installed.
-	Version       string `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Version string `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
+	// The flag that skips the CLI's permission prompts (Claude Code:
+	// --dangerously-skip-permissions); empty when the kind has none.
+	SkipPermissionsFlag string `protobuf:"bytes,6,opt,name=skip_permissions_flag,json=skipPermissionsFlag,proto3" json:"skip_permissions_flag,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *AgentKind) Reset() {
@@ -162,6 +165,13 @@ func (x *AgentKind) GetInstalled() bool {
 func (x *AgentKind) GetVersion() string {
 	if x != nil {
 		return x.Version
+	}
+	return ""
+}
+
+func (x *AgentKind) GetSkipPermissionsFlag() string {
+	if x != nil {
+		return x.SkipPermissionsFlag
 	}
 	return ""
 }
@@ -267,9 +277,12 @@ type Agent struct {
 	// worktree (worktree_id is empty).
 	Instant bool `protobuf:"varint,12,opt,name=instant,proto3" json:"instant,omitempty"`
 	// Working directory of the agent's session.
-	Cwd           string `protobuf:"bytes,13,opt,name=cwd,proto3" json:"cwd,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Cwd string `protobuf:"bytes,13,opt,name=cwd,proto3" json:"cwd,omitempty"`
+	// Started with its kind's skip_permissions_flag: it runs commands and
+	// edits files without asking.
+	SkipPermissions bool `protobuf:"varint,14,opt,name=skip_permissions,json=skipPermissions,proto3" json:"skip_permissions,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Agent) Reset() {
@@ -393,6 +406,13 @@ func (x *Agent) GetCwd() string {
 	return ""
 }
 
+func (x *Agent) GetSkipPermissions() bool {
+	if x != nil {
+		return x.SkipPermissions
+	}
+	return false
+}
+
 type AgentList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Agents        []*Agent               `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
@@ -508,9 +528,13 @@ type StartAgentRequest struct {
 	// both are empty. Ignored when worktree_id is set.
 	Cwd string `protobuf:"bytes,8,opt,name=cwd,proto3" json:"cwd,omitempty"`
 	// Start an instant agent: no worktree, runs in cwd (see Agent.instant).
-	Instant       bool `protobuf:"varint,9,opt,name=instant,proto3" json:"instant,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Instant bool `protobuf:"varint,9,opt,name=instant,proto3" json:"instant,omitempty"`
+	// Skip the CLI's permission prompts (AgentKind.skip_permissions_flag).
+	// Unset: the profile's skip_permissions, else the machine's
+	// AgentSettings.skip_permissions. Kinds without a flag ignore it.
+	SkipPermissions *bool `protobuf:"varint,10,opt,name=skip_permissions,json=skipPermissions,proto3,oneof" json:"skip_permissions,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *StartAgentRequest) Reset() {
@@ -602,6 +626,13 @@ func (x *StartAgentRequest) GetCwd() string {
 func (x *StartAgentRequest) GetInstant() bool {
 	if x != nil {
 		return x.Instant
+	}
+	return false
+}
+
+func (x *StartAgentRequest) GetSkipPermissions() bool {
+	if x != nil && x.SkipPermissions != nil {
+		return *x.SkipPermissions
 	}
 	return false
 }
@@ -715,20 +746,149 @@ func (x *ReportAgentHookRequest) GetPayloadJson() []byte {
 	return nil
 }
 
+// Per-machine agent settings, kept by that machine's daemon.
+type GetAgentSettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAgentSettingsRequest) Reset() {
+	*x = GetAgentSettingsRequest{}
+	mi := &file_aven_v1_agents_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAgentSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAgentSettingsRequest) ProtoMessage() {}
+
+func (x *GetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_agents_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAgentSettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetAgentSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{9}
+}
+
+type SetAgentSettingsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unset leaves it as it is.
+	SkipPermissions *bool `protobuf:"varint,1,opt,name=skip_permissions,json=skipPermissions,proto3,oneof" json:"skip_permissions,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SetAgentSettingsRequest) Reset() {
+	*x = SetAgentSettingsRequest{}
+	mi := &file_aven_v1_agents_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAgentSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAgentSettingsRequest) ProtoMessage() {}
+
+func (x *SetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_agents_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAgentSettingsRequest.ProtoReflect.Descriptor instead.
+func (*SetAgentSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SetAgentSettingsRequest) GetSkipPermissions() bool {
+	if x != nil && x.SkipPermissions != nil {
+		return *x.SkipPermissions
+	}
+	return false
+}
+
+type AgentSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Agents start with their kind's skip_permissions_flag unless the start
+	// request or profile says otherwise. Default true.
+	SkipPermissions bool `protobuf:"varint,1,opt,name=skip_permissions,json=skipPermissions,proto3" json:"skip_permissions,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *AgentSettings) Reset() {
+	*x = AgentSettings{}
+	mi := &file_aven_v1_agents_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentSettings) ProtoMessage() {}
+
+func (x *AgentSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_agents_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentSettings.ProtoReflect.Descriptor instead.
+func (*AgentSettings) Descriptor() ([]byte, []int) {
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *AgentSettings) GetSkipPermissions() bool {
+	if x != nil {
+		return x.SkipPermissions
+	}
+	return false
+}
+
 var File_aven_v1_agents_proto protoreflect.FileDescriptor
 
 const file_aven_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x14aven/v1/agents.proto\x12\aaven.v1\"\x90\x01\n" +
+	"\x14aven/v1/agents.proto\x12\aaven.v1\"\xc4\x01\n" +
 	"\tAgentKind\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x18\n" +
 	"\acommand\x18\x03 \x01(\tR\acommand\x12\x1c\n" +
 	"\tinstalled\x18\x04 \x01(\bR\tinstalled\x12\x18\n" +
-	"\aversion\x18\x05 \x01(\tR\aversion\"9\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\x122\n" +
+	"\x15skip_permissions_flag\x18\x06 \x01(\tR\x13skipPermissionsFlag\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
-	"\x15ListAgentKindsRequest\"\x9f\x03\n" +
+	"\x15ListAgentKindsRequest\"\xca\x03\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -745,13 +905,14 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	" \x01(\tR\x0etranscriptPath\x12\x18\n" +
 	"\aprofile\x18\v \x01(\tR\aprofile\x12\x18\n" +
 	"\ainstant\x18\f \x01(\bR\ainstant\x12\x10\n" +
-	"\x03cwd\x18\r \x01(\tR\x03cwd\"3\n" +
+	"\x03cwd\x18\r \x01(\tR\x03cwd\x12)\n" +
+	"\x10skip_permissions\x18\x0e \x01(\bR\x0fskipPermissions\"3\n" +
 	"\tAgentList\x12&\n" +
 	"\x06agents\x18\x01 \x03(\v2\x0e.aven.v1.AgentR\x06agents\"N\n" +
 	"\x11ListAgentsRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x18\n" +
-	"\ainstant\x18\x02 \x01(\bR\ainstant\"\xe2\x01\n" +
+	"\ainstant\x18\x02 \x01(\bR\ainstant\"\xa7\x02\n" +
 	"\x11StartAgentRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x12\n" +
@@ -762,13 +923,22 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x04rows\x18\x06 \x01(\rR\x04rows\x12\x18\n" +
 	"\aprofile\x18\a \x01(\tR\aprofile\x12\x10\n" +
 	"\x03cwd\x18\b \x01(\tR\x03cwd\x12\x18\n" +
-	"\ainstant\x18\t \x01(\bR\ainstant\"-\n" +
+	"\ainstant\x18\t \x01(\bR\ainstant\x12.\n" +
+	"\x10skip_permissions\x18\n" +
+	" \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01B\x13\n" +
+	"\x11_skip_permissions\"-\n" +
 	"\x10StopAgentRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"l\n" +
 	"\x16ReportAgentHookRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x14\n" +
 	"\x05event\x18\x02 \x01(\tR\x05event\x12!\n" +
-	"\fpayload_json\x18\x03 \x01(\fR\vpayloadJson*\xc4\x01\n" +
+	"\fpayload_json\x18\x03 \x01(\fR\vpayloadJson\"\x19\n" +
+	"\x17GetAgentSettingsRequest\"^\n" +
+	"\x17SetAgentSettingsRequest\x12.\n" +
+	"\x10skip_permissions\x18\x01 \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01B\x13\n" +
+	"\x11_skip_permissions\":\n" +
+	"\rAgentSettings\x12)\n" +
+	"\x10skip_permissions\x18\x01 \x01(\bR\x0fskipPermissions*\xc4\x01\n" +
 	"\vAgentStatus\x12\x1c\n" +
 	"\x18AGENT_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15AGENT_STATUS_STARTING\x10\x01\x12\x18\n" +
@@ -791,18 +961,21 @@ func file_aven_v1_agents_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_aven_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_aven_v1_agents_proto_goTypes = []any{
-	(AgentStatus)(0),               // 0: aven.v1.AgentStatus
-	(*AgentKind)(nil),              // 1: aven.v1.AgentKind
-	(*AgentKindList)(nil),          // 2: aven.v1.AgentKindList
-	(*ListAgentKindsRequest)(nil),  // 3: aven.v1.ListAgentKindsRequest
-	(*Agent)(nil),                  // 4: aven.v1.Agent
-	(*AgentList)(nil),              // 5: aven.v1.AgentList
-	(*ListAgentsRequest)(nil),      // 6: aven.v1.ListAgentsRequest
-	(*StartAgentRequest)(nil),      // 7: aven.v1.StartAgentRequest
-	(*StopAgentRequest)(nil),       // 8: aven.v1.StopAgentRequest
-	(*ReportAgentHookRequest)(nil), // 9: aven.v1.ReportAgentHookRequest
+	(AgentStatus)(0),                // 0: aven.v1.AgentStatus
+	(*AgentKind)(nil),               // 1: aven.v1.AgentKind
+	(*AgentKindList)(nil),           // 2: aven.v1.AgentKindList
+	(*ListAgentKindsRequest)(nil),   // 3: aven.v1.ListAgentKindsRequest
+	(*Agent)(nil),                   // 4: aven.v1.Agent
+	(*AgentList)(nil),               // 5: aven.v1.AgentList
+	(*ListAgentsRequest)(nil),       // 6: aven.v1.ListAgentsRequest
+	(*StartAgentRequest)(nil),       // 7: aven.v1.StartAgentRequest
+	(*StopAgentRequest)(nil),        // 8: aven.v1.StopAgentRequest
+	(*ReportAgentHookRequest)(nil),  // 9: aven.v1.ReportAgentHookRequest
+	(*GetAgentSettingsRequest)(nil), // 10: aven.v1.GetAgentSettingsRequest
+	(*SetAgentSettingsRequest)(nil), // 11: aven.v1.SetAgentSettingsRequest
+	(*AgentSettings)(nil),           // 12: aven.v1.AgentSettings
 }
 var file_aven_v1_agents_proto_depIdxs = []int32{
 	1, // 0: aven.v1.AgentKindList.kinds:type_name -> aven.v1.AgentKind
@@ -820,13 +993,15 @@ func file_aven_v1_agents_proto_init() {
 	if File_aven_v1_agents_proto != nil {
 		return
 	}
+	file_aven_v1_agents_proto_msgTypes[6].OneofWrappers = []any{}
+	file_aven_v1_agents_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_agents_proto_rawDesc), len(file_aven_v1_agents_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

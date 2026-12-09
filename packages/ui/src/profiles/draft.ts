@@ -41,6 +41,8 @@ export interface ProfileDraft {
   allowedTools: string;
   disallowedTools: string;
   permissionMode: string;
+  /** skip_permissions: "" follows the machine setting (or permission_mode), else on or off. */
+  skipPermissions: "" | "on" | "off";
   extraArgs: string;
   env: string;
   newWorktree: boolean;
@@ -58,6 +60,7 @@ export function emptyDraft(): ProfileDraft {
     allowedTools: "",
     disallowedTools: "",
     permissionMode: "",
+    skipPermissions: "",
     extraArgs: "",
     env: "",
     newWorktree: false,
@@ -87,6 +90,7 @@ export function toDraft(p: AgentProfile): ProfileDraft {
     allowedTools: lines(p.allowedTools),
     disallowedTools: lines(p.disallowedTools),
     permissionMode: p.permissionMode,
+    skipPermissions: p.skipPermissions === undefined ? "" : p.skipPermissions ? "on" : "off",
     extraArgs: lines(p.extraArgs),
     env: kvLines(p.env),
     newWorktree: p.newWorktree,
@@ -172,6 +176,7 @@ export function fromDraft(d: ProfileDraft): { profile: ProfileInit; problems: st
       allowedTools: splitLines(d.allowedTools),
       disallowedTools: splitLines(d.disallowedTools),
       permissionMode: d.permissionMode.trim(),
+      ...(d.skipPermissions ? { skipPermissions: d.skipPermissions === "on" } : {}),
       extraArgs: splitLines(d.extraArgs),
       env: env.map,
       newWorktree: d.newWorktree,

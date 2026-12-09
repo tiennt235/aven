@@ -1,6 +1,7 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   AgentKindSchema,
+  AgentSettingsSchema,
   AgentSchema,
   AgentStatus,
   AvenClient,
@@ -92,6 +93,9 @@ interface Output {
   exitCode: number | null;
 }
 
+/** AgentKind.skip_permissions_flag per kind, as avend names them. */
+const SKIP_FLAGS: Record<string, string> = { "claude-code": "--dangerously-skip-permissions", codex: "--dangerously-bypass-approvals-and-sandbox" };
+
 /** One client link to the fake daemon. */
 class Conn implements Transport {
   readonly msgs = new Set<(d: Uint8Array) => void>();
@@ -154,6 +158,8 @@ export class FakeDaemon {
   readonly sessions = new Map<string, Session>();
   readonly agents = new Map<string, Agent>();
   kinds: AgentKind[] = [];
+  /** The machine's agent setting (get/set_agent_settings); the daemon's default is on. */
+  skipPermissions = true;
   readonly unimplemented: Set<string>;
   /** Subscription usage per CLI (get_usage); set with setUsage. */
   readonly usage = new Map<string, UsageSnapshot>();
@@ -374,8 +380,9 @@ export class FakeDaemon {
     this.emit({ case: "agentUpserted", value: next });
   }
 
+  /** Claude Code and Codex name their skip-permissions flag, as avend does, unless the kind says otherwise. */
   setKinds(kinds: MessageInitShape<typeof AgentKindSchema>[]): void {
-    this.kinds = kinds.map((k) => create(AgentKindSchema, k));
+    this.kinds = kinds.map((k) => create(AgentKindSchema, { skipPermissionsFlag: SKIP_FLAGS[k.id ?? ""] ?? "", ...k }));
   }
 
   /** Appends PTY output and sends it to every attached client. */
@@ -966,6 +973,14 @@ export class FakeDaemon {
       }
       case "listAgentKinds":
         return { case: "agentKindList", value: { kinds: this.kinds } };
+      case "getAgentSettings":
+        return { case: "agentSettings", value: { skipPermissions: this.skipPermissions } };
+      case "setAgentSettings":
+        if (x.value.skipPermissions !== undefined) {
+          this.skipPermissions = x.value.skipPermissions;
+          this.emit({ case: "agentSettingsChanged", value: create(AgentSettingsSchema, { skipPermissions: this.skipPermissions }) });
+        }
+        return { case: "agentSettings", value: { skipPermissions: this.skipPermissions } };
       case "listAgents": {
         const { worktreeId: wid, instant } = x.value;
         return { case: "agentList", value: { agents: [...this.agents.values()].filter((a) => (!wid || a.worktreeId === wid) && (!instant || a.instant)) } };
@@ -979,7 +994,13 @@ export class FakeDaemon {
         const { instant, worktreeId } = x.value;
         if (instant ? worktreeId : !worktreeId) throw new Fail(ErrorCode.INVALID_ARGUMENT, instant ? "an instant agent cannot have a worktree" : "worktree_id is required (or set instant)");
         const cwd = instant ? x.value.cwd || this.homeDir : "";
-        const a = this.addAgent({ worktreeId, kind: kind.id, prompt: x.value.prompt, profile: prof?.name ?? "", instant, cwd }, `${kind.displayName} starting…\r\n`);
+        // As avend decides it: the request, else the profile, else the machine setting.
+        const flag = kind.skipPermissionsFlag;
+        const skipPermissions =
+          Boolean(flag) &&
+          ((x.value.skipPermissions ?? prof?.skipPermissions ?? (prof?.permissionMode ? false : this.skipPermissions)) ||
+            [...x.value.argv, ...(prof?.extraArgs ?? [])].includes(flag));
+        const a = this.addAgent({ worktreeId, kind: kind.id, prompt: x.value.prompt, profile: prof?.name ?? "", instant, cwd, skipPermissions }, `${kind.displayName} starting…\r\n`);
         return { case: "agent", value: a };
       }
       case "stopAgent": {

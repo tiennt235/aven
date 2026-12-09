@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -41,6 +42,8 @@ type profileFile struct {
 	ExtraArgs       []string                 `yaml:"extra_args,omitempty"`
 	Env             map[string]string        `yaml:"env,omitempty"`
 	NewWorktree     bool                     `yaml:"new_worktree,omitempty"`
+	// Pointer: an explicit false turns skipping off for this profile.
+	SkipPermissions *bool `yaml:"skip_permissions,omitempty"`
 }
 
 type mcpServerFile struct {
@@ -57,7 +60,7 @@ func (f *profileFile) proto(path string) *avenv1.AgentProfile {
 		SystemPrompt: f.SystemPrompt, InitialPrompt: f.InitialPrompt,
 		AllowedTools: f.AllowedTools, DisallowedTools: f.DisallowedTools,
 		PermissionMode: f.PermissionMode, ExtraArgs: f.ExtraArgs, Env: f.Env,
-		NewWorktree: f.NewWorktree, Path: path,
+		NewWorktree: f.NewWorktree, Path: path, SkipPermissions: f.SkipPermissions,
 	}
 	if len(f.McpServers) > 0 {
 		p.McpServers = map[string]*avenv1.McpServer{}
@@ -74,7 +77,7 @@ func fileOf(p *avenv1.AgentProfile) *profileFile {
 		SystemPrompt: p.GetSystemPrompt(), InitialPrompt: p.GetInitialPrompt(),
 		AllowedTools: p.GetAllowedTools(), DisallowedTools: p.GetDisallowedTools(),
 		PermissionMode: p.GetPermissionMode(), ExtraArgs: p.GetExtraArgs(), Env: p.GetEnv(),
-		NewWorktree: p.GetNewWorktree(),
+		NewWorktree: p.GetNewWorktree(), SkipPermissions: p.SkipPermissions,
 	}
 	if len(p.GetMcpServers()) > 0 {
 		f.McpServers = map[string]mcpServerFile{}
@@ -222,14 +225,19 @@ func (s *Service) DeleteProfile(name string) error {
 }
 
 // PreviewProfile compiles a profile without writing or starting anything.
-func (s *Service) PreviewProfile(name, prompt string) (*avenv1.AgentProfilePreview, error) {
+func (s *Service) PreviewProfile(ctx context.Context, name, prompt string) (*avenv1.AgentProfilePreview, error) {
 	p, err := s.Profile(name)
 	if err != nil {
 		return nil, err
 	}
 	k, _ := findKind(p.GetKind())
+	req := &avenv1.StartAgentRequest{Prompt: prompt}
+	skip, err := s.wantSkip(ctx, k, p, req)
+	if err != nil {
+		return nil, err
+	}
 	// A placeholder id; the real one is chosen at start.
-	l, err := s.compile(k, p, "agt_preview", &avenv1.StartAgentRequest{Prompt: prompt})
+	l, err := s.compile(k, p, "agt_preview", req, skip)
 	if err != nil {
 		return nil, rpc.InvalidArgument("%v", err)
 	}

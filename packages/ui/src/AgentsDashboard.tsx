@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
 import { AgentStatus, type Agent } from "@aven/protocol";
+import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
 import { moveFocus } from "./primitives/focus.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
@@ -126,7 +127,7 @@ function AgentRow({
         <StatusMark status={a.status} decorative />
         <span className="agent-kind ellipsis">
           {a.kind}
-          {a.profile ? <span className="muted"> · {a.profile}</span> : null}
+          {a.profile ? <span className="muted"> · {a.profile}</span> : null} <SkipsPromptsMark agent={a} />
         </span>
         <span className="agent-where mono ellipsis" title={a.instant ? a.cwd : w ? worktreeBranch(w) || w.path : undefined}>
           {where}

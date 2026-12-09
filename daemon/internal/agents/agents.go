@@ -1,7 +1,7 @@
 // Package agents runs coding-agent CLIs (Claude Code, Codex, Gemini, any
 // shell command) in terminal sessions inside worktrees, and tracks their
 // status. It serves list_agent_kinds, list/start/stop_agent and
-// report_agent_hook, and publishes agent events.
+// report_agent_hook, get/set_agent_settings, and publishes agent events.
 //
 // Status comes from the CLI's own hooks where it has them (Claude Code
 // hooks, Codex notify), which call `avend hook <event>` (RunHook); other
@@ -114,6 +114,9 @@ var migrations = []string{
 	`ALTER TABLE agents ADD COLUMN profile TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE agents ADD COLUMN instant INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE agents ADD COLUMN cwd TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE agents ADD COLUMN skip_permissions INTEGER NOT NULL DEFAULT 0`,
+	// Per-machine settings: skip_permissions (0/1; no row: the default).
+	`CREATE TABLE agent_settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
 }
 
 // New migrates the agents schema and returns the service. Agents that were
@@ -166,6 +169,20 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Agent{Agent: a}}, nil
 	})
+	srv.Unary("get_agent_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		st, err := s.Settings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSettings{AgentSettings: st}}, nil
+	})
+	srv.Unary("set_agent_settings", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		st, err := s.SetSettings(ctx, f.GetSetAgentSettings())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSettings{AgentSettings: st}}, nil
+	})
 	srv.Unary("stop_agent", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return nil, s.Stop(ctx, f.GetStopAgent().GetAgentId())
 	})
@@ -196,9 +213,9 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Unary("delete_agent_profile", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return nil, s.DeleteProfile(f.GetDeleteAgentProfile().GetName())
 	})
-	srv.Unary("preview_agent_profile", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+	srv.Unary("preview_agent_profile", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		r := f.GetPreviewAgentProfile()
-		pv, err := s.PreviewProfile(r.GetName(), r.GetPrompt())
+		pv, err := s.PreviewProfile(ctx, r.GetName(), r.GetPrompt())
 		if err != nil {
 			return nil, err
 		}
@@ -292,10 +309,17 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	if a.Instant {
 		cwd = req.GetCwd()
 	}
-	l, err := s.compile(k, prof, a.Id, req)
+	skip, err := s.wantSkip(ctx, k, prof, req)
+	if err != nil {
+		return nil, err
+	}
+	l, err := s.compile(k, prof, a.Id, req, skip)
 	if err != nil {
 		return nil, rpc.InvalidArgument("%v", err)
 	}
+	// Stored with the agent: what it runs unattended is visible, and a
+	// later restart of it can start it the same way.
+	a.SkipPermissions = l.skip
 	if prof.GetNewWorktree() {
 		wt, err := s.newWorktree(ctx, prof.GetName(), req.GetWorktreeId())
 		if err != nil {
@@ -538,9 +562,9 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 }
 
 func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
-		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd)
+		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions)
 	if err == nil {
 		s.publish(a)
 	}
@@ -551,13 +575,13 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
 	var st int32
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
-		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd)
+		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions)
 	a.Status = avenv1.AgentStatus(st)
 	return a, err
 }

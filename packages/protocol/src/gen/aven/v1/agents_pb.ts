@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/agents.proto.
  */
 export const file_aven_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSJiCglBZ2VudEtpbmQSCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEg8KB2NvbW1hbmQYAyABKAkSEQoJaW5zdGFsbGVkGAQgASgIEg8KB3ZlcnNpb24YBSABKAkiMgoNQWdlbnRLaW5kTGlzdBIhCgVraW5kcxgBIAMoCzISLmF2ZW4udjEuQWdlbnRLaW5kIhcKFUxpc3RBZ2VudEtpbmRzUmVxdWVzdCKXAgoFQWdlbnQSCgoCaWQYASABKAkSDAoEa2luZBgCIAEoCRITCgt3b3JrdHJlZV9pZBgDIAEoCRISCgpzZXNzaW9uX2lkGAQgASgJEiQKBnN0YXR1cxgFIAEoDjIULmF2ZW4udjEuQWdlbnRTdGF0dXMSFQoNc3RhdHVzX2RldGFpbBgGIAEoCRIOCgZwcm9tcHQYByABKAkSGgoSc3RhcnRlZF9hdF91bml4X21zGAggASgDEhoKEnVwZGF0ZWRfYXRfdW5peF9tcxgJIAEoAxIXCg90cmFuc2NyaXB0X3BhdGgYCiABKAkSDwoHcHJvZmlsZRgLIAEoCRIPCgdpbnN0YW50GAwgASgIEgsKA2N3ZBgNIAEoCSIrCglBZ2VudExpc3QSHgoGYWdlbnRzGAEgAygLMg4uYXZlbi52MS5BZ2VudCI5ChFMaXN0QWdlbnRzUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIIp8BChFTdGFydEFnZW50UmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRraW5kGAIgASgJEg4KBnByb21wdBgDIAEoCRIMCgRhcmd2GAQgAygJEgwKBGNvbHMYBSABKA0SDAoEcm93cxgGIAEoDRIPCgdwcm9maWxlGAcgASgJEgsKA2N3ZBgIIAEoCRIPCgdpbnN0YW50GAkgASgIIiQKEFN0b3BBZ2VudFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiTwoWUmVwb3J0QWdlbnRIb29rUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRINCgVldmVudBgCIAEoCRIUCgxwYXlsb2FkX2pzb24YAyABKAwqxAEKC0FnZW50U3RhdHVzEhwKGEFHRU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEhkKFUFHRU5UX1NUQVRVU19TVEFSVElORxABEhgKFEFHRU5UX1NUQVRVU19XT1JLSU5HEAISHAoYQUdFTlRfU1RBVFVTX05FRURTX0lOUFVUEAMSFQoRQUdFTlRfU1RBVFVTX0lETEUQBBIVChFBR0VOVF9TVEFUVVNfRE9ORRAFEhYKEkFHRU5UX1NUQVRVU19FUlJPUhAGQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKBAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCSIyCg1BZ2VudEtpbmRMaXN0EiEKBWtpbmRzGAEgAygLMhIuYXZlbi52MS5BZ2VudEtpbmQiFwoVTGlzdEFnZW50S2luZHNSZXF1ZXN0IrECCgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC3dvcmt0cmVlX2lkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSJAoGc3RhdHVzGAUgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAYgASgJEg4KBnByb21wdBgHIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYCCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAkgASgDEhcKD3RyYW5zY3JpcHRfcGF0aBgKIAEoCRIPCgdwcm9maWxlGAsgASgJEg8KB2luc3RhbnQYDCABKAgSCwoDY3dkGA0gASgJEhgKEHNraXBfcGVybWlzc2lvbnMYDiABKAgiKwoJQWdlbnRMaXN0Eh4KBmFnZW50cxgBIAMoCzIOLmF2ZW4udjEuQWdlbnQiOQoRTGlzdEFnZW50c1JlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDwoHaW5zdGFudBgCIAEoCCLTAQoRU3RhcnRBZ2VudFJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDAoEa2luZBgCIAEoCRIOCgZwcm9tcHQYAyABKAkSDAoEYXJndhgEIAMoCRIMCgRjb2xzGAUgASgNEgwKBHJvd3MYBiABKA0SDwoHcHJvZmlsZRgHIAEoCRILCgNjd2QYCCABKAkSDwoHaW5zdGFudBgJIAEoCBIdChBza2lwX3Blcm1pc3Npb25zGAogASgISACIAQFCEwoRX3NraXBfcGVybWlzc2lvbnMiJAoQU3RvcEFnZW50UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJPChZSZXBvcnRBZ2VudEhvb2tSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWV2ZW50GAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoDCIZChdHZXRBZ2VudFNldHRpbmdzUmVxdWVzdCJNChdTZXRBZ2VudFNldHRpbmdzUmVxdWVzdBIdChBza2lwX3Blcm1pc3Npb25zGAEgASgISACIAQFCEwoRX3NraXBfcGVybWlzc2lvbnMiKQoNQWdlbnRTZXR0aW5ncxIYChBza2lwX3Blcm1pc3Npb25zGAEgASgIKsQBCgtBZ2VudFN0YXR1cxIcChhBR0VOVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVBR0VOVF9TVEFUVVNfU1RBUlRJTkcQARIYChRBR0VOVF9TVEFUVVNfV09SS0lORxACEhwKGEFHRU5UX1NUQVRVU19ORUVEU19JTlBVVBADEhUKEUFHRU5UX1NUQVRVU19JRExFEAQSFQoRQUdFTlRfU1RBVFVTX0RPTkUQBRIWChJBR0VOVF9TVEFUVVNfRVJST1IQBkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
@@ -46,6 +46,14 @@ export type AgentKind = Message<"aven.v1.AgentKind"> & {
    * @generated from field: string version = 5;
    */
   version: string;
+
+  /**
+   * The flag that skips the CLI's permission prompts (Claude Code:
+   * --dangerously-skip-permissions); empty when the kind has none.
+   *
+   * @generated from field: string skip_permissions_flag = 6;
+   */
+  skipPermissionsFlag: string;
 };
 
 /**
@@ -166,6 +174,14 @@ export type Agent = Message<"aven.v1.Agent"> & {
    * @generated from field: string cwd = 13;
    */
   cwd: string;
+
+  /**
+   * Started with its kind's skip_permissions_flag: it runs commands and
+   * edits files without asking.
+   *
+   * @generated from field: bool skip_permissions = 14;
+   */
+  skipPermissions: boolean;
 };
 
 /**
@@ -279,6 +295,15 @@ export type StartAgentRequest = Message<"aven.v1.StartAgentRequest"> & {
    * @generated from field: bool instant = 9;
    */
   instant: boolean;
+
+  /**
+   * Skip the CLI's permission prompts (AgentKind.skip_permissions_flag).
+   * Unset: the profile's skip_permissions, else the machine's
+   * AgentSettings.skip_permissions. Kinds without a flag ignore it.
+   *
+   * @generated from field: optional bool skip_permissions = 10;
+   */
+  skipPermissions?: boolean | undefined;
 };
 
 /**
@@ -339,6 +364,60 @@ export type ReportAgentHookRequest = Message<"aven.v1.ReportAgentHookRequest"> &
  */
 export const ReportAgentHookRequestSchema: GenMessage<ReportAgentHookRequest> = /*@__PURE__*/
   messageDesc(file_aven_v1_agents, 8);
+
+/**
+ * Per-machine agent settings, kept by that machine's daemon.
+ *
+ * @generated from message aven.v1.GetAgentSettingsRequest
+ */
+export type GetAgentSettingsRequest = Message<"aven.v1.GetAgentSettingsRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.GetAgentSettingsRequest.
+ * Use `create(GetAgentSettingsRequestSchema)` to create a new message.
+ */
+export const GetAgentSettingsRequestSchema: GenMessage<GetAgentSettingsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_agents, 9);
+
+/**
+ * @generated from message aven.v1.SetAgentSettingsRequest
+ */
+export type SetAgentSettingsRequest = Message<"aven.v1.SetAgentSettingsRequest"> & {
+  /**
+   * Unset leaves it as it is.
+   *
+   * @generated from field: optional bool skip_permissions = 1;
+   */
+  skipPermissions?: boolean | undefined;
+};
+
+/**
+ * Describes the message aven.v1.SetAgentSettingsRequest.
+ * Use `create(SetAgentSettingsRequestSchema)` to create a new message.
+ */
+export const SetAgentSettingsRequestSchema: GenMessage<SetAgentSettingsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_agents, 10);
+
+/**
+ * @generated from message aven.v1.AgentSettings
+ */
+export type AgentSettings = Message<"aven.v1.AgentSettings"> & {
+  /**
+   * Agents start with their kind's skip_permissions_flag unless the start
+   * request or profile says otherwise. Default true.
+   *
+   * @generated from field: bool skip_permissions = 1;
+   */
+  skipPermissions: boolean;
+};
+
+/**
+ * Describes the message aven.v1.AgentSettings.
+ * Use `create(AgentSettingsSchema)` to create a new message.
+ */
+export const AgentSettingsSchema: GenMessage<AgentSettings> = /*@__PURE__*/
+  messageDesc(file_aven_v1_agents, 11);
 
 /**
  * @generated from enum aven.v1.AgentStatus

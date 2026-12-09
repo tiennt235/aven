@@ -15,6 +15,7 @@ import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
 import { byCreated, isExited, sessionLabel, statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { StartAgentMenu } from "./StartAgentMenu.js";
+import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
 import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
 import { useAction } from "./useAction.js";
@@ -268,6 +269,7 @@ export function WorktreeView({
                       </span>
                     )}
                     <span>{sessionLabel(s, agent)}</span>
+                    <SkipsPromptsMark agent={agent} />
                     {isStopping ? (
                       <span className="tab-status">stopping…</span>
                     ) : agent ? (

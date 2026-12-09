@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -582,7 +581,7 @@ func (e *toolEnv) skipPermissions(ctx context.Context, machine string, kinds []*
 	if flag == "" {
 		return nil // nothing to skip; the card shows no line for it
 	}
-	if slices.Contains(p.Argv, flag) || slices.Contains(prof.GetExtraArgs(), flag) {
+	if agents.SkipsPermissions(flag, p.Argv) || agents.SkipsPermissions(flag, prof.GetExtraArgs()) {
 		t := true
 		return &t
 	}

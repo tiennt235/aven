@@ -24,6 +24,8 @@ type recorder struct {
 	events []*avenv1.Event
 	// fail, when set, is the error the next changing call returns.
 	fail error
+	// askPrompts turns the machine's skip-permissions setting off.
+	askPrompts bool
 }
 
 func (r *recorder) Publish(e *avenv1.Event) {
@@ -78,7 +80,10 @@ func actionWorkspace(t *testing.T, vault, tail string, rec *recorder) func(srv *
 			}}}}, nil
 		})
 		srv.Unary("get_agent_settings", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSettings{AgentSettings: &avenv1.AgentSettings{SkipPermissions: true}}}, nil
+			rec.mu.Lock()
+			skip := !rec.askPrompts
+			rec.mu.Unlock()
+			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSettings{AgentSettings: &avenv1.AgentSettings{SkipPermissions: skip}}}, nil
 		})
 		changing := func(call string, reply func(f *avenv1.ClientFrame) *avenv1.ServerFrame) {
 			srv.Unary(call, func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
@@ -286,6 +291,29 @@ func TestStartAgentSkipPermissions(t *testing.T) {
 	h.resolve(claude.ActionID, true)
 	if got := rec.ran()[0].GetStartAgent(); got.SkipPermissions == nil || !got.GetSkipPermissions() {
 		t.Errorf("ran %v", got)
+	}
+}
+
+// With the machine set to ask, the card still says the agent skips prompts
+// when the command line skips them under another spelling.
+func TestStartAgentSkipPermissionsSpellings(t *testing.T) {
+	h, rec := newActionHarness(t, t.TempDir(), "")
+	rec.mu.Lock()
+	rec.askPrompts = true
+	rec.mu.Unlock()
+	r, _ := h.liveRun(t)
+	for args, want := range map[string]string{
+		`{"worktree":"auth-fix","kind":"claude-code"}`:                                                  `"skip_permissions":false`,
+		`{"worktree":"auth-fix","kind":"claude-code","command":"--permission-mode bypassPermissions"}`:  `"skip_permissions":true`,
+		`{"worktree":"auth-fix","kind":"claude-code","command":"--permission-mode=bypassPermissions"}`:  `"skip_permissions":true`,
+		`{"worktree":"auth-fix","kind":"claude-code","command":"--permission-mode plan"}`:               `"skip_permissions":false`,
+		`{"worktree":"auth-fix","kind":"claude-code","command":"--allow-dangerously-skip-permissions"}`: `"skip_permissions":false`,
+	} {
+		p := h.propose(t, r, "start_agent", args)
+		a, err := h.s.action(context.Background(), p.ActionID)
+		if err != nil || !strings.Contains(a.ParamsJson, want) {
+			t.Errorf("%s: params %v %v, want %s", args, a.GetParamsJson(), err, want)
+		}
 	}
 }
 

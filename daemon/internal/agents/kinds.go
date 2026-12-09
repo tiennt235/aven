@@ -28,6 +28,11 @@ const (
 	// UNVERIFIED: taken from Codex's documentation, not checked against an
 	// installed codex binary.
 	CodexSkipPermissionsFlag = "--dangerously-bypass-approvals-and-sandbox"
+	// UNVERIFIED, as above: Codex's short alias for the same flag.
+	codexYoloFlag = "--yolo"
+	// The Claude Code --permission-mode that skips every prompt (checked
+	// against `claude --help`).
+	ClaudeBypassPermissionMode = "bypassPermissions"
 )
 
 // kindDef describes how to run one agent CLI.

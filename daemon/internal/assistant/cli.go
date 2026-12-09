@@ -1,0 +1,268 @@
+package assistant
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
+)
+
+// builtinTools is every Claude Code built-in tool, for CLIs too old for
+// `--tools ""`: they get them as --disallowedTools instead.
+var builtinTools = []string{
+	"Agent", "Bash", "BashOutput", "Edit", "ExitPlanMode", "Glob", "Grep", "KillShell", "LS",
+	"MultiEdit", "NotebookEdit", "NotebookRead", "Read", "Skill", "SlashCommand", "Task",
+	"TodoWrite", "WebFetch", "WebSearch", "Write",
+}
+
+// claudeCaps is what a Claude Code install supports, probed once.
+type claudeCaps struct {
+	version string
+	// tools: `--tools ""` turns off the built-in tools (2.1.335 has it).
+	tools bool
+	// partial: --include-partial-messages streams text deltas.
+	partial bool
+}
+
+type probeCache struct {
+	mu   sync.Mutex
+	caps map[string]claudeCaps // by command
+}
+
+var versionRE = regexp.MustCompile(`\d+\.\d+\.\d+`)
+
+// claudeProbe runs `claude --version` and `claude --help` once per command
+// and reads which flags it has. The flag list decides, not a version
+// threshold: the release that added --tools is not recorded anywhere.
+func (s *Service) claudeProbe(ctx context.Context, command string) claudeCaps {
+	s.probes.mu.Lock()
+	defer s.probes.mu.Unlock()
+	if c, ok := s.probes.caps[command]; ok {
+		return c
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	out := func(args ...string) string {
+		cmd := exec.CommandContext(ctx, command, args...)
+		cmd.Env = sessions.CleanEnv(os.Environ())
+		cmd.WaitDelay = time.Second
+		b, _ := cmd.Output()
+		return string(b)
+	}
+	c := parseClaudeCaps(out("--version"), out("--help"))
+	if ctx.Err() == nil && c.version != "" {
+		if s.probes.caps == nil {
+			s.probes.caps = map[string]claudeCaps{}
+		}
+		s.probes.caps[command] = c // a failed probe is retried next run
+	}
+	return c
+}
+
+func parseClaudeCaps(version, help string) claudeCaps {
+	return claudeCaps{
+		version: versionRE.FindString(version),
+		tools:   regexp.MustCompile(`(?m)^\s*--tools\b`).MatchString(help),
+		partial: strings.Contains(help, "--include-partial-messages"),
+	}
+}
+
+// claudeArgs is the Claude Code invocation (spec §2). The prompt goes on
+// stdin. Built-in tools are off; only the aven MCP server is loaded and
+// allowed. --no-session-persistence keeps runs out of ~/.claude transcripts.
+func claudeArgs(c claudeCaps, mcpConfig, system, model string) []string {
+	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence"}
+	if c.partial {
+		args = append(args, "--include-partial-messages")
+	}
+	args = append(args,
+		"--mcp-config", mcpConfig, "--strict-mcp-config",
+		"--allowedTools", "mcp__aven__*")
+	if c.tools {
+		args = append(args, "--tools", "")
+	} else {
+		args = append(args, "--disallowedTools", strings.Join(builtinTools, ","))
+	}
+	args = append(args, "--system-prompt", system)
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	return args
+}
+
+// codexArgs is the Codex invocation (spec §2), with the system prompt at
+// the top of stdin (codex exec has no system prompt flag).
+//
+// UNVERIFIED: written from the Codex docs (exec --json, -c overrides for
+// mcp_servers); no codex binary was available to check it against.
+func codexArgs(avend string, mcpArgs []string, model string) []string {
+	cmd, _ := json.Marshal(avend)    // a JSON string is a TOML basic string
+	list, _ := json.Marshal(mcpArgs) // and a JSON string array a TOML array
+	args := []string{"exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only",
+		"-c", "mcp_servers.aven.command=" + string(cmd),
+		"-c", "mcp_servers.aven.args=" + string(list)}
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	return append(args, "-")
+}
+
+// mcpArgs launches `avend mcp` for run r; the token is read from a file in
+// the run directory so it never shows in a process list.
+func (s *Service) mcpArgs(r *run, tokenFile string) []string {
+	return []string{"mcp", "--run", r.id, "--socket", s.opts.SocketPath, "--token-file", tokenFile}
+}
+
+// execute runs the CLI for one turn in its own run directory and returns
+// the answer text.
+func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv1.AssistantMessage, text string) (string, error) {
+	dir := filepath.Join(s.opts.RunRoot, r.id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	tokenFile := filepath.Join(dir, "token")
+	if err := os.WriteFile(tokenFile, []byte(r.token), 0o600); err != nil {
+		return "", err
+	}
+	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, now: s.opts.Now(), ctx: r.ctxInfo})
+	prompt := userPrompt(history, text)
+	mcp := s.mcpArgs(r, tokenFile)
+
+	var command string
+	var args []string
+	var p parser
+	switch st.Cli {
+	case CLICodex:
+		command = s.opts.CodexCommand
+		args = codexArgs(s.opts.AvendPath, mcp, st.Model)
+		prompt = system + "\n---\n\n" + prompt
+		p = &codexParser{}
+	default:
+		command = s.opts.ClaudeCommand
+		cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{
+			"aven": map[string]any{"type": "stdio", "command": s.opts.AvendPath, "args": mcp},
+		}})
+		cfgPath := filepath.Join(dir, "mcp.json")
+		if err := os.WriteFile(cfgPath, cfg, 0o600); err != nil {
+			return "", err
+		}
+		args = claudeArgs(s.claudeProbe(r.ctx, command), cfgPath, system, st.Model)
+		p = &claudeParser{}
+	}
+	return s.runCLI(r, command, args, dir, prompt, p)
+}
+
+// runCLI starts the CLI in its own process group, streams its events and
+// waits for it. Cancelling the run kills the whole group.
+func (s *Service) runCLI(r *run, command string, args []string, dir, prompt string, p parser) (string, error) {
+	cmd := exec.Command(command, args...)
+	cmd.Dir = dir
+	// Started from inside an agent session, the daemon's environment marks
+	// children as sub-agents of it; drop those markers.
+	cmd.Env = sessions.CleanEnv(os.Environ())
+	cmd.Stdin = strings.NewReader(prompt)
+	stderr := &tailBuffer{max: 4096}
+	cmd.Stderr = stderr
+	cmd.WaitDelay = 2 * time.Second
+	setProcessGroup(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	if err := cmd.Start(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("%s not found on PATH: install it and log in first", command)
+		}
+		return "", err
+	}
+	stop := context.AfterFunc(r.ctx, func() { killProcessGroup(cmd) })
+	defer stop()
+
+	var answer strings.Builder
+	var result *streamResult
+	var src io.Reader = stdout
+	if s.tap != nil {
+		src = io.TeeReader(stdout, s.tap)
+	}
+	br := bufio.NewReaderSize(src, 64<<10)
+	for {
+		line, err := br.ReadBytes('\n')
+		if len(bytes.TrimSpace(line)) > 0 {
+			for _, ev := range p.feed(line) {
+				switch {
+				case ev.text != "":
+					answer.WriteString(ev.text)
+					r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_TextDelta{TextDelta: ev.text}})
+				case ev.result != nil:
+					result = ev.result
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	waitErr := cmd.Wait()
+	// Children that outlived the CLI (a stuck `avend mcp`) go with it.
+	killProcessGroup(cmd)
+
+	if r.ctx.Err() != nil {
+		return answer.String(), r.ctx.Err()
+	}
+	text := answer.String()
+	if strings.TrimSpace(text) == "" && result != nil && !result.isError {
+		text = result.text
+	}
+	switch {
+	case result != nil && result.isError:
+		msg := result.err
+		if msg == "" {
+			msg = result.text
+		}
+		return text, fmt.Errorf("%s failed: %s", filepath.Base(command), oneLine(msg+" "+stderr.String(), 500))
+	case result == nil && waitErr != nil:
+		return text, fmt.Errorf("%s exited: %v: %s", filepath.Base(command), waitErr, oneLine(stderr.String(), 500))
+	case result == nil:
+		return text, fmt.Errorf("%s ended without a result: %s", filepath.Base(command), oneLine(stderr.String(), 500))
+	}
+	return text, nil
+}
+
+// tailBuffer keeps the last max bytes written to it.
+type tailBuffer struct {
+	mu  sync.Mutex
+	max int
+	b   []byte
+}
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.b = append(t.b, p...)
+	if len(t.b) > t.max {
+		t.b = t.b[len(t.b)-t.max:]
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return string(t.b)
+}
+
+var _ io.Writer = (*tailBuffer)(nil)

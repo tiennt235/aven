@@ -47,6 +47,17 @@ func TestHandlersEndToEnd(t *testing.T) {
 		lastSeq = f.GetSessionOutput().GetSeq()
 	}
 
+	tail := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: &avenv1.ReadSessionTailRequest{SessionId: s.Id, MaxBytes: 5}}}).GetSessionOutput()
+	if string(tail.GetData()) != "abc\r\n" {
+		t.Fatalf("tail: %q (output %q)", tail.GetData(), out)
+	}
+	if tail.GetSeq() < lastSeq || tail.GetExited() {
+		t.Fatalf("tail seq %d exited %v, attach seq %d", tail.GetSeq(), tail.GetExited(), lastSeq)
+	}
+	if r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: &avenv1.ReadSessionTailRequest{SessionId: "nope"}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Fatalf("tail of unknown session: %v", r)
+	}
+
 	r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ResizeSession{ResizeSession: &avenv1.ResizeSessionRequest{SessionId: s.Id, Cols: 120, Rows: 40}}})
 	if r.GetOk() == nil {
 		t.Fatalf("resize: %v", r)

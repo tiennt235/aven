@@ -18,6 +18,16 @@ import type {
   AgentProfilePreview,
   AgentProfileSchema,
 } from "./gen/aven/v1/profiles_pb.js";
+import type {
+  AssistantEvent,
+  AssistantSendRequestSchema,
+  AssistantSettings,
+  AssistantThread,
+  AssistantThreadDetail,
+  AssistantToolCallRequestSchema,
+  AssistantToolResult,
+  SetAssistantSettingsRequestSchema,
+} from "./gen/aven/v1/assistant_pb.js";
 import type { Device, Pairing, RemoteAccess, SetRemoteAccessRequestSchema } from "./gen/aven/v1/access_pb.js";
 import type {
   AgentKind,
@@ -249,6 +259,11 @@ export class AvenClient {
 
   async resizeSession(sessionId: string, cols: number, rows: number): Promise<void> {
     await this.request({ case: "resizeSession", value: { sessionId, cols, rows } }, "ok");
+  }
+
+  /** The newest buffered output (at most maxBytes, default and cap 256 KiB), without attaching. */
+  readSessionTail(sessionId: string, maxBytes = 0): Promise<SessionOutput> {
+    return this.request({ case: "readSessionTail", value: { sessionId, maxBytes } }, "sessionOutput");
   }
 
   /** Signals a running session; with forget, drops an exited one. */
@@ -538,6 +553,49 @@ export class AvenClient {
 
   saveNotes(req: Init<typeof SaveNotesRequestSchema>): Promise<SaveNotesResult> {
     return this.request({ case: "saveNotes", value: req }, "saveNotesResult");
+  }
+
+  // --- assistant (host) ---
+
+  /**
+   * Sends a message (an empty threadId starts a thread) and streams the
+   * run: started, text deltas, tool activity, then done or error. Cancel
+   * stops the CLI. A second send to a running thread fails with ALREADY_EXISTS.
+   */
+  assistantSend(req: Init<typeof AssistantSendRequestSchema>, onEvent: (e: AssistantEvent) => void): Subscription {
+    return this.subscribe({ case: "assistantSend", value: req }, "assistantEvent", onEvent);
+  }
+
+  /** Most recently updated first. */
+  async listAssistantThreads(): Promise<AssistantThread[]> {
+    return (await this.request({ case: "listAssistantThreads", value: {} }, "assistantThreadList")).threads;
+  }
+
+  getAssistantThread(threadId: string): Promise<AssistantThreadDetail> {
+    return this.request({ case: "getAssistantThread", value: { threadId } }, "assistantThread");
+  }
+
+  /** Stops the thread's run, if any, then deletes it. */
+  async deleteAssistantThread(threadId: string): Promise<void> {
+    await this.request({ case: "deleteAssistantThread", value: { threadId } }, "ok");
+  }
+
+  /** Runs or dismisses a proposed action card (phase A3; UNIMPLEMENTED before). */
+  async resolveAssistantAction(actionId: string, run: boolean): Promise<void> {
+    await this.request({ case: "resolveAssistantAction", value: { actionId, run } }, "ok");
+  }
+
+  getAssistantSettings(): Promise<AssistantSettings> {
+    return this.request({ case: "getAssistantSettings", value: {} }, "assistantSettings");
+  }
+
+  setAssistantSettings(req: Init<typeof SetAssistantSettingsRequestSchema>): Promise<AssistantSettings> {
+    return this.request({ case: "setAssistantSettings", value: req }, "assistantSettings");
+  }
+
+  /** Internal: what `avend mcp` sends; refused outside a live run. */
+  assistantToolCall(req: Init<typeof AssistantToolCallRequestSchema>): Promise<AssistantToolResult> {
+    return this.request({ case: "assistantToolCall", value: req }, "assistantToolResult");
   }
 
   /** Rejects all in-flight calls and detaches from the transport. */

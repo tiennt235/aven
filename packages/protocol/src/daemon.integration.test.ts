@@ -8,6 +8,7 @@ import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AvenClient, AvenError, type Transport } from "./client.js";
+import type { AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 
 const win = process.platform === "win32";
@@ -54,7 +55,21 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
     writeFileSync(
       join(fakeBin, "claude"),
       `#!/bin/sh
+case "$1" in
+  --version) echo "2.1.335 (Claude Code)"; exit 0 ;;
+  --help) echo "  --tools <tools...>"; echo "  --include-partial-messages"; exit 0 ;;
+esac
 prompt=$(cat)
+# The assistant: a short stream-json run, or a slow one to cancel.
+case " $* " in *" stream-json "*)
+  case "$prompt" in *SLOW*) echo $$ > "${join(dir, "assistant.pid")}"; exec sleep 30 ;; esac
+  echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}'
+  echo '{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}'
+  echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"You have "}}}'
+  echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"no projects."}}}'
+  echo '{"type":"result","subtype":"success","is_error":false,"result":"You have no projects."}'
+  exit 0 ;;
+esac
 case "$prompt" in *SLOW*) echo $$ > "${join(dir, "claude.pid")}"; exec sleep 30 ;; esac
 echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\\",\\"markdown\\":\\"# Retry budget\\"}],\\"remarks\\":\\"ok\\"}"}'
 `,
@@ -175,6 +190,65 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
     await expect(client.distill({ vaultId: "vlt_nope", sources: text("x") })).rejects.toThrow(/not found/);
   });
 
+  // Waits until process pid is gone (or 3s pass); returns whether it is.
+  async function gone(pid: number): Promise<boolean> {
+    for (let i = 0; i < 150; i++) {
+      try {
+        process.kill(pid, 0);
+        await new Promise((r) => setTimeout(r, 20));
+      } catch {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  it.skipIf(win)("runs the assistant through the CLI and keeps threads and settings", async () => {
+    expect(await client.getAssistantSettings()).toMatchObject({ cli: "claude-code", model: "" });
+    const events: AssistantEvent[] = [];
+    await client.assistantSend({ text: "which projects do I have?", context: { page: "projects" } }, (e) => events.push(e)).done;
+    const first = events[0]!;
+    expect(first.kind.case).toBe("started");
+    const threadId = first.threadId;
+    const text = events.flatMap((e) => (e.kind.case === "textDelta" ? [e.kind.value] : [])).join("");
+    expect(text).toBe("You have no projects.");
+    const last = events.at(-1)!.kind;
+    expect(last.case).toBe("done");
+    expect(last.case === "done" && last.value.text).toBe("You have no projects.");
+
+    const threads = await client.listAssistantThreads();
+    expect(threads.map((t) => [t.id, t.title, t.cli, t.running])).toEqual([[threadId, "which projects do I have?", "claude-code", false]]);
+    const detail = await client.getAssistantThread(threadId);
+    expect(detail.messages.map((m) => [m.seq, m.role, m.text])).toEqual([
+      [1, "user", "which projects do I have?"],
+      [2, "assistant", "You have no projects."],
+    ]);
+
+    // Stop kills the CLI; a second send to the running thread is refused.
+    const slow = client.assistantSend({ threadId, text: "SLOW" }, () => {});
+    const pidFile = join(dir, "assistant.pid");
+    for (let i = 0; i < 250 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 20));
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    await expect(client.assistantSend({ threadId, text: "again" }, () => {}).done).rejects.toMatchObject({ code: ErrorCode.ALREADY_EXISTS });
+    expect((await client.listAssistantThreads())[0]?.running).toBe(true);
+    slow.cancel();
+    await slow.done;
+    expect(await gone(pid)).toBe(true);
+
+    // Tools work only inside a live run, with its token.
+    await expect(client.assistantToolCall({ runId: first.runId, token: "x", tool: "list_projects" })).rejects.toThrow(/no live assistant run/);
+    await expect(client.resolveAssistantAction("act_1", true)).rejects.toMatchObject({ code: ErrorCode.UNIMPLEMENTED });
+
+    expect(await client.setAssistantSettings({ cli: "codex", model: "gpt-5" })).toMatchObject({ cli: "codex", model: "gpt-5" });
+    expect(await client.getAssistantSettings()).toMatchObject({ cli: "codex", model: "gpt-5" });
+    await expect(client.setAssistantSettings({ cli: "gemini" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    await client.setAssistantSettings({});
+
+    await client.deleteAssistantThread(threadId);
+    expect(await client.listAssistantThreads()).toEqual([]);
+    await expect(client.getAssistantThread(threadId)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+  });
+
   it("reads a vault's link graph", async () => {
     const folder = join(dir, "graph-vault");
     mkdirSync(join(folder, "Topics"), { recursive: true });
@@ -213,6 +287,10 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
     expect(s.worktreeId).toBe("");
     expect(s.cwd).toBe(cwd);
     await outputUntil(s.id, cwd);
+    const tail = await client.readSessionTail(s.id, 4096);
+    expect(new TextDecoder().decode(tail.data)).toContain(cwd);
+    expect(tail.exited).toBe(false);
+    await expect(client.readSessionTail("ses_nope")).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
 
     const plain = await client.createSession({ argv: ["sleep", "30"] });
     const instant = await client.listSessions({ instant: true });

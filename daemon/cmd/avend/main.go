@@ -18,6 +18,7 @@ import (
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/access"
 	"github.com/tiennt235/aven/daemon/internal/agents"
+	"github.com/tiennt235/aven/daemon/internal/assistant"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/files"
 	"github.com/tiennt235/aven/daemon/internal/github"
@@ -56,11 +57,14 @@ func run(args []string) error {
 		// Never fail the agent because reporting failed.
 		_ = agents.RunHook(args)
 		return nil
+	case "mcp":
+		// The assistant's MCP server, started by the agent CLI of a run.
+		return assistant.RunMCP(args)
 	case "version":
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, version)", cmd)
+		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, mcp, version)", cmd)
 	}
 }
 
@@ -178,6 +182,14 @@ func serve(args []string) error {
 		return err
 	}
 
+	asst, err := assistant.New(ctx, db, assistant.Options{
+		AvendPath: self, SocketPath: *socket, RunRoot: filepath.Join(dataDir, "assistant", "runs"),
+		Remote: mach, Hostname: hostname, OS: runtime.GOOS,
+	})
+	if err != nil {
+		return err
+	}
+
 	srv := rpc.NewServer(info, log)
 	bus.Register(srv)
 	proj.Register(srv)
@@ -188,6 +200,7 @@ func serve(args []string) error {
 	fsvc.Register(srv)
 	psvc.Register(srv)
 	know.Register(srv)
+	asst.Register(srv)
 	srv.SetRouter(mach)
 
 	// Remote access for the web and mobile companions over the user's VPN.

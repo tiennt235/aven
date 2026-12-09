@@ -1,6 +1,7 @@
 export * from "./gen/aven/v1/access_pb.js";
 export * from "./client.js";
 export * from "./gen/aven/v1/agents_pb.js";
+export * from "./gen/aven/v1/assistant_pb.js";
 export * from "./gen/aven/v1/daemon_pb.js";
 export * from "./gen/aven/v1/files_pb.js";
 export * from "./gen/aven/v1/github_pb.js";

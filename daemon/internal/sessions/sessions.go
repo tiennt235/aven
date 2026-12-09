@@ -623,6 +623,37 @@ func (s *session) collectLocked(w *watcher) Output {
 	return Output{Data: data, Seq: last}
 }
 
+// MaxTail caps Tail's maxBytes.
+const MaxTail = 256 << 10
+
+// Tail returns the newest buffered output, at most maxBytes (0 or more
+// than MaxTail means MaxTail), with the session's last seq and exit state.
+// It may start in the middle of a UTF-8 sequence or escape sequence.
+func (m *Manager) Tail(id string, maxBytes int) (Output, error) {
+	s, err := m.get(id)
+	if err != nil {
+		return Output{}, err
+	}
+	if maxBytes <= 0 || maxBytes > MaxTail {
+		maxBytes = MaxTail
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i, n := len(s.chunks), 0
+	for i > 0 && n < maxBytes {
+		i--
+		n += len(s.chunks[i].data)
+	}
+	data := make([]byte, 0, n)
+	for _, c := range s.chunks[i:] {
+		data = append(data, c.data...)
+	}
+	if len(data) > maxBytes {
+		data = data[len(data)-maxBytes:]
+	}
+	return Output{Data: data, Seq: s.lastSeq, Exited: s.exited, ExitCode: int(s.info.ExitCode)}, nil
+}
+
 // Close kills every session and waits briefly for them to exit.
 func (m *Manager) Close() {
 	m.mu.Lock()

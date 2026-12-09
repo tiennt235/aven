@@ -4,6 +4,7 @@ package aven.v1;
 
 import "aven/v1/access.proto";
 import "aven/v1/agents.proto";
+import "aven/v1/assistant.proto";
 import "aven/v1/files.proto";
 import "aven/v1/github.proto";
 import "aven/v1/knowledge.proto";
@@ -48,6 +49,8 @@ message ClientFrame {
     WriteSessionRequest write_session = 33;
     ResizeSessionRequest resize_session = 34;
     KillSessionRequest kill_session = 35;
+    // Answered with session_output: the newest buffered output.
+    ReadSessionTailRequest read_session_tail = 36;
 
     // Agents (agents.proto)
     ListAgentKindsRequest list_agent_kinds = 40;
@@ -129,6 +132,18 @@ message ClientFrame {
     DistillRequest distill = 128;
     SaveNotesRequest save_notes = 129;
     GetVaultGraphRequest get_vault_graph = 130;
+
+    // Assistant (assistant.proto); host daemon only.
+    // Stream of assistant_event frames; cancel kills the CLI.
+    AssistantSendRequest assistant_send = 140;
+    ListAssistantThreadsRequest list_assistant_threads = 141;
+    GetAssistantThreadRequest get_assistant_thread = 142;
+    DeleteAssistantThreadRequest delete_assistant_thread = 143;
+    ResolveAssistantActionRequest resolve_assistant_action = 144;
+    GetAssistantSettingsRequest get_assistant_settings = 145;
+    SetAssistantSettingsRequest set_assistant_settings = 146;
+    // Internal, used by `avend mcp`.
+    AssistantToolCallRequest assistant_tool_call = 147;
   }
 }
 
@@ -197,6 +212,12 @@ message ServerFrame {
     DistillDraft distill_draft = 125;
     SaveNotesResult save_notes_result = 126;
     VaultGraph vault_graph = 127;
+
+    AssistantEvent assistant_event = 140;
+    AssistantThreadList assistant_thread_list = 141;
+    AssistantThreadDetail assistant_thread = 142;
+    AssistantSettings assistant_settings = 143;
+    AssistantToolResult assistant_tool_result = 144;
   }
 }
 

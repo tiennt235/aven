@@ -69,6 +69,17 @@ func (m *Manager) Register(srv *rpc.Server) {
 		return rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INTERNAL, "attach fell behind session output; attach again with after_seq")
 	})
 
+	srv.Unary("read_session_tail", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetReadSessionTail()
+		o, err := m.Tail(req.GetSessionId(), int(req.GetMaxBytes()))
+		if err != nil {
+			return nil, wireErr(err, req.GetSessionId())
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{
+			Data: o.Data, Seq: o.Seq, Exited: o.Exited, ExitCode: int32(o.ExitCode),
+		}}}, nil
+	})
+
 	// Input and resizes run inline so they apply in the order the client sent them.
 	srv.UnaryInline("write_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		req := f.GetWriteSession()

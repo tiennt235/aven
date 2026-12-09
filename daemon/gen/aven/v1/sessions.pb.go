@@ -708,6 +708,61 @@ func (x *KillSessionRequest) GetForget() bool {
 	return false
 }
 
+// The newest output of a session, for readers that want a snapshot rather
+// than a stream (the assistant's get_agent_output). Answered with
+// session_output; data is at most max_bytes (default and cap 256 KiB).
+type ReadSessionTailRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	MaxBytes      uint32                 `protobuf:"varint,2,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadSessionTailRequest) Reset() {
+	*x = ReadSessionTailRequest{}
+	mi := &file_aven_v1_sessions_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadSessionTailRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadSessionTailRequest) ProtoMessage() {}
+
+func (x *ReadSessionTailRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_sessions_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadSessionTailRequest.ProtoReflect.Descriptor instead.
+func (*ReadSessionTailRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_sessions_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ReadSessionTailRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ReadSessionTailRequest) GetMaxBytes() uint32 {
+	if x != nil {
+		return x.MaxBytes
+	}
+	return 0
+}
+
 var File_aven_v1_sessions_proto protoreflect.FileDescriptor
 
 const file_aven_v1_sessions_proto_rawDesc = "" +
@@ -766,7 +821,11 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\x12KillSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
-	"\x06forget\x18\x02 \x01(\bR\x06forget*b\n" +
+	"\x06forget\x18\x02 \x01(\bR\x06forget\"T\n" +
+	"\x16ReadSessionTailRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +
+	"\tmax_bytes\x18\x02 \x01(\rR\bmaxBytes*b\n" +
 	"\fSessionState\x12\x1d\n" +
 	"\x19SESSION_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SESSION_STATE_RUNNING\x10\x01\x12\x18\n" +
@@ -785,18 +844,19 @@ func file_aven_v1_sessions_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_sessions_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_sessions_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_aven_v1_sessions_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_aven_v1_sessions_proto_goTypes = []any{
-	(SessionState)(0),            // 0: aven.v1.SessionState
-	(*Session)(nil),              // 1: aven.v1.Session
-	(*SessionList)(nil),          // 2: aven.v1.SessionList
-	(*ListSessionsRequest)(nil),  // 3: aven.v1.ListSessionsRequest
-	(*CreateSessionRequest)(nil), // 4: aven.v1.CreateSessionRequest
-	(*AttachSessionRequest)(nil), // 5: aven.v1.AttachSessionRequest
-	(*SessionOutput)(nil),        // 6: aven.v1.SessionOutput
-	(*WriteSessionRequest)(nil),  // 7: aven.v1.WriteSessionRequest
-	(*ResizeSessionRequest)(nil), // 8: aven.v1.ResizeSessionRequest
-	(*KillSessionRequest)(nil),   // 9: aven.v1.KillSessionRequest
+	(SessionState)(0),              // 0: aven.v1.SessionState
+	(*Session)(nil),                // 1: aven.v1.Session
+	(*SessionList)(nil),            // 2: aven.v1.SessionList
+	(*ListSessionsRequest)(nil),    // 3: aven.v1.ListSessionsRequest
+	(*CreateSessionRequest)(nil),   // 4: aven.v1.CreateSessionRequest
+	(*AttachSessionRequest)(nil),   // 5: aven.v1.AttachSessionRequest
+	(*SessionOutput)(nil),          // 6: aven.v1.SessionOutput
+	(*WriteSessionRequest)(nil),    // 7: aven.v1.WriteSessionRequest
+	(*ResizeSessionRequest)(nil),   // 8: aven.v1.ResizeSessionRequest
+	(*KillSessionRequest)(nil),     // 9: aven.v1.KillSessionRequest
+	(*ReadSessionTailRequest)(nil), // 10: aven.v1.ReadSessionTailRequest
 }
 var file_aven_v1_sessions_proto_depIdxs = []int32{
 	0, // 0: aven.v1.Session.state:type_name -> aven.v1.SessionState
@@ -819,7 +879,7 @@ func file_aven_v1_sessions_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_sessions_proto_rawDesc), len(file_aven_v1_sessions_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

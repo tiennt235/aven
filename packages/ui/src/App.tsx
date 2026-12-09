@@ -17,7 +17,7 @@ import { PortsPanel, PortsStrip } from "./PortsPanel.js";
 import { ForwardPortDialog, ForwardsCard } from "./forwards.js";
 import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
-import { KnowledgePage, WorktreeKnowledge, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
+import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
 import { DaemonBanner, UpdatePill, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
 import { Toasts, type Toast } from "./Toasts.js";
@@ -42,14 +42,19 @@ import { showTab } from "./hiddenTabs.js";
 import { PanelFiles, WorktreePanel, type SearchRequest } from "./WorktreePanel.js";
 import { activateFile, closeFile, movePath, noFileTabs, openFile, pinFile, setDirty, type FileTabs } from "./fileTabs.js";
 import { FileViewer } from "./FileViewer.js";
-import { parentPath } from "./files.js";
+import { joinPath, parentPath } from "./files.js";
 import { PrPanel } from "./pr.js";
+import { ChangesPanel } from "./changes/ChangesPanel.js";
+import { DiffView } from "./changes/DiffView.js";
+import { InfoPanel } from "./changes/InfoPanel.js";
+import { changedPaths, useGitChanges } from "./changes/gitChanges.js";
+import { diffKey, type DiffSpec } from "./changes/model.js";
 import { EmptyState } from "./primitives/States.js";
-import { ArrowLeft, Menu } from "lucide-react";
+import { ArrowLeft, Menu, Network } from "lucide-react";
 import { ConnectionBanner } from "./ConnectionBanner.js";
 import { connectThemeHost, localThemeHost, themeContext, type ThemeHost } from "./theme/engine.js";
 import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
-import { ICON } from "./icons.js";
+import { Icon, ICON } from "./icons.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
 import { AddProjectContext, AddProjectDialog, ProjectsFolderSettings, type AddProjectMachine, type AddProjectTab, type OpenAddProject } from "./addProject/index.js";
 import { StatusBar, useStatusBarVisible } from "./statusbar/index.js";
@@ -315,6 +320,14 @@ export function App({
     client: (id) => entries.find((e) => e.id === id)?.state.client ?? null,
     host: fleet.host,
     hostPathForFile,
+  };
+
+  /** The open worktree's uncommitted changes: the Changes tab, its count, Info and open diff tabs share them. */
+  const git = useGitChanges(worktree ? env.client(machine) : null, machine, worktree?.id ?? "", worktree?.path ?? "");
+
+  /** A diff from the Changes tab, as a tab beside the file tabs (preview: replaced by the next single click). */
+  const openDiff = (spec: DiffSpec, preview: boolean) => {
+    if (worktree) updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, diffKey(spec), { preview, focus: false, diff: spec }));
   };
 
   /** Shows the Files view for the selected machine, at path or where it was. */
@@ -684,7 +697,22 @@ export function App({
               pin: (p) => updateFileTabs(`${machine}/${worktree.id}`, (t) => pinFile(t, p)),
               close: (p) => updateFileTabs(`${machine}/${worktree.id}`, (t) => closeFile(t, p)),
             }}
-            renderFile={(tab, visible, control) => (
+            renderFile={(tab, visible, control) =>
+              tab.diff ? (
+                <DiffView
+                  key={tab.path}
+                  client={state.client}
+                  worktreeId={worktree.id}
+                  spec={tab.diff}
+                  seq={git.seq}
+                  onOpenFile={tab.diff.status === "D" ? undefined : () => updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, joinPath(worktree.path, tab.diff!.path), { preview: false, focus: true }))}
+                  onReveal={
+                    tab.diff.status === "D"
+                      ? () => openFiles(parentPath(joinPath(worktree.path, tab.diff!.path)), machine)
+                      : () => openFiles(parentPath(joinPath(worktree.path, tab.diff!.path)), machine, joinPath(worktree.path, tab.diff!.path))
+                  }
+                />
+              ) : (
               <FileViewer
                 key={tab.path}
                 env={env}
@@ -695,7 +723,8 @@ export function App({
                 control={control}
                 onDirty={(d) => updateFileTabs(`${machine}/${worktree.id}`, (t) => setDirty(t, tab.path, d))}
               />
-            )}
+              )
+            }
             onRemoved={() => setView({ kind: "home" })}
             onFiles={() => openFiles(worktree.path)}
             panelOpen={nav.panel.open && !assistantColumn}
@@ -710,6 +739,8 @@ export function App({
                 sheet={nav.panel.sheet}
                 onClose={() => nav.setPanelOpen(false)}
                 portsCount={new Set((state.ports ?? []).filter((p) => p.worktreeId === worktree.id).map((p) => p.port)).size}
+                changesCount={git.data ? changedPaths(git.data) : null}
+                scope={{ worktree: worktreeLabel(worktree, project?.name), project: project?.name ?? "project", machine: machineLabel(machine) }}
                 files={
                   <PanelFiles
                     key={`${machine}/${worktree.id}`}
@@ -730,13 +761,33 @@ export function App({
                     onRequestHandled={searchHandled}
                   />
                 }
+                changes={
+                  <ChangesPanel
+                    git={git}
+                    activeKey={fileTabs[`${machine}/${worktree.id}`]?.active ?? null}
+                    onOpen={(spec, preview) => {
+                      openDiff(spec, preview);
+                      if (nav.panel.sheet) nav.setPanelOpen(false);
+                    }}
+                  />
+                }
                 pr={
                   <PrPanel
                     store={store}
                     state={state}
                     worktree={worktree}
                     onActivate={(id) => openSession(machine, worktree.id, id)}
-                    fallback={<EmptyState>No pull request to track for this worktree.</EmptyState>}
+                    fallback={
+                      <EmptyState>
+                        {worktree.branch ? (
+                          <>
+                            No pull request for <code>{worktree.branch}</code>. Pull requests show here once the branch has one on GitHub.
+                          </>
+                        ) : (
+                          "No pull request: HEAD is detached, so there is no branch to track."
+                        )}
+                      </EmptyState>
+                    }
                   />
                 }
                 ports={
@@ -752,19 +803,23 @@ export function App({
                     fallback={<EmptyState>Nothing in this worktree is listening on a port.</EmptyState>}
                   />
                 }
-                knowledge={
-                  <WorktreeKnowledge
-                    key={`${machine}/${worktree.id}`}
-                    client={hostState.client}
-                    machine={machine}
-                    worktreeId={worktree.id}
-                    label={worktreeLabel(worktree, project?.name)}
-                    projectName={project?.name}
-                    projectId={machine === HOST ? worktree.projectId : undefined}
-                    onOpen={() => {
-                      setKnowledge((k) => ({ seq: k.seq + 1, machine }));
-                      setView({ kind: "knowledge", worktreeId: worktree.id });
-                    }}
+                portsFoot={
+                  <button type="button" className="btn ghost small-btn ctx-foot-link" title={`All ports on ${machineLabel(machine)}, on the Machines page`} onClick={() => nav.selectMachine(machine, { kind: "machines" })}>
+                    <Icon icon={Network} size={ICON.sm} />
+                    <span className="ellipsis">All ports on {machineLabel(machine)}</span>
+                  </button>
+                }
+                info={
+                  <InfoPanel
+                    client={state.client}
+                    worktree={worktree}
+                    projectName={project?.name ?? "—"}
+                    machineName={machineLabel(machine)}
+                    git={git}
+                    onChanges={() => nav.setPanelTab("changes")}
+                    onCopy={(text, what) => copy(text, what)}
+                    onFiles={() => openFiles(worktree.path)}
+                    onRemove={worktree.isMain ? undefined : () => setRemoveRequest((n) => n + 1)}
                   />
                 }
               />

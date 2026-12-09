@@ -1,4 +1,4 @@
-import { Ellipsis, FolderOpen, Globe, PanelRight, SquareTerminal, X } from "lucide-react";
+import { Ellipsis, FolderOpen, GitCompareArrows, Globe, PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { MenuButton, MenuItem, MenuLabel } from "./primitives/Menu.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
@@ -56,7 +56,7 @@ export function WorktreeView({
   onRemoved: () => void;
   /** Open the Files view at this worktree. */
   onFiles: () => void;
-  /** The context panel (Files, PR, Ports, Knowledge), shown when panelOpen. */
+  /** The context panel (Files, Changes, PR, Ports, Info), shown when panelOpen. */
   panel?: ReactNode;
   panelOpen?: boolean;
   /** The panel is a sheet over the terminals (narrow windows). */
@@ -296,8 +296,9 @@ export function WorktreeView({
               );
             })}
             {files.map((t) => {
-              const name = baseName(t.path);
-              const rel = t.path.startsWith(worktree.path + "/") ? t.path.slice(worktree.path.length + 1) : t.path;
+              const name = baseName(t.diff ? t.diff.path : t.path);
+              const rel = t.diff ? t.diff.path : t.path.startsWith(worktree.path + "/") ? t.path.slice(worktree.path.length + 1) : t.path;
+              const side = t.diff ? (t.diff.staged ? "staged" : "diff") : "";
               return (
                 <div
                   key={t.path}
@@ -315,15 +316,16 @@ export function WorktreeView({
                     role="tab"
                     aria-selected={t.path === activeFile?.path}
                     className="tab-label"
-                    aria-label={`${name}${t.preview ? " (preview)" : ""}${t.dirty ? ", unsaved changes" : ""}`}
-                    title={t.preview ? `${rel} (preview: double-click to keep)` : rel}
+                    aria-label={`${name}${t.diff ? (t.diff.staged ? ", staged diff" : ", diff") : ""}${t.preview ? " (preview)" : ""}${t.dirty ? ", unsaved changes" : ""}`}
+                    title={`${rel}${t.diff ? (t.diff.staged ? " · staged changes" : " · changes") : ""}${t.preview ? " (preview: double-click to keep)" : ""}`}
                     onClick={() => fileActions?.activate(t.path)}
                     onDoubleClick={() => fileActions?.pin(t.path)}
                   >
                     <span className="tab-glyph" aria-hidden>
-                      <Icon icon={fileIcon(name)} size={ICON.sm} />
+                      <Icon icon={t.diff ? GitCompareArrows : fileIcon(name)} size={ICON.sm} />
                     </span>
                     <span className="file-tab-name">{name}</span>
+                    {side ? <span className="tab-status">{side}</span> : null}
                     {t.dirty ? <span className="dirty-dot" aria-hidden /> : null}
                   </button>
                   <button

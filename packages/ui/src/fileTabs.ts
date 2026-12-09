@@ -1,9 +1,12 @@
 /**
  * File tabs of one worktree, beside its terminal tabs: which files are
  * open, which one is the preview (replaced by the next single-click open),
- * and whether a file or a terminal is in front. Pure functions; the App
- * keeps one value per worktree.
+ * and whether a file or a terminal is in front. Diff tabs from the Changes
+ * panel live here too, keyed apart from files and sharing the one preview
+ * slot. Pure functions; the App keeps one value per worktree.
  */
+
+import type { DiffSpec } from "./changes/model.js";
 
 /** Where to put the cursor when the file shows: a search match. */
 export interface Reveal {
@@ -18,8 +21,10 @@ export interface Reveal {
 }
 
 export interface FileTab {
-  /** Absolute path on the worktree's machine. */
+  /** Absolute path on the worktree's machine; for a diff tab its key (changes/model.ts diffKey). */
   path: string;
+  /** A read-only diff tab (from the Changes panel) instead of a file. */
+  diff?: DiffSpec;
   /** Italic and replaced by the next preview open, until pinned. */
   preview: boolean;
   /** Unsaved edits in the editor. */
@@ -46,6 +51,8 @@ export interface OpenOptions {
   line?: number;
   column?: number;
   length?: number;
+  /** Open a diff tab: path is then its diffKey. */
+  diff?: DiffSpec;
 }
 
 /** Opens path in front: an open tab is reused (and pinned unless this is a preview open); else the preview tab is replaced or a tab is added. */
@@ -59,7 +66,7 @@ export function openFile(s: FileTabs, path: string, o: OpenOptions): FileTabs {
     tabs[i] = { ...t, preview: t.preview && o.preview, reveal: reveal ?? t.reveal, focus };
     return { tabs, active: path };
   }
-  const tab: FileTab = { path, preview: o.preview, dirty: false, focus, ...(reveal ? { reveal } : {}) };
+  const tab: FileTab = { path, preview: o.preview, dirty: false, focus, ...(reveal ? { reveal } : {}), ...(o.diff ? { diff: o.diff } : {}) };
   const p = o.preview ? s.tabs.findIndex((t) => t.preview && !t.dirty) : -1;
   const tabs = p >= 0 ? s.tabs.map((t, j) => (j === p ? tab : t)) : [...s.tabs, tab];
   return { tabs, active: path };

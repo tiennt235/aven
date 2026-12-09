@@ -105,6 +105,10 @@ message ClientFrame {
     // Stream of content_matches frames.
     SearchContentRequest search_content = 82;
     GitPathStatusRequest git_path_status = 83;
+    // Worktree git state (projects.proto); every daemon, routed by machine.
+    GitChangesRequest git_changes = 84;
+    GitDiffRequest git_diff = 85;
+    WorktreeInfoRequest worktree_info = 86;
 
     // Ports, forwards, URLs, browsers (ports.proto)
     ListPortsRequest list_ports = 90;
@@ -224,6 +228,9 @@ message ServerFrame {
     FoundFiles found_files = 76;
     ContentMatches content_matches = 77;
     GitPathStatusList git_path_status_list = 78;
+    GitChanges git_changes = 79;
+    GitDiff git_diff = 80;
+    WorktreeInfo worktree_info = 81;
 
     PortList port_list = 90;
     PortForward port_forward = 91;

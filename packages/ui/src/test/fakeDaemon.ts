@@ -22,6 +22,8 @@ import {
   type Worktree,
   ChecksState,
   GitHubStatusSchema,
+  GitChangesSchema,
+  WorktreeInfoSchema,
   MachineKind,
   MachineSchema,
   MachineState,
@@ -180,6 +182,12 @@ export class FakeDaemon {
   readonly calls: { call: string; value: unknown }[] = [];
   /** git_path_status per root: relative path → porcelain code. Roots not set are not repositories. */
   readonly gitStatus = new Map<string, Record<string, string>>();
+  /** git_changes per worktree id; unset: no changes. */
+  readonly gitChanges = new Map<string, MessageInitShape<typeof GitChangesSchema>>();
+  /** git_diff text by `${worktreeId}:${staged ? "staged" : "work"}:${path}`; unset: empty diff. */
+  readonly gitDiffs = new Map<string, string>();
+  /** worktree_info per worktree id; unset: the worktree's branch and head, no upstream or remote. */
+  readonly worktreeInfo = new Map<string, MessageInitShape<typeof WorktreeInfoSchema>>();
 
   readonly conns = new Set<Conn>();
   private readonly output = new Map<string, Output>();
@@ -1135,6 +1143,21 @@ export class FakeDaemon {
         });
         c.streams.set(id, { owner: this, kind: "watchPath", stop });
         return undefined;
+      }
+      case "gitChanges": {
+        if (!this.worktrees.has(x.value.worktreeId)) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${x.value.worktreeId}" not found`);
+        return { case: "gitChanges", value: create(GitChangesSchema, this.gitChanges.get(x.value.worktreeId) ?? {}) };
+      }
+      case "gitDiff": {
+        const v = x.value;
+        if (!this.worktrees.has(v.worktreeId)) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${v.worktreeId}" not found`);
+        const text = this.gitDiffs.get(`${v.worktreeId}:${v.staged ? "staged" : "work"}:${v.path}`) ?? "";
+        return { case: "gitDiff", value: { path: v.path, text, binary: text.startsWith("Binary files") || text.includes("\nBinary files ") } };
+      }
+      case "worktreeInfo": {
+        const w = this.worktrees.get(x.value.worktreeId);
+        if (!w) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${x.value.worktreeId}" not found`);
+        return { case: "worktreeInfo", value: create(WorktreeInfoSchema, this.worktreeInfo.get(w.id) ?? { branch: w.branch, headSha: w.headSha }) };
       }
       case "gitPathStatus": {
         const st = this.gitStatus.get(x.value.root);

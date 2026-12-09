@@ -19,7 +19,8 @@ export interface NavPrefs {
   panelTab: PanelTab;
 }
 
-export const panelTabs = ["files", "pr", "ports", "knowledge"] as const;
+/** Remembered keys from before (knowledge) fall back to Files. */
+export const panelTabs = ["files", "changes", "pr", "ports", "info"] as const;
 export type PanelTab = (typeof panelTabs)[number];
 export const PANEL_MIN = 280;
 export const PANEL_MAX = 340;

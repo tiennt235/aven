@@ -640,4 +640,38 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(status.isRepo).toBe(true);
     expect(Object.fromEntries(status.entries.map((e) => [e.path, e.code]))).toMatchObject({ "README.md": " M", "ignored/": "!!" });
   });
+
+  it.skipIf(win)("lists a worktree's changes, diffs a file and reads its branch info", async () => {
+    const repo = join(dir, "changes-repo");
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "a.txt"), "one\ntwo\n");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "add", "."]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "First commit"]);
+    writeFileSync(join(repo, "a.txt"), "one\nTWO\n");
+    writeFileSync(join(repo, "b.txt"), "staged\n");
+    execFileSync("git", ["-C", repo, "add", "b.txt"]);
+    writeFileSync(join(repo, "c.txt"), "new\n");
+    const project = await client.addProject({ path: repo });
+    const wt = (await client.listWorktrees(project.id))[0]!;
+
+    const ch = await client.gitChanges(wt.id);
+    expect(ch.unstaged.map((c) => [c.path, c.status, c.added, c.removed])).toEqual([["a.txt", "M", 1, 1]]);
+    expect(ch.staged.map((c) => [c.path, c.status])).toEqual([["b.txt", "A"]]);
+    expect(ch.untracked.map((c) => [c.path, c.added])).toEqual([["c.txt", 1]]);
+    expect(ch.conflicted).toEqual([]);
+    expect(ch.truncated).toBe(false);
+
+    const diff = await client.gitDiff({ worktreeId: wt.id, path: "a.txt" });
+    expect(diff.text).toContain("-two\n+TWO\n");
+    expect(diff.binary).toBe(false);
+    expect((await client.gitDiff({ worktreeId: wt.id, path: "b.txt", staged: true })).text).toContain("+staged");
+    await expect(client.gitDiff({ worktreeId: wt.id, path: "../x" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    const info = await client.worktreeInfo(wt.id);
+    expect(info).toMatchObject({ branch: "main", upstream: "", ahead: 0, behind: 0, headSubject: "First commit", remoteName: "", remoteUrl: "" });
+    expect(info.headSha).toBe(wt.headSha);
+    await expect(client.gitChanges("wt_nope")).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+    await client.removeProject(project.id);
+  });
 });

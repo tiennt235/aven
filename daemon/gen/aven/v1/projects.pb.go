@@ -1140,6 +1140,532 @@ func (x *ProjectSettings) GetDefaultProjectsDir() string {
 	return ""
 }
 
+// The uncommitted changes of one worktree. Not a stream. Read-only: nothing
+// is staged or committed here.
+type GitChangesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorktreeId    string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitChangesRequest) Reset() {
+	*x = GitChangesRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitChangesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitChangesRequest) ProtoMessage() {}
+
+func (x *GitChangesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitChangesRequest.ProtoReflect.Descriptor instead.
+func (*GitChangesRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GitChangesRequest) GetWorktreeId() string {
+	if x != nil {
+		return x.WorktreeId
+	}
+	return ""
+}
+
+type GitChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Relative to the worktree root, "/" separated.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Renames and copies: the path before.
+	OrigPath string `protobuf:"bytes,2,opt,name=orig_path,json=origPath,proto3" json:"orig_path,omitempty"`
+	// One letter for this side: M modified, A added, D deleted, R renamed,
+	// C copied, T type changed, U conflicted, ? untracked.
+	Status string `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	// `git status --porcelain=v2` XY code: "M.", ".M", "UU", "??", ...
+	Code string `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
+	// Lines added and removed on this side; -1 when unknown (binary, too big,
+	// or past the counting limit).
+	Added         int32 `protobuf:"varint,5,opt,name=added,proto3" json:"added,omitempty"`
+	Removed       int32 `protobuf:"varint,6,opt,name=removed,proto3" json:"removed,omitempty"`
+	Binary        bool  `protobuf:"varint,7,opt,name=binary,proto3" json:"binary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitChange) Reset() {
+	*x = GitChange{}
+	mi := &file_aven_v1_projects_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitChange) ProtoMessage() {}
+
+func (x *GitChange) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitChange.ProtoReflect.Descriptor instead.
+func (*GitChange) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GitChange) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *GitChange) GetOrigPath() string {
+	if x != nil {
+		return x.OrigPath
+	}
+	return ""
+}
+
+func (x *GitChange) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *GitChange) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *GitChange) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+func (x *GitChange) GetRemoved() int32 {
+	if x != nil {
+		return x.Removed
+	}
+	return 0
+}
+
+func (x *GitChange) GetBinary() bool {
+	if x != nil {
+		return x.Binary
+	}
+	return false
+}
+
+type GitChanges struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// In the index, against HEAD.
+	Staged []*GitChange `protobuf:"bytes,1,rep,name=staged,proto3" json:"staged,omitempty"`
+	// In the work tree, against the index.
+	Unstaged  []*GitChange `protobuf:"bytes,2,rep,name=unstaged,proto3" json:"unstaged,omitempty"`
+	Untracked []*GitChange `protobuf:"bytes,3,rep,name=untracked,proto3" json:"untracked,omitempty"`
+	// Unmerged paths (merge, rebase or cherry-pick conflicts).
+	Conflicted []*GitChange `protobuf:"bytes,4,rep,name=conflicted,proto3" json:"conflicted,omitempty"`
+	// Stopped at 2000 entries across the groups.
+	Truncated     bool `protobuf:"varint,5,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitChanges) Reset() {
+	*x = GitChanges{}
+	mi := &file_aven_v1_projects_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitChanges) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitChanges) ProtoMessage() {}
+
+func (x *GitChanges) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitChanges.ProtoReflect.Descriptor instead.
+func (*GitChanges) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GitChanges) GetStaged() []*GitChange {
+	if x != nil {
+		return x.Staged
+	}
+	return nil
+}
+
+func (x *GitChanges) GetUnstaged() []*GitChange {
+	if x != nil {
+		return x.Unstaged
+	}
+	return nil
+}
+
+func (x *GitChanges) GetUntracked() []*GitChange {
+	if x != nil {
+		return x.Untracked
+	}
+	return nil
+}
+
+func (x *GitChanges) GetConflicted() []*GitChange {
+	if x != nil {
+		return x.Conflicted
+	}
+	return nil
+}
+
+func (x *GitChanges) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+// The unified diff of one path in a worktree. Not a stream.
+type GitDiffRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	WorktreeId string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	// Relative to the worktree root.
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// The index against HEAD; false: the work tree against the index (an
+	// untracked file diffs against nothing).
+	Staged bool `protobuf:"varint,3,opt,name=staged,proto3" json:"staged,omitempty"`
+	// Renames: the path before, so the diff shows the rename.
+	OrigPath      string `protobuf:"bytes,4,opt,name=orig_path,json=origPath,proto3" json:"orig_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitDiffRequest) Reset() {
+	*x = GitDiffRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitDiffRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitDiffRequest) ProtoMessage() {}
+
+func (x *GitDiffRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitDiffRequest.ProtoReflect.Descriptor instead.
+func (*GitDiffRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *GitDiffRequest) GetWorktreeId() string {
+	if x != nil {
+		return x.WorktreeId
+	}
+	return ""
+}
+
+func (x *GitDiffRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *GitDiffRequest) GetStaged() bool {
+	if x != nil {
+		return x.Staged
+	}
+	return false
+}
+
+func (x *GitDiffRequest) GetOrigPath() string {
+	if x != nil {
+		return x.OrigPath
+	}
+	return ""
+}
+
+type GitDiff struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Path  string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// `git diff` output, without color. Empty when there is no difference.
+	Text   string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Binary bool   `protobuf:"varint,3,opt,name=binary,proto3" json:"binary,omitempty"`
+	// Cut at 1 MiB, on a line boundary.
+	Truncated     bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitDiff) Reset() {
+	*x = GitDiff{}
+	mi := &file_aven_v1_projects_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitDiff) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitDiff) ProtoMessage() {}
+
+func (x *GitDiff) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitDiff.ProtoReflect.Descriptor instead.
+func (*GitDiff) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GitDiff) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *GitDiff) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *GitDiff) GetBinary() bool {
+	if x != nil {
+		return x.Binary
+	}
+	return false
+}
+
+func (x *GitDiff) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+// Branch, upstream and HEAD of one worktree. Not a stream.
+type WorktreeInfoRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorktreeId    string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorktreeInfoRequest) Reset() {
+	*x = WorktreeInfoRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorktreeInfoRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorktreeInfoRequest) ProtoMessage() {}
+
+func (x *WorktreeInfoRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorktreeInfoRequest.ProtoReflect.Descriptor instead.
+func (*WorktreeInfoRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *WorktreeInfoRequest) GetWorktreeId() string {
+	if x != nil {
+		return x.WorktreeId
+	}
+	return ""
+}
+
+type WorktreeInfo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty when HEAD is detached.
+	Branch string `protobuf:"bytes,1,opt,name=branch,proto3" json:"branch,omitempty"`
+	// e.g. "origin/fix-login"; empty when the branch tracks nothing.
+	Upstream string `protobuf:"bytes,2,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	// Commits on HEAD and not on the upstream, and the reverse.
+	Ahead  int32 `protobuf:"varint,3,opt,name=ahead,proto3" json:"ahead,omitempty"`
+	Behind int32 `protobuf:"varint,4,opt,name=behind,proto3" json:"behind,omitempty"`
+	// Empty on an unborn branch (no commits yet).
+	HeadSha        string `protobuf:"bytes,5,opt,name=head_sha,json=headSha,proto3" json:"head_sha,omitempty"`
+	HeadSubject    string `protobuf:"bytes,6,opt,name=head_subject,json=headSubject,proto3" json:"head_subject,omitempty"`
+	HeadTimeUnixMs int64  `protobuf:"varint,7,opt,name=head_time_unix_ms,json=headTimeUnixMs,proto3" json:"head_time_unix_ms,omitempty"`
+	// The upstream's remote, else origin, else the first remote; empty with none.
+	RemoteName    string `protobuf:"bytes,8,opt,name=remote_name,json=remoteName,proto3" json:"remote_name,omitempty"`
+	RemoteUrl     string `protobuf:"bytes,9,opt,name=remote_url,json=remoteUrl,proto3" json:"remote_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorktreeInfo) Reset() {
+	*x = WorktreeInfo{}
+	mi := &file_aven_v1_projects_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorktreeInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorktreeInfo) ProtoMessage() {}
+
+func (x *WorktreeInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorktreeInfo.ProtoReflect.Descriptor instead.
+func (*WorktreeInfo) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *WorktreeInfo) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+func (x *WorktreeInfo) GetUpstream() string {
+	if x != nil {
+		return x.Upstream
+	}
+	return ""
+}
+
+func (x *WorktreeInfo) GetAhead() int32 {
+	if x != nil {
+		return x.Ahead
+	}
+	return 0
+}
+
+func (x *WorktreeInfo) GetBehind() int32 {
+	if x != nil {
+		return x.Behind
+	}
+	return 0
+}
+
+func (x *WorktreeInfo) GetHeadSha() string {
+	if x != nil {
+		return x.HeadSha
+	}
+	return ""
+}
+
+func (x *WorktreeInfo) GetHeadSubject() string {
+	if x != nil {
+		return x.HeadSubject
+	}
+	return ""
+}
+
+func (x *WorktreeInfo) GetHeadTimeUnixMs() int64 {
+	if x != nil {
+		return x.HeadTimeUnixMs
+	}
+	return 0
+}
+
+func (x *WorktreeInfo) GetRemoteName() string {
+	if x != nil {
+		return x.RemoteName
+	}
+	return ""
+}
+
+func (x *WorktreeInfo) GetRemoteUrl() string {
+	if x != nil {
+		return x.RemoteUrl
+	}
+	return ""
+}
+
 var File_aven_v1_projects_proto protoreflect.FileDescriptor
 
 const file_aven_v1_projects_proto_rawDesc = "" +
@@ -1214,7 +1740,53 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\x0fProjectSettings\x12!\n" +
 	"\fprojects_dir\x18\x01 \x01(\tR\vprojectsDir\x12*\n" +
 	"\x11projects_dir_path\x18\x02 \x01(\tR\x0fprojectsDirPath\x120\n" +
-	"\x14default_projects_dir\x18\x03 \x01(\tR\x12defaultProjectsDir*\xde\x01\n" +
+	"\x14default_projects_dir\x18\x03 \x01(\tR\x12defaultProjectsDir\"4\n" +
+	"\x11GitChangesRequest\x12\x1f\n" +
+	"\vworktree_id\x18\x01 \x01(\tR\n" +
+	"worktreeId\"\xb0\x01\n" +
+	"\tGitChange\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1b\n" +
+	"\torig_path\x18\x02 \x01(\tR\borigPath\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x12\n" +
+	"\x04code\x18\x04 \x01(\tR\x04code\x12\x14\n" +
+	"\x05added\x18\x05 \x01(\x05R\x05added\x12\x18\n" +
+	"\aremoved\x18\x06 \x01(\x05R\aremoved\x12\x16\n" +
+	"\x06binary\x18\a \x01(\bR\x06binary\"\xec\x01\n" +
+	"\n" +
+	"GitChanges\x12*\n" +
+	"\x06staged\x18\x01 \x03(\v2\x12.aven.v1.GitChangeR\x06staged\x12.\n" +
+	"\bunstaged\x18\x02 \x03(\v2\x12.aven.v1.GitChangeR\bunstaged\x120\n" +
+	"\tuntracked\x18\x03 \x03(\v2\x12.aven.v1.GitChangeR\tuntracked\x122\n" +
+	"\n" +
+	"conflicted\x18\x04 \x03(\v2\x12.aven.v1.GitChangeR\n" +
+	"conflicted\x12\x1c\n" +
+	"\ttruncated\x18\x05 \x01(\bR\ttruncated\"z\n" +
+	"\x0eGitDiffRequest\x12\x1f\n" +
+	"\vworktree_id\x18\x01 \x01(\tR\n" +
+	"worktreeId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +
+	"\x06staged\x18\x03 \x01(\bR\x06staged\x12\x1b\n" +
+	"\torig_path\x18\x04 \x01(\tR\borigPath\"g\n" +
+	"\aGitDiff\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
+	"\x06binary\x18\x03 \x01(\bR\x06binary\x12\x1c\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"6\n" +
+	"\x13WorktreeInfoRequest\x12\x1f\n" +
+	"\vworktree_id\x18\x01 \x01(\tR\n" +
+	"worktreeId\"\x99\x02\n" +
+	"\fWorktreeInfo\x12\x16\n" +
+	"\x06branch\x18\x01 \x01(\tR\x06branch\x12\x1a\n" +
+	"\bupstream\x18\x02 \x01(\tR\bupstream\x12\x14\n" +
+	"\x05ahead\x18\x03 \x01(\x05R\x05ahead\x12\x16\n" +
+	"\x06behind\x18\x04 \x01(\x05R\x06behind\x12\x19\n" +
+	"\bhead_sha\x18\x05 \x01(\tR\aheadSha\x12!\n" +
+	"\fhead_subject\x18\x06 \x01(\tR\vheadSubject\x12)\n" +
+	"\x11head_time_unix_ms\x18\a \x01(\x03R\x0eheadTimeUnixMs\x12\x1f\n" +
+	"\vremote_name\x18\b \x01(\tR\n" +
+	"remoteName\x12\x1d\n" +
+	"\n" +
+	"remote_url\x18\t \x01(\tR\tremoteUrl*\xde\x01\n" +
 	"\x10CloneFailureKind\x12\"\n" +
 	"\x1eCLONE_FAILURE_KIND_UNSPECIFIED\x10\x00\x12)\n" +
 	"%CLONE_FAILURE_KIND_DESTINATION_EXISTS\x10\x01\x12\x1b\n" +
@@ -1236,7 +1808,7 @@ func file_aven_v1_projects_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_aven_v1_projects_proto_goTypes = []any{
 	(CloneFailureKind)(0),             // 0: aven.v1.CloneFailureKind
 	(*Project)(nil),                   // 1: aven.v1.Project
@@ -1256,6 +1828,13 @@ var file_aven_v1_projects_proto_goTypes = []any{
 	(*GetProjectSettingsRequest)(nil), // 15: aven.v1.GetProjectSettingsRequest
 	(*SetProjectSettingsRequest)(nil), // 16: aven.v1.SetProjectSettingsRequest
 	(*ProjectSettings)(nil),           // 17: aven.v1.ProjectSettings
+	(*GitChangesRequest)(nil),         // 18: aven.v1.GitChangesRequest
+	(*GitChange)(nil),                 // 19: aven.v1.GitChange
+	(*GitChanges)(nil),                // 20: aven.v1.GitChanges
+	(*GitDiffRequest)(nil),            // 21: aven.v1.GitDiffRequest
+	(*GitDiff)(nil),                   // 22: aven.v1.GitDiff
+	(*WorktreeInfoRequest)(nil),       // 23: aven.v1.WorktreeInfoRequest
+	(*WorktreeInfo)(nil),              // 24: aven.v1.WorktreeInfo
 }
 var file_aven_v1_projects_proto_depIdxs = []int32{
 	1,  // 0: aven.v1.ProjectList.projects:type_name -> aven.v1.Project
@@ -1264,11 +1843,15 @@ var file_aven_v1_projects_proto_depIdxs = []int32{
 	1,  // 3: aven.v1.CloneEvent.project:type_name -> aven.v1.Project
 	14, // 4: aven.v1.CloneEvent.failure:type_name -> aven.v1.CloneFailure
 	0,  // 5: aven.v1.CloneFailure.kind:type_name -> aven.v1.CloneFailureKind
-	6,  // [6:6] is the sub-list for method output_type
-	6,  // [6:6] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	19, // 6: aven.v1.GitChanges.staged:type_name -> aven.v1.GitChange
+	19, // 7: aven.v1.GitChanges.unstaged:type_name -> aven.v1.GitChange
+	19, // 8: aven.v1.GitChanges.untracked:type_name -> aven.v1.GitChange
+	19, // 9: aven.v1.GitChanges.conflicted:type_name -> aven.v1.GitChange
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_projects_proto_init() }
@@ -1287,7 +1870,7 @@ func file_aven_v1_projects_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_projects_proto_rawDesc), len(file_aven_v1_projects_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   17,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

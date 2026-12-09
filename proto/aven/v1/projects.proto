@@ -159,3 +159,83 @@ message ProjectSettings {
   // "~/aven/projects", beside the worktree root ~/aven/workspaces.
   string default_projects_dir = 3;
 }
+
+// ---- Worktree git state: the context panel's Changes and Info tabs ----
+
+// The uncommitted changes of one worktree. Not a stream. Read-only: nothing
+// is staged or committed here.
+message GitChangesRequest {
+  string worktree_id = 1;
+}
+
+message GitChange {
+  // Relative to the worktree root, "/" separated.
+  string path = 1;
+  // Renames and copies: the path before.
+  string orig_path = 2;
+  // One letter for this side: M modified, A added, D deleted, R renamed,
+  // C copied, T type changed, U conflicted, ? untracked.
+  string status = 3;
+  // `git status --porcelain=v2` XY code: "M.", ".M", "UU", "??", ...
+  string code = 4;
+  // Lines added and removed on this side; -1 when unknown (binary, too big,
+  // or past the counting limit).
+  int32 added = 5;
+  int32 removed = 6;
+  bool binary = 7;
+}
+
+message GitChanges {
+  // In the index, against HEAD.
+  repeated GitChange staged = 1;
+  // In the work tree, against the index.
+  repeated GitChange unstaged = 2;
+  repeated GitChange untracked = 3;
+  // Unmerged paths (merge, rebase or cherry-pick conflicts).
+  repeated GitChange conflicted = 4;
+  // Stopped at 2000 entries across the groups.
+  bool truncated = 5;
+}
+
+// The unified diff of one path in a worktree. Not a stream.
+message GitDiffRequest {
+  string worktree_id = 1;
+  // Relative to the worktree root.
+  string path = 2;
+  // The index against HEAD; false: the work tree against the index (an
+  // untracked file diffs against nothing).
+  bool staged = 3;
+  // Renames: the path before, so the diff shows the rename.
+  string orig_path = 4;
+}
+
+message GitDiff {
+  string path = 1;
+  // `git diff` output, without color. Empty when there is no difference.
+  string text = 2;
+  bool binary = 3;
+  // Cut at 1 MiB, on a line boundary.
+  bool truncated = 4;
+}
+
+// Branch, upstream and HEAD of one worktree. Not a stream.
+message WorktreeInfoRequest {
+  string worktree_id = 1;
+}
+
+message WorktreeInfo {
+  // Empty when HEAD is detached.
+  string branch = 1;
+  // e.g. "origin/fix-login"; empty when the branch tracks nothing.
+  string upstream = 2;
+  // Commits on HEAD and not on the upstream, and the reverse.
+  int32 ahead = 3;
+  int32 behind = 4;
+  // Empty on an unborn branch (no commits yet).
+  string head_sha = 5;
+  string head_subject = 6;
+  int64 head_time_unix_ms = 7;
+  // The upstream's remote, else origin, else the first remote; empty with none.
+  string remote_name = 8;
+  string remote_url = 9;
+}

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/projects.proto.
  */
 export const file_aven_v1_projects: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Byb2plY3RzLnByb3RvEgdhdmVuLnYxImoKB1Byb2plY3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwYXRoGAMgASgJEhsKE2RlZmF1bHRfYmFzZV9icmFuY2gYBCABKAkSGgoSY3JlYXRlZF9hdF91bml4X21zGAUgASgDIjEKC1Byb2plY3RMaXN0EiIKCHByb2plY3RzGAEgAygLMhAuYXZlbi52MS5Qcm9qZWN0IhUKE0xpc3RQcm9qZWN0c1JlcXVlc3QiLwoRQWRkUHJvamVjdFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJIioKFFJlbW92ZVByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkilgEKCFdvcmt0cmVlEgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSDAoEcGF0aBgDIAEoCRIOCgZicmFuY2gYBCABKAkSEAoIaGVhZF9zaGEYBSABKAkSDwoHaXNfbWFpbhgGIAEoCBINCgVkaXJ0eRgHIAEoCBIaChJjcmVhdGVkX2F0X3VuaXhfbXMYCCABKAMiNAoMV29ya3RyZWVMaXN0EiQKCXdvcmt0cmVlcxgBIAMoCzIRLmF2ZW4udjEuV29ya3RyZWUiKgoUTGlzdFdvcmt0cmVlc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSJuChVDcmVhdGVXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIRCglydW5fc2V0dXAYBSABKAgiUgoVUmVtb3ZlV29ya3RyZWVSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiRAoTQ2xvbmVQcm9qZWN0UmVxdWVzdBILCgN1cmwYASABKAkSEgoKcGFyZW50X2RpchgCIAEoCRIMCgRuYW1lGAMgASgJIo8BCgpDbG9uZUV2ZW50EioKCHByb2dyZXNzGAEgASgLMhYuYXZlbi52MS5DbG9uZVByb2dyZXNzSAASIwoHcHJvamVjdBgCIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEigKB2ZhaWx1cmUYAyABKAsyFS5hdmVuLnYxLkNsb25lRmFpbHVyZUgAQgYKBGtpbmQiUQoNQ2xvbmVQcm9ncmVzcxINCgVwaGFzZRgBIAEoCRIPCgdwZXJjZW50GAIgASgFEhMKC2Rlc3RpbmF0aW9uGAMgASgJEgsKA3VybBgEIAEoCSJ2CgxDbG9uZUZhaWx1cmUSJwoEa2luZBgBIAEoDjIZLmF2ZW4udjEuQ2xvbmVGYWlsdXJlS2luZBIPCgdtZXNzYWdlGAIgASgJEhMKC2Rlc3RpbmF0aW9uGAMgASgJEhcKD3NhbWVfcmVwb3NpdG9yeRgEIAEoCCIbChlHZXRQcm9qZWN0U2V0dGluZ3NSZXF1ZXN0IjEKGVNldFByb2plY3RTZXR0aW5nc1JlcXVlc3QSFAoMcHJvamVjdHNfZGlyGAEgASgJImAKD1Byb2plY3RTZXR0aW5ncxIUCgxwcm9qZWN0c19kaXIYASABKAkSGQoRcHJvamVjdHNfZGlyX3BhdGgYAiABKAkSHAoUZGVmYXVsdF9wcm9qZWN0c19kaXIYAyABKAkq3gEKEENsb25lRmFpbHVyZUtpbmQSIgoeQ0xPTkVfRkFJTFVSRV9LSU5EX1VOU1BFQ0lGSUVEEAASKQolQ0xPTkVfRkFJTFVSRV9LSU5EX0RFU1RJTkFUSU9OX0VYSVNUUxABEhsKF0NMT05FX0ZBSUxVUkVfS0lORF9BVVRIEAISIAocQ0xPTkVfRkFJTFVSRV9LSU5EX05PVF9GT1VORBADEh4KGkNMT05FX0ZBSUxVUkVfS0lORF9ORVRXT1JLEAQSHAoYQ0xPTkVfRkFJTFVSRV9LSU5EX09USEVSEAVCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
+  fileDesc("ChZhdmVuL3YxL3Byb2plY3RzLnByb3RvEgdhdmVuLnYxImoKB1Byb2plY3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwYXRoGAMgASgJEhsKE2RlZmF1bHRfYmFzZV9icmFuY2gYBCABKAkSGgoSY3JlYXRlZF9hdF91bml4X21zGAUgASgDIjEKC1Byb2plY3RMaXN0EiIKCHByb2plY3RzGAEgAygLMhAuYXZlbi52MS5Qcm9qZWN0IhUKE0xpc3RQcm9qZWN0c1JlcXVlc3QiLwoRQWRkUHJvamVjdFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJIioKFFJlbW92ZVByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkilgEKCFdvcmt0cmVlEgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSDAoEcGF0aBgDIAEoCRIOCgZicmFuY2gYBCABKAkSEAoIaGVhZF9zaGEYBSABKAkSDwoHaXNfbWFpbhgGIAEoCBINCgVkaXJ0eRgHIAEoCBIaChJjcmVhdGVkX2F0X3VuaXhfbXMYCCABKAMiNAoMV29ya3RyZWVMaXN0EiQKCXdvcmt0cmVlcxgBIAMoCzIRLmF2ZW4udjEuV29ya3RyZWUiKgoUTGlzdFdvcmt0cmVlc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSJuChVDcmVhdGVXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIRCglydW5fc2V0dXAYBSABKAgiUgoVUmVtb3ZlV29ya3RyZWVSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiRAoTQ2xvbmVQcm9qZWN0UmVxdWVzdBILCgN1cmwYASABKAkSEgoKcGFyZW50X2RpchgCIAEoCRIMCgRuYW1lGAMgASgJIo8BCgpDbG9uZUV2ZW50EioKCHByb2dyZXNzGAEgASgLMhYuYXZlbi52MS5DbG9uZVByb2dyZXNzSAASIwoHcHJvamVjdBgCIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEigKB2ZhaWx1cmUYAyABKAsyFS5hdmVuLnYxLkNsb25lRmFpbHVyZUgAQgYKBGtpbmQiUQoNQ2xvbmVQcm9ncmVzcxINCgVwaGFzZRgBIAEoCRIPCgdwZXJjZW50GAIgASgFEhMKC2Rlc3RpbmF0aW9uGAMgASgJEgsKA3VybBgEIAEoCSJ2CgxDbG9uZUZhaWx1cmUSJwoEa2luZBgBIAEoDjIZLmF2ZW4udjEuQ2xvbmVGYWlsdXJlS2luZBIPCgdtZXNzYWdlGAIgASgJEhMKC2Rlc3RpbmF0aW9uGAMgASgJEhcKD3NhbWVfcmVwb3NpdG9yeRgEIAEoCCIbChlHZXRQcm9qZWN0U2V0dGluZ3NSZXF1ZXN0IjEKGVNldFByb2plY3RTZXR0aW5nc1JlcXVlc3QSFAoMcHJvamVjdHNfZGlyGAEgASgJImAKD1Byb2plY3RTZXR0aW5ncxIUCgxwcm9qZWN0c19kaXIYASABKAkSGQoRcHJvamVjdHNfZGlyX3BhdGgYAiABKAkSHAoUZGVmYXVsdF9wcm9qZWN0c19kaXIYAyABKAkiKAoRR2l0Q2hhbmdlc1JlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkiegoJR2l0Q2hhbmdlEgwKBHBhdGgYASABKAkSEQoJb3JpZ19wYXRoGAIgASgJEg4KBnN0YXR1cxgDIAEoCRIMCgRjb2RlGAQgASgJEg0KBWFkZGVkGAUgASgFEg8KB3JlbW92ZWQYBiABKAUSDgoGYmluYXJ5GAcgASgIIrgBCgpHaXRDaGFuZ2VzEiIKBnN0YWdlZBgBIAMoCzISLmF2ZW4udjEuR2l0Q2hhbmdlEiQKCHVuc3RhZ2VkGAIgAygLMhIuYXZlbi52MS5HaXRDaGFuZ2USJQoJdW50cmFja2VkGAMgAygLMhIuYXZlbi52MS5HaXRDaGFuZ2USJgoKY29uZmxpY3RlZBgEIAMoCzISLmF2ZW4udjEuR2l0Q2hhbmdlEhEKCXRydW5jYXRlZBgFIAEoCCJWCg5HaXREaWZmUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEg4KBnN0YWdlZBgDIAEoCBIRCglvcmlnX3BhdGgYBCABKAkiSAoHR2l0RGlmZhIMCgRwYXRoGAEgASgJEgwKBHRleHQYAiABKAkSDgoGYmluYXJ5GAMgASgIEhEKCXRydW5jYXRlZBgEIAEoCCIqChNXb3JrdHJlZUluZm9SZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJIrsBCgxXb3JrdHJlZUluZm8SDgoGYnJhbmNoGAEgASgJEhAKCHVwc3RyZWFtGAIgASgJEg0KBWFoZWFkGAMgASgFEg4KBmJlaGluZBgEIAEoBRIQCghoZWFkX3NoYRgFIAEoCRIUCgxoZWFkX3N1YmplY3QYBiABKAkSGQoRaGVhZF90aW1lX3VuaXhfbXMYByABKAMSEwoLcmVtb3RlX25hbWUYCCABKAkSEgoKcmVtb3RlX3VybBgJIAEoCSreAQoQQ2xvbmVGYWlsdXJlS2luZBIiCh5DTE9ORV9GQUlMVVJFX0tJTkRfVU5TUEVDSUZJRUQQABIpCiVDTE9ORV9GQUlMVVJFX0tJTkRfREVTVElOQVRJT05fRVhJU1RTEAESGwoXQ0xPTkVfRkFJTFVSRV9LSU5EX0FVVEgQAhIgChxDTE9ORV9GQUlMVVJFX0tJTkRfTk9UX0ZPVU5EEAMSHgoaQ0xPTkVfRkFJTFVSRV9LSU5EX05FVFdPUksQBBIcChhDTE9ORV9GQUlMVVJFX0tJTkRfT1RIRVIQBUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * A git repository registered with the daemon on this machine.
@@ -528,6 +528,293 @@ export type ProjectSettings = Message<"aven.v1.ProjectSettings"> & {
  */
 export const ProjectSettingsSchema: GenMessage<ProjectSettings> = /*@__PURE__*/
   messageDesc(file_aven_v1_projects, 16);
+
+/**
+ * The uncommitted changes of one worktree. Not a stream. Read-only: nothing
+ * is staged or committed here.
+ *
+ * @generated from message aven.v1.GitChangesRequest
+ */
+export type GitChangesRequest = Message<"aven.v1.GitChangesRequest"> & {
+  /**
+   * @generated from field: string worktree_id = 1;
+   */
+  worktreeId: string;
+};
+
+/**
+ * Describes the message aven.v1.GitChangesRequest.
+ * Use `create(GitChangesRequestSchema)` to create a new message.
+ */
+export const GitChangesRequestSchema: GenMessage<GitChangesRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 17);
+
+/**
+ * @generated from message aven.v1.GitChange
+ */
+export type GitChange = Message<"aven.v1.GitChange"> & {
+  /**
+   * Relative to the worktree root, "/" separated.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * Renames and copies: the path before.
+   *
+   * @generated from field: string orig_path = 2;
+   */
+  origPath: string;
+
+  /**
+   * One letter for this side: M modified, A added, D deleted, R renamed,
+   * C copied, T type changed, U conflicted, ? untracked.
+   *
+   * @generated from field: string status = 3;
+   */
+  status: string;
+
+  /**
+   * `git status --porcelain=v2` XY code: "M.", ".M", "UU", "??", ...
+   *
+   * @generated from field: string code = 4;
+   */
+  code: string;
+
+  /**
+   * Lines added and removed on this side; -1 when unknown (binary, too big,
+   * or past the counting limit).
+   *
+   * @generated from field: int32 added = 5;
+   */
+  added: number;
+
+  /**
+   * @generated from field: int32 removed = 6;
+   */
+  removed: number;
+
+  /**
+   * @generated from field: bool binary = 7;
+   */
+  binary: boolean;
+};
+
+/**
+ * Describes the message aven.v1.GitChange.
+ * Use `create(GitChangeSchema)` to create a new message.
+ */
+export const GitChangeSchema: GenMessage<GitChange> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 18);
+
+/**
+ * @generated from message aven.v1.GitChanges
+ */
+export type GitChanges = Message<"aven.v1.GitChanges"> & {
+  /**
+   * In the index, against HEAD.
+   *
+   * @generated from field: repeated aven.v1.GitChange staged = 1;
+   */
+  staged: GitChange[];
+
+  /**
+   * In the work tree, against the index.
+   *
+   * @generated from field: repeated aven.v1.GitChange unstaged = 2;
+   */
+  unstaged: GitChange[];
+
+  /**
+   * @generated from field: repeated aven.v1.GitChange untracked = 3;
+   */
+  untracked: GitChange[];
+
+  /**
+   * Unmerged paths (merge, rebase or cherry-pick conflicts).
+   *
+   * @generated from field: repeated aven.v1.GitChange conflicted = 4;
+   */
+  conflicted: GitChange[];
+
+  /**
+   * Stopped at 2000 entries across the groups.
+   *
+   * @generated from field: bool truncated = 5;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message aven.v1.GitChanges.
+ * Use `create(GitChangesSchema)` to create a new message.
+ */
+export const GitChangesSchema: GenMessage<GitChanges> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 19);
+
+/**
+ * The unified diff of one path in a worktree. Not a stream.
+ *
+ * @generated from message aven.v1.GitDiffRequest
+ */
+export type GitDiffRequest = Message<"aven.v1.GitDiffRequest"> & {
+  /**
+   * @generated from field: string worktree_id = 1;
+   */
+  worktreeId: string;
+
+  /**
+   * Relative to the worktree root.
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * The index against HEAD; false: the work tree against the index (an
+   * untracked file diffs against nothing).
+   *
+   * @generated from field: bool staged = 3;
+   */
+  staged: boolean;
+
+  /**
+   * Renames: the path before, so the diff shows the rename.
+   *
+   * @generated from field: string orig_path = 4;
+   */
+  origPath: string;
+};
+
+/**
+ * Describes the message aven.v1.GitDiffRequest.
+ * Use `create(GitDiffRequestSchema)` to create a new message.
+ */
+export const GitDiffRequestSchema: GenMessage<GitDiffRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 20);
+
+/**
+ * @generated from message aven.v1.GitDiff
+ */
+export type GitDiff = Message<"aven.v1.GitDiff"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * `git diff` output, without color. Empty when there is no difference.
+   *
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: bool binary = 3;
+   */
+  binary: boolean;
+
+  /**
+   * Cut at 1 MiB, on a line boundary.
+   *
+   * @generated from field: bool truncated = 4;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message aven.v1.GitDiff.
+ * Use `create(GitDiffSchema)` to create a new message.
+ */
+export const GitDiffSchema: GenMessage<GitDiff> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 21);
+
+/**
+ * Branch, upstream and HEAD of one worktree. Not a stream.
+ *
+ * @generated from message aven.v1.WorktreeInfoRequest
+ */
+export type WorktreeInfoRequest = Message<"aven.v1.WorktreeInfoRequest"> & {
+  /**
+   * @generated from field: string worktree_id = 1;
+   */
+  worktreeId: string;
+};
+
+/**
+ * Describes the message aven.v1.WorktreeInfoRequest.
+ * Use `create(WorktreeInfoRequestSchema)` to create a new message.
+ */
+export const WorktreeInfoRequestSchema: GenMessage<WorktreeInfoRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 22);
+
+/**
+ * @generated from message aven.v1.WorktreeInfo
+ */
+export type WorktreeInfo = Message<"aven.v1.WorktreeInfo"> & {
+  /**
+   * Empty when HEAD is detached.
+   *
+   * @generated from field: string branch = 1;
+   */
+  branch: string;
+
+  /**
+   * e.g. "origin/fix-login"; empty when the branch tracks nothing.
+   *
+   * @generated from field: string upstream = 2;
+   */
+  upstream: string;
+
+  /**
+   * Commits on HEAD and not on the upstream, and the reverse.
+   *
+   * @generated from field: int32 ahead = 3;
+   */
+  ahead: number;
+
+  /**
+   * @generated from field: int32 behind = 4;
+   */
+  behind: number;
+
+  /**
+   * Empty on an unborn branch (no commits yet).
+   *
+   * @generated from field: string head_sha = 5;
+   */
+  headSha: string;
+
+  /**
+   * @generated from field: string head_subject = 6;
+   */
+  headSubject: string;
+
+  /**
+   * @generated from field: int64 head_time_unix_ms = 7;
+   */
+  headTimeUnixMs: bigint;
+
+  /**
+   * The upstream's remote, else origin, else the first remote; empty with none.
+   *
+   * @generated from field: string remote_name = 8;
+   */
+  remoteName: string;
+
+  /**
+   * @generated from field: string remote_url = 9;
+   */
+  remoteUrl: string;
+};
+
+/**
+ * Describes the message aven.v1.WorktreeInfo.
+ * Use `create(WorktreeInfoSchema)` to create a new message.
+ */
+export const WorktreeInfoSchema: GenMessage<WorktreeInfo> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 23);
 
 /**
  * @generated from enum aven.v1.CloneFailureKind

@@ -38,8 +38,12 @@ describe("ThemeFiles", () => {
     files.list();
     let n = 0;
     files.watch(() => n++);
-    writeFileSync(join(dir, "themes", "agent.json"), "{}");
-    for (let i = 0; i < 100 && n === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    // macOS FSEvents can miss a write made right after the watch starts, and
+    // delivers late on a loaded runner: write again until one is reported.
+    for (let i = 0; i < 50 && n === 0; i++) {
+      writeFileSync(join(dir, "themes", "agent.json"), `{"i":${i}}`);
+      await new Promise((r) => setTimeout(r, 200));
+    }
     expect(n).toBeGreaterThan(0);
   });
 });

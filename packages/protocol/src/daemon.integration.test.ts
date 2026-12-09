@@ -567,7 +567,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await until(async () => (await client.listAgents({ instant: true })).find((x) => x.id === a.id)?.status === AgentStatus.DONE);
 
     const b = await client.restartAgent(a.id, true);
-    expect([b.id, b.cwd, b.skipPermissions, b.status]).toEqual([a.id, realpathSync(cwd), false, AgentStatus.STARTING]);
+    expect([b.id, b.cwd, b.skipPermissions, b.status]).toEqual([a.id, a.cwd, false, AgentStatus.STARTING]);
     expect(b.sessionId).not.toBe(a.sessionId);
     const argv = (await outputUntil(b.sessionId, ":end")).split(/\s+/);
     expect(argv[argv.indexOf("--resume") + 1]).toBe("sess-it-1");

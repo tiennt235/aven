@@ -16,12 +16,15 @@ import (
 // winProcess is a child attached to a ConPTY pseudo console. The process
 // tree is put in a job object so a hard kill reaches every descendant.
 type winProcess struct {
-	pty gopty.Pty
+	pty gopty.ConPty
 	cmd *gopty.Cmd
 	job windows.Handle // 0 when the job could not be set up
 
-	closePty sync.Once
-	closeJob sync.Once
+	// mu guards consoleClosed: Resize must not touch a closed console.
+	mu            sync.Mutex
+	consoleClosed bool
+	closePipes    sync.Once
+	closeJob      sync.Once
 }
 
 func startProcess(argv []string, cwd string, env []string, cols, rows uint16) (process, error) {
@@ -30,9 +33,14 @@ func startProcess(argv []string, cwd string, env []string, cols, rows uint16) (p
 	if err != nil {
 		return nil, err
 	}
-	p, err := gopty.New()
+	pt, err := gopty.New()
 	if err != nil {
 		return nil, err
+	}
+	p, ok := pt.(gopty.ConPty)
+	if !ok {
+		pt.Close()
+		return nil, errors.New("go-pty: not a ConPTY")
 	}
 	if err := p.Resize(int(cols), int(rows)); err != nil {
 		p.Close()
@@ -86,11 +94,17 @@ func (p *winProcess) Read(b []byte) (int, error)  { return p.pty.Read(b) }
 func (p *winProcess) Write(b []byte) (int, error) { return p.pty.Write(b) }
 func (p *winProcess) Pid() int                    { return p.cmd.Process.Pid }
 
-// Pending is unknown for ConPTY. run waits a short grace period, then
-// Close flushes the console's last output to the reader.
-func (p *winProcess) Pending() (int, error) { return 0, errors.ErrUnsupported }
+// Pending: ConPTY output has no FIONREAD, but it ends: once Wait has
+// closed the pseudo console, conhost writes its last frame and closes its
+// end of the output pipe, so run reads until EOF.
+func (p *winProcess) Pending() (int, error) { return 0, errReadToEOF }
 
 func (p *winProcess) Resize(cols, rows uint16) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.consoleClosed {
+		return ErrExited
+	}
 	return p.pty.Resize(int(cols), int(rows))
 }
 
@@ -112,7 +126,7 @@ func (p *winProcess) Signal(kill bool) error {
 
 // Wait returns the exit code, then closes the pseudo console: conhost
 // keeps the output pipe open until then, so the reader gets EOF only
-// after this.
+// after this. The output pipe stays open for the reader.
 func (p *winProcess) Wait() int {
 	_ = p.cmd.Wait()
 	code := -1
@@ -123,14 +137,31 @@ func (p *winProcess) Wait() int {
 	return code
 }
 
-// closeConsole closes the pseudo console and our pipe ends. go-pty's
-// Close must run once: it frees the console handle.
+// closeConsole closes the pseudo console but not our pipe ends. The child
+// can exit before conhost has rendered its last output: ClosePseudoConsole
+// makes conhost paint a final frame to the output pipe, then exit and close
+// its end, so the reader sees that frame and then EOF. (go-pty's Close also
+// closes our read end at once, which throws that frame away, so it is not
+// used.) Before Windows 11 24H2, ClosePseudoConsole blocks until the frame
+// is read; run's reader goroutine keeps reading meanwhile.
 func (p *winProcess) closeConsole() {
-	p.closePty.Do(func() { _ = p.pty.Close() })
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.consoleClosed {
+		return
+	}
+	p.consoleClosed = true
+	windows.ClosePseudoConsole(windows.Handle(p.pty.Fd()))
 }
 
+// Close closes the console if still open, then our pipe ends, which stops
+// a reader that has not reached EOF.
 func (p *winProcess) Close() error {
 	p.closeConsole()
+	p.closePipes.Do(func() {
+		_ = p.pty.InputPipe().Close()
+		_ = p.pty.OutputPipe().Close()
+	})
 	p.closeJob.Do(func() {
 		if p.job != 0 {
 			windows.CloseHandle(p.job)

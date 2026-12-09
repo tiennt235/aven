@@ -602,6 +602,8 @@ textarea.input { resize: vertical; }
 .tab.exited .tab-label > span:not(.tab-status) { text-decoration: line-through; text-decoration-color: var(--muted-foreground); }
 .tab-glyph { display: grid; place-items: center; color: var(--muted-foreground); }
 .tab-status { font-size: var(--text-2xs); color: var(--muted-foreground); }
+/* An agent that runs without permission prompts (agents/SkipsPrompts.tsx). */
+.skips-prompts { display: inline-grid; place-items: center; vertical-align: -2px; color: var(--muted-foreground); }
 .tab-close { display: grid; place-items: center; width: 28px; height: 28px; margin-right: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
 .tab-close:hover { color: var(--foreground); }
 .tab-new { display: grid; place-items: center; min-width: 28px; border: 0; background: transparent; color: var(--muted-foreground); padding: 0 12px; cursor: pointer; }

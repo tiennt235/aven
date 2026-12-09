@@ -4,8 +4,6 @@ import { useSyncExternalStore } from "react";
 export interface Settings {
   /** Where URLs that agents and terminals open go. */
   openUrlsIn: "system" | "aven";
-  /** Instant Claude Code sessions start with --dangerously-skip-permissions. */
-  instantClaudeSkipPermissions: boolean;
   /** Status bar: this machine's CPU, memory, disk and network. */
   statusBarStats: boolean;
   /** Status bar: Claude Code and Codex subscription usage. */
@@ -37,7 +35,6 @@ const isMacPlatform = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "
 
 const defaults: Settings = {
   openUrlsIn: "system",
-  instantClaudeSkipPermissions: true,
   statusBarStats: true,
   statusBarUsage: true,
   terminalFontFamily: "",
@@ -61,7 +58,12 @@ let current: Settings = load();
 function load(): Settings {
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
-    return raw ? { ...defaults, ...(JSON.parse(raw) as Partial<Settings>) } : defaults;
+    if (!raw) return defaults;
+    // instantClaudeSkipPermissions was a per-device setting for instant Claude Code only; skipping prompts is now each
+    // machine's agent setting (get/set_agent_settings, default on). It is dropped here. A device that had turned it
+    // off does not turn the machine setting off: that would change agents other clients start on that machine.
+    const { instantClaudeSkipPermissions: _gone, ...stored } = JSON.parse(raw) as Partial<Settings> & { instantClaudeSkipPermissions?: boolean };
+    return { ...defaults, ...stored };
   } catch {
     return defaults;
   }

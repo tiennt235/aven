@@ -1,0 +1,170 @@
+import { Bot, CodeXml, Ellipsis, Gem, Globe, Sparkles, SquareTerminal, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { startSkipsPrompts } from "../agents/SkipsPrompts.js";
+import { Icon, ICON } from "../icons.js";
+import { useOverlay } from "../overlay.js";
+import { moveFocus } from "../primitives/focus.js";
+import { useTooltip } from "../primitives/Tooltip.js";
+import type { StoreState } from "../store.js";
+import "./kindRow.css";
+
+/** What a new tab can be: "terminal", "browser" (a web tab, desktop only) or a daemon AgentKind id. */
+export type KindChoice = string;
+type ChoiceDef = { id: KindChoice; label: string; icon: LucideIcon };
+const KNOWN: Record<string, ChoiceDef> = {
+  terminal: { id: "terminal", label: "Terminal", icon: SquareTerminal },
+  "claude-code": { id: "claude-code", label: "Claude Code", icon: Sparkles },
+  codex: { id: "codex", label: "Codex", icon: CodeXml },
+  gemini: { id: "gemini", label: "Gemini CLI", icon: Gem },
+  browser: { id: "browser", label: "Browser tab", icon: Globe },
+};
+const MORE: ChoiceDef = { id: "more", label: "Start with a prompt or profile…", icon: Ellipsis };
+
+/**
+ * Terminal, then every agent CLI the machine's daemon knows (not "shell", which needs a command); Claude Code and
+ * Codex while the kinds load, so the row does not jump.
+ */
+export function detectedChoices(state: StoreState): KindChoice[] {
+  const kinds = state.agentKinds?.filter((k) => k.id !== "shell").map((k) => k.id) ?? ["claude-code", "codex"];
+  return ["terminal", ...kinds];
+}
+
+function choiceDef(id: KindChoice, state: StoreState): ChoiceDef {
+  return KNOWN[id] ?? { id, label: state.agentKinds?.find((k) => k.id === id)?.displayName || id, icon: Bot };
+}
+
+const KIND = ".kind-btn";
+
+/**
+ * What a new tab can be, as a row of icon buttons (a horizontal menu): Terminal, agent CLIs and, where
+ * offered, Browser tab and a last "…". The first enabled item has focus. An agent whose CLI is missing stays
+ * focusable but aria-disabled, its tooltip saying why; one that will skip its permission prompts (the
+ * machine's agent setting) says so in its tooltip. Arrow keys, Home and End move along the row as Tab
+ * does; Enter starts; Escape, a click outside or Tab past either end closes it, and focus goes back to
+ * the opener.
+ */
+export function KindRow({
+  state,
+  choices,
+  label,
+  className,
+  style,
+  opener,
+  onPick,
+  onMore,
+  onClose,
+  children,
+}: {
+  state: StoreState;
+  choices: readonly KindChoice[];
+  /** The menu's accessible name, e.g. "New tab". */
+  label: string;
+  /** Placement classes. */
+  className?: string;
+  style?: CSSProperties;
+  /** CSS selector of the button(s) that open the row: clicks on them are not "outside", and focus returns there. */
+  opener: string;
+  onPick: (choice: KindChoice) => void;
+  /** A last "…" icon: start with a first prompt or a profile (a dialog). */
+  onMore?: () => void;
+  onClose: () => void;
+  /** Extra items or notes under the icons. */
+  children?: ReactNode;
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  // Focus goes back to the button that opened the row (Safari does not focus a clicked button), else to where it was.
+  const [back] = useState(() => document.querySelector<HTMLElement>(opener) ?? (document.activeElement as HTMLElement | null));
+  useOverlay(el);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    const row = el.current!;
+    (row.querySelector<HTMLElement>(`${KIND}:not([aria-disabled="true"])`) ?? row.querySelector<HTMLElement>(KIND) ?? row).focus();
+    const down = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (t && !row.contains(t) && !t.closest(opener)) closeRef.current();
+    };
+    document.addEventListener("mousedown", down);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      const now = document.activeElement;
+      if ((!now || now === document.body || row.contains(now)) && back?.isConnected && back !== document.body) back.focus();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      return closeRef.current();
+    }
+    const kinds = [...e.currentTarget.querySelectorAll<HTMLElement>(KIND)];
+    // Tab moves along the row; past either end of the whole menu it closes it.
+    if (e.key === "Tab") {
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button")];
+      if (e.target === (e.shiftKey ? all[0] : all.at(-1))) closeRef.current();
+      return;
+    }
+    if (!kinds.includes(e.target as HTMLElement)) return;
+    const key = e.key === "ArrowDown" ? "ArrowRight" : e.key === "ArrowUp" ? "ArrowLeft" : e.key;
+    if (moveFocus(kinds, key, false)) e.preventDefault();
+  };
+
+  const kinds = state.agentKinds;
+  return (
+    <div
+      ref={el}
+      className={`menu kind-row ${className ?? ""}`}
+      style={style}
+      role="menu"
+      aria-label={label}
+      aria-orientation="horizontal"
+      tabIndex={-1}
+      onKeyDown={onKey}
+    >
+      <div className="kind-row-items">
+        {choices.map((id) => {
+          const c = choiceDef(id, state);
+          if (id === "terminal" || id === "browser") return <KindButton key={id} choice={c} tip={c.label} onPick={onPick} />;
+          const k = kinds?.find((x) => x.id === id);
+          const tip = !kinds
+            ? (state.errors.agentKinds ?? "Checking…")
+            : !k
+              ? `${c.label}: not known to the daemon`
+              : !k.installed
+                ? `${k.command} not on PATH`
+                : startSkipsPrompts(k, state.agentSettings)
+                  ? `${c.label} (skips permission prompts)`
+                  : c.label;
+          return <KindButton key={id} choice={c} tip={tip} disabled={!k?.installed} onPick={onPick} />;
+        })}
+        {onMore ? <KindButton choice={MORE} tip={MORE.label} onPick={onMore} /> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** One icon of the row: its name is the label, the tooltip adds the state (missing CLI, skipped prompts). */
+function KindButton({ choice, tip, disabled = false, onPick }: { choice: ChoiceDef; tip: string; disabled?: boolean; onPick: (c: KindChoice) => void }) {
+  const { anchorProps, tooltip } = useTooltip<HTMLButtonElement>(tip, tip !== choice.label);
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        className="icon-btn kind-btn"
+        aria-label={choice.label}
+        aria-disabled={disabled || undefined}
+        data-kind={choice.id}
+        {...anchorProps}
+        onClick={() => !disabled && onPick(choice.id)}
+      >
+        <Icon icon={choice.icon} size={ICON.md} />
+      </button>
+      {tooltip}
+    </>
+  );
+}

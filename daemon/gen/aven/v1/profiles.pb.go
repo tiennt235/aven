@@ -49,9 +49,13 @@ type AgentProfile struct {
 	// of the chosen one.
 	NewWorktree bool `protobuf:"varint,13,opt,name=new_worktree,json=newWorktree,proto3" json:"new_worktree,omitempty"`
 	// Absolute path of the YAML file (read only).
-	Path          string `protobuf:"bytes,14,opt,name=path,proto3" json:"path,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Path string `protobuf:"bytes,14,opt,name=path,proto3" json:"path,omitempty"`
+	// Skip the CLI's permission prompts; unset follows the machine setting
+	// (AgentSettings.skip_permissions), except that a profile with a
+	// permission_mode keeps that mode unless this is set to true.
+	SkipPermissions *bool `protobuf:"varint,15,opt,name=skip_permissions,json=skipPermissions,proto3,oneof" json:"skip_permissions,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AgentProfile) Reset() {
@@ -180,6 +184,13 @@ func (x *AgentProfile) GetPath() string {
 		return x.Path
 	}
 	return ""
+}
+
+func (x *AgentProfile) GetSkipPermissions() bool {
+	if x != nil && x.SkipPermissions != nil {
+		return *x.SkipPermissions
+	}
+	return false
 }
 
 type McpServer struct {
@@ -615,7 +626,7 @@ var File_aven_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_aven_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"\x16aven/v1/profiles.proto\x12\aaven.v1\"\x8e\x05\n" +
+	"\x16aven/v1/profiles.proto\x12\aaven.v1\"\xd3\x05\n" +
 	"\fAgentProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x12\n" +
@@ -633,13 +644,15 @@ const file_aven_v1_profiles_proto_rawDesc = "" +
 	"extra_args\x18\v \x03(\tR\textraArgs\x120\n" +
 	"\x03env\x18\f \x03(\v2\x1e.aven.v1.AgentProfile.EnvEntryR\x03env\x12!\n" +
 	"\fnew_worktree\x18\r \x01(\bR\vnewWorktree\x12\x12\n" +
-	"\x04path\x18\x0e \x01(\tR\x04path\x1aQ\n" +
+	"\x04path\x18\x0e \x01(\tR\x04path\x12.\n" +
+	"\x10skip_permissions\x18\x0f \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01\x1aQ\n" +
 	"\x0fMcpServersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
 	"\x05value\x18\x02 \x01(\v2\x12.aven.v1.McpServerR\x05value:\x028\x01\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa9\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x13\n" +
+	"\x11_skip_permissions\"\xa9\x02\n" +
 	"\tMcpServer\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12\x12\n" +
 	"\x04args\x18\x02 \x03(\tR\x04args\x12-\n" +
@@ -725,6 +738,7 @@ func file_aven_v1_profiles_proto_init() {
 	if File_aven_v1_profiles_proto != nil {
 		return
 	}
+	file_aven_v1_profiles_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

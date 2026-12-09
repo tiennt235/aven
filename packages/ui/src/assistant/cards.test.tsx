@@ -60,7 +60,7 @@ describe("assistant action cards", () => {
   it("shows what will run, then Run goes running → done with an in-app link", async () => {
     const { d, wt } = seeded();
     d.assistant.script = () => [
-      { action: { tool: "start_agent", title: "Start agent reviewer on fix-login", machineName: "laptop (host)", paramsJson: JSON.stringify({ worktree_id: wt.id, worktree: "fix-login", profile: "reviewer", kind: "claude-code", prompt: "Review the auth change" }) } },
+      { action: { tool: "start_agent", title: "Start agent reviewer on fix-login", machineName: "laptop (host)", paramsJson: JSON.stringify({ worktree_id: wt.id, worktree: "fix-login", profile: "reviewer", kind: "claude-code", prompt: "Review the auth change", skip_permissions: true }) } },
       { text: "I proposed starting the reviewer." },
     ];
     let finish: (() => void) | null = null;
@@ -81,6 +81,7 @@ describe("assistant action cards", () => {
       ["Profile", "reviewer"],
       ["Kind", "claude-code"],
       ["Prompt", "Review the auth change"],
+      ["Skips permission prompts", "yes"],
     ]);
     expect(resolves(d)).toHaveLength(0);
 

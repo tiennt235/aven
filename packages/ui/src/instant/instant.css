@@ -1,7 +1,13 @@
 /* Instant sessions: floating button and window. Above page content and
    toasts' layer below; under modal dialogs (z-index 60). */
 
-.instant-fab-root { position: fixed; right: 20px; bottom: 20px; z-index: 45; }
+/* left/top come from fab.ts: a corner of the main area, following it as panels and the window change. */
+.instant-fab-root {
+  position: fixed; z-index: 45;
+  transition: left var(--duration-panel) var(--ease-out), top var(--duration-panel) var(--ease-out);
+}
+.instant-fab-root.dragging { transition: none; }
+.instant-fab-root.dragging .instant-fab { cursor: grabbing; }
 .instant-fab-root[hidden] { display: none; }
 .instant-fab {
   position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-xl);
@@ -20,14 +26,14 @@
 }
 
 /* The new-tab row: icon buttons only, their names in tooltips. */
-.menu.instant-menu { width: max-content; min-width: 0; max-width: 260px; padding: 4px; }
 .instant-menu.fab { position: absolute; right: 0; bottom: calc(100% + 8px); top: auto; }
+.fab-tl .instant-menu.fab, .fab-tr .instant-menu.fab { top: calc(100% + 8px); bottom: auto; }
+.fab-tl .instant-menu.fab, .fab-bl .instant-menu.fab { left: 0; right: auto; }
+.instant-fab-place { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); display: flex; flex-direction: column; }
+.instant-fab-place .menu-item { width: 100%; font-size: var(--text-xs); }
+.instant-fab-place .menu-item { display: flex; align-items: center; gap: 6px; }
+.instant-fab-check { display: inline-grid; place-items: center; width: 14px; color: var(--aven-accent); }
 .instant-menu.tabs { position: absolute; left: 8px; right: auto; top: calc(100% + 2px); z-index: 5; }
-.instant-kinds { display: flex; gap: 2px; }
-.instant-kind { width: 32px; height: 32px; color: var(--foreground); }
-.instant-kind:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--surface-hover); }
-.instant-kind[aria-disabled="true"] { opacity: 0.4; cursor: default; }
-.instant-menu .instant-kind[aria-disabled="true"]:hover { background: transparent; color: var(--foreground); }
 .instant-background { width: 100%; margin-top: 4px; font-size: var(--text-xs); white-space: normal; text-align: left; }
 .instant-menu-error { margin: 4px 2px 0; font-size: var(--text-xs); }
 .instant-web-label { max-width: 180px; }
@@ -87,5 +93,5 @@
   }
   .instant-window.sheet .instant-titlebar { padding-top: 8px; }
   .instant-fab-root { right: 14px; bottom: 14px; }
-  .menu.instant-menu { max-width: calc(100vw - 28px); }
+  .menu.kind-row.instant-menu { max-width: calc(100vw - 28px); }
 }

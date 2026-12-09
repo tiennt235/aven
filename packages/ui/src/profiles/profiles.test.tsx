@@ -144,8 +144,13 @@ describe("profile drafts", () => {
         docs: { url: "https://m.example/mcp", headers: { "X-Team": "aven" } },
       },
       newWorktree: true,
+      skipPermissions: false,
     });
     const d = toDraft(p);
+    // An explicit "ask" survives the form; unset stays unset.
+    expect(d.skipPermissions).toBe("off");
+    expect(fromDraft(d).profile.skipPermissions).toBe(false);
+    expect("skipPermissions" in fromDraft({ ...d, skipPermissions: "" }).profile).toBe(false);
     expect(d.allowedTools).toBe("Read\nBash(git *)");
     expect(d.env).toBe("A=x=y\nB=2");
     expect(d.mcp.map((m) => [m.name, m.transport])).toEqual([

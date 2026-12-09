@@ -30,6 +30,15 @@ function seeded() {
   return { d, remote, wt };
 }
 
+/** The tab strip's + row, then its "…": the Start agent dialog. */
+async function openStartDialog() {
+  const plus = await screen.findByRole("button", { name: "New tab" });
+  await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+  fireEvent.click(plus);
+  fireEvent.click(within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Start with a prompt or profile…" }));
+  await screen.findByRole("dialog", { name: /^Start agent in / });
+}
+
 function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
   const conn = fakeConnection(d);
   conn.connect();
@@ -38,8 +47,17 @@ function start(d: FakeDaemon, props: Partial<Parameters<typeof App>[0]> = {}) {
 
 
 describe("Settings", () => {
+  it("drops the old per-device instant skip-permissions setting without touching the machine's", async () => {
+    localStorage.setItem("aven.settings", JSON.stringify({ openUrlsIn: "aven", instantClaudeSkipPermissions: false }));
+    vi.resetModules();
+    const fresh = await import("./settings.js");
+    expect(fresh.getSettings()).toEqual({ ...fresh.defaultSettings(), openUrlsIn: "aven" });
+    expect(fresh.getSettings()).not.toHaveProperty("instantClaudeSkipPermissions");
+    localStorage.removeItem("aven.settings");
+  });
+
   it("shows remote access, the browser setting, profiles link and daemon facts on the desktop", async () => {
-    const { d } = seeded();
+    const { d, remote } = seeded();
     start(d, { localClient: true });
     await openFromWorkspace("Settings");
     const ra = await screen.findByRole("region", { name: "Remote access" });
@@ -56,12 +74,17 @@ describe("Settings", () => {
     expect(about.textContent).toContain("Protocol");
     expect(about.textContent).toContain("local socket");
 
-    // Instant Claude Code skips its permission prompts unless turned off here.
-    const skip = within(screen.getByRole("region", { name: "Agents" })).getByRole("checkbox", { name: "Instant Claude Code: skip permission prompts" });
-    expect(skip).toHaveProperty("checked", true);
-    fireEvent.click(skip);
-    expect(getSettings().instantClaudeSkipPermissions).toBe(false);
-    expect(skip).toHaveProperty("checked", false);
+    // Skipping permission prompts is each machine's own setting, on by default.
+    const agents = within(screen.getByRole("region", { name: "Agents" }));
+    const skipLabel = "Skip permission prompts when starting agents (Claude Code: --dangerously-skip-permissions; Codex: --dangerously-bypass-approvals-and-sandbox)";
+    const skips = await agents.findAllByRole("checkbox", { name: new RegExp(`^${skipLabel.replace(/[()]/g, "\\$&")}`) });
+    expect(skips.map((c) => c.closest("label")!.textContent)).toEqual([`${skipLabel} · laptop`, `${skipLabel} · build-01`]);
+    await waitFor(() => expect(skips.map((c) => (c as HTMLInputElement).checked)).toEqual([true, true]));
+    expect(agents.getByText("When on, agents started on that machine run commands and edit files there without asking you first.")).toBeTruthy();
+    fireEvent.click(skips[0]!);
+    await waitFor(() => expect(d.skipPermissions).toBe(false));
+    expect(remote.skipPermissions).toBe(true);
+    expect(skips[0]).toHaveProperty("checked", false);
 
     fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open agent profiles" }));
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
@@ -128,8 +151,8 @@ describe("Profiles", () => {
     const { d, wt } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Start agent" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Start with profile…" }));
+    await openStartDialog();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start with profile…" }));
     const dialog = await screen.findByRole("dialog", { name: "Start with profile" });
     const profile = await within(dialog).findByRole("combobox", { name: "Profile" });
     await waitFor(() => expect((profile as HTMLSelectElement).options.length).toBe(2));
@@ -193,15 +216,14 @@ describe("web view overlap", () => {
     const shown = { x: 700, y: 120, width: 500, height: 500 };
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));
 
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    // The + row is a menu over the pane's corner.
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
     await waitFor(() => expect(rec.bounds().at(-1)).toBeNull());
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(within(screen.getByRole("menu", { name: "New tab" })).getAllByRole("menuitem")[0]!, { key: "Escape" });
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));
 
     // A dialog covers everything.
-    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Start with profile…" }));
-    await screen.findByRole("dialog");
+    await openStartDialog();
     expect(rec.bounds().at(-1)).toBeNull();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close dialog" }));
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));

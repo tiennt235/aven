@@ -61,6 +61,8 @@ case "$1" in
   --version) echo "2.1.335 (Claude Code)"; exit 0 ;;
   --help) echo "  --tools <tools...>"; echo "  --include-partial-messages"; exit 0 ;;
 esac
+# An agent started with the prompt PRINT-ARGV prints its arguments and waits.
+case " $* " in *" PRINT-ARGV "*) echo "argv: $* :end"; exec sleep 30 ;; esac
 prompt=$(cat)
 # The assistant: a short stream-json run, or a slow one to cancel, or one
 # that proposes a worktree through avend mcp (PROPOSE <project>).
@@ -441,6 +443,30 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.stopAgent(a.id);
     await expect(client.startAgent({ kind: "shell", argv: ["true"] })).rejects.toThrow(/worktree_id is required/);
   });
+  it.skipIf(win)("starts Claude Code skipping permission prompts as the machine setting says", async () => {
+    expect(await client.getAgentSettings()).toMatchObject({ skipPermissions: true });
+    const kinds = await client.listAgentKinds();
+    expect(kinds.find((k) => k.id === "claude-code")?.skipPermissionsFlag).toBe("--dangerously-skip-permissions");
+    const cwd = mkdtempSync(join(dir, "skip-"));
+    const run = async (skipPermissions?: boolean) => {
+      const a = await client.startAgent({ kind: "claude-code", instant: true, cwd, prompt: "PRINT-ARGV", ...(skipPermissions === undefined ? {} : { skipPermissions }) });
+      const out = await outputUntil(a.sessionId, ":end");
+      await client.stopAgent(a.id);
+      return { a, flags: out.split(/\s+/).filter((w) => w === "--dangerously-skip-permissions").length };
+    };
+    let r = await run();
+    expect([r.a.skipPermissions, r.flags]).toEqual([true, 1]);
+
+    expect(await client.setAgentSettings({ skipPermissions: false })).toMatchObject({ skipPermissions: false });
+    r = await run();
+    expect([r.a.skipPermissions, r.flags]).toEqual([false, 0]);
+    // The request overrides the setting.
+    r = await run(true);
+    expect([r.a.skipPermissions, r.flags]).toEqual([true, 1]);
+    expect((await client.listAgents({ instant: true })).find((x) => x.id === r.a.id)?.skipPermissions).toBe(true);
+    await client.setAgentSettings({ skipPermissions: true });
+  });
+
   it.skipIf(win)("records Claude Code usage from avend statusline and streams machine stats", async () => {
     const events: string[] = [];
     const sub = client.watchEvents((e) => {

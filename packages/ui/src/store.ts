@@ -9,6 +9,7 @@ import type {
   UrlOpenRequested,
   Agent,
   AgentKind,
+  AgentSettings,
   AvenClient,
   CheckLog,
   Event,
@@ -34,6 +35,7 @@ export type Section =
   | "sessions"
   | "agents"
   | "agentKinds"
+  | "agentSettings"
   | "events"
   | "github"
   | "prs"
@@ -53,6 +55,8 @@ export interface StoreState {
   agents: ReadonlyMap<string, Agent>;
   /** null until listed. */
   agentKinds: AgentKind[] | null;
+  /** This machine's agent settings; null until fetched, and on a daemon without them. */
+  agentSettings: AgentSettings | null;
   /** null until fetched. */
   github: GitHubStatus | null;
   /** PR tracking state by worktree id. */
@@ -99,6 +103,7 @@ const empty: StoreState = {
   sessions: new Map(),
   agents: new Map(),
   agentKinds: null,
+  agentSettings: null,
   github: null,
   prs: new Map(),
   machines: new Map(),
@@ -477,6 +482,8 @@ export class Store {
       c.listSessions(),
       c.listAgents(),
       c.listAgentKinds(),
+      // An older avend has no agent settings: it never skips prompts by itself.
+      c.getAgentSettings().catch((e: unknown) => (isUnimplemented(e) ? null : Promise.reject(e))),
       c.getGitHubStatus(),
       c.listPullRequests(),
       this.host ? c.listMachines() : Promise.resolve([]),
@@ -486,7 +493,7 @@ export class Store {
       c.listBrowsers(),
     ]);
     if (!current()) return;
-    const [info, projects, worktrees, sessions, agents, kinds, github, prs, machines, transfers, ports, forwards, browsers] = results;
+    const [info, projects, worktrees, sessions, agents, kinds, agentSettings, github, prs, machines, transfers, ports, forwards, browsers] = results;
     const next: Partial<StoreState> = { loaded: true };
     const errors = { ...this.state.errors };
     const take = <T>(section: Section, r: PromiseSettledResult<T>, ok: (v: T) => void) => {
@@ -503,6 +510,7 @@ export class Store {
     take("sessions", sessions, (v) => (next.sessions = byId(v)));
     take("agents", agents, (v) => (next.agents = byId(v)));
     take("agentKinds", kinds, (v) => (next.agentKinds = v));
+    take("agentSettings", agentSettings, (v) => (next.agentSettings = v));
     take("github", github, (v) => (next.github = v));
     take("prs", prs, (v) => (next.prs = new Map(v.map((p) => [p.worktreeId, p]))));
     take("machines", machines, (v) => (next.machines = byId(v)));
@@ -553,6 +561,8 @@ export class Store {
         return this.put("agents", k.value);
       case "agentRemoved":
         return this.drop("agents", k.value);
+      case "agentSettingsChanged":
+        return this.set({ agentSettings: k.value });
       case "pullRequestUpserted":
         return this.putPrs([k.value]);
       case "machineUpserted":

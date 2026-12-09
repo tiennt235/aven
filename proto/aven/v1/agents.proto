@@ -13,6 +13,9 @@ message AgentKind {
   bool installed = 4;
   // From `<command> --version` when installed.
   string version = 5;
+  // The flag that skips the CLI's permission prompts (Claude Code:
+  // --dangerously-skip-permissions); empty when the kind has none.
+  string skip_permissions_flag = 6;
 }
 
 message AgentKindList {
@@ -57,6 +60,9 @@ message Agent {
   bool instant = 12;
   // Working directory of the agent's session.
   string cwd = 13;
+  // Started with its kind's skip_permissions_flag: it runs commands and
+  // edits files without asking.
+  bool skip_permissions = 14;
 }
 
 message AgentList {
@@ -87,6 +93,10 @@ message StartAgentRequest {
   string cwd = 8;
   // Start an instant agent: no worktree, runs in cwd (see Agent.instant).
   bool instant = 9;
+  // Skip the CLI's permission prompts (AgentKind.skip_permissions_flag).
+  // Unset: the profile's skip_permissions, else the machine's
+  // AgentSettings.skip_permissions. Kinds without a flag ignore it.
+  optional bool skip_permissions = 10;
 }
 
 message StopAgentRequest {
@@ -102,4 +112,18 @@ message ReportAgentHookRequest {
   string event = 2;
   // Raw JSON the CLI wrote to the hook's stdin.
   bytes payload_json = 3;
+}
+
+// Per-machine agent settings, kept by that machine's daemon.
+message GetAgentSettingsRequest {}
+
+message SetAgentSettingsRequest {
+  // Unset leaves it as it is.
+  optional bool skip_permissions = 1;
+}
+
+message AgentSettings {
+  // Agents start with their kind's skip_permissions_flag unless the start
+  // request or profile says otherwise. Default true.
+  bool skip_permissions = 1;
 }

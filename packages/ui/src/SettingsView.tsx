@@ -22,6 +22,7 @@ export function SettingsView({
   pickDirectory,
   assistant,
   projectsFolder,
+  agentPermissions,
   updates,
   updateView,
 }: {
@@ -36,6 +37,8 @@ export function SettingsView({
   assistant?: ReactNode;
   /** Settings › Projects folder (where clones go, per machine). */
   projectsFolder?: ReactNode;
+  /** Settings › Agents: skip permission prompts, per machine. */
+  agentPermissions?: ReactNode;
   /** The desktop shell's updater; web clients have none and show no Updates section. */
   updates?: UpdatesHost | undefined;
   updateView?: UpdateView | null;
@@ -131,18 +134,7 @@ export function SettingsView({
         <button type="button" className="btn" onClick={onProfiles}>
           Open agent profiles
         </button>
-        <label className="setting setting-check">
-          <input
-            type="checkbox"
-            checked={settings.instantClaudeSkipPermissions}
-            onChange={(e) => setSetting("instantClaudeSkipPermissions", e.target.checked)}
-          />
-          <span>Instant Claude Code: skip permission prompts</span>
-        </label>
-        <p className="quiet">
-          Claude Code started from the instant-session window runs with --dangerously-skip-permissions. Worktree agents and profiles are
-          not affected. Saved on this device.
-        </p>
+        {agentPermissions}
       </section>
 
       {assistant ? (

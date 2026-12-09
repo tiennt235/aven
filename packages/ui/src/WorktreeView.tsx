@@ -1,4 +1,4 @@
-import { PanelRight, Plus, SquareTerminal, X } from "lucide-react";
+import { PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { MenuButton, MenuItem, MenuLabel } from "./primitives/Menu.js";
 import { useNarrower } from "./useWidth.js";
@@ -14,7 +14,9 @@ import { RemoveWorktreeConfirm } from "./forms.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
 import { byCreated, isExited, sessionLabel, statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
-import { StartAgentMenu } from "./StartAgentMenu.js";
+import { StartAgentForm } from "./create/QuickCreate.js";
+import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
+import { NewTabButton } from "./kinds/NewTabButton.js";
 import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
 import { useAction } from "./useAction.js";
@@ -61,6 +63,8 @@ export function WorktreeView({
   onDistill?: (text: string, sessionId: string) => void;
 }) {
   const [withProfile, setWithProfile] = useState(false);
+  // The + row's "…": an agent with a first prompt, or a profile.
+  const [withPrompt, setWithPrompt] = useState(false);
   const [removing, setRemoving] = useState(false);
   const action = useAction();
   const connected = state.client !== null;
@@ -87,6 +91,11 @@ export function WorktreeView({
   const newShell = async () => {
     const s = await action.run(() => store.createSession(worktree.id, 120, 32));
     if (s) onActivate(s.id);
+  };
+  /** The + row's Claude Code or Codex: the Start agent menu's call, no prompt; the daemon decides skip_permissions. */
+  const newAgent = async (kind: string) => {
+    const a = await action.run(() => store.startAgent(worktree.id, kind, "", 120, 32));
+    if (a?.sessionId) onActivate(a.sessionId);
   };
   const close = async (id: string) => {
     await action.run(() => store.killSession(id, true));
@@ -170,14 +179,6 @@ export function WorktreeView({
               ) : null}
             </>
           )}
-          <StartAgentMenu
-            store={store}
-            state={state}
-            worktreeId={worktree.id}
-            disabled={!connected}
-            onStarted={(a) => a.sessionId && onActivate(a.sessionId)}
-            onStartWithProfile={state.client ? () => setWithProfile(true) : undefined}
-          />
           {!worktree.isMain && !compact ? (
             <button type="button" className="btn ghost" disabled={!connected} onClick={() => setRemoving((v) => !v)}>
               Remove
@@ -216,6 +217,25 @@ export function WorktreeView({
         </div>
       </header>
 
+      {withPrompt ? (
+        <Modal title={`Start agent in ${worktreeLabel(worktree, project?.name)}`} onClose={() => setWithPrompt(false)}>
+          <StartAgentForm
+            store={store}
+            state={state}
+            worktreeId={worktree.id}
+            onStarted={(a) => {
+              setWithPrompt(false);
+              if (a.sessionId) onActivate(a.sessionId);
+            }}
+            onCancel={() => setWithPrompt(false)}
+          />
+          {state.client ? (
+            <button type="button" className="btn ghost" onClick={() => (setWithPrompt(false), setWithProfile(true))}>
+              Start with profile…
+            </button>
+          ) : null}
+        </Modal>
+      ) : null}
       {withProfile && state.client ? (
         <Modal title="Start with profile" onClose={() => setWithProfile(false)}>
           <StartWithProfile
@@ -268,6 +288,7 @@ export function WorktreeView({
                       </span>
                     )}
                     <span>{sessionLabel(s, agent)}</span>
+                    <SkipsPromptsMark agent={agent} />
                     {isStopping ? (
                       <span className="tab-status">stopping…</span>
                     ) : agent ? (
@@ -289,16 +310,12 @@ export function WorktreeView({
                 </div>
               );
             })}
-            <button
-              type="button"
-              className="tab-new"
-              title="New shell"
-              aria-label="New shell"
+            <NewTabButton
+              state={state}
               disabled={!connected || action.busy}
-              onClick={newShell}
-            >
-              <Icon icon={Plus} />
-            </button>
+              onPick={(c) => void (c === "terminal" ? newShell() : newAgent(c))}
+              onMore={() => setWithPrompt(true)}
+            />
             {action.error ? <span className="quiet tab-error">{action.error}</span> : null}
           </div>
           {hiddenHere.length > 0 ? (

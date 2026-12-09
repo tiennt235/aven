@@ -1,8 +1,6 @@
-import { CodeXml, Globe, Maximize2, Minimize2, Minus, Plus, Sparkles, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Globe, Maximize2, Minimize2, Minus, Plus, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "../primitives/IconButton.js";
 import { tablistKeys } from "../primitives/Tabs.js";
-import { moveFocus } from "../primitives/focus.js";
-import { useTooltip } from "../primitives/Tooltip.js";
 import { Icon, ICON } from "../icons.js";
 import {
   useCallback,
@@ -10,8 +8,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { SessionState, type Session } from "@aven/protocol";
 import type { BrowserPanes, PaneState, WebTab } from "../browserHost.js";
@@ -20,7 +18,8 @@ import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
 import { isExited, sessionLabel, statusClass, statusLabel } from "../model.js";
 import { useOverlay } from "../overlay.js";
-import { useSettings } from "../settings.js";
+import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
+import { KindRow, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
 import { TerminalPane } from "../TerminalPane.js";
 import { isWebUrl } from "../urls.js";
@@ -36,18 +35,11 @@ import {
   type Edge,
   type WindowLayout,
 } from "./layout.js";
+import { CORNERS, DEFAULT_PLACE, FAB_INSET, FAB_SIZE, loadFabPlace, nearestCorner, saveFabPlace, useFabPosition, type Corner, type FabPlace } from "./fab.js";
 import "./instant.css";
 
-/** What the row can start. Agent kinds are daemon AgentKind ids; "browser" is a web tab (desktop only). */
-type Choice = "terminal" | "claude-code" | "codex" | "browser";
-const CHOICES: readonly { id: Choice; label: string; icon: LucideIcon }[] = [
-  { id: "terminal", label: "Terminal", icon: SquareTerminal },
-  { id: "claude-code", label: "Claude Code", icon: Sparkles },
-  { id: "codex", label: "Codex", icon: CodeXml },
-  { id: "browser", label: "Browser tab", icon: Globe },
-];
-/** Claude Code's flag for running without permission prompts (Settings › Agents). */
-export const SKIP_PERMISSIONS_FLAG = "--dangerously-skip-permissions";
+type Choice = KindChoice;
+const INSTANT_CHOICES: readonly KindChoice[] = ["terminal", "claude-code", "codex", "browser"];
 /** The BrowserPanes key of the instant window's web tabs. */
 export const INSTANT_PANE = "instant";
 const noPanes: Record<string, PaneState> = {};
@@ -56,10 +48,6 @@ const noSubscribe = () => () => {};
 const INITIAL_COLS = 100;
 const INITIAL_ROWS = 28;
 const NARROW = "(max-width: 640px)";
-/** The button's distance from the right and bottom edges (instant.css), and its size. */
-const FAB_INSET = 20;
-const FAB_INSET_NARROW = 14;
-const FAB_SIZE = 46;
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 const shortcutLabel = isMac ? "⇧⌘`" : "Ctrl+Shift+`";
 
@@ -86,7 +74,6 @@ type Item = { kind: "session"; id: string; session: Session; at: number } | { ki
  */
 export function InstantSessions({ state, pickDirectory, reveal, startRequest, browser }: InstantSessionsProps) {
   const client = state.client;
-  const settings = useSettings();
   const [layout, setLayoutState] = useState<WindowLayout>(loadLayout);
   const setLayout = useCallback((fn: (l: WindowLayout) => WindowLayout) => {
     setLayoutState((l) => {
@@ -112,7 +99,24 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const narrow = useMedia(NARROW);
-  const fabAt = useFabOffset(narrow ? FAB_INSET_NARROW : FAB_INSET);
+  // The button: a corner of the main area (fab.ts), dragged to another corner or moved from its menu.
+  const [place, setPlaceState] = useState<FabPlace>(loadFabPlace);
+  const setPlace = (p: FabPlace | null) => {
+    saveFabPlace(p);
+    setPlaceState(p ?? DEFAULT_PLACE);
+  };
+  const fabAt = useFabPosition(place, narrow);
+  const [fabDrag, setFabDrag] = useState<{ left: number; top: number } | null>(null);
+  const fabPointer = useRef<{ id: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
+  /** A drag just ended: the click that follows does not open the menu. */
+  const dragged = useRef(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  /** A corner picked in the menu: the menu closes (the button moves away from under it); focus stays on the button. */
+  const movedTo = (p: FabPlace | null) => {
+    setPlace(p);
+    setMoveOpen(false);
+    setMenu(null);
+  };
 
   // Browser tabs live in the shared BrowserPanes under INSTANT_PANE; when each opened orders them among the sessions.
   const paneStates = useSyncExternalStore(browser?.subscribe ?? noSubscribe, browser?.getState ?? (() => noPanes));
@@ -257,9 +261,8 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
       if (choice === "terminal") {
         session = await client.createSession({ instant: true, cwd, cols: INITIAL_COLS, rows: INITIAL_ROWS });
       } else {
-        // Only instant Claude Code skips its prompts, and only while the setting is on.
-        const argv = choice === "claude-code" && settings.instantClaudeSkipPermissions ? [SKIP_PERMISSIONS_FLAG] : [];
-        const a = await client.startAgent({ kind: choice, instant: true, cwd, argv, cols: INITIAL_COLS, rows: INITIAL_ROWS });
+        // Whether it skips permission prompts is the machine's setting (Settings › Agents), applied by the daemon.
+        const a = await client.startAgent({ kind: choice, instant: true, cwd, cols: INITIAL_COLS, rows: INITIAL_ROWS });
         session = (await client.listSessions({ instant: true })).find((s) => s.id === a.sessionId);
       }
       if (session) {
@@ -366,9 +369,14 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
 
   return (
     <>
-      <div className="instant-fab-root" ref={fab} hidden={narrow && open} style={fabStyle(fabAt, narrow ? FAB_INSET_NARROW : FAB_INSET)}>
+      <div
+        className={`instant-fab-root fab-${narrow ? "br" : place.corner} ${fabDrag ? "dragging" : ""}`}
+        ref={fab}
+        hidden={narrow && open}
+        style={{ left: (fabDrag ?? fabAt).left, top: (fabDrag ?? fabAt).top }}
+      >
         {menu === "fab" ? (
-          <KindRow
+          <InstantKindRow
             state={state}
             onPick={(c) => void start(c)}
             error={items.length === 0 ? error : null}
@@ -376,9 +384,18 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             onShowBackground={showWindow}
             placement="fab"
             browser={Boolean(browser)}
-            skipPermissions={settings.instantClaudeSkipPermissions}
-            onClose={() => setMenu(null)}
-          />
+            onClose={() => (setMenu(null), setMoveOpen(false))}
+          >
+            {narrow ? null : (
+              <FabPlaceItems
+                place={place}
+                open={moveOpen}
+                onToggle={() => setMoveOpen((v) => !v)}
+                onMove={(corner) => movedTo({ corner, dx: FAB_INSET, dy: FAB_INSET })}
+                onReset={() => movedTo(null)}
+              />
+            )}
+          </InstantKindRow>
         ) : null}
         <button
           type="button"
@@ -389,8 +406,51 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
           aria-expanded={menu === "fab"}
           disabled={!client || busy}
           onClick={() => {
+            if (dragged.current) return void (dragged.current = false);
             if (!open && items.length > 0) return showWindow();
             setMenu((m) => (m === "fab" ? null : "fab"));
+          }}
+          // Right-click: the menu with Move to corner open (not on phones, where it does not move).
+          onContextMenu={(e) => {
+            if (narrow) return;
+            e.preventDefault();
+            setMoveOpen(true);
+            setMenu("fab");
+          }}
+          // Drag (pointer capture) to another corner of the main area; under 5px it stays a click.
+          onPointerDown={(e) => {
+            if (narrow || e.button !== 0) return;
+            fabPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: fabAt.left, top: fabAt.top, moved: false };
+          }}
+          onPointerMove={(e) => {
+            const p = fabPointer.current;
+            if (!p || p.id !== e.pointerId) return;
+            const dx = e.clientX - p.x;
+            const dy = e.clientY - p.y;
+            if (!p.moved && Math.hypot(dx, dy) < 5) return;
+            if (!p.moved) {
+              p.moved = true;
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              setMenu(null);
+            }
+            const a = fabAt.area;
+            setFabDrag({ left: Math.min(Math.max(p.left + dx, a.left), a.right - FAB_SIZE), top: Math.min(Math.max(p.top + dy, a.top), a.bottom - FAB_SIZE) });
+          }}
+          onPointerUp={(e) => {
+            const p = fabPointer.current;
+            fabPointer.current = null;
+            if (!p?.moved) return;
+            e.currentTarget.releasePointerCapture?.(e.pointerId);
+            dragged.current = true;
+            const a = fabAt.area;
+            const left = Math.min(Math.max(p.left + e.clientX - p.x, a.left), a.right - FAB_SIZE);
+            const top = Math.min(Math.max(p.top + e.clientY - p.y, a.top), a.bottom - FAB_SIZE);
+            setPlace({ corner: nearestCorner(a, left + FAB_SIZE / 2, top + FAB_SIZE / 2), dx: FAB_INSET, dy: FAB_INSET });
+            setFabDrag(null);
+          }}
+          onPointerCancel={() => {
+            fabPointer.current = null;
+            setFabDrag(null);
           }}
         >
           <span aria-hidden className="instant-fab-glyph">
@@ -452,6 +512,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                         </span>
                       )}
                       <span>{label}</span>
+                      <SkipsPromptsMark agent={agent} />
                       {agent ? <span className="tab-status">{statusLabel(agent.status)}</span> : null}
                       {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
                     </button>
@@ -488,7 +549,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
               <IconButton icon={Minus} label="Minimize" onClick={() => setLayout((l) => ({ ...l, minimized: true }))} />
             </div>
             {menu === "tabs" ? (
-              <KindRow
+              <InstantKindRow
                 state={state}
                 onPick={(c) => void start(c)}
                 error={null}
@@ -496,7 +557,6 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                 onShowBackground={showWindow}
                 placement="tabs"
                 browser={Boolean(browser)}
-                skipPermissions={settings.instantClaudeSkipPermissions}
                 onClose={() => setMenu(null)}
               />
             ) : null}
@@ -556,16 +616,8 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   );
 }
 
-const KIND = ".instant-kind";
-
-/**
- * What a new tab can be, as a row of icon buttons: Terminal, Claude Code,
- * Codex and (desktop) Browser tab. An agent whose CLI is missing stays
- * focusable but disabled, its tooltip saying why. Arrow keys, Home and End
- * move along the row as Tab does; Enter starts; Escape, a click outside or
- * Tab past either end closes it.
- */
-function KindRow({
+/** The instant window's KindRow: Browser tab on the desktop, and a "running in background" item. */
+function InstantKindRow({
   state,
   onPick,
   error,
@@ -573,89 +625,30 @@ function KindRow({
   onShowBackground,
   placement,
   browser,
-  skipPermissions,
   onClose,
+  children,
 }: {
   state: StoreState;
   onPick: (choice: Choice) => void;
+  children?: ReactNode;
   error: string | null;
   background: Session[];
   onShowBackground: () => void;
   placement: "fab" | "tabs";
   /** Offer a browser tab (the desktop shell's embedded browser). */
   browser: boolean;
-  skipPermissions: boolean;
   onClose: () => void;
 }) {
-  const el = useRef<HTMLDivElement>(null);
-  // Focus goes back to the button that opened the row (Safari does not focus a clicked button), else to where it was.
-  const [opener] = useState(
-    () => document.querySelector<HTMLElement>(placement === "fab" ? ".instant-fab" : ".instant-add") ?? (document.activeElement as HTMLElement | null),
-  );
-  useOverlay(el);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  const outside = (t: Element | null) => Boolean(t && !el.current?.contains(t) && !t.closest(".instant-fab, .instant-add"));
-
-  useEffect(() => {
-    const row = el.current!;
-    (row.querySelector<HTMLElement>(`${KIND}:not([aria-disabled="true"])`) ?? row.querySelector<HTMLElement>(KIND) ?? row).focus();
-    const down = (e: MouseEvent) => outside(e.target as Element) && closeRef.current();
-    document.addEventListener("mousedown", down);
-    return () => {
-      document.removeEventListener("mousedown", down);
-      const now = document.activeElement;
-      if ((!now || now === document.body || row.contains(now)) && opener?.isConnected && opener !== document.body) opener.focus();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      return closeRef.current();
-    }
-    const kinds = [...e.currentTarget.querySelectorAll<HTMLElement>(KIND)];
-    // Tab moves along the row; past either end of the whole menu it closes it.
-    if (e.key === "Tab") {
-      const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button")];
-      if (e.target === (e.shiftKey ? all[0] : all.at(-1))) closeRef.current();
-      return;
-    }
-    if (!kinds.includes(e.target as HTMLElement)) return;
-    const key = e.key === "ArrowDown" ? "ArrowRight" : e.key === "ArrowUp" ? "ArrowLeft" : e.key;
-    if (moveFocus(kinds, key, false)) e.preventDefault();
-  };
-
-  const kinds = state.agentKinds;
-  const choices = CHOICES.filter((c) => c.id !== "browser" || browser);
   return (
-    <div
-      ref={el}
-      className={`menu instant-menu ${placement}`}
-      role="menu"
-      aria-label="Start instant session"
-      aria-orientation="horizontal"
-      tabIndex={-1}
-      onKeyDown={onKey}
+    <KindRow
+      state={state}
+      choices={INSTANT_CHOICES.filter((c) => c !== "browser" || browser)}
+      label="Start instant session"
+      className={`instant-menu ${placement}`}
+      opener=".instant-fab, .instant-add"
+      onPick={onPick}
+      onClose={onClose}
     >
-      <div className="instant-kinds">
-        {choices.map((c) => {
-          if (c.id === "terminal" || c.id === "browser") return <KindButton key={c.id} choice={c} tip={c.label} onPick={onPick} />;
-          const k = kinds?.find((x) => x.id === c.id);
-          const tip = !kinds
-            ? (state.errors.agentKinds ?? "Checking…")
-            : !k
-              ? `${c.label}: not known to the daemon`
-              : !k.installed
-                ? `${k.command} not on PATH`
-                : c.id === "claude-code" && skipPermissions
-                  ? `${c.label} (skips permission prompts)`
-                  : c.label;
-          return <KindButton key={c.id} choice={c} tip={tip} disabled={!k?.installed} onPick={onPick} />;
-        })}
-      </div>
       {background.length > 0 ? (
         <button type="button" role="menuitem" className="menu-item instant-background" onClick={onShowBackground}>
           Show {background.length === 1 ? "1 session" : `${background.length} sessions`} running in background
@@ -666,29 +659,50 @@ function KindRow({
           {error}
         </p>
       ) : null}
-    </div>
+      {children}
+    </KindRow>
   );
 }
 
-/** One icon of the row: its name is the label, the tooltip adds the state (missing CLI, skipped prompts). */
-function KindButton({ choice, tip, disabled = false, onPick }: { choice: (typeof CHOICES)[number]; tip: string; disabled?: boolean; onPick: (c: Choice) => void }) {
-  const { anchorProps, tooltip } = useTooltip<HTMLButtonElement>(tip, tip !== choice.label);
+/** The button's menu, for the keyboard: Move to corner ▸ (the four corners) and Reset position. */
+function FabPlaceItems({
+  place,
+  open,
+  onToggle,
+  onMove,
+  onReset,
+}: {
+  place: FabPlace;
+  open: boolean;
+  onToggle: () => void;
+  onMove: (c: Corner) => void;
+  onReset: () => void;
+}) {
   return (
-    <>
-      <button
-        type="button"
-        role="menuitem"
-        className="icon-btn instant-kind"
-        aria-label={choice.label}
-        aria-disabled={disabled || undefined}
-        data-kind={choice.id}
-        {...anchorProps}
-        onClick={() => !disabled && onPick(choice.id)}
-      >
-        <Icon icon={choice.icon} size={ICON.md} />
+    <div className="instant-fab-place" role="group" aria-label="Button position">
+      <button type="button" role="menuitem" className="menu-item" aria-haspopup="true" aria-expanded={open} onClick={onToggle}>
+        <span className="grow">Move to corner</span>
+        <Icon icon={open ? ChevronDown : ChevronRight} size={ICON.sm} />
       </button>
-      {tooltip}
-    </>
+      {open
+        ? CORNERS.map((c) => (
+            <button
+              key={c.corner}
+              type="button"
+              role="menuitemradio"
+              aria-checked={place.corner === c.corner}
+              className="menu-item instant-fab-corner"
+              onClick={() => onMove(c.corner)}
+            >
+              <span className="instant-fab-check">{place.corner === c.corner ? <Icon icon={Check} size={ICON.sm} /> : null}</span>
+              {c.label}
+            </button>
+          ))
+        : null}
+      <button type="button" role="menuitem" className="menu-item" onClick={onReset}>
+        Reset position
+      </button>
+    </div>
   );
 }
 
@@ -785,79 +799,6 @@ function without<K, V>(c: ReadonlyMap<K, V> | ReadonlySet<K>, key: K): ReadonlyM
   const s = new Set(c as ReadonlySet<K>);
   s.delete(key);
   return s;
-}
-
-/** Things the button must not sit under: native web views (they draw above the page) and right-side panels and sheets that opt in. */
-const FAB_AVOID = ".web-view-slot, [data-fab-avoid]";
-const FAB_GAP = 16;
-
-export interface FabOffset {
-  right: number;
-  bottom: number;
-}
-
-/**
- * Where the button goes so it covers none of rects: from the bottom-right
- * corner, left of an overlay when there is room beside it (a web view, the
- * worktree panel or its sheet), else above it (a phone's bottom sheet).
- */
-export function fabOffset(rects: readonly Pick<DOMRect, "left" | "right" | "top" | "bottom">[], vw: number, vh: number, inset = FAB_INSET): FabOffset {
-  let right = inset;
-  let bottom = inset;
-  for (let pass = 0; pass < 4; pass++) {
-    const fab = { left: vw - right - FAB_SIZE, right: vw - right, top: vh - bottom - FAB_SIZE, bottom: vh - bottom };
-    let moved = false;
-    for (const b of rects) {
-      if (!(b.left < fab.right && b.right > fab.left && b.top < fab.bottom && b.bottom > fab.top)) continue;
-      const beside = vw - b.left + FAB_GAP;
-      if (vw - beside - FAB_SIZE >= inset) right = Math.max(right, beside);
-      else bottom = Math.max(bottom, vh - b.top + FAB_GAP);
-      moved = true;
-    }
-    if (!moved) break;
-  }
-  return { right, bottom };
-}
-
-/**
- * The button's offset from the right and bottom edges. A native web view
- * (the embedded browser pane's slot) draws above the page, so a button
- * under one would be invisible, and registering the button as an overlay
- * instead would hide the browser for good; the worktree panel and its
- * sheet hold controls the button would cover. So the button moves aside
- * (fabOffset) while one of them is there. Only the button moves: the
- * window keeps the place the user gave it.
- */
-function useFabOffset(inset: number): FabOffset {
-  const [offset, setOffset] = useState<FabOffset>({ right: inset, bottom: inset });
-  useEffect(() => {
-    const check = () => {
-      const rects: DOMRect[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>(FAB_AVOID)) {
-        // The instant window's own web view: the window already leaves the button its corner.
-        if (el.closest(".instant-window")) continue;
-        const b = el.getBoundingClientRect();
-        if (b.width > 0 && b.height > 0) rects.push(b);
-      }
-      const next = fabOffset(rects, window.innerWidth, window.innerHeight, inset);
-      setOffset((o) => (o.right === next.right && o.bottom === next.bottom ? o : next));
-    };
-    check();
-    // Slots and panels appear, move and resize with the layout; a cheap poll catches all of it.
-    const timer = setInterval(check, 700);
-    window.addEventListener("resize", check);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("resize", check);
-    };
-  }, [inset]);
-  return offset;
-}
-
-/** Inline offsets only where they differ from instant.css. */
-function fabStyle(o: FabOffset, inset: number): { right?: number; bottom?: number } | undefined {
-  if (o.right === inset && o.bottom === inset) return undefined;
-  return { ...(o.right !== inset ? { right: o.right } : {}), ...(o.bottom !== inset ? { bottom: o.bottom } : {}) };
 }
 
 function useMedia(query: string): boolean {

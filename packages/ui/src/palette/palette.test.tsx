@@ -226,6 +226,42 @@ describe("Quick create", () => {
     await waitFor(() => expect(document.querySelector(`.terminal-pane[data-session="${s.id}"]`)?.hasAttribute("hidden")).toBe(false));
   });
 
+  it("says in the Start agent dialog that the agent skips permission prompts, while the machine setting is on", async () => {
+    const { d, login } = seeded();
+    d.setKinds([
+      { id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.4" },
+      { id: "shell", displayName: "Shell command", installed: true },
+    ]);
+    start(d);
+    await ready();
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await within(main()).findByRole("heading", { name: "fix-login" });
+    fireEvent.click(within(createMenu()).getByRole("menuitem", { name: "Start agent in fix-login…" }));
+    const form = within(await screen.findByRole("form", { name: "Start agent" }));
+    const line = "Skips permission prompts · change in Settings";
+    expect(form.getByText(line)).toBeTruthy();
+    // A kind without a skip flag shows no line.
+    fireEvent.change(form.getByRole("combobox", { name: "Agent" }), { target: { value: "shell" } });
+    expect(form.queryByText(line)).toBeNull();
+    fireEvent.change(form.getByRole("combobox", { name: "Agent" }), { target: { value: "claude-code" } });
+    fireEvent.click(form.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(d.callsOf("startAgent")).toMatchObject([{ worktreeId: login.id, kind: "claude-code" }]));
+    // The request leaves the choice to the daemon.
+    expect((d.callsOf("startAgent")[0] as { skipPermissions?: boolean }).skipPermissions).toBeUndefined();
+  });
+
+  it("shows no skip line in the Start agent dialog when the machine setting is off", async () => {
+    const { d } = seeded();
+    d.skipPermissions = false;
+    start(d);
+    await ready();
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await within(main()).findByRole("heading", { name: "fix-login" });
+    fireEvent.click(within(createMenu()).getByRole("menuitem", { name: "Start agent in fix-login…" }));
+    const form = within(await screen.findByRole("form", { name: "Start agent" }));
+    expect(form.queryByText("Skips permission prompts · change in Settings")).toBeNull();
+  });
+
   it("opens Agents › Profiles with the New menu, and the instant-session menu", async () => {
     const { d } = seeded();
     start(d);

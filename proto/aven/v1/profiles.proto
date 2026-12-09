@@ -32,6 +32,10 @@ message AgentProfile {
   bool new_worktree = 13;
   // Absolute path of the YAML file (read only).
   string path = 14;
+  // Skip the CLI's permission prompts; unset follows the machine setting
+  // (AgentSettings.skip_permissions), except that a profile with a
+  // permission_mode keeps that mode unless this is set to true.
+  optional bool skip_permissions = 15;
 }
 
 message McpServer {

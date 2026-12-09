@@ -12,6 +12,12 @@ function start(d: FakeDaemon, pickDirectory?: () => Promise<string | null>) {
   return conn;
 }
 
+/** The tooltips showing after keyboard focus on el. */
+function tooltipOf(el: HTMLElement): string {
+  act(() => el.focus());
+  return [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join(" | ");
+}
+
 function seeded() {
   const d = new FakeDaemon();
   d.setKinds([
@@ -114,15 +120,20 @@ describe("App", () => {
     const { d, wt } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("fix-login"));
-    fireEvent.click(await screen.findByRole("button", { name: "Start agent" }));
-
-    const codex = await screen.findByRole("menuitem", { name: /Codex/ });
+    // The header has no Start agent button: the tab strip's + row holds it, its "…" the prompt.
+    expect(screen.queryByRole("button", { name: "Start agent" })).toBeNull();
+    const plus = await screen.findByRole("button", { name: "New tab" });
+    await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+    fireEvent.click(plus);
+    fireEvent.click(within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Start with a prompt or profile…" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Start agent in fix-login" }));
+    const codex = dialog.getByRole("option", { name: /Codex/ });
     expect(codex).toHaveProperty("disabled", true);
     expect(codex.textContent).toContain("not installed: codex not on PATH");
 
-    fireEvent.click(screen.getByRole("menuitem", { name: /Claude Code/ }));
-    fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "fix the login bug" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.change(dialog.getByRole("combobox", { name: "Agent" }), { target: { value: "claude-code" } });
+    fireEvent.change(dialog.getByRole("textbox", { name: "First prompt (optional)" }), { target: { value: "fix the login bug" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Start" }));
 
     const tab = await screen.findByRole("tab", { name: /claude-code/ });
     expect(tab.getAttribute("aria-selected")).toBe("true");
@@ -139,7 +150,8 @@ describe("App", () => {
     const { d } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("fix-login"));
-    fireEvent.click(await screen.findByRole("button", { name: "New shell" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New tab" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Terminal" }));
     const tab = await screen.findByRole("tab", { name: /zsh/ });
     const session = [...d.sessions.values()].at(-1)!;
 
@@ -149,6 +161,75 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close zsh" }));
     await waitFor(() => expect(screen.queryByRole("tab", { name: /zsh/ })).toBeNull());
     expect(d.callsOf("killSession")).toEqual([expect.objectContaining({ sessionId: session.id, forget: true })]);
+  });
+
+  it("opens Terminal, Claude Code and Codex from the tab strip's +, Terminal focused", async () => {
+    const { d, wt } = seeded();
+    start(d);
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
+    const plus = await screen.findByRole("button", { name: "New tab" });
+    await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+    fireEvent.click(plus);
+    const row = screen.getByRole("menu", { name: "New tab" });
+    const items = within(row).getAllByRole("menuitem");
+    // No Browser tab: the worktree has its own browser pane.
+    expect(items.map((i) => i.getAttribute("aria-label"))).toEqual(["Terminal", "Claude Code", "Codex", "Start with a prompt or profile…"]);
+    expect(document.activeElement).toBe(items[0]);
+    expect(plus.getAttribute("aria-expanded")).toBe("true");
+    // A missing CLI stays focusable but disabled, and says why.
+    expect(items[2]!.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.keyDown(items[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(items[1]);
+    expect(tooltipOf(items[2]!)).toBe("codex not on PATH");
+    fireEvent.click(items[2]!);
+    expect(d.callsOf("startAgent")).toEqual([]);
+    expect(tooltipOf(items[1]!)).toBe("Claude Code (skips permission prompts)");
+
+    // Enter on Claude Code starts it in this worktree, with no argv from the client.
+    fireEvent.click(items[1]!);
+    expect(screen.queryByRole("menu", { name: "New tab" })).toBeNull();
+    await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ worktreeId: wt.id, kind: "claude-code", prompt: "", argv: [] })]));
+    const tab = await screen.findByRole("tab", { name: /claude-code/ });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(within(tab).getByRole("img", { name: "skips prompts" })).toBeTruthy();
+
+    // Escape closes the row and gives focus back to the +.
+    fireEvent.click(plus);
+    fireEvent.keyDown(within(screen.getByRole("menu", { name: "New tab" })).getAllByRole("menuitem")[0]!, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "New tab" })).toBeNull();
+    expect(document.activeElement).toBe(plus);
+  });
+
+  it("lists every agent CLI the machine detects in the + row, except shell", async () => {
+    const { d } = seeded();
+    d.setKinds([
+      { id: "claude-code", displayName: "Claude Code", command: "claude", installed: true },
+      { id: "codex", displayName: "Codex", command: "codex", installed: true },
+      { id: "gemini", displayName: "Gemini CLI", command: "gemini", installed: true },
+      { id: "aider", displayName: "Aider", command: "aider", installed: false },
+      { id: "shell", displayName: "Shell command", installed: true },
+    ]);
+    start(d);
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
+    const plus = await screen.findByRole("button", { name: "New tab" });
+    await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+    fireEvent.click(plus);
+    const items = within(screen.getByRole("menu", { name: "New tab" })).getAllByRole("menuitem");
+    expect(items.map((i) => i.getAttribute("aria-label"))).toEqual(["Terminal", "Claude Code", "Codex", "Gemini CLI", "Aider", "Start with a prompt or profile…"]);
+    expect(tooltipOf(items[3]!)).toBe("Gemini CLI");
+    expect(tooltipOf(items[4]!)).toBe("aider not on PATH");
+  });
+
+  it("says Claude Code asks first in the + row when the machine setting is off", async () => {
+    const { d } = seeded();
+    d.skipPermissions = false;
+    start(d);
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
+    const plus = await screen.findByRole("button", { name: "New tab" });
+    await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+    fireEvent.click(plus);
+    const claude = within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Claude Code" });
+    expect(tooltipOf(claude)).toBe("Claude Code");
   });
 
   it("lists agents needing input first and opens one on click", async () => {

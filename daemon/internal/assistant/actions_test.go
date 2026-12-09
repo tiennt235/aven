@@ -72,10 +72,13 @@ func actionWorkspace(t *testing.T, vault, tail string, rec *recorder) func(srv *
 		stub(srv)
 		srv.Unary("list_agent_kinds", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentKindList{AgentKindList: &avenv1.AgentKindList{Kinds: []*avenv1.AgentKind{
-				{Id: "claude-code", DisplayName: "Claude Code", Command: "claude", Installed: true},
-				{Id: "codex", DisplayName: "Codex", Command: "codex"},
+				{Id: "claude-code", DisplayName: "Claude Code", Command: "claude", Installed: true, SkipPermissionsFlag: "--dangerously-skip-permissions"},
+				{Id: "codex", DisplayName: "Codex", Command: "codex", SkipPermissionsFlag: "--dangerously-bypass-approvals-and-sandbox"},
 				{Id: "shell", DisplayName: "Shell command", Installed: true},
 			}}}}, nil
+		})
+		srv.Unary("get_agent_settings", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSettings{AgentSettings: &avenv1.AgentSettings{SkipPermissions: true}}}, nil
 		})
 		changing := func(call string, reply func(f *avenv1.ClientFrame) *avenv1.ServerFrame) {
 			srv.Unary(call, func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
@@ -118,7 +121,8 @@ func (r remoteRecorder) Call(ctx context.Context, machineID string, f *avenv1.Cl
 	case *avenv1.ClientFrame_ListWorktrees:
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_WorktreeList{WorktreeList: &avenv1.WorktreeList{Worktrees: []*avenv1.Worktree{{Id: "wt_r", ProjectId: "prj_r", Branch: "remote-fix", Path: "/home/u/r-fix"}}}}}, nil
 	case *avenv1.ClientFrame_ListAgentKinds:
-		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentKindList{AgentKindList: &avenv1.AgentKindList{Kinds: []*avenv1.AgentKind{{Id: "claude-code", Command: "claude", Installed: true}}}}}, nil
+		// An older avend: it names the flag but has no get_agent_settings.
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentKindList{AgentKindList: &avenv1.AgentKindList{Kinds: []*avenv1.AgentKind{{Id: "claude-code", Command: "claude", Installed: true, SkipPermissionsFlag: "--dangerously-skip-permissions"}}}}}, nil
 	case *avenv1.ClientFrame_StartAgent:
 		if err := r.rec.record(f); err != nil {
 			return nil, err
@@ -165,7 +169,7 @@ func TestActionToolsOnlyPropose(t *testing.T) {
 		{"create_worktree", `{"project":"zebra","branch":"feat/login"}`, "Create worktree feat/login in zebra", "",
 			map[string]any{"project_id": "prj_1", "project": "zebra", "branch": "feat/login", "name": "feat-login", "base": "main"}},
 		{"start_agent", `{"worktree":"auth-fix","profile":"pr-reviewer","prompt":"review it"}`, "Start agent pr-reviewer on auth-fix", "",
-			map[string]any{"worktree_id": "wt_1", "worktree": "auth-fix", "profile": "pr-reviewer", "kind": "claude-code", "prompt": "review it"}},
+			map[string]any{"worktree_id": "wt_1", "worktree": "auth-fix", "profile": "pr-reviewer", "kind": "claude-code", "prompt": "review it", "skip_permissions": true}},
 		{"start_agent", `{"worktree":"main","kind":"shell","command":"bash -l"}`, "Start agent shell bash -l on main", "",
 			map[string]any{"worktree_id": "wt_0", "worktree": "main", "kind": "shell", "argv": []any{"bash", "-l"}}},
 		{"start_agent", `{"machine":"buildbox","worktree":"remote-fix","kind":"claude-code"}`, "Start agent claude-code on remote-fix", "mch_1",
@@ -258,6 +262,28 @@ func TestActionToolValidation(t *testing.T) {
 	}
 }
 
+// start_agent's card shows whether the agent skips permission prompts,
+// and Run sends that decision, whatever the setting is by then.
+func TestStartAgentSkipPermissions(t *testing.T) {
+	h, rec := newActionHarness(t, t.TempDir(), "")
+	r, _ := h.liveRun(t)
+	claude := h.propose(t, r, "start_agent", `{"worktree":"auth-fix","kind":"claude-code"}`)
+	typed := h.propose(t, r, "start_agent", `{"worktree":"auth-fix","kind":"claude-code","command":"--dangerously-skip-permissions"}`)
+	for _, c := range []struct {
+		id   string
+		want string
+	}{{claude.ActionID, `"skip_permissions":true`}, {typed.ActionID, `"skip_permissions":true`}} {
+		a, err := h.s.action(context.Background(), c.id)
+		if err != nil || !strings.Contains(a.ParamsJson, c.want) {
+			t.Errorf("params %v %v, want %s", a.GetParamsJson(), err, c.want)
+		}
+	}
+	h.resolve(claude.ActionID, true)
+	if got := rec.ran()[0].GetStartAgent(); got.SkipPermissions == nil || !got.GetSkipPermissions() {
+		t.Errorf("ran %v", got)
+	}
+}
+
 func TestResolveAction(t *testing.T) {
 	h, rec := newActionHarness(t, t.TempDir(), "")
 	r, _ := h.liveRun(t)
@@ -323,7 +349,8 @@ func TestResolveAction(t *testing.T) {
 	// A machine's action goes through its link.
 	a = h.resolve(remote.ActionID, true).GetAssistantAction()
 	json.Unmarshal([]byte(a.ResultJson), &res)
-	if a.GetStatus() != avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE || res["link"] != "aven://agent/agt_r?machine=mch_1" || rec.ran()[2].GetStartAgent().GetWorktreeId() != "wt_r" {
+	if a.GetStatus() != avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE || res["link"] != "aven://agent/agt_r?machine=mch_1" || rec.ran()[2].GetStartAgent().GetWorktreeId() != "wt_r" ||
+		rec.ran()[2].GetStartAgent().SkipPermissions != nil {
 		t.Errorf("remote run: %v %v", a, rec.ran())
 	}
 	// A forward is started on the host, to the machine.

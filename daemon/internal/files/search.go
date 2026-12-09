@@ -734,6 +734,13 @@ func parseRgLine(q *contentQuery, line []byte) *avenv1.ContentMatch {
 // text files; match ranges come from the Go pattern.
 func gitGrepEngine(ctx context.Context, q *contentQuery, out chan<- *avenv1.ContentMatch) error {
 	req := q.req
+	// git grep -E uses the platform's POSIX regex: macOS has no \w, \d or \s,
+	// so the same pattern found nothing there. Regex searches use the walker,
+	// whose Go (RE2) syntax matches rg's on every machine and which still
+	// lists files through git, so ignored files stay out.
+	if req.GetRegex() {
+		return walkEngine(ctx, q, out)
+	}
 	args := []string{"grep", "--no-color", "-n", "-z", "-I", "--untracked", "--full-name"}
 	if !req.GetCaseSensitive() {
 		args = append(args, "-i")
@@ -741,11 +748,7 @@ func gitGrepEngine(ctx context.Context, q *contentQuery, out chan<- *avenv1.Cont
 	if req.GetWholeWord() {
 		args = append(args, "-w")
 	}
-	if req.GetRegex() {
-		args = append(args, "-E")
-	} else {
-		args = append(args, "-F")
-	}
+	args = append(args, "-F")
 	args = append(args, "-e", req.GetQuery(), "--", ".")
 	// --full-name prints paths from the repository top; strip the root's prefix.
 	prefix := ""

@@ -136,6 +136,8 @@ export class FakeFs {
 
   mkdir(path: string, parents: boolean): void {
     const p = this.resolve(path);
+    // Like avend: with parents, a folder that is already there is fine.
+    if (parents && this.nodes.get(p)?.kind === FileKind.DIR) return;
     if (this.nodes.has(p)) throw new FsError(ErrorCode.INVALID_ARGUMENT, `${p}: already exists`);
     if (!parents && this.nodes.get(parent(p))?.kind !== FileKind.DIR) throw new FsError(ErrorCode.NOT_FOUND, `${parent(p)}: no such directory`);
     this.mkdirp(p);

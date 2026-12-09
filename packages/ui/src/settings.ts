@@ -22,6 +22,8 @@ export interface Settings {
    * on a software rasterizer (VMs, remote desktops); "off": always the DOM renderer.
    */
   terminalGpu: TerminalGpu;
+  /** An image pasted or a file dropped into a terminal is uploaded to the session's machine and its path pasted. */
+  terminalPasteImages: boolean;
   /** × on a running worktree terminal tab asks first (Stop it / Keep running in background / Cancel). */
   confirmCloseRunning: boolean;
 }
@@ -44,6 +46,7 @@ const defaults: Settings = {
   terminalLineHeight: 1,
   terminalLigatures: false,
   terminalGpu: "auto",
+  terminalPasteImages: true,
   confirmCloseRunning: true,
 };
 

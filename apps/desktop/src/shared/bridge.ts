@@ -21,6 +21,10 @@ export interface AvenBridge {
   openExternal(url: string): void;
   /** Puts text on the system clipboard (main's Electron clipboard). */
   copyText(text: string): Promise<void>;
+  /** The system clipboard's image as PNG bytes (main's Electron clipboard); null when it has none. */
+  readClipboardImage(): Promise<Uint8Array | null>;
+  /** Whether the system clipboard holds an image, without encoding it. */
+  clipboardHasImage(): Promise<boolean>;
   /** Embedded browser tabs (WebContentsViews owned by main). */
   browser: BrowserBridge;
   /** In-app updates (electron-updater, run by main). */
@@ -155,6 +159,8 @@ export const IPC = {
   pickDirectory: "aven:pick-directory",
   openExternal: "aven:open-external",
   copyText: "aven:copy-text",
+  readClipboardImage: "aven:read-clipboard-image",
+  clipboardHasImage: "aven:clipboard-has-image",
   browserCommand: "aven:browser-command",
   browserEvent: "aven:browser-event",
   updateCommand: "aven:update-command",

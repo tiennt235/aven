@@ -35,6 +35,10 @@ const opened: string[] = [];
 // ?web: no embedded browser, like the web client.
 const browserHost = params.has("web") ? undefined : iframeBrowserHost();
 
+// ?clipimage: the desktop clipboard holds a screenshot (terminal "Paste image"); a 1x1 PNG.
+const clipPng = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (ch) => ch.charCodeAt(0));
+const clipboard = params.has("clipimage") ? { read: async () => clipPng, has: async () => true } : undefined;
+
 Object.assign(window, { daemon, conn, cdp, opened });
 
 createRoot(document.getElementById("root")!).render(
@@ -43,6 +47,8 @@ createRoot(document.getElementById("root")!).render(
       connection={conn}
       pickDirectory={params.has("picker") ? async () => "/home/dev/src/picked" : undefined}
       openExternal={(url) => void opened.push(url)}
+      readClipboardImage={clipboard?.read}
+      clipboardHasImage={clipboard?.has}
       browserHost={browserHost}
       cdpSocket={cdp.factory}
       localClient={!params.has("web")}

@@ -30,6 +30,8 @@ const bridge: AvenBridge = {
   getPathForFile: (file) => webUtils.getPathForFile(file) || null,
   openExternal: (url) => ipcRenderer.send(IPC.openExternal, url),
   copyText: (text) => ipcRenderer.invoke(IPC.copyText, text) as Promise<void>,
+  readClipboardImage: () => ipcRenderer.invoke(IPC.readClipboardImage) as Promise<Uint8Array | null>,
+  clipboardHasImage: () => ipcRenderer.invoke(IPC.clipboardHasImage) as Promise<boolean>,
   browser: {
     create: (tabId, url) => cmd({ op: "create", tabId, url }),
     navigate: (tabId, url) => cmd({ op: "navigate", tabId, url }),

@@ -1,7 +1,7 @@
 // Runs the TS client against a real avend binary (built by `pnpm build:daemon`).
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -301,7 +301,8 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     const last = events.at(-1)!.kind;
     expect(last.case).toBe("project");
     const project = last.value as Project;
-    expect(project).toMatchObject({ name: "cloned", path: join(parent, "cloned") });
+    // The daemon stores the resolved repo root (macOS: /var is /private/var).
+    expect(project).toMatchObject({ name: "cloned", path: realpathSync(join(parent, "cloned")) });
     expect((await client.listProjects()).some((p) => p.id === project.id)).toBe(true);
 
     // Again: the destination exists and is a clone of the same repository.

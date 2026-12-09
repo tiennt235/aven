@@ -506,4 +506,42 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(frames[0]!.mem > 0n).toBe(true);
     expect(frames[0]!.disks).toBeGreaterThan(0);
   });
+
+  it.skipIf(win)("finds files by name, searches content, cancels a search and reads git status", async () => {
+    const repo = join(dir, "search-repo");
+    mkdirSync(join(repo, "src"), { recursive: true });
+    mkdirSync(join(repo, "ignored"), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "ignored/\n");
+    writeFileSync(join(repo, "src", "agents.ts"), "export interface StartAgentRequest {}\n");
+    writeFileSync(join(repo, "README.md"), "Send a StartAgentRequest.\n");
+    writeFileSync(join(repo, "ignored", "x.ts"), "StartAgentRequest\n");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "add", "."]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"]);
+    writeFileSync(join(repo, "README.md"), "Send a StartAgentRequest. Changed.\n");
+
+    const found = await client.findFiles({ root: repo, query: "agts" });
+    expect(found.files.map((f) => f.path)).toEqual(["src/agents.ts"]);
+    expect((await client.findFiles({ root: repo, query: "x.ts", includeIgnored: true })).files.map((f) => f.path)).toContain("ignored/x.ts");
+
+    const batches: { matches: { path: string; line: number; preview: string }[]; done: boolean; engine: string }[] = [];
+    const sub = client.searchContent({ root: repo, query: "StartAgentRequest", caseSensitive: true }, (m) =>
+      batches.push({ matches: m.matches.map((x) => ({ path: x.path, line: x.line, preview: x.preview })), done: m.done, engine: m.engine }),
+    );
+    await sub.done;
+    const hits = batches.flatMap((b) => b.matches).map((m) => `${m.path}:${m.line}`).sort();
+    expect(hits).toEqual(["README.md:1", "src/agents.ts:1"]);
+    expect(batches.at(-1)!.done).toBe(true);
+
+    // Cancel right away: the stream ends without an error.
+    const cancelled = client.searchContent({ root: repo, query: "StartAgentRequest" }, () => {});
+    cancelled.cancel();
+    await expect(cancelled.done).resolves.toBeUndefined();
+
+    await expect(client.findFiles({ root: "relative", query: "x" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    const status = await client.gitPathStatus(repo);
+    expect(status.isRepo).toBe(true);
+    expect(Object.fromEntries(status.entries.map((e) => [e.path, e.code]))).toMatchObject({ "README.md": " M", "ignored/": "!!" });
+  });
 });

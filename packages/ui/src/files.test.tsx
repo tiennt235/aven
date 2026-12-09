@@ -95,7 +95,8 @@ describe("Files view", () => {
     start(d);
     await openFiles();
     expect(rowNames(pane())).toEqual(["docs", "src", "go.mod", "README.md"]);
-    expect(d.callsOf("listDir")[0]).toMatchObject({ path: REPO, showHidden: false });
+    // The worktree panel's tree lists with hidden files; the Files view without.
+    expect((d.callsOf("listDir") as { showHidden: boolean }[]).filter((c) => !c.showHidden)[0]).toMatchObject({ path: REPO, showHidden: false });
 
     // Hidden files.
     fireEvent.click(within(pane()).getByLabelText("Hidden"));
@@ -123,7 +124,7 @@ describe("Files view", () => {
     const { d } = seeded();
     start(d);
     await openFiles();
-    await waitFor(() => expect(d.callsOf("watchPath")).toEqual([expect.objectContaining({ path: REPO, recursive: false })]));
+    await waitFor(() => expect(d.callsOf("watchPath")).toContainEqual(expect.objectContaining({ path: REPO, recursive: false })));
     act(() => void d.fs.put(`${REPO}/NEW.txt`, "hi"));
     expect(await within(pane()).findByRole("row", { name: "NEW.txt" })).toBeTruthy();
     act(() => d.fs.remove(`${REPO}/go.mod`, false));

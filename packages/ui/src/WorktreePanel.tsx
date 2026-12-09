@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { Maximize2, X } from "lucide-react";
 import type { Worktree } from "@aven/protocol";
 import type { FileEnv } from "./fileEnv.js";
-import { FilePane } from "./FilePane.js";
+import { FileSearch, type SearchMode, type SearchOpen } from "./filetree/FileSearch.js";
+import { FileTree } from "./filetree/FileTree.js";
 import { Icon, ICON } from "./icons.js";
 import { PANEL_MAX, PANEL_MIN, type PanelTab } from "./nav.js";
 import { useOverlay } from "./overlay.js";
@@ -136,36 +137,87 @@ function ResizeHandle({ width, onWidth }: { width: number; onWidth: (w: number) 
   );
 }
 
-/** Files tab: the worktree's folder in a file pane; files and the full view open in Files. */
+/** A request from Cmd/Ctrl+P or Cmd/Ctrl+Shift+F: focus the search box in this mode. */
+export interface SearchRequest {
+  mode: SearchMode;
+  seq: number;
+}
+
+/**
+ * Files tab: a search box (file names or text) over the worktree's file
+ * tree. Files open as tabs beside the terminals; "Open full view" opens
+ * the Files view at the worktree.
+ */
 export function PanelFiles({
   env,
   machine,
   worktree,
-  onOpenFile,
+  activePath,
+  onOpen,
   onFullView,
+  onReveal,
+  onMoved,
+  onCopy,
+  request,
+  onRequestHandled,
 }: {
   env: FileEnv;
   machine: string;
   worktree: Worktree;
-  onOpenFile: (machine: string, path: string) => void;
+  /** The file tab in front, selected in the tree. */
+  activePath: string | null;
+  onOpen: (path: string, how: SearchOpen) => void;
+  /** The Files view at path (a folder, or a file to show in it). */
   onFullView: (machine: string, path: string) => void;
+  /** "Reveal in Files" on a tree entry. */
+  onReveal: (machine: string, path: string, dir: boolean) => void;
+  onMoved: (from: string, to: string | null) => void;
+  onCopy: (text: string, what: string) => void;
+  request?: SearchRequest | null;
+  onRequestHandled?: () => void;
 }) {
-  const [at, setAt] = useState({ machine, path: worktree.path });
-  useEffect(() => setAt({ machine, path: worktree.path }), [machine, worktree.path]);
-  if (!env.client(at.machine)) return <EmptyState>Not connected.</EmptyState>;
+  const client = env.client(machine);
+  const [mode, setMode] = useState<SearchMode>("name");
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!request) return;
+    setMode(request.mode);
+    // Focus after the panel (or sheet) has rendered.
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.select();
+    });
+    onRequestHandled?.();
+  }, [request, onRequestHandled]);
+  if (!client) return <EmptyState>Not connected.</EmptyState>;
   return (
     <>
-      <FilePane
-        env={env}
-        machine={at.machine}
-        path={at.path}
-        openPath={null}
-        onNavigate={(path) => setAt((a) => ({ ...a, path }))}
-        onMachine={(m) => setAt({ machine: m, path: "~" })}
-        onOpen={(e) => onOpenFile(at.machine, e.path)}
+      <FileSearch
+        client={client}
+        root={worktree.path}
+        mode={mode}
+        onMode={(m) => {
+          setMode(m);
+          input.current?.focus();
+        }}
+        query={query}
+        onQuery={setQuery}
+        inputRef={input}
+        onOpen={onOpen}
+      />
+      <FileTree
+        client={client}
+        root={worktree.path}
+        activePath={activePath}
+        hidden={query.trim() !== ""}
+        onOpen={(p, how) => onOpen(p, how)}
+        onReveal={(p, dir) => onReveal(machine, p, dir)}
+        onMoved={onMoved}
+        onCopy={onCopy}
       />
       <div className="ctx-foot">
-        <button type="button" className="btn ghost small-btn" onClick={() => onFullView(at.machine, at.path)}>
+        <button type="button" className="btn ghost small-btn" onClick={() => onFullView(machine, worktree.path)}>
           <Icon icon={Maximize2} size={ICON.sm} />
           Open full view
         </button>

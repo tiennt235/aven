@@ -480,7 +480,7 @@ function CreateRow({ kind, depth, onDone, onCancel }: { kind: "file" | "dir"; de
   );
 }
 
-function InlineName({ initial, label, onDone, onCancel }: { initial: string; label: string; onDone: (name: string) => void; onCancel: () => void }) {
+export function InlineName({ initial, label, onDone, onCancel }: { initial: string; label: string; onDone: (name: string) => void; onCancel: () => void }) {
   const [v, setV] = useState(initial);
   return (
     <form

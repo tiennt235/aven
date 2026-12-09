@@ -162,3 +162,105 @@ message ListTransfersRequest {}
 message CancelTransferRequest {
   string transfer_id = 1;
 }
+
+// --- Search (any machine, routed by ClientFrame.machine) ---
+// Both calls search under root (absolute or "~/..."). Result paths are
+// relative to root, with "/" separators, and never leave it: ".." parts
+// and symlinks that point outside root are dropped. Cancel the stream to
+// stop a search; the daemon also stops at its limit or timeout.
+
+// Stream: one found_files frame, then end.
+message FindFilesRequest {
+  string root = 1;
+  // Fuzzy, case-insensitive. Empty lists the first files.
+  string query = 2;
+  // Default 100, max 1000.
+  uint32 limit = 3;
+  // Also list git-ignored files (.git itself is never listed).
+  bool include_ignored = 4;
+}
+
+message FoundFile {
+  // Relative to the root.
+  string path = 1;
+  // Higher is better; results come best first.
+  int32 score = 2;
+  // Matched characters, as UTF-16 offsets into path (for highlighting).
+  repeated uint32 positions = 3;
+}
+
+message FoundFiles {
+  repeated FoundFile files = 1;
+  // Paths considered (the worktree's file count, up to the scan cap).
+  uint32 scanned = 2;
+  // More paths matched than the limit, or the scan cap was reached.
+  bool truncated = 3;
+}
+
+// Stream of content_matches frames (batches); the last has done = true.
+message SearchContentRequest {
+  string root = 1;
+  string query = 2;
+  bool case_sensitive = 3;
+  bool whole_word = 4;
+  // query is a regular expression (RE2 syntax) instead of literal text.
+  bool regex = 5;
+  // Globs on the relative path ("*.ts", "src/**", "{a,b}/*.go"). A glob
+  // without "/" matches the base name at any depth. Empty include means
+  // every file.
+  repeated string include = 6;
+  repeated string exclude = 7;
+  // Matches to return. Default 2000, max 20000.
+  uint32 limit = 8;
+}
+
+message MatchRange {
+  // UTF-16 offsets into ContentMatch.preview, end exclusive.
+  uint32 start = 1;
+  uint32 end = 2;
+}
+
+// One matching line.
+message ContentMatch {
+  // Relative to the root.
+  string path = 1;
+  // 1-based.
+  uint32 line = 2;
+  // 1-based UTF-16 column of the first match in the full line.
+  uint32 column = 3;
+  // The line, cut around the first match when long.
+  string preview = 4;
+  repeated MatchRange ranges = 5;
+}
+
+message ContentMatches {
+  repeated ContentMatch matches = 1;
+  // Set on the last frame.
+  bool done = 2;
+  // Stopped at the limit (or the timeout) with more to find.
+  bool truncated = 3;
+  // "rg", "git-grep" or "walk".
+  string engine = 4;
+  // Set with done when the timeout stopped the search.
+  bool timed_out = 5;
+}
+
+// Git state of the paths under root, for the file tree. Not a stream.
+message GitPathStatusRequest {
+  string root = 1;
+}
+
+message GitPathStatus {
+  // Relative to root; a directory ends with "/" (untracked or ignored as a whole).
+  string path = 1;
+  // `git status --porcelain` XY code: " M", "A ", "??", "!!", "UU", ...
+  string code = 2;
+}
+
+message GitPathStatusList {
+  // False when root is not inside a git work tree (entries is empty).
+  bool is_repo = 1;
+  repeated GitPathStatus entries = 2;
+  // Stopped at 20000 entries.
+  bool truncated = 3;
+}

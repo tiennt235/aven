@@ -48,7 +48,10 @@ describe("worktree context panel", () => {
     const aside = panel()!;
     const tabs = within(aside).getByRole("tablist", { name: "Worktree details" });
     expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Files", "PR", "Ports", "Knowledge"]);
-    expect(within(tabs).getByRole("tab", { selected: true }).textContent).toBe("PR");
+    // Files is the default tab: the worktree's tree with its search box.
+    expect(within(tabs).getByRole("tab", { selected: true }).textContent).toBe("Files");
+    expect(await within(aside).findByRole("tree", { name: "Worktree files" })).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole("tab", { name: "PR" }));
     // Nothing to track for a main checkout without a GitHub origin.
     expect(within(aside).getByRole("tabpanel").textContent).toContain("No pull request");
     fireEvent.click(within(tabs).getByRole("tab", { name: "Ports" }));
@@ -97,23 +100,6 @@ describe("worktree context panel", () => {
     fireEvent.keyDown(handle, { key: "Home" });
     expect(panel()!.style.width).toBe("280px");
     expect(loadNavPrefs().panelWidth).toBe(280);
-  });
-
-  it("lists the worktree's files and opens a file or the full view in Files", async () => {
-    const { d } = seeded();
-    start(d);
-    await openMain();
-    fireEvent.click(within(panel()!).getByRole("tab", { name: "Files" }));
-    const files = within(panel()!).getByRole("tabpanel");
-    fireEvent.click(await within(files).findByRole("button", { name: "README.md" }));
-    await waitFor(() => expect(within(main()).queryByRole("tablist", { name: "Terminals" })).toBeNull());
-    expect(await screen.findByRole("region", { name: "File README.md" })).toBeTruthy();
-
-    fireEvent.click(await within(sidebar()).findByText("main"));
-    const again = within(panel()!).getByRole("tabpanel");
-    fireEvent.click(within(again).getByRole("button", { name: "Open full view" }));
-    expect(await screen.findByRole("region", { name: "Files on laptop" })).toBeTruthy();
-    expect(panel()).toBeNull();
   });
 
   it("opens Knowledge scoped to the worktree", async () => {

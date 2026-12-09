@@ -99,6 +99,12 @@ message ClientFrame {
     StartTransferRequest start_transfer = 78;
     ListTransfersRequest list_transfers = 79;
     CancelTransferRequest cancel_transfer = 80;
+    // Search (files.proto); every daemon, routed by machine.
+    // Stream: one found_files frame.
+    FindFilesRequest find_files = 81;
+    // Stream of content_matches frames.
+    SearchContentRequest search_content = 82;
+    GitPathStatusRequest git_path_status = 83;
 
     // Ports, forwards, URLs, browsers (ports.proto)
     ListPortsRequest list_ports = 90;
@@ -210,6 +216,9 @@ message ServerFrame {
     FileChange file_change = 73;
     Transfer transfer = 74;
     TransferList transfer_list = 75;
+    FoundFiles found_files = 76;
+    ContentMatches content_matches = 77;
+    GitPathStatusList git_path_status_list = 78;
 
     PortList port_list = 90;
     PortForward port_forward = 91;

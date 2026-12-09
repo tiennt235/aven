@@ -13,7 +13,7 @@ import type { CodeEditorProps } from "./types.js";
 const dark = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 
 /** Monaco bound to one file's text. The parent owns the text; Mod+S calls onSave. */
-export default function CodeEditor({ path, value, language, onChange, onSave }: CodeEditorProps) {
+export default function CodeEditor({ path, value, language, onChange, onSave, reveal, autoFocus = true }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const cb = useRef({ onChange, onSave });
@@ -38,7 +38,7 @@ export default function CodeEditor({ path, value, language, onChange, onSave }: 
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
     const retheme = () => monaco.editor.setTheme(dark() ? "vs-dark" : "vs");
     media?.addEventListener?.("change", retheme);
-    ed.focus();
+    if (autoFocus) ed.focus();
     return () => {
       media?.removeEventListener?.("change", retheme);
       sub.dispose();
@@ -55,6 +55,16 @@ export default function CodeEditor({ path, value, language, onChange, onSave }: 
     const m = editor.current?.getModel();
     if (m && m.getValue() !== value) m.setValue(value);
   }, [value]);
+
+  // A search match: cursor on it, selected, centred.
+  useEffect(() => {
+    const ed = editor.current;
+    if (!ed || !reveal) return;
+    const { line, column, length } = reveal;
+    ed.setSelection(new monaco.Range(line, column, line, column + length));
+    ed.revealRangeInCenterIfOutsideViewport(new monaco.Range(line, column, line, column + length));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal?.seq]);
 
   return <div className="code-editor" ref={host} />;
 }

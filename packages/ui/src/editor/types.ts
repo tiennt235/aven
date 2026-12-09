@@ -5,4 +5,8 @@ export interface CodeEditorProps {
   language: string;
   onChange: (text: string) => void;
   onSave: () => void;
+  /** Move the cursor to a line (and select a match there); a new seq reveals again. */
+  reveal?: { line: number; column: number; length: number; seq: number } | undefined;
+  /** Take focus on mount (default true). */
+  autoFocus?: boolean | undefined;
 }

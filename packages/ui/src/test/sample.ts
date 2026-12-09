@@ -178,6 +178,35 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.fs.put(`${repo}/daemon/bin/avend`, new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0]));
   d.fs.put(`${repo}/dist/aven-0.1.0.AppImage`, new Uint8Array(6 * 1024 * 1024));
   d.fs.put("~/Downloads/build.log", "ok\n");
+  // The fix-login worktree: a tree with git marks, ignored folders and searchable text.
+  const wt = login.path;
+  d.fs.put(`${wt}/README.md`, readme);
+  d.fs.put(`${wt}/.gitignore`, "node_modules/\ndist/\n*.log\n");
+  d.fs.put(`${wt}/package.json`, JSON.stringify({ name: "aven", private: true }, null, 2) + "\n");
+  d.fs.put(`${wt}/go.work`, "go 1.26\n\nuse ./daemon\n");
+  d.fs.put(`${wt}/docs/PLAN.md`, "# Plan\n\n- M3: agents (StartAgentRequest)\n- M5: files and transfers\n");
+  d.fs.put(`${wt}/docs/logo.png`, samplePng(160, 100));
+  d.fs.put(`${wt}/daemon/cmd/avend/main.go`, mainGo);
+  d.fs.put(`${wt}/daemon/internal/agents/agents.go`, "package agents\n\n// Start runs the CLI for a StartAgentRequest in its worktree.\nfunc (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*avenv1.Agent, error) {\n\treturn s.spawn(ctx, req)\n}\n");
+  d.fs.put(`${wt}/daemon/internal/agents/agents_test.go`, "package agents\n\nfunc TestStart(t *testing.T) {\n\treq := &avenv1.StartAgentRequest{Kind: \"claude-code\"}\n\t_ = req\n}\n");
+  d.fs.put(`${wt}/packages/ui/src/auth/login.ts`, "export async function login(token: string) {\n  // TODO: refresh the token before it expires\n  return fetchSession(token);\n}\n");
+  d.fs.put(`${wt}/packages/ui/src/auth/session.ts`, "export function fetchSession(token: string) {\n  return { token };\n}\n");
+  d.fs.put(`${wt}/packages/protocol/src/client.ts`, "import type { StartAgentRequestSchema } from \"./gen/aven/v1/agents_pb.js\";\n\nexport function startAgent(req: Init<typeof StartAgentRequestSchema>) {\n  return request({ case: \"startAgent\", value: req });\n}\n");
+  d.fs.put(`${wt}/proto/aven/v1/agents.proto`, "syntax = \"proto3\";\n\nmessage StartAgentRequest {\n  string worktree_id = 1;\n  string kind = 2;\n}\n");
+  d.fs.put(`${wt}/node_modules/react/index.js`, "module.exports = {};\n");
+  d.fs.put(`${wt}/dist/app.js`, "StartAgentRequest\n");
+  d.fs.put(`${wt}/debug.log`, "ok\n");
+  d.fs.put(`${wt}/.git/HEAD`, "ref: refs/heads/fix-login\n");
+  d.gitStatus.set(wt, {
+    "packages/ui/src/auth/login.ts": " M",
+    "packages/ui/src/auth/session.ts": "??",
+    "daemon/internal/agents/agents.go": "M ",
+    "README.md": " M",
+    "docs/logo.png": "A ",
+    "node_modules/": "!!",
+    "dist/": "!!",
+    "debug.log": "!!",
+  });
   build.fs.put("/home/ci/logs/bench-2026-12-07.txt", "BenchmarkLRU-8   1000000   1043 ns/op\n".repeat(400));
   build.fs.put("/home/ci/logs/old.txt", "x");
   build.fs.mkdirp("/srv/src/api/internal/cache");

@@ -26,7 +26,7 @@ export const PANEL_MAX = 340;
 export const clampPanel = (w: number) => Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
 
 const PREFS_KEY = "aven.nav";
-const defaults: NavPrefs = { collapsed: false, closedProjects: [], panelOpen: true, panelWidth: 300, panelTab: "pr" };
+const defaults: NavPrefs = { collapsed: false, closedProjects: [], panelOpen: true, panelWidth: 300, panelTab: "files" };
 
 export function loadNavPrefs(): NavPrefs {
   try {
@@ -100,6 +100,8 @@ export type NavShortcut =
   | { kind: "toggle-sidebar" }
   | { kind: "toggle-panel" }
   | { kind: "palette" }
+  | { kind: "find-file" }
+  | { kind: "find-text" }
   | { kind: "assistant" };
 
 export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
@@ -107,8 +109,9 @@ export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform
 /**
  * The navigation shortcut a key press means, if any: Cmd/Ctrl+1..4 for the
  * destinations, Alt+Up/Down for the previous or next worktree, Cmd/Ctrl+B
- * for the sidebar, Cmd/Ctrl+K for the command palette. On Linux and Windows
- * Ctrl+B and Ctrl+K stay with a focused terminal (readline, tmux), so
+ * for the sidebar, Cmd/Ctrl+K for the command palette, Cmd/Ctrl+P and
+ * Cmd/Ctrl+Shift+F for the Files tab's search. On Linux and Windows
+ * Ctrl+B, Ctrl+K and Ctrl+P stay with a focused terminal (readline, tmux), so
  * inTerminal turns them off there.
  */
 export function navShortcut(
@@ -124,7 +127,10 @@ export function navShortcut(
     if (e.code === "KeyK" && (mac || !inTerminal)) return { kind: "palette" };
     // Ctrl+J is a newline in a terminal (readline's accept-line), so a focused one keeps it off macOS.
     if (e.code === "KeyJ" && (mac || !inTerminal)) return { kind: "assistant" };
+    // Ctrl+P is readline's previous-history: a focused terminal keeps it off macOS.
+    if (e.code === "KeyP" && (mac || !inTerminal)) return { kind: "find-file" };
   }
+  if (mod && e.shiftKey && !e.altKey && e.code === "KeyF") return { kind: "find-text" };
   // Cmd/Ctrl+Alt+B: the context panel (VS Code's secondary side bar key).
   // Ctrl+Alt is AltGr on Windows layouts, so a focused terminal keeps it there.
   if (mod && e.altKey && !e.shiftKey && e.code === "KeyB" && (mac || !inTerminal)) return { kind: "toggle-panel" };

@@ -4,6 +4,7 @@ import { IconButton } from "./primitives/IconButton.js";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FileEntry } from "@aven/protocol";
 import { describeError } from "./errors.js";
+import type { CodeEditorProps } from "./editor/types.js";
 import { downloadEntry, type FileEnv } from "./fileEnv.js";
 import { baseName, formatSize, imageMime, isConflict, isMarkdown, languageFor, looksBinary, MAX_VIEW_BYTES, readWhole, writeWhole } from "./files.js";
 
@@ -18,12 +19,38 @@ type Content =
   | { kind: "binary" }
   | { kind: "large" };
 
+/** What a file tab needs from its viewer: save before closing. */
+export interface FileControl {
+  /** Saves unsaved edits; false when the save failed or conflicted. */
+  save(): Promise<boolean>;
+}
+
 /**
  * One file: text in Monaco with save and conflict handling, markdown
  * preview, image preview, or a notice with Download for binary and large
  * files. Mount with key={machine + path}.
  */
-export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; machine: string; path: string; onClose: () => void }) {
+export function FileViewer({
+  env,
+  machine,
+  path,
+  onClose,
+  onDirty,
+  reveal,
+  autoFocus,
+  control,
+}: {
+  env: FileEnv;
+  machine: string;
+  path: string;
+  /** The header's ×; a file tab closes from its tab instead. */
+  onClose?: (() => void) | undefined;
+  /** Unsaved edits appear or go. */
+  onDirty?: ((dirty: boolean) => void) | undefined;
+  reveal?: CodeEditorProps["reveal"];
+  autoFocus?: boolean | undefined;
+  control?: ((c: FileControl | null) => void) | undefined;
+}) {
   const client = env.client(machine);
   const [entry, setEntry] = useState<FileEntry | null>(null);
   const [content, setContent] = useState<Content>({ kind: "loading", done: 0, total: 0 });
@@ -73,8 +100,9 @@ export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; mach
   useEffect(() => () => void (content.kind === "image" && URL.revokeObjectURL(content.url)), [content]);
 
   const save = useCallback(
-    async (overwrite = false) => {
-      if (!client || savingRef.current || (!overwrite && text === saved)) return;
+    async (overwrite = false): Promise<boolean> => {
+      if (!client || savingRef.current) return false;
+      if (!overwrite && text === saved) return true;
       savingRef.current = true;
       setSaving(true);
       setNote(null);
@@ -85,9 +113,11 @@ export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; mach
         setSaved(text);
         setConflict(false);
         setNote({ text: "Saved" });
+        return true;
       } catch (e) {
         if (isConflict(e)) setConflict(true);
         else setNote({ text: describeError(e), bad: true });
+        return false;
       } finally {
         savingRef.current = false;
         setSaving(false);
@@ -95,6 +125,17 @@ export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; mach
     },
     [client, path, text, saved],
   );
+
+  const dirtyCb = useRef(onDirty);
+  dirtyCb.current = onDirty;
+  useEffect(() => dirtyCb.current?.(dirty), [dirty]);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    if (!control) return;
+    control({ save: () => saveRef.current() });
+    return () => control(null);
+  }, [control]);
 
   // Markdown preview renders lazily, from the current (maybe unsaved) text.
   useEffect(() => {
@@ -147,7 +188,7 @@ export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; mach
             Download
           </button>
         ) : null}
-        <IconButton icon={X} label="Close file" onClick={onClose} />
+        {onClose ? <IconButton icon={X} label="Close file" onClick={onClose} /> : null}
       </header>
 
       {conflict ? (
@@ -191,7 +232,7 @@ export function FileViewer({ env, machine, path, onClose }: { env: FileEnv; mach
         ) : null}
         {content.kind === "text" && !preview ? (
           <Suspense fallback={<LoadingState className="pad" label="Loading editor…" />}>
-            <CodeEditor key={path} path={path} value={text} language={languageFor(path)} onChange={setText} onSave={() => void save()} />
+            <CodeEditor key={path} path={path} value={text} language={languageFor(path)} onChange={setText} onSave={() => void save()} reveal={reveal} autoFocus={autoFocus} />
           </Suspense>
         ) : null}
       </div>

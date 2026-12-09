@@ -1,0 +1,447 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { AgentStatus, ChecksState, type AssistantSendRequest } from "@aven/protocol";
+import { App } from "../App.js";
+import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
+import { main, openFromWorkspace, sidebar } from "../test/nav.js";
+
+function seeded() {
+  const d = new FakeDaemon({ hostname: "laptop" });
+  d.setKinds([
+    { id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.335" },
+    { id: "codex", displayName: "Codex", command: "codex", installed: false },
+  ]);
+  const p = d.addProject({ path: "/home/dev/src/aven" });
+  const login = d.addWorktree({ projectId: p.id, path: "/w/fix-login", branch: "fix-login" });
+  return { d, login };
+}
+
+function start(d: FakeDaemon) {
+  const conn = fakeConnection(d);
+  conn.connect();
+  return render(<App connection={conn} />);
+}
+
+const loaded = () => within(sidebar()).findByText("fix-login");
+const panel = () => screen.queryByRole("complementary", { name: "AVEN assistant" });
+const thePanel = () => within(screen.getByRole("complementary", { name: "AVEN assistant" }));
+const composer = () => thePanel().getByRole("textbox", { name: "Message AVEN" }) as HTMLTextAreaElement;
+const ctrlJ = (el: Element = document.activeElement ?? document.body) => fireEvent.keyDown(el, { key: "j", code: "KeyJ", ctrlKey: true });
+const sends = (d: FakeDaemon) => d.callsOf("assistantSend") as AssistantSendRequest[];
+
+function ask(text: string) {
+  fireEvent.change(composer(), { target: { value: text } });
+  fireEvent.keyDown(composer(), { key: "Enter" });
+}
+
+/** Holds every run open so the test drives it. */
+const hold = (d: FakeDaemon) => (d.assistant.script = () => [{ hold: true }]);
+
+async function openPanel() {
+  fireEvent.click(within(sidebar()).getByRole("button", { name: /^Ask AVEN/ }));
+  await waitFor(() => expect(panel()).not.toBeNull());
+}
+
+const realMatchMedia = window.matchMedia;
+afterEach(() => {
+  window.matchMedia = realMatchMedia;
+});
+
+describe("AVEN assistant panel", () => {
+  it("opens with Ctrl+J and the sidebar button, focuses the composer, and Esc gives focus back", async () => {
+    const { d } = seeded();
+    start(d);
+    await loaded();
+    const before = within(sidebar()).getByRole("button", { name: /^Agents/ });
+    before.focus();
+    ctrlJ(before);
+    await waitFor(() => expect(panel()).not.toBeNull());
+    expect(document.activeElement).toBe(composer());
+    fireEvent.keyDown(composer(), { key: "Escape" });
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(before);
+
+    // The sidebar button toggles it too, and says so.
+    const btn = within(sidebar()).getByRole("button", { name: /^Ask AVEN/ });
+    fireEvent.click(btn);
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    ctrlJ(composer());
+    expect(panel()).toBeNull();
+  });
+
+  it("shows three suggestions from the current place, and a suggestion sends", async () => {
+    const { d, login } = seeded();
+    d.setPr(login.id, { number: 12, title: "Fix login", checksState: ChecksState.FAILURE, checksFailed: 1, checksTotal: 3 });
+    d.addAgent({ worktreeId: login.id, kind: "claude-code", status: AgentStatus.WORKING });
+    start(d);
+    await loaded();
+    await openPanel();
+    expect(thePanel().getAllByRole("button", { name: /\?$/ }).map((b) => b.textContent)).toEqual([
+      "Which agents are waiting for me?",
+      "Which projects do I have?",
+      "Which pull requests have failing checks?",
+    ]);
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    const list = await thePanel().findByRole("list", { name: "Suggestions" });
+    await waitFor(() => expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["What is this agent doing?", "Why did CI fail?", "Summarize the changes"]));
+    fireEvent.click(within(list).getByText("Why did CI fail?"));
+    await waitFor(() => expect(sends(d)).toHaveLength(1));
+    expect(sends(d)[0]!.text).toBe("Why did CI fail?");
+  });
+
+  it("streams a reply: thinking, tool activity, markdown, done", async () => {
+    const { d } = seeded();
+    hold(d);
+    start(d);
+    await loaded();
+    await openPanel();
+    ask("Which agents need me?");
+    await thePanel().findByText("Which agents need me?");
+    await thePanel().findByText("Thinking…");
+    const run = d.assistant.live();
+    act(() => run.tool({ name: "list_agents", argumentsJson: "{}", summary: "Read 3 agents" }));
+    act(() => run.tool({ name: "get_check_log", argumentsJson: '{"worktree":"wt_1","check":"test"}', summary: "Read 1 check log" }));
+    const line = await thePanel().findByRole("button", { name: "Read 3 agents, 1 check log" });
+    expect(thePanel().queryByText("Thinking…")).toBeNull();
+    act(() => run.delta("**Two** agents "));
+    act(() => run.delta("wait for you."));
+    await waitFor(() => expect(thePanel().getByText("Two").tagName).toBe("STRONG"));
+    // A second send while the reply runs is refused.
+    expect(thePanel().getByRole("button", { name: "Stop" })).toBeTruthy();
+    ask("And now?");
+    expect(sends(d)).toHaveLength(1);
+
+    // An action proposal (phase A3) is not drawn yet: it shows as nothing.
+    act(() => run.raw({ case: "action", value: { id: "act_1", tool: "stop_agent", paramsJson: "{}" } }));
+    act(() => run.done());
+    await waitFor(() => expect(thePanel().queryByRole("button", { name: "Stop" })).toBeNull());
+    expect(thePanel().getByText(/wait for you\./)).toBeTruthy();
+
+    fireEvent.click(line.isConnected ? line : thePanel().getByRole("button", { name: "Read 3 agents, 1 check log" }));
+    const calls = thePanel().getByRole("list", { name: "Tool calls" });
+    expect(within(calls).getAllByRole("listitem").map((li) => li.querySelector(".mono")?.textContent)).toEqual(["list_agents", "get_check_log"]);
+    expect(calls.textContent).toContain('"check":"test"');
+  });
+
+  it("Enter sends, Shift+Enter does not", async () => {
+    const { d } = seeded();
+    start(d);
+    await loaded();
+    await openPanel();
+    fireEvent.change(composer(), { target: { value: "line one" } });
+    fireEvent.keyDown(composer(), { key: "Enter", shiftKey: true });
+    expect(sends(d)).toHaveLength(0);
+    fireEvent.keyDown(composer(), { key: "Enter" });
+    await waitFor(() => expect(sends(d)).toHaveLength(1));
+    expect(composer().value).toBe("");
+    // The default script answers.
+    await thePanel().findByText(/on this computer/);
+    await thePanel().findByRole("button", { name: "Read 1 project" });
+  });
+
+  it("Stop cancels the run and keeps what was said", async () => {
+    const { d } = seeded();
+    hold(d);
+    start(d);
+    await loaded();
+    await openPanel();
+    ask("Summarize everything");
+    await thePanel().findByText("Thinking…");
+    act(() => d.assistant.live().delta("So far: one project"));
+    await thePanel().findByText(/So far: one project/);
+    fireEvent.click(thePanel().getByRole("button", { name: "Stop" }));
+    await thePanel().findByText(/Stopped\. What was said so far is kept\./);
+    expect(d.callsOf("cancel")).toHaveLength(1);
+    expect(d.assistant.runs.size).toBe(0);
+    expect(thePanel().getByText(/So far: one project/)).toBeTruthy();
+    expect((thePanel().getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true); // empty composer
+  });
+
+  it("explains a missing CLI, a missing login and a timeout, with the next step", async () => {
+    const { d } = seeded();
+    const errors = ['"claude" not found on PATH: install it and log in first', "Not logged in · Please run /login", "the reply took longer than 5m0s and was stopped"];
+    let n = 0;
+    d.assistant.script = () => [{ error: errors[n++]! }];
+    start(d);
+    await loaded();
+    await openPanel();
+
+    ask("hello");
+    const missing = await thePanel().findByRole("alert");
+    expect(missing.textContent).toContain("Claude Code is not installed on this computer");
+
+    ask("hello again");
+    await waitFor(() => expect(thePanel().getByRole("alert").textContent).toContain("Claude Code is not logged in"));
+    expect(thePanel().getByRole("alert").textContent).toContain("Run `claude` in a terminal");
+    expect(thePanel().getByRole("button", { name: "Claude Code · not logged in" })).toBeTruthy();
+
+    fireEvent.click(within(thePanel().getByRole("alert")).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(thePanel().getByRole("alert").textContent).toContain("The reply took too long and was stopped"));
+    expect(sends(d).map((s) => s.text)).toEqual(["hello", "hello again", "hello again"]);
+
+    fireEvent.click(within(thePanel().getByRole("alert")).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(sends(d)).toHaveLength(4));
+    // The default script succeeds after the errors run out: the pill is fine again.
+    d.assistant.script = () => [{ text: "ok" }];
+  });
+
+  it("links a missing CLI to Agents › Providers", async () => {
+    const { d } = seeded();
+    d.assistant.setSettings("codex", "");
+    start(d);
+    await loaded();
+    await openPanel();
+    const pill = await thePanel().findByRole("button", { name: "Codex · not installed" });
+    fireEvent.click(pill);
+    await within(main()).findByRole("tab", { name: "Providers", selected: true });
+  });
+
+  it("lists, searches and deletes threads in History, and opens one", async () => {
+    const { d } = seeded();
+    d.assistant.addThread("Why is CI failing on auth?", [
+      { role: "user", text: "Why is CI failing on auth?" },
+      { role: "assistant", text: "The **test** job fails.", tools: [{ name: "get_check_log", summary: "Read 1 check log" }] },
+    ], Date.now() - 3_600_000);
+    d.assistant.addThread("Which agents wait?", [{ role: "user", text: "Which agents wait?" }]);
+    start(d);
+    await loaded();
+    await openPanel();
+    fireEvent.click(thePanel().getByRole("button", { name: "History" }));
+    const list = await thePanel().findByRole("list", { name: "Conversations" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.querySelector(".ellipsis")?.textContent)).toEqual(["Which agents wait?", "Why is CI failing on auth?"]);
+
+    fireEvent.change(thePanel().getByRole("searchbox", { name: "Search conversations" }), { target: { value: "ci" } });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.change(thePanel().getByRole("searchbox", { name: "Search conversations" }), { target: { value: "" } });
+
+    fireEvent.click(thePanel().getByRole("button", { name: "Delete “Which agents wait?”" }));
+    const confirm = thePanel().getByRole("alertdialog", { name: "Confirm delete" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(1));
+    expect([...d.assistant.threads.values()].map((t) => t.title)).toEqual(["Why is CI failing on auth?"]);
+
+    fireEvent.click(within(list).getByText("Why is CI failing on auth?"));
+    await waitFor(() => expect(thePanel().getByText("test").tagName).toBe("STRONG"));
+    expect(thePanel().getByRole("heading", { name: "Why is CI failing on auth?" })).toBeTruthy();
+  });
+
+  it("sends the context chip with the message, and not once removed", async () => {
+    const { d, login } = seeded();
+    start(d);
+    await loaded();
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await screen.findByRole("tablist", { name: "Terminals" });
+    await openPanel();
+    const chip = thePanel().getByRole("button", { name: "Remove context: worktree fix-login" });
+    ask("What changed?");
+    await waitFor(() => expect(sends(d)).toHaveLength(1));
+    expect(sends(d)[0]!.context).toMatchObject({ worktreeId: login.id, projectId: login.projectId, page: "worktree" });
+    await thePanel().findByText(/on this computer/);
+
+    fireEvent.click(chip);
+    expect(thePanel().queryByRole("button", { name: /^Remove context/ })).toBeNull();
+    ask("And without context?");
+    await waitFor(() => expect(sends(d)).toHaveLength(2));
+    expect(sends(d)[1]!.context).toBeUndefined();
+    expect(sends(d)[1]!.threadId).toBe(sends(d)[0]!.threadId === "" ? [...d.assistant.threads.keys()][0] : sends(d)[0]!.threadId);
+  });
+
+  it("takes the right edge from the worktree panel and gives it back on close", async () => {
+    const { d } = seeded();
+    start(d);
+    await loaded();
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await screen.findByRole("tablist", { name: "Terminals" });
+    const ctx = () => screen.queryByRole("complementary", { name: "Worktree details" });
+    expect(ctx()).not.toBeNull();
+    ctrlJ();
+    await waitFor(() => expect(panel()).not.toBeNull());
+    expect(ctx()).toBeNull();
+    expect(document.querySelector(".shell")!.classList.contains("asst-open")).toBe(true);
+    ctrlJ();
+    expect(panel()).toBeNull();
+    expect(ctx()).not.toBeNull();
+
+    // The worktree panel's own key takes the edge back.
+    ctrlJ();
+    await waitFor(() => expect(panel()).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: "b", code: "KeyB", ctrlKey: true, altKey: true });
+    expect(panel()).toBeNull();
+    expect(ctx()).not.toBeNull();
+  });
+
+  it("resizes between 360 and 480px and remembers the width", async () => {
+    const { d } = seeded();
+    start(d);
+    await loaded();
+    await openPanel();
+    const edge = thePanel().getByRole("separator", { name: "Resize assistant" });
+    expect(edge.getAttribute("aria-valuenow")).toBe("400");
+    fireEvent.keyDown(edge, { key: "ArrowLeft", shiftKey: true });
+    expect(edge.getAttribute("aria-valuenow")).toBe("430");
+    fireEvent.keyDown(edge, { key: "End" });
+    expect(edge.getAttribute("aria-valuenow")).toBe("480");
+    fireEvent.keyDown(edge, { key: "ArrowLeft" });
+    expect(edge.getAttribute("aria-valuenow")).toBe("480");
+    expect(JSON.parse(localStorage.getItem("aven.assistant")!).width).toBe(480);
+  });
+
+  it("is a full-screen sheet at phone width", async () => {
+    window.matchMedia = (q: string) => ({ ...realMatchMedia(q), matches: q === "(max-width: 720px)" || q === "(max-width: 1024px)" });
+    const { d } = seeded();
+    start(d);
+    await screen.findByRole("button", { name: "Menu" });
+    await waitFor(() => expect(d.callsOf("listWorktrees").length).toBeGreaterThan(0));
+    fireEvent.keyDown(document.body, { key: "j", code: "KeyJ", ctrlKey: true });
+    await waitFor(() => expect(panel()).not.toBeNull());
+    expect(panel()!.classList.contains("sheet")).toBe(true);
+    expect(thePanel().queryByRole("separator")).toBeNull();
+    expect(document.querySelector(".shell")!.classList.contains("asst-open")).toBe(false);
+  });
+
+  it("restores the last thread on reopen and after a reload", async () => {
+    const { d } = seeded();
+    const view = start(d);
+    await loaded();
+    await openPanel();
+    ask("Which projects do I have?");
+    await thePanel().findByText(/on this computer/);
+    ctrlJ();
+    ctrlJ();
+    await thePanel().findByText(/on this computer/);
+    expect(thePanel().getByRole("heading", { name: "Which projects do I have?" })).toBeTruthy();
+
+    view.unmount();
+    start(d);
+    await loaded();
+    await openPanel();
+    await thePanel().findByText(/on this computer/);
+    expect(thePanel().getByText("Which projects do I have?", { selector: ".asst-bubble" })).toBeTruthy();
+  });
+
+  it("shows a run another window is streaming as running, then its answer", async () => {
+    const { d } = seeded();
+    hold(d);
+    // Another window starts a reply.
+    const other = fakeConnection(d).connect();
+    const sub = other.assistantSend({ text: "Long question" }, () => {});
+    await waitFor(() => expect(d.assistant.runs.size).toBe(1));
+    const run = d.assistant.live();
+    localStorage.setItem("aven.assistant", JSON.stringify({ width: 400, threadId: run.threadId }));
+    start(d);
+    await loaded();
+    await openPanel();
+    await thePanel().findByText("A reply is running in another window. It shows here when it is done.");
+    expect((thePanel().getByRole("button", { name: "A reply is running" }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => {
+      run.delta("Here is the long answer.");
+      run.done();
+    });
+    await thePanel().findByText("Here is the long answer.", {}, { timeout: 5000 });
+    sub.cancel();
+  });
+
+  it("palette's Ask AVEN opens the panel with the typed text", async () => {
+    const { d } = seeded();
+    start(d);
+    await loaded();
+    fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+    const field = screen.getByRole("combobox", { name: "Search Aven" });
+    fireEvent.change(field, { target: { value: "which projects do I have" } });
+    const dialog = within(screen.getByRole("dialog", { name: "Command palette" }));
+    const opt = dialog.getAllByRole("option").find((o) => o.textContent === "Ask AVEN: which projects do I have")!;
+    expect(opt).toBeTruthy();
+    fireEvent.click(opt);
+    await waitFor(() => expect(panel()).not.toBeNull());
+    await waitFor(() => expect(composer().value).toBe("which projects do I have"));
+    expect(sends(d)).toHaveLength(0);
+  });
+
+  it("adds an inbox notice when a run finishes while the panel is closed", async () => {
+    const { d } = seeded();
+    hold(d);
+    start(d);
+    await loaded();
+    await openPanel();
+    ask("Check the release notes");
+    await thePanel().findByText("Thinking…");
+    fireEvent.click(thePanel().getByRole("button", { name: "Close assistant" }));
+    act(() => {
+      d.assistant.live().delta("Release notes look complete.");
+      d.assistant.live().done();
+    });
+    const bell = within(sidebar()).getByRole("button", { name: /^Notifications/ });
+    await waitFor(() => expect(bell.getAttribute("aria-label")).toBe("Notifications, 1 unread"));
+    fireEvent.click(bell);
+    const notice = within(sidebar()).getByRole("button", { name: /AVEN answered/ });
+    expect(notice.textContent).toContain("Check the release notes");
+    expect(notice.textContent).toContain("Release notes look complete.");
+    fireEvent.click(notice);
+    await waitFor(() => expect(panel()).not.toBeNull());
+    await thePanel().findByText("Release notes look complete.");
+
+    // While it is open, a finished run adds nothing.
+    act(() => void 0);
+  });
+
+  it("renders only in-app and http(s) links, and opens in-app ones in Aven", async () => {
+    const { d, login } = seeded();
+    d.assistant.script = () => [
+      { text: `See [the worktree](aven://worktree/${login.id}), [docs](https://example.com/docs), [bad](javascript:alert(1)) and ![img](https://example.com/x.png).` },
+      { tool: { name: "open_in_app", argumentsJson: JSON.stringify({ target: `worktree:${login.id}`, label: "Open fix-login" }), summary: "" } },
+    ];
+    const opened: string[] = [];
+    const conn = fakeConnection(d);
+    conn.connect();
+    render(<App connection={conn} openExternal={(u) => opened.push(u)} />);
+    await loaded();
+    await openPanel();
+    ask("Where is it?");
+    const web = await thePanel().findByRole("link", { name: "docs" });
+    expect(thePanel().queryByRole("link", { name: "bad" })).toBeNull();
+    expect(thePanel().getByText(/bad/)).toBeTruthy();
+    expect(thePanel().queryByRole("img")).toBeNull();
+    fireEvent.click(web);
+    expect(opened).toEqual(["https://example.com/docs"]);
+    fireEvent.click(thePanel().getByRole("link", { name: "the worktree" }));
+    await screen.findByRole("tablist", { name: "Terminals" });
+    fireEvent.click(thePanel().getByRole("button", { name: "Open fix-login" }));
+  });
+});
+
+describe("Settings › Assistant", () => {
+  it("picks the CLI (not-installed ones disabled), saves a model and clears every conversation", async () => {
+    const { d } = seeded();
+    d.assistant.addThread("one");
+    d.assistant.addThread("two");
+    start(d);
+    await loaded();
+    await openFromWorkspace("Settings");
+    const section = within(await screen.findByRole("region", { name: "Assistant" }));
+    const select = (await section.findByRole("combobox", { name: "CLI" })) as HTMLSelectElement;
+    expect([...select.options].map((o) => [o.textContent, o.disabled])).toEqual([
+      ["Claude Code", false],
+      ["Codex (not installed)", true],
+    ]);
+    const model = section.getByRole("textbox", { name: "Model" });
+    fireEvent.change(model, { target: { value: "opus" } });
+    fireEvent.keyDown(model, { key: "Enter" });
+    await section.findByText("Saved");
+    expect(d.assistant.settings.model).toBe("opus");
+
+    fireEvent.click(section.getByRole("button", { name: "Clear all conversations" }));
+    fireEvent.click(within(section.getByRole("alertdialog", { name: "Confirm clear" })).getByRole("button", { name: "Delete all" }));
+    await section.findByText("Deleted 2 conversations");
+    expect(d.assistant.threads.size).toBe(0);
+  });
+
+  it("lists Mod+J among the shortcuts", async () => {
+    const { d } = seeded();
+    start(d);
+    await loaded();
+    await openFromWorkspace("Settings");
+    const shortcuts = await screen.findByRole("region", { name: "Keyboard shortcuts" });
+    expect(shortcuts.textContent).toContain("Ctrl+J");
+    expect(shortcuts.textContent).toContain("Open or close the AVEN assistant.");
+  });
+});

@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { ArrowDownUp, Bell, CircleCheck, CircleX, GitPullRequest, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, Bell, CircleCheck, CircleX, GitPullRequest, Sparkles, type LucideIcon } from "lucide-react";
 import { AgentStatus } from "@aven/protocol";
 import { Icon, ICON } from "./icons.js";
 import { age } from "./model.js";
@@ -21,11 +21,14 @@ const kindIcon: Partial<Record<NoticeKind, LucideIcon>> = {
   "changes-requested": GitPullRequest,
   "transfer-done": ArrowDownUp,
   "transfer-failed": ArrowDownUp,
+  "assistant-done": Sparkles,
+  "assistant-error": Sparkles,
 };
 /** Tone of a notice's leading icon; agents use their status mark. */
 const tone: Partial<Record<NoticeKind, string>> = {
   "checks-failing": "bad",
   "transfer-failed": "bad",
+  "assistant-error": "bad",
   "checks-passing": "good",
   "changes-requested": "warn",
 };

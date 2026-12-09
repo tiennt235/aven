@@ -4,7 +4,7 @@ import type { StoreState } from "../store.js";
 import type { View } from "../view.js";
 import { bestScore } from "./match.js";
 
-export type PaletteGroup = "Recent" | "Actions" | "Go to" | "Projects" | "Worktrees" | "Agents" | "Sessions";
+export type PaletteGroup = "Recent" | "Actions" | "Go to" | "Projects" | "Worktrees" | "Agents" | "Sessions" | "Ask AVEN";
 export const groupOrder: PaletteGroup[] = ["Recent", "Actions", "Go to", "Worktrees", "Agents", "Sessions", "Projects"];
 
 export interface PaletteItem {

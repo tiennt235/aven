@@ -1,5 +1,6 @@
 import { RemoteAccessSettings } from "./access/index.js";
 import type { PickDirectory } from "./forms.js";
+import type { ReactNode } from "react";
 import { VaultSettings } from "./knowledge/index.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { setSetting, useSettings } from "./settings.js";
@@ -16,6 +17,7 @@ export function SettingsView({
   embeddedBrowser,
   onProfiles,
   pickDirectory,
+  assistant,
 }: {
   hostState: StoreState;
   /** This client talks to the host daemon over its local socket (desktop), not through remote access. */
@@ -24,6 +26,8 @@ export function SettingsView({
   onProfiles: () => void;
   /** Native folder picker (desktop) for "Use a local folder". */
   pickDirectory?: PickDirectory | undefined;
+  /** Settings › Assistant (the CLI, model and clearing conversations). */
+  assistant?: ReactNode;
 }) {
   const settings = useSettings();
   const info = hostState.info;
@@ -82,6 +86,13 @@ export function SettingsView({
           Open agent profiles
         </button>
       </section>
+
+      {assistant ? (
+        <section className="panel" aria-label="Assistant">
+          <h2>Assistant</h2>
+          {assistant}
+        </section>
+      ) : null}
 
       <section className="panel" aria-label="Keyboard shortcuts">
         <h2>Keyboard shortcuts</h2>

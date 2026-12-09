@@ -11,7 +11,9 @@ export type NoticeKind =
   | "checks-passing"
   | "changes-requested"
   | "transfer-done"
-  | "transfer-failed";
+  | "transfer-failed"
+  | "assistant-done"
+  | "assistant-error";
 
 /** What opening a notice shows. */
 export type NoticeTarget =
@@ -20,7 +22,9 @@ export type NoticeTarget =
   /** The worktree, where its PR band is. */
   | { kind: "worktree"; machine: string; worktreeId: string }
   /** The Transfers panel. */
-  | { kind: "transfers"; transferId: string };
+  | { kind: "transfers"; transferId: string }
+  /** An assistant thread, in the assistant panel. */
+  | { kind: "assistant"; threadId: string };
 
 export interface Notice {
   /** Stable per transition: the same change seen twice has the same id. */

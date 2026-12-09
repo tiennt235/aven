@@ -367,6 +367,7 @@ Cmd on macOS, Ctrl elsewhere. Global ones are handled in the capture phase, so a
 | Alt+Up / Alt+Down | Previous or next worktree in sidebar order, wrapping; worktrees of collapsed projects are skipped. Not inside the code editor (it moves lines there). |
 | Cmd/Ctrl+B | Collapse or expand the sidebar (narrow: open or close the drawer). On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux). |
 | Cmd/Ctrl+Alt+B | Show or hide the worktree context panel (VS Code's secondary side bar key). On Linux and Windows a focused terminal keeps it, since Ctrl+Alt is AltGr on many layouts. |
+| Cmd/Ctrl+J | Open or close the AVEN assistant. On Linux and Windows a focused terminal keeps Ctrl+J (a newline there); the sidebar's Ask AVEN button opens it from there. |
 | Cmd/Ctrl+Shift+\` | Show the instant-session window, or its start menu when nothing runs. |
 | Up / Down / Home / End | Move in the sidebar tree, lists (agents, profiles, notifications), tables (sessions, projects), menus, tabs and palette results. |
 | Left / Right | In the sidebar tree: collapse or expand a project, or move between a project and its worktrees. In tab strips: the previous or next tab. |
@@ -431,6 +432,15 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 - Results, grouped: Actions (the quick-create entries, show/hide context panel, collapse/expand sidebar, mark notifications read), Go to (the four destinations, Agents › Profiles and Providers, Machines, Files, Settings), Worktrees, Agents, Sessions and Projects of every connected machine, each naming its machine when there is more than one. Searching, the group holding the best match comes first; with an empty query, the last six items run (localStorage `aven.palette.recent`) come first.
 - One matcher, `palette/match.ts`, no dependency: a substring at a word start, then initials ("ap" → Agents › Profiles), then any substring, then scattered characters in order. Labels outrank keywords (branch, path, prompt).
 - A result that cannot run stays listed, dimmed, with its reason in place of the hint ("Open a worktree first"); Enter does nothing on it.
+
+### Assistant panel
+- `packages/ui/src/assistant/` (docs/specs/assistant.md §5). Cmd/Ctrl+J, the sidebar's Ask AVEN button (bottom row) or the palette's "Ask AVEN: <text>" open it on every page. It is a third shell column at the right edge, full window height, 360 to 480px (drag or arrow keys on its left edge; width remembered in `aven.assistant`). While it is open the worktree context panel steps aside; closing it, or the panel's own toggle, gives the edge back. At phone width (<= 720px) it is a full-screen sheet registered with `useOverlay`.
+- Header (52px, Surface, in line with the top bar): thread title, the CLI pill (a tag; "not installed" from Providers data, "not logged in" once a run said so, in warning text; it opens Agents › Providers), New thread, History, Close.
+- Messages: the user's text in a quiet Surface-elevated bubble on the right; AVEN's reply as plain markdown through the shared sanitizer, with only http(s) links (open outside) and `aven://` in-app links left; images become their alt text. One muted tool-activity line per turn ("Read 3 agents, 1 check log") expands to the calls. "Thinking…" with the spinner until the first event.
+- Failed turns are inline blocks with a next step: CLI not installed, not logged in (the login command), timeout, other failures (Try again, Open Agents › Providers); a stopped turn is one muted line.
+- Composer: context chip ("worktree auth-fix", removable until the place changes), Enter sends, Shift+Enter is a new line, Stop replaces Send while a reply runs, Escape closes. Focus moves to the composer on open and back on close.
+- History: search by title, open, delete with an inline confirm. Settings › Assistant: CLI (not-installed ones disabled), optional model, Clear all conversations with a confirm.
+- A run that ends while the panel is closed adds an inbox notice ("AVEN answered"); it opens the thread.
 
 ### Quick create
 - A Create menu (+) in the sidebar's bottom row (expanded and rail), also the palette's Actions: New worktree… (a dialog with a project picker over the existing NewWorktreeForm), Start agent… (a dialog: installed CLIs, not-installed ones disabled with the daemon's reason, optional first prompt; the same call as the worktree's Start agent menu), New terminal (in the open worktree), Instant session… (the instant-session start menu), New agent profile… (Agents › Profiles with the New/templates menu open), Add project… (the existing AddProjectForm).

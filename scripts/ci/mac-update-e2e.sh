@@ -48,5 +48,5 @@ if [ "$v" != 0.0.2 ]; then
   exit 1
 fi
 codesign --verify --deep --strict "$app"
-codesign -dv "$app" 2>&1 | grep -x "Authority=Aven Self-Signed Code Signing"
+codesign -dvv "$app" 2>&1 | grep -x "Authority=Aven Self-Signed Code Signing"
 echo "PASS: 0.0.1 updated itself to 0.0.2"

@@ -117,8 +117,9 @@ jobs:
           set -euo pipefail
           old="$GATE/0.0.1/app/Aven.app"; new="$GATE/0.0.2/app/Aven.app"
           for app in "$old" "$new"; do
-            codesign -dv "$app" 2>&1 | grep -E "Identifier=|Authority=|Signature="
-            codesign -dv "$app" 2>&1 | grep -qx "Authority=Aven Self-Signed Code Signing" || { echo "FAIL: $app is not signed with the Aven identity"; exit 1; }
+            # Authority lines need verbosity 2 (-dvv); -dv omits them.
+            codesign -dvv "$app" 2>&1 | grep -E "Identifier=|Authority=|Signature"
+            codesign -dvv "$app" 2>&1 | grep -qx "Authority=Aven Self-Signed Code Signing" || { echo "FAIL: $app is not signed with the Aven identity"; exit 1; }
           done
           req=$(codesign -d -r- "$old" 2>&1 | sed -n 's/^designated => //p')
           echo "0.0.1 designated requirement: $req"

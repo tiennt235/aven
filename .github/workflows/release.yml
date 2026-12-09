@@ -118,7 +118,7 @@ jobs:
           for app in "${apps[@]}"; do
             echo "== $app"
             codesign --verify --deep --strict --verbose=2 "$app"
-            details=$(codesign -dv "$app" 2>&1)
+            details=$(codesign -dvv "$app" 2>&1)
             echo "$details" | grep -E "Identifier=|Signature=adhoc|Authority="
             if [ "$HAS_MAC_CERT" = true ]; then
               echo "$details" | grep -qx "Authority=Aven Self-Signed Code Signing" \

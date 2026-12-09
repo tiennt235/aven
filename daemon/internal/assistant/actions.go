@@ -119,7 +119,7 @@ func propose(tool string, build func(ctx context.Context, e *toolEnv, args json.
 		}
 		return &proposedOut{
 			Status: "proposed; waiting for the user", ActionID: a.Id, Title: a.Title, Machine: p.machine.label,
-			Note: "Nothing has run. The user sees a card with these exact parameters and decides with Run or Dismiss. Do not propose it again; tell the user in one line what you proposed.",
+			Note:   "Nothing has run. The user sees a card with these exact parameters and decides with Run or Dismiss. Do not propose it again; tell the user in one line what you proposed.",
 			action: a,
 		}, "Proposed: " + a.Title, nil
 	}

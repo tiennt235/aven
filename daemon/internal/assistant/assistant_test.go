@@ -18,24 +18,6 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
-func kinds(evs []*avenv1.AssistantEvent) (started *avenv1.AssistantStarted, text string, tools []*avenv1.AssistantToolCall, done *avenv1.AssistantMessage, errMsg string) {
-	for _, e := range evs {
-		switch k := e.Kind.(type) {
-		case *avenv1.AssistantEvent_Started:
-			started = k.Started
-		case *avenv1.AssistantEvent_TextDelta:
-			text += k.TextDelta
-		case *avenv1.AssistantEvent_Tool:
-			tools = append(tools, k.Tool)
-		case *avenv1.AssistantEvent_Done:
-			done = k.Done
-		case *avenv1.AssistantEvent_Error:
-			errMsg = k.Error
-		}
-	}
-	return
-}
-
 func readArgs(t *testing.T, dir string) []string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, "args.json"))

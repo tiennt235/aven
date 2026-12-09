@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -320,12 +321,20 @@ func (c *copier) run(ctx context.Context) error {
 			return err
 		}
 		from, to := c.src.join(pb.SrcPath, it.rel), c.dst.join(pb.DstPath, it.rel)
+		if !c.dst.inside(pb.DstPath, to) {
+			return fmt.Errorf("%s: entry leaves the destination", it.rel)
+		}
 		switch it.kind {
 		case avenv1.FileKind_FILE_KIND_DIR:
 			// Owner rwx while copying; local directories get their exact
 			// mode at the end (remote ones have no chmod call for dirs).
 			err = c.dst.mkdir(ctx, to, it.mode|0o700)
 		case avenv1.FileKind_FILE_KIND_SYMLINK:
+			// Links are only recreated between local paths: a link that
+			// a remote describes is never made, wherever it points.
+			if !c.bothLocal {
+				return fmt.Errorf("%s: symlink from a remote source", it.rel)
+			}
 			err = replaceSymlink(it.link, to)
 		default:
 			err = c.copyFile(ctx, from, to, it)
@@ -383,6 +392,15 @@ func (c *copier) walk(ctx context.Context, p, rel string, e *avenv1.FileEntry, p
 			return err
 		}
 		for _, ch := range children {
+			// A remote daemon's names are not trusted: one that is not a
+			// single path component could place the entry outside the
+			// destination. Local names come from this machine's own
+			// directory listing.
+			if !c.src.local() {
+				if err := checkEntryName(ch.GetName()); err != nil {
+					return fmt.Errorf("%s: %w", p, err)
+				}
+			}
 			r := ch.Name
 			if rel != "" {
 				r = rel + "/" + ch.Name
@@ -393,6 +411,31 @@ func (c *copier) walk(ctx context.Context, p, rel string, e *avenv1.FileEntry, p
 		}
 	}
 	return nil
+}
+
+// checkEntryName accepts a name only if it is one path component on every
+// platform a transfer can land on: not empty, "." or "..", no slash or
+// backslash, no NUL, no drive or other absolute form.
+func checkEntryName(n string) error {
+	switch {
+	case n == "", n == ".", n == "..",
+		strings.ContainsAny(n, "/\\\x00"),
+		path.IsAbs(n), filepath.IsAbs(n), filepath.VolumeName(n) != "":
+		return fmt.Errorf("invalid entry name %q from source", n)
+	}
+	return nil
+}
+
+// insideLocal reports whether p is root or lies under it, after Clean.
+func insideLocal(root, p string) bool {
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(p))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+// insideSlash is insideLocal for slash-separated remote paths.
+func insideSlash(root, p string) bool {
+	root, p = path.Clean(root), path.Clean(p)
+	return p == root || strings.HasPrefix(p, strings.TrimSuffix(root, "/")+"/")
 }
 
 // copyFile copies one file through "<to>.aven-part" in chunkSize pieces,

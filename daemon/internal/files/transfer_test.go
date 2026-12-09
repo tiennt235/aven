@@ -435,3 +435,126 @@ func TestTransferHistoryBounded(t *testing.T) {
 		t.Fatalf("history = %d entries, newest %s", len(l), l[0].Id)
 	}
 }
+
+// hostileRemote answers file calls with whatever a malicious daemon might
+// send: dir /r/d lists entries, every other path is a 4-byte file.
+type hostileRemote struct {
+	entries []*avenv1.FileEntry
+	chunk   *avenv1.FileChunk // nil: "test", eof
+	noStat  bool              // stat_path replies carry no entry
+}
+
+func (r *hostileRemote) Call(_ context.Context, _ string, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+	switch c := f.Call.(type) {
+	case *avenv1.ClientFrame_StatPath:
+		if r.noStat {
+			return &avenv1.ServerFrame{}, nil
+		}
+		if c.StatPath.Path == "/r/d" {
+			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_FileEntry{FileEntry: &avenv1.FileEntry{Name: "d", Path: "/r/d", Kind: avenv1.FileKind_FILE_KIND_DIR}}}, nil
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_FileEntry{FileEntry: &avenv1.FileEntry{Path: c.StatPath.Path, Kind: avenv1.FileKind_FILE_KIND_FILE, Size: 4}}}, nil
+	case *avenv1.ClientFrame_ListDir:
+		if c.ListDir.Path == "/r/d" {
+			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_DirListing{DirListing: &avenv1.DirListing{Entries: r.entries}}}, nil
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_DirListing{DirListing: &avenv1.DirListing{}}}, nil
+	case *avenv1.ClientFrame_ReadFile:
+		ch := r.chunk
+		if ch == nil {
+			ch = &avenv1.FileChunk{Data: []byte("test"), Eof: true}
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_FileChunk{FileChunk: ch}}, nil
+	}
+	return nil, fmt.Errorf("unexpected call %T", f.Call)
+}
+
+func TestTransferRejectsHostileRemote(t *testing.T) {
+	file := func(name, p string) *avenv1.FileEntry {
+		return &avenv1.FileEntry{Name: name, Path: p, Kind: avenv1.FileKind_FILE_KIND_FILE, Size: 4}
+	}
+	cases := []struct {
+		name   string
+		remote *hostileRemote
+		want   string
+	}{
+		{"dotdot", &hostileRemote{entries: []*avenv1.FileEntry{file("../x", "/r/d/x")}}, "invalid entry name"},
+		{"nested dotdot", &hostileRemote{entries: []*avenv1.FileEntry{file("a/../../x", "/r/d/x")}}, "invalid entry name"},
+		{"absolute", &hostileRemote{entries: []*avenv1.FileEntry{file("/tmp/x", "/r/d/x")}}, "invalid entry name"},
+		{"backslash dotdot", &hostileRemote{entries: []*avenv1.FileEntry{file(`..\x`, `/r/d/..\x`)}}, "invalid entry name"},
+		{"backslash", &hostileRemote{entries: []*avenv1.FileEntry{file(`a\b`, `/r/d/a\b`)}}, "invalid entry name"},
+		{"drive", &hostileRemote{entries: []*avenv1.FileEntry{file(`C:\x`, `/r/d/C:\x`)}}, "invalid entry name"},
+		{"empty", &hostileRemote{entries: []*avenv1.FileEntry{file("", "/r/d")}}, "invalid entry name"},
+		{"dot", &hostileRemote{entries: []*avenv1.FileEntry{{Name: ".", Path: "/r/d", Kind: avenv1.FileKind_FILE_KIND_DIR}}}, "invalid entry name"},
+		{"dotdot dir", &hostileRemote{entries: []*avenv1.FileEntry{{Name: "..", Path: "/r", Kind: avenv1.FileKind_FILE_KIND_DIR}}}, "invalid entry name"},
+		{"nul", &hostileRemote{entries: []*avenv1.FileEntry{file("x\x00y", "/r/d/x\x00y")}}, "invalid entry name"},
+		{"path elsewhere", &hostileRemote{entries: []*avenv1.FileEntry{file("x", "/etc/x")}}, "has path"},
+		{"nil entry", &hostileRemote{entries: []*avenv1.FileEntry{nil}}, "empty entry"},
+		{"unknown kind", &hostileRemote{entries: []*avenv1.FileEntry{{Name: "x", Path: "/r/d/x", Kind: 99}}}, "unknown kind"},
+		{"no stat entry", &hostileRemote{noStat: true}, "no entry"},
+		{"oversized chunk", &hostileRemote{entries: []*avenv1.FileEntry{file("x", "/r/d/x")}, chunk: &avenv1.FileChunk{Data: make([]byte, chunkSize+1), Eof: true}}, "byte read"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, _ := start(t, Options{Remote: tc.remote})
+			parent := t.TempDir()
+			dst := filepath.Join(parent, "a", "dst")
+			tr := startTransfer(t, c, &avenv1.StartTransferRequest{SrcMachine: "m1", SrcPath: "/r/d", DstPath: dst})
+			tr = waitFinished(t, c, tr.Id)
+			if tr.State != avenv1.TransferState_TRANSFER_STATE_FAILED || !strings.Contains(tr.Error, tc.want) {
+				t.Fatalf("transfer = %v, want failure with %q", tr, tc.want)
+			}
+			// Nothing was written next to or above the destination.
+			var found []string
+			filepath.WalkDir(parent, func(p string, d os.DirEntry, err error) error {
+				if p != parent && !strings.HasPrefix(p, dst) && p != filepath.Join(parent, "a") {
+					found = append(found, p)
+				}
+				return nil
+			})
+			if len(found) > 0 {
+				t.Fatalf("written outside the destination: %v", found)
+			}
+		})
+	}
+}
+
+func TestEntryNameAndInside(t *testing.T) {
+	for _, n := range []string{"a", "a.txt", ".env", "..x", "x..", "a b", "ü"} {
+		if err := checkEntryName(n); err != nil {
+			t.Errorf("checkEntryName(%q) = %v", n, err)
+		}
+	}
+	bad := []string{"", ".", "..", "a/b", `a\b`, "/a", `\a`, "a\x00", `C:\x`}
+	if onWindows {
+		bad = append(bad, "C:", "C:x")
+	}
+	for _, n := range bad {
+		if checkEntryName(n) == nil {
+			t.Errorf("checkEntryName(%q) accepted", n)
+		}
+	}
+	root := filepath.Join(t.TempDir(), "dst")
+	for p, want := range map[string]bool{
+		root:                                 true,
+		filepath.Join(root, "a", "b"):        true,
+		filepath.Join(root, "..", "x"):       false,
+		filepath.Join(root, "a", "..", ".."): false,
+		root + "-other":                      false,
+		filepath.Join(root, "..dot"):         true,
+	} {
+		if got := insideLocal(root, p); got != want {
+			t.Errorf("insideLocal(%q, %q) = %v", root, p, got)
+		}
+	}
+	for p, want := range map[string]bool{
+		"/r/dst": true, "/r/dst/a": true, "/r/dst/../x": false, "/r/dst-x": false, "/r": false,
+	} {
+		if got := insideSlash("/r/dst", p); got != want {
+			t.Errorf("insideSlash(%q) = %v", p, got)
+		}
+	}
+	if !insideSlash("/", "/a") {
+		t.Error("insideSlash under / failed")
+	}
+}

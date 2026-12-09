@@ -18,6 +18,8 @@ type endpoint interface {
 	local() bool
 	// join appends a slash-separated relative path ("" for root itself).
 	join(root, rel string) string
+	// inside reports whether p is root or lies under it.
+	inside(root, p string) bool
 	stat(ctx context.Context, p string) (*avenv1.FileEntry, error)
 	// list returns every entry, hidden ones included.
 	list(ctx context.Context, p string) ([]*avenv1.FileEntry, error)
@@ -47,6 +49,8 @@ func (localEndpoint) local() bool { return true }
 func (localEndpoint) join(root, rel string) string {
 	return filepath.Join(root, filepath.FromSlash(rel))
 }
+
+func (localEndpoint) inside(root, p string) bool { return insideLocal(root, p) }
 
 func (localEndpoint) stat(_ context.Context, p string) (*avenv1.FileEntry, error) {
 	return statPath(p)
@@ -120,6 +124,8 @@ func (remoteEndpoint) join(root, rel string) string {
 	return path.Join(root, rel)
 }
 
+func (remoteEndpoint) inside(root, p string) bool { return insideSlash(root, p) }
+
 func (e remoteEndpoint) call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 	resp, err := e.r.Call(ctx, e.machine, f)
 	if err != nil {
@@ -136,7 +142,22 @@ func (e remoteEndpoint) stat(ctx context.Context, p string) (*avenv1.FileEntry, 
 	if err != nil {
 		return nil, err
 	}
-	return resp.GetFileEntry(), nil
+	fe := resp.GetFileEntry()
+	if fe == nil {
+		return nil, e.badReply("stat_path %s: no entry", p)
+	}
+	if !knownKind(fe.Kind) || !knownKind(fe.LinkTargetKind) {
+		return nil, e.badReply("stat_path %s: unknown kind", p)
+	}
+	return fe, nil
+}
+
+func (e remoteEndpoint) badReply(format string, args ...any) error {
+	return fmt.Errorf("machine %s sent an invalid reply: %s", e.machine, fmt.Sprintf(format, args...))
+}
+
+func knownKind(k avenv1.FileKind) bool {
+	return k >= avenv1.FileKind_FILE_KIND_UNSPECIFIED && k <= avenv1.FileKind_FILE_KIND_OTHER
 }
 
 func (e remoteEndpoint) list(ctx context.Context, p string) ([]*avenv1.FileEntry, error) {
@@ -147,7 +168,29 @@ func (e remoteEndpoint) list(ctx context.Context, p string) ([]*avenv1.FileEntry
 	if resp.GetDirListing().GetTruncated() {
 		return nil, fmt.Errorf("%s holds more than %d entries; transfer it in parts", p, maxListEntries)
 	}
-	return resp.GetDirListing().GetEntries(), nil
+	dl := resp.GetDirListing()
+	if dl == nil {
+		return nil, e.badReply("list_dir %s: no listing", p)
+	}
+	// Each entry must be a direct child of the listed directory. p may
+	// start with "~/", which the remote expands, so its parent is only
+	// compared when p is absolute.
+	for _, ch := range dl.GetEntries() {
+		if ch == nil {
+			return nil, e.badReply("list_dir %s: empty entry", p)
+		}
+		if err := checkEntryName(ch.Name); err != nil {
+			return nil, e.badReply("list_dir %s: %v", p, err)
+		}
+		if !knownKind(ch.Kind) || !knownKind(ch.LinkTargetKind) {
+			return nil, e.badReply("list_dir %s: unknown kind for %q", p, ch.Name)
+		}
+		if !path.IsAbs(ch.Path) || path.Clean(ch.Path) != ch.Path || path.Base(ch.Path) != ch.Name ||
+			(path.IsAbs(p) && path.Dir(ch.Path) != path.Clean(p)) {
+			return nil, e.badReply("list_dir %s: entry %q has path %q", p, ch.Name, ch.Path)
+		}
+	}
+	return dl.GetEntries(), nil
 }
 
 func (e remoteEndpoint) read(ctx context.Context, p string, off uint64) (*avenv1.FileChunk, error) {
@@ -155,7 +198,14 @@ func (e remoteEndpoint) read(ctx context.Context, p string, off uint64) (*avenv1
 	if err != nil {
 		return nil, err
 	}
-	return resp.GetFileChunk(), nil
+	ch := resp.GetFileChunk()
+	if ch == nil {
+		return nil, e.badReply("read_file %s: no chunk", p)
+	}
+	if len(ch.Data) > chunkSize {
+		return nil, e.badReply("read_file %s: %d bytes for a %d-byte read", p, len(ch.Data), chunkSize)
+	}
+	return ch, nil
 }
 
 func (e remoteEndpoint) write(ctx context.Context, p string, data []byte, off uint64, truncate bool, mode uint32) error {

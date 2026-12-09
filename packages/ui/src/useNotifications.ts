@@ -35,8 +35,10 @@ export function useNotifications(fleet: Fleet) {
   const markRead = useCallback((id: string) => setRead((r) => (r.ids.includes(id) ? r : { ...r, ids: [...r.ids, id].slice(-MAX_READ_IDS) })), []);
   const markAllRead = useCallback(() => setRead({ readAt: Date.now(), ids: [] }), []);
   const unread = notices.filter((n) => isUnread(n, read)).length;
+  /** Notices that do not come from a store change (the assistant's finished runs). */
+  const add = useCallback((fresh: Notice[]) => setNotices((l) => addNotices(l, fresh)), []);
 
-  return { notices, unread, isUnread: (n: Notice) => isUnread(n, read), markRead, markAllRead };
+  return { notices, unread, isUnread: (n: Notice) => isUnread(n, read), markRead, markAllRead, add };
 }
 
 export type Notifications = ReturnType<typeof useNotifications>;

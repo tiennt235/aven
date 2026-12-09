@@ -63,6 +63,7 @@ import {
   type Vault,
 } from "@aven/protocol";
 import { FakeFs, FsError, parent } from "./fakeFs.js";
+import { AssistantFail, FakeAssistant } from "./fakeAssistant.js";
 import type { Connection, ConnectionStatus } from "../connection.js";
 
 type Reply = MessageInitShape<typeof ServerFrameSchema>;
@@ -227,6 +228,9 @@ export class FakeDaemon {
     const text = req.sources.map((s) => (s.kind.case === "text" ? s.kind.value.text : "")).join("\n").trim();
     return { notes: [{ path: "inbox/terminal-notes.md", markdown: `# Terminal notes\n\n\`\`\`\n${text}\n\`\`\`\n` }], remarks: "" };
   };
+
+  // --- assistant (docs/specs/assistant.md), host only ---
+  readonly assistant = new FakeAssistant();
 
   constructor(opts: FakeDaemonOptions = {}) {
     this.latencyMs = opts.latencyMs ?? 0;
@@ -682,7 +686,7 @@ export class FakeDaemon {
       const body = this.answer(c, f);
       if (body) c.reply({ id: f.id, end: true, body });
     } catch (e) {
-      const code = e instanceof Fail || e instanceof FsError ? e.code : ErrorCode.INTERNAL;
+      const code = e instanceof Fail || e instanceof FsError || e instanceof AssistantFail ? e.code : ErrorCode.INTERNAL;
       c.reply({ id: f.id, end: true, body: { case: "error", value: { code, message: (e as Error).message } } });
     }
   }
@@ -1074,6 +1078,33 @@ export class FakeDaemon {
         return { case: "distillDraft", value: this.distillDraft(x.value) };
       case "saveNotes":
         return { case: "saveNotesResult", value: { commitSha: "3f2a9c1e", pushed: x.value.push } };
+      case "assistantSend": {
+        const id = f.id;
+        const stream: { owner: FakeDaemon; kind: string; stop?: () => void } = { owner: this, kind: "assistantSend" };
+        c.streams.set(id, stream);
+        try {
+          stream.stop = this.assistant.send(x.value, (value, end) => {
+            if (!c.streams.has(id)) return;
+            if (end) c.streams.delete(id);
+            c.reply({ id, end: end ?? false, body: { case: "assistantEvent", value } });
+          });
+        } catch (e) {
+          c.streams.delete(id);
+          throw e;
+        }
+        return undefined;
+      }
+      case "listAssistantThreads":
+        return { case: "assistantThreadList", value: { threads: this.assistant.list() } };
+      case "getAssistantThread":
+        return { case: "assistantThread", value: this.assistant.get(x.value.threadId) };
+      case "deleteAssistantThread":
+        this.assistant.delete(x.value.threadId);
+        return ok;
+      case "getAssistantSettings":
+        return { case: "assistantSettings", value: this.assistant.settings };
+      case "setAssistantSettings":
+        return { case: "assistantSettings", value: this.assistant.setSettings(x.value.cli, x.value.model) };
       case "getCoderStatus":
         return { case: "coderStatus", value: this.coder };
       case "listCoderWorkspaces":

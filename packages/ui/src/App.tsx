@@ -40,6 +40,7 @@ import { PanelFiles, WorktreePanel } from "./WorktreePanel.js";
 import { PrPanel } from "./pr.js";
 import { EmptyState } from "./primitives/States.js";
 import { Menu } from "lucide-react";
+import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
 import { ICON } from "./icons.js";
 
 export interface AppProps {
@@ -144,10 +145,42 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
   };
 
   const inbox = useNotifications(fleet);
+
+  // The AVEN assistant: its store outlives the panel, so a reply keeps streaming while it is closed.
+  const [assistant] = useState(() => new AssistantStore());
+  useEffect(() => assistant.setClient(hostState.client), [assistant, hostState.client]);
+  const assistantOpen = useSyncExternalStore(assistant.subscribe, () => assistant.getState().open);
+  /** The panel is a column at the right edge (wide) or a full-screen sheet (phone). */
+  const assistantColumn = assistantOpen && !nav.narrow;
+  const addNotices = inbox.add;
+  useEffect(
+    () =>
+      assistant.onFinished((r) => {
+        if (assistant.getState().open) return;
+        const at = Date.now();
+        addNotices([
+          {
+            id: `assistant:${r.threadId}:${at}`,
+            kind: r.ok ? "assistant-done" : "assistant-error",
+            machine: HOST,
+            title: r.ok ? "AVEN answered" : "AVEN could not answer",
+            where: r.title,
+            detail: r.detail,
+            atUnixMs: at,
+            target: { kind: "assistant", threadId: r.threadId },
+          },
+        ]);
+      }),
+    [assistant, addNotices],
+  );
   const openNotice = (t: NoticeTarget) => {
     nav.setDrawerOpen(false);
     if (t.kind === "session") return openSession(t.machine, t.worktreeId, t.sessionId);
     if (t.kind === "worktree") return nav.openWorktree(t.machine, t.worktreeId);
+    if (t.kind === "assistant") {
+      assistant.selectThread(t.threadId);
+      return assistant.open();
+    }
     // The copy may have been cleared from the list since.
     if (hostState.transfers.has(t.transferId)) nav.setTransfersOpen(true);
   };
@@ -248,6 +281,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           markAllRead: inbox.markAllRead,
           unread: inbox.unread,
         }),
+        { id: "action:assistant", group: "Actions" as const, label: assistantOpen ? "Close AVEN assistant" : "Ask AVEN", keywords: ["assistant", "chat", "question"], run: () => assistant.toggle() },
         ...navigationItems(entries, machineLabel, {
           go,
           openWorktree: (m, id, sid) => nav.openWorktree(m, id, sid),
@@ -267,9 +301,10 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     e.preventDefault();
     e.stopPropagation();
     if (s.kind === "palette") return setPaletteOpen((o) => !o);
+    if (s.kind === "assistant") return assistant.toggle();
     if (s.kind === "destination") return go({ kind: s.to });
     if (s.kind === "toggle-panel") {
-      if (view.kind === "worktree") nav.setPanelOpen(!nav.panel.open);
+      if (view.kind === "worktree") togglePanel();
       return;
     }
     if (s.kind === "toggle-sidebar") {
@@ -358,11 +393,58 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fleet, storeIds]);
 
+  /** The worktree panel's toggle: while the assistant holds the right edge, it gives the edge back. */
+  const togglePanel = () => {
+    if (assistantColumn) {
+      assistant.close();
+      return nav.setPanelOpen(true);
+    }
+    nav.setPanelOpen(!nav.panel.open);
+  };
+  const route = routeContext(view, machine, state, machineLabel(machine), worktree ? tabs[`${machine}/${worktree.id}`] : undefined);
+  /** An in-app link in a reply. On phones the sheet closes so the target shows. */
+  const openAppLink = (l: AppLink) => {
+    const m = l.machine && fleet.has(l.machine) ? l.machine : HOST;
+    if (nav.narrow) assistant.close();
+    const st = fleet.has(m) ? fleet.store(m).getState() : null;
+    switch (l.kind) {
+      case "project":
+        return nav.selectMachine(m, { kind: "projects" });
+      case "worktree":
+        return nav.openWorktree(m, l.id);
+      case "pr":
+        nav.setPanelTab("pr");
+        return nav.openWorktree(m, l.id);
+      case "agent": {
+        const a = st?.agents.get(l.id);
+        if (a) return openSession(m, a.worktreeId, a.sessionId);
+        return toast({ text: `That agent is gone from ${machineLabel(m)}`, bad: true });
+      }
+      case "note":
+        return go({ kind: "knowledge" });
+      case "page": {
+        const pages: Record<string, View> = {
+          home: { kind: "home" },
+          projects: { kind: "projects" },
+          agents: { kind: "agents" },
+          providers: { kind: "agents", tab: "providers" },
+          profiles: { kind: "agents", tab: "profiles" },
+          knowledge: { kind: "knowledge" },
+          machines: { kind: "machines" },
+          files: { kind: "files" },
+          settings: { kind: "settings" },
+        };
+        const v = pages[l.id];
+        if (v) return go(v);
+      }
+    }
+  };
+
   const paneKey = worktree ? `${machine}/${worktree.id}` : "";
   const pane = paneKey ? (paneStates[paneKey] ?? panes.pane(paneKey)) : null;
 
   return (
-    <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""}`}>
+    <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""}`}>
       <header className="topbar">
         <IconButton
           icon={Menu}
@@ -413,6 +495,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
           <>
             <PaletteButton onOpen={() => setPaletteOpen(true)} />
             <QuickCreateMenu actions={create.actions} collapsed={nav.collapsed} />
+            <AssistantButton store={assistant} />
           </>
         }
         inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
@@ -435,9 +518,9 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
             onActivate={(id) => openSession(machine, worktree.id, id)}
             onRemoved={() => setView({ kind: "home" })}
             onFiles={() => openFiles(worktree.path)}
-            panelOpen={nav.panel.open}
+            panelOpen={nav.panel.open && !assistantColumn}
             panelSheet={nav.panel.sheet}
-            onTogglePanel={() => nav.setPanelOpen(!nav.panel.open)}
+            onTogglePanel={togglePanel}
             panel={
               <WorktreePanel
                 tab={nav.panel.tab}
@@ -536,6 +619,7 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
                 embeddedBrowser={Boolean(browserHost)}
                 onProfiles={() => setView({ kind: "agents", tab: "profiles" })}
                 pickDirectory={pickDirectory}
+                assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}
               />
             ) : view.kind === "knowledge" ? (
               <KnowledgeView
@@ -611,7 +695,22 @@ export function App({ connection, pickDirectory, hostPathForFile, openExternal, 
         )}
       </main>
       <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} startRequest={instantStart} />
-      {paletteOpen ? <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} /> : null}
+      {assistantOpen ? (
+        <AssistantPanel
+          store={assistant}
+          route={route}
+          suggestions={suggestions(view, route)}
+          kinds={hostState.agentKinds}
+          sheet={nav.narrow}
+          onOpenLink={openAppLink}
+          onOpenUrl={openSystem}
+          onProviders={() => {
+            if (nav.narrow) assistant.close();
+            go({ kind: "agents", tab: "providers" });
+          }}
+        />
+      ) : null}
+      {paletteOpen ? <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} onAsk={(text) => assistant.open(text)} /> : null}
       {create.dialog}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>

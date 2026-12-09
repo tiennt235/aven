@@ -99,7 +99,8 @@ export type NavShortcut =
   | { kind: "worktree"; dir: 1 | -1 }
   | { kind: "toggle-sidebar" }
   | { kind: "toggle-panel" }
-  | { kind: "palette" };
+  | { kind: "palette" }
+  | { kind: "assistant" };
 
 export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
@@ -121,6 +122,8 @@ export function navShortcut(
     if (n) return { kind: "destination", to: destinations[Number(n) - 1]! };
     if (e.code === "KeyB" && (mac || !inTerminal)) return { kind: "toggle-sidebar" };
     if (e.code === "KeyK" && (mac || !inTerminal)) return { kind: "palette" };
+    // Ctrl+J is a newline in a terminal (readline's accept-line), so a focused one keeps it off macOS.
+    if (e.code === "KeyJ" && (mac || !inTerminal)) return { kind: "assistant" };
   }
   // Cmd/Ctrl+Alt+B: the context panel (VS Code's secondary side bar key).
   // Ctrl+Alt is AltGr on Windows layouts, so a focused terminal keeps it there.

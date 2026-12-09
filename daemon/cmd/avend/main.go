@@ -155,6 +155,9 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Runs before terms.Close: agents whose sessions the shutdown ends stay
+	// resumable ("ended by restart") instead of exiting with SIGHUP's code.
+	defer ag.Shutdown()
 
 	gh := github.New(bus, proj, github.Options{})
 	go gh.Run(ctx)

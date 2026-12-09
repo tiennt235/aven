@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -105,6 +106,9 @@ type Service struct {
 	eliciting map[string]bool
 	spoolMu   sync.Mutex // one ReplaySpool at a time
 	now       func() time.Time
+	// shuttingDown: the daemon is stopping (Shutdown), so sessions that end
+	// now end with it and are not the agents' own exits.
+	shuttingDown atomic.Bool
 }
 
 var migrations = []string{
@@ -483,6 +487,13 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 	return nil
 }
 
+// Shutdown is called when the daemon stops, before its terminal sessions
+// are closed. Their agents then keep their live status in the database,
+// instead of "exited with code 129" from the SIGHUP, so the next daemon
+// marks them "ended by restart" and clients offer to resume them, as after
+// a crash.
+func (s *Service) Shutdown() { s.shuttingDown.Store(true) }
+
 // track follows an agent's session output until it exits. With activity
 // set, output moves the agent to WORKING and idleAfter of quiet to IDLE.
 // Any kind still STARTING after startWait of quiet, with no hook report,
@@ -500,6 +511,9 @@ func (s *Service) track(id, sess string, activity bool, out <-chan sessions.Outp
 	for {
 		select {
 		case o, ok := <-out:
+			if (!ok || o.Exited) && s.shuttingDown.Load() {
+				return // ended by the daemon's shutdown: see Shutdown
+			}
 			if !ok {
 				s.takeStopping(id)
 				s.finish(ctx, id, sess, "terminal session lost", avenv1.AgentStatus_AGENT_STATUS_ERROR)

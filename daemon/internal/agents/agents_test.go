@@ -420,6 +420,38 @@ func TestOutputActivity(t *testing.T) {
 	f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_DONE)
 }
 
+// A daemon that stops cleanly (SIGTERM: an update, pkill avend) closes its
+// sessions, which SIGHUPs the agents. Those exits are the shutdown's, so the
+// next daemon finds the agents live and offers to resume them.
+func TestShutdownLeavesAgentsResumable(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt_a", Kind: KindClaudeCode})
+	f.svc.Shutdown()
+	f.terms.exit(a.SessionId, 129)
+	// track returns without writing; give it the time a write would take.
+	time.Sleep(50 * time.Millisecond)
+	if got, _ := f.svc.Get(ctx, a.Id); got.Status == avenv1.AgentStatus_AGENT_STATUS_ERROR || got.Status == avenv1.AgentStatus_AGENT_STATUS_DONE {
+		t.Fatalf("agent after shutdown = %v, want it still live", got)
+	}
+
+	svc, err := New(ctx, f.db, f.bus, newFakeTerms(), Options{DataDir: f.data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := svc.Get(ctx, a.Id)
+	if got.Status != avenv1.AgentStatus_AGENT_STATUS_ERROR || got.StatusDetail != endedByRestartDetail || !got.EndedByRestart {
+		t.Fatalf("agent after restart = %v, want ended by restart", got)
+	}
+
+	// Without a shutdown, the same exit is the agent's own.
+	f2 := newFixture(t)
+	b := f2.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt_a", Kind: KindClaudeCode})
+	f2.terms.exit(b.SessionId, 129)
+	f2.waitStatus(t, b.Id, avenv1.AgentStatus_AGENT_STATUS_ERROR)
+}
+
 func TestRestartRecoveryAndListFilter(t *testing.T) {
 	fakeCLIs(t, "claude")
 	f := newFixture(t)

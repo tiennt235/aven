@@ -95,6 +95,17 @@ export interface InstallEnv {
   writable?: (dir: string) => boolean;
 }
 
+/**
+ * The version Settings › Updates shows. A packaged app's is its own
+ * (dist.mjs writes it into the bundled package.json). An unpackaged run's
+ * app.getVersion() can be Electron's (45.x when started on out/main), so it
+ * shows AVEN_VERSION, else the desktop package.json version, marked (dev).
+ */
+export function displayVersion(v: { packaged: boolean; appVersion: string; envVersion?: string | undefined; packageVersion: string }): string {
+  if (v.packaged) return v.appVersion;
+  return `${(v.envVersion || v.packageVersion).replace(/^v/, "")} (dev)`;
+}
+
 export function installKind(env: InstallEnv): InstallKind {
   if (!env.packaged) return { kind: "blocked", message: "Updates are off in development builds." };
   if (env.platform === "linux") return env.appImage ? { kind: "inPlace" } : { kind: "manual" };

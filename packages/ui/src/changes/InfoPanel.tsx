@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Copy, FolderOpen, Trash2 } from "lucide-react";
+import { Copy } from "lucide-react";
 import type { AvenClient, Worktree, WorktreeInfo } from "@aven/protocol";
 import { describeError, isUnimplemented } from "../errors.js";
-import { Icon, ICON } from "../icons.js";
+import { ICON } from "../icons.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { ErrorState, LoadingState } from "../primitives/States.js";
 import { ago } from "../statusbar/format.js";
@@ -15,8 +15,8 @@ import "./changes.css";
  * and machine; branch (or detached) and upstream with ahead/behind; HEAD
  * sha, subject and age; path with Copy (the one copy control, beside the
  * path); main checkout or linked worktree; uncommitted counts linking to
- * Changes; the remote URL. Then Open in Files and Remove worktree (not for
- * the main checkout).
+ * Changes; the remote URL. No actions: files are in the Files tab, and a
+ * worktree is deleted from its sidebar row's menu or the palette.
  */
 export function InfoPanel({
   client,
@@ -26,8 +26,6 @@ export function InfoPanel({
   git,
   onChanges,
   onCopy,
-  onFiles,
-  onRemove,
 }: {
   client: AvenClient | null;
   worktree: Worktree;
@@ -37,9 +35,6 @@ export function InfoPanel({
   /** The dirty counts link to the Changes tab. */
   onChanges: () => void;
   onCopy: (text: string, what: string) => void;
-  onFiles: () => void;
-  /** Absent for the main checkout. */
-  onRemove?: (() => void) | undefined;
 }) {
   const [info, setInfo] = useState<WorktreeInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,18 +121,6 @@ export function InfoPanel({
       </dl>
       {!info && !error && client ? <LoadingState label="Reading branch details…" /> : null}
       {error ? <ErrorState message={error} /> : null}
-      <div className="info-actions">
-        <button type="button" className="btn small-btn" onClick={onFiles} disabled={!client}>
-          <Icon icon={FolderOpen} size={ICON.sm} />
-          Open in Files
-        </button>
-        {onRemove ? (
-          <button type="button" className="btn ghost small-btn info-remove" onClick={onRemove} disabled={!client}>
-            <Icon icon={Trash2} size={ICON.sm} />
-            Remove worktree…
-          </button>
-        ) : null}
-      </div>
     </div>
   );
 }

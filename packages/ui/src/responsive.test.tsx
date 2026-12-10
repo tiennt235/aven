@@ -36,18 +36,15 @@ afterEach(() => {
 });
 
 describe("worktree tab strip", () => {
-  it("keeps its icon actions at any width, Remove in the … menu", async () => {
+  it("keeps the + and the details toggle at any width, with nothing else to wrap", async () => {
     stubWidth(390);
     const { d } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("fix-login"));
     const strip = (await screen.findByRole("tablist", { name: "Terminals" })).parentElement!;
-    expect(within(strip).getByRole("button", { name: "Open in Files" })).toBeTruthy();
-    fireEvent.click(within(strip).getByRole("button", { name: "More worktree actions" }));
-    const menu = screen.getByRole("menu", { name: "Worktree actions" });
-    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Remove worktree…"]);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove worktree…" }));
-    expect(await screen.findByRole("form", { name: "Remove worktree" })).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: "New tab" })).toBeTruthy();
+    const actions = strip.querySelector(".wt-strip-actions") as HTMLElement;
+    expect(within(actions).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([expect.stringMatching(/worktree details$/)]);
   });
 });
 

@@ -86,7 +86,6 @@ const pageNames: Record<View["kind"], string> = {
   agents: "Agents",
   knowledge: "Knowledge",
   machines: "Machines",
-  files: "Files",
   settings: "Settings",
   worktree: "worktree",
 };

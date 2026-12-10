@@ -8,6 +8,8 @@ import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import type { MachineEntry } from "./fleet.js";
 import { age, statusOrder, subagentsLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import type { StoreState } from "./store.js";
+import { KindIcon } from "./kinds/kindIcons.js";
+import { ICON } from "./icons.js";
 
 interface Row {
   key: string;
@@ -148,6 +150,7 @@ function AgentRow({
       >
         <StatusMark status={a.status} decorative />
         <span className="agent-kind ellipsis">
+          <KindIcon kind={a.kind} size={ICON.sm} />
           {a.kind}
           {a.profile ? <span className="muted"> · {a.profile}</span> : null} <SkipsPromptsMark agent={a} />
         </span>

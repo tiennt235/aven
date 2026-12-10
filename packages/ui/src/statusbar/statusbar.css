@@ -33,6 +33,17 @@
 .sb-value.stale, .sb-value.stale .sb-num { color: var(--muted-foreground); }
 .sb-value.stale .sb-num { text-decoration: underline dotted; text-underline-offset: 2px; }
 .sb-muted { color: var(--muted-foreground); }
+/* Usage meters (DESIGN.md, "Status bar"): 28 x 4px in the bar, 120 x 6px in the panel. The fill takes the
+   value's colour (foreground, warning, danger; muted when out of date); the percentage and the mark stay. */
+.sb-bar {
+  position: relative; display: inline-block; flex: none; width: 28px; height: 4px; margin-left: 4px;
+  border-radius: var(--radius-pill); overflow: hidden; background: color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+.sb-bar.large { width: 120px; height: 6px; margin-left: 8px; vertical-align: 1px; }
+.sb-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--muted-foreground); }
+.sb-value.warn .sb-bar-fill { background: var(--warning); }
+.sb-value.danger .sb-bar-fill { background: var(--danger); }
+.sb-value.stale .sb-bar-fill { background: var(--subtle-foreground); opacity: 0.6; }
 .sb-button .icon { flex: none; }
 
 .sb-popover { z-index: 46; bottom: calc(100% + 4px); top: auto; width: 340px; max-height: min(480px, 70vh); }
@@ -46,7 +57,7 @@
 .sb-facts { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: var(--text-xs); }
 .sb-facts dt { color: var(--muted-foreground); }
 .sb-facts dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; }
-.sb-facts dd .sb-value { display: inline; }
+.sb-facts dd .sb-value { display: inline-flex; align-items: center; }
 .sb-facts dd .icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }
 .sb-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
 

@@ -2,7 +2,7 @@
    A column at the window's right edge, 360 to 480px; a full-screen sheet
    at phone width. Same tokens as styles.css. */
 
-.shell.asst-open { grid-template-columns: 240px minmax(0, 1fr) auto; }
+.shell.asst-open { grid-template-columns: var(--sidebar-w, 240px) minmax(0, 1fr) auto; }
 .shell.rail.asst-open { grid-template-columns: 64px minmax(0, 1fr) auto; }
 .shell > .asst-panel { grid-row: 1; grid-column: 3; }
 

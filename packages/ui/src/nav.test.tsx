@@ -223,7 +223,7 @@ describe("navigation", () => {
     const menu = await workspaceMenu();
     const items = within(menu).getAllByRole("menuitemradio");
     expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false"]);
-    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Machines", "Files", "Agent profiles", "Settings"]);
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Machines", "Agent profiles", "Settings"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Machines" }));
     await waitFor(() => expect(h1()).toBe("Machines"));
     expect(within(main()).getByRole("heading", { name: "Daemon" })).toBeTruthy();

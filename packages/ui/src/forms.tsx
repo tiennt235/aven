@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { Project, Worktree } from "@aven/protocol";
+import { Modal } from "./Modal.js";
 import type { Store } from "./store.js";
 import { useAction } from "./useAction.js";
 
@@ -62,14 +63,23 @@ export function NewWorktreeForm({
   );
 }
 
-export function RemoveWorktreeConfirm({
+/**
+ * Delete a worktree: the one confirm, opened from the sidebar row's right-click menu and the palette's
+ * "Remove worktree…". A modal (there is no row of its own to put an inline confirm under): what goes, Force
+ * when there are uncommitted changes, Delete branch, then the danger button and Cancel. Cancel has focus;
+ * Escape, the backdrop and × cancel. Removal is the daemon's remove_worktree (store.removeWorktree).
+ */
+export function DeleteWorktreeDialog({
   store,
   worktree,
+  name,
   onRemoved,
   onCancel,
 }: {
   store: Store;
   worktree: Worktree;
+  /** The worktree's label, as the sidebar shows it. */
+  name: string;
   onRemoved: () => void;
   onCancel: () => void;
 }) {
@@ -88,30 +98,38 @@ export function RemoveWorktreeConfirm({
   };
 
   return (
-    <form className="confirm" onSubmit={submit} aria-label="Remove worktree">
-      <p>
-        Remove the worktree at <code>{worktree.path}</code>? Its terminals and agents stop.
-      </p>
-      {worktree.dirty ? <p className="warn-text">It has uncommitted changes. Removing it needs force and loses them.</p> : null}
-      <div className="row">
-        <label className="check">
-          <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
-          Force{worktree.dirty ? " (discard changes)" : ""}
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={deleteBranch} onChange={(e) => setDeleteBranch(e.target.checked)} />
-          Delete branch {worktree.branch ? <code>{worktree.branch}</code> : null}
-        </label>
-      </div>
-      <div className="row">
-        <button type="submit" className="btn danger" disabled={busy || blocked}>
-          Remove worktree
-        </button>
-        <button type="button" className="btn ghost" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
-    </form>
+    <Modal title={`Delete worktree ${name}?`} onClose={onCancel} className="delete-worktree">
+      <form className="delete-worktree-form" onSubmit={submit} aria-label={`Delete worktree ${name}`}>
+        <p>
+          The folder <code>{worktree.path}</code> and any uncommitted changes in it are removed. Terminals and agents running in it stop.
+        </p>
+        {worktree.dirty ? <p className="warn-text">It has uncommitted changes: deleting it needs Force and loses them.</p> : null}
+        <div className="delete-worktree-options">
+          {worktree.dirty ? (
+            <label className="check">
+              <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
+              Force (discard uncommitted changes)
+            </label>
+          ) : null}
+          <label className="check">
+            <input type="checkbox" checked={deleteBranch} onChange={(e) => setDeleteBranch(e.target.checked)} />
+            Also delete branch {worktree.branch ? <code>{worktree.branch}</code> : null}
+          </label>
+        </div>
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="row delete-worktree-actions">
+          <button type="submit" className="btn danger" disabled={busy || blocked}>
+            Delete worktree
+          </button>
+          <button type="button" className="btn ghost" data-autofocus onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

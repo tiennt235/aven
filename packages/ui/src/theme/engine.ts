@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { BUILTIN_THEMES, DEFAULT_THEME_ID, type Theme } from "./builtin.js";
+import { BRAND_HEX } from "../kinds/brandHex.js";
 import { contrast, contrastProblems, LAYERS, mix, rgba } from "./contrast.js";
 import { ANSI, TOKENS, type Scheme, type Variant } from "./tokens.js";
 import { findTheme, parseThemeFile, resolveThemeFile, slug, toThemeFile, type ThemeFile } from "./validate.js";
@@ -229,8 +230,21 @@ export function variantCss(v: Variant, scheme: Scheme): string {
       : `--shadow-float: 0 18px 48px ${rgba(fg, 0.22)}, 0 2px 6px ${rgba(fg, 0.08)};`,
     dark ? `--shadow-raise: 0 1px 6px rgba(0, 0, 0, 0.4);` : `--shadow-raise: 0 1px 6px ${rgba(fg, 0.12)};`,
     `color-scheme: ${scheme};`,
+    ...brandCss(v),
   );
   return lines.join(" ");
+}
+
+/**
+ * --brand-<id> for the agent kinds' product marks (kinds/kindIcons.tsx): the brand's own colour where it
+ * reaches 3:1 (WCAG non-text contrast) on the background, surface, surface-elevated and surface-hover of this
+ * variant, else currentColor, so a mark never washes out in a theme.
+ */
+export function brandCss(v: Variant): string[] {
+  return Object.entries(BRAND_HEX).map(([id, hex]) => {
+    const reads = hex !== null && [...LAYERS, "surface-hover" as const].every((l) => contrast(hex, v[l]) >= 3);
+    return `--brand-${id}: ${reads ? hex : "currentColor"};`;
+  });
 }
 
 function writeCss(scheme: Scheme, css: string): void {

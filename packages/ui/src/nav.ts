@@ -17,6 +17,8 @@ export interface NavPrefs {
   panelWidth: number;
   /** Its selected tab. */
   panelTab: PanelTab;
+  /** The sidebar's width in px when expanded, SIDEBAR_MIN to SIDEBAR_MAX (the rail is always 64px). */
+  sidebarWidth: number;
 }
 
 /** Remembered keys from before (knowledge) fall back to Files. */
@@ -24,10 +26,16 @@ export const panelTabs = ["files", "changes", "pr", "ports", "info"] as const;
 export type PanelTab = (typeof panelTabs)[number];
 export const PANEL_MIN = 280;
 export const PANEL_MAX = 340;
+export const PANEL_DEFAULT = 300;
 export const clampPanel = (w: number) => Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
+/** The sidebar: 240px by default; narrower clips the brand row and bottom tools, wider than 400 crowds the page. */
+export const SIDEBAR_MIN = 200;
+export const SIDEBAR_MAX = 400;
+export const SIDEBAR_DEFAULT = 240;
+export const clampSidebar = (w: number) => Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)));
 
 const PREFS_KEY = "aven.nav";
-const defaults: NavPrefs = { collapsed: false, closedProjects: [], panelOpen: true, panelWidth: 300, panelTab: "files" };
+const defaults: NavPrefs = { collapsed: false, closedProjects: [], panelOpen: true, panelWidth: PANEL_DEFAULT, panelTab: "files", sidebarWidth: SIDEBAR_DEFAULT };
 
 export function loadNavPrefs(): NavPrefs {
   try {
@@ -38,6 +46,7 @@ export function loadNavPrefs(): NavPrefs {
       panelOpen: raw?.panelOpen !== false,
       panelWidth: typeof raw?.panelWidth === "number" && Number.isFinite(raw.panelWidth) ? clampPanel(raw.panelWidth) : defaults.panelWidth,
       panelTab: panelTabs.includes(raw?.panelTab as PanelTab) ? (raw!.panelTab as PanelTab) : defaults.panelTab,
+      sidebarWidth: typeof raw?.sidebarWidth === "number" && Number.isFinite(raw.sidebarWidth) ? clampSidebar(raw.sidebarWidth) : defaults.sidebarWidth,
     };
   } catch {
     return { ...defaults };
@@ -209,6 +218,7 @@ export function useNav() {
   const panelOpen = sheet ? sheetOpen : prefs.panelOpen;
   const setPanelWidth = useCallback((w: number) => setPrefs((p) => ({ ...p, panelWidth: clampPanel(w) })), []);
   const setPanelTab = useCallback((t: PanelTab) => setPrefs((p) => ({ ...p, panelTab: t })), []);
+  const setSidebarWidth = useCallback((w: number) => setPrefs((p) => ({ ...p, sidebarWidth: clampSidebar(w) })), []);
   // The sheet closes when the view changes.
   useEffect(() => {
     if (!keepSheet.current) setSheetOpen(false);
@@ -231,6 +241,9 @@ export function useNav() {
     narrow,
     collapsed: prefs.collapsed && !narrow,
     toggleSidebar,
+    /** The expanded sidebar's width (wide windows; the drawer is always full width). */
+    sidebarWidth: prefs.sidebarWidth,
+    setSidebarWidth,
     isProjectClosed,
     toggleProject,
     transfersOpen,

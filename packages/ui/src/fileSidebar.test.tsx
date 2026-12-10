@@ -96,7 +96,7 @@ describe("Files tab: tree", () => {
     expect(fileTabNames()).toEqual(["README.md"]); // Enter keeps the tab
   });
 
-  it("copies paths, reveals in Files, and renames or deletes with open tabs following", async () => {
+  it("copies paths, downloads, and renames or deletes with open tabs following", async () => {
     const { d } = seeded();
     const writeText = vi.fn(async () => {});
     Object.assign(navigator, { clipboard: { writeText } });
@@ -134,8 +134,12 @@ describe("Files tab: tree", () => {
     expect(await screen.findByRole("region", { name: "File fresh.ts" })).toBeTruthy();
     expect(d.fs.exists(`${REPO}/src/fresh.ts`)).toBe(true);
 
-    fireEvent.click(within(await menuOn(/^src/)).getByRole("menuitem", { name: "Reveal in Files" }));
-    expect(await screen.findByRole("region", { name: "Files on laptop" })).toBeTruthy();
+    // The Files tab is the one file explorer: no "Reveal in Files" pointing elsewhere; files have Download.
+    const folderMenu = await menuOn(/^src/);
+    expect(within(folderMenu).queryByRole("menuitem", { name: "Reveal in Files" })).toBeNull();
+    expect(within(folderMenu).queryByRole("menuitem", { name: "Download" })).toBeNull();
+    fireEvent.keyDown(folderMenu, { key: "Escape" });
+    expect(within(await menuOn("fresh.ts")).getByRole("menuitem", { name: "Download" })).toBeTruthy();
   });
 });
 

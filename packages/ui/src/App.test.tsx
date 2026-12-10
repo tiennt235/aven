@@ -99,22 +99,73 @@ describe("App", () => {
     expect(d.callsOf("createWorktree")).toEqual([expect.objectContaining({ name: "feat-y", runSetup: false })]);
   });
 
-  it("asks for force before removing a dirty worktree", async () => {
+  it("deletes a worktree from its sidebar row's right-click menu, asking for force when dirty", async () => {
     const { d, wt } = seeded();
     start(d);
-    fireEvent.click(await within(sidebar()).findByText("fix-login"));
-    fireEvent.click(await screen.findByRole("button", { name: "More worktree actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Remove worktree…" }));
-    const form = screen.getByRole("form", { name: "Remove worktree" });
-    const remove = within(form).getByRole("button", { name: "Remove worktree" });
+    const row = (await within(sidebar()).findByText("fix-login")).closest("button")!;
+    fireEvent.contextMenu(row);
+    const menu = screen.getByRole("menu", { name: "Worktree fix-login" });
+    const del = within(menu).getByRole("menuitem", { name: "Delete worktree…" });
+    expect(del.classList.contains("danger")).toBe(true);
+    fireEvent.click(del);
+    const dialog = screen.getByRole("dialog", { name: "Delete worktree fix-login?" });
+    expect(dialog.textContent).toContain("/w/fix-login");
+    expect(dialog.textContent).toContain("Terminals and agents running in it stop");
+    // Cancel has focus; the danger button waits for Force while there are uncommitted changes.
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+    const remove = within(dialog).getByRole("button", { name: "Delete worktree" });
+    expect(remove.classList.contains("danger")).toBe(true);
     expect(remove).toHaveProperty("disabled", true);
-    fireEvent.click(within(form).getByLabelText(/Force/));
+    fireEvent.click(within(dialog).getByLabelText(/Force/));
     expect(remove).toHaveProperty("disabled", false);
     fireEvent.click(remove);
 
     await waitFor(() => expect(d.worktrees.has(wt.id)).toBe(false));
-    expect(d.callsOf("removeWorktree")).toEqual([expect.objectContaining({ worktreeId: wt.id, force: true })]);
+    expect(d.callsOf("removeWorktree")).toEqual([expect.objectContaining({ worktreeId: wt.id, force: true, deleteBranch: false })]);
     await waitFor(() => expect(within(sidebar()).queryByText("fix-login")).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Cancel and Escape keep the worktree; the main checkout has no Delete; Shift+F10 opens the menu", async () => {
+    const { d, wt } = seeded();
+    start(d);
+    const row = (await within(sidebar()).findByText("fix-login")).closest("button")!;
+    row.focus();
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+    fireEvent.click(within(screen.getByRole("menu", { name: "Worktree fix-login" })).getByRole("menuitem", { name: "Delete worktree…" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Delete worktree fix-login?" })).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.contextMenu(row);
+    fireEvent.click(within(screen.getByRole("menu", { name: "Worktree fix-login" })).getByRole("menuitem", { name: "Delete worktree…" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(d.callsOf("removeWorktree")).toEqual([]);
+    expect(d.worktrees.has(wt.id)).toBe(true);
+
+    fireEvent.contextMenu(within(sidebar()).getByText("main").closest("button")!);
+    const mainMenu = screen.getByRole("menu", { name: "Worktree main" });
+    expect(within(mainMenu).queryByRole("menuitem", { name: /Delete/ })).toBeNull();
+  });
+
+  it("the palette's Remove worktree… opens the same dialog; the strip and Info have no Remove", async () => {
+    const { d, wt } = seeded();
+    start(d);
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
+    await screen.findByRole("tablist", { name: "Terminals" });
+    expect(screen.queryByRole("button", { name: "More worktree actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Remove worktree/ })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+    const input = await screen.findByRole("combobox", { name: "Search Aven" });
+    fireEvent.change(input, { target: { value: "Remove worktree" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const dialog = await screen.findByRole("dialog", { name: "Delete worktree fix-login?" });
+    fireEvent.click(within(dialog).getByLabelText(/Force/));
+    fireEvent.click(within(dialog).getByLabelText(/Also delete branch/));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete worktree" }));
+    await waitFor(() => expect(d.callsOf("removeWorktree")).toEqual([expect.objectContaining({ worktreeId: wt.id, force: true, deleteBranch: true })]));
+    // Back to Home once it is gone.
+    expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeTruthy();
   });
 
   it("starts an agent with a prompt and opens its tab", async () => {
@@ -185,8 +236,10 @@ describe("App", () => {
     fireEvent.click(plus);
     const row = screen.getByRole("menu", { name: "New tab" });
     const items = within(row).getAllByRole("menuitem");
-    // No Browser tab: the worktree has its own browser pane.
-    expect(items.map((i) => i.getAttribute("aria-label"))).toEqual(["Terminal", "Claude Code", "Codex", "Start with a prompt or profile…"]);
+    // Browser tab opens a tab in the worktree's browser pane (the strip has no separate browser button).
+    expect(items.map((i) => i.getAttribute("aria-label"))).toEqual(["Terminal", "Claude Code", "Codex", "Browser tab", "Start with a prompt or profile…"]);
+    // The products' own marks, from the one map (kinds/kindIcons.tsx); Terminal and Browser tab stay generic.
+    expect(items.map((i) => i.querySelector("svg")?.getAttribute("data-brand") ?? null)).toEqual([null, "claude", "openai", null, null]);
     expect(document.activeElement).toBe(items[0]);
     expect(plus.getAttribute("aria-expanded")).toBe("true");
     // A missing CLI stays focusable but disabled, and says why.
@@ -228,7 +281,11 @@ describe("App", () => {
     await waitFor(() => expect(plus).toHaveProperty("disabled", false));
     fireEvent.click(plus);
     const items = within(screen.getByRole("menu", { name: "New tab" })).getAllByRole("menuitem");
-    expect(items.map((i) => i.getAttribute("aria-label"))).toEqual(["Terminal", "Claude Code", "Codex", "Gemini CLI", "Aider", "Start with a prompt or profile…"]);
+    expect(items.map((i) => i.getAttribute("aria-label"))).toEqual(["Terminal", "Claude Code", "Codex", "Gemini CLI", "Aider", "Browser tab", "Start with a prompt or profile…"]);
+    // Gemini CLI has its mark; an unknown kind keeps the generic Bot icon.
+    expect(items[3]!.querySelector("svg")!.getAttribute("data-brand")).toBe("gemini");
+    expect(items[4]!.querySelector("svg")!.getAttribute("data-brand")).toBeNull();
+    expect(items[4]!.querySelector("svg")!.classList.contains("lucide-bot")).toBe(true);
     expect(tooltipOf(items[3]!)).toBe("Gemini CLI");
     expect(tooltipOf(items[4]!)).toBe("aider not on PATH");
   });

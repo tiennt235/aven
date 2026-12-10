@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
 /**
- * Where the instant-session button sits: a corner of the main content area (the <main> element: left of the
- * assistant column, above the status bar) at a fixed inset, kept per device. A drag snaps to the nearest
+ * Where the instant-session button sits: a corner of the window (inside the app frame, above the status bar)
+ * at a fixed inset, kept per device. Not the main area's corner: with the worktree details open that floated it
+ * in the middle of the screen. A drag snaps to the nearest
  * corner rather than keeping a free offset: a corner keeps its meaning when panels open, close or resize
  * and when the window changes size, and the button never ends up parked over the middle of the content.
  */
@@ -18,6 +19,8 @@ export interface Box {
   top: number;
   right: number;
   bottom: number;
+  /** A bar across a column (header, tab strip, footer): the button goes above or below it, never beside it. */
+  bar?: boolean;
 }
 
 export const FAB_KEY = "aven.instant.fab";
@@ -34,11 +37,13 @@ export const CORNERS: readonly { corner: Corner; label: string }[] = [
 ];
 export const DEFAULT_PLACE: FabPlace = { corner: "br", dx: FAB_INSET, dy: FAB_INSET };
 
+/** Things the button must not sit under and moves beside: native web views (they draw above the page), sheets that opt in. */
+export const FAB_AVOID = ".web-view-slot, [data-fab-avoid]";
 /**
- * Things the button must not sit under: native web views (they draw above the page), panels and sheets that opt
- * in, and the page and worktree headers and the terminal tab strip (in a top corner it goes below them).
+ * Bars it moves above or below: the page and worktree headers, the terminal tab strip and the details' tabs (top
+ * corners), the sidebar's brand row and bottom tools (left corners), the details' footer link (bottom right).
  */
-export const FAB_AVOID = ".web-view-slot, [data-fab-avoid], .main-header, .wt-tabbar";
+export const FAB_AVOID_BARS = ".main-header, .wt-tabbar, .ctx-head, .ctx-foot, .sidebar .brand, .sidebar-foot";
 
 /**
  * The button's top-left in the viewport: the place's corner of area, moved aside for every rect it would sit
@@ -55,7 +60,7 @@ export function fabPosition(area: Box, rects: readonly Box[], place: FabPlace, s
     for (const b of rects) {
       if (!(b.left < left + size && b.right > left && b.top < top + size && b.bottom > top)) continue;
       const side = right ? b.left - FAB_GAP - size : b.right + FAB_GAP;
-      if (right ? side >= area.left + place.dx : side + size <= area.right - place.dx) left = side;
+      if (!b.bar && (right ? side >= area.left + place.dx : side + size <= area.right - place.dx)) left = side;
       else top = bottom ? b.top - FAB_GAP - size : b.bottom + FAB_GAP;
       moved = true;
     }
@@ -96,32 +101,44 @@ export function saveFabPlace(p: FabPlace | null): void {
 
 const boxOf = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 
-/** The main content area, or the viewport when there is no laid-out <main> (tests, a page without one). */
-export function mainArea(): Box {
+/**
+ * The window's frame the button keeps to: the viewport above the status bar, and below the phone's top bar.
+ * The assistant column, when open, is the window's right edge for it.
+ */
+export function frameArea(): Box {
   const vw = window.innerWidth || 1280;
   const vh = window.innerHeight || 800;
-  const main = document.querySelector<HTMLElement>("main.main");
-  const r = main?.getBoundingClientRect();
-  if (!r || r.width <= 0 || r.height <= 0) return { left: 0, top: 0, right: vw, bottom: vh };
-  // Only what is on screen.
-  return { left: Math.max(0, r.left), top: Math.max(0, r.top), right: Math.min(vw, r.right), bottom: Math.min(vh, r.bottom) };
+  // The first one laid out (a hidden one has an empty rect).
+  const shown = (sel: string) =>
+    [...document.querySelectorAll<HTMLElement>(sel)].map((el) => el.getBoundingClientRect()).find((r) => r.width > 0 && r.height > 0);
+  const top = shown(".mobile-bar");
+  const bar = shown(".statusbar");
+  const asst = shown(".shell.asst-open > .asst-panel:not(.sheet)");
+  return {
+    left: 0,
+    top: top ? Math.max(0, top.bottom) : 0,
+    right: asst ? Math.min(vw, asst.left) : vw,
+    bottom: bar ? Math.min(vh, bar.top) : vh,
+  };
 }
 
 /**
  * The button's position for place (narrow: always the bottom-right corner at FAB_INSET_NARROW), kept current as
- * the main area and the things to avoid change: a ResizeObserver on <main>, window resizes, and a cheap poll for
+ * the frame and the things to avoid change: a ResizeObserver on <main>, window resizes, and a cheap poll for
  * panels and web views that appear or move.
  */
 export function useFabPosition(place: FabPlace, narrow: boolean): { left: number; top: number; area: Box } {
   const effective = narrow ? { corner: "br" as const, dx: FAB_INSET_NARROW, dy: FAB_INSET_NARROW } : place;
   const compute = () => {
-    const area = mainArea();
+    const area = frameArea();
     const rects: Box[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>(FAB_AVOID)) {
-      // The instant window's own web view: the window already leaves the button its corner.
-      if (el.closest(".instant-window")) continue;
-      const b = el.getBoundingClientRect();
-      if (b.width > 0 && b.height > 0) rects.push(boxOf(b));
+    for (const [sel, bar] of [[FAB_AVOID, false], [FAB_AVOID_BARS, true]] as const) {
+      for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+        // The instant window's own web view: the window already leaves the button its corner.
+        if (el.closest(".instant-window")) continue;
+        const b = el.getBoundingClientRect();
+        if (b.width > 0 && b.height > 0) rects.push({ ...boxOf(b), bar });
+      }
     }
     return { ...fabPosition(area, rects, effective), area };
   };

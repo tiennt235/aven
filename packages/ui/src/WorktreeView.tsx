@@ -1,4 +1,4 @@
-import { Ellipsis, FolderOpen, GitCompareArrows, Globe, PanelRight, SquareTerminal, X } from "lucide-react";
+import { GitCompareArrows, PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { MenuButton, MenuItem, MenuLabel } from "./primitives/Menu.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
@@ -9,7 +9,6 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { AgentStatus, type Agent, type Project, type Session, type Worktree } from "@aven/protocol";
 import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
-import { RemoveWorktreeConfirm } from "./forms.js";
 import type { FileTab, FileTabs } from "./fileTabs.js";
 import type { FileControl } from "./FileViewer.js";
 import { baseName } from "./files.js";
@@ -25,7 +24,7 @@ import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
 import { useAction } from "./useAction.js";
 
-/** A worktree: a tab per terminal session ending in the worktree's actions, then the active terminal. */
+/** A worktree: a tab per terminal session and file, the + (new-tab menu), the details-panel toggle, then the active tab. */
 export function WorktreeView({
   store,
   state,
@@ -33,16 +32,13 @@ export function WorktreeView({
   project,
   activeSessionId,
   onActivate,
-  onRemoved,
-  onFiles,
   panel,
   panelOpen,
   panelSheet,
   onTogglePanel,
   browser,
   browserOpen,
-  onToggleBrowser,
-  removeRequest = 0,
+  onBrowserTab,
   onDistill,
   fileTabs,
   fileActions,
@@ -54,9 +50,6 @@ export function WorktreeView({
   project: Project | undefined;
   activeSessionId: string | undefined;
   onActivate: (sessionId: string) => void;
-  onRemoved: () => void;
-  /** Open the Files view at this worktree. */
-  onFiles: () => void;
   /** The context panel (Files, Changes, PR, Ports, Info), shown when panelOpen. */
   panel?: ReactNode;
   panelOpen?: boolean;
@@ -66,9 +59,8 @@ export function WorktreeView({
   /** The browser pane, shown beside the terminals when open. */
   browser?: ReactNode;
   browserOpen?: boolean;
-  onToggleBrowser?: () => void;
-  /** Changes when the palette asks to remove this worktree. */
-  removeRequest?: number;
+  /** The new-tab menu's "Browser tab": a new tab in the worktree's browser pane (web tabs, headless browsers), opening the pane. */
+  onBrowserTab?: () => void;
   /** "Distill selection" in a terminal, with that terminal's session id. */
   onDistill?: (text: string, sessionId: string) => void;
   /** Files open as tabs after the terminals (opened from the Files panel). */
@@ -85,12 +77,6 @@ export function WorktreeView({
   const [withProfile, setWithProfile] = useState(false);
   // The + row's "…": an agent with a first prompt, or a profile.
   const [withPrompt, setWithPrompt] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  // The palette's "Remove worktree…" (the value on mount is not a request).
-  const firstRequest = useRef(removeRequest);
-  useEffect(() => {
-    if (removeRequest !== firstRequest.current && !worktree.isMain) setRemoving(true);
-  }, [removeRequest, worktree.isMain]);
   const action = useAction();
   const connected = state.client !== null;
   const settings = useSettings();
@@ -241,7 +227,6 @@ export function WorktreeView({
           />
         </Modal>
       ) : null}
-      {removing ? <RemoveWorktreeConfirm store={store} worktree={worktree} onCancel={() => setRemoving(false)} onRemoved={onRemoved} /> : null}
 
       <div className="wt-split">
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
@@ -351,8 +336,9 @@ export function WorktreeView({
             })}
             <NewTabButton
               state={state}
+              browser={Boolean(onBrowserTab)}
               disabled={!connected || action.busy}
-              onPick={(c) => void (c === "terminal" ? newShell() : newAgent(c))}
+              onPick={(c) => (c === "browser" ? onBrowserTab?.() : void (c === "terminal" ? newShell() : newAgent(c)))}
               onMore={() => setWithPrompt(true)}
             />
             {action.error ? <span className="quiet tab-error">{action.error}</span> : null}
@@ -386,25 +372,6 @@ export function WorktreeView({
             </MenuButton>
           ) : null}
           <div className="wt-strip-actions">
-            <IconButton icon={FolderOpen} label="Open in Files" disabled={!connected} onClick={onFiles} />
-            {onToggleBrowser ? (
-              <IconButton icon={Globe} label={browserOpen ? "Hide browser" : "Show browser"} aria-pressed={browserOpen} onClick={onToggleBrowser} />
-            ) : null}
-            {!worktree.isMain ? (
-              <MenuButton
-                label={<Icon icon={Ellipsis} size={ICON.md} />}
-                buttonLabel="More worktree actions"
-                menuLabel="Worktree actions"
-                buttonClassName="icon-btn wt-more-btn"
-                menuClassName="wt-more"
-              >
-                {(closeMenu) => (
-                  <MenuItem disabled={!connected} onClick={() => (closeMenu(), setRemoving(true))}>
-                    Remove worktree…
-                  </MenuItem>
-                )}
-              </MenuButton>
-            ) : null}
             {onTogglePanel ? (
               <IconButton
                 icon={PanelRight}

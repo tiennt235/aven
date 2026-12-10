@@ -47,13 +47,20 @@ describe("worktree context panel", () => {
     await openMain();
     const aside = panel()!;
     const tabs = within(aside).getByRole("tablist", { name: "Worktree details" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Files", "Changes", "PR", "Ports", "Info"]);
+    // Icon tabs: the label is the accessible name (and the tooltip), each tab draws one icon.
+    expect(within(tabs).getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual(["Files", "Changes", "Pull request", "Ports", "Info"]);
+    expect(within(tabs).getAllByRole("tab").every((t) => t.querySelectorAll("svg").length === 1 && t.textContent === "")).toBe(true);
     // The scope: worktree · project · machine.
     expect(aside.querySelector(".ctx-scope")!.textContent).toBe("main · aven · laptop");
     // Files is the default tab: the worktree's tree with its search box.
-    expect(within(tabs).getByRole("tab", { selected: true }).textContent).toBe("Files");
+    expect(within(tabs).getByRole("tab", { selected: true }).getAttribute("aria-label")).toBe("Files");
     expect(await within(aside).findByRole("tree", { name: "Worktree files" })).toBeTruthy();
-    fireEvent.click(within(tabs).getByRole("tab", { name: "PR" }));
+    // Roving tabs: arrows move and select, only the selected tab is in the Tab order.
+    within(tabs).getByRole("tab", { name: "Files" }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(within(tabs).getByRole("tab", { selected: true }).getAttribute("aria-label")).toBe("Changes");
+    expect(within(tabs).getAllByRole("tab").map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1, -1]);
+    fireEvent.click(within(tabs).getByRole("tab", { name: "Pull request" }));
     // Nothing to track for a main checkout without a GitHub origin.
     expect(within(aside).getByRole("tabpanel").textContent).toContain("No pull request for main");
     fireEvent.click(within(tabs).getByRole("tab", { name: "Ports" }));
@@ -75,7 +82,9 @@ describe("worktree context panel", () => {
     start(d);
     await openMain();
     const portsTab = within(panel()!).getByRole("tab", { name: /^Ports/ });
-    await waitFor(() => expect(portsTab.textContent).toBe("Ports1"));
+    // The count is a badge on the icon and part of the name.
+    await waitFor(() => expect(portsTab.getAttribute("aria-label")).toBe("Ports, 1"));
+    expect(portsTab.querySelector(".tab-badge")!.textContent).toBe("1");
     fireEvent.click(portsTab);
     expect(within(panel()!).getByRole("tabpanel").textContent).toContain("5173");
     expect(within(panel()!).getByRole("tabpanel").textContent).not.toContain("8080");
@@ -87,10 +96,10 @@ describe("worktree context panel", () => {
     const { d } = seeded();
     start(d);
     await openMain();
-    expect(within(panel()!).getByRole("tab", { selected: true }).textContent).toBe("Files");
+    expect(within(panel()!).getByRole("tab", { selected: true }).getAttribute("aria-label")).toBe("Files");
   });
 
-  it("has no header row: a hidden h1, the facts in the sidebar tooltip, the actions at the strip's end", async () => {
+  it("has no header row: a hidden h1, the facts in the sidebar tooltip, only the details toggle at the strip's end", async () => {
     const { d, wt } = seeded();
     start(d);
     await openMain();
@@ -101,11 +110,8 @@ describe("worktree context panel", () => {
     expect(row.getAttribute("title")).toContain(wt.path);
     expect(row.getAttribute("title")).toContain("Main checkout");
     const actions = document.querySelector(".wt-tabbar .wt-strip-actions") as HTMLElement;
-    expect(within(actions).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
-      "Open in Files",
-      "Show browser",
-      "Hide worktree details",
-    ]);
+    // Files is the details' Files tab, the browser a Browser tab in the + menu, Remove a sidebar row's menu item.
+    expect(within(actions).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Hide worktree details"]);
   });
 
   it("hides and shows with the header button and Ctrl+Alt+B, and remembers that", async () => {
@@ -217,7 +223,7 @@ describe("Changes tab and diff tabs", () => {
     start(d);
     await openMain();
     const changesTab = within(panel()!).getByRole("tab", { name: /^Changes/ });
-    await waitFor(() => expect(changesTab.textContent).toBe("Changes3"));
+    await waitFor(() => expect(changesTab.getAttribute("aria-label")).toBe("Changes, 3"));
     fireEvent.click(changesTab);
     const body = within(panel()!).getByRole("tabpanel");
     expect(await within(body).findByText("1 staged · 1 unstaged · 1 untracked")).toBeTruthy();
@@ -242,7 +248,7 @@ describe("Changes tab and diff tabs", () => {
     expect(d.calls.some((c) => c.call === "gitDiff" && (c.value as { worktreeId: string }).worktreeId === wt.id)).toBe(true);
   });
 
-  it("Reveal in Files opens the Files view at the file", async () => {
+  it("Reveal in Files shows the file in the Files tab", async () => {
     const { d } = withChanges();
     start(d);
     await openMain();
@@ -250,7 +256,11 @@ describe("Changes tab and diff tabs", () => {
     fireEvent.click(await within(panel()!).findByRole("button", { name: /^src\/main.ts/ }));
     const view = await screen.findByRole("region", { name: /^Changes in src\/main.ts/ });
     fireEvent.click(within(view).getByRole("button", { name: "Reveal in Files" }));
-    await waitFor(() => expect(document.querySelector(".files-view")).not.toBeNull());
+    await waitFor(() => expect(within(panel()!).getByRole("tab", { selected: true }).getAttribute("aria-label")).toBe("Files"));
+    // The folder above opens and the file takes focus in the tree.
+    const item = await within(panel()!).findByRole("treeitem", { name: /^main\.ts/ });
+    await waitFor(() => expect(document.activeElement).toBe(item));
+    expect(within(panel()!).getByRole("treeitem", { name: /^src/ }).getAttribute("aria-expanded")).toBe("true");
   });
 
   it("says when the work tree is clean, and Refresh asks again", async () => {
@@ -299,7 +309,7 @@ describe("Changes tab and diff tabs", () => {
 });
 
 describe("Info tab", () => {
-  it("has the worktree's facts, links its changes and removes a linked worktree", async () => {
+  it("has the worktree's facts and links its changes; no actions", async () => {
     const { d, wt } = seeded();
     const other = d.addWorktree({ projectId: wt.projectId, path: "/home/dev/aven/workspaces/aven/fix-login", branch: "fix-login" });
     d.gitChanges.set(other.id, { staged: [{ path: "a.ts", status: "A", code: "A.", added: 2, removed: 0 }], untracked: [{ path: "b.ts", status: "?", code: "??", added: 1 }] });
@@ -331,14 +341,16 @@ describe("Info tab", () => {
     expect(fact("Checkout")).toBe("Linked worktree");
     expect(fact("Remote")).toBe("https://github.com/dev/aven.git");
     fireEvent.click(await within(body).findByRole("button", { name: "1 staged · 1 untracked" }));
-    expect(within(panel()!).getByRole("tab", { selected: true }).textContent).toBe("Changes2");
+    expect(within(panel()!).getByRole("tab", { selected: true }).getAttribute("aria-label")).toBe("Changes, 2");
 
+    // No Open in Files (the Files tab is beside it) and no Remove worktree (the sidebar row's menu, the palette).
     fireEvent.click(within(panel()!).getByRole("tab", { name: "Info" }));
-    fireEvent.click(within(panel()!).getByRole("button", { name: "Remove worktree…" }));
-    expect(await screen.findByRole("form", { name: "Remove worktree" })).toBeTruthy();
+    const info = within(panel()!).getByRole("tabpanel");
+    expect(within(info).queryByRole("button", { name: "Open in Files" })).toBeNull();
+    expect(within(info).queryByRole("button", { name: /Remove worktree/ })).toBeNull();
   });
 
-  it("has no Remove on the main checkout, and says Detached HEAD", async () => {
+  it("says Main checkout and Detached HEAD", async () => {
     const { d, wt } = seeded();
     d.worktreeInfo.set(wt.id, { branch: "", headSha: wt.headSha, headSubject: "init" });
     start(d);
@@ -347,7 +359,6 @@ describe("Info tab", () => {
     const body = within(panel()!).getByRole("tabpanel");
     expect(await within(body).findByText("Detached HEAD")).toBeTruthy();
     expect(within(body).getByText("Main checkout")).toBeTruthy();
-    expect(within(body).queryByRole("button", { name: "Remove worktree…" })).toBeNull();
     expect(within(body).getByRole("button", { name: "Copy path" })).toBeTruthy();
   });
 });

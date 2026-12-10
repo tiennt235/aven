@@ -120,6 +120,13 @@ describe("status bar", () => {
     await waitFor(() => expect(within(bar()).queryByRole("button", { name: /nothing reported yet/ })).toBeNull());
     const claudeBtn = within(bar()).getByRole("button", { name: /Claude/ });
     expect(claudeBtn.textContent).toBe("Claude5h 4%·7d 27%");
+    // Each window has a small bar to its percentage, decorative (the text is the value), and the Claude mark.
+    const bars = [...claudeBtn.querySelectorAll<HTMLElement>(".sb-bar")];
+    expect(bars.map((b) => [b.getAttribute("aria-hidden"), (b.firstElementChild as HTMLElement).style.width])).toEqual([
+      ["true", "4%"],
+      ["true", "27%"],
+    ]);
+    expect(claudeBtn.querySelector('svg[data-brand="claude"]')).toBeTruthy();
     expect(within(bar()).queryByRole("button", { name: /nothing reported yet/ })).toBeNull();
     act(() => claudeBtn.focus());
     const tip = screen.getByRole("tooltip").textContent!;
@@ -148,6 +155,7 @@ describe("status bar", () => {
     // 5h reset an hour ago: muted, not a warning, and says so.
     const five = codex.querySelector(".sb-value.stale")!;
     expect(five.textContent).toBe("5h 91% (out of date)");
+    expect(five.querySelector(".sb-bar")).toBeTruthy();
     expect(codex.querySelector(".sb-value.warn")).toBeNull();
     act(() => codex.focus());
     expect(screen.getByRole("tooltip").textContent).toMatch(/5h: 91% used, reset .* \(out of date\)\. 7d: 40% used\. From build-01\. As of 6 h ago\./);
@@ -157,6 +165,8 @@ describe("status bar", () => {
     fireEvent.click(codex);
     const panel = screen.getByRole("dialog", { name: "Codex usage" });
     expect(panel.textContent).toContain("build-01");
+    // The same bars, bigger, beside each window.
+    expect(within(panel).getByRole("region", { name: "Codex" }).querySelectorAll(".sb-bar.large")).toHaveLength(2);
     expect(within(panel).getByRole("region", { name: "Claude Code" }).textContent).toContain(USAGE_HINT);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Codex usage" })).toBeNull();
@@ -246,5 +256,7 @@ describe("status bar", () => {
     expect(bar().querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
     // The fuller window only.
     await waitFor(() => expect(within(bar()).getByRole("button", { name: /Claude/ }).textContent).toBe("Claude27%"));
+    // One bar, for that window.
+    expect(within(bar()).getByRole("button", { name: /Claude/ }).querySelectorAll(".sb-bar")).toHaveLength(1);
   });
 });

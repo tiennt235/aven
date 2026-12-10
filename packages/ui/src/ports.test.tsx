@@ -177,7 +177,7 @@ describe("ports panel", () => {
     await selectMachine("build-01");
     fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
     // The worktree's ports are a tab of its context panel, with their count.
-    const portsTab = await screen.findByRole("tab", { name: "Ports1" });
+    const portsTab = await screen.findByRole("tab", { name: "Ports, 1" });
     fireEvent.click(portsTab);
     const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("group", { name: "Ports" });
     expect(within(strip).queryByText("5432")).toBeNull();
@@ -306,7 +306,13 @@ describe("headless browser", () => {
     start(d, { cdpSocket: cdp.factory });
     await selectMachine("build-01");
     fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Show browser" }));
+    {
+      // The new-tab menu's Browser tab opens the worktree's browser pane with a new tab.
+      const plus = await screen.findByRole("button", { name: "New tab" });
+      await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+      fireEvent.click(plus);
+      fireEvent.click(within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Browser tab" }));
+    }
     const pane = await screen.findByRole("region", { name: "Browser" });
     fireEvent.click(within(pane).getByRole("button", { name: "Start browser" }));
 
@@ -361,7 +367,13 @@ describe("headless browser", () => {
     d.browserExecutable = "";
     start(d);
     fireEvent.click(await within(sidebar()).findByText(hostWt.branch || "main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Show browser" }));
+    {
+      // The new-tab menu's Browser tab opens the worktree's browser pane with a new tab.
+      const plus = await screen.findByRole("button", { name: "New tab" });
+      await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+      fireEvent.click(plus);
+      fireEvent.click(within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Browser tab" }));
+    }
     const pane = await screen.findByRole("region", { name: "Browser" });
     expect((within(pane).getByRole("button", { name: "Start browser" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(pane).getByRole("button", { name: "New browser tab" }));
@@ -574,7 +586,7 @@ describe("choosing ports and forwarding anything", () => {
     start(d, { copyText });
     await selectMachine("build-01");
     fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
-    fireEvent.click(await screen.findByRole("tab", { name: "Ports1" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Ports, 1" }));
     const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("group", { name: "Ports" });
     fireEvent.click(within(strip).getByRole("button", { name: "Port 8000 options" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forward to port…" }));

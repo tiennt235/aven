@@ -56,7 +56,7 @@ export const shortcuts: Shortcut[] = [
     note: "On Linux and Windows a focused terminal keeps Ctrl+P (readline's previous command).",
   },
   { group: "Panels and windows", keys: ["Mod+Shift+F"], action: "In a worktree: search the text of its files in the Files tab (opens the panel)." },
-  { group: "Panels and windows", keys: ["Mod+Shift+`"], action: "Show the instant-session window, or its start menu when nothing runs." },
+  { group: "Panels and windows", keys: ["Mod+Shift+`"], action: "Show or hide the instant-session window; with nothing running, start an instant terminal." },
   { group: "Lists, menus and dialogs", keys: ["Up", "Down", "Home", "End"], action: "Move in the sidebar tree, lists (agents, profiles, notifications), tables (sessions, projects), menus, tabs and palette results." },
   { group: "Lists, menus and dialogs", keys: ["Left", "Right"], action: "In the sidebar tree: collapse or expand a project, or move between a project and its worktrees. In tab strips: the previous or next tab." },
   { group: "Lists, menus and dialogs", keys: ["Enter"], action: "Open the focused row, run the palette result or menu item." },

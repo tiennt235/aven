@@ -18,8 +18,8 @@ export const MIN_W = 360;
 export const MIN_H = 220;
 /** Gap kept between the window and the viewport edges. */
 const MARGIN = 8;
-/** Room left under the window for the floating button. */
-const FAB_ROOM = 84;
+/** Room left under the window for the floating button: the status bar (24), its inset (16), itself (46), a gap. */
+const FAB_ROOM = 96;
 
 function viewport(): { vw: number; vh: number } {
   if (typeof window === "undefined") return { vw: 1280, vh: 800 };

@@ -6,6 +6,8 @@ import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { Tabs, panelProps } from "./primitives/Tabs.js";
 import { ProfilesPanel } from "./profiles/ProfilesPanel.js";
 import { agentsTabs, type AgentsTab } from "./view.js";
+import { KindIcon } from "./kinds/kindIcons.js";
+import { ICON } from "./icons.js";
 
 const tabLabels: Record<AgentsTab, string> = { runs: "Runs", profiles: "Profiles", providers: "Providers" };
 
@@ -125,7 +127,10 @@ function KindList({ kinds, error, loaded }: { kinds: AgentKind[] | null; error?:
     <ul className="provider-list">
       {kinds.map((k) => (
         <li key={k.id} className={`provider-row ${k.installed ? "installed" : "missing"}`}>
-          <span className="provider-name">{k.displayName || k.id}</span>
+          <span className="provider-name">
+            <KindIcon kind={k.id} size={ICON.sm} />
+            {k.displayName || k.id}
+          </span>
           <code className="provider-command">{k.command}</code>
           {k.installed ? (
             <span className="provider-state">

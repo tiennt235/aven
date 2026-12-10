@@ -1,24 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, GitBranch, GitCommitVertical, PencilLine, Plus, SquareTerminal } from "lucide-react";
-import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Agent, type Project, type Worktree } from "@aven/protocol";
+import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Agent, type Project } from "@aven/protocol";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
+import { clockTime } from "../ConnectionBanner.js";
 import type { ConnectionStatus } from "../connection.js";
 import type { MachineEntry } from "../fleet.js";
-import { NewWorktreeModal } from "../create/NewWorktreeModal.js";
 import { useAddProject } from "../addProject/context.js";
-import { Icon, ICON } from "../icons.js";
+import { KindIcon } from "../kinds/kindIcons.js";
+import { ICON } from "../icons.js";
 import { machineDot, machineStateText } from "../machines.js";
-import { agentStatusText, worktreeBranch, worktreeLabel } from "../model.js";
+import { worktreeLabel } from "../model.js";
 import { projectWorktrees, sortedProjects } from "../nav.js";
-import { PrBadge } from "../pr.js";
-import { Dialog } from "../primitives/Dialog.js";
-import { MenuButton, MenuItem } from "../primitives/Menu.js";
 import { useRovingRows } from "../primitives/rovingRows.js";
 import { StatusMark } from "../primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
-import { StartAgentMenu } from "../StartAgentMenu.js";
 import type { Store, StoreState } from "../store.js";
 import type { View } from "../view.js";
+import { agentName } from "./names.js";
 import { SessionsTable } from "./SessionsTable.js";
 import "./home.css";
 
@@ -31,14 +28,28 @@ export interface NeedsItem {
   worktreeId: string;
   sessionId?: string;
   agent?: Agent;
+  /** The agent's kind id, for its mark (input and ended items). */
+  agentKind?: string;
   title: string;
   detail: string;
+  /** From a machine that is not connected now: its last known state. */
+  stale: boolean;
+}
+
+/**
+ * The machines whose state Home and the sidebar show: connected ones, and the
+ * ones that were connected and keep their last known state (the host while
+ * the link to its daemon is down, a remote that dropped).
+ */
+export function shownEntries(entries: MachineEntry[]): MachineEntry[] {
+  return entries.filter((e) => e.state.client || e.state.loaded);
 }
 
 /**
  * Agents waiting for input, then open PRs with failing checks or changes
  * requested, then agents the last daemon restart ended (still in their
- * worktree), on every machine.
+ * worktree), on every machine Home shows (shownEntries). The sidebar's Home
+ * badge counts the same list.
  */
 export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => string): NeedsItem[] {
   const multi = entries.length > 1;
@@ -58,8 +69,10 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
           machine: e.id,
           worktreeId: a.worktreeId,
           sessionId: a.sessionId,
-          title: `${a.profile || a.kind} needs input`,
+          agentKind: a.kind,
+          title: `${agentName(a, e.state.agentKinds ?? undefined)} needs input`,
           detail: [where(e, a.worktreeId), a.statusDetail].filter(Boolean).join(" · "),
+          stale: !e.state.client,
         }),
       ),
   );
@@ -68,6 +81,7 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
       const pr = entry.pullRequest;
       if (!pr || pr.state !== PullRequestState.OPEN || !e.state.worktrees.has(worktreeId)) return [];
       const out: NeedsItem[] = [];
+      const stale = !e.state.client;
       if (pr.checksState === ChecksState.FAILURE) {
         out.push({
           key: `checks/${e.id}/${worktreeId}`,
@@ -76,10 +90,11 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
           worktreeId,
           title: `#${pr.number} checks failing`,
           detail: `${where(e, worktreeId)} · ${pr.checksFailed} of ${pr.checksTotal} failed`,
+          stale,
         });
       }
       if (pr.reviewDecision === ReviewDecision.CHANGES_REQUESTED) {
-        out.push({ key: `review/${e.id}/${worktreeId}`, kind: "review", machine: e.id, worktreeId, title: `#${pr.number} changes requested`, detail: where(e, worktreeId) });
+        out.push({ key: `review/${e.id}/${worktreeId}`, kind: "review", machine: e.id, worktreeId, title: `#${pr.number} changes requested`, detail: where(e, worktreeId), stale });
       }
       return out;
     }),
@@ -94,12 +109,32 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
           machine: e.id,
           worktreeId: a.worktreeId,
           agent: a,
-          title: `${a.profile || a.kind} ended by restart`,
+          agentKind: a.kind,
+          title: `${agentName(a, e.state.agentKinds ?? undefined)} ended by restart`,
           detail: [where(e, a.worktreeId), a.prompt ? `“${a.prompt.split("\n")[0]}”` : ""].filter(Boolean).join(" · "),
+          stale: !e.state.client,
         }),
       ),
   );
   return [...input, ...prs, ...ended];
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The Needs you list in words, for the sidebar's Home badge (its accessible
+ * name and tooltip): "Needs you: 2 agents waiting for input, 1 pull request".
+ */
+export function needsLabel(items: NeedsItem[]): string {
+  const input = items.filter((n) => n.kind === "input").length;
+  const prs = new Set(items.filter((n) => n.kind === "checks" || n.kind === "review").map((n) => `${n.machine}/${n.worktreeId}`)).size;
+  const ended = items.filter((n) => n.kind === "ended").length;
+  const parts = [
+    input ? plural(input, "agent waiting for input", "agents waiting for input") : "",
+    prs ? plural(prs, "pull request", "pull requests") : "",
+    ended ? plural(ended, "agent ended by restart", "agents ended by restart") : "",
+  ].filter(Boolean);
+  return `Needs you: ${parts.join(", ")}`;
 }
 
 /** True when a bare key press belongs to a field or a terminal, not to the page. */
@@ -108,15 +143,16 @@ function typing(el: Element | null): boolean {
 }
 
 /**
- * Home: what needs the user, the projects and worktrees on every connected
- * machine, every session, machine status, knowledge waiting, and quick
- * actions for things that exist.
+ * Home: what needs the user, a line per project, every agent, machine
+ * status, forwards and knowledge waiting. While the link to the daemon is
+ * down it shows the last known state, as of when the link was lost, the
+ * same state the sidebar and the banner keep.
  */
 export function Home({
   entries,
   hostState,
   status,
-  machine,
+  lostAt = null,
   machineLabel,
   storeOf,
   knowledgeCount,
@@ -130,8 +166,8 @@ export function Home({
   entries: MachineEntry[];
   hostState: StoreState;
   status: ConnectionStatus;
-  /** The machine the sidebar shows: where Add project adds by default. */
-  machine: string;
+  /** When the link to the host daemon was lost (useLostAt); null while connected. */
+  lostAt?: number | null;
   machineLabel: (machineId: string) => string;
   storeOf: (machineId: string) => Store;
   knowledgeCount: number;
@@ -145,10 +181,10 @@ export function Home({
   /** The Forwarded ports card (it renders nothing when there are none). */
   forwards?: ReactNode;
 }) {
-  const connected = entries.filter((e) => e.state.client);
-  const addProject = useAddProject();
-  const [creating, setCreating] = useState<string | null>(null); // `${machine}/${projectId}`
-  const items = needsYou(connected, machineLabel);
+  const shown = shownEntries(entries);
+  const items = needsYou(shown, machineLabel);
+  // Disconnected: what is on screen is the last known state, not "nothing".
+  const lost = status.state !== "connected" && lostAt !== null ? lostAt : null;
 
   const open = (n: NeedsItem) => {
     if (n.kind === "input" && n.sessionId) onOpenSession(n.machine, n.worktreeId, n.sessionId);
@@ -171,12 +207,9 @@ export function Home({
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  const projects = connected.flatMap((e) => sortedProjects(e.state).map((p) => ({ e, p })));
-  const addTarget = connected.find((e) => e.id === machine) ?? connected[0];
-
   return (
     <div className="page home">
-      <NeedsYou items={items} onOpen={open} onRestart={onRestartAgent} />
+      <NeedsYou items={items} status={status} lostAt={lost} loaded={shown.length > 0} onOpen={open} onRestart={onRestartAgent} />
 
       <div className="home-grid">
         <div className="home-main">
@@ -187,42 +220,44 @@ export function Home({
                 All projects
               </button>
             </div>
-            <HomeProjects
-              entries={connected}
-              status={status}
-              machineLabel={machineLabel}
-              storeOf={storeOf}
-              creating={creating}
-              onCreating={setCreating}
-              onOpenWorktree={onOpenWorktree}
-            />
+            <HomeProjects entries={shown} status={status} machineLabel={machineLabel} onOpenWorktree={onOpenWorktree} />
           </section>
         </div>
         <aside className="home-side" aria-label="Status">
           <MachinesCard hostState={hostState} status={status} machineLabel={machineLabel} onMachines={() => onView({ kind: "machines" })} />
           {forwards}
           <section className="panel" aria-labelledby="home-knowledge-h">
-            <h2 id="home-knowledge-h">Knowledge</h2>
+            <div className="panel-head">
+              <h2 id="home-knowledge-h">Knowledge</h2>
+              <button type="button" className="link" aria-label="Open Knowledge" onClick={() => onView({ kind: "knowledge" })}>
+                Open
+              </button>
+            </div>
             <p className="stat">
               <span className="stat-num">{knowledgeCount}</span> {knowledgeCount === 1 ? "candidate" : "candidates"} waiting for review
             </p>
-            <button type="button" className="btn ghost small-btn" onClick={() => onView({ kind: "knowledge" })}>
-              <Icon icon={BookOpen} size={ICON.sm} /> Open Knowledge
-            </button>
           </section>
         </aside>
       </div>
-      <SessionsTable entries={connected} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onRestart={onRestartAgent} onAll={() => onView({ kind: "agents" })} />
+      <SessionsTable entries={shown} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onRestart={onRestartAgent} onAll={() => onView({ kind: "agents" })} />
     </div>
   );
 }
 
 function NeedsYou({
   items,
+  status,
+  lostAt,
+  loaded,
   onOpen,
   onRestart,
 }: {
   items: NeedsItem[];
+  status: ConnectionStatus;
+  /** Set while disconnected: the time the list dates from. */
+  lostAt: number | null;
+  /** Some machine's state was ever loaded (live or last known). */
+  loaded: boolean;
   onOpen: (n: NeedsItem) => void;
   onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
 }) {
@@ -233,13 +268,28 @@ function NeedsYou({
     setBusy(n.key);
     void onRestart(n.machine, n.agent.id, resume).finally(() => setBusy(null));
   };
+  // Nothing ever loaded: no claim about what is waiting.
+  const empty = !loaded
+    ? status.state === "connecting"
+      ? null
+      : "Not connected to the Aven daemon, so Aven cannot tell what is waiting."
+    : lostAt !== null
+      ? `Nothing was waiting on you when the connection dropped at ${clockTime(lostAt)}.`
+      : "Nothing is waiting on you.";
   return (
     <section className={`needs-you ${items.length ? "has-items" : ""}`} aria-labelledby="needs-h">
-      <h2 id="needs-h">
-        Needs you{items.length ? <span className="badge attention">{items.length}</span> : null}
-      </h2>
+      <div className="needs-head">
+        <h2 id="needs-h">
+          Needs you{items.length ? <span className="badge attention">{items.length}</span> : null}
+        </h2>
+        {lostAt !== null && items.length ? <span className="muted small">Last known state, as of {clockTime(lostAt)}</span> : null}
+      </div>
       {items.length === 0 ? (
-        <EmptyState>Nothing is waiting on you.</EmptyState>
+        empty === null ? (
+          <LoadingState label="Connecting…" />
+        ) : (
+          <EmptyState>{empty}</EmptyState>
+        )
       ) : (
         <ol className="needs-list" {...roving}>
           {items.map((n, i) => (
@@ -253,12 +303,16 @@ function NeedsYou({
                 <span className="needs-text">
                   <span className="needs-title">
                     <StatusMark status={n.kind === "input" ? AgentStatus.NEEDS_INPUT : AgentStatus.ERROR} small decorative />
-                    {n.title}
+                    {n.agentKind ? <KindIcon kind={n.agentKind} size={ICON.sm} /> : null}
+                    <span className="ellipsis">{n.title}</span>
                   </span>
-                  <span className="needs-detail ellipsis">{n.detail}</span>
+                  <span className="needs-detail ellipsis">
+                    {n.detail}
+                    {n.stale && lostAt === null ? " · last known" : ""}
+                  </span>
                 </span>
               </button>
-              {n.kind === "ended" && n.agent && onRestart ? (
+              {n.kind === "ended" && n.agent && onRestart && !n.stale ? (
                 <RestartActions agent={n.agent} name={n.title.replace(/ ended by restart$/, "")} busy={busy === n.key} tabbable={false} resumeFirst onRestart={(resume) => restart(n, resume)} />
               ) : null}
             </li>
@@ -269,31 +323,30 @@ function NeedsYou({
   );
 }
 
-/** Projects with their worktrees, PR and agents; grouped by machine when more than one is connected. */
+/**
+ * One line per project (name, then what is waiting, worktrees, agents and open
+ * PRs); the sidebar holds the worktree tree. Grouped by machine when more than
+ * one is shown. One roving list: a single Tab stop, arrows between projects.
+ */
 function HomeProjects({
   entries,
   status,
   machineLabel,
-  storeOf,
-  creating,
-  onCreating,
   onOpenWorktree,
 }: {
   entries: MachineEntry[];
   status: ConnectionStatus;
   machineLabel: (id: string) => string;
-  storeOf: (id: string) => Store;
-  creating: string | null;
-  onCreating: (key: string | null) => void;
   onOpenWorktree: (machineId: string, worktreeId: string) => void;
 }) {
   const addProject = useAddProject();
+  const roving = useRovingRows<HTMLDivElement>();
   if (entries.length === 0) {
-    return status.state === "connecting" ? <LoadingState label="Connecting…" /> : <EmptyState>Not connected to the daemon.</EmptyState>;
+    return status.state === "connecting" ? <LoadingState label="Connecting…" /> : <EmptyState>Not connected to the Aven daemon.</EmptyState>;
   }
   const multi = entries.length > 1;
   return (
-    <>
+    <div className="home-projects-groups" {...roving}>
       {entries.map((e) => {
         const projects = sortedProjects(e.state);
         const body = !e.state.loaded ? (
@@ -301,107 +354,62 @@ function HomeProjects({
         ) : e.state.errors.projects ? (
           <ErrorState message={e.state.errors.projects} />
         ) : projects.length === 0 ? (
-          <EmptyState title="No projects yet">
-            <p>Add a git repository on {machineLabel(e.id)}. Its worktrees, terminals and agents show up here and in the sidebar.</p>
-            <button type="button" className="btn primary" onClick={() => addProject(e.id)}>
-              Add project…
-            </button>
+          <EmptyState
+            title="No projects yet"
+            action={
+              e.state.client ? (
+                <button type="button" className="btn primary" onClick={() => addProject(e.id)}>
+                  Add project…
+                </button>
+              ) : undefined
+            }
+          >
+            <p>Add a git repository on {machineLabel(e.id)}. Its worktrees, terminals and agents show up in the sidebar.</p>
           </EmptyState>
         ) : (
           <ul className="home-projects">
             {projects.map((p) => (
-              <ProjectCard
-                key={p.id}
-                machine={e.id}
-                state={e.state}
-                store={storeOf(e.id)}
-                project={p}
-                creating={creating === `${e.id}/${p.id}`}
-                onCreating={(on) => onCreating(on ? `${e.id}/${p.id}` : null)}
-                onOpenWorktree={onOpenWorktree}
-              />
+              <ProjectRow key={p.id} machine={e.id} state={e.state} project={p} onOpenWorktree={onOpenWorktree} />
             ))}
           </ul>
         );
         return multi ? (
           <section key={e.id} className="machine-group" aria-label={`Projects on ${machineLabel(e.id)}`}>
-            <h3>{machineLabel(e.id)}</h3>
+            <h3>
+              {machineLabel(e.id)}
+              {e.state.client ? null : <span className="group-note"> · last known</span>}
+            </h3>
             {body}
           </section>
         ) : (
           <div key={e.id}>{body}</div>
         );
       })}
-    </>
+    </div>
   );
 }
 
-function ProjectCard({
-  machine,
-  state,
-  store,
-  project,
-  creating,
-  onCreating,
-  onOpenWorktree,
-}: {
-  machine: string;
-  state: StoreState;
-  store: Store;
-  project: Project;
-  creating: boolean;
-  onCreating: (on: boolean) => void;
-  onOpenWorktree: (machineId: string, worktreeId: string) => void;
-}) {
+/** A project's line: opens its main checkout (the first worktree when it has none). */
+function ProjectRow({ machine, state, project, onOpenWorktree }: { machine: string; state: StoreState; project: Project; onOpenWorktree: (machineId: string, worktreeId: string) => void }) {
   const wts = projectWorktrees(state, project.id);
+  const ids = new Set(wts.map((w) => w.id));
+  const agents = [...state.agents.values()].filter((a) => ids.has(a.worktreeId));
+  const waiting = agents.filter((a) => a.status === AgentStatus.NEEDS_INPUT).length;
+  const running = agents.filter((a) => a.status !== AgentStatus.DONE && a.status !== AgentStatus.ERROR).length;
+  const prs = wts.filter((w) => state.prs.get(w.id)?.pullRequest?.state === PullRequestState.OPEN).length;
+  const target = wts.find((w) => w.isMain) ?? wts[0];
+  const facts = [plural(wts.length, "worktree", "worktrees"), running ? plural(running, "agent", "agents") : "", prs ? plural(prs, "open PR", "open PRs") : ""].filter(Boolean).join(" · ");
   return (
-    <li className="project-card">
-      <div className="project-card-head">
-        <span className="project-name">{project.name}</span>
-        <span className="mono muted ellipsis small" title={project.path}>
-          {project.path}
-        </span>
-      </div>
-      <ul className="wt-rows">
-        {wts.map((w) => (
-          <WorktreeRow key={w.id} machine={machine} state={state} project={project} worktree={w} onOpen={onOpenWorktree} />
-        ))}
-      </ul>
-      {creating ? (
-        <NewWorktreeModal
-          store={store}
-          projects={[project]}
-          onCancel={() => onCreating(false)}
-          onDone={(w) => {
-            onCreating(false);
-            onOpenWorktree(machine, w.id);
-          }}
-        />
-      ) : null}
-    </li>
-  );
-}
-
-function WorktreeRow({ machine, state, project, worktree: w, onOpen }: { machine: string; state: StoreState; project: Project; worktree: Worktree; onOpen: (m: string, id: string) => void }) {
-  const agents = [...state.agents.values()].filter((a) => a.worktreeId === w.id);
-  const running = agents.filter((a) => a.status !== AgentStatus.DONE && a.status !== AgentStatus.ERROR);
-  return (
-    <li>
-      <button type="button" className="wt-row" title={`${worktreeBranch(w) || "no branch"} · ${w.path}`} onClick={() => onOpen(machine, w.id)}>
-        <span className="branch-glyph" aria-hidden>
-          <Icon icon={w.isMain ? GitCommitVertical : GitBranch} size={ICON.sm} />
-        </span>
-        <span className="mono ellipsis grow">{worktreeLabel(w, project.name)}</span>
-        {w.dirty ? (
-          <span className="dirty" role="img" title="Uncommitted changes" aria-label="uncommitted changes">
-            <Icon icon={PencilLine} size={12} />
+    <li data-row={`${machine}/${project.id}`}>
+      <button type="button" className="home-project" data-row-focus="" tabIndex={-1} onClick={() => target && onOpenWorktree(machine, target.id)}>
+        <span className="project-name ellipsis">{project.name}</span>
+        {waiting ? (
+          <span className="project-waiting">
+            <StatusMark status={AgentStatus.NEEDS_INPUT} small decorative />
+            {waiting} waiting
           </span>
         ) : null}
-        <PrBadge entry={state.prs.get(w.id)} />
-        {agents.map((a) => (
-          <StatusMark key={a.id} status={a.status} small label={`${a.kind}: ${agentStatusText(a)}`} />
-        ))}
-        {running.length > 0 ? <span className="muted small">{running.length === 1 ? "1 agent" : `${running.length} agents`}</span> : null}
+        <span className="project-facts muted">{facts}</span>
       </button>
     </li>
   );
@@ -420,20 +428,22 @@ function MachinesCard({
 }) {
   const linked = status.state === "connected";
   const remotes = [...hostState.machines.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const up = remotes.filter((m) => m.state === MachineState.CONNECTED).length + (linked ? 1 : 0);
+  const up = remotes.filter((m) => m.state === MachineState.CONNECTED).length + 1;
   return (
     <section className="panel" aria-labelledby="home-machines-h">
       <div className="panel-head">
         <h2 id="home-machines-h">Machines</h2>
-        <span className="muted small">
-          {up} of {remotes.length + 1} connected
-        </span>
+        {/* Disconnected, the remotes' states are unknown: no count that could be wrong. */}
+        <span className="muted small">{linked ? `${up} of ${remotes.length + 1} connected` : "not connected"}</span>
+        <button type="button" className="link" aria-label="Manage machines" onClick={onMachines}>
+          Manage
+        </button>
       </div>
       <ul className="machine-status">
         <li>
           <span className={`dot ${status.state}`} aria-hidden />
           <span className="grow ellipsis">{machineLabel("")}</span>
-          <span className="muted small">{status.state === "connected" ? "this computer" : status.state}</span>
+          <span className="muted small">{linked ? "this computer" : status.state}</span>
         </li>
         {remotes.map((m) => (
           <li key={m.id}>
@@ -443,10 +453,6 @@ function MachinesCard({
           </li>
         ))}
       </ul>
-      <button type="button" className="btn ghost small-btn" onClick={onMachines}>
-        Manage machines
-      </button>
     </section>
   );
 }
-

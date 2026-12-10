@@ -3,7 +3,8 @@ import { AgentStatus, SessionState, type Agent, type Session } from "@aven/proto
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { useOpenSessions } from "../attached.js";
 import type { MachineEntry } from "../fleet.js";
-import { age, sessionLabel, statusLabel, worktreeLabel } from "../model.js";
+import { age, statusLabel, worktreeLabel } from "../model.js";
+import { agentName, kindName } from "./names.js";
 import { StatusMark } from "../primitives/StatusBadge.js";
 import { useRovingRows } from "../primitives/rovingRows.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
@@ -33,7 +34,7 @@ export interface SessionRow {
 }
 
 /**
- * Every agent session on every connected machine, worktree and instant
+ * Every agent session on every machine Home shows (last known for one not connected), worktree and instant
  * alike, plus the agents the last daemon restart ended (their sessions went
  * with that daemon; the same ones Needs you offers to resume): the ones
  * that need the user first, then running ones, then exited ones, newest
@@ -59,7 +60,7 @@ export function sessionRows(entries: MachineEntry[]): SessionRow[] {
             session: s,
             agent,
             kind: agent.kind,
-            name: sessionLabel(s, agent),
+            name: agentName(agent, e.state.agentKinds ?? undefined),
             ...place(s.worktreeId, s.instant),
             startedAtUnixMs: s.createdAtUnixMs,
             cwd: s.cwd,
@@ -75,7 +76,7 @@ export function sessionRows(entries: MachineEntry[]): SessionRow[] {
             machine: e.id,
             agent: a,
             kind: a.kind,
-            name: a.profile || a.kind,
+            name: agentName(a, e.state.agentKinds ?? undefined),
             ...place(a.worktreeId, a.instant),
             startedAtUnixMs: a.startedAtUnixMs,
             cwd: a.cwd,
@@ -143,15 +144,18 @@ export function SessionsTable({
 
   const end = (r: SessionRow) => action.run(() => storeOf(r.machine).killSession(r.session!.id, false));
   const clear = (list: SessionRow[]) => action.run(() => Promise.all(list.map((r) => storeOf(r.machine).killSession(r.session!.id, true))));
+  // A machine that is not connected shows its last known agents: nothing to end, clear or restart there.
+  const live = (machine: string) => !!entries.find((e) => e.id === machine)?.state.client;
   // Without a session it opens the agent's worktree (an instant one has nowhere to open).
   const restartable = (r: SessionRow) => !!onRestart && (!r.session || r.agent.sessionId === r.session.id) && agentEnded(r.agent);
   // How many buttons the widest row has, for the Actions column's width (home.css).
-  const widest = Math.max(0, ...rows.filter(restartable).map((r) => (r.session ? 4 : 3)));
+  const widest = Math.max(0, ...rows.filter((r) => restartable(r) && live(r.machine)).map((r) => (r.session ? 4 : 3)));
   const open = (r: SessionRow) => onOpen(r.machine, r.session?.worktreeId ?? r.agent.worktreeId, r.session?.id ?? "");
   const canOpen = (r: SessionRow) => !!r.session || !r.agent.instant;
   const set = (p: Partial<Filter>) => setFilter((f) => ({ ...f, ...p }));
   const kinds = new Map<string, string>();
-  for (const r of all) if (!kinds.has(r.kind)) kinds.set(r.kind, entries.find((e) => e.id === r.machine)?.state.agentKinds?.find((k) => k.id === r.kind)?.displayName || r.kind);
+  for (const r of all) if (!kinds.has(r.kind)) kinds.set(r.kind, kindName(r.kind, entries.find((e) => e.id === r.machine)?.state.agentKinds ?? undefined));
+  const exitedLive = exited.filter((r) => live(r.machine));
 
   return (
     <section className="panel sessions" aria-labelledby="sessions-h">
@@ -163,134 +167,144 @@ export function SessionsTable({
           </button>
         ) : null}
       </div>
-      <div className="panel-head">
-        <div className="filters" role="group" aria-label="Filter agents">
-          {multi ? (
-            <select className="input small" aria-label="Machine" value={filter.machine} onChange={(e) => set({ machine: e.target.value })}>
-              <option value="*">All machines</option>
-              {entries.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {machineLabel(e.id)}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          <select className="input small" aria-label="Project" value={filter.project} onChange={(e) => set({ project: e.target.value })}>
-            <option value="*">All projects</option>
-            {[...projects].map(([k, name]) => (
-              <option key={k} value={k}>
-                {name}
-              </option>
-            ))}
-            <option value="instant">Instant</option>
-          </select>
-          {kinds.size > 1 ? (
-            <select className="input small" aria-label="Agent" value={filter.kind} onChange={(e) => set({ kind: e.target.value })}>
-              <option value="">All agents</option>
-              {[...kinds].map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          <select className="input small" aria-label="State" value={filter.state} onChange={(e) => set({ state: e.target.value as Filter["state"] })}>
-            <option value="">Running and exited</option>
-            <option value="running">Running</option>
-            <option value="exited">Exited</option>
-          </select>
-          <button type="button" className="btn ghost small-btn" disabled={exited.length === 0 || action.busy} onClick={() => clear(exited)}>
-            Clear exited{exited.length ? ` (${exited.length})` : ""}
-          </button>
-        </div>
-      </div>
-      {errors.map((e) => (
-        <ErrorState key={e} message={e} />
-      ))}
-      {action.error ? <ErrorState message={action.error} /> : null}
-      {rows.length === 0 ? (
+      {all.length === 0 ? (
         loading ? (
           <LoadingState label="Loading agents…" />
         ) : (
-          <EmptyState>{all.length === 0 ? "No agents yet. Start one in a worktree (its tab strip's +) or as an instant session." : "No agents match these filters."}</EmptyState>
+          <EmptyState>{entries.length === 0 ? "Not connected to the Aven daemon." : "No agents yet. Start one from a worktree's tab strip (+) or as an instant session."}</EmptyState>
         )
       ) : (
-        <div className="table-scroll">
-          <table className={`table sessions-table${widest ? ` restart-${widest}` : ""}`}>
-            <thead>
-              <tr>
-                <th>Agent</th>
-                <th>Where</th>
-                {multi ? <th className="col-machine">Machine</th> : null}
-                <th className="col-here" title="Whether this window shows the session in a terminal">Here</th>
-                <th className="col-age num">Started</th>
-                <th className="col-state">State</th>
-                <th className="col-actions">
-                  <span className="visually-hidden">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody {...roving}>
-              {rows.map((r) => {
-                const s = r.session;
-                const label = `${r.name} · ${r.where}`;
-                return (
-                  <tr
-                    key={`${r.machine}/${r.key}`}
-                    data-row={`${r.machine}/${r.key}`}
-                    tabIndex={-1}
-                    aria-label={label}
-                    className={`${r.running ? "" : "exited"} ${r.running && r.agent.status === AgentStatus.NEEDS_INPUT ? "needs" : ""}`.trim() || undefined}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && e.target === e.currentTarget && canOpen(r)) open(r);
-                    }}
-                  >
-                    <td>
-                      <span className="session-name">
-                        <KindIcon kind={r.kind} size={ICON.sm} />
-                        {r.name}
-                      </span>
-                    </td>
-                    <td className="where-cell" title={r.cwd}>
-                      <span className="mono ellipsis">{r.where}</span>
-                      <span className="mono muted ellipsis small">{r.cwd}</span>
-                    </td>
-                    {multi ? <td className="ellipsis">{machineLabel(r.machine)}</td> : null}
-                    <td className="muted">{!s ? "no session" : here.has(s.id) ? "open here" : "detached"}</td>
-                    <td className="muted num" title={new Date(Number(r.startedAtUnixMs)).toLocaleString()}>
-                      {age(r.startedAtUnixMs)}
-                    </td>
-                    <td>
-                      <span className={`session-state ${r.running ? "" : "muted"}`}>
-                        {r.running ? <StatusMark status={r.agent.status} small decorative /> : null}
-                        {stateText(r)}
-                      </span>
-                    </td>
-                    <td className="row-actions">
-                      {canOpen(r) ? (
-                        <button type="button" className="btn ghost small-btn" onClick={() => open(r)} aria-label={`Open ${label}`}>
-                          Open
-                        </button>
-                      ) : null}
-                      {onRestart && restartable(r) ? (
-                        <RestartActions agent={r.agent} name={label} busy={action.busy} onRestart={(resume) => void action.run(() => onRestart(r.machine, r.agent.id, resume))} />
-                      ) : null}
-                      {!s ? null : r.running ? (
-                        <button type="button" className="btn ghost small-btn" disabled={action.busy} onClick={() => end(r)} aria-label={`End ${label}`}>
-                          End
-                        </button>
-                      ) : (
-                        <button type="button" className="btn ghost small-btn" disabled={action.busy} onClick={() => clear([r])} aria-label={`Clear ${label}`}>
-                          Clear
-                        </button>
-                      )}
-                    </td>
+        <>
+          <div className="panel-head">
+            <div className="filters" role="group" aria-label="Filter agents">
+              {multi ? (
+                <select className="input small" aria-label="Machine" value={filter.machine} onChange={(e) => set({ machine: e.target.value })}>
+                  <option value="*">All machines</option>
+                  {entries.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {machineLabel(e.id)}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <select className="input small" aria-label="Project" value={filter.project} onChange={(e) => set({ project: e.target.value })}>
+                <option value="*">All projects</option>
+                {[...projects].map(([k, name]) => (
+                  <option key={k} value={k}>
+                    {name}
+                  </option>
+                ))}
+                <option value="instant">Instant</option>
+              </select>
+              {kinds.size > 1 ? (
+                <select className="input small" aria-label="Agent" value={filter.kind} onChange={(e) => set({ kind: e.target.value })}>
+                  <option value="">All agents</option>
+                  {[...kinds].map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <select className="input small" aria-label="State" value={filter.state} onChange={(e) => set({ state: e.target.value as Filter["state"] })}>
+                <option value="">Running and exited</option>
+                <option value="running">Running</option>
+                <option value="exited">Exited</option>
+              </select>
+              <button type="button" className="btn ghost small-btn" disabled={exitedLive.length === 0 || action.busy} onClick={() => clear(exitedLive)}>
+                Clear exited{exitedLive.length ? ` (${exitedLive.length})` : ""}
+              </button>
+            </div>
+          </div>
+          {errors.map((e) => (
+            <ErrorState key={e} message={e} />
+          ))}
+          {action.error ? <ErrorState message={action.error} /> : null}
+          {rows.length === 0 ? (
+            loading ? (
+              <LoadingState label="Loading agents…" />
+            ) : (
+              <EmptyState>No agents match these filters.</EmptyState>
+            )
+          ) : (
+            <div className="table-scroll">
+              <table className={`table sessions-table${widest ? ` restart-${widest}` : ""}`}>
+                <thead>
+                  <tr>
+                    <th>Agent</th>
+                    <th>Where</th>
+                    {multi ? <th className="col-machine">Machine</th> : null}
+                    <th className="col-here" title="Whether this window shows the session in a terminal">Here</th>
+                    <th className="col-age num">Started</th>
+                    <th className="col-state">State</th>
+                    <th className="col-actions">
+                      <span className="visually-hidden">Actions</span>
+                    </th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody {...roving}>
+                  {rows.map((r) => {
+                    const s = r.session;
+                    const label = `${r.name} · ${r.where}`;
+                    return (
+                      <tr
+                        key={`${r.machine}/${r.key}`}
+                        data-row={`${r.machine}/${r.key}`}
+                        tabIndex={-1}
+                        aria-label={label}
+                        className={`${r.running ? "" : "exited"} ${r.running && r.agent.status === AgentStatus.NEEDS_INPUT ? "needs" : ""}`.trim() || undefined}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && e.target === e.currentTarget && canOpen(r)) open(r);
+                        }}
+                      >
+                        <td>
+                          <span className="session-name">
+                            <KindIcon kind={r.kind} size={ICON.sm} />
+                            {r.name}
+                          </span>
+                        </td>
+                        <td className="where-cell" title={r.cwd}>
+                          <span className="mono ellipsis">{r.where}</span>
+                          <span className="mono muted ellipsis small">{r.cwd}</span>
+                        </td>
+                        {multi ? <td className="ellipsis">{machineLabel(r.machine)}</td> : null}
+                        <td className="muted">{!s ? "no session" : here.has(s.id) ? "open here" : "detached"}</td>
+                        <td className="muted num" title={new Date(Number(r.startedAtUnixMs)).toLocaleString()}>
+                          {age(r.startedAtUnixMs)}
+                        </td>
+                        <td>
+                          <span className={`session-state ${r.running ? "" : "muted"}`}>
+                            {r.running ? <StatusMark status={r.agent.status} small decorative /> : null}
+                            {stateText(r)}
+                          </span>
+                        </td>
+                        <td className="row-actions">
+                          {canOpen(r) ? (
+                            <button type="button" className="btn ghost small-btn" onClick={() => open(r)} aria-label={`Open ${label}`}>
+                              Open
+                            </button>
+                          ) : null}
+                          {onRestart && restartable(r) && live(r.machine) ? (
+                            <RestartActions agent={r.agent} name={label} busy={action.busy} onRestart={(resume) => void action.run(() => onRestart(r.machine, r.agent.id, resume))} />
+                          ) : null}
+                          {!s ? null : r.running ? (
+                            <button type="button" className="btn ghost small-btn" disabled={action.busy || !live(r.machine)} onClick={() => end(r)} aria-label={`End ${label}`}>
+                              End
+                            </button>
+                          ) : (
+                            <button type="button" className="btn ghost small-btn" disabled={action.busy || !live(r.machine)} onClick={() => clear([r])} aria-label={`Clear ${label}`}>
+                              Clear
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

@@ -40,7 +40,7 @@ describe("navigation", () => {
     start(d);
     await within(sidebar()).findByText("fix-login");
     const nav = destinations();
-    const home = within(nav).getByRole("button", { name: "Home 1 agent needs you" });
+    const home = within(nav).getByRole("button", { name: "Home Needs you: 1 agent waiting for input" });
     expect(within(nav).getAllByRole("button")).toEqual([home, within(nav).getByRole("button", { name: "Machines" }), within(nav).getByRole("button", { name: "Agent profiles" })]);
     expect(home.getAttribute("aria-current")).toBe("page");
 

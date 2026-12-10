@@ -172,7 +172,7 @@ describe("machines UI", () => {
     const row = (await within(main).findByText("Approve rm -rf dist?")).closest("button")!;
     expect(row.querySelector(".agent-machine")?.textContent).toBe("build");
     expect(within(main).getByText("local work", { exact: false }).closest("button")!.querySelector(".agent-machine")?.textContent).toBe("laptop");
-    expect(within(sidebar()).getByRole("img", { name: "1 agent needs you" })).toBeTruthy();
+    expect(within(sidebar()).getByRole("img", { name: "Needs you: 1 agent waiting for input" })).toBeTruthy();
 
     fireEvent.click(row);
     expect(await screen.findByRole("heading", { name: "perf" })).toBeTruthy();

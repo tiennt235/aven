@@ -45,6 +45,17 @@ export function BrowserPane({
   const browser = headless.find((b) => b.id === active);
   const noChrome = state.browserExecutable === "";
 
+  // The pane closes itself when its last tab goes (closed by the user, or a
+  // headless browser an agent ended), instead of leaving an empty placeholder.
+  const hadTabs = useRef(ids.length > 0);
+  useEffect(() => {
+    if (ids.length > 0) hadTabs.current = true;
+    else if (hadTabs.current) {
+      hadTabs.current = false;
+      panes.setOpen(paneKey, false);
+    }
+  }, [ids.length, panes, paneKey]);
+
   const startBrowser = async () => {
     const b = await start.run(() => store.startBrowser(worktree.id));
     if (b) panes.activate(paneKey, b.id);

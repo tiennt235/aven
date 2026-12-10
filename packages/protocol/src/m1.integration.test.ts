@@ -89,7 +89,8 @@ describe.skipIf(!existsSync(bin) || process.platform === "win32")("M1 flow again
     expect(wt.branch).toBe("feature-x");
     expect(existsSync(wt.path)).toBe(true);
     await until(() => (existsSync(join(wt.path, "setup.out")) ? true : undefined));
-    expect(events.some((e) => e.kind.case === "worktreeUpserted" && e.kind.value.id === wt.id)).toBe(true);
+    // The event comes over the socket; the setup script can write its file first.
+    await until(() => (events.some((e) => e.kind.case === "worktreeUpserted" && e.kind.value.id === wt.id) ? true : undefined));
 
     // A terminal session in the worktree; output streams back.
     const s = await c.createSession({ worktreeId: wt.id, argv: ["sh", "-c", "pwd; echo hello-from-pty"] });

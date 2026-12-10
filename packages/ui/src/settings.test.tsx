@@ -254,6 +254,22 @@ describe("web view overlap", () => {
   });
 });
 
+describe("browser pane", () => {
+  it("closes itself when its last tab is closed, leaving no empty placeholder", async () => {
+    const { d } = seeded();
+    const rec = recordingHost();
+    start(d, { browserHost: rec.host });
+    fireEvent.click(await within(sidebar()).findByText("main"));
+    const plus = await screen.findByRole("button", { name: "New tab" });
+    await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+    fireEvent.click(plus);
+    fireEvent.click(within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Browser tab" }));
+    const pane = await screen.findByRole("region", { name: "Browser" });
+    fireEvent.click(within(pane).getByRole("button", { name: /^Close tab / }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Browser" })).toBeNull());
+  });
+});
+
 describe("Distill selection", () => {
   it("hands the terminal selection to the knowledge flow from the context menu and the shortcut", async () => {
     const { d, wt } = seeded();

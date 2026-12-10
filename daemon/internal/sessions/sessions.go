@@ -106,6 +106,10 @@ type Manager struct {
 	// beforeEnqueue, when set, runs in Write between its checks and
 	// queueing the input (tests: a Freeze in that window).
 	beforeEnqueue func()
+	// afterFreezeMark, when set, runs in Freeze once every live session is
+	// marked frozen, before it waits for them to park (tests: a writer that
+	// parks in that window).
+	afterFreezeMark func()
 	// onActivity, when set, is told about output or input in a worktree's
 	// session (projects.Service.TouchWorktree). It must not block.
 	onActivity func(worktreeID string)

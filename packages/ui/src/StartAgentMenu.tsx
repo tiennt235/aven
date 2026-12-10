@@ -3,6 +3,8 @@ import type { Agent, AgentKind } from "@aven/protocol";
 import { MenuButton, MenuItem, MenuSeparator } from "./primitives/Menu.js";
 import type { Store, StoreState } from "./store.js";
 import { useAction } from "./useAction.js";
+import { KindIcon } from "./kinds/kindIcons.js";
+import { ICON } from "./icons.js";
 
 /** "Start agent" button: pick an installed agent CLI, give an optional first prompt. */
 export function StartAgentMenu({
@@ -49,6 +51,7 @@ export function StartAgentMenu({
         return kind ? (
           <form onSubmit={start} className="menu-form" aria-label={`Start ${kind.displayName}`}>
             <div className="menu-title">
+              <KindIcon kind={kind.id} size={ICON.md} />
               {kind.displayName} <span className="muted mono">{kind.version}</span>
             </div>
             <textarea
@@ -89,6 +92,7 @@ export function StartAgentMenu({
                 title={k.installed ? `${k.command} ${k.version}` : `${k.command} not found on PATH`}
                 onClick={() => setKind(k)}
               >
+                <KindIcon kind={k.id} size={ICON.md} />
                 <span className="grow">{k.displayName}</span>
                 <span className="muted mono small">{k.installed ? k.version : `not installed: ${k.command} not on PATH`}</span>
               </MenuItem>

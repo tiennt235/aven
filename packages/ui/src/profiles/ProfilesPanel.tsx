@@ -16,6 +16,8 @@ import {
   type ProfileDraft,
 } from "./draft.js";
 import "./profiles.css";
+import { KindIcon } from "../kinds/kindIcons.js";
+import { ICON } from "../icons.js";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 
@@ -99,7 +101,10 @@ export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
                 onClick={() => setSel({ name: p.name })}
               >
                 <span className="mono">{p.name}</span>
-                <span className="tag">{kindLabel(p.kind)}</span>
+                <span className="tag profile-kind">
+                  <KindIcon kind={p.kind} size={ICON.sm} />
+                  {kindLabel(p.kind)}
+                </span>
               </button>
             </li>
           ))}

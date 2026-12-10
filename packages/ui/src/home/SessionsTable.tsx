@@ -9,6 +9,8 @@ import { useRovingRows } from "../primitives/rovingRows.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import type { Store } from "../store.js";
 import { useAction } from "../useAction.js";
+import { KindIcon } from "../kinds/kindIcons.js";
+import { ICON } from "../icons.js";
 
 export interface SessionRow {
   /** Unique per row: the session id, or the agent id when it has none. */
@@ -244,7 +246,10 @@ export function SessionsTable({
                     }}
                   >
                     <td>
-                      <span className="session-name">{r.name}</span>
+                      <span className="session-name">
+                        <KindIcon kind={r.kind} size={ICON.sm} />
+                        {r.name}
+                      </span>
                     </td>
                     <td className="where-cell" title={r.cwd}>
                       <span className="mono ellipsis">{r.where}</span>

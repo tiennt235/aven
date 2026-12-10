@@ -1,0 +1,12 @@
+/* Agent kinds' product marks (kinds/kindIcons.tsx): the brand's colour where the theme engine found it reads
+   (--brand-*), else the text colour. A missing CLI's mark goes to the text colour with the button's dimming,
+   so the brand never stands in for "available". */
+.brand-mark[data-brand="claude"] { color: var(--brand-claude, currentColor); }
+.brand-mark[data-brand="gemini"] { color: var(--brand-gemini, currentColor); }
+.brand-mark[data-brand="openai"] { color: var(--brand-openai, currentColor); }
+[aria-disabled="true"] > .brand-mark, :disabled > .brand-mark { color: inherit; }
+
+/* Inline before a kind's name in lists (Agents, Providers, Sessions, Profiles, Start agent). */
+.agent-kind > .icon, .provider-name > .icon, .session-name > .icon, .profile-kind > .icon, .menu-title > .icon {
+  display: inline-block; vertical-align: -2px; margin-right: var(--space-3);
+}

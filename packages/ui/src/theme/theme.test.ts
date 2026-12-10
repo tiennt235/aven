@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BUILTIN_THEMES } from "./builtin.js";
 import { contrast } from "./contrast.js";
 import {
+  brandCss,
   connectThemeHost,
   deleteUserTheme,
   exportCurrentTheme,
@@ -143,5 +144,26 @@ describe("user themes", () => {
     await deleteUserTheme("user:solarized-dark");
     expect(host.files["solarized-dark.json"]).toBeUndefined();
     expect(getThemeState().choice.themeId).toBe("aven-green");
+  });
+});
+
+describe("brand marks", () => {
+  it("use the brand's colour only where it reaches 3:1 on every layer, else the text colour", () => {
+    for (const t of BUILTIN_THEMES) {
+      for (const v of [t.light, t.dark]) {
+        if (!v) continue;
+        const css = brandCss(v).join(" ");
+        // OpenAI's mark is monochrome everywhere.
+        expect(css).toContain("--brand-openai: currentColor;");
+        for (const [id, hex] of [["claude", "#D97757"], ["gemini", "#8E75B2"]] as const) {
+          const reads = (["background", "surface", "surface-elevated", "surface-hover"] as const).every((l) => contrast(hex, v[l]) >= 3);
+          expect(css).toContain(`--brand-${id}: ${reads ? hex : "currentColor"};`);
+        }
+      }
+    }
+    // The default dark theme shows both colours.
+    const dark = brandCss(BUILTIN_THEMES[0]!.dark!).join(" ");
+    expect(dark).toContain("--brand-claude: #D97757;");
+    expect(dark).toContain("--brand-gemini: #8E75B2;");
   });
 });

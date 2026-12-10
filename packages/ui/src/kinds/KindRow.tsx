@@ -1,4 +1,4 @@
-import { Bot, CodeXml, Ellipsis, Gem, Globe, Sparkles, SquareTerminal, type LucideIcon } from "lucide-react";
+import { Ellipsis, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { startSkipsPrompts } from "../agents/SkipsPrompts.js";
 import { Icon, ICON } from "../icons.js";
@@ -6,17 +6,19 @@ import { useOverlay } from "../overlay.js";
 import { moveFocus } from "../primitives/focus.js";
 import { useTooltip } from "../primitives/Tooltip.js";
 import type { StoreState } from "../store.js";
+import { KindIcon } from "./kindIcons.js";
 import "./kindRow.css";
 
-/** What a new tab can be: "terminal", "browser" (a web tab, desktop only) or a daemon AgentKind id. */
+/** What a new tab can be: "terminal", "browser" (a tab in the browser pane) or a daemon AgentKind id. */
 export type KindChoice = string;
-type ChoiceDef = { id: KindChoice; label: string; icon: LucideIcon };
+/** icon: a Lucide icon for "…"; every kind draws KindIcon (the products' own marks). */
+type ChoiceDef = { id: KindChoice; label: string; icon?: LucideIcon };
 const KNOWN: Record<string, ChoiceDef> = {
-  terminal: { id: "terminal", label: "Terminal", icon: SquareTerminal },
-  "claude-code": { id: "claude-code", label: "Claude Code", icon: Sparkles },
-  codex: { id: "codex", label: "Codex", icon: CodeXml },
-  gemini: { id: "gemini", label: "Gemini CLI", icon: Gem },
-  browser: { id: "browser", label: "Browser tab", icon: Globe },
+  terminal: { id: "terminal", label: "Terminal" },
+  "claude-code": { id: "claude-code", label: "Claude Code" },
+  codex: { id: "codex", label: "Codex" },
+  gemini: { id: "gemini", label: "Gemini CLI" },
+  browser: { id: "browser", label: "Browser tab" },
 };
 const MORE: ChoiceDef = { id: "more", label: "Start with a prompt or profile…", icon: Ellipsis };
 
@@ -29,8 +31,16 @@ export function detectedChoices(state: StoreState): KindChoice[] {
   return ["terminal", ...kinds];
 }
 
+/**
+ * The new-tab menu's list, the same in the worktree tab strip and the instant window: detectedChoices, then
+ * Browser tab where the shell has an embedded browser.
+ */
+export function newTabChoices(state: StoreState, browser: boolean): KindChoice[] {
+  return [...detectedChoices(state), ...(browser ? ["browser"] : [])];
+}
+
 function choiceDef(id: KindChoice, state: StoreState): ChoiceDef {
-  return KNOWN[id] ?? { id, label: state.agentKinds?.find((k) => k.id === id)?.displayName || id, icon: Bot };
+  return KNOWN[id] ?? { id, label: state.agentKinds?.find((k) => k.id === id)?.displayName || id };
 }
 
 const KIND = ".kind-btn";
@@ -162,7 +172,7 @@ function KindButton({ choice, tip, disabled = false, onPick }: { choice: ChoiceD
         {...anchorProps}
         onClick={() => !disabled && onPick(choice.id)}
       >
-        <Icon icon={choice.icon} size={ICON.md} />
+        {choice.icon ? <Icon icon={choice.icon} size={ICON.md} /> : <KindIcon kind={choice.id} size={ICON.md} />}
       </button>
       {tooltip}
     </>

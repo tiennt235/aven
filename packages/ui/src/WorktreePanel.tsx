@@ -96,7 +96,8 @@ export function WorktreePanel({
       ref={root}
       className={`ctx-panel ${sheet ? "sheet" : ""}`}
       // The instant button keeps to the window's corner over the docked panel and the side sheet, above their
-      // footers (fab.ts); a phone's bottom sheet covers the corner, so the button goes above it.
+      // footers (fab.ts). A phone's bottom sheet hides the button while it is open (instant.css); the mark turns
+      // off the panel's gutter for it.
       data-fab-avoid={bottomSheet ? "" : undefined}
       aria-label="Worktree details"
       style={sheet ? undefined : { width }}

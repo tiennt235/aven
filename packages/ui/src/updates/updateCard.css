@@ -1,0 +1,31 @@
+/* Update card (UpdateCard.tsx, DESIGN.md "Update card"): the toast family's
+   surface in the window's bottom-right corner, above the status bar and the
+   instant-session button; right/bottom/width come from cardState.ts. Under
+   toasts (z 50) so a toast is never covered. */
+.update-card {
+  position: fixed; z-index: 45; box-sizing: border-box;
+  display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: var(--space-5); row-gap: var(--space-5);
+  padding: var(--space-5) var(--space-5) var(--space-5) var(--space-6);
+  background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop); font-size: var(--text-sm); color: var(--foreground);
+  animation: update-card-in var(--duration-panel) var(--ease-out);
+}
+.update-card.error { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); }
+.update-card-icon { display: grid; place-items: center; height: 20px; color: var(--aven-accent); }
+.update-card.error .update-card-icon { color: var(--danger); }
+.update-card-text { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.update-card-text p { margin: 0; }
+.update-card-title { font-size: var(--text-md); font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
+.update-card-line { color: var(--muted-foreground); line-height: 1.35; overflow-wrap: anywhere; }
+/* Links in the card are underlined: a sage word alone reads as text on the dark surface. */
+.update-card-line .link-btn { line-height: 1.35; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: color-mix(in srgb, var(--aven-accent) 55%, transparent); }
+.update-card-line .link-btn:hover { text-decoration-color: currentColor; }
+.update-card-error { color: var(--danger); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.update-card-progress { display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-2); }
+.update-card-bar { flex: 1; height: 4px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
+.update-card-bar > span { display: block; height: 100%; background: var(--aven-accent); border-radius: inherit; transition: width var(--duration-control) var(--ease-out); }
+.update-card-percent { font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
+.update-card-actions { grid-column: 2; display: flex; justify-content: flex-end; gap: var(--space-4); }
+@keyframes update-card-in {
+  from { opacity: 0; transform: translateY(8px); }
+}

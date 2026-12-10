@@ -19,6 +19,7 @@ import type { ConnectionStatus } from "./connection.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
 import { NewWorktreeModal } from "./create/NewWorktreeModal.js";
 import { WorkerRows, workersOf } from "./orchestration/Workers.js";
+import { ProjectIcon } from "./projectIcon/index.js";
 import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
@@ -135,6 +136,7 @@ export function Sidebar({
             />
           ) : null}
         </nav>
+        {collapsed && state ? <RailProjects state={state} view={view} machineName={machineName} onView={onView} /> : null}
         {collapsed ? null : (
           <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
         )}
@@ -217,6 +219,56 @@ function DestItem({
   );
 }
 
+
+/**
+ * The rail's projects (collapsed sidebar only): one icon per project of the
+ * selected machine, under the Projects icon. A click opens the project's
+ * main checkout; the project of the open worktree is marked like an active
+ * row. The name is the button's name and tooltip.
+ */
+function RailProjects({ state, view, machineName, onView }: { state: StoreState; view: View; machineName: string; onView: (v: View) => void }) {
+  const projects = sortedProjects(state);
+  if (projects.length === 0) return null;
+  const current = view.kind === "worktree" ? state.worktrees.get(view.worktreeId)?.projectId : undefined;
+  return (
+    <ul className="rail-projects" aria-label={`Projects on ${machineName}`}>
+      {projects.map((p) => {
+        const main = projectWorktrees(state, p.id).find((w) => w.isMain);
+        return (
+          <li key={p.id}>
+            <RailProject
+              name={p.name}
+              originUrl={p.originUrl}
+              active={current === p.id}
+              disabled={!main}
+              onClick={() => main && onView({ kind: "worktree", worktreeId: main.id })}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function RailProject({ name, originUrl, active, disabled, onClick }: { name: string; originUrl: string; active: boolean; disabled: boolean; onClick: () => void }) {
+  const { anchorProps, tooltip } = useTooltip<HTMLButtonElement>(name, false);
+  return (
+    <>
+      <button
+        {...anchorProps}
+        type="button"
+        className={`nav-row dest rail-project ${active ? "active" : ""}`}
+        aria-current={active ? "true" : undefined}
+        aria-label={name}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <ProjectIcon name={name} originUrl={originUrl} size={ICON.lg} />
+      </button>
+      {tooltip}
+    </>
+  );
+}
 
 /**
  * The rail's Projects icon (collapsed sidebar only): hovering or focusing it
@@ -451,6 +503,7 @@ function ProjectNode({
           <span className={`caret ${open ? "open" : ""}`} aria-hidden>
             <Icon icon={ChevronRight} size={ICON.sm} />
           </span>
+          <ProjectIcon name={project.name} originUrl={project.originUrl} />
           <span className="grow ellipsis">{project.name}</span>
         </button>
         <IconButton

@@ -23,7 +23,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App
       connection={connection}
-      pickDirectory={() => window.aven.pickDirectory()}
+      pickDirectory={(title) => window.aven.pickDirectory(title)}
       hostPathForFile={(f) => window.aven.getPathForFile(f)}
       openExternal={(url) => window.aven.openExternal(url)}
       copyText={(text) => window.aven.copyText(text)}

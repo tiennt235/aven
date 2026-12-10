@@ -1,4 +1,4 @@
-import { ChevronRight, Folder, FolderGit2 } from "lucide-react";
+import { ChevronRight, Folder, FolderGit2, FolderPlus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AvenClient } from "@aven/protocol";
 import { describeError } from "../errors.js";
@@ -6,6 +6,7 @@ import { crumbs, isDir, joinPath, parentPath } from "../files.js";
 import { Icon, ICON } from "../icons.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { SearchInput } from "../primitives/SearchInput.js";
+import { folderNameProblem } from "./folderName.js";
 
 /** At most this many folders of one directory are checked for .git. */
 const GIT_CHECK_LIMIT = 300;
@@ -22,12 +23,14 @@ interface Row {
  * and picked with one click; other folders open. The filter field keeps
  * focus: Up/Down move, Enter picks a repository or opens a folder, Right
  * opens, Left or Backspace (empty filter) goes up, Escape clears the
- * filter and then closes the browser.
+ * filter and then closes the browser. New folder (FolderPlus) makes a
+ * folder in the current one (make_dir) and opens it.
  */
 export function FolderBrowser({
   client,
   start,
   machineLabel,
+  pickRepos = true,
   onPick,
   onClose,
 }: {
@@ -35,6 +38,8 @@ export function FolderBrowser({
   /** Absolute directory to start in (the machine's home). */
   start: string;
   machineLabel: string;
+  /** A click on a repository picks it (Add project). false: every folder opens, and Use this folder picks (a parent folder setting). */
+  pickRepos?: boolean;
   onPick: (path: string) => void;
   onClose: () => void;
 }) {
@@ -47,8 +52,13 @@ export function FolderBrowser({
   const [repos, setRepos] = useState<ReadonlySet<string>>(new Set());
   const [hereIsRepo, setHereIsRepo] = useState(false);
   const [active, setActive] = useState(0);
+  /** The New folder field's text; null when it is closed. */
+  const [newName, setNewName] = useState<string | null>(null);
+  const [newError, setNewError] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -103,7 +113,28 @@ export function FolderBrowser({
     setDir(path);
     input.current?.focus();
   };
-  const choose = (r: Row) => (repos.has(r.path) ? onPick(r.path) : open(r.path));
+  const newProblem = newName === null ? null : folderNameProblem(newName, (rows ?? []).map((r) => r.name));
+  const closeNew = (focus: HTMLElement | null) => {
+    setNewName(null);
+    setNewError(null);
+    focus?.focus();
+  };
+  const makeFolder = async () => {
+    if (!newName || newProblem || making) return;
+    const path = joinPath(dir, newName);
+    setMaking(true);
+    setNewError(null);
+    try {
+      await client.makeDir(path, false);
+      setNewName(null);
+      open(path);
+    } catch (e) {
+      setNewError(describeError(e));
+    } finally {
+      setMaking(false);
+    }
+  };
+  const choose = (r: Row) => (pickRepos && repos.has(r.path) ? onPick(r.path) : open(r.path));
 
   useEffect(() => {
     document.getElementById(`${listId}-${cur}`)?.scrollIntoView?.({ block: "nearest" });
@@ -165,7 +196,54 @@ export function FolderBrowser({
         <label className="check">
           <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> Show hidden
         </label>
+        <IconButton
+          ref={newButton}
+          icon={FolderPlus}
+          label="New folder"
+          aria-expanded={newName !== null}
+          onClick={() => (newName === null ? (setNewName(""), setNewError(null)) : closeNew(input.current))}
+        />
       </div>
+      {newName !== null ? (
+        <div className="folder-new" role="group" aria-label={`New folder in ${dir}`}>
+          <div className="row">
+            <Icon icon={Folder} size={ICON.md} />
+            <input
+              className="input mono grow"
+              aria-label="New folder name"
+              aria-describedby={`${listId}-new-hint`}
+              aria-invalid={newProblem || newError ? true : undefined}
+              placeholder="new-folder"
+              value={newName}
+              onChange={(e) => (setNewName(e.target.value), setNewError(null))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void makeFolder();
+                } else if (e.key === "Escape") {
+                  // Close the field, not the browser or the dialog.
+                  e.preventDefault();
+                  e.stopPropagation();
+                  closeNew(newButton.current);
+                }
+              }}
+              autoFocus
+              spellCheck={false}
+              autoComplete="off"
+              disabled={making}
+            />
+            <button type="button" className="btn" onClick={makeFolder} disabled={!newName || !!newProblem || making}>
+              {making ? "Creating…" : "Create"}
+            </button>
+            <button type="button" className="btn ghost" onClick={() => closeNew(newButton.current)}>
+              Cancel
+            </button>
+          </div>
+          <p id={`${listId}-new-hint`} className={newProblem || newError ? "form-error" : "quiet"} role={newError ? "alert" : undefined}>
+            {newError ?? newProblem ?? <>Creates it in {dir === "/" ? "/" : dir.split("/").pop()} on {machineLabel}, then opens it.</>}
+          </p>
+        </div>
+      ) : null}
       <div className="folder-list-wrap">
         {error ? (
           <p className="form-error folder-note" role="alert">
@@ -195,7 +273,7 @@ export function FolderBrowser({
                 <Icon icon={repo ? FolderGit2 : Folder} size={ICON.md} />
                 <span className="grow ellipsis mono">{r.name}</span>
                 {repo ? <span className="tag ok">git</span> : null}
-                {repo ? (
+                {repo && pickRepos ? (
                   <IconButton
                     icon={ChevronRight}
                     label={`Open ${r.name}`}
@@ -221,8 +299,10 @@ export function FolderBrowser({
             <>
               <span className="tag ok">git</span> This folder is a git repository
             </>
-          ) : (
+          ) : pickRepos ? (
             "Repositories are marked git; click one to choose it."
+          ) : (
+            "Open a folder, then use it."
           )}
         </span>
         <button type="button" className="btn" onClick={() => onPick(dir)}>

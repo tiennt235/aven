@@ -56,6 +56,8 @@
   border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer;
 }
 .home-project:hover { background: var(--surface-hover); }
+/* The project icon sits close to the name, as in the sidebar. */
+.home-project > .project-icon { flex: none; margin-right: -4px; }
 /* The name keeps its width; on a narrow card the counts wrap under it. */
 .project-name { font-weight: 600; flex: 1 0 auto; max-width: 100%; }
 .project-waiting { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--text-xs); color: var(--status-waiting); }

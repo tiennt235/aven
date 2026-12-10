@@ -1,0 +1,18 @@
+/* Project icon (projectIcon/ProjectIcon.tsx): avatar or monogram, a rounded square. */
+.project-icon {
+  flex: none; display: block;
+  width: var(--project-icon-size, 16px); height: var(--project-icon-size, 16px);
+  border-radius: var(--radius-sm);
+}
+/* An avatar: a hairline edge so white or near-background avatars keep their shape. */
+.project-icon.avatar {
+  object-fit: cover; background: var(--surface-elevated);
+  outline: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); outline-offset: -1px;
+}
+.project-icon.monogram .pi-tile { fill: var(--pi-bg); stroke: color-mix(in srgb, var(--pi-fg) 16%, transparent); stroke-width: 1; }
+.project-icon.monogram .pi-letters {
+  fill: var(--pi-fg); font-family: var(--font-ui); font-weight: 650; letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums;
+}
+:root[data-scheme="dark"] .project-icon.monogram .pi-tile { fill: var(--pi-bg-dark); stroke: color-mix(in srgb, var(--pi-fg-dark) 14%, transparent); }
+:root[data-scheme="dark"] .project-icon.monogram .pi-letters { fill: var(--pi-fg-dark); }

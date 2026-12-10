@@ -210,8 +210,18 @@ export class Store {
 
   // --- actions: call the daemon, then apply the result without waiting for its event ---
 
-  async addProject(path: string, name = ""): Promise<Project> {
-    const p = await this.need().addProject({ path, name });
+  /** Adds a folder; with initGit a folder outside any repository becomes one first (git init, empty commit). */
+  async addProject(path: string, name = "", initGit = false): Promise<Project> {
+    const p = await this.need().addProject({ path, name, initGit });
+    return this.added(p);
+  }
+
+  /** Creates <parentDir or the projects folder>/<name> as a new repository and adds it (create_project). */
+  async createProject(name: string, parentDir = ""): Promise<Project> {
+    return this.added(await this.need().createProject({ name, parentDir }));
+  }
+
+  private async added(p: Project): Promise<Project> {
     this.put("projects", p);
     await this.reload("worktrees", (c) => c.listWorktrees(p.id), (w) => w.projectId === p.id).catch(() => {});
     return p;

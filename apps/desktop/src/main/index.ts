@@ -181,8 +181,15 @@ ipcMain.on(IPC.themesOpenFolder, () => {
   void shell.openPath(themes().folder);
 });
 
-ipcMain.handle(IPC.pickDirectory, async (e) => {
-  const opts: Electron.OpenDialogOptions = { title: "Add project", properties: ["openDirectory"] };
+// Every folder picker in the app comes here: Add project, the vault folder,
+// the instant-session folder. createDirectory: New Folder on macOS (other
+// platforms have it already); promptToCreate: Windows accepts a typed
+// folder that does not exist yet (the caller creates it or reports it).
+ipcMain.handle(IPC.pickDirectory, async (e, title: unknown) => {
+  const opts: Electron.OpenDialogOptions = {
+    title: typeof title === "string" && title ? title.slice(0, 120) : "Choose folder",
+    properties: ["openDirectory", "createDirectory", "promptToCreate"],
+  };
   const parent = BrowserWindow.fromWebContents(e.sender);
   const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
   return r.canceled ? null : (r.filePaths[0] ?? null);

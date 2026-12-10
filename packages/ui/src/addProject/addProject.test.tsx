@@ -155,10 +155,95 @@ describe("Add project dialog", () => {
     fireEvent.click(within(dlg).getByRole("button", { name: "Use this folder" }));
     expect(within(dlg).getByLabelText("Repository path")).toHaveProperty("value", "/home/dev/src/notes");
     fireEvent.click(within(dlg).getByRole("button", { name: "Add project" }));
-    const alert = await within(dlg).findByRole("alert");
-    expect(alert.textContent).toContain("is not inside a git repository");
-    expect(alert.textContent).toContain("Pick the folder that holds .git");
+    // Not a repository: Aven offers to initialize git there instead of failing.
+    const offer = await within(dlg).findByText(/is not a git repository/);
+    expect(offer.textContent).toBe("~/src/notes is not a git repository.");
     expect(host.projects.size).toBe(0);
+    // Editing the path drops the offer; going back brings the plain button.
+    const field = within(dlg).getByLabelText("Repository path");
+    fireEvent.change(field, { target: { value: "/home/dev/src/notes/" } });
+    expect(within(dlg).queryByText(/is not a git repository/)).toBeNull();
+    expect(within(dlg).getByRole("button", { name: "Add project" })).toBeTruthy();
+    fireEvent.change(field, { target: { value: "/home/dev/src/notes" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Initialize git and add" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(host.callsOf("addProject").at(-1)).toMatchObject({ path: "/home/dev/src/notes", initGit: true });
+    expect([...host.projects.values()].map((p) => p.path)).toEqual(["/home/dev/src/notes"]);
+    expect(host.fs.exists("/home/dev/src/notes/.git")).toBe(true);
+  });
+
+  it("makes a new folder in the folder browser and opens it", async () => {
+    const { host } = seeded();
+    start(host);
+    const dlg = await openDialog();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Browse" }));
+    await waitFor(() => expect(names(dlg)).toEqual(["Documents", "src"]));
+    fireEvent.click(within(dlg).getByRole("button", { name: "New folder" }));
+    const field = within(dlg).getByLabelText("New folder name");
+    const create = within(dlg).getByRole("button", { name: "Create" });
+    expect(create).toHaveProperty("disabled", true);
+    fireEvent.change(field, { target: { value: "a/b" } });
+    expect(within(dlg).getByText("A name can’t contain / or \\.")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "src" } });
+    expect(within(dlg).getByText("A folder named “src” is already here.")).toBeTruthy();
+    expect(create).toHaveProperty("disabled", true);
+    // Escape closes the field only.
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(within(dlg).queryByLabelText("New folder name")).toBeNull();
+    expect(within(dlg).getByRole("group", { name: "Folders on laptop" })).toBeTruthy();
+    fireEvent.click(within(dlg).getByRole("button", { name: "New folder" }));
+    fireEvent.change(within(dlg).getByLabelText("New folder name"), { target: { value: "fresh" } });
+    fireEvent.keyDown(within(dlg).getByLabelText("New folder name"), { key: "Enter" });
+    await waitFor(() => expect(within(dlg).getByRole("button", { name: "fresh", current: "location" })).toBeTruthy());
+    expect(host.callsOf("makeDir")).toEqual([expect.objectContaining({ path: "/home/dev/fresh", parents: false })]);
+    expect(host.fs.exists("/home/dev/fresh")).toBe(true);
+    expect(within(dlg).queryByLabelText("New folder name")).toBeNull();
+  });
+
+  it("creates a new project from a name in the projects folder", async () => {
+    const { host } = seeded();
+    host.fs.mkdirp("/home/dev/aven/projects/taken");
+    start(host);
+    const dlg = await openDialog();
+    fireEvent.click(within(dlg).getByRole("tab", { name: "New project" }));
+    const field = within(dlg).getByLabelText("Project name");
+    expect(within(dlg).getByText("~/aven/projects/")).toBeTruthy();
+    const create = within(dlg).getByRole("button", { name: "Create project" });
+    expect(create).toHaveProperty("disabled", true);
+    fireEvent.change(field, { target: { value: "bad/name" } });
+    expect(within(dlg).getByText("A name can’t contain / or \\.")).toBeTruthy();
+    // A taken name says so and offers the existing folder.
+    fireEvent.change(field, { target: { value: "taken" } });
+    await within(dlg).findByText(/already exists/);
+    expect(create).toHaveProperty("disabled", true);
+    // The path shows live under the field.
+    fireEvent.change(field, { target: { value: "my-app" } });
+    await within(dlg).findByText("/home/dev/aven/projects/my-app");
+    await waitFor(() => expect(create).toHaveProperty("disabled", false));
+    fireEvent.click(create);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(host.callsOf("createProject")).toEqual([expect.objectContaining({ name: "my-app", parentDir: "~/aven/projects" })]);
+    expect([...host.projects.values()].map((p) => p.path)).toEqual(["/home/dev/aven/projects/my-app"]);
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("main"));
+    // In the sidebar with its monogram.
+    const row = within(sidebar()).getByText("my-app").closest("button")!;
+    expect(row.querySelector("svg.project-icon text")?.textContent).toBe("MA");
+  });
+
+  it("offers adding a taken new-project folder as an existing folder", async () => {
+    const { host } = seeded();
+    host.fs.mkdirp("/home/dev/aven/projects/plain");
+    start(host);
+    const dlg = await openDialog();
+    fireEvent.click(within(dlg).getByRole("tab", { name: "New project" }));
+    fireEvent.change(within(dlg).getByLabelText("Project name"), { target: { value: "plain" } });
+    fireEvent.click(await within(dlg).findByRole("button", { name: "Add that folder instead" }));
+    expect(within(dlg).getByRole("tab", { name: "Existing folder" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(dlg).getByLabelText("Repository path")).toHaveProperty("value", "/home/dev/aven/projects/plain");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Add project" }));
+    fireEvent.click(await within(dlg).findByRole("button", { name: "Initialize git and add" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect([...host.projects.values()].map((p) => p.name)).toEqual(["plain"]);
   });
 
   it("browses a remote machine's folders through its own daemon", async () => {
@@ -340,6 +425,33 @@ describe("Add project dialog", () => {
     expect(await within(panel).findByText("Saved: /srv/projects")).toBeTruthy();
     expect(build.projectsDir).toBe("/srv/projects");
     expect(host.projectsDir).toBe("");
+  });
+
+  it("browses for the projects folder, with New folder, and keeps ~", async () => {
+    const { host } = seeded();
+    start(host);
+    await openFromSidebar("Settings");
+    const panel = await screen.findByRole("region", { name: "Projects folder" });
+    const laptop = await within(panel).findByLabelText("laptop");
+    await waitFor(() => expect(laptop).toHaveProperty("value", "~/aven/projects"));
+    fireEvent.click(within(panel).getAllByRole("button", { name: "Browse" })[0]!);
+    const browser = await within(panel).findByRole("group", { name: "Folders on laptop" });
+    // ~/aven/projects does not exist yet: it starts in its nearest existing folder, home.
+    await waitFor(() => expect(names(browser)).toEqual(["Documents", "src"]));
+    // A repository opens here instead of being picked.
+    fireEvent.click(within(browser).getByText("src"));
+    await waitFor(() => expect(names(browser)).toEqual(["aven", "notes", "scratch"]));
+    fireEvent.click(within(browser).getByText("aven"));
+    await waitFor(() => expect(within(browser).getByRole("button", { name: "aven", current: "location" })).toBeTruthy());
+    fireEvent.click(within(browser).getByRole("button", { name: "src" }));
+    fireEvent.click(within(browser).getByRole("button", { name: "New folder" }));
+    fireEvent.change(within(browser).getByLabelText("New folder name"), { target: { value: "work" } });
+    fireEvent.click(within(browser).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(within(browser).getByRole("button", { name: "work", current: "location" })).toBeTruthy());
+    fireEvent.click(within(browser).getByRole("button", { name: "Use this folder" }));
+    expect(laptop).toHaveProperty("value", "~/src/work");
+    fireEvent.keyDown(laptop, { key: "Enter" });
+    expect(await within(panel).findByText("Saved: /home/dev/src/work")).toBeTruthy();
   });
 
 });

@@ -1,7 +1,8 @@
 // Package projects keeps the list of git repositories this daemon manages
 // and their worktrees. It serves list/add/remove_project and
 // list/create/remove_worktree, the worktree git calls (git_changes,
-// git_diff, worktree_info), and publishes project/worktree events.
+// git_diff, worktree_info, git_stage, git_unstage, git_discard,
+// git_commit), and publishes project/worktree events.
 //
 // Git is the source of truth for worktrees: lists come from
 // `git worktree list`, and the database only gives each worktree path a
@@ -165,6 +166,22 @@ func (s *Service) Register(srv *rpc.Server) {
 			return nil, err
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_WorktreeInfo{WorktreeInfo: i}}, nil
+	})
+	srv.Unary("git_stage", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.GitStage(ctx, f.GetGitStage())
+	})
+	srv.Unary("git_unstage", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.GitUnstage(ctx, f.GetGitUnstage())
+	})
+	srv.Unary("git_discard", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.GitDiscard(ctx, f.GetGitDiscard())
+	})
+	srv.Unary("git_commit", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		r, err := s.GitCommit(ctx, f.GetGitCommit())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GitCommitResult{GitCommitResult: r}}, nil
 	})
 	srv.Unary("get_project_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		st, err := s.ProjectSettings(ctx)

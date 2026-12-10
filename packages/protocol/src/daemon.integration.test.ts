@@ -740,4 +740,40 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await expect(client.gitChanges("wt_nope")).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
     await client.removeProject(project.id);
   });
+
+  it.skipIf(win)("stages, unstages, discards and commits in a worktree", async () => {
+    const repo = join(dir, "stage-repo");
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "a.txt"), "one\n");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "config", "user.name", "t"]);
+    execFileSync("git", ["-C", repo, "config", "user.email", "t@example.com"]);
+    execFileSync("git", ["-C", repo, "add", "."]);
+    execFileSync("git", ["-C", repo, "commit", "-q", "-m", "First commit"]);
+    writeFileSync(join(repo, "a.txt"), "two\n");
+    writeFileSync(join(repo, "b.txt"), "new\n");
+    writeFileSync(join(repo, "scratch.txt"), "tmp\n");
+    const project = await client.addProject({ path: repo });
+    const wt = (await client.listWorktrees(project.id))[0]!;
+
+    await client.gitStage({ worktreeId: wt.id, paths: ["a.txt", "b.txt"] });
+    let ch = await client.gitChanges(wt.id);
+    expect(ch.staged.map((c) => [c.path, c.status])).toEqual([["a.txt", "M"], ["b.txt", "A"]]);
+    await client.gitUnstage({ worktreeId: wt.id, paths: ["b.txt"] });
+    ch = await client.gitChanges(wt.id);
+    expect(ch.untracked.map((c) => c.path)).toEqual(["b.txt", "scratch.txt"]);
+
+    await expect(client.gitDiscard({ worktreeId: wt.id, paths: ["scratch.txt"] })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    await expect(client.gitDiscard({ worktreeId: wt.id, paths: ["../x"], deleteUntracked: true })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    await client.gitDiscard({ worktreeId: wt.id, paths: ["scratch.txt"], deleteUntracked: true });
+    expect(existsSync(join(repo, "scratch.txt"))).toBe(false);
+
+    const res = await client.gitCommit({ worktreeId: wt.id, message: "Change a\n\nBody." });
+    expect(res.subject).toBe("Change a");
+    expect(res.sha.startsWith(res.shortSha)).toBe(true);
+    expect(execFileSync("git", ["-C", repo, "rev-parse", "HEAD"]).toString().trim()).toBe(res.sha);
+    await expect(client.gitCommit({ worktreeId: wt.id, message: "Again" })).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
+    expect((await client.gitChanges(wt.id)).staged).toEqual([]);
+    await client.removeProject(project.id);
+  });
 });

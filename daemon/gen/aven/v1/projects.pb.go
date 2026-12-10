@@ -1140,8 +1140,8 @@ func (x *ProjectSettings) GetDefaultProjectsDir() string {
 	return ""
 }
 
-// The uncommitted changes of one worktree. Not a stream. Read-only: nothing
-// is staged or committed here.
+// The uncommitted changes of one worktree. Not a stream. git_stage,
+// git_unstage, git_discard and git_commit change them.
 type GitChangesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorktreeId    string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
@@ -1508,6 +1508,322 @@ func (x *GitDiff) GetTruncated() bool {
 	return false
 }
 
+// Stages paths in a worktree (`git add`): an edit, a new file, a deletion,
+// or a conflict marked resolved. Answers ok.
+type GitStageRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	WorktreeId string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	// Relative to the worktree root; taken literally, not as globs.
+	Paths []string `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
+	// Every change in the worktree; paths is ignored.
+	All           bool `protobuf:"varint,3,opt,name=all,proto3" json:"all,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitStageRequest) Reset() {
+	*x = GitStageRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitStageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitStageRequest) ProtoMessage() {}
+
+func (x *GitStageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitStageRequest.ProtoReflect.Descriptor instead.
+func (*GitStageRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *GitStageRequest) GetWorktreeId() string {
+	if x != nil {
+		return x.WorktreeId
+	}
+	return ""
+}
+
+func (x *GitStageRequest) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+func (x *GitStageRequest) GetAll() bool {
+	if x != nil {
+		return x.All
+	}
+	return false
+}
+
+// Takes paths out of the index back to HEAD (`git restore --staged`, or
+// `git rm --cached` before the first commit). The work tree is untouched.
+// Answers ok.
+type GitUnstageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorktreeId    string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	Paths         []string               `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
+	All           bool                   `protobuf:"varint,3,opt,name=all,proto3" json:"all,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitUnstageRequest) Reset() {
+	*x = GitUnstageRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitUnstageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitUnstageRequest) ProtoMessage() {}
+
+func (x *GitUnstageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitUnstageRequest.ProtoReflect.Descriptor instead.
+func (*GitUnstageRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *GitUnstageRequest) GetWorktreeId() string {
+	if x != nil {
+		return x.WorktreeId
+	}
+	return ""
+}
+
+func (x *GitUnstageRequest) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+func (x *GitUnstageRequest) GetAll() bool {
+	if x != nil {
+		return x.All
+	}
+	return false
+}
+
+// Throws away work tree changes: tracked files go back to their staged
+// (index) content. Untracked files are deleted only with delete_untracked;
+// without it, naming one is refused. Staged changes stay. Answers ok.
+type GitDiscardRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	WorktreeId string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	Paths      []string               `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
+	// Every unstaged change (and with delete_untracked, every untracked file).
+	All             bool `protobuf:"varint,3,opt,name=all,proto3" json:"all,omitempty"`
+	DeleteUntracked bool `protobuf:"varint,4,opt,name=delete_untracked,json=deleteUntracked,proto3" json:"delete_untracked,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GitDiscardRequest) Reset() {
+	*x = GitDiscardRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitDiscardRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitDiscardRequest) ProtoMessage() {}
+
+func (x *GitDiscardRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitDiscardRequest.ProtoReflect.Descriptor instead.
+func (*GitDiscardRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *GitDiscardRequest) GetWorktreeId() string {
+	if x != nil {
+		return x.WorktreeId
+	}
+	return ""
+}
+
+func (x *GitDiscardRequest) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+func (x *GitDiscardRequest) GetAll() bool {
+	if x != nil {
+		return x.All
+	}
+	return false
+}
+
+func (x *GitDiscardRequest) GetDeleteUntracked() bool {
+	if x != nil {
+		return x.DeleteUntracked
+	}
+	return false
+}
+
+// Commits what is staged with the user's git, so their hooks, identity and
+// signing config apply. A refusal (a failing hook, nothing staged, no
+// identity) is ERROR_CODE_FAILED_PRECONDITION with git's output as the
+// message.
+type GitCommitRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorktreeId    string                 `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitCommitRequest) Reset() {
+	*x = GitCommitRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitCommitRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitCommitRequest) ProtoMessage() {}
+
+func (x *GitCommitRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitCommitRequest.ProtoReflect.Descriptor instead.
+func (*GitCommitRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GitCommitRequest) GetWorktreeId() string {
+	if x != nil {
+		return x.WorktreeId
+	}
+	return ""
+}
+
+func (x *GitCommitRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type GitCommitResult struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Sha      string                 `protobuf:"bytes,1,opt,name=sha,proto3" json:"sha,omitempty"`
+	ShortSha string                 `protobuf:"bytes,2,opt,name=short_sha,json=shortSha,proto3" json:"short_sha,omitempty"`
+	// The message's first line.
+	Subject       string `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitCommitResult) Reset() {
+	*x = GitCommitResult{}
+	mi := &file_aven_v1_projects_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitCommitResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitCommitResult) ProtoMessage() {}
+
+func (x *GitCommitResult) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitCommitResult.ProtoReflect.Descriptor instead.
+func (*GitCommitResult) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GitCommitResult) GetSha() string {
+	if x != nil {
+		return x.Sha
+	}
+	return ""
+}
+
+func (x *GitCommitResult) GetShortSha() string {
+	if x != nil {
+		return x.ShortSha
+	}
+	return ""
+}
+
+func (x *GitCommitResult) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
 // Branch, upstream and HEAD of one worktree. Not a stream.
 type WorktreeInfoRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1518,7 +1834,7 @@ type WorktreeInfoRequest struct {
 
 func (x *WorktreeInfoRequest) Reset() {
 	*x = WorktreeInfoRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[22]
+	mi := &file_aven_v1_projects_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1530,7 +1846,7 @@ func (x *WorktreeInfoRequest) String() string {
 func (*WorktreeInfoRequest) ProtoMessage() {}
 
 func (x *WorktreeInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[22]
+	mi := &file_aven_v1_projects_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1543,7 +1859,7 @@ func (x *WorktreeInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeInfoRequest.ProtoReflect.Descriptor instead.
 func (*WorktreeInfoRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{22}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *WorktreeInfoRequest) GetWorktreeId() string {
@@ -1575,7 +1891,7 @@ type WorktreeInfo struct {
 
 func (x *WorktreeInfo) Reset() {
 	*x = WorktreeInfo{}
-	mi := &file_aven_v1_projects_proto_msgTypes[23]
+	mi := &file_aven_v1_projects_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1587,7 +1903,7 @@ func (x *WorktreeInfo) String() string {
 func (*WorktreeInfo) ProtoMessage() {}
 
 func (x *WorktreeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[23]
+	mi := &file_aven_v1_projects_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1600,7 +1916,7 @@ func (x *WorktreeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeInfo.ProtoReflect.Descriptor instead.
 func (*WorktreeInfo) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{23}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WorktreeInfo) GetBranch() string {
@@ -1771,7 +2087,31 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
 	"\x06binary\x18\x03 \x01(\bR\x06binary\x12\x1c\n" +
-	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"6\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"Z\n" +
+	"\x0fGitStageRequest\x12\x1f\n" +
+	"\vworktree_id\x18\x01 \x01(\tR\n" +
+	"worktreeId\x12\x14\n" +
+	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x10\n" +
+	"\x03all\x18\x03 \x01(\bR\x03all\"\\\n" +
+	"\x11GitUnstageRequest\x12\x1f\n" +
+	"\vworktree_id\x18\x01 \x01(\tR\n" +
+	"worktreeId\x12\x14\n" +
+	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x10\n" +
+	"\x03all\x18\x03 \x01(\bR\x03all\"\x87\x01\n" +
+	"\x11GitDiscardRequest\x12\x1f\n" +
+	"\vworktree_id\x18\x01 \x01(\tR\n" +
+	"worktreeId\x12\x14\n" +
+	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x10\n" +
+	"\x03all\x18\x03 \x01(\bR\x03all\x12)\n" +
+	"\x10delete_untracked\x18\x04 \x01(\bR\x0fdeleteUntracked\"M\n" +
+	"\x10GitCommitRequest\x12\x1f\n" +
+	"\vworktree_id\x18\x01 \x01(\tR\n" +
+	"worktreeId\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"Z\n" +
+	"\x0fGitCommitResult\x12\x10\n" +
+	"\x03sha\x18\x01 \x01(\tR\x03sha\x12\x1b\n" +
+	"\tshort_sha\x18\x02 \x01(\tR\bshortSha\x12\x18\n" +
+	"\asubject\x18\x03 \x01(\tR\asubject\"6\n" +
 	"\x13WorktreeInfoRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\"\x99\x02\n" +
@@ -1808,7 +2148,7 @@ func file_aven_v1_projects_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_aven_v1_projects_proto_goTypes = []any{
 	(CloneFailureKind)(0),             // 0: aven.v1.CloneFailureKind
 	(*Project)(nil),                   // 1: aven.v1.Project
@@ -1833,8 +2173,13 @@ var file_aven_v1_projects_proto_goTypes = []any{
 	(*GitChanges)(nil),                // 20: aven.v1.GitChanges
 	(*GitDiffRequest)(nil),            // 21: aven.v1.GitDiffRequest
 	(*GitDiff)(nil),                   // 22: aven.v1.GitDiff
-	(*WorktreeInfoRequest)(nil),       // 23: aven.v1.WorktreeInfoRequest
-	(*WorktreeInfo)(nil),              // 24: aven.v1.WorktreeInfo
+	(*GitStageRequest)(nil),           // 23: aven.v1.GitStageRequest
+	(*GitUnstageRequest)(nil),         // 24: aven.v1.GitUnstageRequest
+	(*GitDiscardRequest)(nil),         // 25: aven.v1.GitDiscardRequest
+	(*GitCommitRequest)(nil),          // 26: aven.v1.GitCommitRequest
+	(*GitCommitResult)(nil),           // 27: aven.v1.GitCommitResult
+	(*WorktreeInfoRequest)(nil),       // 28: aven.v1.WorktreeInfoRequest
+	(*WorktreeInfo)(nil),              // 29: aven.v1.WorktreeInfo
 }
 var file_aven_v1_projects_proto_depIdxs = []int32{
 	1,  // 0: aven.v1.ProjectList.projects:type_name -> aven.v1.Project
@@ -1870,7 +2215,7 @@ func file_aven_v1_projects_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_projects_proto_rawDesc), len(file_aven_v1_projects_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   24,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

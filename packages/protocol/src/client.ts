@@ -100,8 +100,13 @@ import type {
   CloneProjectRequestSchema,
   CreateWorktreeRequestSchema,
   GitChanges,
+  GitCommitRequestSchema,
+  GitCommitResult,
   GitDiff,
   GitDiffRequestSchema,
+  GitDiscardRequestSchema,
+  GitStageRequestSchema,
+  GitUnstageRequestSchema,
   Project,
   ProjectSettings,
   RemoveWorktreeRequestSchema,
@@ -481,6 +486,26 @@ export class AvenClient {
   /** The unified diff of one path in a worktree: staged, or the work tree against the index. */
   gitDiff(req: Init<typeof GitDiffRequestSchema>): Promise<GitDiff> {
     return this.request({ case: "gitDiff", value: req }, "gitDiff");
+  }
+
+  /** Stages paths (or all) in a worktree with `git add`; paths are literal, relative to the worktree. */
+  async gitStage(req: Init<typeof GitStageRequestSchema>): Promise<void> {
+    await this.request({ case: "gitStage", value: req }, "ok");
+  }
+
+  /** Takes paths (or all) out of the index; the work tree is untouched. */
+  async gitUnstage(req: Init<typeof GitUnstageRequestSchema>): Promise<void> {
+    await this.request({ case: "gitUnstage", value: req }, "ok");
+  }
+
+  /** Restores tracked paths from the index; deletes untracked ones only with deleteUntracked. */
+  async gitDiscard(req: Init<typeof GitDiscardRequestSchema>): Promise<void> {
+    await this.request({ case: "gitDiscard", value: req }, "ok");
+  }
+
+  /** Commits what is staged with the user's git (hooks, signing). A refusal is FAILED_PRECONDITION with git's output. */
+  gitCommit(req: Init<typeof GitCommitRequestSchema>): Promise<GitCommitResult> {
+    return this.request({ case: "gitCommit", value: req }, "gitCommitResult");
   }
 
   /** Branch, upstream with ahead/behind, HEAD and remote URL of a worktree. */

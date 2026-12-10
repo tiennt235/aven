@@ -1,7 +1,7 @@
 /* Changes and Info tabs of the worktree context panel, and the diff tab (DESIGN.md, "Worktree context panel", "Diff tabs"). */
 
 /* --- diff tints: from the state tokens, so every theme and mode follows --- */
-.diff-view, .chg-row {
+.diff-view, .chg-line {
   --diff-add-bg: color-mix(in srgb, var(--success) 11%, var(--term-bg));
   --diff-del-bg: color-mix(in srgb, var(--danger) 10%, var(--term-bg));
   /* the words that changed inside a paired line (wordDiff.ts) */
@@ -17,7 +17,9 @@
 .chg-head .icon-btn { width: 26px; height: 26px; }
 .chg-groups { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 8px; }
 .chg-group + .chg-group { margin-top: 4px; }
-.chg-group-head { margin: 0; font-size: var(--text-xs); font-weight: 600; }
+.chg-group-bar { display: flex; align-items: center; padding-right: var(--space-4); }
+.chg-group-bar .icon-btn { width: 22px; height: 22px; }
+.chg-group-head { flex: 1; min-width: 0; margin: 0; font-size: var(--text-xs); font-weight: 600; }
 .chg-group-head button {
   display: flex; align-items: center; gap: 4px; width: 100%; min-height: 24px; padding: 0 8px 0 6px; border: 0; background: transparent;
   color: var(--muted-foreground); font: inherit; text-align: left; cursor: pointer;
@@ -29,23 +31,67 @@
 .chg-caret { width: 14px; flex: none; display: grid; place-items: center; transition: transform var(--duration-control) var(--ease-out); }
 .chg-caret.open { transform: rotate(90deg); }
 .chg-list { list-style: none; margin: 0; padding: 0; }
+/* A line: the row button (opens the diff), its actions, the git letter. */
+.chg-line { display: flex; align-items: center; gap: 2px; padding-right: var(--space-4); }
+.chg-line:hover { background: var(--surface-hover); }
+.chg-line.active { background: var(--selected); }
+.chg-line.busy .chg-row { opacity: 0.6; }
 .chg-row {
-  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 24px; padding: 0 8px 0 24px; border: 0; background: transparent;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 4px 0 24px; border: 0; background: transparent;
   color: inherit; font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer;
 }
-.chg-row:hover { background: var(--surface-hover); }
-.chg-row.active { background: var(--selected); }
 .chg-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .chg-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chg-dir {
   flex: 1; min-width: 0; font-size: var(--text-xs); color: var(--muted-foreground);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
 }
-.chg-row:hover .chg-dir { color: var(--foreground); }
+.chg-line:hover .chg-dir { color: var(--foreground); }
 .chg-n { flex: none; font-family: var(--font-code); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
-.chg-notice, .chg-foot { margin: 0; padding: 6px 12px; font-size: var(--text-xs); color: var(--muted-foreground); }
-.chg-foot { margin-top: auto; border-top: 1px solid var(--border); }
+.chg-acts { flex: none; display: flex; align-items: center; gap: 0; }
+.chg-acts .icon-btn { width: 22px; height: 22px; }
+.chg-acts .icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.chg-acts:empty { display: none; }
+/* With a mouse, a row's actions show on hover or while focus is in it (so
+   Tab from a row reaches its own actions and skips the others'); touch
+   screens always show them. */
+@media (hover: hover) and (pointer: fine) {
+  .chg-acts { display: none; }
+  .chg-line:hover .chg-acts, .chg-line:focus-within .chg-acts, .chg-line.busy .chg-acts, .chg-line.asking .chg-acts { display: flex; }
+}
+.chg-confirm { flex-wrap: wrap; row-gap: var(--space-3); padding-left: 24px; }
+.chg-confirm-text { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.chg-confirm-btns { display: flex; gap: var(--space-3); }
+.chg-op-error {
+  display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-3) var(--space-2) var(--space-3) var(--space-5);
+  font-size: var(--text-xs); color: var(--danger); border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--danger) 7%, var(--background));
+}
+.chg-op-error span { flex: 1; min-width: 0; padding-top: 3px; overflow-wrap: anywhere; }
+.chg-op-error .icon-btn { width: 22px; height: 22px; }
+.chg-notice { margin: 0; padding: 6px 12px; font-size: var(--text-xs); color: var(--muted-foreground); }
 .ctx-changes > .empty-state, .ctx-changes > .state-block { margin: 16px; }
+
+/* The commit box: pinned under the list. */
+.chg-commit {
+  flex: none; margin-top: auto; display: flex; flex-direction: column; gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5); border-top: 1px solid var(--border); background: var(--surface);
+}
+.chg-msg { font-size: var(--text-sm); line-height: 18px; height: 64px; min-height: 44px; max-height: 40vh; resize: vertical; }
+.chg-msg::placeholder { color: var(--subtle-foreground); }
+.chg-msg[readonly] { color: var(--muted-foreground); }
+.chg-commit-bar { display: flex; align-items: center; gap: var(--space-4); }
+.chg-commit-hint {
+  flex: 1; min-width: 0; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chg-commit-error { font-size: var(--text-xs); color: var(--danger); }
+.chg-commit-error p { margin: 0 0 var(--space-2); }
+.chg-commit-error pre {
+  margin: 0; max-height: 160px; overflow: auto; padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border-radius: var(--radius-sm); background: var(--term-bg); color: var(--foreground);
+  font-family: var(--font-code); font-size: var(--text-2xs); line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
 
 /* --- Info tab --- */
 .info-panel { display: flex; flex-direction: column; gap: 12px; padding: 12px; font-size: var(--text-sm); }
@@ -121,6 +167,11 @@
 @media (prefers-reduced-motion: reduce) { .chg-caret { transition: none; } }
 @media (max-width: 720px) {
   .chg-row, .chg-group-head button { min-height: 36px; }
+  .chg-acts .icon-btn, .chg-group-bar .icon-btn, .chg-op-error .icon-btn { width: 36px; height: 36px; }
+  .chg-confirm .btn, .chg-commit .btn { min-height: 36px; }
+  /* The sheet is 70vh: keep room for the list. */
+  .chg-msg { height: 46px; }
+  .chg-commit-error pre { max-height: 96px; }
   .diff-head { flex-wrap: wrap; row-gap: 4px; }
   .diff-actions { margin-left: 0; width: 100%; }
   .diff-actions .btn { min-height: 36px; }

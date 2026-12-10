@@ -5,6 +5,23 @@ export type ChangeGroup = "conflicted" | "staged" | "unstaged" | "untracked";
 /** Conflicts first: they block everything else. */
 export const groups: ChangeGroup[] = ["conflicted", "staged", "unstaged", "untracked"];
 
+/**
+ * The Changes tab's sections: Conflicts, Staged, and Changes (unstaged and
+ * untracked together: everything a commit would not take yet).
+ */
+export type ListGroup = "conflicted" | "staged" | "changes";
+export const listGroups: ListGroup[] = ["conflicted", "staged", "changes"];
+
+export function listGroupLabel(g: ListGroup): string {
+  return { conflicted: "Conflicts", staged: "Staged", changes: "Changes" }[g];
+}
+
+/** A list section's rows, each with the git side it came from. */
+export function listGroupItems(d: GitChanges, g: ListGroup): { change: GitChange; group: ChangeGroup }[] {
+  if (g === "changes") return [...d.unstaged.map((change) => ({ change, group: "unstaged" as const })), ...d.untracked.map((change) => ({ change, group: "untracked" as const }))];
+  return d[g].map((change) => ({ change, group: g }));
+}
+
 export function groupLabel(g: ChangeGroup): string {
   return { conflicted: "Conflicts", staged: "Staged", unstaged: "Unstaged", untracked: "Untracked" }[g];
 }

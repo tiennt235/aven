@@ -186,6 +186,10 @@ export class FakeDaemon {
   readonly gitChanges = new Map<string, MessageInitShape<typeof GitChangesSchema>>();
   /** git_diff text by `${worktreeId}:${staged ? "staged" : "work"}:${path}`; unset: empty diff. */
   readonly gitDiffs = new Map<string, string>();
+  /** git_commit: set to fail the next commits with FAILED_PRECONDITION and this text (a hook's output). */
+  commitError: string | null = null;
+  /** Messages committed with git_commit, in order. */
+  readonly commits: string[] = [];
   /** worktree_info per worktree id; unset: the worktree's branch and head, no upstream or remote. */
   readonly worktreeInfo = new Map<string, MessageInitShape<typeof WorktreeInfoSchema>>();
 
@@ -1174,6 +1178,52 @@ export class FakeDaemon {
         if (!this.worktrees.has(v.worktreeId)) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${v.worktreeId}" not found`);
         const text = this.gitDiffs.get(`${v.worktreeId}:${v.staged ? "staged" : "work"}:${v.path}`) ?? "";
         return { case: "gitDiff", value: { path: v.path, text, binary: text.startsWith("Binary files") || text.includes("\nBinary files ") } };
+      }
+      case "gitStage":
+      case "gitUnstage":
+      case "gitDiscard": {
+        const v = x.value;
+        if (!this.worktrees.has(v.worktreeId)) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${v.worktreeId}" not found`);
+        for (const p of v.paths) if (p.startsWith("/") || p.split("/").includes("..")) throw new Fail(ErrorCode.INVALID_ARGUMENT, `path "${p}" must be relative to the worktree`);
+        const g = create(GitChangesSchema, this.gitChanges.get(v.worktreeId) ?? {});
+        const hit = (c: { path: string }) => v.all || v.paths.includes(c.path);
+        if (x.case === "gitStage") {
+          const moved = [...g.conflicted, ...g.unstaged, ...g.untracked].filter(hit);
+          g.conflicted = g.conflicted.filter((c) => !hit(c));
+          g.unstaged = g.unstaged.filter((c) => !hit(c));
+          g.untracked = g.untracked.filter((c) => !hit(c));
+          for (const c of moved) {
+            if (g.staged.some((s) => s.path === c.path)) continue;
+            g.staged.push({ ...c, status: c.status === "?" ? "A" : c.status === "U" ? "M" : c.status });
+          }
+        } else if (x.case === "gitUnstage") {
+          const moved = g.staged.filter(hit);
+          g.staged = g.staged.filter((c) => !hit(c));
+          for (const c of moved) {
+            if (c.status === "A") g.untracked.push({ ...c, status: "?", code: "??" });
+            else if (!g.unstaged.some((u) => u.path === c.path)) g.unstaged.push(c);
+          }
+        } else {
+          const untracked = g.untracked.filter(hit);
+          if (untracked.length > 0 && !x.value.deleteUntracked && !v.all) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${untracked[0]!.path} is untracked`);
+          g.unstaged = g.unstaged.filter((c) => !hit(c));
+          if (x.value.deleteUntracked) g.untracked = g.untracked.filter((c) => !hit(c));
+        }
+        this.gitChanges.set(v.worktreeId, g);
+        return ok;
+      }
+      case "gitCommit": {
+        const v = x.value;
+        if (!this.worktrees.has(v.worktreeId)) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${v.worktreeId}" not found`);
+        if (!v.message.trim()) throw new Fail(ErrorCode.INVALID_ARGUMENT, "the commit message is empty");
+        if (this.commitError) throw new Fail(ErrorCode.FAILED_PRECONDITION, this.commitError);
+        const g = create(GitChangesSchema, this.gitChanges.get(v.worktreeId) ?? {});
+        if (g.staged.length === 0) throw new Fail(ErrorCode.FAILED_PRECONDITION, "nothing added to commit");
+        g.staged = [];
+        this.gitChanges.set(v.worktreeId, g);
+        this.commits.push(v.message);
+        const sha = (this.commits.length * 0x1111111).toString(16).padStart(7, "0") + "0".repeat(33);
+        return { case: "gitCommitResult", value: { sha, shortSha: sha.slice(0, 7), subject: v.message.split("\n")[0]! } };
       }
       case "worktreeInfo": {
         const w = this.worktrees.get(x.value.worktreeId);

@@ -111,6 +111,10 @@ message ClientFrame {
     GitChangesRequest git_changes = 84;
     GitDiffRequest git_diff = 85;
     WorktreeInfoRequest worktree_info = 86;
+    // Answer ok.
+    GitStageRequest git_stage = 87;
+    GitUnstageRequest git_unstage = 88;
+    GitDiscardRequest git_discard = 89;
 
     // Ports, forwards, URLs, browsers (ports.proto)
     ListPortsRequest list_ports = 90;
@@ -179,6 +183,8 @@ message ClientFrame {
     // Machine stats (stats.proto); every daemon, routed by machine.
     // Stream of machine_stats frames.
     WatchMachineStatsRequest watch_machine_stats = 152;
+    // Worktree git state (projects.proto), continued; routed by machine.
+    GitCommitRequest git_commit = 153;
   }
 }
 
@@ -233,6 +239,7 @@ message ServerFrame {
     GitChanges git_changes = 79;
     GitDiff git_diff = 80;
     WorktreeInfo worktree_info = 81;
+    GitCommitResult git_commit_result = 82;
 
     PortList port_list = 90;
     PortForward port_forward = 91;
@@ -283,6 +290,8 @@ enum ErrorCode {
   ERROR_CODE_INTERNAL = 4;
   // A create call found the thing already there, e.g. a profile file.
   ERROR_CODE_ALREADY_EXISTS = 5;
+  // The call is valid but the state refuses it, e.g. a commit hook failed.
+  ERROR_CODE_FAILED_PRECONDITION = 6;
 }
 
 // Stops the stream started by the call with this id.

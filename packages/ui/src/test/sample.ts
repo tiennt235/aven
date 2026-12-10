@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { AgentStatus, ChecksState, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema, UsageSnapshotSchema, MachineStatsSchema } from "@aven/protocol";
+import { AgentStatus, ChecksState, WorktreeActivityKind, WorktreeSchema, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema, UsageSnapshotSchema, MachineStatsSchema } from "@aven/protocol";
 import { FakeDaemon } from "./fakeDaemon.js";
 
 const esc = "\x1b[";
@@ -20,11 +20,14 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
 
   // GitHub origins: aven's owner has an avatar (an identicon drawn here), web-console's owner has none (offline).
   d.avatars.set("aven-dev", new TextEncoder().encode(SAMPLE_AVATAR));
+  // Last activity, minutes ago, as avend reports it.
+  const ago = (min: number, kind: WorktreeActivityKind) => ({ lastActivityUnixMs: BigInt(Date.now() - min * 60_000), lastActivityKind: kind });
   const aven = d.addProject({ path: "/home/dev/src/aven", originUrl: "git@github.com:aven-dev/aven.git" });
   const main = [...d.worktrees.values()].find((w) => w.projectId === aven.id)!;
-  const login = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/fix-login", branch: "fix-login", dirty: true });
-  const prs = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/pr-tracking", branch: "pr-tracking" });
-  const docs = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/docs-refresh", branch: "docs-refresh", dirty: true });
+  d.worktrees.set(main.id, create(WorktreeSchema, { ...main, ...ago(3 * 24 * 60, WorktreeActivityKind.COMMIT) }));
+  const login = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/fix-login", branch: "fix-login", dirty: true, ...ago(4, WorktreeActivityKind.AGENT) });
+  const prs = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/pr-tracking", branch: "pr-tracking", ...ago(0, WorktreeActivityKind.TERMINAL) });
+  const docs = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/docs-refresh", branch: "docs-refresh", dirty: true, ...ago(3 * 60, WorktreeActivityKind.FILES) });
   const dots = d.addProject({ path: "/home/dev/src/dotfiles" });
   d.addProject({ path: "/home/dev/src/web-console", originUrl: "https://github.com/acme-labs/web-console.git" });
   d.addProject({ path: "/home/dev/src/ml_pipeline", originUrl: "https://gitlab.com/acme/ml_pipeline.git" });
@@ -120,9 +123,10 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
     reviewDecision: ReviewDecision.APPROVED,
   });
   d.setPr(main.id, null);
-  const fresh = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/ssh-remotes", branch: "ssh-remotes" });
+  const fresh = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/ssh-remotes", branch: "ssh-remotes", ...ago(17 * 24 * 60, WorktreeActivityKind.COMMIT) });
   // Orca-style worktrees: branches share a long prefix, directories tell them apart.
-  d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/ui-graph", branch: "team-dev/ui-graph-explorer" });
+  const graph = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/ui-graph", branch: "team-dev/ui-graph-explorer", ...ago(42, WorktreeActivityKind.AGENT) });
+  d.addAgent({ worktreeId: graph.id, kind: "claude-code", prompt: "Explore the graph view", status: AgentStatus.DONE });
   d.setPr(fresh.id, null);
 
   // --- remote machines (M3) ---

@@ -8,7 +8,6 @@ import {
   House,
   PanelLeftClose,
   PanelLeftOpen,
-  PencilLine,
   Plus,
   Server,
   Settings,
@@ -23,7 +22,8 @@ import { ProjectIcon } from "./projectIcon/index.js";
 import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
-import { agentStatusText, worktreeBranch, worktreeLabel } from "./model.js";
+import { worktreeBranch, worktreeLabel } from "./model.js";
+import { activityAge, activityFact, agentLines, useActivityClock, useMarkSeen, useSeenAgents, worktreeLead, type WorktreeLead } from "./worktreeActivity.js";
 import { projectWorktrees, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, sortedProjects, type Nav } from "./nav.js";
 import { moveFocus, useRoving } from "./primitives/focus.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
@@ -93,6 +93,8 @@ export function Sidebar({
   const dest = destinationOf(view);
   const machineName = machineLabel(machine);
   const go = (d: Destination) => onView({ kind: d });
+  // Opening a worktree marks its finished agents seen (the row's check clears).
+  useMarkSeen(view.kind === "worktree" ? view.worktreeId : undefined, state?.agents);
 
   return (
     <aside className={`sidebar ${collapsed ? "collapsed" : ""}`} aria-label="Sidebar">
@@ -495,6 +497,8 @@ function ProjectNode({
 }) {
   const [creating, setCreating] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; w: Worktree; row: HTMLElement } | null>(null);
+  const now = useActivityClock();
+  const seen = useSeenAgents();
 
   return (
     <li>
@@ -530,6 +534,10 @@ function ProjectNode({
           {worktrees.map((w) => {
             const mine = [...agents.values()].filter((a) => a.worktreeId === w.id);
             const active = view.kind === "worktree" && view.worktreeId === w.id;
+            const lead = worktreeLead(mine, seen);
+            const age = activityAge(w.lastActivityUnixMs, now);
+            const facts = worktreeFacts(w, project.name, [...agentLines(mine, seen), activityFact(w, now)]);
+            const descId = `wt-desc-${w.id}`;
             return (
               <li key={w.id}>
                 <button
@@ -537,7 +545,8 @@ function ProjectNode({
                   className={`nav-row worktree ${active ? "active" : ""}`}
                   data-rk={`w:${w.id}`}
                   aria-current={active ? "page" : undefined}
-                  title={worktreeFacts(w, project.name)}
+                  aria-describedby={descId}
+                  title={facts}
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -550,26 +559,19 @@ function ProjectNode({
                     setMenu({ x: r.left + 24, y: r.bottom, w, row: e.currentTarget });
                   }}
                 >
-                  <span className="branch-glyph" aria-hidden>
-                    <Icon icon={w.isMain ? GitCommitVertical : GitBranch} size={ICON.sm} />
-                  </span>
+                  <WorktreeLeadMark lead={lead} isMain={w.isMain} />
                   <span className="grow ellipsis mono">{worktreeLabel(w, project.name)}</span>
                   <PrBadge entry={prs.get(w.id)} />
-                  {w.dirty ? (
-                    <span className="dirty" role="img" title="Uncommitted changes" aria-label="uncommitted changes">
-                      <Icon icon={PencilLine} size={12} />
+                  {age ? (
+                    <span className="wt-age" aria-hidden>
+                      {age}
                     </span>
                   ) : null}
-                  {mine.map((a) => (
-                    <StatusMark
-                      key={a.id}
-                      status={a.status}
-                      small
-                      label={`${a.kind}: ${agentStatusText(a)}`}
-                      title={`${a.kind}: ${agentStatusText(a)}${a.statusDetail ? ` · ${a.statusDetail}` : ""}`}
-                    />
-                  ))}
                 </button>
+                {/* Outside the button, so it describes the row without joining its name. */}
+                <span id={descId} className="sr-only">
+                  {sentences(facts.split("\n").slice(1))}
+                </span>
                 <WorkerRows
                   store={store}
                   state={state}
@@ -789,14 +791,47 @@ function WorkspaceMenu({
 }
 
 /** A worktree row's tooltip: what the old worktree header showed, one fact per line. */
-export function worktreeFacts(w: Worktree, projectName: string): string {
+/** Lines read as sentences: "Branch main. Uncommitted changes. Allow Bash?" */
+function sentences(lines: readonly string[]): string {
+  return lines.map((l) => (/[.?!]$/.test(l) ? l : `${l}.`)).join(" ");
+}
+
+/**
+ * A worktree row's tooltip: label, branch, path · sha, main checkout and
+ * uncommitted changes, then extra lines (one per agent, last activity).
+ */
+export function worktreeFacts(w: Worktree, projectName: string, extra: readonly string[] = []): string {
   const branch = worktreeBranch(w);
   return [
     worktreeLabel(w, projectName),
     branch ? `Branch ${branch}` : "No branch (detached)",
     `${w.path}${w.headSha ? ` · ${w.headSha.slice(0, 8)}` : ""}`,
     [w.isMain ? "Main checkout" : "", w.dirty ? "Uncommitted changes" : ""].filter(Boolean).join(" · "),
+    ...extra,
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/**
+ * The start of a worktree row: the most urgent agent state (a spinner while
+ * one works), else the branch or main-checkout glyph.
+ */
+function WorktreeLeadMark({ lead, isMain }: { lead: WorktreeLead | null; isMain: boolean }) {
+  if (!lead) {
+    return (
+      <span className="branch-glyph" aria-hidden>
+        <Icon icon={isMain ? GitCommitVertical : GitBranch} size={ICON.sm} />
+      </span>
+    );
+  }
+  return (
+    <span className="branch-glyph wt-lead" title={lead.label}>
+      {lead.state === "working" ? (
+        <span className="wt-spinner" role="img" aria-label={lead.label} />
+      ) : (
+        <StatusMark status={lead.status} small label={lead.label} title={lead.label} />
+      )}
+    </span>
+  );
 }

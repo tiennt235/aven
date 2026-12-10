@@ -1,14 +1,26 @@
 /* Knowledge graph: canvas, toolbar, list and detail. Tokens from styles.css; the canvas reads the same tokens at draw time. */
 .kg { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .kg-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
-/* One row at 1440 with the sidebar and Export to Canvas: the search and selects give way first. */
-.kg-search { flex: 1 1 160px; min-width: 140px; max-width: 240px; }
+/* Search, Filters, then Export and Graph / List at the right: four controls, one row down to 1024 (two rows on a phone). */
+.kg-search { flex: 1 1 200px; min-width: 140px; max-width: 320px; }
 .kg-search .input { width: 100%; }
 .kg-matches { font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.kg-select { width: auto; min-width: 0; max-width: 132px; font-size: var(--text-xs); padding: 4px 6px; }
-.kg-toggles { display: flex; align-items: center; gap: var(--space-5); }
-.kg-toggle { font-size: var(--text-xs); color: var(--muted-foreground); }
-.kg-mode { margin-left: auto; padding: 0; background: transparent; }
+.kg-select { width: 100%; min-width: 0; font-size: var(--text-sm); }
+.kg-grow { flex: 1; }
+.kg-filters > .btn { display: inline-flex; align-items: center; gap: 6px; }
+.kg-filters > .btn .icon { color: var(--muted-foreground); }
+.kg-filters > .btn .badge { margin-left: 2px; }
+.kg-filters .popover.down { left: 0; right: auto; width: 260px; }
+.kg-filter-panel { display: flex; flex-direction: column; gap: var(--space-5); padding: 4px; }
+.kg-toggles { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; border: 0; }
+.kg-toggles legend { margin-bottom: var(--space-3); padding: 0; }
+.kg-filter-clear { align-self: flex-start; }
+/* Graph / List: a view switch, drawn as a segmented control (it keeps the tablist roles and keys). */
+.tabs.kg-mode { min-height: 0; padding: 2px; gap: 2px; background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-md); overflow: visible; }
+.kg-mode .tab, .kg-mode .tab:first-child { border: 0; border-radius: var(--radius-sm); }
+.kg-mode .tab.active { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border); }
+.kg-mode .tab-label { min-height: 24px; padding: 2px 12px; }
+.kg-mode .tab.active .tab-label { font-weight: 500; }
 
 .kg-body {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5);
@@ -75,6 +87,11 @@
 .kg-detail-title h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; overflow-wrap: anywhere; }
 .kg-kind { font-size: var(--text-xs); color: var(--muted-foreground); }
 .kg-path { margin: 0; font-size: var(--text-xs); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.kg-preview { max-height: 280px; overflow: auto; flex: none; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.kg-preview:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.kg-preview > .quiet { margin: 0; padding: 8px 12px; }
+.kg-preview .kn-preview { padding: 4px 12px; }
+.kg-preview-note { margin: 0; }
 .kg-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: var(--text-sm); }
 .kg-facts dt { color: var(--muted-foreground); }
 .kg-facts dd { margin: 0; }
@@ -101,16 +118,18 @@
 .kg-seg-btn[aria-pressed="true"] { background: var(--selected); color: var(--foreground); }
 .kg-seg-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-/* The Knowledge page's Distill / Graph switch; the graph takes the page's full width. */
+/* The graph takes the page's full width. */
 .knowledge-page.graph-tab { max-width: none; }
-.kn-view-tabs { margin-bottom: var(--space-5); padding: 0; background: transparent; }
 
 @media (max-width: 720px) {
   .kg-body.with-detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(320px, 1fr) auto; height: auto; }
   .kg-body { height: calc(100dvh - 260px); min-height: 360px; }
   .kg-row { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px 12px; }
   .kg-row-meta { justify-self: start; }
-  .kg-mode { margin-left: 0; }
+  .kg-mode .tab-label { min-height: 36px; }
+  /* Phones: search on its own row, then Filters, Export and Graph / List. */
+  .kg-search { flex-basis: 100%; max-width: none; }
+  .kg-toolbar > .kn-canvas-export { width: auto; max-width: 100%; }
 }
 .kg-layout-status {
   position: absolute; top: var(--space-4); left: var(--space-4); margin: 0; padding: 2px 8px;

@@ -1,4 +1,7 @@
 import { ExternalLink, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { describeError } from "../../errors.js";
+import { MarkdownPreview, stripFrontmatter } from "../MarkdownPreview.js";
 import { Icon } from "../../icons.js";
 import { IconButton } from "../../primitives/IconButton.js";
 import { LocalGraph } from "./LocalGraph.js";
@@ -25,6 +28,7 @@ export function NoteDetail({
   incoming,
   onSelect,
   onOpenNote,
+  readNote,
   onClose,
 }: {
   node: GraphNode;
@@ -35,6 +39,8 @@ export function NoteDetail({
   onSelect: (id: string | null) => void;
   /** Opens the note in Obsidian; absent where the host's Obsidian is out of reach (web, phone). */
   onOpenNote?: ((path: string) => void) | undefined;
+  /** Reads a note's markdown, for the preview; absent: no preview. */
+  readNote?: ((path: string) => Promise<string>) | undefined;
   onClose: () => void;
 }) {
   const byPath = new Map(notes.map((n) => [n.path, n]));
@@ -72,6 +78,7 @@ export function NoteDetail({
       {n ? (
         <>
           <p className="kg-path mono">{n.path}</p>
+          {readNote ? <NotePreview key={n.path} path={n.path} read={readNote} /> : null}
           {onOpenNote ? (
             <div>
               <button type="button" className="btn small-btn" onClick={() => onOpenNote(n.path)}>
@@ -137,5 +144,28 @@ export function NoteDetail({
         )
       )}
     </aside>
+  );
+}
+
+/** The note's text, rendered, in a box one screen high that scrolls. */
+function NotePreview({ path, read }: { path: string; read: (path: string) => Promise<string> }) {
+  const [text, setText] = useState<{ md?: string; error?: string }>({});
+  useEffect(() => {
+    let live = true;
+    read(path).then(
+      (md) => live && setText({ md }),
+      (e) => live && setText({ error: describeError(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [path, read]);
+  if (text.error) return <p className="quiet kg-preview-note">Could not read the note: {text.error}</p>;
+  if (text.md === undefined) return <p className="quiet kg-preview-note">Reading the note…</p>;
+  const body = stripFrontmatter(text.md);
+  return (
+    <section className="kg-preview" aria-label="Note text" tabIndex={0}>
+      {body.trim() ? <MarkdownPreview markdown={body} /> : <p className="quiet">The note has no text.</p>}
+    </section>
   );
 }

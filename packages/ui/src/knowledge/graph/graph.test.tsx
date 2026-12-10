@@ -221,6 +221,7 @@ describe("KnowledgeGraph", () => {
     const sparse: NoteData[] = ["a", "b", "c", "d"].map((p) => ({ path: `${p}.md`, title: p, tags: ["markets"], links: [], unresolvedLinks: [], source: "", project: "", kind: "" }));
     render(<KnowledgeGraph client={client(sparse)} />);
     await screen.findByRole("img", { name: /4 notes, 0 links, 1 tag/ });
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     const tags = screen.getByRole("checkbox", { name: "Tags" }) as HTMLInputElement;
     expect(tags.checked).toBe(true);
     fireEvent.click(tags);
@@ -229,14 +230,18 @@ describe("KnowledgeGraph", () => {
     cleanup();
     render(<KnowledgeGraph client={client(notes)} />);
     await screen.findByRole("img");
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect((screen.getByRole("checkbox", { name: "Tags" }) as HTMLInputElement).checked).toBe(false);
   });
 
   it("shares search and filters between the list and the canvas", async () => {
     render(<KnowledgeGraph client={client(notes)} />);
     await screen.findByRole("img");
+    // Search, Filters, Graph / List: the selects and toggles live in the Filters popover.
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "aven" } });
     expect(screen.getByRole("img").getAttribute("aria-label")).toMatch(/^Knowledge graph: 2 notes, 1 link\b/);
+    expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "" } });
     fireEvent.change(screen.getByRole("searchbox", { name: "Search notes" }), { target: { value: "D" } });
     expect(screen.getByRole("status").textContent).toBe("1 match");
@@ -265,6 +270,7 @@ describe("KnowledgeGraph", () => {
     c.exportGraphCanvas = vi.fn(async () => create(SaveNotesResultSchema, { commitSha: "fedcba9876543210", paths: ["Aven/Graph 2026-12-09.canvas"] }));
     render(<KnowledgeGraph client={c} />);
     await screen.findByRole("img");
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "aven" } });
     fireEvent.click(screen.getByRole("button", { name: "Export to Canvas" }));
     expect((await screen.findByText(/Saved/)).textContent).toBe("Saved Graph 2026-12-09.canvas · fedcba9");
@@ -280,6 +286,19 @@ describe("KnowledgeGraph", () => {
       { path: "a.md", x: 0, y: 0 },
       { path: "b.md", x: 1, y: 0 },
     ]);
+  });
+
+  it("previews the selected note's text from the vault's working copy", async () => {
+    const readFile = vi.fn(async () => ({ data: new TextEncoder().encode("---\nkind: decision\n---\n# A\n\nBody of a.") }));
+    const c = { ...client(notes), readFile } as unknown as GraphClient;
+    render(<KnowledgeGraph client={c} />);
+    await screen.findByRole("img");
+    fireEvent.click(screen.getByRole("tab", { name: "List" }));
+    fireEvent.click(screen.getByRole("button", { name: /^a, a\.md,/ }));
+    const text = await screen.findByRole("region", { name: "Note text" });
+    expect(await within(text).findByText("Body of a.")).toBeTruthy();
+    expect(within(text).queryByText(/kind: decision/)).toBeNull();
+    expect(readFile).toHaveBeenCalledWith({ path: "/home/dev/.aven/vaults/team notes/a.md", length: 65536 });
   });
 
   it("hides Export to Canvas when the client cannot export", async () => {

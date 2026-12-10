@@ -205,6 +205,18 @@ describe("KnowledgePage review", () => {
     expect(within(backoff).getByText("append")).toBeTruthy();
     expect(within(backoff).getByText("The agent gave no reason.")).toBeTruthy();
 
+    // What Approve saves is on the card before Edit: the note rendered without its frontmatter,
+    // and for an append the section it adds and where.
+    expect(within(within(card).getByRole("region", { name: "Note: Retry budget" })).getByText(/Cap retries/)).toBeTruthy();
+    expect(within(card).queryByText(/reason: Explains/)).toBeNull();
+    const added = within(backoff).getByRole("region", { name: "Section to append to Topics/Exponential backoff.md" });
+    expect(within(added).getByText("Pair with a budget.")).toBeTruthy();
+    // One primary on the screen: the bar's bulk Approve; a card's own Approve is a default button.
+    expect(within(card).getByRole("button", { name: "Approve" }).classList.contains("primary")).toBe(false);
+    expect(screen.getByRole("button", { name: /^Approve \d+ selected$/ }).classList.contains("primary")).toBe(true);
+    // Relative time, the date in the tooltip.
+    expect(within(card).getByText(/ago$|^just now$/, { selector: "time" }).getAttribute("title")).toBeTruthy();
+
     // Edit inline: the editor and preview; kind follows the frontmatter.
     fireEvent.click(within(card).getByRole("button", { name: "Edit" }));
     fireEvent.change(await within(card).findByLabelText("Markdown editor"), {
@@ -292,7 +304,7 @@ describe("KnowledgePage review", () => {
     await screen.findByRole("article", { name: "Candidate: Old" });
     expect(screen.queryByLabelText("Keep the source")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Distill" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Paste" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Paste" }));
     fireEvent.change(screen.getByLabelText(/Pasted/), { target: { value: "me: hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Distill" }));
     // Only the new distill has a source.
@@ -414,7 +426,7 @@ describe("KnowledgePage review", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Review/ }));
     expect(await screen.findByText("Nothing to review")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New distill" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Paste" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Paste" }));
     fireEvent.change(screen.getByLabelText("Pasted chat"), { target: { value: "x" } });
     await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
     fireEvent.click(screen.getByRole("button", { name: "Distill" }));

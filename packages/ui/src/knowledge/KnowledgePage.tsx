@@ -96,7 +96,7 @@ export function KnowledgePage({
   return (
     <div className={`page knowledge-page${tab === "graph" ? " graph-tab" : ""}`}>
       <Tabs
-        className="kn-view-tabs"
+        className="page-tabs kn-view-tabs"
         label="Knowledge"
         idPrefix="kn-view"
         value={tab}
@@ -154,7 +154,8 @@ export function KnowledgePage({
             projectId={projectId}
             initialSource={initialSource}
             onDrafted={onDrafted}
-            onClose={onClose}
+            // From a worktree, × goes back to it; from Home the page's back arrow already does.
+            onClose={worktree ? onClose : undefined}
           />
         </div>
       </div>

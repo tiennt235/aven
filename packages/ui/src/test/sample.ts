@@ -269,6 +269,11 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
     { path: "Topics/Shell prompt.md", title: "Shell prompt", tags: ["shell"], links: ["Projects/dotfiles.md"], source: "import", project: "dotfiles", kind: "detail" },
     { path: "Sources/Reading list.md", title: "Reading list", tags: [] },
   ]);
+  // The vault's working copy, for the graph's note preview (read_file).
+  d.fs.put(
+    `${vault.path}/Topics/Daemon protocol.md`,
+    "---\ntitle: Daemon protocol\ntags: [architecture, protobuf]\nsource: claude-code\nproject: aven\nkind: convention\n---\n# Daemon protocol\n\nClients talk to the daemon over one WebSocket carrying protobuf frames (`aven.v1`).\n\n- Every request has an id; the reply echoes it.\n- Incompatible changes bump `version.Protocol`; the desktop refuses an older daemon and offers an in-place upgrade.\n- New calls get a Go handler test and an integration case.\n\nSee [[Knowledge vaults]] and [[Commit conventions]].\n",
+  );
   // C5: what the distill prompt asks for (kind and reason in the frontmatter); one append without any.
   d.distillDraft = () => ({
     remarks: "Folded the backoff detail into the existing Backoff and jitter note.",

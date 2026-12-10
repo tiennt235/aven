@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import type { DistillDraft, Vault } from "@aven/protocol";
 import { useAction } from "../useAction.js";
 import { TranscriptSource, type TranscriptSelection } from "./TranscriptSource.js";
 import { transcriptText, type KnowledgeClient, type KnowledgeSource, type TranscriptsClient } from "./model.js";
 import "./knowledge.css";
-import { panelProps, Tabs } from "../primitives/Tabs.js";
+import "../theme/theme.css"; // .segmented
+import { IconButton } from "../primitives/IconButton.js";
 
 /** A finished distill: the proposed notes and where they came from. */
 export interface Drafted {
@@ -41,6 +43,13 @@ export interface KnowledgePanelProps {
 }
 
 type Tab = "transcripts" | "terminal" | "paste" | "web";
+
+const SOURCES: { id: Tab; label: string }[] = [
+  { id: "transcripts", label: "Transcripts" },
+  { id: "terminal", label: "Terminal" },
+  { id: "paste", label: "Paste" },
+  { id: "web", label: "Web page" },
+];
 
 /** One element of DistillRequest.sources, in init (plain object) form. */
 type SourceInit = NonNullable<Parameters<KnowledgeClient["distill"]>[0]["sources"]> extends readonly (infer E)[] ? E : never;
@@ -80,6 +89,7 @@ export function KnowledgePanel({
   // Cancel aborts the call, which stops the agent CLI on the daemon.
   const abort = useRef<AbortController | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const sourceName = useId();
   useEffect(() => () => abort.current?.abort(), []);
 
   // Re-opened with a new terminal selection: show it.
@@ -183,26 +193,18 @@ export function KnowledgePanel({
     <form className="kn-panel" onSubmit={run} aria-label="Distill into notes">
       <div className="kn-panel-head">
         <h2>New distill</h2>
-        {onClose ? (
-          <button type="button" className="btn small-btn ghost" onClick={onClose}>
-            Close
-          </button>
-        ) : null}
+        {onClose ? <IconButton icon={X} label="Close new distill" onClick={onClose} /> : null}
       </div>
-      <Tabs
-        label="Source"
-        idPrefix="kn-source"
-        className="kn-tabs"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { id: "transcripts", label: "Transcripts" },
-          { id: "terminal", label: "Terminal" },
-          { id: "paste", label: "Paste" },
-          { id: "web", label: "Web page" },
-        ]}
-      />
-      <div className="kn-source" {...panelProps("kn-source", tab)}>
+      {/* One source at a time is shown; what each holds is kept and they are distilled together. */}
+      <span className="segmented kn-sources" role="radiogroup" aria-label="Source">
+        {SOURCES.map((t) => (
+          <label key={t.id} className={tab === t.id ? "on" : ""}>
+            <input type="radio" name={sourceName} value={t.id} checked={tab === t.id} onChange={() => setTab(t.id)} />
+            {t.label}
+          </label>
+        ))}
+      </span>
+      <div className="kn-source">
         {/* Kept mounted so a selection survives switching tabs. */}
         <div hidden={tab !== "transcripts"}>
           <TranscriptSource

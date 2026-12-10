@@ -25,3 +25,8 @@ export function MarkdownPreview({ markdown }: { markdown: string }) {
   const md = markdown.replace(/^---\n([\s\S]*?)\n---\n?/, (_, fm: string) => "```yaml\n" + fm + "\n```\n\n");
   return <div className="kn-preview markdown-body" dangerouslySetInnerHTML={{ __html: render(md) }} />;
 }
+
+/** The markdown without its YAML frontmatter. */
+export function stripFrontmatter(markdown: string): string {
+  return markdown.replace(/^---\n[\s\S]*?\n---\n?/, "");
+}

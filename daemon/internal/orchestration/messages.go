@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -55,6 +56,75 @@ func (r recipient) party() string {
 	return r.sessionID
 }
 
+// is: the caller is this party.
+func (r recipient) is(c *caller) bool {
+	if r.agentID != "" {
+		return r.agentID == c.agentID
+	}
+	return r.sessionID != "" && r.sessionID == c.sessionID
+}
+
+// addressedTo: m was sent to the caller.
+func addressedTo(m *avenv1.OrchestrationMessage, c *caller) bool {
+	return recipient{agentID: m.GetToAgentId(), sessionID: m.GetToSessionId()}.is(c)
+}
+
+type relationKind int
+
+const (
+	relNone relationKind = iota
+	// relCoordinator: the other side coordinates the caller (or started it).
+	relCoordinator
+	// relWorker: the other side works for the caller (or the caller
+	// started it).
+	relWorker
+)
+
+// relation is what to is to the caller, and the dispatch between them
+// when there is one.
+func (s *Service) relation(ctx context.Context, c *caller, to recipient) (relationKind, string) {
+	if c.agentID != "" {
+		if d, err := s.dispatchOfWorker(ctx, c.agentID); err == nil && coordinatorOf(d).matches(to) {
+			return relCoordinator, d.GetId()
+		}
+	}
+	if to.agentID != "" {
+		if d, err := s.dispatchOfWorker(ctx, to.agentID); err == nil && coordinatorOf(d).is(c) {
+			return relWorker, d.GetId()
+		}
+		if c.agentID != "" {
+			if a, err := s.ag.Get(ctx, to.agentID); err == nil && a.GetParentAgentId() == c.agentID {
+				return relWorker, ""
+			}
+			if a, err := s.ag.Get(ctx, c.agentID); err == nil && a.GetParentAgentId() == to.agentID {
+				return relCoordinator, ""
+			}
+		}
+	}
+	return relNone, ""
+}
+
+// matches: r and o are the same party.
+func (r recipient) matches(o recipient) bool {
+	if r.agentID != "" || o.agentID != "" {
+		return r.agentID == o.agentID
+	}
+	return r.sessionID == o.sessionID
+}
+
+// mayDirect: messages that direct a worker (types into it) follow the
+// machine's switch, like starting one; replies and reports upwards do not.
+func (s *Service) mayDirect(ctx context.Context) error {
+	st, err := s.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if !st.GetAllowAgentActions() {
+		return rpc.FailedPrecondition("agents may not direct other agents on this machine: turn on \"Let agents start worktrees and agents\" in Settings › Agents")
+	}
+	return nil
+}
+
 // coordinatorOf is the other side of d for its worker.
 func coordinatorOf(d *avenv1.Dispatch) recipient {
 	return recipient{agentID: d.GetCoordinatorAgentId(), sessionID: d.GetCoordinatorSessionId()}
@@ -83,6 +153,9 @@ func (s *Service) Send(ctx context.Context, c *caller, r *avenv1.SendOrchestrati
 		if err != nil {
 			return nil, err
 		}
+		if !addressedTo(orig, c) {
+			return nil, rpc.InvalidArgument("message %s was not sent to the caller; reply only to its own messages", orig.GetId())
+		}
 		to, m.DispatchId = recipient{agentID: orig.GetFromAgentId(), sessionID: orig.GetFromSessionId()}, orig.GetDispatchId()
 		if m.Subject == "" {
 			m.Subject = "Re: " + orig.GetSubject()
@@ -100,22 +173,43 @@ func (s *Service) Send(ctx context.Context, c *caller, r *avenv1.SendOrchestrati
 			return nil, err
 		}
 		m.DispatchId = d.GetId()
-		if d.GetWorkerAgentId() == c.agentID {
+		switch {
+		case c.agentID != "" && d.GetWorkerAgentId() == c.agentID:
 			to = coordinatorOf(d)
-		} else {
+		case coordinatorOf(d).is(c):
 			to = recipient{agentID: d.GetWorkerAgentId()}
+			if err := s.mayDirect(ctx); err != nil {
+				return nil, err
+			}
+		default:
+			return nil, rpc.InvalidArgument("dispatch %s is not the caller's: it is neither its coordinator nor its worker", d.GetId())
 		}
-	case strings.HasPrefix(r.GetTo(), "agt_"):
-		if _, err := s.ag.Get(ctx, r.GetTo()); err != nil {
-			return nil, err
-		}
-		to = recipient{agentID: r.GetTo()}
 	default:
-		sess, err := s.terms.Get(r.GetTo())
-		if err != nil {
-			return nil, rpc.NotFound("no dispatch, agent or terminal %q", r.GetTo())
+		if strings.HasPrefix(r.GetTo(), "agt_") {
+			if _, err := s.ag.Get(ctx, r.GetTo()); err != nil {
+				return nil, err
+			}
+			to = recipient{agentID: r.GetTo()}
+		} else {
+			sess, err := s.terms.Get(r.GetTo())
+			if err != nil {
+				return nil, rpc.NotFound("no dispatch, agent or terminal %q", r.GetTo())
+			}
+			to = recipient{agentID: sess.GetAgentId(), sessionID: sess.GetId()}
 		}
-		to = recipient{agentID: sess.GetAgentId(), sessionID: sess.GetId()}
+		// Only along the caller's own dispatch relations: its coordinator
+		// (or the agent that started it) and its workers (or the agents it
+		// started), so an agent cannot type into any idle agent.
+		rel, dispatchID := s.relation(ctx, c, to)
+		switch rel {
+		case relNone:
+			return nil, rpc.InvalidArgument("%s is neither the caller's coordinator nor one of its workers; agents message only those", r.GetTo())
+		case relWorker:
+			if err := s.mayDirect(ctx); err != nil {
+				return nil, err
+			}
+		}
+		m.DispatchId = dispatchID
 	}
 	m.ToAgentId, m.ToSessionId = to.agentID, to.sessionID
 
@@ -245,15 +339,19 @@ func NoticeText(n int) string {
 	return fmt.Sprintf("You have %d orchestration messages. Run `aven orchestration check`.", n)
 }
 
-// notify tells to about its unread messages, once per batch: an agent by
-// typing the notice when it is idle (later, on its next idle, when it is
-// busy), a plain shell by writing it to the terminal's output.
+// notify tells to about its unread messages, once per batch, by typing
+// the notice into its terminal and Enter, which starts the agent's next
+// turn. Only an agent CLI Aven started gets it, and only while IDLE (later,
+// on its next idle, when it is busy), with no draft or recent typing of
+// the user in its input line. Anyone else (a plain shell, `claude` run by
+// hand in one) has the Inbox and `aven orchestration check --wait`:
+// nothing is written into a terminal whose program Aven does not know.
 func (s *Service) notify(to recipient) {
 	ctx := context.Background()
 	s.noticeMu.Lock()
 	defer s.noticeMu.Unlock()
 	party := to.party()
-	if party == "" {
+	if to.agentID == "" {
 		return
 	}
 	var newest int64
@@ -263,30 +361,53 @@ func (s *Service) notify(to recipient) {
 	if err != nil || unread == 0 || newest <= s.noticed[party] {
 		return
 	}
-	text := NoticeText(unread)
-	if to.agentID != "" {
-		a, err := s.ag.Get(ctx, to.agentID)
-		if err != nil || a.GetSessionId() == "" {
-			return
-		}
-		if a.GetKind() == agents.KindShell {
-			if s.terms.Notice(a.GetSessionId(), text) == nil {
-				s.noticed[party] = newest
-			}
-			return
-		}
-		if a.GetStatus() != avenv1.AgentStatus_AGENT_STATUS_IDLE {
-			return // typed on its next idle (Run)
-		}
-		s.noticed[party] = newest
-		if err := s.typeText(a.GetSessionId(), text, true); err != nil {
-			delete(s.noticed, party)
-		}
+	a, err := s.ag.Get(ctx, to.agentID)
+	if err != nil || a.GetSessionId() == "" || a.GetKind() == agents.KindShell {
 		return
 	}
-	if s.terms.Notice(to.sessionID, text) == nil {
-		s.noticed[party] = newest
+	if a.GetStatus() != avenv1.AgentStatus_AGENT_STATUS_IDLE {
+		return // typed on its next idle (Run)
 	}
+	now := time.Now()
+	// Without hooks, IDLE means the output went quiet, which a long tool
+	// call looks like too: wait until it has been quiet a while longer.
+	if a.GetKind() != agents.KindClaudeCode {
+		if idle := now.Sub(time.UnixMilli(a.GetUpdatedAtUnixMs())); idle < s.opts.QuietIdleGrace {
+			s.retryNotice(to, s.opts.QuietIdleGrace-idle)
+			return
+		}
+	}
+	// The user is typing there: Enter would submit their draft.
+	if at, draft, err := s.terms.UserInput(a.GetSessionId()); err == nil {
+		if draft {
+			s.retryNotice(to, s.opts.TypingQuiet)
+			return
+		}
+		if since := now.Sub(at); !at.IsZero() && since < s.opts.TypingQuiet {
+			s.retryNotice(to, s.opts.TypingQuiet-since)
+			return
+		}
+	}
+	s.noticed[party] = newest
+	if err := s.typeText(a.GetSessionId(), NoticeText(unread), true); err != nil {
+		delete(s.noticed, party)
+	}
+}
+
+// retryNotice tries notify again after d, once per party at a time.
+// Call with noticeMu held.
+func (s *Service) retryNotice(to recipient, d time.Duration) {
+	party := to.party()
+	if s.retrying[party] {
+		return
+	}
+	s.retrying[party] = true
+	time.AfterFunc(d, func() {
+		s.noticeMu.Lock()
+		delete(s.retrying, party)
+		s.noticeMu.Unlock()
+		s.notify(to)
+	})
 }
 
 // Run follows agent changes until ctx is done: an agent that turns idle
@@ -323,11 +444,16 @@ func (s *Service) workerEnded(ctx context.Context, a *avenv1.Agent) {
 	if err != nil || !changed {
 		return
 	}
+	s.systemMessage(ctx, d, statusTitle(st)+": "+d.GetTaskTitle(), why)
+}
+
+// systemMessage tells d's coordinator, from Aven, what became of d.
+func (s *Service) systemMessage(ctx context.Context, d *avenv1.Dispatch, subject, body string) {
 	to := coordinatorOf(d)
 	_ = s.insertMessage(ctx, &avenv1.OrchestrationMessage{
 		Id: ids.New("msg"), DispatchId: d.GetId(), Type: avenv1.OrchestrationMessageType_ORCHESTRATION_MESSAGE_TYPE_SYSTEM,
-		FromAgentId: a.GetId(), ToAgentId: to.agentID, ToSessionId: to.sessionID,
-		Subject: statusTitle(st) + ": " + d.GetTaskTitle(), Body: why,
+		FromAgentId: d.GetWorkerAgentId(), ToAgentId: to.agentID, ToSessionId: to.sessionID,
+		Subject: subject, Body: body,
 	})
 }
 

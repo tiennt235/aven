@@ -28,7 +28,9 @@ type fakeProjects struct {
 	unmerged map[string]bool
 }
 
-func (p *fakeProjects) ListProjects(context.Context) ([]*avenv1.Project, error) { return p.projects, nil }
+func (p *fakeProjects) ListProjects(context.Context) ([]*avenv1.Project, error) {
+	return p.projects, nil
+}
 func (p *fakeProjects) ListWorktrees(context.Context, *avenv1.ListWorktreesRequest) ([]*avenv1.Worktree, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -88,6 +90,17 @@ func (a *fakeAgents) Get(_ context.Context, id string) (*avenv1.Agent, error) {
 	}
 	return proto.Clone(ag).(*avenv1.Agent), nil
 }
+func (a *fakeAgents) List(_ context.Context, worktreeID string, _ bool) ([]*avenv1.Agent, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []*avenv1.Agent
+	for _, ag := range a.agents {
+		if worktreeID == "" || ag.WorktreeId == worktreeID {
+			out = append(out, proto.Clone(ag).(*avenv1.Agent))
+		}
+	}
+	return out, nil
+}
 func (a *fakeAgents) Profile(name string) (*avenv1.AgentProfile, error) {
 	if a.profiles[name] {
 		return &avenv1.AgentProfile{Name: name}, nil
@@ -104,7 +117,7 @@ func (a *fakeAgents) add(ag *avenv1.Agent) {
 func (a *fakeAgents) set(id string, st avenv1.AgentStatus, detail string) {
 	a.mu.Lock()
 	ag := a.agents[id]
-	ag.Status, ag.StatusDetail = st, detail
+	ag.Status, ag.StatusDetail, ag.UpdatedAtUnixMs = st, detail, time.Now().UnixMilli()
 	c := proto.Clone(ag).(*avenv1.Agent)
 	a.mu.Unlock()
 	a.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: c}})
@@ -114,8 +127,10 @@ type fakeTerms struct {
 	mu       sync.Mutex
 	sessions map[string]*avenv1.Session
 	writes   map[string][]string
-	notices  map[string][]string
 	killed   []string
+	// typed: user input per session (UserInput).
+	typedAt map[string]time.Time
+	drafts  map[string]bool
 }
 
 func (t *fakeTerms) Get(id string) (*avenv1.Session, error) {
@@ -139,21 +154,31 @@ func (t *fakeTerms) Kill(id string) error {
 	t.killed = append(t.killed, id)
 	return nil
 }
-func (t *fakeTerms) Notice(id, text string) error {
+func (t *fakeTerms) List(worktreeID string) []*avenv1.Session {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.notices[id] = append(t.notices[id], text)
-	return nil
+	var out []*avenv1.Session
+	for _, s := range t.sessions {
+		if s.WorktreeId == worktreeID {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+func (t *fakeTerms) UserInput(id string) (time.Time, bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.typedAt[id], t.drafts[id], nil
+}
+func (t *fakeTerms) userTyped(id string, at time.Time, draft bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.typedAt[id], t.drafts[id] = at, draft
 }
 func (t *fakeTerms) written(id string) []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return append([]string(nil), t.writes[id]...)
-}
-func (t *fakeTerms) noticed(id string) []string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return append([]string(nil), t.notices[id]...)
 }
 
 type fixture struct {
@@ -182,7 +207,7 @@ func newFixture(t *testing.T, opts Options) *fixture {
 			unmerged: map[string]bool{},
 		},
 		ag:    &fakeAgents{bus: bus, agents: map[string]*avenv1.Agent{}, profiles: map[string]bool{"reviewer": true}},
-		terms: &fakeTerms{sessions: map[string]*avenv1.Session{}, writes: map[string][]string{}, notices: map[string][]string{}},
+		terms: &fakeTerms{sessions: map[string]*avenv1.Session{}, writes: map[string][]string{}, typedAt: map[string]time.Time{}, drafts: map[string]bool{}},
 		free:  8 << 30,
 	}
 	f.ag.add(&avenv1.Agent{Id: "agt_coord", Kind: "claude-code", WorktreeId: "wt_coord", SessionId: "ses_coord", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE})
@@ -190,6 +215,12 @@ func newFixture(t *testing.T, opts Options) *fixture {
 	f.terms.sessions["ses_shell"] = &avenv1.Session{Id: "ses_shell", WorktreeId: "wt_coord"}
 	opts.FreeMemory = func() (uint64, bool) { return f.free, true }
 	opts.EnterDelay = time.Millisecond
+	if opts.TypingQuiet == 0 {
+		opts.TypingQuiet = 50 * time.Millisecond
+	}
+	if opts.QuietIdleGrace == 0 {
+		opts.QuietIdleGrace = 50 * time.Millisecond
+	}
 	if opts.SkillDirs == (skills.Dirs{}) {
 		opts.SkillDirs = skills.Dirs{Claude: t.TempDir(), Codex: t.TempDir()}
 	}
@@ -387,7 +418,7 @@ func TestAskAndReply(t *testing.T) {
 	}
 }
 
-func TestShellCoordinatorGetsOutputNotice(t *testing.T) {
+func TestShellCoordinatorIsNotTypedInto(t *testing.T) {
 	f := newFixture(t, Options{})
 	shell := &avenv1.AgentCaller{SessionId: "ses_shell"}
 	d, worker := f.startWorker(t, shell, "Task")
@@ -395,7 +426,9 @@ func TestShellCoordinatorGetsOutputNotice(t *testing.T) {
 		t.Fatalf("dispatch = %v", d)
 	}
 	f.mustCmd(t, worker, sendMsg(&avenv1.SendOrchestrationMessage{Type: avenv1.OrchestrationMessageType_ORCHESTRATION_MESSAGE_TYPE_WORKER_DONE, Body: "ok"}))
-	eventually(t, "output notice", func() bool { return len(f.terms.noticed("ses_shell")) == 1 })
+	time.Sleep(30 * time.Millisecond)
+	// Maybe `claude` run by hand: nothing goes into that terminal, its
+	// output included. The Inbox and check --wait carry the message.
 	if w := f.terms.written("ses_shell"); len(w) != 0 {
 		t.Fatalf("typed into a shell: %q", w)
 	}

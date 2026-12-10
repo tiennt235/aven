@@ -16,6 +16,9 @@ through messages, the way a coordinator drives workers through Orca's CLI.
   Aven terminal) and `AVEN_AGENT_ID` (agent terminals). The socket is
   same-user only, so identity is a label for policy and history, not
   authentication: anything the CLI does, the user's own UI can do too.
+  The daemon checks the label against its own state where it can: an
+  `AVEN_AGENT_ID` that is not the agent of the `AVEN_SESSION_ID` terminal
+  is refused. Senders shown in the Inbox and by `check` are these labels.
 - Output: short human text by default; `--json` prints the response object
   (protobuf JSON, camelCase fields) on stdout. Errors go to stderr with exit
   status 1 (`{"error":{"code":"...","message":"..."}}` with `--json`).
@@ -32,7 +35,7 @@ agent id (its terminal), or `current`.
 |---|---|---|
 | `worktree list` | `--project P` | worktrees (all projects when omitted) |
 | `worktree create` | `--project P` (default: caller's project) `--name N` (required) `--branch B` (default N) `--base REF` (default project base) `--no-setup` | Worktree; runs the project's setup like the app unless `--no-setup` |
-| `worktree remove` | `<sel>` `--force` `--delete-branch` | refuses the main checkout, the caller's own worktree (always), and without `--force` one with uncommitted changes or a branch not merged into the project base |
+| `worktree remove` | `<sel>` `--force` `--delete-branch` | refuses, even with `--force`, the main checkout, the caller's own worktree, its coordinator's worktree, and a worktree with an open terminal or a running agent (the user closes those in Aven); without `--force` also one with uncommitted changes or a branch not merged into the project base |
 
 ### terminal
 | Command | Flags | Result |
@@ -48,18 +51,18 @@ agent id (its terminal), or `current`.
 |---|---|---|
 | `agent list` | `--worktree W` `--mine` | agents (`--mine`: started by the caller) |
 | `agent status` | `<agent>` | one agent |
-| `agent start` | `--worktree W` (default current) `--kind K` \| `--profile P` `--prompt T` \| `--prompt-file F` | Agent (ids of agent and session) |
+| `agent start` | `--worktree W` (default current) `--kind K` \| `--profile P` `--prompt T` \| `--prompt-file F` | Agent (ids of agent and session); the same limits as a worker (depth, free memory, cap). Arguments, `skip_permissions`, `instant` and `cwd` are refused: what an agent runs unattended follows the machine's Settings › Agents and the user's profiles |
 | `agent stop` | `<agent>` | ok |
 
 ### orchestration
 | Command | Flags | Result |
 |---|---|---|
 | `orchestration worker-start` | `--spec-file F` (or `--spec T`) `--task-title T` `--worktree new\|current\|<sel>` (default new) `--name N` `--base-branch B` `--project P` `--agent claude-code\|codex\|<kind>\|<profile>` (default claude-code) | Dispatch with worktree and worker agent ids |
-| `orchestration send` | `--to <dispatch\|agent\|session>` `--subject S` `--body B` | message |
+| `orchestration send` | `--to <dispatch\|agent\|session>` `--subject S` `--body B` | message; only to the caller's coordinator (or the agent that started it) and its workers (or the agents it started) |
 | `orchestration ask` | `--question Q` | question to the caller's coordinator; the answer arrives as a notice |
-| `orchestration reply` | `--id <message>` `--body B` | reply to the message's sender |
+| `orchestration reply` | `--id <message>` `--body B` | reply to the message's sender; only to a message sent to the caller |
 | `orchestration worker-done` | `--summary S` `[--report PATH]` `[--failed]` | settles the caller's dispatch, notifies its coordinator |
-| `orchestration check` | `--wait` `--timeout S` `--all` | unread messages for the caller (marks them read; `--all` includes read) |
+| `orchestration check` | `--wait` `--timeout S` `--all` | unread messages for the caller (`--all` includes read). It reads them with `peek`, prints them, and only then marks them read (`mark_orchestration_messages_read`), so a check killed before printing loses nothing. Subject, body and report path are printed with escape sequences and C0/C1 control characters removed (newline and tab kept) |
 | `orchestration list` | | dispatches the caller started (or all, from a non-agent shell) |
 | `orchestration stop` | `<dispatch>` | stops the worker agent; dispatch STOPPED |
 
@@ -89,7 +92,10 @@ For the UI: `list_dispatches`, `list_orchestration_messages`,
 `set_orchestration_settings`, `get_agent_skills`, `install_agent_skill`
 (target claude-code | codex, install or remove), and events
 `dispatch_upserted`, `orchestration_message_upserted`. All additive:
-`version.Protocol` stays.
+`version.Protocol` stays. `set_orchestration_settings` and
+`install_agent_skill` are local only (`rpc.IsLocal`), like the remote
+access calls: a paired device cannot turn the switch on or install the
+skill.
 
 Shapes (protobuf JSON):
 ```
@@ -116,20 +122,37 @@ OrchestrationMessage { id "msg_…", dispatchId, type MESSAGE|QUESTION|REPLY|
    `worker-done`, the dispatch becomes FAILED ("worker exited without
    reporting") and the coordinator gets a SYSTEM message. `stop_agent` on a
    worker (CLI or UI) makes it STOPPED.
+4. A daemon restart ends every terminal, and `agents.New` marks the live
+   agents ERROR "ended by restart" without an event. At startup
+   orchestration settles each RUNNING dispatch whose worker agent is not
+   live any more: FAILED, summary "Ended by restart: …", a SYSTEM message
+   to the coordinator, and out of the caps. A worker that is still live
+   (sessions handed over in place, should the daemon ever do that) keeps
+   its dispatch RUNNING.
 
 ## Message delivery
 
 A message is stored, published (`orchestration_message_upserted`), and the
 recipient gets a notice in its terminal:
 
-- Agent terminal (claude-code, codex, gemini, …): when the agent is IDLE,
-  avend types `You have N orchestration message(s). Run \`aven orchestration
-  check\`.` and Enter, which starts the agent's next turn. While it works or
-  waits on a permission prompt, the notice waits; it goes out on its next
-  IDLE. One notice per batch: a new notice only after a new message arrived
-  since the last one.
-- Plain shell (no agent): the notice is written to the terminal's output
-  only (scrollback and viewers), never typed as a command.
+- Agent terminal (claude-code, codex, gemini, … that Aven started): when
+  the agent is IDLE, avend types `You have N orchestration message(s). Run
+  \`aven orchestration check\`.` and Enter, which starts the agent's next
+  turn. While it works or waits on a permission prompt, the notice waits;
+  it goes out on its next IDLE. One notice per batch: a new notice only
+  after a new message arrived since the last one.
+- The user's draft comes first: no notice is typed while the user typed
+  into that terminal in the last 10 s, or typed text after their last
+  Enter / Ctrl-C / Ctrl-U (a draft Enter would submit). The notice is
+  retried later; the message is in the Inbox meanwhile.
+- Codex and Gemini have no hooks: their IDLE means the output went quiet,
+  which a long tool call looks like too. Their notice waits until they have
+  been IDLE 5 s.
+- Anything else (a plain shell, `claude` run by hand in it, an agent of
+  kind shell): nothing is written into the terminal, its output included,
+  since Aven does not know what program reads it. Such a coordinator waits
+  with `aven orchestration check --wait`; `worker-start` says so when the
+  caller is not an agent Aven started, and the Inbox shows the message.
 
 The UI lists messages in the Inbox and shows a worktree's workers (title,
 agent, status, Stop) under its row.
@@ -140,8 +163,9 @@ agent, status, Stop) under its row.
   (`allow_agent_actions`, per machine, kept by that machine's daemon):
   default on for the host, off for a remote daemon (`avend serve --remote`,
   which `avend proxy` starts) until the user turns it on for that machine.
-  Off refuses every changing command; reads, `check`, `send`, `ask`,
-  `reply` and `worker-done` still work.
+  Off refuses every changing command and `send` to a worker; reads,
+  `check`, `ask`, `reply`, `worker-done` and messages to the coordinator
+  still work.
 - Free memory, not a fixed worker count: a new worker is refused while the
   machine's available memory (MemAvailable on Linux, free + inactive +
   speculative pages on macOS, the figures of the machine stats panel) is
@@ -149,10 +173,24 @@ agent, status, Stop) under its row.
   Agents. The error names both numbers: "Not starting a worker: 1.4 GB
   free, below the 2.0 GB threshold (Settings › Agents)". 0 turns the check
   off.
-- `max_workers`: an optional hard cap on RUNNING dispatches per
-  coordinator, unset (0) by default.
-- Depth: a worker's depth is its coordinator's + 1; at most 2.
-- `worktree remove` never removes the caller's worktree, even with --force.
+- `max_workers`: an optional hard cap per coordinator, unset (0) by
+  default: the live agents it started (workers and `agent start`) when it
+  is an agent, its RUNNING dispatches when it is a plain terminal.
+- These limits apply to `worker-start` and `agent start` alike, checked
+  and recorded under one lock, so concurrent starts cannot pass the cap
+  together.
+- Depth: the number of agents above an agent along `parent_agent_id` (0
+  for one the user started); a new agent's is its starter's + 1, at most 2.
+  Following the agents, not the dispatches, means `agent start` cannot
+  nest past it either.
+- Messages follow dispatch relations: an agent messages its coordinator
+  (or the agent that started it) and its workers (or the agents it
+  started), never any other agent. With the switch off, messages that
+  direct a worker (`send` to a worker) are refused like other changes;
+  `ask`, `reply`, `worker-done` and messages to the coordinator go on.
+- `worktree remove` never removes the caller's or its coordinator's
+  worktree, nor one where a terminal is open or an agent runs, even with
+  --force.
 - Every agent command is logged (slog and the `agent_actions` table: time,
   caller, command, target, result).
 - Remote coordinators drive their own machine only; cross-machine dispatch
@@ -165,9 +203,29 @@ Agents:
 - Claude Code: `~/.claude/skills/aven-cli/SKILL.md` and
   `~/.claude/skills/aven-orchestration/SKILL.md`, short stubs that say to run
   `aven skills get <name>`. Refuses to overwrite a SKILL.md Aven did not
-  write (no Aven marker line).
+  write (no Aven marker line); both files are checked before either is
+  written, so a refusal changes nothing.
 - Codex: a block between `<!-- aven:begin -->` and `<!-- aven:end -->` in
   `~/.codex/AGENTS.md` (created if missing); the rest of the file is kept
-  byte for byte. Remove deletes only that block (and the file if it was the
-  only content and Aven created it).
+  byte for byte. When Aven creates the file, the block records it
+  (`<!-- aven:created-file -->`). Remove deletes only that block, and the
+  file only when Aven created it and nothing but whitespace is left; a
+  user's file, whitespace-only or not, stays.
+- A symlinked target (dotfiles) is followed: the link's target is written
+  and the link stays. A link that does not resolve is refused.
 Nothing else is written; agents are the user's CLIs, no model API calls.
+
+## Agent sandboxes and permissions
+
+- Codex runs commands in a sandbox. Its default `workspace-write` sandbox
+  turns network access off, which may also block `aven`'s connection to
+  the daemon's socket (`cannot reach the Aven daemon`). To allow it, set
+  `network_access = true` under `[sandbox_workspace_write]` in
+  `~/.codex/config.toml`, or approve the command when Codex asks to run it
+  outside the sandbox. Aven does not change Codex's settings.
+- Allowlisting `aven *` (or `Bash(aven:*)`) in an agent's permission
+  settings lets that agent create and remove worktrees, start agents and
+  type into terminals without asking the user each time. The switch,
+  limits and guards above still apply, but nothing else stops it: allow
+  only the read commands (`aven worktree list`, `aven terminal read`,
+  `aven orchestration check`, …) unless you want that.

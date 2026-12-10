@@ -59,8 +59,15 @@ func skillDir(s Skill) string {
 	return "aven-" + s.Name
 }
 
-func codexBlock() string {
-	return codexBegin + "\n" + marker + `
+// codexCreated in the block: Aven created AGENTS.md.
+const codexCreated = "<!-- aven:created-file -->"
+
+func codexBlock(created bool) string {
+	head := codexBegin + "\n" + marker + "\n"
+	if created {
+		head += codexCreated + "\n"
+	}
+	return head + `
 ## Aven
 
 When AVEN_SESSION_ID is set you run inside an Aven terminal, and the ` + "`aven`" + `
@@ -108,14 +115,23 @@ func State(d Dirs) *avenv1.AgentSkills {
 func Install(d Dirs, target avenv1.AgentSkillTarget, remove bool) error {
 	switch target {
 	case avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_CLAUDE_CODE:
-		for i, s := range All() {
-			p := claudePaths(d)[i]
+		paths := claudePaths(d)
+		// Every conflict before any write, so a refusal changes nothing.
+		exists := make([]bool, len(paths))
+		for i, p := range paths {
 			b, err := os.ReadFile(p)
-			if err == nil && !bytes.Contains(b, []byte(marker)) {
+			switch {
+			case err == nil && !bytes.Contains(b, []byte(marker)):
 				return fmt.Errorf("%s exists and was not written by Aven; move it away first", p)
+			case err != nil && !errors.Is(err, os.ErrNotExist):
+				return err
 			}
+			exists[i] = err == nil
+		}
+		for i, s := range All() {
+			p := paths[i]
 			if remove {
-				if err == nil {
+				if exists[i] {
 					if err := os.Remove(p); err != nil {
 						return err
 					}
@@ -134,12 +150,16 @@ func Install(d Dirs, target avenv1.AgentSkillTarget, remove bool) error {
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		existed := err == nil
+		// Aven created the file when there was none; the block records it,
+		// so remove deletes only a file Aven created.
+		created := !existed || strings.Contains(blockOf(string(b)), codexCreated)
 		rest := withoutBlock(string(b))
 		if remove {
-			if err != nil {
+			if !existed {
 				return nil
 			}
-			if strings.TrimSpace(rest) == "" {
+			if fi, err := os.Lstat(p); err == nil && fi.Mode()&os.ModeSymlink == 0 && created && strings.TrimSpace(rest) == "" {
 				return os.Remove(p)
 			}
 			return writeAtomic(p, []byte(rest))
@@ -151,9 +171,22 @@ func Install(d Dirs, target avenv1.AgentSkillTarget, remove bool) error {
 		if out != "" {
 			out += "\n"
 		}
-		return writeAtomic(p, []byte(out+codexBlock()))
+		return writeAtomic(p, []byte(out+codexBlock(created)))
 	}
 	return fmt.Errorf("unknown skill target %v", target)
+}
+
+// blockOf is Aven's block in s, or "".
+func blockOf(s string) string {
+	i := strings.Index(s, codexBegin)
+	if i < 0 {
+		return ""
+	}
+	j := strings.Index(s[i:], codexEnd)
+	if j < 0 {
+		return ""
+	}
+	return s[i : i+j]
 }
 
 // withoutBlock removes Aven's block (and the blank line Install put before
@@ -178,12 +211,25 @@ func withoutBlock(s string) string {
 	return before + s[end:]
 }
 
+// writeAtomic replaces p's content through a temporary file and a rename.
+// A symlink at p is followed and its target written, so a link the user
+// keeps (dotfiles) stays a link.
 func writeAtomic(p string, data []byte) error {
+	if fi, err := os.Lstat(p); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		target, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return fmt.Errorf("%s is a link Aven cannot follow (%v); fix or remove it first", p, err)
+		}
+		p = target
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(p); err == nil {
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", p)
+		}
 		mode = fi.Mode().Perm()
 	}
 	tmp := p + ".aven-tmp"

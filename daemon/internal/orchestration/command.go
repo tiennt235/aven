@@ -36,8 +36,13 @@ func (s *Service) resolveCaller(ctx context.Context, in *avenv1.AgentCaller) (*c
 	if c.sessionID != "" {
 		if sess, err := s.terms.Get(c.sessionID); err == nil {
 			c.worktreeID = sess.GetWorktreeId()
-			if c.agentID == "" {
+			switch {
+			case c.agentID == "":
 				c.agentID = sess.GetAgentId()
+			case sess.GetAgentId() != c.agentID:
+				// The terminal says who runs in it; a caller claiming
+				// another agent there is not believed.
+				return nil, rpc.InvalidArgument("AVEN_AGENT_ID %s does not match the agent of terminal %s", c.agentID, c.sessionID)
 			}
 		}
 	}
@@ -160,14 +165,23 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 
 	case *avenv1.AgentCommandRequest_StartAgent:
 		r := cmd.StartAgent
+		// What an agent runs unattended is the user's choice (the machine's
+		// Settings › Agents and its profiles), never the calling agent's.
+		if len(r.GetArgv()) > 0 || r.SkipPermissions != nil || r.GetInstant() || r.GetCwd() != "" {
+			return nil, rpc.InvalidArgument("aven agent start takes a worktree, a kind or profile and a prompt; arguments, permission prompts and instant agents are set in Aven")
+		}
 		wt, err := s.resolveWorktree(ctx, c, r.GetWorktreeId())
 		if err != nil {
 			return nil, err
 		}
+		s.startMu.Lock()
+		defer s.startMu.Unlock()
+		if _, err := s.checkStart(ctx, c, st); err != nil {
+			return nil, err
+		}
 		a, err := s.ag.Start(ctx, &avenv1.StartAgentRequest{
 			WorktreeId: wt.GetId(), Kind: r.GetKind(), Profile: r.GetProfile(), Prompt: r.GetPrompt(),
-			Argv: r.GetArgv(), Cols: r.GetCols(), Rows: r.GetRows(), SkipPermissions: r.SkipPermissions,
-			ParentAgentId: c.agentID,
+			Cols: r.GetCols(), Rows: r.GetRows(), ParentAgentId: c.agentID,
 		})
 		if err != nil {
 			return nil, err
@@ -235,6 +249,28 @@ func (s *Service) removeWorktree(ctx context.Context, c *caller, r *avenv1.Agent
 	if wt.GetIsMain() {
 		return rpc.InvalidArgument("%s is a project's main checkout and cannot be removed", wt.GetPath())
 	}
+	if d, err := s.dispatchOfWorker(ctx, c.agentID); err == nil && s.worktreeOfParty(ctx, coordinatorOf(d)) == wt.GetId() {
+		return rpc.InvalidArgument("%s is the caller's coordinator's worktree; an agent cannot remove it", wt.GetPath())
+	}
+	// Even with --force: what runs there is the user's to close, in Aven.
+	open := 0
+	for _, ss := range s.terms.List(wt.GetId()) {
+		if ss.GetState() != avenv1.SessionState_SESSION_STATE_EXITED {
+			open++
+		}
+	}
+	if open > 0 {
+		return rpc.FailedPrecondition("worktree %s has %d open terminal(s); close them in Aven to remove it", wt.GetPath(), open)
+	}
+	agentsThere, err := s.ag.List(ctx, wt.GetId(), false)
+	if err != nil {
+		return err
+	}
+	for _, a := range agentsThere {
+		if liveAgent(a) {
+			return rpc.FailedPrecondition("agent %s is running in worktree %s; stop it in Aven to remove the worktree", a.GetId(), wt.GetPath())
+		}
+	}
 	if !r.GetForce() {
 		if wt.GetDirty() {
 			return rpc.FailedPrecondition("worktree %s has uncommitted changes; pass --force to remove it anyway", wt.GetPath())
@@ -248,6 +284,21 @@ func (s *Service) removeWorktree(ctx context.Context, c *caller, r *avenv1.Agent
 		}
 	}
 	return s.proj.RemoveWorktree(ctx, &avenv1.RemoveWorktreeRequest{WorktreeId: wt.GetId(), Force: r.GetForce(), DeleteBranch: r.GetDeleteBranch()})
+}
+
+// worktreeOfParty is the worktree of an agent or session, or "".
+func (s *Service) worktreeOfParty(ctx context.Context, r recipient) string {
+	if r.agentID != "" {
+		if a, err := s.ag.Get(ctx, r.agentID); err == nil {
+			return a.GetWorktreeId()
+		}
+	}
+	if r.sessionID != "" {
+		if ss, err := s.terms.Get(r.sessionID); err == nil {
+			return ss.GetWorktreeId()
+		}
+	}
+	return ""
 }
 
 // typeText writes text, then Enter after EnterDelay: agent TUIs treat a CR

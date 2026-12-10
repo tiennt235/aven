@@ -108,13 +108,79 @@ func (s *Service) publishDispatch(d *avenv1.Dispatch) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_DispatchUpserted{DispatchUpserted: proto.Clone(d).(*avenv1.Dispatch)}})
 }
 
-// depthOf is 0 for a top-level coordinator, else its own dispatch's depth.
-func (s *Service) depthOf(ctx context.Context, c *caller) uint32 {
-	d, err := s.dispatchOfWorker(ctx, c.agentID)
-	if err != nil {
-		return 0
+// depthOf is how many agents started agentID's agent, one above the
+// other: 0 for an agent the user started (or no agent), 1 for one an
+// agent started, and so on. It follows Agent.parent_agent_id, which both
+// worker-start and agent start set, so neither can nest past MaxDepth.
+func (s *Service) depthOf(ctx context.Context, agentID string) uint32 {
+	var depth uint32
+	seen := map[string]bool{}
+	for id := agentID; id != "" && !seen[id]; depth++ {
+		seen[id] = true
+		a, err := s.ag.Get(ctx, id)
+		if err != nil {
+			break
+		}
+		id = a.GetParentAgentId()
 	}
-	return d.GetDepth()
+	if depth > 0 {
+		depth-- // the loop counted the agent itself
+	}
+	return depth
+}
+
+// running counts what the caller has running: the live agents it started
+// (workers and agent start alike) when it is an agent, else its RUNNING
+// dispatches.
+func (s *Service) running(ctx context.Context, c *caller) (int, error) {
+	n := 0
+	if c.agentID != "" {
+		list, err := s.ag.List(ctx, "", false)
+		if err != nil {
+			return 0, err
+		}
+		for _, a := range list {
+			if a.GetParentAgentId() == c.agentID && liveAgent(a) {
+				n++
+			}
+		}
+		return n, nil
+	}
+	list, err := s.ListDispatches(ctx, c.party())
+	if err != nil {
+		return 0, err
+	}
+	for _, d := range list {
+		if d.GetStatus() == avenv1.DispatchStatus_DISPATCH_STATUS_RUNNING {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// checkStart applies the limits to a new agent the caller starts (worker
+// or agent start) and returns its depth. Call it with startMu held, and
+// record the new agent before unlocking.
+func (s *Service) checkStart(ctx context.Context, c *caller, st *avenv1.OrchestrationSettings) (uint32, error) {
+	depth := s.depthOf(ctx, c.agentID) + 1
+	if depth > MaxDepth {
+		return 0, rpc.FailedPrecondition("not starting an agent: agents may be nested %d deep at most, and this one would be %d", MaxDepth, depth)
+	}
+	if limit := st.GetMaxWorkers(); limit > 0 {
+		n, err := s.running(ctx, c)
+		if err != nil {
+			return 0, err
+		}
+		if n >= int(limit) {
+			return 0, rpc.FailedPrecondition("not starting an agent: %d of at most %d are running (Settings › Agents)", n, limit)
+		}
+	}
+	if min := st.GetMinFreeMemoryBytes(); min > 0 {
+		if free, ok := s.freeMemory(); ok && free < min {
+			return 0, rpc.FailedPrecondition("not starting an agent: %s free, below the %s threshold (Settings › Agents)", FormatGB(free), FormatGB(min))
+		}
+	}
+	return depth, nil
 }
 
 // WorkerStart creates (or picks) the worktree, starts the worker agent
@@ -127,29 +193,11 @@ func (s *Service) WorkerStart(ctx context.Context, c *caller, r *avenv1.WorkerSt
 	if strings.TrimSpace(r.GetSpec()) == "" {
 		return nil, rpc.InvalidArgument("a worker needs a spec (--spec-file or --spec)")
 	}
-	depth := s.depthOf(ctx, c) + 1
-	if depth > MaxDepth {
-		return nil, rpc.FailedPrecondition("not starting a worker: workers may be nested %d deep at most, and this one would be %d", MaxDepth, depth)
-	}
-	if limit := st.GetMaxWorkers(); limit > 0 {
-		running := 0
-		list, err := s.ListDispatches(ctx, c.party())
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range list {
-			if d.GetStatus() == avenv1.DispatchStatus_DISPATCH_STATUS_RUNNING {
-				running++
-			}
-		}
-		if running >= int(limit) {
-			return nil, rpc.FailedPrecondition("not starting a worker: %d of at most %d are running (Settings › Agents)", running, limit)
-		}
-	}
-	if min := st.GetMinFreeMemoryBytes(); min > 0 {
-		if free, ok := s.freeMemory(); ok && free < min {
-			return nil, rpc.FailedPrecondition("not starting a worker: %s free, below the %s threshold (Settings › Agents)", FormatGB(free), FormatGB(min))
-		}
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
+	depth, err := s.checkStart(ctx, c, st)
+	if err != nil {
+		return nil, err
 	}
 
 	kind, profile := agents.KindClaudeCode, ""

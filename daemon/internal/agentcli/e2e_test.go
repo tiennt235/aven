@@ -221,6 +221,18 @@ func TestEndToEndWorkerStartAndDone(t *testing.T) {
 		m.GetFromAgentId() != worker.GetId() || m.GetDispatchId() != d.GetId() || m.GetReportPath() != filepath.Join(out, "report.md") {
 		t.Fatalf("message = %v", m)
 	}
+	// check marked it read after printing it.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		msgs, _ := orch.ListMessages(ctx, coord.GetId(), 0)
+		if len(msgs) == 1 && msgs[0].GetRead() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not marked read after check: %v", msgs)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	ds, _ := orch.ListDispatches(ctx, coord.GetId())
 	if len(ds) != 1 || ds[0].GetStatus() != avenv1.DispatchStatus_DISPATCH_STATUS_DONE || ds[0].GetSummary() != "fake worker finished" {
 		t.Fatalf("dispatches = %v", ds)

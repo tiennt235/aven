@@ -4,6 +4,10 @@ import {
   AgentSchema,
   AgentStatus,
   ChecksState,
+  DispatchSchema,
+  DispatchStatus,
+  OrchestrationMessageSchema,
+  OrchestrationMessageType,
   ProjectSchema,
   PullRequestSchema,
   ReviewDecision,
@@ -12,6 +16,8 @@ import {
   WorktreePullRequestSchema,
   WorktreeSchema,
   type Agent,
+  type Dispatch,
+  type OrchestrationMessage,
   type Transfer,
   type WorktreePullRequest,
 } from "@aven/protocol";
@@ -21,7 +27,16 @@ import type { StoreState } from "./store.js";
 const project = create(ProjectSchema, { id: "p1", name: "aven" });
 const worktree = create(WorktreeSchema, { id: "w1", projectId: "p1", branch: "fix-login" });
 
-function state(p: { loaded?: boolean; agents?: Agent[]; prs?: WorktreePullRequest[]; transfers?: Transfer[] } = {}): StoreState {
+function state(
+  p: {
+    loaded?: boolean;
+    agents?: Agent[];
+    prs?: WorktreePullRequest[];
+    transfers?: Transfer[];
+    dispatches?: Dispatch[];
+    messages?: OrchestrationMessage[];
+  } = {},
+): StoreState {
   return {
     loaded: p.loaded ?? true,
     projects: new Map([[project.id, project]]),
@@ -29,6 +44,9 @@ function state(p: { loaded?: boolean; agents?: Agent[]; prs?: WorktreePullReques
     agents: new Map((p.agents ?? []).map((a) => [a.id, a])),
     prs: new Map((p.prs ?? []).map((x) => [x.worktreeId, x])),
     transfers: new Map((p.transfers ?? []).map((t) => [t.id, t])),
+    sessions: new Map(),
+    dispatches: new Map((p.dispatches ?? []).map((d) => [d.id, d])),
+    messages: new Map((p.messages ?? []).map((m) => [m.id, m])),
   } as unknown as StoreState;
 }
 
@@ -102,6 +120,22 @@ describe("deriveNotices", () => {
     const finished = state({ transfers: [transfer(TransferState.DONE)] });
     expect(deriveNotices("", finished, state({ transfers: [transfer(TransferState.DONE)] }))).toEqual([]);
     expect(deriveNotices("", running, state({ transfers: [transfer(TransferState.CANCELLED)] }))).toEqual([]);
+  });
+});
+
+describe("worker message notices", () => {
+  const dispatch = (status: DispatchStatus) => create(DispatchSchema, { id: "d1", worktreeId: "w1", taskTitle: "Fix", status });
+  const message = (type: OrchestrationMessageType, subject: string) =>
+    create(OrchestrationMessageSchema, { id: "m1", dispatchId: "d1", type, subject, body: "b", toAgentId: "a1" });
+  const kindOf = (status: DispatchStatus, m: OrchestrationMessage) =>
+    deriveNotices("", state({ dispatches: [dispatch(status)] }), state({ dispatches: [dispatch(status)], messages: [m] }))[0]?.kind;
+
+  it("takes the kind from the dispatch's status, whatever the subject says", () => {
+    expect(kindOf(DispatchStatus.FAILED, message(OrchestrationMessageType.WORKER_DONE, "Done: but it failed"))).toBe("worker-failed");
+    expect(kindOf(DispatchStatus.DONE, message(OrchestrationMessageType.WORKER_DONE, "Failed: a title"))).toBe("worker-done");
+    expect(kindOf(DispatchStatus.STOPPED, message(OrchestrationMessageType.SYSTEM, "Failed: x"))).toBe("worker-done");
+    expect(kindOf(DispatchStatus.FAILED, message(OrchestrationMessageType.SYSTEM, "Stopped: x"))).toBe("worker-failed");
+    expect(kindOf(DispatchStatus.FAILED, message(OrchestrationMessageType.SYSTEM, "Ended by restart: x"))).toBe("worker-failed");
   });
 });
 

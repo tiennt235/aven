@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
-	"strings"
 	"sort"
 	"sync"
 	"time"
@@ -141,6 +141,11 @@ type session struct {
 	// changed is closed (and replaced) whenever output or state changes,
 	// waking watchers.
 	changed chan struct{}
+	// userAt: when a client (the user) last typed into the session;
+	// draft: it typed text after its last Enter, so the input line may
+	// hold a half-typed command (UserInput).
+	userAt time.Time
+	draft  bool
 }
 
 // watcher pulls output from the session buffer at its own pace, so a slow
@@ -729,20 +734,54 @@ type process interface {
 	Close() error
 }
 
-// Notice writes text into the session's output only (scrollback and
-// attached viewers), on a line of its own; the process never reads it. For
-// telling the user of a plain shell something without typing a command.
-func (m *Manager) Notice(id, text string) error {
+// UserInput reports when the user last typed into the session (zero if
+// never) and whether a draft may be pending: text typed after the last
+// Enter, Ctrl-C or Ctrl-U. Typing for the user (orchestration notices)
+// waits while either says the user is at the prompt.
+func (m *Manager) UserInput(id string) (at time.Time, draft bool, err error) {
 	s, err := m.get(id)
 	if err != nil {
-		return err
+		return time.Time{}, false, err
 	}
 	s.mu.Lock()
-	exited := s.exited
-	s.mu.Unlock()
-	if exited {
-		return ErrExited
+	defer s.mu.Unlock()
+	return s.userAt, s.draft, nil
+}
+
+// WriteUser is Write for input a client typed: it also records it for
+// UserInput. Escape sequences alone (focus reports, arrows, mouse) do not
+// count as typing.
+func (m *Manager) WriteUser(id string, data []byte) error {
+	if err := m.Write(id, data); err != nil {
+		return err
 	}
-	s.appendOutput([]byte("\r\n\x1b[1m" + strings.ReplaceAll(text, "\n", "\r\n") + "\x1b[0m\r\n"))
+	text := escapeRE.ReplaceAll(data, nil)
+	if len(text) == 0 {
+		return nil
+	}
+	s, err := m.get(id)
+	if err != nil {
+		return nil
+	}
+	s.mu.Lock()
+	s.userAt = time.Now()
+	s.draft = draftAfter(s.draft, text)
+	s.mu.Unlock()
 	return nil
+}
+
+var escapeRE = regexp.MustCompile(`\x1b(\[[0-9;?<=>!]*[ -/]*[@-~]|O.|\][^\x07\x1b]*(\x07|\x1b\\)|.)?`)
+
+// draftAfter: whether the input line holds text after text was typed on
+// top of a line that did (was).
+func draftAfter(was bool, text []byte) bool {
+	for _, b := range text {
+		switch {
+		case b == '\r' || b == '\n' || b == 0x03 || b == 0x15: // Enter, Ctrl-C, Ctrl-U
+			was = false
+		case b >= 0x20 && b != 0x7f:
+			was = true
+		}
+	}
+	return was
 }

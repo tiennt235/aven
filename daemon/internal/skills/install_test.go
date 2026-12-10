@@ -98,3 +98,79 @@ func TestCodexBlockKeepsTheRest(t *testing.T) {
 		t.Fatalf("after remove = %q, want %q", b, user)
 	}
 }
+
+func TestCodexFollowsSymlinkAndKeepsUserFiles(t *testing.T) {
+	home := t.TempDir()
+	d := Dirs{Codex: filepath.Join(home, ".codex"), Claude: filepath.Join(home, ".claude")}
+	p := filepath.Join(d.Codex, "AGENTS.md")
+	os.MkdirAll(d.Codex, 0o755)
+
+	// A symlinked AGENTS.md (dotfiles): the target is written, the link kept.
+	target := filepath.Join(home, "dotfiles", "AGENTS.md")
+	os.MkdirAll(filepath.Dir(target), 0o755)
+	os.WriteFile(target, []byte("# Mine\n"), 0o644)
+	if err := os.Symlink(target, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(d, codex, false); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link replaced: %v %v", fi, err)
+	}
+	if b, _ := os.ReadFile(target); !strings.HasPrefix(string(b), "# Mine\n\n"+codexBegin) {
+		t.Fatalf("target = %q", b)
+	}
+	if err := Install(d, codex, true); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "# Mine\n" {
+		t.Fatalf("target after remove = %q", b)
+	}
+	os.Remove(p)
+
+	// A dangling link is refused, not replaced.
+	os.Symlink(filepath.Join(home, "missing"), p)
+	if err := Install(d, codex, false); err == nil {
+		t.Fatal("wrote through a dangling link")
+	}
+	os.Remove(p)
+
+	// The user's whitespace-only file survives remove: Aven did not create it.
+	os.WriteFile(p, []byte("\n\n"), 0o644)
+	if err := Install(d, codex, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := Install(d, codex, true); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(p); err != nil || strings.TrimSpace(string(b)) != "" {
+		t.Fatalf("user's file = %q %v", b, err)
+	}
+	os.Remove(p)
+
+	// Created by Aven, reinstalled, then removed: the file goes.
+	Install(d, codex, false)
+	Install(d, codex, false)
+	if err := Install(d, codex, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatalf("Aven's file left: %v", err)
+	}
+}
+
+func TestClaudeChecksBothSkillsBeforeWriting(t *testing.T) {
+	home := t.TempDir()
+	d := Dirs{Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex")}
+	paths := claudePaths(d)
+	// The second SKILL.md is the user's: the first must not be written.
+	os.MkdirAll(filepath.Dir(paths[1]), 0o755)
+	os.WriteFile(paths[1], []byte("mine"), 0o644)
+	if err := Install(d, claude, false); err == nil {
+		t.Fatal("installed over a user's SKILL.md")
+	}
+	if _, err := os.Stat(paths[0]); !os.IsNotExist(err) {
+		t.Fatalf("first SKILL.md written before the conflict: %v", err)
+	}
+}

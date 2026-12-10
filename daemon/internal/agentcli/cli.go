@@ -200,11 +200,28 @@ func (r *runner) print(msg any, human func(w io.Writer)) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(r.env.Stdout, string(b))
-		return nil
+		_, err = fmt.Fprintln(r.env.Stdout, string(b))
+		return err
 	}
-	human(r.env.Stdout)
-	return nil
+	w := &errWriter{w: r.env.Stdout}
+	human(w)
+	return w.err
+}
+
+// errWriter keeps the first write error, so a command knows its output
+// did not get out (check marks messages read only after printing them).
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (e *errWriter) Write(b []byte) (int, error) {
+	if e.err != nil {
+		return 0, e.err
+	}
+	n, err := e.w.Write(b)
+	e.err = err
+	return n, err
 }
 
 func (r *runner) command(ctx context.Context, req *avenv1.AgentCommandRequest) (*avenv1.ServerFrame, error) {
@@ -371,7 +388,7 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 				if s.GetState() == avenv1.SessionState_SESSION_STATE_EXITED {
 					state = fmt.Sprintf("exited %d", s.GetExitCode())
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", s.GetId(), orDash(s.GetAgentId()), state, orDash(s.GetTitle()), s.GetCwd())
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", s.GetId(), orDash(s.GetAgentId()), state, orDash(oneLine(s.GetTitle())), oneLine(s.GetCwd()))
 			}
 		})
 	case "read":
@@ -651,7 +668,7 @@ func (r *runner) agent(ctx context.Context, sub string, args []string) error {
 		return r.print(a, func(w io.Writer) {
 			fmt.Fprintf(w, "%s %s: %s", a.GetId(), a.GetKind(), statusName(a.GetStatus()))
 			if a.GetStatusDetail() != "" {
-				fmt.Fprintf(w, " (%s)", a.GetStatusDetail())
+				fmt.Fprintf(w, " (%s)", oneLine(a.GetStatusDetail()))
 			}
 			fmt.Fprintf(w, "\nterminal %s, worktree %s\n", orDash(a.GetSessionId()), orDash(a.GetWorktreeId()))
 		})
@@ -744,6 +761,11 @@ func (r *runner) orchestration(ctx context.Context, sub string, args []string) (
 			return 1, err
 		}
 		d := f.GetDispatch()
+		if d.GetCoordinatorAgentId() == "" {
+			// Aven types notices only into agents it started; it cannot
+			// wake a CLI run by hand in a plain terminal.
+			fmt.Fprintln(r.env.Stderr, "This terminal is not an agent Aven started, so Aven will not type a notice into it. Run `aven orchestration check --wait` to wait for the worker's messages.")
+		}
 		return 0, r.print(d, func(w io.Writer) {
 			fmt.Fprintf(w, "Started worker %s for dispatch %s in worktree %s\n", d.GetWorkerAgentId(), d.GetId(), d.GetWorktreeId())
 		})
@@ -803,7 +825,9 @@ func (r *runner) orchestration(ctx context.Context, sub string, args []string) (
 		}
 		deadline := time.Now().Add(time.Duration(*timeout) * time.Second)
 		for {
-			f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_CheckMessages{CheckMessages: &avenv1.CheckOrchestrationMessages{All: *all}}})
+			// Peek, print, then mark read: a check that dies before its
+			// output is written leaves the messages unread.
+			f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_CheckMessages{CheckMessages: &avenv1.CheckOrchestrationMessages{All: *all, Peek: true}}})
 			if err != nil {
 				return 1, err
 			}
@@ -813,7 +837,21 @@ func (r *runner) orchestration(ctx context.Context, sub string, args []string) (
 				if *wait && len(list.GetMessages()) == 0 {
 					code = exitTimeout
 				}
-				return code, r.print(list, func(w io.Writer) { printMessages(w, list.GetMessages()) })
+				if err := r.print(list, func(w io.Writer) { printMessages(w, list.GetMessages()) }); err != nil {
+					return 1, err
+				}
+				var unread []string
+				for _, m := range list.GetMessages() {
+					if !m.GetRead() {
+						unread = append(unread, m.GetId())
+					}
+				}
+				if len(unread) > 0 {
+					if _, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_MarkOrchestrationMessagesRead{MarkOrchestrationMessagesRead: &avenv1.MarkOrchestrationMessagesReadRequest{MessageIds: unread}}}); err != nil {
+						return 1, err
+					}
+				}
+				return code, nil
 			}
 			select {
 			case <-ctx.Done():
@@ -833,7 +871,7 @@ func (r *runner) orchestration(ctx context.Context, sub string, args []string) (
 		list := f.GetDispatchList()
 		return 0, r.print(list, func(w io.Writer) {
 			for _, d := range list.GetDispatches() {
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", d.GetId(), dispatchStatus(d.GetStatus()), d.GetWorkerAgentId(), d.GetWorktreeId(), d.GetTaskTitle())
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", d.GetId(), dispatchStatus(d.GetStatus()), d.GetWorkerAgentId(), d.GetWorktreeId(), oneLine(d.GetTaskTitle()))
 			}
 		})
 	case "stop":
@@ -860,21 +898,24 @@ func printMessages(w io.Writer, list []*avenv1.OrchestrationMessage) {
 		fmt.Fprintln(w, "No messages.")
 		return
 	}
+	// Agents wrote these: nothing in them may reach the terminal as an
+	// escape sequence or control character.
 	for _, m := range list {
 		from := m.GetFromAgentId()
 		if from == "" {
 			from = m.GetFromSessionId()
 		}
-		fmt.Fprintf(w, "%s %s from %s", m.GetId(), messageType(m.GetType()), orDash(from))
+		fmt.Fprintf(w, "%s %s from %s", CleanText(m.GetId()), messageType(m.GetType()), orDash(CleanText(from)))
 		if m.GetDispatchId() != "" {
-			fmt.Fprintf(w, " (dispatch %s)", m.GetDispatchId())
+			fmt.Fprintf(w, " (dispatch %s)", CleanText(m.GetDispatchId()))
 		}
-		fmt.Fprintf(w, "\n  %s\n", m.GetSubject())
-		if b := strings.TrimSpace(m.GetBody()); b != "" && b != m.GetSubject() {
+		subject := CleanText(m.GetSubject())
+		fmt.Fprintf(w, "\n  %s\n", strings.ReplaceAll(subject, "\n", " "))
+		if b := strings.TrimSpace(CleanText(m.GetBody())); b != "" && b != subject {
 			fmt.Fprintf(w, "  %s\n", strings.ReplaceAll(b, "\n", "\n  "))
 		}
 		if m.GetReportPath() != "" {
-			fmt.Fprintf(w, "  Report: %s\n", m.GetReportPath())
+			fmt.Fprintf(w, "  Report: %s\n", CleanText(m.GetReportPath()))
 		}
 	}
 }
@@ -923,6 +964,23 @@ func StripANSI(s string) string {
 	return strings.Join(lines, "\n")
 }
 
+// CleanText makes text from others safe to print to a terminal: escape
+// sequences go, and so does every C0 and C1 control character but newline
+// and tab (carriage returns too: they would let text overwrite a line).
+// Invalid UTF-8 is replaced.
+func CleanText(s string) string {
+	s = ansiRE.ReplaceAllString(strings.ToValidUTF8(s, "\uFFFD"), "")
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+			return r
+		case r < 0x20, r == 0x7f, r >= 0x80 && r <= 0x9f:
+			return -1
+		}
+		return r
+	}, s)
+}
+
 // LastLines returns the last n lines of s, without trailing blank lines.
 func LastLines(s string, n int) string {
 	lines := strings.Split(strings.TrimRight(s, "\n "), "\n")
@@ -930,6 +988,11 @@ func LastLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// oneLine is CleanText on one line, for list columns.
+func oneLine(s string) string {
+	return strings.NewReplacer("\n", " ", "\t", " ").Replace(CleanText(s))
 }
 
 func orDash(s string) string {

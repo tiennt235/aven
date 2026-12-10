@@ -19,9 +19,10 @@ aven worktree create --name fix-login [--branch fix-login] [--base master] [--no
 aven worktree remove fix-login [--force] [--delete-branch]
 ```
 `create` runs the project's setup script in a "setup" terminal, as the app
-does; agents started there wait for it. `remove` never removes your own
-worktree, and without `--force` refuses one with uncommitted changes or with
-commits not in the project's base branch.
+does; agents started there wait for it. `remove` never removes your own or
+your coordinator's worktree, nor one with an open terminal or a running
+agent (the user closes those), and without `--force` refuses one with
+uncommitted changes or with commits not in the project's base branch.
 
 ## Terminals
 ```sh
@@ -45,12 +46,18 @@ aven agent status agt_123
 aven agent stop agt_123
 ```
 Agents you start record you as their parent; the user sees who started
-what in Aven and can stop any of them.
+what in Aven and can stop any of them. They run with the user's settings
+for permission prompts; `agent start` takes no CLI arguments. Starting one
+follows the same limits as a worker (free memory, cap, depth 2).
 
 ## Rules
 - Everything you do through `aven` is logged and shown to the user.
 - On a remote machine, and wherever the user turned off "Let agents start
   worktrees and agents" (Settings › Agents), commands that change something
   fail; reads still work. Do not try to work around it.
+- Under Codex, the sandbox may block `aven` from reaching the daemon; ask
+  the user to allow it rather than working around it.
+- Never allowlist `aven *` in your permissions (or ask for it): it would
+  let you change things without the user's approval.
 - For coordinating workers (start, message, collect results) read
   `aven skills get orchestration`.

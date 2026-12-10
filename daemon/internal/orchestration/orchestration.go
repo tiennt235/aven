@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"sync"
@@ -36,15 +37,19 @@ type Agents interface {
 	Start(ctx context.Context, req *avenv1.StartAgentRequest) (*avenv1.Agent, error)
 	Stop(ctx context.Context, id string) error
 	Get(ctx context.Context, id string) (*avenv1.Agent, error)
+	List(ctx context.Context, worktreeID string, instantOnly bool) ([]*avenv1.Agent, error)
 	Profile(name string) (*avenv1.AgentProfile, error)
 }
 
 // Terminals is what the service needs of sessions.Manager.
 type Terminals interface {
 	Get(id string) (*avenv1.Session, error)
+	List(worktreeID string) []*avenv1.Session
 	Write(id string, data []byte) error
 	Kill(id string) error
-	Notice(id, text string) error
+	// UserInput: when the user last typed into the session, and whether
+	// the input line may hold a draft.
+	UserInput(id string) (at time.Time, draft bool, err error)
 }
 
 // Defaults of the per-machine settings.
@@ -65,11 +70,18 @@ type Options struct {
 	// EnterDelay is the pause between typed text and its Enter; default
 	// 150 ms.
 	EnterDelay time.Duration
+	// TypingQuiet: no notice is typed into a terminal the user typed into
+	// this recently (or that holds a draft); default 10 s.
+	TypingQuiet time.Duration
+	// QuietIdleGrace: agents whose IDLE comes from quiet output (Codex,
+	// Gemini; not Claude Code's hooks) get a notice only after being IDLE
+	// this long; default 5 s.
+	QuietIdleGrace time.Duration
 	// SkillDirs: where install_agent_skill writes; zero resolves from
 	// the home directory and environment.
 	SkillDirs skills.Dirs
 	Log       *slog.Logger
-	Now        func() time.Time
+	Now       func() time.Time
 }
 
 // Service is safe for concurrent use.
@@ -82,11 +94,17 @@ type Service struct {
 	opts  Options
 
 	mu sync.Mutex // serialises dispatch and message state changes
+	// startMu serialises agent starts: the limits are checked and the new
+	// agent or dispatch recorded under it, so two starts cannot both pass
+	// a cap of one more.
+	startMu sync.Mutex
 
 	noticeMu sync.Mutex
 	// noticed: per recipient party, the newest message rowid a notice
 	// covered; a new notice goes out only for newer messages.
 	noticed map[string]int64
+	// retrying: parties with a notice retry scheduled.
+	retrying map[string]bool
 }
 
 var migrations = []string{
@@ -152,7 +170,60 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, proj Projects, ag A
 	if opts.EnterDelay == 0 {
 		opts.EnterDelay = 150 * time.Millisecond
 	}
-	return &Service{db: db, bus: bus, proj: proj, ag: ag, terms: terms, opts: opts, noticed: map[string]int64{}}, nil
+	if opts.TypingQuiet == 0 {
+		opts.TypingQuiet = 10 * time.Second
+	}
+	if opts.QuietIdleGrace == 0 {
+		opts.QuietIdleGrace = 5 * time.Second
+	}
+	s := &Service{db: db, bus: bus, proj: proj, ag: ag, terms: terms, opts: opts, noticed: map[string]int64{}, retrying: map[string]bool{}}
+	if err := s.reconcile(ctx); err != nil {
+		return nil, fmt.Errorf("orchestration: reconcile: %w", err)
+	}
+	return s, nil
+}
+
+// endedByRestart is the summary of a dispatch whose worker a daemon
+// restart ended.
+const endedByRestart = "Ended by restart: the worker's terminal ended when Aven's daemon stopped"
+
+// reconcile settles RUNNING dispatches whose worker agent is no longer
+// live: a daemon restart ended its terminal (agents.New marks such agents
+// ERROR without an event), so no worker-done or exit will come. They
+// become FAILED, which takes them out of the caps, and the coordinator
+// gets a SYSTEM message. A worker that is still live (its daemon handed
+// its sessions over in place) keeps its dispatch running.
+func (s *Service) reconcile(ctx context.Context) error {
+	list, err := s.ListDispatches(ctx, "")
+	if err != nil {
+		return err
+	}
+	for _, d := range list {
+		if d.GetStatus() != avenv1.DispatchStatus_DISPATCH_STATUS_RUNNING {
+			continue
+		}
+		if a, err := s.ag.Get(ctx, d.GetWorkerAgentId()); err == nil && liveAgent(a) {
+			continue
+		}
+		d, changed, err := s.settle(ctx, d.GetId(), avenv1.DispatchStatus_DISPATCH_STATUS_FAILED, endedByRestart, "")
+		if err != nil {
+			return err
+		}
+		if changed {
+			s.systemMessage(ctx, d, "Ended by restart: "+d.GetTaskTitle(), endedByRestart)
+		}
+	}
+	return nil
+}
+
+// liveAgent: the agent's process may still run.
+func liveAgent(a *avenv1.Agent) bool {
+	switch a.GetStatus() {
+	case avenv1.AgentStatus_AGENT_STATUS_STARTING, avenv1.AgentStatus_AGENT_STATUS_WORKING,
+		avenv1.AgentStatus_AGENT_STATUS_IDLE, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT:
+		return true
+	}
+	return false
 }
 
 // Register adds the orchestration calls to srv.
@@ -189,8 +260,8 @@ func (s *Service) Register(srv *rpc.Server) {
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSkills{AgentSkills: skills.State(s.opts.SkillDirs)}}, nil
 	})
 	// Only from the user's click in Settings › Agents: agents have no
-	// command for it.
-	srv.Unary("install_agent_skill", func(_ context.Context, req *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+	// command for it, and paired devices may not call it.
+	srv.Unary("install_agent_skill", localOnly(func(_ context.Context, req *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		r := req.GetInstallAgentSkill()
 		if r.GetTarget() == avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_UNSPECIFIED {
 			return nil, rpc.InvalidArgument("install_agent_skill needs a target")
@@ -200,7 +271,7 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		s.opts.Log.Info("agent skill", "target", r.GetTarget().String(), "remove", r.GetRemove())
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSkills{AgentSkills: skills.State(s.opts.SkillDirs)}}, nil
-	})
+	}))
 	srv.Unary("get_orchestration_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		st, err := s.Settings(ctx)
 		if err != nil {
@@ -208,13 +279,25 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return settingsFrame(st), nil
 	})
-	srv.Unary("set_orchestration_settings", func(ctx context.Context, req *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+	srv.Unary("set_orchestration_settings", localOnly(func(ctx context.Context, req *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		st, err := s.SetSettings(ctx, req.GetSetOrchestrationSettings())
 		if err != nil {
 			return nil, err
 		}
 		return settingsFrame(st), nil
-	})
+	}))
+}
+
+// localOnly refuses calls that did not come over the local socket (paired
+// devices through remote access): the skill install and the agent switch
+// are the user's, from the desktop app.
+func localOnly(h rpc.UnaryFunc) rpc.UnaryFunc {
+	return func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		if !rpc.IsLocal(ctx) {
+			return nil, rpc.InvalidArgument("local only")
+		}
+		return h(ctx, f)
+	}
 }
 
 func settingsFrame(st *avenv1.OrchestrationSettings) *avenv1.ServerFrame {

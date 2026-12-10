@@ -1,6 +1,7 @@
 import {
   AgentStatus,
   ChecksState,
+  DispatchStatus,
   OrchestrationMessageType,
   ReviewDecision,
   TransferState,
@@ -143,7 +144,7 @@ function messageNotice(machine: string, state: StoreState, m: OrchestrationMessa
   let title = m.subject;
   switch (m.type) {
     case OrchestrationMessageType.WORKER_DONE:
-      kind = m.subject.startsWith("Failed") ? "worker-failed" : "worker-done";
+      kind = d?.status === DispatchStatus.FAILED ? "worker-failed" : "worker-done";
       break;
     case OrchestrationMessageType.QUESTION:
     case OrchestrationMessageType.ESCALATION:
@@ -151,7 +152,8 @@ function messageNotice(machine: string, state: StoreState, m: OrchestrationMessa
       title = `Worker asks: ${m.subject}`;
       break;
     case OrchestrationMessageType.SYSTEM:
-      kind = m.subject.startsWith("Stopped") ? "worker-done" : "worker-failed";
+      // Aven settled the dispatch: stopped reads as done, the rest failed.
+      kind = d?.status === DispatchStatus.STOPPED || d?.status === DispatchStatus.DONE ? "worker-done" : "worker-failed";
       break;
     default:
       return null;

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
 
 func run(t *testing.T, args ...string) (int, string, string) {
@@ -58,5 +60,23 @@ func TestStripANSIAndLastLines(t *testing.T) {
 	}
 	if l := LastLines(got, 2); l != "progress 100%\nplain" {
 		t.Fatalf("LastLines = %q", l)
+	}
+}
+
+func TestCleanTextAndPrintMessages(t *testing.T) {
+	in := "ok\x1b[2J\x1b]0;pwn\x07 \u009b31m\r\x08tab\there\nnext\x00\x7f\xff"
+	if got := CleanText(in); got != "ok 31mtab\there\nnext�" {
+		t.Fatalf("CleanText = %q", got)
+	}
+	var b bytes.Buffer
+	printMessages(&b, []*avenv1.OrchestrationMessage{{
+		Id: "msg_1", FromAgentId: "agt_\x1b[1mw", Subject: "Done\x1b[31m!\nsecond", Body: "line1\x1b]52;c;Zm9v\x07\nline2\r", ReportPath: "/r\x1b[0m.md",
+	}})
+	out := b.String()
+	if strings.ContainsAny(out, "\x1b\r\x07") {
+		t.Fatalf("control characters printed: %q", out)
+	}
+	if !strings.Contains(out, "  Done! second\n") || !strings.Contains(out, "  line1\n  line2\n") || !strings.Contains(out, "Report: /r.md") {
+		t.Fatalf("printed %q", out)
 	}
 }

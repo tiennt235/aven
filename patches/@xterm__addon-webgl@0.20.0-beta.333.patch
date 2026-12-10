@@ -1,0 +1,111 @@
+diff --git a/lib/addon-webgl.mjs b/lib/addon-webgl.mjs
+index b5415c4e11b9c2cc18933e342dc0d6bced541e06..2711aa460b6f0ee877f8384cd60cd7f89ab7506b 100644
+--- a/lib/addon-webgl.mjs
++++ b/lib/addon-webgl.mjs
+@@ -10,6 +10,98 @@
+  *   http://bellard.org/jslinux/
+  *   Copyright (c) 2011 Fabrice Bellard
+  */
++/* ---- Aven patch for @xterm/addon-webgl 0.20.0-beta.333 (patches/README.md explains it) ----
++ * Hooks into the texture atlas class (minified name e0) once this module has run, plus one
++ * line in the glyph fragment shader. Remove when upstream ships these fixes. */
++queueMicrotask(function () { __avenHookAtlas(e0); });
++function __avenHookAtlas(Atlas) {
++  var proto = Atlas && Atlas.prototype, draw = proto && proto._drawToCache;
++  if (typeof draw !== "function" || proto.__avenHooked) return;
++  proto.__avenHooked = true;
++  proto._drawToCache = function (chars, bg, fg, ext, restrictToCellHeight, domContainer) {
++    __avenAttachGlyphCanvas(this, domContainer);
++    __avenGuardFont(this._tmpCtx);
++    // The canvas is placed above; upstream's own attach (display:none) is skipped.
++    return draw.call(this, chars, bg, fg, ext, restrictToCellHeight, undefined);
++  };
++}
++/* Hunk 1 of 3: the glyph canvas stays in the document.
++ * The atlas rasterises every glyph on a 2D canvas (_tmpCanvas) and caches the result. Upstream
++ * attaches it to the drawing terminal's element, but the idle warm-up (ASCII 33-126 in the
++ * default colours: most of the text on screen) draws with no element, on a canvas outside the
++ * document, and a canvas left in a closed terminal's element is detached too. Chromium resolves
++ * a detached canvas's font without the page's computed style (-webkit-font-smoothing on macOS
++ * among it), so those glyphs came out heavier and stayed cached. The canvas now always sits in
++ * the document, invisible: in the last connected terminal element (which carries
++ * font-feature-settings for ligatures), else in a 0x0 hidden host at the end of <body>. */
++var __avenGlyphCanvasCss = "position:absolute;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;contain:strict";
++function __avenGlyphHost(doc) {
++  if (!doc || !doc.body) return undefined;
++  var host = doc.getElementById("xterm-glyph-canvas-host");
++  if (!host) {
++    host = doc.createElement("div");
++    host.id = "xterm-glyph-canvas-host";
++    host.setAttribute("aria-hidden", "true");
++    host.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;contain:strict";
++    doc.body.append(host);
++  }
++  return host;
++}
++function __avenAttachGlyphCanvas(atlas, el) {
++  var canvas = atlas._tmpCanvas;
++  if (el && el.isConnected) atlas.__avenHost = el;
++  else el = atlas.__avenHost && atlas.__avenHost.isConnected ? atlas.__avenHost : __avenGlyphHost(atlas._document);
++  if (el && canvas.parentElement !== el) {
++    canvas.style.cssText = __avenGlyphCanvasCss;
++    el.append(canvas);
++  }
++}
++/* Hunk 2 of 3: a font string the canvas rejects.
++ * Assigning ctx.font a string it cannot parse (a family such as 3270, stray punctuation) is
++ * ignored and the previous font stays, so glyphs came out at the last weight and size drawn.
++ * The atlas canvas's font setter now checks that an assignment took; if not it retries with
++ * each family quoted, then with plain monospace. Results are cached, so a glyph still costs
++ * one assignment. */
++var __avenGenericFamily = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-monospace|ui-serif|ui-sans-serif|ui-rounded|emoji|math|fangsong)$/i;
++function __avenQuoteFamilies(list) {
++  return list.split(",").map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) {
++    return __avenGenericFamily.test(s) ? s : '"' + s.replace(/^["']+|["']+$/g, "").replace(/["\\]/g, "") + '"';
++  }).join(", ");
++}
++function __avenResolveFont(ctx, desc, want) {
++  var m = /^(.*?[\d.]+px)\s+(.*)$/.exec(want);
++  var tries = m ? [want, m[1] + " " + __avenQuoteFamilies(m[2]), m[1] + " monospace"] : [want, "13px monospace"];
++  for (var i = 0; i < tries.length; i++) {
++    desc.set.call(ctx, "1px __aven_font_unset__");
++    var unset = desc.get.call(ctx);
++    desc.set.call(ctx, tries[i]);
++    if (desc.get.call(ctx) !== unset) return tries[i];
++  }
++  return tries[tries.length - 1];
++}
++function __avenGuardFont(ctx) {
++  if (!ctx || ctx.__avenFontGuard) return;
++  var desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ctx), "font");
++  if (!desc || !desc.get || !desc.set) return;
++  var cache = new Map();
++  ctx.__avenFontGuard = true;
++  Object.defineProperty(ctx, "font", {
++    configurable: true,
++    get: function () { return desc.get.call(ctx); },
++    set: function (want) {
++      var got = cache.get(want);
++      if (got === undefined) {
++        if (cache.size > 64) cache.clear();
++        got = __avenResolveFont(ctx, desc, String(want));
++        cache.set(want, got);
++      }
++      desc.set.call(ctx, got);
++    },
++  });
++}
++/* Hunk 3 of 3 is in the glyph fragment shader below: a texture page index past the last page
++ * left outColor unwritten, which paints whatever the GPU had there; it now starts transparent. */
++/* ---- end of Aven patch helpers ---- */
+ /*---------------------------------------------------------------------------------------------
+  *  Copyright (c) Microsoft Corporation. All rights reserved.
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+@@ -45,6 +137,7 @@ uniform sampler2D u_texture[${i}];
+ out vec4 outColor;
+ 
+ void main() {
++  outColor = vec4(0.0);
+   if (v_texpage == 0) {
+     outColor = texture(u_texture[0], v_texcoord);
+   } ${e}

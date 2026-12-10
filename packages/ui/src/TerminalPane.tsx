@@ -13,7 +13,7 @@ import { parentPath } from "./files.js";
 import { isExited } from "./model.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
-import { clampFontSize, clampLineHeight, crispGrid, fitGrid, pixelSnap, SCROLLBAR_WIDTH } from "./terminalGrid.js";
+import { clampFontSize, clampLineHeight, crispGrid, fitGrid, SCROLLBAR_WIDTH } from "./terminalGrid.js";
 import { TerminalLink } from "./terminalLink.js";
 import { attachLinks, useLinkMenu } from "./TerminalLinkMenu.js";
 import { redrawTerminals, registerTerminal } from "./terminalRedraw.js";
@@ -38,6 +38,9 @@ export function terminalFontOptions(s: Settings) {
     fontWeight: s.terminalFontWeight,
     fontWeightBold: s.terminalFontWeightBold,
     lineHeight: clampLineHeight(s.terminalLineHeight),
+    // Claude Code and other TUIs draw hints in dim grey; this lifts them to a readable ratio
+    // against the background (xterm leaves powerline and box glyphs alone).
+    minimumContrastRatio: s.terminalMinimumContrast,
   };
 }
 import { onThemeChange } from "./theme/engine.js";
@@ -295,19 +298,9 @@ export function TerminalPane({
     };
     el.addEventListener("paste", onPaste, true);
 
-    // Put the grid's top-left corner on a device pixel: a window or pane at
-    // a fractional position (DPR 1.5, a dragged window) otherwise shifts
-    // every glyph by part of a pixel.
-    const snap = () => {
-      const x = t.element;
-      if (!x) return;
-      x.style.transform = "";
-      const r = x.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      const dx = pixelSnap(r.left, dpr);
-      const dy = pixelSnap(r.top, dpr);
-      x.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : "";
-    };
+    // No transform to pixel-snap the grid: Chromium already puts the composited WebGL canvas on
+    // a device pixel when its layout position is fractional, and a fractional translate() turns
+    // that off and resamples every glyph (measured blur at DPR 1 and 2, no gain at 1.25 or 1.5).
     let last = "";
     const measure = () => {
       const dpr = window.devicePixelRatio || 1;
@@ -350,7 +343,6 @@ export function TerminalPane({
       } catch {
         // Not measurable yet (renderer still starting); the next resize fits it.
       }
-      snap();
       measure();
     };
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => fit.current());
@@ -358,9 +350,6 @@ export function TerminalPane({
     fit.current();
     measure();
     l.resize(t.cols, t.rows);
-    // A dragged window moves the pane without resizing it.
-    const resnap = () => requestAnimationFrame(snap);
-    window.addEventListener("pointerup", resnap);
 
     // xterm measures the cell size once, with whatever font was ready then.
     // Make it measure again (setting the same fontFamily is a no-op, so
@@ -411,7 +400,6 @@ export function TerminalPane({
       untheme();
       el.removeEventListener("paste", onPaste, true);
       dprQuery?.removeEventListener?.("change", onDpr);
-      window.removeEventListener("pointerup", resnap);
       unfonts();
       ro?.disconnect();
       l.dispose();
@@ -431,7 +419,7 @@ export function TerminalPane({
     const t = term.current;
     if (!t) return;
     const o = t.options;
-    if (o.fontFamily === font.fontFamily && o.fontSize === font.fontSize && o.fontWeight === font.fontWeight && o.fontWeightBold === font.fontWeightBold && o.lineHeight === font.lineHeight) return;
+    if ((Object.keys(font) as (keyof typeof font)[]).every((k) => o[k] === font[k])) return;
     Object.assign(t.options, font);
     remeasure.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -48,13 +48,6 @@ export function crispGrid(
   };
 }
 
-/** CSS offset that moves a position at css onto the nearest device pixel. */
-export function pixelSnap(css: number, dpr: number): number {
-  if (!(dpr > 0)) return 0;
-  const off = (Math.round(css * dpr) - css * dpr) / dpr;
-  return Math.abs(off) < 1e-4 ? 0 : off;
-}
-
 export const LINE_HEIGHT_MIN = 1;
 export const LINE_HEIGHT_MAX = 1.4;
 export const FONT_SIZE_MIN = 9;

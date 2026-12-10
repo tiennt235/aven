@@ -162,6 +162,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@xterm/addon-webgl@0.20.0-beta.333': 48ffd37cc75513ac8270262f219f9e4352dde2e51f8a239aca75cbe4e852ddcf
+
 importers:
 
   .:
@@ -308,7 +311,7 @@ importers:
         version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340)
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340)
+        version: 0.20.0-beta.333(patch_hash=48ffd37cc75513ac8270262f219f9e4352dde2e51f8a239aca75cbe4e852ddcf)(@xterm/xterm@6.1.0-beta.340)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
         version: 6.1.0-beta.340
@@ -3331,7 +3334,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 
-  '@xterm/addon-webgl@0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340)':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=48ffd37cc75513ac8270262f219f9e4352dde2e51f8a239aca75cbe4e852ddcf)(@xterm/xterm@6.1.0-beta.340)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 

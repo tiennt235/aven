@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import { SessionSchema } from "@aven/protocol";
@@ -9,7 +9,7 @@ import { defaultSettings, getSettings, resetSettings, setSetting } from "./setti
 import { TerminalPane, terminalFontOptions } from "./TerminalPane.js";
 import { TerminalSettings } from "./TerminalSettings.js";
 import { softwareGpu } from "./webgl.js";
-import { clampLineHeight, crispGrid, dprStep, fitGrid, pixelSnap } from "./terminalGrid.js";
+import { clampLineHeight, crispGrid, dprStep, fitGrid } from "./terminalGrid.js";
 
 afterEach(() => resetSettings());
 
@@ -47,12 +47,7 @@ describe("crisp grid", () => {
     expect(crispGrid({ cols: 101, rows: 35 }, { width: 15.6, height: 39 }, 2)).toEqual({ cols: 101, rows: 34 });
   });
 
-  it("snaps an origin onto a device pixel", () => {
-    expect(pixelSnap(10, 1)).toBe(0);
-    expect(pixelSnap(10.5, 1)).toBeCloseTo(0.5); // rounds 10.5 up to 11
-    expect(pixelSnap(13, 1.5) * 1.5 + 13 * 1.5).toBeCloseTo(20);
-    expect(pixelSnap(12.25, 2)).toBeCloseTo(0.25);
-  });
+
 });
 
 describe("fit grid", () => {
@@ -145,11 +140,13 @@ describe("unicode widths", () => {
 });
 
 describe("terminal settings", () => {
-  it("defaults to line height 1, regular text and semibold bold", () => {
+  it("defaults to line height 1, regular text, bold at 700 and contrast 4.5 (VS Code's)", () => {
     const d = defaultSettings();
     expect(d.terminalLineHeight).toBe(1);
     expect(d.terminalFontWeight).toBe("normal");
-    expect(d.terminalFontWeightBold).toBe("600");
+    expect(d.terminalFontWeightBold).toBe("bold");
+    expect(d.terminalMinimumContrast).toBe(4.5);
+    expect(terminalFontOptions(d)).toMatchObject({ fontWeightBold: "bold", minimumContrastRatio: 4.5 });
     expect(d.terminalGpu).toBe("auto");
     expect(d.terminalLigatures).toBe(false);
     expect(d.terminalFontSize).toBe(/Mac/.test(navigator.platform) ? 13 : 14);
@@ -168,16 +165,33 @@ describe("terminal settings", () => {
     fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "15" } });
     fireEvent.change(screen.getByLabelText("GPU renderer"), { target: { value: "on" } });
     expect(getSettings().terminalGpu).toBe("on");
+    fireEvent.change(screen.getByLabelText("Minimum contrast"), { target: { value: "7" } });
+    expect(getSettings().terminalMinimumContrast).toBe(7);
+    fireEvent.change(screen.getByLabelText("Minimum contrast"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("GPU renderer"), { target: { value: "off" } });
     fireEvent.click(screen.getByLabelText(/Ligatures/));
     const family = screen.getByLabelText("Font family");
     fireEvent.change(family, { target: { value: "Fira Code" } });
     fireEvent.blur(family);
-    expect(getSettings()).toMatchObject({ terminalLineHeight: 1.2, terminalFontSize: 15, terminalGpu: "off", terminalLigatures: true, terminalFontFamily: "Fira Code" });
+    expect(getSettings()).toMatchObject({ terminalLineHeight: 1.2, terminalFontSize: 15, terminalGpu: "off", terminalLigatures: true, terminalFontFamily: "Fira Code", terminalMinimumContrast: 1 });
     expect(JSON.parse(localStorage.getItem("aven.settings")!)).toMatchObject({ terminalLineHeight: 1.2 });
     fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
     expect(getSettings().terminalLineHeight).toBe(1);
     expect(getSettings().terminalFontFamily).toBe("");
+    expect(getSettings().terminalMinimumContrast).toBe(4.5);
+  });
+
+  it("moves settings saved with the old bold default (600) to 700, keeping a 600 saved since", async () => {
+    const load = async (stored: object) => {
+      localStorage.setItem("aven.settings", JSON.stringify(stored));
+      vi.resetModules();
+      const fresh = await import("./settings.js");
+      localStorage.removeItem("aven.settings");
+      return fresh.getSettings();
+    };
+    expect((await load({ terminalFontWeightBold: "600", terminalFontSize: 15 })).terminalFontWeightBold).toBe("bold");
+    expect((await load({ terminalFontWeightBold: "500" })).terminalFontWeightBold).toBe("500");
+    expect((await load({ terminalFontWeightBold: "600", terminalMinimumContrast: 1 })).terminalFontWeightBold).toBe("600");
   });
 
   it("applies font changes to an open terminal", async () => {
@@ -193,5 +207,24 @@ describe("terminal settings", () => {
     expect(css()).toContain("font-size: 17px");
     act(() => setSetting("terminalFontFamily", "Fira Code"));
     expect(css()).toContain('font-family: "Fira Code", ');
+  });
+
+  it("applies the minimum contrast to an open terminal", () => {
+    const session = create(SessionSchema, { id: "ses-2", title: "zsh", cols: 80, rows: 24 });
+    const open = Terminal.prototype.open;
+    let opened: Terminal | undefined;
+    const spy = vi.spyOn(Terminal.prototype, "open").mockImplementation(function (this: Terminal, el: HTMLElement) {
+      opened = this;
+      open.call(this, el);
+    });
+    try {
+      render(<TerminalPane client={null} session={session} visible onClose={() => {}} />);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(opened?.options.minimumContrastRatio).toBe(4.5);
+    expect(opened?.options.fontWeightBold).toBe("bold");
+    act(() => setSetting("terminalMinimumContrast", 7));
+    expect(opened?.options.minimumContrastRatio).toBe(7);
   });
 });

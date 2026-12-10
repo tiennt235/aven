@@ -3,7 +3,7 @@ import type { Project, Worktree } from "@aven/protocol";
 import { HOST } from "./fleet.js";
 import { worktreeOrder } from "./model.js";
 import type { StoreState } from "./store.js";
-import { destinations, type Destination, type View } from "./view.js";
+import { agentsTabs, destinations, type AgentsTab, type Destination, type View } from "./view.js";
 
 /** Sidebar preferences kept on this client. */
 export interface NavPrefs {
@@ -58,6 +58,74 @@ function saveNavPrefs(p: NavPrefs): void {
     globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(p));
   } catch {
     // Storage full or blocked: the preference lasts until reload.
+  }
+}
+
+/**
+ * Where the user was on this client: the machine, the view, the active
+ * terminal tab per worktree and the last worktree per machine. Kept so a
+ * restart (Restart to update, quit and relaunch, a reload) opens on the same
+ * page; App drops a view whose worktree or machine is gone once it knows.
+ */
+export interface NavPlace {
+  machine: string;
+  view: View;
+  tabs: Record<string, string>;
+  lastWorktree: Record<string, string>;
+}
+
+const PLACE_KEY = "aven.nav.place";
+/** Entries kept per map: the most recent ones (insertion order). */
+const PLACE_MAX = 200;
+
+function stringMap(v: unknown): Record<string, string> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const entries = Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== "");
+  return Object.fromEntries(entries.slice(-PLACE_MAX));
+}
+
+/** A remembered view, without one-shot requests (Profiles' New menu); null when it is not one. */
+export function restoreView(v: unknown): View | null {
+  const o = v as { kind?: unknown; worktreeId?: unknown; tab?: unknown } | null;
+  if (!o || typeof o !== "object") return null;
+  switch (o.kind) {
+    case "home":
+    case "projects":
+    case "machines":
+    case "settings":
+      return { kind: o.kind };
+    case "agents":
+      return agentsTabs.includes(o.tab as AgentsTab) ? { kind: "agents", tab: o.tab as AgentsTab } : { kind: "agents" };
+    case "knowledge":
+      return typeof o.worktreeId === "string" && o.worktreeId ? { kind: "knowledge", worktreeId: o.worktreeId } : { kind: "knowledge" };
+    case "worktree":
+      return typeof o.worktreeId === "string" && o.worktreeId ? { kind: "worktree", worktreeId: o.worktreeId } : null;
+    default:
+      return null;
+  }
+}
+
+export function loadNavPlace(): NavPlace {
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(PLACE_KEY) ?? "null") as Partial<Record<keyof NavPlace, unknown>> | null;
+    const view = restoreView(raw?.view);
+    return {
+      machine: typeof raw?.machine === "string" ? raw.machine : HOST,
+      view: view ?? { kind: "home" },
+      tabs: stringMap(raw?.tabs),
+      lastWorktree: stringMap(raw?.lastWorktree),
+    };
+  } catch {
+    return { machine: HOST, view: { kind: "home" }, tabs: {}, lastWorktree: {} };
+  }
+}
+
+function saveNavPlace(p: NavPlace): void {
+  try {
+    const view = restoreView(p.view) ?? { kind: "home" };
+    globalThis.localStorage?.setItem(PLACE_KEY, JSON.stringify({ ...p, view }));
+  } catch {
+    // Storage full or blocked: the next start opens on Home.
   }
 }
 
@@ -156,15 +224,17 @@ export function navShortcut(
  * preferences (remembered in localStorage).
  */
 export function useNav() {
+  /** Where the last run left off (read once). */
+  const [place] = useState(loadNavPlace);
   /** The machine whose projects the sidebar and pages show. */
-  const [machine, setMachine] = useState<string>(HOST);
-  const [view, setView] = useState<View>({ kind: "home" });
+  const [machine, setMachine] = useState<string>(place.machine);
+  const [view, setView] = useState<View>(place.view);
   /** Narrow screens: the sidebar is a drawer (styles.css, max-width 720px). */
   const [drawerOpen, setDrawerOpen] = useState(false);
   /** Active terminal tab per `${machine}/${worktreeId}`. */
-  const [tabs, setTabs] = useState<Record<string, string>>({});
+  const [tabs, setTabs] = useState<Record<string, string>>(place.tabs);
   /** Last worktree opened per machine: where the Files view and knowledge start. */
-  const [lastWorktree, setLastWorktree] = useState<Record<string, string>>({});
+  const [lastWorktree, setLastWorktree] = useState<Record<string, string>>(place.lastWorktree);
   const [prefs, setPrefs] = useState<NavPrefs>(loadNavPrefs);
   /** In the drawer the sidebar is always full width; the rail preference waits for a wide window. */
   const narrow = useMedia(DRAWER_QUERY);
@@ -175,6 +245,7 @@ export function useNav() {
   const [transfersOpen, setTransfersOpen] = useState(false);
 
   useEffect(() => saveNavPrefs(prefs), [prefs]);
+  useEffect(() => saveNavPlace({ machine, view, tabs, lastWorktree }), [machine, view, tabs, lastWorktree]);
 
   useEffect(() => {
     if (!drawerOpen) return;

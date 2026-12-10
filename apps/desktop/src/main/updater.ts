@@ -160,6 +160,8 @@ export interface UpdaterDeps {
   currentVersion: string;
   settings: { get(): DesktopSettings; set(p: Partial<DesktopSettings>): DesktopSettings };
   openExternal: (url: string) => void;
+  /** Runs just before quitAndInstall quits the app (saves the window state). */
+  beforeInstall?: () => void;
   onView: (v: UpdateView) => void;
   now?: () => number;
   /** Delay before the first check; tests and the update gate shorten it. */
@@ -284,6 +286,11 @@ export class Updater {
     const s = this.status;
     if (s.state === "ready") {
       this.d.log?.(`installing ${s.version}`);
+      try {
+        this.d.beforeInstall?.();
+      } catch {
+        // Never stand in the way of the update.
+      }
       // Silent on Windows (no installer UI), and start the new version after.
       this.d.updater.quitAndInstall(true, true);
     } else if (s.state === "available" && s.manual) {

@@ -553,6 +553,15 @@ No other app shortcut uses K; Alt+arrows, Cmd/Ctrl+B and Cmd/Ctrl+K are checked 
 - Settings › Status bar turns machine stats and usage off separately; with both off the bar and its row go away. Stats are sampled by the daemon only while watched.
 - Phones (<= 720px): icons with the percentage for CPU and memory, and each CLI's fullest current window ("Claude 27%"); popovers span the width. The bar is marked `data-fab-avoid`, so the instant-session button sits above it; toasts move up by the bar's height.
 
+### Update card
+- `packages/ui/src/updates/UpdateCard.tsx`: the desktop's notice for a new version, a floating card in the window's bottom-right corner above the status bar (16px inset). 320px wide; on phones (<= 720px) the window's width less 16px each side. Surface elevated, 1px `--border`, 10px radius, Pop shadow: the toast family, one step larger. Its z-index sits under toasts, so a toast is never covered.
+- Layout: a 16px state icon (CircleArrowUp in sage; TriangleAlert in danger for a failure, with a danger-tinted border), then the title (14px semibold, "Aven 0.4.0 is ready"), one muted 13px line, and the actions right-aligned under the text: ghost **Later**, then the primary action.
+- Steps: a .deb's new version ("is available", the first line of the notes when it is 90 characters or fewer, else a "What's new" link to Settings › Updates; **Download** opens the release page and puts the card away for that run); a download the user started (a 4px sage bar on `--border` with a tabular percent; Later only); ready (**Restart to update**, and when terminals or agents run, "2 terminals and 1 agent keep running; Aven reconnects to them after the restart."); a failure after an update was found ("Update to Aven 0.4.0 failed", the error in danger, two lines at most, a Settings › Updates link, **Retry**). In-place installs download unseen, so their card first appears at ready. A failed check before any update was found stays in Settings › Updates.
+- Later, or Escape anywhere in the card, hides it for that version on this device (`aven.update.later`); a newer version shows it again. The sidebar pill, the palette and Settings › Updates stay the quiet way back.
+- Text is a `role="status"` polite live region; the card never takes focus. Links inside it are underlined (a sage word alone reads as plain text on the dark surface).
+- Placement: it measures the instant-session button and moves up above it (12px gap) only when they share the corner; in the other corners it stays put. It registers with `useOverlay`.
+- Motion: one entrance, 8px rise and fade over `--duration-panel` with `--ease-out`; the progress fill eases over `--duration-control`. Under reduced motion both land at once.
+
 ### Settings forms
 
 One pattern for every Settings section (Appearance, Remote access, Updates, Browser, Projects folder, Terminal, Status bar, Agents, Assistant). The rules live under "Settings form" in `styles.css`; sections use the shared classes and add no sizes of their own.

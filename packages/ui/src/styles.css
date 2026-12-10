@@ -576,7 +576,8 @@ textarea.input { resize: vertical; }
 }
 .ctx-scope b { font-weight: 600; color: var(--foreground); }
 .ctx-ports { display: flex; flex-direction: column; }
-.ctx-ports .ctx-foot { margin-top: auto; justify-content: flex-start; }
+/* Pinned to the panel's bottom even when the ports scroll, so the instant button keeps a fixed place above it. */
+.ctx-ports .ctx-foot { position: sticky; bottom: 0; margin-top: auto; justify-content: flex-start; background: var(--background); }
 .ctx-foot-link { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
 /* At 1024px and below: a sheet over the terminals from the right. */
 .ctx-panel.sheet {

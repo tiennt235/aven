@@ -11,6 +11,7 @@
 .instant-fab-root[hidden] { display: none; }
 .instant-fab {
   position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-xl);
+  font: inherit; font-size: var(--text-sm);
   border: 1px solid color-mix(in srgb, var(--aven-accent) 70%, var(--border)); background: var(--aven-accent); color: var(--on-accent);
   box-shadow: var(--shadow-pop); cursor: pointer;
   transition: transform var(--duration-control) var(--ease-out), box-shadow var(--duration-control) var(--ease-out);
@@ -23,6 +24,16 @@
   position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 6px; border-radius: var(--radius-lg);
   display: grid; place-items: center; font-size: var(--text-2xs); font-weight: 600; line-height: 1;
   background: var(--attention); color: var(--on-attention); border: 2px solid var(--background);
+}
+
+/* In the bottom-right corner the button floats over the worktree details (docked, or the side sheet), above
+   their footers (fab.ts). The lists under it end with a gutter as tall as the button and its insets, so their
+   last row can scroll out from under it. */
+body:has(.instant-fab-root.fab-br:not([hidden])) .ctx-panel:not([data-fab-avoid]) :is(.tree-scroll, .chg-groups, .ctx-pr, .ctx-info) {
+  padding-bottom: calc(46px + 2 * 16px);
+}
+body:has(.instant-fab-root.fab-br:not([hidden])) .ctx-panel:not([data-fab-avoid]) .ctx-ports > :has(+ .ctx-foot) {
+  margin-bottom: calc(46px + 2 * 16px);
 }
 
 /* The new-tab row: icon buttons only, their names in tooltips. */
@@ -42,6 +53,12 @@
   position: fixed; z-index: 40; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-float);
+}
+/* Dark (the theme engine's scheme, so a chosen theme counts too): Float's faint ring alone left the window's edge
+   reading like an in-flow panel on the near-black page. */
+:root[data-scheme="dark"] .instant-window:not(.sheet) {
+  /* The stronger border inside, a black hairline outside it: the lifted edge dark surfaces use. */
+  border-color: var(--border-strong); box-shadow: var(--shadow-float), 0 0 0 2px rgba(0, 0, 0, 0.6);
 }
 .instant-window[hidden] { display: none; }
 .instant-window.maximized { border-radius: var(--radius-lg); }

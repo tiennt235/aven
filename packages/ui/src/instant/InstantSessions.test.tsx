@@ -418,6 +418,13 @@ describe("instant sessions", () => {
     expect(fabAt()).toEqual([1024 - 16 - 46, 744 - 16 - 46]);
     docked.append(foot);
     await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 712 - 16 - 46]));
+    foot.remove();
+    // The Changes tab's commit box (message field and Commit button): above it, still at the window's right edge.
+    const commit = document.createElement("form");
+    commit.className = "chg-commit";
+    commit.getBoundingClientRect = () => rectOf({ left: 1024 - 300, right: 1024, top: 744 - 112, bottom: 744 });
+    docked.append(commit);
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 16 - 46, 632 - 16 - 46]));
     docked.remove();
     // A side panel that opts in (a web view, the assistant's sheet): beside it.
     const panel = document.createElement("aside");

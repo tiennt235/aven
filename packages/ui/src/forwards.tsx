@@ -13,7 +13,8 @@ import { useAction } from "./useAction.js";
 import "./forwards.css";
 
 /** Puts a forward's URL on the clipboard and says so (App: the shell's clipboard and a toast). */
-export type CopyUrl = (url: string) => void;
+/** Copies a URL (and toasts it); resolves true once copied, false when the clipboard refused. */
+export type CopyUrl = (url: string) => Promise<boolean>;
 
 /** The URL a forward serves on the host: http://127.0.0.1:<local>/. */
 export function forwardUrl(f: PortForward): string {
@@ -365,24 +366,36 @@ export function OpenUrlButton({ onClick, label = "Open" }: { onClick: () => void
 }
 
 /**
- * Copy a forward's URL: a Copy icon button that turns into a success Check named "Copied" for 1.6s, beside the
- * app's "Copied …" toast (the terminal link menu's Copy works the same way).
+ * Copy a forward's URL: a Copy icon button that turns into a success Check named "Copied" for 1.6s once the
+ * clipboard took it, or stays Copy in danger named "Not copied" when it refused, beside the app's toast (the
+ * terminal link menu's Copy works the same way).
  */
 export function CopyUrlButton({ url, onCopyUrl }: { url: string; onCopyUrl: CopyUrl }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
+    const t = setTimeout(() => setCopied(null), 1600);
     return () => clearTimeout(t);
   }, [copied]);
   return (
-    <IconButton
-      icon={copied ? Check : Copy}
-      iconSize={ICON.sm}
-      label={copied ? "Copied" : "Copy URL"}
-      className={copied ? "copied" : ""}
-      onClick={() => (onCopyUrl(url), setCopied(true))}
-    />
+    <>
+      <IconButton
+        icon={copied === "yes" ? Check : Copy}
+        iconSize={ICON.sm}
+        label={copied === "yes" ? "Copied" : copied === "failed" ? "Not copied" : "Copy URL"}
+        className={copied === "yes" ? "copied" : copied === "failed" ? "copy-failed" : ""}
+        onClick={() =>
+          // A copy that throws at once (no clipboard) is a failure too.
+          void new Promise<boolean>((resolve) => resolve(onCopyUrl(url))).then(
+            (ok) => setCopied(ok ? "yes" : "failed"),
+            () => setCopied("failed"),
+          )
+        }
+      />
+      <span className="sr-only" role="status">
+        {copied === "yes" ? "Copied" : copied === "failed" ? "Could not copy the URL" : ""}
+      </span>
+    </>
   );
 }
 

@@ -74,7 +74,7 @@ func TestLintLinksPlainMentions(t *testing.T) {
 		"`volume profile basics` in code, [volume profile basics](https://example.com) in a link, https://example.com/Volume-Profile-Basics.",
 		"```\nVolume profile basics in a fence\n```",
 		"## Volume profile basics as a heading",
-		"| col | Volume profile basics |", // first mention only: already linked above
+		"| col | Volume profile basics |",                    // first mention only: already linked above
 		"plain order flow and tape reading stay as they are", // the note links Order flow already
 	} {
 		if !strings.Contains(fixed, s) {

@@ -974,6 +974,7 @@ textarea.input { resize: vertical; }
 .port-actions { display: flex; gap: 2px; align-items: center; justify-content: flex-end; white-space: nowrap; }
 .port-actions > .btn, .port-actions > .tag { margin: 0 4px; }
 .icon-btn.copied, .icon-btn.copied:hover { color: var(--success); }
+.icon-btn.copy-failed, .icon-btn.copy-failed:hover { color: var(--danger); }
 .port-actions .tag { font-family: var(--font-code); }
 .link-btn { border: 0; background: transparent; padding: 0; color: var(--aven-accent); font: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .link-btn:hover { text-decoration: underline; }

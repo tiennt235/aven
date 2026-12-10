@@ -533,12 +533,13 @@ export function App({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [daemonNotice]);
 
-  /** Copies text and says so ("Copied <what>"). */
-  const copy = (text: string, what = text) => {
+  /** Copies text and says so ("Copied <what>"); resolves true once copied, false when the clipboard refused. */
+  const copy = (text: string, what = text): Promise<boolean> => {
     const write = copyText ?? ((t: string) => navigator.clipboard.writeText(t));
-    void write(text).then(
-      () => toast({ text: `Copied ${what}` }),
-      (e: unknown) => toast({ text: `Could not copy ${what}: ${copyFailure(e)}.`, bad: true }),
+    // A clipboard that is missing (an insecure origin) throws at once: still a failure to say.
+    return new Promise<void>((resolve) => resolve(write(text))).then(
+      () => (toast({ text: `Copied ${what}` }), true),
+      (e: unknown) => (toast({ text: `Could not copy ${what}: ${copyFailure(e)}.`, bad: true }), false),
     );
   };
   /** Copies a forward's URL and says so. */

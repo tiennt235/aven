@@ -484,7 +484,11 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             dragged.current = false;
             setKeyMove(false);
             fabPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: fabAt.left, top: fabAt.top, moved: false };
-            e.currentTarget.setPointerCapture?.(e.pointerId);
+            try {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            } catch {
+              // Not an active pointer (a synthetic event): the drag still follows moves over the button.
+            }
           }}
           onPointerMove={(e) => {
             const p = fabPointer.current;
@@ -502,7 +506,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
           onPointerUp={(e) => {
             const p = fabPointer.current;
             fabPointer.current = null;
-            if (p) e.currentTarget.releasePointerCapture?.(e.pointerId);
+            if (p && e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
             if (!p?.moved) return;
             dragged.current = true;
             setPlace(placeAt(fabAt.area, p.left + e.clientX - p.x, p.top + e.clientY - p.y));

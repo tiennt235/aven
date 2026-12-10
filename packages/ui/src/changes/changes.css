@@ -5,8 +5,8 @@
   --diff-add-bg: color-mix(in srgb, var(--success) 11%, var(--term-bg));
   --diff-del-bg: color-mix(in srgb, var(--danger) 10%, var(--term-bg));
   /* the words that changed inside a paired line (wordDiff.ts) */
-  --diff-add-strong: color-mix(in srgb, var(--success) 30%, var(--term-bg));
-  --diff-del-strong: color-mix(in srgb, var(--danger) 28%, var(--term-bg));
+  --diff-add-strong: color-mix(in srgb, var(--success) 42%, var(--term-bg));
+  --diff-del-strong: color-mix(in srgb, var(--danger) 40%, var(--term-bg));
 }
 .diff-add-n { color: var(--success); }
 .diff-del-n { color: var(--danger); }

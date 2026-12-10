@@ -111,7 +111,7 @@ const hc = BUILTIN_THEMES.find((t) => t.id === "high-contrast")!;
 describe.each(BUILTIN_THEMES.flatMap((t) => (["light", "dark"] as const).filter((s) => t[s]).map((s) => [`${t.name} ${s}`, t[s]!] as const)))("word tints, %s", (_n, v) => {
   it("keep diff text readable on the strong add and remove tints", () => {
     const min = v === hc.light || v === hc.dark ? 7 : 4.5;
-    expect(contrast(v.foreground, mix(v["term-bg"], v.success, 0.3))).toBeGreaterThanOrEqual(min);
-    expect(contrast(v.foreground, mix(v["term-bg"], v.danger, 0.28))).toBeGreaterThanOrEqual(min);
+    expect(contrast(v.foreground, mix(v["term-bg"], v.success, 0.42))).toBeGreaterThanOrEqual(min);
+    expect(contrast(v.foreground, mix(v["term-bg"], v.danger, 0.40))).toBeGreaterThanOrEqual(min);
   });
 });

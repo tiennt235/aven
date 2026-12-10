@@ -83,7 +83,7 @@ func (m *Manager) Register(srv *rpc.Server) {
 	// Input and resizes run inline so they apply in the order the client sent them.
 	srv.UnaryInline("write_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		req := f.GetWriteSession()
-		return nil, wireErr(m.Write(req.GetSessionId(), req.GetData()), req.GetSessionId())
+		return nil, wireErr(m.WriteUser(req.GetSessionId(), req.GetData()), req.GetSessionId())
 	})
 
 	srv.UnaryInline("resize_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {

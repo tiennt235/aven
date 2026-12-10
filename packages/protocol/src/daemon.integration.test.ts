@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AvenClient, AvenError, type Transport } from "./client.js";
 import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
+import { AgentSkillTarget } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 import { CloneFailureKind, SetupSource, WorktreeSetupState, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
@@ -116,6 +117,8 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
         AVEN_HOME: join(dir, "home"),
         // No usage from the user's own Codex sessions.
         CODEX_HOME: join(dir, "codex"),
+        // install_agent_skill writes here, not to the user's ~/.claude.
+        CLAUDE_CONFIG_DIR: join(dir, "claude"),
         // The fake CLIs must stay first on PATH.
         AVEN_SKIP_SHELL_PATH: "1",
         // Vault commits (add_aven_views, export_graph_canvas) need an identity.
@@ -839,5 +842,29 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await expect(client.gitCommit({ worktreeId: wt.id, message: "Again" })).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
     expect((await client.gitChanges(wt.id)).staged).toEqual([]);
     await client.removeProject(project.id);
+  });
+  it("keeps orchestration settings, lists dispatches and messages, and installs the agent skill", async () => {
+    const st = await client.getOrchestrationSettings();
+    expect(st).toMatchObject({ allowAgentActions: true, remote: false, maxWorkers: 0, maxDepth: 2, minFreeMemoryBytes: BigInt(2 * 1024 ** 3) });
+    expect(await client.setOrchestrationSettings({ minFreeMemoryBytes: BigInt(1024 ** 3), maxWorkers: 3 })).toMatchObject({
+      minFreeMemoryBytes: BigInt(1024 ** 3),
+      maxWorkers: 3,
+      allowAgentActions: true,
+    });
+    await client.setOrchestrationSettings({ minFreeMemoryBytes: BigInt(2 * 1024 ** 3), maxWorkers: 0 });
+    expect(await client.listDispatches()).toEqual([]);
+    expect(await client.listOrchestrationMessages()).toEqual([]);
+    await client.markOrchestrationMessagesRead([]);
+    await expect(client.stopDispatch("dsp_missing")).rejects.toThrow(/not found/);
+
+    const before = await client.getAgentSkills();
+    expect(before.targets.map((t) => [t.target, t.installed])).toEqual([
+      [AgentSkillTarget.CLAUDE_CODE, false],
+      [AgentSkillTarget.CODEX, false],
+    ]);
+    const after = await client.installAgentSkill(AgentSkillTarget.CLAUDE_CODE);
+    expect(after.targets[0]?.installed).toBe(true);
+    expect(readFileSync(join(dir, "claude", "skills", "aven-cli", "SKILL.md"), "utf8")).toContain("aven skills get aven-cli");
+    expect((await client.installAgentSkill(AgentSkillTarget.CLAUDE_CODE, true)).targets[0]?.installed).toBe(false);
   });
 });

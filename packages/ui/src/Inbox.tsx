@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { ArrowDownUp, Bell, CircleCheck, CircleX, GitPullRequest, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, Bell, CircleCheck, CircleX, GitPullRequest, MessageCircleQuestion, Sparkles, type LucideIcon } from "lucide-react";
 import { AgentStatus } from "@aven/protocol";
 import { Icon, ICON } from "./icons.js";
 import { age } from "./model.js";
@@ -11,6 +11,8 @@ import { EmptyState } from "./primitives/States.js";
 import type { Notifications } from "./useNotifications.js";
 
 const agentStatus: Partial<Record<NoticeKind, AgentStatus>> = {
+  "worker-done": AgentStatus.DONE,
+  "worker-failed": AgentStatus.ERROR,
   "needs-input": AgentStatus.NEEDS_INPUT,
   "agent-done": AgentStatus.DONE,
   "agent-error": AgentStatus.ERROR,
@@ -24,6 +26,7 @@ const kindIcon: Partial<Record<NoticeKind, LucideIcon>> = {
   "assistant-done": Sparkles,
   "assistant-error": Sparkles,
   "assistant-action": Sparkles,
+  "worker-question": MessageCircleQuestion,
 };
 /** Tone of a notice's leading icon; agents use their status mark. */
 const tone: Partial<Record<NoticeKind, string>> = {
@@ -33,6 +36,7 @@ const tone: Partial<Record<NoticeKind, string>> = {
   "checks-passing": "good",
   "changes-requested": "warn",
   "assistant-action": "warn",
+  "worker-question": "warn",
 };
 
 /**
@@ -90,7 +94,7 @@ export function Inbox({
           </button>
         </div>
         {notices.length === 0 ? (
-          <EmptyState title="Nothing new">Agents waiting or finishing, PR checks and reviews, and copies show up here while this window is open.</EmptyState>
+          <EmptyState title="Nothing new">Agents waiting or finishing, workers reporting, PR checks and reviews, and copies show up here while this window is open.</EmptyState>
         ) : (
           <ul className="notice-list" aria-label="Notifications">
             {notices.map((n) => (

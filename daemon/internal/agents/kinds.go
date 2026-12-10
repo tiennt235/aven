@@ -194,3 +194,9 @@ func shellQuote(s string) string {
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
+
+// IsKind reports whether id is an agent kind id (claude-code, codex, ...).
+func IsKind(id string) bool {
+	_, ok := findKind(id)
+	return ok
+}

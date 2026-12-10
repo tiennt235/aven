@@ -56,6 +56,7 @@ import { connectThemeHost, localThemeHost, themeContext, type ThemeHost } from "
 import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
 import { Icon, ICON } from "./icons.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
+import { AgentOrchestrationSettings } from "./orchestration/OrchestrationSettings.js";
 import { ProjectSetupContext, ProjectSetupDialog, type OpenProjectSetup } from "./create/ProjectSetup.js";
 import { AddProjectContext, AddProjectDialog, ProjectsFolderSettings, type AddProjectMachine, type AddProjectTab, type OpenAddProject } from "./addProject/index.js";
 import { StatusBar, useStatusBarVisible } from "./statusbar/index.js";
@@ -971,7 +972,12 @@ export function App({
                 pickDirectory={pickDirectory}
                 assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}
                 projectsFolder={<ProjectsFolderSettings machines={env.machines} />}
-                agentPermissions={<AgentPermissionSettings machines={env.machines} />}
+                agentPermissions={
+                  <>
+                    <AgentPermissionSettings machines={env.machines} />
+                    <AgentOrchestrationSettings machines={env.machines} />
+                  </>
+                }
                 updates={updates}
                 updateView={updateView}
               />

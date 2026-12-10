@@ -77,6 +77,16 @@ import {
   UsageSnapshotSchema,
   type MachineStats,
   type UsageSnapshot,
+  DispatchSchema,
+  DispatchStatus,
+  OrchestrationMessageSchema,
+  OrchestrationSettingsSchema,
+  AgentSkillTarget,
+  AgentSkillsSchema,
+  type Dispatch,
+  type OrchestrationMessage,
+  type OrchestrationSettings,
+  type AgentSkills,
 } from "@aven/protocol";
 import { FakeFs, FsError, parent } from "./fakeFs.js";
 import { AssistantFail, FakeAssistant, type Write } from "./fakeAssistant.js";
@@ -168,6 +178,16 @@ export class FakeDaemon {
   /** The machine's agent setting (get/set_agent_settings); the daemon's default is on. */
   skipPermissions = true;
   readonly unimplemented: Set<string>;
+  /** Worker dispatches and orchestration messages (orchestration.proto). */
+  readonly dispatches = new Map<string, Dispatch>();
+  readonly messages = new Map<string, OrchestrationMessage>();
+  orchestration: OrchestrationSettings = create(OrchestrationSettingsSchema, { allowAgentActions: true, minFreeMemoryBytes: BigInt(2 * 1024 ** 3), maxDepth: 2 });
+  agentSkills: AgentSkills = create(AgentSkillsSchema, {
+    targets: [
+      { target: AgentSkillTarget.CLAUDE_CODE, paths: ["/home/dev/.claude/skills/aven-cli/SKILL.md", "/home/dev/.claude/skills/aven-orchestration/SKILL.md"] },
+      { target: AgentSkillTarget.CODEX, paths: ["/home/dev/.codex/AGENTS.md"] },
+    ],
+  });
   /** Subscription usage per CLI (get_usage); set with setUsage. */
   readonly usage = new Map<string, UsageSnapshot>();
   /** What watch_machine_stats sends; null sends nothing. Set with setStats. */
@@ -533,6 +553,20 @@ export class FakeDaemon {
     const stats = this.stats;
     if (!stats) return;
     this.forStreams("watchMachineStats", undefined, (c, id) => c.reply({ id, body: { case: "machineStats", value: stats } }));
+  }
+
+  addDispatch(d: MessageInitShape<typeof DispatchSchema>): Dispatch {
+    const v = create(DispatchSchema, { id: `dsp_${this.dispatches.size + 1}`, status: DispatchStatus.RUNNING, depth: 1, ...d });
+    this.dispatches.set(v.id, v);
+    this.emit({ case: "dispatchUpserted", value: v });
+    return v;
+  }
+
+  addMessage(m: MessageInitShape<typeof OrchestrationMessageSchema>): OrchestrationMessage {
+    const v = create(OrchestrationMessageSchema, { id: `msg_${this.messages.size + 1}`, createdAtUnixMs: BigInt(Date.now()), ...m });
+    this.messages.set(v.id, v);
+    this.emit({ case: "orchestrationMessageUpserted", value: v });
+    return v;
   }
 
   emit(kind: EventKind): void {
@@ -1089,6 +1123,40 @@ export class FakeDaemon {
           this.emit({ case: "agentSettingsChanged", value: create(AgentSettingsSchema, { skipPermissions: this.skipPermissions }) });
         }
         return { case: "agentSettings", value: { skipPermissions: this.skipPermissions } };
+      case "listDispatches":
+        return { case: "dispatchList", value: { dispatches: [...this.dispatches.values()] } };
+      case "stopDispatch": {
+        const d = this.dispatches.get(x.value.dispatchId);
+        if (!d) throw new Fail(ErrorCode.NOT_FOUND, "dispatch not found");
+        const next = create(DispatchSchema, { ...d, status: DispatchStatus.STOPPED, summary: "Stopped from Aven" });
+        this.dispatches.set(d.id, next);
+        if (this.agents.has(d.workerAgentId)) this.setAgentStatus(d.workerAgentId, AgentStatus.DONE);
+        this.emit({ case: "dispatchUpserted", value: next });
+        return { case: "dispatch", value: next };
+      }
+      case "listOrchestrationMessages":
+        return { case: "orchestrationMessageList", value: { messages: [...this.messages.values()].reverse() } };
+      case "getOrchestrationSettings":
+        return { case: "orchestrationSettings", value: this.orchestration };
+      case "setOrchestrationSettings": {
+        const r = x.value;
+        this.orchestration = create(OrchestrationSettingsSchema, {
+          ...this.orchestration,
+          ...(r.allowAgentActions !== undefined ? { allowAgentActions: r.allowAgentActions } : {}),
+          ...(r.maxWorkers !== undefined ? { maxWorkers: r.maxWorkers } : {}),
+          ...(r.minFreeMemoryBytes !== undefined ? { minFreeMemoryBytes: r.minFreeMemoryBytes } : {}),
+        });
+        return { case: "orchestrationSettings", value: this.orchestration };
+      }
+      case "getAgentSkills":
+        return { case: "agentSkills", value: this.agentSkills };
+      case "installAgentSkill": {
+        const { target, remove } = x.value;
+        this.agentSkills = create(AgentSkillsSchema, {
+          targets: this.agentSkills.targets.map((t) => (t.target === target ? { ...t, installed: !remove } : t)),
+        });
+        return { case: "agentSkills", value: this.agentSkills };
+      }
       case "listAgents": {
         const { worktreeId: wid, instant } = x.value;
         return { case: "agentList", value: { agents: [...this.agents.values()].filter((a) => (!wid || a.worktreeId === wid) && (!instant || a.instant)) } };

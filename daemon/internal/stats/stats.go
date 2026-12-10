@@ -188,3 +188,15 @@ func (s *Service) disks(ctx context.Context) []*avenv1.DiskUsage {
 }
 
 func clamp(p float64) float64 { return min(max(p, 0), 100) }
+
+// AvailableMemory is the memory new processes can use without swapping:
+// MemAvailable on Linux, free + inactive + speculative pages on macOS (the
+// same figures the stats panel shows as total minus used). ok is false when
+// the OS gave no figure.
+func AvailableMemory() (avail uint64, ok bool) {
+	m := osReader().memory()
+	if !m.ok || m.used > m.total {
+		return 0, false
+	}
+	return m.total - m.used, true
+}

@@ -21,6 +21,28 @@ if (params.has("bigvault")) {
 if (params.has("noauth")) {
   daemon.github = { ...daemon.github, authenticated: false, login: "", source: "", error: "gh: not logged in to any GitHub hosts" };
 }
+// ?workers: an agent that started three workers through `aven orchestration worker-start` (sidebar rows, inbox).
+if (params.has("workers")) {
+  const { DispatchStatus, OrchestrationMessageType } = await import("@aven/protocol");
+  const wts = [...daemon.worktrees.values()];
+  const home = wts.find((w) => !w.isMain) ?? wts[0]!;
+  const coord = [...daemon.agents.values()].find((a) => a.worktreeId === home.id) ?? daemon.addAgent({ worktreeId: home.id, kind: "claude-code", status: AgentStatus.IDLE });
+  const spawn = (name: string, status: AgentStatus) => {
+    const wt = daemon.addWorktree({ projectId: home.projectId, path: `/home/dev/aven/workspaces/aven/${name}`, branch: name });
+    return { wt, a: daemon.addAgent({ worktreeId: wt.id, kind: "claude-code", status, parentAgentId: coord.id }) };
+  };
+  const w1 = spawn("redirect-tests-k3fx", AgentStatus.WORKING);
+  const w2 = spawn("login-copy-9q2m", AgentStatus.IDLE);
+  const w3 = spawn("oauth-retry-p7dd", AgentStatus.NEEDS_INPUT);
+  const base = { coordinatorAgentId: coord.id, coordinatorSessionId: coord.sessionId };
+  daemon.addDispatch({ ...base, workerAgentId: w2.a.id, worktreeId: w2.wt.id, taskTitle: "Fix the login page copy", status: DispatchStatus.DONE, summary: "Copy fixed in three places; tests pass." });
+  const d3 = daemon.addDispatch({ ...base, workerAgentId: w3.a.id, worktreeId: w3.wt.id, taskTitle: "Retry OAuth token refresh with backoff" });
+  daemon.addDispatch({ ...base, workerAgentId: w1.a.id, worktreeId: w1.wt.id, taskTitle: "Add redirect tests for the login flow" });
+  setTimeout(() => {
+    daemon.addMessage({ dispatchId: d3.id, type: OrchestrationMessageType.QUESTION, subject: "Keep the old refresh endpoint?", body: "Keep the old refresh endpoint?", toAgentId: coord.id });
+    daemon.addMessage({ type: OrchestrationMessageType.WORKER_DONE, dispatchId: [...daemon.dispatches.values()][0]!.id, subject: "Done: Fix the login page copy", body: "Copy fixed in three places; tests pass.", toAgentId: coord.id });
+  }, 2500);
+}
 const conn = fakeConnection(daemon);
 conn.connect();
 

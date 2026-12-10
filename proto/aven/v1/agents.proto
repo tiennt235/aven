@@ -81,6 +81,9 @@ message Agent {
   // Waiting for the worktree's setup script before its CLI starts, or not
   // started because the setup failed. start_agent_now starts it anyway.
   AgentSetupWait setup_wait = 20;
+  // The agent that started this one through the `aven` CLI; empty when
+  // the user started it.
+  string parent_agent_id = 21;
 }
 
 enum AgentSetupWait {
@@ -134,6 +137,9 @@ message StartAgentRequest {
   // Unset: the profile's skip_permissions, else the machine's
   // AgentSettings.skip_permissions. Kinds without a flag ignore it.
   optional bool skip_permissions = 10;
+  // Set by the daemon for agents an agent starts (agent_command); see
+  // Agent.parent_agent_id.
+  string parent_agent_id = 11;
 }
 
 message StopAgentRequest {

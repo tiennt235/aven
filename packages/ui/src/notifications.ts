@@ -1,4 +1,15 @@
-import { AgentStatus, ChecksState, ReviewDecision, TransferState, type Agent, type Transfer, type WorktreePullRequest } from "@aven/protocol";
+import {
+  AgentStatus,
+  ChecksState,
+  DispatchStatus,
+  OrchestrationMessageType,
+  ReviewDecision,
+  TransferState,
+  type Agent,
+  type OrchestrationMessage,
+  type Transfer,
+  type WorktreePullRequest,
+} from "@aven/protocol";
 import { baseName } from "./files.js";
 import { worktreeLabel } from "./model.js";
 import type { StoreState } from "./store.js";
@@ -14,7 +25,10 @@ export type NoticeKind =
   | "transfer-failed"
   | "assistant-done"
   | "assistant-error"
-  | "assistant-action";
+  | "assistant-action"
+  | "worker-done"
+  | "worker-question"
+  | "worker-failed";
 
 /** What opening a notice shows. */
 export type NoticeTarget =
@@ -120,6 +134,47 @@ function transferNotice(machine: string, prev: Transfer | undefined, t: Transfer
 }
 
 /**
+ * A worker's message to its coordinator: done, a question or escalation,
+ * or Aven saying it exited without reporting. Opening it shows the
+ * coordinator's terminal, where the agent reads it with `aven orchestration check`.
+ */
+function messageNotice(machine: string, state: StoreState, m: OrchestrationMessage, now: number): Notice | null {
+  const d = state.dispatches.get(m.dispatchId);
+  let kind: NoticeKind;
+  let title = m.subject;
+  switch (m.type) {
+    case OrchestrationMessageType.WORKER_DONE:
+      kind = d?.status === DispatchStatus.FAILED ? "worker-failed" : "worker-done";
+      break;
+    case OrchestrationMessageType.QUESTION:
+    case OrchestrationMessageType.ESCALATION:
+      kind = "worker-question";
+      title = `Worker asks: ${m.subject}`;
+      break;
+    case OrchestrationMessageType.SYSTEM:
+      // Aven settled the dispatch: stopped reads as done, the rest failed.
+      kind = d?.status === DispatchStatus.STOPPED || d?.status === DispatchStatus.DONE ? "worker-done" : "worker-failed";
+      break;
+    default:
+      return null;
+  }
+  const coord = m.toAgentId ? state.agents.get(m.toAgentId) : undefined;
+  const sessionId = coord?.sessionId ?? m.toSessionId;
+  const worktreeId = coord?.worktreeId ?? state.sessions.get(m.toSessionId)?.worktreeId ?? "";
+  return {
+    id: `${machine}:msg:${m.id}`,
+    kind,
+    machine,
+    title,
+    where: d ? where(state, d.worktreeId) : "",
+    // A question's body is usually its subject again: no second copy.
+    detail: m.body.trim() === m.subject.trim() ? "" : (m.body.split("\n")[0] ?? ""),
+    atUnixMs: now,
+    target: sessionId ? { kind: "session", machine, worktreeId, sessionId } : { kind: "worktree", machine, worktreeId: d?.worktreeId ?? worktreeId },
+  };
+}
+
+/**
  * The notices one machine's store change means. Nothing before the first
  * listing has loaded, so connecting (or a machine joining) is never news;
  * after that, a re-listing that finds the same state adds nothing.
@@ -136,6 +191,13 @@ export function deriveNotices(machine: string, prev: StoreState | undefined, nex
   }
   if (next.prs !== prev.prs) {
     for (const p of next.prs.values()) out.push(...prNotices(machine, next, prev.prs.get(p.worktreeId), p, now));
+  }
+  if (next.messages !== prev.messages) {
+    for (const m of next.messages.values()) {
+      if (prev.messages.has(m.id) || m.read) continue;
+      const n = messageNotice(machine, next, m, now);
+      if (n) out.push(n);
+    }
   }
   if (next.transfers !== prev.transfers) {
     for (const t of next.transfers.values()) {

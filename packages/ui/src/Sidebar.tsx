@@ -18,6 +18,7 @@ import { MachineState, TransferState, type Agent, type Project, type Worktree, t
 import type { ConnectionStatus } from "./connection.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
 import { NewWorktreeModal } from "./create/NewWorktreeModal.js";
+import { WorkerRows, workersOf } from "./orchestration/Workers.js";
 import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
@@ -329,12 +330,13 @@ function ProjectsSection({
 }
 
 /** Projects and their worktrees on the selected machine, with PR, change and agent marks. */
-const TREE_ROW = ".nav-row.project, .nav-row.worktree";
+const TREE_ROW = ".nav-row.project, .nav-row.worktree, .nav-row.worker";
 
 /**
  * Tree keys: Up/Down/Home/End move between visible rows; Right expands a
  * project, or moves into its first worktree; Left collapses it, or moves
- * from a worktree up to its project. Enter and Space are the buttons' own.
+ * from a worktree up to its project (from a worker, up to its worktree).
+ * Enter and Space are the buttons' own.
  */
 function treeKeys(e: KeyboardEvent<HTMLUListElement>) {
   const row = (e.target as HTMLElement).closest<HTMLElement>(TREE_ROW);
@@ -351,6 +353,8 @@ function treeKeys(e: KeyboardEvent<HTMLUListElement>) {
     e.preventDefault();
     if (project) {
       if (open) row.click();
+    } else if (row.matches(".worker")) {
+      row.closest("ul.workers")?.closest("li")?.querySelector<HTMLElement>(".nav-row.worktree")?.focus();
     } else {
       row.closest("ul.nested")?.closest("li")?.querySelector<HTMLElement>(".nav-row.project")?.focus();
     }
@@ -392,6 +396,7 @@ function ProjectTree({
             store={store}
             project={p}
             worktrees={projectWorktrees(state, p.id)}
+            state={state}
             agents={state.agents}
             prs={state.prs}
             view={nav.view}
@@ -409,6 +414,7 @@ function ProjectTree({
 
 function ProjectNode({
   store,
+  state,
   project,
   worktrees,
   agents,
@@ -422,6 +428,7 @@ function ProjectNode({
   connected,
 }: {
   store: Store;
+  state: StoreState;
   project: Project;
   worktrees: Worktree[];
   agents: ReadonlyMap<string, Agent>;
@@ -510,6 +517,16 @@ function ProjectNode({
                     />
                   ))}
                 </button>
+                <WorkerRows
+                  store={store}
+                  state={state}
+                  workers={workersOf(state, w.id)}
+                  worktreeLabel={(id) => {
+                    const wt = state.worktrees.get(id);
+                    return wt ? worktreeLabel(wt, project.name) : id;
+                  }}
+                  onOpen={(d) => onView({ kind: "worktree", worktreeId: d.worktreeId })}
+                />
               </li>
             );
           })}

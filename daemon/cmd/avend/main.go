@@ -17,6 +17,7 @@ import (
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/access"
+	"github.com/tiennt235/aven/daemon/internal/agentcli"
 	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/assistant"
 	"github.com/tiennt235/aven/daemon/internal/events"
@@ -24,6 +25,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/github"
 	"github.com/tiennt235/aven/daemon/internal/knowledge"
 	"github.com/tiennt235/aven/daemon/internal/machines"
+	"github.com/tiennt235/aven/daemon/internal/orchestration"
 	"github.com/tiennt235/aven/daemon/internal/paths"
 	"github.com/tiennt235/aven/daemon/internal/ports"
 	"github.com/tiennt235/aven/daemon/internal/projects"
@@ -70,11 +72,18 @@ func run(args []string) error {
 	case "mcp":
 		// The assistant's MCP server, started by the agent CLI of a run.
 		return assistant.RunMCP(args)
+	case "cli":
+		// The aven command (the shim in every session's PATH runs this).
+		os.Exit(agentcli.Run(context.Background(), args, agentcli.EnvFromOS()))
+		return nil
+	case "worktree", "terminal", "agent", "orchestration", "skills":
+		os.Exit(agentcli.Run(context.Background(), append([]string{cmd}, args...), agentcli.EnvFromOS()))
+		return nil
 	case "version":
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, statusline, mcp, version)", cmd)
+		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, statusline, mcp, cli, worktree, terminal, agent, orchestration, skills, version)", cmd)
 	}
 }
 
@@ -102,6 +111,7 @@ func serve(args []string) error {
 	binaryDir := fs.String("binary-dir", filepath.Dir(filepath.Dir(self)), "directory with <os>-<arch>/avend builds for remotes")
 	webDir := fs.String("web-dir", "", "built web client served to paired devices (default: <binary-dir>/../web, or apps/web/dist in a source checkout)")
 	verbose := fs.Bool("v", false, "debug logging")
+	remote := fs.Bool("remote", false, "this daemon runs on a remote machine (set by avend proxy): agents may not change anything until the user allows it")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -175,6 +185,12 @@ func serve(args []string) error {
 	// resumable ("ended by restart") instead of exiting with SIGHUP's code.
 	defer ag.Shutdown()
 
+	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{Remote: *remote, Log: log})
+	if err != nil {
+		return err
+	}
+	go orch.Run(ctx)
+
 	gh := github.New(bus, proj, github.Options{})
 	go gh.Run(ctx)
 
@@ -193,6 +209,9 @@ func serve(args []string) error {
 	// Sessions inherit the daemon's env: URL opens from any terminal or
 	// agent reach the client through `avend open`.
 	shimDir := filepath.Join(dataDir, "shims")
+	if err := agentcli.InstallShim(shimDir, self, *socket); err != nil {
+		log.Warn("aven command unavailable", "err", err)
+	}
 	if err := ports.InstallShims(shimDir, self, *socket); err != nil {
 		log.Warn("url shims unavailable", "err", err)
 	} else {
@@ -238,6 +257,7 @@ func serve(args []string) error {
 	proj.Register(srv)
 	terms.Register(srv)
 	ag.Register(srv)
+	orch.Register(srv)
 	gh.Register(srv)
 	mach.Register(srv)
 	fsvc.Register(srv)

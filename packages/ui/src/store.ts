@@ -22,6 +22,8 @@ import type {
   Session,
   SshConfigHost,
   Subscription,
+  Dispatch,
+  OrchestrationMessage,
   Transfer,
   UsageSnapshot,
   Worktree,
@@ -44,7 +46,9 @@ export type Section =
   | "transfers"
   | "ports"
   | "forwards"
-  | "browsers";
+  | "browsers"
+  | "dispatches"
+  | "messages";
 
 /** Everything the UI shows about one daemon. Replaced, never mutated. */
 export interface StoreState {
@@ -76,6 +80,10 @@ export interface StoreState {
   browsers: ReadonlyMap<string, BrowserInstance>;
   /** Chromium found on this machine ("" when none); null until listed. */
   browserExecutable: string | null;
+  /** Workers agents started through `aven orchestration worker-start`, by dispatch id. */
+  dispatches: ReadonlyMap<string, Dispatch>;
+  /** Messages between coordinators and workers (the newest 200), by id. */
+  messages: ReadonlyMap<string, OrchestrationMessage>;
   /** True once the first full list finished (successfully or not). */
   loaded: boolean;
   /** Last failure per section, cleared when that section loads again. */
@@ -92,6 +100,8 @@ type Items = {
   transfers: Transfer;
   forwards: PortForward;
   browsers: BrowserInstance;
+  dispatches: Dispatch;
+  messages: OrchestrationMessage;
 };
 type Keyed = keyof Items;
 type Item<K extends Keyed> = Items[K];
@@ -114,6 +124,8 @@ const empty: StoreState = {
   autoForward: new Set(),
   browsers: new Map(),
   browserExecutable: null,
+  dispatches: new Map(),
+  messages: new Map(),
   loaded: false,
   errors: {},
 };
@@ -303,6 +315,11 @@ export class Store {
       : this.reload("sessions", (c) => c.listSessions(), () => true);
     await reload.catch(() => {});
     return a;
+  }
+
+  /** Stops a worker an agent started; its dispatch becomes STOPPED. */
+  async stopDispatch(dispatchId: string): Promise<void> {
+    this.put("dispatches", await this.need().stopDispatch(dispatchId));
   }
 
   async stopAgent(agentId: string): Promise<void> {
@@ -539,9 +556,12 @@ export class Store {
       c.listPorts(),
       this.host ? c.listPortForwards() : Promise.resolve(null),
       c.listBrowsers(),
+      // An older avend has no orchestration: no workers to show.
+      orNone(() => c.listDispatches()),
+      orNone(() => c.listOrchestrationMessages()),
     ]);
     if (!current()) return;
-    const [info, projects, worktrees, sessions, agents, kinds, agentSettings, github, prs, machines, transfers, ports, forwards, browsers] = results;
+    const [info, projects, worktrees, sessions, agents, kinds, agentSettings, github, prs, machines, transfers, ports, forwards, browsers, dispatches, messages] = results;
     const next: Partial<StoreState> = { loaded: true };
     const errors = { ...this.state.errors };
     const take = <T>(section: Section, r: PromiseSettledResult<T>, ok: (v: T) => void) => {
@@ -572,6 +592,8 @@ export class Store {
       next.browsers = byId(v.browsers);
       next.browserExecutable = v.executable;
     });
+    take("dispatches", dispatches, (v) => (next.dispatches = byId(v)));
+    take("messages", messages, (v) => (next.messages = byId(v)));
     // A successful re-list means the event stream is back; keep its error only if it is still unsupported.
     if (!this.eventsUnsupported) delete errors.events;
     this.set({ ...next, errors });
@@ -619,6 +641,10 @@ export class Store {
         return this.drop("machines", k.value);
       case "transferUpserted":
         return this.put("transfers", k.value);
+      case "dispatchUpserted":
+        return this.put("dispatches", k.value);
+      case "orchestrationMessageUpserted":
+        return this.put("messages", k.value);
       case "portsChanged":
         return this.set({ ports: k.value.ports });
       case "portForwardUpserted":
@@ -671,6 +697,16 @@ export class Store {
   private set(patch: Partial<StoreState>): void {
     this.state = { ...this.state, ...patch };
     this.subs.forEach((cb) => cb());
+  }
+}
+
+/** list(), or an empty list when the daemon (or a test double) has no such call. */
+async function orNone<T>(list: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await list();
+  } catch (e) {
+    if (isUnimplemented(e) || e instanceof TypeError) return [];
+    throw e;
   }
 }
 

@@ -139,6 +139,8 @@ Dashboard: all agents across machines, filter by status; "needs input" pushes a 
 
 Restart (`restart_agent`): an ended agent (its PTY exited: crash, killed CLI, reboot, avend restart) starts again as a new session of the same agent id, with the same kind, worktree or cwd, profile, argv and skip-permissions mode, and no prompt. Resume continues the conversation: Claude Code `--resume <session_id>` (the id from its SessionStart hook), else `--continue` in the cwd; Codex `codex resume --last` (not checked against a codex binary). Agents an avend restart ended are marked `ended_by_restart` and offered in Home › Needs you; nothing restarts on its own.
 
+Agents drive Aven themselves through the `aven` command in every Aven terminal (worktrees, terminals, agents, and coordinator/worker orchestration with messages and notices): docs/agent-cli.md.
+
 ### 5.4 Agent profiles
 YAML in `~/.aven/profiles/*.yaml` (synced with the vault repo optionally):
 ```yaml

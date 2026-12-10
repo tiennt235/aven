@@ -35,6 +35,14 @@ import type {
 } from "./gen/aven/v1/assistant_pb.js";
 import type { Device, Pairing, RemoteAccess, SetRemoteAccessRequestSchema } from "./gen/aven/v1/access_pb.js";
 import type {
+  AgentSkills,
+  AgentSkillTarget,
+  Dispatch,
+  OrchestrationMessage,
+  OrchestrationSettings,
+  SetOrchestrationSettingsRequestSchema,
+} from "./gen/aven/v1/orchestration_pb.js";
+import type {
   AgentKind,
   AgentSettings,
   SetAgentSettingsRequestSchema,
@@ -364,6 +372,43 @@ export class AvenClient {
 
   restartAgent(agentId: string, resume: boolean, cols = 120, rows = 32): Promise<Agent> {
     return this.request({ case: "restartAgent", value: { agentId, resume, cols, rows } }, "agent");
+  }
+
+  /** Worker dispatches agents started through `aven orchestration`; coordinator (agent or session id) filters. */
+  async listDispatches(coordinator = ""): Promise<Dispatch[]> {
+    return (await this.request({ case: "listDispatches", value: { coordinator } }, "dispatchList")).dispatches;
+  }
+
+  /** Stops a dispatch's worker agent; the dispatch becomes STOPPED. */
+  stopDispatch(dispatchId: string): Promise<Dispatch> {
+    return this.request({ case: "stopDispatch", value: { dispatchId } }, "dispatch");
+  }
+
+  /** Orchestration messages, newest first; party (agent or session id) filters. */
+  async listOrchestrationMessages(party = "", limit = 0): Promise<OrchestrationMessage[]> {
+    return (await this.request({ case: "listOrchestrationMessages", value: { party, limit } }, "orchestrationMessageList")).messages;
+  }
+
+  async markOrchestrationMessagesRead(messageIds: string[]): Promise<void> {
+    await this.request({ case: "markOrchestrationMessagesRead", value: { messageIds } }, "ok");
+  }
+
+  getOrchestrationSettings(): Promise<OrchestrationSettings> {
+    return this.request({ case: "getOrchestrationSettings", value: {} }, "orchestrationSettings");
+  }
+
+  /** Changes the fields set in req; the rest stay as they are. */
+  setOrchestrationSettings(req: Init<typeof SetOrchestrationSettingsRequestSchema>): Promise<OrchestrationSettings> {
+    return this.request({ case: "setOrchestrationSettings", value: req }, "orchestrationSettings");
+  }
+
+  getAgentSkills(): Promise<AgentSkills> {
+    return this.request({ case: "getAgentSkills", value: {} }, "agentSkills");
+  }
+
+  /** Writes (or removes) the Aven skill for one agent CLI; only on the user's click. */
+  installAgentSkill(target: AgentSkillTarget, remove = false): Promise<AgentSkills> {
+    return this.request({ case: "installAgentSkill", value: { target, remove } }, "agentSkills");
   }
 
   async stopAgent(agentId: string): Promise<void> {

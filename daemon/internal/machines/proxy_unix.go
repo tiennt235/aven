@@ -33,7 +33,8 @@ func startDaemon() error {
 		return err
 	}
 	defer logf.Close()
-	cmd := exec.Command(self, "serve")
+	// --remote: agents on a remote change nothing until the user allows it.
+	cmd := exec.Command(self, "serve", "--remote")
 	cmd.Stdin = nil // /dev/null
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

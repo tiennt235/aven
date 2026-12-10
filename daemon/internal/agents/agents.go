@@ -163,6 +163,8 @@ var migrations = []string{
 	`ALTER TABLE agents ADD COLUMN ended_by_restart INTEGER NOT NULL DEFAULT 0`,
 	// Agent.setup_wait (AgentSetupWait).
 	`ALTER TABLE agents ADD COLUMN setup_wait INTEGER NOT NULL DEFAULT 0`,
+	// Agent.parent_agent_id: the agent that started it through `aven`.
+	`ALTER TABLE agents ADD COLUMN parent_agent_id TEXT NOT NULL DEFAULT ''`,
 }
 
 // endedByRestartDetail is the status detail of agents a daemon restart ended.
@@ -385,6 +387,7 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		Instant:         req.GetInstant(),
 		Argv:            req.GetArgv(),
 		Resumable:       canResume(k.id),
+		ParentAgentId:   req.GetParentAgentId(),
 	}
 	cwd := ""
 	if a.Instant {
@@ -829,10 +832,10 @@ func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
 		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions, a.RunningSubagents,
-		string(argv), a.CliSessionId, a.EndedByRestart, a.SetupWait)
+		string(argv), a.CliSessionId, a.EndedByRestart, a.SetupWait, a.ParentAgentId)
 	if err == nil {
 		s.publish(a)
 	}
@@ -843,7 +846,7 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart, setup_wait`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart, setup_wait, parent_agent_id`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
@@ -852,7 +855,7 @@ func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	var wait int32
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
 		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions, &a.RunningSubagents,
-		&argv, &a.CliSessionId, &a.EndedByRestart, &wait)
+		&argv, &a.CliSessionId, &a.EndedByRestart, &wait, &a.ParentAgentId)
 	if err != nil {
 		return nil, err
 	}

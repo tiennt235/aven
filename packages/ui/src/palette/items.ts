@@ -7,7 +7,7 @@ import type { UpdateCommand, UpdateView } from "../updates/types.js";
 import { bestScore } from "./match.js";
 import { agentEnded, canResume } from "../agents/Restart.js";
 
-export type PaletteGroup = "Recent" | "Actions" | "Go to" | "Projects" | "Worktrees" | "Agents" | "Sessions" | "Ask AVEN";
+export type PaletteGroup = "Recent" | "Actions" | "Go to" | "Projects" | "Worktrees" | "Agents" | "Sessions" | "Ask Aven";
 export const groupOrder: PaletteGroup[] = ["Recent", "Actions", "Go to", "Worktrees", "Agents", "Sessions", "Projects"];
 
 export interface PaletteItem {

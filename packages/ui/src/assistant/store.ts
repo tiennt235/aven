@@ -49,7 +49,7 @@ export interface AssistantState {
   settingsError: string | null;
   /** A run said the CLI is not logged in (the pill says so until a run succeeds). */
   notLoggedIn: boolean;
-  /** Text to put in the composer (palette's "Ask AVEN"), with a counter so the same text twice still lands. */
+  /** Text to put in the composer (palette's "Ask Aven"), with a counter so the same text twice still lands. */
   draft: { text: string; seq: number };
   /** Why Run or Dismiss failed to reach the daemon, per action id (the card shows it). */
   actionErrors: ReadonlyMap<string, string>;

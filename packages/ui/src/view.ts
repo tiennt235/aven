@@ -19,9 +19,9 @@ export type View =
       tab?: AgentsTab;
       /** Quick create: open Profiles' New menu (a new number each time). */
       newProfile?: number;
-      /** AVEN's Edit…: open this profile unsaved in the editor (a new seq each time). */
+      /** Aven's Edit…: open this profile unsaved in the editor (a new seq each time). */
       profileDraft?: ProfileDraftRequest;
-      /** A profile saved elsewhere (AVEN's Save): reload the list and select it (a new seq each time). */
+      /** A profile saved elsewhere (Aven's Save): reload the list and select it (a new seq each time). */
       savedProfile?: { name: string; seq: number };
     }
   | { kind: "knowledge"; worktreeId?: string }

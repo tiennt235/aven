@@ -59,7 +59,7 @@ describe("Command palette", () => {
     type("zzz");
     expect(within(palette()).getByText("Nothing matches “zzz”")).toBeTruthy();
     // Only the assistant is left to ask.
-    expect(within(palette()).getAllByRole("option").map((o) => o.textContent)).toEqual(["Ask AVEN: zzz"]);
+    expect(within(palette()).getAllByRole("option").map((o) => o.textContent)).toEqual(["Ask Aven: zzz"]);
     key("Escape");
     expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
     expect(document.activeElement).toBe(before);

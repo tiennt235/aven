@@ -1,4 +1,4 @@
-/* AVEN assistant (docs/specs/assistant.md §5; DESIGN.md, "Assistant panel").
+/* Aven assistant (docs/specs/assistant.md §5; DESIGN.md, "Assistant panel").
    A column at the window's right edge, 360 to 480px; a full-screen sheet
    at phone width. Same tokens as styles.css. */
 
@@ -29,7 +29,7 @@
 .asst-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .asst-body > .state-block { padding: 8px 0; }
 
-/* Messages: the user's in a quiet bubble on the right, AVEN's as text. */
+/* Messages: the user's in a quiet bubble on the right, Aven's as text. */
 .asst-msg { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .asst-msg.user { align-items: flex-end; }
 .asst-bubble {

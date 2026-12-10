@@ -24,17 +24,17 @@ function start(d: FakeDaemon) {
 }
 
 const loaded = () => within(sidebar()).findByText("fix-login");
-const thePanel = () => within(screen.getByRole("complementary", { name: "AVEN assistant" }));
+const thePanel = () => within(screen.getByRole("complementary", { name: "Aven assistant" }));
 const card = (title: string) => thePanel().findByRole("region", { name: title });
 const resolves = (d: FakeDaemon) => d.callsOf("resolveAssistantAction") as { actionId: string; run: boolean }[];
 
 async function openPanel() {
-  fireEvent.click(within(sidebar()).getByRole("button", { name: /^Ask AVEN/ }));
-  await waitFor(() => expect(screen.queryByRole("complementary", { name: "AVEN assistant" })).not.toBeNull());
+  fireEvent.click(within(sidebar()).getByRole("button", { name: /^Ask Aven/ }));
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Aven assistant" })).not.toBeNull());
 }
 
 function ask(text: string) {
-  const box = thePanel().getByRole("textbox", { name: "Message AVEN" });
+  const box = thePanel().getByRole("textbox", { name: "Message Aven" });
   fireEvent.change(box, { target: { value: text } });
   fireEvent.keyDown(box, { key: "Enter" });
 }
@@ -222,7 +222,7 @@ describe("assistant action cards", () => {
     const bell = within(sidebar()).getByRole("button", { name: /^Notifications/ });
     await waitFor(() => expect(bell.getAttribute("aria-label")).toBe("Notifications, 1 unread"));
     fireEvent.click(bell);
-    const notice = within(sidebar()).getByRole("button", { name: /AVEN proposes an action/ });
+    const notice = within(sidebar()).getByRole("button", { name: /Aven proposes an action/ });
     expect(notice.textContent).toContain(input.title);
     fireEvent.click(notice);
     await card(input.title);
@@ -354,7 +354,7 @@ describe("agent profile cards", () => {
     fireEvent.click(c.getByRole("button", { name: "Edit…" }));
     const form = within(await within(main()).findByRole("form", { name: "Profile" }));
     await waitFor(() => expect((form.getByDisplayValue("sonnet") as HTMLInputElement).value).toBe("sonnet"));
-    expect(within(main()).getByText(/AVEN's proposed changes, not saved yet/)).toBeTruthy();
+    expect(within(main()).getByText(/Aven's proposed changes, not saved yet/)).toBeTruthy();
     // Nothing saved, and the card still waits.
     expect(d.callsOf("saveAgentProfile")).toHaveLength(0);
     expect(d.profiles.get("pr-reviewer")?.model).toBe("opus");
@@ -372,7 +372,7 @@ describe("agent profile cards", () => {
     const m = within(main());
     await m.findByRole("heading", { name: "New profile" });
     expect(m.getByDisplayValue("go-reviewer")).toBeTruthy();
-    expect(m.getByText("AVEN's proposed profile, not saved yet.")).toBeTruthy();
+    expect(m.getByText("Aven's proposed profile, not saved yet.")).toBeTruthy();
     fireEvent.click(c.getByRole("button", { name: "Dismiss" }));
     await c.findByText("Dismissed. Nothing was saved.");
     expect(d.callsOf("saveAgentProfile")).toHaveLength(0);

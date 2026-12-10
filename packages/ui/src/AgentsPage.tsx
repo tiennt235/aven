@@ -29,9 +29,9 @@ export function AgentsPage({
   savedProfile,
 }: {
   entries: MachineEntry[];
-  /** AVEN's Edit…: a profile to open unsaved in the editor. */
+  /** Aven's Edit…: a profile to open unsaved in the editor. */
   profileDraft?: ProfileDraftRequest | undefined;
-  /** A profile saved from AVEN's card: the list reloads and selects it. */
+  /** A profile saved from Aven's card: the list reloads and selects it. */
   savedProfile?: { name: string; seq: number } | undefined;
   /** The machine the sidebar shows: where Profiles starts. */
   machine: string;
@@ -84,7 +84,7 @@ function MachineProfiles({
 }) {
   const [picked, setPicked] = useState(machine);
   // Switching machine in the sidebar moves the picker with it.
-  // A draft from AVEN also brings the picker back to its machine (the sidebar's).
+  // A draft from Aven also brings the picker back to its machine (the sidebar's).
   useEffect(() => setPicked(machine), [machine, draft?.seq]);
   // The sidebar's machine is listed even before it ever connected.
   const ids = [...new Set([...entries.map((e) => e.id), machine])];

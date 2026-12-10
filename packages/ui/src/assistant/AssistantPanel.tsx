@@ -33,7 +33,7 @@ export interface AssistantPanelProps {
 }
 
 /**
- * The AVEN assistant (docs/specs/assistant.md §5): a right-side panel,
+ * The Aven assistant (docs/specs/assistant.md §5): a right-side panel,
  * 360 to 480px and resizable, or a full-screen sheet on phones. Focus moves
  * into the composer on open and back where it was on close; Escape closes.
  */
@@ -83,7 +83,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
       ref={root}
       className={`asst-panel ${sheet ? "sheet" : ""}`}
       data-fab-avoid
-      aria-label="AVEN assistant"
+      aria-label="Aven assistant"
       style={sheet ? undefined : { width: s.width }}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -150,7 +150,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
             <div className="asst-empty">
               <p className="asst-empty-title">Ask about your workspace</p>
               <p className="muted">
-                AVEN reads your machines, projects, agents, pull requests and notes through your own {cliName(cli)} CLI. It changes nothing without asking.
+                Aven reads your machines, projects, agents, pull requests and notes through your own {cliName(cli)} CLI. It changes nothing without asking.
               </p>
               <ul className="asst-suggestions" aria-label="Suggestions">
                 {suggestions.map((q) => (
@@ -368,7 +368,7 @@ function Composer({
         <textarea
           ref={inputRef}
           className="input asst-input"
-          aria-label="Message AVEN"
+          aria-label="Message Aven"
           placeholder={disabled ? "Not connected" : "Ask about your workspace"}
           rows={1}
           value={text}

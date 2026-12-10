@@ -259,7 +259,7 @@ export function App({
 
   const inbox = useNotifications(fleet);
 
-  // The AVEN assistant: its store outlives the panel, so a reply keeps streaming while it is closed.
+  // The Aven assistant: its store outlives the panel, so a reply keeps streaming while it is closed.
   const [assistant] = useState(() => new AssistantStore());
   useEffect(() => assistant.setClient(hostState.client), [assistant, hostState.client]);
   const assistantOpen = useSyncExternalStore(assistant.subscribe, () => assistant.getState().open);
@@ -276,7 +276,7 @@ export function App({
             id: `assistant:${r.threadId}:${at}`,
             kind: r.ok ? "assistant-done" : "assistant-error",
             machine: HOST,
-            title: r.ok ? "AVEN answered" : "AVEN could not answer",
+            title: r.ok ? "Aven answered" : "Aven could not answer",
             where: r.title,
             detail: r.detail,
             atUnixMs: at,
@@ -295,7 +295,7 @@ export function App({
             id: `assistant:card:${c.actionId}`,
             kind: "assistant-action",
             machine: HOST,
-            title: "AVEN proposes an action",
+            title: "Aven proposes an action",
             where: c.machine,
             detail: `${c.title} · waiting for Run or Dismiss`,
             atUnixMs: at,
@@ -465,7 +465,7 @@ export function App({
               ];
             })()
           : []),
-        { id: "action:assistant", group: "Actions" as const, label: assistantOpen ? "Close AVEN assistant" : "Ask AVEN", keywords: ["assistant", "chat", "question"], run: () => assistant.toggle() },
+        { id: "action:assistant", group: "Actions" as const, label: assistantOpen ? "Close Aven assistant" : "Ask Aven", keywords: ["assistant", "chat", "question"], run: () => assistant.toggle() },
         ...navigationItems(entries, machineLabel, {
           go,
           openWorktree: (m, id, sid) => (sid && showTab(sid), nav.openWorktree(m, id, sid)),

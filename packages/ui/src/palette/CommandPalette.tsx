@@ -12,14 +12,14 @@ import "./palette.css";
  * active result (Home/End jump when the field is empty), Enter runs it,
  * Escape closes and focus goes back where it was. Disabled results say why.
  */
-export function CommandPalette({ items, onClose, onAsk }: { items: PaletteItem[]; onClose: () => void; /** "Ask AVEN" with the typed text, last. */ onAsk?: (text: string) => void }) {
+export function CommandPalette({ items, onClose, onAsk }: { items: PaletteItem[]; onClose: () => void; /** "Ask Aven" with the typed text, last. */ onAsk?: (text: string) => void }) {
   const [query, setQuery] = useState("");
   const [recent] = useState(loadRecent);
   const sections = useMemo(() => {
     const found = search(items, query, recent);
     const q = query.trim();
     if (!onAsk || !q) return found;
-    return [...found, { group: "Ask AVEN" as const, items: [{ id: "ask", group: "Actions" as const, label: `Ask AVEN: ${q}`, run: () => onAsk(q) }] }];
+    return [...found, { group: "Ask Aven" as const, items: [{ id: "ask", group: "Actions" as const, label: `Ask Aven: ${q}`, run: () => onAsk(q) }] }];
   }, [items, query, recent, onAsk]);
   const flat = sections.flatMap((s) => s.items);
   const [active, setActive] = useState(0);
@@ -79,7 +79,7 @@ export function CommandPalette({ items, onClose, onAsk }: { items: PaletteItem[]
         className="palette-search"
       />
       <div ref={list} id={listId} role="listbox" aria-label="Results" className="palette-list">
-        {sections.every((s) => s.group === "Ask AVEN") ? (
+        {sections.every((s) => s.group === "Ask Aven") ? (
           <EmptyState title={`Nothing matches “${query.trim()}”`} className="palette-empty">
             Try fewer letters, or initials: “nw” finds New worktree.
           </EmptyState>

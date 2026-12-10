@@ -191,7 +191,7 @@ func TestCodexRun(t *testing.T) {
 		t.Errorf("args %q", joined)
 	}
 	stdin, _ := os.ReadFile(filepath.Join(h.dir, "stdin.txt"))
-	if !strings.HasPrefix(string(stdin), "You are the AVEN assistant") || !strings.HasSuffix(string(stdin), "which projects?\n") {
+	if !strings.HasPrefix(string(stdin), "You are the assistant built into Aven") || !strings.HasSuffix(string(stdin), "which projects?\n") {
 		t.Errorf("stdin %q", stdin)
 	}
 }

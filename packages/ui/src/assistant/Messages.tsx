@@ -229,7 +229,7 @@ export interface ProfileCardHandlers {
  */
 function ProfileCardBody({ p }: { p: ProfileProposal }) {
   const prof = p.profile;
-  if (!prof) return <p className="asst-card-error">The proposed profile could not be read. Ask AVEN again.</p>;
+  if (!prof) return <p className="asst-card-error">The proposed profile could not be read. Ask Aven again.</p>;
   const instr = firstLines(prof.systemPrompt);
   const mcp = Object.keys(prof.mcpServers).sort();
   const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
@@ -393,7 +393,7 @@ export function AssistantBubble({
   const thinking = live && !text && tools.length === 0;
   return (
     <div className={`asst-msg assistant ${live ? "live" : ""}`}>
-      <span className="visually-hidden">AVEN said:</span>
+      <span className="visually-hidden">Aven said:</span>
       <ToolActivity tools={tools} />
       {thinking ? (
         <div className="asst-thinking" role="status">

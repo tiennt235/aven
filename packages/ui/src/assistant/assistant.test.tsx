@@ -23,9 +23,9 @@ function start(d: FakeDaemon) {
 }
 
 const loaded = () => within(sidebar()).findByText("fix-login");
-const panel = () => screen.queryByRole("complementary", { name: "AVEN assistant" });
-const thePanel = () => within(screen.getByRole("complementary", { name: "AVEN assistant" }));
-const composer = () => thePanel().getByRole("textbox", { name: "Message AVEN" }) as HTMLTextAreaElement;
+const panel = () => screen.queryByRole("complementary", { name: "Aven assistant" });
+const thePanel = () => within(screen.getByRole("complementary", { name: "Aven assistant" }));
+const composer = () => thePanel().getByRole("textbox", { name: "Message Aven" }) as HTMLTextAreaElement;
 const ctrlJ = (el: Element = document.activeElement ?? document.body) => fireEvent.keyDown(el, { key: "j", code: "KeyJ", ctrlKey: true });
 const sends = (d: FakeDaemon) => d.callsOf("assistantSend") as AssistantSendRequest[];
 
@@ -38,7 +38,7 @@ function ask(text: string) {
 const hold = (d: FakeDaemon) => (d.assistant.script = () => [{ hold: true }]);
 
 async function openPanel() {
-  fireEvent.click(within(sidebar()).getByRole("button", { name: /^Ask AVEN/ }));
+  fireEvent.click(within(sidebar()).getByRole("button", { name: /^Ask Aven/ }));
   await waitFor(() => expect(panel()).not.toBeNull());
 }
 
@@ -47,7 +47,7 @@ afterEach(() => {
   window.matchMedia = realMatchMedia;
 });
 
-describe("AVEN assistant panel", () => {
+describe("Aven assistant panel", () => {
   it("opens with Ctrl+J and the sidebar button, focuses the composer, and Esc gives focus back", async () => {
     const { d } = seeded();
     start(d);
@@ -62,7 +62,7 @@ describe("AVEN assistant panel", () => {
     expect(document.activeElement).toBe(before);
 
     // The sidebar button toggles it too, and says so.
-    const btn = within(sidebar()).getByRole("button", { name: /^Ask AVEN/ });
+    const btn = within(sidebar()).getByRole("button", { name: /^Ask Aven/ });
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-pressed")).toBe("true");
     ctrlJ(composer());
@@ -376,7 +376,7 @@ describe("AVEN assistant panel", () => {
     await waitFor(() => expect(thePanel().queryByRole("button", { name: "Stop" })).toBeNull());
   });
 
-  it("palette's Ask AVEN opens the panel with the typed text", async () => {
+  it("palette's Ask Aven opens the panel with the typed text", async () => {
     const { d } = seeded();
     start(d);
     await loaded();
@@ -384,7 +384,7 @@ describe("AVEN assistant panel", () => {
     const field = screen.getByRole("combobox", { name: "Search Aven" });
     fireEvent.change(field, { target: { value: "which projects do I have" } });
     const dialog = within(screen.getByRole("dialog", { name: "Command palette" }));
-    const opt = dialog.getAllByRole("option").find((o) => o.textContent === "Ask AVEN: which projects do I have")!;
+    const opt = dialog.getAllByRole("option").find((o) => o.textContent === "Ask Aven: which projects do I have")!;
     expect(opt).toBeTruthy();
     fireEvent.click(opt);
     await waitFor(() => expect(panel()).not.toBeNull());
@@ -408,7 +408,7 @@ describe("AVEN assistant panel", () => {
     const bell = within(sidebar()).getByRole("button", { name: /^Notifications/ });
     await waitFor(() => expect(bell.getAttribute("aria-label")).toBe("Notifications, 1 unread"));
     fireEvent.click(bell);
-    const notice = within(sidebar()).getByRole("button", { name: /AVEN answered/ });
+    const notice = within(sidebar()).getByRole("button", { name: /Aven answered/ });
     expect(notice.textContent).toContain("Check the release notes");
     expect(notice.textContent).toContain("Release notes look complete.");
     fireEvent.click(notice);

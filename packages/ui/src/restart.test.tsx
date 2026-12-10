@@ -184,7 +184,7 @@ describe("Restart and resume an agent", () => {
     expect(await screen.findByText(/Could not restart the agent: .*still running/)).toBeTruthy();
   });
 
-  it("names restart_agent's parameters on an Ask AVEN card", () => {
+  it("names restart_agent's parameters on an Ask Aven card", () => {
     const card = (paramsJson: string) => actionParams(create(AssistantActionSchema, { tool: "restart_agent", paramsJson }));
     expect(card('{"agent_id":"agt_3","agent":"claude-code on fix-login","resume":true}')).toEqual([
       { label: "Agent", value: "claude-code on fix-login", id: "agt_3" },

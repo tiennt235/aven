@@ -9,6 +9,7 @@ import "aven/v1/files.proto";
 import "aven/v1/github.proto";
 import "aven/v1/knowledge.proto";
 import "aven/v1/machines.proto";
+import "aven/v1/orchestration.proto";
 import "aven/v1/ports.proto";
 import "aven/v1/profiles.proto";
 import "aven/v1/projects.proto";
@@ -189,6 +190,17 @@ message ClientFrame {
     GetProjectSetupRequest get_project_setup = 154;
     SetProjectSetupScriptRequest set_project_setup_script = 155;
     StartAgentNowRequest start_agent_now = 156;
+
+    // Agents driving Aven through the `aven` CLI (orchestration.proto).
+    AgentCommandRequest agent_command = 160;
+    ListDispatchesRequest list_dispatches = 161;
+    ListOrchestrationMessagesRequest list_orchestration_messages = 162;
+    MarkOrchestrationMessagesReadRequest mark_orchestration_messages_read = 163;
+    GetOrchestrationSettingsRequest get_orchestration_settings = 164;
+    SetOrchestrationSettingsRequest set_orchestration_settings = 165;
+    GetAgentSkillsRequest get_agent_skills = 166;
+    InstallAgentSkillRequest install_agent_skill = 167;
+    StopDispatchRequest stop_dispatch = 168;
   }
 }
 
@@ -279,6 +291,13 @@ message ServerFrame {
 
     UsageList usage_list = 150;
     MachineStats machine_stats = 151;
+
+    Dispatch dispatch = 160;
+    DispatchList dispatch_list = 161;
+    OrchestrationMessage orchestration_message = 162;
+    OrchestrationMessageList orchestration_message_list = 163;
+    OrchestrationSettings orchestration_settings = 164;
+    AgentSkills agent_skills = 165;
   }
 }
 
@@ -374,5 +393,11 @@ message Event {
     UsageSnapshot usage_upserted = 24;
     // set_agent_settings changed this machine's agent settings.
     AgentSettings agent_settings_changed = 25;
+    // A worker dispatch started or changed state.
+    Dispatch dispatch_upserted = 26;
+    // An orchestration message was sent or read.
+    OrchestrationMessage orchestration_message_upserted = 27;
+    // set_orchestration_settings changed this machine's settings.
+    OrchestrationSettings orchestration_settings_changed = 28;
   }
 }

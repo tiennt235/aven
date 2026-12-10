@@ -142,7 +142,15 @@ agent, status, Stop) under its row.
   which `avend proxy` starts) until the user turns it on for that machine.
   Off refuses every changing command; reads, `check`, `send`, `ask`,
   `reply` and `worker-done` still work.
-- `max_workers` per coordinator (RUNNING dispatches), default 4, 1–16.
+- Free memory, not a fixed worker count: a new worker is refused while the
+  machine's available memory (MemAvailable on Linux, free + inactive +
+  speculative pages on macOS, the figures of the machine stats panel) is
+  below `min_free_memory_bytes`, default 2 GiB, a setting in Settings ›
+  Agents. The error names both numbers: "Not starting a worker: 1.4 GB
+  free, below the 2.0 GB threshold (Settings › Agents)". 0 turns the check
+  off.
+- `max_workers`: an optional hard cap on RUNNING dispatches per
+  coordinator, unset (0) by default.
 - Depth: a worker's depth is its coordinator's + 1; at most 2.
 - `worktree remove` never removes the caller's worktree, even with --force.
 - Every agent command is logged (slog and the `agent_actions` table: time,

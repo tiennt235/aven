@@ -740,3 +740,27 @@ func (s *Service) forgetWorktree(ctx context.Context, id string) error {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeRemoved{WorktreeRemoved: id}})
 	return nil
 }
+
+// BranchMerged reports whether the worktree's HEAD is contained in its
+// project's base branch (or origin/<base>), i.e. removing it loses no
+// commits. base is the ref it was checked against.
+func (s *Service) BranchMerged(ctx context.Context, worktreeID string) (merged bool, base string, err error) {
+	path, err := s.WorktreePath(ctx, worktreeID)
+	if err != nil {
+		return false, "", err
+	}
+	var projectID string
+	if err := s.db.QueryRowContext(ctx, `SELECT project_id FROM worktrees WHERE id = ?`, worktreeID).Scan(&projectID); err != nil {
+		return false, "", err
+	}
+	p, err := s.project(ctx, projectID)
+	if err != nil {
+		return false, "", err
+	}
+	base, err = s.resolveBase(ctx, p, "")
+	if err != nil {
+		return false, "", err
+	}
+	ok, err := gitOK(ctx, path, "merge-base", "--is-ancestor", "HEAD", base)
+	return ok, base, err
+}

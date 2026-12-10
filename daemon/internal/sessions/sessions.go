@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sort"
 	"sync"
 	"time"
@@ -726,4 +727,22 @@ type process interface {
 	Pending() (int, error)
 	Pid() int
 	Close() error
+}
+
+// Notice writes text into the session's output only (scrollback and
+// attached viewers), on a line of its own; the process never reads it. For
+// telling the user of a plain shell something without typing a command.
+func (m *Manager) Notice(id, text string) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	exited := s.exited
+	s.mu.Unlock()
+	if exited {
+		return ErrExited
+	}
+	s.appendOutput([]byte("\r\n\x1b[1m" + strings.ReplaceAll(text, "\n", "\r\n") + "\x1b[0m\r\n"))
+	return nil
 }

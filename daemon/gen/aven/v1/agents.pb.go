@@ -351,7 +351,10 @@ type Agent struct {
 	EndedByRestart bool `protobuf:"varint,19,opt,name=ended_by_restart,json=endedByRestart,proto3" json:"ended_by_restart,omitempty"`
 	// Waiting for the worktree's setup script before its CLI starts, or not
 	// started because the setup failed. start_agent_now starts it anyway.
-	SetupWait     AgentSetupWait `protobuf:"varint,20,opt,name=setup_wait,json=setupWait,proto3,enum=aven.v1.AgentSetupWait" json:"setup_wait,omitempty"`
+	SetupWait AgentSetupWait `protobuf:"varint,20,opt,name=setup_wait,json=setupWait,proto3,enum=aven.v1.AgentSetupWait" json:"setup_wait,omitempty"`
+	// The agent that started this one through the `aven` CLI; empty when
+	// the user started it.
+	ParentAgentId string `protobuf:"bytes,21,opt,name=parent_agent_id,json=parentAgentId,proto3" json:"parent_agent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -524,6 +527,13 @@ func (x *Agent) GetSetupWait() AgentSetupWait {
 		return x.SetupWait
 	}
 	return AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED
+}
+
+func (x *Agent) GetParentAgentId() string {
+	if x != nil {
+		return x.ParentAgentId
+	}
+	return ""
 }
 
 // Starts an agent that waits for its worktree's setup, or that did not
@@ -709,8 +719,11 @@ type StartAgentRequest struct {
 	// Unset: the profile's skip_permissions, else the machine's
 	// AgentSettings.skip_permissions. Kinds without a flag ignore it.
 	SkipPermissions *bool `protobuf:"varint,10,opt,name=skip_permissions,json=skipPermissions,proto3,oneof" json:"skip_permissions,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Set by the daemon for agents an agent starts (agent_command); see
+	// Agent.parent_agent_id.
+	ParentAgentId string `protobuf:"bytes,11,opt,name=parent_agent_id,json=parentAgentId,proto3" json:"parent_agent_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartAgentRequest) Reset() {
@@ -811,6 +824,13 @@ func (x *StartAgentRequest) GetSkipPermissions() bool {
 		return *x.SkipPermissions
 	}
 	return false
+}
+
+func (x *StartAgentRequest) GetParentAgentId() string {
+	if x != nil {
+		return x.ParentAgentId
+	}
+	return ""
 }
 
 type StopAgentRequest struct {
@@ -1138,7 +1158,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x15skip_permissions_flag\x18\x06 \x01(\tR\x13skipPermissionsFlag\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
-	"\x15ListAgentKindsRequest\"\xb1\x05\n" +
+	"\x15ListAgentKindsRequest\"\xd9\x05\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -1163,7 +1183,8 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\tresumable\x18\x12 \x01(\bR\tresumable\x12(\n" +
 	"\x10ended_by_restart\x18\x13 \x01(\bR\x0eendedByRestart\x126\n" +
 	"\n" +
-	"setup_wait\x18\x14 \x01(\x0e2\x17.aven.v1.AgentSetupWaitR\tsetupWait\"Y\n" +
+	"setup_wait\x18\x14 \x01(\x0e2\x17.aven.v1.AgentSetupWaitR\tsetupWait\x12&\n" +
+	"\x0fparent_agent_id\x18\x15 \x01(\tR\rparentAgentId\"Y\n" +
 	"\x14StartAgentNowRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
@@ -1173,7 +1194,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x11ListAgentsRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x18\n" +
-	"\ainstant\x18\x02 \x01(\bR\ainstant\"\xa7\x02\n" +
+	"\ainstant\x18\x02 \x01(\bR\ainstant\"\xcf\x02\n" +
 	"\x11StartAgentRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x12\n" +
@@ -1186,7 +1207,8 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x03cwd\x18\b \x01(\tR\x03cwd\x12\x18\n" +
 	"\ainstant\x18\t \x01(\bR\ainstant\x12.\n" +
 	"\x10skip_permissions\x18\n" +
-	" \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01B\x13\n" +
+	" \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01\x12&\n" +
+	"\x0fparent_agent_id\x18\v \x01(\tR\rparentAgentIdB\x13\n" +
 	"\x11_skip_permissions\"-\n" +
 	"\x10StopAgentRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"p\n" +

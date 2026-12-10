@@ -1,0 +1,56 @@
+# Aven CLI
+
+You run inside an Aven terminal when `AVEN_SESSION_ID` is set. The `aven`
+command on PATH drives the Aven workspace you run in: worktrees, terminals
+and agents on this machine. Add `--json` to any command for JSON on stdout.
+Errors go to stderr with exit status 1.
+
+## Selectors
+- Worktree: an id (`wt_…`), its directory name, its branch, or a path inside
+  it. `current` is the worktree of your terminal.
+- Project: an id or its name. Default: the project of your worktree.
+- Terminal: a session id (`ses_…`), an agent id (`agt_…`, its terminal), or
+  `current`.
+
+## Worktrees
+```sh
+aven worktree list [--project P]
+aven worktree create --name fix-login [--branch fix-login] [--base master] [--no-setup]
+aven worktree remove fix-login [--force] [--delete-branch]
+```
+`create` runs the project's setup script in a "setup" terminal, as the app
+does; agents started there wait for it. `remove` never removes your own
+worktree, and without `--force` refuses one with uncommitted changes or with
+commits not in the project's base branch.
+
+## Terminals
+```sh
+aven terminal list [--worktree W]
+aven terminal read agt_123 --lines 80          # last lines, escape codes removed
+aven terminal send ses_456 --text "npm test"   # types the text, then Enter
+aven terminal wait ses_456 --for exit --timeout 600
+aven terminal wait agt_123 --for regex --pattern "All tests passed"
+aven terminal wait agt_123 --for quiet --quiet-ms 5000
+aven terminal close ses_456
+```
+`wait` follows output produced after it starts; exit status 2 means it
+timed out.
+
+## Agents
+```sh
+aven agent start --worktree fix-login --kind claude-code --prompt-file task.md
+aven agent start --profile pr-reviewer --prompt "Review the diff on this branch"
+aven agent list [--worktree W] [--mine]
+aven agent status agt_123
+aven agent stop agt_123
+```
+Agents you start record you as their parent; the user sees who started
+what in Aven and can stop any of them.
+
+## Rules
+- Everything you do through `aven` is logged and shown to the user.
+- On a remote machine, and wherever the user turned off "Let agents start
+  worktrees and agents" (Settings › Agents), commands that change something
+  fail; reads still work. Do not try to work around it.
+- For coordinating workers (start, message, collect results) read
+  `aven skills get orchestration`.

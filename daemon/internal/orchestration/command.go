@@ -1,0 +1,400 @@
+package orchestration
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/stats"
+)
+
+// caller is who runs a command, resolved against the daemon's state.
+type caller struct {
+	sessionID string
+	agentID   string
+	// worktreeID of the caller's terminal; empty for instant terminals.
+	worktreeID string
+}
+
+// party is the address messages to this caller use: its agent when it is
+// one (stable across restarts), else its session.
+func (c *caller) party() string {
+	if c.agentID != "" {
+		return c.agentID
+	}
+	return c.sessionID
+}
+
+func (s *Service) resolveCaller(ctx context.Context, in *avenv1.AgentCaller) (*caller, error) {
+	c := &caller{sessionID: in.GetSessionId(), agentID: in.GetAgentId()}
+	if c.sessionID == "" && c.agentID == "" {
+		return nil, rpc.InvalidArgument("run aven inside an Aven terminal (AVEN_SESSION_ID is not set)")
+	}
+	if c.sessionID != "" {
+		if sess, err := s.terms.Get(c.sessionID); err == nil {
+			c.worktreeID = sess.GetWorktreeId()
+			if c.agentID == "" {
+				c.agentID = sess.GetAgentId()
+			}
+		}
+	}
+	if c.agentID != "" {
+		a, err := s.ag.Get(ctx, c.agentID)
+		if err != nil {
+			return nil, err
+		}
+		c.worktreeID = a.GetWorktreeId()
+		if c.sessionID == "" {
+			c.sessionID = a.GetSessionId()
+		}
+	}
+	return c, nil
+}
+
+// Command runs one agent command.
+func (s *Service) Command(ctx context.Context, req *avenv1.AgentCommandRequest) (*avenv1.ServerFrame, error) {
+	c, err := s.resolveCaller(ctx, req.GetCaller())
+	if err != nil {
+		return nil, err
+	}
+	name, target := describe(req)
+	f, err := s.command(ctx, c, req)
+	s.logAction(ctx, c, name, target, err)
+	return f, err
+}
+
+func describe(req *avenv1.AgentCommandRequest) (name, target string) {
+	switch cmd := req.GetCommand().(type) {
+	case *avenv1.AgentCommandRequest_CreateWorktree:
+		return "create_worktree", cmd.CreateWorktree.GetProjectId() + "/" + cmd.CreateWorktree.GetName()
+	case *avenv1.AgentCommandRequest_RemoveWorktree:
+		return "remove_worktree", cmd.RemoveWorktree.GetWorktreeId()
+	case *avenv1.AgentCommandRequest_StartAgent:
+		return "start_agent", cmd.StartAgent.GetWorktreeId()
+	case *avenv1.AgentCommandRequest_StopAgent:
+		return "stop_agent", cmd.StopAgent.GetAgentId()
+	case *avenv1.AgentCommandRequest_TerminalSend:
+		return "terminal_send", cmd.TerminalSend.GetSessionId()
+	case *avenv1.AgentCommandRequest_KillSession:
+		return "kill_session", cmd.KillSession.GetSessionId()
+	case *avenv1.AgentCommandRequest_WorkerStart:
+		return "worker_start", cmd.WorkerStart.GetTaskTitle()
+	case *avenv1.AgentCommandRequest_SendMessage:
+		return "send_message", cmd.SendMessage.GetType().String() + " " + cmd.SendMessage.GetTo()
+	case *avenv1.AgentCommandRequest_CheckMessages:
+		return "check_messages", ""
+	case *avenv1.AgentCommandRequest_ListDispatches:
+		return "list_dispatches", ""
+	case *avenv1.AgentCommandRequest_StopDispatch:
+		return "stop_dispatch", cmd.StopDispatch.GetDispatchId()
+	}
+	return "unknown", ""
+}
+
+func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentCommandRequest) (*avenv1.ServerFrame, error) {
+	switch cmd := req.GetCommand().(type) {
+	case *avenv1.AgentCommandRequest_SendMessage:
+		m, err := s.Send(ctx, c, cmd.SendMessage)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_OrchestrationMessage{OrchestrationMessage: m}}, nil
+	case *avenv1.AgentCommandRequest_CheckMessages:
+		list, err := s.Check(ctx, c, cmd.CheckMessages)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_OrchestrationMessageList{OrchestrationMessageList: &avenv1.OrchestrationMessageList{Messages: list}}}, nil
+	case *avenv1.AgentCommandRequest_ListDispatches:
+		who := c.party()
+		if cmd.ListDispatches.GetAll() {
+			who = ""
+		} else if cmd.ListDispatches.GetCoordinator() != "" {
+			who = cmd.ListDispatches.GetCoordinator()
+		}
+		list, err := s.ListDispatches(ctx, who)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_DispatchList{DispatchList: &avenv1.DispatchList{Dispatches: list}}}, nil
+	case nil:
+		return nil, rpc.InvalidArgument("agent_command needs a command")
+	}
+
+	// Everything below changes something: the machine's switch decides.
+	st, err := s.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !st.GetAllowAgentActions() {
+		where := "this computer"
+		if s.opts.Remote {
+			where = "this remote machine"
+		}
+		return nil, rpc.FailedPrecondition("agents may not start or change worktrees, agents or terminals on %s: turn on \"Let agents start worktrees and agents\" in Settings › Agents", where)
+	}
+
+	switch cmd := req.GetCommand().(type) {
+	case *avenv1.AgentCommandRequest_CreateWorktree:
+		r := cmd.CreateWorktree
+		pid, err := s.resolveProject(ctx, c, r.GetProjectId())
+		if err != nil {
+			return nil, err
+		}
+		if r.GetName() == "" {
+			return nil, rpc.InvalidArgument("a new worktree needs a name")
+		}
+		wt, err := s.proj.CreateWorktree(ctx, &avenv1.CreateWorktreeRequest{
+			ProjectId: pid, Name: r.GetName(), Branch: r.GetBranch(), BaseRef: r.GetBaseRef(), RunSetup: r.GetRunSetup(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Worktree{Worktree: wt}}, nil
+
+	case *avenv1.AgentCommandRequest_RemoveWorktree:
+		return nil, s.removeWorktree(ctx, c, cmd.RemoveWorktree)
+
+	case *avenv1.AgentCommandRequest_StartAgent:
+		r := cmd.StartAgent
+		wt, err := s.resolveWorktree(ctx, c, r.GetWorktreeId())
+		if err != nil {
+			return nil, err
+		}
+		a, err := s.ag.Start(ctx, &avenv1.StartAgentRequest{
+			WorktreeId: wt.GetId(), Kind: r.GetKind(), Profile: r.GetProfile(), Prompt: r.GetPrompt(),
+			Argv: r.GetArgv(), Cols: r.GetCols(), Rows: r.GetRows(), SkipPermissions: r.SkipPermissions,
+			ParentAgentId: c.agentID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Agent{Agent: a}}, nil
+
+	case *avenv1.AgentCommandRequest_StopAgent:
+		id := cmd.StopAgent.GetAgentId()
+		if id == c.agentID {
+			return nil, rpc.InvalidArgument("an agent cannot stop itself through aven; exit instead")
+		}
+		// A worker's dispatch says it was stopped, not that it failed.
+		if d, err := s.dispatchOfWorker(ctx, id); err == nil && d.GetStatus() == avenv1.DispatchStatus_DISPATCH_STATUS_RUNNING {
+			_, err := s.StopDispatch(ctx, d.GetId(), "Stopped by "+c.party())
+			return nil, err
+		}
+		return nil, s.ag.Stop(ctx, id)
+
+	case *avenv1.AgentCommandRequest_TerminalSend:
+		r := cmd.TerminalSend
+		id, err := s.resolveSession(ctx, c, r.GetSessionId())
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.typeText(id, r.GetText(), r.GetEnter())
+
+	case *avenv1.AgentCommandRequest_KillSession:
+		id, err := s.resolveSession(ctx, c, cmd.KillSession.GetSessionId())
+		if err != nil {
+			return nil, err
+		}
+		if id == c.sessionID {
+			return nil, rpc.InvalidArgument("a terminal cannot close itself through aven; exit instead")
+		}
+		return nil, s.terms.Kill(id)
+
+	case *avenv1.AgentCommandRequest_WorkerStart:
+		d, err := s.WorkerStart(ctx, c, cmd.WorkerStart, st)
+		if err != nil {
+			return nil, err
+		}
+		return dispatchFrame(d), nil
+
+	case *avenv1.AgentCommandRequest_StopDispatch:
+		d, err := s.StopDispatch(ctx, cmd.StopDispatch.GetDispatchId(), "Stopped by "+c.party())
+		if err != nil {
+			return nil, err
+		}
+		return dispatchFrame(d), nil
+	}
+	return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "unknown agent command")
+}
+
+func (s *Service) removeWorktree(ctx context.Context, c *caller, r *avenv1.AgentRemoveWorktree) error {
+	if r.GetWorktreeId() == "" || r.GetWorktreeId() == "current" {
+		return rpc.InvalidArgument("name the worktree to remove; an agent cannot remove its own")
+	}
+	wt, err := s.resolveWorktree(ctx, c, r.GetWorktreeId())
+	if err != nil {
+		return err
+	}
+	if wt.GetId() == c.worktreeID {
+		return rpc.InvalidArgument("%s is the caller's own worktree; an agent cannot remove it", wt.GetPath())
+	}
+	if wt.GetIsMain() {
+		return rpc.InvalidArgument("%s is a project's main checkout and cannot be removed", wt.GetPath())
+	}
+	if !r.GetForce() {
+		if wt.GetDirty() {
+			return rpc.FailedPrecondition("worktree %s has uncommitted changes; pass --force to remove it anyway", wt.GetPath())
+		}
+		merged, base, err := s.proj.BranchMerged(ctx, wt.GetId())
+		if err != nil {
+			return err
+		}
+		if !merged {
+			return rpc.FailedPrecondition("branch %s of %s has commits not in %s; pass --force to remove it anyway", wt.GetBranch(), wt.GetPath(), base)
+		}
+	}
+	return s.proj.RemoveWorktree(ctx, &avenv1.RemoveWorktreeRequest{WorktreeId: wt.GetId(), Force: r.GetForce(), DeleteBranch: r.GetDeleteBranch()})
+}
+
+// typeText writes text, then Enter after EnterDelay: agent TUIs treat a CR
+// that arrives with the text as part of a paste.
+func (s *Service) typeText(sessionID, text string, enter bool) error {
+	if text != "" {
+		if err := s.terms.Write(sessionID, []byte(text)); err != nil {
+			return err
+		}
+	}
+	if !enter {
+		return nil
+	}
+	if text != "" {
+		sleep(s.opts.EnterDelay)
+	}
+	return s.terms.Write(sessionID, []byte("\r"))
+}
+
+// resolveProject: an id or name; empty is the caller's project.
+func (s *Service) resolveProject(ctx context.Context, c *caller, sel string) (string, error) {
+	if sel == "" {
+		if c.worktreeID == "" {
+			return "", rpc.InvalidArgument("the caller's terminal has no worktree: pass --project")
+		}
+		wt, err := s.resolveWorktree(ctx, c, c.worktreeID)
+		if err != nil {
+			return "", err
+		}
+		return wt.GetProjectId(), nil
+	}
+	list, err := s.proj.ListProjects(ctx)
+	if err != nil {
+		return "", err
+	}
+	p, err := MatchProject(list, sel)
+	if err != nil {
+		return "", err
+	}
+	return p.GetId(), nil
+}
+
+// resolveWorktree: id, directory name, branch or path; empty or "current"
+// is the caller's.
+func (s *Service) resolveWorktree(ctx context.Context, c *caller, sel string) (*avenv1.Worktree, error) {
+	if sel == "" || sel == "current" {
+		if c.worktreeID == "" {
+			return nil, rpc.InvalidArgument("the caller's terminal has no worktree: pass --worktree")
+		}
+		sel = c.worktreeID
+	}
+	list, err := s.proj.ListWorktrees(ctx, &avenv1.ListWorktreesRequest{})
+	if err != nil {
+		return nil, err
+	}
+	return MatchWorktree(list, sel)
+}
+
+// resolveSession: a session id, an agent id (its terminal) or "current".
+func (s *Service) resolveSession(ctx context.Context, c *caller, sel string) (string, error) {
+	switch {
+	case sel == "" || sel == "current":
+		if c.sessionID == "" {
+			return "", rpc.InvalidArgument("no terminal named")
+		}
+		return c.sessionID, nil
+	case strings.HasPrefix(sel, "agt_"):
+		a, err := s.ag.Get(ctx, sel)
+		if err != nil {
+			return "", err
+		}
+		if a.GetSessionId() == "" {
+			return "", rpc.FailedPrecondition("agent %s has no terminal yet", sel)
+		}
+		return a.GetSessionId(), nil
+	}
+	if _, err := s.terms.Get(sel); err != nil {
+		return "", err
+	}
+	return sel, nil
+}
+
+// MatchProject finds a project by id or name.
+func MatchProject(list []*avenv1.Project, sel string) (*avenv1.Project, error) {
+	for _, p := range list {
+		if p.GetId() == sel {
+			return p, nil
+		}
+	}
+	var found []*avenv1.Project
+	for _, p := range list {
+		if strings.EqualFold(p.GetName(), sel) {
+			found = append(found, p)
+		}
+	}
+	switch len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		return nil, rpc.NotFound("no project %q", sel)
+	}
+	return nil, rpc.InvalidArgument("%d projects are named %q: use the id", len(found), sel)
+}
+
+// MatchWorktree finds a worktree by id, directory name, branch, or a path
+// inside it (the deepest match).
+func MatchWorktree(list []*avenv1.Worktree, sel string) (*avenv1.Worktree, error) {
+	for _, wt := range list {
+		if wt.GetId() == sel {
+			return wt, nil
+		}
+	}
+	if filepath.IsAbs(sel) {
+		var best *avenv1.Worktree
+		clean := filepath.Clean(sel)
+		for _, wt := range list {
+			p := wt.GetPath()
+			if (clean == p || strings.HasPrefix(clean, p+string(filepath.Separator))) && (best == nil || len(p) > len(best.GetPath())) {
+				best = wt
+			}
+		}
+		if best != nil {
+			return best, nil
+		}
+		return nil, rpc.NotFound("no worktree contains %s", sel)
+	}
+	var found []*avenv1.Worktree
+	for _, wt := range list {
+		if filepath.Base(wt.GetPath()) == sel || wt.GetBranch() == sel {
+			found = append(found, wt)
+		}
+	}
+	switch len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		return nil, rpc.NotFound("no worktree %q (id, directory name, branch or path)", sel)
+	}
+	return nil, rpc.InvalidArgument("%d worktrees match %q: use the id", len(found), sel)
+}
+
+func (s *Service) freeMemory() (uint64, bool) {
+	if s.opts.FreeMemory != nil {
+		return s.opts.FreeMemory()
+	}
+	return stats.AvailableMemory()
+}
+
+// FormatGB prints bytes as "1.4 GB".
+func FormatGB(b uint64) string { return fmt.Sprintf("%.1f GB", float64(b)/(1<<30)) }

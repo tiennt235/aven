@@ -1,0 +1,57 @@
+package agentcli
+
+import "encoding/json"
+
+func jsonStd(v any) ([]byte, error) { return json.MarshalIndent(v, "", "  ") }
+
+const helpText = `aven: drive Aven from an agent's terminal (worktrees, terminals, agents, workers).
+
+Usage: aven <group> <command> [flags] [--json]
+
+  worktree       list | create | remove
+  terminal       list | read | send | wait | close
+  agent          list | status | start | stop
+  orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
+  skills         list | get aven-cli | get orchestration
+
+Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven-cli`" + ` for the guide.
+--json prints the answer as JSON on stdout; errors go to stderr with exit status 1.
+`
+
+var groupHelp = map[string]string{
+	"worktree": `aven worktree list [--project P]
+aven worktree create --name N [--project P] [--branch B] [--base REF] [--no-setup]
+aven worktree remove <worktree> [--force] [--delete-branch]
+  A worktree is an id, directory name, branch or a path inside it; "current" is yours.
+  remove refuses your own worktree, and without --force one with uncommitted
+  changes or commits not in the project's base branch.
+`,
+	"terminal": `aven terminal list [--worktree W]
+aven terminal read <terminal> [--lines 50]
+aven terminal send <terminal> --text T [--no-enter]
+aven terminal wait <terminal> --for exit|quiet|regex [--pattern RE] [--quiet-ms 3000] [--timeout 600]
+aven terminal close <terminal>
+  A terminal is a session id, an agent id (its terminal) or "current".
+  wait follows output from now on; exit status 2 on timeout.
+`,
+	"agent": `aven agent list [--worktree W] [--mine]
+aven agent status <agent>
+aven agent start [--worktree current] [--kind claude-code|codex|gemini | --profile P] [--prompt T | --prompt-file F]
+aven agent stop <agent>
+`,
+	"orchestration": `aven orchestration worker-start --task-title T (--spec-file F | --spec T) [--worktree new|current|<sel>]
+    [--name N] [--base-branch B] [--project P] [--agent claude-code|codex|<profile>]
+aven orchestration send --to <dispatch|agent|terminal> [--subject S] --body B [--type message|question|escalation]
+aven orchestration ask --question Q          (worker → its coordinator)
+aven orchestration reply --id <message> --body B
+aven orchestration worker-done --summary S [--report PATH] [--failed]
+aven orchestration check [--wait] [--timeout 600] [--all]
+aven orchestration list [--all]
+aven orchestration stop <dispatch>
+  Messages arrive as a notice typed into your terminal when you are idle:
+  "You have 1 orchestration message. Run ` + "`aven orchestration check`" + `."
+`,
+	"skills": `aven skills list
+aven skills get aven-cli|orchestration
+`,
+}

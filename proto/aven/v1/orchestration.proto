@@ -1,0 +1,248 @@
+syntax = "proto3";
+
+package aven.v1;
+
+import "aven/v1/agents.proto";
+import "aven/v1/projects.proto";
+import "aven/v1/sessions.proto";
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// Agents drive Aven through the `aven` CLI (docs/agent-cli.md). Every
+// action that changes something is one agent_command, so the daemon checks
+// policy and limits and logs the action in one place.
+
+// Who runs the command: AVEN_SESSION_ID and AVEN_AGENT_ID of the terminal
+// it runs in. The local socket is same-user only, so this is a label for
+// policy and history, not authentication.
+message AgentCaller {
+  string session_id = 1;
+  string agent_id = 2;
+}
+
+message AgentCommandRequest {
+  AgentCaller caller = 1;
+  oneof command {
+    // Answered with worktree. project_id empty: the caller's project.
+    CreateWorktreeRequest create_worktree = 10;
+    // Answered with ok.
+    AgentRemoveWorktree remove_worktree = 11;
+    // Answered with agent. worktree_id empty: the caller's worktree.
+    StartAgentRequest start_agent = 12;
+    // Answered with ok.
+    StopAgentRequest stop_agent = 13;
+    // Answered with ok.
+    TerminalSend terminal_send = 14;
+    // Answered with ok.
+    KillSessionRequest kill_session = 15;
+    // Answered with dispatch.
+    WorkerStart worker_start = 20;
+    // Answered with orchestration_message.
+    SendOrchestrationMessage send_message = 21;
+    // Answered with orchestration_message_list.
+    CheckOrchestrationMessages check_messages = 22;
+    // Answered with dispatch_list.
+    ListDispatchesRequest list_dispatches = 23;
+    // Answered with dispatch.
+    StopDispatchRequest stop_dispatch = 24;
+  }
+}
+
+// remove_worktree for agents: never the caller's own worktree; without
+// force, not one with uncommitted changes or a branch not merged into the
+// project's base.
+message AgentRemoveWorktree {
+  string worktree_id = 1;
+  bool force = 2;
+  bool delete_branch = 3;
+}
+
+// Types text into a terminal, then Enter after a short pause (agent TUIs
+// read a CR that arrives with the text as part of a paste).
+message TerminalSend {
+  string session_id = 1;
+  string text = 2;
+  bool enter = 3;
+}
+
+message WorkerStart {
+  string task_title = 1;
+  string spec = 2;
+  // "new" (default), "current", or a worktree id / name / branch / path.
+  string worktree = 3;
+  // Directory name of a new worktree; default: task title slug + 4 chars.
+  string name = 4;
+  // Base of a new worktree; default the project's base branch.
+  string base_branch = 5;
+  // Project of a new worktree; default the caller's.
+  string project_id = 6;
+  // An agent kind or profile name; default claude-code.
+  string agent = 7;
+}
+
+enum DispatchStatus {
+  DISPATCH_STATUS_UNSPECIFIED = 0;
+  DISPATCH_STATUS_RUNNING = 1;
+  // The worker reported worker-done.
+  DISPATCH_STATUS_DONE = 2;
+  // The worker reported worker-done --failed, or exited without reporting.
+  DISPATCH_STATUS_FAILED = 3;
+  // Stopped by the coordinator or the user.
+  DISPATCH_STATUS_STOPPED = 4;
+}
+
+// One worker started by a coordinator (orchestration worker-start).
+message Dispatch {
+  string id = 1;
+  // The coordinator: its agent (empty when it is a plain shell) and session.
+  string coordinator_agent_id = 2;
+  string coordinator_session_id = 3;
+  string worker_agent_id = 4;
+  string worktree_id = 5;
+  string task_title = 6;
+  string spec = 7;
+  DispatchStatus status = 8;
+  // worker-done --summary, or why it failed.
+  string summary = 9;
+  string report_path = 10;
+  // 1 for a worker of a top-level coordinator; at most 2.
+  uint32 depth = 11;
+  int64 created_at_unix_ms = 12;
+  int64 updated_at_unix_ms = 13;
+}
+
+message DispatchList {
+  repeated Dispatch dispatches = 1;
+}
+
+message ListDispatchesRequest {
+  // Only this coordinator's (agent or session id). Through agent_command
+  // the caller's own unless all is set.
+  string coordinator = 1;
+  bool all = 2;
+}
+
+message StopDispatchRequest {
+  string dispatch_id = 1;
+}
+
+enum OrchestrationMessageType {
+  ORCHESTRATION_MESSAGE_TYPE_UNSPECIFIED = 0;
+  ORCHESTRATION_MESSAGE_TYPE_MESSAGE = 1;
+  ORCHESTRATION_MESSAGE_TYPE_QUESTION = 2;
+  ORCHESTRATION_MESSAGE_TYPE_REPLY = 3;
+  ORCHESTRATION_MESSAGE_TYPE_WORKER_DONE = 4;
+  ORCHESTRATION_MESSAGE_TYPE_ESCALATION = 5;
+  // From Aven itself, e.g. a worker exited without reporting.
+  ORCHESTRATION_MESSAGE_TYPE_SYSTEM = 6;
+}
+
+message OrchestrationMessage {
+  string id = 1;
+  string dispatch_id = 2;
+  OrchestrationMessageType type = 3;
+  string from_agent_id = 4;
+  string from_session_id = 5;
+  string to_agent_id = 6;
+  string to_session_id = 7;
+  string subject = 8;
+  string body = 9;
+  // The message this answers (reply).
+  string reply_to = 10;
+  string report_path = 11;
+  bool read = 12;
+  int64 created_at_unix_ms = 13;
+}
+
+message OrchestrationMessageList {
+  repeated OrchestrationMessage messages = 1;
+}
+
+message SendOrchestrationMessage {
+  OrchestrationMessageType type = 1;
+  // A dispatch id (its other side: the worker for its coordinator, the
+  // coordinator for its worker), an agent id or a session id. Empty for
+  // question, escalation and worker_done: the caller's coordinator.
+  string to = 2;
+  string subject = 3;
+  string body = 4;
+  // reply: the message answered; its sender is the recipient.
+  string reply_to = 5;
+  string report_path = 6;
+  // worker_done: the work failed (dispatch FAILED rather than DONE).
+  bool failed = 7;
+}
+
+message CheckOrchestrationMessages {
+  // Include messages already read.
+  bool all = 1;
+  // Leave them unread.
+  bool peek = 2;
+}
+
+// For the UI: messages on this daemon, newest first.
+message ListOrchestrationMessagesRequest {
+  // Only messages to or from this agent or session.
+  string party = 1;
+  uint32 limit = 2;
+}
+
+message MarkOrchestrationMessagesReadRequest {
+  repeated string message_ids = 1;
+}
+
+message GetOrchestrationSettingsRequest {}
+
+message SetOrchestrationSettingsRequest {
+  optional bool allow_agent_actions = 1;
+  optional uint32 max_workers = 2;
+  optional uint64 min_free_memory_bytes = 3;
+}
+
+// Per-machine, kept by that machine's daemon.
+message OrchestrationSettings {
+  // "Let agents start worktrees and agents": off refuses every agent
+  // command that changes something (messages still work). Default on for
+  // the host, off for a remote daemon.
+  bool allow_agent_actions = 1;
+  // Optional hard cap on running workers per coordinator; 0 (default) is
+  // no cap: free memory is the limit.
+  uint32 max_workers = 2;
+  // Deepest worker: a worker of a worker of a top-level coordinator.
+  uint32 max_depth = 3;
+  // This daemon runs on a remote machine (avend serve --remote).
+  bool remote = 4;
+  // A new worker is refused while the machine's available memory is below
+  // this; default 2 GiB. 0 turns the check off.
+  uint64 min_free_memory_bytes = 5;
+}
+
+enum AgentSkillTarget {
+  AGENT_SKILL_TARGET_UNSPECIFIED = 0;
+  // ~/.claude/skills/aven-cli and aven-orchestration (SKILL.md stubs).
+  AGENT_SKILL_TARGET_CLAUDE_CODE = 1;
+  // A marked block in ~/.codex/AGENTS.md.
+  AGENT_SKILL_TARGET_CODEX = 2;
+}
+
+message GetAgentSkillsRequest {}
+
+message AgentSkillState {
+  AgentSkillTarget target = 1;
+  bool installed = 2;
+  // Files Aven writes for this target.
+  repeated string paths = 3;
+  // Why install would be refused, e.g. a SKILL.md Aven did not write.
+  string conflict = 4;
+}
+
+message AgentSkills {
+  repeated AgentSkillState targets = 1;
+}
+
+// Writes or removes the Aven skill for one agent CLI; only from the user's
+// click in Settings. Answered with agent_skills.
+message InstallAgentSkillRequest {
+  AgentSkillTarget target = 1;
+  bool remove = 2;
+}

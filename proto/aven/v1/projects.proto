@@ -79,6 +79,22 @@ message Worktree {
   // worktrees created elsewhere, before the daemon last started, or with
   // run_setup off.
   WorktreeSetup setup = 9;
+  // Latest activity in the worktree: output or input in one of its
+  // terminal sessions, an agent's status update, the HEAD commit
+  // (committer date), or a file change seen by a watch_path stream. 0 when
+  // none is known. Updates are sent at most once per 30 s per worktree
+  // (at once when the worktree was idle for over a minute).
+  int64 last_activity_unix_ms = 10;
+  WorktreeActivityKind last_activity_kind = 11;
+}
+
+// What the worktree's last activity was.
+enum WorktreeActivityKind {
+  WORKTREE_ACTIVITY_KIND_UNSPECIFIED = 0;
+  WORKTREE_ACTIVITY_KIND_TERMINAL = 1;
+  WORKTREE_ACTIVITY_KIND_AGENT = 2;
+  WORKTREE_ACTIVITY_KIND_COMMIT = 3;
+  WORKTREE_ACTIVITY_KIND_FILES = 4;
 }
 
 // Where a worktree's setup script comes from: the repository's

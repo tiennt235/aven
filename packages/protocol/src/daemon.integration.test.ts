@@ -13,7 +13,7 @@ import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AgentSkillTarget } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
-import { CloneFailureKind, SetupSource, WorktreeSetupState, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
+import { CloneFailureKind, SetupSource, WorktreeActivityKind, WorktreeSetupState, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
 
 const win = process.platform === "win32";
 const bin = join(import.meta.dirname, "../../../daemon/bin/host", win ? "avend.exe" : "avend");
@@ -814,6 +814,35 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     const status = await client.gitPathStatus(repo);
     expect(status.isRepo).toBe(true);
     expect(Object.fromEntries(status.entries.map((e) => [e.path, e.code]))).toMatchObject({ "README.md": " M", "ignored/": "!!" });
+  });
+
+  it.skipIf(win)("reports a worktree's last activity: HEAD commit time, then terminal output", async () => {
+    const repo = join(dir, "activity-repo");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    const date = "2024-03-01T12:00:00Z";
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"], {
+      env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+    });
+    const project = await client.addProject({ path: repo });
+    const wt = (await client.listWorktrees(project.id))[0]!;
+    expect(wt.lastActivityUnixMs).toBe(BigInt(Date.parse(date)));
+    expect(wt.lastActivityKind).toBe(WorktreeActivityKind.COMMIT);
+
+    // Output in the worktree's session: sent at once (the worktree was idle).
+    const upserts: { at: bigint; kind: WorktreeActivityKind }[] = [];
+    const sub = client.watchEvents((e) => {
+      if (e.kind.case === "worktreeUpserted" && e.kind.value.id === wt.id) upserts.push({ at: e.kind.value.lastActivityUnixMs, kind: e.kind.value.lastActivityKind });
+    });
+    const before = BigInt(Date.now());
+    const s = await client.createSession({ worktreeId: wt.id, argv: ["sh", "-c", "echo hi; exec sleep 30"] });
+    for (let i = 0; i < 250 && upserts.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(upserts[0]).toMatchObject({ kind: WorktreeActivityKind.TERMINAL });
+    expect(upserts[0]!.at >= before).toBe(true);
+    const listed = (await client.listWorktrees(project.id))[0]!;
+    expect(listed.lastActivityUnixMs >= before).toBe(true);
+    sub.cancel();
+    await client.killSession(s.id);
+    await client.removeProject(project.id);
   });
 
   it.skipIf(win)("lists a worktree's changes, diffs a file and reads its branch info", async () => {

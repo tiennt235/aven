@@ -229,7 +229,8 @@ describe("Changes tab and diff tabs", () => {
     const tab = await screen.findByRole("tab", { name: "main.ts, diff (preview)" });
     expect(tab.getAttribute("aria-selected")).toBe("true");
     const view = await screen.findByRole("region", { name: "Changes in src/main.ts, unstaged" });
-    await within(view).findByText("const a = 2;");
+    // The changed word is marked, so the line is split across nodes: compare the cell's text.
+    await waitFor(() => expect(view.querySelector(".diff-add .diff-text")?.textContent).toBe("const a = 2;"));
     const rows = [...view.querySelectorAll("tbody tr")].map((r) => r.className);
     expect(rows).toEqual(["diff-hunk", "diff-line diff-context", "diff-line diff-del", "diff-line diff-add"]);
     // + and − are text, so the tint is not the only mark.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FileText, FolderSearch, RotateCw } from "lucide-react";
 import type { AvenClient, GitDiff } from "@aven/protocol";
 import { describeError } from "../errors.js";
@@ -6,6 +6,7 @@ import { Icon, ICON } from "../icons.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import { parseDiff, type DiffLine } from "./diff.js";
+import { wordHighlights, type Span } from "./wordDiff.js";
 import { sideLabel, type DiffSpec } from "./model.js";
 import "./changes.css";
 
@@ -17,7 +18,8 @@ const FIRST_ROWS = 4000;
  * the path, which side (Staged, Unstaged, Untracked, Conflict), +/- counts,
  * Refresh, Open file and Reveal in Files; then the hunks with old and new
  * line numbers. Added and removed lines carry a + or − as text, so the
- * tint is never the only mark. Reloads when the worktree's changes do
+ * tint is never the only mark. Paired removed and added lines mark the
+ * words that changed with a stronger tint (wordDiff.ts). Reloads when the worktree's changes do
  * (seq), keeping the old text on screen meanwhile.
  */
 export function DiffView({
@@ -53,7 +55,9 @@ export function DiffView({
     };
   }, [client, worktreeId, spec.path, spec.staged, spec.origPath, seq, reload]);
   const parsed = useMemo(() => (diff && !diff.binary ? parseDiff(diff.text) : null), [diff]);
-  const rows = parsed ? (all ? parsed.lines : parsed.lines.slice(0, FIRST_ROWS)) : [];
+  const rows = useMemo(() => (parsed ? (all ? parsed.lines : parsed.lines.slice(0, FIRST_ROWS)) : []), [parsed, all]);
+  // Only the rows on screen: "Show all" computes the rest when asked.
+  const words = useMemo(() => wordHighlights(rows, parsed?.combined), [rows, parsed]);
 
   return (
     <section className="diff-view" aria-label={`Changes in ${spec.path}, ${sideLabel(spec.group).toLowerCase()}`}>
@@ -113,7 +117,7 @@ export function DiffView({
               </thead>
               <tbody>
                 {rows.map((l, i) => (
-                  <Row key={i} line={l} />
+                  <Row key={i} line={l} words={words.get(i)} />
                 ))}
               </tbody>
             </table>
@@ -134,7 +138,7 @@ export function DiffView({
 const SIGN: Record<DiffLine["kind"], string> = { add: "+", del: "−", context: "", hunk: "", note: "" };
 const SR: Record<DiffLine["kind"], string> = { add: "added", del: "removed", context: "", hunk: "", note: "" };
 
-function Row({ line }: { line: DiffLine }) {
+function Row({ line, words }: { line: DiffLine; words?: Span[] | undefined }) {
   if (line.kind === "hunk") {
     return (
       <tr className="diff-hunk">
@@ -162,7 +166,24 @@ function Row({ line }: { line: DiffLine }) {
         <span aria-hidden>{SIGN[line.kind]}</span>
         {SR[line.kind] ? <span className="visually-hidden">{SR[line.kind]}</span> : null}
       </td>
-      <td className="diff-text">{line.text || " "}</td>
+      <td className="diff-text">{words ? <Marked text={line.text} spans={words} /> : line.text || " "}</td>
     </tr>
   );
+}
+
+/** The text with its changed ranges wrapped; plain inline spans, so a copy is the plain line. */
+function Marked({ text, spans }: { text: string; spans: Span[] }) {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const [a, b] of spans) {
+    if (a > at) out.push(text.slice(at, a));
+    out.push(
+      <span key={a} className="diff-word">
+        {text.slice(a, b)}
+      </span>,
+    );
+    at = b;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return <>{out}</>;
 }

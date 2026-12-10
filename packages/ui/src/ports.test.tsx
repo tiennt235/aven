@@ -588,11 +588,20 @@ describe("choosing ports and forwarding anything", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Copy URL" }));
     expect(copyText).toHaveBeenCalledWith(`http://127.0.0.1:${fw.localPort}/`);
     expect(await screen.findByText(`Copied http://127.0.0.1:${fw.localPort}/`)).toBeTruthy();
+    // The button shows the success Check only once the clipboard took the URL.
+    const copied = await within(row).findByRole("button", { name: "Copied" });
+    expect(copied.classList.contains("copied")).toBe(true);
 
     copyText.mockImplementationOnce(() => Promise.reject(new Error("no clipboard")));
     const list = within(await ports()).getByRole("table", { name: "Forwards" });
-    fireEvent.click(within(within(list).getByRole("row", { name: "Forward 3000" })).getByRole("button", { name: "Copy URL" }));
+    const fwRow = within(list).getByRole("row", { name: "Forward 3000" });
+    fireEvent.click(within(fwRow).getByRole("button", { name: "Copy URL" }));
     expect(await screen.findByText(/Could not copy .*no clipboard/)).toBeTruthy();
+    // A refused copy never shows the Check: the button turns danger and says "Not copied".
+    const failed = await within(fwRow).findByRole("button", { name: "Not copied" });
+    expect(failed.classList.contains("copy-failed")).toBe(true);
+    expect(failed.classList.contains("copied")).toBe(false);
+    expect(within(fwRow).getByRole("status").textContent).toBe("Could not copy the URL");
   });
 
   it("forwards to a chosen port from the worktree's Ports tab, and offers Forward port… there", async () => {

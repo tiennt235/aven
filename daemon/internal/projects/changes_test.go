@@ -213,6 +213,14 @@ func TestWorktreeInfo(t *testing.T) {
 	if info.Branch != "" || info.Upstream != "" || info.HeadSubject != "Local work" || info.RemoteName != "origin" {
 		t.Fatalf("detached: %+v", info)
 	}
+
+	// A branch with no upstream falls back to origin for the remote.
+	run(t, clone, "checkout", "-q", "-b", "solo")
+	info = call()
+	if info.Branch != "solo" || info.Upstream != "" || info.Ahead != 0 || info.Behind != 0 ||
+		info.HeadSubject != "Local work" || info.RemoteName != "origin" || info.RemoteUrl != "https://example.invalid/team/app.git" {
+		t.Fatalf("no upstream: %+v", info)
+	}
 }
 
 func TestRedactURL(t *testing.T) {

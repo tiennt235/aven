@@ -21,7 +21,7 @@ import { agentStatusText, bannerDetail, isExited, sessionLabel, statusClass } fr
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { useOverlay } from "../overlay.js";
 import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
-import { KindRow, type KindChoice } from "../kinds/KindRow.js";
+import { KindRow, newTabChoices, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
 import { TerminalPane } from "../TerminalPane.js";
 import { isWebUrl } from "../urls.js";
@@ -41,7 +41,6 @@ import { CORNERS, DEFAULT_PLACE, FAB_INSET, FAB_SIZE, loadFabPlace, nearestCorne
 import "./instant.css";
 
 type Choice = KindChoice;
-const INSTANT_CHOICES: readonly KindChoice[] = ["terminal", "claude-code", "codex", "browser"];
 /** The BrowserPanes key of the instant window's web tabs. */
 export const INSTANT_PANE = "instant";
 const noPanes: Record<string, PaneState> = {};
@@ -223,13 +222,15 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
     if (startRequest) setMenu(openRef.current ? "tabs" : "fab");
   }, [startRequest]);
 
-  // Ctrl/Cmd+Shift+`: show the window, or the menu when nothing runs. In
-  // the capture phase so a focused terminal does not swallow it.
+  // The button and Ctrl/Cmd+Shift+`: hide the window when it shows, show it when there is something to show,
+  // else start a terminal at once (no menu: the other kinds are in the window's + and the button's right-click
+  // menu). In the capture phase so a focused terminal does not swallow it.
   const toggle = useRef<() => void>(() => {});
   toggle.current = () => {
+    setMenu(null);
     if (open) return setLayout((l) => ({ ...l, minimized: true }));
     if (items.length > 0 || background.length > 0) return showWindow();
-    setMenu((m) => (m ? null : "fab"));
+    void start("terminal");
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -426,22 +427,21 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
         <button
           type="button"
           className={`instant-fab ${open ? "active" : ""}`}
-          aria-label="Instant session"
-          title={`Instant session (${shortcutLabel})`}
-          aria-haspopup="menu"
-          aria-expanded={menu === "fab"}
+          aria-label={items.length > 0 || background.length > 0 ? (open ? "Hide instant sessions" : "Show instant sessions") : "New instant terminal"}
+          title={`${items.length > 0 || background.length > 0 ? (open ? "Hide instant sessions" : "Show instant sessions") : "New instant terminal"} (${shortcutLabel})\nRight-click for more`}
+          aria-keyshortcuts={isMac ? "Shift+Meta+Backquote" : "Shift+Control+Backquote"}
+          aria-expanded={menu === "fab" ? true : undefined}
           disabled={!client || busy}
           onClick={() => {
             if (dragged.current) return void (dragged.current = false);
-            if (!open && items.length > 0) return showWindow();
-            setMenu((m) => (m === "fab" ? null : "fab"));
+            toggle.current();
           }}
-          // Right-click: the menu with Move to corner open (not on phones, where it does not move).
+          // Right-click, the context-menu key or Shift+F10 (a long press on touch screens): the menu, with
+          // every kind, sessions running in the background and, on wide windows, Move to corner.
           onContextMenu={(e) => {
-            if (narrow) return;
             e.preventDefault();
-            setMoveOpen(true);
-            setMenu("fab");
+            setMoveOpen(false);
+            setMenu((m) => (m === "fab" ? null : "fab"));
           }}
           // Drag (pointer capture) to another corner of the main area; under 5px it stays a click.
           onPointerDown={(e) => {
@@ -669,7 +669,7 @@ function InstantKindRow({
   return (
     <KindRow
       state={state}
-      choices={INSTANT_CHOICES.filter((c) => c !== "browser" || browser)}
+      choices={newTabChoices(state, browser)}
       label="Start instant session"
       className={`instant-menu ${placement}`}
       opener=".instant-fab, .instant-add"

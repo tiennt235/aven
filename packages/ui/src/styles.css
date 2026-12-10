@@ -747,7 +747,7 @@ textarea.input { resize: vertical; }
   background: var(--surface-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-pop);
   color: var(--foreground); font-size: var(--text-xs); white-space: nowrap;
 }
-.drop-marker { position: absolute; top: 4px; bottom: 4px; z-index: 3; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--aven-accent); pointer-events: none; }
+.drop-marker { position: absolute; top: 4px; bottom: 4px; z-index: 3; width: 2px; margin-left: -1px; background: var(--aven-accent); pointer-events: none; }
 .drop-preview {
   position: absolute; inset: 4px; z-index: 4; pointer-events: none; border-radius: var(--radius-md);
   border: 1px solid color-mix(in srgb, var(--aven-accent) 70%, transparent); background: color-mix(in srgb, var(--aven-accent) 16%, transparent);

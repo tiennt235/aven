@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronRight, CircleAlert, CircleCheck, CircleSlash, ExternalLink, Play, Save } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, CircleSlash, ExternalLink, Play, RotateCw, Save, X } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
 import type { AssistantAction, AssistantMessage, AssistantToolCall } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
 import { actionParams, actionResult, actionState, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
@@ -156,9 +157,7 @@ export function ActionCard({
           <button type="button" className="btn small-btn" disabled={state === "running" || !profile.profile || !onEditProfile} onClick={() => onEditProfile?.(a, profile)}>
             Edit…
           </button>
-          <button type="button" className="btn ghost small-btn" disabled={state === "running"} onClick={() => onResolve(a, false)}>
-            Dismiss
-          </button>
+          <IconButton icon={X} iconSize={ICON.sm} label="Dismiss" disabled={state === "running"} onClick={() => onResolve(a, false)} />
           <span className="asst-card-note">{state === "running" ? "Saving…" : "Nothing is saved until you click Save."}</span>
         </div>
       ) : state === "pending" || state === "running" ? (
@@ -167,9 +166,7 @@ export function ActionCard({
             <Icon icon={Play} size={ICON.sm} />
             Run
           </button>
-          <button type="button" className="btn ghost small-btn" disabled={state === "running"} onClick={() => onResolve(a, false)}>
-            Dismiss
-          </button>
+          <IconButton icon={X} iconSize={ICON.sm} label="Dismiss" disabled={state === "running"} onClick={() => onResolve(a, false)} />
           {state === "running" ? <span className="asst-card-note">Running…</span> : <span className="asst-card-note">Nothing runs until you click Run.</span>}
         </div>
       ) : null}
@@ -465,10 +462,8 @@ export function TurnErrorState({
   if (error.kind === "cancelled") {
     return (
       <div className="asst-note" role="status">
-        Stopped. What was said so far is kept.{" "}
-        <button type="button" className="link-btn" onClick={onRetry}>
-          Ask again
-        </button>
+        <span>Stopped. What was said so far is kept.</span>
+        <IconButton icon={RotateCw} iconSize={ICON.sm} label="Ask again" onClick={onRetry} />
       </div>
     );
   }
@@ -499,9 +494,7 @@ export function TurnErrorState({
       {error.message && error.kind !== "busy" ? <p className="mono asst-error-detail">{error.message}</p> : null}
       <div className="row">
         {c.retry ? (
-          <button type="button" className="btn small-btn" onClick={onRetry}>
-            Try again
-          </button>
+          <IconButton icon={RotateCw} iconSize={ICON.sm} label="Try again" onClick={onRetry} />
         ) : null}
         {c.providers ? (
           <button type="button" className="btn ghost small-btn" onClick={onProviders}>

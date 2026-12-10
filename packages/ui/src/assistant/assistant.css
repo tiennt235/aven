@@ -22,7 +22,7 @@
 .asst-head button { -webkit-app-region: no-drag; }
 .asst-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .asst-title h2 { margin: 0; font-size: var(--text-md); font-weight: 600; min-width: 0; }
-.asst-title .asst-cli { flex: none; background: transparent; font-family: var(--font-ui); cursor: pointer; min-height: 20px; }
+.asst-title .asst-cli { flex: none; background: transparent; font-family: var(--font-ui); cursor: pointer; min-height: 20px; display: inline-flex; align-items: center; gap: 4px; padding-left: 6px; }
 .asst-cli:hover { border-color: var(--border-strong); color: var(--foreground); }
 .asst-cli.warn:hover { color: var(--warning); }
 
@@ -120,7 +120,7 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
 .asst-error p { margin: 0; }
 .asst-error-title { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--danger); }
 .asst-error-detail { color: var(--muted-foreground); overflow-wrap: anywhere; }
-.asst-note { color: var(--muted-foreground); font-size: var(--text-xs); }
+.asst-note { color: var(--muted-foreground); font-size: var(--text-xs); display: flex; align-items: center; gap: 4px; }
 
 /* Empty state: three suggestions. */
 .asst-empty { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }

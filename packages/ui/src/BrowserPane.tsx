@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Play, Plus, RotateCw, SquareCode, Square, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon } from "./icons.js";
@@ -87,15 +87,14 @@ export function BrowserPane({
           <Icon icon={Plus} />
         </button>
         <span className="grow" />
-        <button
-          type="button"
-          className="btn ghost small-btn"
-          disabled={!state.client || start.busy || noChrome}
-          title={noChrome ? `No Chrome or Chromium found on ${machineLabel}` : `Start a headless Chromium on ${machineLabel} for agents in this worktree`}
+        <IconButton
+          icon={Play}
+          label={start.busy ? "Starting…" : "Start browser"}
+          description={noChrome ? `No Chrome or Chromium found on ${machineLabel}` : `Start a headless Chromium on ${machineLabel} for agents in this worktree`}
+          busy={start.busy}
+          disabled={!state.client || noChrome}
           onClick={() => void startBrowser()}
-        >
-          {start.busy ? "Starting…" : "Start browser"}
-        </button>
+        />
         <IconButton icon={X} label="Close browser pane" onClick={() => panes.setOpen(paneKey, false)} />
       </div>
       {start.error ? <p className="form-error pad" role="alert">{start.error}</p> : null}
@@ -237,9 +236,7 @@ export function WebTabView({ panes, paneKey, tab, autoFocus = false }: { panes: 
         reload={host && tab.url ? () => host.reload(tab.id) : undefined}
         extra={
           host ? (
-            <button type="button" className="btn ghost small-btn" title="Developer tools" onClick={() => host.toggleDevTools(tab.id)}>
-              DevTools
-            </button>
+            <IconButton icon={SquareCode} label="DevTools" onClick={() => host.toggleDevTools(tab.id)} />
           ) : null
         }
       />
@@ -366,9 +363,7 @@ function HeadlessView({
         forward={status.state === "live" ? () => void cast.current?.history(1) : undefined}
         reload={status.state === "live" ? () => void cast.current?.reload() : undefined}
         extra={
-          <button type="button" className="btn ghost small-btn" disabled={stop.busy} onClick={() => void stop.run(() => store.stopBrowser(browser.id))}>
-            Stop
-          </button>
+          <IconButton icon={Square} label="Stop" disabled={stop.busy} onClick={() => void stop.run(() => store.stopBrowser(browser.id))} />
         }
       />
       <div className="cdp-hint">

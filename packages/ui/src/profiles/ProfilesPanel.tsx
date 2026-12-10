@@ -19,7 +19,9 @@ import {
 import "./profiles.css";
 import { KindIcon } from "../kinds/kindIcons.js";
 import type { ProfileDraftRequest } from "../view.js";
-import { ICON } from "../icons.js";
+import { Icon, ICON } from "../icons.js";
+import { Eye, Plus, Trash2, X } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 
@@ -206,7 +208,7 @@ function NewProfileMenu({
   onPick: (template: AgentProfile | null) => void;
 }) {
   return (
-    <MenuButton label="New" menuLabel="New profile" buttonClassName="btn small-btn" menuClassName="profiles-new-menu" defaultOpen={open}>
+    <MenuButton label={<Icon icon={Plus} size={ICON.sm} />} buttonLabel="New" tooltip menuLabel="New profile" buttonClassName="btn small-btn icon-menu" menuClassName="profiles-new-menu" defaultOpen={open}>
       {(close) => {
         const pick = (t: AgentProfile | null) => {
           close();
@@ -443,9 +445,7 @@ function ProfileEditor({
                   </button>
                 </>
               ) : (
-                <button type="button" className="btn ghost" onClick={() => setConfirmDelete(true)}>
-                  Delete
-                </button>
+                <IconButton icon={Trash2} label="Delete" onClick={() => setConfirmDelete(true)} />
               )
             ) : null}
           </div>
@@ -510,9 +510,7 @@ function McpEditor({ servers, onChange }: { servers: McpDraft[]; onChange: (s: M
               <option value="stdio">Command (stdio)</option>
               <option value="remote">URL (HTTP)</option>
             </select>
-            <button type="button" className="btn ghost small-btn" onClick={() => onChange(servers.filter((_, j) => j !== i))}>
-              Remove
-            </button>
+            <IconButton icon={X} iconSize={ICON.sm} label="Remove" onClick={() => onChange(servers.filter((_, j) => j !== i))} />
           </div>
           {s.transport === "stdio" ? (
             <>
@@ -634,9 +632,7 @@ function PreviewPane({ client, name, stale }: { client: ProfilesClient; name: st
       <h3>Preview</h3>
       <form className="row" onSubmit={submit}>
         <input className="input" aria-label="Preview prompt" placeholder="prompt (optional)" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-        <button type="submit" className="btn" disabled={busy}>
-          Preview
-        </button>
+        <IconButton type="submit" icon={Eye} label="Preview" disabled={busy} />
       </form>
       {stale ? <p className="muted small">Preview shows the saved profile; save to include your changes.</p> : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}

@@ -167,7 +167,7 @@ describe("ports panel", () => {
     expect(within(list).getByRole("row", { name: "Forward 9000" }).textContent).toContain("auto");
   });
 
-  it("shows a worktree's ports in a strip and opens one through a forward", async () => {
+  it("lists a worktree's ports and opens one through a forward", async () => {
     const { d, remote, machineId, remoteWt } = seeded();
     remote.setPorts([
       { port: 8000, address: "127.0.0.1", processName: "uvicorn", worktreeId: remoteWt.id },
@@ -179,9 +179,9 @@ describe("ports panel", () => {
     // The worktree's ports are a tab of its context panel, with their count.
     const portsTab = await screen.findByRole("tab", { name: "Ports, 1" });
     fireEvent.click(portsTab);
-    const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("group", { name: "Ports" });
+    const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("list", { name: "Ports" });
     expect(within(strip).queryByText("5432")).toBeNull();
-    fireEvent.click(within(strip).getByRole("button", { name: /^8000/ }));
+    fireEvent.click(within(within(strip).getByRole("listitem", { name: "Port 8000" })).getByRole("button", { name: "Open" }));
     await waitFor(() => expect(openExternal).toHaveBeenCalled());
     expect(d.callsOf("startPortForward")).toMatchObject([{ machineId, remotePort: 8000 }]);
     expect(openExternal).toHaveBeenCalledWith([...d.forwards.values()][0]!.localUrl);
@@ -587,7 +587,7 @@ describe("choosing ports and forwarding anything", () => {
     await selectMachine("build-01");
     fireEvent.click(await within(sidebar()).findByText(remoteWt.branch || "main"));
     fireEvent.click(await screen.findByRole("tab", { name: "Ports, 1" }));
-    const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("group", { name: "Ports" });
+    const strip = await within(screen.getByRole("complementary", { name: "Worktree details" })).findByRole("list", { name: "Ports" });
     fireEvent.click(within(strip).getByRole("button", { name: "Port 8000 options" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forward to port…" }));
     const dlg = await dialog("Forward port 8000");
@@ -605,7 +605,7 @@ describe("choosing ports and forwarding anything", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Stop forward" }));
     await waitFor(() => expect(d.forwards.size).toBe(0));
 
-    fireEvent.click(within(strip).getByRole("button", { name: "Forward port…" }));
+    fireEvent.click(within(screen.getByRole("complementary", { name: "Worktree details" })).getByRole("button", { name: "Forward port…" }));
     expect((within(await dialog("Forward port")).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement).value).toBe(machineId);
   });
 });

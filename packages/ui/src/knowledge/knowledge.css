@@ -143,3 +143,4 @@
 .kn-keep-source p { margin: 0 0 0 22px; overflow-wrap: anywhere; }
 .kn-setting { display: flex; flex-direction: column; gap: 2px; }
 .kn-setting p { margin: 0 0 0 22px; }
+.kn-link-mark { display: inline-flex; align-items: center; gap: 4px; vertical-align: bottom; }

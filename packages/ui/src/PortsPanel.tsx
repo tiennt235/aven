@@ -1,8 +1,12 @@
 import { useState, type ReactNode } from "react";
+import { FastForward, Square } from "lucide-react";
+import { ICON } from "./icons.js";
+import { KindIcon } from "./kinds/kindIcons.js";
+import { IconButton } from "./primitives/IconButton.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { PortForwardState, type ListeningPort, type PortForward, type Worktree } from "@aven/protocol";
 import { HOST } from "./fleet.js";
-import { DropMenu, ForwardActions, ForwardButton, ForwardPortDialog, LocalPortDialog, forwardStateText, forwardUrl, remoteTarget, type CopyUrl } from "./forwards.js";
+import { CopyUrlButton, DropMenu, ForwardActions, ForwardButton, OpenUrlButton, ForwardPortDialog, LocalPortDialog, forwardStateText, forwardUrl, remoteTarget, type CopyUrl } from "./forwards.js";
 import { MenuItem } from "./primitives/Menu.js";
 import { worktreeBranch, worktreeLabel } from "./model.js";
 import type { Store, StoreState } from "./store.js";
@@ -10,6 +14,9 @@ import { useAction } from "./useAction.js";
 
 /** Opens a URL the host can reach; worktreeId picks the browser pane when it opens in Aven. */
 export type OpenUrl = (url: string, worktreeId?: string) => void;
+
+/** Process names of the agent CLIs, to show their product mark beside the name (Brand marks). */
+const CLI_PROCESS: Record<string, string> = { claude: "claude-code", codex: "codex", gemini: "gemini" };
 
 export function portProcess(p: ListeningPort): string {
   return p.processName || (p.pid ? `pid ${p.pid}` : "");
@@ -56,9 +63,7 @@ export function PortsPanel({
     <section className="panel ports-panel" aria-label="Ports">
       <div className="panel-head">
         <h2>Ports</h2>
-        <button type="button" className="btn small-btn" disabled={!hostState.client} onClick={() => setAdding(true)}>
-          Forward port…
-        </button>
+        <IconButton icon={FastForward} label="Forward port…" disabled={!hostState.client} onClick={() => setAdding(true)} />
         {remote ? (
           <label className="check small" title="Forward ports that start listening on this machine to the host">
             <input
@@ -113,24 +118,13 @@ export function PortsPanel({
                       {remote && !fw ? <ForwardButton hostStore={hostStore} machine={machine} machineName={label(machine)} port={p.port} disabled={!connected} /> : null}
                       {fw ? <span className={`tag ${fw.state === PortForwardState.ERROR ? "warn" : ""}`}>→ {fw.localPort}</span> : null}
                       {!remote || fw ? (
-                        <button type="button" className="btn small-btn" onClick={() => open(p)}>
-                          Open
-                        </button>
+                        <OpenUrlButton onClick={() => open(p)} />
                       ) : null}
                       {fw ? (
-                        <button type="button" className="btn small-btn" onClick={() => onCopyUrl(forwardUrl(fw))}>
-                          Copy URL
-                        </button>
+                        <CopyUrlButton url={forwardUrl(fw)} onCopyUrl={onCopyUrl} />
                       ) : null}
                       {fw ? (
-                        <button
-                          type="button"
-                          className="btn ghost small-btn"
-                          disabled={action.busy}
-                          onClick={() => void action.run(() => hostStore.stopPortForward(fw.id))}
-                        >
-                          Stop forward
-                        </button>
+                        <IconButton icon={Square} iconSize={ICON.sm} label="Stop forward" disabled={action.busy} onClick={() => void action.run(() => hostStore.stopPortForward(fw.id))} />
                       ) : null}
                     </div>
                   </td>
@@ -206,9 +200,10 @@ function ForwardRow({
 }
 
 /**
- * A worktree's listening ports as chips (the context panel's Ports tab). On
- * a remote a chip forwards and opens; its menu forwards to a chosen local
- * port, or copies, moves or stops the forward. "Forward port…" forwards
+ * A worktree's listening ports as a list (the context panel's Ports tab), by
+ * port: number, process (with the CLI's mark), forward, then Open, Copy URL,
+ * Forward / Stop forward and an options menu that forwards to a chosen local
+ * port or moves the forward. "Forward port…" forwards
  * anything the machine reaches.
  */
 export function PortsStrip({
@@ -247,9 +242,7 @@ export function PortsStrip({
     if (fw) onOpenUrl(fw.localUrl, worktree.id);
   };
   const addButton = remote ? (
-    <button type="button" className="btn small-btn" disabled={!hostState.client} onClick={() => setAdding(true)}>
-      Forward port…
-    </button>
+    <IconButton icon={FastForward} label="Forward port…" disabled={!hostState.client} onClick={() => setAdding(true)} />
   ) : null;
   const dialogs = (
     <>
@@ -270,6 +263,12 @@ export function PortsStrip({
       ) : null}
     </>
   );
+  const head = (
+    <div className="ports-list-head">
+      <span className="ports-list-title">{unique.length === 1 ? "1 port" : `${unique.length} ports`} listening</span>
+      {addButton}
+    </div>
+  );
   if (unique.length === 0) {
     if (!addButton) return fallback;
     return (
@@ -281,46 +280,55 @@ export function PortsStrip({
     );
   }
   return (
-    <div className="ports-strip" role="group" aria-label="Ports">
-      <span className="muted">Ports</span>
-      {unique.map((p) => {
-        const fw = remote ? hostStore.forwardOf(machine, p.port) : undefined;
-        return (
-          <span key={p.port} className="port-item">
-            <button
-              type="button"
-              className="chip port-chip"
-              title={`${p.address}:${p.port} · ${p.command || portProcess(p)}${fw ? ` · forwarded to ${fw.localUrl}` : ""}`}
-              onClick={() => void open(p)}
-            >
-              <span className="mono">{p.port}</span>
-              <span className="muted">{portProcess(p)}</span>
-              {fw ? <span className="fwd mono">→ {fw.localPort}</span> : null}
-            </button>
-            {remote ? (
-              <DropMenu label={`Port ${p.port} options`} menuLabel={`Port ${p.port}`} className="chip port-drop">
-                {(close) =>
-                  fw ? (
-                    <>
-                      <MenuItem onClick={() => (close(), onOpenUrl(fw.localUrl, worktree.id))}>Open</MenuItem>
-                      <MenuItem onClick={() => (close(), onCopyUrl(forwardUrl(fw)))}>Copy URL</MenuItem>
-                      <MenuItem onClick={() => (close(), setAsking({ port: p.port, fw }))}>Change local port…</MenuItem>
-                      <MenuItem onClick={() => (close(), void action.run(() => hostStore.stopPortForward(fw.id)))}>Stop forward</MenuItem>
-                    </>
-                  ) : (
-                    <>
-                      <MenuItem onClick={() => (close(), void open(p))}>Forward and open</MenuItem>
-                      <MenuItem onClick={() => (close(), setAsking({ port: p.port }))}>Forward to port…</MenuItem>
-                    </>
-                  )
-                }
-              </DropMenu>
-            ) : null}
-          </span>
-        );
-      })}
-      {addButton}
-      {action.error ? <span className="bad-text">{action.error}</span> : null}
+    <div className="ports-list-wrap">
+      {head}
+      <ul className="ports-list" aria-label="Ports">
+        {unique.map((p) => {
+          const fw = remote ? hostStore.forwardOf(machine, p.port) : undefined;
+          const kind = CLI_PROCESS[p.processName];
+          return (
+            <li key={p.port} className="port-row" aria-label={`Port ${p.port}`}>
+              <span className="port-row-num mono">{p.port}</span>
+              <span className="port-row-proc ellipsis" title={`${p.address}:${p.port} · ${p.command || portProcess(p)}`}>
+                {kind ? <KindIcon kind={kind} size={ICON.sm} /> : null}
+                {portProcess(p) || <span className="muted">unknown</span>}
+              </span>
+              <span className={`port-row-fwd mono ${fw ? `fw-${forwardStateText[fw.state]}` : ""}`} title={fw ? `Forwarded to ${fw.localUrl} (${forwardStateText[fw.state]})` : undefined}>
+                {fw ? `→ ${fw.localPort}` : null}
+              </span>
+              <span className="port-row-actions">
+                <OpenUrlButton onClick={() => void open(p)} />
+                {!remote || fw ? <CopyUrlButton url={fw ? forwardUrl(fw) : `http://127.0.0.1:${p.port}/`} onCopyUrl={onCopyUrl} /> : null}
+                {remote && fw ? (
+                  <IconButton icon={Square} iconSize={ICON.sm} label="Stop forward" disabled={action.busy} onClick={() => void action.run(() => hostStore.stopPortForward(fw.id))} />
+                ) : remote ? (
+                  <IconButton icon={FastForward} iconSize={ICON.sm} label="Forward" disabled={action.busy || !hostState.client} onClick={() => void action.run(() => hostStore.startPortForward(machine, p.port))} />
+                ) : null}
+                {remote ? (
+                  <DropMenu label={`Port ${p.port} options`} menuLabel={`Port ${p.port}`} className="icon-btn port-drop">
+                    {(close) =>
+                      fw ? (
+                        <>
+                          <MenuItem onClick={() => (close(), onOpenUrl(fw.localUrl, worktree.id))}>Open</MenuItem>
+                          <MenuItem onClick={() => (close(), onCopyUrl(forwardUrl(fw)))}>Copy URL</MenuItem>
+                          <MenuItem onClick={() => (close(), setAsking({ port: p.port, fw }))}>Change local port…</MenuItem>
+                          <MenuItem onClick={() => (close(), void action.run(() => hostStore.stopPortForward(fw.id)))}>Stop forward</MenuItem>
+                        </>
+                      ) : (
+                        <>
+                          <MenuItem onClick={() => (close(), void open(p))}>Forward and open</MenuItem>
+                          <MenuItem onClick={() => (close(), setAsking({ port: p.port }))}>Forward to port…</MenuItem>
+                        </>
+                      )
+                    }
+                  </DropMenu>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {action.error ? <p className="bad-text ports-list-error">{action.error}</p> : null}
       {dialogs}
     </div>
   );

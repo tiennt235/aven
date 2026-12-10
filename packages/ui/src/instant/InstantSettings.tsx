@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { FolderOpen } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
 import type { PickDirectory } from "../forms.js";
 import { setSetting, useSettings } from "../settings.js";
 
@@ -58,9 +60,7 @@ export function InstantSettings({ homeDir, hostname, pickDirectory }: { homeDir:
               {cwd ? tildify(cwd, homeDir) : "~"}
             </span>
             {cwd ? null : <span className="muted instant-home">home folder</span>}
-            <button type="button" className="btn" onClick={() => void change()}>
-              Change folder…
-            </button>
+            <IconButton icon={FolderOpen} label="Change folder…" onClick={() => void change()} />
             {cwd ? (
               <button type="button" className="btn ghost" onClick={() => set("")}>
                 Use home

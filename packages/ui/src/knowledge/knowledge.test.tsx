@@ -353,7 +353,7 @@ describe("KnowledgePanel", () => {
     // Opening selects the whole conversation.
     expect(screen.getByText("5 of 5 selected")).toBeTruthy();
     expect(within(msgs).getAllByText("You")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "None" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select none" }));
     fireEvent.click(within(msgs).getByText("Unbounded retries amplify outages."));
     fireEvent.click(within(msgs).getByText("A budget caps them at 10%."), { shiftKey: true });
     expect(screen.getByText("3 of 5 selected")).toBeTruthy();

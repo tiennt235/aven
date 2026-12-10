@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { MachineState, type Machine } from "@aven/protocol";
+import { RotateCw } from "lucide-react";
+import { ICON } from "./icons.js";
+import { IconButton } from "./primitives/IconButton.js";
 import type { Connection, ConnectionStatus } from "./connection.js";
 
 /**
@@ -63,9 +66,7 @@ export function ConnectionBanner({
         <span className="spinner" aria-hidden />
         <span>Connecting to the Aven daemon…</span>
         {connection.retry ? (
-          <button type="button" className="btn small-btn" onClick={() => connection.retry?.()}>
-            Retry now
-          </button>
+          <IconButton icon={RotateCw} iconSize={ICON.sm} label="Retry now" onClick={() => connection.retry?.()} />
         ) : null}
       </div>
     );
@@ -79,9 +80,7 @@ export function ConnectionBanner({
           {lostAt !== null ? `, as of ${clockTime(lostAt)}` : ""}.
         </span>
         {connection.retry ? (
-          <button type="button" className="btn small-btn" onClick={() => connection.retry?.()}>
-            Retry
-          </button>
+          <IconButton icon={RotateCw} iconSize={ICON.sm} label="Retry" onClick={() => connection.retry?.()} />
         ) : null}
       </div>
     );

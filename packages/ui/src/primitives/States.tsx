@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import { RotateCw } from "lucide-react";
+import { ICON } from "../icons.js";
+import { IconButton } from "./IconButton.js";
 import "./primitives.css";
 
 /** Nothing to show yet: what is missing, and what to do about it. */
@@ -28,9 +31,7 @@ export function ErrorState({ message, onRetry, className = "" }: { message: stri
     <div className={`state-block error-state ${className}`.trim()} role="alert">
       <span className="state-text">{message}</span>
       {onRetry ? (
-        <button type="button" className="btn small-btn" onClick={onRetry}>
-          Retry
-        </button>
+        <IconButton icon={RotateCw} iconSize={ICON.sm} label="Retry" onClick={onRetry} />
       ) : null}
     </div>
   );

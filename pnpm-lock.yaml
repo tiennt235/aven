@@ -303,6 +303,9 @@ importers:
       '@aven/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@primer/octicons-react':
+        specifier: ~19.43.0
+        version: 19.43.0(react@19.3.1)
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.334
         version: 0.11.0-beta.334(@xterm/xterm@6.1.0-beta.340)
@@ -647,6 +650,11 @@ packages:
   '@peculiar/webcrypto@1.7.2':
     resolution: {integrity: sha512-ktTSACRJ5WdpfjHjFT2EWJQQPacGv1cPCDfEbdmpAHOxdFiYqPe4lfnXGA3D8Dg9/0kHPYSvyRlgujIOVlTdvQ==}
     engines: {node: '>=14.18.0'}
+
+  '@primer/octicons-react@19.43.0':
+    resolution: {integrity: sha512-mzT4wWv69iNIyQ7ldoZlVW0SW8HwjsmghZQIhYR9Wt8u5R+35/f+Z276h8yfSL4AmWca6/zuzM+1wrcTEtW7OQ==}
+    peerDependencies:
+      react: '>=16.3'
 
   '@resvg/resvg-js-android-arm-eabi@2.6.2':
     resolution: {integrity: sha512-FrJibrAk6v29eabIPgcTUMPXiEz8ssrAk7TXxsiZzww9UTQ1Z5KAbFJs+Z0Ez+VZTYgnE5IQJqBcoSiMebtPHA==}
@@ -2984,6 +2992,10 @@ snapshots:
       '@peculiar/utils': 2.0.3
       tslib: 2.9.1
       webcrypto-core: 1.9.2
+
+  '@primer/octicons-react@19.43.0(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@resvg/resvg-js-android-arm-eabi@2.6.2':
     optional: true

@@ -1,4 +1,7 @@
 import { AgentStatus, type Agent } from "@aven/protocol";
+import { RotateCcw } from "lucide-react";
+import { ICON } from "../icons.js";
+import { IconButton } from "../primitives/IconButton.js";
 
 /** The agent's PTY has exited: it can be started again. */
 export const agentEnded = (a: Pick<Agent, "status">) => a.status === AgentStatus.DONE || a.status === AgentStatus.ERROR;
@@ -54,18 +57,16 @@ export function RestartActions({
     </button>
   ) : null;
   const restart = (
-    <button
+    <IconButton
       key="restart"
-      type="button"
-      className="btn ghost small-btn"
+      icon={RotateCcw}
+      iconSize={ICON.sm}
+      label={name ? `Restart ${name}` : "Restart"}
+      description={RESTART_TIP}
       disabled={busy}
       tabIndex={tab}
-      title={RESTART_TIP}
-      aria-label={name ? `Restart ${name}` : undefined}
       onClick={() => onRestart(false)}
-    >
-      Restart
-    </button>
+    />
   );
   return <span className="restart-actions">{resumeFirst ? [resume, restart] : [restart, resume]}</span>;
 }

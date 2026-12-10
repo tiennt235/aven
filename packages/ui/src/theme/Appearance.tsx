@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import { Download, FolderOpen, Trash2, Upload } from "lucide-react";
+import { Download, FolderOpen, RotateCcw, Trash2, Upload } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
 import { Icon, ICON } from "../icons.js";
 import type { Theme } from "./builtin.js";
 import {
@@ -123,9 +124,7 @@ export function AppearanceSettings({ download = downloadFile }: { download?: (fi
             />
             {st.choice.accent ? <span className="mono">{st.choice.accent}</span> : <span className="muted">Theme default</span>}
             {st.choice.accent ? (
-              <button type="button" className="btn ghost small-btn" onClick={() => setThemeChoice({ accent: null })}>
-                Reset
-              </button>
+              <IconButton icon={RotateCcw} iconSize={ICON.sm} label="Reset" onClick={() => setThemeChoice({ accent: null })} />
             ) : null}
           </span>
           {st.applied.accentNote ? (

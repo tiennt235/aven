@@ -568,6 +568,7 @@ export function StartClaudeButton({ onStarted }: { onStarted?: () => void }) {
         requestInstant("claude-code");
       }}
     >
+      <KindIcon kind="claude-code" size={14} />
       Start Claude Code
     </button>
   );

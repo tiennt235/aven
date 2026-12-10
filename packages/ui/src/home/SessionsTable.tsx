@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ArrowUpRight, Square, X } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
 import { AgentStatus, SessionState, type Agent, type Session } from "@aven/protocol";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { useOpenSessions } from "../attached.js";
@@ -280,21 +282,15 @@ export function SessionsTable({
                         </td>
                         <td className="row-actions">
                           {canOpen(r) ? (
-                            <button type="button" className="btn ghost small-btn" onClick={() => open(r)} aria-label={`Open ${label}`}>
-                              Open
-                            </button>
+                            <IconButton icon={ArrowUpRight} iconSize={ICON.sm} label={`Open ${label}`} onClick={() => open(r)} />
                           ) : null}
                           {onRestart && restartable(r) && live(r.machine) ? (
                             <RestartActions agent={r.agent} name={label} busy={action.busy} onRestart={(resume) => void action.run(() => onRestart(r.machine, r.agent.id, resume))} />
                           ) : null}
                           {!s ? null : r.running ? (
-                            <button type="button" className="btn ghost small-btn" disabled={action.busy || !live(r.machine)} onClick={() => end(r)} aria-label={`End ${label}`}>
-                              End
-                            </button>
+                            <IconButton icon={Square} iconSize={ICON.sm} label={`End ${label}`} disabled={action.busy || !live(r.machine)} onClick={() => end(r)} />
                           ) : (
-                            <button type="button" className="btn ghost small-btn" disabled={action.busy || !live(r.machine)} onClick={() => clear([r])} aria-label={`Clear ${label}`}>
-                              Clear
-                            </button>
+                            <IconButton icon={X} iconSize={ICON.sm} label={`Clear ${label}`} disabled={action.busy || !live(r.machine)} onClick={() => clear([r])} />
                           )}
                         </td>
                       </tr>

@@ -1,4 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, GitPullRequestIcon } from "@primer/octicons-react";
+import { RotateCw, X } from "lucide-react";
+import { ICON, Octicon, type OcticonGlyph } from "./icons.js";
+import { KindIcon } from "./kinds/kindIcons.js";
+import { IconButton } from "./primitives/IconButton.js";
 import { displaySafe, pasteSafe, type PasteSafe } from "./paste.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import {
@@ -24,6 +29,19 @@ export function prStateKey(pr: PullRequest): "draft" | "open" | "merged" | "clos
   if (pr.state === PullRequestState.MERGED) return "merged";
   if (pr.state === PullRequestState.CLOSED) return "closed";
   return pr.isDraft ? "draft" : "open";
+}
+
+/** GitHub's own Octicon for each pull request state, wherever a PR state shows (panel tag, worktree badges). */
+const prStateGlyph: Record<ReturnType<typeof prStateKey>, OcticonGlyph> = {
+  open: GitPullRequestIcon,
+  draft: GitPullRequestDraftIcon,
+  merged: GitMergeIcon,
+  closed: GitPullRequestClosedIcon,
+};
+
+/** The state's Octicon, decorative: the badge or tag around it names the state in words. */
+export function PrStateIcon({ pr, size = ICON.sm }: { pr: PullRequest; size?: number }) {
+  return <Octicon icon={prStateGlyph[prStateKey(pr)]} size={size} />;
 }
 
 const checksText: Record<ChecksState, string> = {
@@ -73,6 +91,7 @@ export function PrBadge({ entry }: { entry: WorktreePullRequest | undefined }) {
     .join(" · ");
   return (
     <span className={`pr-badge pr-${prStateKey(pr)}`} title={title} aria-label={title}>
+      <PrStateIcon pr={pr} size={12} />
       #{pr.number}
       {pr.checksState !== ChecksState.NONE && pr.checksState !== ChecksState.UNSPECIFIED ? (
         <span className={`checks-dot ${checksClass(pr.checksState)}`} aria-hidden />
@@ -127,9 +146,13 @@ export function PrPanel({
   if (!entry.pullRequest && worktree.isMain && !entry.error) return fallback;
 
   const refreshBtn = (
-    <button type="button" className="btn ghost small-btn" disabled={refresh.busy} onClick={() => refresh.run(() => store.refreshPullRequests(worktree.id))}>
-      {refresh.busy ? "Refreshing…" : "Refresh"}
-    </button>
+    <IconButton
+      icon={RotateCw}
+      iconSize={ICON.sm}
+      label={refresh.busy ? "Refreshing…" : "Refresh"}
+      busy={refresh.busy}
+      onClick={() => refresh.run(() => store.refreshPullRequests(worktree.id))}
+    />
   );
 
   return (
@@ -166,7 +189,10 @@ function PrSummary({
   return (
     <>
       <div className="pr-row">
-        <span className={`tag pr-tag pr-${key}`}>{key}</span>
+        <span className={`tag pr-tag pr-${key}`}>
+          <PrStateIcon pr={pr} size={12} />
+          {key}
+        </span>
         <a className="pr-title ellipsis" href={pr.url} target="_blank" rel="noreferrer">
           <span className="muted">#{pr.number}</span> {displaySafe(pr.title)}
         </a>
@@ -332,17 +358,17 @@ function CheckRunRow({
           <span className="quiet">No agent here is waiting for input.</span>
           {busyAgents.map((a) => (
             <button key={a.id} type="button" className="btn small-btn" onClick={() => sendTo(a)}>
+              <KindIcon kind={a.kind} size={ICON.sm} />
               Send to {a.kind} ({statusLabel(a.status)})
             </button>
           ))}
           {kinds.map((k) => (
             <button key={k.id} type="button" className="btn small-btn" onClick={() => startWith(k.id)}>
+              <KindIcon kind={k.id} size={ICON.sm} />
               Start {k.displayName} with the log
             </button>
           ))}
-          <button type="button" className="btn ghost small-btn" onClick={() => setLog(null)}>
-            Cancel
-          </button>
+          <IconButton icon={X} iconSize={ICON.sm} label="Cancel" onClick={() => setLog(null)} />
         </div>
       ) : null}
     </li>
@@ -370,6 +396,7 @@ function CreatePr({ store, worktree, repo, refresh }: { store: Store; worktree: 
         </span>
         <span className="pr-facts">
           <button type="button" className="btn small-btn" onClick={() => setOpen(true)}>
+            <Octicon icon={GitPullRequestIcon} size={ICON.sm} />
             Create PR
           </button>
           {refresh}

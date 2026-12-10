@@ -38,3 +38,6 @@
   .devices tr.revoke-confirm { display: block; border-top: 0; padding: 0 0 8px; }
   .devices tr.revoke-confirm td { display: block; padding: 0; }
 }
+/* The chosen interface is a Tailscale address: Tailscale's mark and name beside the label. */
+.ra-label { display: inline-flex; align-items: center; gap: 8px; }
+.ra-ts { display: inline-flex; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: var(--text-xs); }

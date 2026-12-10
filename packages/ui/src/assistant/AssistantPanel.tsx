@@ -4,6 +4,7 @@ import type { AgentKind, AgentProfile, AssistantThread } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
 import { age } from "../model.js";
 import { useOverlay } from "../overlay.js";
+import { KindIcon } from "../kinds/kindIcons.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { SearchInput } from "../primitives/SearchInput.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
@@ -217,6 +218,7 @@ function CliPill({ cli, kinds, notLoggedIn, onProviders }: { cli: string; kinds:
       title={kind?.installed ? `${kind.command} ${kind.version || "(version unknown)"} · open Agents › Providers` : "Open Agents › Providers"}
       onClick={onProviders}
     >
+      <KindIcon kind={cli || "claude-code"} size={12} />
       {label}
     </button>
   );

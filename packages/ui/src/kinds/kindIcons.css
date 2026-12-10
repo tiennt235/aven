@@ -10,3 +10,5 @@
 .agent-kind > .icon, .provider-name > .icon, .session-name > .icon, .profile-kind > .icon, .menu-title > .icon {
   display: inline-block; vertical-align: -2px; margin-right: var(--space-3);
 }
+.brand-mark[data-brand="obsidian"] { color: var(--brand-obsidian, currentColor); }
+.brand-mark[data-brand="coder"], .brand-mark[data-brand="tailscale"] { color: currentColor; }

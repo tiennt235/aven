@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
-import { ArrowDownUp, Bell, CircleCheck, CircleX, GitPullRequest, MessageCircleQuestion, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, Bell, CheckCheck, CircleCheck, CircleX, GitPullRequest, MessageCircleQuestion, Sparkles, type LucideIcon } from "lucide-react";
+import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus } from "@aven/protocol";
 import { Icon, ICON } from "./icons.js";
 import { age } from "./model.js";
@@ -89,9 +90,7 @@ export function Inbox({
       >
         <div className="inbox-head">
           <h2>Notifications</h2>
-          <button type="button" className="btn ghost small-btn" disabled={unread === 0} onClick={inbox.markAllRead}>
-            Mark all read
-          </button>
+          <IconButton icon={CheckCheck} iconSize={ICON.sm} label="Mark all read" disabled={unread === 0} onClick={inbox.markAllRead} />
         </div>
         {notices.length === 0 ? (
           <EmptyState title="Nothing new">Agents waiting or finishing, workers reporting, PR checks and reviews, and copies show up here while this window is open.</EmptyState>

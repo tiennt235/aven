@@ -1,3 +1,5 @@
+import { RotateCw } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
 import { count } from "./useUpdates.js";
 import type { DaemonHost, DaemonNotice } from "./types.js";
 
@@ -20,9 +22,7 @@ export function DaemonBanner({ host, notice }: { host: DaemonHost; notice: Daemo
     return (
       <div className="daemon-banner" role="alert">
         <span>Restarting the background service failed: {notice.message}</span>
-        <button type="button" className="btn" onClick={() => host.send({ op: "restart" })}>
-          Try again
-        </button>
+        <IconButton icon={RotateCw} label="Try again" onClick={() => host.send({ op: "restart" })} />
       </div>
     );
   }

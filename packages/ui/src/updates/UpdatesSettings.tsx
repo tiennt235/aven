@@ -1,3 +1,5 @@
+import { RefreshCw } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
 import { pendingText, updateStatusText } from "./useUpdates.js";
 import type { UpdateChannel, UpdatesHost, UpdateView } from "./types.js";
 
@@ -38,9 +40,7 @@ export function UpdatesSettings({ host, view }: { host: UpdatesHost; view: Updat
       {pending ? <p className="quiet">{pending}</p> : null}
       {s.state === "available" && s.manual && s.notes ? <pre className="update-notes">{s.notes}</pre> : null}
       <div className="update-actions">
-        <button type="button" className="btn" disabled={off || busy || s.state === "ready"} onClick={() => host.send({ op: "check" })}>
-          Check now
-        </button>
+        <IconButton icon={RefreshCw} label="Check now" disabled={off || busy || s.state === "ready"} onClick={() => host.send({ op: "check" })} />
         {s.state === "ready" ? (
           <button type="button" className="btn primary" onClick={() => host.send({ op: "install" })}>
             Restart to update to {s.version}

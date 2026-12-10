@@ -1,4 +1,6 @@
-import { Plus } from "lucide-react";
+import { Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
+import { ICON } from "./icons.js";
+import { BrandMark } from "./kinds/kindIcons.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { tablistKeys } from "./primitives/Tabs.js";
@@ -280,14 +282,10 @@ export function CoderWorkspaces({
                 </div>
                 <div className="row">
                   {w.status === CoderWorkspaceStatus.STOPPED || w.status === CoderWorkspaceStatus.FAILED ? (
-                    <button type="button" className="btn small-btn" disabled={busy !== null} onClick={() => void run(w, () => store.startCoderWorkspace(ref(w)))}>
-                      Start
-                    </button>
+                    <IconButton icon={Play} iconSize={ICON.sm} label="Start" disabled={busy !== null} onClick={() => void run(w, () => store.startCoderWorkspace(ref(w)))} />
                   ) : null}
                   {w.status === CoderWorkspaceStatus.RUNNING ? (
-                    <button type="button" className="btn ghost small-btn" disabled={busy !== null} onClick={() => void run(w, () => store.stopCoderWorkspace(ref(w)))}>
-                      Stop
-                    </button>
+                    <IconButton icon={Square} iconSize={ICON.sm} label="Stop" disabled={busy !== null} onClick={() => void run(w, () => store.stopCoderWorkspace(ref(w)))} />
                   ) : null}
                   {m ? (
                     <button type="button" className="btn ghost small-btn" onClick={() => onDone(m)}>
@@ -297,6 +295,7 @@ export function CoderWorkspaces({
                     <span className="muted small">added</span>
                   ) : (
                     <button type="button" className="btn primary small-btn" disabled={busy !== null} onClick={() => void add(w)}>
+                      <BrandMark brand="coder" size={ICON.sm} />
                       Add as machine
                     </button>
                   )}
@@ -308,9 +307,7 @@ export function CoderWorkspaces({
       ) : null}
       {act.error ? <p className="form-error" role="alert">{act.error}</p> : null}
       <div className="row">
-        <button type="button" className="btn ghost" disabled={load.busy} onClick={() => void refresh()}>
-          {load.busy ? "Loading…" : "Refresh"}
-        </button>
+        <IconButton icon={RotateCw} label={load.busy ? "Loading…" : "Refresh"} busy={load.busy} onClick={() => void refresh()} />
         <button type="button" className="btn ghost" onClick={onCancel}>
           Cancel
         </button>
@@ -456,9 +453,7 @@ export function MachinePanel({ hostStore, machine, onRemoved }: { hostStore: Sto
             </button>
           </>
         ) : (
-          <button type="button" className="btn ghost" onClick={() => setConfirm(true)}>
-            Remove
-          </button>
+          <IconButton icon={Trash2} label="Remove" onClick={() => setConfirm(true)} />
         )}
       </div>
       {action.error ? <p className="form-error" role="alert">{action.error}</p> : null}

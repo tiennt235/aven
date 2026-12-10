@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import type { Project, Vault } from "@aven/protocol";
+import { FolderOpen, FolderSync, Pencil, Trash2 } from "lucide-react";
+import { ICON } from "../icons.js";
+import { IconButton } from "../primitives/IconButton.js";
 import type { PickDirectory } from "../forms.js";
 import { useAction } from "../useAction.js";
 import type { KnowledgeClient } from "./model.js";
@@ -157,16 +160,14 @@ function ConnectVault({
             autoFocus
           />
           {mode === "local" && pickDirectory ? (
-            <button
-              type="button"
-              className="btn"
+            <IconButton
+              icon={FolderOpen}
+              label="Browse…"
               onClick={async () => {
                 const dir = await act.run(() => pickDirectory("Vault folder"));
                 if (dir) setValue(dir);
               }}
-            >
-              Browse…
-            </button>
+            />
           ) : null}
         </div>
       </label>
@@ -234,15 +235,9 @@ function VaultRow({
           {vault.managed ? null : <span className="tag">your folder</span>}
         </div>
         <div className="row">
-          <button type="button" className="btn small-btn" onClick={sync} disabled={act.busy || !vault.remoteUrl}>
-            {act.busy ? "Syncing…" : "Sync"}
-          </button>
-          <button type="button" className="btn small-btn" onClick={() => setEditing((e) => !e)} aria-expanded={editing}>
-            Edit
-          </button>
-          <button type="button" className="btn small-btn ghost" onClick={() => setRemoving(true)}>
-            Remove
-          </button>
+          <IconButton icon={FolderSync} iconSize={ICON.sm} label={act.busy ? "Syncing…" : "Sync"} busy={act.busy} disabled={!vault.remoteUrl} onClick={sync} />
+          <IconButton icon={Pencil} iconSize={ICON.sm} label="Edit" aria-expanded={editing} onClick={() => setEditing((e) => !e)} />
+          <IconButton icon={Trash2} iconSize={ICON.sm} label="Remove" onClick={() => setRemoving(true)} />
         </div>
       </div>
       <div className="kn-vault-meta muted small">

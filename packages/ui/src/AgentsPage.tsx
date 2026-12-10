@@ -5,7 +5,7 @@ import type { MachineEntry } from "./fleet.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { Tabs, panelProps } from "./primitives/Tabs.js";
 import { ProfilesPanel } from "./profiles/ProfilesPanel.js";
-import { agentsTabs, type AgentsTab } from "./view.js";
+import { agentsTabs, type AgentsTab, type ProfileDraftRequest } from "./view.js";
 import { KindIcon } from "./kinds/kindIcons.js";
 import { ICON } from "./icons.js";
 
@@ -25,8 +25,14 @@ export function AgentsPage({
   onOpen,
   onRestart,
   newProfile,
+  profileDraft,
+  savedProfile,
 }: {
   entries: MachineEntry[];
+  /** AVEN's Edit…: a profile to open unsaved in the editor. */
+  profileDraft?: ProfileDraftRequest | undefined;
+  /** A profile saved from AVEN's card: the list reloads and selects it. */
+  savedProfile?: { name: string; seq: number } | undefined;
   /** The machine the sidebar shows: where Profiles starts. */
   machine: string;
   machineLabel: (machineId: string) => string;
@@ -51,7 +57,7 @@ export function AgentsPage({
         {tab === "runs" ? (
           <AgentsDashboard entries={entries} machineLabel={machineLabel} onOpen={onOpen} onRestart={onRestart} />
         ) : tab === "profiles" ? (
-          <MachineProfiles entries={entries} machine={machine} machineLabel={machineLabel} newProfile={newProfile} />
+          <MachineProfiles entries={entries} machine={machine} machineLabel={machineLabel} newProfile={newProfile} draft={profileDraft} saved={savedProfile} />
         ) : (
           <Providers entries={entries} machineLabel={machineLabel} />
         )}
@@ -66,15 +72,20 @@ function MachineProfiles({
   machine,
   machineLabel,
   newProfile,
+  draft,
+  saved,
 }: {
   entries: MachineEntry[];
   machine: string;
   machineLabel: (id: string) => string;
   newProfile?: number | undefined;
+  draft?: ProfileDraftRequest | undefined;
+  saved?: { name: string; seq: number } | undefined;
 }) {
   const [picked, setPicked] = useState(machine);
   // Switching machine in the sidebar moves the picker with it.
-  useEffect(() => setPicked(machine), [machine]);
+  // A draft from AVEN also brings the picker back to its machine (the sidebar's).
+  useEffect(() => setPicked(machine), [machine, draft?.seq]);
   // The sidebar's machine is listed even before it ever connected.
   const ids = [...new Set([...entries.map((e) => e.id), machine])];
   const id = ids.includes(picked) ? picked : machine;
@@ -95,7 +106,7 @@ function MachineProfiles({
         <p className="muted small">Profiles are YAML files in ~/.aven/profiles on {machineLabel(id)}.</p>
       </div>
       {client ? (
-        <ProfilesPanel key={id} client={client} openNew={newProfile} />
+        <ProfilesPanel key={id} client={client} openNew={newProfile} draft={id === machine ? draft : undefined} saved={id === machine ? saved : undefined} />
       ) : (
         <EmptyState title={`${machineLabel(id)} is not connected`}>Connect it from Machines to edit its agent profiles.</EmptyState>
       )}

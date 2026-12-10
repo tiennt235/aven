@@ -1,3 +1,12 @@
+import type { AgentProfile } from "@aven/protocol";
+
+/** A proposed profile to open unsaved: replace edits the saved one of that name. */
+export interface ProfileDraftRequest {
+  profile: AgentProfile;
+  replace: boolean;
+  seq: number;
+}
+
 /** What the main area shows. */
 export type View =
   /** The workspace overview of the selected machine. */
@@ -5,7 +14,16 @@ export type View =
   /** The selected machine's projects. */
   | { kind: "projects" }
   /** Agent runs, profiles (per machine) and providers (agent CLIs per machine). */
-  | { kind: "agents"; tab?: AgentsTab; /** Quick create: open Profiles' New menu (a new number each time). */ newProfile?: number }
+  | {
+      kind: "agents";
+      tab?: AgentsTab;
+      /** Quick create: open Profiles' New menu (a new number each time). */
+      newProfile?: number;
+      /** AVEN's Edit…: open this profile unsaved in the editor (a new seq each time). */
+      profileDraft?: ProfileDraftRequest;
+      /** A profile saved elsewhere (AVEN's Save): reload the list and select it (a new seq each time). */
+      savedProfile?: { name: string; seq: number };
+    }
   | { kind: "knowledge"; worktreeId?: string }
   /** The machines the host knows, and the selected one's daemon facts. */
   | { kind: "machines" }

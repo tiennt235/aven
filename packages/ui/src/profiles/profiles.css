@@ -21,6 +21,7 @@
 .profile-editor { background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .profile-editor-head { display: flex; align-items: baseline; gap: 12px; padding: 16px 20px 12px; }
 .profile-editor-head h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+.profile-draft-note { margin: -4px 20px 12px; font-size: var(--text-xs); color: var(--muted-foreground); }
 .profile-tabs { padding: 0 20px; }
 .profile-form, .profile-yaml, .profile-preview { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
 .profile-field { display: flex; flex-direction: column; gap: 4px; }

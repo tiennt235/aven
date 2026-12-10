@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import { ArrowUp, History, Square, SquarePen, Trash2, X } from "lucide-react";
-import type { AgentKind, AssistantThread } from "@aven/protocol";
+import type { AgentKind, AgentProfile, AssistantThread } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
 import { age } from "../model.js";
 import { useOverlay } from "../overlay.js";
@@ -24,6 +24,11 @@ export interface AssistantPanelProps {
   onOpenLink: (l: AppLink) => void;
   onOpenUrl: (url: string) => void;
   onProviders: () => void;
+  /** save_agent_profile cards: Save on the machine (machineId "" is the host) and Edit… in the Agent profiles page. */
+  profiles?: {
+    save: (machineId: string, profile: AgentProfile, create: boolean) => Promise<void>;
+    edit: (machineId: string, profile: AgentProfile, replace: boolean) => void;
+  };
 }
 
 /**
@@ -31,7 +36,7 @@ export interface AssistantPanelProps {
  * 360 to 480px and resizable, or a full-screen sheet on phones. Focus moves
  * into the composer on open and back where it was on close; Escape closes.
  */
-export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpenLink, onOpenUrl, onProviders }: AssistantPanelProps) {
+export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpenLink, onOpenUrl, onProviders, profiles }: AssistantPanelProps) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const root = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -162,7 +167,17 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
                 messages={view?.messages ?? []}
                 actions={view?.actions ?? []}
                 run={run}
-                cards={{ actionErrors: s.actionErrors, onResolve: (a, run) => void store.resolveAction(a, run) }}
+                cards={{
+                  actionErrors: s.actionErrors,
+                  onResolve: (a, run) => void store.resolveAction(a, run),
+                  ...(profiles
+                    ? {
+                        // Create only when the card said new: a profile saved meanwhile is not overwritten.
+                        onSaveProfile: (a, p) => p.profile && void store.resolveAction(a, true, () => profiles.save(a.machineId, p.profile!, !p.replace)),
+                        onEditProfile: (a, p) => p.profile && profiles.edit(a.machineId, p.profile, p.replace),
+                      }
+                    : {}),
+                }}
                 onOpenLink={onOpenLink}
                 onOpenUrl={onOpenUrl}
               />

@@ -76,8 +76,8 @@ func stubWorkspaceTail(t *testing.T, vault, tail string) func(srv *rpc.Server) {
 		}}}})
 		reply("list_ports", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_PortList{PortList: &avenv1.PortList{Ports: []*avenv1.ListeningPort{{Port: 5173, ProcessName: "node", WorktreeId: "wt_1"}}}}})
 		reply("list_port_forwards", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_PortForwardList{PortForwardList: &avenv1.PortForwardList{Forwards: []*avenv1.PortForward{{MachineId: "mch_1", RemotePort: 3000, LocalPort: 3000, State: avenv1.PortForwardState_PORT_FORWARD_STATE_ACTIVE}}}}})
-		reply("list_agent_profiles", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: &avenv1.AgentProfileList{Profiles: []*avenv1.AgentProfile{{Name: "pr-reviewer", Kind: "claude-code", Model: "opus"}}}}})
-		reply("list_profile_templates", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: &avenv1.AgentProfileList{Profiles: []*avenv1.AgentProfile{{Name: "reviewer", Kind: "claude-code"}}}}})
+		reply("list_agent_profiles", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: &avenv1.AgentProfileList{Profiles: []*avenv1.AgentProfile{{Name: "pr-reviewer", Kind: "claude-code", Model: "opus", SystemPrompt: "Review the diff.", AllowedTools: []string{"Read"}, Path: "/home/u/.aven/profiles/pr-reviewer.yaml"}}}}})
+		reply("list_profile_templates", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: &avenv1.AgentProfileList{Profiles: []*avenv1.AgentProfile{{Name: "reviewer", Kind: "claude-code", PermissionMode: "plan", SystemPrompt: "Review carefully.", AllowedTools: []string{"Read", "Grep"}}}}}})
 		reply("list_vaults", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_VaultList{VaultList: &avenv1.VaultList{Vaults: []*avenv1.Vault{{Id: "vlt_1", Name: "brain", Path: vault}}}}})
 		reply("get_vault_index", &avenv1.ServerFrame{Body: &avenv1.ServerFrame_VaultIndex{VaultIndex: &avenv1.VaultIndex{Notes: []*avenv1.VaultNote{
 			{Path: "Release flow.md", Title: "Release flow", Tags: []string{"process"}},

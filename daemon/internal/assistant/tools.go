@@ -102,6 +102,7 @@ func init() {
 	}
 	tools = append(tools, actionTools()...)
 	tools = append(tools, themeTools()...)
+	tools = append(tools, profileTools()...)
 }
 
 // ---- environment: calls into this daemon and remote ones ----

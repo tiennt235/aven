@@ -88,6 +88,10 @@ func fileOf(p *avenv1.AgentProfile) *profileFile {
 	return f
 }
 
+// ValidateProfile is validateProfile for other packages: the assistant
+// checks a proposed profile before showing its card.
+func ValidateProfile(p *avenv1.AgentProfile) error { return validateProfile(p) }
+
 // validateProfile checks what a profile needs to compile.
 func validateProfile(p *avenv1.AgentProfile) error {
 	if !profileNameRE.MatchString(p.GetName()) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { IconButton } from "./primitives/IconButton.js";
-import { AgentStatus, MachineState, type Project, type UrlOpenRequested } from "@aven/protocol";
+import { AgentStatus, MachineState, type AgentProfile, type Project, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsPage } from "./AgentsPage.js";
 import { Inbox } from "./Inbox.js";
 import type { NoticeTarget } from "./notifications.js";
@@ -684,9 +684,29 @@ export function App({
           settings: { kind: "settings" },
         };
         const v = pages[l.id];
+        // Profiles are per machine: a link to another machine's page goes there.
+        if (v && l.id === "profiles" && m !== machine) return nav.selectMachine(m, v);
         if (v) return go(v);
       }
     }
+  };
+
+  /** save_agent_profile cards: Save goes to the action's machine with the normal call; Edit… opens the editor there. */
+  const assistantProfiles = {
+    save: async (machineId: string, profile: AgentProfile, create: boolean) => {
+      const m = machineId && fleet.has(machineId) ? machineId : HOST;
+      if (machineId && m === HOST) throw new Error("That machine is no longer in Aven");
+      const client = fleet.store(m).getState().client;
+      if (!client) throw new Error(`${machineLabel(m)} is not connected`);
+      await client.saveAgentProfile(profile, { create });
+      // The Agent profiles page of that machine, if open, shows what was saved.
+      if (view.kind === "agents" && view.tab === "profiles" && m === machine) setView({ kind: "agents", tab: "profiles", savedProfile: { name: profile.name, seq: Date.now() } });
+    },
+    edit: (machineId: string, profile: AgentProfile, replace: boolean) => {
+      const m = machineId && fleet.has(machineId) ? machineId : HOST;
+      if (nav.narrow) assistant.close();
+      nav.selectMachine(m, { kind: "agents", tab: "profiles", profileDraft: { profile, replace, seq: Date.now() } });
+    },
   };
 
   const paneKey = worktree ? `${machine}/${worktree.id}` : "";
@@ -935,6 +955,8 @@ export function App({
                 tab={view.tab ?? "runs"}
                 onTab={(tab) => setView({ kind: "agents", tab })}
                 newProfile={view.newProfile}
+                profileDraft={view.profileDraft}
+                savedProfile={view.savedProfile}
                 onOpen={openSession}
                 onRestart={restartAgent}
               />
@@ -1048,6 +1070,7 @@ export function App({
             if (nav.narrow) assistant.close();
             go({ kind: "agents", tab: "providers" });
           }}
+          profiles={assistantProfiles}
         />
       ) : null}
       {paletteOpen ? <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} onAsk={(text) => assistant.open(text)} /> : null}

@@ -56,3 +56,33 @@
   border-radius: var(--radius-md) 0 0 var(--radius-md);
 }
 .split-btn > .split-main:hover:not(:disabled) { background: var(--surface-elevated); border-color: var(--muted-foreground); }
+
+/* Machines › Forwards (PortsPanel.tsx): each row is a grid, so the columns line up row to row
+   (fixed widths, Target takes the rest) and the error reason gets a line of its own under the
+   row, wrapping, instead of sharing a cut-off cell with the state. */
+.table.forwards-table tr {
+  display: grid; grid-template-columns: minmax(0, 1fr) 136px 64px 104px 136px; align-items: center; column-gap: 8px;
+  grid-template-areas: "target url status conns act" "err err err err err";
+  padding: 2px 0; border-top: 1px solid var(--border);
+}
+.table.forwards-table tr:first-child { border-top: 0; }
+.table.forwards-table td { border: 0; padding: 0; width: auto !important; min-width: 0; }
+.forwards-table .fw-target { grid-area: target; }
+.forwards-table .fw-url { grid-area: url; }
+.forwards-table .fw-status { grid-area: status; }
+.forwards-table .fw-conns { grid-area: conns; white-space: nowrap; }
+.forwards-table .fw-conns .tag { margin-left: 6px; }
+.forwards-table .fw-act { grid-area: act; }
+.forwards-table .fw-error { grid-area: err; padding: 0 0 6px; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+/* Narrow panel (phones, the drawer layout): target and connections, then the local address and
+   the state, then the error, then the actions on their own line (36px touch targets). */
+.ports-panel { container-type: inline-size; }
+@container (max-width: 640px) {
+  .table.forwards-table tr {
+    grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; padding: 8px 0;
+    grid-template-areas: "target target conns" "url status status" "err err err" "act act act";
+  }
+  .forwards-table .fw-error { padding: 0; }
+  .table.forwards-table td.fw-conns { text-align: right; }
+  .forwards-table .port-actions { justify-content: flex-start; flex-wrap: wrap; }
+}

@@ -158,7 +158,7 @@ export const DRAWER_QUERY = "(max-width: 720px)";
 /** At and below this width the context panel is a sheet over the terminals (styles.css). */
 export const SHEET_QUERY = "(max-width: 1024px)";
 
-function useMedia(query: string): boolean {
+export function useMedia(query: string): boolean {
   const get = () => globalThis.matchMedia?.(query).matches ?? false;
   const [match, setMatch] = useState(get);
   useEffect(() => {

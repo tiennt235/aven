@@ -5,7 +5,7 @@ import type { FileEnv } from "./fileEnv.js";
 import { FileSearch, type SearchMode, type SearchOpen } from "./filetree/FileSearch.js";
 import { FileTree } from "./filetree/FileTree.js";
 import { Icon, ICON } from "./icons.js";
-import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, type PanelTab } from "./nav.js";
+import { DRAWER_QUERY, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useMedia, type PanelTab } from "./nav.js";
 import { useOverlay } from "./overlay.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { EmptyState } from "./primitives/States.js";
@@ -63,6 +63,8 @@ export function WorktreePanel({
 }) {
   const root = useRef<HTMLElement>(null);
   useOverlay(root, sheet);
+  // Phones: the sheet comes up from the bottom over the button's layer.
+  const bottomSheet = useMedia(DRAWER_QUERY) && sheet;
   // A sheet takes focus when it opens, so Escape and Tab work from the keyboard.
   useEffect(() => {
     if (sheet) root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
@@ -93,9 +95,9 @@ export function WorktreePanel({
     <aside
       ref={root}
       className={`ctx-panel ${sheet ? "sheet" : ""}`}
-      // The instant button keeps to the window's corner over the docked panel (clear of its tabs and footer,
-      // fab.ts); a phone's sheet covers the corner, so the button goes above it.
-      data-fab-avoid={sheet ? "" : undefined}
+      // The instant button keeps to the window's corner over the docked panel and the side sheet, above their
+      // footers (fab.ts); a phone's bottom sheet covers the corner, so the button goes above it.
+      data-fab-avoid={bottomSheet ? "" : undefined}
       aria-label="Worktree details"
       style={sheet ? undefined : { width }}
       onKeyDown={(e) => {

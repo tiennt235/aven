@@ -124,6 +124,20 @@ func (s *Server) track(c *conn, on bool) {
 	}
 }
 
+// dropWait bounds how long a DropOnStop stop waits for unary calls to
+// answer; closeWait, for clients to take the close.
+const (
+	dropWait  = time.Second
+	closeWait = 250 * time.Millisecond
+)
+
+// dropConns closes every connection for a DropOnStop stop. Frames that
+// arrive from now on are not run; unary calls already running answer
+// first; then the connection closes with StatusServiceRestart. A client
+// that sees that status without an answer knows its call was not run, and
+// can retry it with the next daemon (avend hook spools it). A close the
+// client does not answer within closeWait goes on in the background (the
+// close frame is out; an exec ends it).
 func (s *Server) dropConns() {
 	s.connMu.Lock()
 	list := make([]*conn, 0, len(s.conns))
@@ -131,10 +145,47 @@ func (s *Server) dropConns() {
 		list = append(list, c)
 	}
 	s.connMu.Unlock()
+	answered := make(chan struct{})
+	go func() {
+		for _, c := range list {
+			c.mu.Lock()
+			c.closing = true
+			c.mu.Unlock()
+		}
+		for _, c := range list {
+			c.unary.Wait()
+		}
+		close(answered)
+	}()
+	select {
+	case <-answered:
+	case <-time.After(dropWait):
+		// A call still running may have applied: no status that says it
+		// did not.
+		for _, c := range list {
+			go c.ws.CloseNow()
+		}
+		return
+	}
+	var wg sync.WaitGroup
 	for _, c := range list {
-		c.ws.CloseNow()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = c.ws.Close(StatusServiceRestart, "the background service is restarting")
+		}()
+	}
+	closed := make(chan struct{})
+	go func() { wg.Wait(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(closeWait):
 	}
 }
+
+// StatusServiceRestart closes connections when the daemon stops for a
+// hand-off: every call the client got no answer to was not run.
+const StatusServiceRestart = websocket.StatusCode(1012)
 
 // SetRouter installs the router for frames addressed to other machines.
 // Without one, such frames fail with NOT_FOUND.
@@ -271,6 +322,10 @@ type conn struct {
 	mu      sync.Mutex
 	streams map[uint64]context.CancelFunc
 	peer    *Peer
+	// closing: a DropOnStop stop has begun; frames are no longer run.
+	closing bool
+	// unary counts unary calls running, which the stop lets answer.
+	unary sync.WaitGroup
 }
 
 func (c *conn) serve(parent context.Context) {
@@ -336,6 +391,15 @@ func (c *conn) dispatch(ctx context.Context, f *avenv1.ClientFrame) {
 		return
 	}
 
+	c.mu.Lock()
+	if c.closing {
+		c.mu.Unlock()
+		return
+	}
+	if h.stream == nil {
+		c.unary.Add(1)
+	}
+	c.mu.Unlock()
 	switch {
 	case h.stream != nil:
 		c.startStream(ctx, f, h.stream)
@@ -347,6 +411,7 @@ func (c *conn) dispatch(ctx context.Context, f *avenv1.ClientFrame) {
 }
 
 func (c *conn) runUnary(ctx context.Context, f *avenv1.ClientFrame, h UnaryFunc) {
+	defer c.unary.Done() // after the reply and after.run
 	after := &afterReply{}
 	resp, err := h(context.WithValue(ctx, afterKey{}, after), f)
 	defer after.run()

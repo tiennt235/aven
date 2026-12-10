@@ -175,3 +175,6 @@ func (p *winProcess) Close() error {
 func adoptProcess(pid, ptmxFD, ttyFD int) (process, error) { return nil, ErrUnsupported }
 
 func closeFD(int) {}
+
+// HoldExits: no hand-off on Windows.
+func HoldExits([]HandoffSession) (release func()) { return func() {} }

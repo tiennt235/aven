@@ -99,7 +99,8 @@ func TestUpgradeDaemonHandler(t *testing.T) {
 	t.Cleanup(func() { ln.Close() })
 	srv := rpc.NewTestServer(t)
 	var stopped atomic.Int32
-	u := &Upgrader{Terms: terms, Listener: ln, Server: srv, Stop: func() { stopped.Add(1) }, Log: testLog(t)}
+	runDir := t.TempDir()
+	u := &Upgrader{Terms: terms, Listener: ln, Server: srv, RunDir: runDir, Stop: func() { stopped.Add(1) }, Log: testLog(t)}
 	u.Register(srv)
 	c := rpc.StartTest(t, srv)
 	call := func(bin string) *avenv1.ServerFrame {
@@ -129,6 +130,9 @@ func TestUpgradeDaemonHandler(t *testing.T) {
 	if stopped.Load() != 0 {
 		t.Fatal("a refusal stopped the server")
 	}
+	if left, _ := filepath.Glob(filepath.Join(runDir, copyPattern)); len(left) != 0 {
+		t.Fatalf("refusals left copies: %v", left)
+	}
 
 	bin := fakeBinary(t, "v9.0.0", []int{Format})
 	r := call(bin)
@@ -142,7 +146,7 @@ func TestUpgradeDaemonHandler(t *testing.T) {
 		t.Fatal("server not stopped after the reply")
 	}
 	st := u.Committed()
-	if st == nil || st.ToBinary != bin || st.Listener < 0 || len(st.Sessions) != 1 || st.Sessions[0].Pid != int(sess.Pid) {
+	if st == nil || st.Installed != bin || filepath.Dir(st.ToBinary) != runDir || st.Listener < 0 || len(st.Sessions) != 1 || st.Sessions[0].Pid != int(sess.Pid) {
 		t.Fatalf("committed %+v", st)
 	}
 	if err := terms.Write(sess.Id, []byte("x")); err == nil {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"sync"
 	"syscall"
 	"time"
@@ -72,44 +73,124 @@ type reaped struct {
 	code int
 }
 
+// The reaper collects the exits of session children with wait4(WNOHANG),
+// woken by SIGCHLD (and a slow tick, in case a signal is missed), rather
+// than one blocking wait4 per child: a hand-off can then stop all reaping
+// (HoldExits) before it writes its state, so a child that exits between
+// that and the exec stays a zombie for the new build to collect, with
+// its exit code, instead of being reaped by a build that is going away.
 var reaper struct {
 	mu   sync.Mutex
 	pids map[int]*reaped
+	held bool
+	kick chan struct{}
 }
 
-// reap returns the exit of child pid, starting one wait4 for it on the
-// first call. Signal deaths give 128+signal; a pid that is not (or no
-// longer) this process's child gives -1.
+// reapTick bounds how long an exit can go unseen if SIGCHLD is missed.
+const reapTick = time.Second
+
+// reap returns the exit of child pid. Signal deaths give 128+signal; a pid
+// that is not (or no longer) this process's child gives -1.
 func reap(pid int) *reaped {
 	reaper.mu.Lock()
-	defer reaper.mu.Unlock()
 	if reaper.pids == nil {
 		reaper.pids = map[int]*reaped{}
+		reaper.kick = make(chan struct{}, 1)
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, syscall.SIGCHLD)
+		go reapLoop(sig)
 	}
-	if r := reaper.pids[pid]; r != nil {
-		return r
+	r := reaper.pids[pid]
+	if r == nil {
+		r = &reaped{done: make(chan struct{})}
+		reaper.pids[pid] = r
 	}
-	r := &reaped{done: make(chan struct{})}
-	reaper.pids[pid] = r
-	go func() {
-		var ws unix.WaitStatus
-		var err error
-		for {
-			if _, err = unix.Wait4(pid, &ws, 0, nil); err != unix.EINTR {
-				break
-			}
+	reaper.mu.Unlock()
+	kickReaper() // it may have exited before SIGCHLD was watched
+	return r
+}
+
+func kickReaper() {
+	select {
+	case reaper.kick <- struct{}{}:
+	default:
+	}
+}
+
+func reapLoop(sig <-chan os.Signal) {
+	t := time.NewTicker(reapTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-sig:
+		case <-reaper.kick:
+		case <-t.C:
 		}
+		pollReaped()
+	}
+}
+
+// pollReaped collects every exited child waited for, unless held.
+func pollReaped() {
+	reaper.mu.Lock()
+	defer reaper.mu.Unlock()
+	if reaper.held {
+		return
+	}
+	for pid, r := range reaper.pids {
+		select {
+		case <-r.done:
+			continue
+		default:
+		}
+		var ws unix.WaitStatus
+		wpid, err := unix.Wait4(pid, &ws, unix.WNOHANG, nil)
 		switch {
+		case err == unix.EINTR:
+			continue // next wake-up
 		case err != nil:
 			r.code = -1
+		case wpid != pid:
+			continue // still running
 		case ws.Signaled():
 			r.code = 128 + int(ws.Signal())
 		default:
 			r.code = ws.ExitStatus()
 		}
 		close(r.done)
-	}()
-	return r
+	}
+}
+
+// HoldExits stops reaping session children for a hand-off and records in
+// list the exits already collected that the state does not have yet (a
+// child that ended after Freeze). Until release, a child that exits stays
+// a zombie: the build that execs next waits for it by pid and gets its
+// code. Call release only if the exec failed.
+func HoldExits(list []HandoffSession) (release func()) {
+	reaper.mu.Lock()
+	reaper.held = true
+	for i := range list {
+		h := &list[i]
+		if h.Exited || h.ExitKnown || h.Pid <= 0 {
+			continue
+		}
+		if r := reaper.pids[h.Pid]; r != nil {
+			select {
+			case <-r.done:
+				h.ExitKnown, h.ExitCode = true, r.code
+			default:
+			}
+		}
+	}
+	reaper.mu.Unlock()
+	return func() {
+		reaper.mu.Lock()
+		reaper.held = false
+		reaper.mu.Unlock()
+		if reaper.kick != nil {
+			kickReaper()
+		}
+	}
 }
 
 // forgetReap drops pid's finished wait, so a later child with the same

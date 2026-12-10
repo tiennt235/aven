@@ -17,8 +17,17 @@ func checkOwner(fi fs.FileInfo) error {
 	if !ok {
 		return errors.New("owner unknown")
 	}
-	if int(st.Uid) != os.Getuid() {
+	switch {
+	case int(st.Uid) == os.Getuid():
+		// One the user unpacked or built (a umask of 002 leaves it group-
+		// writable: their own group).
+		return nil
+	case st.Uid != 0:
 		return errors.New("owned by another user")
+	case fi.Mode().Perm()&0o022 != 0:
+		// An administrator's install (a .deb under /opt, /Applications on
+		// a managed Mac) that others could have changed.
+		return errors.New("owned by root but writable by group or others")
 	}
 	return nil
 }

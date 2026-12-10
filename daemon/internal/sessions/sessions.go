@@ -103,6 +103,9 @@ type Manager struct {
 	// beforeExitPublish, when set, runs on exit just before the exited
 	// upsert is published (tests use it to race Forget).
 	beforeExitPublish func(id string)
+	// beforeEnqueue, when set, runs in Write between its checks and
+	// queueing the input (tests: a Freeze in that window).
+	beforeEnqueue func()
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -579,12 +582,19 @@ func (m *Manager) Write(id string, data []byte) error {
 		return err
 	}
 	// Check the flag watchers read, so a client that saw the exit frame
-	// always gets ErrExited.
+	// always gets ErrExited. Freeze drains s.input under s.mu once it set
+	// s.frozen: checking and queueing under the same lock means input is
+	// either drained into the hand-off or refused, never left behind.
 	s.mu.Lock()
-	exited := s.exited
-	s.mu.Unlock()
-	if exited {
+	defer s.mu.Unlock()
+	if s.exited {
 		return ErrExited
+	}
+	if s.frozen {
+		return errUpgrading
+	}
+	if m.beforeEnqueue != nil {
+		m.beforeEnqueue()
 	}
 	select {
 	case s.input <- slices.Clone(data):

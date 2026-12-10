@@ -101,12 +101,26 @@ type serveOptions struct {
 	socket, dbPath, worktreeRoot, binaryDir, webDir string
 	self                                            string
 	verbose, remote                                 bool
+	// binaryDirSet: --binary-dir was given; otherwise it follows self.
+	binaryDirSet bool
+}
+
+// setSelf makes path the daemon's own binary, and the default binary dir
+// follow it.
+func (o *serveOptions) setSelf(path string) {
+	o.self = path
+	if !o.binaryDirSet {
+		// Dev: daemon/bin/host/avend next to daemon/bin/<os>-<arch>/.
+		// Packaged app: resources/bin/host/avend next to resources/bin/<os>-<arch>/.
+		o.binaryDir = filepath.Dir(filepath.Dir(path))
+	}
 }
 
 func serve(args []string) error {
 	// The environment as started: a hand-off passes it on unchanged, and
 	// the new build applies the login shell's PATH and the shims itself.
 	origEnv := os.Environ()
+	started := time.Now()
 	o, resumeFile, err := parseServe(args)
 	if err != nil {
 		return err
@@ -125,11 +139,21 @@ func serve(args []string) error {
 	if resumeFile != "" {
 		resume, resumeErr = handoff.Read(resumeFile)
 	}
-	closeInheritedFDs(handoff.FDs(resume))
+	// Kept descriptors are close-on-exec again from here; ones that are not
+	// open as the old build left them are dropped from the state.
+	handoff.KeepOnly(resume, closeInheritedFDs(handoff.FDs(resume)))
 	if resumeErr != nil {
 		// The kept descriptors are unknown, so they were just closed: the
 		// old build's terminals are gone. Start as after a restart.
 		log.Error("hand-off state unreadable; starting without it", "err", resumeErr)
+	}
+	if resume != nil && resume.Installed != "" {
+		// This process runs from a copy of the new binary (handoff.Check):
+		// be the installed one, which stays.
+		o.setSelf(resume.Installed)
+	}
+	if !rpc.IsPipe(o.socket) {
+		handoff.Cleanup(filepath.Dir(o.socket), started)
 	}
 
 	for {
@@ -142,6 +166,7 @@ func serve(args []string) error {
 		// Only on failure. The terminals are still ours: serve them again
 		// from the same state, as this build.
 		log.Error("hand-off failed; this build carries on", "err", err)
+		os.Remove(next.ToBinary)
 		restoreEnv(origEnv)
 		next.Lost = append(next.Lost, "the upgrade itself: "+err.Error())
 		resume = next
@@ -155,8 +180,16 @@ func execHandoff(o serveOptions, st *handoff.State, env []string, log *slog.Logg
 	if rpc.IsPipe(o.socket) {
 		return handoff.ErrUnsupported
 	}
+	if d, err := time.ParseDuration(os.Getenv("AVEN_TEST_HANDOFF_PAUSE")); err == nil {
+		time.Sleep(d) // tests: children may exit after Freeze
+	}
+	// From here no child is reaped: one that exits now stays a zombie for
+	// the new build, which gets its exit code. Ones that ended since
+	// Freeze are recorded in the state.
+	release := sessions.HoldExits(st.Sessions)
 	path, err := handoff.Write(dir, st)
 	if err != nil {
+		release()
 		return err
 	}
 	argv := append([]string{st.ToBinary, "serve"}, withoutResume(o.args)...)
@@ -168,6 +201,7 @@ func execHandoff(o serveOptions, st *handoff.State, env []string, log *slog.Logg
 		err = handoff.Exec(st.ToBinary, argv, env, handoff.FDs(st))
 	}
 	os.Remove(path)
+	release()
 	return err
 }
 
@@ -211,12 +245,11 @@ func parseServe(args []string) (serveOptions, string, error) {
 	fs.StringVar(&o.socket, "socket", defaultSock, `unix socket to listen on (Windows: named pipe, \\.\pipe\...)`)
 	fs.StringVar(&o.dbPath, "db", filepath.Join(dataDir, "avend.db"), "SQLite database")
 	fs.StringVar(&o.worktreeRoot, "worktree-root", envOr("AVEN_WORKTREE_ROOT", filepath.Join(home, "aven", "workspaces")), "where new worktrees are created")
-	if o.self, err = os.Executable(); err != nil {
+	self, err := os.Executable()
+	if err != nil {
 		return o, "", err
 	}
-	// Dev: daemon/bin/host/avend next to daemon/bin/<os>-<arch>/.
-	// Packaged app: resources/bin/host/avend next to resources/bin/<os>-<arch>/.
-	fs.StringVar(&o.binaryDir, "binary-dir", filepath.Dir(filepath.Dir(o.self)), "directory with <os>-<arch>/avend builds for remotes")
+	fs.StringVar(&o.binaryDir, "binary-dir", "", "directory with <os>-<arch>/avend builds for remotes (default: two levels above this binary)")
 	fs.StringVar(&o.webDir, "web-dir", "", "built web client served to paired devices (default: <binary-dir>/../web, or apps/web/dist in a source checkout)")
 	fs.BoolVar(&o.verbose, "v", false, "debug logging")
 	fs.BoolVar(&o.remote, "remote", false, "this daemon runs on a remote machine (set by avend proxy): agents may not change anything until the user allows it")
@@ -224,6 +257,8 @@ func parseServe(args []string) (serveOptions, string, error) {
 	if err := fs.Parse(args); err != nil {
 		return o, "", err
 	}
+	o.binaryDirSet = o.binaryDir != ""
+	o.setSelf(self)
 	return o, *resume, nil
 }
 
@@ -448,7 +483,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	defer acc.Close()
 	acc.Register(srv)
 
-	up := &handoff.Upgrader{Terms: terms, Listener: ln, Server: srv, Stop: cancel, Log: log}
+	up := &handoff.Upgrader{Terms: terms, Listener: ln, Server: srv, RunDir: filepath.Dir(*socket), Stop: cancel, Log: log}
 	up.Register(srv)
 
 	log.Info("avend listening", "socket", *socket, "version", version.Version)

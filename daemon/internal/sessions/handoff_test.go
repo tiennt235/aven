@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"syscall"
 	"testing"
@@ -224,6 +225,155 @@ func mustProto(t *testing.T, m proto.Message) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// A child that exits after Freeze took its snapshot (between Freeze and
+// the exec) keeps its exit code: HoldExits records the exits collected
+// since, and stops collecting, so later ones are left for the next build.
+func TestHoldExitsRecordsExitsAfterFreeze(t *testing.T) {
+	m, _ := newManager(t, nil)
+	early := create(t, m, "sh", "-c", `echo ready; read x; exit 7`)
+	readUntil(t, watch(t, m, early.Id, 0), "ready")
+	late := create(t, m, "sh", "-c", `echo ready; read x; exit 9`)
+	readUntil(t, watch(t, m, late.Id, 0), "ready")
+	state, err := m.Freeze(5 * time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Thaw)
+	syscall.Kill(int(early.Pid), syscall.SIGTERM)
+	r := reap(int(early.Pid))
+	select {
+	case <-r.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("exit not collected")
+	}
+	release := HoldExits(state)
+	byPid := map[int]HandoffSession{}
+	for _, h := range state {
+		byPid[h.Pid] = h
+	}
+	if h := byPid[int(early.Pid)]; !h.ExitKnown || h.ExitCode != 128+int(syscall.SIGTERM) {
+		t.Fatalf("early exit not recorded: %+v", h)
+	}
+	if h := byPid[int(late.Pid)]; h.ExitKnown {
+		t.Fatalf("running child recorded as exited: %+v", h)
+	}
+	// Held: an exit now is not collected; the zombie waits.
+	syscall.Kill(int(late.Pid), syscall.SIGTERM)
+	time.Sleep(3 * reapTick / 2)
+	select {
+	case <-reap(int(late.Pid)).done:
+		t.Fatal("collected an exit while held")
+	default:
+	}
+	release()
+	select {
+	case <-reap(int(late.Pid)).done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("exit not collected after release")
+	}
+}
+
+// Input accepted while a hand-off freezes the sessions is never dropped:
+// each Write either fails with FAILED_PRECONDITION or ends up in the
+// state (or was written before), so every accepted line reaches the
+// adopting manager's process.
+func TestWriteDuringFreezeIsNotLost(t *testing.T) {
+	m, _ := newManager(t, nil)
+	s := catSession(t, m)
+	var accepted []string
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 2000; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			line := fmt.Sprintf("w%d\n", i)
+			err := m.Write(s.Id, []byte(line))
+			if err == nil {
+				accepted = append(accepted, strings.TrimSpace(line))
+				time.Sleep(500 * time.Microsecond) // within what a tty buffers
+				continue
+			}
+			var re *rpc.Error
+			if !errors.As(err, &re) || re.Code != avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION {
+				if !strings.Contains(err.Error(), "full") {
+					t.Errorf("write: %v", err)
+					return
+				}
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	time.Sleep(20 * time.Millisecond)
+	state, err := m.Freeze(5 * time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond) // writes refused from here
+	close(stop)
+	<-done
+	b, _ := json.Marshal(state)
+	m.Detach()
+	var back []HandoffSession
+	_ = json.Unmarshal(b, &back)
+	m2 := New(events.New(), nil)
+	t.Cleanup(m2.Close)
+	if lost := m2.Adopt(back); len(lost) != 0 {
+		t.Fatalf("lost %v", lost)
+	}
+	if len(accepted) == 0 {
+		t.Fatal("no write accepted")
+	}
+	last := accepted[len(accepted)-1]
+	out := readUntil(t, watch(t, m2, s.Id, 0), last+"\r\n"+last)
+	seen := map[string]bool{}
+	for _, l := range strings.Split(string(out), "\r\n") {
+		seen[l] = true
+	}
+	for _, l := range accepted {
+		if !seen[l] {
+			t.Fatalf("accepted %q missing (%d accepted) from %q", l, len(accepted), out)
+		}
+	}
+}
+
+// A Freeze that starts between Write's checks and its queueing waits for
+// the input to be queued, and carries it over.
+func TestWriteRacingFreezeIsCarriedOver(t *testing.T) {
+	m, _ := newManager(t, nil)
+	s := catSession(t, m)
+	frozen := make(chan []HandoffSession, 1)
+	m.beforeEnqueue = func() {
+		m.beforeEnqueue = nil
+		go func() {
+			st, err := m.Freeze(5 * time.Second)
+			if err != nil {
+				t.Error(err)
+			}
+			frozen <- st
+		}()
+		time.Sleep(100 * time.Millisecond) // Freeze runs as far as it can
+	}
+	if err := m.Write(s.Id, []byte("raced\n")); err != nil {
+		t.Fatal(err)
+	}
+	state := <-frozen
+	b, _ := json.Marshal(state)
+	m.Detach()
+	var back []HandoffSession
+	_ = json.Unmarshal(b, &back)
+	m2 := New(events.New(), nil)
+	t.Cleanup(m2.Close)
+	if lost := m2.Adopt(back); len(lost) != 0 {
+		t.Fatalf("lost %v", lost)
+	}
+	readUntil(t, watch(t, m2, s.Id, 0), "raced\r\nraced")
 }
 
 // The user's typing state survives the hand-off: a notice still waits for

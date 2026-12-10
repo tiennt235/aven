@@ -342,9 +342,17 @@ func TestHandoffKeepsSessions(t *testing.T) {
 		t.Fatalf("replayed output: %q", b.out)
 	}
 
-	// No hand-off state file is left behind.
-	if m, _ := filepath.Glob(filepath.Join(filepath.Dir(d.sock), "handoff-*")); len(m) != 0 {
-		t.Fatalf("state files left: %v", m)
+	// No hand-off state file is left behind, nor the copy of the new
+	// binary the old one exec'd; the new daemon still runs as the
+	// installed binary (its URL shims call that one).
+	for _, pat := range []string{"handoff-*", "avend-exec-*"} {
+		if m, _ := filepath.Glob(filepath.Join(filepath.Dir(d.sock), pat)); len(m) != 0 {
+			t.Fatalf("left in the run dir: %v", m)
+		}
+	}
+	shim, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(d.sock)), "home", "shims", "aven-browser"))
+	if err != nil || !strings.Contains(string(shim), newBin) {
+		t.Fatalf("shim %q, %v", shim, err)
 	}
 	// A second upgrade (same build) works too.
 	if r := c2.upgrade(t, newBin); r.GetError() != nil {
@@ -355,6 +363,103 @@ func TestHandoffKeepsSessions(t *testing.T) {
 		t.Fatalf("after the second upgrade: %v", again)
 	}
 	c3.attach(t, sess.Id, 0).until(t, fmt.Sprintf("tick %d\r", last+6))
+}
+
+// The PTYs and the socket a hand-off keeps open across exec are close-on-
+// exec again before the new build starts anything: neither its login
+// shell (shellenv, run with the PATH step on) nor a new session sees them.
+func TestHandoffFDsDoNotLeak(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and runs avend")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc/<pid>/fd")
+	}
+	oldBin, newBin := avendBuild(t, "v0.0.1"), avendBuild(t, "v0.0.2")
+	dir := t.TempDir()
+	report := filepath.Join(dir, "fds")
+	// Lists the descriptors above stderr of the shell that runs it, with
+	// what they are (except its own terminal: the shell saves copies of
+	// stdout around a redirection), then a "--" line.
+	list := `own=$(readlink /proc/$$/fd/0); for f in /proc/$$/fd/*; do n=${f##*/}; l=$(readlink "$f"); [ "$n" -gt 2 ] && [ "$l" != "$own" ] && echo "$n $l"; done; echo --`
+	shell := filepath.Join(dir, "loginsh")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\n{ "+list+"; } >>"+report+" 2>/dev/null\nexec /bin/sh \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d := startAvend(t, oldBin, "SHELL="+shell, "AVEN_SKIP_SHELL_PATH=")
+	c := dialClient(t, d.sock)
+	sess := createSession(t, c, tickScript)
+	c.attach(t, sess.Id, 0).until(t, "tick 2\r")
+	if r := c.upgrade(t, newBin); r.GetUpgradeDaemonResult() == nil {
+		t.Fatalf("upgrade_daemon: %v", r)
+	}
+	c2 := dialClient(t, d.sock)
+	if info := c2.info(t); info.Version != "v0.0.2" {
+		t.Fatalf("after: %v", info)
+	}
+	after := createSession(t, c2, "{ "+list+"; } >>"+report+" 2>/dev/null; echo listed")
+	c2.attach(t, after.Id, 0).until(t, "listed")
+
+	b, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The old build's login shell, the new build's, the new session.
+	if n := strings.Count(string(b), "--\n"); n < 3 {
+		t.Fatalf("%d listings:\n%s", n, b)
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.Contains(l, "/dev/pts") || strings.Contains(l, "ptmx") || strings.Contains(l, "socket:") {
+			t.Fatalf("a kept descriptor leaked: %q\n%s", l, b)
+		}
+	}
+	// The terminal itself came through.
+	c2.write(t, sess.Id, "still\n")
+	c2.attach(t, sess.Id, 0).until(t, "got:still")
+}
+
+// A child that exits after the old build froze the sessions, before it
+// execs, keeps its exit code (it is not reaped by a build going away).
+func TestHandoffExitDuringFreezeKeepsCode(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and runs avend")
+	}
+	oldBin, newBin := avendBuild(t, "v0.0.1"), avendBuild(t, "v0.0.2")
+	flag := filepath.Join(t.TempDir(), "go")
+	d := startAvend(t, oldBin, "AVEN_TEST_HANDOFF_PAUSE=1500ms")
+	c := dialClient(t, d.sock)
+	sess := createSession(t, c, `echo ready; while [ ! -e `+flag+` ]; do sleep 0.02; done; exit 7`)
+	c.attach(t, sess.Id, 0).until(t, "ready")
+	if r := c.upgrade(t, newBin); r.GetUpgradeDaemonResult() == nil {
+		t.Fatalf("upgrade_daemon: %v", r)
+	}
+	// Frozen now; the old build pauses before it writes its state.
+	if err := os.WriteFile(flag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c2 := dialClient(t, d.sock)
+	if info := c2.info(t); info.Version != "v0.0.2" {
+		t.Fatalf("after: %v", info)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		var got *avenv1.Session
+		for _, x := range c2.call(t, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListSessions{ListSessions: &avenv1.ListSessionsRequest{}}}).GetSessionList().GetSessions() {
+			if x.Id == sess.Id {
+				got = x
+			}
+		}
+		if got.GetState() == avenv1.SessionState_SESSION_STATE_EXITED {
+			if got.GetExitCode() != 7 {
+				t.Fatalf("exit code %d, want 7", got.GetExitCode())
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("session %v", got)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func clone(b []byte) []byte { return append([]byte(nil), b...) }

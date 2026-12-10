@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"os"
 	"runtime"
 	"sync"
 	"time"
@@ -26,8 +27,10 @@ type Upgrader struct {
 	// Listener is the local socket's; nil (a named pipe) refuses.
 	Listener net.Listener
 	Server   *rpc.Server
-	Stop     func()
-	Log      *slog.Logger
+	// RunDir holds the copy of the new binary that is exec'd (Check).
+	RunDir string
+	Stop   func()
+	Log    *slog.Logger
 
 	mu    sync.Mutex
 	state *State
@@ -58,29 +61,32 @@ func (u *Upgrader) upgrade(ctx context.Context, bin string) (*avenv1.UpgradeDaem
 	if runtime.GOOS == "windows" || u.Listener == nil {
 		return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "%v", ErrUnsupported)
 	}
-	nb, err := Check(ctx, bin, Self())
-	if err != nil {
-		return nil, rpc.InvalidArgument("cannot upgrade to %s: %v", bin, err)
-	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.state != nil {
 		return nil, rpc.FailedPrecondition("an upgrade is already in progress")
 	}
+	nb, cp, err := Check(ctx, bin, u.RunDir, Self())
+	if err != nil {
+		return nil, rpc.InvalidArgument("cannot upgrade to %s: %v", bin, err)
+	}
 	list, err := u.Terms.Freeze(freezeTimeout)
 	if err != nil {
+		os.Remove(cp)
 		return nil, rpc.FailedPrecondition("cannot pause the terminals for the upgrade: %v", err)
 	}
 	lfd, err := ListenerFD(u.Listener)
 	if err != nil {
 		u.Terms.Thaw()
+		os.Remove(cp)
 		return nil, rpc.FailedPrecondition("cannot pass the socket on: %v", err)
 	}
 	u.state = &State{
 		Format:      Format,
 		FromVersion: version.Version,
 		AtUnixMs:    time.Now().UnixMilli(),
-		ToBinary:    bin,
+		ToBinary:    cp,
+		Installed:   bin,
 		Listener:    lfd,
 		Sessions:    list,
 	}
@@ -101,4 +107,3 @@ func (u *Upgrader) Committed() *State {
 	defer u.mu.Unlock()
 	return u.state
 }
-

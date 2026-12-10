@@ -1,4 +1,6 @@
+import { RefreshCw, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ICON, Icon } from "./icons.js";
 import { fontSuggestions } from "./fonts.js";
 import { defaultSettings, setSetting, useSettings, type TerminalContrast, type TerminalFontWeight, type TerminalGpu } from "./settings.js";
 import { clampFontSize, clampLineHeight, FONT_SIZE_MAX, FONT_SIZE_MIN, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "./terminalGrid.js";
@@ -12,6 +14,19 @@ const weights: { value: TerminalFontWeight; label: string }[] = [
   { value: "600", label: "Semibold (600)" },
   { value: "bold", label: "Bold (700)" },
 ];
+
+/** What "Reset to defaults" puts back. */
+const RESET_KEYS = [
+  "terminalFontFamily",
+  "terminalFontSize",
+  "terminalFontWeight",
+  "terminalFontWeightBold",
+  "terminalLineHeight",
+  "terminalMinimumContrast",
+  "terminalLigatures",
+  "terminalGpu",
+  "terminalPasteImages",
+] as const;
 
 /** Settings › Terminal: font, size, weights, line height, ligatures, renderer. Saved on this device; open terminals follow. */
 export function TerminalSettings() {
@@ -113,32 +128,41 @@ export function TerminalSettings() {
         <span>Paste images as file paths (uploads pasted images and dropped files to the terminal's machine)</span>
       </label>
       {gpuProblem ? (
-        <p className="quiet" title={gpuProblem}>
-          Terminals use the DOM renderer here: {gpuProblem.length > 120 ? `${gpuProblem.slice(0, 120)}…` : gpuProblem}
-        </p>
+        <div className="term-renderer">
+          <p className="quiet">
+            Terminals use the DOM renderer here:{" "}
+            {gpuProblem.startsWith("software renderer")
+              ? "this system draws WebGL on the CPU, which is slower than the DOM renderer. Choose On to use it anyway."
+              : "WebGL is not available on this system."}
+          </p>
+          <details className="setting-details">
+            <summary>Details</summary>
+            <p className="mono">{gpuProblem}</p>
+          </details>
+        </div>
       ) : null}
       <p className="quiet">
-        Line height 1 keeps box drawing and Claude Code's borders seamless. Minimum contrast keeps dim hints, such as Claude Code's
-        grey text, readable on every theme. Empty font family uses this system's monospace face, then the
-        bundled JetBrains Mono. Saved on this device; open terminals follow.{" "}
+        Line height 1 keeps box drawing and Claude Code's borders seamless. Minimum contrast keeps dim hints, such as Claude Code's grey text,
+        readable on every theme. Empty font family uses this system's monospace face, then the bundled JetBrains Mono. Saved on this device;
+        open terminals follow.
+      </p>
+      <div className="setting-actions">
         <button
           type="button"
-          className="link-btn inline"
+          className="btn"
           onClick={() => {
-            for (const k of ["terminalFontFamily", "terminalFontSize", "terminalFontWeight", "terminalFontWeightBold", "terminalLineHeight", "terminalMinimumContrast", "terminalLigatures", "terminalGpu", "terminalPasteImages"] as const)
-              setSetting(k, d[k] as never);
+            for (const k of RESET_KEYS) setSetting(k, d[k] as never);
           }}
         >
+          <Icon icon={RotateCcw} size={ICON.sm} />
           Reset to defaults
         </button>
-      </p>
-      <p className="quiet">
-        Text in a terminal looks broken?{" "}
-        <button type="button" className="link-btn inline" onClick={() => redrawTerminals()}>
+        <button type="button" className="btn" onClick={() => redrawTerminals()}>
+          <Icon icon={RefreshCw} size={ICON.sm} />
           Redraw terminals
-        </button>{" "}
-        repaints every open terminal (also Terminal: Redraw in the command palette).
-      </p>
+        </button>
+      </div>
+      <p className="quiet">Text in a terminal looks broken? Redraw repaints every open terminal (also Terminal: Redraw in the command palette).</p>
     </div>
   );
 }

@@ -121,7 +121,7 @@ export function AppearanceSettings({ download = downloadFile }: { download?: (fi
               onChange={(e) => setThemeChoice({ accent: e.target.value })}
               aria-describedby={st.applied.accentNote ? `${accentId}-note` : undefined}
             />
-            <span className="mono">{st.choice.accent ?? "theme default"}</span>
+            {st.choice.accent ? <span className="mono">{st.choice.accent}</span> : <span className="muted">Theme default</span>}
             {st.choice.accent ? (
               <button type="button" className="btn ghost small-btn" onClick={() => setThemeChoice({ accent: null })}>
                 Reset
@@ -225,10 +225,10 @@ export function AppearanceSettings({ download = downloadFile }: { download?: (fi
                 </button>
               </>
             ) : null}
-            . Any agent can write one there (format in docs/themes.md) and it loads at once; or ask AVEN (Cmd/Ctrl+J) to "make it look like Solarized".
+            . Any agent can write one there (format in docs/themes.md) and it loads at once; or ask Aven (Cmd/Ctrl+J) to "make it look like Solarized".
           </>
         ) : (
-          <>Themes and this choice are saved in this browser. Import a theme file (format in docs/themes.md), or ask AVEN (Cmd/Ctrl+J) to make one.</>
+          <>Themes and this choice are saved in this browser. Import a theme file (format in docs/themes.md), or ask Aven (Cmd/Ctrl+J) to make one.</>
         )}
       </p>
     </div>

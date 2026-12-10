@@ -1,6 +1,6 @@
 import { RemoteAccessSettings } from "./access/index.js";
 import type { PickDirectory } from "./forms.js";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { InstantSettings } from "./instant/InstantSettings.js";
 import { VaultSettings } from "./knowledge/index.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
@@ -48,17 +48,19 @@ export function SettingsView({
   const settings = useSettings();
   const info = hostState.info;
   const client = hostState.client;
-  return (
-    <div className="page settings">
-      <section className="panel" aria-label="Appearance">
-        <h2>Appearance</h2>
-        <AppearanceSettings />
-      </section>
-
-      <section className="panel">
-        {/* RemoteAccessSettings brings its own heading. */}
-        {localClient && client ? null : <h2>Remote access</h2>}
-        {localClient && client ? (
+  const all: (SettingsSection | null)[] = [
+    {
+      id: "appearance",
+      title: "Appearance",
+      body: <AppearanceSettings />,
+    },
+    {
+      id: "remote-access",
+      title: "Remote access",
+      // RemoteAccessSettings brings its own heading.
+      heading: !(localClient && client),
+      body:
+        localClient && client ? (
           <RemoteAccessSettings client={client} />
         ) : localClient ? (
           <EmptyState>Not connected to the daemon. Remote access settings appear once it is.</EmptyState>
@@ -68,116 +70,223 @@ export function SettingsView({
             revoking them only work on that computer itself (the daemon accepts these calls on its local socket only), so a paired device
             cannot widen its own access. Open Settings in the Aven desktop app there.
           </p>
-        )}
-      </section>
+        ),
+    },
+    updates
+      ? {
+          id: "updates",
+          title: "Updates",
+          body: <UpdatesSettings host={updates} view={updateView ?? null} />,
+        }
+      : null,
+    {
+      id: "browser",
+      title: "Browser",
+      body: (
+        <>
+          <label className="setting">
+            <span>Open URLs from agents in</span>
+            <select className="machine-select" value={settings.openUrlsIn} onChange={(e) => setSetting("openUrlsIn", e.target.value as "system" | "aven")}>
+              <option value="system">System browser</option>
+              <option value="aven">Aven browser</option>
+            </select>
+          </label>
+          <p className="quiet">
+            System browser: your default browser on this device.{" "}
+            {embeddedBrowser
+              ? "Aven browser: the browser pane of the agent's worktree, with localhost URLs on remote machines forwarded first."
+              : "Aven browser: this client has no embedded browser, so its tabs show a link to open."}{" "}
+            Saved on this device.
+          </p>
+        </>
+      ),
+    },
+    projectsFolder ? { id: "projects-folder", title: "Projects folder", body: projectsFolder } : null,
+    {
+      id: "terminal",
+      title: "Terminal",
+      body: (
+        <>
+          <TerminalSettings />
+          <label className="setting setting-check">
+            <input type="checkbox" checked={settings.confirmCloseRunning} onChange={(e) => setSetting("confirmCloseRunning", e.target.checked)} />
+            <span>Ask before closing a running terminal</span>
+          </label>
+          <p className="quiet">
+            Closing a worktree tab whose shell or agent still runs asks whether to stop it or keep it running in the background. Off: the ×
+            stops it. Saved on this device.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "instant-sessions",
+      title: "Instant sessions",
+      body: <InstantSettings homeDir={info?.homeDir ?? ""} hostname={info?.hostname ?? ""} pickDirectory={pickDirectory} />,
+    },
+    { id: "status-bar", title: "Status bar", body: <StatusBarSettings /> },
+    {
+      id: "knowledge",
+      title: "Knowledge",
+      body: client ? (
+        <VaultSettings client={client} pickDirectory={pickDirectory} />
+      ) : (
+        <EmptyState>Not connected to the daemon. Vault settings appear once it is.</EmptyState>
+      ),
+    },
+    {
+      id: "agents",
+      title: "Agents",
+      body: (
+        <>
+          <p className="quiet">
+            Agent profiles are reusable agent setups (CLI, model, system prompt, MCP servers, tools) kept as YAML in ~/.aven/profiles on each
+            machine. Start one from a worktree's Start agent menu.
+          </p>
+          <button type="button" className="btn" onClick={onProfiles}>
+            Open agent profiles
+          </button>
+          {agentPermissions}
+        </>
+      ),
+    },
+    assistant ? { id: "assistant", title: "Assistant", body: assistant } : null,
+    { id: "keyboard-shortcuts", title: "Keyboard shortcuts", body: <ShortcutMap /> },
+    {
+      id: "about",
+      title: "About",
+      body: info ? (
+        <dl className="facts">
+          <dt>Host</dt>
+          <dd>{info.hostname}</dd>
+          <dt>Daemon</dt>
+          <dd>avend {info.version}</dd>
+          <dt>Protocol</dt>
+          <dd>{info.protocolVersion}</dd>
+          <dt>Platform</dt>
+          <dd>
+            {info.os}/{info.arch}
+          </dd>
+          <dt>Connection</dt>
+          <dd>{localClient ? "local socket" : "remote access"}</dd>
+        </dl>
+      ) : hostState.errors.info ? (
+        <ErrorState message={hostState.errors.info} />
+      ) : (
+        <EmptyState>Not connected to the daemon.</EmptyState>
+      ),
+    },
+  ];
+  const sections = all.filter((x): x is SettingsSection => x !== null);
+  return <SettingsPage sections={sections} />;
+}
 
-      {updates ? (
-        <section className="panel" aria-label="Updates">
-          <h2>Updates</h2>
-          <UpdatesSettings host={updates} view={updateView ?? null} />
-        </section>
-      ) : null}
+type SettingsSection = {
+  id: string;
+  title: string;
+  body: ReactNode;
+  /** False when the body brings its own heading. */
+  heading?: boolean;
+};
 
-      <section className="panel" aria-label="Browser">
-        <h2>Browser</h2>
-        <label className="setting">
-          <span>Open URLs from agents in</span>
-          <select className="machine-select" value={settings.openUrlsIn} onChange={(e) => setSetting("openUrlsIn", e.target.value as "system" | "aven")}>
-            <option value="system">System browser</option>
-            <option value="aven">Aven browser</option>
-          </select>
-        </label>
-        <p className="quiet">
-          {embeddedBrowser
-            ? "Aven opens them in the browser pane of the agent's worktree; localhost URLs on remote machines are forwarded first."
-            : "This client has no embedded browser: Aven browser tabs show a link to open."}{" "}
-          Saved on this device.
-        </p>
-      </section>
+const sectionId = (id: string) => `settings-${id}`;
 
-      {projectsFolder ? (
-        <section className="panel" aria-label="Projects folder">
-          <h2>Projects folder</h2>
-          {projectsFolder}
-        </section>
-      ) : null}
-      <section className="panel" aria-label="Terminal">
-        <h2>Terminal</h2>
-        <TerminalSettings />
-        <label className="setting setting-check">
-          <input type="checkbox" checked={settings.confirmCloseRunning} onChange={(e) => setSetting("confirmCloseRunning", e.target.checked)} />
-          <span>Ask before closing a running terminal</span>
-        </label>
-        <p className="quiet">
-          Closing a worktree tab whose shell or agent still runs asks whether to stop it or keep it running in the background. Off: the ×
-          stops it. Saved on this device.
-        </p>
-      </section>
+/** The section under the top of the scroll area: the last one whose top has passed it (a short last section counts once the page is at its end). */
+function currentSection(root: HTMLElement, ids: string[], clicked: string | null): string | null {
+  const scroller = root.closest<HTMLElement>(".main");
+  const top = (scroller?.getBoundingClientRect().top ?? 0) + 96;
+  let cur: string | null = ids[0] ?? null;
+  for (const id of ids) {
+    const el = document.getElementById(sectionId(id));
+    if (el && el.getBoundingClientRect().top <= top) cur = id;
+  }
+  if (scroller && scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) {
+    // At the end: the clicked section if it is on screen, else the last one.
+    const el = clicked ? document.getElementById(sectionId(clicked)) : null;
+    const r = el?.getBoundingClientRect();
+    return r && r.top >= 0 && r.top < innerHeight ? clicked : (ids[ids.length - 1] ?? cur);
+  }
+  return cur;
+}
 
-      <section className="panel" aria-label="Instant sessions">
-        <h2>Instant sessions</h2>
-        <InstantSettings homeDir={info?.homeDir ?? ""} hostname={info?.hostname ?? ""} pickDirectory={pickDirectory} />
-      </section>
+const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-      <section className="panel" aria-label="Status bar">
-        <h2>Status bar</h2>
-        <StatusBarSettings />
-      </section>
-
-      <section className="panel" aria-label="Knowledge">
-        <h2>Knowledge</h2>
-        {client ? (
-          <VaultSettings client={client} pickDirectory={pickDirectory} />
-        ) : (
-          <EmptyState>Not connected to the daemon. Vault settings appear once it is.</EmptyState>
-        )}
-      </section>
-
-      <section className="panel" aria-label="Agents">
-        <h2>Agents</h2>
-        <p className="quiet">
-          Agent profiles are reusable agent setups (CLI, model, system prompt, MCP servers, tools) kept as YAML in ~/.aven/profiles on each
-          machine. Start one from a worktree's Start agent menu.
-        </p>
-        <button type="button" className="btn" onClick={onProfiles}>
-          Open agent profiles
-        </button>
-        {agentPermissions}
-      </section>
-
-      {assistant ? (
-        <section className="panel" aria-label="Assistant">
-          <h2>Assistant</h2>
-          {assistant}
-        </section>
-      ) : null}
-
-      <section className="panel" aria-label="Keyboard shortcuts">
-        <h2>Keyboard shortcuts</h2>
-        <ShortcutMap />
-      </section>
-
-      <section className="panel" aria-label="About">
-        <h2>About</h2>
-        {info ? (
-          <dl className="facts">
-            <dt>Host</dt>
-            <dd>{info.hostname}</dd>
-            <dt>Daemon</dt>
-            <dd>avend {info.version}</dd>
-            <dt>Protocol</dt>
-            <dd>{info.protocolVersion}</dd>
-            <dt>Platform</dt>
-            <dd>
-              {info.os}/{info.arch}
-            </dd>
-            <dt>Connection</dt>
-            <dd>{localClient ? "local socket" : "remote access"}</dd>
-          </dl>
-        ) : (
-          hostState.errors.info ? <ErrorState message={hostState.errors.info} /> : <EmptyState>Not connected to the daemon.</EmptyState>
-        )}
-      </section>
+/**
+ * The Settings page: every section in one scroll, with a section index beside it on wide windows
+ * (sticky, marks where you are) and a sticky "Section" jump menu above it on narrow ones (DESIGN.md › Settings index).
+ */
+function SettingsPage({ sections }: { sections: SettingsSection[] }) {
+  const root = useRef<HTMLDivElement>(null);
+  const clicked = useRef<string | null>(null);
+  const ids = sections.map((s) => s.id);
+  const key = ids.join(" ");
+  const [active, setActive] = useState<string | null>(ids[0] ?? null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const list = key.split(" ");
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      setActive(currentSection(el, list, clicked.current));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [key]);
+  const jump = (id: string) => {
+    const el = document.getElementById(sectionId(id));
+    if (!el) return;
+    clicked.current = id;
+    setActive(id);
+    el.scrollIntoView?.({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+    el.focus({ preventScroll: true });
+  };
+  const onLink = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
+    e.preventDefault();
+    jump(id);
+  };
+  return (
+    <div className="page settings" ref={root}>
+      <div className="settings-layout">
+        <nav className="settings-index" aria-label="Settings sections">
+          <ul>
+            {sections.map((s) => (
+              <li key={s.id}>
+                <a href={`#${sectionId(s.id)}`} aria-current={active === s.id ? "location" : undefined} onClick={(e) => onLink(e, s.id)}>
+                  {s.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="settings-jump">
+          <label>
+            <span>Section</span>
+            <select className="machine-select" value={active ?? ""} onChange={(e) => jump(e.target.value)}>
+              {sections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="settings-sections">
+          {sections.map((s) => (
+            <section key={s.id} id={sectionId(s.id)} className="panel" aria-label={s.title} tabIndex={-1}>
+              {s.heading === false ? null : <h2>{s.title}</h2>}
+              {s.body}
+            </section>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

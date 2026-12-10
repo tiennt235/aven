@@ -1125,12 +1125,60 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 .settings .quiet, .settings .panel > p, .settings .muted { max-width: var(--help-w); }
 .settings .panel > p + .btn { margin-top: var(--space-2); }
 .settings .quiet > .icon { display: inline-block; vertical-align: -3px; margin: 0 2px; }
+/* Help prose: 36em is about 72 characters of the help face (ch measures a "0", wider than the average letter). */
+.settings { --help-w: 36em; }
+/* Actions that belong to a section's fields: a row of real buttons under them, not links in the help. */
+.settings .setting-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-5); }
+.settings .setting-actions .btn { display: inline-flex; align-items: center; gap: var(--space-3); }
+.settings .setting-actions + .quiet { margin-top: var(--space-3); }
+/* Technical detail the user rarely needs (a GPU string): folded under "Details". */
+.settings .setting-details { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--muted-foreground); }
+.settings .setting-details > summary { width: fit-content; cursor: pointer; line-height: 24px; }
+.settings .setting-details > summary:hover { color: var(--foreground); }
+.settings .setting-details > p { margin: var(--space-2) 0 0; max-width: var(--help-w); overflow-wrap: anywhere; font-size: var(--text-xs); }
+/* Settings › Agents: skip-permission prompts, one row per machine; a row that is on carries the warning tint. */
+.settings .agent-permissions h3 { margin: var(--space-7) 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; }
+.settings .agent-permissions > p { margin: 0; }
+.settings .agent-permissions code { font-family: var(--font-code); font-size: var(--text-xs); white-space: nowrap; }
+.settings .agent-permissions .skip-row { margin-top: var(--space-4); align-items: center; }
+.settings .agent-permissions .skip-row > input { margin: 0; }
+.settings .skip-row.on > input { accent-color: var(--warning); }
+.settings .skip-row-mark { display: inline-grid; place-items: center; color: var(--warning); }
+
+/* Settings index (DESIGN.md › Settings index): a sticky list of sections beside them when the page has room,
+   a sticky "Section" jump menu above them when it has not. The page is the container, so a wide sidebar counts. */
+.page.settings { max-width: calc(880px + 176px); container: settings / inline-size; }
+.settings-index { display: none; }
+.settings-index ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.settings-index a {
+  display: block; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); line-height: 20px;
+  font-size: var(--text-sm); color: var(--muted-foreground); text-decoration: none; box-shadow: inset 2px 0 0 transparent;
+}
+.settings-index a:hover { color: var(--foreground); background: var(--surface-hover); }
+.settings-index a[aria-current] { color: var(--foreground); font-weight: 500; background: var(--selected); box-shadow: inset 2px 0 0 var(--aven-accent); }
+/* Sticks flush under the phone bar: pulled up over the .main top padding (16px at this width) it covers. */
+.settings-jump {
+  position: sticky; top: -16px; z-index: 2; margin: -16px 0 var(--space-5); padding: calc(16px + var(--space-4)) 0 var(--space-4);
+  background: var(--background); border-bottom: 1px solid var(--border);
+}
+.settings-jump label { display: flex; align-items: center; gap: var(--space-5); font-size: var(--text-sm); color: var(--muted-foreground); }
+.settings-jump select.machine-select { flex: 1; width: auto; max-width: none; min-width: 0; height: var(--control-h); font-size: var(--text-sm); padding: 0 8px; }
+.settings-sections > .panel { scroll-margin-top: 64px; }
+.settings-sections > .panel:focus { outline: none; }
+.settings-sections > .panel:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@container settings (min-width: 720px) {
+  .settings-layout { display: grid; grid-template-columns: 152px minmax(0, 880px); gap: var(--space-7); align-items: start; }
+  .settings-index { display: block; position: sticky; top: 0; }
+  .settings-jump { display: none; }
+  .settings-sections > .panel { scroll-margin-top: var(--space-6); }
+}
 @media (max-width: 720px) {
   .settings .setting:not(.setting-check) { flex-direction: column; align-items: stretch; gap: var(--space-2); }
   .settings .setting > :first-child:not(input) { width: auto; }
   .settings .setting select, .settings .setting .input { width: 100%; }
   .settings .setting .input.narrow { width: 120px; }
   .settings .facts { grid-template-columns: 110px minmax(0, 1fr); }
+  .settings .agent-permissions code { white-space: normal; }
 }
 .daemon-banner {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 16px; font-size: var(--text-xs);

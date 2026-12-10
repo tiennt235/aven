@@ -85,6 +85,31 @@ func filterInterfaces(raw []rawInterface, allowLoopback bool) []*avenv1.NetworkI
 	return out
 }
 
+// isTailscaleBind reports whether addr is a Tailscale address: in
+// Tailscale's ranges, or an address of an interface counted as Tailscale
+// (a tailscale* interface with a custom range).
+func isTailscaleBind(ifs []*avenv1.NetworkInterface, addr string) bool {
+	want, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	want = want.Unmap()
+	if isTailscaleAddr(want) {
+		return true
+	}
+	for _, ni := range ifs {
+		if !ni.GetIsTailscale() {
+			continue
+		}
+		for _, a := range ni.Addresses {
+			if got, err := netip.ParseAddr(a); err == nil && got == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // hasAddress reports whether addr is one of the interfaces' addresses.
 func hasAddress(ifs []*avenv1.NetworkInterface, addr string) bool {
 	want, err := netip.ParseAddr(addr)

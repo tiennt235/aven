@@ -5,9 +5,11 @@ package aven.v1;
 option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 
 // Remote access lets the web and mobile companions reach the host daemon
-// over the user's VPN (Tailscale or any other): the daemon serves the web
-// client and the RPC endpoint on a chosen VPN interface address. Every
-// device must be paired; there is no unauthenticated access.
+// over Tailscale: the daemon serves the web client and the RPC endpoint on
+// a chosen interface address. It serves plain HTTP, so only a Tailscale
+// address is accepted unless allow_non_tailscale is set (another VPN the
+// user trusts). Every device must be paired; there is no unauthenticated
+// access.
 // Settings and pairing calls are accepted only on the local socket.
 
 message NetworkInterface {
@@ -25,8 +27,12 @@ message RemoteAccess {
   // URLs a device can open, e.g. http://100.101.102.103:7420/
   repeated string urls = 4;
   repeated NetworkInterface interfaces = 5;
-  // Set when enabled but not listening (address gone, port busy).
+  // Set when enabled but not listening (address gone, port busy, a
+  // non-Tailscale address while allow_non_tailscale is off).
   string error = 6;
+  // Lets bind_address be an address that is not Tailscale's. Traffic there
+  // is unencrypted HTTP, so it is off unless the user turns it on.
+  bool allow_non_tailscale = 7;
 }
 
 message GetRemoteAccessRequest {}
@@ -36,6 +42,9 @@ message SetRemoteAccessRequest {
   string bind_address = 2;
   // 0 = 7420.
   uint32 port = 3;
+  // Required to enable on an address that is not Tailscale's. Turning it
+  // off while enabled on such an address is refused.
+  bool allow_non_tailscale = 4;
 }
 
 // A one-time pairing offer shown as a QR code and a short code.

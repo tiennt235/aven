@@ -1,7 +1,8 @@
 // Pairs with a real avend (built by `pnpm build:daemon`) over its remote
 // access listener and connects the web client's Connection through ws.
 // Remote access refuses loopback, so this binds a real interface address
-// of this machine (skipped when there is none).
+// of this machine (skipped when there is none), with the opt-in for
+// non-Tailscale addresses.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -74,7 +75,7 @@ describe.skipIf(!existsSync(bin) || !addr)("remote access with a paired web clie
     await new Promise((res, rej) => (local.once("open", res), local.once("error", rej)));
     host = new AvenClient(wsTransport(local));
 
-    const ra = await host.setRemoteAccess({ enabled: true, bindAddress: addr!, port: await freePort(addr!) });
+    const ra = await host.setRemoteAccess({ enabled: true, bindAddress: addr!, port: await freePort(addr!), allowNonTailscale: true });
     expect(ra.error).toBe("");
     origin = ra.urls[0]!.replace(/\/$/, "");
   }, 30_000);

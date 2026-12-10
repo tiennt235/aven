@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/access.proto.
  */
 export const file_aven_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FjY2Vzcy5wcm90bxIHYXZlbi52MSJJChBOZXR3b3JrSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSEQoJYWRkcmVzc2VzGAIgAygJEhQKDGlzX3RhaWxzY2FsZRgDIAEoCCKPAQoMUmVtb3RlQWNjZXNzEg8KB2VuYWJsZWQYASABKAgSFAoMYmluZF9hZGRyZXNzGAIgASgJEgwKBHBvcnQYAyABKA0SDAoEdXJscxgEIAMoCRItCgppbnRlcmZhY2VzGAUgAygLMhkuYXZlbi52MS5OZXR3b3JrSW50ZXJmYWNlEg0KBWVycm9yGAYgASgJIhgKFkdldFJlbW90ZUFjY2Vzc1JlcXVlc3QiTQoWU2V0UmVtb3RlQWNjZXNzUmVxdWVzdBIPCgdlbmFibGVkGAEgASgIEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIMCgRwb3J0GAMgASgNIkAKB1BhaXJpbmcSDAoEY29kZRgBIAEoCRILCgN1cmwYAiABKAkSGgoSZXhwaXJlc19hdF91bml4X21zGAMgASgDIjAKFENyZWF0ZVBhaXJpbmdSZXF1ZXN0EhgKEGRldmljZV9uYW1lX2hpbnQYASABKAkibgoGRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSGQoRcGFpcmVkX2F0X3VuaXhfbXMYAyABKAMSGQoRbGFzdF9zZWVuX3VuaXhfbXMYBCABKAMSFAoMbGFzdF9hZGRyZXNzGAUgASgJIi4KCkRldmljZUxpc3QSIAoHZGV2aWNlcxgBIAMoCzIPLmF2ZW4udjEuRGV2aWNlIhQKEkxpc3REZXZpY2VzUmVxdWVzdCIoChNSZXZva2VEZXZpY2VSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChRhdmVuL3YxL2FjY2Vzcy5wcm90bxIHYXZlbi52MSJJChBOZXR3b3JrSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSEQoJYWRkcmVzc2VzGAIgAygJEhQKDGlzX3RhaWxzY2FsZRgDIAEoCCKsAQoMUmVtb3RlQWNjZXNzEg8KB2VuYWJsZWQYASABKAgSFAoMYmluZF9hZGRyZXNzGAIgASgJEgwKBHBvcnQYAyABKA0SDAoEdXJscxgEIAMoCRItCgppbnRlcmZhY2VzGAUgAygLMhkuYXZlbi52MS5OZXR3b3JrSW50ZXJmYWNlEg0KBWVycm9yGAYgASgJEhsKE2FsbG93X25vbl90YWlsc2NhbGUYByABKAgiGAoWR2V0UmVtb3RlQWNjZXNzUmVxdWVzdCJqChZTZXRSZW1vdGVBY2Nlc3NSZXF1ZXN0Eg8KB2VuYWJsZWQYASABKAgSFAoMYmluZF9hZGRyZXNzGAIgASgJEgwKBHBvcnQYAyABKA0SGwoTYWxsb3dfbm9uX3RhaWxzY2FsZRgEIAEoCCJACgdQYWlyaW5nEgwKBGNvZGUYASABKAkSCwoDdXJsGAIgASgJEhoKEmV4cGlyZXNfYXRfdW5peF9tcxgDIAEoAyIwChRDcmVhdGVQYWlyaW5nUmVxdWVzdBIYChBkZXZpY2VfbmFtZV9oaW50GAEgASgJIm4KBkRldmljZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhkKEXBhaXJlZF9hdF91bml4X21zGAMgASgDEhkKEWxhc3Rfc2Vlbl91bml4X21zGAQgASgDEhQKDGxhc3RfYWRkcmVzcxgFIAEoCSIuCgpEZXZpY2VMaXN0EiAKB2RldmljZXMYASADKAsyDy5hdmVuLnYxLkRldmljZSIUChJMaXN0RGV2aWNlc1JlcXVlc3QiKAoTUmV2b2tlRGV2aWNlUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAlCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
 
 /**
  * @generated from message aven.v1.NetworkInterface
@@ -75,11 +75,20 @@ export type RemoteAccess = Message<"aven.v1.RemoteAccess"> & {
   interfaces: NetworkInterface[];
 
   /**
-   * Set when enabled but not listening (address gone, port busy).
+   * Set when enabled but not listening (address gone, port busy, a
+   * non-Tailscale address while allow_non_tailscale is off).
    *
    * @generated from field: string error = 6;
    */
   error: string;
+
+  /**
+   * Lets bind_address be an address that is not Tailscale's. Traffic there
+   * is unencrypted HTTP, so it is off unless the user turns it on.
+   *
+   * @generated from field: bool allow_non_tailscale = 7;
+   */
+  allowNonTailscale: boolean;
 };
 
 /**
@@ -122,6 +131,14 @@ export type SetRemoteAccessRequest = Message<"aven.v1.SetRemoteAccessRequest"> &
    * @generated from field: uint32 port = 3;
    */
   port: number;
+
+  /**
+   * Required to enable on an address that is not Tailscale's. Turning it
+   * off while enabled on such an address is refused.
+   *
+   * @generated from field: bool allow_non_tailscale = 4;
+   */
+  allowNonTailscale: boolean;
 };
 
 /**

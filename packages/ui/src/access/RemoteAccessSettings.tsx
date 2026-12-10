@@ -21,14 +21,31 @@ const DEFAULT_PORT = 7420;
 interface Choice {
   address: string;
   label: string;
+  tailscale: boolean;
 }
 
-/** Bind choices, Tailscale interfaces first. */
-export function bindChoices(ifs: NetworkInterface[]): Choice[] {
-  const sorted = [...ifs].sort((a, b) => Number(b.isTailscale) - Number(a.isTailscale));
+/**
+ * Bind choices: Tailscale addresses only, unless the user allowed others;
+ * then those follow, each marked unencrypted (the listener is plain HTTP).
+ */
+export function bindChoices(ifs: NetworkInterface[], allowNonTailscale = false): Choice[] {
+  const sorted = [...ifs].filter((i) => allowNonTailscale || i.isTailscale).sort((a, b) => Number(b.isTailscale) - Number(a.isTailscale));
   return sorted.flatMap((i) =>
-    i.addresses.map((address) => ({ address, label: `${address} — ${i.name}${i.isTailscale ? " (Tailscale)" : ""}` })),
+    i.addresses.map((address) => ({
+      address,
+      label: `${address} — ${i.name} (${i.isTailscale ? "Tailscale" : "unencrypted"})`,
+      tailscale: i.isTailscale,
+    })),
   );
+}
+
+/** Whether addr is a Tailscale address: in its ranges, or on an interface counted as Tailscale. */
+export function isTailscaleAddress(ifs: NetworkInterface[], addr: string): boolean {
+  const a = addr.toLowerCase();
+  const v4 = /^100\.(\d+)\.\d+\.\d+$/.exec(a);
+  if (v4 && Number(v4[1]) >= 64 && Number(v4[1]) <= 127) return true;
+  if (/^fd7a:115c:a1e0:/.test(a)) return true;
+  return ifs.some((i) => i.isTailscale && i.addresses.includes(addr));
 }
 
 function message(e: unknown): string {
@@ -72,11 +89,15 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   const triggers = useRef(new Map<string, HTMLButtonElement>());
   const devicesHeading = useRef<HTMLHeadingElement>(null);
   const portId = useId();
+  const warnId = useId();
 
   const apply = useCallback((next: RemoteAccess) => {
     setRa(next);
-    const choices = bindChoices(next.interfaces);
-    setBind(next.bindAddress || choices[0]?.address || "");
+    const choices = bindChoices(next.interfaces, next.allowNonTailscale);
+    // A stored address the picker no longer offers (a non-Tailscale one
+    // after the opt-in went off) is kept only while it is in use.
+    const keep = next.bindAddress && (next.enabled || choices.some((c) => c.address === next.bindAddress));
+    setBind(keep ? next.bindAddress : (choices[0]?.address ?? ""));
     setPort(String(next.port || DEFAULT_PORT));
   }, []);
 
@@ -105,7 +126,8 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
     return () => clearInterval(t);
   }, [pairing, now]);
 
-  const choices = useMemo(() => bindChoices(ra?.interfaces ?? []), [ra]);
+  const allowNonTs = !!ra?.allowNonTailscale;
+  const choices = useMemo(() => bindChoices(ra?.interfaces ?? [], allowNonTs), [ra, allowNonTs]);
   const portNum = Number(port);
   const portOk = Number.isInteger(portNum) && portNum > 0 && portNum < 65536;
   const dirty = !!ra && (bind !== ra.bindAddress || portNum !== (ra.port || DEFAULT_PORT));
@@ -114,8 +136,24 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
     setBusy(true);
     setError(null);
     try {
-      apply(await client.setRemoteAccess({ enabled, bindAddress: bind, port: portNum }));
+      apply(await client.setRemoteAccess({ enabled, bindAddress: bind, port: portNum, allowNonTailscale: allowNonTs }));
       if (!enabled) setPairing(null);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The opt-in saves at once, with the stored address and port (not edits
+  // waiting for Apply). The daemon refuses turning it off while listening
+  // on a non-Tailscale address; its error says what to do.
+  const saveAllow = async (allow: boolean) => {
+    if (!ra) return;
+    setBusy(true);
+    setError(null);
+    try {
+      apply(await client.setRemoteAccess({ enabled: ra.enabled, bindAddress: ra.bindAddress, port: ra.port || DEFAULT_PORT, allowNonTailscale: allow }));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -160,6 +198,9 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   }
 
   const listening = ra.urls.length > 0;
+  const hasTailscale = ra.interfaces.some((i) => i.isTailscale);
+  // Listening off Tailscale: the pairing view repeats the warning.
+  const unencrypted = listening && !isTailscaleAddress(ra.interfaces, ra.bindAddress);
   // Only while the device is still listed: revoked elsewhere, it goes too.
   const pairedNote = paired && devices.some((d) => d.id === paired.id) ? paired : null;
   const left = pairing ? Math.max(0, Math.ceil((Number(pairing.expiresAtUnixMs) - clock) / 1000)) : 0;
@@ -169,7 +210,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
       <div>
         <h3>Remote access</h3>
         <p className="quiet">
-          Use Aven from your phone or another computer over your VPN (Tailscale or any other). Only paired devices can connect.
+          Use Aven from your phone or another computer over Tailscale. Only paired devices can connect.
         </p>
       </div>
 
@@ -181,8 +222,8 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
       <div className="ra-fields">
         <label className="setting">
           <span>Interface</span>
-          <select className="input" aria-label="Interface" value={bind} onChange={(e) => setBind(e.target.value)} disabled={busy}>
-            {choices.length === 0 ? <option value="">No network interfaces found</option> : null}
+          <select className="input" aria-label="Interface" aria-describedby={allowNonTs ? warnId : undefined} value={bind} onChange={(e) => setBind(e.target.value)} disabled={busy}>
+            {choices.length === 0 ? <option value="">{allowNonTs ? "No network interfaces found" : "No Tailscale address found"}</option> : null}
             {bind && !choices.some((c) => c.address === bind) ? <option value={bind}>{bind} (not available now)</option> : null}
             {choices.map((c) => (
               <option key={c.address} value={c.address}>
@@ -201,9 +242,23 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
           ) : null}
         </div>
       </div>
-      {!choices.some((c) => c.label.includes("(Tailscale)")) ? (
-        <p className="quiet">No Tailscale interface found. Any VPN interface works; avoid addresses on networks you do not trust.</p>
+      {!hasTailscale ? (
+        <p className="quiet">
+          This computer has no Tailscale address. Install Tailscale from tailscale.com and sign in on this computer and on your phone; its address then shows up here.
+        </p>
       ) : null}
+
+      <div>
+        <label className="setting setting-check">
+          <input type="checkbox" checked={allowNonTs} disabled={busy} onChange={(e) => void saveAllow(e.target.checked)} />
+          <span>Allow a non-Tailscale address</span>
+        </label>
+        {allowNonTs ? (
+          <p className="warn-text ra-warning" id={warnId}>
+            Other addresses carry plain, unencrypted HTTP: anyone on that network can read the pairing code and take over this computer. Use one only over a VPN you trust (WireGuard, ZeroTier, a company VPN), never on shared Wi-Fi.
+          </p>
+        ) : null}
+      </div>
 
       {ra.error ? <p className="warn-text" role="status">{ra.error}</p> : null}
       {listening ? (
@@ -229,6 +284,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
               <p className="code" aria-label="Pairing code">
                 {formatCode(pairing.code)}
               </p>
+              {unencrypted ? <p className="warn-text">Not a Tailscale address: this code travels unencrypted. Pair only over a VPN you trust.</p> : null}
               {left > 0 ? (
                 <p className="quiet" aria-live="polite">
                   Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}

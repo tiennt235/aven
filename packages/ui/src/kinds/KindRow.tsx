@@ -51,7 +51,7 @@ const KIND = ".kind-btn";
  * focusable but aria-disabled, its tooltip saying why; one that will skip its permission prompts (the
  * machine's agent setting) says so in its tooltip. Arrow keys, Home and End move along the row as Tab
  * does; Enter starts; Escape, a click outside or Tab past either end closes it, and focus goes back to
- * the opener.
+ * the opener. A one-line caption under the icons names the one focused or under the pointer ("Claude Code").
  */
 export function KindRow({
   state,
@@ -87,6 +87,8 @@ export function KindRow({
   useOverlay(el);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  /** The item the caption names: the last one focused or pointed at. */
+  const [caption, setCaption] = useState<KindChoice | null>(null);
 
   useEffect(() => {
     const row = el.current!;
@@ -123,6 +125,34 @@ export function KindRow({
   };
 
   const kinds = state.agentKinds;
+  const tips = new Map<KindChoice, string>();
+  for (const id of choices) {
+    const c = choiceDef(id, state);
+    if (id === "terminal" || id === "browser") {
+      tips.set(id, c.label);
+      continue;
+    }
+    const k = kinds?.find((x) => x.id === id);
+    tips.set(
+      id,
+      !kinds
+        ? (state.errors.agentKinds ?? "Checking…")
+        : !k
+          ? `${c.label}: not known to the daemon`
+          : !k.installed
+            ? `${k.command} not on PATH`
+            : startSkipsPrompts(k, state.agentSettings)
+              ? `${c.label} (skips permission prompts)`
+              : c.label,
+    );
+  }
+  if (onMore) tips.set(MORE.id, MORE.label);
+  // The caption under the icons names the one focused or under the pointer, so a first open is not a guess.
+  const shownCaption = tips.get(caption ?? "") ?? tips.get(choices[0] ?? "") ?? "";
+  const track = (e: { target: EventTarget }) => {
+    const id = (e.target as Element).closest<HTMLElement>(KIND)?.dataset.kind;
+    if (id) setCaption(id);
+  };
   return (
     <div
       ref={el}
@@ -134,24 +164,20 @@ export function KindRow({
       tabIndex={-1}
       onKeyDown={onKey}
     >
-      <div className="kind-row-items">
+      <div className="kind-row-items" onFocus={track} onMouseOver={track}>
         {choices.map((id) => {
           const c = choiceDef(id, state);
-          if (id === "terminal" || id === "browser") return <KindButton key={id} choice={c} tip={c.label} onPick={onPick} />;
+          const tip = tips.get(id)!;
+          if (id === "terminal" || id === "browser") return <KindButton key={id} choice={c} tip={tip} onPick={onPick} />;
           const k = kinds?.find((x) => x.id === id);
-          const tip = !kinds
-            ? (state.errors.agentKinds ?? "Checking…")
-            : !k
-              ? `${c.label}: not known to the daemon`
-              : !k.installed
-                ? `${k.command} not on PATH`
-                : startSkipsPrompts(k, state.agentSettings)
-                  ? `${c.label} (skips permission prompts)`
-                  : c.label;
           return <KindButton key={id} choice={c} tip={tip} disabled={!k?.installed} onPick={onPick} />;
         })}
         {onMore ? <KindButton choice={MORE} tip={MORE.label} onPick={onMore} /> : null}
       </div>
+      {/* Decorative: each icon's name and tooltip already say it. */}
+      <p className="kind-row-caption" aria-hidden>
+        {shownCaption}
+      </p>
       {children}
     </div>
   );

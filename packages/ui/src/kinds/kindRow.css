@@ -5,3 +5,8 @@
 .kind-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--surface-hover); }
 .kind-btn[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .kind-row .kind-btn[aria-disabled="true"]:hover { background: transparent; color: var(--foreground); }
+/* The name of the focused or pointed-at icon, one line under the row (the menu's width does not change with it). */
+.kind-row-caption {
+  width: 0; min-width: 100%; margin: 2px 0 0; padding: 0 4px; min-height: 18px; line-height: 18px; font-size: var(--text-xs); color: var(--muted-foreground);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

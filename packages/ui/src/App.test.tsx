@@ -260,9 +260,17 @@ describe("App", () => {
     expect(plus.getAttribute("aria-expanded")).toBe("true");
     // A missing CLI stays focusable but disabled, and says why.
     expect(items[2]!.getAttribute("aria-disabled")).toBe("true");
+    // A caption under the icons names the focused one, so a first open is not a guess (decorative: the names say it).
+    const caption = row.querySelector(".kind-row-caption")!;
+    expect(caption.getAttribute("aria-hidden")).toBe("true");
+    expect(caption.textContent).toBe("Terminal");
     fireEvent.keyDown(items[0]!, { key: "ArrowRight" });
     expect(document.activeElement).toBe(items[1]);
+    expect(caption.textContent).toBe("Claude Code (skips permission prompts)");
+    fireEvent.mouseOver(items[3]!);
+    expect(caption.textContent).toBe("Browser tab");
     expect(tooltipOf(items[2]!)).toBe("codex not on PATH");
+    expect(caption.textContent).toBe("codex not on PATH");
     fireEvent.click(items[2]!);
     expect(d.callsOf("startAgent")).toEqual([]);
     expect(tooltipOf(items[1]!)).toBe("Claude Code (skips permission prompts)");

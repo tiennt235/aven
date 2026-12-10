@@ -183,7 +183,9 @@ describe("Files tab: file tabs", () => {
     start(d);
     await openMain();
     fireEvent.click(await row(/^README\.md/));
-    const editor = await within(await screen.findByRole("region", { name: "File README.md" })).findByLabelText("Editor");
+    const file = await screen.findByRole("region", { name: "File README.md" });
+    fireEvent.click(await within(file).findByRole("button", { name: "Edit" }));
+    const editor = await within(file).findByLabelText("Editor");
     fireEvent.change(editor, { target: { value: "# Edited\n" } });
     await waitFor(() => expect(fileTabNames()).toEqual(["README.md"]));
     expect(within(strip()).getByRole("tab", { name: "README.md, unsaved changes" })).toBeTruthy();
@@ -199,7 +201,9 @@ describe("Files tab: file tabs", () => {
     expect(d.fs.text(`${REPO}/README.md`)).toBe("# Edited\n");
 
     fireEvent.click(await row(/^README\.md/));
-    fireEvent.change(await within(await screen.findByRole("region", { name: "File README.md" })).findByLabelText("Editor"), { target: { value: "lost" } });
+    const again = await screen.findByRole("region", { name: "File README.md" });
+    fireEvent.click(await within(again).findByRole("button", { name: "Edit" }));
+    fireEvent.change(await within(again).findByLabelText("Editor"), { target: { value: "lost" } });
     await within(strip()).findByRole("tab", { name: "README.md, unsaved changes" });
     close();
     fireEvent.click(within(ask()).getByRole("button", { name: "Discard" }));

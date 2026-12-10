@@ -61,7 +61,8 @@ export function FileViewer({
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [preview, setPreview] = useState(false);
+  // Markdown opens rendered; Edit switches to the editor.
+  const [preview, setPreview] = useState(() => isMarkdown(path));
   const [html, setHtml] = useState<string | null>(null);
   const savingRef = useRef(false);
   const dirty = content.kind === "text" && text !== saved;

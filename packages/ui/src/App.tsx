@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, MachineState, type Project, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsPage } from "./AgentsPage.js";
@@ -696,7 +696,10 @@ export function App({
   return (
     <AddProjectContext.Provider value={openAddProject}>
     <TerminalEnvContext.Provider value={terminalEnv}>
-    <div className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""} ${statusBar ? "has-statusbar" : ""}`}>
+    <div
+      className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""} ${statusBar ? "has-statusbar" : ""}`}
+      style={{ "--sidebar-w": `${nav.sidebarWidth}px` } as CSSProperties}
+    >
       {/* Phones only: the drawer's Menu button and where you are. Wide windows have no top bar. */}
       <header className="mobile-bar">
         <IconButton

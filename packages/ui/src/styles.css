@@ -191,12 +191,13 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
-/* Shell (DESIGN.md, "Layout"): a 240px sidebar (64px rail when collapsed)
+/* Shell (DESIGN.md, "Layout"): a resizable sidebar (240px by default, 64px rail when collapsed)
    spanning the window height and the page beside it. No top bar: each page
    names itself; phones get a 52px bar with the drawer's Menu button. */
 .shell {
   display: grid; height: 100%;
-  grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  /* --sidebar-w: the width dragged on the sidebar's edge (nav.ts, 200 to 400px, 240 by default). */
+  grid-template-columns: var(--sidebar-w, 240px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
 }
 .shell.rail { grid-template-columns: 64px minmax(0, 1fr); }
 .shell > .sidebar { grid-row: 1; grid-column: 1; }
@@ -204,7 +205,7 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 .shell > .mobile-bar { display: none; }
 
 .sidebar {
-  display: flex; flex-direction: column; min-height: 0;
+  position: relative; display: flex; flex-direction: column; min-height: 0;
   background: var(--surface);
   border-right: 1px solid var(--border);
   padding: 12px 8px 8px;
@@ -535,10 +536,6 @@ textarea.input { resize: vertical; }
   position: relative; flex: none; display: flex; flex-direction: column; min-height: 0;
   border-left: 1px solid var(--border); background: var(--background);
 }
-.ctx-resize {
-  position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; z-index: 2; cursor: col-resize; touch-action: none;
-}
-.ctx-resize:hover, .ctx-resize.dragging, .ctx-resize:focus-visible { background: color-mix(in srgb, var(--aven-accent) 45%, transparent); outline: none; }
 .ctx-head { display: flex; align-items: center; gap: 2px; padding-right: 2px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .ctx-head .ctx-tabs { flex: 1; min-width: 0; border-bottom: 0; }
 /* Icon tabs (DESIGN.md, "Icon tabs"): 36px wide each, a count as a badge on the icon's top-right corner. The

@@ -19,7 +19,7 @@ import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { agentStatusText, worktreeBranch, worktreeLabel } from "./model.js";
-import { projectWorktrees, sortedProjects, type Nav } from "./nav.js";
+import { projectWorktrees, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, sortedProjects, type Nav } from "./nav.js";
 import { moveFocus, useRoving } from "./primitives/focus.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { PrBadge } from "./pr.js";
@@ -32,6 +32,7 @@ import { useTooltip } from "./primitives/Tooltip.js";
 import type { Store, StoreState } from "./store.js";
 import { TransfersPanel } from "./TransfersPanel.js";
 import { destinationOf, type Destination, type View } from "./view.js";
+import { ResizeHandle } from "./primitives/ResizeHandle.js";
 
 /**
  * The sidebar: Home with the count of agents that need you, the selected
@@ -131,6 +132,17 @@ export function Sidebar({
         <TransfersButton nav={nav} hostStore={hostStore} hostState={hostState} machineLabel={machineLabel} />
         <WorkspaceMenu nav={nav} hostState={hostState} status={status} machineLabel={machineLabel} onView={onView} />
       </div>
+      {collapsed || nav.narrow ? null : (
+        <ResizeHandle
+          edge="right"
+          label="Resize sidebar"
+          value={nav.sidebarWidth}
+          min={SIDEBAR_MIN}
+          max={SIDEBAR_MAX}
+          initial={SIDEBAR_DEFAULT}
+          onChange={nav.setSidebarWidth}
+        />
+      )}
     </aside>
   );
 }

@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { EthernetPort, FolderTree, GitCompareArrows, GitPullRequest, Info, X } from "lucide-react";
 import type { Worktree } from "@aven/protocol";
 import type { FileEnv } from "./fileEnv.js";
 import { FileSearch, type SearchMode, type SearchOpen } from "./filetree/FileSearch.js";
 import { FileTree } from "./filetree/FileTree.js";
 import { Icon, ICON } from "./icons.js";
-import { PANEL_MAX, PANEL_MIN, type PanelTab } from "./nav.js";
+import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, type PanelTab } from "./nav.js";
 import { useOverlay } from "./overlay.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { EmptyState } from "./primitives/States.js";
+import { ResizeHandle } from "./primitives/ResizeHandle.js";
 import { panelProps, Tabs, type TabItem } from "./primitives/Tabs.js";
 
 const ID = "wt-context";
@@ -102,7 +103,9 @@ export function WorktreePanel({
         }
       }}
     >
-      {sheet ? null : <ResizeHandle width={width} onWidth={onWidth} />}
+      {sheet ? null : (
+        <ResizeHandle edge="left" label="Resize worktree details" value={width} min={PANEL_MIN} max={PANEL_MAX} initial={PANEL_DEFAULT} onChange={onWidth} />
+      )}
       <div className="ctx-head">
         <Tabs label="Worktree details" items={items} value={tab} onChange={onTab} idPrefix={ID} className="ctx-tabs" />
         <IconButton icon={X} label="Close panel" aria-keyshortcuts="Control+Alt+B Meta+Alt+B" onClick={onClose} />
@@ -114,50 +117,6 @@ export function WorktreePanel({
         {body}
       </div>
     </aside>
-  );
-}
-
-/** Drag the panel's left edge, or focus it and use the arrow keys. */
-function ResizeHandle({ width, onWidth }: { width: number; onWidth: (w: number) => void }) {
-  const drag = useRef<{ x: number; w: number } | null>(null);
-  const [live, setLive] = useState<number | null>(null);
-  const down = (e: PointerEvent<HTMLDivElement>) => {
-    drag.current = { x: e.clientX, w: width };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const move = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
-    const w = Math.min(PANEL_MAX, Math.max(PANEL_MIN, drag.current.w + drag.current.x - e.clientX));
-    setLive(w);
-    onWidth(w);
-  };
-  const up = () => {
-    drag.current = null;
-    setLive(null);
-  };
-  const key = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.shiftKey ? 30 : 10;
-    const next = { ArrowLeft: width + step, ArrowRight: width - step, Home: PANEL_MIN, End: PANEL_MAX }[e.key];
-    if (next === undefined) return;
-    e.preventDefault();
-    onWidth(next);
-  };
-  return (
-    <div
-      className={`ctx-resize ${live !== null ? "dragging" : ""}`}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize worktree details"
-      aria-valuemin={PANEL_MIN}
-      aria-valuemax={PANEL_MAX}
-      aria-valuenow={width}
-      tabIndex={0}
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={up}
-      onKeyDown={key}
-    />
   );
 }
 

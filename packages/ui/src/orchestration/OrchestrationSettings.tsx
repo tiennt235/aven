@@ -30,6 +30,10 @@ export function AgentOrchestrationSettings({ machines }: { machines: Machine[] }
       {live.map((m) => (
         <MachineLimits key={m.id || "host"} machine={m} multi={multi} />
       ))}
+      <p className="quiet orch-hint">
+        A new worker is refused while its machine has less free memory than this; 0 turns the check off. Leave the cap empty for none. Workers
+        nest at most 2 deep.
+      </p>
       <h3>Aven skill</h3>
       <p className="quiet">
         Teaches the agent CLIs the <code>aven</code> command. Aven writes only the files named below, and only when you click.
@@ -78,7 +82,7 @@ function MachineLimits({ machine, multi }: { machine: Machine; multi: boolean })
         </span>
       </label>
       <div className="setting">
-        <label htmlFor={`${id}-mem`}>Free memory for a new worker</label>
+        <label htmlFor={`${id}-mem`}>Free memory needed</label>
         <span className="orch-unit">
           <input
             id={`${id}-mem`}
@@ -117,10 +121,6 @@ function MachineLimits({ machine, multi }: { machine: Machine; multi: boolean })
           />
         </span>
       </div>
-      <p className="quiet orch-hint">
-        A new worker waits while this machine has less free memory than this; 0 turns the check off. Leave the cap empty for none. Workers nest
-        at most {st?.maxDepth ?? 2} deep.
-      </p>
       {error ? (
         <p className="form-error" role="alert">
           {error}
@@ -178,7 +178,9 @@ function SkillButtons({ machine, multi }: { machine: Machine; multi: boolean }) 
               </button>
               <span className="orch-skill-state">
                 {installed ? <span className="muted">Installed in </span> : null}
-                <span className="mono ellipsis">{s?.paths.join(", ") ?? ""}</span>
+                <span className="mono" title={s?.paths.join("\n")}>
+                  {s ? pathsLabel(s.paths) : ""}
+                </span>
                 {s?.conflict ? <span className="form-error"> {s.conflict}</span> : null}
               </span>
             </li>
@@ -192,4 +194,16 @@ function SkillButtons({ machine, multi }: { machine: Machine; multi: boolean }) 
       ) : null}
     </div>
   );
+}
+
+/** The files as one short label: "~" for the home folder, and several files as one pattern with a "*" where they differ. */
+export function pathsLabel(paths: string[]): string {
+  const home = (p: string) => p.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|\/root)(?=\/)/, "~");
+  const ps = paths.map(home);
+  if (ps.length < 2) return ps[0] ?? "";
+  let pre = ps[0]!;
+  for (const p of ps) while (!p.startsWith(pre)) pre = pre.slice(0, -1);
+  let suf = ps[0]!.slice(pre.length);
+  for (const p of ps) while (!p.endsWith(suf)) suf = suf.slice(1);
+  return `${pre}*${suf}`;
 }

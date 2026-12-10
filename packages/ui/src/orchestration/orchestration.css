@@ -24,7 +24,7 @@
 .orch-machine .setting:not(.setting-check) { margin-top: var(--space-4); }
 .orch-unit { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--muted-foreground); font-size: var(--text-sm); }
 .orch-unit .input { font-variant-numeric: tabular-nums; }
-.orch-hint { margin: var(--space-3) 0 0; max-width: 640px; }
+.settings p.orch-hint { margin: var(--space-4) 0 0; max-width: var(--help-w); }
 .orch-skills { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: var(--space-3); }
 .orch-skills li { display: flex; align-items: center; gap: var(--space-4); min-width: 0; flex-wrap: wrap; }
 .orch-skills .btn { display: inline-flex; align-items: center; gap: var(--space-3); }

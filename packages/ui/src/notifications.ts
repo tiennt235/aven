@@ -165,7 +165,8 @@ function messageNotice(machine: string, state: StoreState, m: OrchestrationMessa
     machine,
     title,
     where: d ? where(state, d.worktreeId) : "",
-    detail: m.body.split("\n")[0] ?? "",
+    // A question's body is usually its subject again: no second copy.
+    detail: m.body.trim() === m.subject.trim() ? "" : (m.body.split("\n")[0] ?? ""),
     atUnixMs: now,
     target: sessionId ? { kind: "session", machine, worktreeId, sessionId } : { kind: "worktree", machine, worktreeId: d?.worktreeId ?? worktreeId },
   };

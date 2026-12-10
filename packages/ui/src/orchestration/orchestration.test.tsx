@@ -99,7 +99,7 @@ describe("Settings › Agents", () => {
     fireEvent.click(allow);
     await waitFor(() => expect(d.orchestration.allowAgentActions).toBe(false));
 
-    const mem = screen.getByLabelText("Free memory for a new worker") as HTMLInputElement;
+    const mem = screen.getByLabelText("Free memory needed") as HTMLInputElement;
     expect(mem.value).toBe("2");
     fireEvent.change(mem, { target: { value: "3.5" } });
     await waitFor(() => expect(d.orchestration.minFreeMemoryBytes).toBe(BigInt(3.5 * 1024 ** 3)));
@@ -114,6 +114,7 @@ describe("Settings › Agents", () => {
     await screen.findByRole("button", { name: "Remove the Aven skill from Claude Code" });
     expect(d.agentSkills.targets.find((t) => t.target === AgentSkillTarget.CLAUDE_CODE)?.installed).toBe(true);
     expect(d.agentSkills.targets.find((t) => t.target === AgentSkillTarget.CODEX)?.installed).toBe(false);
-    expect(screen.getByText(/\.codex\/AGENTS\.md/)).toBeTruthy();
+    expect(screen.getByText("~/.codex/AGENTS.md")).toBeTruthy();
+    expect(screen.getByText("~/.claude/skills/aven-*/SKILL.md")).toBeTruthy();
   });
 });

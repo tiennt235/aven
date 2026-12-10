@@ -638,18 +638,46 @@ describe("Home: Forwarded ports", () => {
     expect(item("Forward build-01:10.0.3.7:5432").textContent).toContain("waiting");
     expect(item("Forward build-01:9000").textContent).toContain("nothing listening on 127.0.0.1:9000");
 
-    fireEvent.click(within(item("Forward build-01:3000")).getByRole("button", { name: "Open" }));
+    // One line per forward: the line opens it, its … menu has Open, Copy URL and Stop.
+    fireEvent.click(within(item("Forward build-01:3000")).getByRole("button", { name: /^3000 →/ }));
     expect(openExternal).toHaveBeenCalledWith(a.localUrl);
-    fireEvent.click(within(item("Forward build-01:3000")).getByRole("button", { name: "Copy URL" }));
+    const menu = async (where: string, action: string) => {
+      fireEvent.click(within(item(`Forward ${where}`)).getByRole("button", { name: `Actions for ${where}` }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: action }));
+    };
+    await menu("build-01:3000", "Copy URL");
     expect(copyText).toHaveBeenCalledWith(`http://127.0.0.1:${a.localPort}/`);
-    fireEvent.click(within(item("Forward build-01:9000")).getByRole("button", { name: "Stop" }));
+    await menu("build-01:9000", "Stop");
     await waitFor(() => expect(within(card).queryByRole("listitem", { name: "Forward build-01:9000" })).toBeNull());
     expect(d.forwards.has(c.id)).toBe(false);
 
+    // One Tab stop for the list: the current line and its menu; the arrows move between lines.
+    const lines = within(card).getAllByRole("button", { name: /→/ });
+    expect(lines.map((b) => b.tabIndex)).toEqual([0, -1]);
+    expect(within(item("Forward build-01:10.0.3.7:5432")).getByRole("button", { name: /^Actions for/ }).tabIndex).toBe(-1);
+    act(() => lines[0]!.focus());
+    fireEvent.keyDown(lines[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(lines[1]);
+
     // Manage: the host's Machines page, which lists every machine's forwards.
-    fireEvent.click(within(card).getByRole("button", { name: "Manage" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Manage forwards" }));
     const list = await within(await ports()).findByRole("table", { name: "Forwards" });
     expect(within(list).getAllByRole("row").map((r) => r.getAttribute("aria-label"))).toEqual(["Forward build-01:3000", "Forward build-01:10.0.3.7:5432"]);
     expect(within(within(list).getByRole("row", { name: "Forward build-01:3000" })).getByRole("button", { name: "Copy URL" })).toBeTruthy();
+  });
+  it("shows the last known forwards, inert, while the daemon is not connected", async () => {
+    const { d, machineId } = seeded();
+    d.startPortForward(machineId, 3000);
+    const { conn, openExternal } = start(d);
+    const card = await screen.findByRole("region", { name: "Forwarded ports" });
+    await within(card).findByRole("listitem", { name: "Forward build-01:3000" });
+    act(() => conn.disconnect());
+    await waitFor(() => expect(card.textContent).toContain("Last known state. Not connected to the Aven daemon, which serves the forwards."));
+    const line = within(card).getByRole("button", { name: /^3000 →/ });
+    expect(line.getAttribute("aria-disabled")).toBe("true");
+    expect(line.textContent).toContain("unknown");
+    fireEvent.click(line);
+    expect(openExternal).not.toHaveBeenCalled();
+    expect((within(card).getByRole("button", { name: "Actions for build-01:3000" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

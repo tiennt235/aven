@@ -51,7 +51,8 @@ export function Sidebar({
   store,
   state,
   machineLabel,
-  needsInput,
+  needs,
+  needsLabel,
   status,
   onView,
   onDropPath,
@@ -68,8 +69,9 @@ export function Sidebar({
   store: Store | null;
   state: StoreState | null;
   machineLabel: (machineId: string) => string;
-  /** Agents waiting for input across all machines. */
-  needsInput: number;
+  /** Home's Needs you items across all machines (agents and PRs alike), and that count in words. */
+  needs: number;
+  needsLabel: string;
   status: ConnectionStatus;
   onView: (v: View) => void;
   /** A file or folder from a Files view dropped on a machine: copy it there. */
@@ -110,8 +112,8 @@ export function Sidebar({
             label="Home"
             active={dest === "home"}
             collapsed={collapsed}
-            count={needsInput}
-            countLabel={`${needsInput} ${needsInput === 1 ? "agent needs" : "agents need"} you`}
+            count={needs}
+            countLabel={needsLabel}
             attention
             onClick={() => go("home")}
           />

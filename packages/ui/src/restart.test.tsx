@@ -95,7 +95,7 @@ describe("Restart and resume an agent", () => {
     const ended = d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.ERROR, statusDetail: "ended by restart", endedByRestart: true, prompt: "fix the login" });
     start(d);
     const needs = await within(main()).findByRole("region", { name: /^Needs you/ });
-    const item = (await within(needs).findByText("claude-code ended by restart")).closest("li")!;
+    const item = (await within(needs).findByText("Claude Code ended by restart")).closest("li")!;
     expect(item.textContent).toContain("“fix the login”");
     const actions = within(item).getAllByRole("button").slice(1);
     // Resume first: the conversation is what was lost.
@@ -104,7 +104,7 @@ describe("Restart and resume an agent", () => {
     expect(within(needs).queryAllByText(/ended by restart/)).toHaveLength(1);
     // Its session row in the table has them too.
     const sessions = within(main()).getByRole("region", { name: "Agents" });
-    expect(within(sessions).getAllByRole("button", { name: /^Resume conversation of claude-code/ }).length).toBeGreaterThan(0);
+    expect(within(sessions).getAllByRole("button", { name: /^Resume conversation of Claude Code/ }).length).toBeGreaterThan(0);
 
     fireEvent.click(actions[0]!);
     await waitFor(() => expect(d.callsOf("restartAgent")).toEqual([expect.objectContaining({ agentId: ended.id, resume: true })]));
@@ -121,11 +121,11 @@ describe("Restart and resume an agent", () => {
     const endedRow = () => within(sessions).queryAllByRole("row").find((r) => r.querySelector(".session-state")?.textContent === "ended by restart");
     await waitFor(() => expect(endedRow()).toBeTruthy());
     const row = endedRow()!;
-    expect(row.getAttribute("aria-label")).toMatch(/^claude-code · /);
+    expect(row.getAttribute("aria-label")).toMatch(/^Claude Code · /);
     // Nothing to end or clear, and Clear exited leaves it alone.
     expect(within(row).queryByRole("button", { name: /^(End|Clear) / })).toBeNull();
     expect(within(row).getByRole("button", { name: /^Open / })).toBeTruthy();
-    fireEvent.click(within(row).getByRole("button", { name: /^Resume conversation of claude-code/ }));
+    fireEvent.click(within(row).getByRole("button", { name: /^Resume conversation of Claude Code/ }));
     await waitFor(() => expect(d.callsOf("restartAgent")).toEqual([expect.objectContaining({ agentId: ended.id, resume: true })]));
     // Resumed, its new session's row takes its place.
     await waitFor(() => expect(endedRow()).toBeUndefined());
@@ -138,8 +138,8 @@ describe("Restart and resume an agent", () => {
     d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.ERROR, statusDetail: "ended by restart", endedByRestart: true, prompt: "fix the login" });
     start(d);
     const needs = await within(main()).findByRole("region", { name: /^Needs you/ });
-    const ended = (await within(needs).findByText("claude-code ended by restart")).closest("li")!;
-    const input = within(needs).getByText("claude-code needs input").closest("li")!;
+    const ended = (await within(needs).findByText("Claude Code ended by restart")).closest("li")!;
+    const input = within(needs).getByText("Claude Code needs input").closest("li")!;
     const [inputMain] = within(input).getAllByRole("button");
     const [endedMain, resume, restart] = within(ended).getAllByRole("button");
     const tabbable = () => [...needs.querySelectorAll<HTMLElement>("button")].filter((b) => b.tabIndex === 0);

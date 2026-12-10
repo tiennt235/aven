@@ -56,8 +56,10 @@ describe("Home", () => {
     start(d);
     await waitFor(() => expect(within(needs()).queryAllByRole("button")).toHaveLength(3));
     const items = within(needs()).getAllByRole("button");
-    expect(items.map((b) => b.querySelector(".needs-title")?.textContent)).toEqual(["claude-code needs input", "#42 checks failing", "#42 changes requested"]);
+    expect(items.map((b) => b.querySelector(".needs-title")?.textContent)).toEqual(["Claude Code needs input", "#42 checks failing", "#42 changes requested"]);
     expect(items[0]!.textContent).toContain("aven / fix-login · Allow Bash(rm -rf dist)?");
+    // The kind by its product name, with its mark.
+    expect(items[0]!.querySelector(".needs-title .brand-mark[data-brand='claude']")).toBeTruthy();
     expect(items.map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual(["1", "2", "3"]);
 
     fireEvent.keyDown(window, { key: "1", code: "Digit1" });
@@ -84,17 +86,18 @@ describe("Home", () => {
     expect(within(main()).getByRole("heading", { name: "Home", level: 1 })).toBeTruthy();
   });
 
-  it("shows projects with worktree labels, PR badges and agents, grouped by machine only when several are connected", async () => {
+  it("shows a line per project with what waits and its worktree, agent and PR counts, grouped by machine only when several are connected", async () => {
     const { d } = seeded();
     start(d);
     const projects = await within(main()).findByRole("region", { name: "Projects" });
-    const row = (await within(projects).findByText("fix-login")).closest("button")!;
-    expect(row.title).toBe("team/fix-login · /w/aven/fix-login");
-    expect(row.querySelector(".pr-badge")).toBeTruthy();
-    expect(within(row).getByRole("img", { name: "claude-code: needs input" })).toBeTruthy();
+    const row = await within(projects).findByRole("button", { name: /^aven/ });
+    // The worktree tree is the sidebar's: Home shows the project's line only.
+    expect(within(projects).queryByText("fix-login")).toBeNull();
+    await waitFor(() => expect(row.textContent).toBe("aven1 waiting3 worktrees · 2 agents · 2 open PRs"));
     expect(within(projects).queryByRole("region", { name: /^Projects on/ })).toBeNull();
+    // It opens the main checkout.
     fireEvent.click(row);
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("main"));
   });
 
   it("groups by machine with a second machine connected", async () => {
@@ -112,19 +115,19 @@ describe("Home", () => {
     await waitFor(() => expect(sessionRows()).toHaveLength(3));
     const rows = sessionRows();
     // Shells (zsh, make) are not listed; the agent waiting for the user comes first.
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["claude-code · aven / fix-login", "codex · aven / docs", "codex · aven / docs"]);
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Claude Code · aven / fix-login", "Codex · aven / docs", "Codex · aven / docs"]);
     expect(rows.map((r) => r.querySelector(".session-state")?.textContent)).toEqual(["needs you", "working", "exited 2"]);
     expect(rows[0]!.querySelector(".session-state .dot.agent-needs-input")).toBeTruthy();
     expect(within(sessions()).queryByRole("columnheader", { name: "Machine" })).toBeNull();
 
     fireEvent.change(within(sessions()).getByRole("combobox", { name: "Agent" }), { target: { value: "claude-code" } });
-    expect(sessionRows().map((r) => r.getAttribute("aria-label"))).toEqual(["claude-code · aven / fix-login"]);
+    expect(sessionRows().map((r) => r.getAttribute("aria-label"))).toEqual(["Claude Code · aven / fix-login"]);
     fireEvent.change(within(sessions()).getByRole("combobox", { name: "Agent" }), { target: { value: "" } });
     fireEvent.change(within(sessions()).getByRole("combobox", { name: "State" }), { target: { value: "exited" } });
     expect(sessionRows()).toHaveLength(1);
     fireEvent.change(within(sessions()).getByRole("combobox", { name: "State" }), { target: { value: "" } });
 
-    fireEvent.click(within(sessionRows()[1]!).getByRole("button", { name: "End codex · aven / docs" }));
+    fireEvent.click(within(sessionRows()[1]!).getByRole("button", { name: "End Codex · aven / docs" }));
     await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: codex.sessionId, forget: false })));
     fireEvent.click(within(sessions()).getByRole("button", { name: /^Clear exited/ }));
     await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: failed.sessionId, forget: true })));
@@ -174,6 +177,85 @@ describe("Home", () => {
     expect(within(status).getByText("candidates waiting for review", { exact: false }).textContent).toContain("0");
     fireEvent.click(within(status).getByRole("button", { name: "Manage machines" }));
     expect(await within(main()).findByRole("heading", { name: "Machines", level: 1 })).toBeTruthy();
+  });
+
+  it("counts every Needs you item in the sidebar's Home badge, named by what they are", async () => {
+    const { d } = seeded();
+    start(d);
+    await waitFor(() => expect(within(needs()).queryAllByRole("button")).toHaveLength(3));
+    const badge = within(sidebar()).getByRole("img", { name: /^Needs you/ });
+    expect(badge.textContent).toBe(within(needs()).getByRole("heading").querySelector(".badge")!.textContent);
+    expect(badge.getAttribute("aria-label")).toBe("Needs you: 1 agent waiting for input, 1 pull request");
+  });
+
+  it("keeps the last known state when the link to the daemon drops, never a false all-clear", async () => {
+    const { d } = seeded();
+    const conn = fakeConnection(d);
+    conn.connect();
+    render(<App connection={conn} />);
+    await waitFor(() => expect(within(needs()).queryAllByRole("button")).toHaveLength(3));
+    const projects = within(main()).getByRole("region", { name: "Projects" });
+    await within(projects).findByRole("button", { name: /^aven/ });
+    act(() => conn.disconnect("connection reset by peer."));
+
+    const banner = await screen.findByRole("alert");
+    expect(banner.textContent).toMatch(/^Not connected to the Aven daemon \(connection reset by peer\)\. Showing the last known state, as of \d\d?:\d\d/);
+    expect(within(needs()).getAllByRole("button")).toHaveLength(3);
+    expect(needs().textContent).toMatch(/Last known state, as of \d\d?:\d\d/);
+    expect(needs().textContent).not.toContain("Nothing is waiting");
+    // The sidebar badge and Needs you agree.
+    expect(within(sidebar()).getByRole("img", { name: /^Needs you/ }).textContent).toBe("3");
+    expect(within(projects).getByRole("button", { name: /^aven/ })).toBeTruthy();
+    expect(within(sessions()).getAllByRole("row").length).toBeGreaterThan(1);
+    // Nothing to end on a daemon that is not there.
+    expect((within(sessions()).getByRole("button", { name: "End Codex · aven / docs" }) as HTMLButtonElement).disabled).toBe(true);
+    const status = within(main()).getByRole("complementary", { name: "Status" });
+    expect(within(status).getByText("not connected")).toBeTruthy();
+  });
+
+  it("says when nothing was waiting at the time the link dropped", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    d.addProject({ path: "/src/aven" });
+    const conn = fakeConnection(d);
+    conn.connect();
+    render(<App connection={conn} />);
+    await within(main()).findByRole("button", { name: /^aven/ });
+    act(() => conn.disconnect());
+    await waitFor(() => expect(needs().textContent).toMatch(/Nothing was waiting on you when the connection dropped at \d\d?:\d\d/));
+  });
+
+  it("claims nothing about what waits when the link drops before anything loaded", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const conn = fakeConnection(d);
+    render(<App connection={conn} />);
+    act(() => conn.disconnect());
+    await waitFor(() => expect(needs().textContent).toContain("Not connected to the Aven daemon, so Aven cannot tell what is waiting."));
+    expect(sessions().textContent).toContain("Not connected to the Aven daemon.");
+    expect(sessions().textContent).not.toContain("No agents yet");
+  });
+
+  it("keeps an empty Home to one line per card: no agent filters, Add project a step below its help", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    start(d);
+    const projects = await within(main()).findByRole("region", { name: "Projects" });
+    const add = await within(projects).findByRole("button", { name: "Add project…" });
+    expect(add.closest(".state-action")).toBeTruthy();
+    expect(sessions().textContent).toContain("No agents yet.");
+    expect(within(sessions()).queryByRole("group", { name: "Filter agents" })).toBeNull();
+    expect(within(sessions()).queryByRole("button", { name: /Clear exited/ })).toBeNull();
+  });
+
+  it("puts the project lines in one Tab stop, with the arrow keys between them", async () => {
+    const { d } = seeded({ remote: true });
+    start(d);
+    const projects = await within(main()).findByRole("region", { name: "Projects" });
+    await within(projects).findByRole("region", { name: "Projects on build-01" });
+    const rows = within(projects).getAllByRole("button", { name: /worktree/ });
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, -1]);
+    act(() => rows[0]!.focus());
+    fireEvent.keyDown(rows[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows[1]);
+    expect(rows.map((r) => r.tabIndex)).toEqual([-1, 0]);
   });
 });
 

@@ -23,16 +23,29 @@
 .port-item > .port-drop { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 1px 4px; }
 .ports-strip-actions { padding: 0 12px 12px; }
 
-/* Home: Forwarded ports. */
-.fwd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.fwd-item { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
-.fwd-item:first-child { border-top: 0; padding-top: 0; }
-.fwd-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: var(--text-xs); }
-.fwd-target { font-size: var(--text-sm); }
-.fwd-sub { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--text-xs); }
-.fwd-item .port-actions { justify-content: flex-start; flex-wrap: wrap; }
+/* Home: Forwarded ports, one roving line per forward (home/HomeForwards.tsx). */
+.fwd-offline { margin: 0 0 6px; }
+.fwd-rows { list-style: none; margin: 0 -6px; padding: 0; display: flex; flex-direction: column; }
+.fwd-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.fwd-row + .fwd-row { border-top: 1px solid var(--border); }
+.fwd-open {
+  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.fwd-open:hover:not([aria-disabled="true"]) { background: var(--surface-hover); }
+.fwd-open[aria-disabled="true"] { cursor: default; color: var(--muted-foreground); }
+.fwd-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--text-sm); }
+.fwd-line .mono { font-size: var(--text-xs); }
+.fwd-sub { display: block; padding-left: 15px; font-size: var(--text-xs); color: var(--muted-foreground); }
+.fwd-sub > .fw-state { display: inline; }
+.fwd-more { flex: none; }
+.fwd-line > .fw-mark.active { color: var(--success); }
+.fwd-line > .fw-mark.waiting { color: var(--warning); }
+.fwd-line > .fw-mark.error { color: var(--danger); }
+.fwd-line > .fw-mark.unknown, .fw-state.unknown { color: var(--muted-foreground); }
 .fw-state { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); white-space: nowrap; }
 /* Shape as well as color: active a filled dot, waiting a ring, error a square. */
 .fw-mark { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
 .fw-mark.waiting { background: transparent; border: 1.5px solid currentColor; }
-.fw-mark.error { border-radius: 1px; }
+.fw-mark.error { border-radius: var(--radius-xs); }
+.fw-mark.unknown { background: transparent; border: 1.5px dashed currentColor; }

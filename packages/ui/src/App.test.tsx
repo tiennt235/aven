@@ -364,7 +364,7 @@ describe("App", () => {
     await within(sidebar()).findByText("fix-login");
     act(() => conn.disconnect());
     // Only a lost link shows: a banner with the reason and Retry.
-    const banner = (await screen.findByText("Not connected to the Aven daemon.")).closest(".conn-banner") as HTMLElement;
+    const banner = (await screen.findByText("Not connected to the Aven daemon")).closest(".conn-banner") as HTMLElement;
     expect(banner.getAttribute("role")).toBe("alert");
     expect(banner.textContent).toContain("daemon went away");
     fireEvent.click(within(banner).getByRole("button", { name: "Retry" }));

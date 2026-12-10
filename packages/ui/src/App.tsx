@@ -14,7 +14,8 @@ import { BrowserPanes, type BrowserHost } from "./browserHost.js";
 import { browserSocket, type CdpSocketFactory } from "./cdp.js";
 import { describeError } from "./errors.js";
 import { PortsPanel, PortsStrip } from "./PortsPanel.js";
-import { ForwardPortDialog, ForwardsCard } from "./forwards.js";
+import { ForwardPortDialog } from "./forwards.js";
+import { ForwardsCard } from "./home/HomeForwards.js";
 import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
 import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
@@ -27,7 +28,7 @@ import type { Connection } from "./connection.js";
 import { Fleet, HOST } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
 import { DeleteWorktreeDialog, type PickDirectory } from "./forms.js";
-import { Home } from "./home/Home.js";
+import { Home, needsLabel, needsYou, shownEntries } from "./home/Home.js";
 import { MachinesPage } from "./MachinesPage.js";
 import { ProjectsPage } from "./ProjectsPage.js";
 import { sessionLabel, worktreeBranch, worktreeLabel } from "./model.js";
@@ -50,7 +51,7 @@ import { changedPaths, useGitChanges } from "./changes/gitChanges.js";
 import { diffKey, type DiffSpec } from "./changes/model.js";
 import { EmptyState } from "./primitives/States.js";
 import { ArrowLeft, Menu, Network } from "lucide-react";
-import { ConnectionBanner } from "./ConnectionBanner.js";
+import { ConnectionBanner, useLostAt } from "./ConnectionBanner.js";
 import { connectThemeHost, localThemeHost, themeContext, type ThemeHost } from "./theme/engine.js";
 import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
 import { Icon, ICON } from "./icons.js";
@@ -129,6 +130,7 @@ export function App({
   themeHost,
 }: AppProps) {
   const status = useConnection(connection);
+  const lostAt = useLostAt(status);
   // Themes are per device; the shell keeps them (theme/engine.ts).
   useEffect(() => connectThemeHost(themeHost ?? localThemeHost()), [themeHost]);
   const updateView = useUpdates(updates);
@@ -210,10 +212,9 @@ export function App({
     else nav.selectMachine(m, { kind: "projects" });
     toast({ text: `Added ${p.name} on ${machineLabel(m)}` });
   };
-  const needsInput = entries.reduce(
-    (n, e) => n + [...e.state.agents.values()].filter((a) => a.status === AgentStatus.NEEDS_INPUT).length,
-    0,
-  );
+  // Home's Needs you list: the sidebar badge counts the same items (agents and PRs alike).
+  const needs = needsYou(shownEntries(entries), machineLabel);
+  const needsText = needs.length ? needsLabel(needs) : "";
 
   const { selectMachine } = nav;
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
@@ -743,9 +744,9 @@ export function App({
         <span className="mobile-title ellipsis" title={worktree ? worktreeBranch(worktree) : undefined}>
           {worktree ? worktreeLabel(worktree, project?.name) : title}
         </span>
-        {needsInput > 0 ? (
-          <button type="button" className="badge attention mobile-badge" aria-label={`${needsInput} ${needsInput === 1 ? "agent needs" : "agents need"} you`} onClick={() => go({ kind: "agents" })}>
-            {needsInput}
+        {needs.length > 0 ? (
+          <button type="button" className="badge attention mobile-badge" aria-label={needsText} onClick={() => go({ kind: "home" })}>
+            {needs.length}
           </button>
         ) : null}
       </header>
@@ -757,7 +758,8 @@ export function App({
         store={store}
         state={state}
         machineLabel={machineLabel}
-        needsInput={needsInput}
+        needs={needs.length}
+        needsLabel={needsText}
         status={status}
         onView={go}
         onDropPath={dropOnMachine}
@@ -776,7 +778,7 @@ export function App({
       <main className={`main ${view.kind === "worktree" ? "flush" : ""}`}>
         {/* macOS inset title bar: a strip to drag the window by; worktree views drag by their tab strip. */}
         {view.kind === "worktree" ? null : <div className="page-drag" aria-hidden />}
-        <ConnectionBanner status={status} connection={connection} remote={view.kind === "machines" ? undefined : remote} onMachines={() => go({ kind: "machines" })} />
+        <ConnectionBanner status={status} connection={connection} lostAt={lostAt} remote={view.kind === "machines" ? undefined : remote} onMachines={() => go({ kind: "machines" })} />
         {daemonHost ? <DaemonBanner host={daemonHost} notice={daemonNotice} /> : null}
         {view.kind === "worktree" && worktree && store && state ? (
           <WorktreeView
@@ -1026,11 +1028,11 @@ export function App({
                 entries={entries}
                 hostState={hostState}
                 status={status}
-                machine={machine}
+                lostAt={lostAt}
                 machineLabel={machineLabel}
                 storeOf={(id) => fleet.store(id)}
                 knowledgeCount={knowledgeCount}
-                        onView={go}
+                onView={go}
                 onOpenSession={openSession}
                 onRestartAgent={restartAgent}
                 onOpenWorktree={(m, id) => nav.openWorktree(m, id)}
@@ -1044,6 +1046,7 @@ export function App({
                     entries={entries}
                     hostState={hostState}
                     hostStore={fleet.host}
+                    live={status.state === "connected"}
                     machineLabel={machineLabel}
                     onOpenUrl={(m, url) => openUrl(m, url)}
                     onCopyUrl={copyUrl}

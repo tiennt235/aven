@@ -2,6 +2,29 @@ import { useEffect, useState } from "react";
 import { MachineState, type Machine } from "@aven/protocol";
 import type { Connection, ConnectionStatus } from "./connection.js";
 
+/**
+ * When the link to the host daemon was lost, while it stays lost (reconnect attempts included), else null.
+ * The page then shows the last known state "as of" this time: the banner and Home say the same thing.
+ */
+export function useLostAt(status: ConnectionStatus): number | null {
+  const [lostAt, setLostAt] = useState<number | null>(status.state === "disconnected" ? Date.now() : null);
+  useEffect(() => {
+    if (status.state === "connected") setLostAt(null);
+    else if (status.state === "disconnected") setLostAt((t) => t ?? Date.now());
+  }, [status.state]);
+  return lostAt;
+}
+
+/** "14:02": the time of day the state on screen dates from. */
+export function clockTime(unixMs: number): string {
+  return new Date(unixMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** A daemon error as a parenthetical: no trailing full stop, so the sentence around it stays one sentence. */
+export function reasonText(reason: string): string {
+  return reason.trim().replace(/[.…]+$/, "");
+}
+
 /** How long "connecting" may last before it is worth a line (a normal start takes less). */
 export const CONNECTING_GRACE_MS = 1000;
 
@@ -14,9 +37,12 @@ export function ConnectionBanner({
   status,
   connection,
   remote,
+  lostAt = null,
   onMachines,
 }: {
   status: ConnectionStatus;
+  /** When the link was lost (useLostAt): the time the last known state dates from. */
+  lostAt?: number | null;
   connection: Connection;
   /** The selected remote machine, when one is selected. */
   remote?: Machine | undefined;
@@ -48,8 +74,9 @@ export function ConnectionBanner({
     return (
       <div className="daemon-banner conn-banner bad" role="alert">
         <span>
-          <strong>Not connected to the Aven daemon.</strong> {status.reason}
-          {/[.…]$/.test(status.reason) ? "" : "."} Showing the last known state.
+          <strong>Not connected to the Aven daemon</strong>
+          {reasonText(status.reason) ? ` (${reasonText(status.reason)})` : ""}. Showing the last known state
+          {lostAt !== null ? `, as of ${clockTime(lostAt)}` : ""}.
         </span>
         {connection.retry ? (
           <button type="button" className="btn small-btn" onClick={() => connection.retry?.()}>

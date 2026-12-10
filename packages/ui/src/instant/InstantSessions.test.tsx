@@ -126,7 +126,6 @@ describe("instant sessions", () => {
     expect(s!.instant).toBe(true);
     expect(s!.cwd).toBe("/home/dev");
     expect(w.getByRole("tab", { selected: true }).textContent).toContain("zsh");
-    expect(w.getByText("~")).toBeTruthy(); // the folder for new sessions
 
     // Typing reaches the daemon session; its echo shows in the terminal.
     await waitFor(() => expect(terminalText()).toContain("$"));
@@ -334,27 +333,39 @@ describe("instant sessions", () => {
     expect([again.style.left, again.style.top, again.style.width, again.style.height]).toEqual(["200px", "192px", "790px", "500px"]);
   });
 
-  it("starts the next session in a folder from the desktop picker", async () => {
+  it("has no folder bar; the next session starts in the folder picked in Settings › Instant sessions", async () => {
     const d = seeded();
     start(d, async () => "/home/dev/src/site");
     const w = await startTerminal(d);
-    fireEvent.click(w.getByRole("button", { name: "Change folder…" }));
-    await waitFor(() => expect(w.getByText("~/src/site")).toBeTruthy());
+    expect(w.queryByRole("button", { name: "Change folder…" })).toBeNull();
+    expect(w.queryByText(/New sessions start in/)).toBeNull();
+    // Settings, with the window still open: no reload in between.
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Settings" }));
+    const section = await screen.findByRole("region", { name: "Instant sessions" });
+    expect(within(section).getByText("~")).toBeTruthy();
+    fireEvent.click(within(section).getByRole("button", { name: "Change folder…" }));
+    await waitFor(() => expect(within(section).getByText("~/src/site")).toBeTruthy());
     fireEvent.click(w.getByRole("button", { name: "New instant session" }));
     fireEvent.click(within(menu()).getByRole("menuitem", { name: /Terminal/ }));
     await waitFor(() => expect(d.callsOf("createSession")).toHaveLength(2));
     expect((d.callsOf("createSession") as CreateSessionRequest[])[1]).toMatchObject({ instant: true, cwd: "/home/dev/src/site" });
+    // Use home goes back to the home folder.
+    fireEvent.click(within(section).getByRole("button", { name: "Use home" }));
+    expect(within(section).getByText("~")).toBeTruthy();
+    expect(within(section).queryByRole("button", { name: "Use home" })).toBeNull();
   });
 
-  it("takes a typed folder on the web", async () => {
+  it("takes a typed folder in Settings on the web", async () => {
     const d = seeded();
     start(d);
     const w = await startTerminal(d);
-    fireEvent.click(w.getByRole("button", { name: "Change folder…" }));
-    const form = w.getByRole("form", { name: "Folder for new sessions" });
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Settings" }));
+    const section = await screen.findByRole("region", { name: "Instant sessions" });
+    fireEvent.click(within(section).getByRole("button", { name: "Change folder…" }));
+    const form = within(section).getByRole("form", { name: "Folder for new sessions" });
     fireEvent.change(within(form).getByLabelText("Folder path"), { target: { value: "/tmp/work" } });
     fireEvent.click(within(form).getByRole("button", { name: "Use" }));
-    expect(w.getByText("/tmp/work")).toBeTruthy();
+    expect(within(section).getByText("/tmp/work")).toBeTruthy();
     fireEvent.click(w.getByRole("button", { name: "New instant session" }));
     fireEvent.click(within(menu()).getByRole("menuitem", { name: /Claude Code/ }));
     await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ instant: true, cwd: "/tmp/work" })]));

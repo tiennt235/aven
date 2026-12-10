@@ -7,7 +7,7 @@ import type { BrowserHost } from "./browserHost.js";
 import { getSettings, resetSettings } from "./settings.js";
 import { shortcutGroups, shortcuts } from "./shortcuts.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { openFromWorkspace, sidebar, switchMachine, openPage } from "./test/nav.js";
+import { openFromSidebar, sidebar, switchMachine, openPage } from "./test/nav.js";
 
 // ProfilesPanel's YAML tab loads Monaco, which does not run in jsdom.
 vi.mock("./editor/CodeEditor.js", () => ({ default: () => <textarea aria-label="YAML editor" /> }));
@@ -56,10 +56,40 @@ describe("Settings", () => {
     localStorage.removeItem("aven.settings");
   });
 
+  it("moves the instant window's old folder key into the settings once", async () => {
+    localStorage.setItem("aven.settings", JSON.stringify({ openUrlsIn: "aven" }));
+    localStorage.setItem("aven.instant.cwd", "/home/dev/notes");
+    vi.resetModules();
+    const fresh = await import("./settings.js");
+    expect(fresh.getSettings()).toEqual({ ...fresh.defaultSettings(), openUrlsIn: "aven", instantCwd: "/home/dev/notes" });
+    expect(localStorage.getItem("aven.instant.cwd")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("aven.settings")!)).toMatchObject({ instantCwd: "/home/dev/notes" });
+    // A later change wins over nothing left behind: loading again keeps the stored value.
+    fresh.setSetting("instantCwd", "");
+    vi.resetModules();
+    expect((await import("./settings.js")).getSettings().instantCwd).toBe("");
+    localStorage.removeItem("aven.settings");
+  });
+
+  it("shows the instant sessions' start folder with the desktop picker and Use home", async () => {
+    const { d } = seeded();
+    start(d, { pickDirectory: async () => "/home/dev/src/site" });
+    await openFromSidebar("Settings");
+    const section = await screen.findByRole("region", { name: "Instant sessions" });
+    expect(within(section).getByText("Start folder")).toBeTruthy();
+    expect(within(section).getByText("~")).toBeTruthy();
+    expect(within(section).queryByRole("button", { name: "Use home" })).toBeNull();
+    fireEvent.click(within(section).getByRole("button", { name: "Change folder…" }));
+    await waitFor(() => expect(getSettings().instantCwd).toBe("/home/dev/src/site"));
+    expect(within(section).getByText("~/src/site").getAttribute("title")).toBe("/home/dev/src/site");
+    fireEvent.click(within(section).getByRole("button", { name: "Use home" }));
+    expect(getSettings().instantCwd).toBe("");
+  });
+
   it("shows remote access, the browser setting, profiles link and daemon facts on the desktop", async () => {
     const { d, remote } = seeded();
     start(d, { localClient: true });
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const ra = await screen.findByRole("region", { name: "Remote access" });
     // RemoteAccessSettings talks to the host daemon.
     await within(ra).findByRole("combobox", { name: "Interface" });
@@ -94,7 +124,7 @@ describe("Settings", () => {
   it("says where subscription usage comes from and starts Claude Code from there", async () => {
     const { d } = seeded();
     start(d, { localClient: true });
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const usage = await screen.findByRole("region", { name: "Subscription usage" });
     expect(usage.textContent).toContain("Sessions started in other apps or terminals don't report here.");
     expect(usage.textContent).toContain("Shows after a Codex session runs on this machine.");
@@ -105,7 +135,7 @@ describe("Settings", () => {
   it("explains instead of offering remote access on a paired web client", async () => {
     const { d } = seeded();
     start(d);
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     await screen.findByText(/only work on that computer itself/);
     expect(screen.queryByRole("combobox", { name: "Interface" })).toBeNull();
     expect(d.callsOf("getRemoteAccess")).toEqual([]);
@@ -115,7 +145,7 @@ describe("Settings", () => {
   it("lists every shortcut from the shortcut table, grouped, with this platform's keys", async () => {
     const { d } = seeded();
     start(d);
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const map = await screen.findByRole("region", { name: "Keyboard shortcuts" });
     expect(within(map).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(shortcutGroups);
     expect(map.querySelectorAll(".shortcut-row")).toHaveLength(shortcuts.length);
@@ -130,11 +160,11 @@ describe("Profiles", () => {
   it("lists each machine's own profiles", async () => {
     const { d, remote } = seeded();
     start(d);
-    await openFromWorkspace("Agent profiles");
+    await openFromSidebar("Agent profiles");
     await within(await screen.findByRole("complementary", { name: "Agent profiles" })).findByText("ci-fixer");
 
     await switchMachine("build-01");
-    await openFromWorkspace("Agent profiles");
+    await openFromSidebar("Agent profiles");
     expect((screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("build-01");
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("gpu-bench");
@@ -145,7 +175,7 @@ describe("Profiles", () => {
   it("starts a profile from the daemon's templates and saves it only on Save", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    await openFromWorkspace("Agent profiles");
+    await openFromSidebar("Agent profiles");
     await screen.findByText("No profiles yet. New can start one from a template.");
     fireEvent.click(screen.getByRole("button", { name: "New" }));
     fireEvent.click(await within(screen.getByRole("menu", { name: "New profile" })).findByRole("menuitem", { name: /^ci-fixer/ }));
@@ -323,7 +353,7 @@ describe("Distill selection", () => {
       messages: [],
     });
     start(d, { localClient: true });
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const kn = await screen.findByRole("region", { name: "Knowledge vaults" });
     await within(kn).findByText("team-notes");
 

@@ -24,14 +24,14 @@ import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
 import { KindRow, newTabChoices, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
 import { TerminalPane } from "../TerminalPane.js";
+import { useSettings } from "../settings.js";
+import { tildify } from "./InstantSettings.js";
 import { isWebUrl } from "../urls.js";
 import {
   clampLayout,
-  loadCwd,
   loadLayout,
   loadWebTabs,
   resizeBy,
-  saveCwd,
   saveLayout,
   saveWebTabs,
   type Edge,
@@ -83,11 +83,8 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
       return next;
     });
   }, []);
-  const [cwd, setCwdState] = useState(loadCwd);
-  const setCwd = (v: string) => {
-    saveCwd(v);
-    setCwdState(v);
-  };
+  /** Settings › Instant sessions: the folder new sessions start in. */
+  const cwd = useSettings().instantCwd;
   /** Sessions learnt from our own calls and the startup list, before the store has them. */
   const [extra, setExtra] = useState<ReadonlyMap<string, Session>>(new Map());
   /** Closed with "Keep running in background": not shown until the window reopens. */
@@ -366,7 +363,6 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   }, [setLayout]);
 
   const home = state.info?.homeDir ?? "";
-  const cwdLabel = cwd ? tildify(cwd, home) : "~";
   const activeAgent = active?.agentId ? state.agents.get(active.agentId) : undefined;
   const activeEnded = Boolean(activeAgent && agentEnded(activeAgent) && activeAgent.sessionId === active?.id);
   /** Restart or resume the ended agent in front; its new session replaces the ended tab. */
@@ -588,8 +584,6 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             ) : null}
           </div>
 
-          <FolderBar cwdLabel={cwdLabel} cwd={cwd} pickDirectory={pickDirectory} onChange={setCwd} />
-
           {confirm ? (
             <div className="confirm instant-confirm" role="alertdialog" aria-label="Session still running">
               <p>
@@ -733,69 +727,6 @@ function FabPlaceItems({
   );
 }
 
-/** The folder the next session starts in, with "Change folder…". */
-function FolderBar({
-  cwd,
-  cwdLabel,
-  pickDirectory,
-  onChange,
-}: {
-  cwd: string;
-  cwdLabel: string;
-  pickDirectory?: PickDirectory | undefined;
-  onChange: (cwd: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(cwd);
-  const change = async () => {
-    if (pickDirectory) {
-      const dir = await pickDirectory().catch(() => null);
-      if (dir) onChange(dir);
-      return;
-    }
-    setText(cwd);
-    setEditing(true);
-  };
-  return (
-    <div className="instant-folder">
-      {editing ? (
-        <form
-          className="row instant-folder-form"
-          aria-label="Folder for new sessions"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onChange(text.trim());
-            setEditing(false);
-          }}
-        >
-          <input className="input mono" aria-label="Folder path" placeholder="Absolute path; empty for the home folder" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
-          <button type="submit" className="btn">
-            Use
-          </button>
-          <button type="button" className="btn ghost" onClick={() => setEditing(false)}>
-            Cancel
-          </button>
-        </form>
-      ) : (
-        <>
-          <span className="muted">New sessions start in</span>
-          <span className="mono instant-cwd" title={cwd || "home folder"}>
-            {cwdLabel}
-          </span>
-          <button type="button" className="btn ghost small-btn" onClick={() => void change()}>
-            Change folder…
-          </button>
-          {cwd ? (
-            <button type="button" className="btn ghost small-btn" onClick={() => onChange("")}>
-              Use home
-            </button>
-          ) : null}
-        </>
-      )}
-    </div>
-  );
-}
-
 function instantLabel(s: Session, agent: Parameters<typeof sessionLabel>[1]): string {
   if (agent) return agent.kind === "claude-code" ? "Claude Code" : agent.kind === "codex" ? "Codex" : sessionLabel(s, agent);
   return sessionLabel(s, agent);
@@ -807,11 +738,6 @@ function hostOf(url: string): string {
   } catch {
     return "";
   }
-}
-
-function tildify(path: string, home: string): string {
-  if (home && (path === home || path.startsWith(home + "/"))) return "~" + path.slice(home.length);
-  return path;
 }
 
 function without<K, V>(c: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V>;

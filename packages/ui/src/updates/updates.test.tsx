@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { describe, expect, it } from "vitest";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
-import { main, openFromWorkspace, sidebar } from "../test/nav.js";
+import { main, openFromSidebar, sidebar } from "../test/nav.js";
 import type { DaemonCommand, DaemonHost, DaemonNotice, UpdateCommand, UpdatesHost, UpdateState, UpdateView } from "./types.js";
 import { pendingText, updateStatusText } from "./useUpdates.js";
 
@@ -58,7 +58,7 @@ describe("in-app updates", () => {
   it("Settings → Updates: version, channel, automatic checks, Check now", async () => {
     const h = fakeHosts();
     start(h);
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const panel = await screen.findByRole("region", { name: "Updates" });
     expect(within(panel).getByText("0.3.0")).toBeTruthy();
     fireEvent.change(within(panel).getByRole("combobox", { name: "Update channel" }), { target: { value: "stable" } });
@@ -110,7 +110,7 @@ describe("in-app updates", () => {
     const conn = fakeConnection(new FakeDaemon({ hostname: "laptop" }));
     conn.connect();
     render(<App connection={conn} />);
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     await screen.findByRole("region", { name: "Browser" });
     expect(screen.queryByRole("region", { name: "Updates" })).toBeNull();
   });

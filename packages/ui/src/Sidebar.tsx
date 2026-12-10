@@ -10,6 +10,9 @@ import {
   PanelLeftOpen,
   PencilLine,
   Plus,
+  Server,
+  Settings,
+  UserRoundCog,
 } from "lucide-react";
 import { MachineState, TransferState, type Agent, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
@@ -35,9 +38,10 @@ import { destinationOf, type Destination, type View } from "./view.js";
 import { ResizeHandle } from "./primitives/ResizeHandle.js";
 
 /**
- * The sidebar: Home with the count of agents that need you, the selected
- * machine's project and worktree tree, and a bottom row with notifications,
- * transfers and the workspace menu (machine switcher, Machines, Settings).
+ * The sidebar: Home with the count of agents that need you, Machines and
+ * Agent profiles, the selected machine's project and worktree tree, and a
+ * bottom row with notifications, transfers, Settings (a gear) and the
+ * workspace menu (the machine switcher).
  * Collapsed it is a 64px icon rail without the tree.
  */
 export function Sidebar({
@@ -111,6 +115,14 @@ export function Sidebar({
             attention
             onClick={() => go("home")}
           />
+          <DestItem icon={Server} label="Machines" active={view.kind === "machines"} collapsed={collapsed} onClick={() => onView({ kind: "machines" })} />
+          <DestItem
+            icon={UserRoundCog}
+            label="Agent profiles"
+            active={view.kind === "agents" && view.tab === "profiles"}
+            collapsed={collapsed}
+            onClick={() => onView({ kind: "agents", tab: "profiles" })}
+          />
           {collapsed ? (
             <ProjectsItem
               nav={nav}
@@ -130,7 +142,12 @@ export function Sidebar({
         {tools}
         {inbox}
         <TransfersButton nav={nav} hostStore={hostStore} hostState={hostState} machineLabel={machineLabel} />
-        <WorkspaceMenu nav={nav} hostState={hostState} status={status} machineLabel={machineLabel} onView={onView} />
+        {/* Settings sits in the bottom-left corner: first in the row, last (lowest) in the rail. */}
+        <div className="foot-row">
+          {collapsed ? null : <SettingsButton active={view.kind === "settings"} onClick={() => onView({ kind: "settings" })} />}
+          <WorkspaceMenu nav={nav} hostState={hostState} status={status} machineLabel={machineLabel} />
+          {collapsed ? <SettingsButton active={view.kind === "settings"} onClick={() => onView({ kind: "settings" })} /> : null}
+        </div>
       </div>
       {collapsed || nav.narrow ? null : (
         <ResizeHandle
@@ -627,19 +644,31 @@ function TransfersButton({
   );
 }
 
-/** Bottom row: the selected machine, and the menu that switches it and opens Machines and Settings. */
+/** Bottom row: the gear that opens Settings, marked while Settings is open. */
+function SettingsButton({ active, onClick }: { active: boolean; onClick: () => void }) {
+  return (
+    <IconButton
+      icon={Settings}
+      label="Settings"
+      iconSize={ICON.nav}
+      className={`foot-icon ${active ? "active" : ""}`}
+      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+    />
+  );
+}
+
+/** Bottom row: the selected machine, and the menu that switches it. */
 function WorkspaceMenu({
   nav,
   hostState,
   status,
   machineLabel,
-  onView,
 }: {
   nav: Nav;
   hostState: StoreState;
   status: ConnectionStatus;
   machineLabel: (machineId: string) => string;
-  onView: (v: View) => void;
 }) {
   const linked = status.state === "connected";
   const remotes = [...hostState.machines.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -681,10 +710,6 @@ function WorkspaceMenu({
               <span className="muted small">{m.text}</span>
             </MenuItem>
           ))}
-          <MenuSeparator />
-          <MenuItem onClick={() => (close(), onView({ kind: "machines" }))}>Machines</MenuItem>
-          <MenuItem onClick={() => (close(), onView({ kind: "agents", tab: "profiles" }))}>Agent profiles</MenuItem>
-          <MenuItem onClick={() => (close(), onView({ kind: "settings" }))}>Settings</MenuItem>
         </>
       )}
     </MenuButton>

@@ -6,7 +6,7 @@ import { App } from "../App.js";
 import { Fleet } from "../fleet.js";
 import { getSettings, resetSettings } from "../settings.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
-import { openFromWorkspace, switchMachine } from "../test/nav.js";
+import { openFromSidebar, switchMachine } from "../test/nav.js";
 import { gb, level, levelWord, rate, ratePair, resets, windowLabel, windowStale } from "./format.js";
 import { USAGE_HINT } from "./StatusBar.js";
 import { StatusBar } from "./index.js";
@@ -82,7 +82,7 @@ describe("status bar", () => {
     expect(bar().querySelector(".sb-value.warn, .sb-value.danger")).toBeNull();
     expect(d.callsOf("watchMachineStats")[0]).toMatchObject({ intervalMs: 2000 });
 
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     expect(bar().textContent).toContain("CPU 23%");
   });
 
@@ -226,7 +226,7 @@ describe("status bar", () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
     await waitFor(() => expect(bar().textContent).toContain("CPU 23%"));
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const section = screen.getByRole("region", { name: "Status bar" });
     const statsBox = within(section).getByRole("checkbox", { name: /Machine stats/ });
     fireEvent.click(statsBox);

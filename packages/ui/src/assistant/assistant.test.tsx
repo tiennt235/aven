@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AgentStatus, ChecksState, type AssistantSendRequest } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
-import { main, openFromWorkspace, sidebar } from "../test/nav.js";
+import { main, openFromSidebar, sidebar } from "../test/nav.js";
 
 function seeded() {
   const d = new FakeDaemon({ hostname: "laptop" });
@@ -451,7 +451,7 @@ describe("Settings › Assistant", () => {
     d.assistant.addThread("two");
     start(d);
     await loaded();
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const section = within(await screen.findByRole("region", { name: "Assistant" }));
     const select = (await section.findByRole("combobox", { name: "CLI" })) as HTMLSelectElement;
     expect([...select.options].map((o) => [o.textContent, o.disabled])).toEqual([
@@ -474,7 +474,7 @@ describe("Settings › Assistant", () => {
     const { d } = seeded();
     start(d);
     await loaded();
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const shortcuts = await screen.findByRole("region", { name: "Keyboard shortcuts" });
     expect(shortcuts.textContent).toContain("Ctrl+J");
     expect(shortcuts.textContent).toContain("Open or close the AVEN assistant.");

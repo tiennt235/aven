@@ -1,6 +1,7 @@
 import { RemoteAccessSettings } from "./access/index.js";
 import type { PickDirectory } from "./forms.js";
 import type { ReactNode } from "react";
+import { InstantSettings } from "./instant/InstantSettings.js";
 import { VaultSettings } from "./knowledge/index.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { setSetting, useSettings } from "./settings.js";
@@ -32,7 +33,7 @@ export function SettingsView({
   localClient: boolean;
   embeddedBrowser: boolean;
   onProfiles: () => void;
-  /** Native folder picker (desktop) for "Use a local folder". */
+  /** Native folder picker (desktop) for "Use a local folder" and the instant sessions' start folder. */
   pickDirectory?: PickDirectory | undefined;
   /** Settings › Assistant (the CLI, model and clearing conversations). */
   assistant?: ReactNode;
@@ -113,6 +114,11 @@ export function SettingsView({
         </p>
       </section>
 
+      <section className="panel" aria-label="Instant sessions">
+        <h2>Instant sessions</h2>
+        <InstantSettings homeDir={info?.homeDir ?? ""} hostname={info?.hostname ?? ""} pickDirectory={pickDirectory} />
+      </section>
+
       <section className="panel" aria-label="Status bar">
         <h2>Status bar</h2>
         <StatusBarSettings />
@@ -121,7 +127,7 @@ export function SettingsView({
       <section className="panel" aria-label="Knowledge">
         <h2>Knowledge</h2>
         {client ? (
-          <VaultSettings client={client} pickDirectory={localClient ? pickDirectory : undefined} />
+          <VaultSettings client={client} pickDirectory={pickDirectory} />
         ) : (
           <EmptyState>Not connected to the daemon. Vault settings appear once it is.</EmptyState>
         )}

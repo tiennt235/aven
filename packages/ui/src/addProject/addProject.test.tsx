@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { CloneFailureKind } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
-import { main, openFromWorkspace, sidebar, switchMachine, openPage } from "../test/nav.js";
+import { main, openFromSidebar, sidebar, switchMachine, openPage } from "../test/nav.js";
 
 /**
  * A host "laptop" with a few folders (one a repo) under /home/dev, a
@@ -329,7 +329,7 @@ describe("Add project dialog", () => {
     const { host, build } = seeded();
     start(host);
     await waitFor(() => expect(screen.getAllByText(/build/).length).toBeGreaterThan(0));
-    await openFromWorkspace("Settings");
+    await openFromSidebar("Settings");
     const panel = await screen.findByRole("region", { name: "Projects folder" });
     const laptop = await within(panel).findByLabelText("laptop");
     const remote = await within(panel).findByLabelText("build");

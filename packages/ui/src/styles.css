@@ -237,6 +237,11 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 .workspace-btn > span:first-child { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .workspace-btn > .icon { color: var(--muted-foreground); flex: none; }
 .workspace-menu { width: max(100%, 248px); }
+/* Last line of the bottom row: Settings (gear) in the corner, then the workspace menu. */
+.foot-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.sidebar-foot .foot-row .menu-root { flex: 1; min-width: 0; }
+.sidebar-foot .foot-icon { width: 32px; height: 32px; border-radius: var(--radius-md); }
+.sidebar-foot .foot-icon.active { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border); color: var(--aven-accent); }
 .transfers-root .popover { width: 320px; max-height: 60vh; overflow: auto; padding: 12px; }
 .transfers-root .popover .section-head { margin-top: 0; }
 .drop-targets { border-top: 1px solid var(--border); margin: 6px -8px 0; padding: 8px 8px 0; }
@@ -273,6 +278,8 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 .sidebar.collapsed .nav-row.dest, .sidebar.collapsed .drop-targets .nav-row, .sidebar.collapsed .foot-btn { justify-content: center; padding: 8px; min-height: 40px; }
 .sidebar.collapsed .nav-row.dest .badge { position: absolute; top: 2px; right: 2px; padding: 0 4px; line-height: 15px; }
 .sidebar.collapsed .workspace-btn > .icon { display: none; }
+.sidebar.collapsed .foot-row { flex-direction: column; align-items: stretch; gap: 1px; }
+.sidebar.collapsed .foot-icon { width: 100%; height: 40px; }
 .sidebar.collapsed .workspace-btn > span:first-child { flex: none; }
 .sidebar.collapsed .sidebar-foot, .sidebar.collapsed .drop-targets { margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; }
 .sidebar.collapsed .foot-btn .dot.disconnected { position: absolute; margin: -14px 0 0 14px; }

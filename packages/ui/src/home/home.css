@@ -97,6 +97,8 @@
 .projects-table th.num { padding-right: 16px; }
 .marks { display: inline-flex; gap: 4px; align-items: center; justify-content: flex-end; }
 .projects-table th:nth-child(5) { width: 32%; }
+.projects-table th:nth-child(6) { width: 40px; }
+.projects-table td.row-actions { padding-block: 0; }
 .worktree-tr td { border-top-style: dashed; }
 .indent-cell { padding-left: 24px !important; }
 .pr-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
@@ -133,6 +135,8 @@
   .projects-table td:nth-child(2) { order: 3; flex-basis: 100%; }
   .projects-table td:nth-child(5) { order: 4; flex-basis: 100%; }
   .projects-table td.num:empty { display: none; }
+  .projects-table td:nth-child(6):empty { display: none; }
+  .projects-table td.row-actions { order: 2; align-self: center; }
   .projects-table td[data-label]::after { content: " " attr(data-label); color: var(--muted-foreground); }
   .projects-table .indent-cell { padding-left: 16px !important; }
   .projects-table .worktree-tr td:nth-child(2), .projects-table .worktree-tr td:nth-child(5) { padding-left: 16px; }

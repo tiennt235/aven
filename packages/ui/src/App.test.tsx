@@ -71,32 +71,48 @@ describe("App", () => {
     expect(await within(main).findByText(/not available yet/i)).toBeTruthy();
   });
 
-  it("creates a worktree from the project's + button", async () => {
+  it("creates a worktree from the project's + button in a modal, running setup", async () => {
     const { d, p } = seeded();
     start(d);
     fireEvent.click(await screen.findByRole("button", { name: "New worktree in aven" }));
-    const form = screen.getByRole("form", { name: "New worktree in aven" });
-    fireEvent.change(within(form).getByLabelText("Worktree name"), { target: { value: "feat-x" } });
-    fireEvent.change(within(form).getByLabelText("Base ref"), { target: { value: "origin/main" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    const dialog = screen.getByRole("dialog", { name: "New worktree in aven" });
+    // Nothing inline in the sidebar any more, and no setup checkbox.
+    expect(sidebar().contains(dialog)).toBe(false);
+    expect(within(sidebar()).queryByRole("textbox")).toBeNull();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+    const name = within(dialog).getByRole("textbox", { name: "Name" });
+    expect(document.activeElement).toBe(name);
+    expect((within(dialog).getByRole("textbox", { name: "Base" }) as HTMLInputElement).placeholder).toBe("main");
+    fireEvent.change(name, { target: { value: "feat-x" } });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Base" }), { target: { value: "origin/main" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
 
     // It opens the new worktree.
     expect(await screen.findByRole("heading", { name: "feat-x" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(d.callsOf("createWorktree")).toEqual([
       expect.objectContaining({ projectId: p.id, name: "feat-x", branch: "feat-x", baseRef: "origin/main", runSetup: true }),
     ]);
   });
 
-  it("can create a worktree without running its setup script", async () => {
+  it("submits the New worktree modal with Enter and cancels it with Escape", async () => {
     const { d } = seeded();
     start(d);
-    fireEvent.click(await screen.findByRole("button", { name: "New worktree in aven" }));
-    const form = screen.getByRole("form", { name: "New worktree in aven" });
-    fireEvent.change(within(form).getByLabelText("Worktree name"), { target: { value: "feat-y" } });
-    fireEvent.click(within(form).getByRole("checkbox", { name: /setup\.sh/ }));
-    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    const plus = await screen.findByRole("button", { name: "New worktree in aven" });
+    fireEvent.click(plus);
+    let dialog = screen.getByRole("dialog", { name: "New worktree in aven" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "nope" } });
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(d.callsOf("createWorktree")).toEqual([]);
+
+    fireEvent.click(plus);
+    dialog = screen.getByRole("dialog", { name: "New worktree in aven" });
+    const name = within(dialog).getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "feat-y" } });
+    fireEvent.submit(name.closest("form")!);
     expect(await screen.findByRole("heading", { name: "feat-y" })).toBeTruthy();
-    expect(d.callsOf("createWorktree")).toEqual([expect.objectContaining({ name: "feat-y", runSetup: false })]);
+    expect(d.callsOf("createWorktree")).toEqual([expect.objectContaining({ name: "feat-y", runSetup: true })]);
   });
 
   it("deletes a worktree from its sidebar row's right-click menu, asking for force when dirty", async () => {

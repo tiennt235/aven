@@ -329,7 +329,8 @@ func actionFrame(a *avenv1.AssistantAction) (*avenv1.ClientFrame, string, error)
 			return nil, "", err
 		}
 		return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreateWorktree{CreateWorktree: &avenv1.CreateWorktreeRequest{
-			ProjectId: p.ProjectID, Name: p.Name, Branch: p.Branch, BaseRef: p.Base,
+			// As the app's New worktree does: the project's setup script runs.
+			ProjectId: p.ProjectID, Name: p.Name, Branch: p.Branch, BaseRef: p.Base, RunSetup: true,
 		}}}, a.MachineId, nil
 	case "start_agent":
 		var p agentParams

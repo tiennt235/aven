@@ -55,6 +55,7 @@ import { connectThemeHost, localThemeHost, themeContext, type ThemeHost } from "
 import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
 import { Icon, ICON } from "./icons.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
+import { ProjectSetupContext, ProjectSetupDialog, type OpenProjectSetup } from "./create/ProjectSetup.js";
 import { AddProjectContext, AddProjectDialog, ProjectsFolderSettings, type AddProjectMachine, type AddProjectTab, type OpenAddProject } from "./addProject/index.js";
 import { StatusBar, useStatusBarVisible } from "./statusbar/index.js";
 
@@ -182,6 +183,11 @@ export function App({
 
   // --- Add project: one dialog for every entry point ---
   const [adding, setAdding] = useState<{ machine: string; tab: AddProjectTab } | null>(null);
+  // Project settings (Setup script), opened from Projects, the New worktree dialog and a new worktree's hint.
+  const [projectSetup, setProjectSetup] = useState<{ machine: string; projectId: string } | null>(null);
+  const openProjectSetup: OpenProjectSetup = (m, projectId) => setProjectSetup({ machine: m, projectId });
+  const setupStore = projectSetup && fleet.has(projectSetup.machine) ? fleet.store(projectSetup.machine) : null;
+  const setupProject = projectSetup ? entries.find((e) => e.id === projectSetup.machine)?.state.projects.get(projectSetup.projectId) : undefined;
   const openAddProject: OpenAddProject = (m = machine, tab = "folder") => {
     nav.setDrawerOpen(false);
     setAdding({ machine: m, tab });
@@ -695,6 +701,7 @@ export function App({
 
   return (
     <AddProjectContext.Provider value={openAddProject}>
+    <ProjectSetupContext.Provider value={openProjectSetup}>
     <TerminalEnvContext.Provider value={terminalEnv}>
     <div
       className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""} ${statusBar ? "has-statusbar" : ""}`}
@@ -1079,9 +1086,11 @@ export function App({
           );
         })()
       ) : null}
+      {setupStore && setupProject ? <ProjectSetupDialog store={setupStore} project={setupProject} onClose={() => setProjectSetup(null)} /> : null}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
     </TerminalEnvContext.Provider>
+    </ProjectSetupContext.Provider>
     </AddProjectContext.Provider>
   );
 }

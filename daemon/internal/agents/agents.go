@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
@@ -63,6 +64,27 @@ type Options struct {
 	// Worktrees creates worktrees for profiles with new_worktree. Nil
 	// makes such profiles fail to start.
 	Worktrees Worktrees
+	// Setups reports worktree setup runs: an agent started in a worktree
+	// whose setup is running waits for it. Nil: agents never wait.
+	Setups Setups
+}
+
+// Setups is the part of *projects.Service that reports setup runs.
+type Setups interface {
+	// SetupWait returns a channel that receives the final status of the
+	// worktree's running setup, or nil when none is running.
+	SetupWait(worktreeID string) <-chan *avenv1.WorktreeSetup
+}
+
+// setupWaitDetail is the status detail of an agent waiting for setup.
+const setupWaitDetail = "Waiting for setup…"
+
+// pendingStart is an agent's launch held back until its worktree's setup
+// ends (or start_agent_now).
+type pendingStart struct {
+	k          kindDef
+	l          *launch
+	cols, rows uint32
 }
 
 // Worktrees is the part of *projects.Service agents use.
@@ -104,8 +126,11 @@ type Service struct {
 	// eliciting: agent ids waiting on an MCP elicitation (Elicitation hook,
 	// no ElicitationResult yet).
 	eliciting map[string]bool
-	spoolMu   sync.Mutex // one ReplaySpool at a time
-	now       func() time.Time
+	// pending: launches of agents waiting for setup, or whose setup failed.
+	pending map[string]*pendingStart
+
+	spoolMu sync.Mutex // one ReplaySpool at a time
+	now     func() time.Time
 	// shuttingDown: the daemon is stopping (Shutdown), so sessions that end
 	// now end with it and are not the agents' own exits.
 	shuttingDown atomic.Bool
@@ -136,11 +161,12 @@ var migrations = []string{
 	`ALTER TABLE agents ADD COLUMN argv TEXT NOT NULL DEFAULT '[]'`,
 	`ALTER TABLE agents ADD COLUMN cli_session_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE agents ADD COLUMN ended_by_restart INTEGER NOT NULL DEFAULT 0`,
+	// Agent.setup_wait (AgentSetupWait).
+	`ALTER TABLE agents ADD COLUMN setup_wait INTEGER NOT NULL DEFAULT 0`,
 }
 
 // endedByRestartDetail is the status detail of agents a daemon restart ended.
 const endedByRestartDetail = "ended by restart"
-
 
 // New migrates the agents schema and returns the service. Agents that were
 // live when a previous daemon stopped lost their session with it; they are
@@ -162,7 +188,8 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 		return nil, err
 	}
 	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, startWait: startWaitAfter, now: time.Now,
-		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{}}
+		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{},
+		pending: map[string]*pendingStart{}}
 	if _, err := db.ExecContext(ctx, `UPDATE agents SET ended_by_restart = 0 WHERE ended_by_restart != 0`); err != nil {
 		return nil, fmt.Errorf("agents: recover: %w", err)
 	}
@@ -172,6 +199,11 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 		avenv1.AgentStatus_AGENT_STATUS_STARTING, avenv1.AgentStatus_AGENT_STATUS_WORKING,
 		avenv1.AgentStatus_AGENT_STATUS_IDLE, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT)
 	if err != nil {
+		return nil, fmt.Errorf("agents: recover: %w", err)
+	}
+	// Launches held back for setup were in the old daemon's memory: those
+	// agents (just marked ended above, or failed) no longer wait.
+	if _, err := db.ExecContext(ctx, `UPDATE agents SET setup_wait = 0 WHERE setup_wait != 0`); err != nil {
 		return nil, fmt.Errorf("agents: recover: %w", err)
 	}
 	// Events hooks spooled while no daemon ran. Agents live then have just
@@ -195,6 +227,13 @@ func (s *Service) Register(srv *rpc.Server) {
 	})
 	srv.Unary("start_agent", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		a, err := s.Start(ctx, f.GetStartAgent())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Agent{Agent: a}}, nil
+	})
+	srv.Unary("start_agent_now", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		a, err := s.StartNow(ctx, f.GetStartAgentNow())
 		if err != nil {
 			return nil, err
 		}
@@ -373,12 +412,107 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		s.cleanup(a.Id)
 		return nil, err
 	}
+	// The worktree's setup (install dependencies, copy .env) is running:
+	// the CLI starts once it has exited 0.
+	var wait <-chan *avenv1.WorktreeSetup
+	if !a.Instant && s.opts.Setups != nil {
+		wait = s.opts.Setups.SetupWait(a.WorktreeId)
+	}
+	if wait != nil {
+		a.SetupWait, a.StatusDetail = avenv1.AgentSetupWait_AGENT_SETUP_WAIT_WAITING, setupWaitDetail
+		s.setPending(a.Id, &pendingStart{k: k, l: l, cols: req.GetCols(), rows: req.GetRows()})
+	}
 	// The row exists before the process starts so early hooks find it.
 	if err := s.insert(ctx, a); err != nil {
+		s.takePending(a.Id)
 		s.cleanup(a.Id)
 		return nil, err
 	}
+	if wait != nil {
+		go s.awaitSetup(a.Id, wait)
+		return a, nil
+	}
 	return s.run(ctx, a, k, l, cwd, req.GetCols(), req.GetRows(), nil)
+}
+
+// awaitSetup starts the waiting agent id once its worktree's setup has
+// exited 0. A failed setup leaves it unstarted, ERROR with setup_wait
+// FAILED, for the user to start anyway (StartNow) or not.
+func (s *Service) awaitSetup(id string, wait <-chan *avenv1.WorktreeSetup) {
+	st := <-wait
+	ctx := context.Background()
+	if st.GetState() == avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_SUCCEEDED {
+		p := s.takePending(id)
+		if p == nil {
+			return // started already (start_agent_now) or stopped
+		}
+		if _, err := s.launchPending(ctx, id, p); err != nil {
+			slog.Warn("agents: start after setup", "agent", id, "err", err)
+		}
+		return
+	}
+	detail := "Setup failed"
+	switch {
+	case st.GetError() != "":
+		detail += ": " + st.GetError()
+	case st.GetExitCode() >= 0:
+		detail += fmt.Sprintf(" (exit code %d)", st.GetExitCode())
+	}
+	s.update(ctx, id, func(a *avenv1.Agent) {
+		if a.SetupWait != avenv1.AgentSetupWait_AGENT_SETUP_WAIT_WAITING || a.SessionId != "" {
+			return
+		}
+		a.SetupWait = avenv1.AgentSetupWait_AGENT_SETUP_WAIT_FAILED
+		a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_ERROR, detail+"; not started"
+	})
+}
+
+// StartNow starts an agent that waits for setup, or did not start because
+// setup failed, at once.
+func (s *Service) StartNow(ctx context.Context, req *avenv1.StartAgentNowRequest) (*avenv1.Agent, error) {
+	a, err := s.Get(ctx, req.GetAgentId())
+	if err != nil {
+		return nil, err
+	}
+	if a.SetupWait == avenv1.AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED {
+		return nil, rpc.FailedPrecondition("agent %s is not waiting for setup", a.Id)
+	}
+	p := s.takePending(a.Id)
+	if p == nil {
+		return nil, rpc.FailedPrecondition("agent %s is starting already, or its launch was lost with a daemon restart; start a new agent", a.Id)
+	}
+	if req.GetCols() != 0 {
+		p.cols, p.rows = req.GetCols(), req.GetRows()
+	}
+	return s.launchPending(ctx, a.Id, p)
+}
+
+// launchPending runs a held-back launch.
+func (s *Service) launchPending(ctx context.Context, id string, p *pendingStart) (*avenv1.Agent, error) {
+	a, err := s.update(ctx, id, func(a *avenv1.Agent) {
+		a.SetupWait = avenv1.AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED
+		a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_STARTING, ""
+		a.StartedAtUnixMs = s.now().UnixMilli()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.run(ctx, a, p.k, p.l, "", p.cols, p.rows, nil)
+}
+
+func (s *Service) setPending(id string, p *pendingStart) {
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
+	s.pending[id] = p
+}
+
+// takePending returns id's held-back launch and forgets it; nil if none.
+func (s *Service) takePending(id string) *pendingStart {
+	s.flagMu.Lock()
+	defer s.flagMu.Unlock()
+	p := s.pending[id]
+	delete(s.pending, id)
+	return p
 }
 
 // run starts the stored agent a's launch l in a new terminal session and
@@ -476,7 +610,19 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if a.SessionId == "" || !s.live(a) {
+	if a.SessionId == "" {
+		// Waiting for setup, or not started after it failed: it never runs.
+		if a.SetupWait != avenv1.AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED && s.takePending(id) != nil {
+			s.cleanup(id)
+			_, err := s.update(ctx, id, func(a *avenv1.Agent) {
+				a.SetupWait = avenv1.AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED
+				a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_DONE, "stopped"
+			})
+			return err
+		}
+		return nil
+	}
+	if !s.live(a) {
 		return nil
 	}
 	s.setStopping(id, true)
@@ -668,9 +814,9 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 	a.UpdatedAtUnixMs = s.now().UnixMilli()
 	_, err = s.db.ExecContext(ctx, `UPDATE agents SET session_id = ?, status = ?, status_detail = ?,
 		updated_at = ?, transcript_path = ?, cwd = ?, running_subagents = ?, started_at = ?, skip_permissions = ?,
-		cli_session_id = ?, ended_by_restart = ? WHERE id = ?`,
+		cli_session_id = ?, ended_by_restart = ?, setup_wait = ? WHERE id = ?`,
 		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Cwd, a.RunningSubagents, a.StartedAtUnixMs,
-		a.SkipPermissions, a.CliSessionId, a.EndedByRestart, a.Id)
+		a.SkipPermissions, a.CliSessionId, a.EndedByRestart, a.SetupWait, a.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -683,10 +829,10 @@ func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
 		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions, a.RunningSubagents,
-		string(argv), a.CliSessionId, a.EndedByRestart)
+		string(argv), a.CliSessionId, a.EndedByRestart, a.SetupWait)
 	if err == nil {
 		s.publish(a)
 	}
@@ -697,19 +843,21 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart, setup_wait`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
 	var st int32
 	var argv string
+	var wait int32
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
 		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions, &a.RunningSubagents,
-		&argv, &a.CliSessionId, &a.EndedByRestart)
+		&argv, &a.CliSessionId, &a.EndedByRestart, &wait)
 	if err != nil {
 		return nil, err
 	}
 	a.Status = avenv1.AgentStatus(st)
+	a.SetupWait = avenv1.AgentSetupWait(wait)
 	if err := json.Unmarshal([]byte(argv), &a.Argv); err != nil {
 		return nil, fmt.Errorf("agent %s: argv: %w", a.Id, err)
 	}

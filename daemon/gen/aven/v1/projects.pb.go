@@ -21,6 +21,121 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Where a worktree's setup script comes from: the repository's
+// .aven/setup.sh in the new worktree wins over the one stored in Aven.
+type SetupSource int32
+
+const (
+	SetupSource_SETUP_SOURCE_UNSPECIFIED SetupSource = 0
+	// No script: nothing runs.
+	SetupSource_SETUP_SOURCE_NONE SetupSource = 1
+	// .aven/setup.sh committed in the repository.
+	SetupSource_SETUP_SOURCE_REPO SetupSource = 2
+	// Project.setup_script, kept by Aven.
+	SetupSource_SETUP_SOURCE_STORED SetupSource = 3
+)
+
+// Enum value maps for SetupSource.
+var (
+	SetupSource_name = map[int32]string{
+		0: "SETUP_SOURCE_UNSPECIFIED",
+		1: "SETUP_SOURCE_NONE",
+		2: "SETUP_SOURCE_REPO",
+		3: "SETUP_SOURCE_STORED",
+	}
+	SetupSource_value = map[string]int32{
+		"SETUP_SOURCE_UNSPECIFIED": 0,
+		"SETUP_SOURCE_NONE":        1,
+		"SETUP_SOURCE_REPO":        2,
+		"SETUP_SOURCE_STORED":      3,
+	}
+)
+
+func (x SetupSource) Enum() *SetupSource {
+	p := new(SetupSource)
+	*p = x
+	return p
+}
+
+func (x SetupSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SetupSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_projects_proto_enumTypes[0].Descriptor()
+}
+
+func (SetupSource) Type() protoreflect.EnumType {
+	return &file_aven_v1_projects_proto_enumTypes[0]
+}
+
+func (x SetupSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SetupSource.Descriptor instead.
+func (SetupSource) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{0}
+}
+
+type WorktreeSetupState int32
+
+const (
+	WorktreeSetupState_WORKTREE_SETUP_STATE_UNSPECIFIED WorktreeSetupState = 0
+	// The project had no setup script, so nothing ran.
+	WorktreeSetupState_WORKTREE_SETUP_STATE_NONE    WorktreeSetupState = 1
+	WorktreeSetupState_WORKTREE_SETUP_STATE_RUNNING WorktreeSetupState = 2
+	// Exited 0.
+	WorktreeSetupState_WORKTREE_SETUP_STATE_SUCCEEDED WorktreeSetupState = 3
+	// Exited non-zero, was killed, or did not start.
+	WorktreeSetupState_WORKTREE_SETUP_STATE_FAILED WorktreeSetupState = 4
+)
+
+// Enum value maps for WorktreeSetupState.
+var (
+	WorktreeSetupState_name = map[int32]string{
+		0: "WORKTREE_SETUP_STATE_UNSPECIFIED",
+		1: "WORKTREE_SETUP_STATE_NONE",
+		2: "WORKTREE_SETUP_STATE_RUNNING",
+		3: "WORKTREE_SETUP_STATE_SUCCEEDED",
+		4: "WORKTREE_SETUP_STATE_FAILED",
+	}
+	WorktreeSetupState_value = map[string]int32{
+		"WORKTREE_SETUP_STATE_UNSPECIFIED": 0,
+		"WORKTREE_SETUP_STATE_NONE":        1,
+		"WORKTREE_SETUP_STATE_RUNNING":     2,
+		"WORKTREE_SETUP_STATE_SUCCEEDED":   3,
+		"WORKTREE_SETUP_STATE_FAILED":      4,
+	}
+)
+
+func (x WorktreeSetupState) Enum() *WorktreeSetupState {
+	p := new(WorktreeSetupState)
+	*p = x
+	return p
+}
+
+func (x WorktreeSetupState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorktreeSetupState) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_projects_proto_enumTypes[1].Descriptor()
+}
+
+func (WorktreeSetupState) Type() protoreflect.EnumType {
+	return &file_aven_v1_projects_proto_enumTypes[1]
+}
+
+func (x WorktreeSetupState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorktreeSetupState.Descriptor instead.
+func (WorktreeSetupState) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{1}
+}
+
 type CloneFailureKind int32
 
 const (
@@ -69,11 +184,11 @@ func (x CloneFailureKind) String() string {
 }
 
 func (CloneFailureKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_aven_v1_projects_proto_enumTypes[0].Descriptor()
+	return file_aven_v1_projects_proto_enumTypes[2].Descriptor()
 }
 
 func (CloneFailureKind) Type() protoreflect.EnumType {
-	return &file_aven_v1_projects_proto_enumTypes[0]
+	return &file_aven_v1_projects_proto_enumTypes[2]
 }
 
 func (x CloneFailureKind) Number() protoreflect.EnumNumber {
@@ -82,7 +197,7 @@ func (x CloneFailureKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CloneFailureKind.Descriptor instead.
 func (CloneFailureKind) EnumDescriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{0}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{2}
 }
 
 // A git repository registered with the daemon on this machine.
@@ -95,8 +210,12 @@ type Project struct {
 	// Branch new worktrees start from when no base is given, e.g. "main".
 	DefaultBaseBranch string `protobuf:"bytes,4,opt,name=default_base_branch,json=defaultBaseBranch,proto3" json:"default_base_branch,omitempty"`
 	CreatedAtUnixMs   int64  `protobuf:"varint,5,opt,name=created_at_unix_ms,json=createdAtUnixMs,proto3" json:"created_at_unix_ms,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The setup script kept by Aven for this project (set_project_setup_script),
+	// run after a worktree is created when the new worktree has no
+	// .aven/setup.sh of its own. Not committed to the repository. Empty: none.
+	SetupScript   string `protobuf:"bytes,6,opt,name=setup_script,json=setupScript,proto3" json:"setup_script,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -162,6 +281,13 @@ func (x *Project) GetCreatedAtUnixMs() int64 {
 		return x.CreatedAtUnixMs
 	}
 	return 0
+}
+
+func (x *Project) GetSetupScript() string {
+	if x != nil {
+		return x.SetupScript
+	}
+	return ""
 }
 
 type ProjectList struct {
@@ -355,8 +481,12 @@ type Worktree struct {
 	// Uncommitted changes present (tracked or untracked).
 	Dirty           bool  `protobuf:"varint,7,opt,name=dirty,proto3" json:"dirty,omitempty"`
 	CreatedAtUnixMs int64 `protobuf:"varint,8,opt,name=created_at_unix_ms,json=createdAtUnixMs,proto3" json:"created_at_unix_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The setup run started when this daemon created the worktree. Unset for
+	// worktrees created elsewhere, before the daemon last started, or with
+	// run_setup off.
+	Setup         *WorktreeSetup `protobuf:"bytes,9,opt,name=setup,proto3" json:"setup,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Worktree) Reset() {
@@ -445,6 +575,98 @@ func (x *Worktree) GetCreatedAtUnixMs() int64 {
 	return 0
 }
 
+func (x *Worktree) GetSetup() *WorktreeSetup {
+	if x != nil {
+		return x.Setup
+	}
+	return nil
+}
+
+// The setup script run in a new worktree, in a terminal session titled
+// "setup" with the worktree as its directory and these variables set:
+// AVEN_ROOT_PATH (the project's main checkout), AVEN_WORKTREE_PATH,
+// AVEN_WORKTREE_NAME and AVEN_BRANCH. Agents started in the worktree while
+// it runs wait for it (Agent.setup_wait).
+type WorktreeSetup struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	State  WorktreeSetupState     `protobuf:"varint,1,opt,name=state,proto3,enum=aven.v1.WorktreeSetupState" json:"state,omitempty"`
+	Source SetupSource            `protobuf:"varint,2,opt,name=source,proto3,enum=aven.v1.SetupSource" json:"source,omitempty"`
+	// The "setup" terminal session; empty when nothing ran.
+	SessionId string `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// SUCCEEDED or FAILED: the script's exit code (-1 when it did not start
+	// or its session was lost).
+	ExitCode int32 `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	// FAILED without a session: why it did not start.
+	Error         string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorktreeSetup) Reset() {
+	*x = WorktreeSetup{}
+	mi := &file_aven_v1_projects_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorktreeSetup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorktreeSetup) ProtoMessage() {}
+
+func (x *WorktreeSetup) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorktreeSetup.ProtoReflect.Descriptor instead.
+func (*WorktreeSetup) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *WorktreeSetup) GetState() WorktreeSetupState {
+	if x != nil {
+		return x.State
+	}
+	return WorktreeSetupState_WORKTREE_SETUP_STATE_UNSPECIFIED
+}
+
+func (x *WorktreeSetup) GetSource() SetupSource {
+	if x != nil {
+		return x.Source
+	}
+	return SetupSource_SETUP_SOURCE_UNSPECIFIED
+}
+
+func (x *WorktreeSetup) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *WorktreeSetup) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+func (x *WorktreeSetup) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type WorktreeList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Worktrees     []*Worktree            `protobuf:"bytes,1,rep,name=worktrees,proto3" json:"worktrees,omitempty"`
@@ -454,7 +676,7 @@ type WorktreeList struct {
 
 func (x *WorktreeList) Reset() {
 	*x = WorktreeList{}
-	mi := &file_aven_v1_projects_proto_msgTypes[6]
+	mi := &file_aven_v1_projects_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -466,7 +688,7 @@ func (x *WorktreeList) String() string {
 func (*WorktreeList) ProtoMessage() {}
 
 func (x *WorktreeList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[6]
+	mi := &file_aven_v1_projects_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -479,7 +701,7 @@ func (x *WorktreeList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeList.ProtoReflect.Descriptor instead.
 func (*WorktreeList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *WorktreeList) GetWorktrees() []*Worktree {
@@ -499,7 +721,7 @@ type ListWorktreesRequest struct {
 
 func (x *ListWorktreesRequest) Reset() {
 	*x = ListWorktreesRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[7]
+	mi := &file_aven_v1_projects_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -511,7 +733,7 @@ func (x *ListWorktreesRequest) String() string {
 func (*ListWorktreesRequest) ProtoMessage() {}
 
 func (x *ListWorktreesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[7]
+	mi := &file_aven_v1_projects_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -524,7 +746,7 @@ func (x *ListWorktreesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorktreesRequest.ProtoReflect.Descriptor instead.
 func (*ListWorktreesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListWorktreesRequest) GetProjectId() string {
@@ -543,7 +765,10 @@ type CreateWorktreeRequest struct {
 	Branch string `protobuf:"bytes,3,opt,name=branch,proto3" json:"branch,omitempty"`
 	// Ref to start from. Defaults to the project's default_base_branch.
 	BaseRef string `protobuf:"bytes,4,opt,name=base_ref,json=baseRef,proto3" json:"base_ref,omitempty"`
-	// Run the project's .aven/setup.sh in a terminal session after creation.
+	// Run the project's setup script in a terminal session after creation:
+	// the new worktree's .aven/setup.sh, else Project.setup_script (see
+	// WorktreeSetup). The app always sets it; API and CLI callers may leave
+	// it off to skip setup.
 	RunSetup      bool `protobuf:"varint,5,opt,name=run_setup,json=runSetup,proto3" json:"run_setup,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -551,7 +776,7 @@ type CreateWorktreeRequest struct {
 
 func (x *CreateWorktreeRequest) Reset() {
 	*x = CreateWorktreeRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[8]
+	mi := &file_aven_v1_projects_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -563,7 +788,7 @@ func (x *CreateWorktreeRequest) String() string {
 func (*CreateWorktreeRequest) ProtoMessage() {}
 
 func (x *CreateWorktreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[8]
+	mi := &file_aven_v1_projects_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -576,7 +801,7 @@ func (x *CreateWorktreeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorktreeRequest.ProtoReflect.Descriptor instead.
 func (*CreateWorktreeRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{8}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CreateWorktreeRequest) GetProjectId() string {
@@ -627,7 +852,7 @@ type RemoveWorktreeRequest struct {
 
 func (x *RemoveWorktreeRequest) Reset() {
 	*x = RemoveWorktreeRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[9]
+	mi := &file_aven_v1_projects_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -639,7 +864,7 @@ func (x *RemoveWorktreeRequest) String() string {
 func (*RemoveWorktreeRequest) ProtoMessage() {}
 
 func (x *RemoveWorktreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[9]
+	mi := &file_aven_v1_projects_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -652,7 +877,7 @@ func (x *RemoveWorktreeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveWorktreeRequest.ProtoReflect.Descriptor instead.
 func (*RemoveWorktreeRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{9}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RemoveWorktreeRequest) GetWorktreeId() string {
@@ -699,7 +924,7 @@ type CloneProjectRequest struct {
 
 func (x *CloneProjectRequest) Reset() {
 	*x = CloneProjectRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[10]
+	mi := &file_aven_v1_projects_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -711,7 +936,7 @@ func (x *CloneProjectRequest) String() string {
 func (*CloneProjectRequest) ProtoMessage() {}
 
 func (x *CloneProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[10]
+	mi := &file_aven_v1_projects_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -724,7 +949,7 @@ func (x *CloneProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloneProjectRequest.ProtoReflect.Descriptor instead.
 func (*CloneProjectRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{10}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CloneProjectRequest) GetUrl() string {
@@ -762,7 +987,7 @@ type CloneEvent struct {
 
 func (x *CloneEvent) Reset() {
 	*x = CloneEvent{}
-	mi := &file_aven_v1_projects_proto_msgTypes[11]
+	mi := &file_aven_v1_projects_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -774,7 +999,7 @@ func (x *CloneEvent) String() string {
 func (*CloneEvent) ProtoMessage() {}
 
 func (x *CloneEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[11]
+	mi := &file_aven_v1_projects_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -787,7 +1012,7 @@ func (x *CloneEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloneEvent.ProtoReflect.Descriptor instead.
 func (*CloneEvent) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CloneEvent) GetKind() isCloneEvent_Kind {
@@ -866,7 +1091,7 @@ type CloneProgress struct {
 
 func (x *CloneProgress) Reset() {
 	*x = CloneProgress{}
-	mi := &file_aven_v1_projects_proto_msgTypes[12]
+	mi := &file_aven_v1_projects_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -878,7 +1103,7 @@ func (x *CloneProgress) String() string {
 func (*CloneProgress) ProtoMessage() {}
 
 func (x *CloneProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[12]
+	mi := &file_aven_v1_projects_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,7 +1116,7 @@ func (x *CloneProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloneProgress.ProtoReflect.Descriptor instead.
 func (*CloneProgress) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{12}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CloneProgress) GetPhase() string {
@@ -938,7 +1163,7 @@ type CloneFailure struct {
 
 func (x *CloneFailure) Reset() {
 	*x = CloneFailure{}
-	mi := &file_aven_v1_projects_proto_msgTypes[13]
+	mi := &file_aven_v1_projects_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -950,7 +1175,7 @@ func (x *CloneFailure) String() string {
 func (*CloneFailure) ProtoMessage() {}
 
 func (x *CloneFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[13]
+	mi := &file_aven_v1_projects_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -963,7 +1188,7 @@ func (x *CloneFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloneFailure.ProtoReflect.Descriptor instead.
 func (*CloneFailure) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{13}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CloneFailure) GetKind() CloneFailureKind {
@@ -1003,7 +1228,7 @@ type GetProjectSettingsRequest struct {
 
 func (x *GetProjectSettingsRequest) Reset() {
 	*x = GetProjectSettingsRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[14]
+	mi := &file_aven_v1_projects_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1015,7 +1240,7 @@ func (x *GetProjectSettingsRequest) String() string {
 func (*GetProjectSettingsRequest) ProtoMessage() {}
 
 func (x *GetProjectSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[14]
+	mi := &file_aven_v1_projects_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1028,7 +1253,7 @@ func (x *GetProjectSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetProjectSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{14}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{15}
 }
 
 type SetProjectSettingsRequest struct {
@@ -1042,7 +1267,7 @@ type SetProjectSettingsRequest struct {
 
 func (x *SetProjectSettingsRequest) Reset() {
 	*x = SetProjectSettingsRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[15]
+	mi := &file_aven_v1_projects_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1054,7 +1279,7 @@ func (x *SetProjectSettingsRequest) String() string {
 func (*SetProjectSettingsRequest) ProtoMessage() {}
 
 func (x *SetProjectSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[15]
+	mi := &file_aven_v1_projects_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1067,7 +1292,7 @@ func (x *SetProjectSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectSettingsRequest.ProtoReflect.Descriptor instead.
 func (*SetProjectSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{15}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetProjectSettingsRequest) GetProjectsDir() string {
@@ -1091,7 +1316,7 @@ type ProjectSettings struct {
 
 func (x *ProjectSettings) Reset() {
 	*x = ProjectSettings{}
-	mi := &file_aven_v1_projects_proto_msgTypes[16]
+	mi := &file_aven_v1_projects_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1103,7 +1328,7 @@ func (x *ProjectSettings) String() string {
 func (*ProjectSettings) ProtoMessage() {}
 
 func (x *ProjectSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[16]
+	mi := &file_aven_v1_projects_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1116,7 +1341,7 @@ func (x *ProjectSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectSettings.ProtoReflect.Descriptor instead.
 func (*ProjectSettings) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{16}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ProjectSettings) GetProjectsDir() string {
@@ -1140,6 +1365,190 @@ func (x *ProjectSettings) GetDefaultProjectsDir() string {
 	return ""
 }
 
+// What setup a new worktree of a project gets, and what the main checkout
+// suggests for one. Not a stream; nothing touches the network.
+type GetProjectSetupRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProjectSetupRequest) Reset() {
+	*x = GetProjectSetupRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProjectSetupRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProjectSetupRequest) ProtoMessage() {}
+
+func (x *GetProjectSetupRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProjectSetupRequest.ProtoReflect.Descriptor instead.
+func (*GetProjectSetupRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GetProjectSetupRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+// Stores the project's setup script in Aven (Project.setup_script); empty
+// removes it. Answers ProjectSetup and publishes project_upserted.
+type SetProjectSetupScriptRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Script        string                 `protobuf:"bytes,2,opt,name=script,proto3" json:"script,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetProjectSetupScriptRequest) Reset() {
+	*x = SetProjectSetupScriptRequest{}
+	mi := &file_aven_v1_projects_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetProjectSetupScriptRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetProjectSetupScriptRequest) ProtoMessage() {}
+
+func (x *SetProjectSetupScriptRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetProjectSetupScriptRequest.ProtoReflect.Descriptor instead.
+func (*SetProjectSetupScriptRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SetProjectSetupScriptRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *SetProjectSetupScriptRequest) GetScript() string {
+	if x != nil {
+		return x.Script
+	}
+	return ""
+}
+
+type ProjectSetup struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// The script a worktree created from the main checkout's HEAD would run.
+	Source SetupSource `protobuf:"varint,2,opt,name=source,proto3,enum=aven.v1.SetupSource" json:"source,omitempty"`
+	// Contents of .aven/setup.sh in the main checkout, when it has one (cut
+	// at 64 KiB).
+	RepoScript string `protobuf:"bytes,3,opt,name=repo_script,json=repoScript,proto3" json:"repo_script,omitempty"`
+	// Project.setup_script.
+	StoredScript string `protobuf:"bytes,4,opt,name=stored_script,json=storedScript,proto3" json:"stored_script,omitempty"`
+	// Files in the main checkout a setup script usually acts on, by name:
+	// pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lockb, bun.lock,
+	// go.mod, pyproject.toml, uv.lock, requirements.txt, Cargo.toml, Gemfile,
+	// and .env when git ignores it (so a new worktree lacks it).
+	Markers       []string `protobuf:"bytes,5,rep,name=markers,proto3" json:"markers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProjectSetup) Reset() {
+	*x = ProjectSetup{}
+	mi := &file_aven_v1_projects_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProjectSetup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProjectSetup) ProtoMessage() {}
+
+func (x *ProjectSetup) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_projects_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProjectSetup.ProtoReflect.Descriptor instead.
+func (*ProjectSetup) Descriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ProjectSetup) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ProjectSetup) GetSource() SetupSource {
+	if x != nil {
+		return x.Source
+	}
+	return SetupSource_SETUP_SOURCE_UNSPECIFIED
+}
+
+func (x *ProjectSetup) GetRepoScript() string {
+	if x != nil {
+		return x.RepoScript
+	}
+	return ""
+}
+
+func (x *ProjectSetup) GetStoredScript() string {
+	if x != nil {
+		return x.StoredScript
+	}
+	return ""
+}
+
+func (x *ProjectSetup) GetMarkers() []string {
+	if x != nil {
+		return x.Markers
+	}
+	return nil
+}
+
 // The uncommitted changes of one worktree. Not a stream. git_stage,
 // git_unstage, git_discard and git_commit change them.
 type GitChangesRequest struct {
@@ -1151,7 +1560,7 @@ type GitChangesRequest struct {
 
 func (x *GitChangesRequest) Reset() {
 	*x = GitChangesRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[17]
+	mi := &file_aven_v1_projects_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1163,7 +1572,7 @@ func (x *GitChangesRequest) String() string {
 func (*GitChangesRequest) ProtoMessage() {}
 
 func (x *GitChangesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[17]
+	mi := &file_aven_v1_projects_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1176,7 +1585,7 @@ func (x *GitChangesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitChangesRequest.ProtoReflect.Descriptor instead.
 func (*GitChangesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{17}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GitChangesRequest) GetWorktreeId() string {
@@ -1208,7 +1617,7 @@ type GitChange struct {
 
 func (x *GitChange) Reset() {
 	*x = GitChange{}
-	mi := &file_aven_v1_projects_proto_msgTypes[18]
+	mi := &file_aven_v1_projects_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1220,7 +1629,7 @@ func (x *GitChange) String() string {
 func (*GitChange) ProtoMessage() {}
 
 func (x *GitChange) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[18]
+	mi := &file_aven_v1_projects_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1233,7 +1642,7 @@ func (x *GitChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitChange.ProtoReflect.Descriptor instead.
 func (*GitChange) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{18}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GitChange) GetPath() string {
@@ -1302,7 +1711,7 @@ type GitChanges struct {
 
 func (x *GitChanges) Reset() {
 	*x = GitChanges{}
-	mi := &file_aven_v1_projects_proto_msgTypes[19]
+	mi := &file_aven_v1_projects_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1314,7 +1723,7 @@ func (x *GitChanges) String() string {
 func (*GitChanges) ProtoMessage() {}
 
 func (x *GitChanges) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[19]
+	mi := &file_aven_v1_projects_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1327,7 +1736,7 @@ func (x *GitChanges) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitChanges.ProtoReflect.Descriptor instead.
 func (*GitChanges) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{19}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GitChanges) GetStaged() []*GitChange {
@@ -1382,7 +1791,7 @@ type GitDiffRequest struct {
 
 func (x *GitDiffRequest) Reset() {
 	*x = GitDiffRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[20]
+	mi := &file_aven_v1_projects_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1394,7 +1803,7 @@ func (x *GitDiffRequest) String() string {
 func (*GitDiffRequest) ProtoMessage() {}
 
 func (x *GitDiffRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[20]
+	mi := &file_aven_v1_projects_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1407,7 +1816,7 @@ func (x *GitDiffRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitDiffRequest.ProtoReflect.Descriptor instead.
 func (*GitDiffRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{20}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GitDiffRequest) GetWorktreeId() string {
@@ -1452,7 +1861,7 @@ type GitDiff struct {
 
 func (x *GitDiff) Reset() {
 	*x = GitDiff{}
-	mi := &file_aven_v1_projects_proto_msgTypes[21]
+	mi := &file_aven_v1_projects_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1464,7 +1873,7 @@ func (x *GitDiff) String() string {
 func (*GitDiff) ProtoMessage() {}
 
 func (x *GitDiff) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[21]
+	mi := &file_aven_v1_projects_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1477,7 +1886,7 @@ func (x *GitDiff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitDiff.ProtoReflect.Descriptor instead.
 func (*GitDiff) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{21}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GitDiff) GetPath() string {
@@ -1523,7 +1932,7 @@ type GitStageRequest struct {
 
 func (x *GitStageRequest) Reset() {
 	*x = GitStageRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[22]
+	mi := &file_aven_v1_projects_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1535,7 +1944,7 @@ func (x *GitStageRequest) String() string {
 func (*GitStageRequest) ProtoMessage() {}
 
 func (x *GitStageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[22]
+	mi := &file_aven_v1_projects_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1548,7 +1957,7 @@ func (x *GitStageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitStageRequest.ProtoReflect.Descriptor instead.
 func (*GitStageRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{22}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GitStageRequest) GetWorktreeId() string {
@@ -1586,7 +1995,7 @@ type GitUnstageRequest struct {
 
 func (x *GitUnstageRequest) Reset() {
 	*x = GitUnstageRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[23]
+	mi := &file_aven_v1_projects_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1598,7 +2007,7 @@ func (x *GitUnstageRequest) String() string {
 func (*GitUnstageRequest) ProtoMessage() {}
 
 func (x *GitUnstageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[23]
+	mi := &file_aven_v1_projects_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1611,7 +2020,7 @@ func (x *GitUnstageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitUnstageRequest.ProtoReflect.Descriptor instead.
 func (*GitUnstageRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{23}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GitUnstageRequest) GetWorktreeId() string {
@@ -1651,7 +2060,7 @@ type GitDiscardRequest struct {
 
 func (x *GitDiscardRequest) Reset() {
 	*x = GitDiscardRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[24]
+	mi := &file_aven_v1_projects_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1663,7 +2072,7 @@ func (x *GitDiscardRequest) String() string {
 func (*GitDiscardRequest) ProtoMessage() {}
 
 func (x *GitDiscardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[24]
+	mi := &file_aven_v1_projects_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1676,7 +2085,7 @@ func (x *GitDiscardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitDiscardRequest.ProtoReflect.Descriptor instead.
 func (*GitDiscardRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{24}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GitDiscardRequest) GetWorktreeId() string {
@@ -1721,7 +2130,7 @@ type GitCommitRequest struct {
 
 func (x *GitCommitRequest) Reset() {
 	*x = GitCommitRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[25]
+	mi := &file_aven_v1_projects_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1733,7 +2142,7 @@ func (x *GitCommitRequest) String() string {
 func (*GitCommitRequest) ProtoMessage() {}
 
 func (x *GitCommitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[25]
+	mi := &file_aven_v1_projects_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1746,7 +2155,7 @@ func (x *GitCommitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitCommitRequest.ProtoReflect.Descriptor instead.
 func (*GitCommitRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{25}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GitCommitRequest) GetWorktreeId() string {
@@ -1775,7 +2184,7 @@ type GitCommitResult struct {
 
 func (x *GitCommitResult) Reset() {
 	*x = GitCommitResult{}
-	mi := &file_aven_v1_projects_proto_msgTypes[26]
+	mi := &file_aven_v1_projects_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1787,7 +2196,7 @@ func (x *GitCommitResult) String() string {
 func (*GitCommitResult) ProtoMessage() {}
 
 func (x *GitCommitResult) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[26]
+	mi := &file_aven_v1_projects_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1800,7 +2209,7 @@ func (x *GitCommitResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitCommitResult.ProtoReflect.Descriptor instead.
 func (*GitCommitResult) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{26}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GitCommitResult) GetSha() string {
@@ -1834,7 +2243,7 @@ type WorktreeInfoRequest struct {
 
 func (x *WorktreeInfoRequest) Reset() {
 	*x = WorktreeInfoRequest{}
-	mi := &file_aven_v1_projects_proto_msgTypes[27]
+	mi := &file_aven_v1_projects_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1846,7 +2255,7 @@ func (x *WorktreeInfoRequest) String() string {
 func (*WorktreeInfoRequest) ProtoMessage() {}
 
 func (x *WorktreeInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[27]
+	mi := &file_aven_v1_projects_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1859,7 +2268,7 @@ func (x *WorktreeInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeInfoRequest.ProtoReflect.Descriptor instead.
 func (*WorktreeInfoRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{27}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *WorktreeInfoRequest) GetWorktreeId() string {
@@ -1891,7 +2300,7 @@ type WorktreeInfo struct {
 
 func (x *WorktreeInfo) Reset() {
 	*x = WorktreeInfo{}
-	mi := &file_aven_v1_projects_proto_msgTypes[28]
+	mi := &file_aven_v1_projects_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1903,7 +2312,7 @@ func (x *WorktreeInfo) String() string {
 func (*WorktreeInfo) ProtoMessage() {}
 
 func (x *WorktreeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_projects_proto_msgTypes[28]
+	mi := &file_aven_v1_projects_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1916,7 +2325,7 @@ func (x *WorktreeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeInfo.ProtoReflect.Descriptor instead.
 func (*WorktreeInfo) Descriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{28}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *WorktreeInfo) GetBranch() string {
@@ -1986,13 +2395,14 @@ var File_aven_v1_projects_proto protoreflect.FileDescriptor
 
 const file_aven_v1_projects_proto_rawDesc = "" +
 	"\n" +
-	"\x16aven/v1/projects.proto\x12\aaven.v1\"\x9e\x01\n" +
+	"\x16aven/v1/projects.proto\x12\aaven.v1\"\xc1\x01\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12.\n" +
 	"\x13default_base_branch\x18\x04 \x01(\tR\x11defaultBaseBranch\x12+\n" +
-	"\x12created_at_unix_ms\x18\x05 \x01(\x03R\x0fcreatedAtUnixMs\";\n" +
+	"\x12created_at_unix_ms\x18\x05 \x01(\x03R\x0fcreatedAtUnixMs\x12!\n" +
+	"\fsetup_script\x18\x06 \x01(\tR\vsetupScript\";\n" +
 	"\vProjectList\x12,\n" +
 	"\bprojects\x18\x01 \x03(\v2\x10.aven.v1.ProjectR\bprojects\"\x15\n" +
 	"\x13ListProjectsRequest\";\n" +
@@ -2001,7 +2411,7 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"5\n" +
 	"\x14RemoveProjectRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\tR\tprojectId\"\xdc\x01\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"\x8a\x02\n" +
 	"\bWorktree\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -2011,7 +2421,15 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\bhead_sha\x18\x05 \x01(\tR\aheadSha\x12\x17\n" +
 	"\ais_main\x18\x06 \x01(\bR\x06isMain\x12\x14\n" +
 	"\x05dirty\x18\a \x01(\bR\x05dirty\x12+\n" +
-	"\x12created_at_unix_ms\x18\b \x01(\x03R\x0fcreatedAtUnixMs\"?\n" +
+	"\x12created_at_unix_ms\x18\b \x01(\x03R\x0fcreatedAtUnixMs\x12,\n" +
+	"\x05setup\x18\t \x01(\v2\x16.aven.v1.WorktreeSetupR\x05setup\"\xc2\x01\n" +
+	"\rWorktreeSetup\x121\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x1b.aven.v1.WorktreeSetupStateR\x05state\x12,\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x14.aven.v1.SetupSourceR\x06source\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId\x12\x1b\n" +
+	"\texit_code\x18\x04 \x01(\x05R\bexitCode\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"?\n" +
 	"\fWorktreeList\x12/\n" +
 	"\tworktrees\x18\x01 \x03(\v2\x11.aven.v1.WorktreeR\tworktrees\"5\n" +
 	"\x14ListWorktreesRequest\x12\x1d\n" +
@@ -2056,7 +2474,22 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\x0fProjectSettings\x12!\n" +
 	"\fprojects_dir\x18\x01 \x01(\tR\vprojectsDir\x12*\n" +
 	"\x11projects_dir_path\x18\x02 \x01(\tR\x0fprojectsDirPath\x120\n" +
-	"\x14default_projects_dir\x18\x03 \x01(\tR\x12defaultProjectsDir\"4\n" +
+	"\x14default_projects_dir\x18\x03 \x01(\tR\x12defaultProjectsDir\"7\n" +
+	"\x16GetProjectSetupRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"U\n" +
+	"\x1cSetProjectSetupScriptRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x16\n" +
+	"\x06script\x18\x02 \x01(\tR\x06script\"\xbb\x01\n" +
+	"\fProjectSetup\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12,\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x14.aven.v1.SetupSourceR\x06source\x12\x1f\n" +
+	"\vrepo_script\x18\x03 \x01(\tR\n" +
+	"repoScript\x12#\n" +
+	"\rstored_script\x18\x04 \x01(\tR\fstoredScript\x12\x18\n" +
+	"\amarkers\x18\x05 \x03(\tR\amarkers\"4\n" +
 	"\x11GitChangesRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\"\xb0\x01\n" +
@@ -2126,7 +2559,18 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\vremote_name\x18\b \x01(\tR\n" +
 	"remoteName\x12\x1d\n" +
 	"\n" +
-	"remote_url\x18\t \x01(\tR\tremoteUrl*\xde\x01\n" +
+	"remote_url\x18\t \x01(\tR\tremoteUrl*r\n" +
+	"\vSetupSource\x12\x1c\n" +
+	"\x18SETUP_SOURCE_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11SETUP_SOURCE_NONE\x10\x01\x12\x15\n" +
+	"\x11SETUP_SOURCE_REPO\x10\x02\x12\x17\n" +
+	"\x13SETUP_SOURCE_STORED\x10\x03*\xc0\x01\n" +
+	"\x12WorktreeSetupState\x12$\n" +
+	" WORKTREE_SETUP_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19WORKTREE_SETUP_STATE_NONE\x10\x01\x12 \n" +
+	"\x1cWORKTREE_SETUP_STATE_RUNNING\x10\x02\x12\"\n" +
+	"\x1eWORKTREE_SETUP_STATE_SUCCEEDED\x10\x03\x12\x1f\n" +
+	"\x1bWORKTREE_SETUP_STATE_FAILED\x10\x04*\xde\x01\n" +
 	"\x10CloneFailureKind\x12\"\n" +
 	"\x1eCLONE_FAILURE_KIND_UNSPECIFIED\x10\x00\x12)\n" +
 	"%CLONE_FAILURE_KIND_DESTINATION_EXISTS\x10\x01\x12\x1b\n" +
@@ -2147,56 +2591,66 @@ func file_aven_v1_projects_proto_rawDescGZIP() []byte {
 	return file_aven_v1_projects_proto_rawDescData
 }
 
-var file_aven_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_aven_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_aven_v1_projects_proto_goTypes = []any{
-	(CloneFailureKind)(0),             // 0: aven.v1.CloneFailureKind
-	(*Project)(nil),                   // 1: aven.v1.Project
-	(*ProjectList)(nil),               // 2: aven.v1.ProjectList
-	(*ListProjectsRequest)(nil),       // 3: aven.v1.ListProjectsRequest
-	(*AddProjectRequest)(nil),         // 4: aven.v1.AddProjectRequest
-	(*RemoveProjectRequest)(nil),      // 5: aven.v1.RemoveProjectRequest
-	(*Worktree)(nil),                  // 6: aven.v1.Worktree
-	(*WorktreeList)(nil),              // 7: aven.v1.WorktreeList
-	(*ListWorktreesRequest)(nil),      // 8: aven.v1.ListWorktreesRequest
-	(*CreateWorktreeRequest)(nil),     // 9: aven.v1.CreateWorktreeRequest
-	(*RemoveWorktreeRequest)(nil),     // 10: aven.v1.RemoveWorktreeRequest
-	(*CloneProjectRequest)(nil),       // 11: aven.v1.CloneProjectRequest
-	(*CloneEvent)(nil),                // 12: aven.v1.CloneEvent
-	(*CloneProgress)(nil),             // 13: aven.v1.CloneProgress
-	(*CloneFailure)(nil),              // 14: aven.v1.CloneFailure
-	(*GetProjectSettingsRequest)(nil), // 15: aven.v1.GetProjectSettingsRequest
-	(*SetProjectSettingsRequest)(nil), // 16: aven.v1.SetProjectSettingsRequest
-	(*ProjectSettings)(nil),           // 17: aven.v1.ProjectSettings
-	(*GitChangesRequest)(nil),         // 18: aven.v1.GitChangesRequest
-	(*GitChange)(nil),                 // 19: aven.v1.GitChange
-	(*GitChanges)(nil),                // 20: aven.v1.GitChanges
-	(*GitDiffRequest)(nil),            // 21: aven.v1.GitDiffRequest
-	(*GitDiff)(nil),                   // 22: aven.v1.GitDiff
-	(*GitStageRequest)(nil),           // 23: aven.v1.GitStageRequest
-	(*GitUnstageRequest)(nil),         // 24: aven.v1.GitUnstageRequest
-	(*GitDiscardRequest)(nil),         // 25: aven.v1.GitDiscardRequest
-	(*GitCommitRequest)(nil),          // 26: aven.v1.GitCommitRequest
-	(*GitCommitResult)(nil),           // 27: aven.v1.GitCommitResult
-	(*WorktreeInfoRequest)(nil),       // 28: aven.v1.WorktreeInfoRequest
-	(*WorktreeInfo)(nil),              // 29: aven.v1.WorktreeInfo
+	(SetupSource)(0),                     // 0: aven.v1.SetupSource
+	(WorktreeSetupState)(0),              // 1: aven.v1.WorktreeSetupState
+	(CloneFailureKind)(0),                // 2: aven.v1.CloneFailureKind
+	(*Project)(nil),                      // 3: aven.v1.Project
+	(*ProjectList)(nil),                  // 4: aven.v1.ProjectList
+	(*ListProjectsRequest)(nil),          // 5: aven.v1.ListProjectsRequest
+	(*AddProjectRequest)(nil),            // 6: aven.v1.AddProjectRequest
+	(*RemoveProjectRequest)(nil),         // 7: aven.v1.RemoveProjectRequest
+	(*Worktree)(nil),                     // 8: aven.v1.Worktree
+	(*WorktreeSetup)(nil),                // 9: aven.v1.WorktreeSetup
+	(*WorktreeList)(nil),                 // 10: aven.v1.WorktreeList
+	(*ListWorktreesRequest)(nil),         // 11: aven.v1.ListWorktreesRequest
+	(*CreateWorktreeRequest)(nil),        // 12: aven.v1.CreateWorktreeRequest
+	(*RemoveWorktreeRequest)(nil),        // 13: aven.v1.RemoveWorktreeRequest
+	(*CloneProjectRequest)(nil),          // 14: aven.v1.CloneProjectRequest
+	(*CloneEvent)(nil),                   // 15: aven.v1.CloneEvent
+	(*CloneProgress)(nil),                // 16: aven.v1.CloneProgress
+	(*CloneFailure)(nil),                 // 17: aven.v1.CloneFailure
+	(*GetProjectSettingsRequest)(nil),    // 18: aven.v1.GetProjectSettingsRequest
+	(*SetProjectSettingsRequest)(nil),    // 19: aven.v1.SetProjectSettingsRequest
+	(*ProjectSettings)(nil),              // 20: aven.v1.ProjectSettings
+	(*GetProjectSetupRequest)(nil),       // 21: aven.v1.GetProjectSetupRequest
+	(*SetProjectSetupScriptRequest)(nil), // 22: aven.v1.SetProjectSetupScriptRequest
+	(*ProjectSetup)(nil),                 // 23: aven.v1.ProjectSetup
+	(*GitChangesRequest)(nil),            // 24: aven.v1.GitChangesRequest
+	(*GitChange)(nil),                    // 25: aven.v1.GitChange
+	(*GitChanges)(nil),                   // 26: aven.v1.GitChanges
+	(*GitDiffRequest)(nil),               // 27: aven.v1.GitDiffRequest
+	(*GitDiff)(nil),                      // 28: aven.v1.GitDiff
+	(*GitStageRequest)(nil),              // 29: aven.v1.GitStageRequest
+	(*GitUnstageRequest)(nil),            // 30: aven.v1.GitUnstageRequest
+	(*GitDiscardRequest)(nil),            // 31: aven.v1.GitDiscardRequest
+	(*GitCommitRequest)(nil),             // 32: aven.v1.GitCommitRequest
+	(*GitCommitResult)(nil),              // 33: aven.v1.GitCommitResult
+	(*WorktreeInfoRequest)(nil),          // 34: aven.v1.WorktreeInfoRequest
+	(*WorktreeInfo)(nil),                 // 35: aven.v1.WorktreeInfo
 }
 var file_aven_v1_projects_proto_depIdxs = []int32{
-	1,  // 0: aven.v1.ProjectList.projects:type_name -> aven.v1.Project
-	6,  // 1: aven.v1.WorktreeList.worktrees:type_name -> aven.v1.Worktree
-	13, // 2: aven.v1.CloneEvent.progress:type_name -> aven.v1.CloneProgress
-	1,  // 3: aven.v1.CloneEvent.project:type_name -> aven.v1.Project
-	14, // 4: aven.v1.CloneEvent.failure:type_name -> aven.v1.CloneFailure
-	0,  // 5: aven.v1.CloneFailure.kind:type_name -> aven.v1.CloneFailureKind
-	19, // 6: aven.v1.GitChanges.staged:type_name -> aven.v1.GitChange
-	19, // 7: aven.v1.GitChanges.unstaged:type_name -> aven.v1.GitChange
-	19, // 8: aven.v1.GitChanges.untracked:type_name -> aven.v1.GitChange
-	19, // 9: aven.v1.GitChanges.conflicted:type_name -> aven.v1.GitChange
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	3,  // 0: aven.v1.ProjectList.projects:type_name -> aven.v1.Project
+	9,  // 1: aven.v1.Worktree.setup:type_name -> aven.v1.WorktreeSetup
+	1,  // 2: aven.v1.WorktreeSetup.state:type_name -> aven.v1.WorktreeSetupState
+	0,  // 3: aven.v1.WorktreeSetup.source:type_name -> aven.v1.SetupSource
+	8,  // 4: aven.v1.WorktreeList.worktrees:type_name -> aven.v1.Worktree
+	16, // 5: aven.v1.CloneEvent.progress:type_name -> aven.v1.CloneProgress
+	3,  // 6: aven.v1.CloneEvent.project:type_name -> aven.v1.Project
+	17, // 7: aven.v1.CloneEvent.failure:type_name -> aven.v1.CloneFailure
+	2,  // 8: aven.v1.CloneFailure.kind:type_name -> aven.v1.CloneFailureKind
+	0,  // 9: aven.v1.ProjectSetup.source:type_name -> aven.v1.SetupSource
+	25, // 10: aven.v1.GitChanges.staged:type_name -> aven.v1.GitChange
+	25, // 11: aven.v1.GitChanges.unstaged:type_name -> aven.v1.GitChange
+	25, // 12: aven.v1.GitChanges.untracked:type_name -> aven.v1.GitChange
+	25, // 13: aven.v1.GitChanges.conflicted:type_name -> aven.v1.GitChange
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_projects_proto_init() }
@@ -2204,7 +2658,7 @@ func file_aven_v1_projects_proto_init() {
 	if File_aven_v1_projects_proto != nil {
 		return
 	}
-	file_aven_v1_projects_proto_msgTypes[11].OneofWrappers = []any{
+	file_aven_v1_projects_proto_msgTypes[12].OneofWrappers = []any{
 		(*CloneEvent_Progress)(nil),
 		(*CloneEvent_Project)(nil),
 		(*CloneEvent_Failure)(nil),
@@ -2214,8 +2668,8 @@ func file_aven_v1_projects_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_projects_proto_rawDesc), len(file_aven_v1_projects_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   29,
+			NumEnums:      3,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

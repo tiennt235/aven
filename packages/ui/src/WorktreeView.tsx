@@ -19,6 +19,7 @@ import { agentStatusText, bannerDetail, byCreated, isExited, sessionLabel, workt
 import { StartAgentForm } from "./create/QuickCreate.js";
 import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
 import { RestartActions, agentEnded } from "./agents/Restart.js";
+import { NoSetupHint, SetupWaitBanners } from "./create/SetupBanners.js";
 import { NewTabButton } from "./kinds/NewTabButton.js";
 import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
@@ -410,6 +411,9 @@ export function WorktreeView({
               onCancel={() => cancel(confirming.id)}
             />
           ) : null}
+
+          <SetupWaitBanners store={store} state={state} worktree={worktree} connected={connected} activeSessionId={activeFile ? undefined : active?.id} onActivate={onActivate} />
+          <NoSetupHint key={worktree.id} store={store} worktree={worktree} project={project} />
 
           {!activeFile && activeAgent && (bannerDetail(activeAgent) || activeEnded) ? (
             <div className={`agent-banner ${activeAgent.status === AgentStatus.ERROR ? "error" : ""} ${activeEnded ? "ended" : ""}`}>

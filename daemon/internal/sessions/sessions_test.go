@@ -449,3 +449,17 @@ func TestFastExitKeepsOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestWaitReturnsExitCode(t *testing.T) {
+	m, _ := newManager(t, nil)
+	s := create(t, m, "/bin/sh", "-c", "exit 3")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	code, err := m.Wait(ctx, s.Id)
+	if err != nil || code != 3 {
+		t.Fatalf("Wait = %d, %v; want 3", code, err)
+	}
+	if _, err := m.Wait(ctx, "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown session: %v", err)
+	}
+}

@@ -87,6 +87,59 @@ func (AgentStatus) EnumDescriptor() ([]byte, []int) {
 	return file_aven_v1_agents_proto_rawDescGZIP(), []int{0}
 }
 
+type AgentSetupWait int32
+
+const (
+	// Not waiting: started, or there was no setup to wait for.
+	AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED AgentSetupWait = 0
+	// The worktree's setup is running; the agent is STARTING with no
+	// session and starts once setup exits 0.
+	AgentSetupWait_AGENT_SETUP_WAIT_WAITING AgentSetupWait = 1
+	// The setup failed, so the agent did not start (status ERROR).
+	AgentSetupWait_AGENT_SETUP_WAIT_FAILED AgentSetupWait = 2
+)
+
+// Enum value maps for AgentSetupWait.
+var (
+	AgentSetupWait_name = map[int32]string{
+		0: "AGENT_SETUP_WAIT_UNSPECIFIED",
+		1: "AGENT_SETUP_WAIT_WAITING",
+		2: "AGENT_SETUP_WAIT_FAILED",
+	}
+	AgentSetupWait_value = map[string]int32{
+		"AGENT_SETUP_WAIT_UNSPECIFIED": 0,
+		"AGENT_SETUP_WAIT_WAITING":     1,
+		"AGENT_SETUP_WAIT_FAILED":      2,
+	}
+)
+
+func (x AgentSetupWait) Enum() *AgentSetupWait {
+	p := new(AgentSetupWait)
+	*p = x
+	return p
+}
+
+func (x AgentSetupWait) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AgentSetupWait) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_agents_proto_enumTypes[1].Descriptor()
+}
+
+func (AgentSetupWait) Type() protoreflect.EnumType {
+	return &file_aven_v1_agents_proto_enumTypes[1]
+}
+
+func (x AgentSetupWait) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AgentSetupWait.Descriptor instead.
+func (AgentSetupWait) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{1}
+}
+
 // An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
 type AgentKind struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -296,8 +349,11 @@ type Agent struct {
 	// PTY is gone). Cleared when it is restarted, and at the next daemon
 	// start.
 	EndedByRestart bool `protobuf:"varint,19,opt,name=ended_by_restart,json=endedByRestart,proto3" json:"ended_by_restart,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Waiting for the worktree's setup script before its CLI starts, or not
+	// started because the setup failed. start_agent_now starts it anyway.
+	SetupWait     AgentSetupWait `protobuf:"varint,20,opt,name=setup_wait,json=setupWait,proto3,enum=aven.v1.AgentSetupWait" json:"setup_wait,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Agent) Reset() {
@@ -463,6 +519,76 @@ func (x *Agent) GetEndedByRestart() bool {
 	return false
 }
 
+func (x *Agent) GetSetupWait() AgentSetupWait {
+	if x != nil {
+		return x.SetupWait
+	}
+	return AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED
+}
+
+// Starts an agent that waits for its worktree's setup, or that did not
+// start because the setup failed, without waiting any longer. Answers the
+// agent with its session.
+type StartAgentNowRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Cols          uint32                 `protobuf:"varint,2,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows          uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAgentNowRequest) Reset() {
+	*x = StartAgentNowRequest{}
+	mi := &file_aven_v1_agents_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAgentNowRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAgentNowRequest) ProtoMessage() {}
+
+func (x *StartAgentNowRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_agents_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAgentNowRequest.ProtoReflect.Descriptor instead.
+func (*StartAgentNowRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *StartAgentNowRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *StartAgentNowRequest) GetCols() uint32 {
+	if x != nil {
+		return x.Cols
+	}
+	return 0
+}
+
+func (x *StartAgentNowRequest) GetRows() uint32 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
 type AgentList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Agents        []*Agent               `protobuf:"bytes,1,rep,name=agents,proto3" json:"agents,omitempty"`
@@ -472,7 +598,7 @@ type AgentList struct {
 
 func (x *AgentList) Reset() {
 	*x = AgentList{}
-	mi := &file_aven_v1_agents_proto_msgTypes[4]
+	mi := &file_aven_v1_agents_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -484,7 +610,7 @@ func (x *AgentList) String() string {
 func (*AgentList) ProtoMessage() {}
 
 func (x *AgentList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[4]
+	mi := &file_aven_v1_agents_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -497,7 +623,7 @@ func (x *AgentList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentList.ProtoReflect.Descriptor instead.
 func (*AgentList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{4}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AgentList) GetAgents() []*Agent {
@@ -519,7 +645,7 @@ type ListAgentsRequest struct {
 
 func (x *ListAgentsRequest) Reset() {
 	*x = ListAgentsRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[5]
+	mi := &file_aven_v1_agents_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -531,7 +657,7 @@ func (x *ListAgentsRequest) String() string {
 func (*ListAgentsRequest) ProtoMessage() {}
 
 func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[5]
+	mi := &file_aven_v1_agents_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -544,7 +670,7 @@ func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{5}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListAgentsRequest) GetWorktreeId() string {
@@ -589,7 +715,7 @@ type StartAgentRequest struct {
 
 func (x *StartAgentRequest) Reset() {
 	*x = StartAgentRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[6]
+	mi := &file_aven_v1_agents_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -601,7 +727,7 @@ func (x *StartAgentRequest) String() string {
 func (*StartAgentRequest) ProtoMessage() {}
 
 func (x *StartAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[6]
+	mi := &file_aven_v1_agents_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -614,7 +740,7 @@ func (x *StartAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartAgentRequest.ProtoReflect.Descriptor instead.
 func (*StartAgentRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *StartAgentRequest) GetWorktreeId() string {
@@ -696,7 +822,7 @@ type StopAgentRequest struct {
 
 func (x *StopAgentRequest) Reset() {
 	*x = StopAgentRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[7]
+	mi := &file_aven_v1_agents_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -708,7 +834,7 @@ func (x *StopAgentRequest) String() string {
 func (*StopAgentRequest) ProtoMessage() {}
 
 func (x *StopAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[7]
+	mi := &file_aven_v1_agents_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -721,7 +847,7 @@ func (x *StopAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopAgentRequest.ProtoReflect.Descriptor instead.
 func (*StopAgentRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *StopAgentRequest) GetAgentId() string {
@@ -749,7 +875,7 @@ type RestartAgentRequest struct {
 
 func (x *RestartAgentRequest) Reset() {
 	*x = RestartAgentRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[8]
+	mi := &file_aven_v1_agents_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -761,7 +887,7 @@ func (x *RestartAgentRequest) String() string {
 func (*RestartAgentRequest) ProtoMessage() {}
 
 func (x *RestartAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[8]
+	mi := &file_aven_v1_agents_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -774,7 +900,7 @@ func (x *RestartAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartAgentRequest.ProtoReflect.Descriptor instead.
 func (*RestartAgentRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{8}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RestartAgentRequest) GetAgentId() string {
@@ -821,7 +947,7 @@ type ReportAgentHookRequest struct {
 
 func (x *ReportAgentHookRequest) Reset() {
 	*x = ReportAgentHookRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[9]
+	mi := &file_aven_v1_agents_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -833,7 +959,7 @@ func (x *ReportAgentHookRequest) String() string {
 func (*ReportAgentHookRequest) ProtoMessage() {}
 
 func (x *ReportAgentHookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[9]
+	mi := &file_aven_v1_agents_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -846,7 +972,7 @@ func (x *ReportAgentHookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportAgentHookRequest.ProtoReflect.Descriptor instead.
 func (*ReportAgentHookRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{9}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ReportAgentHookRequest) GetAgentId() string {
@@ -879,7 +1005,7 @@ type GetAgentSettingsRequest struct {
 
 func (x *GetAgentSettingsRequest) Reset() {
 	*x = GetAgentSettingsRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[10]
+	mi := &file_aven_v1_agents_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -891,7 +1017,7 @@ func (x *GetAgentSettingsRequest) String() string {
 func (*GetAgentSettingsRequest) ProtoMessage() {}
 
 func (x *GetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[10]
+	mi := &file_aven_v1_agents_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -904,7 +1030,7 @@ func (x *GetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{10}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{11}
 }
 
 type SetAgentSettingsRequest struct {
@@ -917,7 +1043,7 @@ type SetAgentSettingsRequest struct {
 
 func (x *SetAgentSettingsRequest) Reset() {
 	*x = SetAgentSettingsRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[11]
+	mi := &file_aven_v1_agents_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -929,7 +1055,7 @@ func (x *SetAgentSettingsRequest) String() string {
 func (*SetAgentSettingsRequest) ProtoMessage() {}
 
 func (x *SetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[11]
+	mi := &file_aven_v1_agents_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -942,7 +1068,7 @@ func (x *SetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAgentSettingsRequest.ProtoReflect.Descriptor instead.
 func (*SetAgentSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SetAgentSettingsRequest) GetSkipPermissions() bool {
@@ -963,7 +1089,7 @@ type AgentSettings struct {
 
 func (x *AgentSettings) Reset() {
 	*x = AgentSettings{}
-	mi := &file_aven_v1_agents_proto_msgTypes[12]
+	mi := &file_aven_v1_agents_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -975,7 +1101,7 @@ func (x *AgentSettings) String() string {
 func (*AgentSettings) ProtoMessage() {}
 
 func (x *AgentSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[12]
+	mi := &file_aven_v1_agents_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -988,7 +1114,7 @@ func (x *AgentSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSettings.ProtoReflect.Descriptor instead.
 func (*AgentSettings) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{12}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AgentSettings) GetSkipPermissions() bool {
@@ -1012,7 +1138,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x15skip_permissions_flag\x18\x06 \x01(\tR\x13skipPermissionsFlag\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
-	"\x15ListAgentKindsRequest\"\xf9\x04\n" +
+	"\x15ListAgentKindsRequest\"\xb1\x05\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -1035,7 +1161,13 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x04argv\x18\x10 \x03(\tR\x04argv\x12$\n" +
 	"\x0ecli_session_id\x18\x11 \x01(\tR\fcliSessionId\x12\x1c\n" +
 	"\tresumable\x18\x12 \x01(\bR\tresumable\x12(\n" +
-	"\x10ended_by_restart\x18\x13 \x01(\bR\x0eendedByRestart\"3\n" +
+	"\x10ended_by_restart\x18\x13 \x01(\bR\x0eendedByRestart\x126\n" +
+	"\n" +
+	"setup_wait\x18\x14 \x01(\x0e2\x17.aven.v1.AgentSetupWaitR\tsetupWait\"Y\n" +
+	"\x14StartAgentNowRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
+	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
+	"\x04rows\x18\x03 \x01(\rR\x04rows\"3\n" +
 	"\tAgentList\x12&\n" +
 	"\x06agents\x18\x01 \x03(\v2\x0e.aven.v1.AgentR\x06agents\"N\n" +
 	"\x11ListAgentsRequest\x12\x1f\n" +
@@ -1080,7 +1212,11 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x18AGENT_STATUS_NEEDS_INPUT\x10\x03\x12\x15\n" +
 	"\x11AGENT_STATUS_IDLE\x10\x04\x12\x15\n" +
 	"\x11AGENT_STATUS_DONE\x10\x05\x12\x16\n" +
-	"\x12AGENT_STATUS_ERROR\x10\x06B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x12AGENT_STATUS_ERROR\x10\x06*m\n" +
+	"\x0eAgentSetupWait\x12 \n" +
+	"\x1cAGENT_SETUP_WAIT_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18AGENT_SETUP_WAIT_WAITING\x10\x01\x12\x1b\n" +
+	"\x17AGENT_SETUP_WAIT_FAILED\x10\x02B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_agents_proto_rawDescOnce sync.Once
@@ -1094,33 +1230,36 @@ func file_aven_v1_agents_proto_rawDescGZIP() []byte {
 	return file_aven_v1_agents_proto_rawDescData
 }
 
-var file_aven_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_aven_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_aven_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_aven_v1_agents_proto_goTypes = []any{
 	(AgentStatus)(0),                // 0: aven.v1.AgentStatus
-	(*AgentKind)(nil),               // 1: aven.v1.AgentKind
-	(*AgentKindList)(nil),           // 2: aven.v1.AgentKindList
-	(*ListAgentKindsRequest)(nil),   // 3: aven.v1.ListAgentKindsRequest
-	(*Agent)(nil),                   // 4: aven.v1.Agent
-	(*AgentList)(nil),               // 5: aven.v1.AgentList
-	(*ListAgentsRequest)(nil),       // 6: aven.v1.ListAgentsRequest
-	(*StartAgentRequest)(nil),       // 7: aven.v1.StartAgentRequest
-	(*StopAgentRequest)(nil),        // 8: aven.v1.StopAgentRequest
-	(*RestartAgentRequest)(nil),     // 9: aven.v1.RestartAgentRequest
-	(*ReportAgentHookRequest)(nil),  // 10: aven.v1.ReportAgentHookRequest
-	(*GetAgentSettingsRequest)(nil), // 11: aven.v1.GetAgentSettingsRequest
-	(*SetAgentSettingsRequest)(nil), // 12: aven.v1.SetAgentSettingsRequest
-	(*AgentSettings)(nil),           // 13: aven.v1.AgentSettings
+	(AgentSetupWait)(0),             // 1: aven.v1.AgentSetupWait
+	(*AgentKind)(nil),               // 2: aven.v1.AgentKind
+	(*AgentKindList)(nil),           // 3: aven.v1.AgentKindList
+	(*ListAgentKindsRequest)(nil),   // 4: aven.v1.ListAgentKindsRequest
+	(*Agent)(nil),                   // 5: aven.v1.Agent
+	(*StartAgentNowRequest)(nil),    // 6: aven.v1.StartAgentNowRequest
+	(*AgentList)(nil),               // 7: aven.v1.AgentList
+	(*ListAgentsRequest)(nil),       // 8: aven.v1.ListAgentsRequest
+	(*StartAgentRequest)(nil),       // 9: aven.v1.StartAgentRequest
+	(*StopAgentRequest)(nil),        // 10: aven.v1.StopAgentRequest
+	(*RestartAgentRequest)(nil),     // 11: aven.v1.RestartAgentRequest
+	(*ReportAgentHookRequest)(nil),  // 12: aven.v1.ReportAgentHookRequest
+	(*GetAgentSettingsRequest)(nil), // 13: aven.v1.GetAgentSettingsRequest
+	(*SetAgentSettingsRequest)(nil), // 14: aven.v1.SetAgentSettingsRequest
+	(*AgentSettings)(nil),           // 15: aven.v1.AgentSettings
 }
 var file_aven_v1_agents_proto_depIdxs = []int32{
-	1, // 0: aven.v1.AgentKindList.kinds:type_name -> aven.v1.AgentKind
+	2, // 0: aven.v1.AgentKindList.kinds:type_name -> aven.v1.AgentKind
 	0, // 1: aven.v1.Agent.status:type_name -> aven.v1.AgentStatus
-	4, // 2: aven.v1.AgentList.agents:type_name -> aven.v1.Agent
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	1, // 2: aven.v1.Agent.setup_wait:type_name -> aven.v1.AgentSetupWait
+	5, // 3: aven.v1.AgentList.agents:type_name -> aven.v1.Agent
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_agents_proto_init() }
@@ -1128,15 +1267,15 @@ func file_aven_v1_agents_proto_init() {
 	if File_aven_v1_agents_proto != nil {
 		return
 	}
-	file_aven_v1_agents_proto_msgTypes[6].OneofWrappers = []any{}
-	file_aven_v1_agents_proto_msgTypes[11].OneofWrappers = []any{}
+	file_aven_v1_agents_proto_msgTypes[7].OneofWrappers = []any{}
+	file_aven_v1_agents_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_agents_proto_rawDesc), len(file_aven_v1_agents_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   13,
+			NumEnums:      2,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -348,7 +348,7 @@ func TestResolveAction(t *testing.T) {
 		t.Errorf("result %v", res)
 	}
 	ran := rec.ran()
-	if len(ran) != 1 || !proto.Equal(ran[0].GetCreateWorktree(), &avenv1.CreateWorktreeRequest{ProjectId: "prj_1", Name: "feat-x", Branch: "feat/x", BaseRef: "develop"}) {
+	if len(ran) != 1 || !proto.Equal(ran[0].GetCreateWorktree(), &avenv1.CreateWorktreeRequest{ProjectId: "prj_1", Name: "feat-x", Branch: "feat/x", BaseRef: "develop", RunSetup: true}) {
 		t.Fatalf("ran %v", ran)
 	}
 	// Idempotent: a second Run, or a Dismiss, returns the state and runs nothing.

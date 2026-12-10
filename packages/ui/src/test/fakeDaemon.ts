@@ -3,6 +3,11 @@ import {
   AgentKindSchema,
   AgentSettingsSchema,
   AgentSchema,
+  AgentSetupWait,
+  ProjectSetupSchema,
+  SetupSource,
+  WorktreeSetupSchema,
+  WorktreeSetupState,
   AgentStatus,
   AvenClient,
   ClientFrameSchema,
@@ -192,6 +197,10 @@ export class FakeDaemon {
   readonly commits: string[] = [];
   /** worktree_info per worktree id; unset: the worktree's branch and head, no upstream or remote. */
   readonly worktreeInfo = new Map<string, MessageInitShape<typeof WorktreeInfoSchema>>();
+  /** get_project_setup: marker files per project id; unset: none. */
+  readonly setupMarkers = new Map<string, string[]>();
+  /** A committed .aven/setup.sh per project id (its contents); unset: none. */
+  readonly repoSetup = new Map<string, string>();
 
   readonly conns = new Set<Conn>();
   private readonly output = new Map<string, Output>();
@@ -386,6 +395,66 @@ export class FakeDaemon {
     this.emit({ case: "sessionUpserted", value: session });
     this.emit({ case: "agentUpserted", value: agent });
     return agent;
+  }
+
+  /** As avend's create_worktree with run_setup: the repo's .aven/setup.sh, else the stored script, in a "setup" session. */
+  startSetup(wt: Worktree): Worktree {
+    const p = this.projects.get(wt.projectId);
+    const repo = this.repoSetup.has(wt.projectId);
+    const source = repo ? SetupSource.REPO : p?.setupScript ? SetupSource.STORED : SetupSource.NONE;
+    let setup: MessageInitShape<typeof WorktreeSetupSchema> = { state: WorktreeSetupState.NONE, source };
+    if (source !== SetupSource.NONE) {
+      const s = this.addSession({ worktreeId: wt.id, argv: ["/bin/sh", repo ? `${wt.path}/.aven/setup.sh` : "-c"], title: "setup" }, "Installing dependencies…\r\n");
+      setup = { state: WorktreeSetupState.RUNNING, source, sessionId: s.id };
+    }
+    const next = create(WorktreeSchema, { ...wt, setup: create(WorktreeSetupSchema, setup) });
+    this.worktrees.set(wt.id, next);
+    this.emit({ case: "worktreeUpserted", value: next });
+    return next;
+  }
+
+  /** Ends a worktree's running setup: agents waiting for it start (exit 0) or fail. */
+  finishSetup(worktreeId: string, exitCode: number): void {
+    const wt = this.worktrees.get(worktreeId);
+    if (!wt?.setup) return;
+    this.exitSession(wt.setup.sessionId, exitCode);
+    const next = create(WorktreeSchema, {
+      ...wt,
+      setup: create(WorktreeSetupSchema, { ...wt.setup, state: exitCode === 0 ? WorktreeSetupState.SUCCEEDED : WorktreeSetupState.FAILED, exitCode }),
+    });
+    this.worktrees.set(wt.id, next);
+    this.emit({ case: "worktreeUpserted", value: next });
+    for (const a of [...this.agents.values()]) {
+      if (a.worktreeId !== worktreeId || a.setupWait !== AgentSetupWait.WAITING) continue;
+      if (exitCode === 0) this.launchWaiting(a);
+      else {
+        const failed = create(AgentSchema, { ...a, setupWait: AgentSetupWait.FAILED, status: AgentStatus.ERROR, statusDetail: `Setup failed (exit code ${exitCode}); not started` });
+        this.agents.set(a.id, failed);
+        this.emit({ case: "agentUpserted", value: failed });
+      }
+    }
+  }
+
+  private launchWaiting(a: Agent): Agent {
+    const kind = this.kinds.find((k) => k.id === a.kind);
+    const session = this.addSession({ worktreeId: a.worktreeId, argv: [kind?.command ?? a.kind], title: kind?.displayName ?? a.kind, agentId: a.id }, `${kind?.displayName ?? a.kind} starting…\r\n`);
+    const next = create(AgentSchema, { ...a, sessionId: session.id, setupWait: AgentSetupWait.UNSPECIFIED, status: AgentStatus.STARTING, statusDetail: "" });
+    this.agents.set(a.id, next);
+    this.emit({ case: "agentUpserted", value: next });
+    return next;
+  }
+
+  private projectSetup(projectId: string): MessageInitShape<typeof ProjectSetupSchema> {
+    const p = this.projects.get(projectId);
+    if (!p) throw new Fail(ErrorCode.NOT_FOUND, `project "${projectId}" not found`);
+    const repo = this.repoSetup.get(projectId);
+    return {
+      projectId,
+      source: repo !== undefined ? SetupSource.REPO : p.setupScript ? SetupSource.STORED : SetupSource.NONE,
+      repoScript: repo ?? "",
+      storedScript: p.setupScript,
+      markers: this.setupMarkers.get(projectId) ?? [],
+    };
   }
 
   setAgentStatus(id: string, status: AgentStatus, detail = "", more: Partial<Pick<Agent, "runningSubagents">> = {}): void {
@@ -922,6 +991,16 @@ export class FakeDaemon {
         this.projects.delete(x.value.projectId);
         this.emit({ case: "projectRemoved", value: x.value.projectId });
         return ok;
+      case "getProjectSetup":
+        return { case: "projectSetup", value: this.projectSetup(x.value.projectId) };
+      case "setProjectSetupScript": {
+        const p = this.projects.get(x.value.projectId);
+        if (!p) throw new Fail(ErrorCode.NOT_FOUND, `project "${x.value.projectId}" not found`);
+        const next = create(ProjectSchema, { ...p, setupScript: x.value.script.trim() ? x.value.script : "" });
+        this.projects.set(p.id, next);
+        this.emit({ case: "projectUpserted", value: next });
+        return { case: "projectSetup", value: this.projectSetup(p.id) };
+      }
       case "listWorktrees": {
         const pid = x.value.projectId;
         return { case: "worktreeList", value: { worktrees: [...this.worktrees.values()].filter((w) => !pid || w.projectId === pid) } };
@@ -933,7 +1012,8 @@ export class FakeDaemon {
         if (!/^[\w.-]+$/.test(name)) throw new Fail(ErrorCode.INVALID_ARGUMENT, "name must be a plain directory name");
         const branch = x.value.branch || name;
         if ([...this.worktrees.values()].some((w) => w.branch === branch)) throw new Fail(ErrorCode.INVALID_ARGUMENT, `branch ${branch} already exists`);
-        return { case: "worktree", value: this.addWorktree({ projectId: p.id, path: `/home/dev/aven/workspaces/${p.name}/${name}`, branch }) };
+        const wt = this.addWorktree({ projectId: p.id, path: `/home/dev/aven/workspaces/${p.name}/${name}`, branch });
+        return { case: "worktree", value: x.value.runSetup ? this.startSetup(wt) : wt };
       }
       case "removeWorktree": {
         const w = this.worktrees.get(x.value.worktreeId);
@@ -1028,8 +1108,25 @@ export class FakeDaemon {
           Boolean(flag) &&
           ((x.value.skipPermissions ?? prof?.skipPermissions ?? (prof?.permissionMode ? false : this.skipPermissions)) ||
             [...x.value.argv, ...(prof?.extraArgs ?? [])].includes(flag));
+        if (!instant && this.worktrees.get(worktreeId)?.setup?.state === WorktreeSetupState.RUNNING) {
+          // As avend does: no session until the worktree's setup exits 0.
+          const a = create(AgentSchema, {
+            id: this.id("agt"), kind: kind.id, worktreeId, prompt: x.value.prompt, profile: prof?.name ?? "", skipPermissions,
+            status: AgentStatus.STARTING, statusDetail: "Waiting for setup…", setupWait: AgentSetupWait.WAITING,
+            startedAtUnixMs: BigInt(Date.now()), updatedAtUnixMs: BigInt(Date.now()), resumable: kind.id === "claude-code" || kind.id === "codex",
+          });
+          this.agents.set(a.id, a);
+          this.emit({ case: "agentUpserted", value: a });
+          return { case: "agent", value: a };
+        }
         const a = this.addAgent({ worktreeId, kind: kind.id, prompt: x.value.prompt, profile: prof?.name ?? "", instant, cwd, skipPermissions }, `${kind.displayName} starting…\r\n`);
         return { case: "agent", value: a };
+      }
+      case "startAgentNow": {
+        const a = this.agents.get(x.value.agentId);
+        if (!a) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
+        if (a.setupWait === AgentSetupWait.UNSPECIFIED) throw new Fail(ErrorCode.FAILED_PRECONDITION, `agent ${a.id} is not waiting for setup`);
+        return { case: "agent", value: this.launchWaiting(a) };
       }
       case "restartAgent": {
         // As avend does: refuse a live agent; a new session of the same agent replaces the ended one.

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/projects.proto.
  */
 export const file_aven_v1_projects: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Byb2plY3RzLnByb3RvEgdhdmVuLnYxImoKB1Byb2plY3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwYXRoGAMgASgJEhsKE2RlZmF1bHRfYmFzZV9icmFuY2gYBCABKAkSGgoSY3JlYXRlZF9hdF91bml4X21zGAUgASgDIjEKC1Byb2plY3RMaXN0EiIKCHByb2plY3RzGAEgAygLMhAuYXZlbi52MS5Qcm9qZWN0IhUKE0xpc3RQcm9qZWN0c1JlcXVlc3QiLwoRQWRkUHJvamVjdFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJIioKFFJlbW92ZVByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkilgEKCFdvcmt0cmVlEgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSDAoEcGF0aBgDIAEoCRIOCgZicmFuY2gYBCABKAkSEAoIaGVhZF9zaGEYBSABKAkSDwoHaXNfbWFpbhgGIAEoCBINCgVkaXJ0eRgHIAEoCBIaChJjcmVhdGVkX2F0X3VuaXhfbXMYCCABKAMiNAoMV29ya3RyZWVMaXN0EiQKCXdvcmt0cmVlcxgBIAMoCzIRLmF2ZW4udjEuV29ya3RyZWUiKgoUTGlzdFdvcmt0cmVlc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSJuChVDcmVhdGVXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIRCglydW5fc2V0dXAYBSABKAgiUgoVUmVtb3ZlV29ya3RyZWVSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiRAoTQ2xvbmVQcm9qZWN0UmVxdWVzdBILCgN1cmwYASABKAkSEgoKcGFyZW50X2RpchgCIAEoCRIMCgRuYW1lGAMgASgJIo8BCgpDbG9uZUV2ZW50EioKCHByb2dyZXNzGAEgASgLMhYuYXZlbi52MS5DbG9uZVByb2dyZXNzSAASIwoHcHJvamVjdBgCIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEigKB2ZhaWx1cmUYAyABKAsyFS5hdmVuLnYxLkNsb25lRmFpbHVyZUgAQgYKBGtpbmQiUQoNQ2xvbmVQcm9ncmVzcxINCgVwaGFzZRgBIAEoCRIPCgdwZXJjZW50GAIgASgFEhMKC2Rlc3RpbmF0aW9uGAMgASgJEgsKA3VybBgEIAEoCSJ2CgxDbG9uZUZhaWx1cmUSJwoEa2luZBgBIAEoDjIZLmF2ZW4udjEuQ2xvbmVGYWlsdXJlS2luZBIPCgdtZXNzYWdlGAIgASgJEhMKC2Rlc3RpbmF0aW9uGAMgASgJEhcKD3NhbWVfcmVwb3NpdG9yeRgEIAEoCCIbChlHZXRQcm9qZWN0U2V0dGluZ3NSZXF1ZXN0IjEKGVNldFByb2plY3RTZXR0aW5nc1JlcXVlc3QSFAoMcHJvamVjdHNfZGlyGAEgASgJImAKD1Byb2plY3RTZXR0aW5ncxIUCgxwcm9qZWN0c19kaXIYASABKAkSGQoRcHJvamVjdHNfZGlyX3BhdGgYAiABKAkSHAoUZGVmYXVsdF9wcm9qZWN0c19kaXIYAyABKAkiKAoRR2l0Q2hhbmdlc1JlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkiegoJR2l0Q2hhbmdlEgwKBHBhdGgYASABKAkSEQoJb3JpZ19wYXRoGAIgASgJEg4KBnN0YXR1cxgDIAEoCRIMCgRjb2RlGAQgASgJEg0KBWFkZGVkGAUgASgFEg8KB3JlbW92ZWQYBiABKAUSDgoGYmluYXJ5GAcgASgIIrgBCgpHaXRDaGFuZ2VzEiIKBnN0YWdlZBgBIAMoCzISLmF2ZW4udjEuR2l0Q2hhbmdlEiQKCHVuc3RhZ2VkGAIgAygLMhIuYXZlbi52MS5HaXRDaGFuZ2USJQoJdW50cmFja2VkGAMgAygLMhIuYXZlbi52MS5HaXRDaGFuZ2USJgoKY29uZmxpY3RlZBgEIAMoCzISLmF2ZW4udjEuR2l0Q2hhbmdlEhEKCXRydW5jYXRlZBgFIAEoCCJWCg5HaXREaWZmUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRwYXRoGAIgASgJEg4KBnN0YWdlZBgDIAEoCBIRCglvcmlnX3BhdGgYBCABKAkiSAoHR2l0RGlmZhIMCgRwYXRoGAEgASgJEgwKBHRleHQYAiABKAkSDgoGYmluYXJ5GAMgASgIEhEKCXRydW5jYXRlZBgEIAEoCCJCCg9HaXRTdGFnZVJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDQoFcGF0aHMYAiADKAkSCwoDYWxsGAMgASgIIkQKEUdpdFVuc3RhZ2VSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBXBhdGhzGAIgAygJEgsKA2FsbBgDIAEoCCJeChFHaXREaXNjYXJkUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRINCgVwYXRocxgCIAMoCRILCgNhbGwYAyABKAgSGAoQZGVsZXRlX3VudHJhY2tlZBgEIAEoCCI4ChBHaXRDb21taXRSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg8KB21lc3NhZ2UYAiABKAkiQgoPR2l0Q29tbWl0UmVzdWx0EgsKA3NoYRgBIAEoCRIRCglzaG9ydF9zaGEYAiABKAkSDwoHc3ViamVjdBgDIAEoCSIqChNXb3JrdHJlZUluZm9SZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJIrsBCgxXb3JrdHJlZUluZm8SDgoGYnJhbmNoGAEgASgJEhAKCHVwc3RyZWFtGAIgASgJEg0KBWFoZWFkGAMgASgFEg4KBmJlaGluZBgEIAEoBRIQCghoZWFkX3NoYRgFIAEoCRIUCgxoZWFkX3N1YmplY3QYBiABKAkSGQoRaGVhZF90aW1lX3VuaXhfbXMYByABKAMSEwoLcmVtb3RlX25hbWUYCCABKAkSEgoKcmVtb3RlX3VybBgJIAEoCSreAQoQQ2xvbmVGYWlsdXJlS2luZBIiCh5DTE9ORV9GQUlMVVJFX0tJTkRfVU5TUEVDSUZJRUQQABIpCiVDTE9ORV9GQUlMVVJFX0tJTkRfREVTVElOQVRJT05fRVhJU1RTEAESGwoXQ0xPTkVfRkFJTFVSRV9LSU5EX0FVVEgQAhIgChxDTE9ORV9GQUlMVVJFX0tJTkRfTk9UX0ZPVU5EEAMSHgoaQ0xPTkVfRkFJTFVSRV9LSU5EX05FVFdPUksQBBIcChhDTE9ORV9GQUlMVVJFX0tJTkRfT1RIRVIQBUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChZhdmVuL3YxL3Byb2plY3RzLnByb3RvEgdhdmVuLnYxIoABCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEcGF0aBgDIAEoCRIbChNkZWZhdWx0X2Jhc2VfYnJhbmNoGAQgASgJEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgFIAEoAxIUCgxzZXR1cF9zY3JpcHQYBiABKAkiMQoLUHJvamVjdExpc3QSIgoIcHJvamVjdHMYASADKAsyEC5hdmVuLnYxLlByb2plY3QiFQoTTGlzdFByb2plY3RzUmVxdWVzdCIvChFBZGRQcm9qZWN0UmVxdWVzdBIMCgRwYXRoGAEgASgJEgwKBG5hbWUYAiABKAkiKgoUUmVtb3ZlUHJvamVjdFJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSK9AQoIV29ya3RyZWUSCgoCaWQYASABKAkSEgoKcHJvamVjdF9pZBgCIAEoCRIMCgRwYXRoGAMgASgJEg4KBmJyYW5jaBgEIAEoCRIQCghoZWFkX3NoYRgFIAEoCRIPCgdpc19tYWluGAYgASgIEg0KBWRpcnR5GAcgASgIEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgIIAEoAxIlCgVzZXR1cBgJIAEoCzIWLmF2ZW4udjEuV29ya3RyZWVTZXR1cCKXAQoNV29ya3RyZWVTZXR1cBIqCgVzdGF0ZRgBIAEoDjIbLmF2ZW4udjEuV29ya3RyZWVTZXR1cFN0YXRlEiQKBnNvdXJjZRgCIAEoDjIULmF2ZW4udjEuU2V0dXBTb3VyY2USEgoKc2Vzc2lvbl9pZBgDIAEoCRIRCglleGl0X2NvZGUYBCABKAUSDQoFZXJyb3IYBSABKAkiNAoMV29ya3RyZWVMaXN0EiQKCXdvcmt0cmVlcxgBIAMoCzIRLmF2ZW4udjEuV29ya3RyZWUiKgoUTGlzdFdvcmt0cmVlc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSJuChVDcmVhdGVXb3JrdHJlZVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIRCglydW5fc2V0dXAYBSABKAgiUgoVUmVtb3ZlV29ya3RyZWVSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiRAoTQ2xvbmVQcm9qZWN0UmVxdWVzdBILCgN1cmwYASABKAkSEgoKcGFyZW50X2RpchgCIAEoCRIMCgRuYW1lGAMgASgJIo8BCgpDbG9uZUV2ZW50EioKCHByb2dyZXNzGAEgASgLMhYuYXZlbi52MS5DbG9uZVByb2dyZXNzSAASIwoHcHJvamVjdBgCIAEoCzIQLmF2ZW4udjEuUHJvamVjdEgAEigKB2ZhaWx1cmUYAyABKAsyFS5hdmVuLnYxLkNsb25lRmFpbHVyZUgAQgYKBGtpbmQiUQoNQ2xvbmVQcm9ncmVzcxINCgVwaGFzZRgBIAEoCRIPCgdwZXJjZW50GAIgASgFEhMKC2Rlc3RpbmF0aW9uGAMgASgJEgsKA3VybBgEIAEoCSJ2CgxDbG9uZUZhaWx1cmUSJwoEa2luZBgBIAEoDjIZLmF2ZW4udjEuQ2xvbmVGYWlsdXJlS2luZBIPCgdtZXNzYWdlGAIgASgJEhMKC2Rlc3RpbmF0aW9uGAMgASgJEhcKD3NhbWVfcmVwb3NpdG9yeRgEIAEoCCIbChlHZXRQcm9qZWN0U2V0dGluZ3NSZXF1ZXN0IjEKGVNldFByb2plY3RTZXR0aW5nc1JlcXVlc3QSFAoMcHJvamVjdHNfZGlyGAEgASgJImAKD1Byb2plY3RTZXR0aW5ncxIUCgxwcm9qZWN0c19kaXIYASABKAkSGQoRcHJvamVjdHNfZGlyX3BhdGgYAiABKAkSHAoUZGVmYXVsdF9wcm9qZWN0c19kaXIYAyABKAkiLAoWR2V0UHJvamVjdFNldHVwUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJIkIKHFNldFByb2plY3RTZXR1cFNjcmlwdFJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIOCgZzY3JpcHQYAiABKAkihQEKDFByb2plY3RTZXR1cBISCgpwcm9qZWN0X2lkGAEgASgJEiQKBnNvdXJjZRgCIAEoDjIULmF2ZW4udjEuU2V0dXBTb3VyY2USEwoLcmVwb19zY3JpcHQYAyABKAkSFQoNc3RvcmVkX3NjcmlwdBgEIAEoCRIPCgdtYXJrZXJzGAUgAygJIigKEUdpdENoYW5nZXNSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJInoKCUdpdENoYW5nZRIMCgRwYXRoGAEgASgJEhEKCW9yaWdfcGF0aBgCIAEoCRIOCgZzdGF0dXMYAyABKAkSDAoEY29kZRgEIAEoCRINCgVhZGRlZBgFIAEoBRIPCgdyZW1vdmVkGAYgASgFEg4KBmJpbmFyeRgHIAEoCCK4AQoKR2l0Q2hhbmdlcxIiCgZzdGFnZWQYASADKAsyEi5hdmVuLnYxLkdpdENoYW5nZRIkCgh1bnN0YWdlZBgCIAMoCzISLmF2ZW4udjEuR2l0Q2hhbmdlEiUKCXVudHJhY2tlZBgDIAMoCzISLmF2ZW4udjEuR2l0Q2hhbmdlEiYKCmNvbmZsaWN0ZWQYBCADKAsyEi5hdmVuLnYxLkdpdENoYW5nZRIRCgl0cnVuY2F0ZWQYBSABKAgiVgoOR2l0RGlmZlJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDAoEcGF0aBgCIAEoCRIOCgZzdGFnZWQYAyABKAgSEQoJb3JpZ19wYXRoGAQgASgJIkgKB0dpdERpZmYSDAoEcGF0aBgBIAEoCRIMCgR0ZXh0GAIgASgJEg4KBmJpbmFyeRgDIAEoCBIRCgl0cnVuY2F0ZWQYBCABKAgiQgoPR2l0U3RhZ2VSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBXBhdGhzGAIgAygJEgsKA2FsbBgDIAEoCCJEChFHaXRVbnN0YWdlUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRINCgVwYXRocxgCIAMoCRILCgNhbGwYAyABKAgiXgoRR2l0RGlzY2FyZFJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDQoFcGF0aHMYAiADKAkSCwoDYWxsGAMgASgIEhgKEGRlbGV0ZV91bnRyYWNrZWQYBCABKAgiOAoQR2l0Q29tbWl0UmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdtZXNzYWdlGAIgASgJIkIKD0dpdENvbW1pdFJlc3VsdBILCgNzaGEYASABKAkSEQoJc2hvcnRfc2hhGAIgASgJEg8KB3N1YmplY3QYAyABKAkiKgoTV29ya3RyZWVJbmZvUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCSK7AQoMV29ya3RyZWVJbmZvEg4KBmJyYW5jaBgBIAEoCRIQCgh1cHN0cmVhbRgCIAEoCRINCgVhaGVhZBgDIAEoBRIOCgZiZWhpbmQYBCABKAUSEAoIaGVhZF9zaGEYBSABKAkSFAoMaGVhZF9zdWJqZWN0GAYgASgJEhkKEWhlYWRfdGltZV91bml4X21zGAcgASgDEhMKC3JlbW90ZV9uYW1lGAggASgJEhIKCnJlbW90ZV91cmwYCSABKAkqcgoLU2V0dXBTb3VyY2USHAoYU0VUVVBfU09VUkNFX1VOU1BFQ0lGSUVEEAASFQoRU0VUVVBfU09VUkNFX05PTkUQARIVChFTRVRVUF9TT1VSQ0VfUkVQTxACEhcKE1NFVFVQX1NPVVJDRV9TVE9SRUQQAyrAAQoSV29ya3RyZWVTZXR1cFN0YXRlEiQKIFdPUktUUkVFX1NFVFVQX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZV09SS1RSRUVfU0VUVVBfU1RBVEVfTk9ORRABEiAKHFdPUktUUkVFX1NFVFVQX1NUQVRFX1JVTk5JTkcQAhIiCh5XT1JLVFJFRV9TRVRVUF9TVEFURV9TVUNDRUVERUQQAxIfChtXT1JLVFJFRV9TRVRVUF9TVEFURV9GQUlMRUQQBCreAQoQQ2xvbmVGYWlsdXJlS2luZBIiCh5DTE9ORV9GQUlMVVJFX0tJTkRfVU5TUEVDSUZJRUQQABIpCiVDTE9ORV9GQUlMVVJFX0tJTkRfREVTVElOQVRJT05fRVhJU1RTEAESGwoXQ0xPTkVfRkFJTFVSRV9LSU5EX0FVVEgQAhIgChxDTE9ORV9GQUlMVVJFX0tJTkRfTk9UX0ZPVU5EEAMSHgoaQ0xPTkVfRkFJTFVSRV9LSU5EX05FVFdPUksQBBIcChhDTE9ORV9GQUlMVVJFX0tJTkRfT1RIRVIQBUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * A git repository registered with the daemon on this machine.
@@ -46,6 +46,15 @@ export type Project = Message<"aven.v1.Project"> & {
    * @generated from field: int64 created_at_unix_ms = 5;
    */
   createdAtUnixMs: bigint;
+
+  /**
+   * The setup script kept by Aven for this project (set_project_setup_script),
+   * run after a worktree is created when the new worktree has no
+   * .aven/setup.sh of its own. Not committed to the repository. Empty: none.
+   *
+   * @generated from field: string setup_script = 6;
+   */
+  setupScript: string;
 };
 
 /**
@@ -177,6 +186,15 @@ export type Worktree = Message<"aven.v1.Worktree"> & {
    * @generated from field: int64 created_at_unix_ms = 8;
    */
   createdAtUnixMs: bigint;
+
+  /**
+   * The setup run started when this daemon created the worktree. Unset for
+   * worktrees created elsewhere, before the daemon last started, or with
+   * run_setup off.
+   *
+   * @generated from field: aven.v1.WorktreeSetup setup = 9;
+   */
+  setup?: WorktreeSetup | undefined;
 };
 
 /**
@@ -185,6 +203,56 @@ export type Worktree = Message<"aven.v1.Worktree"> & {
  */
 export const WorktreeSchema: GenMessage<Worktree> = /*@__PURE__*/
   messageDesc(file_aven_v1_projects, 5);
+
+/**
+ * The setup script run in a new worktree, in a terminal session titled
+ * "setup" with the worktree as its directory and these variables set:
+ * AVEN_ROOT_PATH (the project's main checkout), AVEN_WORKTREE_PATH,
+ * AVEN_WORKTREE_NAME and AVEN_BRANCH. Agents started in the worktree while
+ * it runs wait for it (Agent.setup_wait).
+ *
+ * @generated from message aven.v1.WorktreeSetup
+ */
+export type WorktreeSetup = Message<"aven.v1.WorktreeSetup"> & {
+  /**
+   * @generated from field: aven.v1.WorktreeSetupState state = 1;
+   */
+  state: WorktreeSetupState;
+
+  /**
+   * @generated from field: aven.v1.SetupSource source = 2;
+   */
+  source: SetupSource;
+
+  /**
+   * The "setup" terminal session; empty when nothing ran.
+   *
+   * @generated from field: string session_id = 3;
+   */
+  sessionId: string;
+
+  /**
+   * SUCCEEDED or FAILED: the script's exit code (-1 when it did not start
+   * or its session was lost).
+   *
+   * @generated from field: int32 exit_code = 4;
+   */
+  exitCode: number;
+
+  /**
+   * FAILED without a session: why it did not start.
+   *
+   * @generated from field: string error = 5;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message aven.v1.WorktreeSetup.
+ * Use `create(WorktreeSetupSchema)` to create a new message.
+ */
+export const WorktreeSetupSchema: GenMessage<WorktreeSetup> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 6);
 
 /**
  * @generated from message aven.v1.WorktreeList
@@ -201,7 +269,7 @@ export type WorktreeList = Message<"aven.v1.WorktreeList"> & {
  * Use `create(WorktreeListSchema)` to create a new message.
  */
 export const WorktreeListSchema: GenMessage<WorktreeList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 6);
+  messageDesc(file_aven_v1_projects, 7);
 
 /**
  * @generated from message aven.v1.ListWorktreesRequest
@@ -220,7 +288,7 @@ export type ListWorktreesRequest = Message<"aven.v1.ListWorktreesRequest"> & {
  * Use `create(ListWorktreesRequestSchema)` to create a new message.
  */
 export const ListWorktreesRequestSchema: GenMessage<ListWorktreesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 7);
+  messageDesc(file_aven_v1_projects, 8);
 
 /**
  * @generated from message aven.v1.CreateWorktreeRequest
@@ -253,7 +321,10 @@ export type CreateWorktreeRequest = Message<"aven.v1.CreateWorktreeRequest"> & {
   baseRef: string;
 
   /**
-   * Run the project's .aven/setup.sh in a terminal session after creation.
+   * Run the project's setup script in a terminal session after creation:
+   * the new worktree's .aven/setup.sh, else Project.setup_script (see
+   * WorktreeSetup). The app always sets it; API and CLI callers may leave
+   * it off to skip setup.
    *
    * @generated from field: bool run_setup = 5;
    */
@@ -265,7 +336,7 @@ export type CreateWorktreeRequest = Message<"aven.v1.CreateWorktreeRequest"> & {
  * Use `create(CreateWorktreeRequestSchema)` to create a new message.
  */
 export const CreateWorktreeRequestSchema: GenMessage<CreateWorktreeRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 8);
+  messageDesc(file_aven_v1_projects, 9);
 
 /**
  * @generated from message aven.v1.RemoveWorktreeRequest
@@ -296,7 +367,7 @@ export type RemoveWorktreeRequest = Message<"aven.v1.RemoveWorktreeRequest"> & {
  * Use `create(RemoveWorktreeRequestSchema)` to create a new message.
  */
 export const RemoveWorktreeRequestSchema: GenMessage<RemoveWorktreeRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 9);
+  messageDesc(file_aven_v1_projects, 10);
 
 /**
  * Clones a git repository into parent_dir/<name> on this machine and adds
@@ -339,7 +410,7 @@ export type CloneProjectRequest = Message<"aven.v1.CloneProjectRequest"> & {
  * Use `create(CloneProjectRequestSchema)` to create a new message.
  */
 export const CloneProjectRequestSchema: GenMessage<CloneProjectRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 10);
+  messageDesc(file_aven_v1_projects, 11);
 
 /**
  * @generated from message aven.v1.CloneEvent
@@ -379,7 +450,7 @@ export type CloneEvent = Message<"aven.v1.CloneEvent"> & {
  * Use `create(CloneEventSchema)` to create a new message.
  */
 export const CloneEventSchema: GenMessage<CloneEvent> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 11);
+  messageDesc(file_aven_v1_projects, 12);
 
 /**
  * @generated from message aven.v1.CloneProgress
@@ -420,7 +491,7 @@ export type CloneProgress = Message<"aven.v1.CloneProgress"> & {
  * Use `create(CloneProgressSchema)` to create a new message.
  */
 export const CloneProgressSchema: GenMessage<CloneProgress> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 12);
+  messageDesc(file_aven_v1_projects, 13);
 
 /**
  * @generated from message aven.v1.CloneFailure
@@ -459,7 +530,7 @@ export type CloneFailure = Message<"aven.v1.CloneFailure"> & {
  * Use `create(CloneFailureSchema)` to create a new message.
  */
 export const CloneFailureSchema: GenMessage<CloneFailure> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 13);
+  messageDesc(file_aven_v1_projects, 14);
 
 /**
  * Per-machine project settings.
@@ -474,7 +545,7 @@ export type GetProjectSettingsRequest = Message<"aven.v1.GetProjectSettingsReque
  * Use `create(GetProjectSettingsRequestSchema)` to create a new message.
  */
 export const GetProjectSettingsRequestSchema: GenMessage<GetProjectSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 14);
+  messageDesc(file_aven_v1_projects, 15);
 
 /**
  * @generated from message aven.v1.SetProjectSettingsRequest
@@ -494,7 +565,7 @@ export type SetProjectSettingsRequest = Message<"aven.v1.SetProjectSettingsReque
  * Use `create(SetProjectSettingsRequestSchema)` to create a new message.
  */
 export const SetProjectSettingsRequestSchema: GenMessage<SetProjectSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 15);
+  messageDesc(file_aven_v1_projects, 16);
 
 /**
  * @generated from message aven.v1.ProjectSettings
@@ -527,7 +598,101 @@ export type ProjectSettings = Message<"aven.v1.ProjectSettings"> & {
  * Use `create(ProjectSettingsSchema)` to create a new message.
  */
 export const ProjectSettingsSchema: GenMessage<ProjectSettings> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 16);
+  messageDesc(file_aven_v1_projects, 17);
+
+/**
+ * What setup a new worktree of a project gets, and what the main checkout
+ * suggests for one. Not a stream; nothing touches the network.
+ *
+ * @generated from message aven.v1.GetProjectSetupRequest
+ */
+export type GetProjectSetupRequest = Message<"aven.v1.GetProjectSetupRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+};
+
+/**
+ * Describes the message aven.v1.GetProjectSetupRequest.
+ * Use `create(GetProjectSetupRequestSchema)` to create a new message.
+ */
+export const GetProjectSetupRequestSchema: GenMessage<GetProjectSetupRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 18);
+
+/**
+ * Stores the project's setup script in Aven (Project.setup_script); empty
+ * removes it. Answers ProjectSetup and publishes project_upserted.
+ *
+ * @generated from message aven.v1.SetProjectSetupScriptRequest
+ */
+export type SetProjectSetupScriptRequest = Message<"aven.v1.SetProjectSetupScriptRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string script = 2;
+   */
+  script: string;
+};
+
+/**
+ * Describes the message aven.v1.SetProjectSetupScriptRequest.
+ * Use `create(SetProjectSetupScriptRequestSchema)` to create a new message.
+ */
+export const SetProjectSetupScriptRequestSchema: GenMessage<SetProjectSetupScriptRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 19);
+
+/**
+ * @generated from message aven.v1.ProjectSetup
+ */
+export type ProjectSetup = Message<"aven.v1.ProjectSetup"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * The script a worktree created from the main checkout's HEAD would run.
+   *
+   * @generated from field: aven.v1.SetupSource source = 2;
+   */
+  source: SetupSource;
+
+  /**
+   * Contents of .aven/setup.sh in the main checkout, when it has one (cut
+   * at 64 KiB).
+   *
+   * @generated from field: string repo_script = 3;
+   */
+  repoScript: string;
+
+  /**
+   * Project.setup_script.
+   *
+   * @generated from field: string stored_script = 4;
+   */
+  storedScript: string;
+
+  /**
+   * Files in the main checkout a setup script usually acts on, by name:
+   * pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lockb, bun.lock,
+   * go.mod, pyproject.toml, uv.lock, requirements.txt, Cargo.toml, Gemfile,
+   * and .env when git ignores it (so a new worktree lacks it).
+   *
+   * @generated from field: repeated string markers = 5;
+   */
+  markers: string[];
+};
+
+/**
+ * Describes the message aven.v1.ProjectSetup.
+ * Use `create(ProjectSetupSchema)` to create a new message.
+ */
+export const ProjectSetupSchema: GenMessage<ProjectSetup> = /*@__PURE__*/
+  messageDesc(file_aven_v1_projects, 20);
 
 /**
  * The uncommitted changes of one worktree. Not a stream. git_stage,
@@ -547,7 +712,7 @@ export type GitChangesRequest = Message<"aven.v1.GitChangesRequest"> & {
  * Use `create(GitChangesRequestSchema)` to create a new message.
  */
 export const GitChangesRequestSchema: GenMessage<GitChangesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 17);
+  messageDesc(file_aven_v1_projects, 21);
 
 /**
  * @generated from message aven.v1.GitChange
@@ -606,7 +771,7 @@ export type GitChange = Message<"aven.v1.GitChange"> & {
  * Use `create(GitChangeSchema)` to create a new message.
  */
 export const GitChangeSchema: GenMessage<GitChange> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 18);
+  messageDesc(file_aven_v1_projects, 22);
 
 /**
  * @generated from message aven.v1.GitChanges
@@ -651,7 +816,7 @@ export type GitChanges = Message<"aven.v1.GitChanges"> & {
  * Use `create(GitChangesSchema)` to create a new message.
  */
 export const GitChangesSchema: GenMessage<GitChanges> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 19);
+  messageDesc(file_aven_v1_projects, 23);
 
 /**
  * The unified diff of one path in a worktree. Not a stream.
@@ -692,7 +857,7 @@ export type GitDiffRequest = Message<"aven.v1.GitDiffRequest"> & {
  * Use `create(GitDiffRequestSchema)` to create a new message.
  */
 export const GitDiffRequestSchema: GenMessage<GitDiffRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 20);
+  messageDesc(file_aven_v1_projects, 24);
 
 /**
  * @generated from message aven.v1.GitDiff
@@ -728,7 +893,7 @@ export type GitDiff = Message<"aven.v1.GitDiff"> & {
  * Use `create(GitDiffSchema)` to create a new message.
  */
 export const GitDiffSchema: GenMessage<GitDiff> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 21);
+  messageDesc(file_aven_v1_projects, 25);
 
 /**
  * Stages paths in a worktree (`git add`): an edit, a new file, a deletion,
@@ -762,7 +927,7 @@ export type GitStageRequest = Message<"aven.v1.GitStageRequest"> & {
  * Use `create(GitStageRequestSchema)` to create a new message.
  */
 export const GitStageRequestSchema: GenMessage<GitStageRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 22);
+  messageDesc(file_aven_v1_projects, 26);
 
 /**
  * Takes paths out of the index back to HEAD (`git restore --staged`, or
@@ -793,7 +958,7 @@ export type GitUnstageRequest = Message<"aven.v1.GitUnstageRequest"> & {
  * Use `create(GitUnstageRequestSchema)` to create a new message.
  */
 export const GitUnstageRequestSchema: GenMessage<GitUnstageRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 23);
+  messageDesc(file_aven_v1_projects, 27);
 
 /**
  * Throws away work tree changes: tracked files go back to their staged
@@ -831,7 +996,7 @@ export type GitDiscardRequest = Message<"aven.v1.GitDiscardRequest"> & {
  * Use `create(GitDiscardRequestSchema)` to create a new message.
  */
 export const GitDiscardRequestSchema: GenMessage<GitDiscardRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 24);
+  messageDesc(file_aven_v1_projects, 28);
 
 /**
  * Commits what is staged with the user's git, so their hooks, identity and
@@ -858,7 +1023,7 @@ export type GitCommitRequest = Message<"aven.v1.GitCommitRequest"> & {
  * Use `create(GitCommitRequestSchema)` to create a new message.
  */
 export const GitCommitRequestSchema: GenMessage<GitCommitRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 25);
+  messageDesc(file_aven_v1_projects, 29);
 
 /**
  * @generated from message aven.v1.GitCommitResult
@@ -887,7 +1052,7 @@ export type GitCommitResult = Message<"aven.v1.GitCommitResult"> & {
  * Use `create(GitCommitResultSchema)` to create a new message.
  */
 export const GitCommitResultSchema: GenMessage<GitCommitResult> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 26);
+  messageDesc(file_aven_v1_projects, 30);
 
 /**
  * Branch, upstream and HEAD of one worktree. Not a stream.
@@ -906,7 +1071,7 @@ export type WorktreeInfoRequest = Message<"aven.v1.WorktreeInfoRequest"> & {
  * Use `create(WorktreeInfoRequestSchema)` to create a new message.
  */
 export const WorktreeInfoRequestSchema: GenMessage<WorktreeInfoRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 27);
+  messageDesc(file_aven_v1_projects, 31);
 
 /**
  * @generated from message aven.v1.WorktreeInfo
@@ -973,7 +1138,89 @@ export type WorktreeInfo = Message<"aven.v1.WorktreeInfo"> & {
  * Use `create(WorktreeInfoSchema)` to create a new message.
  */
 export const WorktreeInfoSchema: GenMessage<WorktreeInfo> = /*@__PURE__*/
-  messageDesc(file_aven_v1_projects, 28);
+  messageDesc(file_aven_v1_projects, 32);
+
+/**
+ * Where a worktree's setup script comes from: the repository's
+ * .aven/setup.sh in the new worktree wins over the one stored in Aven.
+ *
+ * @generated from enum aven.v1.SetupSource
+ */
+export enum SetupSource {
+  /**
+   * @generated from enum value: SETUP_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * No script: nothing runs.
+   *
+   * @generated from enum value: SETUP_SOURCE_NONE = 1;
+   */
+  NONE = 1,
+
+  /**
+   * .aven/setup.sh committed in the repository.
+   *
+   * @generated from enum value: SETUP_SOURCE_REPO = 2;
+   */
+  REPO = 2,
+
+  /**
+   * Project.setup_script, kept by Aven.
+   *
+   * @generated from enum value: SETUP_SOURCE_STORED = 3;
+   */
+  STORED = 3,
+}
+
+/**
+ * Describes the enum aven.v1.SetupSource.
+ */
+export const SetupSourceSchema: GenEnum<SetupSource> = /*@__PURE__*/
+  enumDesc(file_aven_v1_projects, 0);
+
+/**
+ * @generated from enum aven.v1.WorktreeSetupState
+ */
+export enum WorktreeSetupState {
+  /**
+   * @generated from enum value: WORKTREE_SETUP_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The project had no setup script, so nothing ran.
+   *
+   * @generated from enum value: WORKTREE_SETUP_STATE_NONE = 1;
+   */
+  NONE = 1,
+
+  /**
+   * @generated from enum value: WORKTREE_SETUP_STATE_RUNNING = 2;
+   */
+  RUNNING = 2,
+
+  /**
+   * Exited 0.
+   *
+   * @generated from enum value: WORKTREE_SETUP_STATE_SUCCEEDED = 3;
+   */
+  SUCCEEDED = 3,
+
+  /**
+   * Exited non-zero, was killed, or did not start.
+   *
+   * @generated from enum value: WORKTREE_SETUP_STATE_FAILED = 4;
+   */
+  FAILED = 4,
+}
+
+/**
+ * Describes the enum aven.v1.WorktreeSetupState.
+ */
+export const WorktreeSetupStateSchema: GenEnum<WorktreeSetupState> = /*@__PURE__*/
+  enumDesc(file_aven_v1_projects, 1);
 
 /**
  * @generated from enum aven.v1.CloneFailureKind
@@ -1025,5 +1272,5 @@ export enum CloneFailureKind {
  * Describes the enum aven.v1.CloneFailureKind.
  */
 export const CloneFailureKindSchema: GenEnum<CloneFailureKind> = /*@__PURE__*/
-  enumDesc(file_aven_v1_projects, 0);
+  enumDesc(file_aven_v1_projects, 2);
 

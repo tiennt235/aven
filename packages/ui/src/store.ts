@@ -17,6 +17,7 @@ import type {
   GitHubStatus,
   Machine,
   Project,
+  ProjectSetup,
   PullRequest,
   Session,
   SshConfigHost,
@@ -238,11 +239,34 @@ export class Store {
     };
   }
 
-  /** runSetup starts the worktree's .aven/setup.sh in a terminal when the file exists. */
-  async createWorktree(projectId: string, name: string, baseRef: string, runSetup = false): Promise<Worktree> {
-    const w = await this.need().createWorktree({ projectId, name, branch: name, baseRef, runSetup });
+  /**
+   * Creates a worktree and runs the project's setup script in it (the repo's
+   * .aven/setup.sh, else the one stored in Aven); nothing runs when there is none.
+   */
+  async createWorktree(projectId: string, name: string, baseRef: string): Promise<Worktree> {
+    const w = await this.need().createWorktree({ projectId, name, branch: name, baseRef, runSetup: true });
     this.put("worktrees", w);
     return w;
+  }
+
+  /** Which setup script new worktrees of the project run, and the marker files in its main checkout. */
+  getProjectSetup(projectId: string): Promise<ProjectSetup> {
+    return this.need().getProjectSetup(projectId);
+  }
+
+  /** Stores the project's setup script in Aven; "" removes it. */
+  async setProjectSetupScript(projectId: string, script: string): Promise<ProjectSetup> {
+    const r = await this.need().setProjectSetupScript(projectId, script);
+    const p = this.state.projects.get(projectId);
+    if (p) this.put("projects", { ...p, setupScript: r.storedScript });
+    return r;
+  }
+
+  /** Starts an agent held back by its worktree's setup (running or failed) at once. */
+  async startAgentNow(agentId: string): Promise<Agent> {
+    const a = await this.need().startAgentNow(agentId);
+    this.put("agents", a);
+    return a;
   }
 
   async removeWorktree(worktreeId: string, force: boolean, deleteBranch: boolean): Promise<void> {

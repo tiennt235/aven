@@ -109,6 +109,7 @@ import type {
   GitUnstageRequestSchema,
   Project,
   ProjectSettings,
+  ProjectSetup,
   RemoveWorktreeRequestSchema,
   Worktree,
   WorktreeInfo,
@@ -263,6 +264,16 @@ export class AvenClient {
     return this.request({ case: "setProjectSettings", value: { projectsDir } }, "projectSettings");
   }
 
+  /** The setup script a new worktree of the project runs, and marker files in its main checkout. */
+  getProjectSetup(projectId: string): Promise<ProjectSetup> {
+    return this.request({ case: "getProjectSetup", value: { projectId } }, "projectSetup");
+  }
+
+  /** Stores the project's setup script in Aven (not in the repo); an empty script removes it. */
+  setProjectSetupScript(projectId: string, script: string): Promise<ProjectSetup> {
+    return this.request({ case: "setProjectSetupScript", value: { projectId, script } }, "projectSetup");
+  }
+
   async removeProject(projectId: string): Promise<void> {
     await this.request({ case: "removeProject", value: { projectId } }, "ok");
   }
@@ -346,6 +357,11 @@ export class AvenClient {
    * worktree, profile, argv and skip mode, no prompt); with resume it
    * continues the CLI's conversation. Refused while the agent runs.
    */
+  /** Starts an agent waiting for its worktree's setup, or whose setup failed, without waiting. */
+  startAgentNow(agentId: string, cols = 120, rows = 32): Promise<Agent> {
+    return this.request({ case: "startAgentNow", value: { agentId, cols, rows } }, "agent");
+  }
+
   restartAgent(agentId: string, resume: boolean, cols = 120, rows = 32): Promise<Agent> {
     return this.request({ case: "restartAgent", value: { agentId, resume, cols, rows } }, "agent");
   }

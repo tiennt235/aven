@@ -45,11 +45,12 @@ type Options struct {
 	// WorktreeRoot is where new worktrees go: <root>/<project name>/<worktree name>.
 	// A project whose name is already used there gets <project name>-<id suffix>.
 	WorktreeRoot string
-	// RunSetup starts the worktree's setup script (scriptPath is absolute).
-	// It is called after CreateWorktree when run_setup is set and the
-	// script exists, and should start the script in the background rather
-	// than wait for it. Nil skips setup.
-	RunSetup func(ctx context.Context, wt *avenv1.Worktree, scriptPath string) error
+	// RunSetup starts the worktree's setup command in a terminal session
+	// and returns the session id and a channel that receives its exit code
+	// (-1 when the session is lost). It is called after CreateWorktree when
+	// run_setup is set and the worktree has a setup script (see setupFor),
+	// and must not wait for the script. Nil skips setup.
+	RunSetup func(ctx context.Context, wt *avenv1.Worktree, cmd SetupCommand) (sessionID string, done <-chan int, err error)
 	// HomeDir expands "~" in clone paths and the projects_dir setting.
 	// Empty uses the user's home directory.
 	HomeDir string
@@ -63,6 +64,8 @@ type Service struct {
 	// mu serializes changes (add/remove project, create/remove worktree)
 	// so two calls cannot race on the same paths or branches.
 	mu sync.Mutex
+	// setups: setup runs of the worktrees this daemon created.
+	setups setups
 }
 
 var schema = []string{
@@ -94,6 +97,8 @@ var schema = []string{
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	)`,
+	// Project.setup_script: the setup script kept by Aven.
+	`ALTER TABLE projects ADD COLUMN setup_script TEXT NOT NULL DEFAULT ''`,
 }
 
 // New migrates the projects schema and returns the service.
@@ -183,6 +188,20 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GitCommitResult{GitCommitResult: r}}, nil
 	})
+	srv.Unary("get_project_setup", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		st, err := s.GetProjectSetup(ctx, f.GetGetProjectSetup())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ProjectSetup{ProjectSetup: st}}, nil
+	})
+	srv.Unary("set_project_setup_script", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		st, err := s.SetProjectSetupScript(ctx, f.GetSetProjectSetupScript())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ProjectSetup{ProjectSetup: st}}, nil
+	})
 	srv.Unary("get_project_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		st, err := s.ProjectSettings(ctx)
 		if err != nil {
@@ -221,7 +240,7 @@ func (s *Service) WorktreePath(ctx context.Context, worktreeID string) (string, 
 
 // ListProjects returns all projects, oldest first.
 func (s *Service) ListProjects(ctx context.Context) ([]*avenv1.Project, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, default_base_branch, created_at FROM projects ORDER BY created_at, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, default_base_branch, created_at, setup_script FROM projects ORDER BY created_at, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +248,7 @@ func (s *Service) ListProjects(ctx context.Context) ([]*avenv1.Project, error) {
 	var list []*avenv1.Project
 	for rows.Next() {
 		p := &avenv1.Project{}
-		if err := rows.Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs); err != nil {
+		if err := rows.Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs, &p.SetupScript); err != nil {
 			return nil, err
 		}
 		list = append(list, p)
@@ -239,8 +258,8 @@ func (s *Service) ListProjects(ctx context.Context) ([]*avenv1.Project, error) {
 
 func (s *Service) project(ctx context.Context, id string) (*avenv1.Project, error) {
 	p := &avenv1.Project{}
-	err := s.db.QueryRowContext(ctx, `SELECT id, name, path, default_base_branch, created_at FROM projects WHERE id = ?`, id).
-		Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs)
+	err := s.db.QueryRowContext(ctx, `SELECT id, name, path, default_base_branch, created_at, setup_script FROM projects WHERE id = ?`, id).
+		Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs, &p.SetupScript)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, rpc.NotFound("project %q not found", id)
 	}
@@ -473,6 +492,7 @@ func (s *Service) worktrees(ctx context.Context, p *avenv1.Project) ([]*avenv1.W
 			return nil, err
 		}
 		wt.IsMain = i == 0
+		wt.Setup = s.setups.get(wt.Id)
 		list = append(list, wt)
 	}
 	return list, nil
@@ -604,15 +624,15 @@ func (s *Service) CreateWorktree(ctx context.Context, req *avenv1.CreateWorktree
 	if err != nil {
 		return nil, err
 	}
-	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeUpserted{WorktreeUpserted: wt}})
-
+	// Setup starts before the first upsert, so clients see the worktree
+	// with its setup already running.
+	var setupErr error
 	if req.GetRunSetup() && s.opts.RunSetup != nil {
-		script := filepath.Join(wt.Path, filepath.FromSlash(SetupScript))
-		if fi, err := os.Stat(script); err == nil && fi.Mode().IsRegular() {
-			if err := s.opts.RunSetup(ctx, wt, script); err != nil {
-				return nil, fmt.Errorf("worktree %s was created, but starting %s failed: %w", wt.Path, SetupScript, err)
-			}
-		}
+		setupErr = s.startSetup(ctx, p, wt)
+	}
+	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeUpserted{WorktreeUpserted: wt}})
+	if setupErr != nil {
+		return nil, fmt.Errorf("worktree %s was created, but starting its setup script failed: %w", wt.Path, setupErr)
 	}
 	return wt, nil
 }
@@ -713,6 +733,7 @@ func (s *Service) RemoveWorktree(ctx context.Context, req *avenv1.RemoveWorktree
 }
 
 func (s *Service) forgetWorktree(ctx context.Context, id string) error {
+	s.setups.forget(id)
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM worktrees WHERE id = ?`, id); err != nil {
 		return err
 	}

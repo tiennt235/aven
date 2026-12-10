@@ -13,6 +13,7 @@ import (
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/skills"
 	"github.com/tiennt235/aven/daemon/internal/store"
 )
 
@@ -189,6 +190,9 @@ func newFixture(t *testing.T, opts Options) *fixture {
 	f.terms.sessions["ses_shell"] = &avenv1.Session{Id: "ses_shell", WorktreeId: "wt_coord"}
 	opts.FreeMemory = func() (uint64, bool) { return f.free, true }
 	opts.EnterDelay = time.Millisecond
+	if opts.SkillDirs == (skills.Dirs{}) {
+		opts.SkillDirs = skills.Dirs{Claude: t.TempDir(), Codex: t.TempDir()}
+	}
 	s, err := New(context.Background(), store.OpenTest(t), bus, f.proj, f.ag, f.terms, opts)
 	if err != nil {
 		t.Fatal(err)
@@ -634,5 +638,25 @@ func TestHandlers(t *testing.T) {
 	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopDispatch{StopDispatch: &avenv1.StopDispatchRequest{DispatchId: "dsp_missing"}}})
 	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
 		t.Fatalf("stop missing = %v", r)
+	}
+}
+
+func TestSkillHandlers(t *testing.T) {
+	dirs := skills.Dirs{Claude: t.TempDir(), Codex: t.TempDir()}
+	f := newFixture(t, Options{SkillDirs: dirs})
+	srv := rpc.NewTestServer(t)
+	f.s.Register(srv)
+	c := rpc.StartTest(t, srv)
+	r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetAgentSkills{GetAgentSkills: &avenv1.GetAgentSkillsRequest{}}})
+	if l := r.GetAgentSkills().GetTargets(); len(l) != 2 || l[0].GetInstalled() || l[1].GetInstalled() {
+		t.Fatalf("get_agent_skills = %v", r)
+	}
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_InstallAgentSkill{InstallAgentSkill: &avenv1.InstallAgentSkillRequest{Target: avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_CODEX}}})
+	if l := r.GetAgentSkills().GetTargets(); len(l) != 2 || !l[1].GetInstalled() || l[0].GetInstalled() {
+		t.Fatalf("install codex = %v", r)
+	}
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_InstallAgentSkill{InstallAgentSkill: &avenv1.InstallAgentSkillRequest{}}})
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("no target = %v", r)
 	}
 }

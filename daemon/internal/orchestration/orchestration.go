@@ -11,12 +11,14 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/skills"
 	"github.com/tiennt235/aven/daemon/internal/store"
 )
 
@@ -63,7 +65,10 @@ type Options struct {
 	// EnterDelay is the pause between typed text and its Enter; default
 	// 150 ms.
 	EnterDelay time.Duration
-	Log        *slog.Logger
+	// SkillDirs: where install_agent_skill writes; zero resolves from
+	// the home directory and environment.
+	SkillDirs skills.Dirs
+	Log       *slog.Logger
 	Now        func() time.Time
 }
 
@@ -140,6 +145,10 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, proj Projects, ag A
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.SkillDirs == (skills.Dirs{}) {
+		home, _ := os.UserHomeDir()
+		opts.SkillDirs = skills.DirsFromEnv(home)
+	}
 	if opts.EnterDelay == 0 {
 		opts.EnterDelay = 150 * time.Millisecond
 	}
@@ -175,6 +184,22 @@ func (s *Service) Register(srv *rpc.Server) {
 	})
 	srv.Unary("mark_orchestration_messages_read", func(ctx context.Context, req *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return nil, s.MarkRead(ctx, req.GetMarkOrchestrationMessagesRead().GetMessageIds())
+	})
+	srv.Unary("get_agent_skills", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSkills{AgentSkills: skills.State(s.opts.SkillDirs)}}, nil
+	})
+	// Only from the user's click in Settings › Agents: agents have no
+	// command for it.
+	srv.Unary("install_agent_skill", func(_ context.Context, req *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		r := req.GetInstallAgentSkill()
+		if r.GetTarget() == avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_UNSPECIFIED {
+			return nil, rpc.InvalidArgument("install_agent_skill needs a target")
+		}
+		if err := skills.Install(s.opts.SkillDirs, r.GetTarget(), r.GetRemove()); err != nil {
+			return nil, rpc.FailedPrecondition("%v", err)
+		}
+		s.opts.Log.Info("agent skill", "target", r.GetTarget().String(), "remove", r.GetRemove())
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentSkills{AgentSkills: skills.State(s.opts.SkillDirs)}}, nil
 	})
 	srv.Unary("get_orchestration_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		st, err := s.Settings(ctx)

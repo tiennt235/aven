@@ -2,8 +2,6 @@
 .home { max-width: 1280px; display: flex; flex-direction: column; gap: 16px; }
 .home .panel { margin: 0; }
 .panel-head h2 { margin: 0; flex: 1; }
-.quick-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.quick-actions .btn > .icon { display: inline-block; vertical-align: -3px; margin-right: 4px; }
 
 /* "Needs you": the first thing on Home. */
 .needs-you { display: flex; flex-direction: column; gap: 8px; }

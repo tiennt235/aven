@@ -125,7 +125,6 @@ export function Home({
   onRestartAgent,
   onOpenWorktree,
   onOpenPr,
-  onInstant,
   forwards,
 }: {
   entries: MachineEntry[];
@@ -143,14 +142,12 @@ export function Home({
   onOpenWorktree: (machineId: string, worktreeId: string) => void;
   /** Opens the worktree with its context panel on the PR tab. */
   onOpenPr: (machineId: string, worktreeId: string) => void;
-  onInstant: () => void;
   /** The Forwarded ports card (it renders nothing when there are none). */
   forwards?: ReactNode;
 }) {
   const connected = entries.filter((e) => e.state.client);
   const addProject = useAddProject();
   const [creating, setCreating] = useState<string | null>(null); // `${machine}/${projectId}`
-  const [starting, setStarting] = useState(false);
   const items = needsYou(connected, machineLabel);
 
   const open = (n: NeedsItem) => {
@@ -179,40 +176,6 @@ export function Home({
 
   return (
     <div className="page home">
-      <div className="quick-actions" role="group" aria-label="Quick actions">
-        <button type="button" className="btn" onClick={() => addProject(addTarget?.id ?? machine)}>
-          <Icon icon={Plus} size={ICON.sm} /> Add project…
-        </button>
-        <MenuButton label="New worktree" menuLabel="New worktree in" buttonClassName="btn" disabled={projects.length === 0}>
-          {(close) =>
-            projects.map(({ e, p }) => (
-              <MenuItem key={`${e.id}/${p.id}`} onClick={() => (close(), setCreating(`${e.id}/${p.id}`))}>
-                <span className="grow">{p.name}</span>
-                {connected.length > 1 ? <span className="muted small">{machineLabel(e.id)}</span> : null}
-              </MenuItem>
-            ))
-          }
-        </MenuButton>
-        <button type="button" className="btn" disabled={!connected.some((e) => e.state.worktrees.size > 0)} onClick={() => setStarting(true)}>
-          Start agent
-        </button>
-        <button type="button" className="btn" disabled={!hostState.client} onClick={onInstant}>
-          <Icon icon={SquareTerminal} size={ICON.sm} /> New instant session
-        </button>
-      </div>
-      {starting ? (
-        <StartAgentDialog
-          entries={connected}
-          machineLabel={machineLabel}
-          storeOf={storeOf}
-          onClose={() => setStarting(false)}
-          onStarted={(m, wt, sessionId) => {
-            setStarting(false);
-            onOpenSession(m, wt, sessionId);
-          }}
-        />
-      ) : null}
-
       <NeedsYou items={items} onOpen={open} onRestart={onRestartAgent} />
 
       <div className="home-grid">
@@ -487,52 +450,3 @@ function MachinesCard({
   );
 }
 
-/** Quick action "Start agent": pick a worktree, then the kind (the worktree header's own menu). */
-function StartAgentDialog({
-  entries,
-  machineLabel,
-  storeOf,
-  onClose,
-  onStarted,
-}: {
-  entries: MachineEntry[];
-  machineLabel: (id: string) => string;
-  storeOf: (id: string) => Store;
-  onClose: () => void;
-  onStarted: (machineId: string, worktreeId: string, sessionId: string) => void;
-}) {
-  const options = entries.flatMap((e) =>
-    sortedProjects(e.state).flatMap((p) =>
-      projectWorktrees(e.state, p.id).map((w) => ({ value: `${e.id}\n${w.id}`, label: `${p.name} / ${worktreeLabel(w, p.name)}${entries.length > 1 ? ` · ${machineLabel(e.id)}` : ""}` })),
-    ),
-  );
-  const [pick, setPick] = useState(options[0]?.value ?? "");
-  const [m = "", wt = ""] = pick.split("\n");
-  const entry = entries.find((e) => e.id === m);
-  return (
-    <Dialog title="Start agent" onClose={onClose}>
-      <div className="inline-form">
-        <label className="field">
-          <span>Worktree</span>
-          <select className="input" value={pick} onChange={(e) => setPick(e.target.value)} data-autofocus>
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {entry && wt ? (
-          <StartAgentMenu
-            key={pick}
-            store={storeOf(m)}
-            state={entry.state}
-            worktreeId={wt}
-            disabled={!entry.state.client}
-            onStarted={(a) => (a.sessionId ? onStarted(m, wt, a.sessionId) : onClose())}
-          />
-        ) : null}
-      </div>
-    </Dialog>
-  );
-}

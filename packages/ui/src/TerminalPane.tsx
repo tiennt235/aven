@@ -59,12 +59,15 @@ export function TerminalPane({
   client,
   session,
   visible,
+  focusOnShow = true,
   onClose,
   onDistill,
 }: {
   client: AvenClient | null;
   session: Session;
   visible: boolean;
+  /** Take keyboard focus when shown (false for a tab coming to front in a tab group without focus). */
+  focusOnShow?: boolean;
   onClose: () => void;
   /** "Distill selection": the selected terminal text, for the knowledge flow. */
   onDistill?: ((text: string) => void) | undefined;
@@ -82,6 +85,8 @@ export function TerminalPane({
   useEffect(() => (client ? markOpen(session.id) : undefined), [client, session.id]);
   const distill = useRef(onDistill);
   distill.current = onDistill;
+  const focusOnShowRef = useRef(focusOnShow);
+  focusOnShowRef.current = focusOnShow;
   const pane = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const link = useRef<TerminalLink | null>(null);
@@ -439,7 +444,7 @@ export function TerminalPane({
   useEffect(() => {
     if (!visible) return;
     fit.current();
-    term.current?.focus();
+    if (focusOnShowRef.current) term.current?.focus();
     // A shown tab repaints all its rows: cells drawn before it was hidden
     // may point at atlas glyphs another terminal has since replaced, and
     // xterm's own refresh on show skips cells that did not change.
@@ -478,6 +483,7 @@ export function TerminalPane({
       ref={pane}
       hidden={!visible}
       data-session={session.id}
+      data-pane={`s:${session.id}`}
       data-drop={dropping ? "" : undefined}
       onDragOver={(e) => {
         if (!isFileDrag(e.dataTransfer)) return;

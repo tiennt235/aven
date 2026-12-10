@@ -19,6 +19,9 @@ describe("shortcuts", () => {
     expect(formatKeys("Mod+Alt+B", true)).toBe("⌥⌘B");
     expect(formatKeys("Mod+1 … 4", true)).toBe("⌘1 … 4");
     expect(formatKeys("Alt+Up", false)).toBe("Alt+Up");
+    expect(formatKeys("Mod+\\", true)).toBe("⌘\\");
+    expect(formatKeys("Mod+Alt+Shift+Left", true)).toBe("⌥⇧⌘Left");
+    expect(formatKeys("Mod+Shift+\\", false)).toBe("Ctrl+Shift+\\");
   });
 
   it("puts every shortcut in a known group", () => {

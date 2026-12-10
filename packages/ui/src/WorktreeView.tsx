@@ -1,11 +1,11 @@
 import { GitCompareArrows, PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
-import { MenuButton, MenuItem, MenuLabel } from "./primitives/Menu.js";
+import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { AgentStatus, type Agent, type Project, type Session, type Worktree } from "@aven/protocol";
 import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
@@ -24,8 +24,36 @@ import { NewTabButton } from "./kinds/NewTabButton.js";
 import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
 import { useAction } from "./useAction.js";
+import { DRAWER_QUERY, isMac, useMedia } from "./nav.js";
+import { formatKeys } from "./shortcuts.js";
+import { SplitView, type PaneSpec } from "./layout/SplitView.js";
+import { useLayout } from "./layout/useLayout.js";
+import { groupShortcut } from "./layout/keys.js";
+import {
+  activate,
+  canMoveToward,
+  closeGroup,
+  fileKey,
+  focus,
+  focusedGroup,
+  groupOf,
+  groups,
+  moveToward,
+  neighbor,
+  parseKey,
+  rects,
+  sessionKey,
+  splitWith,
+  type Dir,
+  type Group,
+  type TabKey,
+} from "./layout/tree.js";
 
-/** A worktree: a tab per terminal session and file, the + (new-tab menu), the details-panel toggle, then the active tab. */
+/**
+ * A worktree: a tab per terminal session and file in tab groups (split
+ * horizontally and vertically, layout/), each strip ending in + (the
+ * new-tab menu), the details-panel toggle at the top right, then the tabs.
+ */
 export function WorktreeView({
   store,
   state,
@@ -44,6 +72,7 @@ export function WorktreeView({
   fileTabs,
   fileActions,
   renderFile,
+  layoutKey,
 }: {
   store: Store;
   state: StoreState;
@@ -74,6 +103,8 @@ export function WorktreeView({
   };
   /** The viewer of one file tab; visible is false while another tab is in front. */
   renderFile?: (tab: FileTab, visible: boolean, control: (c: FileControl | null) => void) => ReactNode;
+  /** Where the tab-group layout is kept: `<machine>/<worktree id>`. */
+  layoutKey?: string;
 }) {
   const [withProfile, setWithProfile] = useState(false);
   // The + row's "…": an agent with a first prompt, or a profile.
@@ -86,11 +117,21 @@ export function WorktreeView({
   // Tabs closed with "Keep running in background" are left out until opened again.
   const sessions = all.filter((s) => !hidden.has(s.id));
   const hiddenHere = all.filter((s) => hidden.has(s.id));
-  const active = sessions.find((s) => s.id === activeSessionId) ?? sessions.at(-1);
-  const activeAgent = active?.agentId ? state.agents.get(active.agentId) : undefined;
   const files = fileTabs?.tabs ?? [];
-  /** The file tab in front, if any: then no terminal tab is selected. */
-  const activeFile = fileTabs?.active ? files.find((t) => t.path === fileTabs.active) : undefined;
+  const narrow = useMedia(DRAWER_QUERY);
+  // Tab groups: every tab has a place in the layout; the tab in front of the focused group is the app's active tab.
+  const { layout, update } = useLayout({
+    storeKey: layoutKey ?? worktree.id,
+    tabs: [...sessions.map((s) => sessionKey(s.id)), ...files.map((t) => fileKey(t.path))],
+    appActive: fileTabs?.active ? fileKey(fileTabs.active) : activeSessionId ? sessionKey(activeSessionId) : undefined,
+    onAppActivate: (k) => {
+      const { kind, id } = parseKey(k);
+      if (kind === "session") onActivate(id);
+      else fileActions?.activate(id);
+    },
+  });
+  const front = focusedGroup(layout).active;
+  const active = front?.startsWith("s:") ? sessions.find((s) => sessionKey(s.id) === front) : undefined;
   /** Each file viewer's save, for "Save" when closing a tab with unsaved edits. */
   const controls = useRef(new Map<string, FileControl>());
   const controlFor = useRef(new Map<string, (c: FileControl | null) => void>());
@@ -119,11 +160,29 @@ export function WorktreeView({
   const [confirm, setConfirm] = useState<string | null>(null);
   /** Stopped from a tab: shown as "stopping…", forgotten once they exit. */
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
-  // Keep the active tab visible when the strip overflows (many tabs, or the browser pane beside it).
-  const tabsEl = useRef<HTMLDivElement>(null);
+  // Keep each group's tab in front visible when its strip overflows (many tabs, or the browser pane beside it).
+  const rootEl = useRef<HTMLDivElement>(null);
+  const fronts = groups(layout)
+    .map((g) => g.active)
+    .join("|");
   useEffect(() => {
-    tabsEl.current?.querySelector(".tab.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [active?.id, browserOpen, activeFile?.path]);
+    for (const el of rootEl.current?.querySelectorAll(".wt-tabs .tab.active") ?? []) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [fronts, browserOpen]);
+  /** After a move or a keyboard switch: focus that tab's terminal or editor once it has its place. */
+  const pendingFocus = useRef<TabKey | null>(null);
+  useEffect(() => {
+    const k = pendingFocus.current;
+    if (!k) return;
+    pendingFocus.current = null;
+    const pane = [...(rootEl.current?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])].find((el) => el.dataset.pane === k);
+    const target = pane?.querySelector<HTMLElement>("textarea") ?? tabButton(k);
+    target?.focus();
+  });
+  const focusPane = (k: TabKey | null | undefined) => {
+    if (k) pendingFocus.current = k;
+  };
+  const tabButton = (k: TabKey) =>
+    [...(rootEl.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].find((el) => el.dataset.tab === k)?.querySelector<HTMLElement>('[role="tab"]') ?? null;
 
   const newShell = async () => {
     const s = await action.run(() => store.createSession(worktree.id, 120, 32));
@@ -134,8 +193,6 @@ export function WorktreeView({
     const a = await action.run(() => store.startAgent(worktree.id, kind, "", 120, 32));
     if (a?.sessionId) onActivate(a.sessionId);
   };
-  // Only the agent's current session restarts it (an older one is replaced on restart).
-  const activeEnded = Boolean(activeAgent && agentEnded(activeAgent) && activeAgent.sessionId === active?.id);
   /** Restart or resume an ended agent: its new session takes the ended tab's place. */
   const restart = async (a: Agent, resume: boolean) => {
     const next = await action.run(() => store.restartAgent(a.id, resume));
@@ -145,11 +202,7 @@ export function WorktreeView({
     await action.run(() => store.killSession(id, true));
   };
   const labelOf = (s: Session) => sessionLabel(s, s.agentId ? state.agents.get(s.agentId) : undefined);
-  const focusTab = (id: string) =>
-    [...(tabsEl.current?.querySelectorAll<HTMLElement>("[data-session]") ?? [])]
-      .find((el) => el.dataset.session === id)
-      ?.querySelector<HTMLElement>('[role="tab"]')
-      ?.focus();
+  const focusTab = (id: string) => tabButton(sessionKey(id))?.focus();
   /** × or middle-click: an exited tab closes; a running one asks first (Settings › Terminal), or stops. */
   const requestClose = (s: Session) => {
     if (isExited(s)) return void close(s.id);
@@ -169,9 +222,8 @@ export function WorktreeView({
   };
   const keep = (s: Session) => {
     setConfirm(null);
+    // Its group shows the tab beside it (useLayout tells the app).
     hideTab(s.id);
-    const next = sessions.filter((x) => x.id !== s.id).at(-1);
-    if (next && s.id === active?.id) onActivate(next.id);
   };
   const cancel = (id: string) => {
     setConfirm(null);
@@ -192,8 +244,409 @@ export function WorktreeView({
     if (confirm && (!confirming || isExited(confirming))) setConfirm(null);
   }, [confirm, confirming]);
 
+  // --- Tab groups (layout/): strips, panes, the tab menu and the group shortcuts ---
+
+  const sessionOf = (k: TabKey) => (k.startsWith("s:") ? sessions.find((s) => s.id === k.slice(2)) : undefined);
+  const fileOf = (k: TabKey) => (k.startsWith("f:") ? files.find((t) => t.path === k.slice(2)) : undefined);
+  const fileName = (t: FileTab) => baseName(t.diff ? t.diff.path : t.path);
+  const labelOfKey = (k: TabKey) => {
+    const s = sessionOf(k);
+    if (s) return labelOf(s);
+    const t = fileOf(k);
+    return t ? fileName(t) : "";
+  };
+  const allGroups = groups(layout);
+  const many = allGroups.length > 1;
+  // The details toggle ends the strip at the top-right corner of the main area.
+  const corner = (() => {
+    if (narrow) return layout.focused;
+    for (const [id, r] of rects(layout)) if (r.y < 1e-6 && r.x + r.w > 1 - 1e-6) return id;
+    return allGroups.at(-1)!.id;
+  })();
+  /** A tab's click: in front of its group, which takes focus (useLayout tells the app). */
+  const select = (k: TabKey) => update((l) => activate(l, k));
+
+  /** The tab menu: right-click, the Menu key or Shift+F10 on a tab. */
+  const [tabMenu, setTabMenu] = useState<{ key: TabKey; x: number; y: number } | null>(null);
+  const tabMenuProps = (k: TabKey) => ({
+    onContextMenu: (e: ReactMouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      setTabMenu({ key: k, ...menuPoint(e) });
+    },
+    onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => {
+      if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect();
+      setTabMenu({ key: k, x: r.left + 8, y: r.bottom });
+    },
+  });
+  const mac = isMac();
+  const keyHint = (keys: string) => <kbd className="tab-menu-key">{formatKeys(keys, mac)}</kbd>;
+  const renderTabMenu = (m: { key: TabKey; x: number; y: number }) => {
+    const g = groupOf(layout, m.key);
+    if (!g) return null;
+    const closeMenu = () => {
+      setTabMenu(null);
+      tabButton(m.key)?.focus();
+    };
+    const run = (fn: () => void) => () => {
+      setTabMenu(null);
+      fn();
+    };
+    const canSplit = g.tabs.length > 1;
+    const dirs: [Dir, string][] = [
+      ["left", "Move to group left"],
+      ["right", "Move to group right"],
+      ["up", "Move to group up"],
+      ["down", "Move to group down"],
+    ];
+    return (
+      <ContextMenu x={m.x} y={m.y} label={`${labelOfKey(m.key)} tab`} className="tab-menu" onClose={closeMenu}>
+        {narrow ? null : (
+          <>
+            <MenuItem disabled={!canSplit} title={canSplit ? undefined : "Needs another tab in this group"} onClick={run(() => (update((l) => splitWith(l, m.key, g.id, "right")), focusPane(m.key)))}>
+              <span>Split right</span>
+              {keyHint("Mod+\\")}
+            </MenuItem>
+            <MenuItem disabled={!canSplit} title={canSplit ? undefined : "Needs another tab in this group"} onClick={run(() => (update((l) => splitWith(l, m.key, g.id, "bottom")), focusPane(m.key)))}>
+              <span>Split down</span>
+              {keyHint("Mod+Shift+\\")}
+            </MenuItem>
+            <MenuSeparator />
+            {dirs.map(([d, label]) => (
+              <MenuItem key={d} disabled={!canMoveToward(layout, m.key, d)} onClick={run(() => (update((l) => moveToward(l, m.key, d)), focusPane(m.key)))}>
+                <span>{label}</span>
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+          </>
+        )}
+        <MenuItem disabled={!many} title="Its tabs join the group beside it; nothing stops" onClick={run(() => (update((l) => closeGroup(l, g.id)), focusPane(g.active)))}>
+          <span>Close group</span>
+        </MenuItem>
+      </ContextMenu>
+    );
+  };
+
+  // Cmd/Ctrl+\ (split right), +Shift (down), +Alt+arrows (focus a group), +Alt+Shift+arrows (move the tab).
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    const el = document.activeElement;
+    if (el?.closest('[role="dialog"], [role="alertdialog"], .menu')) return;
+    const s = groupShortcut(e, mac, Boolean(el?.closest(".xterm")), Boolean(el?.closest(".monaco-editor")));
+    if (!s || (narrow && s.kind !== "focus")) return;
+    const g = focusedGroup(layout);
+    if (s.kind === "focus") {
+      const n = neighbor(layout, g.id, s.dir);
+      if (!n) return;
+      e.preventDefault();
+      e.stopPropagation();
+      update((l) => focus(l, n.id));
+      focusPane(n.active);
+      return;
+    }
+    const k = g.active;
+    if (!k) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (s.kind === "split") update((l) => splitWith(l, k, g.id, s.side));
+    else update((l) => moveToward(l, k, s.dir));
+    focusPane(k);
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, []);
+
+  const renderSessionTab = (s: Session, g: Group) => {
+    const k = sessionKey(s.id);
+    const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
+    const exited = isExited(s);
+    const isStopping = stopping.has(s.id) && !exited;
+    const selected = g.active === k;
+    return (
+      <div
+        key={k}
+        data-session={s.id}
+        data-tab={k}
+        className={`tab ${selected ? "active" : ""} ${exited ? "exited" : ""}`}
+        onAuxClick={(e) => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          requestClose(s);
+        }}
+        // Middle button down would start autoscroll on some platforms.
+        onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+        {...tabMenuProps(k)}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selected}
+          className="tab-label"
+          onClick={() => select(k)}
+          title={[s.argv.join(" ") || s.title, bannerDetail(agent)].filter(Boolean).join("\n")}
+        >
+          {agent ? (
+            <StatusMark status={agent.status} small decorative />
+          ) : (
+            <span className="tab-glyph" aria-hidden>
+              <Icon icon={SquareTerminal} size={ICON.sm} />
+            </span>
+          )}
+          <span>{sessionLabel(s, agent)}</span>
+          <SkipsPromptsMark agent={agent} />
+          {isStopping ? (
+            <span className="tab-status">stopping…</span>
+          ) : agent ? (
+            <span className="tab-status">{agentStatusText(agent)}</span>
+          ) : null}
+          {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
+        </button>
+        <button
+          type="button"
+          className="tab-close"
+          aria-label={`Close ${sessionLabel(s, agent)}`}
+          title="Close"
+          data-asking={confirm === s.id ? "" : undefined}
+          disabled={isStopping}
+          onClick={() => requestClose(s)}
+        >
+          <Icon icon={X} />
+        </button>
+      </div>
+    );
+  };
+
+  const renderFileTab = (t: FileTab, g: Group) => {
+    const k = fileKey(t.path);
+    const name = fileName(t);
+    const rel = t.diff ? t.diff.path : t.path.startsWith(worktree.path + "/") ? t.path.slice(worktree.path.length + 1) : t.path;
+    const side = t.diff ? (t.diff.staged ? "staged" : "diff") : "";
+    const selected = g.active === k;
+    return (
+      <div
+        key={k}
+        data-file={t.path}
+        data-tab={k}
+        className={`tab file-tab ${selected ? "active" : ""} ${t.preview ? "preview" : ""}`}
+        onAuxClick={(e) => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          requestCloseFile(t);
+        }}
+        onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+        {...tabMenuProps(k)}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selected}
+          className="tab-label"
+          aria-label={`${name}${t.diff ? (t.diff.staged ? ", staged diff" : ", diff") : ""}${t.preview ? " (preview)" : ""}${t.dirty ? ", unsaved changes" : ""}`}
+          title={`${rel}${t.diff ? (t.diff.staged ? " · staged changes" : " · changes") : ""}${t.preview ? " (preview: double-click to keep)" : ""}`}
+          onClick={() => select(k)}
+          onDoubleClick={() => fileActions?.pin(t.path)}
+        >
+          <span className="tab-glyph" aria-hidden>
+            <Icon icon={t.diff ? GitCompareArrows : fileIcon(name)} size={ICON.sm} />
+          </span>
+          <span className="file-tab-name">{name}</span>
+          {side ? <span className="tab-status">{side}</span> : null}
+          {t.dirty ? <span className="dirty-dot" aria-hidden /> : null}
+        </button>
+        <button
+          type="button"
+          className="tab-close"
+          aria-label={`Close ${name}`}
+          title="Close"
+          data-asking={confirmFile === t.path ? "" : undefined}
+          onClick={() => requestCloseFile(t)}
+        >
+          <Icon icon={X} />
+        </button>
+      </div>
+    );
+  };
+
+  const ghost = (k: TabKey) => {
+    const s = sessionOf(k);
+    const agent = s?.agentId ? state.agents.get(s.agentId) : undefined;
+    const t = fileOf(k);
+    return (
+      <>
+        {agent ? (
+          <StatusMark status={agent.status} small decorative />
+        ) : (
+          <span className="tab-glyph">
+            <Icon icon={t ? (t.diff ? GitCompareArrows : fileIcon(fileName(t))) : SquareTerminal} size={ICON.sm} />
+          </span>
+        )}
+        <span>{labelOfKey(k)}</span>
+      </>
+    );
+  };
+
+  const renderStrip = (g: Group, n: number, count: number) => {
+    const focusedHere = g.id === layout.focused;
+    return (
+      <>
+        <div className="tabs wt-tabs" role="tablist" aria-label={count > 1 ? `Terminals, group ${n} of ${count}` : "Terminals"} onKeyDown={tablistKeys}>
+          {g.tabs.map((k) => {
+            const s = sessionOf(k);
+            if (s) return renderSessionTab(s, g);
+            const t = fileOf(k);
+            return t ? renderFileTab(t, g) : null;
+          })}
+          <NewTabButton
+            state={state}
+            browser={Boolean(onBrowserTab)}
+            disabled={!connected || action.busy}
+            onPick={(c) => {
+              // It opens into this group.
+              update((l) => focus(l, g.id));
+              if (c === "browser") onBrowserTab?.();
+              else void (c === "terminal" ? newShell() : newAgent(c));
+            }}
+            onMore={() => (update((l) => focus(l, g.id)), setWithPrompt(true))}
+          />
+          {focusedHere && action.error ? <span className="quiet tab-error">{action.error}</span> : null}
+        </div>
+        {focusedHere && hiddenHere.length > 0 ? (
+          <MenuButton
+            label={`${hiddenHere.length} hidden`}
+            buttonLabel={`${hiddenHere.length} hidden ${hiddenHere.length === 1 ? "tab" : "tabs"}`}
+            menuLabel="Hidden tabs"
+            buttonClassName="tab-hidden"
+            menuClassName="tab-hidden-menu"
+          >
+            {(closeMenu) => (
+              <>
+                <MenuLabel>Hidden in this window</MenuLabel>
+                {hiddenHere.map((s) => (
+                  <MenuItem
+                    key={s.id}
+                    onClick={() => {
+                      closeMenu();
+                      // It comes back in this group (the focused one).
+                      showTab(s.id);
+                      onActivate(s.id);
+                    }}
+                  >
+                    <span>Show {labelOf(s)}</span>
+                    {isExited(s) ? <span className="muted">exited {s.exitCode}</span> : null}
+                  </MenuItem>
+                ))}
+              </>
+            )}
+          </MenuButton>
+        ) : null}
+        {g.id === corner && onTogglePanel ? (
+          <div className="wt-strip-actions">
+            <IconButton
+              icon={PanelRight}
+              label={panelOpen ? "Hide worktree details" : "Show worktree details"}
+              aria-pressed={panelOpen}
+              aria-keyshortcuts="Control+Alt+B Meta+Alt+B"
+              onClick={onTogglePanel}
+            />
+          </div>
+        ) : null}
+      </>
+    );
+  };
+
+  const renderTop = (g: Group) => {
+    const first = g.id === allGroups[0]!.id;
+    const s = g.active ? sessionOf(g.active) : undefined;
+    const agent = s?.agentId ? state.agents.get(s.agentId) : undefined;
+    // Only the agent's current session restarts it (an older one is replaced on restart).
+    const ended = Boolean(agent && agentEnded(agent) && agent.sessionId === s?.id);
+    const confirmingFileHere = confirmingFile && g.tabs.includes(fileKey(confirmingFile.path)) ? confirmingFile : undefined;
+    const confirmingHere = confirming && g.tabs.includes(sessionKey(confirming.id)) ? confirming : undefined;
+    return (
+      <>
+        {confirmingFileHere ? (
+          <FileCloseConfirm
+            name={baseName(confirmingFileHere.path)}
+            onSave={() => void saveAndClose(confirmingFileHere.path)}
+            onDiscard={() => {
+              setConfirmFile(null);
+              fileActions?.close(confirmingFileHere.path);
+            }}
+            onCancel={() => {
+              setConfirmFile(null);
+              tabButton(fileKey(confirmingFileHere.path))?.focus();
+            }}
+          />
+        ) : null}
+
+        {confirmingHere ? (
+          <CloseConfirm label={labelOf(confirmingHere)} onStop={() => void stop(confirmingHere)} onKeep={() => keep(confirmingHere)} onCancel={() => cancel(confirmingHere.id)} />
+        ) : null}
+
+        {/* The worktree's own lines sit under the first group's strip. */}
+        {first ? (
+          <>
+            <SetupWaitBanners store={store} state={state} worktree={worktree} connected={connected} activeSessionId={active?.id} onActivate={onActivate} />
+            <NoSetupHint key={worktree.id} store={store} worktree={worktree} project={project} />
+          </>
+        ) : null}
+
+        {agent && (bannerDetail(agent) || ended) ? (
+          <div className={`agent-banner ${agent.status === AgentStatus.ERROR ? "error" : ""} ${ended ? "ended" : ""}`}>
+            <StatusBadge status={agent.status} />
+            <span className="grow">{bannerDetail(agent)}</span>
+            {ended ? <RestartActions agent={agent} busy={!connected || action.busy} onRestart={(resume) => void restart(agent, resume)} /> : null}
+          </div>
+        ) : null}
+      </>
+    );
+  };
+
+  const renderEmpty = () => (
+    <div className="terminals-empty">
+      {state.errors.sessions ? (
+        <ErrorState message={state.errors.sessions} className="centered" />
+      ) : (
+        <EmptyState className="centered">
+          {hiddenHere.length > 0
+            ? `${hiddenHere.length} hidden in this window: show them from "${hiddenHere.length} hidden", or open a shell with +.`
+            : "No terminals here. Open a shell with + or start an agent."}
+        </EmptyState>
+      )}
+    </div>
+  );
+
+  const panes: PaneSpec[] = [
+    ...sessions.map((s) => ({
+      key: sessionKey(s.id),
+      render: (visible: boolean, focused: boolean) => (
+        <TerminalPane
+          client={state.client}
+          session={s}
+          visible={visible}
+          focusOnShow={focused}
+          onClose={() => close(s.id)}
+          onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined}
+        />
+      ),
+    })),
+    ...(renderFile
+      ? files.map((t) => ({
+          key: fileKey(t.path),
+          render: (visible: boolean) => (
+            <div className="file-tab-pane" data-pane={fileKey(t.path)} hidden={!visible}>
+              {renderFile(t, visible, control(t.path))}
+            </div>
+          ),
+        }))
+      : []),
+  ];
+
   return (
-    <div className="worktree-view">
+    <div className="worktree-view" ref={rootEl}>
       {/* No header row: the sidebar row's tooltip has the branch, path, sha and state; the strip ends in the actions. */}
       <h1 className="visually-hidden">{worktreeLabel(worktree, project?.name)}</h1>
 
@@ -232,231 +685,25 @@ export function WorktreeView({
       <div className="wt-split">
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
         <div className="wt-main">
-          <div className="wt-tabbar">
-          <div className="tabs wt-tabs" role="tablist" aria-label="Terminals" ref={tabsEl} onKeyDown={tablistKeys}>
-            {sessions.map((s) => {
-              const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
-              const exited = isExited(s);
-              const isStopping = stopping.has(s.id) && !exited;
-              return (
-                <div
-                  key={s.id}
-                  data-session={s.id}
-                  className={`tab ${s.id === active?.id && !activeFile ? "active" : ""} ${exited ? "exited" : ""}`}
-                  onAuxClick={(e) => {
-                    if (e.button !== 1) return;
-                    e.preventDefault();
-                    requestClose(s);
-                  }}
-                  // Middle button down would start autoscroll on some platforms.
-                  onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={s.id === active?.id && !activeFile}
-                    className="tab-label"
-                    onClick={() => onActivate(s.id)}
-                    title={[s.argv.join(" ") || s.title, bannerDetail(agent)].filter(Boolean).join("\n")}
-                  >
-                    {agent ? (
-                      <StatusMark status={agent.status} small decorative />
-                    ) : (
-                      <span className="tab-glyph" aria-hidden>
-                        <Icon icon={SquareTerminal} size={ICON.sm} />
-                      </span>
-                    )}
-                    <span>{sessionLabel(s, agent)}</span>
-                    <SkipsPromptsMark agent={agent} />
-                    {isStopping ? (
-                      <span className="tab-status">stopping…</span>
-                    ) : agent ? (
-                      <span className="tab-status">{agentStatusText(agent)}</span>
-                    ) : null}
-                    {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
-                  </button>
-                  <button
-                    type="button"
-                    className="tab-close"
-                    aria-label={`Close ${sessionLabel(s, agent)}`}
-                    title="Close"
-                    data-asking={confirm === s.id ? "" : undefined}
-                    disabled={isStopping}
-                    onClick={() => requestClose(s)}
-                  >
-                    <Icon icon={X} />
-                  </button>
-                </div>
-              );
-            })}
-            {files.map((t) => {
-              const name = baseName(t.diff ? t.diff.path : t.path);
-              const rel = t.diff ? t.diff.path : t.path.startsWith(worktree.path + "/") ? t.path.slice(worktree.path.length + 1) : t.path;
-              const side = t.diff ? (t.diff.staged ? "staged" : "diff") : "";
-              return (
-                <div
-                  key={t.path}
-                  data-file={t.path}
-                  className={`tab file-tab ${t.path === activeFile?.path ? "active" : ""} ${t.preview ? "preview" : ""}`}
-                  onAuxClick={(e) => {
-                    if (e.button !== 1) return;
-                    e.preventDefault();
-                    requestCloseFile(t);
-                  }}
-                  onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={t.path === activeFile?.path}
-                    className="tab-label"
-                    aria-label={`${name}${t.diff ? (t.diff.staged ? ", staged diff" : ", diff") : ""}${t.preview ? " (preview)" : ""}${t.dirty ? ", unsaved changes" : ""}`}
-                    title={`${rel}${t.diff ? (t.diff.staged ? " · staged changes" : " · changes") : ""}${t.preview ? " (preview: double-click to keep)" : ""}`}
-                    onClick={() => fileActions?.activate(t.path)}
-                    onDoubleClick={() => fileActions?.pin(t.path)}
-                  >
-                    <span className="tab-glyph" aria-hidden>
-                      <Icon icon={t.diff ? GitCompareArrows : fileIcon(name)} size={ICON.sm} />
-                    </span>
-                    <span className="file-tab-name">{name}</span>
-                    {side ? <span className="tab-status">{side}</span> : null}
-                    {t.dirty ? <span className="dirty-dot" aria-hidden /> : null}
-                  </button>
-                  <button
-                    type="button"
-                    className="tab-close"
-                    aria-label={`Close ${name}`}
-                    title="Close"
-                    data-asking={confirmFile === t.path ? "" : undefined}
-                    onClick={() => requestCloseFile(t)}
-                  >
-                    <Icon icon={X} />
-                  </button>
-                </div>
-              );
-            })}
-            <NewTabButton
-              state={state}
-              browser={Boolean(onBrowserTab)}
-              disabled={!connected || action.busy}
-              onPick={(c) => (c === "browser" ? onBrowserTab?.() : void (c === "terminal" ? newShell() : newAgent(c)))}
-              onMore={() => setWithPrompt(true)}
-            />
-            {action.error ? <span className="quiet tab-error">{action.error}</span> : null}
-          </div>
-          {hiddenHere.length > 0 ? (
-            <MenuButton
-              label={`${hiddenHere.length} hidden`}
-              buttonLabel={`${hiddenHere.length} hidden ${hiddenHere.length === 1 ? "tab" : "tabs"}`}
-              menuLabel="Hidden tabs"
-              buttonClassName="tab-hidden"
-              menuClassName="tab-hidden-menu"
-            >
-              {(closeMenu) => (
-                <>
-                  <MenuLabel>Hidden in this window</MenuLabel>
-                  {hiddenHere.map((s) => (
-                    <MenuItem
-                      key={s.id}
-                      onClick={() => {
-                        closeMenu();
-                        showTab(s.id);
-                        onActivate(s.id);
-                      }}
-                    >
-                      <span>Show {labelOf(s)}</span>
-                      {isExited(s) ? <span className="muted">exited {s.exitCode}</span> : null}
-                    </MenuItem>
-                  ))}
-                </>
-              )}
-            </MenuButton>
-          ) : null}
-          <div className="wt-strip-actions">
-            {onTogglePanel ? (
-              <IconButton
-                icon={PanelRight}
-                label={panelOpen ? "Hide worktree details" : "Show worktree details"}
-                aria-pressed={panelOpen}
-                aria-keyshortcuts="Control+Alt+B Meta+Alt+B"
-                onClick={onTogglePanel}
-              />
-            ) : null}
-          </div>
-          </div>
-
-          {confirmingFile ? (
-            <FileCloseConfirm
-              name={baseName(confirmingFile.path)}
-              onSave={() => void saveAndClose(confirmingFile.path)}
-              onDiscard={() => {
-                setConfirmFile(null);
-                fileActions?.close(confirmingFile.path);
-              }}
-              onCancel={() => {
-                setConfirmFile(null);
-                [...(tabsEl.current?.querySelectorAll<HTMLElement>("[data-file]") ?? [])]
-                  .find((el) => el.dataset.file === confirmingFile.path)
-                  ?.querySelector<HTMLElement>('[role="tab"]')
-                  ?.focus();
-              }}
-            />
-          ) : null}
-
-          {confirming ? (
-            <CloseConfirm
-              label={labelOf(confirming)}
-              onStop={() => void stop(confirming)}
-              onKeep={() => keep(confirming)}
-              onCancel={() => cancel(confirming.id)}
-            />
-          ) : null}
-
-          <SetupWaitBanners store={store} state={state} worktree={worktree} connected={connected} activeSessionId={activeFile ? undefined : active?.id} onActivate={onActivate} />
-          <NoSetupHint key={worktree.id} store={store} worktree={worktree} project={project} />
-
-          {!activeFile && activeAgent && (bannerDetail(activeAgent) || activeEnded) ? (
-            <div className={`agent-banner ${activeAgent.status === AgentStatus.ERROR ? "error" : ""} ${activeEnded ? "ended" : ""}`}>
-              <StatusBadge status={activeAgent.status} />
-              <span className="grow">{bannerDetail(activeAgent)}</span>
-              {activeEnded ? <RestartActions agent={activeAgent} busy={!connected || action.busy} onRestart={(resume) => void restart(activeAgent, resume)} /> : null}
-            </div>
-          ) : null}
-
-          {renderFile && files.length > 0 ? (
-            <div className="file-tabs-body" hidden={!activeFile}>
-              {files.map((t) => (
-                <div key={t.path} className="file-tab-pane" hidden={t.path !== activeFile?.path}>
-                  {renderFile(t, t.path === activeFile?.path, control(t.path))}
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          <div className="terminals" hidden={Boolean(activeFile)}>
-            {sessions.map((s) => (
-              <TerminalPane key={s.id} client={state.client} session={s} visible={s.id === active?.id && !activeFile} onClose={() => close(s.id)} onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined} />
-            ))}
-            {sessions.length === 0 ? (
-              <div className="terminals-empty">
-                {state.errors.sessions ? (
-                  <ErrorState message={state.errors.sessions} className="centered" />
-                ) : (
-                  <EmptyState className="centered">
-                    {hiddenHere.length > 0
-                      ? `${hiddenHere.length} hidden in this window: show them from "${hiddenHere.length} hidden", or open a shell with +.`
-                      : "No terminals here. Open a shell with + or start an agent."}
-                  </EmptyState>
-                )}
-              </div>
-            ) : null}
-          </div>
+          <SplitView
+            layout={layout}
+            update={update}
+            narrow={narrow}
+            panes={panes}
+            renderStrip={renderStrip}
+            renderTop={renderTop}
+            renderEmpty={renderEmpty}
+            ghost={ghost}
+            groupLabel={(g) => g.tabs.map(labelOfKey).join(", ") || "No tabs"}
+            onMoved={focusPane}
+          />
         </div>
         {browserOpen ? browser : null}
       </div>
       {panelOpen && panelSheet && onTogglePanel ? <div className="ctx-scrim" aria-hidden onClick={onTogglePanel} /> : null}
       {panelOpen ? panel : null}
       </div>
+      {tabMenu ? renderTabMenu(tabMenu) : null}
     </div>
   );
 }

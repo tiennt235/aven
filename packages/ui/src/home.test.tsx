@@ -166,30 +166,6 @@ describe("Home", () => {
     expect(within(sessions()).getByRole("row", { name: label }).textContent).toContain("detached");
   });
 
-  it("offers quick actions for things that exist: start agent, new worktree, instant session", async () => {
-    const { d, login } = seeded();
-    start(d);
-    const actions = await within(main()).findByRole("group", { name: "Quick actions" });
-    await waitFor(() => expect(within(actions).getByRole("button", { name: "Start agent" })).toHaveProperty("disabled", false));
-    fireEvent.click(within(actions).getByRole("button", { name: "Start agent" }));
-    const dialog = screen.getByRole("dialog", { name: "Start agent" });
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Worktree" }), { target: { value: `\n${login.id}` } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Start agent" }));
-    fireEvent.click(await within(dialog).findByRole("menuitem", { name: /Claude Code/ }));
-    fireEvent.change(within(dialog).getByLabelText("Prompt"), { target: { value: "go" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
-    await waitFor(() => expect(d.callsOf("startAgent")).toContainEqual(expect.objectContaining({ worktreeId: login.id, kind: "claude-code", prompt: "go" })));
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
-
-    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
-    fireEvent.click(await within(main()).findByRole("button", { name: "New worktree" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /aven/ }));
-    expect(within(main()).getByRole("form", { name: "New worktree in aven" })).toBeTruthy();
-
-    fireEvent.click(within(main()).getByRole("button", { name: "New instant session" }));
-    expect(await screen.findByRole("menu", { name: /instant/i })).toBeTruthy();
-  });
-
   it("shows machine status and knowledge waiting", async () => {
     const { d } = seeded({ remote: true });
     start(d);

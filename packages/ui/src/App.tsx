@@ -1007,7 +1007,6 @@ export function App({
                   nav.setPanelOpen(true);
                   nav.openWorktree(m, id);
                 }}
-                onInstant={() => setInstantStart((n) => n + 1)}
                 forwards={
                   <ForwardsCard
                     entries={entries}

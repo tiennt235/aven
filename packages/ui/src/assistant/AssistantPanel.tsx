@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
-import { ArrowUp, History, Square, SquarePen, Trash2, X } from "lucide-react";
+import { AppWindow, ArrowUp, BookOpen, GitBranch, History, Square, SquarePen, Trash2, X } from "lucide-react";
 import type { AgentKind, AgentProfile, AssistantThread } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
 import { age } from "../model.js";
@@ -33,7 +33,7 @@ export interface AssistantPanelProps {
 }
 
 /**
- * The AVEN assistant (docs/specs/assistant.md §5): a right-side panel,
+ * The Aven assistant (docs/specs/assistant.md §5): a right-side panel,
  * 360 to 480px and resizable, or a full-screen sheet on phones. Focus moves
  * into the composer on open and back where it was on close; Escape closes.
  */
@@ -83,7 +83,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
       ref={root}
       className={`asst-panel ${sheet ? "sheet" : ""}`}
       data-fab-avoid
-      aria-label="AVEN assistant"
+      aria-label="Aven assistant"
       style={sheet ? undefined : { width: s.width }}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -150,7 +150,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
             <div className="asst-empty">
               <p className="asst-empty-title">Ask about your workspace</p>
               <p className="muted">
-                AVEN reads your machines, projects, agents, pull requests and notes through your own {cliName(cli)} CLI. It changes nothing without asking.
+                Aven reads your machines, projects, agents, pull requests and notes through your own {cliName(cli)} CLI. It changes nothing without asking.
               </p>
               <ul className="asst-suggestions" aria-label="Suggestions">
                 {suggestions.map((q) => (
@@ -194,7 +194,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
         running={running}
         canStop={Boolean(run)}
         disabled={!s.connected}
-        chip={attach ? route.label : null}
+        chip={attach ? route : null}
         onRemoveChip={() => setChipOff(route.key)}
         onSend={(t) => {
           setMode("chat");
@@ -322,7 +322,8 @@ function Composer({
   running: boolean;
   canStop: boolean;
   disabled: boolean;
-  chip: string | null;
+  /** The place sent with the message, or null when the user removed it. */
+  chip: Pick<RouteContext, "label" | "mark"> | null;
   onRemoveChip: () => void;
   onSend: (text: string) => boolean;
   onStop: () => void;
@@ -357,8 +358,9 @@ function Composer({
       {chip ? (
         <div className="asst-chip-row">
           <span className="asst-chip" title="Sent with your message">
-            <span className="ellipsis">{chip}</span>
-            <button type="button" className="asst-chip-x" aria-label={`Remove context: ${chip}`} onClick={onRemoveChip}>
+            <ChipMark mark={chip.mark} />
+            <span className="ellipsis">{chip.label}</span>
+            <button type="button" className="asst-chip-x" aria-label={`Remove context: ${chip.label}`} onClick={onRemoveChip}>
               <Icon icon={X} size={12} />
             </button>
           </span>
@@ -368,7 +370,7 @@ function Composer({
         <textarea
           ref={inputRef}
           className="input asst-input"
-          aria-label="Message AVEN"
+          aria-label="Message Aven"
           placeholder={disabled ? "Not connected" : "Ask about your workspace"}
           rows={1}
           value={text}
@@ -427,4 +429,10 @@ function ResizeHandle({ width, onWidth }: { width: number; onWidth: (w: number) 
       onKeyDown={key}
     />
   );
+}
+
+/** The chip's leading mark: the agent's product mark, else what kind of place it is. Decorative: the text names it. */
+function ChipMark({ mark }: { mark: RouteContext["mark"] }) {
+  if (mark.type === "agent") return <KindIcon kind={mark.kind} size={12} />;
+  return <Icon icon={mark.type === "worktree" ? GitBranch : mark.type === "knowledge" ? BookOpen : AppWindow} size={12} />;
 }

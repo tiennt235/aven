@@ -379,7 +379,7 @@ describe("opening a worktree with a waiting agent", () => {
     press({ code: "Digit1", key: "1", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Home"));
     fireEvent.click(within(sidebar()).getByText("fix-login"));
-    await waitFor(() => expect(within(terminals()).getByRole("tab", { selected: true }).textContent).toContain("claude-code"));
+    await waitFor(() => expect(within(terminals()).getByRole("tab", { selected: true }).textContent).toContain("Claude Code"));
     // Once no agent waits, the last tab used (the shell) is back.
     fireEvent.click(within(terminals()).getByRole("tab", { name: /zsh/ }));
     press({ code: "Digit1", key: "1", ctrlKey: true });

@@ -1,5 +1,6 @@
 import { AssistantActionStatus, type AssistantAction, type AssistantToolCall } from "@aven/protocol";
 import { HOST } from "../fleet.js";
+import { kindLabel } from "../kinds/kindLabel.js";
 import { worktreeLabel } from "../model.js";
 import type { StoreState } from "../store.js";
 import type { View } from "../view.js";
@@ -22,8 +23,17 @@ export const cliName = (id: string) => ASSISTANT_CLIS.find((c) => c.id === id)?.
 export function activityLine(tools: readonly AssistantToolCall[]): string {
   const parts: string[] = [];
   let verb = "";
+  // Proposals are cards of their own; the line counts them when there is more than one ("Proposed 2 actions").
+  const proposals = tools.filter((t) => !t.isError && /^Proposed:/.test(t.summary)).length;
+  let counted = false;
   for (const t of tools) {
     if (t.isError) continue;
+    if (proposals > 1 && /^Proposed:/.test(t.summary)) {
+      if (!counted) parts.push(`Proposed ${proposals} actions`);
+      counted = true;
+      verb = "";
+      continue;
+    }
     const s = (t.summary || t.name.replace(/_/g, " ")).trim();
     const m = /^(\w+) (.+)$/.exec(s);
     if (m && m[1] === verb) parts.push(m[2]!);
@@ -73,8 +83,10 @@ export interface AssistantContextInit {
 export interface RouteContext {
   /** Identity of the place; the chip comes back when it changes. */
   key: string;
-  /** Chip text, e.g. "worktree auth-fix". */
+  /** Chip text, the place's own name: "Home", "auth-fix", "Claude Code · auth-fix". */
   label: string;
+  /** What the place is, for the chip's leading mark: a page, a worktree, a worktree's knowledge, or an agent of a kind. */
+  mark: { type: "page" | "worktree" | "knowledge" } | { type: "agent"; kind: string };
   context: AssistantContextInit;
   /** Facts the empty state picks suggestions from. */
   has: { agent?: string; pr?: boolean; failing?: boolean; worktree?: string; machine?: string };
@@ -103,9 +115,10 @@ export function routeContext(view: View, machine: string, state: StoreState | nu
       const pr = state.prs.get(w.id)?.pullRequest;
       return {
         key: `${machine}/wt/${w.id}/${agent?.id ?? ""}`,
-        label: agent ? `agent ${agent.profile || agent.kind} · ${label}` : `worktree ${label}${onMachine}`,
+        label: agent ? `${agent.profile || kindLabel(agent.kind, state.agentKinds)} · ${label}` : `${label}${onMachine}`,
+        mark: agent ? { type: "agent", kind: agent.kind } : { type: "worktree" },
         context: { ...base, projectId: w.projectId, worktreeId: w.id, agentId: agent?.id ?? "" },
-        has: { agent: agent ? agent.profile || agent.kind : undefined, pr: Boolean(pr), failing: pr ? pr.checksFailed > 0 : false, worktree: label, machine: machine ? machineName : undefined },
+        has: { agent: agent ? agent.profile || kindLabel(agent.kind, state.agentKinds) : undefined, pr: Boolean(pr), failing: pr ? pr.checksFailed > 0 : false, worktree: label, machine: machine ? machineName : undefined },
       };
     }
   }
@@ -116,6 +129,7 @@ export function routeContext(view: View, machine: string, state: StoreState | nu
       return {
         key: `${machine}/kn/${w.id}`,
         label: `Knowledge · ${label}`,
+        mark: { type: "knowledge" },
         context: { ...base, projectId: w.projectId, worktreeId: w.id },
         has: { worktree: label },
       };
@@ -124,7 +138,8 @@ export function routeContext(view: View, machine: string, state: StoreState | nu
   const page = pageNames[view.kind];
   return {
     key: `${machine}/${view.kind}`,
-    label: `page ${page}${onMachine}`,
+    label: `${page}${onMachine}`,
+    mark: { type: "page" },
     context: base,
     has: { machine: machine ? machineName : undefined },
   };
@@ -263,6 +278,8 @@ export interface ActionParam {
   long?: boolean;
   /** The id behind a name, for the tooltip. */
   id?: string;
+  /** An agent kind id: the card shows the product's mark and display name (value holds the display name). */
+  kind?: string;
 }
 
 const yesNo = (v: unknown) => (v ? "yes" : "no");
@@ -289,7 +306,7 @@ export function actionParams(a: AssistantAction): ActionParam[] {
         return [
           { label: "Worktree", value: s(p.worktree), id: s(p.worktree_id) },
           p.profile ? { label: "Profile", value: s(p.profile) } : null,
-          { label: "Kind", value: s(p.kind) },
+          { label: "Agent", value: kindLabel(s(p.kind)), kind: s(p.kind) },
           Array.isArray(p.argv) && p.argv.length ? { label: "Command", value: p.argv.map(s).join(" ") } : null,
           { label: "Prompt", value: s(p.prompt) || "none", long: Boolean(p.prompt) },
           // Set by the daemon when the kind has a skip-permissions flag; absent for shell and older daemons.

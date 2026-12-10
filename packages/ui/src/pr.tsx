@@ -1,8 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, GitPullRequestIcon } from "@primer/octicons-react";
+import { CheckIcon, EyeIcon, FileDiffIcon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, GitPullRequestIcon, MarkGithubIcon } from "@primer/octicons-react";
 import { RotateCw, X } from "lucide-react";
 import { ICON, Octicon, type OcticonGlyph } from "./icons.js";
 import { KindIcon } from "./kinds/kindIcons.js";
+import { kindLabel } from "./kinds/kindLabel.js";
+import { useTooltip } from "./primitives/Tooltip.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { displaySafe, pasteSafe, type PasteSafe } from "./paste.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
@@ -52,12 +54,13 @@ const checksText: Record<ChecksState, string> = {
   [ChecksState.FAILURE]: "failing",
 };
 
-const review: Record<ReviewDecision, { icon: string; text: string; cls: string } | null> = {
+/** The review decision in words, with GitHub's own Octicon for it (decorative: the words name it). */
+const review: Record<ReviewDecision, { icon: OcticonGlyph; text: string; cls: string } | null> = {
   [ReviewDecision.UNSPECIFIED]: null,
   [ReviewDecision.NONE]: null,
-  [ReviewDecision.REVIEW_REQUIRED]: { icon: "○", text: "review required", cls: "muted" },
-  [ReviewDecision.APPROVED]: { icon: "✓", text: "approved", cls: "ok" },
-  [ReviewDecision.CHANGES_REQUESTED]: { icon: "!", text: "changes requested", cls: "bad" },
+  [ReviewDecision.REVIEW_REQUIRED]: { icon: EyeIcon, text: "review required", cls: "muted" },
+  [ReviewDecision.APPROVED]: { icon: CheckIcon, text: "approved", cls: "ok" },
+  [ReviewDecision.CHANGES_REQUESTED]: { icon: FileDiffIcon, text: "changes requested", cls: "bad" },
 };
 
 function checksClass(s: ChecksState): string {
@@ -97,8 +100,8 @@ export function PrBadge({ entry }: { entry: WorktreePullRequest | undefined }) {
         <span className={`checks-dot ${checksClass(pr.checksState)}`} aria-hidden />
       ) : null}
       {r ? (
-        <span className={`review-icon ${r.cls}`} aria-hidden>
-          {r.icon}
+        <span className={`review-icon ${r.cls}`}>
+          <Octicon icon={r.icon} size={12} />
         </span>
       ) : null}
     </span>
@@ -197,15 +200,28 @@ function PrSummary({
           <span className="muted">#{pr.number}</span> {displaySafe(pr.title)}
         </a>
         <span className="pr-facts">
-          <span className={`checks ${checksClass(pr.checksState)}`} title={`checks ${checksText[pr.checksState]}`}>
+          <span className="checks" title={`checks ${checksText[pr.checksState]}`}>
             <span className={`checks-dot ${checksClass(pr.checksState)}`} aria-hidden />
-            {pr.checksTotal > 0
-              ? `${pr.checksPassed}/${pr.checksTotal} passed${pr.checksFailed ? `, ${pr.checksFailed} failed` : ""}${pr.checksPending ? `, ${pr.checksPending} pending` : ""}`
-              : checksText[pr.checksState]}
+            {pr.checksTotal > 0 ? (
+              <span>
+                {pr.checksPassed}/{pr.checksTotal} passed
+                {pr.checksFailed ? (
+                  <>
+                    , <span className="bad">{pr.checksFailed} failed</span>
+                  </>
+                ) : null}
+                {pr.checksPending ? `, ${pr.checksPending} pending` : null}
+              </span>
+            ) : (
+              checksText[pr.checksState]
+            )}
           </span>
           {r ? (
-            <span className={`review ${r.cls}`}>
-              {r.icon} {r.text}
+            <span className="review">
+              <span className={`review-icon ${r.cls}`}>
+                <Octicon icon={r.icon} size={ICON.sm} />
+              </span>
+              <span className={r.cls === "bad" ? "bad" : undefined}>{r.text}</span>
             </span>
           ) : null}
           {pr.unresolvedThreads > 0 ? (
@@ -214,6 +230,7 @@ function PrSummary({
             </span>
           ) : null}
           {pr.state === PullRequestState.OPEN ? <MergeState m={pr.mergeable} /> : null}
+          <GithubLink href={pr.url} label={`Open #${pr.number} on GitHub`} />
           {refresh}
         </span>
       </div>
@@ -224,6 +241,19 @@ function PrSummary({
           ))}
         </ul>
       ) : null}
+    </>
+  );
+}
+
+/** An icon link to a page on GitHub: GitHub's own mark, the label as its accessible name and tooltip. */
+function GithubLink({ href, label }: { href: string; label: string }) {
+  const { anchorProps, tooltip } = useTooltip<HTMLAnchorElement>(label, false);
+  return (
+    <>
+      <a className="icon-btn" href={href} target="_blank" rel="noreferrer" aria-label={label} {...anchorProps}>
+        <Octicon icon={MarkGithubIcon} size={ICON.sm} />
+      </a>
+      {tooltip}
     </>
   );
 }
@@ -304,7 +334,7 @@ function CheckRunRow({
     const p = logPrompt(l);
     const ok = await action.run(async () => (await sendToAgent(store, target, p.text), true));
     if (ok) {
-      setNote(sentNote(`Sent to ${target.kind}.`, p));
+      setNote(sentNote(`Sent to ${kindLabel(target.kind, state.agentKinds)}.`, p));
       onActivate(target.sessionId);
     }
   };
@@ -314,7 +344,7 @@ function CheckRunRow({
     const ok = await action.run(async () => (await sendToAgent(store, a, p.text), true));
     if (ok) {
       setLog(null);
-      setNote(sentNote(`Sent to ${a.kind}.`, p));
+      setNote(sentNote(`Sent to ${kindLabel(a.kind, state.agentKinds)}.`, p));
       onActivate(a.sessionId);
     }
   };
@@ -323,7 +353,7 @@ function CheckRunRow({
     const a = await action.run(() => store.startAgent(worktree.id, kind, p.text, 120, 32));
     if (a) {
       setLog(null);
-      setNote(sentNote(`Started ${a.kind} with the log.`, p));
+      setNote(sentNote(`Started ${kindLabel(a.kind, state.agentKinds)} with the log.`, p));
       onActivate(a.sessionId);
     }
   };
@@ -359,7 +389,7 @@ function CheckRunRow({
           {busyAgents.map((a) => (
             <button key={a.id} type="button" className="btn small-btn" onClick={() => sendTo(a)}>
               <KindIcon kind={a.kind} size={ICON.sm} />
-              Send to {a.kind} ({statusLabel(a.status)})
+              Send to {kindLabel(a.kind, state.agentKinds)} ({statusLabel(a.status)})
             </button>
           ))}
           {kinds.map((k) => (

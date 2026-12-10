@@ -1,4 +1,4 @@
-// Package assistant is the AVEN assistant (docs/specs/assistant.md): a chat
+// Package assistant is the Aven assistant (docs/specs/assistant.md): a chat
 // that runs the user's own agent CLI (Claude Code or Codex) headless on the
 // host. The CLI reads Aven's state through `avend mcp`, a stdio MCP server
 // that forwards each tool call to this service with the run's one-time

@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CloneFailureKind, ErrorCode, AvenError, type CloneFailure, type CloneProgress, type Project } from "@aven/protocol";
+import { MarkGithubIcon } from "@primer/octicons-react";
+import { FolderOpen, FolderPlus } from "lucide-react";
 import { describeError } from "../errors.js";
+import { Icon, ICON, Octicon } from "../icons.js";
 import type { PickDirectory } from "../forms.js";
 import { Dialog } from "../primitives/Dialog.js";
 import { Tabs, panelProps } from "../primitives/Tabs.js";
@@ -123,9 +126,33 @@ export function AddProjectDialog({
             value={tab}
             onChange={(t) => !cloning && setTab(t)}
             items={[
-              { id: "folder", label: "Existing folder" },
-              { id: "clone", label: "Clone from GitHub" },
-              { id: "new", label: "New project" },
+              {
+                id: "folder",
+                label: (
+                  <>
+                    <Icon icon={FolderOpen} size={ICON.sm} />
+                    Existing folder
+                  </>
+                ),
+              },
+              {
+                id: "clone",
+                label: (
+                  <>
+                    <Octicon icon={MarkGithubIcon} size={ICON.sm} />
+                    Clone from GitHub
+                  </>
+                ),
+              },
+              {
+                id: "new",
+                label: (
+                  <>
+                    <Icon icon={FolderPlus} size={ICON.sm} />
+                    New project
+                  </>
+                ),
+              },
             ]}
           />
           <div {...panelProps(idPrefix, tab)} className="add-project-panel">

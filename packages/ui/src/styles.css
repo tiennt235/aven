@@ -45,7 +45,7 @@
   unicode-range: U+2190-21FF, U+2300-23FF, U+2500-259F, U+25A0-25FF, U+2600-26FF, U+2700-27BF, U+E0A0-E0D7;
 }
 
-/* Tokens: see DESIGN.md. Dark values are the AVEN brief's; light is derived
+/* Tokens: see DESIGN.md. Dark values are the Aven brief's; light is derived
    from the same green-grey family. tokens.test.ts checks every text token
    for WCAG AA (4.5:1) on --background, --surface and --surface-elevated
    of its theme, and --control-border for 3:1. --subtle-foreground is AA on
@@ -252,7 +252,8 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 .inbox-btn .badge { flex: none; }
 .inbox-root .popover { width: 360px; max-height: min(480px, 70vh); padding: 0; display: flex; flex-direction: column; }
 .inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--border); }
-.inbox-head h2 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+/* A panel title, not a sidebar group label: the popover sits inside .sidebar, whose h2 rule is micro caps. */
+.inbox-head h2, .sidebar .inbox-head h2 { margin: 0; padding: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--foreground); }
 .inbox-root .state-block { margin: 12px; }
 .notice-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; }
 .notice {
@@ -782,7 +783,7 @@ textarea.input { resize: vertical; }
 .checks-dot.ok { background: var(--success); }
 .checks-dot.pending { background: transparent; border: 1.5px solid var(--warning); }
 .checks-dot.bad { background: var(--danger); border-radius: var(--radius-xs); }
-.review-icon { font-weight: 600; font-family: var(--font-code); }
+.review-icon { display: inline-flex; flex: none; }
 .review-icon.ok { color: var(--success); }
 .review-icon.bad { color: var(--danger); }
 .review-icon.muted { color: var(--muted-foreground); }
@@ -802,7 +803,8 @@ textarea.input { resize: vertical; }
 .pr-title:hover { text-decoration: underline; }
 .pr-facts { display: flex; align-items: center; gap: 12px; margin-left: auto; color: var(--muted-foreground); white-space: nowrap; }
 .pr-facts .checks { display: inline-flex; align-items: center; gap: 4px; }
-.pr-facts .checks.bad { color: var(--danger); }
+.pr-facts .review { display: inline-flex; align-items: center; gap: 4px; }
+.pr-facts .bad { color: var(--danger); }
 .small-btn { min-height: 24px; padding: 2px 8px; font-size: var(--text-xs); }
 .check-runs { list-style: none; margin: 0; padding: 0 0 0 2px; display: flex; flex-direction: column; gap: 4px; }
 .check-run a { color: var(--foreground); }

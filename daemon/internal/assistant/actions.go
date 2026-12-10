@@ -581,7 +581,7 @@ func proposeStartAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*
 		if k.Command != "" && !k.Installed {
 			return nil, rpc.InvalidArgument("%s is not installed on %s", k.DisplayName, t.label)
 		}
-		p.Kind, who = k.Id, k.Id
+		p.Kind, who = k.Id, kindName(k)
 	}
 	if cmd := strings.TrimSpace(a.Command); cmd != "" {
 		p.Argv = strings.Fields(cmd)
@@ -645,6 +645,28 @@ func (e *toolEnv) liveAgent(ctx context.Context, t target, id string) (*avenv1.A
 	return ag, label, nil
 }
 
+// kindName is how cards name an agent kind: its display name ("Claude Code"), else its id.
+func kindName(k *avenv1.AgentKind) string {
+	if k.DisplayName != "" {
+		return k.DisplayName
+	}
+	return k.Id
+}
+
+// kindDisplayName names an agent kind of machine t as cards show it; the id when the kinds cannot be read.
+func (e *toolEnv) kindDisplayName(ctx context.Context, machine, id string) string {
+	resp, err := e.call(ctx, machine, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgentKinds{ListAgentKinds: &avenv1.ListAgentKindsRequest{}}})
+	if err != nil {
+		return id
+	}
+	for _, k := range resp.GetAgentKindList().GetKinds() {
+		if k.Id == id {
+			return kindName(k)
+		}
+	}
+	return id
+}
+
 // findAgent finds an agent on machine t, and the label cards name it by.
 func (e *toolEnv) findAgent(ctx context.Context, t target, id string) (*avenv1.Agent, string, error) {
 	id, err := required("agent", id)
@@ -661,7 +683,7 @@ func (e *toolEnv) findAgent(ctx context.Context, t target, id string) (*avenv1.A
 		}
 		label := ag.Profile
 		if label == "" {
-			label = ag.Kind
+			label = e.kindDisplayName(ctx, t.id, ag.Kind)
 		}
 		if b := e.branches(ctx, t.id)[ag.WorktreeId]; b != "" {
 			label += " on " + b

@@ -35,9 +35,9 @@ export interface ProfilesPanelProps {
   client: ProfilesClient;
   /** Changes each time quick create asks for a new profile: the New menu opens. */
   openNew?: number | undefined;
-  /** AVEN's Edit…: open this profile unsaved; a saved one of that name when replace. */
+  /** Aven's Edit…: open this profile unsaved; a saved one of that name when replace. */
   draft?: ProfileDraftRequest | undefined;
-  /** Saved elsewhere (AVEN's Save): reload, then select it. */
+  /** Saved elsewhere (Aven's Save): reload, then select it. */
   saved?: { name: string; seq: number } | undefined;
 }
 
@@ -46,7 +46,7 @@ export interface ProfilesPanelProps {
  * template. seq keys the editor, so picking New again starts over.
  */
 type Selection =
-  | { name: string; /** Unsaved edits from AVEN to show over the saved profile. */ draft?: AgentProfile; seq?: number }
+  | { name: string; /** Unsaved edits from Aven to show over the saved profile. */ draft?: AgentProfile; seq?: number }
   | { template: AgentProfile | null; seq: number; fromAssistant?: boolean }
   | null;
 
@@ -186,7 +186,7 @@ export function ProfilesPanel({ client, openNew, draft, saved }: ProfilesPanelPr
   );
 }
 
-/** Where AVEN's draft opens: over the saved profile it replaces, or as a new one. */
+/** Where Aven's draft opens: over the saved profile it replaces, or as a new one. */
 function draftSelection(d: ProfileDraftRequest | undefined): Selection {
   if (!d) return null;
   return d.replace ? { name: d.profile.name, draft: d.profile, seq: d.seq } : { template: d.profile, seq: d.seq, fromAssistant: true };
@@ -249,9 +249,9 @@ function ProfileEditor({
   profile: AgentProfile | null;
   /** Prefills a new profile; ignored when editing one. */
   template?: AgentProfile | null;
-  /** Unsaved values to show over profile (AVEN's Edit…). */
+  /** Unsaved values to show over profile (Aven's Edit…). */
   proposed?: AgentProfile | undefined;
-  /** The template is AVEN's proposal, not a built-in one. */
+  /** The template is Aven's proposal, not a built-in one. */
   fromAssistant?: boolean | undefined;
   /** Names already taken; a new profile may not reuse one. */
   existing?: string[];
@@ -270,7 +270,7 @@ function ProfileEditor({
   const save = useAction();
 
   // A reload after saving brings a new profile object: show what was stored.
-  // Not the first one: that may carry AVEN's unsaved draft.
+  // Not the first one: that may carry Aven's unsaved draft.
   const shown = useRef(profile);
   useEffect(() => {
     if (profile && profile !== shown.current) {
@@ -319,7 +319,7 @@ function ProfileEditor({
       </div>
       {draftFromAssistant && (dirty || !profile) ? (
         <p className="profile-draft-note" role="status">
-          {profile ? "AVEN's proposed changes, not saved yet. Save replaces the profile; picking another profile drops them." : "AVEN's proposed profile, not saved yet."}
+          {profile ? "Aven's proposed changes, not saved yet. Save replaces the profile; picking another profile drops them." : "Aven's proposed profile, not saved yet."}
         </p>
       ) : null}
       <div className="tabs profile-tabs" role="tablist" aria-label="Profile editor" onKeyDown={tablistKeys}>

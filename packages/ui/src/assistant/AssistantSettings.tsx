@@ -67,7 +67,7 @@ export function AssistantSettingsSection({ store, kinds }: { store: AssistantSto
       <p className="quiet">
         The assistant runs your own CLI headless on this computer, with read access to Aven through a local MCP server. The model is passed to
         the CLI's own --model flag. Open it with {isMac() ? "⌘J" : "Ctrl+J"} or the sidebar's
-        <Icon icon={Sparkles} size={ICON.sm} /> Ask AVEN.
+        <Icon icon={Sparkles} size={ICON.sm} /> Ask Aven.
       </p>
       {error ? <p className="form-error">{error}</p> : saved ? <p className="quiet" role="status">{saved}</p> : null}
       {confirm ? (
@@ -124,11 +124,11 @@ export function AssistantButton({ store }: { store: AssistantStore }) {
       className="foot-btn asst-btn"
       aria-keyshortcuts="Meta+J Control+J"
       aria-pressed={open}
-      title={`Ask AVEN (${keys})`}
+      title={`Ask Aven (${keys})`}
       onClick={() => store.toggle()}
     >
       <Icon icon={Sparkles} size={ICON.md} />
-      <span className="nav-label grow">Ask AVEN</span>
+      <span className="nav-label grow">Ask Aven</span>
       <kbd className="nav-label palette-kbd">{keys}</kbd>
     </button>
   );

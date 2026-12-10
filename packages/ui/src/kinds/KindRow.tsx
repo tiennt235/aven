@@ -6,19 +6,13 @@ import { useOverlay } from "../overlay.js";
 import { moveFocus } from "../primitives/focus.js";
 import type { StoreState } from "../store.js";
 import { KindIcon } from "./kindIcons.js";
+import { kindLabel } from "./kindLabel.js";
 import "./kindRow.css";
 
 /** What a new tab can be: "terminal", "browser" (a tab in the browser pane) or a daemon AgentKind id. */
 export type KindChoice = string;
 /** icon: a Lucide icon for "…"; every kind draws KindIcon (the products' own marks). */
 type ChoiceDef = { id: KindChoice; label: string; icon?: LucideIcon };
-const KNOWN: Record<string, ChoiceDef> = {
-  terminal: { id: "terminal", label: "Terminal" },
-  "claude-code": { id: "claude-code", label: "Claude Code" },
-  codex: { id: "codex", label: "Codex" },
-  gemini: { id: "gemini", label: "Gemini CLI" },
-  browser: { id: "browser", label: "Browser tab" },
-};
 const MORE: ChoiceDef = { id: "more", label: "Start with a prompt or profile…", icon: Ellipsis };
 
 /**
@@ -39,7 +33,7 @@ export function newTabChoices(state: StoreState, browser: boolean): KindChoice[]
 }
 
 function choiceDef(id: KindChoice, state: StoreState): ChoiceDef {
-  return KNOWN[id] ?? { id, label: state.agentKinds?.find((k) => k.id === id)?.displayName || id };
+  return { id, label: kindLabel(id, state.agentKinds) };
 }
 
 const KIND = ".kind-btn";

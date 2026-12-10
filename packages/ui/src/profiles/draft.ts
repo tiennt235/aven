@@ -13,8 +13,8 @@ export const KINDS = [
   { id: "shell", label: "Shell command" },
 ] as const;
 
-/** The display name of an agent kind id. */
-export const kindLabel = (id: string) => KINDS.find((k) => k.id === id)?.label ?? id;
+/** The display name of an agent kind id (one helper for the whole UI). */
+export { kindLabel } from "../kinds/kindLabel.js";
 
 /** Claude Code's --permission-mode choices (claude --help). */
 export const CLAUDE_PERMISSION_MODES = ["acceptEdits", "auto", "bypassPermissions", "dontAsk", "manual", "plan"];

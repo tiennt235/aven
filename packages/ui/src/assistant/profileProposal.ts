@@ -1,7 +1,7 @@
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { AgentProfileSchema, type AgentProfile, type AssistantAction } from "@aven/protocol";
 
-/** AVEN's save_agent_profile card (daemon/internal/assistant/profiles.go). */
+/** Aven's save_agent_profile card (daemon/internal/assistant/profiles.go). */
 export const isProfileAction = (a: AssistantAction) => a.tool === "save_agent_profile";
 
 export interface ProfileProposal {

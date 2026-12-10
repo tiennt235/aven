@@ -12,6 +12,11 @@ describe("assistant model", () => {
       "Searched notes for release, Read 2 agents, 1 failed",
     );
     expect(activityLine([tool("list_ports", "")])).toBe("list ports");
+    // Proposals are cards of their own: two or more count, so the line never runs out of room.
+    expect(activityLine([tool("list_agents", "Read 2 agents"), tool("start_agent", "Proposed: Start agent reviewer on fix-login"), tool("stop_agent", "Proposed: Stop agent Codex")])).toBe(
+      "Read 2 agents, Proposed 2 actions",
+    );
+    expect(activityLine([tool("stop_agent", "Proposed: Stop agent Codex")])).toBe("Proposed: Stop agent Codex");
   });
 
   it("sorts run errors into the states the panel explains", () => {

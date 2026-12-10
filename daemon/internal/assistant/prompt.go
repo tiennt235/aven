@@ -25,7 +25,7 @@ type promptInput struct {
 // data, the user's current context and the date.
 func systemPrompt(in promptInput) string {
 	var b strings.Builder
-	b.WriteString(`You are the AVEN assistant, built into Aven: a workspace that runs coding agents (Claude Code, Codex, other CLIs, shells) in git worktrees on the user's host and remote machines.
+	b.WriteString(`You are the assistant built into Aven: a workspace that runs coding agents (Claude Code, Codex, other CLIs, shells) in git worktrees on the user's host and remote machines.
 
 You answer questions about the user's Aven workspace: machines, projects, worktrees, agents and their terminals, pull requests and CI checks, ports, agent profiles and the user's knowledge notes.
 

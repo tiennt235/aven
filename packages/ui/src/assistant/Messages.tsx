@@ -8,7 +8,7 @@ import type { LiveRun } from "./store.js";
 import { isThemeAction, themeProposal } from "../theme/proposal.js";
 import { ThemeSwatch } from "../theme/ThemeSwatch.js";
 import { KindIcon } from "../kinds/kindIcons.js";
-import { kindLabel } from "../profiles/draft.js";
+import { kindLabel } from "../kinds/kindLabel.js";
 import { firstLines, isProfileAction, profileProposal, type ProfileProposal } from "./profileProposal.js";
 
 type Render = (md: string) => string;
@@ -135,8 +135,13 @@ export function ActionCard({
         {params.map((p) => (
           <div key={p.label} className={p.long ? "long" : ""}>
             <dt>{p.label}</dt>
-            <dd className="mono" title={p.id ? `${p.value} (${p.id})` : undefined}>
-              {p.long ? (
+            <dd className={p.kind ? "asst-profile-agent" : "mono"} title={p.id ? `${p.value} (${p.id})` : undefined}>
+              {p.kind ? (
+                <>
+                  <KindIcon kind={p.kind} size={ICON.sm} />
+                  {p.value}
+                </>
+              ) : p.long ? (
                 <pre className="asst-param-long" tabIndex={0} aria-label={p.label}>
                   {p.value}
                 </pre>
@@ -229,7 +234,7 @@ export interface ProfileCardHandlers {
  */
 function ProfileCardBody({ p }: { p: ProfileProposal }) {
   const prof = p.profile;
-  if (!prof) return <p className="asst-card-error">The proposed profile could not be read. Ask AVEN again.</p>;
+  if (!prof) return <p className="asst-card-error">The proposed profile could not be read. Ask Aven again.</p>;
   const instr = firstLines(prof.systemPrompt);
   const mcp = Object.keys(prof.mcpServers).sort();
   const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
@@ -393,7 +398,7 @@ export function AssistantBubble({
   const thinking = live && !text && tools.length === 0;
   return (
     <div className={`asst-msg assistant ${live ? "live" : ""}`}>
-      <span className="visually-hidden">AVEN said:</span>
+      <span className="visually-hidden">Aven said:</span>
       <ToolActivity tools={tools} />
       {thinking ? (
         <div className="asst-thinking" role="status">

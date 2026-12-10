@@ -203,7 +203,7 @@ describe("App", () => {
     fireEvent.change(dialog.getByRole("textbox", { name: "First prompt (optional)" }), { target: { value: "fix the login bug" } });
     fireEvent.click(dialog.getByRole("button", { name: "Start" }));
 
-    const tab = await screen.findByRole("tab", { name: /claude-code/ });
+    const tab = await screen.findByRole("tab", { name: /Claude Code/ });
     expect(tab.getAttribute("aria-selected")).toBe("true");
     expect(tab.textContent).toContain("starting");
     expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ worktreeId: wt.id, kind: "claude-code", prompt: "fix the login bug" })]);
@@ -282,7 +282,7 @@ describe("App", () => {
     fireEvent.click(items[1]!);
     expect(screen.queryByRole("menu", { name: "New tab" })).toBeNull();
     await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ worktreeId: wt.id, kind: "claude-code", prompt: "", argv: [] })]));
-    const tab = await screen.findByRole("tab", { name: /claude-code/ });
+    const tab = await screen.findByRole("tab", { name: /Claude Code/ });
     expect(tab.getAttribute("aria-selected")).toBe("true");
     expect(within(tab).getByRole("img", { name: "skips prompts" })).toBeTruthy();
 

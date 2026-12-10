@@ -102,7 +102,7 @@ export function InfoPanel({
                 {dirty}
               </button>
             ) : (
-              <span className="muted">None uncommitted</span>
+              <span className="muted">No uncommitted changes</span>
             )
           ) : (
             <span className="muted">{git.error ? "—" : "…"}</span>

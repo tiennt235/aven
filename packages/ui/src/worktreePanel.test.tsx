@@ -229,6 +229,9 @@ describe("Changes tab and diff tabs", () => {
     expect(await within(body).findByText("1 staged · 1 unstaged · 1 untracked")).toBeTruthy();
     expect(within(body).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Staged1", "Changes2"]);
 
+    // A row that only adds lines shows "+1", not "+1 −0", and says so in its name.
+    const readme = within(body).getByRole("button", { name: "README.md, modified, 1 added" });
+    expect(readme.querySelector(".chg-n")?.textContent).toBe("+1");
     fireEvent.click(within(body).getByRole("button", { name: "src/main.ts, modified, 1 added, 1 removed" }));
     // A preview tab after the terminals, then the diff in front.
     const tab = await screen.findByRole("tab", { name: "main.ts, diff (preview)" });

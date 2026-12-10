@@ -185,15 +185,15 @@ func TestActionToolsOnlyPropose(t *testing.T) {
 			map[string]any{"worktree_id": "wt_0", "worktree": "main", "kind": "shell", "argv": []any{"bash", "-l"}}},
 		{"start_agent", `{"machine":"buildbox","worktree":"remote-fix","kind":"claude-code"}`, "Start agent claude-code on remote-fix", "mch_1",
 			map[string]any{"worktree_id": "wt_r", "worktree": "remote-fix", "kind": "claude-code"}},
-		{"send_agent_input", `{"agent":"agt_1","text":"yes, allow it\nand continue"}`, "Send input to agent claude-code on auth-fix", "",
-			map[string]any{"agent_id": "agt_1", "agent": "claude-code on auth-fix", "session_id": "ses_1", "text": "yes, allow it\nand continue", "submit": true}},
+		{"send_agent_input", `{"agent":"agt_1","text":"yes, allow it\nand continue"}`, "Send input to agent Claude Code on auth-fix", "",
+			map[string]any{"agent_id": "agt_1", "agent": "Claude Code on auth-fix", "session_id": "ses_1", "text": "yes, allow it\nand continue", "submit": true}},
 		// Keys the card would not show are removed, and the card says what went.
-		{"send_agent_input", `{"agent":"agt_1","text":"echo a\recho b\u001b[A\u0010\u001b[201~x","submit":false}`, "Send input to agent claude-code on auth-fix", "",
-			map[string]any{"agent_id": "agt_1", "agent": "claude-code on auth-fix", "session_id": "ses_1", "text": "echo aecho bx", "submit": false,
+		{"send_agent_input", `{"agent":"agt_1","text":"echo a\recho b\u001b[A\u0010\u001b[201~x","submit":false}`, "Send input to agent Claude Code on auth-fix", "",
+			map[string]any{"agent_id": "agt_1", "agent": "Claude Code on auth-fix", "session_id": "ses_1", "text": "echo aecho bx", "submit": false,
 				"removed": "1 paste marker, 1 escape sequence, 2 control characters (CR, U+0010)"}},
-		{"stop_agent", `{"agent":"agt_2"}`, "Stop agent codex", "", map[string]any{"agent_id": "agt_2", "agent": "codex"}},
-		{"restart_agent", `{"agent":"agt_3","resume":true}`, "Resume agent claude-code on auth-fix", "", map[string]any{"agent_id": "agt_3", "agent": "claude-code on auth-fix", "resume": true}},
-		{"restart_agent", `{"agent":"agt_4"}`, "Restart agent shell on auth-fix", "", map[string]any{"agent_id": "agt_4", "agent": "shell on auth-fix", "resume": false}},
+		{"stop_agent", `{"agent":"agt_2"}`, "Stop agent Codex", "", map[string]any{"agent_id": "agt_2", "agent": "Codex"}},
+		{"restart_agent", `{"agent":"agt_3","resume":true}`, "Resume agent Claude Code on auth-fix", "", map[string]any{"agent_id": "agt_3", "agent": "Claude Code on auth-fix", "resume": true}},
+		{"restart_agent", `{"agent":"agt_4"}`, "Restart agent Shell command on auth-fix", "", map[string]any{"agent_id": "agt_4", "agent": "Shell command on auth-fix", "resume": false}},
 		{"create_pull_request", `{"machine":"buildbox","worktree":"remote-fix","title":"Fix remote","body":"Why:\n- it broke","draft":true}`, "Open draft pull request “Fix remote” for remote-fix", "mch_1",
 			map[string]any{"worktree_id": "wt_r", "worktree": "remote-fix", "title": "Fix remote", "body": "Why:\n- it broke", "draft": true}},
 		{"start_port_forward", `{"machine":"buildbox","port":8080}`, "Forward port 8080 from buildbox", "mch_1", map[string]any{"machine_id": "mch_1", "port": float64(8080)}},
@@ -409,7 +409,7 @@ func TestResolveAction(t *testing.T) {
 	resume := h.propose(t, h.newLiveRun(t), "restart_agent", `{"agent":"agt_3","resume":true}`)
 	a = h.resolve(resume.ActionID, true).GetAssistantAction()
 	json.Unmarshal([]byte(a.ResultJson), &res)
-	if got := rec.ran()[4].GetRestartAgent(); got.GetAgentId() != "agt_3" || !got.GetResume() || res["summary"] != "Resumed agent claude-code on auth-fix" || res["link"] != "aven://agent/agt_3" {
+	if got := rec.ran()[4].GetRestartAgent(); got.GetAgentId() != "agt_3" || !got.GetResume() || res["summary"] != "Resumed agent Claude Code on auth-fix" || res["link"] != "aven://agent/agt_3" {
 		t.Errorf("restart: %v %v", got, res)
 	}
 

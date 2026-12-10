@@ -1,4 +1,4 @@
-# Spec: AVEN assistant
+# Spec: Aven assistant
 
 Status: approved direction, 2026-12-09. Decisions by the owner: ask + act, confirm every action,
 right-side panel.
@@ -164,7 +164,7 @@ is the card: nothing changes without a click on a card that shows its exact para
   what is attached ("worktree auth-fix") and can be removed.
 - **Empty state:** three suggestions from the current context, e.g. on a worktree: "What is this
   agent doing?", "Why did CI fail?", "Summarize the changes".
-- **Palette:** "Ask AVEN" opens the panel with the typed text.
+- **Palette:** "Ask Aven" opens the panel with the typed text.
 - **Inbox:** a finished run or a new card while the panel is closed adds a notification.
 - **Settings:** Assistant CLI and optional model.
 - Keyboard, focus, contrast and empty/loading/error states follow DESIGN.md.

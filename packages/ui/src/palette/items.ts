@@ -1,4 +1,6 @@
+import type { AgentStatus } from "@aven/protocol";
 import { HOST, type MachineEntry } from "../fleet.js";
+import { kindLabel } from "../kinds/kindLabel.js";
 import { isExited, sessionLabel, statusLabel, worktreeLabel } from "../model.js";
 import type { StoreState } from "../store.js";
 import type { View } from "../view.js";
@@ -7,7 +9,7 @@ import type { UpdateCommand, UpdateView } from "../updates/types.js";
 import { bestScore } from "./match.js";
 import { agentEnded, canResume } from "../agents/Restart.js";
 
-export type PaletteGroup = "Recent" | "Actions" | "Go to" | "Projects" | "Worktrees" | "Agents" | "Sessions" | "Ask AVEN";
+export type PaletteGroup = "Recent" | "Actions" | "Go to" | "Projects" | "Worktrees" | "Agents" | "Sessions" | "Ask Aven";
 export const groupOrder: PaletteGroup[] = ["Recent", "Actions", "Go to", "Worktrees", "Agents", "Sessions", "Projects"];
 
 export interface PaletteItem {
@@ -21,6 +23,8 @@ export interface PaletteItem {
   keywords?: string[];
   /** Set when the item cannot run now. */
   reason?: string;
+  /** An agent's row: its state mark and product mark lead the label (the hint says the state in words). */
+  agent?: { status: AgentStatus; kind: string };
   run: () => void;
 }
 
@@ -71,16 +75,18 @@ export function navigationItems(entries: MachineEntry[], machineLabel: (id: stri
       });
     }
     for (const ag of state.agents.values()) {
+      const kind = kindLabel(ag.kind, state.agentKinds);
       items.push({
         id: `agent:${m}/${ag.id}`,
         group: "Agents",
-        label: `${ag.profile || ag.kind} · ${place(state, ag.worktreeId, ag.instant)}`,
+        label: `${ag.profile || kind} · ${place(state, ag.worktreeId, ag.instant)}`,
         hint: [statusLabel(ag.status), on(m)].filter(Boolean).join(" · "),
-        keywords: [ag.kind, ag.statusDetail, ag.prompt.split("\n")[0] ?? ""].filter(Boolean),
+        keywords: [kind, ag.kind, ag.statusDetail, ag.prompt.split("\n")[0] ?? ""].filter(Boolean),
+        agent: { status: ag.status, kind: ag.kind },
         run: () => a.openSession(m, ag.worktreeId, ag.sessionId),
       });
       if (a.restartAgent && agentEnded(ag)) {
-        const name = `${ag.profile || ag.kind} · ${place(state, ag.worktreeId, ag.instant)}`;
+        const name = `${ag.profile || kind} · ${place(state, ag.worktreeId, ag.instant)}`;
         const restart = a.restartAgent;
         const reason = state.client ? {} : { reason: `${machineLabel(m)} is not connected` };
         items.push({ id: `agent-restart:${m}/${ag.id}`, group: "Agents", label: `Restart ${name}`, hint: on(m), keywords: [ag.kind, "restart"], ...reason, run: () => restart(m, ag.id, false) });

@@ -263,9 +263,9 @@ function ChangeRow({
   const dir = slash >= 0 ? c.path.slice(0, slash) : "";
   const spec = specOf(c, group);
   const untracked = group === "untracked";
-  // A pure rename has nothing to count.
+  // A pure rename has nothing to count; a side with no lines is left out ("+12", not "+12 −0").
   const counts = c.binary ? "binary" : c.added > 0 || c.removed > 0 ? `+${c.added} −${c.removed}` : "";
-  const label = `${c.path}, ${statusWord(c.status)}${c.origPath ? ` from ${c.origPath}` : ""}${c.binary ? ", binary" : c.added >= 0 ? `, ${c.added} added, ${c.removed} removed` : ""}`;
+  const label = `${c.path}, ${statusWord(c.status)}${c.origPath ? ` from ${c.origPath}` : ""}${c.binary ? ", binary" : c.added >= 0 ? countWords(c.added, c.removed) : ""}`;
   const cancel = () => {
     onCancel();
     discardBtn.current?.focus();
@@ -298,7 +298,9 @@ function ChangeRow({
                 counts
               ) : (
                 <>
-                  <span className="diff-add-n">+{c.added}</span> <span className="diff-del-n">−{c.removed}</span>
+                  {c.added > 0 ? <span className="diff-add-n">+{c.added}</span> : null}
+                  {c.added > 0 && c.removed > 0 ? " " : null}
+                  {c.removed > 0 ? <span className="diff-del-n">−{c.removed}</span> : null}
                 </>
               )}
             </span>
@@ -465,4 +467,9 @@ function toggle<T>(s: ReadonlySet<T>, v: T): ReadonlySet<T> {
   if (n.has(v)) n.delete(v);
   else n.add(v);
   return n;
+}
+
+/** ", 3 added, 1 removed" for a row's accessible name, without a zero side. */
+function countWords(added: number, removed: number): string {
+  return [added > 0 ? `, ${added} added` : "", removed > 0 ? `, ${removed} removed` : ""].join("");
 }

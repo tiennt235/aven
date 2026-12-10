@@ -377,7 +377,7 @@ describe("instant sessions", () => {
     start(d);
     await waitFor(() => expect(win()).not.toBeNull());
     openPage("Agents");
-    fireEvent.click(await screen.findByRole("button", { name: /claude-code/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Claude Code/ }));
     await waitFor(() => expect(win()!.hidden).toBe(false));
     expect(within(win()!).getByRole("tab", { selected: true }).textContent).toContain("Claude Code");
     expect(a.instant).toBe(true);

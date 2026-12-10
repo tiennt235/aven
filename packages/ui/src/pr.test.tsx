@@ -66,7 +66,9 @@ describe("pull requests", () => {
     expect(badge.className).toContain("pr-open");
     expect(badge.getAttribute("aria-label")).toBe("#42 Fix the login redirect loop · open · checks failing · changes requested");
     expect(badge.querySelector(".checks-dot")?.className).toContain("bad");
-    expect(badge.querySelector(".review-icon")?.textContent).toBe("!");
+    // The review state is GitHub's Octicon in the danger colour, never a text glyph.
+    expect(badge.querySelector(".review-icon.bad svg.octicon")).toBeTruthy();
+    expect(badge.querySelector(".review-icon")?.textContent).toBe("");
     expect(within(sidebar()).getByLabelText(/^#43 WIP/).className).toContain("pr-draft");
 
     // An event from the daemon's poller turns the checks green.
@@ -156,7 +158,7 @@ describe("pull requests", () => {
     expect(text.endsWith("\x1b[201~")).toBe(true);
     expect(new TextDecoder().decode(enter!.data)).toBe("\r");
     // The agent's tab is opened.
-    expect(await screen.findByText("Sent to claude-code.")).toBeTruthy();
+    expect(await screen.findByText("Sent to Claude Code.")).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${idle.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
   });
 
@@ -178,7 +180,7 @@ describe("pull requests", () => {
     expect(inner).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/);
     expect(inner).toContain("ok!echo MARKER\nFAIL");
     expect(
-      await screen.findByText("Sent to claude-code. Removed 2 paste markers, 2 escape sequences, 2 control characters (CR, BEL)."),
+      await screen.findByText("Sent to Claude Code. Removed 2 paste markers, 2 escape sequences, 2 control characters (CR, BEL)."),
     ).toBeTruthy();
   });
 
@@ -194,7 +196,7 @@ describe("pull requests", () => {
     const req = d.callsOf("startAgent")[0] as { worktreeId: string; prompt: string };
     expect(req.worktreeId).toBe(login.id);
     expect(req.prompt).toContain("redirect loop");
-    expect(await screen.findByRole("tab", { name: /claude-code/ })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /Claude Code/ })).toBeTruthy();
   });
 
   it("shows a quiet notice when GitHub is not authenticated", async () => {

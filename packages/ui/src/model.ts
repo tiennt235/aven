@@ -1,3 +1,4 @@
+import { kindLabel } from "./kinds/kindLabel.js";
 import { AgentStatus, SessionState, type Agent, type Session, type Worktree } from "@aven/protocol";
 
 /** Dashboard order: what needs the user first. */
@@ -88,7 +89,7 @@ export function basename(path: string): string {
 }
 
 export function sessionLabel(s: Session, agent: Agent | undefined): string {
-  if (agent) return agent.profile || agent.kind;
+  if (agent) return agent.profile || kindLabel(agent.kind);
   return s.title || basename(s.argv[0] ?? "") || "shell";
 }
 

@@ -98,7 +98,7 @@ Any agent can make a theme: write a file of this format into the themes folder a
 appears in the picker. Ask Claude Code or Codex in a worktree terminal, for example
 "write an Aven theme like Solarized Dark to ~/.config/Aven/themes/solarized.json".
 
-AVEN, the built-in assistant, has three theme tools ([assistant spec](specs/assistant.md)):
+Aven, the built-in assistant, has three theme tools ([assistant spec](specs/assistant.md)):
 `get_theme` reads the current theme and the token list, `apply_theme` proposes switching
 themes, and `create_theme` proposes a new file. Both proposals are cards with a preview
 swatch and the JSON; Run saves and applies on the device you clicked it on, Dismiss leaves

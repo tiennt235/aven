@@ -221,8 +221,7 @@ describe("Changes tab and diff tabs", () => {
     fireEvent.click(changesTab);
     const body = within(panel()!).getByRole("tabpanel");
     expect(await within(body).findByText("1 staged · 1 unstaged · 1 untracked")).toBeTruthy();
-    expect(within(body).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Staged1", "Unstaged1", "Untracked1"]);
-    expect(body.textContent).toContain("Read-only");
+    expect(within(body).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Staged1", "Changes2"]);
 
     fireEvent.click(within(body).getByRole("button", { name: "src/main.ts, modified, 1 added, 1 removed" }));
     // A preview tab after the terminals, then the diff in front.

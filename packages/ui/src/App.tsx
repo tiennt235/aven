@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, MachineState, type Project, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsPage } from "./AgentsPage.js";
@@ -44,7 +44,7 @@ import { activateFile, closeFile, movePath, noFileTabs, openFile, pinFile, setDi
 import { FileViewer } from "./FileViewer.js";
 import { joinPath, parentPath } from "./files.js";
 import { PrPanel } from "./pr.js";
-import { ChangesPanel } from "./changes/ChangesPanel.js";
+import { ChangesPanel, gitActions } from "./changes/ChangesPanel.js";
 import { DiffView } from "./changes/DiffView.js";
 import { InfoPanel } from "./changes/InfoPanel.js";
 import { changedPaths, useGitChanges } from "./changes/gitChanges.js";
@@ -338,7 +338,11 @@ export function App({
   };
 
   /** The open worktree's uncommitted changes: the Changes tab, its count, Info and open diff tabs share them. */
-  const git = useGitChanges(worktree ? env.client(machine) : null, machine, worktree?.id ?? "", worktree?.path ?? "");
+  const gitClient = worktree ? env.client(machine) : null;
+  const git = useGitChanges(gitClient, machine, worktree?.id ?? "", worktree?.path ?? "");
+  /** Stage, unstage, discard and commit in that worktree (the Changes tab). */
+  const worktreeId = worktree?.id ?? "";
+  const gitActionsFor = useMemo(() => (gitClient && worktreeId ? gitActions(gitClient, worktreeId) : null), [gitClient, worktreeId]);
 
   /** A diff from the Changes tab, as a tab beside the file tabs (preview: replaced by the next single click). */
   const openDiff = (spec: DiffSpec, preview: boolean) => {
@@ -780,6 +784,8 @@ export function App({
                 changes={
                   <ChangesPanel
                     git={git}
+                    actions={gitActionsFor}
+                    draftKey={`${machine}/${worktree.id}`}
                     activeKey={fileTabs[`${machine}/${worktree.id}`]?.active ?? null}
                     onOpen={(spec, preview) => {
                       openDiff(spec, preview);

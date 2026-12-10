@@ -219,3 +219,24 @@ func TestWatchLimit(t *testing.T) {
 	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchPath{WatchPath: &avenv1.WatchPathRequest{Path: filepath.Join(root, "missing")}}})
 	wantErr(t, f, avenv1.ErrorCode_ERROR_CODE_NOT_FOUND, "")
 }
+
+func TestWatchReportsOnChange(t *testing.T) {
+	seen := make(chan string, 100)
+	c, _, _ := start(t, Options{OnChange: func(p string) { seen <- p }})
+	root := t.TempDir()
+	_, frames := watchStream(t, c, root, true)
+	f := filepath.Join(root, "a.txt")
+	os.WriteFile(f, []byte("1"), 0o644)
+	waitChange(t, frames, f, avenv1.FileChangeOp_FILE_CHANGE_OP_CREATED)
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case p := <-seen:
+			if p == f {
+				return
+			}
+		case <-deadline:
+			t.Fatal("OnChange never saw", f)
+		}
+	}
+}

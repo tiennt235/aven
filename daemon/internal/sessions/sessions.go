@@ -106,6 +106,9 @@ type Manager struct {
 	// beforeEnqueue, when set, runs in Write between its checks and
 	// queueing the input (tests: a Freeze in that window).
 	beforeEnqueue func()
+	// onActivity, when set, is told about output or input in a worktree's
+	// session (projects.Service.TouchWorktree). It must not block.
+	onActivity func(worktreeID string)
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -200,6 +203,10 @@ type watcher struct {
 	next uint64        // seq of the next chunk to deliver; guarded by session.mu
 	stop chan struct{} // closed when the watcher is dropped
 }
+
+// OnActivity sets the hook told about output or input in a worktree's
+// session. Call before the first Create; f must not block.
+func (m *Manager) OnActivity(f func(worktreeID string)) { m.onActivity = f }
 
 // Create starts a session.
 func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Session, error) {
@@ -406,6 +413,9 @@ func (s *session) appendOutput(data []byte) {
 	if s.exited {
 		return
 	}
+	if s.m.onActivity != nil && s.info.WorktreeId != "" {
+		s.m.onActivity(s.info.WorktreeId)
+	}
 	s.lastSeq++
 	s.chunks = append(s.chunks, chunk{seq: s.lastSeq, data: data})
 	s.size += len(data)
@@ -595,6 +605,10 @@ func (m *Manager) Write(id string, data []byte) error {
 	}
 	if m.beforeEnqueue != nil {
 		m.beforeEnqueue()
+	}
+	// Input in a worktree's session is activity there (a leaf lock).
+	if m.onActivity != nil && s.info.WorktreeId != "" {
+		m.onActivity(s.info.WorktreeId)
 	}
 	select {
 	case s.input <- slices.Clone(data):

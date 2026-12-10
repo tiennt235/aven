@@ -66,6 +66,12 @@ type Service struct {
 	mu sync.Mutex
 	// setups: setup runs of the worktrees this daemon created.
 	setups setups
+	// activity: latest activity per worktree (see activity.go).
+	activity *activity
+	// paths: worktree path -> id for TouchPath, refreshed every pathCacheTTL.
+	pathMu  sync.Mutex
+	paths   map[string]string
+	pathsAt time.Time
 }
 
 var schema = []string{
@@ -99,6 +105,10 @@ var schema = []string{
 	)`,
 	// Project.setup_script: the setup script kept by Aven.
 	`ALTER TABLE projects ADD COLUMN setup_script TEXT NOT NULL DEFAULT ''`,
+	// Worktree.last_activity_*: latest recorded activity (unix ms, kind),
+	// without the HEAD commit time, which comes from git on each list.
+	`ALTER TABLE worktrees ADD COLUMN last_activity INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE worktrees ADD COLUMN last_activity_kind INTEGER NOT NULL DEFAULT 0`,
 }
 
 // New migrates the projects schema and returns the service.
@@ -106,7 +116,9 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, opts Options) (*Ser
 	if err := db.Migrate(ctx, "projects", schema); err != nil {
 		return nil, err
 	}
-	return &Service{db: db, bus: bus, opts: opts}, nil
+	s := &Service{db: db, bus: bus, opts: opts}
+	s.activity = newActivity(s.flushActivity)
+	return s, nil
 }
 
 // Register serves the project and worktree calls on s.
@@ -501,7 +513,7 @@ func (s *Service) ListWorktrees(ctx context.Context, req *avenv1.ListWorktreesRe
 		}
 		all = append(all, list...)
 	}
-	if err := fillDirty(ctx, all); err != nil {
+	if err := s.fillState(ctx, all); err != nil {
 		return nil, err
 	}
 	return all, nil
@@ -552,8 +564,9 @@ func (s *Service) withID(ctx context.Context, projectID string, e gitWorktree) (
 	return wt, err
 }
 
-// fillDirty sets Dirty on each worktree, running git status in parallel.
-func fillDirty(ctx context.Context, list []*avenv1.Worktree) error {
+// fillState sets Dirty and LastActivity on each worktree, running git in
+// parallel.
+func (s *Service) fillState(ctx context.Context, list []*avenv1.Worktree) error {
 	sem := make(chan struct{}, statusWorkers)
 	errs := make([]error, len(list))
 	var wg sync.WaitGroup
@@ -563,11 +576,20 @@ func fillDirty(ctx context.Context, list []*avenv1.Worktree) error {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			wt.Dirty, errs[i] = isDirty(ctx, wt.Path)
+			errs[i] = s.fillOne(ctx, wt)
 		}()
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// fillOne sets Dirty and LastActivity on wt.
+func (s *Service) fillOne(ctx context.Context, wt *avenv1.Worktree) error {
+	var err error
+	if wt.Dirty, err = isDirty(ctx, wt.Path); err != nil {
+		return err
+	}
+	return s.fillActivity(ctx, wt, headCommitTime(ctx, wt.Path))
 }
 
 // isDirty reports uncommitted changes, tracked or untracked.
@@ -586,8 +608,7 @@ func (s *Service) worktree(ctx context.Context, p *avenv1.Project, id string) (*
 	}
 	for _, wt := range list {
 		if wt.Id == id {
-			wt.Dirty, err = isDirty(ctx, wt.Path)
-			return wt, err
+			return wt, s.fillOne(ctx, wt)
 		}
 	}
 	return nil, rpc.NotFound("worktree %q not found", id)
@@ -699,8 +720,7 @@ func (s *Service) worktreeAt(ctx context.Context, p *avenv1.Project, path string
 	want := canonical(path)
 	for _, wt := range list {
 		if wt.Path == want {
-			wt.Dirty, err = isDirty(ctx, wt.Path)
-			return wt, err
+			return wt, s.fillOne(ctx, wt)
 		}
 	}
 	return nil, fmt.Errorf("projects: git did not list the new worktree %s", path)
@@ -768,6 +788,7 @@ func (s *Service) RemoveWorktree(ctx context.Context, req *avenv1.RemoveWorktree
 
 func (s *Service) forgetWorktree(ctx context.Context, id string) error {
 	s.setups.forget(id)
+	s.activity.forget(id)
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM worktrees WHERE id = ?`, id); err != nil {
 		return err
 	}

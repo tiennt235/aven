@@ -455,6 +455,19 @@ textarea.input { resize: vertical; }
 .branch-glyph { width: 14px; display: grid; place-items: center; flex: none; color: var(--muted-foreground); }
 .nav-row.worktree .mono { font-size: var(--text-xs); }
 .dirty { display: grid; place-items: center; color: var(--warning); flex: none; }
+/* Worktree row (DESIGN.md, "Navigation (sidebar)"): lead mark, label, PR badge, last activity.
+   The label ellipsizes first; the age never shrinks. */
+.wt-lead { height: 14px; }
+.wt-spinner {
+  width: 12px; height: 12px; border-radius: 50%; flex: none; box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, var(--status-running) 30%, transparent); border-top-color: var(--status-running); border-right-color: var(--status-running);
+  animation: spin 1s linear infinite;
+}
+.wt-age {
+  flex: none; min-width: 3ch; text-align: right; margin-left: auto;
+  font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) { .wt-spinner { animation: none; } }
 .inline-form { display: flex; flex-direction: column; gap: 6px; }
 
 /* Agent status marks (DESIGN.md, "Agent status"): shape + color + a text

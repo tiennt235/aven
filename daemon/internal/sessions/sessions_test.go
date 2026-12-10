@@ -463,3 +463,37 @@ func TestWaitReturnsExitCode(t *testing.T) {
 		t.Fatalf("unknown session: %v", err)
 	}
 }
+
+func TestOnActivityForWorktreeSessions(t *testing.T) {
+	dir := t.TempDir()
+	m, _ := newManager(t, fakeLocator{"wt1": dir})
+	seen := make(chan string, 1000)
+	m.OnActivity(func(id string) { seen <- id })
+
+	// A session without a worktree reports nothing.
+	plain := create(t, m, "cat")
+	if err := m.Write(plain.Id, []byte("x\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := m.Create(context.Background(), CreateOptions{WorktreeID: "wt1", Argv: []string{"cat"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := watch(t, m, s.Id, 0)
+	if err := m.Write(s.Id, []byte("ping\n")); err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, ch, "ping\r\nping\r\n")
+	// Input once, output at least once; all for wt1.
+	n := 0
+	for len(seen) > 0 {
+		if id := <-seen; id != "wt1" {
+			t.Fatalf("activity for %q", id)
+		}
+		n++
+	}
+	if n < 2 {
+		t.Fatalf("activity calls = %d, want input and output", n)
+	}
+}

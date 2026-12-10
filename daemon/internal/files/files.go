@@ -27,6 +27,9 @@ type Options struct {
 	// Remote enables transfers to and from remote machines. Nil limits
 	// transfers to this machine.
 	Remote Remote
+	// OnChange, when set, is told the path of each change a watch_path
+	// stream reports (projects.Service.TouchPath). It must not block.
+	OnChange func(path string)
 
 	// searchEngine forces a search_content engine (tests): engineRg,
 	// engineGit or engineWalk. Empty picks the first available.
@@ -124,6 +127,9 @@ func (s *Service) Register(srv *rpc.Server) {
 			return err
 		}
 		return watch(ctx, p, req.GetRecursive(), func(c *avenv1.FileChange) error {
+			if s.opts.OnChange != nil {
+				s.opts.OnChange(c.GetPath())
+			}
 			return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_FileChange{FileChange: c}})
 		})
 	})

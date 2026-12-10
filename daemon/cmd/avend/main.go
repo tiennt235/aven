@@ -352,7 +352,10 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	if err != nil {
 		return nil, err
 	}
+	defer proj.Close()
+	go proj.RunActivity(ctx)
 	terms = sessions.New(bus, proj)
+	terms.OnActivity(func(id string) { proj.TouchWorktree(id, projects.ActivityTerminal) })
 	defer terms.Close() // does nothing after a hand-off
 	var lost []string
 	var agentsResume *agents.HandoffState
@@ -408,7 +411,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	defer mach.Close()
 
 	// Transfers reach remote machines through their links.
-	fsvc := files.New(bus, files.Options{Remote: mach})
+	fsvc := files.New(bus, files.Options{Remote: mach, OnChange: proj.TouchPath})
 	defer fsvc.Close()
 	// Images pasted into terminals land in ~/.cache/aven/paste; a week later they go.
 	go files.RunPasteCleanup(ctx, home, log)

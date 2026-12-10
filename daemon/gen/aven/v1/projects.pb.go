@@ -21,6 +21,62 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// What the worktree's last activity was.
+type WorktreeActivityKind int32
+
+const (
+	WorktreeActivityKind_WORKTREE_ACTIVITY_KIND_UNSPECIFIED WorktreeActivityKind = 0
+	WorktreeActivityKind_WORKTREE_ACTIVITY_KIND_TERMINAL    WorktreeActivityKind = 1
+	WorktreeActivityKind_WORKTREE_ACTIVITY_KIND_AGENT       WorktreeActivityKind = 2
+	WorktreeActivityKind_WORKTREE_ACTIVITY_KIND_COMMIT      WorktreeActivityKind = 3
+	WorktreeActivityKind_WORKTREE_ACTIVITY_KIND_FILES       WorktreeActivityKind = 4
+)
+
+// Enum value maps for WorktreeActivityKind.
+var (
+	WorktreeActivityKind_name = map[int32]string{
+		0: "WORKTREE_ACTIVITY_KIND_UNSPECIFIED",
+		1: "WORKTREE_ACTIVITY_KIND_TERMINAL",
+		2: "WORKTREE_ACTIVITY_KIND_AGENT",
+		3: "WORKTREE_ACTIVITY_KIND_COMMIT",
+		4: "WORKTREE_ACTIVITY_KIND_FILES",
+	}
+	WorktreeActivityKind_value = map[string]int32{
+		"WORKTREE_ACTIVITY_KIND_UNSPECIFIED": 0,
+		"WORKTREE_ACTIVITY_KIND_TERMINAL":    1,
+		"WORKTREE_ACTIVITY_KIND_AGENT":       2,
+		"WORKTREE_ACTIVITY_KIND_COMMIT":      3,
+		"WORKTREE_ACTIVITY_KIND_FILES":       4,
+	}
+)
+
+func (x WorktreeActivityKind) Enum() *WorktreeActivityKind {
+	p := new(WorktreeActivityKind)
+	*p = x
+	return p
+}
+
+func (x WorktreeActivityKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorktreeActivityKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_projects_proto_enumTypes[0].Descriptor()
+}
+
+func (WorktreeActivityKind) Type() protoreflect.EnumType {
+	return &file_aven_v1_projects_proto_enumTypes[0]
+}
+
+func (x WorktreeActivityKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorktreeActivityKind.Descriptor instead.
+func (WorktreeActivityKind) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{0}
+}
+
 // Where a worktree's setup script comes from: the repository's
 // .aven/setup.sh in the new worktree wins over the one stored in Aven.
 type SetupSource int32
@@ -62,11 +118,11 @@ func (x SetupSource) String() string {
 }
 
 func (SetupSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_aven_v1_projects_proto_enumTypes[0].Descriptor()
+	return file_aven_v1_projects_proto_enumTypes[1].Descriptor()
 }
 
 func (SetupSource) Type() protoreflect.EnumType {
-	return &file_aven_v1_projects_proto_enumTypes[0]
+	return &file_aven_v1_projects_proto_enumTypes[1]
 }
 
 func (x SetupSource) Number() protoreflect.EnumNumber {
@@ -75,7 +131,7 @@ func (x SetupSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SetupSource.Descriptor instead.
 func (SetupSource) EnumDescriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{0}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{1}
 }
 
 type WorktreeSetupState int32
@@ -120,11 +176,11 @@ func (x WorktreeSetupState) String() string {
 }
 
 func (WorktreeSetupState) Descriptor() protoreflect.EnumDescriptor {
-	return file_aven_v1_projects_proto_enumTypes[1].Descriptor()
+	return file_aven_v1_projects_proto_enumTypes[2].Descriptor()
 }
 
 func (WorktreeSetupState) Type() protoreflect.EnumType {
-	return &file_aven_v1_projects_proto_enumTypes[1]
+	return &file_aven_v1_projects_proto_enumTypes[2]
 }
 
 func (x WorktreeSetupState) Number() protoreflect.EnumNumber {
@@ -133,7 +189,7 @@ func (x WorktreeSetupState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorktreeSetupState.Descriptor instead.
 func (WorktreeSetupState) EnumDescriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{1}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{2}
 }
 
 type CloneFailureKind int32
@@ -184,11 +240,11 @@ func (x CloneFailureKind) String() string {
 }
 
 func (CloneFailureKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_aven_v1_projects_proto_enumTypes[2].Descriptor()
+	return file_aven_v1_projects_proto_enumTypes[3].Descriptor()
 }
 
 func (CloneFailureKind) Type() protoreflect.EnumType {
-	return &file_aven_v1_projects_proto_enumTypes[2]
+	return &file_aven_v1_projects_proto_enumTypes[3]
 }
 
 func (x CloneFailureKind) Number() protoreflect.EnumNumber {
@@ -197,7 +253,7 @@ func (x CloneFailureKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CloneFailureKind.Descriptor instead.
 func (CloneFailureKind) EnumDescriptor() ([]byte, []int) {
-	return file_aven_v1_projects_proto_rawDescGZIP(), []int{2}
+	return file_aven_v1_projects_proto_rawDescGZIP(), []int{3}
 }
 
 // A git repository registered with the daemon on this machine.
@@ -572,9 +628,16 @@ type Worktree struct {
 	// The setup run started when this daemon created the worktree. Unset for
 	// worktrees created elsewhere, before the daemon last started, or with
 	// run_setup off.
-	Setup         *WorktreeSetup `protobuf:"bytes,9,opt,name=setup,proto3" json:"setup,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Setup *WorktreeSetup `protobuf:"bytes,9,opt,name=setup,proto3" json:"setup,omitempty"`
+	// Latest activity in the worktree: output or input in one of its
+	// terminal sessions, an agent's status update, the HEAD commit
+	// (committer date), or a file change seen by a watch_path stream. 0 when
+	// none is known. Updates are sent at most once per 30 s per worktree
+	// (at once when the worktree was idle for over a minute).
+	LastActivityUnixMs int64                `protobuf:"varint,10,opt,name=last_activity_unix_ms,json=lastActivityUnixMs,proto3" json:"last_activity_unix_ms,omitempty"`
+	LastActivityKind   WorktreeActivityKind `protobuf:"varint,11,opt,name=last_activity_kind,json=lastActivityKind,proto3,enum=aven.v1.WorktreeActivityKind" json:"last_activity_kind,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Worktree) Reset() {
@@ -668,6 +731,20 @@ func (x *Worktree) GetSetup() *WorktreeSetup {
 		return x.Setup
 	}
 	return nil
+}
+
+func (x *Worktree) GetLastActivityUnixMs() int64 {
+	if x != nil {
+		return x.LastActivityUnixMs
+	}
+	return 0
+}
+
+func (x *Worktree) GetLastActivityKind() WorktreeActivityKind {
+	if x != nil {
+		return x.LastActivityKind
+	}
+	return WorktreeActivityKind_WORKTREE_ACTIVITY_KIND_UNSPECIFIED
 }
 
 // The setup script run in a new worktree, in a terminal session titled
@@ -2506,7 +2583,7 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"parent_dir\x18\x02 \x01(\tR\tparentDir\"5\n" +
 	"\x14RemoveProjectRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\tR\tprojectId\"\x8a\x02\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"\x8a\x03\n" +
 	"\bWorktree\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -2517,7 +2594,10 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\ais_main\x18\x06 \x01(\bR\x06isMain\x12\x14\n" +
 	"\x05dirty\x18\a \x01(\bR\x05dirty\x12+\n" +
 	"\x12created_at_unix_ms\x18\b \x01(\x03R\x0fcreatedAtUnixMs\x12,\n" +
-	"\x05setup\x18\t \x01(\v2\x16.aven.v1.WorktreeSetupR\x05setup\"\xc2\x01\n" +
+	"\x05setup\x18\t \x01(\v2\x16.aven.v1.WorktreeSetupR\x05setup\x121\n" +
+	"\x15last_activity_unix_ms\x18\n" +
+	" \x01(\x03R\x12lastActivityUnixMs\x12K\n" +
+	"\x12last_activity_kind\x18\v \x01(\x0e2\x1d.aven.v1.WorktreeActivityKindR\x10lastActivityKind\"\xc2\x01\n" +
 	"\rWorktreeSetup\x121\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1b.aven.v1.WorktreeSetupStateR\x05state\x12,\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x14.aven.v1.SetupSourceR\x06source\x12\x1d\n" +
@@ -2654,7 +2734,13 @@ const file_aven_v1_projects_proto_rawDesc = "" +
 	"\vremote_name\x18\b \x01(\tR\n" +
 	"remoteName\x12\x1d\n" +
 	"\n" +
-	"remote_url\x18\t \x01(\tR\tremoteUrl*r\n" +
+	"remote_url\x18\t \x01(\tR\tremoteUrl*\xca\x01\n" +
+	"\x14WorktreeActivityKind\x12&\n" +
+	"\"WORKTREE_ACTIVITY_KIND_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fWORKTREE_ACTIVITY_KIND_TERMINAL\x10\x01\x12 \n" +
+	"\x1cWORKTREE_ACTIVITY_KIND_AGENT\x10\x02\x12!\n" +
+	"\x1dWORKTREE_ACTIVITY_KIND_COMMIT\x10\x03\x12 \n" +
+	"\x1cWORKTREE_ACTIVITY_KIND_FILES\x10\x04*r\n" +
 	"\vSetupSource\x12\x1c\n" +
 	"\x18SETUP_SOURCE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11SETUP_SOURCE_NONE\x10\x01\x12\x15\n" +
@@ -2686,67 +2772,69 @@ func file_aven_v1_projects_proto_rawDescGZIP() []byte {
 	return file_aven_v1_projects_proto_rawDescData
 }
 
-var file_aven_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_aven_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_aven_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_aven_v1_projects_proto_goTypes = []any{
-	(SetupSource)(0),                     // 0: aven.v1.SetupSource
-	(WorktreeSetupState)(0),              // 1: aven.v1.WorktreeSetupState
-	(CloneFailureKind)(0),                // 2: aven.v1.CloneFailureKind
-	(*Project)(nil),                      // 3: aven.v1.Project
-	(*ProjectList)(nil),                  // 4: aven.v1.ProjectList
-	(*ListProjectsRequest)(nil),          // 5: aven.v1.ListProjectsRequest
-	(*AddProjectRequest)(nil),            // 6: aven.v1.AddProjectRequest
-	(*CreateProjectRequest)(nil),         // 7: aven.v1.CreateProjectRequest
-	(*RemoveProjectRequest)(nil),         // 8: aven.v1.RemoveProjectRequest
-	(*Worktree)(nil),                     // 9: aven.v1.Worktree
-	(*WorktreeSetup)(nil),                // 10: aven.v1.WorktreeSetup
-	(*WorktreeList)(nil),                 // 11: aven.v1.WorktreeList
-	(*ListWorktreesRequest)(nil),         // 12: aven.v1.ListWorktreesRequest
-	(*CreateWorktreeRequest)(nil),        // 13: aven.v1.CreateWorktreeRequest
-	(*RemoveWorktreeRequest)(nil),        // 14: aven.v1.RemoveWorktreeRequest
-	(*CloneProjectRequest)(nil),          // 15: aven.v1.CloneProjectRequest
-	(*CloneEvent)(nil),                   // 16: aven.v1.CloneEvent
-	(*CloneProgress)(nil),                // 17: aven.v1.CloneProgress
-	(*CloneFailure)(nil),                 // 18: aven.v1.CloneFailure
-	(*GetProjectSettingsRequest)(nil),    // 19: aven.v1.GetProjectSettingsRequest
-	(*SetProjectSettingsRequest)(nil),    // 20: aven.v1.SetProjectSettingsRequest
-	(*ProjectSettings)(nil),              // 21: aven.v1.ProjectSettings
-	(*GetProjectSetupRequest)(nil),       // 22: aven.v1.GetProjectSetupRequest
-	(*SetProjectSetupScriptRequest)(nil), // 23: aven.v1.SetProjectSetupScriptRequest
-	(*ProjectSetup)(nil),                 // 24: aven.v1.ProjectSetup
-	(*GitChangesRequest)(nil),            // 25: aven.v1.GitChangesRequest
-	(*GitChange)(nil),                    // 26: aven.v1.GitChange
-	(*GitChanges)(nil),                   // 27: aven.v1.GitChanges
-	(*GitDiffRequest)(nil),               // 28: aven.v1.GitDiffRequest
-	(*GitDiff)(nil),                      // 29: aven.v1.GitDiff
-	(*GitStageRequest)(nil),              // 30: aven.v1.GitStageRequest
-	(*GitUnstageRequest)(nil),            // 31: aven.v1.GitUnstageRequest
-	(*GitDiscardRequest)(nil),            // 32: aven.v1.GitDiscardRequest
-	(*GitCommitRequest)(nil),             // 33: aven.v1.GitCommitRequest
-	(*GitCommitResult)(nil),              // 34: aven.v1.GitCommitResult
-	(*WorktreeInfoRequest)(nil),          // 35: aven.v1.WorktreeInfoRequest
-	(*WorktreeInfo)(nil),                 // 36: aven.v1.WorktreeInfo
+	(WorktreeActivityKind)(0),            // 0: aven.v1.WorktreeActivityKind
+	(SetupSource)(0),                     // 1: aven.v1.SetupSource
+	(WorktreeSetupState)(0),              // 2: aven.v1.WorktreeSetupState
+	(CloneFailureKind)(0),                // 3: aven.v1.CloneFailureKind
+	(*Project)(nil),                      // 4: aven.v1.Project
+	(*ProjectList)(nil),                  // 5: aven.v1.ProjectList
+	(*ListProjectsRequest)(nil),          // 6: aven.v1.ListProjectsRequest
+	(*AddProjectRequest)(nil),            // 7: aven.v1.AddProjectRequest
+	(*CreateProjectRequest)(nil),         // 8: aven.v1.CreateProjectRequest
+	(*RemoveProjectRequest)(nil),         // 9: aven.v1.RemoveProjectRequest
+	(*Worktree)(nil),                     // 10: aven.v1.Worktree
+	(*WorktreeSetup)(nil),                // 11: aven.v1.WorktreeSetup
+	(*WorktreeList)(nil),                 // 12: aven.v1.WorktreeList
+	(*ListWorktreesRequest)(nil),         // 13: aven.v1.ListWorktreesRequest
+	(*CreateWorktreeRequest)(nil),        // 14: aven.v1.CreateWorktreeRequest
+	(*RemoveWorktreeRequest)(nil),        // 15: aven.v1.RemoveWorktreeRequest
+	(*CloneProjectRequest)(nil),          // 16: aven.v1.CloneProjectRequest
+	(*CloneEvent)(nil),                   // 17: aven.v1.CloneEvent
+	(*CloneProgress)(nil),                // 18: aven.v1.CloneProgress
+	(*CloneFailure)(nil),                 // 19: aven.v1.CloneFailure
+	(*GetProjectSettingsRequest)(nil),    // 20: aven.v1.GetProjectSettingsRequest
+	(*SetProjectSettingsRequest)(nil),    // 21: aven.v1.SetProjectSettingsRequest
+	(*ProjectSettings)(nil),              // 22: aven.v1.ProjectSettings
+	(*GetProjectSetupRequest)(nil),       // 23: aven.v1.GetProjectSetupRequest
+	(*SetProjectSetupScriptRequest)(nil), // 24: aven.v1.SetProjectSetupScriptRequest
+	(*ProjectSetup)(nil),                 // 25: aven.v1.ProjectSetup
+	(*GitChangesRequest)(nil),            // 26: aven.v1.GitChangesRequest
+	(*GitChange)(nil),                    // 27: aven.v1.GitChange
+	(*GitChanges)(nil),                   // 28: aven.v1.GitChanges
+	(*GitDiffRequest)(nil),               // 29: aven.v1.GitDiffRequest
+	(*GitDiff)(nil),                      // 30: aven.v1.GitDiff
+	(*GitStageRequest)(nil),              // 31: aven.v1.GitStageRequest
+	(*GitUnstageRequest)(nil),            // 32: aven.v1.GitUnstageRequest
+	(*GitDiscardRequest)(nil),            // 33: aven.v1.GitDiscardRequest
+	(*GitCommitRequest)(nil),             // 34: aven.v1.GitCommitRequest
+	(*GitCommitResult)(nil),              // 35: aven.v1.GitCommitResult
+	(*WorktreeInfoRequest)(nil),          // 36: aven.v1.WorktreeInfoRequest
+	(*WorktreeInfo)(nil),                 // 37: aven.v1.WorktreeInfo
 }
 var file_aven_v1_projects_proto_depIdxs = []int32{
-	3,  // 0: aven.v1.ProjectList.projects:type_name -> aven.v1.Project
-	10, // 1: aven.v1.Worktree.setup:type_name -> aven.v1.WorktreeSetup
-	1,  // 2: aven.v1.WorktreeSetup.state:type_name -> aven.v1.WorktreeSetupState
-	0,  // 3: aven.v1.WorktreeSetup.source:type_name -> aven.v1.SetupSource
-	9,  // 4: aven.v1.WorktreeList.worktrees:type_name -> aven.v1.Worktree
-	17, // 5: aven.v1.CloneEvent.progress:type_name -> aven.v1.CloneProgress
-	3,  // 6: aven.v1.CloneEvent.project:type_name -> aven.v1.Project
-	18, // 7: aven.v1.CloneEvent.failure:type_name -> aven.v1.CloneFailure
-	2,  // 8: aven.v1.CloneFailure.kind:type_name -> aven.v1.CloneFailureKind
-	0,  // 9: aven.v1.ProjectSetup.source:type_name -> aven.v1.SetupSource
-	26, // 10: aven.v1.GitChanges.staged:type_name -> aven.v1.GitChange
-	26, // 11: aven.v1.GitChanges.unstaged:type_name -> aven.v1.GitChange
-	26, // 12: aven.v1.GitChanges.untracked:type_name -> aven.v1.GitChange
-	26, // 13: aven.v1.GitChanges.conflicted:type_name -> aven.v1.GitChange
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	4,  // 0: aven.v1.ProjectList.projects:type_name -> aven.v1.Project
+	11, // 1: aven.v1.Worktree.setup:type_name -> aven.v1.WorktreeSetup
+	0,  // 2: aven.v1.Worktree.last_activity_kind:type_name -> aven.v1.WorktreeActivityKind
+	2,  // 3: aven.v1.WorktreeSetup.state:type_name -> aven.v1.WorktreeSetupState
+	1,  // 4: aven.v1.WorktreeSetup.source:type_name -> aven.v1.SetupSource
+	10, // 5: aven.v1.WorktreeList.worktrees:type_name -> aven.v1.Worktree
+	18, // 6: aven.v1.CloneEvent.progress:type_name -> aven.v1.CloneProgress
+	4,  // 7: aven.v1.CloneEvent.project:type_name -> aven.v1.Project
+	19, // 8: aven.v1.CloneEvent.failure:type_name -> aven.v1.CloneFailure
+	3,  // 9: aven.v1.CloneFailure.kind:type_name -> aven.v1.CloneFailureKind
+	1,  // 10: aven.v1.ProjectSetup.source:type_name -> aven.v1.SetupSource
+	27, // 11: aven.v1.GitChanges.staged:type_name -> aven.v1.GitChange
+	27, // 12: aven.v1.GitChanges.unstaged:type_name -> aven.v1.GitChange
+	27, // 13: aven.v1.GitChanges.untracked:type_name -> aven.v1.GitChange
+	27, // 14: aven.v1.GitChanges.conflicted:type_name -> aven.v1.GitChange
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_projects_proto_init() }
@@ -2764,7 +2852,7 @@ func file_aven_v1_projects_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_projects_proto_rawDesc), len(file_aven_v1_projects_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      4,
 			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   0,

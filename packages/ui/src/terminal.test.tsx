@@ -9,7 +9,7 @@ import { defaultSettings, getSettings, resetSettings, setSetting } from "./setti
 import { TerminalPane, terminalFontOptions } from "./TerminalPane.js";
 import { TerminalSettings } from "./TerminalSettings.js";
 import { softwareGpu } from "./webgl.js";
-import { clampLineHeight, crispGrid, dprStep, pixelSnap } from "./terminalGrid.js";
+import { clampLineHeight, crispGrid, dprStep, fitGrid, pixelSnap } from "./terminalGrid.js";
 
 afterEach(() => resetSettings());
 
@@ -52,6 +52,29 @@ describe("crisp grid", () => {
     expect(pixelSnap(10.5, 1)).toBeCloseTo(0.5); // rounds 10.5 up to 11
     expect(pixelSnap(13, 1.5) * 1.5 + 13 * 1.5).toBeCloseTo(20);
     expect(pixelSnap(12.25, 2)).toBeCloseTo(0.25);
+  });
+});
+
+describe("fit grid", () => {
+  const pad = { top: 6, right: 0, bottom: 0, left: 12 };
+  it("leaves the host's padding out, so the last row is not under the status bar", () => {
+    // 600px host with 6px top padding and 17px rows: 593px usable (one kept for the pixel snap) is 34 rows.
+    // The fit addon read 600 (border-box height) and proposed 35, the last one 11px past the bottom.
+    const g = fitGrid({ clientWidth: 800, clientHeight: 600, padding: pad }, { width: 8, height: 17 }, 14);
+    expect(g!.rows).toBe(34);
+    expect(6 + g!.rows * 17).toBeLessThanOrEqual(600);
+    expect(g!.cols).toBe(Math.floor((800 - 12 - 14) / 8));
+  });
+  it("fits every height: rows plus padding never pass the host", () => {
+    for (let h = 40; h < 1200; h += 7) {
+      for (const cell of [15, 17, 19.5, 22.4]) {
+        const g = fitGrid({ clientWidth: 500, clientHeight: h, padding: pad }, { width: 8, height: cell }, 14)!;
+        if (g.rows > 1) expect(pad.top + g.rows * cell + 1).toBeLessThanOrEqual(h);
+      }
+    }
+  });
+  it("is null before the renderer has measured a cell", () => {
+    expect(fitGrid({ clientWidth: 800, clientHeight: 600, padding: pad }, { width: 0, height: 0 }, 14)).toBeNull();
   });
 });
 

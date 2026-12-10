@@ -1,6 +1,5 @@
 /// <reference path="./ligatures.d.ts" />
 import { useContext, useEffect, useRef, useState } from "react";
-import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITerminalAddon, type ITheme } from "@xterm/xterm";
@@ -14,7 +13,7 @@ import { parentPath } from "./files.js";
 import { isExited } from "./model.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
-import { clampFontSize, clampLineHeight, crispGrid, pixelSnap } from "./terminalGrid.js";
+import { clampFontSize, clampLineHeight, crispGrid, fitGrid, pixelSnap, SCROLLBAR_WIDTH } from "./terminalGrid.js";
 import { TerminalLink } from "./terminalLink.js";
 import { attachLinks, useLinkMenu } from "./TerminalLinkMenu.js";
 import { redrawTerminals, registerTerminal } from "./terminalRedraw.js";
@@ -173,8 +172,6 @@ export function TerminalPane({
       return;
     }
     term.current = t;
-    const fitAddon = new FitAddon();
-    t.loadAddon(fitAddon);
     // Unicode 11 widths: emoji and wide symbols take two cells, the way the
     // CLIs (which measure with wcwidth tables of that age or newer) expect,
     // so their redraws do not drift by a column.
@@ -332,8 +329,21 @@ export function TerminalPane({
       // A hidden tab has no size; fitting it would shrink the PTY to nothing.
       if (el.clientWidth === 0 || el.clientHeight === 0) return;
       try {
-        const p = fitAddon.proposeDimensions();
-        if (!p || !Number.isFinite(p.cols) || !Number.isFinite(p.rows)) return;
+        const css = cssCell(t);
+        const pad = getComputedStyle(el);
+        const px = (v: string) => parseFloat(v) || 0;
+        const p = css
+          ? fitGrid(
+              {
+                clientWidth: el.clientWidth,
+                clientHeight: el.clientHeight,
+                padding: { top: px(pad.paddingTop), right: px(pad.paddingRight), bottom: px(pad.paddingBottom), left: px(pad.paddingLeft) },
+              },
+              css,
+              SCROLLBAR_WIDTH,
+            )
+          : null;
+        if (!p) return;
         const cell = deviceCell(t);
         const g = cell ? crispGrid(p, cell, window.devicePixelRatio || 1) : p;
         if (g.cols !== t.cols || g.rows !== t.rows) t.resize(g.cols, g.rows);
@@ -568,6 +578,13 @@ const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform
 const shortcut = isMac ? "⇧⌘D" : "Ctrl+Shift+D";
 
 /** Device pixels per cell, from the renderer xterm is using (not public API: null if it changes). */
+/** The cell size in CSS pixels, as the renderer lays it out. */
+function cssCell(t: Terminal): { width: number; height: number } | null {
+  const core = (t as unknown as { _core?: { _renderService?: { dimensions?: { css?: { cell?: { width: number; height: number } } } } } })._core;
+  const c = core?._renderService?.dimensions?.css?.cell;
+  return c && c.width > 0 && c.height > 0 ? { width: c.width, height: c.height } : null;
+}
+
 function deviceCell(t: Terminal): { width: number; height: number } | null {
   const core = (t as unknown as { _core?: { _renderService?: { dimensions?: { device?: { cell?: { width: number; height: number } } } } } })._core;
   const c = core?._renderService?.dimensions?.device?.cell;

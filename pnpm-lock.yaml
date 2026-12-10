@@ -300,9 +300,6 @@ importers:
       '@aven/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@xterm/addon-fit':
-        specifier: 0.12.0-beta.336
-        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340)
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.334
         version: 0.11.0-beta.334(@xterm/xterm@6.1.0-beta.340)
@@ -1183,11 +1180,6 @@ packages:
   '@xmldom/xmldom@0.8.15':
     resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
     engines: {node: '>=10.0.0'}
-
-  '@xterm/addon-fit@0.12.0-beta.336':
-    resolution: {integrity: sha512-GaP1onQgAR6DD7vSqg6Yv+RgPpWNweu0nAgjV2/iNCfxSK77K7McV4Z6K1g9NBl2WO5Y8LcHm4Ei9WAni44qXg==}
-    peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.340
 
   '@xterm/addon-ligatures@0.11.0-beta.334':
     resolution: {integrity: sha512-EoiKl3uqnSPlKLoUf6dwSDdSy5JG18/ahWYrpQXczlLte0H3Mry7c0J/XDAKw+VtItCWHztpC0bUjXHtP0Awsw==}
@@ -3328,10 +3320,6 @@ snapshots:
   '@vscode/diff@0.0.2-145': {}
 
   '@xmldom/xmldom@0.8.15': {}
-
-  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340)':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.340
 
   '@xterm/addon-ligatures@0.11.0-beta.334(@xterm/xterm@6.1.0-beta.340)':
     dependencies:

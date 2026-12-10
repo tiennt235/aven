@@ -69,3 +69,26 @@ export function clampFontSize(v: number, fallback: number): number {
   if (!Number.isFinite(v)) return fallback;
   return Math.round(Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, v)) * 2) / 2;
 }
+
+/** xterm's default vertical scrollbar width (ViewportConstants.DEFAULT_SCROLL_BAR_WIDTH). */
+export const SCROLLBAR_WIDTH = 14;
+
+/**
+ * The columns and rows that fit the terminal host's content box. The fit
+ * addon reads the host's computed height, which under `box-sizing:
+ * border-box` includes its padding, so it proposed up to a padding's worth
+ * more rows than show and the last one sat under the status bar. This reads
+ * clientWidth/clientHeight (padding, no border or scrollbar), takes the
+ * padding off, and keeps one pixel for the device-pixel snap, which can move
+ * the grid down by less than a pixel.
+ */
+export function fitGrid(
+  host: { clientWidth: number; clientHeight: number; padding: { top: number; right: number; bottom: number; left: number } },
+  cell: { width: number; height: number },
+  scrollbar: number,
+): { cols: number; rows: number } | null {
+  if (!(cell.width > 0) || !(cell.height > 0)) return null;
+  const w = host.clientWidth - host.padding.left - host.padding.right - scrollbar;
+  const h = host.clientHeight - host.padding.top - host.padding.bottom - 1;
+  return { cols: Math.max(2, Math.floor(w / cell.width)), rows: Math.max(1, Math.floor(h / cell.height)) };
+}

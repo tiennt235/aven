@@ -34,9 +34,9 @@ type hookPayload struct {
 	// Claude Code's conversation id (claude 2.1.x hook input), used by
 	// restart_agent's --resume.
 	SessionID string `json:"session_id"`
-	Message        string `json:"message"`   // Notification, Elicitation
-	Type           string `json:"type"`      // Codex: "agent-turn-complete"
-	ToolName       string `json:"tool_name"` // PermissionRequest, PostToolUseFailure
+	Message   string `json:"message"`   // Notification, Elicitation
+	Type      string `json:"type"`      // Codex: "agent-turn-complete"
+	ToolName  string `json:"tool_name"` // PermissionRequest, PostToolUseFailure
 	// StopFailure: error is a code ("rate_limit", "overloaded",
 	// "authentication_failed", ...), error_details the API's message and
 	// last_assistant_message the text the CLI showed. PostToolUseFailure:
@@ -215,7 +215,8 @@ func RunHook(args []string) error {
 	return err
 }
 
-// errUnreachable wraps report errors from before the daemon got the call.
+// errUnreachable wraps report errors from before the daemon got the call,
+// or from a daemon that closed for a hand-off without running it.
 var errUnreachable = errors.New("daemon unreachable")
 
 // readStdin returns the hook input, or nil when stdin is a terminal, takes
@@ -267,6 +268,11 @@ func report(ctx context.Context, sock string, req *avenv1.ReportAgentHookRequest
 	}
 	for {
 		_, b, err := ws.Read(ctx)
+		if websocket.CloseStatus(err) == rpc.StatusServiceRestart {
+			// Stopped for a hand-off before running the call (it answers
+			// calls it ran before closing so): the next build replays it.
+			return fmt.Errorf("%w: %w", errUnreachable, err)
+		}
 		if err != nil {
 			return err
 		}

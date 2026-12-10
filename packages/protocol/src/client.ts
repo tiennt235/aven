@@ -58,6 +58,7 @@ import {
   type GetInfoResponse,
   type Heartbeat,
   type ServerFrame,
+  type UpgradeDaemonResult,
 } from "./gen/aven/v1/daemon_pb.js";
 import type {
   CheckLog,
@@ -231,6 +232,16 @@ export class AvenClient {
 
   getInfo(): Promise<GetInfoResponse> {
     return this.request({ case: "getInfo", value: {} }, "getInfo");
+  }
+
+  /**
+   * Replaces the daemon with the avend at binaryPath in place (Linux,
+   * macOS): terminals and agents keep running. The connection drops after
+   * the answer; reconnect. A daemon that predates the call answers
+   * UNIMPLEMENTED.
+   */
+  upgradeDaemon(binaryPath: string): Promise<UpgradeDaemonResult> {
+    return this.request({ case: "upgradeDaemon", value: { binaryPath } }, "upgradeDaemonResult");
   }
 
   watchHeartbeat(intervalMs: number, onBeat: (hb: Heartbeat) => void): Subscription {

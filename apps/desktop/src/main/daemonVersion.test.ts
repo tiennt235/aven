@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DaemonNotice } from "../shared/bridge";
-import { DaemonGuard } from "./daemonGuard";
+import { AvenError, ErrorCode } from "@aven/protocol";
+import { DaemonGuard, type Probe } from "./daemonGuard";
 import { countRunning, decideDaemon, parseAvendVersion } from "./daemonVersion";
 
 vi.mock("electron", () => ({ app: { isPackaged: true } }));
@@ -206,5 +207,99 @@ describe("DaemonGuard: restarting always resolves", () => {
     await g.onConnected();
     await g.onConnected();
     expect(notices.map((n) => n.state)).toEqual(["restarting", "none", "none"]);
+  });
+});
+
+describe("DaemonGuard: in-place upgrade", () => {
+  const old: Probe = { build: { version: "v0.3.0", protocol: 1 }, pid: 4242, sessions: [{ state: RUNNING, agentId: "a1" }] };
+
+  /** upgrade: what upgrade_daemon does; after: what the reconnect then finds. */
+  function setup(opts: { first?: Probe; upgrade?: () => Promise<{ version: string }>; after?: Probe; platform?: NodeJS.Platform } = {}) {
+    const notices: DaemonNotice[] = [];
+    const calls: string[] = [];
+    let probe = opts.first ?? old;
+    const g: DaemonGuard = new DaemonGuard({
+      link: { restartDaemon: async () => void calls.push("restart") },
+      bundled: async () => ({ version: "v0.4.0", protocol: 1 }),
+      onNotice: (n) => notices.push(n),
+      probe: async () => probe,
+      stop: async () => void calls.push("stop"),
+      sleep: async () => {},
+      platform: opts.platform ?? "linux",
+      upgrade: async () => {
+        calls.push("upgrade");
+        const r = await (opts.upgrade ?? (async () => ({ version: "v0.4.0" })))();
+        probe = opts.after ?? { build: { version: "v0.4.0", protocol: 1 }, pid: 4242, sessions: old.sessions, handoff: { fromVersion: "v0.3.0", lost: [] } };
+        // The link drops and reconnects once the daemon answered.
+        setTimeout(() => void g.onConnected(), 0);
+        return r;
+      },
+    });
+    return { g, notices, calls };
+  }
+
+  it("upgrades a busy old daemon in place: no banner, a quiet notice", async () => {
+    const { g, notices, calls } = setup();
+    await g.onConnected();
+    await vi.waitFor(() => expect(g.current().state).toBe("upgraded"));
+    expect(g.current()).toMatchObject({ state: "upgraded", version: "v0.4.0", kept: true, lost: [] });
+    expect(calls).toEqual(["upgrade"]);
+    expect(notices.some((n) => n.state === "outdated")).toBe(false);
+    await g.onConnected(); // later connects keep it until it expires
+    expect(g.current().state).toBe("upgraded");
+  });
+
+  it("names what the hand-off could not keep", async () => {
+    const after: Probe = { build: { version: "v0.4.0", protocol: 1 }, pid: 4242, sessions: [], handoff: { fromVersion: "v0.3.0", lost: ["agent x"] } };
+    const { g } = setup({ after });
+    await g.onConnected();
+    await vi.waitFor(() => expect(g.current()).toMatchObject({ state: "upgraded", kept: true, lost: ["agent x"] }));
+  });
+
+  it("a daemon that came back as a fresh process: upgraded, not kept", async () => {
+    const { g } = setup({ after: { build: { version: "v0.4.0", protocol: 1 }, pid: 5000, sessions: [] } });
+    await g.onConnected();
+    await vi.waitFor(() => expect(g.current()).toMatchObject({ state: "upgraded", kept: false }));
+  });
+
+  it("a daemon that predates upgrade_daemon: the banner, and no second try", async () => {
+    const { g, calls } = setup({
+      upgrade: async () => {
+        throw new AvenError(ErrorCode.UNIMPLEMENTED, "unknown or unimplemented call");
+      },
+    });
+    await g.onConnected();
+    expect(g.current()).toEqual({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 0, agents: 1, protocolMismatch: false });
+    await g.onConnected();
+    expect(calls).toEqual(["upgrade"]);
+  });
+
+  it("a refused upgrade: the banner, with the reason", async () => {
+    const { g } = setup({
+      upgrade: async () => {
+        throw new AvenError(ErrorCode.FAILED_PRECONDITION, "cannot pause the terminals");
+      },
+    });
+    await g.onConnected();
+    expect(g.current()).toMatchObject({ state: "outdated", upgradeError: "cannot pause the terminals" });
+  });
+
+  it("accepted, but still the old build after (the exec failed): the banner", async () => {
+    const { g } = setup({ after: { ...old, handoff: { fromVersion: "v0.3.0", lost: ["the upgrade itself: exec failed"] } } });
+    await g.onConnected();
+    await vi.waitFor(() => expect(g.current()).toMatchObject({ state: "outdated", upgradeError: "the upgrade itself: exec failed" }));
+  });
+
+  it("Windows: no in-place upgrade, the banner as before", async () => {
+    const { g, calls } = setup({ platform: "win32" });
+    await g.onConnected();
+    expect(g.current().state).toBe("outdated");
+    expect(calls).toEqual([]);
+  });
+
+  it("an idle old daemon is still restarted, not upgraded", async () => {
+    const { g, calls } = setup({ first: { ...old, sessions: [] } });
+    await g.onConnected();
+    expect(calls).toEqual(["restart"]);
   });
 });

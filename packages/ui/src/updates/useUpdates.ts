@@ -70,3 +70,15 @@ function ago(ms: number, now: number): string {
 export function count(n: number, one: string): string {
   return `${n} ${one}${n === 1 ? "" : "s"}`;
 }
+
+/** The quiet toast after the background service was updated in place. */
+export function upgradeToast(n: Extract<DaemonNotice, { state: "upgraded" }>): { text: string; bad?: boolean } {
+  if (!n.kept) {
+    return {
+      text: `Background service updated to ${n.version}, but it restarted: terminals and agents that were running stopped. You can resume agents from Home.`,
+      bad: true,
+    };
+  }
+  const base = `Background service updated to ${n.version}; your terminals and agents kept running.`;
+  return { text: n.lost.length ? `${base} Not kept: ${n.lost.join("; ")}.` : base };
+}

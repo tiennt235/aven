@@ -169,3 +169,12 @@ func (p *winProcess) Close() error {
 	})
 	return nil
 }
+
+// adoptProcess: no hand-off on Windows (ConPTY handles do not survive a
+// process image change).
+func adoptProcess(pid, ptmxFD, ttyFD int) (process, error) { return nil, ErrUnsupported }
+
+func closeFD(int) {}
+
+// HoldExits: no hand-off on Windows.
+func HoldExits([]HandoffSession) (release func()) { return func() {} }

@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -67,6 +68,10 @@ type Options struct {
 	// Setups reports worktree setup runs: an agent started in a worktree
 	// whose setup is running waits for it. Nil: agents never wait.
 	Setups Setups
+	// Resume is the state of the daemon this process replaced by exec
+	// (upgrade_daemon): its live agents keep running in their sessions,
+	// which the terminals took over. Nil after an ordinary start.
+	Resume *HandoffState
 }
 
 // Setups is the part of *projects.Service that reports setup runs.
@@ -134,6 +139,8 @@ type Service struct {
 	// shuttingDown: the daemon is stopping (Shutdown), so sessions that end
 	// now end with it and are not the agents' own exits.
 	shuttingDown atomic.Bool
+	// lost: what a hand-off could not keep (Resume), one line each.
+	lost []string
 }
 
 var migrations = []string{
@@ -192,27 +199,51 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, startWait: startWaitAfter, now: time.Now,
 		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{},
 		pending: map[string]*pendingStart{}}
-	if _, err := db.ExecContext(ctx, `UPDATE agents SET ended_by_restart = 0 WHERE ended_by_restart != 0`); err != nil {
+	// After a hand-off the agents it kept are live, and their marks of an
+	// earlier restart stay as they were.
+	h := opts.Resume
+	if h == nil {
+		h = &HandoffState{}
+	}
+	kept := slices.Sorted(maps.Keys(h.Live))
+	held := make([]string, 0, len(h.Pending))
+	for _, p := range h.Pending {
+		held = append(held, p.AgentID)
+	}
+	if h == opts.Resume {
+		kept = append(kept, held...)
+	} else if _, err := db.ExecContext(ctx, `UPDATE agents SET ended_by_restart = 0 WHERE ended_by_restart != 0`); err != nil {
 		return nil, fmt.Errorf("agents: recover: %w", err)
 	}
+	notKept, notKeptArgs := excluded(kept)
 	_, err := db.ExecContext(ctx, `UPDATE agents SET status = ?, status_detail = ?, ended_by_restart = 1, running_subagents = 0, updated_at = ?
-		WHERE status IN (?, ?, ?, ?)`,
-		avenv1.AgentStatus_AGENT_STATUS_ERROR, endedByRestartDetail, s.now().UnixMilli(),
-		avenv1.AgentStatus_AGENT_STATUS_STARTING, avenv1.AgentStatus_AGENT_STATUS_WORKING,
-		avenv1.AgentStatus_AGENT_STATUS_IDLE, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT)
+		WHERE status IN (?, ?, ?, ?)`+notKept,
+		append([]any{avenv1.AgentStatus_AGENT_STATUS_ERROR, endedByRestartDetail, s.now().UnixMilli(),
+			avenv1.AgentStatus_AGENT_STATUS_STARTING, avenv1.AgentStatus_AGENT_STATUS_WORKING,
+			avenv1.AgentStatus_AGENT_STATUS_IDLE, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT}, notKeptArgs...)...)
 	if err != nil {
 		return nil, fmt.Errorf("agents: recover: %w", err)
 	}
 	// Launches held back for setup were in the old daemon's memory: those
-	// agents (just marked ended above, or failed) no longer wait.
-	if _, err := db.ExecContext(ctx, `UPDATE agents SET setup_wait = 0 WHERE setup_wait != 0`); err != nil {
+	// agents (just marked ended above, or failed) no longer wait, unless a
+	// hand-off carried their launch over.
+	notHeld, notHeldArgs := excluded(held)
+	if _, err := db.ExecContext(ctx, `UPDATE agents SET setup_wait = 0 WHERE setup_wait != 0`+notHeld, notHeldArgs...); err != nil {
 		return nil, fmt.Errorf("agents: recover: %w", err)
 	}
+	s.restoreFlags(h)
 	// Events hooks spooled while no daemon ran. Agents live then have just
-	// been marked ERROR above, so this drops theirs and clears the file.
+	// been marked ERROR above (unless a hand-off kept them), so this drops
+	// theirs and clears the file.
 	s.ReplaySpool(ctx)
+	if opts.Resume != nil {
+		s.lost = s.resume(ctx, opts.Resume)
+	}
 	return s, nil
 }
+
+// Lost names what the hand-off this service resumed from could not keep.
+func (s *Service) Lost() []string { return slices.Clone(s.lost) }
 
 // Register serves the agent calls on s.
 func (s *Service) Register(srv *rpc.Server) {

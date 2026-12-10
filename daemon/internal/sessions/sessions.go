@@ -103,9 +103,17 @@ type Manager struct {
 	// beforeExitPublish, when set, runs on exit just before the exited
 	// upsert is published (tests use it to race Forget).
 	beforeExitPublish func(id string)
+	// beforeEnqueue, when set, runs in Write between its checks and
+	// queueing the input (tests: a Freeze in that window).
+	beforeEnqueue func()
 
 	mu       sync.Mutex
 	sessions map[string]*session
+	// frozen: a hand-off holds every session (handoff.go); detached: the
+	// sessions now belong to the daemon that took over. Guarded by mu.
+	frozen, detached bool
+	// handoffFDs are the duplicates Freeze made, closed by Thaw.
+	handoffFDs []int
 }
 
 // New returns a manager. Call Close on shutdown to end all sessions.
@@ -130,6 +138,11 @@ type session struct {
 	input chan []byte
 	// done is closed once the process has exited and its output is drained.
 	done chan struct{}
+	// readDone and writeDone are closed when the reader and writeLoop end.
+	readDone, writeDone chan struct{}
+	// parkedR and parkedW: the reader and the writer report being parked
+	// for a hand-off. wake gets an idle writeLoop to park.
+	parkedR, parkedW, wake chan struct{}
 
 	mu       sync.Mutex
 	info     *avenv1.Session
@@ -146,6 +159,39 @@ type session struct {
 	// hold a half-typed command (UserInput).
 	userAt time.Time
 	draft  bool
+
+	// Hand-off (handoff.go). frozen: the reader and writer are parked and
+	// run holds an exit it sees; thawed is closed when Thaw or Detach ends
+	// that; detached: the session went to the daemon that took over, and
+	// this copy's goroutines end without touching it.
+	frozen, detached bool
+	thawed           chan struct{}
+	// ending: run has seen the exit and drains; such a session is not
+	// frozen but waited for.
+	ending bool
+	// exitKnown: the process exited while frozen (or before an adopted
+	// session was taken over), with exitCode; run does not wait again.
+	exitKnown bool
+	exitCode  int
+	// held is input taken from the queue but not yet written, in order.
+	held [][]byte
+}
+
+func newSession(m *Manager, p process, info *avenv1.Session) *session {
+	return &session{
+		m:         m,
+		proc:      p,
+		input:     make(chan []byte, inputQueue),
+		done:      make(chan struct{}),
+		readDone:  make(chan struct{}),
+		writeDone: make(chan struct{}),
+		parkedR:   make(chan struct{}, 1),
+		parkedW:   make(chan struct{}, 1),
+		wake:      make(chan struct{}, 1),
+		info:      info,
+		watchers:  map[*watcher]struct{}{},
+		changed:   make(chan struct{}),
+	}
 }
 
 // watcher pulls output from the session buffer at its own pace, so a slow
@@ -159,6 +205,9 @@ type watcher struct {
 func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Session, error) {
 	if opts.Instant && opts.WorktreeID != "" {
 		return nil, rpc.InvalidArgument("an instant session cannot have a worktree")
+	}
+	if err := m.checkOpen(); err != nil {
+		return nil, err
 	}
 	cwd, err := m.cwd(ctx, opts)
 	if err != nil {
@@ -190,32 +239,38 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		return nil, rpc.InvalidArgument("start %s: %v", argv[0], err)
 	}
 
-	s := &session{
-		m:     m,
-		proc:  p,
-		input: make(chan []byte, inputQueue),
-		done:  make(chan struct{}),
-		info: &avenv1.Session{
-			Id:              id,
-			WorktreeId:      opts.WorktreeID,
-			Cwd:             cwd,
-			Argv:            slices.Clone(argv),
-			Title:           title,
-			Pid:             uint32(p.Pid()),
-			State:           avenv1.SessionState_SESSION_STATE_RUNNING,
-			Cols:            uint32(cols),
-			Rows:            uint32(rows),
-			CreatedAtUnixMs: time.Now().UnixMilli(),
-			AgentId:         opts.AgentID,
-			Instant:         opts.Instant,
-		},
-		watchers: map[*watcher]struct{}{},
-		changed:  make(chan struct{}),
-	}
+	s := newSession(m, p, &avenv1.Session{
+		Id:              id,
+		WorktreeId:      opts.WorktreeID,
+		Cwd:             cwd,
+		Argv:            slices.Clone(argv),
+		Title:           title,
+		Pid:             uint32(p.Pid()),
+		State:           avenv1.SessionState_SESSION_STATE_RUNNING,
+		Cols:            uint32(cols),
+		Rows:            uint32(rows),
+		CreatedAtUnixMs: time.Now().UnixMilli(),
+		AgentId:         opts.AgentID,
+		Instant:         opts.Instant,
+	})
 	snap := s.snapshot()
 	// Insert and publish under m.mu, so a Forget of this id publishes its
 	// session_removed after this upsert.
 	m.mu.Lock()
+	if m.frozen {
+		// A hand-off began while the process started: it would not be
+		// carried over.
+		m.mu.Unlock()
+		_ = p.Signal(true)
+		go func() {
+			p.Wait()
+			if f, ok := p.(interface{ ForgetWait() }); ok {
+				f.ForgetWait()
+			}
+			p.Close()
+		}()
+		return nil, errUpgrading
+	}
 	m.sessions[id] = s
 	m.publishUpsert(snap)
 	m.mu.Unlock()
@@ -259,22 +314,36 @@ func (m *Manager) cwd(ctx context.Context, opts CreateOptions) (string, error) {
 // run reads output until the process has exited and the PTY is drained,
 // then records the exit.
 func (s *session) run() {
-	readDone := make(chan struct{})
-	go func() {
-		defer close(readDone)
-		for {
-			buf := make([]byte, 32<<10)
-			n, err := s.proc.Read(buf)
-			if n > 0 {
-				s.appendOutput(buf[:n:n])
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
+	go s.readLoop()
+	readDone := s.readDone
 
-	code := s.proc.Wait()
+	s.mu.Lock()
+	known, code := s.exitKnown, s.exitCode
+	s.mu.Unlock()
+	if !known {
+		code = s.proc.Wait()
+	}
+	// A hand-off holds the exit until it ends: the process is carried over
+	// as exited (exitKnown), or Thaw lets this run go on.
+	for {
+		s.mu.Lock()
+		if s.detached {
+			s.mu.Unlock()
+			return
+		}
+		if !s.frozen {
+			s.ending = true
+			s.mu.Unlock()
+			break
+		}
+		s.exitKnown, s.exitCode = true, code
+		th := s.thawed
+		s.mu.Unlock()
+		<-th
+	}
+	if f, ok := s.proc.(interface{ ForgetWait() }); ok {
+		f.ForgetWait()
+	}
 	// On Unix the daemon holds the PTY slave open, so the reader never sees
 	// EOF: drain what the process wrote, then close. A background child
 	// that keeps writing is cut off after drainTimeout. ConPTY output does
@@ -366,16 +435,66 @@ func (s *session) notifyLocked() {
 	s.changed = make(chan struct{})
 }
 
-// writeLoop applies input in order until the session ends.
-func (s *session) writeLoop() {
+// readLoop appends PTY output to the buffer until the PTY fails or is
+// closed. A hand-off interrupts it with a deadline and parks it.
+func (s *session) readLoop() {
+	defer close(s.readDone)
 	for {
-		select {
-		case b := <-s.input:
-			if _, err := s.proc.Write(b); err != nil {
+		buf := make([]byte, 32<<10)
+		n, err := s.proc.Read(buf)
+		if n > 0 {
+			s.appendOutput(buf[:n:n])
+		}
+		if err == nil {
+			continue
+		}
+		if errors.Is(err, os.ErrDeadlineExceeded) && s.park(s.parkedR) {
+			continue
+		}
+		return
+	}
+}
+
+// writeLoop applies input in order until the session ends. A hand-off
+// parks it between writes (or interrupts a write the child does not read,
+// keeping the rest in held).
+func (s *session) writeLoop() {
+	defer close(s.writeDone)
+	for {
+		if !s.park(s.parkedW) {
+			return
+		}
+		var b []byte
+		s.mu.Lock()
+		if len(s.held) > 0 {
+			b, s.held = s.held[0], s.held[1:]
+		}
+		s.mu.Unlock()
+		if b == nil {
+			select {
+			case b = <-s.input:
+			case <-s.wake:
+				continue
+			case <-s.done:
 				return
 			}
-		case <-s.done:
-			return
+			s.mu.Lock()
+			frozen := s.frozen
+			if frozen {
+				s.held = append(s.held, b)
+			}
+			s.mu.Unlock()
+			if frozen {
+				continue
+			}
+		}
+		if n, err := s.proc.Write(b); err != nil {
+			if !errors.Is(err, os.ErrDeadlineExceeded) {
+				return
+			}
+			s.mu.Lock()
+			s.held = append([][]byte{b[n:]}, s.held...)
+			s.mu.Unlock()
 		}
 	}
 }
@@ -455,17 +574,27 @@ func (m *Manager) ListFiltered(worktreeID string, instantOnly bool) []*avenv1.Se
 // Write queues input for the session's PTY. Writes are applied in call
 // order; Write fails if the process exited or too much input is pending.
 func (m *Manager) Write(id string, data []byte) error {
+	if err := m.checkOpen(); err != nil {
+		return err
+	}
 	s, err := m.get(id)
 	if err != nil {
 		return err
 	}
 	// Check the flag watchers read, so a client that saw the exit frame
-	// always gets ErrExited.
+	// always gets ErrExited. Freeze drains s.input under s.mu once it set
+	// s.frozen: checking and queueing under the same lock means input is
+	// either drained into the hand-off or refused, never left behind.
 	s.mu.Lock()
-	exited := s.exited
-	s.mu.Unlock()
-	if exited {
+	defer s.mu.Unlock()
+	if s.exited {
 		return ErrExited
+	}
+	if s.frozen {
+		return errUpgrading
+	}
+	if m.beforeEnqueue != nil {
+		m.beforeEnqueue()
 	}
 	select {
 	case s.input <- slices.Clone(data):
@@ -479,6 +608,9 @@ func (m *Manager) Write(id string, data []byte) error {
 func (m *Manager) Resize(id string, cols, rows uint16) error {
 	if cols == 0 || rows == 0 {
 		return rpc.InvalidArgument("terminal size must be at least 1x1")
+	}
+	if err := m.checkOpen(); err != nil {
+		return err
 	}
 	s, err := m.get(id)
 	if err != nil {
@@ -502,6 +634,9 @@ func (m *Manager) Resize(id string, cols, rows uint16) error {
 // Kill signals the session's process group (SIGHUP, then SIGKILL after a
 // grace period). Killing an exited session does nothing.
 func (m *Manager) Kill(id string) error {
+	if err := m.checkOpen(); err != nil {
+		return err
+	}
 	s, err := m.get(id)
 	if err != nil {
 		return err
@@ -530,6 +665,10 @@ func (s *session) kill(grace time.Duration) {
 // still running, and publishes session_removed. Watchers are dropped.
 func (m *Manager) Forget(id string) error {
 	m.mu.Lock()
+	if m.frozen {
+		m.mu.Unlock()
+		return errUpgrading
+	}
 	s, ok := m.sessions[id]
 	delete(m.sessions, id)
 	m.mu.Unlock()
@@ -696,9 +835,14 @@ func (m *Manager) Tail(id string, maxBytes int) (Output, error) {
 	return Output{Data: data, Seq: s.lastSeq, Exited: s.exited, ExitCode: int(s.info.ExitCode)}, nil
 }
 
-// Close kills every session and waits briefly for them to exit.
+// Close kills every session and waits briefly for them to exit. After a
+// hand-off (or during one) it does nothing: the sessions live on.
 func (m *Manager) Close() {
 	m.mu.Lock()
+	if m.frozen {
+		m.mu.Unlock()
+		return
+	}
 	all := make([]*session, 0, len(m.sessions))
 	for _, s := range m.sessions {
 		all = append(all, s)

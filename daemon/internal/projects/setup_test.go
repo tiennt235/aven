@@ -306,3 +306,45 @@ func TestSetupHandlers(t *testing.T) {
 		t.Fatalf("unknown project: %v", r)
 	}
 }
+
+// A hand-off carries setup runs over: a running one is followed through
+// its carried-over session; one whose session is unknown counts as failed.
+func TestSetupHandoff(t *testing.T) {
+	ex := &execSetup{hold: make(chan struct{})}
+	f := newFixture(t, Options{RunSetup: ex.run})
+	repo := newRepo(t, "app")
+	commitFile(t, repo, ".aven/setup.sh", "exit 0\n")
+	p := f.add(t, repo)
+	a := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: p.Id, Name: "a", RunSetup: true})
+	b := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: p.Id, Name: "b", RunSetup: true})
+	runs := f.svc.HandoffSetups()
+	close(ex.hold)
+
+	g := newFixture(t, Options{})
+	done := make(chan int, 1)
+	lost := g.svc.ResumeSetups(runs, func(sessionID string) <-chan int {
+		if sessionID == "ses_setup_"+a.Id {
+			return done
+		}
+		return nil
+	})
+	if len(lost) != 1 || !strings.Contains(lost[0], b.Id) {
+		t.Fatalf("lost %v", lost)
+	}
+	if st := g.svc.setups.get(b.Id); st.GetState() != avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_FAILED {
+		t.Fatalf("b: %v", st)
+	}
+	wait := g.svc.SetupWait(a.Id)
+	if wait == nil {
+		t.Fatal("a is not running after the hand-off")
+	}
+	done <- 0
+	select {
+	case st := <-wait:
+		if st.GetState() != avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_SUCCEEDED {
+			t.Fatalf("a: %v", st)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a's end not seen")
+	}
+}

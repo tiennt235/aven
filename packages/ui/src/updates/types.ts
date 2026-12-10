@@ -39,9 +39,24 @@ export interface UpdatesHost {
 
 export type DaemonNotice =
   | { state: "none" }
-  | { state: "outdated"; running: string; bundled: string; terminals: number; agents: number; protocolMismatch: boolean }
+  | {
+      state: "outdated";
+      running: string;
+      bundled: string;
+      terminals: number;
+      agents: number;
+      protocolMismatch: boolean;
+      /** Set when an in-place upgrade was tried and failed; "" when that build predates it. */
+      upgradeError?: string;
+    }
   | { state: "restarting" }
-  | { state: "failed"; message: string };
+  | { state: "failed"; message: string }
+  /**
+   * The running daemon was upgraded in place to version. kept: it took over
+   * the old one's terminals and agents (lost names what it could not keep);
+   * false when it came back as a fresh process instead. at tells notices apart.
+   */
+  | { state: "upgraded"; version: string; kept: boolean; lost: string[]; at: number };
 
 export type DaemonCommand = { op: "restart" } | { op: "later" };
 

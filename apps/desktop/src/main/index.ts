@@ -6,7 +6,7 @@ import { IPC, type BrowserCommand, type DaemonCommand, type UpdateCommand } from
 import { allowDevToolsSockets, BrowserTabs, isExternalUrl } from "./browser";
 import { DaemonLink, daemonBinary } from "./daemon";
 import { mainWindowNavigation } from "./navigation";
-import { DaemonGuard } from "./daemonGuard";
+import { DaemonGuard, upgradeWith } from "./daemonGuard";
 import { clipboardHasImage, clipboardImagePng } from "./clipboardImage";
 import { bundledAvend } from "./daemonVersion";
 import { SettingsFile } from "./settings";
@@ -32,6 +32,8 @@ const guard = new DaemonGuard({
   // Only packaged apps: a development daemon is whatever the developer runs.
   bundled: async () => (app.isPackaged || process.env.AVEN_DAEMON_VERSION_CHECK ? bundledAvend(daemonBinary()) : null),
   onNotice: (n) => win?.webContents.send(IPC.daemonNotice, n),
+  // Linux and macOS: the old daemon re-execs the bundled avend, keeping its terminals and agents.
+  upgrade: () => upgradeWith(daemonBinary())(),
   log: log("daemon"),
 });
 

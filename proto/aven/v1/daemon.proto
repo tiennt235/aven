@@ -36,6 +36,9 @@ message ClientFrame {
     GetInfoRequest get_info = 10;
     WatchHeartbeatRequest watch_heartbeat = 11;
     WatchEventsRequest watch_events = 12;
+    // Local socket only; Linux and macOS. Answered with
+    // upgrade_daemon_result, then the daemon re-execs (see the message).
+    UpgradeDaemonRequest upgrade_daemon = 13;
 
     // Projects and worktrees (projects.proto)
     ListProjectsRequest list_projects = 20;
@@ -218,6 +221,7 @@ message ServerFrame {
     GetInfoResponse get_info = 10;
     Heartbeat heartbeat = 11;
     Event event = 12;
+    UpgradeDaemonResult upgrade_daemon_result = 13;
 
     Project project = 20;
     ProjectList project_list = 21;
@@ -339,6 +343,47 @@ message GetInfoResponse {
   int64 started_at_unix_ms = 6;
   string home_dir = 7;
   uint32 pid = 8;
+  // Set when this process took over from an older build by upgrade_daemon
+  // (same pid); unset after an ordinary start.
+  DaemonHandoff last_handoff = 9;
+}
+
+// Replaces the running daemon with a newer avend binary in place, keeping
+// every terminal session (same shells, same scrollback and output
+// sequence numbers) and the agents running in them. Unix only: the daemon
+// serialises its state, keeps the PTY masters and the listening socket
+// open across exec(2) and re-execs binary_path in the same process, so
+// the shells stay its children. The reply comes before the exec; every
+// connection then drops and clients reconnect (TerminalLink resumes from
+// its last seq). A failure before the exec leaves the old daemon serving
+// and is the call's error.
+//
+// Compatibility: additive. A daemon that predates this call answers
+// ERROR_CODE_UNIMPLEMENTED; clients then fall back to stopping and
+// restarting it. The daemon refuses a binary that is not a regular
+// executable file owned by its own user, an older build, a lower
+// protocol version, or one whose `version --json` does not list this
+// daemon's hand-off state format.
+message UpgradeDaemonRequest {
+  // Absolute path of the new avend binary (the app's bundled one).
+  string binary_path = 1;
+}
+
+message UpgradeDaemonResult {
+  // The build the daemon is handing off to.
+  string version = 1;
+  uint32 protocol_version = 2;
+  // Live terminal sessions carried over (agents' included).
+  uint32 sessions = 3;
+}
+
+message DaemonHandoff {
+  // The build this process was before the hand-off.
+  string from_version = 1;
+  int64 at_unix_ms = 2;
+  // What could not be carried over, one line each (e.g. "port forward
+  // 3000: listener re-created"); empty when everything was kept.
+  repeated string lost = 3;
 }
 
 message WatchHeartbeatRequest {

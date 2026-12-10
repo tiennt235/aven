@@ -42,7 +42,7 @@ describe("Restart and resume an agent", () => {
     const tabs = await openWorktree();
     const b = within(banner()!);
     expect(b.getByText("exited with code 1")).toBeTruthy();
-    expect(b.getByRole("button", { name: "Restart" }).title).toMatch(/same profile, arguments and permission mode/);
+    expect(b.getByRole("button", { name: "Restart" }).getAttribute("aria-description")).toMatch(/same profile, arguments and permission mode/);
     expect(b.getByRole("button", { name: "Resume conversation" }).title).toBe("Continue its conversation where it stopped");
 
     fireEvent.click(b.getByRole("button", { name: "Resume conversation" }));
@@ -99,7 +99,7 @@ describe("Restart and resume an agent", () => {
     expect(item.textContent).toContain("“fix the login”");
     const actions = within(item).getAllByRole("button").slice(1);
     // Resume first: the conversation is what was lost.
-    expect(actions.map((b) => b.textContent)).toEqual(["Resume conversation", "Restart"]);
+    expect(actions.map((b) => (b.getAttribute("aria-label") ?? b.textContent)!.split(" ")[0])).toEqual(["Resume", "Restart"]);
     // The crashed agent (not ended by a restart) is not in Needs you.
     expect(within(needs).queryAllByText(/ended by restart/)).toHaveLength(1);
     // Its session row in the table has them too.

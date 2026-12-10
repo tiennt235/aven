@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@aven/protocol": "workspace:*",
+    "@primer/octicons-react": "~19.43.0",
     "@xterm/addon-ligatures": "0.11.0-beta.334",
     "@xterm/addon-unicode11": "0.10.0-beta.334",
     "@xterm/addon-webgl": "0.20.0-beta.333",

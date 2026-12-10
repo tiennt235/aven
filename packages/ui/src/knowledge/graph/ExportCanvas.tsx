@@ -3,6 +3,8 @@ import { useState } from "react";
 import { IconButton } from "../../primitives/IconButton.js";
 import type { AvenClient, SaveNotesResult, Vault } from "@aven/protocol";
 import { useAction } from "../../useAction.js";
+import { ICON } from "../../icons.js";
+import { BrandMark } from "../../kinds/kindIcons.js";
 import "../obsidian.css";
 
 /**
@@ -47,7 +49,8 @@ export function ExportCanvas({
           {onOpen ? (
             <>
               {" · "}
-              <button type="button" className="kn-link" onClick={() => onOpen(path)}>
+              <button type="button" className="kn-link kn-link-mark" onClick={() => onOpen(path)}>
+                <BrandMark brand="obsidian" size={ICON.sm} />
                 Open in Obsidian
               </button>
             </>

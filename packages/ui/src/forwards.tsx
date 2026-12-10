@@ -1,5 +1,6 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Check, ChevronDown, Copy, ExternalLink, FastForward, Pencil, Square } from "lucide-react";
+import { IconButton } from "./primitives/IconButton.js";
 import { MachineState, PortForwardState, type PortForward } from "@aven/protocol";
 import type { MachineEntry } from "./fleet.js";
 import { HOST } from "./fleet.js";
@@ -79,9 +80,7 @@ export function ForwardButton({
   return (
     <>
       <div className="split-btn" role="group" aria-label={`Forward port ${port}`}>
-        <button type="button" className="btn small-btn" disabled={disabled || action.busy} onClick={() => void forward()}>
-          Forward
-        </button>
+        <IconButton icon={FastForward} iconSize={ICON.sm} label="Forward" className="split-main" disabled={disabled || action.busy} onClick={() => void forward()} />
         <DropMenu label={`More ways to forward port ${port}`} menuLabel={`Forward port ${port}`} disabled={disabled || action.busy}>
           {(close) => <MenuItem onClick={() => (close(), setAsking(true))}>Forward to port…</MenuItem>}
         </DropMenu>
@@ -360,6 +359,33 @@ export function ForwardPortDialog({
 }
 
 /** Open, Copy URL, Change port… and Stop for one forward. */
+/** Open a forward's URL: an ExternalLink icon button named "Open". */
+export function OpenUrlButton({ onClick, label = "Open" }: { onClick: () => void; label?: string }) {
+  return <IconButton icon={ExternalLink} iconSize={ICON.sm} label={label} onClick={onClick} />;
+}
+
+/**
+ * Copy a forward's URL: a Copy icon button that turns into a success Check named "Copied" for 1.6s, beside the
+ * app's "Copied …" toast (the terminal link menu's Copy works the same way).
+ */
+export function CopyUrlButton({ url, onCopyUrl }: { url: string; onCopyUrl: CopyUrl }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <IconButton
+      icon={copied ? Check : Copy}
+      iconSize={ICON.sm}
+      label={copied ? "Copied" : "Copy URL"}
+      className={copied ? "copied" : ""}
+      onClick={() => (onCopyUrl(url), setCopied(true))}
+    />
+  );
+}
+
 export function ForwardActions({
   f,
   hostStore,
@@ -383,20 +409,10 @@ export function ForwardActions({
   const [changing, setChanging] = useState(false);
   return (
     <div className="port-actions">
-      <button type="button" className="btn small-btn" onClick={() => onOpen(f.localUrl)}>
-        Open
-      </button>
-      <button type="button" className="btn small-btn" onClick={() => onCopyUrl(forwardUrl(f))}>
-        Copy URL
-      </button>
-      {change ? (
-        <button type="button" className="btn ghost small-btn" disabled={action.busy} onClick={() => setChanging(true)}>
-          Change port…
-        </button>
-      ) : null}
-      <button type="button" className="btn ghost small-btn" disabled={action.busy} onClick={() => void action.run(() => hostStore.stopPortForward(f.id))}>
-        {stopLabel}
-      </button>
+      <OpenUrlButton onClick={() => onOpen(f.localUrl)} />
+      <CopyUrlButton url={forwardUrl(f)} onCopyUrl={onCopyUrl} />
+      {change ? <IconButton icon={Pencil} iconSize={ICON.sm} label="Change port…" disabled={action.busy} onClick={() => setChanging(true)} /> : null}
+      <IconButton icon={Square} iconSize={ICON.sm} label={stopLabel} disabled={action.busy} onClick={() => void action.run(() => hostStore.stopPortForward(f.id))} />
       {action.error ? <span className="bad-text">{action.error}</span> : null}
       {changing ? (
         <LocalPortDialog

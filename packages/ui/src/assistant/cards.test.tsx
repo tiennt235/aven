@@ -195,7 +195,7 @@ describe("assistant action cards", () => {
     el.focus();
     expect(document.activeElement).toBe(el);
     const buttons = within(el).getAllByRole("button");
-    expect(buttons.map((b) => [b.textContent, b.tabIndex])).toEqual([
+    expect(buttons.map((b) => [b.getAttribute("aria-label") ?? b.textContent, b.tabIndex])).toEqual([
       ["Run", 0],
       ["Dismiss", 0],
     ]);

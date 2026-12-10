@@ -1,4 +1,7 @@
-import { X } from "lucide-react";
+import { Download, Eye, Pencil, Save, X } from "lucide-react";
+import { ICON } from "./icons.js";
+import { isMac } from "./nav.js";
+import { formatKeys } from "./shortcuts.js";
 import { ErrorState, LoadingState } from "./primitives/States.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -175,19 +178,22 @@ export function FileViewer({
         <span className="grow" />
         {note ? <span className={note.bad ? "form-error" : "quiet"} role={note.bad ? "alert" : "status"}>{note.text}</span> : null}
         {content.kind === "text" && isMarkdown(path) ? (
-          <button type="button" className="btn ghost small-btn" aria-pressed={preview} onClick={() => setPreview((v) => !v)}>
-            {preview ? "Edit" : "Preview"}
-          </button>
+          // Names what a click does: Edit from the rendered view, Preview from the editor.
+          <IconButton icon={preview ? Pencil : Eye} iconSize={ICON.md} label={preview ? "Edit" : "Preview"} onClick={() => setPreview((v) => !v)} />
         ) : null}
         {content.kind === "text" ? (
-          <button type="button" className="btn small-btn" disabled={!dirty || saving} onClick={() => void save()} title="Save (Ctrl/Cmd+S)">
-            {saving ? "Saving…" : "Save"}
-          </button>
+          <IconButton
+            icon={Save}
+            label={saving ? "Saving…" : "Save"}
+            busy={saving}
+            disabled={!dirty}
+            shortcut={formatKeys("Mod+S", isMac())}
+            aria-keyshortcuts={isMac() ? "Meta+S" : "Control+S"}
+            onClick={() => void save()}
+          />
         ) : null}
         {entry && content.kind !== "loading" ? (
-          <button type="button" className="btn ghost small-btn" onClick={download}>
-            Download
-          </button>
+          <IconButton icon={Download} label="Download" onClick={download} />
         ) : null}
         {onClose ? <IconButton icon={X} label="Close file" onClick={onClose} /> : null}
       </header>

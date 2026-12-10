@@ -1,4 +1,4 @@
-import { CaseSensitive, ChevronRight, ListFilter, Regex, WholeWord } from "lucide-react";
+import { CaseSensitive, ChevronRight, FileSearch as FileSearchIcon, ListFilter, Regex, TextSearch, WholeWord } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { AvenClient, ContentMatch, FoundFile } from "@aven/protocol";
 import { describeError } from "../errors.js";
@@ -126,12 +126,8 @@ export function FileSearch({
       </div>
       <div className="search-row search-opts">
         <div className="seg search-mode" role="group" aria-label="Search">
-          <button type="button" className={mode === "name" ? "active" : ""} aria-pressed={mode === "name"} onClick={() => onMode("name")}>
-            Names
-          </button>
-          <button type="button" className={mode === "text" ? "active" : ""} aria-pressed={mode === "text"} onClick={() => onMode("text")}>
-            Text
-          </button>
+          <IconButton icon={FileSearchIcon} iconSize={ICON.md} label="Names" aria-pressed={mode === "name"} onClick={() => onMode("name")} />
+          <IconButton icon={TextSearch} iconSize={ICON.md} label="Text" aria-pressed={mode === "text"} onClick={() => onMode("text")} />
         </div>
         {mode === "text" ? (
           <>

@@ -49,3 +49,10 @@
 .fw-mark.waiting { background: transparent; border: 1.5px solid currentColor; }
 .fw-mark.error { border-radius: var(--radius-xs); }
 .fw-mark.unknown { background: transparent; border: 1.5px dashed currentColor; }
+/* Forward's split button: the FastForward icon part (an IconButton) drawn as the default button's left half. */
+.split-btn > * { min-height: 28px; }
+.split-btn > .split-main {
+  width: 32px; height: auto; border: 1px solid var(--border); background: var(--surface-elevated); color: var(--foreground);
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+.split-btn > .split-main:hover:not(:disabled) { background: var(--surface-elevated); border-color: var(--muted-foreground); }

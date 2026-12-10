@@ -198,7 +198,7 @@ describe("ProfilesPanel", () => {
     render(<ProfilesPanel client={c} />);
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });
     await within(list).findByText("ci-fixer");
-    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["New", "ci-fixerClaude Code", "reviewerClaude Code"]);
+    expect(within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New", "ci-fixerClaude Code", "reviewerClaude Code"]);
     expect(within(screen.getByRole("status", { name: "Profiles that failed to load" })).getByText(/^broken\.yaml: yaml:/)).toBeTruthy();
   });
 

@@ -1,8 +1,9 @@
-import { ExternalLink, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { describeError } from "../../errors.js";
 import { MarkdownPreview, stripFrontmatter } from "../MarkdownPreview.js";
-import { Icon } from "../../icons.js";
+import { ICON } from "../../icons.js";
+import { BrandMark } from "../../kinds/kindIcons.js";
 import { IconButton } from "../../primitives/IconButton.js";
 import { LocalGraph } from "./LocalGraph.js";
 import { basename, neighbours, noteId, type Graph, type GraphNode, type GraphOptions, type NoteData } from "./model.js";
@@ -81,10 +82,7 @@ export function NoteDetail({
           {readNote ? <NotePreview key={n.path} path={n.path} read={readNote} /> : null}
           {onOpenNote ? (
             <div>
-              <button type="button" className="btn small-btn" onClick={() => onOpenNote(n.path)}>
-                <Icon icon={ExternalLink} size={14} />
-                Open in Obsidian
-              </button>
+              <IconButton icon={<BrandMark brand="obsidian" size={ICON.md} />} label="Open in Obsidian" onClick={() => onOpenNote(n.path)} />
             </div>
           ) : null}
           <dl className="kg-facts">

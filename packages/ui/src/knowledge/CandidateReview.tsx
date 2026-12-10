@@ -1,5 +1,8 @@
 import { lazy, Suspense, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import type { Vault } from "@aven/protocol";
+import { ArchiveRestore, BrushCleaning, Check, Pencil } from "lucide-react";
+import { ICON } from "../icons.js";
+import { IconButton } from "../primitives/IconButton.js";
 import { EmptyState } from "../primitives/States.js";
 import { useAction } from "../useAction.js";
 import { useCandidates, type Candidate, type CandidateStore, type KeptDistillSource, type ResolveSource } from "./candidates.js";
@@ -218,14 +221,10 @@ function VaultCandidates({
           title={`Rejected (${rejected.length})`}
           list={rejected}
           action={
-            <button type="button" className="btn small-btn ghost" onClick={() => store.clear(vault.id, "rejected")}>
-              Clear rejected
-            </button>
+            <IconButton icon={BrushCleaning} iconSize={ICON.sm} label="Clear rejected" onClick={() => store.clear(vault.id, "rejected")} />
           }
           row={(c) => (
-            <button type="button" className="btn small-btn" onClick={() => store.restore(vault.id, c.id)} aria-label={`Restore ${c.title}`}>
-              Restore
-            </button>
+            <IconButton icon={ArchiveRestore} iconSize={ICON.sm} label={`Restore ${c.title}`} onClick={() => store.restore(vault.id, c.id)} />
           )}
         />
       ) : null}
@@ -234,9 +233,7 @@ function VaultCandidates({
           title={`Approved (${approved.length})`}
           list={approved}
           action={
-            <button type="button" className="btn small-btn ghost" onClick={() => store.clear(vault.id, "approved")}>
-              Clear approved
-            </button>
+            <IconButton icon={BrushCleaning} iconSize={ICON.sm} label="Clear approved" onClick={() => store.clear(vault.id, "approved")} />
           }
           row={(c) => (
             <span className="muted small">
@@ -370,9 +367,7 @@ function CandidateCard({
         <NoteExcerpt c={c} />
       )}
       <div className="row kn-card-actions">
-        <button type="button" className="btn small-btn" aria-expanded={editing} onClick={() => setEditing((e) => !e)}>
-          {editing ? "Done editing" : "Edit"}
-        </button>
+        <IconButton icon={editing ? Check : Pencil} iconSize={ICON.sm} label={editing ? "Done editing" : "Edit"} aria-expanded={editing} onClick={() => setEditing((e) => !e)} />
         <button type="button" className="btn small-btn" disabled={busy || !c.path.trim()} onClick={onApprove}>
           Approve
         </button>

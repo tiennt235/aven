@@ -1,4 +1,4 @@
-import { Maximize, Minus, Plus, SlidersHorizontal } from "lucide-react";
+import { Maximize, Minus, Plus, SlidersHorizontal, X } from "lucide-react";
 import { ExportCanvas } from "./ExportCanvas.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AvenClient, Vault } from "@aven/protocol";
@@ -200,9 +200,7 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
               <Toggle label="Unresolved" checked={options.showUnresolved} onChange={(v) => set("showUnresolved", v)} />
             </fieldset>
             {active ? (
-              <button type="button" className="btn small-btn ghost kg-filter-clear" onClick={() => setOptions((o) => ({ ...o, project: "", tag: "", kind: "" }))}>
-                Clear filters
-              </button>
+              <IconButton icon={X} iconSize={ICON.sm} label="Clear filters" className="kg-filter-clear" onClick={() => setOptions((o) => ({ ...o, project: "", tag: "", kind: "" }))} />
             ) : null}
           </div>
         </Popover>

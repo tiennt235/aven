@@ -1,5 +1,9 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AvenClient, Device, NetworkInterface, Pairing, RemoteAccess } from "@aven/protocol";
+import { RotateCw, X } from "lucide-react";
+import { ICON } from "../icons.js";
+import { BrandMark } from "../kinds/kindIcons.js";
+import { IconButton } from "../primitives/IconButton.js";
 import { QrCode } from "./qr.js";
 import "./access.css";
 
@@ -221,7 +225,15 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
 
       <div className="ra-fields">
         <label className="setting">
-          <span>Interface</span>
+          <span className="ra-label">
+            Interface
+            {bind && isTailscaleAddress(ra.interfaces, bind) ? (
+              <span className="ra-ts">
+                <BrandMark brand="tailscale" size={ICON.sm} />
+                Tailscale
+              </span>
+            ) : null}
+          </span>
           <select className="input" aria-label="Interface" aria-describedby={allowNonTs ? warnId : undefined} value={bind} onChange={(e) => setBind(e.target.value)} disabled={busy}>
             {choices.length === 0 ? <option value="">{allowNonTs ? "No network interfaces found" : "No Tailscale address found"}</option> : null}
             {bind && !choices.some((c) => c.address === bind) ? <option value={bind}>{bind} (not available now)</option> : null}
@@ -300,13 +312,9 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
               )}
               <div className="row">
                 {left === 0 ? (
-                  <button type="button" className="btn primary" onClick={() => void pair()}>
-                    New code
-                  </button>
+                  <IconButton icon={RotateCw} label="New code" onClick={() => void pair()} />
                 ) : null}
-                <button type="button" className="btn ghost" onClick={() => setPairing(null)}>
-                  Close
-                </button>
+                <IconButton icon={X} label="Close" onClick={() => setPairing(null)} />
               </div>
             </div>
           </div>

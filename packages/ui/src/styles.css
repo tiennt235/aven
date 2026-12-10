@@ -393,6 +393,12 @@ button:disabled { opacity: 0.45; cursor: default; }
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--text-lg); line-height: 1; cursor: pointer;
 }
 .icon-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--foreground); }
+.icon-btn:disabled { cursor: default; opacity: 0.5; }
+/* A toggle (aria-pressed): on is the selected fill and the text colour, never colour alone. */
+.icon-btn[aria-pressed="true"] { background: var(--selected); color: var(--foreground); }
+/* Busy (IconButton busy): the icon turns; under reduced motion it stays still and the dimmed, disabled button and its busy label carry the state. */
+.icon-btn[aria-busy="true"] { opacity: 0.7; }
+.icon-btn[aria-busy="true"] > .icon { animation: spin 0.9s linear infinite; }
 .input {
   width: 100%; min-width: 0; font: inherit; color: var(--foreground); background: var(--surface-elevated);
   border: 1px solid var(--control-border); border-radius: var(--radius-md); padding: 6px 8px;
@@ -576,8 +582,26 @@ textarea.input { resize: vertical; }
 .ctx-pr .pr-row { flex-wrap: wrap; row-gap: 6px; }
 .ctx-pr .pr-title { flex: 1 1 100%; white-space: normal; order: 1; }
 .ctx-pr .pr-facts { order: 2; margin-left: 0; flex-wrap: wrap; white-space: normal; gap: 4px 12px; }
-.ctx-ports .ports-strip { border-bottom: 0; flex-wrap: wrap; padding: 12px; overflow: visible; }
-.ctx-ports .ports-strip > .muted:first-child { display: none; }
+/* Ports tab: one row per listening port (PortsStrip). Rows 32px, hover tint, actions as 28px icon buttons. */
+.ports-list-wrap { display: flex; flex-direction: column; min-width: 0; }
+.ports-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px; min-height: 40px; }
+.ports-list-title { font-size: var(--text-xs); color: var(--muted-foreground); }
+.ports-list { list-style: none; margin: 0; padding: 0 4px 8px; }
+.port-row {
+  display: grid; grid-template-columns: 6ch minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
+  min-height: 32px; padding: 0 0 0 8px; border-radius: var(--radius-sm); font-size: var(--text-xs);
+}
+.port-row:hover, .port-row:focus-within { background: var(--surface-hover); }
+.port-row-num { font-variant-numeric: tabular-nums; color: var(--foreground); }
+.port-row-proc { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); min-width: 0; }
+.port-row-proc > .icon { flex: none; }
+.port-row-fwd { color: var(--aven-accent); white-space: nowrap; }
+.port-row-fwd.fw-waiting { color: var(--warning); }
+.port-row-fwd.fw-error { color: var(--danger); }
+.port-row-actions { display: flex; align-items: center; gap: 0; }
+.port-row .port-drop { min-width: 0; padding: 0; border: 0; }
+.ports-list-error { margin: 0 12px 8px; }
+.ctx-ports .ports-strip-actions { padding: 0 12px 12px; }
 .ctx-scope {
   margin: 0; padding: 4px 12px; border-bottom: 1px solid var(--border); background: var(--surface);
   font-size: var(--text-xs); color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -733,8 +757,8 @@ textarea.input { resize: vertical; }
 
 /* --- pull requests --- */
 .pr-badge {
-  display: inline-flex; align-items: center; gap: 4px; flex: none;
-  font-family: var(--font-code); font-size: var(--text-2xs); line-height: 15px; padding: 0 4px; border-radius: var(--radius-sm);
+  display: inline-flex; align-items: center; gap: 3px; flex: none;
+  font-family: var(--font-code); font-size: var(--text-2xs); line-height: 15px; padding: 0 4px 0 3px; border-radius: var(--radius-sm);
   border: 1px solid currentColor;
 }
 .pr-open { color: var(--success); }
@@ -756,7 +780,8 @@ textarea.input { resize: vertical; }
 }
 .pr-panel .quiet { margin: 0; }
 .pr-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.pr-tag { text-transform: lowercase; }
+.pr-tag { text-transform: lowercase; display: inline-flex; align-items: center; gap: 4px; }
+.pr-badge > .octicon, .pr-tag > .octicon { flex: none; }
 .pr-tag.pr-open { border-color: color-mix(in srgb, var(--success) 45%, transparent); }
 .pr-tag.pr-merged { border-color: color-mix(in srgb, var(--merged) 45%, transparent); }
 .pr-tag.pr-closed { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
@@ -803,10 +828,11 @@ textarea.input { resize: vertical; }
 
 .file-viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface-elevated); }
 .viewer-head {
-  display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; border-bottom: 1px solid var(--border); min-width: 0;
+  display: flex; align-items: center; gap: 4px; padding: 12px 12px 8px; border-bottom: 1px solid var(--border); min-width: 0;
   -webkit-app-region: drag;
 }
 .viewer-head > * { -webkit-app-region: no-drag; }
+.viewer-head > .viewer-path, .viewer-head > .quiet, .viewer-head > .form-error { margin-left: 4px; margin-right: 4px; }
 .viewer-name { font-weight: 600; font-size: var(--text-sm); white-space: nowrap; }
 .viewer-path { font-size: var(--text-xs); min-width: 0; flex: 0 1 auto; }
 .viewer-head .quiet, .viewer-head .form-error { margin: 0; white-space: nowrap; }
@@ -862,7 +888,9 @@ textarea.input { resize: vertical; }
 .forwards-table td:first-child { width: 150px; font-weight: 400; }
 .forwards-table td.num { width: 110px; }
 .forwards-table td:last-child { width: 330px; }
-.port-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.port-actions { display: flex; gap: 2px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.port-actions > .btn, .port-actions > .tag { margin: 0 4px; }
+.icon-btn.copied, .icon-btn.copied:hover { color: var(--success); }
 .port-actions .tag { font-family: var(--font-code); }
 .link-btn { border: 0; background: transparent; padding: 0; color: var(--aven-accent); font: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .link-btn:hover { text-decoration: underline; }
@@ -1221,7 +1249,11 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 .search-row > .search-input { flex: 1; }
 .search-row .search-input .input { width: 100%; }
 .search-opts .seg { margin: 0; }
-.search-opts .seg button { padding: 3px 10px; min-height: 24px; }
+.search-opts .seg button:not(.icon-btn) { padding: 3px 10px; min-height: 24px; }
+/* Icon segments (Files search Names | Text): IconButtons in the segmented frame; on is aria-pressed. */
+.seg .icon-btn { width: 32px; height: 28px; border-radius: 0; padding: 0; }
+.seg .icon-btn + .icon-btn { border-left: 1px solid var(--border); }
+.seg .icon-btn[aria-pressed="true"] { background: var(--surface-elevated); color: var(--foreground); }
 .search-toggle { width: 26px; height: 26px; }
 .search-toggle.on { background: var(--selected); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--aven-accent); }
 .search-globs { display: flex; flex-direction: column; gap: 4px; }

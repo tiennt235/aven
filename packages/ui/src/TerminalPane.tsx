@@ -6,7 +6,9 @@ import { Terminal, type ITerminalAddon, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { AvenClient, Session } from "@aven/protocol";
 import { fontState, onFontsLoaded, resolvedFont, terminalFontStack } from "./fonts.js";
+import { X } from "lucide-react";
 import { markOpen } from "./attached.js";
+import { IconButton } from "./primitives/IconButton.js";
 import { describeError } from "./errors.js";
 import { DRAG_TYPE } from "./fileEnv.js";
 import { parentPath } from "./files.js";
@@ -547,17 +549,13 @@ export function TerminalPane({
               {formatBytes(upload.done)} of {formatBytes(upload.total)}
             </span>
           </span>
-          <button type="button" className="btn" onClick={upload.cancel}>
-            Cancel
-          </button>
+          <IconButton icon={X} label="Cancel" onClick={upload.cancel} />
         </div>
       ) : null}
       {exitCode !== null ? (
         <div className="exit-bar">
           <span className="mono">[exited {exitCode}]</span>
-          <button type="button" className="btn" onClick={onClose}>
-            Close
-          </button>
+          <IconButton icon={X} label="Close" onClick={onClose} />
         </div>
       ) : null}
     </div>

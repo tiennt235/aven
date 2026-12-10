@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FileText, FolderSearch, RotateCw } from "lucide-react";
 import type { AvenClient, GitDiff } from "@aven/protocol";
 import { describeError } from "../errors.js";
-import { Icon, ICON } from "../icons.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import { parseDiff, type DiffLine } from "./diff.js";
@@ -80,14 +79,8 @@ export function DiffView({
         ) : null}
         <span className="diff-actions">
           <IconButton icon={RotateCw} label="Refresh diff" onClick={() => setReload((n) => n + 1)} disabled={!client} />
-          <button type="button" className="btn ghost small-btn" onClick={onOpenFile} disabled={!onOpenFile} title={onOpenFile ? undefined : "The file is deleted in the work tree"}>
-            <Icon icon={FileText} size={ICON.sm} />
-            Open file
-          </button>
-          <button type="button" className="btn ghost small-btn" onClick={onReveal} disabled={!onReveal}>
-            <Icon icon={FolderSearch} size={ICON.sm} />
-            Reveal in Files
-          </button>
+          <IconButton icon={FileText} label="Open file" description={onOpenFile ? undefined : "The file is deleted in the work tree"} onClick={onOpenFile} disabled={!onOpenFile} />
+          <IconButton icon={FolderSearch} label="Reveal in Files" onClick={onReveal} disabled={!onReveal} />
         </span>
       </header>
       {parsed && parsed.facts.length > 0 ? <p className="diff-facts">{parsed.facts.join(" · ")}</p> : null}

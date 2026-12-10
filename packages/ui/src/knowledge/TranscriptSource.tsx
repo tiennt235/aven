@@ -1,6 +1,7 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ListChecks, ListX } from "lucide-react";
+import { IconButton } from "../primitives/IconButton.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
-import { Icon } from "../icons.js";
+import { ICON } from "../icons.js";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Transcript, TranscriptSummary } from "@aven/protocol";
 import { useAction } from "../useAction.js";
@@ -88,20 +89,13 @@ export function TranscriptSource({
     return (
       <div className="kn-transcript">
         <div className="kn-transcript-head">
-          <button type="button" className="btn small-btn ghost" onClick={() => setOpen(null)}>
-            <Icon icon={ArrowLeft} />
-            Transcripts
-          </button>
+          <IconButton icon={ArrowLeft} label="Transcripts" onClick={() => setOpen(null)} />
           <strong className="kn-ellipsis">{open.summary?.title}</strong>
           <span className="muted small">
             {selected.size} of {open.messages.length} selected
           </span>
-          <button type="button" className="btn small-btn" onClick={() => setSelected(new Set(open.messages.map((m) => m.index)))}>
-            All
-          </button>
-          <button type="button" className="btn small-btn" onClick={() => setSelected(new Set())} disabled={!selected.size}>
-            None
-          </button>
+          <IconButton icon={ListChecks} iconSize={ICON.sm} label="Select all" onClick={() => setSelected(new Set(open.messages.map((m) => m.index)))} />
+          <IconButton icon={ListX} iconSize={ICON.sm} label="Select none" onClick={() => setSelected(new Set())} disabled={!selected.size} />
         </div>
         <p className="muted small">Click to select messages; shift-click selects a range.</p>
         <ol className="kn-messages" aria-label="Messages">

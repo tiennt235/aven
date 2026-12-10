@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Icon, ICON } from "../icons.js";
 import { useOverlay } from "../overlay.js";
 import { moveFocus } from "./focus.js";
+import { useTooltip } from "./Tooltip.js";
 import "./primitives.css";
 
 const ITEM = '[role^="menuitem"]:not([disabled])';
@@ -25,6 +26,7 @@ export function MenuButton({
   buttonLabel,
   placement = "down",
   defaultOpen = false,
+  tooltip = false,
 }: {
   /** Button text; a chevron follows it. The button's accessible name is this text. */
   label: ReactNode;
@@ -41,10 +43,13 @@ export function MenuButton({
   placement?: "down" | "up";
   /** Open on mount (another control asked for this menu). */
   defaultOpen?: boolean;
+  /** Show buttonLabel as a tooltip: for an icon label (an icon menu button, like an IconButton). */
+  tooltip?: boolean;
 }) {
   const [open, setOpenState] = useState(defaultOpen);
   const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const { anchorProps, tooltip: tip } = useTooltip<HTMLButtonElement>(tooltip ? (buttonLabel ?? "") : "", false);
+  const button = anchorProps.ref;
   const menu = useRef<HTMLDivElement>(null);
   useOverlay(menu, open);
 
@@ -113,10 +118,16 @@ export function MenuButton({
         disabled={disabled}
         onClick={() => (open ? close() : setOpen(true))}
         onKeyDown={onButtonKey}
+        onMouseEnter={anchorProps.onMouseEnter}
+        onMouseLeave={anchorProps.onMouseLeave}
+        onFocus={anchorProps.onFocus}
+        onBlur={anchorProps.onBlur}
+        onMouseDown={anchorProps.onMouseDown}
       >
         <span>{label}</span>
         <Icon icon={ChevronDown} size={ICON.sm} />
       </button>
+      {open ? null : tip}
       {open ? (
         <div ref={menu} className={`menu ${placement === "up" ? "menu-up" : ""} ${menuClassName}`.trim()} role="menu" aria-label={menuLabel} tabIndex={-1} onKeyDown={onMenuKey}>
           {children(() => close(true))}

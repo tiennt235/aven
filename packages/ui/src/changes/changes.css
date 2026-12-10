@@ -14,11 +14,11 @@
 /* --- Changes tab --- */
 .chg-head { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 4px 2px 12px; border-bottom: 1px solid var(--border); }
 .chg-summary { flex: 1; min-width: 0; font-size: var(--text-xs); color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.chg-head .icon-btn { width: 26px; height: 26px; }
+.chg-head .icon-btn { width: 28px; height: 28px; }
 .chg-groups { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 8px; }
 .chg-group + .chg-group { margin-top: 4px; }
 .chg-group-bar { display: flex; align-items: center; padding-right: var(--space-4); }
-.chg-group-bar .icon-btn { width: 22px; height: 22px; }
+.chg-group-bar .icon-btn { width: 24px; height: 24px; }
 .chg-group-head { flex: 1; min-width: 0; margin: 0; font-size: var(--text-xs); font-weight: 600; }
 .chg-group-head button {
   display: flex; align-items: center; gap: 4px; width: 100%; min-height: 24px; padding: 0 8px 0 6px; border: 0; background: transparent;
@@ -49,7 +49,8 @@
 .chg-line:hover .chg-dir { color: var(--foreground); }
 .chg-n { flex: none; font-family: var(--font-code); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 .chg-acts { flex: none; display: flex; align-items: center; gap: 0; }
-.chg-acts .icon-btn { width: 22px; height: 22px; }
+/* 24px targets (WCAG 2.5.8) in a 24px row, 16px glyphs; the head and the error banner have room for 28. */
+.chg-acts .icon-btn { width: 24px; height: 24px; }
 .chg-acts .icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .chg-acts:empty { display: none; }
 /* With a mouse, a row's actions show on hover or while focus is in it (so
@@ -68,7 +69,7 @@
   background: color-mix(in srgb, var(--danger) 7%, var(--background));
 }
 .chg-op-error span { flex: 1; min-width: 0; padding-top: 3px; overflow-wrap: anywhere; }
-.chg-op-error .icon-btn { width: 22px; height: 22px; }
+.chg-op-error .icon-btn { width: 28px; height: 28px; margin: -2px 0; }
 .chg-notice { margin: 0; padding: 6px 12px; font-size: var(--text-xs); color: var(--muted-foreground); }
 .ctx-changes > .empty-state, .ctx-changes > .state-block { margin: 16px; }
 

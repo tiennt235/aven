@@ -167,6 +167,10 @@ describe("status bar", () => {
     expect(panel.textContent).toContain("build-01");
     // The same bars, bigger, beside each window.
     expect(within(panel).getByRole("region", { name: "Codex" }).querySelectorAll(".sb-bar.large")).toHaveLength(2);
+    // The reset time is its own line, not a "· resets…" tail that wraps to start a line with "·".
+    const reset = within(panel).getByRole("region", { name: "Codex" }).querySelector(".sb-reset")!;
+    expect(reset.textContent).toMatch(/^Reset /);
+    expect(within(panel).getByRole("region", { name: "Codex" }).textContent).not.toContain("· reset");
     expect(within(panel).getByRole("region", { name: "Claude Code" }).textContent).toContain(USAGE_HINT);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Codex usage" })).toBeNull();
@@ -188,6 +192,34 @@ describe("status bar", () => {
     await waitFor(() => expect(within(panel).getByRole("region", { name: "laptop" }).textContent).toContain("23% of 8 cores"));
     expect(within(panel).getByRole("region", { name: "build-01" }).textContent).toContain("61% of 8 cores");
     expect(panel.textContent).toContain("/home/dev");
+  });
+
+  it("marks another machine that is high or critical in the bar, with its name and what is over", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const remote = new FakeDaemon({ hostname: "build-01" });
+    const disk = remote.stats!.disks[0]!;
+    disk.usedBytes = (disk.totalBytes * 95n) / 100n;
+    remote.stats!.cpuPercent = 90;
+    const m = d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01" } } }, remote);
+    d.connectMachine(m.id);
+    start(d);
+    // The host is selected and fine; build-01's mark follows its values.
+    await waitFor(() => expect(bar().querySelector(".sb-alert")?.textContent).toBe("critical build-01"));
+    expect(bar().querySelector(".sb-alert.danger svg")).not.toBeNull();
+    expect(bar().textContent).toContain("CPU 23%");
+    const button = within(bar()).getAllByRole("button")[0]!;
+    act(() => button.focus());
+    expect(screen.getByRole("tooltip").textContent).toContain("build-01: disk 95% (critical), CPU 90% (high).");
+    act(() => button.blur());
+    // Selected, build-01's own values carry the marks; the host is fine, so no other mark.
+    await switchMachine("build-01");
+    await waitFor(() => expect(bar().textContent).toContain("build-01"));
+    await waitFor(() => expect(bar().querySelector(".sb-alert")).toBeNull());
+    // Back to fine: the mark goes away.
+    await switchMachine("laptop");
+    await waitFor(() => expect(bar().querySelector(".sb-alert")).not.toBeNull());
+    act(() => remote.setStats({ ...remote.stats!, cpuPercent: 10, disks: [{ ...disk, usedBytes: disk.totalBytes / 2n }] }));
+    await waitFor(() => expect(bar().querySelector(".sb-alert")).toBeNull());
   });
 
   it("shows no stats for a machine that has not connected, rather than the host's under its name", async () => {

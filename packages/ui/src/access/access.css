@@ -10,7 +10,7 @@
 .remote-access .urls { margin: 0; padding-left: 16px; font-family: var(--font-code); font-size: var(--text-xs); }
 .remote-access .warn-text { color: var(--warning); font-size: var(--text-xs); margin: 0; }
 /* The non-Tailscale warning: help text under its checkbox, lined up with the label. */
-.remote-access .ra-warning { max-width: var(--help-w); margin: 4px 0 0 24px; }
+.remote-access .ra-warning { max-width: var(--help-w); margin: var(--space-2) 0 0 calc(16px + var(--space-4)); }
 .pairing { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-elevated); }
 .pairing .qr { border-radius: var(--radius-md); flex: none; }
 .pairing .code { font-family: var(--font-code); font-size: var(--text-2xl); letter-spacing: 3px; margin: 4px 0; }

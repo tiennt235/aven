@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Check } from "lucide-react";
+import { Icon } from "../icons.js";
 import { MenuButton, MenuItem } from "../primitives/Menu.js";
 import { dropZone, equalize, focus, groups, insertIndex, moveTab, resize, splitWith, type Group, type Layout, type Node, type Split, type TabKey, type Zone } from "./tree.js";
 
@@ -309,6 +311,11 @@ function GroupSwitcher({ all, current, label, onPick }: { all: Group[]; current:
           >
             <span className="group-switch-n">{i + 1}</span>
             <span className="grow">{label(g)}</span>
+            {g.id === current.id ? (
+              <span className="group-switch-check" aria-hidden>
+                <Icon icon={Check} />
+              </span>
+            ) : null}
           </MenuItem>
         ))
       }

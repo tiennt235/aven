@@ -763,14 +763,17 @@ textarea.input { resize: vertical; }
 @media (prefers-reduced-motion: reduce) { .drop-preview { transition: none; } }
 /* Phones: one group shows; the switcher before its tabs names which of how many. */
 .group-switch {
-  display: inline-flex; align-items: center; gap: 4px; flex: none; align-self: center; height: 28px; margin-left: 8px; padding: 0 8px;
+  display: inline-flex; align-items: center; gap: 4px; flex: none; align-self: center; height: 36px; margin-left: 8px; padding: 0 10px;
   border: 1px solid var(--border); border-radius: var(--radius-md); background: transparent; color: var(--foreground);
   font: inherit; font-size: var(--text-xs); font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .group-switch:hover, .group-switch[aria-expanded="true"] { background: var(--surface-hover); }
 .wt-tabbar > .menu-root:has(> .group-switch) { padding: 0; }
-.group-switch-menu { width: min(300px, calc(100vw - 24px)); }
+/* It opens from the strip's left end (.menu anchors right). */
+.menu.group-switch-menu { left: 0; right: auto; width: min(300px, calc(100vw - 24px)); }
 .group-switch-menu .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-switch-menu .menu-item { align-items: center; min-height: 36px; }
+.group-switch-check { display: grid; place-items: center; color: var(--aven-accent); }
 .group-switch-n { min-width: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .tab-menu .menu-item { justify-content: space-between; }
 .tab-menu-key { flex: none; font: inherit; font-size: var(--text-2xs); color: var(--muted-foreground); }

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
 import type { AvenClient } from "@aven/protocol";
 import { cachedAvatar, loadAvatar } from "./avatars.js";
-import { githubOwner, monogram, monogramColor } from "./projectIcon.js";
+import { githubOwner, monogram, monogramColor } from "./monogram.js";
 import "./projectIcon.css";
 
 /** The host daemon's client, which fetches GitHub avatars for every machine's projects. */

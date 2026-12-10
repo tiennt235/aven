@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AvenClient } from "@aven/protocol";
 import { resetAvatars } from "./avatars.js";
 import { AvatarClientContext, ProjectIcon } from "./ProjectIcon.js";
-import { githubOwner, monogram, monogramColor, MONOGRAM_COLORS } from "./projectIcon.js";
+import { githubOwner, monogram, monogramColor, MONOGRAM_COLORS } from "./monogram.js";
 
 function lum(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));

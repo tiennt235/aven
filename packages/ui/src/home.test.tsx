@@ -71,7 +71,7 @@ describe("Home", () => {
     await within(main()).findByRole("region", { name: /^Needs you/ });
     fireEvent.keyDown(window, { key: "2", code: "Digit2" });
     const panel = await screen.findByRole("complementary", { name: "Worktree details" });
-    expect(within(panel).getByRole("tab", { selected: true }).textContent).toBe("PR");
+    expect(within(panel).getByRole("tab", { selected: true }).getAttribute("aria-label")).toBe("Pull request");
   });
 
   it("does not take number keys while typing in a field", async () => {

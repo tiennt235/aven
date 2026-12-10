@@ -60,8 +60,8 @@ func TestLintLinksPlainMentions(t *testing.T) {
 		msgs = append(msgs, fmt.Sprintf("L%d %s %v %s", x.Line, x.Code, x.Fixable, x.Message))
 	}
 	want := []string{
-		`L13 link true Link "Volume profile basics": the text names it without a link (fix: [[Volume profile basics|volume profile basics]]).`,
-		`L16 link true Link "Spring": the text names it without a link (fix: [[Spring]]).`,
+		`L13 mention true Link "Volume profile basics": the text names it without a link (fix: [[Volume profile basics|volume profile basics]]).`,
+		`L16 mention true Link "Spring": the text names it without a link (fix: [[Spring]]).`,
 	}
 	if strings.Join(msgs, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("lint:\n%s\nwant:\n%s", strings.Join(msgs, "\n"), strings.Join(want, "\n"))
@@ -276,6 +276,17 @@ func TestSaveKeepSourceSetting(t *testing.T) {
 	if res.SourcePath != "Sources/2026-12-10 Chat.md" || !strings.Contains(read(t, filepath.Join(dir, "Inbox/C.md")), `sources: ["[[2026-12-10 Chat]]"]`) {
 		t.Fatalf("reuse: %v", res)
 	}
+	// An appended section ends with a Source line; the note's own
+	// frontmatter stays as it was.
+	write(t, filepath.Join(dir, "Topics/Old.md"), "---\ntitle: Old\n---\nOld body.\n")
+	res = f.save(&avenv1.SaveNotesRequest{VaultId: v.Id, Notes: []*avenv1.DraftNote{{Path: "Topics/Old.md", Markdown: "New section.", AppendToExisting: true}}, Source: src, KeepSource: &on})
+	if got := read(t, filepath.Join(dir, "Topics/Old.md")); res.SourcePath != src.Path || got != "---\ntitle: Old\n---\nOld body.\n\n---\n\nNew section.\n\nSource: [[2026-12-10 Chat]]\n" {
+		t.Fatalf("append: %v\n%q", res, got)
+	}
+	if got := addSourceLine("See [[2026-12-10 Chat|the chat]].", "2026-12-10 Chat"); got != "See [[2026-12-10 Chat|the chat]]." {
+		t.Errorf("source line added twice: %q", got)
+	}
+
 	// Another distill with the same name gets a new file.
 	other := &avenv1.KeptSource{Path: src.Path, Title: "Chat", Kind: "import", Created: "2026-12-10", Body: "other\n"}
 	res = f.save(&avenv1.SaveNotesRequest{VaultId: v.Id, Notes: note("Inbox/D.md"), Source: other, KeepSource: &on})

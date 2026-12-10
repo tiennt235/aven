@@ -284,7 +284,7 @@ function KeepSource({ kept, keep, label, onChange }: { kept: KeptDistillSource; 
         {keep ? (
           <>
             Saved with the notes as <code className="mono">{s.path}</code> ({size(s.body)}
-            {s.truncated ? ", cut at 200 KB" : ""}); each new note links it in <code className="mono">sources</code>.
+            {s.truncated ? ", cut at 200 KB" : ""}); new notes link it in <code className="mono">sources</code>, appended sections in a Source line.
           </>
         ) : (
           "Not saved: the notes keep no copy of the material they came from."

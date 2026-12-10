@@ -234,6 +234,15 @@ func addSourcesProperty(md, name string) string {
 	return md[:end] + "\n" + prop + md[end:]
 }
 
+// addSourceLine ends an appended section with "Source: [[name]]", unless
+// it links the source already.
+func addSourceLine(md, name string) string {
+	if strings.Contains(md, "[["+name+"]]") || strings.Contains(md, "[["+name+"|") {
+		return md
+	}
+	return strings.TrimRight(md, "\n") + "\n\nSource: [[" + name + "]]\n"
+}
+
 // shortTitle trims a title to maxSourceTitle runes at a word boundary and
 // drops characters a file name can't hold.
 func shortTitle(s string) string {

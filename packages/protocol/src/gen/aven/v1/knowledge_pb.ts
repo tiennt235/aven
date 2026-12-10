@@ -800,7 +800,8 @@ export const DraftNoteSchema: GenMessage<DraftNote> = /*@__PURE__*/
  */
 export type LintIssue = Message<"aven.v1.LintIssue"> & {
   /**
-   * frontmatter, property, tag, link, alias_link, callout or embed.
+   * frontmatter, property, tag, link, alias_link, mention (a plain
+   * mention a fix turns into a link), callout or embed.
    *
    * @generated from field: string code = 1;
    */

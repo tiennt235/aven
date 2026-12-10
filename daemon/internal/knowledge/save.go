@@ -47,8 +47,14 @@ func (s *Service) SaveNotes(ctx context.Context, req *avenv1.SaveNotesRequest) (
 		rel := sanitizePath(v.InboxFolder, n.GetPath(), n.GetMarkdown())
 		abs := filepath.Join(v.Path, filepath.FromSlash(rel))
 		md := n.GetMarkdown()
-		if sourceName != "" && !n.GetAppendToExisting() {
-			md = addSourcesProperty(md, sourceName)
+		if sourceName != "" {
+			if n.GetAppendToExisting() {
+				// The existing note keeps its frontmatter; the appended
+				// section names its source instead.
+				md = addSourceLine(md, sourceName)
+			} else {
+				md = addSourcesProperty(md, sourceName)
+			}
 		}
 		if err := writeNote(abs, md, n.GetAppendToExisting()); err != nil {
 			return nil, err

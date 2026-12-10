@@ -373,7 +373,9 @@ describe("KnowledgePage review", () => {
     page(store, {}, client);
     const card = await screen.findByRole("article", { name: "Candidate: SameSite cookies" });
     const warnings = await within(card).findByRole("region", { name: "Obsidian checks for SameSite cookies" });
-    expect(warnings.textContent).toContain("2 Obsidian warnings");
+    expect(warnings.textContent).toContain("2 checks");
+    expect(within(warnings).getByText("Property")).toBeTruthy();
+    expect(within(warnings).getByText("Link")).toBeTruthy();
     expect(warnings.textContent).toContain("1 fixable");
     expect(within(warnings).getByText("L6")).toBeTruthy();
     expect(within(warnings).getByText(/matches no note/)).toBeTruthy();

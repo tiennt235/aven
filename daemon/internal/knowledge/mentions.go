@@ -133,7 +133,7 @@ func linkMentions(lines []string, body int, from string, ix *lintIndex, is *issu
 				link = "[[" + name + sep + shown + "]]"
 			}
 			title := ix.titleOf(m.path)
-			is.add("link", i+1, true, "Link %q: the text names it without a link (fix: %s).", title, link)
+			is.add("mention", i+1, true, "Link %q: the text names it without a link (fix: %s).", title, link)
 			repls = append(repls, repl{at, end, link})
 			linked[m.path] = true
 			for k := at; k < end; k++ {

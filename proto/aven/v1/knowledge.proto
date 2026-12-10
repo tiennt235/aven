@@ -214,7 +214,8 @@ message DraftNote {
 // One problem lint found in a draft note: frontmatter, tags, links,
 // callouts or embeds that Obsidian would not read as intended.
 message LintIssue {
-  // frontmatter, property, tag, link, alias_link, callout or embed.
+  // frontmatter, property, tag, link, alias_link, mention (a plain
+  // mention a fix turns into a link), callout or embed.
   string code = 1;
   string message = 2;
   // 1-based line in the markdown; 0 for the whole note.

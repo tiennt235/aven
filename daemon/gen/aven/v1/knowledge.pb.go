@@ -1655,7 +1655,8 @@ func (x *DraftNote) GetFixedMarkdown() string {
 // callouts or embeds that Obsidian would not read as intended.
 type LintIssue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// frontmatter, property, tag, link, alias_link, callout or embed.
+	// frontmatter, property, tag, link, alias_link, mention (a plain
+	// mention a fix turns into a link), callout or embed.
 	Code    string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
 	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	// 1-based line in the markdown; 0 for the whole note.

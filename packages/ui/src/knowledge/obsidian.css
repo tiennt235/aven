@@ -14,9 +14,10 @@
 .kn-lint-mark { flex: none; width: 8px; height: 8px; border-radius: var(--radius-xs); background: var(--warning); }
 .kn-lint-count { flex: 1; min-width: 0; font-weight: 600; color: var(--warning); }
 .kn-lint-count .muted { font-weight: 400; }
-.kn-lint-list { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; }
+.kn-lint-list { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; }
 .kn-lint-list li { display: contents; }
 .kn-lint-line { color: var(--muted-foreground); font-size: var(--text-xs); line-height: 20px; font-variant-numeric: tabular-nums; }
+.kn-lint-kind { color: var(--muted-foreground); font-size: var(--text-xs); line-height: 20px; white-space: nowrap; }
 .kn-lint-msg { min-width: 0; line-height: 20px; overflow-wrap: anywhere; }
 .kn-lint-msg code { font-size: var(--text-xs); }
 .kn-lint-fix {
@@ -42,8 +43,8 @@
 .kn-canvas-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }
 
 @media (max-width: 640px) {
-  .kn-lint-list { grid-template-columns: auto minmax(0, 1fr); }
-  .kn-lint-list li > :nth-child(3) { display: none; }
+  .kn-lint-list { grid-template-columns: auto auto minmax(0, 1fr); }
+  .kn-lint-list li > :nth-child(4) { display: none; }
   .kn-views-actions { width: 100%; }
   /* The export result wraps under the button instead of hiding the commit and the Obsidian link. */
   .kn-canvas-export { flex-wrap: wrap; width: 100%; }

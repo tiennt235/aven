@@ -129,3 +129,22 @@ message CheckLog {
   // Tail of the failed job log (last ~64 KiB), ready to paste to an agent.
   string text = 3;
 }
+
+// The avatar of a GitHub user or organization, the icon the app shows for a
+// project whose origin is on github.com. Host daemon only. The daemon
+// fetches https://github.com/<owner>.png?size=64 and keeps it on disk for
+// a week; a failed fetch (offline, unknown owner) is remembered for an
+// hour and answered with ERROR_CODE_NOT_FOUND, so the app shows its
+// fallback without retrying on every render.
+message GetGitHubAvatarRequest {
+  // A GitHub login: letters, digits and single dashes, at most 39.
+  string owner = 1;
+}
+
+message GitHubAvatar {
+  string owner = 1;
+  // The image bytes, at most 256 KiB.
+  bytes data = 2;
+  // e.g. "image/png".
+  string content_type = 3;
+}

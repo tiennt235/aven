@@ -2,6 +2,7 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -48,6 +49,9 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
   let ws: WebSocket;
   let client: AvenClient;
   let sock: string;
+  /** Stands in for github.com: avatars of owner "octo". */
+  let fakeGitHub: HttpServer;
+  const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "aven-"));
@@ -109,6 +113,11 @@ const ok = out.status === 0 && out.stdout.includes("proposed; waiting for the us
 console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, result: ok ? "Proposed a worktree." : out.stdout + out.stderr }));
 `,
     );
+    fakeGitHub = createHttpServer((req, res) => {
+      if (req.url === "/octo.png?size=64") res.writeHead(200, { "content-type": "image/png" }).end(png);
+      else res.writeHead(404).end();
+    });
+    await new Promise<void>((r) => fakeGitHub.listen(0, "127.0.0.1", r));
     // Keep the test daemon away from the user's ~/.aven data.
     daemon = spawn(bin, ["serve", "--socket", sock, "--db", join(dir, "a.db"), "--worktree-root", join(dir, "wt")], {
       stdio: "ignore",
@@ -121,6 +130,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
         CLAUDE_CONFIG_DIR: join(dir, "claude"),
         // The fake CLIs must stay first on PATH.
         AVEN_SKIP_SHELL_PATH: "1",
+        AVEN_GITHUB_URL: `http://127.0.0.1:${(fakeGitHub.address() as AddressInfo).port}`,
         // Vault commits (add_aven_views, export_graph_canvas) need an identity.
         GIT_AUTHOR_NAME: "Aven Test",
         GIT_AUTHOR_EMAIL: "test@example.com",
@@ -143,6 +153,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
 
   afterAll(async () => {
     ws?.close();
+    fakeGitHub?.close();
     if (daemon && daemon.exitCode === null && daemon.signalCode === null) {
       // Windows keeps the store's files locked until the process is gone.
       const exited = new Promise((r) => daemon.once("exit", r));
@@ -302,6 +313,37 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.deleteAssistantThread(threadId);
     expect(await client.listAssistantThreads()).toEqual([]);
     await expect(client.getAssistantThread(threadId)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+  });
+
+  it.skipIf(win)("creates a project from a name and initializes git in a plain folder", async () => {
+    const parent = join(dir, "quick");
+    const project = await client.createProject({ name: "quick-one", parentDir: parent });
+    expect(project).toMatchObject({ name: "quick-one", path: realpathSync(join(parent, "quick-one")), defaultBaseBranch: "main", originUrl: "" });
+    expect(execFileSync("git", ["-C", project.path, "rev-list", "--count", "HEAD"], { encoding: "utf8" }).trim()).toBe("1");
+    // Worktrees branch from the empty initial commit.
+    const wt = await client.createWorktree({ projectId: project.id, name: "first" });
+    expect(wt.branch).toBe("first");
+    await expect(client.createProject({ name: "quick-one", parentDir: parent })).rejects.toMatchObject({ code: ErrorCode.ALREADY_EXISTS });
+    await expect(client.createProject({ name: "a/b", parentDir: parent })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    const plain = join(dir, "plain-folder");
+    mkdirSync(plain);
+    writeFileSync(join(plain, "notes.txt"), "x");
+    await expect(client.addProject({ path: plain })).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
+    const inited = await client.addProject({ path: plain, initGit: true });
+    expect(inited.path).toBe(realpathSync(plain));
+    expect(execFileSync("git", ["-C", plain, "status", "--porcelain"], { encoding: "utf8" }).trim()).toBe("?? notes.txt");
+    await client.removeWorktree({ worktreeId: wt.id, force: true, deleteBranch: true });
+    await client.removeProject(project.id);
+    await client.removeProject(inited.id);
+  });
+
+  it("serves GitHub owner avatars from the host daemon", async () => {
+    const a = await client.getGithubAvatar("octo");
+    expect(a.contentType).toBe("image/png");
+    expect(Buffer.from(a.data).subarray(0, 8)).toEqual(png.subarray(0, 8));
+    await expect(client.getGithubAvatar("nobody")).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+    await expect(client.getGithubAvatar("../x")).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
   });
 
   it.skipIf(win)("clones a repository, streams progress, and cancels a clone", async () => {

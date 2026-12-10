@@ -17,6 +17,10 @@ message Project {
   // run after a worktree is created when the new worktree has no
   // .aven/setup.sh of its own. Not committed to the repository. Empty: none.
   string setup_script = 6;
+  // The origin remote's URL as git reports it (`git remote get-url
+  // origin`), read when the project is listed or added; empty without one.
+  // The app derives the project's icon from it (a GitHub owner's avatar).
+  string origin_url = 7;
 }
 
 message ProjectList {
@@ -30,6 +34,29 @@ message AddProjectRequest {
   string path = 1;
   // Defaults to the repo directory name.
   string name = 2;
+  // When path is a directory that is not inside a git repository, make it
+  // one first: `git init` with branch main and an empty initial commit (see
+  // CreateProjectRequest). Without it such a path is refused with
+  // ERROR_CODE_FAILED_PRECONDITION ("... is not inside a git repository").
+  // Ignored when path is inside a repository.
+  bool init_git = 3;
+}
+
+// Creates parent_dir/<name> on this machine, makes it a git repository
+// with the user's git (`git init`, branch main, one empty commit so
+// worktrees can branch from it) and adds it as a project. Answered with
+// project. The commit uses the user's git identity; where git has none,
+// "Aven <aven@localhost>" for that commit only (nothing is written to git
+// config). An existing destination is refused with
+// ERROR_CODE_ALREADY_EXISTS; a name that cannot be a directory name with
+// ERROR_CODE_INVALID_ARGUMENT. On failure nothing is left behind.
+message CreateProjectRequest {
+  // Directory and project name: no "/" or "\", not "." or "..", no
+  // leading or trailing spaces.
+  string name = 1;
+  // Directory the project goes in; "~" expands to the home directory.
+  // Empty uses the projects_dir setting. Created when missing.
+  string parent_dir = 2;
 }
 
 message RemoveProjectRequest {

@@ -201,6 +201,10 @@ message ClientFrame {
     GetAgentSkillsRequest get_agent_skills = 166;
     InstallAgentSkillRequest install_agent_skill = 167;
     StopDispatchRequest stop_dispatch = 168;
+    // Projects (projects.proto), continued. Answered with project.
+    CreateProjectRequest create_project = 169;
+    // GitHub (github.proto), continued; host daemon only.
+    GetGitHubAvatarRequest get_github_avatar = 170;
   }
 }
 
@@ -235,6 +239,7 @@ message ServerFrame {
     WorktreePullRequestList worktree_pull_request_list = 51;
     PullRequest pull_request = 52;
     CheckLog check_log = 53;
+    GitHubAvatar github_avatar = 56;
 
     Machine machine = 60;
     MachineList machine_list = 61;

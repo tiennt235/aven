@@ -377,7 +377,7 @@ describe("KnowledgePanel", () => {
     const d = drafted.mock.calls[0]![0];
     expect(d.vault.id).toBe("vlt_brain");
     expect(d.draft.notes).toHaveLength(3);
-    expect(d.sourceLabel).toBe("transcript “Why do retries need a budget?” (claude-code)");
+    expect(d.sourceLabel).toBe("transcript “Why do retries need a budget?” (Claude Code)");
     expect(d.transcriptPath).toBe("/h/.claude/projects/a/s1.jsonl");
     expect(screen.getByText("nothing selected")).toBeTruthy();
     expect((screen.getByLabelText("Instructions (optional)") as HTMLInputElement).value).toBe("");
@@ -441,7 +441,7 @@ describe("KnowledgePanel", () => {
     ]);
     act(() => host.release());
     await waitFor(() => expect(drafted).toHaveBeenCalledTimes(1));
-    expect(drafted.mock.calls[0]![0].sourceLabel).toBe("transcript “Fix the flaky test” (claude-code on devbox)");
+    expect(drafted.mock.calls[0]![0].sourceLabel).toBe("transcript “Fix the flaky test” (Claude Code on devbox)");
   });
 
   it("opens with a terminal selection and uses the project's default vault", async () => {

@@ -34,7 +34,7 @@ describe("Worktree tab close", () => {
   it("gives every tab a × and closes an exited one without asking", async () => {
     const { d, old } = seeded();
     await openWorktree(d);
-    for (const name of ["Close claude-code", "Close zsh", "Close make"]) expect(within(tabs()).getByRole("button", { name })).toBeTruthy();
+    for (const name of ["Close Claude Code", "Close zsh", "Close make"]) expect(within(tabs()).getByRole("button", { name })).toBeTruthy();
 
     fireEvent.click(within(tabs()).getByRole("button", { name: "Close make" }));
     await waitFor(() => expect(within(tabs()).queryByRole("tab", { name: /make/ })).toBeNull());
@@ -45,16 +45,16 @@ describe("Worktree tab close", () => {
   it("asks before stopping a running agent and stops it with stopAgent", async () => {
     const { d, agent } = seeded();
     await openWorktree(d);
-    fireEvent.click(within(tabs()).getByRole("button", { name: "Close claude-code" }));
+    fireEvent.click(within(tabs()).getByRole("button", { name: "Close Claude Code" }));
     const dialog = confirmDialog()!;
-    expect(dialog.textContent).toContain("claude-code is still running.");
+    expect(dialog.textContent).toContain("Claude Code is still running.");
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(d.callsOf("stopAgent")).toEqual([]);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Stop it" }));
     await waitFor(() => expect(d.callsOf("stopAgent")).toEqual([expect.objectContaining({ agentId: agent.id })]));
     // It exits, then is forgotten and its tab goes away.
-    await waitFor(() => expect(within(tabs()).queryByRole("tab", { name: /claude-code/ })).toBeNull());
+    await waitFor(() => expect(within(tabs()).queryByRole("tab", { name: /Claude Code/ })).toBeNull());
     expect(d.callsOf("killSession")).toEqual([expect.objectContaining({ sessionId: agent.sessionId, forget: true })]);
   });
 
@@ -79,10 +79,10 @@ describe("Worktree tab close", () => {
     const { d } = seeded();
     d.unimplemented.add("stopAgent");
     await openWorktree(d);
-    fireEvent.click(within(tabs()).getByRole("button", { name: "Close claude-code" }));
+    fireEvent.click(within(tabs()).getByRole("button", { name: "Close Claude Code" }));
     fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Stop it" }));
     await waitFor(() => expect(tabs().querySelector(".tab-error")?.textContent).toBeTruthy());
-    const tab = within(tabs()).getByRole("tab", { name: /claude-code/ });
+    const tab = within(tabs()).getByRole("tab", { name: /Claude Code/ });
     expect(tab.textContent).not.toContain("stopping");
   });
 

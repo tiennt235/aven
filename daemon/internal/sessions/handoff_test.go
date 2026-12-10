@@ -376,6 +376,42 @@ func TestWriteRacingFreezeIsCarriedOver(t *testing.T) {
 	readUntil(t, watch(t, m2, s.Id, 0), "raced\r\nraced")
 }
 
+// Input queued just before Freeze marks the session lets the writer park
+// before Freeze starts waiting for it. That park counts: Freeze must not
+// take it for one left over from an earlier hand-off, wait the full timeout
+// and drop the terminal from the hand-off.
+func TestWriterParkedBeforeFreezeWaitsCounts(t *testing.T) {
+	m, _ := newManager(t, nil)
+	info := catSession(t, m)
+	s, err := m.get(info.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.afterFreezeMark = func() {
+		s.input <- []byte("raced\n") // accepted by Write before the mark
+		for end := time.Now().Add(2 * time.Second); len(s.parkedW) == 0; {
+			if time.Now().After(end) {
+				t.Fatal("writer did not park")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	state, err := m.Freeze(time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(state)
+	m.Detach()
+	var back []HandoffSession
+	_ = json.Unmarshal(b, &back)
+	m2 := New(events.New(), nil)
+	t.Cleanup(m2.Close)
+	if lost := m2.Adopt(back); len(lost) != 0 {
+		t.Fatalf("lost %v", lost)
+	}
+	readUntil(t, watch(t, m2, info.Id, 0), "raced\r\nraced")
+}
+
 // The user's typing state survives the hand-off: a notice still waits for
 // a half-typed line in the new build (UserInput).
 func TestHandoffKeepsUserInput(t *testing.T) {

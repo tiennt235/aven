@@ -130,6 +130,16 @@ func (m *Manager) Freeze(timeout time.Duration) ([]HandoffSession, error) {
 				unsupported = ErrUnsupported
 				break
 			}
+			// A park left over from an earlier, failed hand-off is drained
+			// in the same lock that marks the session: park reports under
+			// s.mu, so whatever is on parkedR and parkedW after this is a
+			// park for this hand-off, and Freeze must not throw it away.
+			for _, c := range []chan struct{}{s.parkedR, s.parkedW} {
+				select {
+				case <-c:
+				default:
+				}
+			}
 			s.frozen, s.thawed = true, make(chan struct{})
 			live = append(live, s)
 		}
@@ -148,13 +158,10 @@ func (m *Manager) Freeze(timeout time.Duration) ([]HandoffSession, error) {
 			return nil, fmt.Errorf("terminal %s did not finish exiting", s.info.Id)
 		}
 	}
+	if m.afterFreezeMark != nil {
+		m.afterFreezeMark()
+	}
 	for _, s := range live {
-		for _, c := range []chan struct{}{s.parkedR, s.parkedW} {
-			select {
-			case <-c: // left over from an earlier, failed hand-off
-			default:
-			}
-		}
 		_ = s.proc.(handoffProcess).SetDeadline(time.Unix(1, 0))
 		select {
 		case s.wake <- struct{}{}:
@@ -365,11 +372,13 @@ func (s *session) park(parked chan struct{}) bool {
 		return true
 	}
 	th := s.thawed
-	s.mu.Unlock()
+	// Report under s.mu: Freeze drains stale reports in the lock that
+	// marks the session frozen, so this one is never taken for stale.
 	select {
 	case parked <- struct{}{}:
 	default:
 	}
+	s.mu.Unlock()
 	<-th
 	s.mu.Lock()
 	defer s.mu.Unlock()

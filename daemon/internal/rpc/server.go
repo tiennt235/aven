@@ -396,7 +396,10 @@ func (l *holdListener) Accept() (net.Conn, error) {
 		}
 		return nil, err
 	}
-	// One that raced the hold is served, and refused by track.
+	// Taken after all: it arrived before the hold, or an Accept already
+	// under way missed the deadline (the poller can consume an earlier
+	// readiness notification without checking it). track refuses it with
+	// StatusServiceRestart, so no call runs here and the client reconnects.
 	return c, nil
 }
 

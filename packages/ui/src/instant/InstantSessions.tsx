@@ -100,7 +100,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const narrow = useMedia(NARROW);
-  // The button: a corner of the main area (fab.ts), dragged to another corner or moved from its menu.
+  // The button: a corner of the window above the status bar (fab.ts), dragged to another corner or moved from its menu.
   const [place, setPlaceState] = useState<FabPlace>(loadFabPlace);
   const setPlace = (p: FabPlace | null) => {
     saveFabPlace(p);
@@ -443,7 +443,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             setMoveOpen(false);
             setMenu((m) => (m === "fab" ? null : "fab"));
           }}
-          // Drag (pointer capture) to another corner of the main area; under 5px it stays a click.
+          // Drag (pointer capture) to another corner of the window; under 5px it stays a click.
           onPointerDown={(e) => {
             if (narrow || e.button !== 0) return;
             fabPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: fabAt.left, top: fabAt.top, moved: false };

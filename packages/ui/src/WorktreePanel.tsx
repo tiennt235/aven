@@ -93,7 +93,9 @@ export function WorktreePanel({
     <aside
       ref={root}
       className={`ctx-panel ${sheet ? "sheet" : ""}`}
-      data-fab-avoid
+      // The instant button keeps to the window's corner over the docked panel (clear of its tabs and footer,
+      // fab.ts); a phone's sheet covers the corner, so the button goes above it.
+      data-fab-avoid={sheet ? "" : undefined}
       aria-label="Worktree details"
       style={sheet ? undefined : { width }}
       onKeyDown={(e) => {

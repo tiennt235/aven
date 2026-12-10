@@ -262,14 +262,20 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
 
       {ra.error ? <p className="warn-text" role="status">{ra.error}</p> : null}
       {listening ? (
-        <div>
-          <span className="quiet">Open on a paired device:</span>
-          <ul className="urls">
-            {ra.urls.map((u) => (
-              <li key={u}>{u}</li>
-            ))}
-          </ul>
-        </div>
+        ra.urls.length === 1 ? (
+          <p className="quiet">
+            Open on a paired device: <span className="mono">{ra.urls[0]}</span>
+          </p>
+        ) : (
+          <div>
+            <span className="quiet">Open on a paired device:</span>
+            <ul className="urls">
+              {ra.urls.map((u) => (
+                <li key={u}>{u}</li>
+              ))}
+            </ul>
+          </div>
+        )
       ) : null}
 
       <div>

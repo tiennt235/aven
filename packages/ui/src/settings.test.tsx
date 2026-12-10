@@ -71,6 +71,27 @@ describe("Settings", () => {
     localStorage.removeItem("aven.settings");
   });
 
+  it("indexes the sections: a link list and a jump menu that both move to a section and mark it", async () => {
+    const { d } = seeded();
+    start(d, { localClient: true });
+    await openFromSidebar("Settings");
+    const index = await screen.findByRole("navigation", { name: "Settings sections" });
+    const links = within(index).getAllByRole("link");
+    const regions = screen.getAllByRole("region").filter((r) => r.id.startsWith("settings-"));
+    expect(links.map((l) => l.textContent)).toEqual(regions.map((r) => r.getAttribute("aria-label")));
+    // (Which section is current on load follows layout, which jsdom has none of.)
+    const terminal = screen.getByRole("region", { name: "Terminal" });
+    fireEvent.click(within(index).getByRole("link", { name: "Terminal" }));
+    expect(within(index).getByRole("link", { name: "Terminal" }).getAttribute("aria-current")).toBe("location");
+    expect(links.filter((l) => l.getAttribute("aria-current"))).toHaveLength(1);
+    expect(document.activeElement).toBe(terminal);
+    const jump = screen.getByRole("combobox", { name: "Section" });
+    expect((jump as HTMLSelectElement).value).toBe("terminal");
+    fireEvent.change(jump, { target: { value: "about" } });
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "About" }));
+    expect(within(index).getByRole("link", { name: "About" }).getAttribute("aria-current")).toBe("location");
+  });
+
   it("shows the instant sessions' start folder with the desktop picker and Use home", async () => {
     const { d } = seeded();
     start(d, { pickDirectory: async () => "/home/dev/src/site" });
@@ -106,15 +127,17 @@ describe("Settings", () => {
 
     // Skipping permission prompts is each machine's own setting, on by default.
     const agents = within(screen.getByRole("region", { name: "Agents" }));
-    const skipLabel = "Skip permission prompts when starting agents (Claude Code: --dangerously-skip-permissions; Codex: --dangerously-bypass-approvals-and-sandbox)";
-    const skips = await agents.findAllByRole("checkbox", { name: new RegExp(`^${skipLabel.replace(/[()]/g, "\\$&")}`) });
-    expect(skips.map((c) => c.closest("label")!.textContent)).toEqual([`${skipLabel} · laptop`, `${skipLabel} · build-01`]);
+    const skips = await agents.findAllByRole("checkbox", { name: /^Skip permission prompts on / });
+    expect(skips.map((c) => c.closest("label")!.textContent)).toEqual(["Skip permission prompts on laptop", "Skip permission prompts on build-01"]);
     await waitFor(() => expect(skips.map((c) => (c as HTMLInputElement).checked)).toEqual([true, true]));
-    expect(agents.getByText("When on, agents started on that machine run commands and edit files there without asking you first.")).toBeTruthy();
+    // The flags are explained once, above the rows.
+    expect(agents.getAllByText("--dangerously-skip-permissions")).toHaveLength(1);
+    expect(skips[0]!.closest("label")!.className).toContain("on");
     fireEvent.click(skips[0]!);
     await waitFor(() => expect(d.skipPermissions).toBe(false));
     expect(remote.skipPermissions).toBe(true);
     expect(skips[0]).toHaveProperty("checked", false);
+    expect(skips[0]!.closest("label")!.className).not.toMatch(/\bon\b/);
 
     fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open agent profiles" }));
     const list = await screen.findByRole("complementary", { name: "Agent profiles" });

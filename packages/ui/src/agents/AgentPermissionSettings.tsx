@@ -1,29 +1,36 @@
+import { ShieldOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AvenClient } from "@aven/protocol";
 import { describeError, isUnimplemented } from "../errors.js";
+import { ICON, Icon } from "../icons.js";
 
-/** The toggle's label; the flags are what each daemon adds (AgentKind.skip_permissions_flag). */
-export const SKIP_PERMISSIONS_LABEL =
-  "Skip permission prompts when starting agents (Claude Code: --dangerously-skip-permissions; Codex: --dangerously-bypass-approvals-and-sandbox)";
+/** Each machine's toggle: "Skip permission prompts on <machine>". */
+export const skipPermissionsLabel = (machine: string) => `Skip permission prompts on ${machine}`;
 
 /**
- * Settings › Agents: "skip permission prompts", one toggle per connected machine (its daemon keeps it and applies it
- * to every agent started there, from any client or the assistant).
+ * Settings › Agents: "skip permission prompts", explained once, then one toggle per connected machine (its daemon
+ * keeps it and applies it to every agent started there, from any client or the assistant). A toggle that is on
+ * carries the warning tint and the skips-prompts mark (DESIGN.md › Settings forms).
  */
 export function AgentPermissionSettings({ machines }: { machines: { id: string; label: string; client: AvenClient | null }[] }) {
   const live = machines.filter((m) => m.client);
-  if (live.length === 0) return <p className="quiet">Connect a machine to choose whether its agents ask before acting.</p>;
   return (
-    <div className="agent-permission-rows">
-      {live.map((m) => (
-        <SkipRow key={m.id || "host"} label={m.label} client={m.client!} multi={live.length > 1} />
-      ))}
-      <p className="quiet">When on, agents started on that machine run commands and edit files there without asking you first.</p>
+    <div className="agent-permissions">
+      <h3>Permission prompts</h3>
+      <p className="quiet">
+        When on, agents started on that machine run commands and edit files there without asking you first. Claude Code starts with{" "}
+        <code>--dangerously-skip-permissions</code>, Codex with <code>--dangerously-bypass-approvals-and-sandbox</code>.
+      </p>
+      {live.length === 0 ? (
+        <p className="quiet">Connect a machine to choose whether its agents ask before acting.</p>
+      ) : (
+        live.map((m) => <SkipRow key={m.id || "host"} label={m.label} client={m.client!} />)
+      )}
     </div>
   );
 }
 
-function SkipRow({ label, client, multi }: { label: string; client: AvenClient; multi: boolean }) {
+function SkipRow({ label, client }: { label: string; client: AvenClient }) {
   const [on, setOn] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [old, setOld] = useState(false);
@@ -49,12 +56,14 @@ function SkipRow({ label, client, multi }: { label: string; client: AvenClient; 
   };
   return (
     <div>
-      <label className="setting setting-check">
+      <label className={`setting setting-check skip-row${on ? " on" : ""}`}>
         <input type="checkbox" checked={on ?? false} disabled={on === null} onChange={(e) => void change(e.target.checked)} />
-        <span>
-          {SKIP_PERMISSIONS_LABEL}
-          {multi ? <span className="muted"> · {label}</span> : null}
-        </span>
+        <span>{skipPermissionsLabel(label)}</span>
+        {on ? (
+          <span className="skip-row-mark" aria-hidden="true">
+            <Icon icon={ShieldOff} size={ICON.sm} />
+          </span>
+        ) : null}
       </label>
       {old ? <p className="quiet">{label}: this machine's avend is older and has no such setting; update it to choose.</p> : null}
       {error ? (

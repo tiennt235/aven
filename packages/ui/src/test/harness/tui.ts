@@ -58,3 +58,51 @@ export function colorStorm(seed: number, cols = 120, rows = 30): string {
   out.push(reset, `${ESC}?2026l`);
   return out.join("");
 }
+
+/**
+ * A still Claude Code screen, rebuilt from its TUI (not a byte capture): the welcome box, a tool
+ * call with its dim result, a diff, the spinner line, the bordered prompt box with its dim
+ * placeholder, and the footer with "bypass permissions on". Colors are Claude Code's own
+ * truecolor theme (dark or light), as it draws them whatever the terminal's theme is.
+ */
+export function claudeCodeScreen(dark = true, cols = 100): string {
+  const c = dark
+    ? { claude: [215, 119, 87], text: [255, 255, 255], inactive: [153, 153, 153], subtle: [80, 80, 80], border: [136, 136, 136], error: [255, 107, 128], success: [78, 186, 101], permission: [177, 185, 249], warning: [255, 193, 7], addBg: [34, 92, 43], delBg: [122, 41, 54] }
+    : { claude: [215, 119, 87], text: [0, 0, 0], inactive: [102, 102, 102], subtle: [175, 175, 175], border: [153, 153, 153], error: [171, 43, 63], success: [44, 122, 57], permission: [87, 105, 247], warning: [150, 108, 30], addBg: [105, 219, 124], delBg: [255, 168, 180] };
+  const fg = (k: keyof typeof c) => rgb(...(c[k] as [number, number, number]));
+  const bg = (k: keyof typeof c) => `${ESC}48;2;${c[k].join(";")}m`;
+  const w = cols - 2;
+  const pad = (s: string, n: number) => s + " ".repeat(Math.max(0, n - [...s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")].length));
+  const box = (s: string) => `${fg("claude")}│${reset}${pad(s, 50)}${fg("claude")}│${reset}`;
+  const rows: string[] = [
+    `${fg("claude")}╭${"─".repeat(50)}╮${reset}`,
+    box(` ${fg("claude")}✻${reset} Welcome to ${ESC}1mClaude Code${reset}!`),
+    box(""),
+    box(`   ${fg("inactive")}${ESC}3m/help for help, /status for your current setup${reset}`),
+    box(""),
+    box(`   ${fg("inactive")}cwd: /home/dev/src/aven${reset}`),
+    `${fg("claude")}╰${"─".repeat(50)}╯${reset}`,
+    "",
+    `${fg("inactive")}> make the terminal text sharper${reset}`,
+    "",
+    `${fg("success")}⏺${reset} ${ESC}1mRead${reset}(packages/ui/src/TerminalPane.tsx)`,
+    `  ⎿  ${fg("inactive")}Read ${ESC}1m634${ESC}22m lines (ctrl+r to expand)${reset}`,
+    "",
+    `${fg("success")}⏺${reset} ${ESC}1mUpdate${reset}(packages/ui/src/settings.ts)`,
+    `  ⎿  ${fg("inactive")}Updated ${ESC}1msettings.ts${ESC}22m with 2 additions and 1 removal${reset}`,
+    `      ${fg("subtle")}44${reset}  ${bg("delBg")}${fg("text")}-  terminalFontWeightBold: "600",${" ".repeat(20)}${reset}`,
+    `      ${fg("subtle")}44${reset}  ${bg("addBg")}${fg("text")}+  terminalFontWeightBold: "bold",${" ".repeat(19)}${reset}`,
+    `      ${fg("subtle")}45${reset}     terminalLineHeight: 1,`,
+    "",
+    `${fg("text")}⏺${reset} Done. Bold is ${ESC}1mreal bold${reset} now; dim hints keep ${ESC}2m4.5:1 contrast${reset}.`,
+    "",
+    `${fg("claude")}✶ Compiling… ${reset}${fg("inactive")}(12s · ${fg("text")}↑ 1.2k tokens${fg("inactive")} · esc to interrupt)${reset}`,
+    "",
+    `${fg("border")}╭${"─".repeat(w)}╮${reset}`,
+    `${fg("border")}│${reset} > ${fg("inactive")}${pad("Try \"refactor TerminalPane.tsx\"", w - 3)}${reset}${fg("border")}│${reset}`,
+    `${fg("border")}╰${"─".repeat(w)}╯${reset}`,
+    `  ${fg("error")}⏵⏵ bypass permissions on${reset}${fg("inactive")} (shift+tab to cycle)${reset}${" ".repeat(w - 66)}${fg("warning")}◯ IDE disconnected${reset}`,
+    `  ${fg("inactive")}? for shortcuts${reset}${" ".repeat(w - 45)}${fg("permission")}Context left until auto-compact: 12%${reset}`,
+  ];
+  return `${ESC}?25l${ESC}2J${ESC}H` + rows.map((r, i) => at(i + 1, 1) + r).join("") + at(25, 5);
+}

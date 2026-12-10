@@ -15,6 +15,11 @@ export interface Settings {
   terminalFontWeightBold: TerminalFontWeight;
   /** 1.0–1.4; 1 keeps box drawing and block glyphs touching. */
   terminalLineHeight: number;
+  /**
+   * xterm's minimumContrastRatio: text colours are lightened or darkened until they reach this
+   * ratio against their background. 1 is off, 4.5 is WCAG AA (VS Code's default), 7 is AAA.
+   */
+  terminalMinimumContrast: TerminalContrast;
   /** Programming ligatures (WebGL renderer only). */
   terminalLigatures: boolean;
   /**
@@ -30,6 +35,8 @@ export interface Settings {
 
 export type TerminalGpu = "auto" | "on" | "off";
 
+export type TerminalContrast = 1 | 4.5 | 7;
+
 export type TerminalFontWeight = "300" | "normal" | "500" | "600" | "bold";
 
 /** macOS terminals traditionally use 13 px (Terminal.app, iTerm2); other systems render 14 px closer to the same physical size. */
@@ -42,8 +49,9 @@ const defaults: Settings = {
   terminalFontFamily: "",
   terminalFontSize: isMacPlatform ? 13 : 14,
   terminalFontWeight: "normal",
-  terminalFontWeightBold: "600",
+  terminalFontWeightBold: "bold",
   terminalLineHeight: 1,
+  terminalMinimumContrast: 4.5,
   terminalLigatures: false,
   terminalGpu: "auto",
   terminalPasteImages: true,
@@ -66,6 +74,9 @@ function load(): Settings {
     // machine's agent setting (get/set_agent_settings, default on). It is dropped here. A device that had turned it
     // off does not turn the machine setting off: that would change agents other clients start on that machine.
     const { instantClaudeSkipPermissions: _gone, ...stored } = JSON.parse(raw) as Partial<Settings> & { instantClaudeSkipPermissions?: boolean };
+    // Settings saved before the contrast setting existed hold the old bold default (600) whether
+    // or not it was picked: every save writes all keys. They get the new default, Bold (700).
+    if (stored.terminalMinimumContrast === undefined && stored.terminalFontWeightBold === "600") delete stored.terminalFontWeightBold;
     return { ...defaults, ...stored };
   } catch {
     return defaults;

@@ -9,12 +9,17 @@ import { setSetting } from "../../settings.js";
 import { getThemeState, setThemeChoice } from "../../theme/engine.js";
 import { TerminalPane } from "../../TerminalPane.js";
 import { FakeDaemon, fakeConnection } from "../fakeDaemon.js";
-import { colorStorm, tuiFrame } from "./tui.js";
+import { claudeCodeScreen, colorStorm, tuiFrame } from "./tui.js";
 
 const params = new URLSearchParams(location.search);
 const split = params.has("split");
 setSetting("terminalGpu", (params.get("gpu") ?? "on") as "on" | "off" | "auto");
 setSetting("terminalLigatures", params.has("lig"));
+// Render comparisons: ?bold=600&contrast=1 is the look before Bold (700) and contrast 4.5;
+// ?theme=<id>&mode=light|dark picks a built-in theme.
+if (params.get("bold")) setSetting("terminalFontWeightBold", params.get("bold") as never);
+if (params.get("contrast")) setSetting("terminalMinimumContrast", Number(params.get("contrast")) as never);
+if (params.get("theme") || params.get("mode")) setThemeChoice({ themeId: params.get("theme") ?? "aven-green", mode: (params.get("mode") ?? "dark") as "light" | "dark" });
 
 const daemon = new FakeDaemon();
 const project = daemon.addProject({ name: "demo", path: "/home/dev/demo" });
@@ -41,6 +46,8 @@ const harness = {
   /** Fills the WebGL atlas with random colored glyphs (then clears the screen). */
   storm: (i = 0, seed = 1) => daemon.appendOutput(sessions[i]!.id, colorStorm(seed)),
   write: (i: number, text: string) => daemon.appendOutput(sessions[i]!.id, text),
+  /** A still Claude Code screen into session i, in Claude Code's dark or light theme. */
+  claude: (i = 0, dark = getThemeState().applied.scheme !== "light") => daemon.appendOutput(sessions[i]!.id, claudeCodeScreen(dark)),
   /** Flips light and dark. */
   theme: () => setThemeChoice({ mode: getThemeState().choice.mode === "light" ? "dark" : "light" }),
 };

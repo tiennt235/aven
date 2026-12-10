@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fontSuggestions } from "./fonts.js";
-import { defaultSettings, setSetting, useSettings, type TerminalFontWeight, type TerminalGpu } from "./settings.js";
+import { defaultSettings, setSetting, useSettings, type TerminalContrast, type TerminalFontWeight, type TerminalGpu } from "./settings.js";
 import { clampFontSize, clampLineHeight, FONT_SIZE_MAX, FONT_SIZE_MIN, LINE_HEIGHT_MAX, LINE_HEIGHT_MIN } from "./terminalGrid.js";
 import { redrawTerminals } from "./terminalRedraw.js";
 import { webglUnavailable } from "./webgl.js";
@@ -84,6 +84,19 @@ export function TerminalSettings() {
         />
       </label>
       <label className="setting">
+        <span>Minimum contrast</span>
+        <select
+          className="machine-select"
+          value={String(s.terminalMinimumContrast)}
+          title="Text whose color is too close to its background is lightened or darkened until it reaches this ratio"
+          onChange={(e) => setSetting("terminalMinimumContrast", Number(e.target.value) as TerminalContrast)}
+        >
+          <option value="1">Off (colors as the program draws them)</option>
+          <option value="4.5">4.5:1 (WCAG AA)</option>
+          <option value="7">7:1 (WCAG AAA)</option>
+        </select>
+      </label>
+      <label className="setting">
         <span>GPU renderer</span>
         <select className="machine-select" value={s.terminalGpu} onChange={(e) => setSetting("terminalGpu", e.target.value as TerminalGpu)}>
           <option value="auto">Auto (hardware GPU)</option>
@@ -105,13 +118,14 @@ export function TerminalSettings() {
         </p>
       ) : null}
       <p className="quiet">
-        Line height 1 keeps box drawing and Claude Code's borders seamless. Empty font family uses this system's monospace face, then the
+        Line height 1 keeps box drawing and Claude Code's borders seamless. Minimum contrast keeps dim hints, such as Claude Code's
+        grey text, readable on every theme. Empty font family uses this system's monospace face, then the
         bundled JetBrains Mono. Saved on this device; open terminals follow.{" "}
         <button
           type="button"
           className="link-btn inline"
           onClick={() => {
-            for (const k of ["terminalFontFamily", "terminalFontSize", "terminalFontWeight", "terminalFontWeightBold", "terminalLineHeight", "terminalLigatures", "terminalGpu", "terminalPasteImages"] as const)
+            for (const k of ["terminalFontFamily", "terminalFontSize", "terminalFontWeight", "terminalFontWeightBold", "terminalLineHeight", "terminalMinimumContrast", "terminalLigatures", "terminalGpu", "terminalPasteImages"] as const)
               setSetting(k, d[k] as never);
           }}
         >

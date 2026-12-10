@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -103,6 +104,36 @@ type Server struct {
 	mu       sync.RWMutex
 	handlers map[protoreflect.Name]handler
 	router   Router
+	drop     atomic.Bool
+	// conns are the open WebSocket connections (hijacked: http.Server
+	// does not close them), dropped at once by a DropOnStop stop.
+	connMu sync.Mutex
+	conns  map[*conn]struct{}
+}
+
+func (s *Server) track(c *conn, on bool) {
+	s.connMu.Lock()
+	defer s.connMu.Unlock()
+	if s.conns == nil {
+		s.conns = map[*conn]struct{}{}
+	}
+	if on {
+		s.conns[c] = struct{}{}
+	} else {
+		delete(s.conns, c)
+	}
+}
+
+func (s *Server) dropConns() {
+	s.connMu.Lock()
+	list := make([]*conn, 0, len(s.conns))
+	for c := range s.conns {
+		list = append(list, c)
+	}
+	s.connMu.Unlock()
+	for _, c := range list {
+		c.ws.CloseNow()
+	}
 }
 
 // SetRouter installs the router for frames addressed to other machines.
@@ -167,25 +198,43 @@ func (s *Server) Handler() http.Handler {
 // ServeUnix listens on a unix socket at path until ctx is done. A stale
 // socket file left by a crashed daemon is removed; a live one is an error.
 func (s *Server) ServeUnix(ctx context.Context, path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	ln, err := ListenUnix(path)
+	if err != nil {
 		return err
+	}
+	return s.serve(ctx, ln)
+}
+
+// ListenUnix listens on a unix socket at path (mode 0600). A stale socket
+// file left by a crashed daemon is removed; a live one is ErrAlreadyRunning.
+func ListenUnix(path string) (net.Listener, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
 	}
 	if c, err := net.DialTimeout("unix", path, 500*time.Millisecond); err == nil {
 		c.Close()
-		return ErrAlreadyRunning
+		return nil, ErrAlreadyRunning
 	}
 	_ = os.Remove(path)
 
 	ln, err := net.Listen("unix", path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := os.Chmod(path, 0o600); err != nil {
 		ln.Close()
-		return err
+		return nil, err
 	}
-	return s.serve(ctx, ln)
+	return ln, nil
 }
+
+// Serve serves ln until ctx is done (see ServeLocal).
+func (s *Server) Serve(ctx context.Context, ln net.Listener) error { return s.serve(ctx, ln) }
+
+// DropOnStop makes the next stop close every connection at once instead
+// of waiting up to 3 s for calls to finish (a hand-off: the clients
+// reconnect to the new daemon).
+func (s *Server) DropOnStop() { s.drop.Store(true) }
 
 func (s *Server) serve(ctx context.Context, ln net.Listener) error {
 	hs := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -193,6 +242,11 @@ func (s *Server) serve(ctx context.Context, ln net.Listener) error {
 	go func() { errc <- hs.Serve(ln) }()
 	select {
 	case <-ctx.Done():
+		if s.drop.Load() {
+			err := hs.Close()
+			s.dropConns()
+			return err
+		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		err := hs.Shutdown(shutdownCtx)
@@ -222,7 +276,9 @@ type conn struct {
 func (c *conn) serve(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
 	c.peer = &Peer{c: c, ctx: ctx}
+	c.srv.track(c, true)
 	defer func() {
+		c.srv.track(c, false)
 		cancel()
 		c.ws.Close(websocket.StatusNormalClosure, "")
 	}()
@@ -291,7 +347,9 @@ func (c *conn) dispatch(ctx context.Context, f *avenv1.ClientFrame) {
 }
 
 func (c *conn) runUnary(ctx context.Context, f *avenv1.ClientFrame, h UnaryFunc) {
-	resp, err := h(ctx, f)
+	after := &afterReply{}
+	resp, err := h(context.WithValue(ctx, afterKey{}, after), f)
+	defer after.run()
 	if err != nil {
 		c.fail(ctx, f.Id, err)
 		return
@@ -300,6 +358,36 @@ func (c *conn) runUnary(ctx context.Context, f *avenv1.ClientFrame, h UnaryFunc)
 		resp = &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Ok{Ok: &avenv1.Ok{}}}
 	}
 	c.reply(ctx, f.Id, resp)
+}
+
+type afterKey struct{}
+
+type afterReply struct {
+	mu  sync.Mutex
+	fns []func()
+}
+
+func (a *afterReply) run() {
+	a.mu.Lock()
+	fns := a.fns
+	a.fns = nil
+	a.mu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
+}
+
+// AfterReply runs fn once the reply to the unary call ctx serves has been
+// written (or failed to be), e.g. to stop the server after answering. In
+// a call without a connection (Call), fn runs when the handler returns.
+func AfterReply(ctx context.Context, fn func()) {
+	if a, ok := ctx.Value(afterKey{}).(*afterReply); ok {
+		a.mu.Lock()
+		a.fns = append(a.fns, fn)
+		a.mu.Unlock()
+		return
+	}
+	go fn()
 }
 
 // startStream runs h until it returns or the client cancels, then sends the

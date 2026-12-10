@@ -159,24 +159,81 @@ func (s *Service) startSetup(ctx context.Context, p *avenv1.Project, wt *avenv1.
 	status.State, status.SessionId = avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_RUNNING, sessionID
 	s.setups.set(wt.Id, status)
 	wt.Setup = s.setups.get(wt.Id)
-	go func() {
-		code := <-done
-		final := proto.Clone(status).(*avenv1.WorktreeSetup)
-		final.ExitCode = int32(code)
-		final.State = avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_SUCCEEDED
-		if code != 0 {
-			final.State = avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_FAILED
-		}
-		if s.setups.get(wt.Id) == nil {
-			return // the worktree was removed meanwhile
-		}
-		s.setups.set(wt.Id, final)
-		bg := context.Background()
-		if cur, err := s.worktreeAt(bg, p, wt.Path); err == nil {
-			s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeUpserted{WorktreeUpserted: cur}})
-		}
-	}()
+	go s.followSetup(wt.Id, status, done)
 	return nil
+}
+
+// followSetup records the end of the running setup status of worktree
+// wtID when done gives its exit code, and publishes the worktree.
+func (s *Service) followSetup(wtID string, status *avenv1.WorktreeSetup, done <-chan int) {
+	code := <-done
+	final := proto.Clone(status).(*avenv1.WorktreeSetup)
+	final.ExitCode = int32(code)
+	final.State = avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_SUCCEEDED
+	if code != 0 {
+		final.State = avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_FAILED
+	}
+	if s.setups.get(wtID) == nil {
+		return // the worktree was removed meanwhile
+	}
+	s.setups.set(wtID, final)
+	s.publishWorktree(context.Background(), wtID)
+}
+
+func (s *Service) publishWorktree(ctx context.Context, wtID string) {
+	var projectID, path string
+	if err := s.db.QueryRowContext(ctx, `SELECT project_id, path FROM worktrees WHERE id = ?`, wtID).Scan(&projectID, &path); err != nil {
+		return
+	}
+	p, err := s.project(ctx, projectID)
+	if err != nil {
+		return
+	}
+	if cur, err := s.worktreeAt(ctx, p, path); err == nil {
+		s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeUpserted{WorktreeUpserted: cur}})
+	}
+}
+
+// HandoffSetups returns the setup runs this daemon knows, protobuf-encoded
+// by worktree id, for the daemon that replaces it by exec.
+func (s *Service) HandoffSetups() map[string][]byte {
+	s.setups.mu.Lock()
+	defer s.setups.mu.Unlock()
+	out := map[string][]byte{}
+	for id, r := range s.setups.runs {
+		if b, err := proto.Marshal(r.status); err == nil {
+			out[id] = b
+		}
+	}
+	return out
+}
+
+// ResumeSetups takes over the setup runs of a hand-off. A running one is
+// followed again: wait returns the exit code of its (carried over)
+// terminal session, or nil when that session is unknown, and the run then
+// counts as failed. Call it before serving.
+func (s *Service) ResumeSetups(runs map[string][]byte, wait func(sessionID string) <-chan int) (lost []string) {
+	for id, b := range runs {
+		st := &avenv1.WorktreeSetup{}
+		if err := proto.Unmarshal(b, st); err != nil {
+			lost = append(lost, "the setup status of worktree "+id)
+			continue
+		}
+		running := st.GetState() == avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_RUNNING
+		var done <-chan int
+		if running {
+			if done = wait(st.GetSessionId()); done == nil {
+				st.State, st.ExitCode, st.Error = avenv1.WorktreeSetupState_WORKTREE_SETUP_STATE_FAILED, -1, "its terminal was lost in the background service upgrade"
+				lost = append(lost, "the setup run of worktree "+id)
+				running = false
+			}
+		}
+		s.setups.set(id, st)
+		if running {
+			go s.followSetup(id, st, done)
+		}
+	}
+	return lost
 }
 
 func (s *Service) storedScript(ctx context.Context, projectID string) (string, error) {

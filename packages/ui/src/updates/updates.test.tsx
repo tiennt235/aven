@@ -4,7 +4,7 @@ import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, openFromSidebar, sidebar } from "../test/nav.js";
 import type { DaemonCommand, DaemonHost, DaemonNotice, UpdateCommand, UpdatesHost, UpdateState, UpdateView } from "./types.js";
-import { pendingText, updateStatusText } from "./useUpdates.js";
+import { pendingText, updateStatusText, upgradeToast } from "./useUpdates.js";
 
 /** The shell's updater and daemon check, driven by the test. */
 function fakeHosts() {
@@ -96,14 +96,35 @@ describe("in-app updates", () => {
     await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
     h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 2, agents: 1, protocolMismatch: false });
     const banner = within(main()).getByRole("alert");
-    expect(banner.textContent).toContain("the background service is still v0.3.0");
-    fireEvent.click(within(banner).getByRole("button", { name: "Restart it now (stops 2 terminals, 1 agent)" }));
+    expect(banner.textContent).toBe(
+      "The background service is still v0.3.0 (Aven is v0.4.0), and cannot update while it runs. Restarting stops 2 terminals and 1 agent; you can resume agents from Home.Restart nowLater",
+    );
+    fireEvent.click(within(banner).getByRole("button", { name: "Restart now" }));
     fireEvent.click(within(banner).getByRole("button", { name: "Later" }));
     expect(h.daemonSent).toEqual([{ op: "restart" }, { op: "later" }]);
 
     h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 0, protocolMismatch: true });
     expect(within(main()).queryByRole("button", { name: "Later" })).toBeNull();
-    expect(within(main()).getByRole("alert").textContent).toContain("has to restart");
+    const text = within(main()).getByRole("alert").textContent;
+    expect(text).toContain("cannot talk to it");
+    expect(text).toContain("Restarting stops 1 terminal.");
+    expect(text).not.toContain("resume");
+
+    // An in-place update that failed says so, with the reason.
+    h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 0, protocolMismatch: false, upgradeError: "exec refused" });
+    expect(within(main()).getByRole("alert").textContent).toContain("and updating it in place failed (exec refused).");
+  });
+
+  it("an in-place update shows no banner and one toast per update", async () => {
+    const h = fakeHosts();
+    start(h);
+    await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
+    const n: DaemonNotice = { state: "upgraded", version: "v0.4.0", kept: true, lost: [], at: 1 };
+    h.setNotice(n);
+    expect(await screen.findByText("Background service updated to v0.4.0; your terminals and agents kept running.")).toBeTruthy();
+    expect(within(main()).queryByRole("alert")).toBeNull();
+    h.setNotice({ ...n }); // the same update again (a re-sent notice): no second toast
+    expect(screen.getAllByText(/Background service updated/)).toHaveLength(1);
   });
 
   it("web clients get no Updates section", async () => {
@@ -113,6 +134,20 @@ describe("in-app updates", () => {
     await openFromSidebar("Settings");
     await screen.findByRole("region", { name: "Browser" });
     expect(screen.queryByRole("region", { name: "Updates" })).toBeNull();
+  });
+});
+
+describe("upgradeToast", () => {
+  it("says what was kept", () => {
+    expect(upgradeToast({ state: "upgraded", version: "v0.5.11", kept: true, lost: [], at: 1 })).toEqual({
+      text: "Background service updated to v0.5.11; your terminals and agents kept running.",
+    });
+    expect(upgradeToast({ state: "upgraded", version: "v0.5.11", kept: true, lost: ["port forward 3000"], at: 1 }).text).toBe(
+      "Background service updated to v0.5.11; your terminals and agents kept running. Not kept: port forward 3000.",
+    );
+    const restarted = upgradeToast({ state: "upgraded", version: "v0.5.11", kept: false, lost: [], at: 1 });
+    expect(restarted.bad).toBe(true);
+    expect(restarted.text).toContain("stopped");
   });
 });
 

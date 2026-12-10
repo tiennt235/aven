@@ -910,3 +910,84 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect((await client.installAgentSkill(AgentSkillTarget.CLAUDE_CODE, true)).targets[0]?.installed).toBe(false);
   });
 });
+
+// upgrade_daemon on a daemon of its own: the shared one above must not be
+// replaced under the other cases.
+describe.skipIf(!existsSync(bin))("avend upgrade_daemon", () => {
+  let dir: string;
+  let daemon: ChildProcess;
+  let sock: string;
+  const clients: WebSocket[] = [];
+
+  async function dial(): Promise<AvenClient> {
+    for (let i = 0; ; i++) {
+      try {
+        const ws = await open(sock);
+        clients.push(ws);
+        return new AvenClient(wsTransport(ws));
+      } catch (err) {
+        if (i >= 250) throw err;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    }
+  }
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "aven-up-"));
+    sock = win ? `\\\\.\\pipe\\aven-it-${randomBytes(6).toString("hex")}` : join(dir, "d.sock");
+    daemon = spawn(bin, ["serve", "--socket", sock, "--db", join(dir, "a.db"), "--worktree-root", join(dir, "wt")], {
+      stdio: "ignore",
+      env: { ...process.env, AVEN_HOME: join(dir, "home"), AVEN_SKIP_SHELL_PATH: "1" },
+    });
+  });
+
+  afterAll(async () => {
+    clients.forEach((ws) => ws.close());
+    if (daemon && daemon.exitCode === null && daemon.signalCode === null) {
+      const exited = new Promise((r) => daemon.once("exit", r));
+      daemon.kill();
+      await exited;
+    }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  it("refuses a binary that is not avend", async () => {
+    const c = await dial();
+    const err = await c.upgradeDaemon(join(dir, "missing")).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AvenError);
+    expect((err as AvenError).code).toBe(win ? ErrorCode.UNIMPLEMENTED : ErrorCode.INVALID_ARGUMENT);
+  });
+
+  it.skipIf(win)("re-execs in place, keeping a running terminal", async () => {
+    const c = await dial();
+    const before = await c.getInfo();
+    expect(before.lastHandoff).toBeUndefined();
+    const s = await c.createSession({ argv: ["/bin/sh", "-c", "echo ready; exec cat"], cwd: dir });
+    let out = "";
+    let seq = 0n;
+    const sub = c.attachSession(s.id, 0n, (o) => {
+      out += new TextDecoder().decode(o.data);
+      seq = o.seq > seq ? o.seq : seq;
+    });
+    await expect.poll(() => out, { timeout: 10_000 }).toContain("ready");
+    const res = await c.upgradeDaemon(bin);
+    expect(res.version).toBe(before.version);
+    expect(res.sessions).toBe(1);
+    await sub.done.catch(() => {});
+
+    const c2 = await dial();
+    const after = await c2.getInfo();
+    expect(after.pid).toBe(before.pid);
+    expect(after.lastHandoff?.fromVersion).toBe(before.version);
+    expect(after.lastHandoff?.lost).toEqual([]);
+    const [kept] = await c2.listSessions();
+    expect(kept?.pid).toBe(s.pid);
+    let more = "";
+    const sub2 = c2.attachSession(s.id, seq, (o) => (more += new TextDecoder().decode(o.data)));
+    sub2.done.catch(() => {}); // ends with the kill below, or the connection
+    await c2.writeSession(s.id, new TextEncoder().encode("still here\n"));
+    await expect.poll(() => more, { timeout: 10_000 }).toContain("still here");
+    expect(more).not.toContain("ready");
+    await c2.killSession(s.id);
+  });
+});

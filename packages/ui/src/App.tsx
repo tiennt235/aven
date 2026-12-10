@@ -20,7 +20,7 @@ import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
 import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
-import { DaemonBanner, liveSessions, UpdateCard, UpdatePill, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
+import { DaemonBanner, liveSessions, UpdateCard, UpdatePill, upgradeToast, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { TerminalEnvContext, type TerminalEnv } from "./terminalPaste.js";
 import { forwardNotice, hostReachable, isExternal, isOpenable, isWebUrl, reachFromHost } from "./urls.js";
@@ -522,6 +522,15 @@ export function App({
     setToasts((ts) => [...ts.slice(-3), { ...t, id }]);
   };
   const dismiss = (id: number) => setToasts((ts) => ts.filter((t) => t.id !== id));
+
+  // The background service was updated in place: once per update (at).
+  const upgradeShown = useRef(0);
+  useEffect(() => {
+    if (daemonNotice.state !== "upgraded" || daemonNotice.at === upgradeShown.current) return;
+    upgradeShown.current = daemonNotice.at;
+    toast(upgradeToast(daemonNotice));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daemonNotice]);
 
   /** Copies text and says so ("Copied <what>"). */
   const copy = (text: string, what = text) => {

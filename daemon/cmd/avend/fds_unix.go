@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"slices"
 	"strconv"
 
 	"golang.org/x/sys/unix"
@@ -16,8 +17,8 @@ import (
 // them, and pass them to every session and agent it starts, long after
 // the parent quit. Go opens its own descriptors with O_CLOEXEC, so one
 // without the flag was inherited. Call it before anything else opens
-// files.
-func closeInheritedFDs() {
+// files. keep lists descriptors a hand-off passed on on purpose.
+func closeInheritedFDs(keep []int) {
 	dir := "/dev/fd"
 	if _, err := os.Stat("/proc/self/fd"); err == nil {
 		dir = "/proc/self/fd"
@@ -28,7 +29,7 @@ func closeInheritedFDs() {
 	}
 	for _, e := range entries {
 		fd, err := strconv.Atoi(e.Name())
-		if err != nil || fd <= 2 {
+		if err != nil || fd <= 2 || slices.Contains(keep, fd) {
 			continue
 		}
 		flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)

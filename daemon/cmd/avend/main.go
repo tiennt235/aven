@@ -4,14 +4,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,6 +26,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/files"
 	"github.com/tiennt235/aven/daemon/internal/github"
+	"github.com/tiennt235/aven/daemon/internal/handoff"
 	"github.com/tiennt235/aven/daemon/internal/knowledge"
 	"github.com/tiennt235/aven/daemon/internal/machines"
 	"github.com/tiennt235/aven/daemon/internal/orchestration"
@@ -80,6 +84,10 @@ func run(args []string) error {
 		os.Exit(agentcli.Run(context.Background(), append([]string{cmd}, args...), agentcli.EnvFromOS()))
 		return nil
 	case "version":
+		if len(args) > 0 && args[0] == "--json" {
+			// What upgrade_daemon checks a new binary by (handoff.Check).
+			return json.NewEncoder(os.Stdout).Encode(handoff.Self())
+		}
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
@@ -87,40 +95,150 @@ func run(args []string) error {
 	}
 }
 
-func serve(args []string) error {
-	closeInheritedFDs()
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	defaultSock, err := paths.SocketPath()
-	if err != nil {
-		return err
-	}
-	dataDir, err := paths.DataDir()
-	if err != nil {
-		return err
-	}
-	home, _ := os.UserHomeDir()
-	socket := fs.String("socket", defaultSock, `unix socket to listen on (Windows: named pipe, \\.\pipe\...)`)
-	dbPath := fs.String("db", filepath.Join(dataDir, "avend.db"), "SQLite database")
-	worktreeRoot := fs.String("worktree-root", envOr("AVEN_WORKTREE_ROOT", filepath.Join(home, "aven", "workspaces")), "where new worktrees are created")
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	// Dev: daemon/bin/host/avend next to daemon/bin/<os>-<arch>/.
-	// Packaged app: resources/bin/host/avend next to resources/bin/<os>-<arch>/.
-	binaryDir := fs.String("binary-dir", filepath.Dir(filepath.Dir(self)), "directory with <os>-<arch>/avend builds for remotes")
-	webDir := fs.String("web-dir", "", "built web client served to paired devices (default: <binary-dir>/../web, or apps/web/dist in a source checkout)")
-	verbose := fs.Bool("v", false, "debug logging")
-	remote := fs.Bool("remote", false, "this daemon runs on a remote machine (set by avend proxy): agents may not change anything until the user allows it")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
+// serveOptions are serve's flags.
+type serveOptions struct {
+	args                                            []string
+	socket, dbPath, worktreeRoot, binaryDir, webDir string
+	self                                            string
+	verbose, remote                                 bool
+}
 
+func serve(args []string) error {
+	// The environment as started: a hand-off passes it on unchanged, and
+	// the new build applies the login shell's PATH and the shims itself.
+	origEnv := os.Environ()
+	o, resumeFile, err := parseServe(args)
+	if err != nil {
+		return err
+	}
 	level := slog.LevelInfo
-	if *verbose {
+	if o.verbose {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+
+	// Taking over from an older build (upgrade_daemon): its state names the
+	// descriptors it kept open for us, which must survive the clean-up of
+	// inherited ones below.
+	var resume *handoff.State
+	var resumeErr error
+	if resumeFile != "" {
+		resume, resumeErr = handoff.Read(resumeFile)
+	}
+	closeInheritedFDs(handoff.FDs(resume))
+	if resumeErr != nil {
+		// The kept descriptors are unknown, so they were just closed: the
+		// old build's terminals are gone. Start as after a restart.
+		log.Error("hand-off state unreadable; starting without it", "err", resumeErr)
+	}
+
+	for {
+		next, err := serveOnce(o, log, resume)
+		if next == nil {
+			return err
+		}
+		// The service has stopped for a hand-off: become the new build.
+		err = execHandoff(o, next, origEnv, log)
+		// Only on failure. The terminals are still ours: serve them again
+		// from the same state, as this build.
+		log.Error("hand-off failed; this build carries on", "err", err)
+		restoreEnv(origEnv)
+		next.Lost = append(next.Lost, "the upgrade itself: "+err.Error())
+		resume = next
+	}
+}
+
+// execHandoff writes the state and execs the new binary. It returns only
+// when that failed.
+func execHandoff(o serveOptions, st *handoff.State, env []string, log *slog.Logger) error {
+	dir := filepath.Dir(o.socket)
+	if rpc.IsPipe(o.socket) {
+		return handoff.ErrUnsupported
+	}
+	path, err := handoff.Write(dir, st)
+	if err != nil {
+		return err
+	}
+	argv := append([]string{st.ToBinary, "serve"}, withoutResume(o.args)...)
+	argv = append(argv, "--resume-state", path)
+	log.Info("handing off", "to", st.ToBinary, "sessions", len(st.Sessions))
+	if os.Getenv("AVEN_TEST_HANDOFF_EXEC_FAIL") == "1" {
+		err = errors.New("exec refused (test)")
+	} else {
+		err = handoff.Exec(st.ToBinary, argv, env, handoff.FDs(st))
+	}
+	os.Remove(path)
+	return err
+}
+
+// withoutResume drops a --resume-state flag (and its value) from args.
+func withoutResume(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--resume-state" || a == "-resume-state":
+			i++
+		case strings.HasPrefix(a, "--resume-state=") || strings.HasPrefix(a, "-resume-state="):
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func restoreEnv(env []string) {
+	os.Clearenv()
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			os.Setenv(k, v)
+		}
+	}
+}
+
+func parseServe(args []string) (serveOptions, string, error) {
+	o := serveOptions{args: args}
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	defaultSock, err := paths.SocketPath()
+	if err != nil {
+		return o, "", err
+	}
+	dataDir, err := paths.DataDir()
+	if err != nil {
+		return o, "", err
+	}
+	home, _ := os.UserHomeDir()
+	fs.StringVar(&o.socket, "socket", defaultSock, `unix socket to listen on (Windows: named pipe, \\.\pipe\...)`)
+	fs.StringVar(&o.dbPath, "db", filepath.Join(dataDir, "avend.db"), "SQLite database")
+	fs.StringVar(&o.worktreeRoot, "worktree-root", envOr("AVEN_WORKTREE_ROOT", filepath.Join(home, "aven", "workspaces")), "where new worktrees are created")
+	if o.self, err = os.Executable(); err != nil {
+		return o, "", err
+	}
+	// Dev: daemon/bin/host/avend next to daemon/bin/<os>-<arch>/.
+	// Packaged app: resources/bin/host/avend next to resources/bin/<os>-<arch>/.
+	fs.StringVar(&o.binaryDir, "binary-dir", filepath.Dir(filepath.Dir(o.self)), "directory with <os>-<arch>/avend builds for remotes")
+	fs.StringVar(&o.webDir, "web-dir", "", "built web client served to paired devices (default: <binary-dir>/../web, or apps/web/dist in a source checkout)")
+	fs.BoolVar(&o.verbose, "v", false, "debug logging")
+	fs.BoolVar(&o.remote, "remote", false, "this daemon runs on a remote machine (set by avend proxy): agents may not change anything until the user allows it")
+	resume := fs.String("resume-state", "", "take over from the daemon this process replaced (upgrade_daemon; internal)")
+	if err := fs.Parse(args); err != nil {
+		return o, "", err
+	}
+	return o, *resume, nil
+}
+
+// serveOnce runs the daemon until it stops. It returns a non-nil state
+// when it stopped for a hand-off (upgrade_daemon): the sessions are
+// detached and the caller execs the new build. resume, when set, is the
+// state of the build this process replaced.
+func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handoff.State, error) {
+	socket, dbPath, worktreeRoot, binaryDir, webDir := &o.socket, &o.dbPath, &o.worktreeRoot, &o.binaryDir, &o.webDir
+	self := o.self
+	dataDir, err := paths.DataDir()
+	if err != nil {
+		return nil, err
+	}
+	home, _ := os.UserHomeDir()
 	// A GUI-launched app has a minimal PATH; use the login shell's so the
 	// user's CLIs (coder, claude, gh, ...) are found.
 	shellenv.Apply(log)
@@ -139,10 +257,34 @@ func serve(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// upgrade_daemon stops the daemon with cancel.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// The local socket: a hand-off passes its listener on, so clients
+	// queue on it while the new build starts instead of failing to connect.
+	var ln net.Listener
+	if resume != nil && resume.Listener >= 0 {
+		if ln, err = handoff.Listener(resume.Listener); err != nil {
+			log.Error("hand-off listener unusable; listening again", "err", err)
+			handoff.CloseFD(resume.Listener)
+		}
+		resume.Listener = -1 // adopted or closed
+	}
+	if ln == nil && !rpc.IsPipe(*socket) {
+		if ln, err = rpc.ListenUnix(*socket); errors.Is(err, rpc.ErrAlreadyRunning) {
+			return nil, fmt.Errorf("%w: %s", err, *socket)
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	if ln != nil {
+		defer ln.Close()
+	}
 
 	db, err := store.Open(*dbPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer db.Close()
 
@@ -173,21 +315,50 @@ func serve(args []string) error {
 	}
 	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup, HomeDir: home})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	terms = sessions.New(bus, proj)
-	defer terms.Close()
-	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj, Setups: proj})
+	defer terms.Close() // does nothing after a hand-off
+	var lost []string
+	var agentsResume *agents.HandoffState
+	if resume != nil {
+		lost = append(lost, resume.Lost...)
+		lost = append(lost, terms.Adopt(resume.Sessions)...)
+		lost = append(lost, proj.ResumeSetups(resume.Setups, func(sessionID string) <-chan int {
+			if _, err := terms.Get(sessionID); err != nil {
+				return nil
+			}
+			done := make(chan int, 1)
+			go func() {
+				code, err := terms.Wait(context.Background(), sessionID)
+				if err != nil {
+					code = -1
+				}
+				done <- code
+			}()
+			return done
+		})...)
+		agentsResume = resume.Agents
+		if agentsResume == nil {
+			agentsResume = &agents.HandoffState{}
+		}
+	}
+	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj, Setups: proj, Resume: agentsResume})
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if resume != nil {
+		lost = append(lost, ag.Lost()...)
+		info.LastHandoff = &avenv1.DaemonHandoff{FromVersion: resume.FromVersion, AtUnixMs: resume.AtUnixMs, Lost: lost}
+		log.Info("took over from the previous build", "from", resume.FromVersion, "sessions", len(resume.Sessions), "lost", lost)
 	}
 	// Runs before terms.Close: agents whose sessions the shutdown ends stay
 	// resumable ("ended by restart") instead of exiting with SIGHUP's code.
 	defer ag.Shutdown()
 
-	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{Remote: *remote, Log: log})
+	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{Remote: o.remote, Log: log})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	go orch.Run(ctx)
 
@@ -197,7 +368,7 @@ func serve(args []string) error {
 
 	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer mach.Close()
 
@@ -226,12 +397,12 @@ func serve(args []string) error {
 
 	know, err := knowledge.New(ctx, db, bus, proj, knowledge.Options{VaultRoot: filepath.Join(dataDir, "vaults")})
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	use, err := usage.New(ctx, db, bus, usage.Options{})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Sampled only while a client watches.
 	mstats := stats.New(stats.Options{Home: home, Roots: func(ctx context.Context) []string {
@@ -248,7 +419,7 @@ func serve(args []string) error {
 		Remote: mach, Hostname: hostname, OS: runtime.GOOS, Events: bus, Usage: use,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Runs outlive their streams; stop them (and their CLIs) on exit.
 	defer asst.Close()
@@ -272,20 +443,41 @@ func serve(args []string) error {
 	// Remote access for the web and mobile companions over the user's VPN.
 	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: resolveWebDir(*webDir, *binaryDir), Log: log})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer acc.Close()
 	acc.Register(srv)
 
+	up := &handoff.Upgrader{Terms: terms, Listener: ln, Server: srv, Stop: cancel, Log: log}
+	up.Register(srv)
+
 	log.Info("avend listening", "socket", *socket, "version", version.Version)
-	err = srv.ServeLocal(ctx, *socket)
+	if ln != nil {
+		err = srv.Serve(ctx, ln)
+	} else {
+		err = srv.ServeLocal(ctx, *socket)
+	}
 	if errors.Is(err, rpc.ErrAlreadyRunning) {
-		return fmt.Errorf("%w: %s", err, *socket)
+		return nil, fmt.Errorf("%w: %s", err, *socket)
 	}
-	if err == nil && !rpc.IsPipe(*socket) {
-		_ = os.Remove(*socket)
+	st := up.Committed()
+	if st == nil {
+		if err == nil && !rpc.IsPipe(*socket) {
+			_ = os.Remove(*socket)
+		}
+		return nil, err
 	}
-	return err
+	// Hand-off: no call is served any more. Collect what the agents and
+	// setups keep in memory, then let the sessions go (their goroutines
+	// end; the descriptors in st stay open). Shutdown first, so agents
+	// whose watch ends now are not marked as exited.
+	ag.Shutdown()
+	if st.Agents, err = ag.Handoff(context.Background()); err != nil {
+		st.Lost = append(st.Lost, "agent state: "+err.Error())
+	}
+	st.Setups = proj.HandoffSetups()
+	terms.Detach()
+	return st, nil
 }
 
 // resolveWebDir picks the web client directory: the flag, else

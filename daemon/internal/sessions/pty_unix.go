@@ -4,16 +4,22 @@ package sessions
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 )
 
 type unixProcess struct {
-	cmd  *exec.Cmd
+	// pid of the child, a session and process group leader. The daemon
+	// waits for it with wait4 (reap), not exec.Cmd, so a daemon that took
+	// over by exec (hand-off) can wait for children it did not start.
+	pid  int
 	ptmx *os.File
 	// tty is the daemon's copy of the PTY slave, open until Close. Without
 	// it the child's exit is the slave's last close, and macOS then discards
@@ -44,14 +50,80 @@ func startProcess(argv []string, cwd string, env []string, cols, rows uint16) (p
 	if err := cmd.Start(); err != nil {
 		return fail(err)
 	}
+	pid := cmd.Process.Pid
+	// From here the child is waited for by pid (reap); Release drops the
+	// os.Process handle (a pidfd on Linux) without waiting.
+	_ = cmd.Process.Release()
 	f, err := pollable(ptmx)
 	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		<-reap(pid).done
+		forgetReap(pid)
 		tty.Close()
 		return nil, err
 	}
-	return &unixProcess{cmd: cmd, ptmx: f, tty: tty}, nil
+	return &unixProcess{pid: pid, ptmx: f, tty: tty}, nil
+}
+
+// reaped is the exit of one child, waited for once however many sessions
+// (an old and an adopted one, after a failed hand-off) ask.
+type reaped struct {
+	done chan struct{}
+	code int
+}
+
+var reaper struct {
+	mu   sync.Mutex
+	pids map[int]*reaped
+}
+
+// reap returns the exit of child pid, starting one wait4 for it on the
+// first call. Signal deaths give 128+signal; a pid that is not (or no
+// longer) this process's child gives -1.
+func reap(pid int) *reaped {
+	reaper.mu.Lock()
+	defer reaper.mu.Unlock()
+	if reaper.pids == nil {
+		reaper.pids = map[int]*reaped{}
+	}
+	if r := reaper.pids[pid]; r != nil {
+		return r
+	}
+	r := &reaped{done: make(chan struct{})}
+	reaper.pids[pid] = r
+	go func() {
+		var ws unix.WaitStatus
+		var err error
+		for {
+			if _, err = unix.Wait4(pid, &ws, 0, nil); err != unix.EINTR {
+				break
+			}
+		}
+		switch {
+		case err != nil:
+			r.code = -1
+		case ws.Signaled():
+			r.code = 128 + int(ws.Signal())
+		default:
+			r.code = ws.ExitStatus()
+		}
+		close(r.done)
+	}()
+	return r
+}
+
+// forgetReap drops pid's finished wait, so a later child with the same
+// pid gets a wait of its own.
+func forgetReap(pid int) {
+	reaper.mu.Lock()
+	defer reaper.mu.Unlock()
+	if r := reaper.pids[pid]; r != nil {
+		select {
+		case <-r.done:
+			delete(reaper.pids, pid)
+		default:
+		}
+	}
 }
 
 // pollable swaps ptmx for a non-blocking duplicate. creack/pty uses
@@ -104,7 +176,7 @@ func (p *unixProcess) Pending() (int, error) {
 	}
 	return n, ierr
 }
-func (p *unixProcess) Pid() int { return p.cmd.Process.Pid }
+func (p *unixProcess) Pid() int { return p.pid }
 
 // Resize uses SyscallConn rather than pty.Setsize: it keeps the descriptor
 // non-blocking and is synchronised with Close.
@@ -129,18 +201,68 @@ func (p *unixProcess) Signal(kill bool) error {
 		sig = syscall.SIGKILL
 	}
 	// Setsid made the child a group leader: pgid == pid.
-	return syscall.Kill(-p.cmd.Process.Pid, sig)
+	return syscall.Kill(-p.pid, sig)
 }
 
 func (p *unixProcess) Wait() int {
-	err := p.cmd.Wait()
-	var ee *exec.ExitError
-	if err != nil && !errors.As(err, &ee) {
-		return -1
+	r := reap(p.pid)
+	<-r.done
+	return r.code
+}
+
+func (p *unixProcess) ForgetWait() { forgetReap(p.pid) }
+
+// SetDeadline interrupts (past time) or re-allows (zero) reads and writes
+// on the PTY master; a hand-off parks the session's reader and writer so.
+func (p *unixProcess) SetDeadline(t time.Time) error { return p.ptmx.SetDeadline(t) }
+
+// DupFDs duplicates the PTY master and the daemon's slave copy, close-on-
+// exec until the hand-off clears it just before exec.
+func (p *unixProcess) DupFDs() (ptmx, tty int, err error) {
+	if ptmx, err = dupCloexec(p.ptmx); err != nil {
+		return -1, -1, err
 	}
-	ws, ok := p.cmd.ProcessState.Sys().(syscall.WaitStatus)
-	if ok && ws.Signaled() {
-		return 128 + int(ws.Signal())
+	if tty, err = dupCloexec(p.tty); err != nil {
+		unix.Close(ptmx)
+		return -1, -1, err
 	}
-	return p.cmd.ProcessState.ExitCode()
+	return ptmx, tty, nil
+}
+
+func dupCloexec(f *os.File) (int, error) {
+	rc, err := f.SyscallConn()
+	if err != nil {
+		return -1, err
+	}
+	nfd, derr := -1, error(nil)
+	if err := rc.Control(func(fd uintptr) { nfd, derr = unix.FcntlInt(fd, unix.F_DUPFD_CLOEXEC, 0) }); err != nil {
+		return -1, err
+	}
+	return nfd, derr
+}
+
+// adoptProcess takes over a child and its PTY from the daemon this process
+// replaced (or, after a failed hand-off, from itself): ptmxFD and ttyFD
+// are descriptors kept open across exec.
+func adoptProcess(pid, ptmxFD, ttyFD int) (process, error) {
+	if pid <= 0 || ptmxFD < 0 || ttyFD < 0 {
+		return nil, fmt.Errorf("invalid hand-off: pid %d, fds %d/%d", pid, ptmxFD, ttyFD)
+	}
+	for _, fd := range []int{ptmxFD, ttyFD} {
+		if _, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0); err != nil {
+			return nil, fmt.Errorf("descriptor %d: %w", fd, err)
+		}
+		unix.CloseOnExec(fd)
+	}
+	if err := unix.SetNonblock(ptmxFD, true); err != nil {
+		return nil, fmt.Errorf("descriptor %d: %w", ptmxFD, err)
+	}
+	// Non-blocking: NewFile registers it with the runtime poller.
+	return &unixProcess{pid: pid, ptmx: os.NewFile(uintptr(ptmxFD), "/dev/ptmx"), tty: os.NewFile(uintptr(ttyFD), "/dev/tty")}, nil
+}
+
+func closeFD(fd int) {
+	if fd >= 0 {
+		unix.Close(fd)
+	}
 }

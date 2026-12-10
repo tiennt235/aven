@@ -93,7 +93,8 @@ describe("Home", () => {
     const row = await within(projects).findByRole("button", { name: /^aven/ });
     // The worktree tree is the sidebar's: Home shows the project's line only.
     expect(within(projects).queryByText("fix-login")).toBeNull();
-    await waitFor(() => expect(row.textContent).toBe("aven1 waiting3 worktrees · 2 agents · 2 open PRs"));
+    // "AV" is the project icon's monogram (an SVG, hidden from screen readers), then the name.
+    await waitFor(() => expect(row.textContent).toBe("AVaven1 waiting3 worktrees · 2 agents · 2 open PRs"));
     expect(within(projects).queryByRole("region", { name: /^Projects on/ })).toBeNull();
     // It opens the main checkout.
     fireEvent.click(row);

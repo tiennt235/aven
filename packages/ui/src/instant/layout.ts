@@ -12,7 +12,6 @@ export interface WindowLayout {
 }
 
 export const LAYOUT_KEY = "aven.instant.window";
-export const CWD_KEY = "aven.instant.cwd";
 
 export const MIN_W = 360;
 export const MIN_H = 220;
@@ -61,24 +60,6 @@ export function saveLayout(l: WindowLayout): void {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(l));
   } catch {
     // Storage full or disabled: the layout lasts for this page only.
-  }
-}
-
-/** The folder new instant sessions start in; "" means the home directory. */
-export function loadCwd(): string {
-  try {
-    return localStorage.getItem(CWD_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function saveCwd(cwd: string): void {
-  try {
-    if (cwd) localStorage.setItem(CWD_KEY, cwd);
-    else localStorage.removeItem(CWD_KEY);
-  } catch {
-    // See saveLayout.
   }
 }
 

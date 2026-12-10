@@ -34,14 +34,14 @@ const shownFacts = () => document.querySelector('.sidebar [aria-current="page"]'
 beforeEach(() => localStorage.clear());
 
 describe("navigation", () => {
-  it("has only Home, with the count of agents that need you; Ctrl+1..4 opens the pages, each with a way back", async () => {
+  it("has Home, with the count of agents that need you, then Machines and Agent profiles; Ctrl+1..4 opens the pages, each with a way back", async () => {
     const { d, fix } = seeded();
     d.addAgent({ worktreeId: fix.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow?" });
     start(d);
     await within(sidebar()).findByText("fix-login");
     const nav = destinations();
     const home = within(nav).getByRole("button", { name: "Home 1 agent needs you" });
-    expect(within(nav).getAllByRole("button")).toEqual([home]);
+    expect(within(nav).getAllByRole("button")).toEqual([home, within(nav).getByRole("button", { name: "Machines" }), within(nav).getByRole("button", { name: "Agent profiles" })]);
     expect(home.getAttribute("aria-current")).toBe("page");
 
     press({ key: "2", code: "Digit2", ctrlKey: true });
@@ -218,11 +218,11 @@ describe("navigation", () => {
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
   });
 
-  it("expands with Home only above the tree; Alt+Up/Down still walks worktrees on the rail", async () => {
+  it("expands with Home, Machines and Agent profiles above the tree; Alt+Up/Down still walks worktrees on the rail", async () => {
     const { d } = seeded();
     start(d);
     await within(sidebar()).findByText("fix-login");
-    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home"]);
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agent profiles"]);
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
     press({ key: "ArrowDown", altKey: true });
     await waitFor(() => expect(shownWorktree()).toBe("main"));
@@ -234,8 +234,8 @@ describe("navigation", () => {
     await within(sidebar()).findByText("fix-login");
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
-    // The rail: Home plus the Projects icon that opens the tree (the expanded sidebar has Home only).
-    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Projects"]);
+    // The rail: Home, Machines, Agent profiles, then the Projects icon that opens the tree (the expanded sidebar shows the tree itself).
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agent profiles", "Projects"]);
 
     const projects = within(destinations()).getByRole("button", { name: "Projects" });
     act(() => projects.focus());
@@ -259,19 +259,48 @@ describe("navigation", () => {
     await waitFor(() => expect(shownWorktree()).toBe("fix-login"));
   });
 
-  it("switches machines and opens Machines and Settings from the workspace menu", async () => {
+  it("switches machines in the workspace menu; Machines and Agent profiles sit under Home, Settings is the corner gear", async () => {
     const { d } = seeded();
     d.addMachine({ name: "build" }, new FakeDaemon({ hostname: "build-01" }));
     start(d);
     const menu = await workspaceMenu();
     const items = within(menu).getAllByRole("menuitemradio");
     expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false"]);
-    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Machines", "Agent profiles", "Settings"]);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Machines" }));
+    // The menu only switches machines now.
+    expect(within(menu).queryAllByRole("menuitem")).toEqual([]);
+    fireEvent.keyDown(menu, { key: "Escape" });
+
+    const nav = within(sidebar()).getByRole("navigation", { name: "Main" });
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agent profiles"]);
+    fireEvent.click(within(nav).getByRole("button", { name: "Machines" }));
     await waitFor(() => expect(h1()).toBe("Machines"));
+    expect(within(nav).getByRole("button", { name: "Machines" }).getAttribute("aria-current")).toBe("page");
     expect(within(main()).getByRole("heading", { name: "Daemon" })).toBeTruthy();
+    fireEvent.click(within(nav).getByRole("button", { name: "Agent profiles" }));
+    await waitFor(() => expect(within(nav).getByRole("button", { name: "Agent profiles" }).getAttribute("aria-current")).toBe("page"));
+    expect(within(nav).getByRole("button", { name: "Machines" }).getAttribute("aria-current")).toBeNull();
+
+    // The gear is the first control of the bottom row's last line, left of the workspace button.
+    const gear = within(sidebar()).getByRole("button", { name: "Settings" });
+    const row = gear.closest(".foot-row") as HTMLElement;
+    expect(row.firstElementChild).toBe(gear);
+    expect(within(row).getByRole("button", { name: /^Workspace:/ })).toBeTruthy();
+    fireEvent.click(gear);
+    await waitFor(() => expect(h1()).toBe("Settings"));
+    expect(gear.getAttribute("aria-current")).toBe("page");
     // No transfers yet: no transfers button.
     expect(within(sidebar()).queryByRole("button", { name: /Transfers|copying/ })).toBeNull();
+  });
+
+  it("keeps the gear at the bottom of the collapsed rail", async () => {
+    const { d } = seeded();
+    start(d);
+    fireEvent.click(await within(sidebar()).findByRole("button", { name: "Collapse sidebar" }));
+    const gear = await within(sidebar()).findByRole("button", { name: "Settings" });
+    expect((gear.closest(".foot-row") as HTMLElement).lastElementChild).toBe(gear);
+    expect(within(sidebar()).getByRole("button", { name: "Machines" })).toBeTruthy();
+    fireEvent.click(gear);
+    await waitFor(() => expect(h1()).toBe("Settings"));
   });
 });
 

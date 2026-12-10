@@ -31,6 +31,8 @@ export interface Settings {
   terminalPasteImages: boolean;
   /** × on a running worktree terminal tab asks first (Stop it / Keep running in background / Cancel). */
   confirmCloseRunning: boolean;
+  /** The folder new instant sessions start in, on the host; "" is the home folder. */
+  instantCwd: string;
 }
 
 export type TerminalGpu = "auto" | "on" | "off";
@@ -56,6 +58,7 @@ const defaults: Settings = {
   terminalGpu: "auto",
   terminalPasteImages: true,
   confirmCloseRunning: true,
+  instantCwd: "",
 };
 
 /** The defaults on this device (tests, and "Reset" in Settings › Terminal). */
@@ -63,10 +66,29 @@ export function defaultSettings(): Settings {
   return defaults;
 }
 const KEY = "aven.settings";
+/** Where the instant window kept its folder before it moved into these settings (Settings › Instant sessions). */
+export const LEGACY_INSTANT_CWD_KEY = "aven.instant.cwd";
 const subs = new Set<() => void>();
 let current: Settings = load();
 
 function load(): Settings {
+  const loaded = loadStored();
+  // Once: the instant window's own key becomes Settings.instantCwd.
+  try {
+    const legacy = globalThis.localStorage?.getItem(LEGACY_INSTANT_CWD_KEY);
+    if (legacy != null) {
+      const next = loaded.instantCwd ? loaded : { ...loaded, instantCwd: legacy };
+      globalThis.localStorage?.setItem(KEY, JSON.stringify(next));
+      globalThis.localStorage?.removeItem(LEGACY_INSTANT_CWD_KEY);
+      return next;
+    }
+  } catch {
+    // No storage: nothing to move.
+  }
+  return loaded;
+}
+
+function loadStored(): Settings {
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
     if (!raw) return defaults;

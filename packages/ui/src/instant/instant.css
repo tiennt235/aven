@@ -55,13 +55,9 @@
 .instant-tabs .tab { cursor: default; }
 .instant-controls { display: flex; align-items: center; gap: 2px; padding: 0 6px; flex: none; }
 
-.instant-folder {
-  display: flex; align-items: center; gap: 8px; padding: 4px 12px; flex: none; font-size: var(--text-xs);
-  border-bottom: 1px solid var(--border); background: var(--surface-elevated); min-width: 0;
-}
-.instant-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.instant-folder-form { flex: 1; flex-wrap: nowrap; }
-.instant-folder-form .input { padding: 4px 6px; font-size: var(--text-xs); }
+/* Settings › Instant sessions: the start folder, then its buttons. */
+.instant-folder-value, .instant-folder-form { min-height: var(--control-h); display: flex; align-items: center; gap: var(--space-4); min-width: 0; flex-wrap: wrap; }
+.instant-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 320px; font-size: var(--text-xs); }
 .instant-confirm { flex: none; }
 .instant-error { padding: 4px 12px; margin: 0; flex: none; }
 .instant-window .terminals { flex: 1; min-height: 0; }
@@ -95,3 +91,4 @@
   .instant-fab-root { right: 14px; bottom: 14px; }
   .menu.kind-row.instant-menu { max-width: calc(100vw - 28px); }
 }
+.instant-home { font-size: var(--text-xs); margin-left: calc(-1 * var(--space-2)); }

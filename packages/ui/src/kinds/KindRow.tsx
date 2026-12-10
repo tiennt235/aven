@@ -148,6 +148,9 @@ export function KindRow({
   if (onMore) tips.set(MORE.id, MORE.label);
   // The caption under the icons names the one focused or under the pointer, so a first open is not a guess.
   const shownCaption = tips.get(caption ?? "") ?? tips.get(choices[0] ?? "") ?? "";
+  // A long state ("Claude Code (skips permission prompts)") wraps: then two lines are kept for every item, so the
+  // row does not change height as focus moves.
+  const twoLines = [...tips.values()].some((t) => t.length > 26);
   const track = (e: { target: EventTarget }) => {
     const id = (e.target as Element).closest<HTMLElement>(KIND)?.dataset.kind;
     if (id) setCaption(id);
@@ -174,7 +177,7 @@ export function KindRow({
         {onMore ? <KindButton choice={MORE} tip={MORE.label} onPick={onMore} /> : null}
       </div>
       {/* The row's visible label; decorative for screen readers: each icon's name and description say it. */}
-      <p className="kind-row-caption" aria-hidden>
+      <p className={`kind-row-caption ${twoLines ? "two-lines" : ""}`} aria-hidden>
         {shownCaption}
       </p>
       {children}

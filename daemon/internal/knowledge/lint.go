@@ -105,6 +105,10 @@ type lintIndex struct {
 	r     *linkResolver
 	// Every vault file, lower case, by path and by base name.
 	files map[string]bool
+	// Titles and aliases plain text may mention, longest first (built on
+	// first use).
+	mentions      []mention
+	mentionsBuilt bool
 }
 
 func newLintIndex(root string) (*lintIndex, error) {
@@ -197,6 +201,9 @@ func lintNote(md string, appendMode bool, from string, ix *lintIndex) ([]*avenv1
 			lines[i] = fixed
 			changed = true
 		}
+	}
+	if linkMentions(lines, body, from, ix, &is) {
+		changed = true
 	}
 
 	fixable := false

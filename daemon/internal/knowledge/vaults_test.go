@@ -213,7 +213,7 @@ func TestCreateGitHubRepo(t *testing.T) {
 	f := newFixture(t, srv.URL)
 
 	v := f.connect(&avenv1.ConnectVaultRequest{Source: &avenv1.ConnectVaultRequest_CreateGithubRepo{CreateGithubRepo: "me/brain"}})
-	if v.Name != "brain" || v.RemoteUrl != g.bare || v.InboxFolder != "Inbox" || v.NoteCount != 5 || !v.Managed {
+	if v.Name != "brain" || v.RemoteUrl != g.bare || v.InboxFolder != "Inbox" || v.NoteCount != 5 || !v.Managed || !v.KeepSources {
 		t.Fatalf("vault: %v", v)
 	}
 	if g.paths[0] != "/user/repos" || g.bodies[0]["private"] != true || g.bodies[0]["name"] != "brain" {

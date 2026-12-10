@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import type { Vault } from "@aven/protocol";
 import { EmptyState } from "../primitives/States.js";
 import { useAction } from "../useAction.js";
-import { useCandidates, type Candidate, type CandidateStore, type ResolveSource } from "./candidates.js";
+import { useCandidates, type Candidate, type CandidateStore, type KeptDistillSource, type ResolveSource } from "./candidates.js";
 import { MarkdownPreview } from "./MarkdownPreview.js";
 import { LintWarnings, useDraftLint } from "./LintWarnings.js";
 import type { DraftNote } from "@aven/protocol";
@@ -92,29 +92,44 @@ function VaultCandidates({
 
   useEffect(() => setPush(vault.remoteUrl !== ""), [vault.remoteUrl]);
 
-  const approve = async (cs: Candidate[], msg: string) => {
-    const r = await save.run(() =>
-      client.saveNotes({
-        vaultId: vault.id,
-        commitMessage: msg.trim(),
-        push,
-        notes: cs.map((c) => ({ path: c.path.trim(), markdown: c.markdown, appendToExisting: c.append })),
-      }),
-    );
+  // Each distill's material, shown once above its drafts.
+  const kept = distillSources(store, drafts);
+  const keepOf = (k: KeptDistillSource) => k.keep ?? vault.keepSources;
+
+  /** Saves cs, one commit per distill so each carries its own source. msg overrides the default messages. */
+  const approve = async (cs: Candidate[], msg: string | null) => {
+    const groups = new Map<string, Candidate[]>();
+    for (const c of cs) groups.set(c.distillId ?? "", [...(groups.get(c.distillId ?? "") ?? []), c]);
+    const r = await save.run(async () => {
+      let last = { sha: "", pushed: true, error: "" };
+      for (const [distillId, group] of groups) {
+        const k = store.keptSource(vault.id, distillId);
+        const res = await client.saveNotes({
+          vaultId: vault.id,
+          commitMessage: (msg ?? commitMessage(group)).trim(),
+          push,
+          notes: group.map((c) => ({ path: c.path.trim(), markdown: c.markdown, appendToExisting: c.append })),
+          ...(k ? { source: k.source, keepSource: keepOf(k) } : {}),
+        });
+        store.approve(
+          vault.id,
+          group.map((c) => c.id),
+          res.commitSha,
+          res.pushed,
+        );
+        if (k && res.sourcePath) store.sourceSaved(vault.id, distillId, res.sourcePath);
+        last = { sha: res.commitSha, pushed: last.pushed && res.pushed, error: [last.error, res.error].filter(Boolean).join(" ") };
+      }
+      return last;
+    });
     if (!r) return;
-    store.approve(
-      vault.id,
-      cs.map((c) => c.id),
-      r.commitSha,
-      r.pushed,
-    );
-    setResult({ sha: r.commitSha, pushed: r.pushed, count: cs.length, error: r.error });
+    setResult({ ...r, count: cs.length });
     setMessage(null);
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void approve(selected, message ?? defaultMessage);
+    void approve(selected, message);
   };
 
   return (
@@ -141,6 +156,15 @@ function VaultCandidates({
 
       {drafts.length ? (
         <form className="kn-drafts" onSubmit={submit} aria-label={`Approve drafts for ${vault.name}`}>
+          {kept.map(({ distillId, kept: k, label }) => (
+            <KeepSource
+              key={distillId}
+              kept={k}
+              keep={keepOf(k)}
+              label={kept.length > 1 ? label : ""}
+              onChange={(on) => store.setKeepSource(vault.id, distillId, on)}
+            />
+          ))}
           <ul className="kn-cards">
             {drafts.map((c) => (
               <li key={c.id}>
@@ -159,7 +183,7 @@ function VaultCandidates({
                   sourceLink={sourceLink}
                   lint={lint.get(c.id)}
                   onEdit={(patch) => store.update(vault.id, c.id, patch)}
-                  onApprove={() => void approve([c], commitMessage([c]))}
+                  onApprove={() => void approve([c], null)}
                   onReject={() => store.reject(vault.id, c.id)}
                 />
               </li>
@@ -221,6 +245,52 @@ function VaultCandidates({
         />
       ) : null}
     </section>
+  );
+}
+
+/** The drafts' distills that returned a source, in the order of their drafts. */
+function distillSources(store: CandidateStore, drafts: Candidate[]) {
+  const out: { distillId: string; kept: KeptDistillSource; label: string }[] = [];
+  const seen = new Set<string>();
+  for (const c of drafts) {
+    if (!c.distillId || seen.has(c.distillId)) continue;
+    seen.add(c.distillId);
+    const k = store.keptSource(c.vaultId, c.distillId);
+    if (k) out.push({ distillId: c.distillId, kept: k, label: c.source.label });
+  }
+  return out;
+}
+
+/** 1.2 KB, 34 KB. */
+function size(text: string): string {
+  const n = new TextEncoder().encode(text).length;
+  return n < 1024 ? `${n} B` : n < 10240 ? `${(n / 1024).toFixed(1)} KB` : `${Math.round(n / 1024)} KB`;
+}
+
+/**
+ * The per-distill "Keep the source" toggle: whether save_notes writes the
+ * distill's material to Sources/ and links each note to it.
+ */
+function KeepSource({ kept, keep, label, onChange }: { kept: KeptDistillSource; keep: boolean; label: string; onChange: (on: boolean) => void }) {
+  const s = kept.source;
+  const hint = useId();
+  return (
+    <div className={`kn-keep-source${keep ? " on" : ""}`}>
+      <label className="kn-check">
+        <input type="checkbox" checked={keep} aria-describedby={hint} onChange={(e) => onChange(e.target.checked)} />
+        {label ? `Keep the source: ${label}` : "Keep the source"}
+      </label>
+      <p className="muted small" id={hint}>
+        {keep ? (
+          <>
+            Saved with the notes as <code className="mono">{s.path}</code> ({size(s.body)}
+            {s.truncated ? ", cut at 200 KB" : ""}); each new note links it in <code className="mono">sources</code>.
+          </>
+        ) : (
+          "Not saved: the notes keep no copy of the material they came from."
+        )}
+      </p>
+    </div>
   );
 }
 

@@ -4,7 +4,7 @@ import { describeError } from "../errors.js";
 import { ErrorState, LoadingState } from "../primitives/States.js";
 import { panelProps, Tabs } from "../primitives/Tabs.js";
 import { CandidateReview } from "./CandidateReview.js";
-import { candidates as defaultStore, useCandidates, type CandidateStore, type ResolveSource } from "./candidates.js";
+import { candidates as defaultStore, keptSourceData, useCandidates, type CandidateStore, type ResolveSource } from "./candidates.js";
 import { KnowledgeGraph, type GraphClient } from "./graph/KnowledgeGraph.js";
 import { KnowledgePanel, type Drafted } from "./KnowledgePanel.js";
 import type { KnowledgeClient, KnowledgeSource, TranscriptsClient } from "./model.js";
@@ -82,7 +82,11 @@ export function KnowledgePage({
         ...(d.agentId ? { agentId: d.agentId } : {}),
         ...(d.terminal && sourceSessionId && initialSource?.kind === "terminal" ? { sessionId: sourceSessionId } : {}),
       },
-      { ...(projectName ? { project: projectName } : {}), ...(d.draft.remarks ? { remarks: d.draft.remarks } : {}) },
+      {
+        ...(projectName ? { project: projectName } : {}),
+        ...(d.draft.remarks ? { remarks: d.draft.remarks } : {}),
+        ...(d.draft.source ? { kept: keptSourceData(d.draft.source) } : {}),
+      },
     );
     // The vault list may have changed since the page opened (a new vault).
     setVaults((v) => (v.list?.some((x) => x.id === d.vault.id) ? v : { list: [...(v.list ?? []), d.vault] }));

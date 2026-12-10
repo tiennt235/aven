@@ -251,6 +251,7 @@ function VaultRow({
         <span>
           New notes: <span className="mono">{vault.inboxFolder ? `${vault.inboxFolder}/` : "vault root"}</span>
         </span>
+        <span>{vault.keepSources ? <>Sources kept in <span className="mono">Sources/</span></> : "Sources not kept"}</span>
         {vault.lastSyncedAtUnixMs ? <span>Synced {new Date(Number(vault.lastSyncedAtUnixMs)).toLocaleString()}</span> : null}
       </div>
       {vault.error ? (
@@ -295,12 +296,13 @@ function EditVault({
   const [name, setName] = useState(vault.name);
   const [inbox, setInbox] = useState(vault.inboxFolder);
   const [defaults, setDefaults] = useState(() => new Set(vault.defaultForProjectIds));
+  const [keepSources, setKeepSources] = useState(vault.keepSources);
   const act = useAction();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const v = await act.run(() =>
-      client.updateVault({ vaultId: vault.id, name: name.trim(), inboxFolder: inbox.trim(), defaultForProjectIds: [...defaults] }),
+      client.updateVault({ vaultId: vault.id, name: name.trim(), inboxFolder: inbox.trim(), defaultForProjectIds: [...defaults], keepSources }),
     );
     if (v) onDone(v);
   };
@@ -321,6 +323,16 @@ function EditVault({
             onChange={(e) => setInbox(e.target.value)}
           />
         </label>
+      </div>
+      <div className="kn-setting">
+        <label className="kn-check">
+          <input type="checkbox" checked={keepSources} aria-describedby={`${vault.id}-keep-hint`} onChange={(e) => setKeepSources(e.target.checked)} />
+          Keep distill sources
+        </label>
+        <p className="muted small" id={`${vault.id}-keep-hint`}>
+          Saves the material each distill read to <span className="mono">Sources/</span> in the same commit, and links every note of that distill to it.
+          Review can turn it off for one distill.
+        </p>
       </div>
       <fieldset className="kn-projects">
         <legend className="kn-label">Default vault for</legend>

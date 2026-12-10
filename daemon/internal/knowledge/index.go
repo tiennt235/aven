@@ -94,8 +94,9 @@ func parseNote(md string) (string, []string) {
 	return m.title, m.tags
 }
 
-// parseMeta reads a note's frontmatter, title, tags and wikilinks; tags
-// and links inside fenced code blocks and inline code are ignored.
+// parseMeta reads a note's frontmatter, title, tags and wikilinks (in
+// properties and the body); tags and links inside fenced code blocks and
+// inline code are ignored.
 func parseMeta(md string) noteMeta {
 	md = strings.ReplaceAll(md, "\r\n", "\n")
 	fm, body := splitFrontmatter(md)
@@ -117,6 +118,13 @@ func parseMeta(md string) noteMeta {
 	}
 	for _, t := range listValue(fm["tags"]) {
 		add(t)
+	}
+	// Wikilinks in properties (sources: ["[[...]]"], related: "[[...]]")
+	// are links in Obsidian's graph too.
+	for _, l := range wikilinkRe.FindAllStringSubmatch(md[:len(md)-len(body)], -1) {
+		if t := linkTarget(l[1]); t != "" {
+			m.links = append(m.links, t)
+		}
 	}
 	inFence := false
 	for _, line := range strings.Split(body, "\n") {

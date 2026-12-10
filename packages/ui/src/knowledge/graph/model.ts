@@ -65,6 +65,23 @@ export const projectId = (project: string) => `p:${project}`;
 export const sourceId = (source: string) => `s:${source}`;
 export const ghostId = (title: string) => `u:${title}`;
 
+/**
+ * A vault where fewer than half the notes have a resolved link: the graph
+ * shows tag edges by default there, so related notes still sit together.
+ */
+export function sparseLinks(notes: readonly NoteData[]): boolean {
+  if (notes.length < 2) return false;
+  const paths = new Set(notes.map((n) => n.path));
+  const linked = new Set<string>();
+  for (const n of notes)
+    for (const l of n.links)
+      if (paths.has(l) && l !== n.path) {
+        linked.add(n.path);
+        linked.add(l);
+      }
+  return linked.size * 2 < notes.length;
+}
+
 /** Notes that pass the project, tag and kind filters. */
 export function filterNotes(notes: readonly NoteData[], f: GraphFilters): NoteData[] {
   return notes.filter(

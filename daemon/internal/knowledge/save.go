@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -28,11 +29,28 @@ func (s *Service) SaveNotes(ctx context.Context, req *avenv1.SaveNotesRequest) (
 	defer unlock()
 
 	var paths []string
+	// The distill's material goes to Sources/ in the same commit, and every
+	// new note links it in a sources property.
+	sourcePath, sourceName := "", ""
+	keep := v.KeepSources
+	if req.KeepSource != nil {
+		keep = req.GetKeepSource()
+	}
+	if src := req.GetSource(); keep && src != nil && strings.TrimSpace(src.GetBody()) != "" {
+		if sourcePath, err = writeSource(v.Path, src); err != nil {
+			return nil, err
+		}
+		sourceName = strings.TrimSuffix(path.Base(sourcePath), ".md")
+	}
 	firstTitle := ""
 	for _, n := range req.GetNotes() {
 		rel := sanitizePath(v.InboxFolder, n.GetPath(), n.GetMarkdown())
 		abs := filepath.Join(v.Path, filepath.FromSlash(rel))
-		if err := writeNote(abs, n.GetMarkdown(), n.GetAppendToExisting()); err != nil {
+		md := n.GetMarkdown()
+		if sourceName != "" && !n.GetAppendToExisting() {
+			md = addSourcesProperty(md, sourceName)
+		}
+		if err := writeNote(abs, md, n.GetAppendToExisting()); err != nil {
 			return nil, err
 		}
 		paths = append(paths, rel)
@@ -49,7 +67,14 @@ func (s *Service) SaveNotes(ctx context.Context, req *avenv1.SaveNotesRequest) (
 			msg += fmt.Sprintf(" (+%d more)", len(paths)-1)
 		}
 	}
-	return s.commitPaths(ctx, v, paths, msg, req.GetPush())
+	if sourcePath != "" {
+		paths = append(paths, sourcePath)
+	}
+	res, err := s.commitPaths(ctx, v, paths, msg, req.GetPush())
+	if res != nil {
+		res.SourcePath = sourcePath
+	}
+	return res, err
 }
 
 // commitPaths commits exactly paths (vault-relative, already written),

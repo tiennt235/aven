@@ -39,7 +39,11 @@ type Vault struct {
 	NoteCount uint32 `protobuf:"varint,9,opt,name=note_count,json=noteCount,proto3" json:"note_count,omitempty"`
 	// Aven made the folder (a clone or a new GitHub repo under its vault
 	// root): remove_vault may delete it with delete_clone.
-	Managed       bool `protobuf:"varint,10,opt,name=managed,proto3" json:"managed,omitempty"`
+	Managed bool `protobuf:"varint,10,opt,name=managed,proto3" json:"managed,omitempty"`
+	// save_notes writes each distill's material to Sources/ and links its
+	// notes to it (on for vaults Aven created; for imported vaults only when
+	// their layout has Sources/ or the user turns it on).
+	KeepSources   bool `protobuf:"varint,11,opt,name=keep_sources,json=keepSources,proto3" json:"keep_sources,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -140,6 +144,13 @@ func (x *Vault) GetNoteCount() uint32 {
 func (x *Vault) GetManaged() bool {
 	if x != nil {
 		return x.Managed
+	}
+	return false
+}
+
+func (x *Vault) GetKeepSources() bool {
+	if x != nil {
+		return x.KeepSources
 	}
 	return false
 }
@@ -349,8 +360,10 @@ type UpdateVaultRequest struct {
 	Name                 string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	InboxFolder          string                 `protobuf:"bytes,3,opt,name=inbox_folder,json=inboxFolder,proto3" json:"inbox_folder,omitempty"`
 	DefaultForProjectIds []string               `protobuf:"bytes,4,rep,name=default_for_project_ids,json=defaultForProjectIds,proto3" json:"default_for_project_ids,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// "Keep distill sources"; unset keeps the current setting.
+	KeepSources   *bool `protobuf:"varint,5,opt,name=keep_sources,json=keepSources,proto3,oneof" json:"keep_sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateVaultRequest) Reset() {
@@ -409,6 +422,13 @@ func (x *UpdateVaultRequest) GetDefaultForProjectIds() []string {
 		return x.DefaultForProjectIds
 	}
 	return nil
+}
+
+func (x *UpdateVaultRequest) GetKeepSources() bool {
+	if x != nil && x.KeepSources != nil {
+		return *x.KeepSources
+	}
+	return false
 }
 
 type RemoveVaultRequest struct {
@@ -1993,7 +2013,9 @@ type DistillDraft struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Notes []*DraftNote           `protobuf:"bytes,1,rep,name=notes,proto3" json:"notes,omitempty"`
 	// What the CLI said besides the notes, if anything.
-	Remarks       string `protobuf:"bytes,2,opt,name=remarks,proto3" json:"remarks,omitempty"`
+	Remarks string `protobuf:"bytes,2,opt,name=remarks,proto3" json:"remarks,omitempty"`
+	// The material the notes came from, for Sources/ on save.
+	Source        *KeptSource `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2042,6 +2064,121 @@ func (x *DistillDraft) GetRemarks() string {
 	return ""
 }
 
+func (x *DistillDraft) GetSource() *KeptSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+// A distill's material as a Sources/ note: frontmatter from the fields,
+// the body as given (transcripts and terminal text in fences), cut at
+// 200 KB.
+type KeptSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Proposed vault path, Sources/<date> <short title>.md.
+	Path  string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	// claude-code, codex, terminal, import or web; several joined by ", ".
+	Kind    string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Project string `protobuf:"bytes,4,opt,name=project,proto3" json:"project,omitempty"`
+	// YYYY-MM-DD.
+	Created string `protobuf:"bytes,5,opt,name=created,proto3" json:"created,omitempty"`
+	// The page, when a source was a web page.
+	Url  string `protobuf:"bytes,6,opt,name=url,proto3" json:"url,omitempty"`
+	Body string `protobuf:"bytes,7,opt,name=body,proto3" json:"body,omitempty"`
+	// The body was cut at the size cap.
+	Truncated     bool `protobuf:"varint,8,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeptSource) Reset() {
+	*x = KeptSource{}
+	mi := &file_aven_v1_knowledge_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeptSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeptSource) ProtoMessage() {}
+
+func (x *KeptSource) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_knowledge_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeptSource.ProtoReflect.Descriptor instead.
+func (*KeptSource) Descriptor() ([]byte, []int) {
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *KeptSource) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *KeptSource) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *KeptSource) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *KeptSource) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *KeptSource) GetCreated() string {
+	if x != nil {
+		return x.Created
+	}
+	return ""
+}
+
+func (x *KeptSource) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *KeptSource) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *KeptSource) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 type SaveNotesRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	VaultId string                 `protobuf:"bytes,1,opt,name=vault_id,json=vaultId,proto3" json:"vault_id,omitempty"`
@@ -2049,13 +2186,19 @@ type SaveNotesRequest struct {
 	// Defaults to "distill: <first title>".
 	CommitMessage string `protobuf:"bytes,3,opt,name=commit_message,json=commitMessage,proto3" json:"commit_message,omitempty"`
 	Push          bool   `protobuf:"varint,4,opt,name=push,proto3" json:"push,omitempty"`
+	// The distill's material (DistillDraft.source). save_notes writes it to
+	// Sources/ in the same commit and adds sources: ["[[<file>]]"] to every
+	// new note, when keep_source is true, or unset and the vault keeps
+	// sources. A file already at the path with the same content is reused.
+	Source        *KeptSource `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`
+	KeepSource    *bool       `protobuf:"varint,6,opt,name=keep_source,json=keepSource,proto3,oneof" json:"keep_source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SaveNotesRequest) Reset() {
 	*x = SaveNotesRequest{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[32]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2067,7 +2210,7 @@ func (x *SaveNotesRequest) String() string {
 func (*SaveNotesRequest) ProtoMessage() {}
 
 func (x *SaveNotesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[32]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2080,7 +2223,7 @@ func (x *SaveNotesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveNotesRequest.ProtoReflect.Descriptor instead.
 func (*SaveNotesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{32}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SaveNotesRequest) GetVaultId() string {
@@ -2111,6 +2254,20 @@ func (x *SaveNotesRequest) GetPush() bool {
 	return false
 }
 
+func (x *SaveNotesRequest) GetSource() *KeptSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *SaveNotesRequest) GetKeepSource() bool {
+	if x != nil && x.KeepSource != nil {
+		return *x.KeepSource
+	}
+	return false
+}
+
 type SaveNotesResult struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CommitSha string                 `protobuf:"bytes,1,opt,name=commit_sha,json=commitSha,proto3" json:"commit_sha,omitempty"`
@@ -2118,14 +2275,16 @@ type SaveNotesResult struct {
 	// Push or pull failure; the commit is kept locally.
 	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 	// Vault-relative paths written by this call.
-	Paths         []string `protobuf:"bytes,4,rep,name=paths,proto3" json:"paths,omitempty"`
+	Paths []string `protobuf:"bytes,4,rep,name=paths,proto3" json:"paths,omitempty"`
+	// The Sources/ note the notes link to; "" when no source was kept.
+	SourcePath    string `protobuf:"bytes,5,opt,name=source_path,json=sourcePath,proto3" json:"source_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SaveNotesResult) Reset() {
 	*x = SaveNotesResult{}
-	mi := &file_aven_v1_knowledge_proto_msgTypes[33]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2137,7 +2296,7 @@ func (x *SaveNotesResult) String() string {
 func (*SaveNotesResult) ProtoMessage() {}
 
 func (x *SaveNotesResult) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_knowledge_proto_msgTypes[33]
+	mi := &file_aven_v1_knowledge_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2150,7 +2309,7 @@ func (x *SaveNotesResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveNotesResult.ProtoReflect.Descriptor instead.
 func (*SaveNotesResult) Descriptor() ([]byte, []int) {
-	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{33}
+	return file_aven_v1_knowledge_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SaveNotesResult) GetCommitSha() string {
@@ -2181,11 +2340,18 @@ func (x *SaveNotesResult) GetPaths() []string {
 	return nil
 }
 
+func (x *SaveNotesResult) GetSourcePath() string {
+	if x != nil {
+		return x.SourcePath
+	}
+	return ""
+}
+
 var File_aven_v1_knowledge_proto protoreflect.FileDescriptor
 
 const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"\n" +
-	"\x17aven/v1/knowledge.proto\x12\aaven.v1\"\xbb\x02\n" +
+	"\x17aven/v1/knowledge.proto\x12\aaven.v1\"\xde\x02\n" +
 	"\x05Vault\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -2199,7 +2365,8 @@ const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"\n" +
 	"note_count\x18\t \x01(\rR\tnoteCount\x12\x18\n" +
 	"\amanaged\x18\n" +
-	" \x01(\bR\amanaged\"3\n" +
+	" \x01(\bR\amanaged\x12!\n" +
+	"\fkeep_sources\x18\v \x01(\bR\vkeepSources\"3\n" +
 	"\tVaultList\x12&\n" +
 	"\x06vaults\x18\x01 \x03(\v2\x0e.aven.v1.VaultR\x06vaults\"\x13\n" +
 	"\x11ListVaultsRequest\"\xc8\x01\n" +
@@ -2211,12 +2378,14 @@ const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"local_path\x18\x03 \x01(\tH\x00R\tlocalPath\x12.\n" +
 	"\x12create_github_repo\x18\x04 \x01(\tH\x00R\x10createGithubRepo\x12!\n" +
 	"\finbox_folder\x18\x05 \x01(\tR\vinboxFolderB\b\n" +
-	"\x06source\"\x9d\x01\n" +
+	"\x06source\"\xd6\x01\n" +
 	"\x12UpdateVaultRequest\x12\x19\n" +
 	"\bvault_id\x18\x01 \x01(\tR\avaultId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
 	"\finbox_folder\x18\x03 \x01(\tR\vinboxFolder\x125\n" +
-	"\x17default_for_project_ids\x18\x04 \x03(\tR\x14defaultForProjectIds\"R\n" +
+	"\x17default_for_project_ids\x18\x04 \x03(\tR\x14defaultForProjectIds\x12&\n" +
+	"\fkeep_sources\x18\x05 \x01(\bH\x00R\vkeepSources\x88\x01\x01B\x0f\n" +
+	"\r_keep_sources\"R\n" +
 	"\x12RemoveVaultRequest\x12\x19\n" +
 	"\bvault_id\x18\x01 \x01(\tR\avaultId\x12!\n" +
 	"\fdelete_clone\x18\x02 \x01(\bR\vdeleteClone\"-\n" +
@@ -2321,21 +2490,38 @@ const file_aven_v1_knowledge_proto_rawDesc = "" +
 	"\x0eCanvasPosition\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\f\n" +
 	"\x01x\x18\x02 \x01(\x01R\x01x\x12\f\n" +
-	"\x01y\x18\x03 \x01(\x01R\x01y\"R\n" +
+	"\x01y\x18\x03 \x01(\x01R\x01y\"\x7f\n" +
 	"\fDistillDraft\x12(\n" +
 	"\x05notes\x18\x01 \x03(\v2\x12.aven.v1.DraftNoteR\x05notes\x12\x18\n" +
-	"\aremarks\x18\x02 \x01(\tR\aremarks\"\x92\x01\n" +
+	"\aremarks\x18\x02 \x01(\tR\aremarks\x12+\n" +
+	"\x06source\x18\x03 \x01(\v2\x13.aven.v1.KeptSourceR\x06source\"\xc2\x01\n" +
+	"\n" +
+	"KeptSource\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x18\n" +
+	"\aproject\x18\x04 \x01(\tR\aproject\x12\x18\n" +
+	"\acreated\x18\x05 \x01(\tR\acreated\x12\x10\n" +
+	"\x03url\x18\x06 \x01(\tR\x03url\x12\x12\n" +
+	"\x04body\x18\a \x01(\tR\x04body\x12\x1c\n" +
+	"\ttruncated\x18\b \x01(\bR\ttruncated\"\xf5\x01\n" +
 	"\x10SaveNotesRequest\x12\x19\n" +
 	"\bvault_id\x18\x01 \x01(\tR\avaultId\x12(\n" +
 	"\x05notes\x18\x02 \x03(\v2\x12.aven.v1.DraftNoteR\x05notes\x12%\n" +
 	"\x0ecommit_message\x18\x03 \x01(\tR\rcommitMessage\x12\x12\n" +
-	"\x04push\x18\x04 \x01(\bR\x04push\"t\n" +
+	"\x04push\x18\x04 \x01(\bR\x04push\x12+\n" +
+	"\x06source\x18\x05 \x01(\v2\x13.aven.v1.KeptSourceR\x06source\x12$\n" +
+	"\vkeep_source\x18\x06 \x01(\bH\x00R\n" +
+	"keepSource\x88\x01\x01B\x0e\n" +
+	"\f_keep_source\"\x95\x01\n" +
 	"\x0fSaveNotesResult\x12\x1d\n" +
 	"\n" +
 	"commit_sha\x18\x01 \x01(\tR\tcommitSha\x12\x16\n" +
 	"\x06pushed\x18\x02 \x01(\bR\x06pushed\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x14\n" +
-	"\x05paths\x18\x04 \x03(\tR\x05pathsB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x05paths\x18\x04 \x03(\tR\x05paths\x12\x1f\n" +
+	"\vsource_path\x18\x05 \x01(\tR\n" +
+	"sourcePathB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_knowledge_proto_rawDescOnce sync.Once
@@ -2349,7 +2535,7 @@ func file_aven_v1_knowledge_proto_rawDescGZIP() []byte {
 	return file_aven_v1_knowledge_proto_rawDescData
 }
 
-var file_aven_v1_knowledge_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_aven_v1_knowledge_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_aven_v1_knowledge_proto_goTypes = []any{
 	(*Vault)(nil),                    // 0: aven.v1.Vault
 	(*VaultList)(nil),                // 1: aven.v1.VaultList
@@ -2383,8 +2569,9 @@ var file_aven_v1_knowledge_proto_goTypes = []any{
 	(*ExportGraphCanvasRequest)(nil), // 29: aven.v1.ExportGraphCanvasRequest
 	(*CanvasPosition)(nil),           // 30: aven.v1.CanvasPosition
 	(*DistillDraft)(nil),             // 31: aven.v1.DistillDraft
-	(*SaveNotesRequest)(nil),         // 32: aven.v1.SaveNotesRequest
-	(*SaveNotesResult)(nil),          // 33: aven.v1.SaveNotesResult
+	(*KeptSource)(nil),               // 32: aven.v1.KeptSource
+	(*SaveNotesRequest)(nil),         // 33: aven.v1.SaveNotesRequest
+	(*SaveNotesResult)(nil),          // 34: aven.v1.SaveNotesResult
 }
 var file_aven_v1_knowledge_proto_depIdxs = []int32{
 	0,  // 0: aven.v1.VaultList.vaults:type_name -> aven.v1.Vault
@@ -2402,12 +2589,14 @@ var file_aven_v1_knowledge_proto_depIdxs = []int32{
 	24, // 12: aven.v1.LintNotesResult.notes:type_name -> aven.v1.DraftNote
 	30, // 13: aven.v1.ExportGraphCanvasRequest.positions:type_name -> aven.v1.CanvasPosition
 	24, // 14: aven.v1.DistillDraft.notes:type_name -> aven.v1.DraftNote
-	24, // 15: aven.v1.SaveNotesRequest.notes:type_name -> aven.v1.DraftNote
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	32, // 15: aven.v1.DistillDraft.source:type_name -> aven.v1.KeptSource
+	24, // 16: aven.v1.SaveNotesRequest.notes:type_name -> aven.v1.DraftNote
+	32, // 17: aven.v1.SaveNotesRequest.source:type_name -> aven.v1.KeptSource
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_knowledge_proto_init() }
@@ -2420,18 +2609,20 @@ func file_aven_v1_knowledge_proto_init() {
 		(*ConnectVaultRequest_LocalPath)(nil),
 		(*ConnectVaultRequest_CreateGithubRepo)(nil),
 	}
+	file_aven_v1_knowledge_proto_msgTypes[4].OneofWrappers = []any{}
 	file_aven_v1_knowledge_proto_msgTypes[19].OneofWrappers = []any{
 		(*DistillSource_Transcript)(nil),
 		(*DistillSource_Text)(nil),
 		(*DistillSource_Url)(nil),
 	}
+	file_aven_v1_knowledge_proto_msgTypes[33].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_knowledge_proto_rawDesc), len(file_aven_v1_knowledge_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   34,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

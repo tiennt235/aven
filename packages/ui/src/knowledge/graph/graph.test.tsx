@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import { GraphNoteSchema, SaveNotesResultSchema, VaultSchema, type GraphNote, type Vault } from "@aven/protocol";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -19,6 +19,7 @@ import {
   projectId,
   searchGraph,
   sourceId,
+  sparseLinks,
   tagId,
   type NoteData,
 } from "./model.js";
@@ -85,6 +86,14 @@ describe("graph model", () => {
     expect(g.byId.has(noteId("missing.md"))).toBe(false);
     // Note degree now counts the extra nodes too.
     expect(g.byId.get(noteId("a.md"))!.degree).toBe(2 + 1 + 2);
+  });
+
+  it("calls a vault sparse when fewer than half its notes have a link", () => {
+    const n = (path: string, links: string[] = []) => ({ path, title: path, tags: [], links, unresolvedLinks: [], source: "", project: "", kind: "" });
+    expect(sparseLinks([n("a.md", ["b.md"]), n("b.md"), n("c.md"), n("d.md"), n("e.md")])).toBe(true);
+    expect(sparseLinks([n("a.md", ["b.md"]), n("b.md", ["c.md"]), n("c.md"), n("d.md")])).toBe(false);
+    expect(sparseLinks([n("a.md", ["missing.md", "a.md"]), n("b.md")])).toBe(true);
+    expect(sparseLinks([n("a.md")])).toBe(false);
   });
 
   it("gives neighbour sets in both directions", () => {
@@ -206,6 +215,21 @@ describe("KnowledgeGraph", () => {
     // Following a link selects that note.
     fireEvent.click(within(detail).getByRole("button", { name: "a" }));
     expect(screen.getByRole("complementary", { name: "Note: a" })).toBeTruthy();
+  });
+
+  it("shows tag edges by default when the vault has few links, until the user sets them", async () => {
+    const sparse: NoteData[] = ["a", "b", "c", "d"].map((p) => ({ path: `${p}.md`, title: p, tags: ["markets"], links: [], unresolvedLinks: [], source: "", project: "", kind: "" }));
+    render(<KnowledgeGraph client={client(sparse)} />);
+    await screen.findByRole("img", { name: /4 notes, 0 links, 1 tag/ });
+    const tags = screen.getByRole("checkbox", { name: "Tags" }) as HTMLInputElement;
+    expect(tags.checked).toBe(true);
+    fireEvent.click(tags);
+    expect(tags.checked).toBe(false);
+    // A linked vault starts without them.
+    cleanup();
+    render(<KnowledgeGraph client={client(notes)} />);
+    await screen.findByRole("img");
+    expect((screen.getByRole("checkbox", { name: "Tags" }) as HTMLInputElement).checked).toBe(false);
   });
 
   it("shares search and filters between the list and the canvas", async () => {

@@ -100,7 +100,7 @@ class FakeKnowledge implements KnowledgeClient {
   async updateVault(req: Args<"updateVault">[0]) {
     this.updated.push(req);
     const v = this.vaults.find((x) => x.id === req.vaultId)!;
-    Object.assign(v, { name: req.name || v.name, inboxFolder: req.inboxFolder, defaultForProjectIds: req.defaultForProjectIds });
+    Object.assign(v, { name: req.name || v.name, inboxFolder: req.inboxFolder, defaultForProjectIds: req.defaultForProjectIds, keepSources: req.keepSources ?? v.keepSources });
     return create(VaultSchema, v);
   }
   async removeVault(id: string, deleteClone = false) {
@@ -240,9 +240,14 @@ describe("VaultSettings", () => {
     const edit = within(brain).getByRole("form", { name: "Edit vault brain" });
     fireEvent.change(within(edit).getByLabelText("Inbox folder"), { target: { value: "Notes/Inbox" } });
     fireEvent.click(await within(edit).findByLabelText("web"));
+    expect(within(brain).getByText("Sources not kept")).toBeTruthy();
+    const keep = within(edit).getByLabelText("Keep distill sources") as HTMLInputElement;
+    expect(keep.checked).toBe(false);
+    fireEvent.click(keep);
     fireEvent.click(within(edit).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(within(brain).queryByRole("form")).toBeNull());
-    expect(fake.updated[0]).toEqual({ vaultId: "vlt_brain", name: "brain", inboxFolder: "Notes/Inbox", defaultForProjectIds: ["prj_web"] });
+    expect(fake.updated[0]).toEqual({ vaultId: "vlt_brain", name: "brain", inboxFolder: "Notes/Inbox", defaultForProjectIds: ["prj_web"], keepSources: true });
+    expect(within(brain).getByText(/Sources kept in/)).toBeTruthy();
     expect(within(brain).getByText("Notes/Inbox/")).toBeTruthy();
 
     fireEvent.click(within(brain).getByRole("button", { name: "Sync" }));

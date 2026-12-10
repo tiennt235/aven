@@ -12,10 +12,12 @@ import (
 // distill frontmatter and wikilinks, resolved against the other notes
 // (see linkResolver). Like the index it reads the first maxNoteBytes of
 // each note.
-func vaultGraph(root string) ([]*avenv1.GraphNote, error) {
-	var notes []*avenv1.GraphNote
+//
+// Folder notes (README.md, index.md, Inbox/README.md, …) describe the
+// layout rather than an idea: they are left out unless a note links them.
+func vaultGraph(root string) (notes []*avenv1.GraphNote, err error) {
 	var metas []noteMeta
-	err := walkNotes(root, func(rel string, m noteMeta) {
+	err = walkNotes(root, func(rel string, m noteMeta) {
 		notes = append(notes, &avenv1.GraphNote{
 			Path: rel, Title: m.title, Tags: m.tags,
 			Source: m.source, Project: m.project, Kind: m.kind,
@@ -44,7 +46,48 @@ func vaultGraph(root string) ([]*avenv1.GraphNote, error) {
 			}
 		}
 	}
-	return notes, nil
+	return hideFolderNotes(notes), nil
+}
+
+// isFolderNote: a README or index note, which describes its folder.
+func isFolderNote(p string) bool {
+	switch strings.ToLower(path.Base(p)) {
+	case "readme.md", "index.md", "_index.md":
+		return true
+	}
+	return false
+}
+
+// hideFolderNotes drops folder notes that no other note links, and their
+// own links with them.
+func hideFolderNotes(notes []*avenv1.GraphNote) []*avenv1.GraphNote {
+	linked := map[string]bool{}
+	for _, n := range notes {
+		if !isFolderNote(n.Path) {
+			for _, l := range n.Links {
+				linked[l] = true
+			}
+		}
+	}
+	out := notes[:0:0]
+	for _, n := range notes {
+		if !isFolderNote(n.Path) || linked[n.Path] {
+			out = append(out, n)
+		}
+	}
+	for _, n := range out {
+		if !isFolderNote(n.Path) {
+			continue
+		}
+		kept := n.Links[:0:0]
+		for _, l := range n.Links {
+			if !isFolderNote(l) || linked[l] {
+				kept = append(kept, l)
+			}
+		}
+		n.Links = kept
+	}
+	return out
 }
 
 // linkResolver finds the note a wikilink target names, as Obsidian does,

@@ -39,9 +39,9 @@ func canonical(p string) (string, error) {
 // local folder (used in place) or a new private GitHub repo.
 func (s *Service) ConnectVault(ctx context.Context, req *avenv1.ConnectVaultRequest) (*avenv1.Vault, error) {
 	var (
-		dir, remote string
-		managed     bool
-		err         error
+		dir, remote      string
+		managed, created bool
+		err              error
 	)
 	switch src := req.GetSource().(type) {
 	case *avenv1.ConnectVaultRequest_RemoteUrl:
@@ -79,7 +79,7 @@ func (s *Service) ConnectVault(ctx context.Context, req *avenv1.ConnectVaultRequ
 		if err != nil {
 			return nil, err
 		}
-		managed = true
+		managed, created = true, true
 	default:
 		return nil, rpc.InvalidArgument("one of remote_url, local_path or create_github_repo is required")
 	}
@@ -96,8 +96,15 @@ func (s *Service) ConnectVault(ctx context.Context, req *avenv1.ConnectVaultRequ
 		return nil, err
 	}
 	v := &vaultRow{Vault: &avenv1.Vault{Id: ids.New("vlt"), Name: name, RemoteUrl: remote, Path: dir, InboxFolder: inbox, Managed: managed}, managed: managed}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO vaults (id, name, remote_url, path, inbox_folder, managed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		v.Id, v.Name, v.RemoteUrl, v.Path, v.InboxFolder, v.managed, time.Now().UnixMilli())
+	// A vault Aven created keeps sources; an imported one follows its
+	// layout (on only when it has Sources/) until the user sets it.
+	var keep any
+	if created {
+		keep = true
+	}
+	v.KeepSources = created || hasSourcesFolder(dir)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO vaults (id, name, remote_url, path, inbox_folder, managed, created_at, keep_sources) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		v.Id, v.Name, v.RemoteUrl, v.Path, v.InboxFolder, v.managed, time.Now().UnixMilli(), keep)
 	if err != nil {
 		if managed {
 			os.RemoveAll(dir)
@@ -198,6 +205,12 @@ func (s *Service) UpdateVault(ctx context.Context, req *avenv1.UpdateVaultReques
 	if _, err := s.db.ExecContext(ctx, `UPDATE vaults SET name = ?, inbox_folder = ?, default_for_project_ids = ? WHERE id = ?`,
 		v.Name, v.InboxFolder, string(idsJSON), v.Id); err != nil {
 		return nil, err
+	}
+	if req.KeepSources != nil {
+		v.KeepSources = req.GetKeepSources()
+		if _, err := s.db.ExecContext(ctx, `UPDATE vaults SET keep_sources = ? WHERE id = ?`, v.KeepSources, v.Id); err != nil {
+			return nil, err
+		}
 	}
 	out := withCount(v.Vault)
 	s.publish(out)

@@ -119,3 +119,9 @@
   .kn-decided-list li > .mono { display: none; }
   .kn-note-body { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Review: the per-distill "Keep the source" toggle */
+.kn-keep-source { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.kn-keep-source p { margin: 0 0 0 22px; overflow-wrap: anywhere; }
+.kn-setting { display: flex; flex-direction: column; gap: 2px; }
+.kn-setting p { margin: 0 0 0 22px; }

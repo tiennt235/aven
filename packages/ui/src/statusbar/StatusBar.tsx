@@ -252,7 +252,8 @@ function StatsSection({
   return (
     <Section label="Machine stats" tooltip={`${label ? `${label}. ` : ""}${tips.join(". ")}.${alertTip ? ` ${alertTip}` : ""}`} panel={panel} align="start">
       {label ? <span className="sb-machine">{label}</span> : null}
-      {join(alertMark ? [...parts, alertMark] : parts)}
+      {join(alertMark && !narrow ? [...parts, alertMark] : parts)}
+      {narrow ? alertMark : null}
     </Section>
   );
 }

@@ -71,7 +71,10 @@
 @media (max-width: 720px) {
   .shell.has-statusbar { grid-template-rows: auto minmax(0, 1fr) 37px; }
   .statusbar { height: 37px; }
-  .sb-button { height: 36px; min-width: 36px; justify-content: center; }
+  .sb-button { height: 36px; min-width: 36px; }
+  /* Room for another machine's mark: shorter meters, and the mark follows the values without a dot. */
+  .statusbar.narrow .sb-bar { width: 20px; }
+  .statusbar.narrow .sb-alert { margin-left: 4px; }
   .shell.has-statusbar > .statusbar { grid-row: 3; }
   .sb-section { position: static; }
   .statusbar { position: relative; }

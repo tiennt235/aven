@@ -50,10 +50,10 @@ function fakeBrowserHost() {
   return { host, of: (op: string) => calls.filter((c) => c.op === op).map((c) => c.args), emit: (e: WebTabEvent) => act(() => subs.forEach((cb) => cb(e))) };
 }
 
-/** The tooltip a control shows on keyboard focus. */
-function tooltipOf(el: HTMLElement): string {
+/** The + row's caption once el has focus (the row names the focused icon, with its state). */
+function captionOf(el: HTMLElement): string {
   act(() => el.focus());
-  return [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join(" | ");
+  return el.closest(".kind-row")?.querySelector(".kind-row-caption")?.textContent ?? "";
 }
 
 const fab = () => screen.getByRole("button", { name: /^(New instant terminal|Show instant sessions|Hide instant sessions)$/ });
@@ -715,9 +715,9 @@ describe("instant new-tab row", () => {
     expect(names(m)).toEqual(["Terminal", "Claude Code", "Codex"]);
     // The icons have no text; only the button's position items under them do.
     expect(m.querySelector(".kind-row-items")!.textContent).toBe("");
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Terminal" }))).toBe("Terminal");
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code (skips permission prompts)");
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Codex" }))).toBe("codex not on PATH");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Terminal" }))).toBe("Terminal");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code (skips permission prompts)");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Codex" }))).toBe("codex not on PATH");
   });
 
   it("offers a browser tab on the desktop", async () => {
@@ -725,7 +725,7 @@ describe("instant new-tab row", () => {
     start(seeded(), undefined, bh.host);
     const m = await openMenu();
     expect(names(m)).toEqual(["Terminal", "Claude Code", "Codex", "Browser tab"]);
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Browser tab" }))).toBe("Browser tab");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Browser tab" }))).toBe("Browser tab");
   });
 
   it("disables the agents while their kinds load", async () => {
@@ -739,7 +739,7 @@ describe("instant new-tab row", () => {
     for (const name of ["Claude Code", "Codex"]) {
       const b = within(m).getByRole("menuitem", { name });
       expect(b.getAttribute("aria-disabled")).toBe("true");
-      expect(tooltipOf(b)).toBe("Checking…");
+      expect(captionOf(b)).toBe("Checking…");
     }
     // A disabled button starts nothing.
     fireEvent.click(within(m).getByRole("menuitem", { name: "Claude Code" }));
@@ -798,7 +798,7 @@ describe("instant new-tab row", () => {
     const w = await startTerminal(d);
     for (const name of ["Claude Code", "Codex"]) {
       fireEvent.click(w.getByRole("button", { name: "New instant session" }));
-      expect(tooltipOf(within(menu()).getByRole("menuitem", { name }))).toBe(`${name} (skips permission prompts)`);
+      expect(captionOf(within(menu()).getByRole("menuitem", { name }))).toBe(`${name} (skips permission prompts)`);
       fireEvent.click(within(menu()).getByRole("menuitem", { name }));
       await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain(name));
     }
@@ -817,7 +817,7 @@ describe("instant new-tab row", () => {
     d.skipPermissions = false;
     start(d);
     const m = await openMenu();
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code");
     fireEvent.click(within(m).getByRole("menuitem", { name: "Claude Code" }));
     await waitFor(() => expect(d.callsOf("startAgent")).toHaveLength(1));
     const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));

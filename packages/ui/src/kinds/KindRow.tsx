@@ -4,7 +4,6 @@ import { startSkipsPrompts } from "../agents/SkipsPrompts.js";
 import { Icon, ICON } from "../icons.js";
 import { useOverlay } from "../overlay.js";
 import { moveFocus } from "../primitives/focus.js";
-import { useTooltip } from "../primitives/Tooltip.js";
 import type { StoreState } from "../store.js";
 import { KindIcon } from "./kindIcons.js";
 import "./kindRow.css";
@@ -48,8 +47,8 @@ const KIND = ".kind-btn";
 /**
  * What a new tab can be, as a row of icon buttons (a horizontal menu): Terminal, agent CLIs and, where
  * offered, Browser tab and a last "…". The first enabled item has focus. An agent whose CLI is missing stays
- * focusable but aria-disabled, its tooltip saying why; one that will skip its permission prompts (the
- * machine's agent setting) says so in its tooltip. Arrow keys, Home and End move along the row as Tab
+ * focusable but aria-disabled, the caption saying why; one that will skip its permission prompts (the
+ * machine's agent setting) says so in the caption. Arrow keys, Home and End move along the row as Tab
  * does; Enter starts; Escape, a click outside or Tab past either end closes it, and focus goes back to
  * the opener. A one-line caption under the icons names the one focused or under the pointer ("Claude Code").
  */
@@ -174,7 +173,7 @@ export function KindRow({
         })}
         {onMore ? <KindButton choice={MORE} tip={MORE.label} onPick={onMore} /> : null}
       </div>
-      {/* Decorative: each icon's name and tooltip already say it. */}
+      {/* The row's visible label; decorative for screen readers: each icon's name and description say it. */}
       <p className="kind-row-caption" aria-hidden>
         {shownCaption}
       </p>
@@ -183,24 +182,24 @@ export function KindRow({
   );
 }
 
-/** One icon of the row: its name is the label, the tooltip adds the state (missing CLI, skipped prompts). */
+/**
+ * One icon of the row: its name is the label; the row's caption shows the name with the state (missing CLI,
+ * skipped prompts), which screen readers get as its description. No tooltip: it would cover the caption with
+ * the same words.
+ */
 function KindButton({ choice, tip, disabled = false, onPick }: { choice: ChoiceDef; tip: string; disabled?: boolean; onPick: (c: KindChoice) => void }) {
-  const { anchorProps, tooltip } = useTooltip<HTMLButtonElement>(tip, tip !== choice.label);
   return (
-    <>
-      <button
-        type="button"
-        role="menuitem"
-        className="icon-btn kind-btn"
-        aria-label={choice.label}
-        aria-disabled={disabled || undefined}
-        data-kind={choice.id}
-        {...anchorProps}
-        onClick={() => !disabled && onPick(choice.id)}
-      >
-        {choice.icon ? <Icon icon={choice.icon} size={ICON.md} /> : <KindIcon kind={choice.id} size={ICON.md} />}
-      </button>
-      {tooltip}
-    </>
+    <button
+      type="button"
+      role="menuitem"
+      className="icon-btn kind-btn"
+      aria-label={choice.label}
+      aria-description={tip !== choice.label ? tip : undefined}
+      aria-disabled={disabled || undefined}
+      data-kind={choice.id}
+      onClick={() => !disabled && onPick(choice.id)}
+    >
+      {choice.icon ? <Icon icon={choice.icon} size={ICON.md} /> : <KindIcon kind={choice.id} size={ICON.md} />}
+    </button>
   );
 }

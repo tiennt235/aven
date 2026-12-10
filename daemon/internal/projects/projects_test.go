@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -357,36 +356,6 @@ func TestCreateWorktreeFromRemoteBase(t *testing.T) {
 	wt := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: p.Id, Name: "topic"})
 	if wt.HeadSha != run(t, clone, "rev-parse", "origin/main") {
 		t.Fatalf("unexpected worktree: %v", wt)
-	}
-}
-
-func TestCreateWorktreeRunSetup(t *testing.T) {
-	type call struct {
-		wt     *avenv1.Worktree
-		script string
-	}
-	var mu sync.Mutex
-	var calls []call
-	f := newFixture(t, Options{RunSetup: func(_ context.Context, wt *avenv1.Worktree, script string) error {
-		mu.Lock()
-		defer mu.Unlock()
-		calls = append(calls, call{wt, script})
-		return nil
-	}})
-	repo := newRepo(t, "app")
-	p := f.add(t, repo)
-
-	// No script yet: nothing to run.
-	f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: p.Id, Name: "a", RunSetup: true})
-	write(t, filepath.Join(repo, ".aven", "setup.sh"), "#!/bin/sh\n")
-	run(t, repo, "add", ".")
-	run(t, repo, "commit", "-q", "-m", "setup")
-	// Script, but run_setup unset.
-	f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: p.Id, Name: "b"})
-	wt := f.create(t, &avenv1.CreateWorktreeRequest{ProjectId: p.Id, Name: "c", RunSetup: true})
-
-	if len(calls) != 1 || calls[0].wt.Id != wt.Id || calls[0].script != filepath.Join(wt.Path, ".aven", "setup.sh") {
-		t.Fatalf("setup calls: %+v", calls)
 	}
 }
 

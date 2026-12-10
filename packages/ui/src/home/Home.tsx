@@ -4,7 +4,7 @@ import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecisio
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import type { ConnectionStatus } from "../connection.js";
 import type { MachineEntry } from "../fleet.js";
-import { NewWorktreeForm } from "../forms.js";
+import { NewWorktreeModal } from "../create/NewWorktreeModal.js";
 import { useAddProject } from "../addProject/context.js";
 import { Icon, ICON } from "../icons.js";
 import { machineDot, machineStateText } from "../machines.js";
@@ -368,9 +368,9 @@ function ProjectCard({
         ))}
       </ul>
       {creating ? (
-        <NewWorktreeForm
+        <NewWorktreeModal
           store={store}
-          project={project}
+          projects={[project]}
           onCancel={() => onCreating(false)}
           onDone={(w) => {
             onCreating(false);

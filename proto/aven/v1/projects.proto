@@ -13,6 +13,10 @@ message Project {
   // Branch new worktrees start from when no base is given, e.g. "main".
   string default_base_branch = 4;
   int64 created_at_unix_ms = 5;
+  // The setup script kept by Aven for this project (set_project_setup_script),
+  // run after a worktree is created when the new worktree has no
+  // .aven/setup.sh of its own. Not committed to the repository. Empty: none.
+  string setup_script = 6;
 }
 
 message ProjectList {
@@ -44,6 +48,50 @@ message Worktree {
   // Uncommitted changes present (tracked or untracked).
   bool dirty = 7;
   int64 created_at_unix_ms = 8;
+  // The setup run started when this daemon created the worktree. Unset for
+  // worktrees created elsewhere, before the daemon last started, or with
+  // run_setup off.
+  WorktreeSetup setup = 9;
+}
+
+// Where a worktree's setup script comes from: the repository's
+// .aven/setup.sh in the new worktree wins over the one stored in Aven.
+enum SetupSource {
+  SETUP_SOURCE_UNSPECIFIED = 0;
+  // No script: nothing runs.
+  SETUP_SOURCE_NONE = 1;
+  // .aven/setup.sh committed in the repository.
+  SETUP_SOURCE_REPO = 2;
+  // Project.setup_script, kept by Aven.
+  SETUP_SOURCE_STORED = 3;
+}
+
+enum WorktreeSetupState {
+  WORKTREE_SETUP_STATE_UNSPECIFIED = 0;
+  // The project had no setup script, so nothing ran.
+  WORKTREE_SETUP_STATE_NONE = 1;
+  WORKTREE_SETUP_STATE_RUNNING = 2;
+  // Exited 0.
+  WORKTREE_SETUP_STATE_SUCCEEDED = 3;
+  // Exited non-zero, was killed, or did not start.
+  WORKTREE_SETUP_STATE_FAILED = 4;
+}
+
+// The setup script run in a new worktree, in a terminal session titled
+// "setup" with the worktree as its directory and these variables set:
+// AVEN_ROOT_PATH (the project's main checkout), AVEN_WORKTREE_PATH,
+// AVEN_WORKTREE_NAME and AVEN_BRANCH. Agents started in the worktree while
+// it runs wait for it (Agent.setup_wait).
+message WorktreeSetup {
+  WorktreeSetupState state = 1;
+  SetupSource source = 2;
+  // The "setup" terminal session; empty when nothing ran.
+  string session_id = 3;
+  // SUCCEEDED or FAILED: the script's exit code (-1 when it did not start
+  // or its session was lost).
+  int32 exit_code = 4;
+  // FAILED without a session: why it did not start.
+  string error = 5;
 }
 
 message WorktreeList {
@@ -63,7 +111,10 @@ message CreateWorktreeRequest {
   string branch = 3;
   // Ref to start from. Defaults to the project's default_base_branch.
   string base_ref = 4;
-  // Run the project's .aven/setup.sh in a terminal session after creation.
+  // Run the project's setup script in a terminal session after creation:
+  // the new worktree's .aven/setup.sh, else Project.setup_script (see
+  // WorktreeSetup). The app always sets it; API and CLI callers may leave
+  // it off to skip setup.
   bool run_setup = 5;
 }
 
@@ -158,6 +209,37 @@ message ProjectSettings {
   string projects_dir_path = 2;
   // "~/aven/projects", beside the worktree root ~/aven/workspaces.
   string default_projects_dir = 3;
+}
+
+// ---- Setup scripts ----
+
+// What setup a new worktree of a project gets, and what the main checkout
+// suggests for one. Not a stream; nothing touches the network.
+message GetProjectSetupRequest {
+  string project_id = 1;
+}
+
+// Stores the project's setup script in Aven (Project.setup_script); empty
+// removes it. Answers ProjectSetup and publishes project_upserted.
+message SetProjectSetupScriptRequest {
+  string project_id = 1;
+  string script = 2;
+}
+
+message ProjectSetup {
+  string project_id = 1;
+  // The script a worktree created from the main checkout's HEAD would run.
+  SetupSource source = 2;
+  // Contents of .aven/setup.sh in the main checkout, when it has one (cut
+  // at 64 KiB).
+  string repo_script = 3;
+  // Project.setup_script.
+  string stored_script = 4;
+  // Files in the main checkout a setup script usually acts on, by name:
+  // pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lockb, bun.lock,
+  // go.mod, pyproject.toml, uv.lock, requirements.txt, Cargo.toml, Gemfile,
+  // and .env when git ignores it (so a new worktree lacks it).
+  repeated string markers = 5;
 }
 
 // ---- Worktree git state: the context panel's Changes and Info tabs ----

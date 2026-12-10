@@ -222,7 +222,7 @@ describe("Quick create", () => {
     expect(document.activeElement).toBe(items[3]);
   });
 
-  it("creates a worktree in the picked project with the existing form", async () => {
+  it("creates a worktree in the picked project with the New worktree modal", async () => {
     const { d, p } = seeded();
     const other = d.addProject({ path: "/home/dev/src/dotfiles" });
     start(d);
@@ -233,7 +233,7 @@ describe("Quick create", () => {
     expect(project.value).toBe(p.id);
     fireEvent.change(project, { target: { value: other.id } });
     const form = within(dialog).getByRole("form", { name: "New worktree in dotfiles" });
-    fireEvent.change(within(form).getByRole("textbox", { name: "Worktree name" }), { target: { value: "tidy" } });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Name" }), { target: { value: "tidy" } });
     fireEvent.submit(form);
     expect(await within(main()).findByRole("heading", { name: "tidy" })).toBeTruthy();
     expect(d.callsOf("createWorktree")).toMatchObject([{ projectId: other.id, name: "tidy" }]);

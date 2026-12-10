@@ -8,10 +8,10 @@ import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AvenClient, AvenError, type Transport } from "./client.js";
-import { AgentStatus } from "./gen/aven/v1/agents_pb.js";
+import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
-import { CloneFailureKind, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
+import { CloneFailureKind, SetupSource, WorktreeSetupState, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
 
 const win = process.platform === "win32";
 const bin = join(import.meta.dirname, "../../../daemon/bin/host", win ? "avend.exe" : "avend");
@@ -592,6 +592,52 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     }
     throw new Error("condition not met in 5 s");
   }
+
+  it.skipIf(win)("runs a project's setup script and holds agents until it succeeds", async () => {
+    const repo = join(dir, "setup-repo");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    writeFileSync(join(repo, "go.mod"), "module x\n");
+    writeFileSync(join(repo, ".gitignore"), ".env\n");
+    writeFileSync(join(repo, ".env"), "A=1\n");
+    execFileSync("git", ["-C", repo, "add", "."]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"]);
+    const project = await client.addProject({ path: repo });
+
+    const none = await client.getProjectSetup(project.id);
+    expect(none).toMatchObject({ source: SetupSource.NONE, storedScript: "", markers: ["go.mod", ".env"] });
+    await expect(client.getProjectSetup("prj_nope")).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+
+    const script = 'sleep 1; echo "ENV $AVEN_WORKTREE_NAME $AVEN_BRANCH $AVEN_ROOT_PATH"';
+    expect(await client.setProjectSetupScript(project.id, script)).toMatchObject({ source: SetupSource.STORED, storedScript: script });
+    expect((await client.listProjects()).find((p) => p.id === project.id)?.setupScript).toBe(script);
+
+    const wt = await client.createWorktree({ projectId: project.id, name: "with-setup", runSetup: true });
+    expect(wt.setup).toMatchObject({ state: WorktreeSetupState.RUNNING, source: SetupSource.STORED });
+    const a = await client.startAgent({ worktreeId: wt.id, kind: "shell", argv: ["sh", "-c", "echo AGENT-UP; exec sleep 30"] });
+    expect(a).toMatchObject({ setupWait: AgentSetupWait.WAITING, sessionId: "" });
+    await outputUntil(wt.setup!.sessionId, `ENV with-setup with-setup ${realpathSync(repo)}`);
+    await until(async () => Boolean((await client.listAgents({ worktreeId: wt.id }))[0]?.sessionId));
+    const started = (await client.listAgents({ worktreeId: wt.id }))[0]!;
+    expect(started.setupWait).toBe(AgentSetupWait.UNSPECIFIED);
+    await outputUntil(started.sessionId, "AGENT-UP");
+    expect((await client.listWorktrees(project.id)).find((w) => w.id === wt.id)?.setup?.state).toBe(WorktreeSetupState.SUCCEEDED);
+    await client.stopAgent(a.id);
+
+    // A failing setup leaves the agent unstarted until start_agent_now.
+    await client.setProjectSetupScript(project.id, "sleep 1; exit 3");
+    const bad = await client.createWorktree({ projectId: project.id, name: "bad-setup", runSetup: true });
+    const b = await client.startAgent({ worktreeId: bad.id, kind: "shell", argv: ["sh", "-c", "echo LATE-UP; exec sleep 30"] });
+    expect(b.setupWait).toBe(AgentSetupWait.WAITING);
+    await until(async () => (await client.listAgents({ worktreeId: bad.id }))[0]?.setupWait === AgentSetupWait.FAILED);
+    expect((await client.listAgents({ worktreeId: bad.id }))[0]).toMatchObject({ status: AgentStatus.ERROR, sessionId: "" });
+    const now = await client.startAgentNow(b.id);
+    await outputUntil(now.sessionId, "LATE-UP");
+    await expect(client.startAgentNow(b.id)).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
+    await client.stopAgent(b.id);
+
+    await client.setProjectSetupScript(project.id, "");
+    await client.removeProject(project.id);
+  });
 
   it.skipIf(win)("restarts and resumes a Claude Code agent as a new session of the same agent", async () => {
     const cwd = mkdtempSync(join(dir, "restart-"));

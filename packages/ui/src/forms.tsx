@@ -1,67 +1,11 @@
 import { useState, type FormEvent } from "react";
-import type { Project, Worktree } from "@aven/protocol";
+import type { Worktree } from "@aven/protocol";
 import { Modal } from "./Modal.js";
 import type { Store } from "./store.js";
 import { useAction } from "./useAction.js";
 
 /** Optional native folder picker, supplied by shells that have one. */
 export type PickDirectory = () => Promise<string | null>;
-
-export function NewWorktreeForm({
-  store,
-  project,
-  onDone,
-  onCancel,
-}: {
-  store: Store;
-  project: Project;
-  onDone: (w: Worktree) => void;
-  onCancel: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [base, setBase] = useState("");
-  const [setup, setSetup] = useState(true);
-  const { busy, error, run } = useAction();
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const w = await run(() => store.createWorktree(project.id, name.trim(), base.trim(), setup));
-    if (w) onDone(w);
-  };
-
-  return (
-    <form className="inline-form" onSubmit={submit} aria-label={`New worktree in ${project.name}`}>
-      <input
-        className="input mono"
-        aria-label="Worktree name"
-        placeholder="name (also the branch)"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        autoFocus
-      />
-      <input
-        className="input mono"
-        aria-label="Base ref"
-        placeholder={`base: ${project.defaultBaseBranch || "default branch"}`}
-        value={base}
-        onChange={(e) => setBase(e.target.value)}
-      />
-      <label className="check small" title="Runs in a terminal of the new worktree; skipped when the branch has no .aven/setup.sh">
-        <input type="checkbox" checked={setup} onChange={(e) => setSetup(e.target.checked)} />
-        Run <span className="mono">.aven/setup.sh</span>
-      </label>
-      <div className="row">
-        <button type="submit" className="btn primary" disabled={busy || !name.trim()}>
-          Create
-        </button>
-        <button type="button" className="btn ghost" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
-    </form>
-  );
-}
 
 /**
  * Delete a worktree: the one confirm, opened from the sidebar row's right-click menu and the palette's

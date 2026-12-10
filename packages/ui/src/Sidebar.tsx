@@ -14,7 +14,7 @@ import {
 import { MachineState, TransferState, type Agent, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
-import { NewWorktreeForm } from "./forms.js";
+import { NewWorktreeModal } from "./create/NewWorktreeModal.js";
 import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
@@ -431,19 +431,17 @@ function ProjectNode({
           icon={Plus}
           label={`New worktree in ${project.name}`}
           disabled={!connected}
-          onClick={() => {
-            if (!open) onToggle();
-            setCreating((v) => !v);
-          }}
+          onClick={() => setCreating(true)}
         />
       </div>
       {creating ? (
-        <NewWorktreeForm
+        <NewWorktreeModal
           store={store}
-          project={project}
+          projects={[project]}
           onCancel={() => setCreating(false)}
           onDone={(w) => {
             setCreating(false);
+            if (!open) onToggle();
             onView({ kind: "worktree", worktreeId: w.id });
           }}
         />

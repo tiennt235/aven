@@ -62,6 +62,10 @@ func InvalidArgument(format string, args ...any) *Error {
 	return Errorf(avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, format, args...)
 }
 
+func FailedPrecondition(format string, args ...any) *Error {
+	return Errorf(avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION, format, args...)
+}
+
 func AlreadyExists(format string, args ...any) *Error {
 	return Errorf(avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS, format, args...)
 }

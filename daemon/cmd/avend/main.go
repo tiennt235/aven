@@ -141,13 +141,25 @@ func serve(args []string) error {
 	// them in the worktree's terminal tabs. terms is assigned just below;
 	// RunSetup only runs on create_worktree calls, after serving starts.
 	var terms *sessions.Manager
-	runSetup := func(ctx context.Context, wt *avenv1.Worktree, script string) error {
-		_, err := terms.Create(context.WithoutCancel(ctx), sessions.CreateOptions{
+	runSetup := func(ctx context.Context, wt *avenv1.Worktree, cmd projects.SetupCommand) (string, <-chan int, error) {
+		sess, err := terms.Create(context.WithoutCancel(ctx), sessions.CreateOptions{
 			WorktreeID: wt.GetId(),
-			Argv:       []string{"/bin/sh", script},
+			Argv:       cmd.Argv,
+			Env:        cmd.Env,
 			Title:      "setup",
 		})
-		return err
+		if err != nil {
+			return "", nil, err
+		}
+		done := make(chan int, 1)
+		go func() {
+			code, err := terms.Wait(context.Background(), sess.GetId())
+			if err != nil {
+				code = -1
+			}
+			done <- code
+		}()
+		return sess.GetId(), done, nil
 	}
 	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup, HomeDir: home})
 	if err != nil {
@@ -155,7 +167,7 @@ func serve(args []string) error {
 	}
 	terms = sessions.New(bus, proj)
 	defer terms.Close()
-	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj})
+	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj, Setups: proj})
 	if err != nil {
 		return err
 	}

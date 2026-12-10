@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/agents.proto.
  */
 export const file_aven_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKBAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCSIyCg1BZ2VudEtpbmRMaXN0EiEKBWtpbmRzGAEgAygLMhIuYXZlbi52MS5BZ2VudEtpbmQiFwoVTGlzdEFnZW50S2luZHNSZXF1ZXN0Ip8DCgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC3dvcmt0cmVlX2lkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSJAoGc3RhdHVzGAUgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAYgASgJEg4KBnByb21wdBgHIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYCCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAkgASgDEhcKD3RyYW5zY3JpcHRfcGF0aBgKIAEoCRIPCgdwcm9maWxlGAsgASgJEg8KB2luc3RhbnQYDCABKAgSCwoDY3dkGA0gASgJEhgKEHNraXBfcGVybWlzc2lvbnMYDiABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYDyABKA0SDAoEYXJndhgQIAMoCRIWCg5jbGlfc2Vzc2lvbl9pZBgRIAEoCRIRCglyZXN1bWFibGUYEiABKAgSGAoQZW5kZWRfYnlfcmVzdGFydBgTIAEoCCIrCglBZ2VudExpc3QSHgoGYWdlbnRzGAEgAygLMg4uYXZlbi52MS5BZ2VudCI5ChFMaXN0QWdlbnRzUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIItMBChFTdGFydEFnZW50UmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRraW5kGAIgASgJEg4KBnByb21wdBgDIAEoCRIMCgRhcmd2GAQgAygJEgwKBGNvbHMYBSABKA0SDAoEcm93cxgGIAEoDRIPCgdwcm9maWxlGAcgASgJEgsKA2N3ZBgIIAEoCRIPCgdpbnN0YW50GAkgASgIEh0KEHNraXBfcGVybWlzc2lvbnMYCiABKAhIAIgBAUITChFfc2tpcF9wZXJtaXNzaW9ucyIkChBTdG9wQWdlbnRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIlMKE1Jlc3RhcnRBZ2VudFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDgoGcmVzdW1lGAIgASgIEgwKBGNvbHMYAyABKA0SDAoEcm93cxgEIAEoDSJPChZSZXBvcnRBZ2VudEhvb2tSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWV2ZW50GAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoDCIZChdHZXRBZ2VudFNldHRpbmdzUmVxdWVzdCJNChdTZXRBZ2VudFNldHRpbmdzUmVxdWVzdBIdChBza2lwX3Blcm1pc3Npb25zGAEgASgISACIAQFCEwoRX3NraXBfcGVybWlzc2lvbnMiKQoNQWdlbnRTZXR0aW5ncxIYChBza2lwX3Blcm1pc3Npb25zGAEgASgIKsQBCgtBZ2VudFN0YXR1cxIcChhBR0VOVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVBR0VOVF9TVEFUVVNfU1RBUlRJTkcQARIYChRBR0VOVF9TVEFUVVNfV09SS0lORxACEhwKGEFHRU5UX1NUQVRVU19ORUVEU19JTlBVVBADEhUKEUFHRU5UX1NUQVRVU19JRExFEAQSFQoRQUdFTlRfU1RBVFVTX0RPTkUQBRIWChJBR0VOVF9TVEFUVVNfRVJST1IQBkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKBAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCSIyCg1BZ2VudEtpbmRMaXN0EiEKBWtpbmRzGAEgAygLMhIuYXZlbi52MS5BZ2VudEtpbmQiFwoVTGlzdEFnZW50S2luZHNSZXF1ZXN0IswDCgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC3dvcmt0cmVlX2lkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSJAoGc3RhdHVzGAUgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAYgASgJEg4KBnByb21wdBgHIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYCCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAkgASgDEhcKD3RyYW5zY3JpcHRfcGF0aBgKIAEoCRIPCgdwcm9maWxlGAsgASgJEg8KB2luc3RhbnQYDCABKAgSCwoDY3dkGA0gASgJEhgKEHNraXBfcGVybWlzc2lvbnMYDiABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYDyABKA0SDAoEYXJndhgQIAMoCRIWCg5jbGlfc2Vzc2lvbl9pZBgRIAEoCRIRCglyZXN1bWFibGUYEiABKAgSGAoQZW5kZWRfYnlfcmVzdGFydBgTIAEoCBIrCgpzZXR1cF93YWl0GBQgASgOMhcuYXZlbi52MS5BZ2VudFNldHVwV2FpdCJEChRTdGFydEFnZW50Tm93UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRjb2xzGAIgASgNEgwKBHJvd3MYAyABKA0iKwoJQWdlbnRMaXN0Eh4KBmFnZW50cxgBIAMoCzIOLmF2ZW4udjEuQWdlbnQiOQoRTGlzdEFnZW50c1JlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDwoHaW5zdGFudBgCIAEoCCLTAQoRU3RhcnRBZ2VudFJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDAoEa2luZBgCIAEoCRIOCgZwcm9tcHQYAyABKAkSDAoEYXJndhgEIAMoCRIMCgRjb2xzGAUgASgNEgwKBHJvd3MYBiABKA0SDwoHcHJvZmlsZRgHIAEoCRILCgNjd2QYCCABKAkSDwoHaW5zdGFudBgJIAEoCBIdChBza2lwX3Blcm1pc3Npb25zGAogASgISACIAQFCEwoRX3NraXBfcGVybWlzc2lvbnMiJAoQU3RvcEFnZW50UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJTChNSZXN0YXJ0QWdlbnRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg4KBnJlc3VtZRgCIAEoCBIMCgRjb2xzGAMgASgNEgwKBHJvd3MYBCABKA0iTwoWUmVwb3J0QWdlbnRIb29rUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRINCgVldmVudBgCIAEoCRIUCgxwYXlsb2FkX2pzb24YAyABKAwiGQoXR2V0QWdlbnRTZXR0aW5nc1JlcXVlc3QiTQoXU2V0QWdlbnRTZXR0aW5nc1JlcXVlc3QSHQoQc2tpcF9wZXJtaXNzaW9ucxgBIAEoCEgAiAEBQhMKEV9za2lwX3Blcm1pc3Npb25zIikKDUFnZW50U2V0dGluZ3MSGAoQc2tpcF9wZXJtaXNzaW9ucxgBIAEoCCrEAQoLQWdlbnRTdGF0dXMSHAoYQUdFTlRfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGQoVQUdFTlRfU1RBVFVTX1NUQVJUSU5HEAESGAoUQUdFTlRfU1RBVFVTX1dPUktJTkcQAhIcChhBR0VOVF9TVEFUVVNfTkVFRFNfSU5QVVQQAxIVChFBR0VOVF9TVEFUVVNfSURMRRAEEhUKEUFHRU5UX1NUQVRVU19ET05FEAUSFgoSQUdFTlRfU1RBVFVTX0VSUk9SEAYqbQoOQWdlbnRTZXR1cFdhaXQSIAocQUdFTlRfU0VUVVBfV0FJVF9VTlNQRUNJRklFRBAAEhwKGEFHRU5UX1NFVFVQX1dBSVRfV0FJVElORxABEhsKF0FHRU5UX1NFVFVQX1dBSVRfRkFJTEVEEAJCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
 
 /**
  * An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
@@ -222,6 +222,14 @@ export type Agent = Message<"aven.v1.Agent"> & {
    * @generated from field: bool ended_by_restart = 19;
    */
   endedByRestart: boolean;
+
+  /**
+   * Waiting for the worktree's setup script before its CLI starts, or not
+   * started because the setup failed. start_agent_now starts it anyway.
+   *
+   * @generated from field: aven.v1.AgentSetupWait setup_wait = 20;
+   */
+  setupWait: AgentSetupWait;
 };
 
 /**
@@ -230,6 +238,37 @@ export type Agent = Message<"aven.v1.Agent"> & {
  */
 export const AgentSchema: GenMessage<Agent> = /*@__PURE__*/
   messageDesc(file_aven_v1_agents, 3);
+
+/**
+ * Starts an agent that waits for its worktree's setup, or that did not
+ * start because the setup failed, without waiting any longer. Answers the
+ * agent with its session.
+ *
+ * @generated from message aven.v1.StartAgentNowRequest
+ */
+export type StartAgentNowRequest = Message<"aven.v1.StartAgentNowRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: uint32 cols = 2;
+   */
+  cols: number;
+
+  /**
+   * @generated from field: uint32 rows = 3;
+   */
+  rows: number;
+};
+
+/**
+ * Describes the message aven.v1.StartAgentNowRequest.
+ * Use `create(StartAgentNowRequestSchema)` to create a new message.
+ */
+export const StartAgentNowRequestSchema: GenMessage<StartAgentNowRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_agents, 4);
 
 /**
  * @generated from message aven.v1.AgentList
@@ -246,7 +285,7 @@ export type AgentList = Message<"aven.v1.AgentList"> & {
  * Use `create(AgentListSchema)` to create a new message.
  */
 export const AgentListSchema: GenMessage<AgentList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 4);
+  messageDesc(file_aven_v1_agents, 5);
 
 /**
  * @generated from message aven.v1.ListAgentsRequest
@@ -272,7 +311,7 @@ export type ListAgentsRequest = Message<"aven.v1.ListAgentsRequest"> & {
  * Use `create(ListAgentsRequestSchema)` to create a new message.
  */
 export const ListAgentsRequestSchema: GenMessage<ListAgentsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 5);
+  messageDesc(file_aven_v1_agents, 6);
 
 /**
  * @generated from message aven.v1.StartAgentRequest
@@ -351,7 +390,7 @@ export type StartAgentRequest = Message<"aven.v1.StartAgentRequest"> & {
  * Use `create(StartAgentRequestSchema)` to create a new message.
  */
 export const StartAgentRequestSchema: GenMessage<StartAgentRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 6);
+  messageDesc(file_aven_v1_agents, 7);
 
 /**
  * @generated from message aven.v1.StopAgentRequest
@@ -368,7 +407,7 @@ export type StopAgentRequest = Message<"aven.v1.StopAgentRequest"> & {
  * Use `create(StopAgentRequestSchema)` to create a new message.
  */
 export const StopAgentRequestSchema: GenMessage<StopAgentRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 7);
+  messageDesc(file_aven_v1_agents, 8);
 
 /**
  * Starts an ended agent again as a new terminal session of the same Agent:
@@ -408,7 +447,7 @@ export type RestartAgentRequest = Message<"aven.v1.RestartAgentRequest"> & {
  * Use `create(RestartAgentRequestSchema)` to create a new message.
  */
 export const RestartAgentRequestSchema: GenMessage<RestartAgentRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 8);
+  messageDesc(file_aven_v1_agents, 9);
 
 /**
  * Sent by `avend hook` when an agent CLI fires a hook (e.g. Claude Code's
@@ -443,7 +482,7 @@ export type ReportAgentHookRequest = Message<"aven.v1.ReportAgentHookRequest"> &
  * Use `create(ReportAgentHookRequestSchema)` to create a new message.
  */
 export const ReportAgentHookRequestSchema: GenMessage<ReportAgentHookRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 9);
+  messageDesc(file_aven_v1_agents, 10);
 
 /**
  * Per-machine agent settings, kept by that machine's daemon.
@@ -458,7 +497,7 @@ export type GetAgentSettingsRequest = Message<"aven.v1.GetAgentSettingsRequest">
  * Use `create(GetAgentSettingsRequestSchema)` to create a new message.
  */
 export const GetAgentSettingsRequestSchema: GenMessage<GetAgentSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 10);
+  messageDesc(file_aven_v1_agents, 11);
 
 /**
  * @generated from message aven.v1.SetAgentSettingsRequest
@@ -477,7 +516,7 @@ export type SetAgentSettingsRequest = Message<"aven.v1.SetAgentSettingsRequest">
  * Use `create(SetAgentSettingsRequestSchema)` to create a new message.
  */
 export const SetAgentSettingsRequestSchema: GenMessage<SetAgentSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 11);
+  messageDesc(file_aven_v1_agents, 12);
 
 /**
  * @generated from message aven.v1.AgentSettings
@@ -497,7 +536,7 @@ export type AgentSettings = Message<"aven.v1.AgentSettings"> & {
  * Use `create(AgentSettingsSchema)` to create a new message.
  */
 export const AgentSettingsSchema: GenMessage<AgentSettings> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 12);
+  messageDesc(file_aven_v1_agents, 13);
 
 /**
  * @generated from enum aven.v1.AgentStatus
@@ -554,4 +593,37 @@ export enum AgentStatus {
  */
 export const AgentStatusSchema: GenEnum<AgentStatus> = /*@__PURE__*/
   enumDesc(file_aven_v1_agents, 0);
+
+/**
+ * @generated from enum aven.v1.AgentSetupWait
+ */
+export enum AgentSetupWait {
+  /**
+   * Not waiting: started, or there was no setup to wait for.
+   *
+   * @generated from enum value: AGENT_SETUP_WAIT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The worktree's setup is running; the agent is STARTING with no
+   * session and starts once setup exits 0.
+   *
+   * @generated from enum value: AGENT_SETUP_WAIT_WAITING = 1;
+   */
+  WAITING = 1,
+
+  /**
+   * The setup failed, so the agent did not start (status ERROR).
+   *
+   * @generated from enum value: AGENT_SETUP_WAIT_FAILED = 2;
+   */
+  FAILED = 2,
+}
+
+/**
+ * Describes the enum aven.v1.AgentSetupWait.
+ */
+export const AgentSetupWaitSchema: GenEnum<AgentSetupWait> = /*@__PURE__*/
+  enumDesc(file_aven_v1_agents, 1);
 

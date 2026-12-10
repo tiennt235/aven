@@ -543,6 +543,24 @@ func (m *Manager) Forget(id string) error {
 	return nil
 }
 
+// Wait blocks until the session's process has exited and its output is
+// drained, then returns its exit code. A session forgotten first is not
+// found.
+func (m *Manager) Wait(ctx context.Context, id string) (int, error) {
+	s, err := m.get(id)
+	if err != nil {
+		return 0, err
+	}
+	select {
+	case <-s.done:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return int(s.info.ExitCode), nil
+}
+
 // Watch streams output after afterSeq (0 = whole scrollback, then live)
 // until the session exits or ctx is done; the channel is then closed. If
 // afterSeq is older than the buffer, replay starts at the oldest kept

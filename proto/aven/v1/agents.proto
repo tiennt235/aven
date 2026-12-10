@@ -78,6 +78,28 @@ message Agent {
   // PTY is gone). Cleared when it is restarted, and at the next daemon
   // start.
   bool ended_by_restart = 19;
+  // Waiting for the worktree's setup script before its CLI starts, or not
+  // started because the setup failed. start_agent_now starts it anyway.
+  AgentSetupWait setup_wait = 20;
+}
+
+enum AgentSetupWait {
+  // Not waiting: started, or there was no setup to wait for.
+  AGENT_SETUP_WAIT_UNSPECIFIED = 0;
+  // The worktree's setup is running; the agent is STARTING with no
+  // session and starts once setup exits 0.
+  AGENT_SETUP_WAIT_WAITING = 1;
+  // The setup failed, so the agent did not start (status ERROR).
+  AGENT_SETUP_WAIT_FAILED = 2;
+}
+
+// Starts an agent that waits for its worktree's setup, or that did not
+// start because the setup failed, without waiting any longer. Answers the
+// agent with its session.
+message StartAgentNowRequest {
+  string agent_id = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
 }
 
 message AgentList {

@@ -92,7 +92,7 @@ Key decisions:
 ## 5. Module design
 
 ### 5.1 Projects & worktrees
-- Project = repo path on a machine + default base branch + setup script (`.aven/setup.sh`, run after worktree create: install deps, copy `.env`).
+- Project = repo path on a machine + default base branch + setup script, run in a "setup" terminal of every worktree the app creates (install deps, copy `.env`). The committed `.aven/setup.sh` in the new worktree wins; otherwise the script stored in Aven for the project (`Project.setup_script`, `set_project_setup_script`; never committed). It gets `AVEN_ROOT_PATH` (main checkout), `AVEN_WORKTREE_PATH`, `AVEN_WORKTREE_NAME`, `AVEN_BRANCH`. `create_worktree` runs it when `run_setup` is set (the app always sets it; API and CLI callers may skip). `Worktree.setup` reports its state. Agents started in the worktree while it runs wait (`Agent.setup_wait`) and start when it exits 0; when it fails they stay unstarted until `start_agent_now` or stop. `get_project_setup` reports which script is in effect and the main checkout's marker files (lockfiles, go.mod, ..., an ignored `.env`), from which the app suggests a script.
 - Add project: an existing repo folder on a machine (typed, or picked in the in-app folder browser over `list_dir`), or `clone_project` from a git URL into that machine's projects folder (`projects_dir`, per machine, default `~/aven/projects`), using the machine's own git credentials.
 - Worktree create: `git worktree add -b <branch> <root>/<project>/<name> <base>`. Configurable root (default `~/aven/workspaces`), beside the projects folder.
 - Cleanup: offer delete when PR merged and worktree clean.

@@ -185,6 +185,10 @@ message ClientFrame {
     WatchMachineStatsRequest watch_machine_stats = 152;
     // Worktree git state (projects.proto), continued; routed by machine.
     GitCommitRequest git_commit = 153;
+    // Setup scripts (projects.proto) and agents that wait for them.
+    GetProjectSetupRequest get_project_setup = 154;
+    SetProjectSetupScriptRequest set_project_setup_script = 155;
+    StartAgentNowRequest start_agent_now = 156;
   }
 }
 
@@ -240,6 +244,7 @@ message ServerFrame {
     GitDiff git_diff = 80;
     WorktreeInfo worktree_info = 81;
     GitCommitResult git_commit_result = 82;
+    ProjectSetup project_setup = 83;
 
     PortList port_list = 90;
     PortForward port_forward = 91;

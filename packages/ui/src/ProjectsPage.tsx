@@ -1,8 +1,10 @@
 import { Fragment, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Settings2 } from "lucide-react";
 import { ChecksState, PullRequestState, ReviewDecision, type Project, type WorktreePullRequest } from "@aven/protocol";
 import type { MachineEntry } from "./fleet.js";
 import { useAddProject } from "./addProject/context.js";
+import { useOpenProjectSetup } from "./create/ProjectSetup.js";
+import { IconButton } from "./primitives/IconButton.js";
 import { Icon, ICON } from "./icons.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { projectWorktrees, sortedProjects } from "./nav.js";
@@ -100,6 +102,9 @@ function MachineProjects({ machine, state, onOpen }: { machine: string; state: S
             <th className="num">Worktrees</th>
             <th className="num">Agents</th>
             <th>Pull requests</th>
+            <th>
+              <span className="visually-hidden">Settings</span>
+            </th>
           </tr>
         </thead>
         <tbody {...roving}>
@@ -127,6 +132,7 @@ function ProjectRows({
   onToggle: () => void;
   onOpen: (m: string, wt: string) => void;
 }) {
+  const openSetup = useOpenProjectSetup();
   const wts = projectWorktrees(state, p.id);
   const ids = new Set(wts.map((w) => w.id));
   const agents = [...state.agents.values()].filter((a) => ids.has(a.worktreeId));
@@ -167,6 +173,9 @@ function ProjectRows({
             </span>
           )}
         </td>
+        <td className="row-actions">
+          <IconButton icon={Settings2} label={`${p.name} settings (setup script)`} onClick={() => openSetup(machine, p.id)} />
+        </td>
       </tr>
       {open
         ? wts.map((w) => {
@@ -203,6 +212,7 @@ function ProjectRows({
                     <span className="muted">—</span>
                   )}
                 </td>
+                <td />
               </tr>
             );
           })

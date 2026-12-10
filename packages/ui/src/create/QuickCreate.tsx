@@ -3,11 +3,11 @@ import { Bot, FolderPlus, GitBranchPlus, Plus, SquareTerminal, Terminal, UserRou
 import type { Agent, Project, Session, Worktree } from "@aven/protocol";
 import { startSkipsPrompts } from "../agents/SkipsPrompts.js";
 import { describeError } from "../errors.js";
-import { NewWorktreeForm } from "../forms.js";
 import { Icon, ICON } from "../icons.js";
 import { worktreeLabel } from "../model.js";
 import { sortedProjects } from "../nav.js";
 import { Dialog } from "../primitives/Dialog.js";
+import { NewWorktreeModal } from "./NewWorktreeModal.js";
 import { MenuButton, MenuItem, MenuSeparator } from "../primitives/Menu.js";
 import type { Store, StoreState } from "../store.js";
 import { useAction } from "../useAction.js";
@@ -113,18 +113,17 @@ export function useQuickCreate(ctx: QuickCreateContext): { actions: CreateAction
   if (open && store && state) {
     if (open.kind === "worktree") {
       dialog = (
-        <Dialog title={`New worktree on ${ctx.machineName}`} onClose={close}>
-          <NewWorktree
-            store={store}
-            projects={projects}
-            initial={worktree?.projectId}
-            onCancel={close}
-            onDone={(w) => {
-              close();
-              ctx.openWorktree(w.id);
-            }}
-          />
-        </Dialog>
+        <NewWorktreeModal
+          store={store}
+          projects={projects}
+          initial={worktree?.projectId}
+          title={`New worktree on ${ctx.machineName}`}
+          onCancel={close}
+          onDone={(w) => {
+            close();
+            ctx.openWorktree(w.id);
+          }}
+        />
       );
     } else if (open.kind === "agent") {
       dialog = (
@@ -144,39 +143,6 @@ export function useQuickCreate(ctx: QuickCreateContext): { actions: CreateAction
     }
   }
   return { actions, dialog };
-}
-
-/** NewWorktreeForm with a project picker in front of it. */
-function NewWorktree({
-  store,
-  projects,
-  initial,
-  onDone,
-  onCancel,
-}: {
-  store: Store;
-  projects: Project[];
-  initial: string | undefined;
-  onDone: (w: Worktree) => void;
-  onCancel: () => void;
-}) {
-  const [projectId, setProjectId] = useState(initial ?? projects[0]?.id ?? "");
-  const project = projects.find((p) => p.id === projectId);
-  return (
-    <div className="create-form">
-      <label className="create-field">
-        <span className="create-label">Project</span>
-        <select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {project ? <NewWorktreeForm key={project.id} store={store} project={project} onDone={onDone} onCancel={onCancel} /> : null}
-    </div>
-  );
 }
 
 /** Pick an installed agent CLI and an optional first prompt; the same call as the worktree's Start agent menu. */

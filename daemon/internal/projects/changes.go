@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -346,14 +347,54 @@ func (s *Service) WorktreeInfo(ctx context.Context, req *avenv1.WorktreeInfoRequ
 	if err != nil {
 		return nil, err
 	}
+	return worktreeInfo(ctx, dir), nil
+}
+
+// worktreeInfo runs every git call that needs no earlier answer at once;
+// the branch's configured remote follows symbolic-ref, and the remote URL
+// comes last, once the remote name is known. Each value is applied as the sequential version did: the
+// upstream and ahead/behind only for a branch, ahead/behind only with an
+// upstream, `git remote` only when the branch names no remote.
+func worktreeInfo(ctx context.Context, dir string) *avenv1.WorktreeInfo {
 	info := &avenv1.WorktreeInfo{}
-	// Detached HEAD: symbolic-ref -q exits 1 and prints nothing.
-	if b, err := git(ctx, gitTimeout, dir, "symbolic-ref", "-q", "--short", "HEAD"); err == nil {
-		info.Branch = b
+	var (
+		wg                       sync.WaitGroup
+		branch, logOut, up, lr   string
+		remotes                  string
+		branchErr, logErr, upErr error
+		lrErr, remotesErr        error
+		configRemote             string
+		configErr                error
+	)
+	call := func(out *string, errp *error, args ...string) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			*out, *errp = git(ctx, gitTimeout, dir, args...)
+		}()
 	}
+	// Detached HEAD: symbolic-ref -q exits 1 and prints nothing.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		branch, branchErr = git(ctx, gitTimeout, dir, "symbolic-ref", "-q", "--short", "HEAD")
+		if branchErr == nil && branch != "" {
+			configRemote, configErr = git(ctx, gitTimeout, dir, "config", "--get", "branch."+branch+".remote")
+		}
+	}()
 	// Unborn branch: no commit yet, log fails.
-	if out, err := git(ctx, gitTimeout, dir, "log", "-1", "--format=%H%x00%ct%x00%s", "HEAD"); err == nil {
-		parts := strings.SplitN(out, "\x00", 3)
+	call(&logOut, &logErr, "log", "-1", "--format=%H%x00%ct%x00%s", "HEAD")
+	// Both fail on a detached HEAD or a branch without an upstream.
+	call(&up, &upErr, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+	call(&lr, &lrErr, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
+	call(&remotes, &remotesErr, "remote")
+	wg.Wait()
+
+	if branchErr == nil {
+		info.Branch = branch
+	}
+	if logErr == nil {
+		parts := strings.SplitN(logOut, "\x00", 3)
 		if len(parts) == 3 {
 			info.HeadSha = parts[0]
 			if ts, err := strconv.ParseInt(parts[1], 10, 64); err == nil {
@@ -363,9 +404,9 @@ func (s *Service) WorktreeInfo(ctx context.Context, req *avenv1.WorktreeInfoRequ
 		}
 	}
 	if info.Branch != "" {
-		if up, err := git(ctx, gitTimeout, dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); err == nil {
+		if upErr == nil {
 			info.Upstream = up
-			if lr, err := git(ctx, gitTimeout, dir, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"); err == nil {
+			if lrErr == nil {
 				if f := strings.Fields(lr); len(f) == 2 {
 					a, _ := strconv.Atoi(f[0])
 					b, _ := strconv.Atoi(f[1])
@@ -373,21 +414,19 @@ func (s *Service) WorktreeInfo(ctx context.Context, req *avenv1.WorktreeInfoRequ
 				}
 			}
 		}
-		if r, err := git(ctx, gitTimeout, dir, "config", "--get", "branch."+info.Branch+".remote"); err == nil && r != "." {
-			info.RemoteName = r
+		if configErr == nil && configRemote != "." {
+			info.RemoteName = configRemote
 		}
 	}
-	if info.RemoteName == "" {
-		if remotes, err := git(ctx, gitTimeout, dir, "remote"); err == nil {
-			names := strings.Fields(remotes)
-			for _, n := range names {
-				if n == "origin" {
-					info.RemoteName = n
-				}
+	if info.RemoteName == "" && remotesErr == nil {
+		names := strings.Fields(remotes)
+		for _, n := range names {
+			if n == "origin" {
+				info.RemoteName = n
 			}
-			if info.RemoteName == "" && len(names) > 0 {
-				info.RemoteName = names[0]
-			}
+		}
+		if info.RemoteName == "" && len(names) > 0 {
+			info.RemoteName = names[0]
 		}
 	}
 	if info.RemoteName != "" {
@@ -395,7 +434,7 @@ func (s *Service) WorktreeInfo(ctx context.Context, req *avenv1.WorktreeInfoRequ
 			info.RemoteUrl = redactURL(u)
 		}
 	}
-	return info, nil
+	return info
 }
 
 // redactURL drops a password or token from an https remote URL

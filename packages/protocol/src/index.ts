@@ -7,6 +7,7 @@ export * from "./gen/aven/v1/files_pb.js";
 export * from "./gen/aven/v1/github_pb.js";
 export * from "./gen/aven/v1/knowledge_pb.js";
 export * from "./gen/aven/v1/machines_pb.js";
+export * from "./gen/aven/v1/orchestration_pb.js";
 export * from "./gen/aven/v1/ports_pb.js";
 export * from "./gen/aven/v1/profiles_pb.js";
 export * from "./gen/aven/v1/projects_pb.js";

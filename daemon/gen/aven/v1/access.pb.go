@@ -91,10 +91,14 @@ type RemoteAccess struct {
 	// URLs a device can open, e.g. http://100.101.102.103:7420/
 	Urls       []string            `protobuf:"bytes,4,rep,name=urls,proto3" json:"urls,omitempty"`
 	Interfaces []*NetworkInterface `protobuf:"bytes,5,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
-	// Set when enabled but not listening (address gone, port busy).
-	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Set when enabled but not listening (address gone, port busy, a
+	// non-Tailscale address while allow_non_tailscale is off).
+	Error string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	// Lets bind_address be an address that is not Tailscale's. Traffic there
+	// is unencrypted HTTP, so it is off unless the user turns it on.
+	AllowNonTailscale bool `protobuf:"varint,7,opt,name=allow_non_tailscale,json=allowNonTailscale,proto3" json:"allow_non_tailscale,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *RemoteAccess) Reset() {
@@ -169,6 +173,13 @@ func (x *RemoteAccess) GetError() string {
 	return ""
 }
 
+func (x *RemoteAccess) GetAllowNonTailscale() bool {
+	if x != nil {
+		return x.AllowNonTailscale
+	}
+	return false
+}
+
 type GetRemoteAccessRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -210,9 +221,12 @@ type SetRemoteAccessRequest struct {
 	Enabled     bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	BindAddress string                 `protobuf:"bytes,2,opt,name=bind_address,json=bindAddress,proto3" json:"bind_address,omitempty"`
 	// 0 = 7420.
-	Port          uint32 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Port uint32 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
+	// Required to enable on an address that is not Tailscale's. Turning it
+	// off while enabled on such an address is refused.
+	AllowNonTailscale bool `protobuf:"varint,4,opt,name=allow_non_tailscale,json=allowNonTailscale,proto3" json:"allow_non_tailscale,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *SetRemoteAccessRequest) Reset() {
@@ -264,6 +278,13 @@ func (x *SetRemoteAccessRequest) GetPort() uint32 {
 		return x.Port
 	}
 	return 0
+}
+
+func (x *SetRemoteAccessRequest) GetAllowNonTailscale() bool {
+	if x != nil {
+		return x.AllowNonTailscale
+	}
+	return false
 }
 
 // A one-time pairing offer shown as a QR code and a short code.
@@ -582,7 +603,7 @@ const file_aven_v1_access_proto_rawDesc = "" +
 	"\x10NetworkInterface\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\taddresses\x18\x02 \x03(\tR\taddresses\x12!\n" +
-	"\fis_tailscale\x18\x03 \x01(\bR\visTailscale\"\xc4\x01\n" +
+	"\fis_tailscale\x18\x03 \x01(\bR\visTailscale\"\xf4\x01\n" +
 	"\fRemoteAccess\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x12\n" +
@@ -591,12 +612,14 @@ const file_aven_v1_access_proto_rawDesc = "" +
 	"\n" +
 	"interfaces\x18\x05 \x03(\v2\x19.aven.v1.NetworkInterfaceR\n" +
 	"interfaces\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\tR\x05error\"\x18\n" +
-	"\x16GetRemoteAccessRequest\"i\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12.\n" +
+	"\x13allow_non_tailscale\x18\a \x01(\bR\x11allowNonTailscale\"\x18\n" +
+	"\x16GetRemoteAccessRequest\"\x99\x01\n" +
 	"\x16SetRemoteAccessRequest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x12\n" +
-	"\x04port\x18\x03 \x01(\rR\x04port\"\\\n" +
+	"\x04port\x18\x03 \x01(\rR\x04port\x12.\n" +
+	"\x13allow_non_tailscale\x18\x04 \x01(\bR\x11allowNonTailscale\"\\\n" +
 	"\aPairing\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12+\n" +

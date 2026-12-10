@@ -1291,11 +1291,21 @@ export class FakeDaemon {
         return { case: "remoteAccess", value: this.remoteAccess };
       case "setRemoteAccess": {
         const v = x.value;
+        // Like avend: a non-Tailscale address needs the opt-in, and the
+        // opt-in cannot go off under a listener on such an address.
+        const ts = this.remoteAccess.interfaces.some((i) => i.isTailscale && i.addresses.includes(v.bindAddress));
+        if (v.enabled && !ts && !v.allowNonTailscale) {
+          const cur = this.remoteAccess;
+          if (cur.enabled && cur.allowNonTailscale && cur.bindAddress === v.bindAddress)
+            throw new Fail(ErrorCode.INVALID_ARGUMENT, `remote access is on at ${v.bindAddress}, which is not a Tailscale address; pick a Tailscale address or turn remote access off first`);
+          throw new Fail(ErrorCode.INVALID_ARGUMENT, `${v.bindAddress} is not a Tailscale address; turn on 'Allow a non-Tailscale address' to use it`);
+        }
         this.remoteAccess = create(RemoteAccessSchema, {
           ...this.remoteAccess,
           enabled: v.enabled,
           bindAddress: v.bindAddress,
           port: v.port,
+          allowNonTailscale: v.allowNonTailscale,
           urls: v.enabled ? [`http://${v.bindAddress}:${v.port || 7420}/`] : [],
         });
         return { case: "remoteAccess", value: this.remoteAccess };

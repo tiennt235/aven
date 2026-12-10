@@ -1,7 +1,11 @@
 // Package access lets the web and mobile companions reach the host
-// daemon over the user's VPN (Tailscale or any other). When enabled it
-// listens on one chosen interface address (never 0.0.0.0), serves the web
-// client there, and serves the RPC WebSocket to paired devices only.
+// daemon over Tailscale. When enabled it listens on one chosen interface
+// address (never 0.0.0.0), serves the web client there, and serves the RPC
+// WebSocket to paired devices only.
+//
+// The listener speaks plain HTTP: Tailscale encrypts the traffic, any
+// other network does not. So the address must be a Tailscale one unless
+// the user turns on allow_non_tailscale (for another VPN they trust).
 //
 // Devices pair with a one-time code or URL made by create_pairing; each
 // gets a random token, of which only a sha256 is stored. The settings and
@@ -69,6 +73,9 @@ var schema = []string{
 		last_seen INTEGER NOT NULL DEFAULT 0,
 		last_address TEXT NOT NULL DEFAULT ''
 	)`,
+	// -1: not decided yet, for settings stored before the column existed;
+	// New decides from the stored address (see migrateAllow).
+	`ALTER TABLE access_settings ADD COLUMN allow_non_tailscale INTEGER NOT NULL DEFAULT -1`,
 }
 
 // Service is safe for concurrent use.
@@ -106,6 +113,8 @@ type settings struct {
 	enabled bool
 	bind    string
 	port    int
+	// allowNonTS lets bind be an address that is not Tailscale's.
+	allowNonTS bool
 }
 
 // New loads the settings, starts listening if enabled, and keeps
@@ -140,16 +149,48 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, srv *rpc.Server, op
 		conns:      map[string]map[*int]func(){},
 		attempts:   map[string][]time.Time{},
 	}
-	err := db.QueryRowContext(ctx, `SELECT enabled, bind_address, port FROM access_settings WHERE id = 1`).
-		Scan(&s.settings.enabled, &s.settings.bind, &s.settings.port)
+	var allow int
+	err := db.QueryRowContext(ctx, `SELECT enabled, bind_address, port, allow_non_tailscale FROM access_settings WHERE id = 1`).
+		Scan(&s.settings.enabled, &s.settings.bind, &s.settings.port, &allow)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
+	}
+	s.settings.allowNonTS = allow == 1
+	if err == nil && allow < 0 {
+		if err := s.migrateAllow(ctx); err != nil {
+			return nil, err
+		}
 	}
 	loopCtx, stop := context.WithCancel(context.Background())
 	s.stop = stop
 	s.reconcile()
 	go s.loop(loopCtx)
 	return s, nil
+}
+
+// migrateAllow decides allow_non_tailscale for settings stored before it
+// existed: remote access already on at a non-Tailscale address keeps
+// working (allowed); everything else starts with it off.
+func (s *Service) migrateAllow(ctx context.Context) error {
+	st := s.settings
+	if st.enabled && st.bind != "" {
+		ifs, err := s.Interfaces()
+		if err != nil {
+			ifs = nil // decide by address range alone
+		}
+		s.settings.allowNonTS = !isTailscaleBind(ifs, st.bind)
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE access_settings SET allow_non_tailscale = ? WHERE id = 1`, s.settings.allowNonTS)
+	if err == nil && s.settings.allowNonTS {
+		s.log.Warn("remote access: kept a non-Tailscale address from before; traffic there is unencrypted", "bind", st.bind)
+	}
+	return err
+}
+
+// notTailscaleError is what set_remote_access and the status say about a
+// non-Tailscale address while allow_non_tailscale is off.
+func notTailscaleError(bind string) string {
+	return fmt.Sprintf("%s is not a Tailscale address; turn on 'Allow a non-Tailscale address' to use it", bind)
 }
 
 // Close stops listening and ends every device connection.
@@ -215,7 +256,7 @@ func (s *Service) reconcile() {
 		addr = net.JoinHostPort(want.bind, strconv.Itoa(want.port))
 	}
 	if cur != nil && cur.addr == addr {
-		if ifs, err := s.Interfaces(); err == nil && hasAddress(ifs, want.bind) {
+		if ifs, err := s.Interfaces(); err == nil && hasAddress(ifs, want.bind) && (want.allowNonTS || isTailscaleBind(ifs, want.bind)) {
 			return // still fine
 		}
 	}
@@ -248,6 +289,9 @@ func (s *Service) reconcile() {
 			errText = err.Error()
 		case !hasAddress(ifs, want.bind):
 			errText = fmt.Sprintf("%s is not an address of this machine right now (is the VPN up?); retrying every %s", want.bind, s.opts.PollInterval)
+		case !want.allowNonTS && !isTailscaleBind(ifs, want.bind):
+			// Plain HTTP off Tailscale: not without the user's opt-in.
+			errText = notTailscaleError(want.bind)
 		default:
 			next, err = s.listen(addr)
 			if err != nil {
@@ -343,7 +387,7 @@ func (s *Service) RemoteAccess() (*avenv1.RemoteAccess, error) {
 	defer s.mu.Unlock()
 	ra := &avenv1.RemoteAccess{
 		Enabled: s.settings.enabled, BindAddress: s.settings.bind, Port: uint32(s.settings.port),
-		Interfaces: ifs, Error: s.lisErr,
+		Interfaces: ifs, Error: s.lisErr, AllowNonTailscale: s.settings.allowNonTS,
 	}
 	if s.lis != nil {
 		ra.Urls = []string{s.lis.origin + "/"}
@@ -353,7 +397,7 @@ func (s *Service) RemoteAccess() (*avenv1.RemoteAccess, error) {
 
 // SetRemoteAccess validates and stores the settings and applies them now.
 func (s *Service) SetRemoteAccess(ctx context.Context, req *avenv1.SetRemoteAccessRequest) (*avenv1.RemoteAccess, error) {
-	next := settings{enabled: req.GetEnabled(), port: int(req.GetPort())}
+	next := settings{enabled: req.GetEnabled(), port: int(req.GetPort()), allowNonTS: req.GetAllowNonTailscale()}
 	if next.port == 0 {
 		next.port = DefaultPort
 	}
@@ -384,10 +428,22 @@ func (s *Service) SetRemoteAccess(ctx context.Context, req *avenv1.SetRemoteAcce
 		if !hasAddress(ifs, next.bind) {
 			return nil, rpc.InvalidArgument("%s is not an address of this machine's interfaces", next.bind)
 		}
+		if !next.allowNonTS && !isTailscaleBind(ifs, next.bind) {
+			s.mu.Lock()
+			cur := s.settings
+			s.mu.Unlock()
+			if cur.enabled && cur.allowNonTS && cur.bind == next.bind {
+				// Turning the opt-in off under a live listener: refuse
+				// rather than cut off the devices using it.
+				return nil, rpc.InvalidArgument("remote access is on at %s, which is not a Tailscale address; pick a Tailscale address or turn remote access off first", next.bind)
+			}
+			return nil, rpc.InvalidArgument("%s", notTailscaleError(next.bind))
+		}
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO access_settings(id, enabled, bind_address, port) VALUES(1, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, bind_address = excluded.bind_address, port = excluded.port`,
-		next.enabled, next.bind, next.port)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO access_settings(id, enabled, bind_address, port, allow_non_tailscale) VALUES(1, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, bind_address = excluded.bind_address, port = excluded.port,
+			allow_non_tailscale = excluded.allow_non_tailscale`,
+		next.enabled, next.bind, next.port, next.allowNonTS)
 	if err != nil {
 		return nil, err
 	}

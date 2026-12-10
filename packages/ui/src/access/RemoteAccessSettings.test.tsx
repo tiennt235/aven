@@ -13,7 +13,7 @@ import {
   type RemoteAccess,
   type SetRemoteAccessRequest,
 } from "@aven/protocol";
-import { RemoteAccessSettings, ago, bindChoices, formatCode, type RemoteAccessClient } from "./RemoteAccessSettings.js";
+import { RemoteAccessSettings, ago, bindChoices, formatCode, isTailscaleAddress, type RemoteAccessClient } from "./RemoteAccessSettings.js";
 import { qrMatrix } from "./qr.js";
 
 const NOW = 1_800_000_000_000;
@@ -35,8 +35,15 @@ class FakeAccess implements RemoteAccessClient {
   getRemoteAccess = async () => this.ra;
   setRemoteAccess = async (req: Partial<SetRemoteAccessRequest>) => {
     this.sets.push(req);
+    const ts = this.ra.interfaces.some((i) => i.isTailscale && i.addresses.includes(req.bindAddress ?? ""));
+    if (req.enabled && !ts && !req.allowNonTailscale) {
+      if (this.ra.enabled && this.ra.allowNonTailscale && this.ra.bindAddress === req.bindAddress)
+        throw new Error(`remote access is on at ${req.bindAddress}, which is not a Tailscale address; pick a Tailscale address or turn remote access off first`);
+      throw new Error(`${req.bindAddress} is not a Tailscale address; turn on 'Allow a non-Tailscale address' to use it`);
+    }
     this.ra = create(RemoteAccessSchema, {
       ...this.ra,
+      allowNonTailscale: !!req.allowNonTailscale,
       enabled: !!req.enabled,
       bindAddress: req.bindAddress ?? "",
       port: req.port ?? 0,
@@ -93,25 +100,93 @@ function decode(m: boolean[][]): string | undefined {
 }
 
 describe("RemoteAccessSettings", () => {
-  it("offers Tailscale interfaces first and enables on the chosen one", async () => {
+  it("offers only Tailscale addresses by default and enables on the chosen one", async () => {
     const fake = new FakeAccess();
     render(<RemoteAccessSettings client={fake} now={() => NOW} />);
     const select = (await screen.findByLabelText("Interface")) as HTMLSelectElement;
     const options = within(select).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["100.101.102.103 — tailscale0 (Tailscale)", "192.168.1.20 — en0"]);
+    expect(options).toEqual(["100.101.102.103 — tailscale0 (Tailscale)"]);
     expect(select.value).toBe("100.101.102.103");
+    expect((screen.getByLabelText("Allow a non-Tailscale address") as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByText(/unencrypted HTTP/)).toBeNull();
     expect(screen.getByRole("button", { name: "Pair a device" })).toHaveProperty("disabled", true);
 
     fireEvent.click(screen.getByLabelText("Allow paired devices to connect"));
     await screen.findByText("http://100.101.102.103:7420/");
-    expect(fake.sets).toEqual([{ enabled: true, bindAddress: "100.101.102.103", port: 7420 }]);
+    expect(fake.sets).toEqual([{ enabled: true, bindAddress: "100.101.102.103", port: 7420, allowNonTailscale: false }]);
 
-    // Changing the interface while on needs Apply.
-    fireEvent.change(select, { target: { value: "192.168.1.20" } });
+    // Changing the port while on needs Apply.
     fireEvent.change(screen.getByLabelText("Port"), { target: { value: "7500" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await screen.findByText("http://192.168.1.20:7500/");
-    expect(fake.sets[1]).toEqual({ enabled: true, bindAddress: "192.168.1.20", port: 7500 });
+    await screen.findByText("http://100.101.102.103:7500/");
+    expect(fake.sets[1]).toEqual({ enabled: true, bindAddress: "100.101.102.103", port: 7500, allowNonTailscale: false });
+  });
+
+  it("offers other addresses, marked unencrypted, after the opt-in and its warning", async () => {
+    const fake = new FakeAccess();
+    await fake.setRemoteAccess({ enabled: true, bindAddress: "100.101.102.103", port: 7420 });
+    render(<RemoteAccessSettings client={fake} now={() => NOW} />);
+    const select = (await screen.findByLabelText("Interface")) as HTMLSelectElement;
+
+    fireEvent.click(screen.getByLabelText("Allow a non-Tailscale address"));
+    const warning = await screen.findByText(/unencrypted HTTP/);
+    expect(warning.textContent).toContain("never on shared Wi-Fi");
+    expect(select.getAttribute("aria-describedby")).toBe(warning.id);
+    // Saved at once, with the stored address and port.
+    expect(fake.sets.at(-1)).toEqual({ enabled: true, bindAddress: "100.101.102.103", port: 7420, allowNonTailscale: true });
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "100.101.102.103 — tailscale0 (Tailscale)",
+      "192.168.1.20 — en0 (unencrypted)",
+    ]);
+
+    fireEvent.change(select, { target: { value: "192.168.1.20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("http://192.168.1.20:7420/");
+    expect(fake.sets.at(-1)).toEqual({ enabled: true, bindAddress: "192.168.1.20", port: 7420, allowNonTailscale: true });
+
+    // The pairing view repeats the warning off Tailscale.
+    fireEvent.click(screen.getByRole("button", { name: "Pair a device" }));
+    await screen.findByLabelText("Pairing code");
+    expect(screen.getByText("Not a Tailscale address: this code travels unencrypted. Pair only over a VPN you trust.")).toBeTruthy();
+
+    // Turning the opt-in off under that listener: the daemon refuses, the
+    // switch stays on and its error shows.
+    fireEvent.click(screen.getByLabelText("Allow a non-Tailscale address"));
+    expect((await screen.findByRole("alert")).textContent).toContain("pick a Tailscale address or turn remote access off first");
+    expect((screen.getByLabelText("Allow a non-Tailscale address") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("shows no pairing warning on a Tailscale address", async () => {
+    const fake = new FakeAccess();
+    await fake.setRemoteAccess({ enabled: true, bindAddress: "100.101.102.103", port: 7420 });
+    render(<RemoteAccessSettings client={fake} now={() => NOW} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pair a device" }));
+    await screen.findByLabelText("Pairing code");
+    expect(screen.queryByText(/Not a Tailscale address/)).toBeNull();
+  });
+
+  it("says plainly when there is no Tailscale address", async () => {
+    const fake = new FakeAccess();
+    fake.ra = create(RemoteAccessSchema, { interfaces: [create(NetworkInterfaceSchema, { name: "en0", addresses: ["192.168.1.20"] })] });
+    render(<RemoteAccessSettings client={fake} now={() => NOW} />);
+    const select = (await screen.findByLabelText("Interface")) as HTMLSelectElement;
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["No Tailscale address found"]);
+    expect(screen.getByText(/This computer has no Tailscale address. Install Tailscale/)).toBeTruthy();
+    expect((screen.getByLabelText("Allow paired devices to connect") as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("shows the daemon's refusal of a non-Tailscale address", async () => {
+    const fake = new FakeAccess();
+    // An older client's choice, stored while remote access was off.
+    fake.ra = create(RemoteAccessSchema, { ...fake.ra, bindAddress: "192.168.1.20", port: 7420, enabled: true, error: "192.168.1.20 is not a Tailscale address; turn on 'Allow a non-Tailscale address' to use it" });
+    render(<RemoteAccessSettings client={fake} now={() => NOW} />);
+    expect((await screen.findByRole("status")).textContent).toContain("is not a Tailscale address");
+    const select = screen.getByLabelText("Interface") as HTMLSelectElement;
+    expect(select.value).toBe("192.168.1.20");
+    // Re-saving it without the opt-in: the daemon's error shows.
+    fireEvent.change(screen.getByLabelText("Port"), { target: { value: "7500" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("192.168.1.20 is not a Tailscale address; turn on 'Allow a non-Tailscale address' to use it");
   });
 
   it("shows the daemon's listener error and call errors", async () => {
@@ -239,6 +314,10 @@ describe("RemoteAccessSettings", () => {
     expect(ago(0, NOW)).toBe("never");
     expect(ago(NOW - 5 * 60_000, NOW)).toBe("5 min ago");
     expect(bindChoices([])).toEqual([]);
+    expect(isTailscaleAddress([], "100.64.0.1")).toBe(true);
+    expect(isTailscaleAddress([], "100.128.0.1")).toBe(false);
+    expect(isTailscaleAddress([], "fd7a:115c:a1e0::9")).toBe(true);
+    expect(isTailscaleAddress([create(NetworkInterfaceSchema, { name: "tailscale0", addresses: ["10.7.0.2"], isTailscale: true })], "10.7.0.2")).toBe(true);
   });
 
   it("encodes long IPv6 pairing URLs that phones can read", () => {

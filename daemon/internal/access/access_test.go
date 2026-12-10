@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -67,7 +68,9 @@ func TestFilterInterfaces(t *testing.T) {
 	}
 }
 
-// fixture runs a Service on loopback (allowed for tests only).
+// fixture runs a Service on loopback (allowed for tests only). The
+// loopback interface is named tailscale0, so 127.0.0.1 counts as a
+// Tailscale address (a tailscale* interface with a custom range).
 type fixture struct {
 	t     *testing.T
 	svc   *Service
@@ -81,7 +84,7 @@ type fixture struct {
 
 func newFixture(t *testing.T, opts Options) *fixture {
 	t.Helper()
-	f := &fixture{t: t, ifaces: []rawInterface{{name: "lo", up: true, loopback: true, addrs: addrs("127.0.0.1")}}}
+	f := &fixture{t: t, ifaces: []rawInterface{{name: "tailscale0", up: true, loopback: true, addrs: addrs("127.0.0.1")}}}
 	opts.AllowLoopback = true
 	opts.interfaces = func() ([]rawInterface, error) {
 		f.mu.Lock()
@@ -134,6 +137,14 @@ func (f *fixture) enable() string {
 	}
 	return strings.TrimSuffix(ra.GetUrls()[0], "/")
 }
+
+// setAccessAllow is setAccess with allow_non_tailscale.
+func (f *fixture) setAccessAllow(enabled bool, bind string, allow bool) *avenv1.ServerFrame {
+	return f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetRemoteAccess{SetRemoteAccess: &avenv1.SetRemoteAccessRequest{Enabled: enabled, BindAddress: bind, Port: f.port, AllowNonTailscale: allow}}})
+}
+
+// lan makes 127.0.0.1 an ordinary (non-Tailscale) interface's address.
+var lan = []rawInterface{{name: "en0", up: true, loopback: true, addrs: addrs("127.0.0.1")}}
 
 func (f *fixture) pairing() *avenv1.Pairing {
 	f.t.Helper()
@@ -219,6 +230,148 @@ func TestSetRemoteAccessValidation(t *testing.T) {
 	}
 	if _, err := http.Get(origin + "/"); err == nil {
 		t.Fatal("still listening after disable")
+	}
+}
+
+func TestTailscaleOnlyByDefault(t *testing.T) {
+	f := newFixture(t, Options{})
+	f.setInterfaces(lan)
+
+	// Refused without the opt-in, with what to do.
+	r := f.setAccess(true, "127.0.0.1")
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT ||
+		r.GetError().GetMessage() != "127.0.0.1 is not a Tailscale address; turn on 'Allow a non-Tailscale address' to use it" {
+		t.Fatalf("non-Tailscale bind without opt-in: %v", r)
+	}
+	ra, _ := f.svc.RemoteAccess()
+	if ra.GetEnabled() || ra.GetAllowNonTailscale() {
+		t.Fatalf("refused call changed the settings: %v", ra)
+	}
+	// Storing a non-Tailscale address while off is fine: nothing listens.
+	if ra := f.setAccess(false, "127.0.0.1").GetRemoteAccess(); ra == nil || ra.GetEnabled() {
+		t.Fatalf("disabled save: %v", ra)
+	}
+
+	// With the opt-in it listens, and says so.
+	ra = f.setAccessAllow(true, "127.0.0.1", true).GetRemoteAccess()
+	if !ra.GetAllowNonTailscale() || len(ra.GetUrls()) != 1 || ra.GetError() != "" {
+		t.Fatalf("with opt-in: %v", ra)
+	}
+	origin := strings.TrimSuffix(ra.GetUrls()[0], "/")
+
+	// Turning the opt-in off under the live listener is refused, and the
+	// devices on it stay connected.
+	r = f.setAccessAllow(true, "127.0.0.1", false)
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT || !strings.Contains(r.GetError().GetMessage(), "pick a Tailscale address or turn remote access off first") {
+		t.Fatalf("opt-in off while listening: %v", r)
+	}
+	if ra, _ := f.svc.RemoteAccess(); !ra.GetAllowNonTailscale() || len(ra.GetUrls()) != 1 {
+		t.Fatalf("after refused turn-off: %v", ra)
+	}
+	if resp, err := http.Get(origin + "/rpc"); err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("listener gone after refused turn-off: %v %v", resp, err)
+	}
+
+	// Off first, then the opt-in off: accepted.
+	if ra := f.setAccessAllow(false, "127.0.0.1", true).GetRemoteAccess(); ra == nil || len(ra.GetUrls()) != 0 {
+		t.Fatalf("disable: %v", ra)
+	}
+	if ra := f.setAccessAllow(false, "127.0.0.1", false).GetRemoteAccess(); ra == nil || ra.GetAllowNonTailscale() {
+		t.Fatalf("opt-in off while disabled: %v", ra)
+	}
+
+	// A Tailscale address needs no opt-in: by range, or a tailscale* name.
+	f.setInterfaces(nil)
+	if !isTailscaleBind(nil, "100.101.102.103") || !isTailscaleBind(nil, "fd7a:115c:a1e0::5") || isTailscaleBind(nil, "192.168.1.5") {
+		t.Fatal("isTailscaleBind by range")
+	}
+	named := filterInterfaces([]rawInterface{{name: "tailscale0", up: true, addrs: addrs("10.77.0.2")}}, false)
+	if !isTailscaleBind(named, "10.77.0.2") || isTailscaleBind(named, "10.77.0.3") {
+		t.Fatal("isTailscaleBind by interface name")
+	}
+}
+
+// A stored non-Tailscale address with the opt-in off (an older daemon's
+// settings edited by hand, or a VPN interface that is not Tailscale
+// replacing one that was) never listens; the status says why.
+func TestStartRefusesNonTailscaleWithoutOptIn(t *testing.T) {
+	db := store.OpenTest(t)
+	ctx := context.Background()
+	if err := db.Migrate(ctx, "access", schema); err != nil {
+		t.Fatal(err)
+	}
+	port := freePort(t)
+	if _, err := db.ExecContext(ctx, `INSERT INTO access_settings(id, enabled, bind_address, port, allow_non_tailscale) VALUES(1, 1, '127.0.0.1', ?, 0)`, port); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := New(ctx, db, events.New(), rpc.NewTestServer(t), Options{AllowLoopback: true, interfaces: func() ([]rawInterface, error) { return lan, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	ra, _ := svc.RemoteAccess()
+	if !ra.GetEnabled() || len(ra.GetUrls()) != 0 || ra.GetError() != notTailscaleError("127.0.0.1") {
+		t.Fatalf("start: %v", ra)
+	}
+	if _, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", fmt.Sprint(port))); err == nil {
+		t.Fatal("listening on a non-Tailscale address without the opt-in")
+	}
+}
+
+// Settings from before allow_non_tailscale: on at a non-Tailscale address
+// keeps working (opt-in set); anything else starts with it off.
+func TestMigrateAllowNonTailscale(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		bind    string
+		ifaces  []rawInterface
+		allow   bool
+	}{
+		{"on at a LAN address", true, "127.0.0.1", lan, true},
+		{"on at a tailscale* interface", true, "127.0.0.1", []rawInterface{{name: "tailscale0", up: true, loopback: true, addrs: addrs("127.0.0.1")}}, false},
+		{"on at a Tailscale range, interface down", true, "100.101.102.103", nil, false},
+		{"off at a LAN address", false, "127.0.0.1", lan, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := store.OpenTest(t)
+			if err := db.Migrate(ctx, "access", schema[:2]); err != nil {
+				t.Fatal(err)
+			}
+			port := freePort(t)
+			if _, err := db.ExecContext(ctx, `INSERT INTO access_settings(id, enabled, bind_address, port) VALUES(1, ?, ?, ?)`, tc.enabled, tc.bind, port); err != nil {
+				t.Fatal(err)
+			}
+			ifaces := tc.ifaces
+			svc, err := New(ctx, db, events.New(), rpc.NewTestServer(t), Options{AllowLoopback: true, interfaces: func() ([]rawInterface, error) { return ifaces, nil }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer svc.Close()
+			ra, _ := svc.RemoteAccess()
+			if ra.GetAllowNonTailscale() != tc.allow {
+				t.Fatalf("allow_non_tailscale = %v, want %v", ra.GetAllowNonTailscale(), tc.allow)
+			}
+			var stored int
+			db.QueryRowContext(ctx, `SELECT allow_non_tailscale FROM access_settings`).Scan(&stored)
+			if stored != map[bool]int{false: 0, true: 1}[tc.allow] {
+				t.Fatalf("stored %d", stored)
+			}
+			if tc.name == "on at a LAN address" && (len(ra.GetUrls()) != 1 || ra.GetError() != "") {
+				t.Fatalf("working setup broke on upgrade: %v", ra)
+			}
+		})
+	}
+	// A fresh install stores false.
+	db := store.OpenTest(t)
+	svc, err := New(ctx, db, events.New(), rpc.NewTestServer(t), Options{AllowLoopback: true, interfaces: func() ([]rawInterface, error) { return lan, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	if ra, _ := svc.RemoteAccess(); ra.GetAllowNonTailscale() {
+		t.Fatal("fresh install allows non-Tailscale addresses")
 	}
 }
 

@@ -395,6 +395,32 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     }
   });
 
+  it("takes a non-Tailscale address for remote access only with the opt-in", async () => {
+    const ra = await client.getRemoteAccess();
+    expect(ra.allowNonTailscale).toBe(false);
+    const lan = ra.interfaces.find((i) => !i.isTailscale && i.addresses.some((a) => !a.includes(":")));
+    if (!lan) return; // this machine has no such address
+    const bindAddress = lan.addresses.find((a) => !a.includes(":"))!;
+    const busy = createServer();
+    await new Promise<void>((r) => busy.listen(0, bindAddress, r));
+    const port = (busy.address() as AddressInfo).port;
+    await new Promise<void>((r) => busy.close(() => r()));
+    await expect(client.setRemoteAccess({ enabled: true, bindAddress, port })).rejects.toMatchObject({
+      code: ErrorCode.INVALID_ARGUMENT,
+      message: `${bindAddress} is not a Tailscale address; turn on 'Allow a non-Tailscale address' to use it`,
+    });
+    const on = await client.setRemoteAccess({ enabled: true, bindAddress, port, allowNonTailscale: true });
+    expect(on.allowNonTailscale).toBe(true);
+    expect(on.error).toBe("");
+    expect(on.urls).toEqual([`http://${bindAddress}:${port}/`]);
+    // The opt-in cannot be dropped under a live listener.
+    await expect(client.setRemoteAccess({ enabled: true, bindAddress, port, allowNonTailscale: false })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    await client.setRemoteAccess({ enabled: false, bindAddress, port, allowNonTailscale: true });
+    const off = await client.setRemoteAccess({ enabled: false, bindAddress, port, allowNonTailscale: false });
+    expect(off.allowNonTailscale).toBe(false);
+    expect(off.urls).toEqual([]);
+  });
+
   it("reads a vault's link graph", async () => {
     const folder = join(dir, "graph-vault");
     mkdirSync(join(folder, "Topics"), { recursive: true });

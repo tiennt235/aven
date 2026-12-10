@@ -239,13 +239,13 @@ export class AssistantStore {
   }
 
   /** Puts a card's new state in its thread; a new pending card from the bus tells the inbox. */
-  private upsertAction(a: AssistantAction, fromBus = false): void {
+  private upsertAction(a: AssistantAction, fromBus = false, force = false): void {
     const view = this.state.views.get(a.threadId);
     if (view) {
       const i = view.actions.findIndex((x) => x.id === a.id);
       const actions = [...view.actions];
       if (i < 0) actions.push(a);
-      else if (actions[i]!.status === AssistantActionStatus.PENDING || a.status !== AssistantActionStatus.PENDING) actions[i] = a;
+      else if (force || actions[i]!.status === AssistantActionStatus.PENDING || a.status !== AssistantActionStatus.PENDING) actions[i] = a;
       this.setView(a.threadId, { actions });
     }
     if (fromBus && a.status === AssistantActionStatus.PENDING && !this.announced.has(a.id)) {
@@ -448,11 +448,12 @@ export class AssistantStore {
   // --- action cards ---
 
   /**
-   * Run (the stored parameters, as this client) or Dismiss. The card shows
+   * Run (the stored parameters, as this client) or Dismiss. With apply, Run
+   * does that first and tells the daemon only when it succeeded. The card shows
    * running at once; the daemon's answer (or another window's event) sets
    * the rest. A second click while it runs does nothing.
    */
-  async resolveAction(a: AssistantAction, run: boolean): Promise<void> {
+  async resolveAction(a: AssistantAction, run: boolean, apply?: () => Promise<void>): Promise<void> {
     const client = this.client;
     if (!client || a.status !== AssistantActionStatus.PENDING) return;
     const actionErrors = new Map(this.state.actionErrors);
@@ -470,6 +471,18 @@ export class AssistantStore {
       if (p.errors.length) return fail(`Not run: ${p.errors.join(" ")}`);
     }
     if (run) this.upsertAction({ ...a, status: AssistantActionStatus.RUNNING });
+    // Actions the client carries out (an agent profile's Save): first here, and
+    // only once that worked does the daemon mark the card done.
+    if (run && apply) {
+      try {
+        await apply();
+      } catch (e) {
+        if (this.client !== client) return;
+        // Back to pending: the daemon never heard of it.
+        this.upsertAction(a, false, true);
+        return fail(`Not saved: ${describeError(e)}`);
+      }
+    }
     try {
       const done = await client.resolveAssistantAction(a.id, run);
       this.upsertAction(done);

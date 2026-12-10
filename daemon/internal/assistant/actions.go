@@ -233,6 +233,9 @@ func (s *Service) execute1(ctx context.Context, o rpc.Origin, a *avenv1.Assistan
 	if out, ok, err := themeResult(a); ok {
 		return out, err
 	}
+	if out, ok, err := profileResult(a); ok {
+		return out, err
+	}
 	f, machine, err := actionFrame(a)
 	if err != nil {
 		return "", err

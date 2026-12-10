@@ -11,12 +11,14 @@ import {
   emptyDraft,
   emptyMcp,
   fromDraft,
+  kindLabel,
   toDraft,
   type McpDraft,
   type ProfileDraft,
 } from "./draft.js";
 import "./profiles.css";
 import { KindIcon } from "../kinds/kindIcons.js";
+import type { ProfileDraftRequest } from "../view.js";
 import { ICON } from "../icons.js";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
@@ -31,22 +33,37 @@ export interface ProfilesPanelProps {
   client: ProfilesClient;
   /** Changes each time quick create asks for a new profile: the New menu opens. */
   openNew?: number | undefined;
+  /** AVEN's Edit…: open this profile unsaved; a saved one of that name when replace. */
+  draft?: ProfileDraftRequest | undefined;
+  /** Saved elsewhere (AVEN's Save): reload, then select it. */
+  saved?: { name: string; seq: number } | undefined;
 }
 
 /**
  * The selected profile's name, or a new profile: blank, or prefilled from a
  * template. seq keys the editor, so picking New again starts over.
  */
-type Selection = { name: string } | { template: AgentProfile | null; seq: number } | null;
+type Selection =
+  | { name: string; /** Unsaved edits from AVEN to show over the saved profile. */ draft?: AgentProfile; seq?: number }
+  | { template: AgentProfile | null; seq: number; fromAssistant?: boolean }
+  | null;
 
 /**
  * Agent profiles: the list (with files that failed to parse), an editor
  * with a form and a raw YAML tab, Save/Delete, and a preview of what the
  * profile runs.
  */
-export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
+export function ProfilesPanel({ client, openNew, draft, saved }: ProfilesPanelProps) {
   const [list, setList] = useState<AgentProfileList | null>(null);
-  const [sel, setSel] = useState<Selection>(null);
+  const [sel, setSel] = useState<Selection>(() => draftSelection(draft));
+  // A newer draft (Edit… again) replaces what the editor shows.
+  const draftSeq = useRef(draft?.seq);
+  useEffect(() => {
+    if (draft && draft.seq !== draftSeq.current) {
+      draftSeq.current = draft.seq;
+      setSel(draftSelection(draft));
+    }
+  }, [draft]);
   const [templates, setTemplates] = useState<AgentProfile[] | null>(null);
   const [templatesError, setTemplatesError] = useState("");
   const load = useAction();
@@ -61,6 +78,14 @@ export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const savedSeq = useRef(saved?.seq);
+  useEffect(() => {
+    if (saved && saved.seq !== savedSeq.current) {
+      savedSeq.current = saved.seq;
+      void reload().then(() => setSel({ name: saved.name }));
+    }
+  }, [saved, reload]);
 
   // Templates only fill the New menu: without them, Blank still works.
   useEffect(() => {
@@ -78,7 +103,7 @@ export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
   const selected = selectedName !== null ? list?.profiles.find((p) => p.name === selectedName) : undefined;
   const items = useRef<HTMLUListElement>(null);
   const roving = useRoving(items, ".profile-item");
-  const startNew = (template: AgentProfile | null) => setSel((s) => ({ template, seq: s && "seq" in s ? s.seq + 1 : 0 }));
+  const startNew = (template: AgentProfile | null) => setSel((s) => ({ template, seq: s && "template" in s ? s.seq + 1 : 0 }));
 
   return (
     <div className="profiles">
@@ -123,12 +148,13 @@ export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
         ) : null}
       </aside>
       <section className="profiles-main">
-        {sel && "seq" in sel ? (
+        {sel && "template" in sel ? (
           <ProfileEditor
             key={`new-${sel.seq}`}
             client={client}
             profile={null}
             template={sel.template}
+            fromAssistant={sel.fromAssistant}
             existing={list?.profiles.map((p) => p.name) ?? []}
             onSaved={async (p) => {
               await reload();
@@ -138,9 +164,10 @@ export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
           />
         ) : selected ? (
           <ProfileEditor
-            key={selected.name}
+            key={`${selected.name}-${sel && "name" in sel ? (sel.seq ?? "") : ""}`}
             client={client}
             profile={selected}
+            proposed={sel && "name" in sel ? sel.draft : undefined}
             onSaved={async () => {
               await reload();
             }}
@@ -155,6 +182,12 @@ export function ProfilesPanel({ client, openNew }: ProfilesPanelProps) {
       </section>
     </div>
   );
+}
+
+/** Where AVEN's draft opens: over the saved profile it replaces, or as a new one. */
+function draftSelection(d: ProfileDraftRequest | undefined): Selection {
+  if (!d) return null;
+  return d.replace ? { name: d.profile.name, draft: d.profile, seq: d.seq } : { template: d.profile, seq: d.seq, fromAssistant: true };
 }
 
 /**
@@ -200,14 +233,12 @@ function NewProfileMenu({
   );
 }
 
-function kindLabel(id: string): string {
-  return KINDS.find((k) => k.id === id)?.label ?? id;
-}
-
 function ProfileEditor({
   client,
   profile,
   template = null,
+  proposed,
+  fromAssistant = false,
   existing = [],
   onSaved,
   onDeleted,
@@ -216,24 +247,32 @@ function ProfileEditor({
   profile: AgentProfile | null;
   /** Prefills a new profile; ignored when editing one. */
   template?: AgentProfile | null;
+  /** Unsaved values to show over profile (AVEN's Edit…). */
+  proposed?: AgentProfile | undefined;
+  /** The template is AVEN's proposal, not a built-in one. */
+  fromAssistant?: boolean | undefined;
   /** Names already taken; a new profile may not reuse one. */
   existing?: string[];
   onSaved: (p: AgentProfile) => Promise<void> | void;
   onDeleted: () => Promise<void> | void;
 }) {
   const [draft, setDraft] = useState<ProfileDraft>(() => {
-    const from = profile ?? template;
+    const from = (profile && proposed) ?? profile ?? template;
     return from ? toDraft(from) : emptyDraft();
   });
+  const draftFromAssistant = Boolean((profile && proposed) || fromAssistant);
   const [tab, setTab] = useState<"form" | "yaml">("form");
   const [problems, setProblems] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(Boolean(profile && proposed));
   const save = useAction();
 
   // A reload after saving brings a new profile object: show what was stored.
+  // Not the first one: that may carry AVEN's unsaved draft.
+  const shown = useRef(profile);
   useEffect(() => {
-    if (profile) {
+    if (profile && profile !== shown.current) {
+      shown.current = profile;
       setDraft(toDraft(profile));
       setDirty(false);
     }
@@ -276,6 +315,11 @@ function ProfileEditor({
         <h2 className="mono">{profile ? profile.name : "New profile"}</h2>
         {profile ? <span className="muted small mono">{profile.path}</span> : null}
       </div>
+      {draftFromAssistant && (dirty || !profile) ? (
+        <p className="profile-draft-note" role="status">
+          {profile ? "AVEN's proposed changes, not saved yet. Save replaces the profile; picking another profile drops them." : "AVEN's proposed profile, not saved yet."}
+        </p>
+      ) : null}
       <div className="tabs profile-tabs" role="tablist" aria-label="Profile editor" onKeyDown={tablistKeys}>
         <div className={`tab${tab === "form" ? " active" : ""}`}>
           <button type="button" role="tab" aria-selected={tab === "form"} className="tab-label" onClick={() => setTab("form")}>

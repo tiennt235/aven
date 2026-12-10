@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
@@ -131,6 +132,8 @@ func (r remoteRecorder) Call(ctx context.Context, machineID string, f *avenv1.Cl
 	case *avenv1.ClientFrame_ListAgentKinds:
 		// An older avend: it names the flag but has no get_agent_settings.
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentKindList{AgentKindList: &avenv1.AgentKindList{Kinds: []*avenv1.AgentKind{{Id: "claude-code", Command: "claude", Installed: true, SkipPermissionsFlag: "--dangerously-skip-permissions"}}}}}, nil
+	case *avenv1.ClientFrame_ListAgentProfiles:
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: &avenv1.AgentProfileList{}}}, nil
 	case *avenv1.ClientFrame_StartAgent:
 		if err := r.rec.record(f); err != nil {
 			return nil, err
@@ -556,5 +559,100 @@ func TestInjectedInstructionOnlyProposes(t *testing.T) {
 				t.Errorf("streamed %d cards", cards)
 			}
 		})
+	}
+}
+
+// profileOf reads the profile a save_agent_profile card stores.
+func profileOf(t *testing.T, h *harness, id string) (profileParams, *avenv1.AgentProfile) {
+	t.Helper()
+	a, err := h.s.action(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p profileParams
+	if err := json.Unmarshal([]byte(a.ParamsJson), &p); err != nil {
+		t.Fatal(err)
+	}
+	prof := &avenv1.AgentProfile{}
+	if err := protojson.Unmarshal(p.Profile, prof); err != nil {
+		t.Fatalf("stored profile %s: %v", p.Profile, err)
+	}
+	return p, prof
+}
+
+func TestSaveAgentProfileProposes(t *testing.T) {
+	h, rec := newActionHarness(t, t.TempDir(), "")
+	r, _ := h.liveRun(t)
+
+	// New, from a template: given fields replace the template's, the rest stay.
+	out := h.propose(t, r, "save_agent_profile", `{"name":"go-reviewer","template":"reviewer","model":"sonnet","system_prompt":"  Review Go code.  ","mcp_servers":{"docs":{"url":"https://docs.example/mcp"}}}`)
+	if out.Title != "Create agent profile go-reviewer" {
+		t.Errorf("title %q", out.Title)
+	}
+	p, prof := profileOf(t, h, out.ActionID)
+	want := &avenv1.AgentProfile{Name: "go-reviewer", Kind: "claude-code", Model: "sonnet", SystemPrompt: "Review Go code.", PermissionMode: "plan",
+		AllowedTools: []string{"Read", "Grep"}, McpServers: map[string]*avenv1.McpServer{"docs": {Url: "https://docs.example/mcp"}}}
+	if p.Replace || p.Template != "reviewer" || len(p.Changes) != 0 || !proto.Equal(prof, want) {
+		t.Errorf("template merge: %+v\n%v\nwant %v", p, prof, want)
+	}
+
+	// A saved profile's name: Save replaces it, fields left out keep their
+	// saved values, the card lists what changes, and the path is not sent.
+	out = h.propose(t, r, "save_agent_profile", `{"name":"pr-reviewer","model":"sonnet","allowed_tools":["Read","Bash(git *)"],"skip_permissions":false}`)
+	if out.Title != "Replace agent profile pr-reviewer" {
+		t.Errorf("title %q", out.Title)
+	}
+	p, prof = profileOf(t, h, out.ActionID)
+	wantChanges := []string{"Model: opus → sonnet", "Skips permission prompts: machine setting → no", "Allowed tools: +Bash(git *)"}
+	if !p.Replace || strings.Join(p.Changes, "|") != strings.Join(wantChanges, "|") || prof.SystemPrompt != "Review the diff." || prof.Path != "" || prof.SkipPermissions == nil || *prof.SkipPermissions {
+		t.Errorf("replace: %+v %v", p, prof)
+	}
+
+	// A new name on a remote machine.
+	out = h.propose(t, r, "save_agent_profile", `{"machine":"buildbox","name":"fixer","kind":"claude-code","permission_mode":"acceptEdits"}`)
+	a, _ := h.s.action(t.Context(), out.ActionID)
+	if a.MachineId != "mch_1" || out.Title != "Create agent profile fixer" {
+		t.Errorf("remote: %v", a)
+	}
+
+	// Save is the client's: Run marks the card done and calls nothing.
+	got := h.resolve(out.ActionID, true).GetAssistantAction()
+	if got.GetStatus() != avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE || !strings.Contains(got.GetResultJson(), `"summary":"Created agent profile fixer"`) ||
+		!strings.Contains(got.GetResultJson(), `"applied_by":"client"`) || !strings.Contains(got.GetResultJson(), "aven://page/profiles?machine=mch_1") {
+		t.Errorf("resolve: %v", got)
+	}
+	if calls := rec.ran(); len(calls) != 0 {
+		t.Errorf("save_agent_profile ran %v", calls)
+	}
+}
+
+func TestSaveAgentProfileValidation(t *testing.T) {
+	h, rec := newActionHarness(t, t.TempDir(), "")
+	r, _ := h.liveRun(t)
+	for _, c := range []struct{ args, want string }{
+		{`{"kind":"claude-code"}`, "name is required"},
+		{`{"name":"  ","kind":"claude-code"}`, "name is required"},
+		{`{"name":"Bad Name","kind":"claude-code"}`, "lower-case letters"},
+		{`{"name":"x"}`, "kind is required"},
+		{`{"name":"x","kind":"aider"}`, `no agent kind "aider"`},
+		{`{"name":"x","kind":"codex"}`, "Codex is not installed"},
+		{`{"name":"x","template":"nope"}`, `no template "nope" (templates: reviewer)`},
+		{`{"name":"x","kind":"claude-code","permission_mode":"yolo"}`, "not a Claude Code mode"},
+		{`{"name":"x","kind":"claude-code","description":"two\nlines"}`, "description must be one line"},
+		{`{"name":"x","kind":"claude-code","env":{"BAD KEY":"1"}}`, "not a variable name"},
+		{`{"name":"x","kind":"claude-code","mcp_servers":{"m":{}}}`, "needs either command or url"},
+		{`{"name":"x","kind":"claude-code","system_prompt":"` + strings.Repeat("x", maxBodyChars+1) + `"}`, "longer than"},
+		{`{"name":"pr-reviewer","model":"opus"}`, "nothing to change"},
+		{`{"name":"x","kind":"claude-code","path":"/etc/passwd"}`, "unknown field"},
+		{`{"machine":"mars","name":"x","kind":"claude-code"}`, `no machine named "mars"`},
+	} {
+		text, isErr := h.tool(t, r, "save_agent_profile", c.args)
+		if !isErr || !strings.Contains(text, c.want) {
+			t.Errorf("save_agent_profile(%.80s) = %q (error %v), want %q", c.args, text, isErr, c.want)
+		}
+	}
+	d, _ := h.s.GetThread(t.Context(), r.threadID)
+	if len(d.Actions) != 0 || len(rec.ran()) != 0 {
+		t.Errorf("refused proposals left %v, ran %v", d.Actions, rec.ran())
 	}
 }

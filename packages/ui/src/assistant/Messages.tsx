@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronRight, CircleAlert, CircleCheck, CircleSlash, ExternalLink, Play } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, CircleSlash, ExternalLink, Play, Save } from "lucide-react";
 import type { AssistantAction, AssistantMessage, AssistantToolCall } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
 import { actionParams, actionResult, actionState, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
 import type { LiveRun } from "./store.js";
 import { isThemeAction, themeProposal } from "../theme/proposal.js";
 import { ThemeSwatch } from "../theme/ThemeSwatch.js";
+import { KindIcon } from "../kinds/kindIcons.js";
+import { kindLabel } from "../profiles/draft.js";
+import { firstLines, isProfileAction, profileProposal, type ProfileProposal } from "./profileProposal.js";
 
 type Render = (md: string) => string;
 let renderer: Promise<Render> | null = null;
@@ -98,9 +101,18 @@ const stateLabel = { pending: "Waiting for you", running: "Running", done: "Done
  * then Run or Dismiss. Nothing happens until Run. The card is focusable,
  * and its buttons are reached with Tab; no shortcut runs an action.
  */
-export function ActionCard({ action: a, error, onResolve, onOpenLink, onOpenUrl }: { action: AssistantAction; error?: string; onResolve: (a: AssistantAction, run: boolean) => void } & LinkProps) {
+export function ActionCard({
+  action: a,
+  error,
+  onResolve,
+  onSaveProfile,
+  onEditProfile,
+  onOpenLink,
+  onOpenUrl,
+}: { action: AssistantAction; error?: string; onResolve: (a: AssistantAction, run: boolean) => void } & ProfileCardHandlers & LinkProps) {
   const state = actionState(a);
-  const params = actionParams(a);
+  const profile = isProfileAction(a) ? profileProposal(a) : null;
+  const params = profile ? [] : actionParams(a);
   const result = state === "done" ? actionResult(a) : null;
   const titleId = `act-${a.id}-title`;
   return (
@@ -111,13 +123,14 @@ export function ActionCard({ action: a, error, onResolve, onOpenLink, onOpenUrl 
         </h3>
         <span id={`act-${a.id}-state`} className={`tag asst-card-state ${state}`}>
           {state === "running" ? <span className="spinner" aria-hidden /> : null}
-          {stateLabel[state]}
+          {profile && state === "running" ? "Saving" : stateLabel[state]}
         </span>
       </header>
       <p className="asst-card-where">
         on {a.machineName || "this computer"}
       </p>
-      <dl className="asst-params">
+      {profile ? <ProfileCardBody p={profile} /> : null}
+      <dl className="asst-params" hidden={params.length === 0}>
         {params.map((p) => (
           <div key={p.label} className={p.long ? "long" : ""}>
             <dt>{p.label}</dt>
@@ -134,7 +147,21 @@ export function ActionCard({ action: a, error, onResolve, onOpenLink, onOpenUrl 
         ))}
       </dl>
       {isThemeAction(a) ? <ThemeCardPreview action={a} /> : null}
-      {state === "pending" || state === "running" ? (
+      {profile && (state === "pending" || state === "running") ? (
+        <div className="asst-card-actions">
+          <button type="button" className="btn primary small-btn" disabled={state === "running" || !profile.profile || !onSaveProfile} onClick={() => onSaveProfile?.(a, profile)}>
+            <Icon icon={Save} size={ICON.sm} />
+            Save
+          </button>
+          <button type="button" className="btn small-btn" disabled={state === "running" || !profile.profile || !onEditProfile} onClick={() => onEditProfile?.(a, profile)}>
+            Edit…
+          </button>
+          <button type="button" className="btn ghost small-btn" disabled={state === "running"} onClick={() => onResolve(a, false)}>
+            Dismiss
+          </button>
+          <span className="asst-card-note">{state === "running" ? "Saving…" : "Nothing is saved until you click Save."}</span>
+        </div>
+      ) : state === "pending" || state === "running" ? (
         <div className="asst-card-actions">
           <button type="button" className="btn primary small-btn" disabled={state === "running"} onClick={() => onResolve(a, true)}>
             <Icon icon={Play} size={ICON.sm} />
@@ -178,7 +205,7 @@ export function ActionCard({ action: a, error, onResolve, onOpenLink, onOpenUrl 
       {state === "dismissed" ? (
         <p className="asst-card-outcome muted">
           <Icon icon={CircleSlash} size={ICON.sm} />
-          Dismissed. Nothing ran.
+          {profile ? "Dismissed. Nothing was saved." : "Dismissed. Nothing ran."}
         </p>
       ) : null}
       {error ? (
@@ -187,6 +214,107 @@ export function ActionCard({ action: a, error, onResolve, onOpenLink, onOpenUrl 
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** What a save_agent_profile card's Save and Edit… do. */
+export interface ProfileCardHandlers {
+  /** Save the proposed profile on the action's machine, then mark the card done. */
+  onSaveProfile?: (a: AssistantAction, p: ProfileProposal) => void;
+  /** Open the Agent profiles page with the proposal as an unsaved draft. */
+  onEditProfile?: (a: AssistantAction, p: ProfileProposal) => void;
+}
+
+/**
+ * A proposed agent profile, compactly: name, agent (with its product mark),
+ * model, permission mode, the first lines of its instructions, a line for
+ * the rest, and what it replaces in the saved profile of that name.
+ */
+function ProfileCardBody({ p }: { p: ProfileProposal }) {
+  const prof = p.profile;
+  if (!prof) return <p className="asst-card-error">The proposed profile could not be read. Ask AVEN again.</p>;
+  const instr = firstLines(prof.systemPrompt);
+  const mcp = Object.keys(prof.mcpServers).sort();
+  const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
+  const extras = [
+    count(prof.allowedTools.length, "allowed tool"),
+    count(prof.disallowedTools.length, "blocked tool"),
+    mcp.length ? `MCP: ${mcp.join(", ")}` : "",
+    prof.initialPrompt ? "initial prompt" : "",
+    count(prof.extraArgs.length, "extra argument"),
+    count(Object.keys(prof.env).length, "environment variable"),
+    prof.newWorktree ? "new worktree per run" : "",
+  ].filter(Boolean);
+  return (
+    <>
+      <dl className="asst-params">
+        <div>
+          <dt>Name</dt>
+          <dd className="mono">{prof.name}</dd>
+        </div>
+        <div>
+          <dt>Agent</dt>
+          <dd className="asst-profile-agent">
+            <KindIcon kind={prof.kind} size={ICON.sm} />
+            {kindLabel(prof.kind)}
+          </dd>
+        </div>
+        <div>
+          <dt>Model</dt>
+          <dd className={prof.model ? "mono" : "asst-dim"}>{prof.model || "CLI default"}</dd>
+        </div>
+        <div>
+          <dt>Permission mode</dt>
+          <dd className={prof.permissionMode ? "mono" : "asst-dim"}>{prof.permissionMode || "CLI default"}</dd>
+        </div>
+        {prof.skipPermissions !== undefined ? (
+          <div>
+            <dt>Skips permission prompts</dt>
+            <dd>{prof.skipPermissions ? "yes" : "no"}</dd>
+          </div>
+        ) : null}
+        {p.template ? (
+          <div>
+            <dt>From template</dt>
+            <dd className="mono">{p.template}</dd>
+          </div>
+        ) : null}
+        {extras.length ? (
+          <div>
+            <dt>Also</dt>
+            <dd>{extras.join(" · ")}</dd>
+          </div>
+        ) : null}
+        {instr.text ? (
+          <div className="long">
+            <dt>Instructions</dt>
+            <dd>
+              <pre className="asst-param-long asst-profile-instr" tabIndex={0} aria-label="Instructions">
+                {instr.text}
+                {instr.more ? "\n…" : ""}
+              </pre>
+            </dd>
+          </div>
+        ) : (
+          <div>
+            <dt>Instructions</dt>
+            <dd className="asst-dim">none</dd>
+          </div>
+        )}
+      </dl>
+      {p.replace ? (
+        <div className="asst-profile-replace">
+          <p>
+            Replaces the saved profile <span className="mono">{prof.name}</span>:
+          </p>
+          <ul aria-label="Changes">
+            {p.changes.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -252,7 +380,7 @@ export function UserBubble({ text }: { text: string }) {
 }
 
 /** Cards in a message, with what Run and Dismiss do. */
-export interface CardProps {
+export interface CardProps extends ProfileCardHandlers {
   actionErrors: ReadonlyMap<string, string>;
   onResolve: (a: AssistantAction, run: boolean) => void;
 }
@@ -281,7 +409,15 @@ export function AssistantBubble({
       {live && !thinking ? <span className="asst-cursor" aria-hidden /> : null}
       <AppLinks tools={tools} onOpenLink={links.onOpenLink} />
       {actions.map((a) => (
-        <ActionCard key={a.id} action={a} error={cards.actionErrors.get(a.id)} onResolve={cards.onResolve} {...links} />
+        <ActionCard
+          key={a.id}
+          action={a}
+          error={cards.actionErrors.get(a.id)}
+          onResolve={cards.onResolve}
+          onSaveProfile={cards.onSaveProfile}
+          onEditProfile={cards.onEditProfile}
+          {...links}
+        />
       ))}
     </div>
   );

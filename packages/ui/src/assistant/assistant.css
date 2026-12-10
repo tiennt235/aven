@@ -194,3 +194,11 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
 .asst-theme-warn summary, .asst-theme-json summary { cursor: pointer; color: var(--muted-foreground); min-height: 24px; display: list-item; }
 .asst-theme-warn ul { margin: 4px 0 0; padding-left: 18px; }
 .asst-theme-json pre { margin-top: 4px; }
+
+/* save_agent_profile card: the profile compactly, then what it replaces. */
+.asst-profile-agent { display: inline-flex; align-items: center; gap: 6px; }
+.asst-params dd.asst-dim { color: var(--muted-foreground); }
+.asst-profile-instr { max-height: 96px; }
+.asst-profile-replace { font-size: var(--text-xs); border-top: 1px solid var(--border); padding-top: 8px; }
+.asst-profile-replace p { margin: 0 0 4px; color: var(--muted-foreground); }
+.asst-profile-replace ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; overflow-wrap: anywhere; }

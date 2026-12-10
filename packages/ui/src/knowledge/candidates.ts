@@ -53,6 +53,8 @@ export interface Candidate {
   source: CandidateSource;
   /** The agent's remarks on the distill that proposed it. */
   remarks?: string;
+  /** The distill that proposed it; its notes share one kept source. */
+  distillId?: string;
   createdAt: number;
   decidedAt?: number;
   commitSha?: string;
@@ -66,6 +68,32 @@ export interface NewCandidate {
 }
 
 const PREFIX = "aven.knowledge.candidates.";
+/** Kept sources, one key per vault: distill id → KeptDistillSource. */
+const SOURCES_PREFIX = "aven.knowledge.sources.";
+
+/** A distill's material, as the daemon returned it (KeptSource). */
+export interface KeptSourceData {
+  path: string;
+  title: string;
+  kind: string;
+  project: string;
+  created: string;
+  url: string;
+  body: string;
+  truncated: boolean;
+}
+
+/** The material of one distill and whether to save it with its notes. */
+export interface KeptDistillSource {
+  source: KeptSourceData;
+  /** The per-distill toggle; undefined follows the vault's "Keep distill sources". */
+  keep?: boolean;
+}
+
+/** The fields of a KeptSource message, without protobuf bookkeeping. */
+export function keptSourceData(s: KeptSourceData): KeptSourceData {
+  return { path: s.path, title: s.title, kind: s.kind, project: s.project, created: s.created, url: s.url, body: s.body, truncated: s.truncated };
+}
 
 /** Scalar frontmatter keys of a note ("key: value" lines); {} without frontmatter. */
 export function frontmatter(markdown: string): Record<string, string> {
@@ -95,6 +123,7 @@ type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem" | "
 
 export class CandidateStore {
   private cache = new Map<string, Candidate[]>();
+  private sourceCache = new Map<string, Record<string, KeptDistillSource>>();
   private subs = new Set<() => void>();
   private seq = 0;
   private version = 0;
@@ -107,6 +136,9 @@ export class CandidateStore {
     globalThis.addEventListener?.("storage", (e: StorageEvent) => {
       if (e.key?.startsWith(PREFIX)) {
         this.cache.delete(e.key.slice(PREFIX.length));
+        this.changed();
+      } else if (e.key?.startsWith(SOURCES_PREFIX)) {
+        this.sourceCache.delete(e.key.slice(SOURCES_PREFIX.length));
         this.changed();
       }
     });
@@ -148,9 +180,39 @@ export class CandidateStore {
   /** Drafts awaiting review, over every vault (the Knowledge count). */
   draftCount = (): number => this.vaultIds().reduce((n, id) => n + this.list(id).filter((c) => c.status === "draft").length, 0);
 
+  /** The distill's kept source, when it returned one. */
+  keptSource(vaultId: string, distillId: string | undefined): KeptDistillSource | undefined {
+    return distillId ? this.sources(vaultId)[distillId] : undefined;
+  }
+
+  /** The per-distill "save the source" toggle. */
+  setKeepSource(vaultId: string, distillId: string, keep: boolean): void {
+    const all = this.sources(vaultId);
+    const s = all[distillId];
+    if (!s) return;
+    this.writeSources(vaultId, { ...all, [distillId]: { ...s, keep } });
+    this.changed();
+  }
+
+  /** The daemon saved the source at path (reused by later saves of the same distill). */
+  sourceSaved(vaultId: string, distillId: string, path: string): void {
+    const all = this.sources(vaultId);
+    const s = all[distillId];
+    if (!s || !path || s.source.path === path) return;
+    this.writeSources(vaultId, { ...all, [distillId]: { ...s, source: { ...s.source, path } } });
+    this.changed();
+  }
+
   /** Adds a distill's proposed notes as drafts; returns them. */
-  add(vaultId: string, notes: NewCandidate[], source: CandidateSource, opts: { project?: string; remarks?: string } = {}): Candidate[] {
+  add(
+    vaultId: string,
+    notes: NewCandidate[],
+    source: CandidateSource,
+    opts: { project?: string; remarks?: string; kept?: KeptSourceData } = {},
+  ): Candidate[] {
     const at = this.now();
+    const distillId = `d-${at.toString(36)}-${(this.seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    if (opts.kept && opts.kept.body.trim()) this.writeSources(vaultId, { ...this.sources(vaultId), [distillId]: { source: opts.kept } });
     const added = notes.map(
       (n): Candidate => ({
         id: `${at.toString(36)}-${(this.seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -162,6 +224,7 @@ export class CandidateStore {
         ...candidateMeta(n.markdown, n.path, opts.project),
         source,
         ...(opts.remarks ? { remarks: opts.remarks } : {}),
+        distillId,
         createdAt: at,
       }),
     );
@@ -233,7 +296,36 @@ export class CandidateStore {
     } catch {
       // Storage full or unavailable: keep them for this run.
     }
+    // A source goes when the last candidate of its distill does.
+    const all = this.sources(vaultId);
+    const live = new Set(list.map((c) => c.distillId));
+    const kept = Object.fromEntries(Object.entries(all).filter(([id]) => live.has(id)));
+    if (Object.keys(kept).length !== Object.keys(all).length) this.writeSources(vaultId, kept);
     this.changed();
+  }
+
+  private sources(vaultId: string): Record<string, KeptDistillSource> {
+    let s = this.sourceCache.get(vaultId);
+    if (!s) {
+      try {
+        s = JSON.parse(this.storage?.getItem(SOURCES_PREFIX + vaultId) ?? "{}") as Record<string, KeptDistillSource>;
+        if (!s || typeof s !== "object" || Array.isArray(s)) s = {};
+      } catch {
+        s = {};
+      }
+      this.sourceCache.set(vaultId, s);
+    }
+    return s;
+  }
+
+  private writeSources(vaultId: string, all: Record<string, KeptDistillSource>): void {
+    this.sourceCache.set(vaultId, all);
+    try {
+      if (Object.keys(all).length) this.storage?.setItem(SOURCES_PREFIX + vaultId, JSON.stringify(all));
+      else this.storage?.removeItem(SOURCES_PREFIX + vaultId);
+    } catch {
+      // Storage full: the source stays for this run only.
+    }
   }
 
   private changed(): void {

@@ -5,6 +5,7 @@ import {
   DistillDraftSchema,
   DraftNoteSchema,
   GraphNoteSchema,
+  KeptSourceSchema,
   LintIssueSchema,
   SaveNotesResultSchema,
   VaultSchema,
@@ -144,9 +145,15 @@ class FakeClient {
   async distill() {
     return this.draft;
   }
+  sourcePath = "";
   async saveNotes(req: unknown) {
     this.saves.push(req);
-    return create(SaveNotesResultSchema, { commitSha: `${this.saves.length}123456789abcdef`, pushed: true, error: this.saveError });
+    return create(SaveNotesResultSchema, {
+      commitSha: `${this.saves.length}123456789abcdef`,
+      pushed: true,
+      error: this.saveError,
+      sourcePath: this.sourcePath,
+    });
   }
   async getVaultGraph() {
     return [create(GraphNoteSchema, { path: "a.md", title: "a" })];
@@ -227,6 +234,74 @@ describe("KnowledgePage review", () => {
     expect(within(screen.getByRole("region", { name: "Approved (2)" })).getByText("Retry budget")).toBeTruthy();
   });
 
+  it("saves the distill's source with its notes, unless the per-distill toggle is off", async () => {
+    const store = new CandidateStore(memoryStorage());
+    const client = new FakeClient();
+    client.vaults = [create(VaultSchema, { ...brain, keepSources: true })];
+    const source = create(KeptSourceSchema, {
+      path: "Sources/2026-12-10 Why retry budgets.md",
+      title: "Why retry budgets",
+      kind: "import",
+      created: "2026-12-10",
+      body: "me: why retry budgets?\n",
+    });
+    client.draft = create(DistillDraftSchema, { ...client.draft, source });
+    client.sourcePath = source.path;
+    page(store, { initialSource: { kind: "paste", text: "me: why retry budgets?" } }, client);
+    await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
+    fireEvent.click(screen.getByRole("button", { name: "Distill" }));
+
+    // The vault keeps sources: the toggle starts on and names the file.
+    const toggle = (await screen.findByLabelText("Keep the source")) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(screen.getByText("Sources/2026-12-10 Why retry budgets.md")).toBeTruthy();
+    expect(screen.getByText(/23 B/)).toBeTruthy();
+
+    // One card alone: the source goes with it.
+    fireEvent.click(within(screen.getByRole("article", { name: "Candidate: Retry budget" })).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(client.saves).toHaveLength(1));
+    expect(client.saves[0]).toMatchObject({
+      commitMessage: "distill: Retry budget",
+      keepSource: true,
+      source: { path: "Sources/2026-12-10 Why retry budgets.md", body: "me: why retry budgets?\n" },
+    });
+
+    // Turned off for this distill: the rest saves without it.
+    fireEvent.click(screen.getByLabelText("Keep the source"));
+    expect(screen.getByText(/Not saved: the notes keep no copy/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve 2 selected" }));
+    await waitFor(() => expect(client.saves).toHaveLength(2));
+    expect(client.saves[1]).toMatchObject({ keepSource: false, source: { path: "Sources/2026-12-10 Why retry budgets.md" } });
+
+    // The source stays with the distill's candidates and goes with the last of them.
+    const id = store.list("vlt_brain")[0]!.distillId;
+    expect(store.keptSource("vlt_brain", id)?.keep).toBe(false);
+    store.clear("vlt_brain", "approved");
+    expect(store.keptSource("vlt_brain", id)).toBeUndefined();
+  });
+
+  it("starts the source toggle off for a vault that keeps no sources, and shows none for old drafts", async () => {
+    const store = new CandidateStore(memoryStorage());
+    store.add("vlt_brain", [{ path: "Inbox/Old.md", markdown: "# Old", append: false }], { label: "pasted chat" });
+    const client = new FakeClient();
+    client.draft = create(DistillDraftSchema, {
+      ...client.draft,
+      source: create(KeptSourceSchema, { path: "Sources/x.md", body: "x", truncated: true }),
+    });
+    page(store, {}, client);
+    await screen.findByRole("article", { name: "Candidate: Old" });
+    expect(screen.queryByLabelText("Keep the source")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Distill" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Paste" }));
+    fireEvent.change(screen.getByLabelText(/Pasted/), { target: { value: "me: hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Distill" }));
+    // Only the new distill has a source.
+    const toggle = (await screen.findByLabelText("Keep the source")) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    expect(screen.getByText(/cut at 200 KB/)).toBeTruthy();
+  });
+
   it("records the terminal session a selection was distilled from", async () => {
     const store = new CandidateStore(memoryStorage());
     page(store, { initialSource: { kind: "terminal", text: "$ go test ./...", label: "terminal selection" }, sourceSessionId: "ses_9", machine: "m_build" });
@@ -298,7 +373,9 @@ describe("KnowledgePage review", () => {
     page(store, {}, client);
     const card = await screen.findByRole("article", { name: "Candidate: SameSite cookies" });
     const warnings = await within(card).findByRole("region", { name: "Obsidian checks for SameSite cookies" });
-    expect(warnings.textContent).toContain("2 Obsidian warnings");
+    expect(warnings.textContent).toContain("2 checks");
+    expect(within(warnings).getByText("Property")).toBeTruthy();
+    expect(within(warnings).getByText("Link")).toBeTruthy();
     expect(warnings.textContent).toContain("1 fixable");
     expect(within(warnings).getByText("L6")).toBeTruthy();
     expect(within(warnings).getByText(/matches no note/)).toBeTruthy();

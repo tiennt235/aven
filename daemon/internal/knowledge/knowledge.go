@@ -18,6 +18,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -70,6 +72,9 @@ var schema = []string{
 		error TEXT NOT NULL DEFAULT '',
 		created_at INTEGER NOT NULL
 	)`,
+	// "Keep distill sources": 1 on, 0 off, NULL follows the layout (on when
+	// the vault has a Sources/ folder).
+	`ALTER TABLE vaults ADD COLUMN keep_sources INTEGER`,
 }
 
 // New migrates the knowledge schema and returns the service.
@@ -188,17 +193,32 @@ type vaultRow struct {
 	managed bool
 }
 
-const vaultCols = `id, name, remote_url, path, inbox_folder, default_for_project_ids, managed, last_synced_at, error`
+const vaultCols = `id, name, remote_url, path, inbox_folder, default_for_project_ids, managed, last_synced_at, error, keep_sources`
 
 func scanVault(sc interface{ Scan(...any) error }) (*vaultRow, error) {
 	v := &vaultRow{Vault: &avenv1.Vault{}}
 	var ids string
-	if err := sc.Scan(&v.Id, &v.Name, &v.RemoteUrl, &v.Path, &v.InboxFolder, &ids, &v.managed, &v.LastSyncedAtUnixMs, &v.Error); err != nil {
+	var keep sql.NullBool
+	if err := sc.Scan(&v.Id, &v.Name, &v.RemoteUrl, &v.Path, &v.InboxFolder, &ids, &v.managed, &v.LastSyncedAtUnixMs, &v.Error, &keep); err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(ids), &v.DefaultForProjectIds)
 	v.Managed = v.managed
+	if keep.Valid {
+		v.KeepSources = keep.Bool
+	} else {
+		v.KeepSources = hasSourcesFolder(v.Path)
+	}
 	return v, nil
+}
+
+// sourcesFolder is where kept distill sources go.
+const sourcesFolder = "Sources"
+
+// hasSourcesFolder: the vault's layout has a Sources/ folder.
+func hasSourcesFolder(root string) bool {
+	fi, err := os.Stat(filepath.Join(root, sourcesFolder))
+	return err == nil && fi.IsDir()
 }
 
 func (s *Service) vault(ctx context.Context, id string) (*vaultRow, error) {

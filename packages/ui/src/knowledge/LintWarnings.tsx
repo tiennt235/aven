@@ -71,7 +71,7 @@ export function LintWarnings({ title, lint, onFix }: { title: string; lint: Draf
       <div className="kn-lint-head">
         <span className="kn-lint-mark" aria-hidden="true" />
         <span className="kn-lint-count">
-          {n === 1 ? "1 Obsidian warning" : `${n} Obsidian warnings`}
+          {n === 1 ? "1 check" : `${n} checks`}
           {fixable ? <span className="muted"> · {fixable === n ? "all fixable" : `${fixable} fixable`}</span> : null}
         </span>
         {lint.fixedMarkdown ? (
@@ -94,10 +94,27 @@ function LintRow({ issue, chip }: { issue: LintIssue; chip: boolean }) {
   return (
     <li>
       <span className="kn-lint-line mono">{issue.line ? `L${issue.line}` : "note"}</span>
+      <span className="kn-lint-kind">{kindLabel(issue.code)}</span>
       <span className="kn-lint-msg">{dataSpans(issue.message)}</span>
       {chip && issue.fixable ? <span className="kn-lint-fix">fix</span> : <span />}
     </li>
   );
+}
+
+/** What a finding is about, from its code. */
+const KIND_LABELS: Record<string, string> = {
+  frontmatter: "Frontmatter",
+  property: "Property",
+  tag: "Tag",
+  link: "Link",
+  alias_link: "Link",
+  mention: "Suggested link",
+  callout: "Callout",
+  embed: "Embed",
+};
+
+export function kindLabel(code: string): string {
+  return KIND_LABELS[code] ?? (code ? code[0]!.toUpperCase() + code.slice(1).replace(/_/g, " ") : "Check");
 }
 
 /** Wikilinks, Markdown links and quoted values in a message are data: set them in mono. */

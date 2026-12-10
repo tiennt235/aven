@@ -18,6 +18,7 @@ import {
   graphSummary,
   obsidianUrl,
   searchGraph,
+  sparseLinks,
   type GraphOptions,
   type NoteData,
 } from "./model.js";
@@ -55,6 +56,8 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
   const [mode, setMode] = useState<"graph" | "list">("graph");
   const [selected, setSelected] = useState<string | null>(null);
   const canvas = useRef<GraphCanvasHandle>(null);
+  // Tags follow the vault (on when it has few links) until the user sets them.
+  const tagsSet = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -79,7 +82,11 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
     setNotes({ state: "loading" });
     setSelected(null);
     client.getVaultGraph(vaultId).then(
-      (n) => live && setNotes({ state: "ready", value: n }),
+      (n) => {
+        if (!live) return;
+        setNotes({ state: "ready", value: n });
+        if (!tagsSet.current) setOptions((o) => ({ ...o, showTags: sparseLinks(n) }));
+      },
       (e) => live && setNotes({ state: "error", error: describeError(e) }),
     );
     return () => {
@@ -150,7 +157,14 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
         <Filter label="Tag" all="All tags" values={values.tags} value={options.tag} onChange={(v) => set("tag", v)} format={(t) => `#${t}`} />
         <Filter label="Kind" all="All kinds" values={values.kinds} value={options.kind} onChange={(v) => set("kind", v)} />
         <div className="kg-toggles" role="group" aria-label="Show">
-          <Toggle label="Tags" checked={options.showTags} onChange={(v) => set("showTags", v)} />
+          <Toggle
+            label="Tags"
+            checked={options.showTags}
+            onChange={(v) => {
+              tagsSet.current = true;
+              set("showTags", v);
+            }}
+          />
           <Toggle label="Sources" checked={options.showSources} onChange={(v) => set("showSources", v)} />
           <Toggle label="Unresolved" checked={options.showUnresolved} onChange={(v) => set("showUnresolved", v)} />
         </div>

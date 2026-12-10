@@ -27,6 +27,10 @@ message Vault {
   // Aven made the folder (a clone or a new GitHub repo under its vault
   // root): remove_vault may delete it with delete_clone.
   bool managed = 10;
+  // save_notes writes each distill's material to Sources/ and links its
+  // notes to it (on for vaults Aven created; for imported vaults only when
+  // their layout has Sources/ or the user turns it on).
+  bool keep_sources = 11;
 }
 
 message VaultList {
@@ -55,6 +59,8 @@ message UpdateVaultRequest {
   string name = 2;
   string inbox_folder = 3;
   repeated string default_for_project_ids = 4;
+  // "Keep distill sources"; unset keeps the current setting.
+  optional bool keep_sources = 5;
 }
 
 message RemoveVaultRequest {
@@ -208,7 +214,8 @@ message DraftNote {
 // One problem lint found in a draft note: frontmatter, tags, links,
 // callouts or embeds that Obsidian would not read as intended.
 message LintIssue {
-  // frontmatter, property, tag, link, alias_link, callout or embed.
+  // frontmatter, property, tag, link, alias_link, mention (a plain
+  // mention a fix turns into a link), callout or embed.
   string code = 1;
   string message = 2;
   // 1-based line in the markdown; 0 for the whole note.
@@ -257,6 +264,27 @@ message DistillDraft {
   repeated DraftNote notes = 1;
   // What the CLI said besides the notes, if anything.
   string remarks = 2;
+  // The material the notes came from, for Sources/ on save.
+  KeptSource source = 3;
+}
+
+// A distill's material as a Sources/ note: frontmatter from the fields,
+// the body as given (transcripts and terminal text in fences), cut at
+// 200 KB.
+message KeptSource {
+  // Proposed vault path, Sources/<date> <short title>.md.
+  string path = 1;
+  string title = 2;
+  // claude-code, codex, terminal, import or web; several joined by ", ".
+  string kind = 3;
+  string project = 4;
+  // YYYY-MM-DD.
+  string created = 5;
+  // The page, when a source was a web page.
+  string url = 6;
+  string body = 7;
+  // The body was cut at the size cap.
+  bool truncated = 8;
 }
 
 message SaveNotesRequest {
@@ -265,6 +293,12 @@ message SaveNotesRequest {
   // Defaults to "distill: <first title>".
   string commit_message = 3;
   bool push = 4;
+  // The distill's material (DistillDraft.source). save_notes writes it to
+  // Sources/ in the same commit and adds sources: ["[[<file>]]"] to every
+  // new note, when keep_source is true, or unset and the vault keeps
+  // sources. A file already at the path with the same content is reused.
+  KeptSource source = 5;
+  optional bool keep_source = 6;
 }
 
 message SaveNotesResult {
@@ -274,4 +308,6 @@ message SaveNotesResult {
   string error = 3;
   // Vault-relative paths written by this call.
   repeated string paths = 4;
+  // The Sources/ note the notes link to; "" when no source was kept.
+  string source_path = 5;
 }

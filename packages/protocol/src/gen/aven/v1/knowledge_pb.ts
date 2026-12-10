@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/knowledge.proto.
  */
 export const file_aven_v1_knowledge: GenFile = /*@__PURE__*/
-  fileDesc("ChdhdmVuL3YxL2tub3dsZWRnZS5wcm90bxIHYXZlbi52MSLOAQoFVmF1bHQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEgwKBHBhdGgYBCABKAkSFAoMaW5ib3hfZm9sZGVyGAUgASgJEh8KF2RlZmF1bHRfZm9yX3Byb2plY3RfaWRzGAYgAygJEh4KFmxhc3Rfc3luY2VkX2F0X3VuaXhfbXMYByABKAMSDQoFZXJyb3IYCCABKAkSEgoKbm90ZV9jb3VudBgJIAEoDRIPCgdtYW5hZ2VkGAogASgIIisKCVZhdWx0TGlzdBIeCgZ2YXVsdHMYASADKAsyDi5hdmVuLnYxLlZhdWx0IhMKEUxpc3RWYXVsdHNSZXF1ZXN0Io0BChNDb25uZWN0VmF1bHRSZXF1ZXN0EgwKBG5hbWUYASABKAkSFAoKcmVtb3RlX3VybBgCIAEoCUgAEhQKCmxvY2FsX3BhdGgYAyABKAlIABIcChJjcmVhdGVfZ2l0aHViX3JlcG8YBCABKAlIABIUCgxpbmJveF9mb2xkZXIYBSABKAlCCAoGc291cmNlImsKElVwZGF0ZVZhdWx0UmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhQKDGluYm94X2ZvbGRlchgDIAEoCRIfChdkZWZhdWx0X2Zvcl9wcm9qZWN0X2lkcxgEIAMoCSI8ChJSZW1vdmVWYXVsdFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkSFAoMZGVsZXRlX2Nsb25lGAIgASgIIiQKEFN5bmNWYXVsdFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkiNgoJVmF1bHROb3RlEgwKBHBhdGgYASABKAkSDQoFdGl0bGUYAiABKAkSDAoEdGFncxgDIAMoCSIvCgpWYXVsdEluZGV4EiEKBW5vdGVzGAEgAygLMhIuYXZlbi52MS5WYXVsdE5vdGUiKAoUR2V0VmF1bHRJbmRleFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkijgEKCUdyYXBoTm90ZRIMCgRwYXRoGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBHRhZ3MYAyADKAkSDQoFbGlua3MYBCADKAkSGAoQdW5yZXNvbHZlZF9saW5rcxgFIAMoCRIOCgZzb3VyY2UYBiABKAkSDwoHcHJvamVjdBgHIAEoCRIMCgRraW5kGAggASgJIi8KClZhdWx0R3JhcGgSIQoFbm90ZXMYASADKAsyEi5hdmVuLnYxLkdyYXBoTm90ZSIoChRHZXRWYXVsdEdyYXBoUmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCSKsAQoRVHJhbnNjcmlwdFN1bW1hcnkSDAoEcGF0aBgBIAEoCRIMCgRraW5kGAIgASgJEg0KBXRpdGxlGAMgASgJEgsKA2N3ZBgEIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYBSABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAYgASgDEhUKDW1lc3NhZ2VfY291bnQYByABKA0SEAoIYWdlbnRfaWQYCCABKAkiQQoOVHJhbnNjcmlwdExpc3QSLwoLdHJhbnNjcmlwdHMYASADKAsyGi5hdmVuLnYxLlRyYW5zY3JpcHRTdW1tYXJ5IjQKFkxpc3RUcmFuc2NyaXB0c1JlcXVlc3QSCwoDY3dkGAEgASgJEg0KBWxpbWl0GAIgASgNIlIKEVRyYW5zY3JpcHRNZXNzYWdlEg0KBWluZGV4GAEgASgNEgwKBHJvbGUYAiABKAkSDAoEdGV4dBgDIAEoCRISCgphdF91bml4X21zGAQgASgDImcKClRyYW5zY3JpcHQSKwoHc3VtbWFyeRgBIAEoCzIaLmF2ZW4udjEuVHJhbnNjcmlwdFN1bW1hcnkSLAoIbWVzc2FnZXMYAiADKAsyGi5hdmVuLnYxLlRyYW5zY3JpcHRNZXNzYWdlIiQKFEdldFRyYW5zY3JpcHRSZXF1ZXN0EgwKBHBhdGgYASABKAkikwEKDURpc3RpbGxTb3VyY2USMgoKdHJhbnNjcmlwdBgBIAEoCzIcLmF2ZW4udjEuVHJhbnNjcmlwdFNlbGVjdGlvbkgAEiMKBHRleHQYAiABKAsyEy5hdmVuLnYxLlRleHRTb3VyY2VIABIhCgN1cmwYAyABKAsyEi5hdmVuLnYxLlVybFNvdXJjZUgAQgYKBGtpbmQiGAoJVXJsU291cmNlEgsKA3VybBgBIAEoCSI8ChNUcmFuc2NyaXB0U2VsZWN0aW9uEgwKBHBhdGgYASABKAkSFwoPbWVzc2FnZV9pbmRleGVzGAIgAygNIikKClRleHRTb3VyY2USDQoFbGFiZWwYASABKAkSDAoEdGV4dBgCIAEoCSKDAQoORGlzdGlsbFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkSJwoHc291cmNlcxgCIAMoCzIWLmF2ZW4udjEuRGlzdGlsbFNvdXJjZRIUCgxpbnN0cnVjdGlvbnMYAyABKAkSDAoEa2luZBgEIAEoCRISCgpwcm9qZWN0X2lkGAUgASgJIoEBCglEcmFmdE5vdGUSDAoEcGF0aBgBIAEoCRIQCghtYXJrZG93bhgCIAEoCRIaChJhcHBlbmRfdG9fZXhpc3RpbmcYAyABKAgSIAoEbGludBgEIAMoCzISLmF2ZW4udjEuTGludElzc3VlEhYKDmZpeGVkX21hcmtkb3duGAUgASgJIkkKCUxpbnRJc3N1ZRIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSDAoEbGluZRgDIAEoDRIPCgdmaXhhYmxlGAQgASgIIkcKEExpbnROb3Rlc1JlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkSIQoFbm90ZXMYAiADKAsyEi5hdmVuLnYxLkRyYWZ0Tm90ZSI0Cg9MaW50Tm90ZXNSZXN1bHQSIQoFbm90ZXMYASADKAsyEi5hdmVuLnYxLkRyYWZ0Tm90ZSJGChNBZGRBdmVuVmlld3NSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJEg8KB3JlcGxhY2UYAiABKAgSDAoEcHVzaBgDIAEoCCJmChhFeHBvcnRHcmFwaENhbnZhc1JlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkSKgoJcG9zaXRpb25zGAIgAygLMhcuYXZlbi52MS5DYW52YXNQb3NpdGlvbhIMCgRwdXNoGAMgASgIIjQKDkNhbnZhc1Bvc2l0aW9uEgwKBHBhdGgYASABKAkSCQoBeBgCIAEoARIJCgF5GAMgASgBIkIKDERpc3RpbGxEcmFmdBIhCgVub3RlcxgBIAMoCzISLmF2ZW4udjEuRHJhZnROb3RlEg8KB3JlbWFya3MYAiABKAkibQoQU2F2ZU5vdGVzUmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCRIhCgVub3RlcxgCIAMoCzISLmF2ZW4udjEuRHJhZnROb3RlEhYKDmNvbW1pdF9tZXNzYWdlGAMgASgJEgwKBHB1c2gYBCABKAgiUwoPU2F2ZU5vdGVzUmVzdWx0EhIKCmNvbW1pdF9zaGEYASABKAkSDgoGcHVzaGVkGAIgASgIEg0KBWVycm9yGAMgASgJEg0KBXBhdGhzGAQgAygJQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChdhdmVuL3YxL2tub3dsZWRnZS5wcm90bxIHYXZlbi52MSLkAQoFVmF1bHQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpyZW1vdGVfdXJsGAMgASgJEgwKBHBhdGgYBCABKAkSFAoMaW5ib3hfZm9sZGVyGAUgASgJEh8KF2RlZmF1bHRfZm9yX3Byb2plY3RfaWRzGAYgAygJEh4KFmxhc3Rfc3luY2VkX2F0X3VuaXhfbXMYByABKAMSDQoFZXJyb3IYCCABKAkSEgoKbm90ZV9jb3VudBgJIAEoDRIPCgdtYW5hZ2VkGAogASgIEhQKDGtlZXBfc291cmNlcxgLIAEoCCIrCglWYXVsdExpc3QSHgoGdmF1bHRzGAEgAygLMg4uYXZlbi52MS5WYXVsdCITChFMaXN0VmF1bHRzUmVxdWVzdCKNAQoTQ29ubmVjdFZhdWx0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhQKCnJlbW90ZV91cmwYAiABKAlIABIUCgpsb2NhbF9wYXRoGAMgASgJSAASHAoSY3JlYXRlX2dpdGh1Yl9yZXBvGAQgASgJSAASFAoMaW5ib3hfZm9sZGVyGAUgASgJQggKBnNvdXJjZSKXAQoSVXBkYXRlVmF1bHRSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFAoMaW5ib3hfZm9sZGVyGAMgASgJEh8KF2RlZmF1bHRfZm9yX3Byb2plY3RfaWRzGAQgAygJEhkKDGtlZXBfc291cmNlcxgFIAEoCEgAiAEBQg8KDV9rZWVwX3NvdXJjZXMiPAoSUmVtb3ZlVmF1bHRSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJEhQKDGRlbGV0ZV9jbG9uZRgCIAEoCCIkChBTeW5jVmF1bHRSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJIjYKCVZhdWx0Tm90ZRIMCgRwYXRoGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBHRhZ3MYAyADKAkiLwoKVmF1bHRJbmRleBIhCgVub3RlcxgBIAMoCzISLmF2ZW4udjEuVmF1bHROb3RlIigKFEdldFZhdWx0SW5kZXhSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJIo4BCglHcmFwaE5vdGUSDAoEcGF0aBgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgR0YWdzGAMgAygJEg0KBWxpbmtzGAQgAygJEhgKEHVucmVzb2x2ZWRfbGlua3MYBSADKAkSDgoGc291cmNlGAYgASgJEg8KB3Byb2plY3QYByABKAkSDAoEa2luZBgIIAEoCSIvCgpWYXVsdEdyYXBoEiEKBW5vdGVzGAEgAygLMhIuYXZlbi52MS5HcmFwaE5vdGUiKAoUR2V0VmF1bHRHcmFwaFJlcXVlc3QSEAoIdmF1bHRfaWQYASABKAkirAEKEVRyYW5zY3JpcHRTdW1tYXJ5EgwKBHBhdGgYASABKAkSDAoEa2luZBgCIAEoCRINCgV0aXRsZRgDIAEoCRILCgNjd2QYBCABKAkSGgoSc3RhcnRlZF9hdF91bml4X21zGAUgASgDEhoKEnVwZGF0ZWRfYXRfdW5peF9tcxgGIAEoAxIVCg1tZXNzYWdlX2NvdW50GAcgASgNEhAKCGFnZW50X2lkGAggASgJIkEKDlRyYW5zY3JpcHRMaXN0Ei8KC3RyYW5zY3JpcHRzGAEgAygLMhouYXZlbi52MS5UcmFuc2NyaXB0U3VtbWFyeSI0ChZMaXN0VHJhbnNjcmlwdHNSZXF1ZXN0EgsKA2N3ZBgBIAEoCRINCgVsaW1pdBgCIAEoDSJSChFUcmFuc2NyaXB0TWVzc2FnZRINCgVpbmRleBgBIAEoDRIMCgRyb2xlGAIgASgJEgwKBHRleHQYAyABKAkSEgoKYXRfdW5peF9tcxgEIAEoAyJnCgpUcmFuc2NyaXB0EisKB3N1bW1hcnkYASABKAsyGi5hdmVuLnYxLlRyYW5zY3JpcHRTdW1tYXJ5EiwKCG1lc3NhZ2VzGAIgAygLMhouYXZlbi52MS5UcmFuc2NyaXB0TWVzc2FnZSIkChRHZXRUcmFuc2NyaXB0UmVxdWVzdBIMCgRwYXRoGAEgASgJIpMBCg1EaXN0aWxsU291cmNlEjIKCnRyYW5zY3JpcHQYASABKAsyHC5hdmVuLnYxLlRyYW5zY3JpcHRTZWxlY3Rpb25IABIjCgR0ZXh0GAIgASgLMhMuYXZlbi52MS5UZXh0U291cmNlSAASIQoDdXJsGAMgASgLMhIuYXZlbi52MS5VcmxTb3VyY2VIAEIGCgRraW5kIhgKCVVybFNvdXJjZRILCgN1cmwYASABKAkiPAoTVHJhbnNjcmlwdFNlbGVjdGlvbhIMCgRwYXRoGAEgASgJEhcKD21lc3NhZ2VfaW5kZXhlcxgCIAMoDSIpCgpUZXh0U291cmNlEg0KBWxhYmVsGAEgASgJEgwKBHRleHQYAiABKAkigwEKDkRpc3RpbGxSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJEicKB3NvdXJjZXMYAiADKAsyFi5hdmVuLnYxLkRpc3RpbGxTb3VyY2USFAoMaW5zdHJ1Y3Rpb25zGAMgASgJEgwKBGtpbmQYBCABKAkSEgoKcHJvamVjdF9pZBgFIAEoCSKBAQoJRHJhZnROb3RlEgwKBHBhdGgYASABKAkSEAoIbWFya2Rvd24YAiABKAkSGgoSYXBwZW5kX3RvX2V4aXN0aW5nGAMgASgIEiAKBGxpbnQYBCADKAsyEi5hdmVuLnYxLkxpbnRJc3N1ZRIWCg5maXhlZF9tYXJrZG93bhgFIAEoCSJJCglMaW50SXNzdWUSDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEgwKBGxpbmUYAyABKA0SDwoHZml4YWJsZRgEIAEoCCJHChBMaW50Tm90ZXNSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJEiEKBW5vdGVzGAIgAygLMhIuYXZlbi52MS5EcmFmdE5vdGUiNAoPTGludE5vdGVzUmVzdWx0EiEKBW5vdGVzGAEgAygLMhIuYXZlbi52MS5EcmFmdE5vdGUiRgoTQWRkQXZlblZpZXdzUmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCRIPCgdyZXBsYWNlGAIgASgIEgwKBHB1c2gYAyABKAgiZgoYRXhwb3J0R3JhcGhDYW52YXNSZXF1ZXN0EhAKCHZhdWx0X2lkGAEgASgJEioKCXBvc2l0aW9ucxgCIAMoCzIXLmF2ZW4udjEuQ2FudmFzUG9zaXRpb24SDAoEcHVzaBgDIAEoCCI0Cg5DYW52YXNQb3NpdGlvbhIMCgRwYXRoGAEgASgJEgkKAXgYAiABKAESCQoBeRgDIAEoASJnCgxEaXN0aWxsRHJhZnQSIQoFbm90ZXMYASADKAsyEi5hdmVuLnYxLkRyYWZ0Tm90ZRIPCgdyZW1hcmtzGAIgASgJEiMKBnNvdXJjZRgDIAEoCzITLmF2ZW4udjEuS2VwdFNvdXJjZSKHAQoKS2VwdFNvdXJjZRIMCgRwYXRoGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBGtpbmQYAyABKAkSDwoHcHJvamVjdBgEIAEoCRIPCgdjcmVhdGVkGAUgASgJEgsKA3VybBgGIAEoCRIMCgRib2R5GAcgASgJEhEKCXRydW5jYXRlZBgIIAEoCCK8AQoQU2F2ZU5vdGVzUmVxdWVzdBIQCgh2YXVsdF9pZBgBIAEoCRIhCgVub3RlcxgCIAMoCzISLmF2ZW4udjEuRHJhZnROb3RlEhYKDmNvbW1pdF9tZXNzYWdlGAMgASgJEgwKBHB1c2gYBCABKAgSIwoGc291cmNlGAUgASgLMhMuYXZlbi52MS5LZXB0U291cmNlEhgKC2tlZXBfc291cmNlGAYgASgISACIAQFCDgoMX2tlZXBfc291cmNlImgKD1NhdmVOb3Rlc1Jlc3VsdBISCgpjb21taXRfc2hhGAEgASgJEg4KBnB1c2hlZBgCIAEoCBINCgVlcnJvchgDIAEoCRINCgVwYXRocxgEIAMoCRITCgtzb3VyY2VfcGF0aBgFIAEoCUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * @generated from message aven.v1.Vault
@@ -78,6 +78,15 @@ export type Vault = Message<"aven.v1.Vault"> & {
    * @generated from field: bool managed = 10;
    */
   managed: boolean;
+
+  /**
+   * save_notes writes each distill's material to Sources/ and links its
+   * notes to it (on for vaults Aven created; for imported vaults only when
+   * their layout has Sources/ or the user turns it on).
+   *
+   * @generated from field: bool keep_sources = 11;
+   */
+  keepSources: boolean;
 };
 
 /**
@@ -194,6 +203,13 @@ export type UpdateVaultRequest = Message<"aven.v1.UpdateVaultRequest"> & {
    * @generated from field: repeated string default_for_project_ids = 4;
    */
   defaultForProjectIds: string[];
+
+  /**
+   * "Keep distill sources"; unset keeps the current setting.
+   *
+   * @generated from field: optional bool keep_sources = 5;
+   */
+  keepSources?: boolean | undefined;
 };
 
 /**
@@ -784,7 +800,8 @@ export const DraftNoteSchema: GenMessage<DraftNote> = /*@__PURE__*/
  */
 export type LintIssue = Message<"aven.v1.LintIssue"> & {
   /**
-   * frontmatter, property, tag, link, alias_link, callout or embed.
+   * frontmatter, property, tag, link, alias_link, mention (a plain
+   * mention a fix turns into a link), callout or embed.
    *
    * @generated from field: string code = 1;
    */
@@ -966,6 +983,13 @@ export type DistillDraft = Message<"aven.v1.DistillDraft"> & {
    * @generated from field: string remarks = 2;
    */
   remarks: string;
+
+  /**
+   * The material the notes came from, for Sources/ on save.
+   *
+   * @generated from field: aven.v1.KeptSource source = 3;
+   */
+  source?: KeptSource | undefined;
 };
 
 /**
@@ -974,6 +998,72 @@ export type DistillDraft = Message<"aven.v1.DistillDraft"> & {
  */
 export const DistillDraftSchema: GenMessage<DistillDraft> = /*@__PURE__*/
   messageDesc(file_aven_v1_knowledge, 31);
+
+/**
+ * A distill's material as a Sources/ note: frontmatter from the fields,
+ * the body as given (transcripts and terminal text in fences), cut at
+ * 200 KB.
+ *
+ * @generated from message aven.v1.KeptSource
+ */
+export type KeptSource = Message<"aven.v1.KeptSource"> & {
+  /**
+   * Proposed vault path, Sources/<date> <short title>.md.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * claude-code, codex, terminal, import or web; several joined by ", ".
+   *
+   * @generated from field: string kind = 3;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string project = 4;
+   */
+  project: string;
+
+  /**
+   * YYYY-MM-DD.
+   *
+   * @generated from field: string created = 5;
+   */
+  created: string;
+
+  /**
+   * The page, when a source was a web page.
+   *
+   * @generated from field: string url = 6;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string body = 7;
+   */
+  body: string;
+
+  /**
+   * The body was cut at the size cap.
+   *
+   * @generated from field: bool truncated = 8;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message aven.v1.KeptSource.
+ * Use `create(KeptSourceSchema)` to create a new message.
+ */
+export const KeptSourceSchema: GenMessage<KeptSource> = /*@__PURE__*/
+  messageDesc(file_aven_v1_knowledge, 32);
 
 /**
  * @generated from message aven.v1.SaveNotesRequest
@@ -1000,6 +1090,21 @@ export type SaveNotesRequest = Message<"aven.v1.SaveNotesRequest"> & {
    * @generated from field: bool push = 4;
    */
   push: boolean;
+
+  /**
+   * The distill's material (DistillDraft.source). save_notes writes it to
+   * Sources/ in the same commit and adds sources: ["[[<file>]]"] to every
+   * new note, when keep_source is true, or unset and the vault keeps
+   * sources. A file already at the path with the same content is reused.
+   *
+   * @generated from field: aven.v1.KeptSource source = 5;
+   */
+  source?: KeptSource | undefined;
+
+  /**
+   * @generated from field: optional bool keep_source = 6;
+   */
+  keepSource?: boolean | undefined;
 };
 
 /**
@@ -1007,7 +1112,7 @@ export type SaveNotesRequest = Message<"aven.v1.SaveNotesRequest"> & {
  * Use `create(SaveNotesRequestSchema)` to create a new message.
  */
 export const SaveNotesRequestSchema: GenMessage<SaveNotesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 32);
+  messageDesc(file_aven_v1_knowledge, 33);
 
 /**
  * @generated from message aven.v1.SaveNotesResult
@@ -1036,6 +1141,13 @@ export type SaveNotesResult = Message<"aven.v1.SaveNotesResult"> & {
    * @generated from field: repeated string paths = 4;
    */
   paths: string[];
+
+  /**
+   * The Sources/ note the notes link to; "" when no source was kept.
+   *
+   * @generated from field: string source_path = 5;
+   */
+  sourcePath: string;
 };
 
 /**
@@ -1043,5 +1155,5 @@ export type SaveNotesResult = Message<"aven.v1.SaveNotesResult"> & {
  * Use `create(SaveNotesResultSchema)` to create a new message.
  */
 export const SaveNotesResultSchema: GenMessage<SaveNotesResult> = /*@__PURE__*/
-  messageDesc(file_aven_v1_knowledge, 33);
+  messageDesc(file_aven_v1_knowledge, 34);
 

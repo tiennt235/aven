@@ -154,7 +154,8 @@ describe("Files tab: file tabs", () => {
     expect(fileTabNames()).toEqual(["README.md (preview)"]);
     expect(within(strip()).getByRole("tab", { name: "README.md (preview)" }).getAttribute("aria-selected")).toBe("true");
     expect(within(strip()).getByRole("tab", { name: "zsh" }).getAttribute("aria-selected")).toBe("false");
-    expect((main().querySelector(".terminals") as HTMLElement).hidden).toBe(true);
+    // The file is in front: the terminal pane behind it is hidden.
+    expect((main().querySelector(".terminal-pane") as HTMLElement).hidden).toBe(true);
 
     fireEvent.click(await row(/^src/));
     fireEvent.click(await row("util.ts"));
@@ -168,7 +169,7 @@ describe("Files tab: file tabs", () => {
 
     fireEvent.click(within(strip()).getByRole("tab", { name: "zsh" }));
     expect(within(strip()).getByRole("tab", { name: "zsh" }).getAttribute("aria-selected")).toBe("true");
-    expect((main().querySelector(".terminals") as HTMLElement).hidden).toBe(false);
+    expect((main().querySelector(".terminal-pane") as HTMLElement).hidden).toBe(false);
     expect(fileTabNames()).toEqual(["util.ts", "README.md (preview)"]);
 
     fireEvent.click(within(strip()).getByRole("button", { name: "Close util.ts" }));

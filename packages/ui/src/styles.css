@@ -1309,11 +1309,10 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 
 /* --- worktree file tabs, file tree and search (Files tab of the context panel) --- */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.terminals[hidden], .file-tabs-body[hidden], .file-tab-pane[hidden], .file-tree[hidden] { display: none; }
+.terminals[hidden], .file-tab-pane[hidden], .file-tree[hidden] { display: none; }
 .file-tab .file-tab-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .file-tab.preview .file-tab-name { font-style: italic; }
 .file-tab .dirty-dot { width: 6px; height: 6px; }
-.file-tabs-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .file-tab-pane { flex: 1; min-width: 0; min-height: 0; display: flex; }
 .file-tab-pane > .file-viewer { flex: 1; }
 

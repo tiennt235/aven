@@ -75,7 +75,7 @@ export function ProjectsPage({
       ))}
       <section className="panel add-project-cta" aria-label="Add project">
         <div className="row">
-          <p className="grow quiet">Add a folder that is already on a machine, or clone a repository onto one.</p>
+          <p className="grow quiet">Add a folder that is already on a machine, clone a repository onto one, or start a new one.</p>
           <button type="button" className="btn primary" onClick={() => addProject(addOn?.id ?? machine)}>
             Add project…
           </button>

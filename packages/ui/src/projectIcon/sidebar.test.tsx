@@ -28,11 +28,11 @@ describe("project icons", () => {
     await within(sidebar()).findByText("notes");
     await waitFor(() => expect(rowOf("aven").querySelector("img.project-icon")?.getAttribute("src")).toBe("data:image/png;base64,iVBORw=="));
     // An owner without an avatar (offline, unknown) falls back quietly.
-    await waitFor(() => expect(d.callsOf("getGithubAvatar").map((c) => c.owner)).toContain("someone-offline"));
+    await waitFor(() => expect(d.callsOf("getGithubAvatar").map((c) => (c as { owner: string }).owner)).toContain("someone-offline"));
     expect(rowOf("my-tools").querySelector("svg.project-icon text")?.textContent).toBe("MT");
     expect(rowOf("notes").querySelector("svg.project-icon text")?.textContent).toBe("NO");
     // No remote: nothing asked.
-    expect(d.callsOf("getGithubAvatar").map((c) => c.owner).sort()).toEqual(["acme", "someone-offline"]);
+    expect(d.callsOf("getGithubAvatar").map((c) => (c as { owner: string }).owner).sort()).toEqual(["acme", "someone-offline"]);
     // Decorative: the row's name is still the project name.
     expect(within(sidebar()).getByRole("button", { name: "aven" })).toBe(rowOf("aven"));
   });

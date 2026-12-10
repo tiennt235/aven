@@ -1028,7 +1028,8 @@ export class FakeDaemon {
       case "getGithubAvatar": {
         const data = this.avatars.get(x.value.owner.toLowerCase());
         if (!data) throw new Fail(ErrorCode.NOT_FOUND, `no avatar for ${x.value.owner}`);
-        return { case: "githubAvatar", value: { owner: x.value.owner, data, contentType: "image/png" } };
+        const svg = new TextDecoder().decode(data.subarray(0, 4)) === "<svg";
+        return { case: "githubAvatar", value: { owner: x.value.owner, data, contentType: svg ? "image/svg+xml" : "image/png" } };
       }
       case "getProjectSettings":
         return { case: "projectSettings", value: this.projectSettings() };

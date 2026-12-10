@@ -64,9 +64,10 @@ export function shellQuote(p: string): string {
  * space. No Enter. A path can carry a name from the drop or the remote, so it
  * goes through pasteSafe like other outside text: no control key or
  * paste marker gets through. term.paste brackets it when the program asked.
+ * Hidden Unicode stays: without it the path would name another file.
  */
 export function pasteText(paths: string[]): string {
-  return `${pasteSafe(paths.map(shellQuote).join(" ")).text} `;
+  return `${pasteSafe(paths.map(shellQuote).join(" "), { hidden: false }).text} `;
 }
 
 /** A name a dropped file can take as one path segment. */

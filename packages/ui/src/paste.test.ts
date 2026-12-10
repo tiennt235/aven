@@ -33,3 +33,62 @@ describe("displaySafe", () => {
     expect(displaySafe("Fix the login redirect loop")).toBe("Fix the login redirect loop");
   });
 });
+
+describe("hidden Unicode", () => {
+  it("drops bidi controls and counts them", () => {
+    // The classic Trojan Source line: RLO ... LRI ... PDI hides what the code does.
+    const r = pasteSafe("access‮ level⁦ admin⁩ ‎‏؜‪‫‬‭⁧⁨ok");
+    expect(r.text).toBe("access level admin ok");
+    expect(r.removed).toBe("12 hidden Unicode characters (bidi control)");
+    expect(pasteSafe("a‮b‮c").removed).toBe("2 hidden Unicode characters (bidi control)");
+  });
+
+  it("drops zero-width and invisible characters", () => {
+    const r = pasteSafe("﻿de​ploy⁠ ⁡⁢⁣⁤ma­in᠎ x‌y a‍b");
+    expect(r.text).toBe("deploy main xy ab");
+    expect(r.removed).toBe("11 hidden Unicode characters (zero-width, soft hyphen)");
+  });
+
+  it("names control characters and hidden Unicode apart", () => {
+    expect(pasteSafe("a\x07b​c").removed).toBe("1 control character (BEL), 1 hidden Unicode character (zero-width)");
+  });
+
+  it("keeps ZWJ inside emoji sequences only", () => {
+    for (const e of ["👩‍💻", "👨‍👩‍👧‍👦", "👨🏽‍💻", "❤️‍🔥", "🏳️‍🌈", "🧑🏿‍🤝‍🧑🏻"]) {
+      expect(pasteSafe(`ship ${e} it`), e).toEqual({ text: `ship ${e} it`, removed: "" });
+    }
+    expect(pasteSafe("a‍💻 👩‍b ‍").text).toBe("a💻 👩b ");
+    // A hidden character between the emoji goes; the joiner it hid then joins them.
+    expect(pasteSafe("👩​‍💻").text).toBe("👩‍💻");
+  });
+
+  it("keeps ZWNJ in Persian and Hindi words, nowhere else", () => {
+    for (const w of ["می‌خواهم", "क्‌ष", "نامه‌ها"]) {
+      expect(pasteSafe(w), w).toEqual({ text: w, removed: "" });
+    }
+    expect(pasteSafe("ad‌min a‌م").text).toBe("admin aم");
+  });
+
+  it("leaves normal text alone", () => {
+    for (const s of [
+      "Sửa lỗi đăng nhập", // precomposed
+      "Sửa lỗi đăng nhập", // decomposed: combining diacritics
+      "修复登录重定向 ログイン修正 로그인 수정",
+      "✔️ ☑️ ⚠️ 1️⃣ #️⃣", // VS16 and keycaps
+      "👍🏻 👋🏿 🙌🏽", // skin tones
+      "🇻🇳 🏴󠁧󠁢󠁳󠁣󠁴󠁿", // flags, tag sequence
+      "עברית ومرحبا", // right-to-left text without any control
+    ]) {
+      expect(pasteSafe(s), s).toEqual({ text: s, removed: "" });
+      expect(displaySafe(s), s).toBe(s);
+    }
+  });
+
+  it("displaySafe drops them too", () => {
+    expect(displaySafe("Fix‮​ login⁦")).toBe("Fix login");
+  });
+
+  it("can keep them, for a path that must stay as it is", () => {
+    expect(pasteSafe("/tmp/ma­in​\x07", { hidden: false })).toEqual({ text: "/tmp/ma­in​", removed: "1 control character (BEL)" });
+  });
+});

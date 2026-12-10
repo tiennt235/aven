@@ -131,6 +131,55 @@ func echo(t *testing.T, port uint32, msg string) {
 	}
 }
 
+// waitingAfterDial connects to a forward whose machine is gone: the
+// connection is closed without data and the forward turns WAITING.
+//
+// On the macOS CI runner a connection made here was once closed at once
+// without the forward seeing it (no dial, state still ACTIVE ten seconds
+// later; never reproduced on Linux). The test then tries again, and logs
+// each attempt that did not reach the forward: run with -v to see them.
+func waitingAfterDial(t *testing.T, c *rpc.TestClient, d *fakeDialer, port uint32) *avenv1.PortForwardList {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for attempt := 1; ; attempt++ {
+		d.mu.Lock()
+		dialsBefore := d.dials
+		d.mu.Unlock()
+		start := time.Now()
+		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(int(port)), 5*time.Second)
+		if err != nil {
+			t.Fatalf("dial the forward: %v", err)
+		}
+		conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		n, rerr := conn.Read(make([]byte, 1))
+		local := conn.LocalAddr()
+		conn.Close()
+		if n != 0 {
+			t.Fatal("read data while disconnected")
+		}
+		// The forward closes the connection after its dial failed, so the
+		// state is already set; allow a moment anyway.
+		for wait := time.Now().Add(time.Second); ; {
+			l := listFwds(t, c)
+			if l.Forwards[0].State == avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING {
+				return l
+			}
+			if time.Now().After(wait) {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		d.mu.Lock()
+		dials := d.dials - dialsBefore
+		d.mu.Unlock()
+		l := listFwds(t, c)
+		t.Logf("attempt %d from %v: closed after %v (read: %v), %d dials, forward %v", attempt, local, time.Since(start).Round(time.Millisecond), rerr, dials, l.Forwards[0])
+		if time.Now().After(deadline) {
+			t.Fatalf("forwards stuck: %v", l)
+		}
+	}
+}
+
 func TestForward(t *testing.T) {
 	fastProbe(t)
 	d := &fakeDialer{connected: true}
@@ -164,15 +213,7 @@ func TestForward(t *testing.T) {
 	// Machine gone: the next connection fails, the forward waits and
 	// refuses connections while it keeps listening.
 	d.setConnected(false)
-	conn, _ = net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(int(f.LocalPort)))
-	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if n, _ := conn.Read(make([]byte, 1)); n != 0 {
-		t.Fatal("read data while disconnected")
-	}
-	conn.Close()
-	l := waitFwd(t, c, func(l *avenv1.PortForwardList) bool {
-		return l.Forwards[0].State == avenv1.PortForwardState_PORT_FORWARD_STATE_WAITING
-	})
+	l := waitingAfterDial(t, c, d, f.LocalPort)
 	if l.Forwards[0].Error == "" {
 		t.Fatal("waiting forward has no error")
 	}

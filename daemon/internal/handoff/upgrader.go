@@ -47,6 +47,10 @@ func (u *Upgrader) Register(srv *rpc.Server) {
 			u.Log.Warn("upgrade_daemon refused", "err", err)
 			return nil, err
 		}
+		// From before the answer is out, a client that connects waits for
+		// the new build: the old one, whose terminals are frozen, never
+		// serves it.
+		u.Server.StopAccepting()
 		// Stop serving once the answer is written: every connection then
 		// drops and clients reconnect to the new build.
 		rpc.AfterReply(ctx, func() {

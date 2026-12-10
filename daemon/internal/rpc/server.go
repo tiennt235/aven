@@ -109,18 +109,47 @@ type Server struct {
 	// does not close them), dropped at once by a DropOnStop stop.
 	connMu sync.Mutex
 	conns  map[*conn]struct{}
+	// refusing: StopAccepting or a DropOnStop stop began; a connection
+	// that starts serving from then on is closed at once. Guarded by connMu.
+	refusing bool
+	// held are the listeners serve runs, which StopAccepting holds.
+	held map[*holdListener]struct{}
 }
 
-func (s *Server) track(c *conn, on bool) {
+// track adds or removes c; adding fails once new connections are refused.
+func (s *Server) track(c *conn, on bool) bool {
 	s.connMu.Lock()
 	defer s.connMu.Unlock()
 	if s.conns == nil {
 		s.conns = map[*conn]struct{}{}
 	}
-	if on {
-		s.conns[c] = struct{}{}
-	} else {
+	if !on {
 		delete(s.conns, c)
+		return true
+	}
+	if s.refusing {
+		return false
+	}
+	s.conns[c] = struct{}{}
+	return true
+}
+
+// StopAccepting is for a hand-off, before the daemon answers that it
+// will stop: no new connection is served by this process from now on.
+// On the listeners Serve runs they are not accepted: they wait in the
+// socket's queue for the build that takes the socket over. One accepted
+// already (or from another listener) is closed with StatusServiceRestart,
+// and its client reconnects.
+func (s *Server) StopAccepting() {
+	s.connMu.Lock()
+	s.refusing = true
+	held := make([]*holdListener, 0, len(s.held))
+	for l := range s.held {
+		held = append(held, l)
+	}
+	s.connMu.Unlock()
+	for _, l := range held {
+		l.hold()
 	}
 }
 
@@ -140,6 +169,7 @@ const (
 // close frame is out; an exec ends it).
 func (s *Server) dropConns() {
 	s.connMu.Lock()
+	s.refusing = true // a connection not tracked yet must not be missed
 	list := make([]*conn, 0, len(s.conns))
 	for c := range s.conns {
 		list = append(list, c)
@@ -287,7 +317,23 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error { return s.se
 // reconnect to the new daemon).
 func (s *Server) DropOnStop() { s.drop.Store(true) }
 
-func (s *Server) serve(ctx context.Context, ln net.Listener) error {
+func (s *Server) serve(ctx context.Context, inner net.Listener) error {
+	ln := &holdListener{Listener: inner, held: make(chan struct{}), closed: make(chan struct{})}
+	s.connMu.Lock()
+	if s.held == nil {
+		s.held = map[*holdListener]struct{}{}
+	}
+	s.held[ln] = struct{}{}
+	refusing := s.refusing
+	s.connMu.Unlock()
+	if refusing {
+		ln.hold()
+	}
+	defer func() {
+		s.connMu.Lock()
+		delete(s.held, ln)
+		s.connMu.Unlock()
+	}()
 	hs := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
@@ -314,6 +360,54 @@ func (s *Server) serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
+// holdListener is a listener StopAccepting can hold: Accept then takes
+// no more connections (they stay queued in the socket, which a hand-off
+// passes on) and returns net.ErrClosed once the listener is closed.
+type holdListener struct {
+	net.Listener
+	held, closed        chan struct{}
+	holdOnce, closeOnce sync.Once
+}
+
+func (l *holdListener) hold() {
+	l.holdOnce.Do(func() {
+		close(l.held)
+		// Wake an Accept already waiting, without taking a connection.
+		if d, ok := l.Listener.(interface{ SetDeadline(time.Time) error }); ok {
+			_ = d.SetDeadline(time.Unix(1, 0))
+		}
+	})
+}
+
+func (l *holdListener) Accept() (net.Conn, error) {
+	select {
+	case <-l.held:
+		<-l.closed
+		return nil, net.ErrClosed
+	default:
+	}
+	c, err := l.Listener.Accept()
+	if err != nil {
+		select {
+		case <-l.held: // the deadline hold set
+			<-l.closed
+			return nil, net.ErrClosed
+		default:
+		}
+		return nil, err
+	}
+	// Taken after all: it arrived before the hold, or an Accept already
+	// under way missed the deadline (the poller can consume an earlier
+	// readiness notification without checking it). track refuses it with
+	// StatusServiceRestart, so no call runs here and the client reconnects.
+	return c, nil
+}
+
+func (l *holdListener) Close() error {
+	l.closeOnce.Do(func() { close(l.closed) })
+	return l.Listener.Close()
+}
+
 type conn struct {
 	srv     *Server
 	ws      *websocket.Conn
@@ -331,7 +425,11 @@ type conn struct {
 func (c *conn) serve(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
 	c.peer = &Peer{c: c, ctx: ctx}
-	c.srv.track(c, true)
+	if !c.srv.track(c, true) {
+		cancel()
+		_ = c.ws.Close(StatusServiceRestart, "the background service is restarting")
+		return
+	}
 	defer func() {
 		c.srv.track(c, false)
 		cancel()

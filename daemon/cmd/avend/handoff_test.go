@@ -198,6 +198,26 @@ func (c *client) call(t *testing.T, f *avenv1.ClientFrame) *avenv1.ServerFrame {
 	return r
 }
 
+// reconnect connects after an upgrade, as the app does: a connection
+// the stopping build closes with StatusServiceRestart before any call ran
+// (one it accepted in the instant it stopped accepting) is made again.
+// It returns the client and get_info's answer.
+func reconnect(t *testing.T, sock string) (*client, *avenv1.GetInfoResponse) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		c := dialClient(t, sock)
+		r, err := c.next(c.start(t, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetInfo{GetInfo: &avenv1.GetInfoRequest{}}}), 30*time.Second)
+		if err == nil {
+			return c, r.GetGetInfo()
+		}
+		if websocket.CloseStatus(err) != rpc.StatusServiceRestart || time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		t.Logf("reconnecting: %v", err)
+	}
+}
+
 func (c *client) info(t *testing.T) *avenv1.GetInfoResponse {
 	t.Helper()
 	return c.call(t, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetInfo{GetInfo: &avenv1.GetInfoRequest{}}}).GetGetInfo()
@@ -317,8 +337,7 @@ func TestHandoffKeepsSessions(t *testing.T) {
 	for a.until(t, "never printed") {
 	}
 
-	c2 := dialClient(t, d.sock)
-	after := c2.info(t)
+	c2, after := reconnect(t, d.sock)
 	if after.Version != "v0.0.2" || after.Pid != before.Pid || int(after.Pid) != d.cmd.Process.Pid {
 		t.Fatalf("after: %v (before pid %d)", after, before.Pid)
 	}
@@ -358,8 +377,8 @@ func TestHandoffKeepsSessions(t *testing.T) {
 	if r := c2.upgrade(t, newBin); r.GetError() != nil {
 		t.Fatalf("second upgrade: %v", r.GetError())
 	}
-	c3 := dialClient(t, d.sock)
-	if again := c3.info(t); again.Pid != before.Pid || again.LastHandoff.GetFromVersion() != "v0.0.2" {
+	c3, again := reconnect(t, d.sock)
+	if again.Pid != before.Pid || again.LastHandoff.GetFromVersion() != "v0.0.2" {
 		t.Fatalf("after the second upgrade: %v", again)
 	}
 	c3.attach(t, sess.Id, 0).until(t, fmt.Sprintf("tick %d\r", last+6))
@@ -393,8 +412,8 @@ func TestHandoffFDsDoNotLeak(t *testing.T) {
 	if r := c.upgrade(t, newBin); r.GetUpgradeDaemonResult() == nil {
 		t.Fatalf("upgrade_daemon: %v", r)
 	}
-	c2 := dialClient(t, d.sock)
-	if info := c2.info(t); info.Version != "v0.0.2" {
+	c2, info := reconnect(t, d.sock)
+	if info.Version != "v0.0.2" {
 		t.Fatalf("after: %v", info)
 	}
 	after := createSession(t, c2, "{ "+list+"; } >>"+report+" 2>/dev/null; echo listed")
@@ -437,8 +456,8 @@ func TestHandoffExitDuringFreezeKeepsCode(t *testing.T) {
 	if err := os.WriteFile(flag, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c2 := dialClient(t, d.sock)
-	if info := c2.info(t); info.Version != "v0.0.2" {
+	c2, info := reconnect(t, d.sock)
+	if info.Version != "v0.0.2" {
 		t.Fatalf("after: %v", info)
 	}
 	deadline := time.Now().Add(15 * time.Second)
@@ -481,8 +500,7 @@ func TestHandoffExecFailureKeepsServing(t *testing.T) {
 	}
 	for a.until(t, "never printed") {
 	}
-	c2 := dialClient(t, d.sock)
-	info := c2.info(t)
+	c2, info := reconnect(t, d.sock)
 	if info.Version != "v0.0.1" || int(info.Pid) != d.cmd.Process.Pid {
 		t.Fatalf("after: %v", info)
 	}

@@ -28,6 +28,7 @@ import {
 } from "./format.js";
 import { latestPerCli, useMachineStats, useNow, useUsage, type StatsState, type UsageEntry } from "./hooks.js";
 import "./statusbar.css";
+import { KindIcon } from "../kinds/kindIcons.js";
 
 /** Claude Code usage comes only from the avend statusline in sessions Aven started (no credentials, no API calls). */
 export const USAGE_HINT = "Shows after a Claude Code reply in a session started from Aven. Sessions started in other apps or terminals don't report here.";
@@ -387,30 +388,38 @@ function CliUsage({ entry, now, narrow }: { entry: UsageEntry; now: number; narr
   const windows = mainWindows(s);
   const name = CLI_NAMES[s.cli] ?? s.cli;
   if (narrow) {
-    // The fullest window that still holds.
+    // Phones: one window, the fullest that still holds, with its bar.
     const fresh = windows.filter((w) => !windowStale(w, observed, now));
     const top = (fresh.length ? fresh : windows).reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
     return (
       <>
+        <KindIcon kind={s.cli} size={12} />
         <span className="sb-label">{name}</span>
-        <WindowValue w={top} stale={fresh.length === 0} />
+        <WindowValue w={top} stale={fresh.length === 0} bar />
       </>
     );
   }
+  // Wide: each window (5h, 7d) with its label, percentage and a small bar.
   return (
     <>
+      <KindIcon kind={s.cli} size={12} />
       <span className="sb-label">{name}</span>
-      {join(windows.map((w) => <WindowValue key={w.id} w={w} label stale={windowStale(w, observed, now)} />))}
+      {join(windows.map((w) => <WindowValue key={w.id} w={w} label bar stale={windowStale(w, observed, now)} />))}
       {s.limitStatus === "rejected" ? <span className="sb-value danger"><ThresholdMark level="danger" />limit reached</span> : null}
     </>
   );
 }
 
-function WindowValue({ w, label = false, stale }: { w: UsageWindow; label?: boolean; stale: boolean }) {
+/**
+ * A usage window's percentage, with its threshold mark; bar adds a small meter after it (decorative: the
+ * percentage is the value, the mark and the word say the level).
+ */
+function WindowValue({ w, label = false, stale, bar = false, large = false }: { w: UsageWindow; label?: boolean; stale: boolean; bar?: boolean; large?: boolean }) {
   const inner = (
     <>
       {label ? `${windowLabel(w)} ` : null}
       <span className="sb-num">{pct(w.usedPercent)}</span>
+      {bar ? <UsageBar p={w.usedPercent} large={large} /> : null}
     </>
   );
   if (stale) {
@@ -422,6 +431,15 @@ function WindowValue({ w, label = false, stale }: { w: UsageWindow; label?: bool
     );
   }
   return <Value p={w.usedPercent}>{inner}</Value>;
+}
+
+/** The meter: a track and a fill to the percentage, in the value's colour (warning and danger at the thresholds). */
+function UsageBar({ p, large }: { p: number; large: boolean }) {
+  return (
+    <span className={`sb-bar ${large ? "large" : ""}`} aria-hidden>
+      <span className="sb-bar-fill" style={{ width: `${Math.max(0, Math.min(100, p))}%` }} />
+    </span>
+  );
 }
 
 function windowText(w: UsageWindow, observed: number, now: number): string {
@@ -479,7 +497,7 @@ function CliFacts({ entry, now, machine }: { entry: UsageEntry; now: number; mac
         const r = resets(w, now);
         return (
           <WindowFact key={w.id} label={windowLabel(w)}>
-            <WindowValue w={w} stale={stale} />
+            <WindowValue w={w} stale={stale} bar large />
             {stale ? " out of date" : ` used${levelWord(level(w.usedPercent)) ? ` (${levelWord(level(w.usedPercent))})` : ""}`}
             {r ? <span className="sb-muted"> · {r}</span> : null}
           </WindowFact>

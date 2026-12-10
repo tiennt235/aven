@@ -1,20 +1,20 @@
-/* Status bar (DESIGN.md, "Status bar"): a 24px Surface band along the
-   bottom of the window, under the sidebar and the page. */
-.shell.has-statusbar { grid-template-rows: minmax(0, 1fr) 24px; }
+/* Status bar (DESIGN.md, "Status bar"): a Surface band along the bottom of the window, under the sidebar and
+   the page: a 1px top rule over 24px buttons (36px on phones, the touch target), so the row is 25px (37px). */
+.shell.has-statusbar { grid-template-rows: minmax(0, 1fr) 25px; }
 .shell.has-statusbar > .statusbar { grid-row: 2; grid-column: 1 / -1; }
 /* The instant-session button moves above the bar (data-fab-avoid); toasts too. */
 .shell.has-statusbar .toasts { bottom: 40px; }
 
 .statusbar {
   display: flex; align-items: stretch; justify-content: space-between; gap: 8px; min-width: 0;
-  height: 24px; padding: 0 4px; overflow: visible;
+  height: 25px; padding: 0 4px; overflow: visible;
   background: var(--surface); border-top: 1px solid var(--border);
   font-size: var(--text-xs); line-height: 1; color: var(--muted-foreground);
 }
 .sb-section { position: relative; display: flex; min-width: 0; }
 .sb-usage-group { display: flex; flex: none; }
 .sb-button {
-  display: inline-flex; align-items: center; gap: 6px; height: 23px; min-width: 0; padding: 0 8px;
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; min-width: 0; padding: 0 8px;
   border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer;
   white-space: nowrap; overflow: hidden;
 }
@@ -59,13 +59,22 @@
 .sb-facts dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; }
 .sb-facts dd .sb-value { display: inline-flex; align-items: center; }
 .sb-facts dd .icon { display: inline-block; vertical-align: -2px; margin-right: 3px; }
+/* A usage window's reset time: its own line under the value, never a wrapped line that starts with "·". */
+.sb-reset { display: block; margin-top: 2px; }
+/* Another machine high or critical (DESIGN.md, Status bar): its mark and name after the selected one's values. */
+.sb-alert-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .sb-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
 
 /* Phones: icons and the most important number; the popovers span the width. */
 .statusbar.narrow { gap: 0; }
 .statusbar.narrow .sb-button { gap: 4px; padding: 0 6px; }
 @media (max-width: 720px) {
-  .shell.has-statusbar { grid-template-rows: auto minmax(0, 1fr) 24px; }
+  .shell.has-statusbar { grid-template-rows: auto minmax(0, 1fr) 37px; }
+  .statusbar { height: 37px; }
+  .sb-button { height: 36px; min-width: 36px; }
+  /* Room for another machine's mark: shorter meters, and the mark follows the values without a dot. */
+  .statusbar.narrow .sb-bar { width: 20px; }
+  .statusbar.narrow .sb-alert { margin-left: 4px; }
   .shell.has-statusbar > .statusbar { grid-row: 3; }
   .sb-section { position: static; }
   .statusbar { position: relative; }

@@ -35,7 +35,7 @@ import { sessionLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
 import { Sidebar } from "./Sidebar.js";
 import { useConnection } from "./useConnection.js";
-import { adjacentWorktree, isMac, navShortcut, useNav } from "./nav.js";
+import { adjacentWorktree, focusRegion, isMac, navShortcut, useNav, waitingTab } from "./nav.js";
 import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
 import { showTab } from "./hiddenTabs.js";
@@ -397,7 +397,12 @@ export function App({
       setKnowledge((k) => ({ seq: k.seq + 1, machine }));
       return setView({ kind: "knowledge", worktreeId: lastWorktree[machine] });
     }
-    if (v.kind === "worktree") return nav.openWorktree(machine, v.worktreeId);
+    if (v.kind === "worktree") {
+      // An agent of the worktree waits for input: open on its tab rather than the last one used.
+      const sid = state ? waitingTab(state.agents.values(), v.worktreeId, tabs[`${machine}/${v.worktreeId}`]) : undefined;
+      if (sid) showTab(sid);
+      return nav.openWorktree(machine, v.worktreeId, sid);
+    }
     setView(v);
   };
 
@@ -480,6 +485,7 @@ export function App({
     e.preventDefault();
     e.stopPropagation();
     if (s.kind === "palette") return setPaletteOpen((o) => !o);
+    if (s.kind === "region") return void focusRegion(s.dir);
     if (s.kind === "assistant") return assistant.toggle();
     if (s.kind === "destination") return go({ kind: s.to });
     if (s.kind === "toggle-panel") {

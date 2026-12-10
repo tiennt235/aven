@@ -4,7 +4,6 @@ import { startSkipsPrompts } from "../agents/SkipsPrompts.js";
 import { Icon, ICON } from "../icons.js";
 import { useOverlay } from "../overlay.js";
 import { moveFocus } from "../primitives/focus.js";
-import { useTooltip } from "../primitives/Tooltip.js";
 import type { StoreState } from "../store.js";
 import { KindIcon } from "./kindIcons.js";
 import "./kindRow.css";
@@ -48,10 +47,10 @@ const KIND = ".kind-btn";
 /**
  * What a new tab can be, as a row of icon buttons (a horizontal menu): Terminal, agent CLIs and, where
  * offered, Browser tab and a last "…". The first enabled item has focus. An agent whose CLI is missing stays
- * focusable but aria-disabled, its tooltip saying why; one that will skip its permission prompts (the
- * machine's agent setting) says so in its tooltip. Arrow keys, Home and End move along the row as Tab
+ * focusable but aria-disabled, the caption saying why; one that will skip its permission prompts (the
+ * machine's agent setting) says so in the caption. Arrow keys, Home and End move along the row as Tab
  * does; Enter starts; Escape, a click outside or Tab past either end closes it, and focus goes back to
- * the opener.
+ * the opener. A one-line caption under the icons names the one focused or under the pointer ("Claude Code").
  */
 export function KindRow({
   state,
@@ -87,6 +86,8 @@ export function KindRow({
   useOverlay(el);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  /** The item the caption names: the last one focused or pointed at. */
+  const [caption, setCaption] = useState<KindChoice | null>(null);
 
   useEffect(() => {
     const row = el.current!;
@@ -123,6 +124,37 @@ export function KindRow({
   };
 
   const kinds = state.agentKinds;
+  const tips = new Map<KindChoice, string>();
+  for (const id of choices) {
+    const c = choiceDef(id, state);
+    if (id === "terminal" || id === "browser") {
+      tips.set(id, c.label);
+      continue;
+    }
+    const k = kinds?.find((x) => x.id === id);
+    tips.set(
+      id,
+      !kinds
+        ? (state.errors.agentKinds ?? "Checking…")
+        : !k
+          ? `${c.label}: not known to the daemon`
+          : !k.installed
+            ? `${k.command} not on PATH`
+            : startSkipsPrompts(k, state.agentSettings)
+              ? `${c.label} (skips permission prompts)`
+              : c.label,
+    );
+  }
+  if (onMore) tips.set(MORE.id, MORE.label);
+  // The caption under the icons names the one focused or under the pointer, so a first open is not a guess.
+  const shownCaption = tips.get(caption ?? "") ?? tips.get(choices[0] ?? "") ?? "";
+  // A long state ("Claude Code (skips permission prompts)") wraps: then two lines are kept for every item, so the
+  // row does not change height as focus moves.
+  const twoLines = [...tips.values()].some((t) => t.length > 26);
+  const track = (e: { target: EventTarget }) => {
+    const id = (e.target as Element).closest<HTMLElement>(KIND)?.dataset.kind;
+    if (id) setCaption(id);
+  };
   return (
     <div
       ref={el}
@@ -134,47 +166,43 @@ export function KindRow({
       tabIndex={-1}
       onKeyDown={onKey}
     >
-      <div className="kind-row-items">
+      <div className="kind-row-items" onFocus={track} onMouseOver={track}>
         {choices.map((id) => {
           const c = choiceDef(id, state);
-          if (id === "terminal" || id === "browser") return <KindButton key={id} choice={c} tip={c.label} onPick={onPick} />;
+          const tip = tips.get(id)!;
+          if (id === "terminal" || id === "browser") return <KindButton key={id} choice={c} tip={tip} onPick={onPick} />;
           const k = kinds?.find((x) => x.id === id);
-          const tip = !kinds
-            ? (state.errors.agentKinds ?? "Checking…")
-            : !k
-              ? `${c.label}: not known to the daemon`
-              : !k.installed
-                ? `${k.command} not on PATH`
-                : startSkipsPrompts(k, state.agentSettings)
-                  ? `${c.label} (skips permission prompts)`
-                  : c.label;
           return <KindButton key={id} choice={c} tip={tip} disabled={!k?.installed} onPick={onPick} />;
         })}
         {onMore ? <KindButton choice={MORE} tip={MORE.label} onPick={onMore} /> : null}
       </div>
+      {/* The row's visible label; decorative for screen readers: each icon's name and description say it. */}
+      <p className={`kind-row-caption ${twoLines ? "two-lines" : ""}`} aria-hidden>
+        {shownCaption}
+      </p>
       {children}
     </div>
   );
 }
 
-/** One icon of the row: its name is the label, the tooltip adds the state (missing CLI, skipped prompts). */
+/**
+ * One icon of the row: its name is the label; the row's caption shows the name with the state (missing CLI,
+ * skipped prompts), which screen readers get as its description. No tooltip: it would cover the caption with
+ * the same words.
+ */
 function KindButton({ choice, tip, disabled = false, onPick }: { choice: ChoiceDef; tip: string; disabled?: boolean; onPick: (c: KindChoice) => void }) {
-  const { anchorProps, tooltip } = useTooltip<HTMLButtonElement>(tip, tip !== choice.label);
   return (
-    <>
-      <button
-        type="button"
-        role="menuitem"
-        className="icon-btn kind-btn"
-        aria-label={choice.label}
-        aria-disabled={disabled || undefined}
-        data-kind={choice.id}
-        {...anchorProps}
-        onClick={() => !disabled && onPick(choice.id)}
-      >
-        {choice.icon ? <Icon icon={choice.icon} size={ICON.md} /> : <KindIcon kind={choice.id} size={ICON.md} />}
-      </button>
-      {tooltip}
-    </>
+    <button
+      type="button"
+      role="menuitem"
+      className="icon-btn kind-btn"
+      aria-label={choice.label}
+      aria-description={tip !== choice.label ? tip : undefined}
+      aria-disabled={disabled || undefined}
+      data-kind={choice.id}
+      onClick={() => !disabled && onPick(choice.id)}
+    >
+      {choice.icon ? <Icon icon={choice.icon} size={ICON.md} /> : <KindIcon kind={choice.id} size={ICON.md} />}
+    </button>
   );
 }

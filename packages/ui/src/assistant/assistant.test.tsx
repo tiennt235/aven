@@ -477,6 +477,6 @@ describe("Settings › Assistant", () => {
     await openFromSidebar("Settings");
     const shortcuts = await screen.findByRole("region", { name: "Keyboard shortcuts" });
     expect(shortcuts.textContent).toContain("Ctrl+J");
-    expect(shortcuts.textContent).toContain("Open or close the AVEN assistant.");
+    expect(shortcuts.textContent).toContain("Open or close the Aven assistant.");
   });
 });

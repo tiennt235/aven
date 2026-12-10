@@ -37,7 +37,21 @@ import {
   type Edge,
   type WindowLayout,
 } from "./layout.js";
-import { CORNERS, DEFAULT_PLACE, FAB_INSET, FAB_SIZE, loadFabPlace, nearestCorner, saveFabPlace, useFabPosition, type Corner, type FabPlace } from "./fab.js";
+import {
+  CORNERS,
+  DEFAULT_PLACE,
+  FAB_INSET,
+  FAB_SIZE,
+  FAB_STEP,
+  FAB_STEP_BIG,
+  inCorner,
+  loadFabPlace,
+  placeAt,
+  saveFabPlace,
+  useFabPosition,
+  type Corner,
+  type FabPlace,
+} from "./fab.js";
 import "./instant.css";
 
 type Choice = KindChoice;
@@ -97,7 +111,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const narrow = useMedia(NARROW);
-  // The button: a corner of the window above the status bar (fab.ts), dragged to another corner or moved from its menu.
+  // The button: anywhere in the window above the status bar (fab.ts), dragged, or moved from its menu.
   const [place, setPlaceState] = useState<FabPlace>(loadFabPlace);
   const setPlace = (p: FabPlace | null) => {
     saveFabPlace(p);
@@ -109,6 +123,8 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   /** A drag just ended: the click that follows does not open the menu. */
   const dragged = useRef(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  /** Move with arrow keys, from the menu: arrows move the focused button until Enter, Escape or a blur. */
+  const [keyMove, setKeyMove] = useState(false);
   /** A corner picked in the menu: the menu closes (the button moves away from under it); focus stays on the button. */
   const movedTo = (p: FabPlace | null) => {
     setPlace(p);
@@ -393,7 +409,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   return (
     <>
       <div
-        className={`instant-fab-root fab-${narrow ? "br" : place.corner} ${fabDrag ? "dragging" : ""}`}
+        className={`instant-fab-root fab-${narrow ? "br" : place.corner} ${fabDrag ? "dragging" : ""} ${keyMove ? "key-moving" : ""}`}
         ref={fab}
         hidden={narrow && open}
         style={{ left: (fabDrag ?? fabAt).left, top: (fabDrag ?? fabAt).top }}
@@ -415,6 +431,12 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                 open={moveOpen}
                 onToggle={() => setMoveOpen((v) => !v)}
                 onMove={(corner) => movedTo({ corner, dx: FAB_INSET, dy: FAB_INSET })}
+                onKeyMove={() => {
+                  setMoveOpen(false);
+                  setMenu(null);
+                  setKeyMove(true);
+                  fab.current?.querySelector<HTMLElement>(".instant-fab")?.focus();
+                }}
                 onReset={() => movedTo(null)}
               />
             )}
@@ -427,7 +449,23 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
           title={`${items.length > 0 || background.length > 0 ? (open ? "Hide instant sessions" : "Show instant sessions") : "New instant terminal"} (${shortcutLabel})\nRight-click for more`}
           aria-keyshortcuts={isMac ? "Shift+Meta+Backquote" : "Shift+Control+Backquote"}
           aria-expanded={menu === "fab" ? true : undefined}
+          aria-description={keyMove ? "Moving: arrow keys move the button, Shift+arrow further; Enter or Escape when done." : undefined}
           disabled={!client || busy}
+          onKeyDown={(e) => {
+            if (!keyMove) return;
+            const step = e.shiftKey ? FAB_STEP_BIG : FAB_STEP;
+            const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+            if (by) {
+              e.preventDefault();
+              setPlace(placeAt(fabAt.area, fabAt.left + by[0]!, fabAt.top + by[1]!));
+            } else if (e.key === "Enter" || e.key === "Escape") {
+              // Ends the move; does not also open the window or close an overlay.
+              e.preventDefault();
+              e.stopPropagation();
+              setKeyMove(false);
+            }
+          }}
+          onBlur={() => setKeyMove(false)}
           onClick={() => {
             if (dragged.current) return void (dragged.current = false);
             toggle.current();
@@ -439,10 +477,18 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             setMoveOpen(false);
             setMenu((m) => (m === "fab" ? null : "fab"));
           }}
-          // Drag (pointer capture) to another corner of the window; under 5px it stays a click.
+          // Drag anywhere in the window: it stays where it is dropped; under 5px it stays a click. The pointer is
+          // captured on press, so a quick drag whose first move already leaves the button still moves it.
           onPointerDown={(e) => {
             if (narrow || e.button !== 0) return;
+            dragged.current = false;
+            setKeyMove(false);
             fabPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: fabAt.left, top: fabAt.top, moved: false };
+            try {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            } catch {
+              // Not an active pointer (a synthetic event): the drag still follows moves over the button.
+            }
           }}
           onPointerMove={(e) => {
             const p = fabPointer.current;
@@ -452,7 +498,6 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             if (!p.moved && Math.hypot(dx, dy) < 5) return;
             if (!p.moved) {
               p.moved = true;
-              e.currentTarget.setPointerCapture?.(e.pointerId);
               setMenu(null);
             }
             const a = fabAt.area;
@@ -461,13 +506,10 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
           onPointerUp={(e) => {
             const p = fabPointer.current;
             fabPointer.current = null;
+            if (p && e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
             if (!p?.moved) return;
-            e.currentTarget.releasePointerCapture?.(e.pointerId);
             dragged.current = true;
-            const a = fabAt.area;
-            const left = Math.min(Math.max(p.left + e.clientX - p.x, a.left), a.right - FAB_SIZE);
-            const top = Math.min(Math.max(p.top + e.clientY - p.y, a.top), a.bottom - FAB_SIZE);
-            setPlace({ corner: nearestCorner(a, left + FAB_SIZE / 2, top + FAB_SIZE / 2), dx: FAB_INSET, dy: FAB_INSET });
+            setPlace(placeAt(fabAt.area, p.left + e.clientX - p.x, p.top + e.clientY - p.y));
             setFabDrag(null);
           }}
           onPointerCancel={() => {
@@ -475,6 +517,11 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             setFabDrag(null);
           }}
         >
+          {keyMove ? (
+            <span aria-hidden className="instant-fab-hint">
+              Arrow keys move it · Enter when done
+            </span>
+          ) : null}
           <span aria-hidden className="instant-fab-glyph">
             <Icon icon={SquareTerminal} size={ICON.lg} />
           </span>
@@ -685,18 +732,23 @@ function InstantKindRow({
   );
 }
 
-/** The button's menu, for the keyboard: Move to corner ▸ (the four corners) and Reset position. */
+/**
+ * The button's menu, for the keyboard: Move to corner ▸ (the four corners; one is checked only while the button
+ * sits in it), Move with arrow keys, and Reset position (the bottom-right corner).
+ */
 function FabPlaceItems({
   place,
   open,
   onToggle,
   onMove,
+  onKeyMove,
   onReset,
 }: {
   place: FabPlace;
   open: boolean;
   onToggle: () => void;
   onMove: (c: Corner) => void;
+  onKeyMove: () => void;
   onReset: () => void;
 }) {
   return (
@@ -711,15 +763,18 @@ function FabPlaceItems({
               key={c.corner}
               type="button"
               role="menuitemradio"
-              aria-checked={place.corner === c.corner}
+              aria-checked={inCorner(place, c.corner)}
               className="menu-item instant-fab-corner"
               onClick={() => onMove(c.corner)}
             >
-              <span className="instant-fab-check">{place.corner === c.corner ? <Icon icon={Check} size={ICON.sm} /> : null}</span>
+              <span className="instant-fab-check">{inCorner(place, c.corner) ? <Icon icon={Check} size={ICON.sm} /> : null}</span>
               {c.label}
             </button>
           ))
         : null}
+      <button type="button" role="menuitem" className="menu-item" onClick={onKeyMove}>
+        Move with arrow keys
+      </button>
       <button type="button" role="menuitem" className="menu-item" onClick={onReset}>
         Reset position
       </button>

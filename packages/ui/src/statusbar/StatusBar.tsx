@@ -26,7 +26,7 @@ import {
   windowStale,
   type Level,
 } from "./format.js";
-import { latestPerCli, useMachineStats, useNow, useUsage, type StatsState, type UsageEntry } from "./hooks.js";
+import { latestPerCli, useMachineAlerts, useMachineStats, useNow, useUsage, type MachineAlert, type StatsState, type UsageEntry } from "./hooks.js";
 import "./statusbar.css";
 import { KindIcon } from "../kinds/kindIcons.js";
 
@@ -62,13 +62,14 @@ export function StatusBar({
   const client = entry?.state.client ?? null;
   const stats = useMachineStats(client, settings.statusBarStats);
   const usage = useUsage(fleet, entries, settings.statusBarUsage);
+  const alerts = useMachineAlerts(entries, entry?.id ?? machine, settings.statusBarStats);
   if (!settings.statusBarStats && !settings.statusBarUsage) return null;
 
   const label = machine === HOST ? "" : machineLabel(machine);
   return (
     <footer className={`statusbar ${narrow ? "narrow" : ""}`} aria-label="Status bar" data-fab-avoid="">
       {settings.statusBarStats && client ? (
-        <StatsSection state={stats} label={label} narrow={narrow} entries={entries} machine={machine} machineLabel={machineLabel} />
+        <StatsSection state={stats} label={label} narrow={narrow} entries={entries} machine={machine} machineLabel={machineLabel} alerts={alerts} />
       ) : (
         <span />
       )}
@@ -166,6 +167,7 @@ function StatsSection({
   entries,
   machine,
   machineLabel,
+  alerts,
 }: {
   state: StatsState;
   label: string;
@@ -173,14 +175,32 @@ function StatsSection({
   entries: readonly MachineEntry[];
   machine: string;
   machineLabel: (id: string) => string;
+  /** Other connected machines that are high or critical. */
+  alerts: readonly MachineAlert[];
 }) {
   const panel = () => <StatsPanel entries={entries} current={machine} currentState={state} machineLabel={machineLabel} />;
+  const alert = alerts[0];
+  // Another machine high or critical: its mark and name after the values (the mark alone on phones), the rest in
+  // the tooltip and the popover.
+  const alertMark = alert ? (
+    <span key="alert" className={`sb-value ${alert.level} sb-alert`}>
+      <ThresholdMark level={alert.level} />
+      {narrow ? <span className="visually-hidden">{machineLabel(alert.machine)}</span> : <span className="sb-alert-name">{machineLabel(alert.machine)}</span>}
+      {alerts.length > 1 ? <span className="sb-muted">+{alerts.length - 1}</span> : null}
+    </span>
+  ) : null;
+  const alertTip = alerts.map((a) => `${machineLabel(a.machine)}: ${a.what.join(", ")}.`).join(" ");
   if (state.kind !== "ok") {
     const text = state.kind === "unsupported" ? "Stats need a newer avend" : "Stats…";
     return (
-      <Section label="Machine stats" tooltip={state.kind === "unsupported" ? `${label || "This machine"}'s daemon is older than this app and does not report stats.` : `${label ? `${label}. ` : ""}Reading machine stats.`} panel={panel} align="start">
+      <Section
+        label="Machine stats"
+        tooltip={(state.kind === "unsupported" ? `${label || "This machine"}'s daemon is older than this app and does not report stats.` : `${label ? `${label}. ` : ""}Reading machine stats.`) + (alertTip ? ` ${alertTip}` : "")}
+        panel={panel}
+        align="start"
+      >
         {label ? <span className="sb-machine">{label}</span> : null}
-        <span className="sb-muted">{text}</span>
+        {join([<span key="text" className="sb-muted">{text}</span>, ...(alertMark ? [alertMark] : [])])}
       </Section>
     );
   }
@@ -230,9 +250,10 @@ function StatsSection({
   }
   if (v.net) tips.push(`Network ${rate(v.net.rx)} in, ${rate(v.net.tx)} out`);
   return (
-    <Section label="Machine stats" tooltip={`${label ? `${label}. ` : ""}${tips.join(". ")}.`} panel={panel} align="start">
+    <Section label="Machine stats" tooltip={`${label ? `${label}. ` : ""}${tips.join(". ")}.${alertTip ? ` ${alertTip}` : ""}`} panel={panel} align="start">
       {label ? <span className="sb-machine">{label}</span> : null}
-      {join(parts)}
+      {join(alertMark && !narrow ? [...parts, alertMark] : parts)}
+      {narrow ? alertMark : null}
     </Section>
   );
 }
@@ -499,7 +520,7 @@ function CliFacts({ entry, now, machine }: { entry: UsageEntry; now: number; mac
           <WindowFact key={w.id} label={windowLabel(w)}>
             <WindowValue w={w} stale={stale} bar large />
             {stale ? " out of date" : ` used${levelWord(level(w.usedPercent)) ? ` (${levelWord(level(w.usedPercent))})` : ""}`}
-            {r ? <span className="sb-muted"> · {r}</span> : null}
+            {r ? <span className="sb-muted sb-reset">{r.charAt(0).toUpperCase() + r.slice(1)}</span> : null}
           </WindowFact>
         );
       })}

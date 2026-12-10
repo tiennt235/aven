@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { AgentStatus, MachineState } from "@aven/protocol";
 import { App } from "./App.js";
 import { candidates } from "./knowledge/candidates.js";
-import { loadNavPlace, loadNavPrefs, navShortcut, restoreView } from "./nav.js";
+import { focusRegion, loadNavPlace, loadNavPrefs, navShortcut, restoreView, waitingTab } from "./nav.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, sidebar, workspaceMenu } from "./test/nav.js";
 
@@ -351,5 +351,98 @@ describe("navShortcut", () => {
     expect(navShortcut(key({ key: "ArrowDown", altKey: true }), false, false)).toEqual({ kind: "worktree", dir: 1 });
     expect(navShortcut(key({ key: "ArrowUp", altKey: true }), true, true)).toEqual({ kind: "worktree", dir: -1 });
     expect(navShortcut(key({ key: "ArrowUp", altKey: true, shiftKey: true }), false, false)).toBeNull();
+  });
+});
+
+describe("opening a worktree with a waiting agent", () => {
+  const terminals = () => screen.getByRole("tablist", { name: "Terminals" });
+  it("prefers the remembered tab when that agent is one of those waiting", () => {
+    const a = (sessionId: string, status: AgentStatus, worktreeId = "w") => ({ sessionId, status, worktreeId });
+    const agents = [a("s1", AgentStatus.NEEDS_INPUT), a("s2", AgentStatus.NEEDS_INPUT), a("s3", AgentStatus.WORKING), a("s4", AgentStatus.NEEDS_INPUT, "other")];
+    expect(waitingTab(agents, "w")).toBe("s1");
+    expect(waitingTab(agents, "w", "s2")).toBe("s2");
+    expect(waitingTab(agents, "w", "s3")).toBe("s1");
+    expect(waitingTab([a("s3", AgentStatus.WORKING)], "w", "s3")).toBeUndefined();
+  });
+  it("selects the agent that needs input, not the last tab used; with none waiting, the last tab used", async () => {
+    const { d, fix } = seeded();
+    const shell = d.addSession({ worktreeId: fix.id, title: "zsh" });
+    const agent = d.addAgent({ worktreeId: fix.id, kind: "claude-code", status: AgentStatus.WORKING });
+    start(d);
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
+    // The last tab used there is the shell.
+    fireEvent.click(await within(terminals()).findByRole("tab", { name: /zsh/ }));
+    await waitFor(() => expect(within(terminals()).getByRole("tab", { selected: true }).textContent).toContain("zsh"));
+    expect(shell.id).toBeTruthy();
+    // The agent asks for input: opening the worktree again (from Home, then the sidebar) lands on it.
+    act(() => d.setAgentStatus(agent.id, AgentStatus.NEEDS_INPUT, "Allow?"));
+    press({ code: "Digit1", key: "1", ctrlKey: true });
+    await waitFor(() => expect(h1()).toBe("Home"));
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await waitFor(() => expect(within(terminals()).getByRole("tab", { selected: true }).textContent).toContain("claude-code"));
+    // Once no agent waits, the last tab used (the shell) is back.
+    fireEvent.click(within(terminals()).getByRole("tab", { name: /zsh/ }));
+    press({ code: "Digit1", key: "1", ctrlKey: true });
+    await waitFor(() => expect(h1()).toBe("Home"));
+    act(() => d.setAgentStatus(agent.id, AgentStatus.WORKING));
+    await within(destinations()).findByRole("button", { name: "Home" });
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await waitFor(() => expect(within(terminals()).getByRole("tab", { selected: true }).textContent).toContain("zsh"));
+  });
+});
+
+describe("F6 regions", () => {
+  const key = (init: Partial<KeyboardEvent>) => ({ key: "", code: "", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...init });
+  it("is F6 and Shift+F6, from a terminal too, on every platform", () => {
+    expect(navShortcut(key({ key: "F6", code: "F6" }), false, true)).toEqual({ kind: "region", dir: 1 });
+    expect(navShortcut(key({ key: "F6", code: "F6", shiftKey: true }), true, true)).toEqual({ kind: "region", dir: -1 });
+    expect(navShortcut(key({ key: "F6", code: "F6", ctrlKey: true }), false, false)).toBeNull();
+    expect(navShortcut(key({ key: "F6", code: "F6", altKey: true }), false, false)).toBeNull();
+  });
+
+  it("moves focus out of the terminal to the details panel, the status bar, the sidebar and back, skipping hidden ones", () => {
+    document.body.innerHTML = `
+      <div class="shell">
+        <header class="mobile-bar"><button>Menu</button></header>
+        <aside class="sidebar"><div role="tree"><div role="treeitem" tabindex="-1">a</div><div role="treeitem" tabindex="0">b</div></div></aside>
+        <main class="main">
+          <div role="tablist"><button role="tab" aria-selected="false">x</button><button role="tab" aria-selected="true">zsh</button></div>
+          <div class="terminal-pane" hidden><textarea class="xterm-helper-textarea" aria-label="other"></textarea></div>
+          <div class="terminal-pane"><textarea class="xterm-helper-textarea" aria-label="Terminal input"></textarea></div>
+        </main>
+        <aside class="ctx-panel"><button role="tab" aria-selected="false">Files</button><button role="tab" aria-selected="true">Changes</button></aside>
+        <aside class="asst-panel" hidden><button>Send</button></aside>
+        <footer class="statusbar"><button>Usage</button></footer>
+      </div>`;
+    const name = () => (document.activeElement as HTMLElement).getAttribute("aria-label") ?? document.activeElement!.textContent;
+    // From nowhere: the page (its shown terminal, not the hidden one).
+    focusRegion(1);
+    expect(name()).toBe("Terminal input");
+    // The terminal keeps Tab; F6 leaves it for the details panel's selected tab.
+    focusRegion(1);
+    expect(name()).toBe("Changes");
+    // The hidden assistant is skipped.
+    focusRegion(1);
+    expect(name()).toBe("Usage");
+    // Wraps to the sidebar's current row (the phone bar counts only on phones).
+    focusRegion(1);
+    expect(name()).toBe("b");
+    // Shift+F6 goes back.
+    focusRegion(-1);
+    expect(name()).toBe("Usage");
+    focusRegion(-1);
+    focusRegion(-1);
+    expect(name()).toBe("Terminal input");
+    document.body.innerHTML = "";
+  });
+
+  it("is handled by the app: F6 moves focus into the page, Shift+F6 to the sidebar", async () => {
+    const { d } = seeded();
+    start(d);
+    await within(sidebar()).findByText("fix-login");
+    press({ key: "F6", code: "F6" });
+    expect(main().contains(document.activeElement)).toBe(true);
+    press({ key: "F6", code: "F6", shiftKey: true });
+    expect(sidebar().contains(document.activeElement)).toBe(true);
   });
 });

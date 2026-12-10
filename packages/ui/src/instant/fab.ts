@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 
 /**
- * Where the instant-session button sits: a corner of the window (inside the app frame, above the status bar)
- * at a fixed inset, kept per device. Not the main area's corner: with the worktree details open that floated it
- * in the middle of the screen. A drag snaps to the nearest
- * corner rather than keeping a free offset: a corner keeps its meaning when panels open, close or resize
- * and when the window changes size, and the button never ends up parked over the middle of the content.
+ * Where the instant-session button sits: anywhere in the window (inside the app frame, above the status bar),
+ * kept per device as an offset from the window corner nearest to it. A drag leaves it where it is dropped;
+ * the offset from the nearest corner keeps it at the same spot relative to that corner as the window or the
+ * panels change size, and it is clamped back inside the window when the window gets smaller. Not the main
+ * area's corner: with the worktree details open that floated it in the middle of the screen. The menu moves it
+ * into a corner, by arrow keys, or back to the bottom right.
  */
 export type Corner = "tl" | "tr" | "bl" | "br";
 export interface FabPlace {
   corner: Corner;
-  /** Inset from the corner's two edges. */
+  /** Offset from the corner's two edges (FAB_INSET: in the corner). */
   dx: number;
   dy: number;
 }
@@ -29,6 +30,11 @@ export const FAB_INSET = 16;
 export const FAB_INSET_NARROW = 14;
 /** Gap kept between the button and something it moves aside for. */
 const FAB_GAP = 16;
+/** Arrow keys move it this far; with Shift, FAB_STEP_BIG. */
+export const FAB_STEP = 16;
+export const FAB_STEP_BIG = 64;
+/** Saved offsets past this are not a place (a corrupt value): the default. */
+const FAB_MAX_OFFSET = 8000;
 export const CORNERS: readonly { corner: Corner; label: string }[] = [
   { corner: "tl", label: "Top left" },
   { corner: "tr", label: "Top right" },
@@ -37,8 +43,12 @@ export const CORNERS: readonly { corner: Corner; label: string }[] = [
 ];
 export const DEFAULT_PLACE: FabPlace = { corner: "br", dx: FAB_INSET, dy: FAB_INSET };
 
-/** Things the button must not sit under and moves beside: native web views (they draw above the page), sheets that opt in. */
-export const FAB_AVOID = ".web-view-slot, [data-fab-avoid]";
+/**
+ * Things the button must not sit under and moves beside: native web views (they draw above the page), sheets that
+ * opt in. Not the phone's details bottom sheet (`.ctx-panel[data-fab-avoid]`): the button hides while it is open
+ * (instant.css).
+ */
+export const FAB_AVOID = ".web-view-slot, [data-fab-avoid]:not(.ctx-panel)";
 /**
  * Bars it moves above or below: the page and worktree headers, the terminal tab strip and the details' tabs (top
  * corners), the sidebar's brand row and bottom tools (left corners), and in the bottom right the docked details'
@@ -62,7 +72,7 @@ export function fabPosition(area: Box, rects: readonly Box[], place: FabPlace, s
     for (const b of rects) {
       if (!(b.left < left + size && b.right > left && b.top < top + size && b.bottom > top)) continue;
       const side = right ? b.left - FAB_GAP - size : b.right + FAB_GAP;
-      if (!b.bar && (right ? side >= area.left + place.dx : side + size <= area.right - place.dx)) left = side;
+      if (!b.bar && (right ? side >= area.left + FAB_INSET : side + size <= area.right - FAB_INSET)) left = side;
       else top = bottom ? b.top - FAB_GAP - size : b.bottom + FAB_GAP;
       moved = true;
     }
@@ -72,18 +82,37 @@ export function fabPosition(area: Box, rects: readonly Box[], place: FabPlace, s
   return { left: clamp(left, area.left, area.right - size), top: clamp(top, area.top, area.bottom - size) };
 }
 
-/** The corner nearest to a point (the button's center at the end of a drag). */
+/** The corner nearest to a point (the button's center). */
 export function nearestCorner(area: Box, x: number, y: number): Corner {
   const v = y < (area.top + area.bottom) / 2 ? "t" : "b";
   const h = x < (area.left + area.right) / 2 ? "l" : "r";
   return `${v}${h}` as Corner;
 }
 
+/**
+ * The place for the button's top-left at left, top (the end of a drag, an arrow key): its offset from the corner
+ * nearest to its center, after clamping it inside area.
+ */
+export function placeAt(area: Box, left: number, top: number, size = FAB_SIZE): FabPlace {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const l = clamp(left, area.left, area.right - size);
+  const t = clamp(top, area.top, area.bottom - size);
+  const corner = nearestCorner(area, l + size / 2, t + size / 2);
+  const dx = Math.round(corner.endsWith("r") ? area.right - size - l : l - area.left);
+  const dy = Math.round(corner.startsWith("b") ? area.bottom - size - t : t - area.top);
+  return { corner, dx: Math.max(0, dx), dy: Math.max(0, dy) };
+}
+
+/** In a corner, at the default inset: the menu's corner items check it. */
+export function inCorner(p: FabPlace, corner: Corner): boolean {
+  return p.corner === corner && p.dx === FAB_INSET && p.dy === FAB_INSET;
+}
+
 export function loadFabPlace(): FabPlace {
   try {
     const raw = JSON.parse(localStorage.getItem(FAB_KEY) ?? "null") as Partial<FabPlace> | null;
     if (raw && CORNERS.some((c) => c.corner === raw.corner)) {
-      const inset = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 200 ? v : FAB_INSET);
+      const inset = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= FAB_MAX_OFFSET ? v : FAB_INSET);
       return { corner: raw.corner!, dx: inset(raw.dx), dy: inset(raw.dy) };
     }
   } catch {

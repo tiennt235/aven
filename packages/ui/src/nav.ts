@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Project, Worktree } from "@aven/protocol";
+import { AgentStatus, type Agent, type Project, type Worktree } from "@aven/protocol";
 import { HOST } from "./fleet.js";
 import { worktreeOrder } from "./model.js";
 import type { StoreState } from "./store.js";
@@ -153,6 +153,17 @@ export function adjacentWorktree(state: StoreState, current: string | undefined,
   return list[(i + dir + list.length) % list.length]!.id;
 }
 
+/**
+ * The tab to open a worktree on (from the sidebar or Alt+Up/Down) when one of its agents needs input: the
+ * remembered tab if that agent is one of them, else the one waiting longest (the first in the store's order).
+ * Undefined when none waits, so the remembered tab stays.
+ */
+export function waitingTab(agents: Iterable<Pick<Agent, "worktreeId" | "sessionId" | "status">>, worktreeId: string, current?: string): string | undefined {
+  const waiting = [...agents].filter((a) => a.worktreeId === worktreeId && a.status === AgentStatus.NEEDS_INPUT && a.sessionId);
+  if (waiting.length === 0) return undefined;
+  return waiting.find((a) => a.sessionId === current)?.sessionId ?? waiting[0]!.sessionId;
+}
+
 /** The width at and below which the sidebar is a drawer (styles.css). */
 export const DRAWER_QUERY = "(max-width: 720px)";
 /** At and below this width the context panel is a sheet over the terminals (styles.css). */
@@ -180,7 +191,8 @@ export type NavShortcut =
   | { kind: "palette" }
   | { kind: "find-file" }
   | { kind: "find-text" }
-  | { kind: "assistant" };
+  | { kind: "assistant" }
+  | { kind: "region"; dir: 1 | -1 };
 
 export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
@@ -190,7 +202,8 @@ export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform
  * for the sidebar, Cmd/Ctrl+K for the command palette, Cmd/Ctrl+P and
  * Cmd/Ctrl+Shift+F for the Files tab's search. On Linux and Windows
  * Ctrl+B, Ctrl+K and Ctrl+P stay with a focused terminal (readline, tmux), so
- * inTerminal turns them off there.
+ * inTerminal turns them off there. F6 and Shift+F6 move focus to the next or
+ * previous region (focusRegion), from a terminal too: the terminal keeps Tab.
  */
 export function navShortcut(
   e: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
@@ -212,10 +225,65 @@ export function navShortcut(
   // Cmd/Ctrl+Alt+B: the context panel (VS Code's secondary side bar key).
   // Ctrl+Alt is AltGr on Windows layouts, so a focused terminal keeps it there.
   if (mod && e.altKey && !e.shiftKey && e.code === "KeyB" && (mac || !inTerminal)) return { kind: "toggle-panel" };
+  if (e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey) return { kind: "region", dir: e.shiftKey ? -1 : 1 };
   if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
     return { kind: "worktree", dir: e.key === "ArrowDown" ? 1 : -1 };
   }
   return null;
+}
+
+/**
+ * The window's regions in F6 order (VS Code's and the browsers' "next part" key): the phone's top bar, the
+ * sidebar, the page or worktree (its terminals), the worktree details, the assistant, the status bar.
+ */
+export const REGIONS = [".mobile-bar", ".sidebar", "main.main", ".ctx-panel", ".asst-panel", ".statusbar"] as const;
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Shown: laid out and not inside a hidden ancestor (jsdom has no layout, so only the hidden attribute counts there). */
+function shown(el: Element): boolean {
+  if (el.closest("[hidden], [inert]")) return false;
+  const v = (el as HTMLElement).checkVisibility as ((o?: object) => boolean) | undefined;
+  return v ? v.call(el, { visibilityProperty: true }) : true;
+}
+
+/**
+ * The control F6 lands on in a region: the shown terminal's input, else the selected tab or the tree's current
+ * row (their roving stop), else the first control.
+ */
+function regionTarget(region: Element): HTMLElement | null {
+  const prefer = [".terminal-pane:not([hidden]) .xterm-helper-textarea", '[role="tab"][aria-selected="true"]', '[role="treeitem"][tabindex="0"]', FOCUSABLE];
+  for (const sel of prefer) {
+    const el = [...region.querySelectorAll<HTMLElement>(sel)].find(shown);
+    if (el) return el;
+  }
+  return null;
+}
+
+/**
+ * Moves focus to the next (dir 1) or previous region that is shown and has a control, wrapping; from outside
+ * every region, the main area. The sidebar counts only while it is on screen (a closed phone drawer is not).
+ * Returns the element focused, or null.
+ */
+export function focusRegion(dir: 1 | -1, doc: Document = document): HTMLElement | null {
+  const drawer = globalThis.matchMedia?.(DRAWER_QUERY).matches ?? false;
+  const regions = REGIONS.map((sel) => doc.querySelector(sel)).filter((el): el is Element => {
+    if (!el || !shown(el)) return false;
+    if (el.matches(".sidebar") && drawer && !el.closest(".shell")?.classList.contains("nav-open")) return false;
+    if (el.matches(".mobile-bar") && !drawer) return false;
+    return regionTarget(el) !== null;
+  });
+  if (regions.length === 0) return null;
+  const active = doc.activeElement;
+  let i = regions.findIndex((r) => active && r.contains(active));
+  if (i < 0) {
+    const main = regions.findIndex((r) => r.matches("main.main"));
+    i = main >= 0 ? main - dir : dir === 1 ? -1 : 0;
+  }
+  const next = regions[(((i + dir) % regions.length) + regions.length) % regions.length]!;
+  const target = regionTarget(next);
+  target?.focus();
+  return target;
 }
 
 /**

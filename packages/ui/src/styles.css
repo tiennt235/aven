@@ -218,6 +218,9 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 :root[data-titlebar="inset"] .sidebar { padding-top: 40px; }
 .brand { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-md); font-weight: 600; padding: 0 0 8px 8px; min-height: 32px; }
 .sidebar-toggle { color: var(--muted-foreground); }
+/* Shortcut hints (Ctrl+K, Ctrl+J) only where a keyboard is the likely input: not in the phone drawer, not on a
+   touch-first screen. The shortcut stays in the tooltip and aria-keyshortcuts. */
+@media (max-width: 720px), (pointer: coarse) { .palette-kbd { display: none; } }
 .destinations { display: flex; flex-direction: column; gap: 1px; }
 .nav-row.dest { min-height: 32px; position: relative; }
 .badge.count { background: var(--surface-hover); color: var(--muted-foreground); }
@@ -988,6 +991,8 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
   /* The drawer: every control at least 36px. */
   .sidebar .nav-row, .sidebar .foot-btn { min-height: 36px; }
   .sidebar .icon-btn { width: 36px; height: 36px; }
+  /* The drawer has no rail: the collapse toggle would do nothing (Escape, the scrim and Menu close it). */
+  .sidebar .sidebar-toggle { display: none; }
   .btn { padding: 8px 12px; }
   .icon-btn { width: 32px; height: 32px; }
   .panel { padding: 12px 16px; }

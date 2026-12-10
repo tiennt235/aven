@@ -1,13 +1,26 @@
 /* Instant sessions: floating button and window. Above page content and
    toasts' layer below; under modal dialogs (z-index 60). */
 
-/* left/top come from fab.ts: a corner of the main area, following it as panels and the window change. */
+/* left/top come from fab.ts: where it was dropped, as an offset from the window's nearest corner, following it
+   as panels and the window change. Never part of a window drag region (macOS's inset title bar makes the sidebar
+   and the tab strip drag the window), and touch drags it rather than scrolling. */
 .instant-fab-root {
-  position: fixed; z-index: 45;
-  transition: left var(--duration-panel) var(--ease-out), top var(--duration-panel) var(--ease-out);
+  position: fixed; z-index: 45; -webkit-app-region: no-drag;
+  transition: left var(--duration-panel) var(--ease-out), top var(--duration-panel) var(--ease-out),
+    opacity var(--duration-panel) var(--ease-out), visibility 0s;
 }
+.instant-fab { touch-action: none; }
 .instant-fab-root.dragging { transition: none; }
 .instant-fab-root.dragging .instant-fab { cursor: grabbing; }
+/* Move with arrow keys (the menu): the keys, in words, in the tooltip's look beside the button until Enter or Escape. */
+.instant-fab-root.key-moving .instant-fab { cursor: move; }
+.instant-fab-hint {
+  position: absolute; right: 0; bottom: calc(100% + 8px); white-space: nowrap; pointer-events: none;
+  padding: 4px 8px; border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 400; line-height: 1.35;
+  color: var(--background); background: var(--foreground); box-shadow: var(--shadow-pop);
+}
+.fab-tl .instant-fab-hint, .fab-tr .instant-fab-hint { top: calc(100% + 8px); bottom: auto; }
+.fab-tl .instant-fab-hint, .fab-bl .instant-fab-hint { left: 0; right: auto; }
 .instant-fab-root[hidden] { display: none; }
 .instant-fab {
   position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-xl);
@@ -109,3 +122,12 @@ body:has(.instant-fab-root.fab-br:not([hidden])) .ctx-panel:not([data-fab-avoid]
   .menu.kind-row.instant-menu { max-width: calc(100vw - 28px); }
 }
 .instant-home { font-size: var(--text-xs); margin-left: calc(-1 * var(--space-2)); }
+
+/* Phones: the details bottom sheet's scrim covers the terminals, so the button steps out while the sheet is open
+   and fades back when it closes (fixed position: nothing moves; reduced motion takes the duration to 0). */
+@media (max-width: 720px) {
+  body:has(.ctx-panel.sheet) .instant-fab-root {
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity var(--duration-panel) var(--ease-out), visibility 0s linear var(--duration-panel);
+  }
+}

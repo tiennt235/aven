@@ -5,7 +5,7 @@ import { AgentStatus, SessionState, type CreateSessionRequest, type StartAgentRe
 import { App } from "../App.js";
 import type { BrowserHost, WebTabEvent } from "../browserHost.js";
 import { resetSettings, setSetting } from "../settings.js";
-import { FAB_KEY, fabPosition, nearestCorner } from "./fab.js";
+import { FAB_KEY, fabPosition, nearestCorner, placeAt } from "./fab.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { BROWSER_KEY, LAYOUT_KEY } from "./layout.js";
 
@@ -50,10 +50,10 @@ function fakeBrowserHost() {
   return { host, of: (op: string) => calls.filter((c) => c.op === op).map((c) => c.args), emit: (e: WebTabEvent) => act(() => subs.forEach((cb) => cb(e))) };
 }
 
-/** The tooltip a control shows on keyboard focus. */
-function tooltipOf(el: HTMLElement): string {
+/** The + row's caption once el has focus (the row names the focused icon, with its state). */
+function captionOf(el: HTMLElement): string {
   act(() => el.focus());
-  return [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join(" | ");
+  return el.closest(".kind-row")?.querySelector(".kind-row-caption")?.textContent ?? "";
 }
 
 const fab = () => screen.getByRole("button", { name: /^(New instant terminal|Show instant sessions|Hide instant sessions)$/ });
@@ -443,34 +443,117 @@ describe("instant sessions", () => {
     main.remove();
   });
 
-  it("snaps a drag to the nearest corner, keeps it per device, and a drag does not open the menu", async () => {
+  it("stays where a drag drops it, saved as an offset from the nearest corner, and a drag does not open the menu", async () => {
     const d = seeded();
     start(d);
     await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
     const main = frame({ right: 1024, top: 40, bottom: 744 });
     await waitFor(() => expect(fabAt()).toEqual([962, 682]));
-    // Drag from the bottom-right corner to near the top left.
-    fireEvent.pointerDown(fab(), { button: 0, clientX: 980, clientY: 700, pointerId: 7 });
-    fireEvent.pointerMove(fab(), { clientX: 400, clientY: 200, pointerId: 7 });
+    const captured: number[] = [];
+    const proto = HTMLElement.prototype as { setPointerCapture?: (id: number) => void; releasePointerCapture?: (id: number) => void };
+    const had = [proto.setPointerCapture, proto.releasePointerCapture];
+    proto.setPointerCapture = (id: number) => void captured.push(id);
+    proto.releasePointerCapture = () => undefined;
+    // A short drag that ends in the same quarter of the window: it stays there (it used to snap back to the corner).
+    fireEvent.pointerDown(fab(), { button: 0, clientX: 980, clientY: 700, pointerId: 6 });
+    // The pointer is captured on press: a quick drag whose first move leaves the button still drags it.
+    expect(captured).toEqual([6]);
+    fireEvent.pointerMove(fab(), { clientX: 880, clientY: 650, pointerId: 6 });
     expect(fab().parentElement!.classList.contains("dragging")).toBe(true);
-    expect(fabAt()).toEqual([962 - 580, 682 - 500]);
-    fireEvent.pointerUp(fab(), { clientX: 400, clientY: 200, pointerId: 7 });
+    expect(fabAt()).toEqual([862, 632]);
+    fireEvent.pointerUp(fab(), { clientX: 880, clientY: 650, pointerId: 6 });
     // The click that ends a drag starts nothing.
     fireEvent.click(fab());
     expect(d.callsOf("createSession")).toHaveLength(0);
-    expect(fabAt()).toEqual([16, 40 + 16]);
-    expect(JSON.parse(localStorage.getItem(FAB_KEY)!)).toEqual({ corner: "tl", dx: 16, dy: 16 });
-    // The right-click menu now opens below the button.
+    await waitFor(() => expect(fabAt()).toEqual([862, 632]));
+    expect(JSON.parse(localStorage.getItem(FAB_KEY)!)).toEqual({ corner: "br", dx: 1024 - 46 - 862, dy: 744 - 46 - 632 });
+    // Across the window: the offset is from the corner now nearest (top left).
+    fireEvent.pointerDown(fab(), { button: 0, clientX: 880, clientY: 650, pointerId: 7 });
+    fireEvent.pointerMove(fab(), { clientX: 400, clientY: 200, pointerId: 7 });
+    fireEvent.pointerUp(fab(), { clientX: 400, clientY: 200, pointerId: 7 });
+    fireEvent.click(fab());
+    await waitFor(() => expect(fabAt()).toEqual([382, 182]));
+    expect(JSON.parse(localStorage.getItem(FAB_KEY)!)).toEqual({ corner: "tl", dx: 382, dy: 182 - 40 });
+    // The right-click menu opens below the button; no corner is checked, since it is not in one.
     fireEvent.contextMenu(fab());
     expect(menu()).toBeTruthy();
     expect(fab().parentElement!.classList.contains("fab-tl")).toBe(true);
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: /Move to corner/ }));
+    expect(within(menu()).getAllByRole("menuitemradio").filter((i) => i.getAttribute("aria-checked") === "true")).toHaveLength(0);
     // A small wobble is a click, not a drag.
     fireEvent.keyDown(within(menu()).getAllByRole("menuitem")[0]!, { key: "Escape" });
-    fireEvent.pointerDown(fab(), { button: 0, clientX: 40, clientY: 80, pointerId: 8 });
-    fireEvent.pointerMove(fab(), { clientX: 42, clientY: 81, pointerId: 8 });
-    fireEvent.pointerUp(fab(), { clientX: 42, clientY: 81, pointerId: 8 });
+    fireEvent.pointerDown(fab(), { button: 0, clientX: 400, clientY: 200, pointerId: 8 });
+    fireEvent.pointerMove(fab(), { clientX: 402, clientY: 201, pointerId: 8 });
+    fireEvent.pointerUp(fab(), { clientX: 402, clientY: 201, pointerId: 8 });
     fireEvent.click(fab());
     await waitFor(() => expect(d.callsOf("createSession")).toHaveLength(1));
+    // Dropped past the window's edge: kept inside it, above the status bar.
+    fireEvent.pointerDown(fab(), { button: 0, clientX: 400, clientY: 200, pointerId: 9 });
+    fireEvent.pointerMove(fab(), { clientX: -300, clientY: 2000, pointerId: 9 });
+    expect(fabAt()).toEqual([0, 744 - 46]);
+    fireEvent.pointerUp(fab(), { clientX: -300, clientY: 2000, pointerId: 9 });
+    await waitFor(() => expect(fabAt()).toEqual([0, 744 - 46]));
+    expect(JSON.parse(localStorage.getItem(FAB_KEY)!)).toEqual({ corner: "bl", dx: 0, dy: 0 });
+    [proto.setPointerCapture, proto.releasePointerCapture] = had;
+    main.remove();
+  });
+
+  it("keeps a dropped place across a reload and window resizes, clamped inside the window", async () => {
+    localStorage.setItem(FAB_KEY, JSON.stringify({ corner: "br", dx: 300, dy: 120 }));
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    let area = { right: 1024, top: 40, bottom: 744 };
+    const main = frame(area, () => area);
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 300 - 46, 744 - 120 - 46]));
+    // Wider and shorter: the same distance from the bottom-right corner.
+    area = { right: 1440, top: 40, bottom: 600 };
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await waitFor(() => expect(fabAt()).toEqual([1440 - 300 - 46, 600 - 120 - 46]));
+    // Narrower than the offset: clamped to the window's left edge, not lost off screen.
+    area = { right: 320, top: 40, bottom: 744 };
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await waitFor(() => expect(fabAt()).toEqual([0, 744 - 120 - 46]));
+    // Back to the first size: back to the same spot (the saved offset did not change).
+    area = { right: 1024, top: 40, bottom: 744 };
+    act(() => void window.dispatchEvent(new Event("resize")));
+    await waitFor(() => expect(fabAt()).toEqual([1024 - 300 - 46, 744 - 120 - 46]));
+    expect(JSON.parse(localStorage.getItem(FAB_KEY)!)).toEqual({ corner: "br", dx: 300, dy: 120 });
+    main.remove();
+  });
+
+  it("moves by arrow keys from its menu until Enter", async () => {
+    const d = seeded();
+    start(d);
+    await waitFor(() => expect(fab()).toHaveProperty("disabled", false));
+    const main = frame({ right: 1024, top: 40, bottom: 744 });
+    await waitFor(() => expect(fabAt()).toEqual([962, 682]));
+    fireEvent.contextMenu(fab());
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: "Move with arrow keys" }));
+    expect(screen.queryByRole("menu", { name: "Start instant session" })).toBeNull();
+    expect(document.activeElement).toBe(fab());
+    expect(fab().getAttribute("aria-description")).toMatch(/arrow keys move the button/);
+    expect(fab().parentElement!.querySelector(".instant-fab-hint")!.textContent).toBe("Arrow keys move it · Enter when done");
+    fireEvent.keyDown(fab(), { key: "ArrowLeft" });
+    await waitFor(() => expect(fabAt()).toEqual([962 - 16, 682]));
+    fireEvent.keyDown(fab(), { key: "ArrowUp", shiftKey: true });
+    await waitFor(() => expect(fabAt()).toEqual([962 - 16, 682 - 64]));
+    // Down past the bottom: clamped above the status bar.
+    fireEvent.keyDown(fab(), { key: "ArrowDown", shiftKey: true });
+    fireEvent.keyDown(fab(), { key: "ArrowDown", shiftKey: true });
+    await waitFor(() => expect(fabAt()).toEqual([962 - 16, 744 - 46]));
+    expect(JSON.parse(localStorage.getItem(FAB_KEY)!)).toEqual({ corner: "br", dx: 32, dy: 0 });
+    // Enter ends the move and starts nothing; arrows no longer move it.
+    fireEvent.keyDown(fab(), { key: "Enter" });
+    expect(fab().hasAttribute("aria-description")).toBe(false);
+    fireEvent.keyDown(fab(), { key: "ArrowLeft" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fabAt()).toEqual([962 - 16, 744 - 46]);
+    expect(d.callsOf("createSession")).toHaveLength(0);
+    // Reset position: the bottom-right corner again.
+    fireEvent.contextMenu(fab());
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: "Reset position" }));
+    await waitFor(() => expect(fabAt()).toEqual([962, 682]));
     main.remove();
   });
 
@@ -575,6 +658,16 @@ describe("instant button on a phone", () => {
     expect(JSON.parse(localStorage.getItem(FAB_KEY)!).corner).toBe("tl");
     fireEvent.contextMenu(fab());
     expect(within(menu()).queryByRole("menuitem", { name: "Reset position" })).toBeNull();
+    // The details bottom sheet does not push it up: it hides while the sheet is open (instant.css), so it does
+    // not jump when the sheet opens or closes.
+    const sheet = document.createElement("aside");
+    sheet.className = "ctx-panel sheet";
+    sheet.setAttribute("data-fab-avoid", "");
+    sheet.getBoundingClientRect = () => rectOf({ left: 0, right: 390, top: 300, bottom: 744 });
+    document.body.append(sheet);
+    await new Promise((r) => setTimeout(r, 800));
+    expect(fabAt()).toEqual([330, 684]);
+    sheet.remove();
     main.remove();
   });
 });
@@ -594,8 +687,17 @@ describe("fabPosition", () => {
     // A phone's bottom sheet spans the width: above it.
     expect(fabPosition({ left: 0, top: 0, right: 390, bottom: 820 }, [{ left: 0, right: 390, top: 284, bottom: 820 }], { corner: "br", dx: 14, dy: 14 })).toEqual({ left: 390 - 60, top: 284 - 16 - 46 });
   });
-  it("snaps to the nearest corner", () => {
+  it("finds the nearest corner", () => {
     expect([nearestCorner(area, 100, 100), nearestCorner(area, 1400, 100), nearestCorner(area, 100, 800), nearestCorner(area, 1400, 800)]).toEqual(["tl", "tr", "bl", "br"]);
+  });
+  it("places a drop as its offset from the nearest corner, clamped inside the area", () => {
+    expect(placeAt(area, 1000, 700)).toEqual({ corner: "br", dx: 1440 - 46 - 1000, dy: 900 - 46 - 700 });
+    expect(placeAt(area, 200, 120)).toEqual({ corner: "tl", dx: 200, dy: 120 });
+    expect(placeAt(area, -50, 2000)).toEqual({ corner: "bl", dx: 0, dy: 0 });
+    // Round trip: the place puts it back where it was dropped.
+    expect(fabPosition(area, [], placeAt(area, 900, 300))).toEqual({ left: 900, top: 300 });
+    // Far from its corner, it still moves aside for a web view under it.
+    expect(fabPosition(area, [{ left: 800, right: 1100, top: 0, bottom: 900 }], { corner: "br", dx: 500, dy: 300 })).toEqual({ left: 800 - 16 - 46, top: 900 - 300 - 46 });
   });
 });
 
@@ -613,9 +715,9 @@ describe("instant new-tab row", () => {
     expect(names(m)).toEqual(["Terminal", "Claude Code", "Codex"]);
     // The icons have no text; only the button's position items under them do.
     expect(m.querySelector(".kind-row-items")!.textContent).toBe("");
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Terminal" }))).toBe("Terminal");
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code (skips permission prompts)");
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Codex" }))).toBe("codex not on PATH");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Terminal" }))).toBe("Terminal");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code (skips permission prompts)");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Codex" }))).toBe("codex not on PATH");
   });
 
   it("offers a browser tab on the desktop", async () => {
@@ -623,7 +725,7 @@ describe("instant new-tab row", () => {
     start(seeded(), undefined, bh.host);
     const m = await openMenu();
     expect(names(m)).toEqual(["Terminal", "Claude Code", "Codex", "Browser tab"]);
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Browser tab" }))).toBe("Browser tab");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Browser tab" }))).toBe("Browser tab");
   });
 
   it("disables the agents while their kinds load", async () => {
@@ -637,7 +739,7 @@ describe("instant new-tab row", () => {
     for (const name of ["Claude Code", "Codex"]) {
       const b = within(m).getByRole("menuitem", { name });
       expect(b.getAttribute("aria-disabled")).toBe("true");
-      expect(tooltipOf(b)).toBe("Checking…");
+      expect(captionOf(b)).toBe("Checking…");
     }
     // A disabled button starts nothing.
     fireEvent.click(within(m).getByRole("menuitem", { name: "Claude Code" }));
@@ -696,7 +798,7 @@ describe("instant new-tab row", () => {
     const w = await startTerminal(d);
     for (const name of ["Claude Code", "Codex"]) {
       fireEvent.click(w.getByRole("button", { name: "New instant session" }));
-      expect(tooltipOf(within(menu()).getByRole("menuitem", { name }))).toBe(`${name} (skips permission prompts)`);
+      expect(captionOf(within(menu()).getByRole("menuitem", { name }))).toBe(`${name} (skips permission prompts)`);
       fireEvent.click(within(menu()).getByRole("menuitem", { name }));
       await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain(name));
     }
@@ -715,7 +817,7 @@ describe("instant new-tab row", () => {
     d.skipPermissions = false;
     start(d);
     const m = await openMenu();
-    expect(tooltipOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code");
     fireEvent.click(within(m).getByRole("menuitem", { name: "Claude Code" }));
     await waitFor(() => expect(d.callsOf("startAgent")).toHaveLength(1));
     const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));

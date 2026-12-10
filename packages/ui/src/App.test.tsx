@@ -12,10 +12,10 @@ function start(d: FakeDaemon, pickDirectory?: () => Promise<string | null>) {
   return conn;
 }
 
-/** The tooltips showing after keyboard focus on el. */
-function tooltipOf(el: HTMLElement): string {
+/** The + row's caption once el has focus (the row names the focused icon, with its state). */
+function captionOf(el: HTMLElement): string {
   act(() => el.focus());
-  return [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join(" | ");
+  return el.closest(".kind-row")?.querySelector(".kind-row-caption")?.textContent ?? "";
 }
 
 function seeded() {
@@ -260,12 +260,23 @@ describe("App", () => {
     expect(plus.getAttribute("aria-expanded")).toBe("true");
     // A missing CLI stays focusable but disabled, and says why.
     expect(items[2]!.getAttribute("aria-disabled")).toBe("true");
+    // A caption under the icons names the focused one, so a first open is not a guess (decorative: the names say it).
+    const caption = row.querySelector(".kind-row-caption")!;
+    expect(caption.getAttribute("aria-hidden")).toBe("true");
+    expect(caption.textContent).toBe("Terminal");
     fireEvent.keyDown(items[0]!, { key: "ArrowRight" });
     expect(document.activeElement).toBe(items[1]);
-    expect(tooltipOf(items[2]!)).toBe("codex not on PATH");
+    expect(caption.textContent).toBe("Claude Code (skips permission prompts)");
+    fireEvent.mouseOver(items[3]!);
+    expect(caption.textContent).toBe("Browser tab");
+    expect(captionOf(items[2]!)).toBe("codex not on PATH");
+    // No tooltip over the caption; screen readers get the state as the icon's description.
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    expect(items[2]!.getAttribute("aria-description")).toBe("codex not on PATH");
+    expect(caption.textContent).toBe("codex not on PATH");
     fireEvent.click(items[2]!);
     expect(d.callsOf("startAgent")).toEqual([]);
-    expect(tooltipOf(items[1]!)).toBe("Claude Code (skips permission prompts)");
+    expect(captionOf(items[1]!)).toBe("Claude Code (skips permission prompts)");
 
     // Enter on Claude Code starts it in this worktree, with no argv from the client.
     fireEvent.click(items[1]!);
@@ -302,8 +313,8 @@ describe("App", () => {
     expect(items[3]!.querySelector("svg")!.getAttribute("data-brand")).toBe("gemini");
     expect(items[4]!.querySelector("svg")!.getAttribute("data-brand")).toBeNull();
     expect(items[4]!.querySelector("svg")!.classList.contains("lucide-bot")).toBe(true);
-    expect(tooltipOf(items[3]!)).toBe("Gemini CLI");
-    expect(tooltipOf(items[4]!)).toBe("aider not on PATH");
+    expect(captionOf(items[3]!)).toBe("Gemini CLI");
+    expect(captionOf(items[4]!)).toBe("aider not on PATH");
   });
 
   it("says Claude Code asks first in the + row when the machine setting is off", async () => {
@@ -315,7 +326,7 @@ describe("App", () => {
     await waitFor(() => expect(plus).toHaveProperty("disabled", false));
     fireEvent.click(plus);
     const claude = within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Claude Code" });
-    expect(tooltipOf(claude)).toBe("Claude Code");
+    expect(captionOf(claude)).toBe("Claude Code");
   });
 
   it("lists agents needing input first and opens one on click", async () => {

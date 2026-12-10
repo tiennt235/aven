@@ -751,13 +751,15 @@ textarea.input { resize: vertical; }
 .machine-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .machine-progress { font-size: var(--text-2xs); color: var(--muted-foreground); }
 .machine-progress.bad, .bad { color: var(--danger); }
-/* Machines page: names wrap (they are what you scan for); the state line stays one
-   line, ellipsized, and shows in full on the selected or keyboard-focused row. */
+/* Machines page: names wrap (they are what you scan for); the state line (an ssh error, the
+   upload progress) wraps to two lines, then ends in an ellipsis, and shows in full on the
+   selected or keyboard-focused row and in the row's tooltip. */
 .machine-list .machine { align-items: flex-start; }
 .machine-list .machine > .dot { margin-top: 5px; }
 .machine-list .machine > .machine-kind { line-height: 18px; }
 .machine-list .machine-name-text { white-space: normal; overflow-wrap: anywhere; line-height: 18px; }
-.machine-list .machine.active .machine-progress, .machine-list .machine:focus-visible .machine-progress { white-space: normal; overflow-wrap: anywhere; }
+.machine-list .machine-progress { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.machine-list .machine.active .machine-progress, .machine-list .machine:focus-visible .machine-progress { display: block; -webkit-line-clamp: unset; line-clamp: none; }
 .machines-page > .quiet { margin: -8px 0 16px; }
 .ok { color: var(--success); }
 .chip {
@@ -899,10 +901,8 @@ textarea.input { resize: vertical; }
 .ports-table td:first-child, .ports-table th:first-child { width: 64px; }
 .ports-table td:nth-child(2), .ports-table th:nth-child(2) { width: 96px; }
 .ports-table td:nth-child(4), .ports-table th:nth-child(4) { width: 120px; }
-.ports-table td:last-child, .ports-table th:last-child { width: 300px; }
-.forwards-table td:first-child { width: 150px; font-weight: 400; }
-.forwards-table td.num { width: 110px; }
-.forwards-table td:last-child { width: 330px; }
+/* Actions: Forward (split) or → local, Open, Copy URL, Stop forward; the rest goes to Process. */
+.ports-table td:last-child, .ports-table th:last-child { width: 184px; }
 .port-actions { display: flex; gap: 2px; align-items: center; justify-content: flex-end; white-space: nowrap; }
 .port-actions > .btn, .port-actions > .tag { margin: 0 4px; }
 .icon-btn.copied, .icon-btn.copied:hover { color: var(--success); }
@@ -918,7 +918,6 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 .fw-state.active { color: var(--success); }
 .fw-state.waiting { color: var(--warning); }
 .fw-state.error { color: var(--danger); }
-.forwards-table .tag { margin-left: 6px; }
 .ports-strip {
   display: flex; align-items: center; gap: 6px; padding: 6px 16px; font-size: var(--text-xs);
   border-bottom: 1px solid var(--border); background: var(--background); overflow-x: auto;
@@ -1069,29 +1068,25 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
   .provider-state { grid-column: 1 / -1; }
 }
 
-/* Ports and forwards: a stacked list, one block per port, when the panel is narrow (phones, tablets with the sidebar). */
+/* Ports: a stacked list, one block per port, when the panel is narrow (phones, the 720px drawer
+   layout, a docked assistant). 640px: under it Process loses its room to the fixed columns.
+   The Forwards rows have their own grid at every width (forwards.css). */
 .ports-panel { container-type: inline-size; }
-@container (max-width: 600px) {
+@container (max-width: 640px) {
   .ports-table thead { display: none; }
-  .table.ports-table tr, .table.forwards-table tr {
+  .table.ports-table tr {
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px;
     padding: 8px 0; border-top: 1px solid var(--border);
   }
-  .table.ports-table tbody tr:first-child, .table.forwards-table tr:first-child { border-top: 0; }
-  .table.ports-table td, .table.forwards-table td { border: 0; padding: 0; width: auto !important; min-width: 0; }
+  .table.ports-table tbody tr:first-child { border-top: 0; }
+  .table.ports-table td { border: 0; padding: 0; width: auto !important; min-width: 0; }
   .ports-table tr { grid-template-areas: "num addr addr" "proc proc proc" "wt wt wt" "act act act"; }
   .ports-table .port-num { grid-area: num; font-weight: 600; }
   .ports-table .port-addr { grid-area: addr; }
   .ports-table .port-proc { grid-area: proc; font-size: var(--text-xs); }
   .ports-table .port-wt { grid-area: wt; font-size: var(--text-xs); }
   .ports-table .port-act { grid-area: act; }
-  .ports-table .port-actions, .forwards-table .port-actions { justify-content: flex-start; flex-wrap: wrap; }
-  .forwards-table tr { grid-template-areas: "target target conns" "url url url" "status status status" "act act act"; }
-  .forwards-table .fw-target { grid-area: target; }
-  .forwards-table .fw-url { grid-area: url; }
-  .forwards-table .fw-status { grid-area: status; font-size: var(--text-xs); }
-  .forwards-table .fw-conns { grid-area: conns; font-size: var(--text-xs); text-align: right; }
-  .forwards-table .fw-act { grid-area: act; }
+  .ports-table .port-actions { justify-content: flex-start; flex-wrap: wrap; }
 }
 
 /* Agents dashboard below 900px: kind and age on the first line, place and detail below. */

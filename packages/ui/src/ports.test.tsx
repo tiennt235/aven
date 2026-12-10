@@ -167,6 +167,22 @@ describe("ports panel", () => {
     expect(within(list).getByRole("row", { name: "Forward 9000" }).textContent).toContain("auto");
   });
 
+  it("shows a forward's error on its own line, as the row's description", async () => {
+    const { d, machineId } = seeded();
+    start(d);
+    await selectMachine("build-01");
+    act(() => {
+      const f = d.startPortForward(machineId, 6007);
+      d.updateForward(f.id, { state: PortForwardState.ERROR, error: "nothing listening on 127.0.0.1:6007" });
+    });
+    const list = await within(await ports()).findByRole("table", { name: "Forwards" });
+    const row = await within(list).findByRole("row", { name: "Forward 6007" });
+    await waitFor(() => expect(document.getElementById(row.getAttribute("aria-describedby") ?? "")?.textContent).toBe("nothing listening on 127.0.0.1:6007"));
+    // The state cell holds only the state word; the reason is a cell of its own.
+    expect(row.querySelector(".fw-status")!.textContent).toBe("error");
+    expect(row.querySelector(".fw-error")!.textContent).toBe("nothing listening on 127.0.0.1:6007");
+  });
+
   it("lists a worktree's ports and opens one through a forward", async () => {
     const { d, remote, machineId, remoteWt } = seeded();
     remote.setPorts([

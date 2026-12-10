@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { FastForward, Square } from "lucide-react";
 import { ICON } from "./icons.js";
 import { KindIcon } from "./kinds/kindIcons.js";
@@ -174,19 +174,22 @@ function ForwardRow({
   onCopyUrl: CopyUrl;
 }) {
   const target = `${showMachine ? `${label(f.machineId)}:` : ""}${remoteTarget(f)}`;
+  const url = f.localUrl.replace(/^https?:\/\//, "");
+  const errorId = `${useId()}-error`;
+  // Each row is a grid (forwards.css): the state is one word in its own column and the error
+  // reason wraps on a line of its own under the row, so a narrow panel never cuts either off.
   return (
-    <tr aria-label={`Forward ${target}`}>
+    <tr aria-label={`Forward ${target}`} aria-describedby={f.error ? errorId : undefined} className={f.error ? "has-error" : undefined}>
       <td className="mono ellipsis fw-target" title={target}>
         {target}
       </td>
-      <td className="mono ellipsis fw-url">
+      <td className="mono ellipsis fw-url" title={url}>
         <button type="button" className="link-btn mono" onClick={() => onOpenUrl(f.localUrl)}>
-          {f.localUrl.replace(/^https?:\/\//, "")}
+          {url}
         </button>
       </td>
-      <td className="ellipsis fw-status" title={f.error || undefined}>
+      <td className="fw-status">
         <span className={`fw-state ${forwardStateText[f.state]}`}>{forwardStateText[f.state]}</span>
-        {f.error ? <span className="bad-text"> · {f.error}</span> : null}
       </td>
       <td className="num muted fw-conns">
         {f.activeConnections} conn{f.activeConnections === 1 ? "" : "s"}
@@ -195,6 +198,11 @@ function ForwardRow({
       <td className="fw-act">
         <ForwardActions f={f} hostStore={hostStore} name={`${label(f.machineId)}:${remoteTarget(f)}`} onOpen={(url) => onOpenUrl(url)} onCopyUrl={onCopyUrl} />
       </td>
+      {f.error ? (
+        <td className="bad-text fw-error" id={errorId}>
+          {f.error}
+        </td>
+      ) : null}
     </tr>
   );
 }

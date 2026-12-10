@@ -4,7 +4,7 @@ import { TransferState, type ReadFileRequest, type WriteFileRequest } from "@ave
 import { App } from "./App.js";
 import type { CodeEditorProps } from "./editor/types.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { openFromWorkspace, switchMachine } from "./test/nav.js";
+import { switchMachine } from "./test/nav.js";
 
 // Monaco does not run in jsdom: a textarea stands in for the lazy editor
 // chunk. Saving, conflicts and the file I/O around it are the real code.
@@ -63,6 +63,8 @@ function seeded(opts: { remote?: boolean } = {}) {
   if (opts.remote) {
     remote = new FakeDaemon({ hostname: "build-01" });
     remote.fs.mkdirp("/home/dev/inbox");
+    remote.fs.put("/home/dev/proj/README.md", "remote\n");
+    remote.addProject({ path: "/home/dev/proj" });
     const m = d.addMachine({ name: "build-01", target: { case: "ssh", value: { host: "build-01" } } }, remote);
     d.connectMachine(m.id);
     machineId = m.id;
@@ -78,119 +80,18 @@ function start(d: FakeDaemon, hostPathForFile?: (f: File) => string | null) {
 }
 
 const sidebar = () => document.querySelector(".sidebar") as HTMLElement;
-const pane = (name = "laptop") => screen.getByRole("region", { name: `Files on ${name}` });
-const header = () => waitFor(() => document.querySelector(".wt-strip-actions") as HTMLElement & { tagName: string });
-const rowNames = (el: HTMLElement) => within(el).getAllByRole("row").map((r) => r.getAttribute("aria-label"));
+const panel = () => screen.getByRole("complementary", { name: "Worktree details" });
+const tree = () => within(panel()).findByRole("tree", { name: "Worktree files" });
+/** The clickable (and draggable) row of a tree item. */
+const row = async (name: string) => (await within(await tree()).findByRole("treeitem", { name: new RegExp(`^${name.replace(".", "\\.")}(,|$)`) })).querySelector(".tree-row") as HTMLElement;
+/** Opens a file from the Files tab: a preview tab beside the terminals. */
+const openFile = async (name: string) => fireEvent.click(await row(name));
 
-/** Opens the main checkout's worktree, then its Files view. */
+/** Opens the main checkout's worktree; the Files tab (the file explorer) shows its tree. */
 async function openFiles() {
   fireEvent.click(await within(sidebar()).findByText("main"));
-  fireEvent.click(await within(await header()).findByRole("button", { name: "Open in Files" }));
-  await within(pane()).findByRole("row", { name: "README.md" });
+  await row("README.md");
 }
-
-describe("Files view", () => {
-  it("starts at the worktree, lists folders first, and navigates", async () => {
-    const { d } = seeded();
-    start(d);
-    await openFiles();
-    expect(rowNames(pane())).toEqual(["docs", "src", "go.mod", "README.md"]);
-    // The worktree panel's tree lists with hidden files; the Files view without.
-    expect((d.callsOf("listDir") as { showHidden: boolean }[]).filter((c) => !c.showHidden)[0]).toMatchObject({ path: REPO, showHidden: false });
-
-    // Hidden files.
-    fireEvent.click(within(pane()).getByLabelText("Hidden"));
-    await within(pane()).findByRole("row", { name: ".env" });
-
-    // Expand a folder in place, then open it.
-    fireEvent.click(within(pane()).getByRole("button", { name: "Expand src" }));
-    await within(pane()).findByRole("row", { name: "main.ts" });
-    fireEvent.click(within(within(pane()).getByRole("row", { name: "src" })).getByRole("button", { name: "src" }));
-    await waitFor(() => expect(rowNames(pane())).toEqual(["util", "main.ts"]));
-    const crumbs = within(pane()).getByRole("navigation", { name: "Path" });
-    expect(within(crumbs).getAllByRole("button").map((b) => b.textContent)).toEqual(["/", "home", "dev", "src", "aven", "src", ""]);
-
-    // Breadcrumb back up, then type a path.
-    fireEvent.click(within(crumbs).getByRole("button", { name: "aven" }));
-    await within(pane()).findByRole("row", { name: "README.md" });
-    fireEvent.click(within(pane()).getByRole("button", { name: "Edit path" }));
-    const input = within(pane()).getByLabelText("Path");
-    fireEvent.change(input, { target: { value: `${REPO}/src/util` } });
-    fireEvent.submit(input);
-    await within(pane()).findByRole("row", { name: "a.ts" });
-  });
-
-  it("refreshes live when the open directory changes", async () => {
-    const { d } = seeded();
-    start(d);
-    await openFiles();
-    await waitFor(() => expect(d.callsOf("watchPath")).toContainEqual(expect.objectContaining({ path: REPO, recursive: false })));
-    act(() => void d.fs.put(`${REPO}/NEW.txt`, "hi"));
-    expect(await within(pane()).findByRole("row", { name: "NEW.txt" })).toBeTruthy();
-    act(() => d.fs.remove(`${REPO}/go.mod`, false));
-    await waitFor(() => expect(within(pane()).queryByRole("row", { name: "go.mod" })).toBeNull());
-  });
-
-  it("creates, renames and deletes, and copies a path", async () => {
-    const { d } = seeded();
-    const writeText = vi.fn(async () => {});
-    Object.assign(navigator, { clipboard: { writeText } });
-    start(d);
-    await openFiles();
-
-    fireEvent.click(within(pane()).getByRole("button", { name: "New folder" }));
-    const folderName = within(pane()).getByLabelText("New folder name");
-    fireEvent.change(folderName, { target: { value: "tmp" } });
-    fireEvent.submit(folderName);
-    await within(pane()).findByRole("row", { name: "tmp" });
-
-    fireEvent.click(within(pane()).getByRole("button", { name: "New file" }));
-    const fileName = within(pane()).getByLabelText("New file name");
-    fireEvent.change(fileName, { target: { value: "notes.txt" } });
-    fireEvent.submit(fileName);
-    await within(pane()).findByRole("row", { name: "notes.txt" });
-    expect(d.fs.text(`${REPO}/notes.txt`)).toBe("");
-
-    // Rename via the context menu.
-    fireEvent.contextMenu(within(pane()).getByRole("row", { name: "notes.txt" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
-    const rename = within(pane()).getByLabelText("New name for notes.txt");
-    fireEvent.change(rename, { target: { value: "todo.txt" } });
-    fireEvent.submit(rename);
-    await within(pane()).findByRole("row", { name: "todo.txt" });
-    expect(d.fs.exists(`${REPO}/notes.txt`)).toBe(false);
-    expect(d.callsOf("renamePath")).toEqual([expect.objectContaining({ from: `${REPO}/notes.txt`, to: `${REPO}/todo.txt` })]);
-
-    // Copy path.
-    fireEvent.contextMenu(within(pane()).getByRole("row", { name: "todo.txt" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Copy path" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${REPO}/todo.txt`));
-
-    // Delete a non-empty folder: confirm, recursive.
-    fireEvent.contextMenu(within(pane()).getByRole("row", { name: "src" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Delete…" }));
-    const confirm = screen.getByRole("alertdialog", { name: "Confirm delete" });
-    expect(confirm.textContent).toContain("and everything in it");
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(within(pane()).queryByRole("row", { name: "src" })).toBeNull());
-    expect(d.callsOf("deletePath")).toEqual([expect.objectContaining({ path: `${REPO}/src`, recursive: true })]);
-    expect(d.fs.exists(`${REPO}/src/util/a.ts`)).toBe(false);
-  });
-
-  it("shows listing errors with a retry", async () => {
-    const { d } = seeded();
-    d.unimplemented.add("listDir");
-    d.unimplemented.add("watchPath");
-    start(d);
-    fireEvent.click(await within(sidebar()).findByText("main"));
-    fireEvent.click(await within(await header()).findByRole("button", { name: "Open in Files" }));
-    expect(await within(pane()).findByText(/Not available yet/)).toBeTruthy();
-    // Retry lists again once the daemon answers.
-    d.unimplemented.delete("listDir");
-    fireEvent.click(within(pane()).getByRole("button", { name: "Retry" }));
-    expect(await within(pane()).findByRole("row", { name: "src" })).toBeTruthy();
-  });
-});
 
 describe("file viewer", () => {
   it("edits and saves with the loaded mtime, and handles a conflict", async () => {
@@ -198,7 +99,7 @@ describe("file viewer", () => {
     start(d);
     await openFiles();
     const mtime0 = d.fs.stat(`${REPO}/README.md`).mtimeUnixMs;
-    fireEvent.click(within(pane()).getByRole("button", { name: "README.md" }));
+    await openFile("README.md");
     const editor = (await screen.findByLabelText("Editor")) as HTMLTextAreaElement;
     expect(editor.value).toBe("# Aven\n\nAgent workspace.\n");
     expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
@@ -239,7 +140,7 @@ describe("file viewer", () => {
     d.fs.put(`${REPO}/NOTES.md`, "# Title\n\n<script>window.pwned = 1</script>\n\n[x](javascript:alert(1)) **bold**\n");
     start(d);
     await openFiles();
-    fireEvent.click(within(pane()).getByRole("button", { name: "NOTES.md" }));
+    await openFile("NOTES.md");
     await screen.findByLabelText("Editor");
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const article = await waitFor(() => {
@@ -261,7 +162,7 @@ describe("file viewer", () => {
     start(d);
     await openFiles();
 
-    fireEvent.click(within(pane()).getByRole("button", { name: "big.log" }));
+    await openFile("big.log");
     await screen.findByLabelText("Editor");
     const reads = (d.callsOf("readFile") as ReadFileRequest[]).filter((r) => r.path.endsWith("big.log"));
     expect(reads.map((r) => [Number(r.offset), r.length])).toEqual([
@@ -270,22 +171,22 @@ describe("file viewer", () => {
       [2 << 20, 1 << 20],
     ]);
 
-    fireEvent.click(within(pane()).getByRole("button", { name: "huge.log" }));
+    await openFile("huge.log");
     expect(await screen.findByText(/Too large to open here/)).toBeTruthy();
     expect((d.callsOf("readFile") as ReadFileRequest[]).some((r) => r.path.endsWith("huge.log"))).toBe(false);
 
-    fireEvent.click(within(pane()).getByRole("button", { name: "app.bin" }));
+    await openFile("app.bin");
     expect(await screen.findByText("Binary file: no preview.")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Download" }).length).toBeGreaterThan(0);
 
-    fireEvent.click(within(pane()).getByRole("button", { name: "logo.png" }));
+    await openFile("logo.png");
     const img = (await screen.findByRole("img", { name: "logo.png" })) as HTMLImageElement;
     expect(img.src).toMatch(/^blob:/);
   });
 });
 
 describe("transfers", () => {
-  it("copies a file dropped on another machine and shows progress", async () => {
+  it("copies a file dragged from the Files tab onto another machine and shows progress", async () => {
     const { d, remote } = seeded({ remote: true });
     d.fs.put(`${REPO}/data.bin`, new Uint8Array(400 * 1024).fill(1));
     d.transferChunk = 100 * 1024;
@@ -294,15 +195,15 @@ describe("transfers", () => {
     await openFiles();
 
     const dt = dataTransfer();
-    fireEvent.dragStart(within(pane()).getByRole("row", { name: "data.bin" }), { dataTransfer: dt });
+    fireEvent.dragStart(await row("data.bin"), { dataTransfer: dt });
     const target = within(sidebar()).getByText("build-01").closest("button")!;
     fireEvent.dragOver(target, { dataTransfer: dt });
     fireEvent.drop(target, { dataTransfer: dt });
 
     await waitFor(() => expect(d.callsOf("startTransfer")).toHaveLength(1));
     expect(d.callsOf("startTransfer")[0]).toMatchObject({ srcMachine: "", srcPath: `${REPO}/data.bin`, dstPath: "~/data.bin" });
-    const panel = await screen.findByRole("region", { name: "Transfers" });
-    const item = within(panel).getByRole("listitem", { name: "Transfer data.bin" });
+    const transfers = await screen.findByRole("region", { name: "Transfers" });
+    const item = within(transfers).getByRole("listitem", { name: "Transfer data.bin" });
     // Some progress before the end.
     await waitFor(() => expect(item.textContent).toMatch(/copying.*(100|200|300) KB \/ 400 KB/));
     await waitFor(() => expect(item.textContent).toContain("done"));
@@ -319,77 +220,43 @@ describe("transfers", () => {
     start(d);
     await openFiles();
 
-    const drag = (name: string) => {
+    const drag = async (name: string) => {
       const dt = dataTransfer();
-      fireEvent.dragStart(within(pane()).getByRole("row", { name }), { dataTransfer: dt });
+      fireEvent.dragStart(await row(name), { dataTransfer: dt });
       const target = within(sidebar()).getByText("build-01").closest("button")!;
       fireEvent.dragOver(target, { dataTransfer: dt });
       fireEvent.drop(target, { dataTransfer: dt });
     };
-    drag("slow.bin");
-    const panel = await screen.findByRole("region", { name: "Transfers" });
-    const slow = await within(panel).findByRole("listitem", { name: "Transfer slow.bin" });
+    await drag("slow.bin");
+    const transfers = await screen.findByRole("region", { name: "Transfers" });
+    const slow = await within(transfers).findByRole("listitem", { name: "Transfer slow.bin" });
     await waitFor(() => expect(slow.textContent).toContain("copying"));
     fireEvent.click(within(slow).getByRole("button", { name: "Cancel transfer of slow.bin" }));
     await waitFor(() => expect(slow.textContent).toContain("cancelled"));
     expect([...d.transfers.values()][0]!.state).toBe(TransferState.CANCELLED);
     expect(remote.fs.exists("~/slow.bin")).toBe(false);
 
-    drag("go.mod");
-    const failed = await within(panel).findByRole("listitem", { name: "Transfer go.mod" });
+    await drag("go.mod");
+    const failed = await within(transfers).findByRole("listitem", { name: "Transfer go.mod" });
     await waitFor(() => expect(failed.textContent).toContain("failed"));
     expect(failed.textContent).toContain("~/go.mod: already exists");
   });
 
-  it("copies between two panes on different machines", async () => {
+  it("copies a path dragged from another machine into the folder it is dropped on", async () => {
     const { d, remote, machineId } = seeded({ remote: true });
+    remote.fs.put("/home/dev/inbox/notes.txt", "hi\n");
     start(d);
     await openFiles();
-    fireEvent.click(within(pane()).getByRole("button", { name: "Open a second pane" }));
-    const second = screen.getAllByRole("region", { name: "Files on laptop" })[1]!;
-    fireEvent.change(within(second).getByLabelText("Machine"), { target: { value: machineId } });
-    const right = await screen.findByRole("region", { name: "Files on build-01" });
-    const inbox = await within(right).findByRole("row", { name: "inbox" });
-
+    const docs = await row("docs");
     const dt = dataTransfer();
-    fireEvent.dragStart(within(pane()).getByRole("row", { name: "docs" }), { dataTransfer: dt });
-    fireEvent.dragOver(inbox, { dataTransfer: dt });
-    fireEvent.drop(inbox, { dataTransfer: dt });
+    dt.setData("application/x-aven-path", JSON.stringify({ machine: machineId, path: "/home/dev/inbox/notes.txt", name: "notes.txt", dir: false }));
+    fireEvent.dragOver(docs, { dataTransfer: dt });
+    expect(docs.classList.contains("drop")).toBe(true);
+    fireEvent.drop(docs, { dataTransfer: dt });
     await waitFor(() => expect(d.callsOf("startTransfer")).toHaveLength(1));
-    expect(d.callsOf("startTransfer")[0]).toMatchObject({ srcMachine: "", srcPath: `${REPO}/docs`, dstMachine: machineId, dstPath: "/home/dev/inbox/docs" });
-    await waitFor(() => expect(remote.fs.exists("/home/dev/inbox/docs")).toBe(true));
-  });
-
-  it("replaces the pane's Copying note when the transfer ends, and lists the copy", async () => {
-    const { d, remote, machineId } = seeded({ remote: true });
-    d.fs.put(`${REPO}/data.bin`, new Uint8Array(200 * 1024).fill(1));
-    remote.fs.put("/home/dev/notes.txt", "hi\n");
-    remote.fs.put("/home/dev/go.mod", "exists\n");
-    d.transferChunk = 50 * 1024;
-    d.transferStepMs = 30;
-    start(d);
-    await openFiles();
-    fireEvent.click(within(pane()).getByRole("button", { name: "Open a second pane" }));
-    const second = screen.getAllByRole("region", { name: "Files on laptop" })[1]!;
-    fireEvent.change(within(second).getByLabelText("Machine"), { target: { value: machineId } });
-    const right = await screen.findByRole("region", { name: "Files on build-01" });
-    const dropOnRight = async (name: string) => {
-      const dt = dataTransfer();
-      fireEvent.dragStart(within(pane()).getByRole("row", { name }), { dataTransfer: dt });
-      const onto = await within(right).findByRole("row", { name: "notes.txt" });
-      fireEvent.dragOver(onto, { dataTransfer: dt });
-      fireEvent.drop(onto, { dataTransfer: dt });
-    };
-
-    await dropOnRight("data.bin");
-    expect(await within(right).findByText("Copying data.bin to build-01")).toBeTruthy();
-    expect(await within(right).findByText("Copied data.bin to build-01")).toBeTruthy();
-    expect(within(right).queryByText(/^Copying/)).toBeNull();
-    expect(await within(right).findByRole("row", { name: "data.bin" })).toBeTruthy();
-
-    await dropOnRight("go.mod");
-    const alert = await within(right).findByRole("alert");
-    await waitFor(() => expect(alert.textContent).toMatch(/^Copying go.mod to build-01 failed: .*already exists/));
+    expect(d.callsOf("startTransfer")[0]).toMatchObject({ srcMachine: machineId, srcPath: "/home/dev/inbox/notes.txt", dstMachine: "", dstPath: `${REPO}/docs/notes.txt` });
+    expect(await within(panel()).findByText("Copying notes.txt to laptop: progress in Transfers")).toBeTruthy();
+    await waitFor(() => expect(d.fs.exists(`${REPO}/docs/notes.txt`)).toBe(true));
   });
 
   it("drops OS files: host transfer on desktop, chunked upload otherwise", async () => {
@@ -397,16 +264,14 @@ describe("transfers", () => {
     const a = seeded({ remote: true });
     const conn = start(a.d, (f) => `/home/dev/Desktop/${f.name}`);
     await switchMachine("build-01");
-    await openFromWorkspace("Files");
-    const remotePane = await screen.findByRole("region", { name: "Files on build-01" });
-    await within(remotePane).findByRole("row", { name: "inbox" });
+    await openFiles();
     a.d.fs.put("/home/dev/Desktop/report.pdf", "%PDF");
     const file = new File(["%PDF"], "report.pdf");
-    const body = remotePane.querySelector(".file-body")!;
+    const body = panel().querySelector(".tree-scroll")!;
     fireEvent.dragOver(body, { dataTransfer: dataTransfer([file]) });
     fireEvent.drop(body, { dataTransfer: dataTransfer([file]) });
     await waitFor(() => expect(a.d.callsOf("startTransfer")).toHaveLength(1));
-    expect(a.d.callsOf("startTransfer")[0]).toMatchObject({ srcMachine: "", srcPath: "/home/dev/Desktop/report.pdf", dstPath: "/home/dev/report.pdf" });
+    expect(a.d.callsOf("startTransfer")[0]).toMatchObject({ srcMachine: "", srcPath: "/home/dev/Desktop/report.pdf", dstPath: "/home/dev/proj/report.pdf" });
     conn.disconnect();
   });
 
@@ -414,36 +279,32 @@ describe("transfers", () => {
     const { d, remote } = seeded({ remote: true });
     start(d);
     await switchMachine("build-01");
-    await openFromWorkspace("Files");
-    const remotePane = await screen.findByRole("region", { name: "Files on build-01" });
-    await within(remotePane).findByRole("row", { name: "inbox" });
+    await openFiles();
     const bytes = new Uint8Array(2.2 * 1024 * 1024).fill(7);
     const file = new File([bytes], "dump.bin");
-    const body = remotePane.querySelector(".file-body")!;
+    const body = panel().querySelector(".tree-scroll")!;
     fireEvent.drop(body, { dataTransfer: dataTransfer([file]) });
-    await within(remotePane).findByRole("row", { name: "dump.bin" });
+    await row("dump.bin");
     const writes = remote.callsOf("writeFile") as WriteFileRequest[];
     expect(writes.map((w) => [Number(w.offset), w.data.length, w.truncate])).toEqual([
       [0, 1 << 20, true],
       [1 << 20, 1 << 20, false],
       [2 << 20, bytes.length - (2 << 20), false],
     ]);
-    expect(remote.fs.stat("/home/dev/dump.bin").size).toBe(BigInt(bytes.length));
+    expect(remote.fs.stat("/home/dev/proj/dump.bin").size).toBe(BigInt(bytes.length));
     expect(d.callsOf("startTransfer")).toHaveLength(0);
   });
 
   it("downloads a remote file to the host's ~/Downloads on the desktop", async () => {
     const { d, remote } = seeded({ remote: true });
-    remote.fs.put("/home/dev/inbox/out.tar", new Uint8Array([0, 1, 2]));
+    remote.fs.put("/home/dev/proj/out.tar", new Uint8Array([0, 1, 2]));
     start(d, () => null);
     await switchMachine("build-01");
-    await openFromWorkspace("Files");
-    const remotePane = await screen.findByRole("region", { name: "Files on build-01" });
-    fireEvent.click(await within(remotePane).findByRole("button", { name: "inbox" }));
-    fireEvent.contextMenu(await within(remotePane).findByRole("row", { name: "out.tar" }));
+    await openFiles();
+    fireEvent.contextMenu(await row("out.tar"));
     fireEvent.click(screen.getByRole("menuitem", { name: "Download" }));
     await waitFor(() => expect(d.callsOf("startTransfer")).toHaveLength(1));
-    expect(d.callsOf("startTransfer")[0]).toMatchObject({ dstMachine: "", dstPath: "~/Downloads/out.tar", srcPath: "/home/dev/inbox/out.tar" });
+    expect(d.callsOf("startTransfer")[0]).toMatchObject({ dstMachine: "", dstPath: "~/Downloads/out.tar", srcPath: "/home/dev/proj/out.tar" });
     await waitFor(() => expect(d.fs.exists("~/Downloads/out.tar")).toBe(true));
   });
 });

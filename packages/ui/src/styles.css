@@ -541,9 +541,17 @@ textarea.input { resize: vertical; }
 .ctx-resize:hover, .ctx-resize.dragging, .ctx-resize:focus-visible { background: color-mix(in srgb, var(--aven-accent) 45%, transparent); outline: none; }
 .ctx-head { display: flex; align-items: center; gap: 2px; padding-right: 2px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .ctx-head .ctx-tabs { flex: 1; min-width: 0; border-bottom: 0; }
-/* Five tabs with two counts fit the 280px minimum. */
-.ctx-head .tab-label { min-height: 32px; padding: 0 5px; }
-.ctx-head .tab-count { margin-left: 3px; }
+/* Icon tabs (DESIGN.md, "Icon tabs"): 36px wide each, a count as a badge on the icon's top-right corner. The
+   selected tab keeps the strip's marks: the accent bar along its top, the terminal fill and the foreground icon. */
+.ctx-head .icon-tab .tab-label { position: relative; justify-content: center; width: 36px; min-height: 34px; padding: 0; }
+.ctx-head .icon-tab .tab-label:hover { color: var(--foreground); }
+.tab-badge {
+  position: absolute; top: 3px; left: 19px; min-width: 15px; height: 15px; padding: 0 4px;
+  border-radius: var(--radius-pill); background: var(--muted-foreground); color: var(--surface);
+  font-size: var(--text-2xs); font-weight: 600; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--surface); pointer-events: none;
+}
+.tab.active .tab-badge { background: var(--foreground); box-shadow: 0 0 0 2px var(--term-bg); color: var(--term-bg); }
 .ctx-head > .icon-btn { width: 26px; flex: none; }
 .tab-count { margin-left: 6px; font-size: var(--text-2xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .ctx-body { flex: 1; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; }
@@ -579,6 +587,12 @@ textarea.input { resize: vertical; }
   background: color-mix(in srgb, var(--danger) 7%, var(--background)); display: flex; flex-direction: column; gap: 8px;
 }
 .confirm p { margin: 0; }
+/* Delete worktree (forms.tsx): the one destructive modal, from the sidebar row's menu and the palette. */
+.delete-worktree-form { display: grid; gap: var(--space-5); font-size: var(--text-sm); }
+.delete-worktree-form p { margin: 0; }
+.delete-worktree-form code { overflow-wrap: anywhere; }
+.delete-worktree-options { display: flex; flex-direction: column; gap: var(--space-2); }
+.delete-worktree-actions { justify-content: flex-end; }
 
 .tabs {
   display: flex; align-items: stretch; gap: 0; min-height: 32px; padding: 0 8px;

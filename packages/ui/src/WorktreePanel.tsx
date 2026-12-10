@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { Maximize2, X } from "lucide-react";
+import { EthernetPort, FolderTree, GitCompareArrows, GitPullRequest, Info, X } from "lucide-react";
 import type { Worktree } from "@aven/protocol";
 import type { FileEnv } from "./fileEnv.js";
 import { FileSearch, type SearchMode, type SearchOpen } from "./filetree/FileSearch.js";
@@ -9,7 +9,7 @@ import { PANEL_MAX, PANEL_MIN, type PanelTab } from "./nav.js";
 import { useOverlay } from "./overlay.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { EmptyState } from "./primitives/States.js";
-import { panelProps, Tabs } from "./primitives/Tabs.js";
+import { panelProps, Tabs, type TabItem } from "./primitives/Tabs.js";
 
 const ID = "wt-context";
 
@@ -67,18 +67,13 @@ export function WorktreePanel({
     if (sheet) root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, [sheet]);
 
-  const counted = (label: string, n: number | null) => (
-    <>
-      {label}
-      {n ? <span className="tab-count">{n}</span> : null}
-    </>
-  );
-  const items: { id: PanelTab; label: ReactNode }[] = [
-    { id: "files", label: "Files" },
-    { id: "changes", label: counted("Changes", changesCount) },
-    { id: "pr", label: "PR" },
-    { id: "ports", label: counted("Ports", portsCount) },
-    { id: "info", label: "Info" },
+  // Icon tabs: the label is the tooltip and accessible name, a count is a badge on the icon.
+  const items: TabItem<PanelTab>[] = [
+    { id: "files", label: "Files", icon: FolderTree },
+    { id: "changes", label: "Changes", icon: GitCompareArrows, count: changesCount },
+    { id: "pr", label: "Pull request", icon: GitPullRequest },
+    { id: "ports", label: "Ports", icon: EthernetPort, count: portsCount },
+    { id: "info", label: "Info", icon: Info },
   ];
   const body = {
     files,
@@ -173,9 +168,8 @@ export interface SearchRequest {
 }
 
 /**
- * Files tab: a search box (file names or text) over the worktree's file
- * tree. Files open as tabs beside the terminals; "Open full view" opens
- * the Files view at the worktree.
+ * Files tab, the app's one file explorer: a search box (file names or text)
+ * over the worktree's file tree. Files open as tabs beside the terminals.
  */
 export function PanelFiles({
   env,
@@ -183,8 +177,7 @@ export function PanelFiles({
   worktree,
   activePath,
   onOpen,
-  onFullView,
-  onReveal,
+  reveal,
   onMoved,
   onCopy,
   request,
@@ -196,10 +189,8 @@ export function PanelFiles({
   /** The file tab in front, selected in the tree. */
   activePath: string | null;
   onOpen: (path: string, how: SearchOpen) => void;
-  /** The Files view at path (a folder, or a file to show in it). */
-  onFullView: (machine: string, path: string) => void;
-  /** "Reveal in Files" on a tree entry. */
-  onReveal: (machine: string, path: string, dir: boolean) => void;
+  /** A path to show in the tree ("Reveal in Files" on a diff); seq makes repeats count. */
+  reveal?: { path: string; seq: number } | null;
   onMoved: (from: string, to: string | null) => void;
   onCopy: (text: string, what: string) => void;
   request?: SearchRequest | null;
@@ -241,16 +232,11 @@ export function PanelFiles({
         activePath={activePath}
         hidden={query.trim() !== ""}
         onOpen={(p, how) => onOpen(p, how)}
-        onReveal={(p, dir) => onReveal(machine, p, dir)}
+        reveal={reveal}
+        transfers={{ env, machine }}
         onMoved={onMoved}
         onCopy={onCopy}
       />
-      <div className="ctx-foot">
-        <button type="button" className="btn ghost small-btn" onClick={() => onFullView(machine, worktree.path)}>
-          <Icon icon={Maximize2} size={ICON.sm} />
-          Open full view
-        </button>
-      </div>
     </>
   );
 }

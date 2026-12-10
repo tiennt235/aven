@@ -88,7 +88,7 @@ describe("Command palette", () => {
     expect(await within(main()).findByRole("heading", { name: "fix-login" })).toBeTruthy();
   });
 
-  it("reaches the worktree strip's actions: Files, browser and Remove worktree", async () => {
+  it("reaches the worktree's Files tab, browser and Remove worktree", async () => {
     const { d } = seeded();
     start(d);
     await ready();
@@ -100,11 +100,18 @@ describe("Command palette", () => {
     expect(active().textContent).toBe("Show browser");
     key("Enter");
     expect(await screen.findByRole("region", { name: "Browser" })).toBeTruthy();
+    // Files: the one file explorer, the details' Files tab (the panel opens on it).
+    ctrlK();
+    type("files");
+    expect(active().textContent).toBe("Files");
+    key("Enter");
+    const details = await screen.findByRole("complementary", { name: "Worktree details" });
+    expect(within(details).getByRole("tab", { selected: true }).getAttribute("aria-label")).toBe("Files");
     ctrlK();
     type("remove worktree");
     expect(active().textContent).toBe("Remove worktree…");
     key("Enter");
-    expect(await screen.findByRole("form", { name: "Remove worktree" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Delete worktree fix-login?" })).toBeTruthy();
   });
 
   it("lists recent items first when opened again", async () => {

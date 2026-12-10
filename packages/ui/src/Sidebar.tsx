@@ -54,6 +54,7 @@ export function Sidebar({
   inbox,
   update,
   onCopyPath,
+  onDeleteWorktree,
 }: {
   nav: Nav;
   hostStore: Store;
@@ -76,6 +77,8 @@ export function Sidebar({
   update?: ReactNode;
   /** A worktree row's "Copy path". */
   onCopyPath?: (path: string) => void;
+  /** A worktree row's "Delete worktree…" (not for a main checkout): the confirm dialog. */
+  onDeleteWorktree?: ((w: Worktree) => void) | undefined;
 }) {
   const { view, machine, collapsed } = nav;
   const dest = destinationOf(view);
@@ -112,12 +115,12 @@ export function Sidebar({
               nav={nav}
               active={dest === "projects"}
               onClick={() => go("projects")}
-              flyout={<ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} />}
+              flyout={<ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />}
             />
           ) : null}
         </nav>
         {collapsed ? null : (
-          <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} />
+          <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
         )}
       </div>
       {onDropPath ? <DropTargets hostState={hostState} status={status} machineLabel={machineLabel} onDropPath={onDropPath} /> : null}
@@ -270,6 +273,7 @@ function ProjectsSection({
   machineName,
   onView,
   onCopyPath,
+  onDeleteWorktree,
 }: {
   nav: Nav;
   store: Store | null;
@@ -277,6 +281,7 @@ function ProjectsSection({
   machineName: string;
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
+  onDeleteWorktree?: ((w: Worktree) => void) | undefined;
 }) {
   const addProject = useAddProject();
   return (
@@ -287,7 +292,7 @@ function ProjectsSection({
         </h2>
         <IconButton icon={Plus} label="Add project" onClick={() => addProject(nav.machine)} />
       </div>
-      <ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} />
+      <ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
     </section>
   );
 }
@@ -328,6 +333,7 @@ function ProjectTree({
   machineName,
   onView,
   onCopyPath,
+  onDeleteWorktree,
 }: {
   nav: Nav;
   store: Store | null;
@@ -335,6 +341,7 @@ function ProjectTree({
   machineName: string;
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
+  onDeleteWorktree?: ((w: Worktree) => void) | undefined;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const roving = useRoving(list, TREE_ROW);
@@ -360,7 +367,7 @@ function ProjectTree({
             open={!nav.isProjectClosed(nav.machine, p.id)}
             onToggle={() => nav.toggleProject(nav.machine, p.id)}
             onView={onView}
-            onCopyPath={onCopyPath}
+            onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree}
             connected={connected}
           />
         ))}
@@ -380,6 +387,7 @@ function ProjectNode({
   onToggle,
   onView,
   onCopyPath,
+  onDeleteWorktree,
   connected,
 }: {
   store: Store;
@@ -392,6 +400,7 @@ function ProjectNode({
   onToggle: () => void;
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
+  onDeleteWorktree?: ((w: Worktree) => void) | undefined;
   connected: boolean;
 }) {
   const [creating, setCreating] = useState(false);
@@ -488,6 +497,14 @@ function ProjectNode({
             <MenuItem disabled={!onCopyPath} onClick={() => (setMenu(null), onCopyPath?.(menu.w.headSha), menu.row.focus())}>
               Copy commit SHA
             </MenuItem>
+          ) : null}
+          {!menu.w.isMain && onDeleteWorktree ? (
+            <>
+              <MenuSeparator />
+              <MenuItem className="danger" disabled={!connected} onClick={() => (setMenu(null), onDeleteWorktree(menu.w))}>
+                Delete worktree…
+              </MenuItem>
+            </>
           ) : null}
         </ContextMenu>
       ) : null}
@@ -656,9 +673,6 @@ function WorkspaceMenu({
           ))}
           <MenuSeparator />
           <MenuItem onClick={() => (close(), onView({ kind: "machines" }))}>Machines</MenuItem>
-          <MenuItem onClick={() => (close(), onView({ kind: "files" }))} disabled={!linked && nav.machine === ""}>
-            Files
-          </MenuItem>
           <MenuItem onClick={() => (close(), onView({ kind: "agents", tab: "profiles" }))}>Agent profiles</MenuItem>
           <MenuItem onClick={() => (close(), onView({ kind: "settings" }))}>Settings</MenuItem>
         </>

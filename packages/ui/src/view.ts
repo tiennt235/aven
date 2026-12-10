@@ -9,7 +9,6 @@ export type View =
   | { kind: "knowledge"; worktreeId?: string }
   /** The machines the host knows, and the selected one's daemon facts. */
   | { kind: "machines" }
-  | { kind: "files" }
   | { kind: "settings" }
   | { kind: "worktree"; worktreeId: string };
 

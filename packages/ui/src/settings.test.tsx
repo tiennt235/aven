@@ -222,8 +222,13 @@ describe("web view overlap", () => {
     });
     start(d, { browserHost: rec.host });
     fireEvent.click(await within(sidebar()).findByText("main"));
-    fireEvent.click(await screen.findByRole("button", { name: "Show browser" }));
-    fireEvent.click(await screen.findByRole("button", { name: "New browser tab" }));
+    {
+      // The new-tab menu's Browser tab opens the worktree's browser pane with a new tab.
+      const plus = await screen.findByRole("button", { name: "New tab" });
+      await waitFor(() => expect(plus).toHaveProperty("disabled", false));
+      fireEvent.click(plus);
+      fireEvent.click(within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Browser tab" }));
+    }
     const shown = { x: 700, y: 120, width: 500, height: 500 };
     await waitFor(() => expect(rec.bounds().at(-1)).toEqual(shown));
 

@@ -1,8 +1,9 @@
 import { ChevronRight, ChevronsDownUp, File, Folder, FolderOpen, RotateCw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import type { AvenClient, FileEntry, Subscription } from "@aven/protocol";
 import { describeError, isUnimplemented } from "../errors.js";
-import { InlineName } from "../FilePane.js";
+import { acceptsDrag, downloadEntry, dropOsFiles, getDragPayload, setDragPayload, transferInto, type FileEnv } from "../fileEnv.js";
+import { InlineName } from "./InlineName.js";
 import { isDir, joinPath, parentPath, sortEntries } from "../files.js";
 import { Icon, ICON } from "../icons.js";
 import { IconButton } from "../primitives/IconButton.js";
@@ -40,7 +41,8 @@ export function FileTree({
   root,
   activePath,
   onOpen,
-  onReveal,
+  reveal,
+  transfers,
   onMoved,
   onCopy,
   hidden,
@@ -51,8 +53,13 @@ export function FileTree({
   /** The file open in front, selected (and revealed) in the tree. */
   activePath: string | null;
   onOpen: (path: string, how: TreeOpen) => void;
-  /** "Reveal in Files": the full Files view at this folder, or showing this file. */
-  onReveal: (path: string, dir: boolean) => void;
+  /** Show this path: open the folders above it, focus and scroll to it (a diff's "Reveal in Files"). */
+  reveal?: { path: string; seq: number } | null | undefined;
+  /**
+   * Copying in and out, where the shell can: a row drags to a machine in the sidebar (a copy there), a folder
+   * takes a dropped file from the computer (an upload) or from another machine, a file has Download.
+   */
+  transfers?: { env: FileEnv; machine: string } | undefined;
   /** A path renamed (to) or deleted (to null), for open tabs. */
   onMoved: (from: string, to: string | null) => void;
   onCopy: (text: string, what: string) => void;
@@ -176,6 +183,19 @@ export function FileTree({
     for (let d = parentPath(activePath); d.length > root.length && d.startsWith(root); d = parentPath(d)) expand(d);
     setFocus(activePath);
   }, [activePath, root, expand]);
+
+  // A reveal request: the folders above it open (a folder itself opens too), then it takes focus in view.
+  useEffect(() => {
+    if (!reveal || !(reveal.path === root || reveal.path.startsWith(root + "/"))) return;
+    for (let d = parentPath(reveal.path); d.length > root.length && d.startsWith(root); d = parentPath(d)) expand(d);
+    if (reveal.path !== root) setFocus(reveal.path);
+    const t = setTimeout(() => {
+      const el = treeEl.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(reveal.path)}"]`);
+      el?.scrollIntoView?.({ block: "nearest" });
+      el?.focus();
+    }, 150);
+    return () => clearTimeout(t);
+  }, [reveal, root, expand]);
 
   const visible = (e: FileEntry) => showIgnored || !isIgnored(marks, relOf(e.path));
 
@@ -384,6 +404,48 @@ export function FileTree({
     );
   };
 
+  /** The folder a drag is over (tinted), root for the tree's empty space. */
+  const [dropDir, setDropDir] = useState<string | null>(null);
+  const dragOver = (ev: DragEvent, dir: string) => {
+    if (!acceptsDrag(ev.dataTransfer)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    ev.dataTransfer.dropEffect = "copy";
+    setDropDir(dir);
+  };
+  /** A file from the computer uploads into dir; one dragged from another machine's tree copies there. */
+  const drop = async (ev: DragEvent, dir: string) => {
+    if (!transfers || !acceptsDrag(ev.dataTransfer)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    setDropDir(null);
+    const p = getDragPayload(ev.dataTransfer);
+    const files = [...ev.dataTransfer.files];
+    const { env, machine } = transfers;
+    try {
+      if (p) {
+        if (p.machine === machine && parentPath(p.path) === dir) return;
+        const t = await transferInto(env, p, machine, dir);
+        if (t) setNote({ text: `Copying ${p.name} to ${env.label(machine)}: progress in Transfers` });
+      } else if (files.length > 0) {
+        await dropOsFiles(env, files, machine, dir, (name, done, total) =>
+          setNote(done >= total && total > 0 ? { text: `Uploaded ${name}` } : { text: `Uploading ${name}: ${Math.round((done / (total || 1)) * 100)}%` }),
+        );
+        void load(dir, true);
+      }
+    } catch (e) {
+      setNote({ text: describeError(e), bad: true });
+    }
+  };
+  const download = async (e: FileEntry) => {
+    if (!transfers) return;
+    try {
+      setNote({ text: await downloadEntry(transfers.env, transfers.machine, e) });
+    } catch (err) {
+      setNote({ text: describeError(err), bad: true });
+    }
+  };
+
   const renderItem = (e: FileEntry, depth: number, pos: number, size: number) => {
     const folder = isDir(e);
     const open = folder && expanded.has(e.path);
@@ -408,7 +470,7 @@ export function FileTree({
         onFocus={(ev) => ev.target === ev.currentTarget && setFocus(e.path)}
       >
         <div
-          className={`tree-row ${selected ? "selected" : ""} ${ignored ? "ignored" : ""}`}
+          className={`tree-row ${selected ? "selected" : ""} ${ignored ? "ignored" : ""} ${dropDir === e.path ? "drop" : ""}`}
           style={{ paddingLeft: (depth - 1) * 12 + 4 }}
           title={e.linkTarget ? `${rel} → ${e.linkTarget}` : rel}
           onClick={(ev: MouseEvent) => {
@@ -419,6 +481,11 @@ export function FileTree({
             openEntry(e, { preview: true, focus: false });
           }}
           onDoubleClick={() => !folder && onOpen(e.path, { preview: false, focus: true })}
+          draggable={Boolean(transfers)}
+          onDragStart={transfers ? (ev) => setDragPayload(ev.dataTransfer, { machine: transfers.machine, path: e.path, name: e.name, dir: folder }) : undefined}
+          onDragOver={transfers && folder ? (ev) => dragOver(ev, e.path) : undefined}
+          onDragLeave={transfers && folder ? () => setDropDir(null) : undefined}
+          onDrop={transfers && folder ? (ev) => void drop(ev, e.path) : undefined}
           onContextMenu={(ev: MouseEvent) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -482,7 +549,10 @@ export function FileTree({
         </div>
       ) : null}
       <div
-        className="tree-scroll"
+        className={`tree-scroll ${dropDir === root ? "drop" : ""}`}
+        onDragOver={transfers ? (ev) => dragOver(ev, root) : undefined}
+        onDragLeave={transfers ? () => setDropDir(null) : undefined}
+        onDrop={transfers ? (ev) => void drop(ev, root) : undefined}
         onContextMenu={(ev) => {
           ev.preventDefault();
           setMenu({ ...menuPoint(ev), entry: null });
@@ -528,7 +598,6 @@ export function FileTree({
                   {item("New folder", () => createIn("dir", null))}
                   <MenuSeparator />
                   {item("Copy path", () => onCopy(root, "path"))}
-                  {item("Reveal in Files", () => onReveal(root, true))}
                 </>
               );
             }
@@ -541,7 +610,7 @@ export function FileTree({
                 <MenuSeparator />
                 {item("Copy path", () => onCopy(e.path, "path"))}
                 {item("Copy relative path", () => onCopy(relOf(e.path), "relative path"))}
-                {item("Reveal in Files", () => onReveal(e.path, folder))}
+                {transfers && !folder ? item("Download", () => void download(e)) : null}
                 <MenuSeparator />
                 {item("Rename", () => setRenaming(e.path))}
                 {item("Delete…", () => setConfirmDelete(e), true)}

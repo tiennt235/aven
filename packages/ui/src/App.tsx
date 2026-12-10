@@ -26,8 +26,7 @@ import { forwardNotice, hostReachable, isExternal, isOpenable, isWebUrl, reachFr
 import type { Connection } from "./connection.js";
 import { Fleet, HOST } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
-import { FilesView, type FilesState } from "./FilesView.js";
-import type { PickDirectory } from "./forms.js";
+import { DeleteWorktreeDialog, type PickDirectory } from "./forms.js";
 import { Home } from "./home/Home.js";
 import { MachinesPage } from "./MachinesPage.js";
 import { ProjectsPage } from "./ProjectsPage.js";
@@ -145,8 +144,6 @@ export function App({
   const nav = useNav();
   const { machine, view, setView, tabs, lastWorktree } = nav;
   const statusBar = useStatusBarVisible();
-  /** Files view panes and open file, kept across view switches. */
-  const [files, setFiles] = useState<FilesState>({ panes: [], open: null });
   /** File tabs per `${machine}/${worktreeId}`, beside that worktree's terminals. */
   const [fileTabs, setFileTabs] = useState<Record<string, FileTabs>>({});
   const updateFileTabs = useCallback((key: string, fn: (t: FileTabs) => FileTabs) => setFileTabs((all) => {
@@ -154,6 +151,10 @@ export function App({
     const next = fn(cur);
     return next === cur ? all : { ...all, [key]: next };
   }), []);
+  /** A path the Files tab shows ("Reveal in Files" on a diff). */
+  const [revealRequest, setRevealRequest] = useState<{ path: string; seq: number } | null>(null);
+  /** The worktree whose Delete worktree dialog is open (sidebar row menu, palette). */
+  const [deleting, setDeleting] = useState<{ machine: string; worktreeId: string } | null>(null);
   /** Cmd/Ctrl+P or Cmd/Ctrl+Shift+F: the Files tab's search box should take focus. */
   const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null);
   const searchHandled = useCallback(() => setSearchRequest(null), []);
@@ -349,24 +350,27 @@ export function App({
     if (worktree) updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, diffKey(spec), { preview, focus: false, diff: spec }));
   };
 
-  /** Shows the Files view for the selected machine, at path or where it was. */
-  const openFiles = (path?: string, on: string = machine, file?: string) => {
-    const wt = lastWorktree[on] ? fleet.has(on) ? fleet.store(on).getState().worktrees.get(lastWorktree[on]) : undefined : undefined;
-    const start = path ?? files.panes.find((p) => p.machine === on)?.path ?? wt?.path ?? "~";
-    setFiles((f) => {
-      const i = f.panes.findIndex((p) => p.machine === on);
-      const open = file ? { machine: on, path: file } : f.open;
-      if (i >= 0 && !path) return { ...f, open };
-      const panes = [...f.panes];
-      panes[i >= 0 ? i : 0] = { machine: on, path: start };
-      return { ...f, panes, open };
-    });
-    setView({ kind: "files" });
+  /**
+   * The file explorer is the worktree's Files tab (the right sidebar): shows it, opening the panel, in the open
+   * worktree or else the machine's last one, and reveals path in the tree when given.
+   */
+  const showFiles = (reveal?: string) => {
+    const id = view.kind === "worktree" ? view.worktreeId : lastWorktree[machine];
+    if (!id || !state?.worktrees.has(id)) {
+      toast({ text: "Open a worktree first: its files are in the Files tab of the worktree details." });
+      return;
+    }
+    if (view.kind !== "worktree" || view.worktreeId !== id) nav.openWorktree(machine, id);
+    if (assistantColumn) assistant.close();
+    nav.setPanelTab("files");
+    nav.setPanelOpen(true);
+    if (reveal) setRevealRequest((r) => ({ path: reveal, seq: (r?.seq ?? 0) + 1 }));
   };
 
-  /** A file or folder dropped on a machine in the sidebar: copy it to where that machine's Files view is. */
+  /** A file or folder dragged from the Files tab onto a machine in the sidebar: copy it to that machine's last worktree, else home. */
   const dropOnMachine = (machineId: string, p: DragPayload) => {
-    const dir = files.panes.find((x) => x.machine === machineId)?.path ?? "~";
+    const last = lastWorktree[machineId];
+    const dir = (last && fleet.has(machineId) ? fleet.store(machineId).getState().worktrees.get(last)?.path : undefined) ?? "~";
     transferInto(env, p, machineId, dir)
       .then((t) => t && nav.setTransfersOpen(true))
       .catch(() => {
@@ -378,7 +382,6 @@ export function App({
   /** Every navigation goes through here: the sidebar, the shortcuts, page links. */
   const go = (v: View) => {
     nav.setDrawerOpen(false);
-    if (v.kind === "files") return openFiles();
     if (v.kind === "knowledge" && !v.worktreeId) {
       setKnowledge((k) => ({ seq: k.seq + 1, machine }));
       return setView({ kind: "knowledge", worktreeId: lastWorktree[machine] });
@@ -392,8 +395,6 @@ export function App({
   const [paletteOpen, setPaletteOpen] = useState(false);
   /** The palette's "Forward port…" dialog. */
   const [forwarding, setForwarding] = useState(false);
-  /** Bumped by the palette's "Remove worktree…": the worktree view asks to confirm. */
-  const [removeRequest, setRemoveRequest] = useState(0);
   /** Bumped to open the instant-session start menu. */
   const [instantStart, setInstantStart] = useState(0);
   const create = useQuickCreate({
@@ -420,6 +421,14 @@ export function App({
           updates: updates && updateView ? { view: updateView, send: (c) => updates.send(c) } : null,
         }),
         {
+          id: "action:files",
+          group: "Actions" as const,
+          label: "Files",
+          keywords: ["files", "browse", "explorer", "open in files", "file tree"],
+          ...(view.kind === "worktree" || (lastWorktree[machine] && state?.worktrees.has(lastWorktree[machine])) ? {} : { reason: "Open a worktree first" }),
+          run: () => showFiles(),
+        },
+        {
           id: "action:forward-port",
           group: "Actions" as const,
           label: "Forward port…",
@@ -432,11 +441,10 @@ export function App({
               const key = `${machine}/${worktree.id}`;
               const open = (paneStates[key] ?? panes.pane(key)).open;
               return [
-                { id: "action:wt-files", group: "Actions" as const, label: "Open worktree in Files", keywords: ["files", "browse"], run: () => openFiles(worktree.path) },
-                { id: "action:wt-browser", group: "Actions" as const, label: open ? "Hide browser" : "Show browser", keywords: ["browser", "preview", "web"], run: () => panes.setOpen(key, !open) },
+                { id: "action:wt-browser", group: "Actions" as const, label: open ? "Hide browser" : "Show browser", keywords: ["browser", "preview", "web", "headless"], run: () => panes.setOpen(key, !open) },
                 ...(worktree.isMain
                   ? []
-                  : [{ id: "action:wt-remove", group: "Actions" as const, label: "Remove worktree…", keywords: ["delete worktree"], run: () => setRemoveRequest((n) => n + 1) }]),
+                  : [{ id: "action:wt-remove", group: "Actions" as const, label: "Remove worktree…", keywords: ["delete worktree"], run: () => setDeleting({ machine, worktreeId: worktree.id }) }]),
               ];
             })()
           : []),
@@ -654,6 +662,8 @@ export function App({
       case "note":
         return go({ kind: "knowledge" });
       case "page": {
+        // The daemon still offers "files": the file explorer is the worktree's Files tab now.
+        if (l.id === "files") return showFiles();
         const pages: Record<string, View> = {
           home: { kind: "home" },
           projects: { kind: "projects" },
@@ -662,7 +672,6 @@ export function App({
           profiles: { kind: "agents", tab: "profiles" },
           knowledge: { kind: "knowledge" },
           machines: { kind: "machines" },
-          files: { kind: "files" },
           settings: { kind: "settings" },
         };
         const v = pages[l.id];
@@ -699,7 +708,7 @@ export function App({
           onClick={() => nav.setDrawerOpen(!nav.drawerOpen)}
         />
         <span className="mobile-title ellipsis" title={worktree ? worktreeBranch(worktree) : undefined}>
-          {worktree ? worktreeLabel(worktree, project?.name) : view.kind === "files" ? "Files" : title}
+          {worktree ? worktreeLabel(worktree, project?.name) : title}
         </span>
         {needsInput > 0 ? (
           <button type="button" className="badge attention mobile-badge" aria-label={`${needsInput} ${needsInput === 1 ? "agent needs" : "agents need"} you`} onClick={() => go({ kind: "agents" })}>
@@ -728,20 +737,15 @@ export function App({
         }
         inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
         onCopyPath={copyUrl}
+        onDeleteWorktree={(w) => setDeleting({ machine, worktreeId: w.id })}
         update={updates ? <UpdatePill host={updates} view={updateView} collapsed={nav.collapsed} /> : null}
       />
-      <main className={`main ${view.kind === "worktree" || view.kind === "files" ? "flush" : ""}`}>
+      <main className={`main ${view.kind === "worktree" ? "flush" : ""}`}>
         {/* macOS inset title bar: a strip to drag the window by; worktree views drag by their tab strip. */}
-        {view.kind === "worktree" || view.kind === "files" ? null : <div className="page-drag" aria-hidden />}
+        {view.kind === "worktree" ? null : <div className="page-drag" aria-hidden />}
         <ConnectionBanner status={status} connection={connection} remote={view.kind === "machines" ? undefined : remote} onMachines={() => go({ kind: "machines" })} />
         {daemonHost ? <DaemonBanner host={daemonHost} notice={daemonNotice} /> : null}
-        {view.kind === "files" ? (
-          files.panes.length > 0 ? (
-            <FilesView env={env} files={files} onChange={setFiles} />
-          ) : (
-            <FilesStarter onStart={() => openFiles()} />
-          )
-        ) : view.kind === "worktree" && worktree && store && state ? (
+        {view.kind === "worktree" && worktree && store && state ? (
           <WorktreeView
             key={`${machine}/${worktree.id}`}
             store={store}
@@ -768,11 +772,10 @@ export function App({
                   spec={tab.diff}
                   seq={git.seq}
                   onOpenFile={tab.diff.status === "D" ? undefined : () => updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, joinPath(worktree.path, tab.diff!.path), { preview: false, focus: true }))}
-                  onReveal={
-                    tab.diff.status === "D"
-                      ? () => openFiles(parentPath(joinPath(worktree.path, tab.diff!.path)), machine)
-                      : () => openFiles(parentPath(joinPath(worktree.path, tab.diff!.path)), machine, joinPath(worktree.path, tab.diff!.path))
-                  }
+                  onReveal={() => {
+                    const p = joinPath(worktree.path, tab.diff!.path);
+                    showFiles(tab.diff!.status === "D" ? parentPath(p) : p);
+                  }}
                 />
               ) : (
               <FileViewer
@@ -787,8 +790,6 @@ export function App({
               />
               )
             }
-            onRemoved={() => setView({ kind: "home" })}
-            onFiles={() => openFiles(worktree.path)}
             panelOpen={nav.panel.open && !assistantColumn}
             panelSheet={nav.panel.sheet}
             onTogglePanel={togglePanel}
@@ -815,8 +816,7 @@ export function App({
                       // A sheet covers the file: get it out of the way.
                       if (nav.panel.sheet) nav.setPanelOpen(false);
                     }}
-                    onFullView={(m, p) => openFiles(p, m)}
-                    onReveal={(m, p, dir) => (dir ? openFiles(p, m) : openFiles(parentPath(p), m, p))}
+                    reveal={revealRequest}
                     onMoved={(from, to) => updateFileTabs(`${machine}/${worktree.id}`, (t) => movePath(t, from, to))}
                     onCopy={(text, what) => copy(text, what)}
                     request={searchRequest}
@@ -882,15 +882,12 @@ export function App({
                     git={git}
                     onChanges={() => nav.setPanelTab("changes")}
                     onCopy={(text, what) => copy(text, what)}
-                    onFiles={() => openFiles(worktree.path)}
-                    onRemove={worktree.isMain ? undefined : () => setRemoveRequest((n) => n + 1)}
                   />
                 }
               />
             }
             browserOpen={pane?.open ?? false}
-            onToggleBrowser={() => panes.setOpen(paneKey, !pane?.open)}
-            removeRequest={removeRequest}
+            onBrowserTab={() => void panes.openTab(paneKey, "")}
             onDistill={(text, sessionId) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine, sessionId })}
             browser={
               pane ? (
@@ -1058,6 +1055,27 @@ export function App({
         />
       ) : null}
       {updates ? <UpdateCard host={updates} view={updateView} live={liveSessions(entries.map((e) => e.state))} onOpenSettings={() => go({ kind: "settings" })} /> : null}
+      {deleting && fleet.has(deleting.machine) ? (
+        (() => {
+          const st = fleet.store(deleting.machine);
+          const w = st.getState().worktrees.get(deleting.worktreeId);
+          if (!w) return null;
+          const name = worktreeLabel(w, st.getState().projects.get(w.projectId)?.name);
+          return (
+            <DeleteWorktreeDialog
+              store={st}
+              worktree={w}
+              name={name}
+              onCancel={() => setDeleting(null)}
+              onRemoved={() => {
+                setDeleting(null);
+                if (view.kind === "worktree" && view.worktreeId === w.id && machine === deleting.machine) setView({ kind: "home" });
+                toast({ text: `Deleted worktree ${name}` });
+              }}
+            />
+          );
+        })()
+      ) : null}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
     </TerminalEnvContext.Provider>
@@ -1117,10 +1135,4 @@ function KnowledgeView({
       onClose={onClose}
     />
   );
-}
-
-/** First visit of the Files view: start the default pane. */
-function FilesStarter({ onStart }: { onStart: () => void }) {
-  useEffect(() => onStart(), []); // eslint-disable-line react-hooks/exhaustive-deps
-  return null;
 }

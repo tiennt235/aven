@@ -42,7 +42,6 @@ const destinations: { id: string; label: string; view: View; keywords?: string[]
   { id: "agents-providers", label: "Agents › Providers", view: { kind: "agents", tab: "providers" }, keywords: ["cli", "installed"] },
   { id: "knowledge", label: "Knowledge", view: { kind: "knowledge" }, keywords: ["vault", "notes", "distill"] },
   { id: "machines", label: "Machines", view: { kind: "machines" }, keywords: ["ssh", "remote", "coder"] },
-  { id: "files", label: "Files", view: { kind: "files" } },
   { id: "settings", label: "Settings", view: { kind: "settings" }, keywords: ["open settings", "preferences"] },
 ];
 

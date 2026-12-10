@@ -98,7 +98,7 @@ func (s *Service) startForward(req *avenv1.StartPortForwardRequest, auto bool) (
 		return proto.Clone(old.pb).(*avenv1.PortForward), nil
 	}
 	remotePort := req.GetRemotePort()
-	if req.GetTemporary() {
+	if req.GetTemporary() && !req.GetPreferRemotePort() {
 		remotePort = 0 // never the port the machine chose
 	}
 	ln, err := listenLocal(local, remotePort)
@@ -169,12 +169,22 @@ func (s *Service) removeForwardLocked(f *forward) {
 	}
 }
 
+// nearbyTries is how many ports listenLocal tries from the remote port
+// up (3000, 3001, … 3019) before it takes any free port.
+const nearbyTries = 20
+
+// listenTCP opens a local listener on 127.0.0.1:port; tests replace it.
+var listenTCP = func(port uint32) (net.Listener, error) {
+	return net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+}
+
 // listenLocal listens on 127.0.0.1: the requested port (an error when it is
-// taken: never another port), else the remote port when free, else any
+// taken: never another port), else the remote port when free, else the
+// next free port up (remote+1, remote+2, … nearbyTries in all), else any
 // free port. Both 0 means any free port.
 func listenLocal(local, remote uint32) (net.Listener, error) {
 	if local != 0 {
-		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", local))
+		ln, err := listenTCP(local)
 		if err == nil {
 			return ln, nil
 		}
@@ -184,11 +194,13 @@ func listenLocal(local, remote uint32) (net.Listener, error) {
 		return nil, rpc.InvalidArgument("cannot listen on local port %d: %v", local, err)
 	}
 	if remote != 0 {
-		if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", remote)); err == nil {
-			return ln, nil
+		for p := remote; p < remote+nearbyTries && p <= 65535; p++ {
+			if ln, err := listenTCP(p); err == nil {
+				return ln, nil
+			}
 		}
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := listenTCP(0)
 	if err != nil {
 		return nil, rpc.InvalidArgument("cannot listen: %v", err)
 	}

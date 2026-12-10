@@ -27,6 +27,14 @@ export interface TerminalEnv {
   hostPathForFile?: ((f: File) => string | null) | undefined;
   toast?: ((t: { text: string; bad?: boolean }) => void) | undefined;
   machineLabel?: ((machineId: string) => string) | undefined;
+  /**
+   * A link clicked in a terminal: open it in the host's browser, Aven's
+   * browser pane, or ("default") where Settings › openUrlsIn says. A
+   * localhost link on a remote machine is forwarded first.
+   */
+  openLink?: ((url: string, where: "system" | "aven" | "default", from: { machineId: string; sessionId: string }) => void) | undefined;
+  /** Copies text through the shell's clipboard. */
+  copyText?: ((text: string) => Promise<void>) | undefined;
 }
 
 export const TerminalEnvContext = createContext<TerminalEnv>({});

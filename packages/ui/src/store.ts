@@ -385,10 +385,12 @@ export class Store {
   /**
    * Host store: a forward for a URL a machine asked to open. It is not saved
    * and listens on any free local port, never the one the machine named; an
-   * existing forward of that port is reused.
+   * existing forward of that port is reused. preferRemotePort: the user
+   * opened the link (a terminal click), so the local port is the remote
+   * port's number when free, else the next free one up.
    */
-  async startTemporaryForward(machineId: string, remotePort: number): Promise<PortForward> {
-    const fw = await this.need().startPortForward({ machineId, remotePort, temporary: true });
+  async startTemporaryForward(machineId: string, remotePort: number, preferRemotePort = false): Promise<PortForward> {
+    const fw = await this.need().startPortForward({ machineId, remotePort, temporary: true, preferRemotePort });
     this.put("forwards", fw);
     return fw;
   }

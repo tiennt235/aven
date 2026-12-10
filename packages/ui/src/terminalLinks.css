@@ -1,0 +1,17 @@
+/* The menu a link in a terminal opens (TerminalLinkMenu): the URL and Copy, then where to open it. */
+
+.context-menu.link-menu { width: 300px; }
+.link-menu .menu-item { align-items: center; }
+.link-menu .menu-item > .icon { flex: none; color: var(--muted-foreground); }
+.link-menu-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); min-height: 32px; }
+.link-menu-url {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-family: var(--font-code); font-size: var(--text-xs); color: var(--foreground);
+}
+/* Copy: an icon button that says "Copied" beside its check for a moment. */
+.link-menu .menu-item.link-menu-copy { width: auto; flex: none; gap: var(--space-2); padding: var(--space-2) var(--space-3); color: var(--muted-foreground); font-size: var(--text-xs); }
+.link-menu .menu-item.link-menu-copy:hover { color: var(--foreground); }
+.link-menu-copy[data-copied="yes"], .link-menu-copy[data-copied="yes"] > .icon { color: var(--success); }
+.link-menu-copy[data-copied="failed"] { color: var(--danger); }
+.link-menu-note { margin: 0; padding: 0 var(--space-4) var(--space-2); font-size: var(--text-2xs); color: var(--muted-foreground); }
+.link-menu-hint { flex: none; font-size: var(--text-2xs); color: var(--muted-foreground); }

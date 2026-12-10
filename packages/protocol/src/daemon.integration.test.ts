@@ -395,6 +395,24 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     }
   });
 
+  it("forwards a link the user opened to the remote port's number, or the next free one up", async () => {
+    const busy = createServer();
+    await new Promise<void>((r) => busy.listen(0, "127.0.0.1", r));
+    const port = (busy.address() as AddressInfo).port;
+    try {
+      const fw = await client.startPortForward({ machineId: "m_none", remotePort: port, temporary: true, preferRemotePort: true });
+      expect(fw.auto).toBe(true);
+      expect(fw.localPort).toBeGreaterThan(port);
+      expect(fw.localPort).toBeLessThan(port + 20);
+      // Opened again: the same forward.
+      const again = await client.startPortForward({ machineId: "m_none", remotePort: port, temporary: true, preferRemotePort: true });
+      expect(again.id).toBe(fw.id);
+      await client.stopPortForward(fw.id);
+    } finally {
+      busy.close();
+    }
+  });
+
   it("takes a non-Tailscale address for remote access only with the opt-in", async () => {
     const ra = await client.getRemoteAccess();
     expect(ra.allowNonTailscale).toBe(false);

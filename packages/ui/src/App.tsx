@@ -22,7 +22,7 @@ import { SettingsView } from "./SettingsView.js";
 import { DaemonBanner, UpdatePill, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { TerminalEnvContext, type TerminalEnv } from "./terminalPaste.js";
-import { hostReachable, isExternal, isOpenable, isWebUrl } from "./urls.js";
+import { forwardNotice, hostReachable, isExternal, isOpenable, isWebUrl, reachFromHost } from "./urls.js";
 import type { Connection } from "./connection.js";
 import { Fleet, HOST } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
@@ -569,6 +569,40 @@ export function App({
       });
     }
   };
+  /**
+   * A link the user clicked in a terminal. A localhost link on a remote
+   * machine is forwarded first (same number here when free, else the next
+   * one up; the toast says when it changed); one on the host opens as is.
+   */
+  const openTerminalLink = async (url: string, where: "system" | "aven" | "default", from: { machineId: string; sessionId: string }) => {
+    const m = from.machineId;
+    const on = machineLabel(m);
+    if (!isOpenable(url)) {
+      return toast({ text: `Not opening ${url}: a terminal link opens only http, https and mailto links, since a file: or app link could start a program on this computer.`, bad: true });
+    }
+    const target = where === "default" ? getSettings().openUrlsIn : where;
+    let reached;
+    try {
+      reached = await reachFromHost(url, m, fleet.host, true);
+    } catch (e) {
+      return toast({ text: `Could not forward ${url} from ${on}: ${describeError(e)}`, bad: true });
+    }
+    const note = reached.forward ? forwardNotice(reached.forward, on) : null;
+    const st = fleet.has(m) ? fleet.store(m).getState() : null;
+    const wt = st?.sessions.get(from.sessionId)?.worktreeId || undefined;
+    if (target === "aven" && isWebUrl(reached.url)) {
+      const pane: [string, string] | undefined = wt ? [m, wt] : fallbackPane(m);
+      if (pane) {
+        openInAven(pane[0], pane[1], reached.url);
+        if (note) toast({ text: note });
+        return;
+      }
+      toast({ text: `Opened ${reached.url} in the system browser: open a worktree first to use Aven's browser pane` });
+    }
+    openSystem(reached.url);
+    if (note) toast({ text: note, action: wt && isWebUrl(reached.url) ? { label: "Open in Aven", run: () => openInAven(m, wt, reached.url) } : undefined });
+  };
+
   // Handlers change every render; the subscriptions below call the latest one.
   const agentUrl = useRef(onAgentUrl);
   agentUrl.current = onAgentUrl;
@@ -640,7 +674,15 @@ export function App({
   const paneKey = worktree ? `${machine}/${worktree.id}` : "";
   const pane = paneKey ? (paneStates[paneKey] ?? panes.pane(paneKey)) : null;
 
-  const terminalEnv: TerminalEnv = { readClipboardImage, clipboardHasImage, hostPathForFile, toast, machineLabel };
+  const terminalEnv: TerminalEnv = {
+    readClipboardImage,
+    clipboardHasImage,
+    hostPathForFile,
+    toast,
+    machineLabel,
+    openLink: (url, where, from) => void openTerminalLink(url, where, from),
+    copyText: (text) => (copyText ?? ((t: string) => navigator.clipboard.writeText(t)))(text),
+  };
 
   return (
     <AddProjectContext.Provider value={openAddProject}>

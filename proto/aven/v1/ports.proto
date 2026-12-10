@@ -73,7 +73,8 @@ message StartPortForwardRequest {
   // As the machine sees it: a hostname or IP address (no scheme, port or
   // spaces; INVALID_ARGUMENT otherwise). Defaults to 127.0.0.1.
   string remote_host = 3;
-  // 0 tries remote_port, then any free port. Any other port is used as
+  // 0 tries remote_port, then the ports above it (remote_port + 1, + 2,
+  // … 20 tries in all), then any free port. Any other port is used as
   // given, or the call fails ALREADY_EXISTS ("local port N is in use").
   uint32 local_port = 4;
   // For a URL a machine asked to open rather than a forward the user
@@ -81,6 +82,11 @@ message StartPortForwardRequest {
   // forward) and listens on any free local port, never remote_port.
   // local_port must be 0. An existing forward of the same port is reused.
   bool temporary = 5;
+  // With temporary: the user opened the link (a click in a terminal), not
+  // the machine, so the local port is picked as for local_port 0 above
+  // (remote_port when free, else the next free one up). An existing
+  // forward of the port is still reused, whatever its local port.
+  bool prefer_remote_port = 6;
 }
 
 message StopPortForwardRequest {

@@ -528,16 +528,22 @@ type StartPortForwardRequest struct {
 	// As the machine sees it: a hostname or IP address (no scheme, port or
 	// spaces; INVALID_ARGUMENT otherwise). Defaults to 127.0.0.1.
 	RemoteHost string `protobuf:"bytes,3,opt,name=remote_host,json=remoteHost,proto3" json:"remote_host,omitempty"`
-	// 0 tries remote_port, then any free port. Any other port is used as
+	// 0 tries remote_port, then the ports above it (remote_port + 1, + 2,
+	// … 20 tries in all), then any free port. Any other port is used as
 	// given, or the call fails ALREADY_EXISTS ("local port N is in use").
 	LocalPort uint32 `protobuf:"varint,4,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
 	// For a URL a machine asked to open rather than a forward the user
 	// made: the forward is not saved (it ends with the daemon, like an auto
 	// forward) and listens on any free local port, never remote_port.
 	// local_port must be 0. An existing forward of the same port is reused.
-	Temporary     bool `protobuf:"varint,5,opt,name=temporary,proto3" json:"temporary,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Temporary bool `protobuf:"varint,5,opt,name=temporary,proto3" json:"temporary,omitempty"`
+	// With temporary: the user opened the link (a click in a terminal), not
+	// the machine, so the local port is picked as for local_port 0 above
+	// (remote_port when free, else the next free one up). An existing
+	// forward of the port is still reused, whatever its local port.
+	PreferRemotePort bool `protobuf:"varint,6,opt,name=prefer_remote_port,json=preferRemotePort,proto3" json:"prefer_remote_port,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StartPortForwardRequest) Reset() {
@@ -601,6 +607,13 @@ func (x *StartPortForwardRequest) GetLocalPort() uint32 {
 func (x *StartPortForwardRequest) GetTemporary() bool {
 	if x != nil {
 		return x.Temporary
+	}
+	return false
+}
+
+func (x *StartPortForwardRequest) GetPreferRemotePort() bool {
+	if x != nil {
+		return x.PreferRemotePort
 	}
 	return false
 }
@@ -1135,7 +1148,7 @@ const file_aven_v1_ports_proto_rawDesc = "" +
 	"\x0fPortForwardList\x120\n" +
 	"\bforwards\x18\x01 \x03(\v2\x14.aven.v1.PortForwardR\bforwards\x122\n" +
 	"\x15auto_forward_machines\x18\x02 \x03(\tR\x13autoForwardMachines\"\x19\n" +
-	"\x17ListPortForwardsRequest\"\xb7\x01\n" +
+	"\x17ListPortForwardsRequest\"\xe5\x01\n" +
 	"\x17StartPortForwardRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1f\n" +
@@ -1145,7 +1158,8 @@ const file_aven_v1_ports_proto_rawDesc = "" +
 	"remoteHost\x12\x1d\n" +
 	"\n" +
 	"local_port\x18\x04 \x01(\rR\tlocalPort\x12\x1c\n" +
-	"\ttemporary\x18\x05 \x01(\bR\ttemporary\"7\n" +
+	"\ttemporary\x18\x05 \x01(\bR\ttemporary\x12,\n" +
+	"\x12prefer_remote_port\x18\x06 \x01(\bR\x10preferRemotePort\"7\n" +
 	"\x16StopPortForwardRequest\x12\x1d\n" +
 	"\n" +
 	"forward_id\x18\x01 \x01(\tR\tforwardId\"P\n" +

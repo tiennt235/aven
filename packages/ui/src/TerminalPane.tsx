@@ -16,6 +16,7 @@ import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Me
 import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
 import { clampFontSize, clampLineHeight, crispGrid, pixelSnap } from "./terminalGrid.js";
 import { TerminalLink } from "./terminalLink.js";
+import { attachLinks, useLinkMenu } from "./TerminalLinkMenu.js";
 import { redrawTerminals, registerTerminal } from "./terminalRedraw.js";
 import {
   browserClipboardHasImage,
@@ -87,6 +88,8 @@ export function TerminalPane({
   const [message, setMessage] = useState<string | null>(null);
   const [streamExit, setStreamExit] = useState<number | null>(null);
   const settings = useSettings();
+  // Links in the output: a click opens the link menu (TerminalLinkMenu.tsx).
+  const links = useLinkMenu(term, session.id, client?.machine ?? "");
 
   /**
    * Uploads images or dropped files to the session's machine and pastes
@@ -255,6 +258,7 @@ export function TerminalPane({
       status: setMessage,
     });
     link.current = l;
+    const unlinks = attachLinks(t, (c) => links.activate.current(c));
     // Ctrl/Cmd+Shift+D: distill the selection (the shell never sees the key).
     t.attachCustomKeyEventHandler((e) => {
       // Ctrl+V (not macOS, where Cmd+V is the paste event below): an image on
@@ -392,6 +396,7 @@ export function TerminalPane({
     });
 
     return () => {
+      unlinks();
       unregister();
       untheme();
       el.removeEventListener("paste", onPaste, true);
@@ -528,6 +533,7 @@ export function TerminalPane({
           ) : null}
         </ContextMenu>
       ) : null}
+      {links.menu}
       {message ? <p className="terminal-message quiet">{message}</p> : null}
       {upload ? (
         <div className="exit-bar paste-bar">

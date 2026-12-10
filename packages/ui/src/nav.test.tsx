@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { AgentStatus, MachineState } from "@aven/protocol";
 import { App } from "./App.js";
 import { candidates } from "./knowledge/candidates.js";
-import { focusRegion, loadNavPlace, loadNavPrefs, navShortcut, restoreView } from "./nav.js";
+import { focusRegion, loadNavPlace, loadNavPrefs, navShortcut, restoreView, waitingTab } from "./nav.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, sidebar, workspaceMenu } from "./test/nav.js";
 
@@ -351,6 +351,43 @@ describe("navShortcut", () => {
     expect(navShortcut(key({ key: "ArrowDown", altKey: true }), false, false)).toEqual({ kind: "worktree", dir: 1 });
     expect(navShortcut(key({ key: "ArrowUp", altKey: true }), true, true)).toEqual({ kind: "worktree", dir: -1 });
     expect(navShortcut(key({ key: "ArrowUp", altKey: true, shiftKey: true }), false, false)).toBeNull();
+  });
+});
+
+describe("opening a worktree with a waiting agent", () => {
+  const terminals = () => screen.getByRole("tablist", { name: "Terminals" });
+  it("prefers the remembered tab when that agent is one of those waiting", () => {
+    const a = (sessionId: string, status: AgentStatus, worktreeId = "w") => ({ sessionId, status, worktreeId });
+    const agents = [a("s1", AgentStatus.NEEDS_INPUT), a("s2", AgentStatus.NEEDS_INPUT), a("s3", AgentStatus.WORKING), a("s4", AgentStatus.NEEDS_INPUT, "other")];
+    expect(waitingTab(agents, "w")).toBe("s1");
+    expect(waitingTab(agents, "w", "s2")).toBe("s2");
+    expect(waitingTab(agents, "w", "s3")).toBe("s1");
+    expect(waitingTab([a("s3", AgentStatus.WORKING)], "w", "s3")).toBeUndefined();
+  });
+  it("selects the agent that needs input, not the last tab used; with none waiting, the last tab used", async () => {
+    const { d, fix } = seeded();
+    const shell = d.addSession({ worktreeId: fix.id, title: "zsh" });
+    const agent = d.addAgent({ worktreeId: fix.id, kind: "claude-code", status: AgentStatus.WORKING });
+    start(d);
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
+    // The last tab used there is the shell.
+    fireEvent.click(await within(terminals()).findByRole("tab", { name: /zsh/ }));
+    await waitFor(() => expect(within(terminals()).getByRole("tab", { selected: true }).textContent).toContain("zsh"));
+    expect(shell.id).toBeTruthy();
+    // The agent asks for input: opening the worktree again (from Home, then the sidebar) lands on it.
+    act(() => d.setAgentStatus(agent.id, AgentStatus.NEEDS_INPUT, "Allow?"));
+    press({ code: "Digit1", key: "1", ctrlKey: true });
+    await waitFor(() => expect(h1()).toBe("Home"));
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await waitFor(() => expect(within(terminals()).getByRole("tab", { selected: true }).textContent).toContain("claude-code"));
+    // Once no agent waits, the last tab used (the shell) is back.
+    fireEvent.click(within(terminals()).getByRole("tab", { name: /zsh/ }));
+    press({ code: "Digit1", key: "1", ctrlKey: true });
+    await waitFor(() => expect(h1()).toBe("Home"));
+    act(() => d.setAgentStatus(agent.id, AgentStatus.WORKING));
+    await within(destinations()).findByRole("button", { name: "Home" });
+    fireEvent.click(within(sidebar()).getByText("fix-login"));
+    await waitFor(() => expect(within(terminals()).getByRole("tab", { selected: true }).textContent).toContain("zsh"));
   });
 });
 

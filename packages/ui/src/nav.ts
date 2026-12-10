@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Project, Worktree } from "@aven/protocol";
+import { AgentStatus, type Agent, type Project, type Worktree } from "@aven/protocol";
 import { HOST } from "./fleet.js";
 import { worktreeOrder } from "./model.js";
 import type { StoreState } from "./store.js";
@@ -151,6 +151,17 @@ export function adjacentWorktree(state: StoreState, current: string | undefined,
   const i = current ? list.findIndex((w) => w.id === current) : -1;
   if (i < 0) return (dir === 1 ? list[0] : list.at(-1))!.id;
   return list[(i + dir + list.length) % list.length]!.id;
+}
+
+/**
+ * The tab to open a worktree on (from the sidebar or Alt+Up/Down) when one of its agents needs input: the
+ * remembered tab if that agent is one of them, else the one waiting longest (the first in the store's order).
+ * Undefined when none waits, so the remembered tab stays.
+ */
+export function waitingTab(agents: Iterable<Pick<Agent, "worktreeId" | "sessionId" | "status">>, worktreeId: string, current?: string): string | undefined {
+  const waiting = [...agents].filter((a) => a.worktreeId === worktreeId && a.status === AgentStatus.NEEDS_INPUT && a.sessionId);
+  if (waiting.length === 0) return undefined;
+  return waiting.find((a) => a.sessionId === current)?.sessionId ?? waiting[0]!.sessionId;
 }
 
 /** The width at and below which the sidebar is a drawer (styles.css). */

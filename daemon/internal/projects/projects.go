@@ -125,6 +125,13 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Project{Project: p}}, nil
 	})
+	srv.Unary("create_project", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		p, err := s.CreateProject(ctx, f.GetCreateProject())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Project{Project: p}}, nil
+	})
 	srv.Unary("remove_project", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return nil, s.RemoveProject(ctx, f.GetRemoveProject())
 	})
@@ -253,7 +260,23 @@ func (s *Service) ListProjects(ctx context.Context) ([]*avenv1.Project, error) {
 		}
 		list = append(list, p)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, p := range list {
+		p.OriginUrl = originURL(ctx, p.Path)
+	}
+	return list, nil
+}
+
+// originURL is the project's origin remote URL, or "" (no origin, or the
+// checkout is gone).
+func originURL(ctx context.Context, path string) string {
+	u, err := git(ctx, gitTimeout, path, "config", "--get", "remote.origin.url")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(u)
 }
 
 func (s *Service) project(ctx context.Context, id string) (*avenv1.Project, error) {
@@ -263,7 +286,11 @@ func (s *Service) project(ctx context.Context, id string) (*avenv1.Project, erro
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, rpc.NotFound("project %q not found", id)
 	}
-	return p, err
+	if err != nil {
+		return nil, err
+	}
+	p.OriginUrl = originURL(ctx, p.Path)
+	return p, nil
 }
 
 // AddProject registers the repository containing req.path. Adding a repo
@@ -279,6 +306,12 @@ func (s *Service) AddProject(ctx context.Context, req *avenv1.AddProjectRequest)
 		return nil, rpc.InvalidArgument("%s is not a directory", req.GetPath())
 	}
 	root, err := repoRoot(ctx, req.GetPath())
+	var re *rpc.Error
+	if err != nil && req.GetInitGit() && errors.As(err, &re) && re.Code == avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION {
+		if err = initRepo(ctx, req.GetPath()); err == nil {
+			root, err = repoRoot(ctx, req.GetPath())
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +341,7 @@ func (s *Service) AddProject(ctx context.Context, req *avenv1.AddProjectRequest)
 		Path:              root,
 		DefaultBaseBranch: defaultBaseBranch(ctx, root),
 		CreatedAtUnixMs:   time.Now().UnixMilli(),
+		OriginUrl:         originURL(ctx, root),
 	}
 	dir, err := s.worktreeDir(ctx, p)
 	if err != nil {
@@ -365,7 +399,7 @@ func repoRoot(ctx context.Context, dir string) (string, error) {
 	if err != nil {
 		var ge *gitError
 		if errors.As(err, &ge) {
-			return "", rpc.InvalidArgument("%s is not inside a git repository (%s)", dir, ge.stderr)
+			return "", rpc.FailedPrecondition("%s is not inside a git repository (%s)", dir, ge.stderr)
 		}
 		return "", err
 	}

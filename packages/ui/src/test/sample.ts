@@ -18,12 +18,16 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
     { id: "gemini", displayName: "Gemini CLI", command: "gemini", installed: false },
   ]);
 
-  const aven = d.addProject({ path: "/home/dev/src/aven" });
+  // GitHub origins: aven's owner has an avatar (an identicon drawn here), web-console's owner has none (offline).
+  d.avatars.set("aven-dev", new TextEncoder().encode(SAMPLE_AVATAR));
+  const aven = d.addProject({ path: "/home/dev/src/aven", originUrl: "git@github.com:aven-dev/aven.git" });
   const main = [...d.worktrees.values()].find((w) => w.projectId === aven.id)!;
   const login = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/fix-login", branch: "fix-login", dirty: true });
   const prs = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/pr-tracking", branch: "pr-tracking" });
   const docs = d.addWorktree({ projectId: aven.id, path: "/home/dev/aven/workspaces/aven/docs-refresh", branch: "docs-refresh", dirty: true });
   const dots = d.addProject({ path: "/home/dev/src/dotfiles" });
+  d.addProject({ path: "/home/dev/src/web-console", originUrl: "https://github.com/acme-labs/web-console.git" });
+  d.addProject({ path: "/home/dev/src/ml_pipeline", originUrl: "https://gitlab.com/acme/ml_pipeline.git" });
 
   d.addSession(
     { worktreeId: main.id },
@@ -391,3 +395,16 @@ function crc32(bytes: number[]): number {
   }
   return ~c >>> 0;
 }
+
+/** A GitHub-style identicon, standing in for an owner's avatar in the harness. */
+const SAMPLE_AVATAR = (() => {
+  const cells = [
+    [1, 0, 1, 0, 1],
+    [0, 1, 1, 1, 0],
+    [1, 1, 0, 1, 1],
+    [0, 1, 0, 1, 0],
+    [1, 0, 1, 0, 1],
+  ];
+  const rects = cells.flatMap((row, y) => row.flatMap((on, x) => (on ? [`<rect x="${6 + x * 10.4}" y="${6 + y * 10.4}" width="10.4" height="10.4"/>`] : [])));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#f0f0f0"/><g fill="#c2559e">${rects.join("")}</g></svg>`;
+})();

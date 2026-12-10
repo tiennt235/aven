@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Agent, type Project } from "@aven/protocol";
+import { ProjectIcon } from "../projectIcon/index.js";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { clockTime } from "../ConnectionBanner.js";
 import type { ConnectionStatus } from "../connection.js";
@@ -402,6 +403,7 @@ function ProjectRow({ machine, state, project, onOpenWorktree }: { machine: stri
   return (
     <li data-row={`${machine}/${project.id}`}>
       <button type="button" className="home-project" data-row-focus="" tabIndex={-1} onClick={() => target && onOpenWorktree(machine, target.id)}>
+        <ProjectIcon name={project.name} originUrl={project.originUrl} />
         <span className="project-name ellipsis">{project.name}</span>
         {waiting ? (
           <span className="project-waiting">

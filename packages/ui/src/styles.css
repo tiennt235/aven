@@ -441,6 +441,11 @@ textarea.input { resize: vertical; }
 .nav-row.project { font-weight: 500; }
 .caret { width: 14px; display: grid; place-items: center; color: var(--muted-foreground); transition: transform var(--duration-control) var(--ease-out); }
 .caret.open { transform: rotate(90deg); }
+/* Project icons (projectIcon/): caret and icon read as one leading unit. */
+.nav-row.project .project-icon { margin-left: -3px; }
+.expander .project-icon { margin: 0 2px 0 1px; }
+.rail-projects { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.sidebar.collapsed .nav-row.rail-project { min-height: 36px; padding: 8px; }
 .branch-glyph { width: 14px; display: grid; place-items: center; flex: none; color: var(--muted-foreground); }
 .nav-row.worktree .mono { font-size: var(--text-xs); }
 .dirty { display: grid; place-items: center; color: var(--warning); flex: none; }

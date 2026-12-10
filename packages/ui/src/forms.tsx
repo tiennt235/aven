@@ -5,7 +5,8 @@ import type { Store } from "./store.js";
 import { useAction } from "./useAction.js";
 
 /** Optional native folder picker, supplied by shells that have one. */
-export type PickDirectory = () => Promise<string | null>;
+/** The desktop's native folder picker; title says what the folder is for. */
+export type PickDirectory = (title?: string) => Promise<string | null>;
 
 /**
  * Delete a worktree: the one confirm, opened from the sidebar row's right-click menu and the palette's

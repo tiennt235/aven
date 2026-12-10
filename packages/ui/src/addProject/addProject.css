@@ -6,11 +6,19 @@
 .add-project .tabs.page-tabs.add-project-tabs { margin-bottom: 0; border-bottom: 1px solid var(--border); }
 .add-project-panel { outline: none; }
 .add-project-panel:focus-visible { outline: 2px solid color-mix(in srgb, var(--aven-accent) 45%, transparent); outline-offset: 2px; border-radius: var(--radius-sm); }
-.add-folder, .add-clone { gap: var(--space-4); }
+.add-folder, .add-clone, .add-new { gap: var(--space-4); }
 .add-folder .field-label, .add-clone > .field-label { margin-bottom: 0; }
 .add-system { margin: 0; }
 .add-actions { margin-top: var(--space-2); }
-.add-clone .quiet { margin: 0; }
+.add-clone .quiet, .add-new .quiet { margin: 0; }
+.new-hint { overflow-wrap: anywhere; }
+.new-hint .mono { color: var(--foreground); }
+.new-hint .link { font-size: inherit; }
+
+/* Existing folder that is not a repository: what Initialize git does. */
+.init-offer { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border)); border-radius: var(--radius-lg); background: var(--surface); font-size: var(--text-sm); }
+.init-offer p { margin: 0; }
+.init-offer-title { font-weight: 500; overflow-wrap: anywhere; }
 
 /* In-app folder browser */
 .folder-browser {
@@ -59,7 +67,16 @@
   .clone-dest-row { flex-wrap: wrap; }
   .clone-folder { max-width: 100%; }
   .folder-tools { flex-wrap: wrap; }
+  .folder-new .row { flex-wrap: wrap; }
   .folder-row { min-height: 36px; }
   .projects-folder-row { grid-template-columns: 1fr; }
-  .projects-folder-row > .btn { justify-self: start; }
+  .projects-folder-row > .projects-folder-actions { justify-self: start; }
 }
+
+/* Folder browser › New folder */
+.folder-new { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4) var(--space-4); }
+.folder-new .row { flex-wrap: nowrap; align-items: center; }
+.folder-new .row > .icon { color: var(--muted-foreground); }
+.folder-new p { margin: 0; font-size: var(--text-xs); overflow-wrap: anywhere; }
+.projects-folder-actions { flex-wrap: nowrap; gap: var(--space-3); }
+.projects-folder-rows .folder-browser { margin-top: var(--space-4); }

@@ -58,6 +58,7 @@ import { Icon, ICON } from "./icons.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
 import { AgentOrchestrationSettings } from "./orchestration/OrchestrationSettings.js";
 import { ProjectSetupContext, ProjectSetupDialog, type OpenProjectSetup } from "./create/ProjectSetup.js";
+import { AvatarClientContext } from "./projectIcon/index.js";
 import { AddProjectContext, AddProjectDialog, ProjectsFolderSettings, type AddProjectMachine, type AddProjectTab, type OpenAddProject } from "./addProject/index.js";
 import { StatusBar, useStatusBarVisible } from "./statusbar/index.js";
 
@@ -732,6 +733,7 @@ export function App({
 
   return (
     <AddProjectContext.Provider value={openAddProject}>
+    <AvatarClientContext.Provider value={hostState.client}>
     <ProjectSetupContext.Provider value={openProjectSetup}>
     <TerminalEnvContext.Provider value={terminalEnv}>
     <div
@@ -1132,6 +1134,7 @@ export function App({
     </div>
     </TerminalEnvContext.Provider>
     </ProjectSetupContext.Provider>
+    </AvatarClientContext.Provider>
     </AddProjectContext.Provider>
   );
 }

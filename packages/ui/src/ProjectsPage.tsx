@@ -5,6 +5,7 @@ import type { MachineEntry } from "./fleet.js";
 import { useAddProject } from "./addProject/context.js";
 import { useOpenProjectSetup } from "./create/ProjectSetup.js";
 import { IconButton } from "./primitives/IconButton.js";
+import { ProjectIcon } from "./projectIcon/index.js";
 import { Icon, ICON } from "./icons.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { projectWorktrees, sortedProjects } from "./nav.js";
@@ -74,7 +75,7 @@ export function ProjectsPage({
       ))}
       <section className="panel add-project-cta" aria-label="Add project">
         <div className="row">
-          <p className="grow quiet">Add a folder that is already on a machine, or clone a repository onto one.</p>
+          <p className="grow quiet">Add a folder that is already on a machine, clone a repository onto one, or start a new one.</p>
           <button type="button" className="btn primary" onClick={() => addProject(addOn?.id ?? machine)}>
             Add project…
           </button>
@@ -151,6 +152,7 @@ function ProjectRows({
             <span className={`caret ${open ? "open" : ""}`} aria-hidden>
               <Icon icon={ChevronRight} size={ICON.sm} />
             </span>
+            <ProjectIcon name={p.name} originUrl={p.originUrl} />
             {p.name}
           </button>
         </td>

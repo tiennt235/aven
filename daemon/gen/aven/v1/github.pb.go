@@ -1024,6 +1024,119 @@ func (x *CheckLog) GetText() string {
 	return ""
 }
 
+// The avatar of a GitHub user or organization, the icon the app shows for a
+// project whose origin is on github.com. Host daemon only. The daemon
+// fetches https://github.com/<owner>.png?size=64 and keeps it on disk for
+// a week; a failed fetch (offline, unknown owner) is remembered for an
+// hour and answered with ERROR_CODE_NOT_FOUND, so the app shows its
+// fallback without retrying on every render.
+type GetGitHubAvatarRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A GitHub login: letters, digits and single dashes, at most 39.
+	Owner         string `protobuf:"bytes,1,opt,name=owner,proto3" json:"owner,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGitHubAvatarRequest) Reset() {
+	*x = GetGitHubAvatarRequest{}
+	mi := &file_aven_v1_github_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGitHubAvatarRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGitHubAvatarRequest) ProtoMessage() {}
+
+func (x *GetGitHubAvatarRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_github_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGitHubAvatarRequest.ProtoReflect.Descriptor instead.
+func (*GetGitHubAvatarRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_github_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetGitHubAvatarRequest) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+type GitHubAvatar struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Owner string                 `protobuf:"bytes,1,opt,name=owner,proto3" json:"owner,omitempty"`
+	// The image bytes, at most 256 KiB.
+	Data []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// e.g. "image/png".
+	ContentType   string `protobuf:"bytes,3,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubAvatar) Reset() {
+	*x = GitHubAvatar{}
+	mi := &file_aven_v1_github_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubAvatar) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubAvatar) ProtoMessage() {}
+
+func (x *GitHubAvatar) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_github_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubAvatar.ProtoReflect.Descriptor instead.
+func (*GitHubAvatar) Descriptor() ([]byte, []int) {
+	return file_aven_v1_github_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GitHubAvatar) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *GitHubAvatar) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *GitHubAvatar) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
 var File_aven_v1_github_proto protoreflect.FileDescriptor
 
 const file_aven_v1_github_proto_rawDesc = "" +
@@ -1098,7 +1211,13 @@ const file_aven_v1_github_proto_rawDesc = "" +
 	"\n" +
 	"check_name\x18\x01 \x01(\tR\tcheckName\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x12\n" +
-	"\x04text\x18\x03 \x01(\tR\x04text*\x91\x01\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\".\n" +
+	"\x16GetGitHubAvatarRequest\x12\x14\n" +
+	"\x05owner\x18\x01 \x01(\tR\x05owner\"[\n" +
+	"\fGitHubAvatar\x12\x14\n" +
+	"\x05owner\x18\x01 \x01(\tR\x05owner\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12!\n" +
+	"\fcontent_type\x18\x03 \x01(\tR\vcontentType*\x91\x01\n" +
 	"\x10PullRequestState\x12\"\n" +
 	"\x1ePULL_REQUEST_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PULL_REQUEST_STATE_OPEN\x10\x01\x12\x1d\n" +
@@ -1135,7 +1254,7 @@ func file_aven_v1_github_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_github_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_aven_v1_github_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_aven_v1_github_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_aven_v1_github_proto_goTypes = []any{
 	(PullRequestState)(0),              // 0: aven.v1.PullRequestState
 	(ChecksState)(0),                   // 1: aven.v1.ChecksState
@@ -1152,6 +1271,8 @@ var file_aven_v1_github_proto_goTypes = []any{
 	(*CreatePullRequestRequest)(nil),   // 12: aven.v1.CreatePullRequestRequest
 	(*GetCheckLogRequest)(nil),         // 13: aven.v1.GetCheckLogRequest
 	(*CheckLog)(nil),                   // 14: aven.v1.CheckLog
+	(*GetGitHubAvatarRequest)(nil),     // 15: aven.v1.GetGitHubAvatarRequest
+	(*GitHubAvatar)(nil),               // 16: aven.v1.GitHubAvatar
 }
 var file_aven_v1_github_proto_depIdxs = []int32{
 	0, // 0: aven.v1.PullRequest.state:type_name -> aven.v1.PullRequestState
@@ -1179,7 +1300,7 @@ func file_aven_v1_github_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_github_proto_rawDesc), len(file_aven_v1_github_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

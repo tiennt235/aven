@@ -177,7 +177,7 @@ func TestAddProject(t *testing.T) {
 
 	// Not a repo.
 	_, err = f.svc.AddProject(ctx, &avenv1.AddProjectRequest{Path: canonical(t.TempDir())})
-	wantCode(t, err, avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "not inside a git repository")
+	wantCode(t, err, avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION, "not inside a git repository")
 	_, err = f.svc.AddProject(ctx, &avenv1.AddProjectRequest{Path: filepath.Join(repo, "missing")})
 	wantCode(t, err, avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "not a directory")
 }
@@ -534,7 +534,7 @@ func TestHandlers(t *testing.T) {
 	}
 
 	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddProject{AddProject: &avenv1.AddProjectRequest{Path: canonical(t.TempDir())}}})
-	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION {
 		t.Fatalf("add non-repo: %v", r)
 	}
 
@@ -577,6 +577,40 @@ func TestHandlers(t *testing.T) {
 	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListWorktrees{ListWorktrees: &avenv1.ListWorktreesRequest{ProjectId: p.Id}}})
 	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
 		t.Fatalf("list removed project: %v", r)
+	}
+
+	// create_project: a new repository in the given folder.
+	parent := canonical(t.TempDir())
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreateProject{CreateProject: &avenv1.CreateProjectRequest{Name: "fresh", ParentDir: parent}}})
+	if created := r.GetProject(); created.GetName() != "fresh" || created.GetPath() != filepath.Join(parent, "fresh") || created.GetDefaultBaseBranch() != "main" {
+		t.Fatalf("create_project: %v", r)
+	}
+	upserted := func() *avenv1.Project {
+		for {
+			if p := c.Next(watch).GetEvent().GetProjectUpserted(); p != nil {
+				return p
+			}
+		}
+	}
+	if e := upserted(); e.GetName() != "fresh" {
+		t.Fatalf("event: %v", e)
+	}
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreateProject{CreateProject: &avenv1.CreateProjectRequest{Name: "fresh", ParentDir: parent}}})
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS {
+		t.Fatalf("create_project again: %v", r)
+	}
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreateProject{CreateProject: &avenv1.CreateProjectRequest{Name: "a/b", ParentDir: parent}}})
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("create_project a/b: %v", r)
+	}
+	// add_project with init_git: a plain folder becomes a repository.
+	plain := canonical(t.TempDir())
+	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddProject{AddProject: &avenv1.AddProjectRequest{Path: plain, InitGit: true}}})
+	if r.GetProject().GetPath() != plain {
+		t.Fatalf("add_project init_git: %v", r)
+	}
+	if e := upserted(); e.GetPath() != plain {
+		t.Fatalf("event: %v", e)
 	}
 }
 

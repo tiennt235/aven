@@ -191,7 +191,8 @@ func serve(args []string) error {
 	}
 	go orch.Run(ctx)
 
-	gh := github.New(bus, proj, github.Options{})
+	// AVEN_GITHUB_URL points avatar fetches elsewhere (integration tests).
+	gh := github.New(bus, proj, github.Options{AvatarDir: filepath.Join(dataDir, "cache", "avatars"), AvatarURL: os.Getenv("AVEN_GITHUB_URL")})
 	go gh.Run(ctx)
 
 	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version})

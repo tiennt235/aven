@@ -8,6 +8,7 @@ import type { Store } from "../store.js";
 import { useAction } from "../useAction.js";
 import { FolderBrowser } from "./FolderBrowser.js";
 import { joinDest, parseRepo } from "./cloneUrl.js";
+import { folderNameProblem } from "./folderName.js";
 import "./addProject.css";
 
 /** A machine the dialog can add a project on. */
@@ -20,7 +21,7 @@ export interface AddProjectMachine {
   store: Store | null;
 }
 
-export type AddProjectTab = "folder" | "clone";
+export type AddProjectTab = "folder" | "clone" | "new";
 
 export function osName(os: string): string {
   return ({ linux: "Linux", darwin: "macOS", windows: "Windows" } as Record<string, string>)[os] ?? os;
@@ -46,7 +47,9 @@ export function tildify(p: string, home: string): string {
 /**
  * The one Add project dialog: choose the machine, then add a folder that is
  * already there (typed, picked in the in-app folder browser, or from the
- * desktop's system dialog on the host) or clone a repository onto it.
+ * desktop's system dialog on the host; a folder without git can be
+ * initialized), clone a repository onto it, or create a new one from a name
+ * in its projects folder.
  */
 export function AddProjectDialog({
   machines,
@@ -73,6 +76,8 @@ export function AddProjectDialog({
   const [tab, setTab] = useState<AddProjectTab>(initialTab);
   /** A clone in progress blocks switching machine or tab. */
   const [cloning, setCloning] = useState(false);
+  /** New project's "add the existing folder instead": the folder tab, filled in. */
+  const [prefill, setPrefill] = useState("");
   const machine = machines.find((m) => m.id === machineId && m.store);
   const offline = machines.filter((m) => !m.store);
   const idPrefix = useId().replace(/:/g, "");
@@ -120,16 +125,29 @@ export function AddProjectDialog({
             items={[
               { id: "folder", label: "Existing folder" },
               { id: "clone", label: "Clone from GitHub" },
+              { id: "new", label: "New project" },
             ]}
           />
           <div {...panelProps(idPrefix, tab)} className="add-project-panel">
             {tab === "folder" ? (
               <ExistingFolder
-                key={machine.id}
+                key={`${machine.id}:${prefill}`}
                 machine={machine}
+                initialPath={prefill}
                 pickDirectory={machine.id === "" ? pickDirectory : undefined}
                 onDone={(p) => onDone(machine.id, p)}
                 onCancel={onClose}
+              />
+            ) : tab === "new" ? (
+              <NewProject
+                key={machine.id}
+                machine={machine}
+                onDone={(p) => onDone(machine.id, p)}
+                onCancel={onClose}
+                onAddExisting={(path) => {
+                  setPrefill(path);
+                  setTab("folder");
+                }}
               />
             ) : (
               <CloneRepo key={machine.id} machine={machine} onBusy={setCloning} onDone={(p) => onDone(machine.id, p)} onCancel={onClose} />
@@ -149,13 +167,24 @@ export function AddProjectDialog({
   );
 }
 
+/** add_project's refusal of a folder outside any repository (FAILED_PRECONDITION; INVALID_ARGUMENT from daemons before init_git). */
+function isNotRepo(e: unknown): boolean {
+  return (
+    e instanceof AvenError &&
+    (e.code === ErrorCode.FAILED_PRECONDITION || e.code === ErrorCode.INVALID_ARGUMENT) &&
+    /not (inside )?a git repository/i.test(e.message)
+  );
+}
+
 function ExistingFolder({
   machine,
+  initialPath = "",
   pickDirectory,
   onDone,
   onCancel,
 }: {
   machine: AddProjectMachine;
+  initialPath?: string;
   pickDirectory: PickDirectory | undefined;
   onDone: (p: Project) => void;
   onCancel: () => void;
@@ -163,21 +192,47 @@ function ExistingFolder({
   const store = machine.store!;
   const home = store.getState().info?.homeDir ?? "";
   const client = store.getState().client;
-  const [path, setPath] = useState("");
+  const [path, setPath] = useState(initialPath);
   const [browsing, setBrowsing] = useState(false);
+  /** The folder add_project refused as not a repository; offered to initialize while the field still names it. */
+  const [notRepo, setNotRepo] = useState<string | null>(null);
   const { busy, error, run, clear } = useAction();
   const pathInput = useRef<HTMLInputElement>(null);
+  const abs = expandHome(path, home);
+  const offerInit = notRepo !== null && notRepo === abs;
 
   const add = async (p: string) => {
-    const project = await run(() => store.addProject(expandHome(p, home)));
+    setNotRepo(null);
+    const project = await run(async () => {
+      try {
+        return await store.addProject(p);
+      } catch (e) {
+        if (!isNotRepo(e)) throw e;
+        setNotRepo(p);
+        return undefined;
+      }
+    });
+    if (project) onDone(project);
+  };
+  const initAndAdd = async (p: string) => {
+    const project = await run(async () => {
+      try {
+        return await store.addProject(p, "", true);
+      } catch (e) {
+        // A daemon without init_git refuses the same way again.
+        if (isNotRepo(e)) throw new Error(`The daemon on ${machine.label} is too old to initialize git. Reconnect it in Machines to update it, or run git init there.`);
+        throw e;
+      }
+    });
     if (project) onDone(project);
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (path.trim()) void add(path);
+    if (!path.trim() || busy) return;
+    void (offerInit ? initAndAdd(abs) : add(abs));
   };
   const system = async () => {
-    const dir = await run(() => pickDirectory!());
+    const dir = await run(() => pickDirectory!("Add project"));
     if (dir) setPath(dir);
   };
   const start = (() => {
@@ -232,20 +287,24 @@ function ExistingFolder({
           }}
         />
       ) : null}
+      {offerInit ? (
+        <div className="init-offer" role="status">
+          <p className="init-offer-title">
+            <span className="mono">{tildify(notRepo, home)}</span> is not a git repository.
+          </p>
+          <p className="quiet">
+            Initialize git here to add it: <code>git init</code> on branch <code>main</code> and an empty first commit, so worktrees can branch from it. The files in it stay as they are, untracked. Or pick the folder that holds <code>.git</code>.
+          </p>
+        </div>
+      ) : null}
       {error ? (
         <p className="form-error" role="alert">
           {error}
-          {/not (inside )?a git repository/i.test(error) ? (
-            <>
-              {" "}
-              Pick the folder that holds <code>.git</code>, or use Clone from GitHub.
-            </>
-          ) : null}
         </p>
       ) : null}
       <div className="row add-actions">
         <button type="submit" className="btn primary" disabled={busy || !path.trim()}>
-          Add project
+          {offerInit ? (busy ? "Initializing…" : "Initialize git and add") : "Add project"}
         </button>
         <button type="button" className="btn ghost" onClick={onCancel}>
           Cancel
@@ -274,28 +333,15 @@ function CloneRepo({
   onCancel: () => void;
 }) {
   const store = machine.store!;
-  const client = store.getState().client;
   const home = store.getState().info?.homeDir ?? "";
   const [url, setUrl] = useState("");
   const [nameEdit, setNameEdit] = useState<string | null>(null);
-  /** The machine's projects folder setting, as set ("~/aven/projects"). */
-  const [folder, setFolder] = useState<string | null>(null);
-  const [folderEdit, setFolderEdit] = useState<string | null>(null);
-  const [folderError, setFolderError] = useState<string | null>(null);
+  const [folder, setFolder] = useProjectsFolder(machine);
+  const [editingFolder, setEditingFolder] = useState(false);
   const [state, setState] = useState<CloneState>({ kind: "idle" });
   const [adding, setAdding] = useState(false);
   const running = useRef<{ cancel: () => void } | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    client
-      ?.getProjectSettings()
-      .then((s) => live && setFolder(s.projectsDir))
-      .catch(() => live && setFolder("~/aven/projects"));
-    return () => {
-      live = false;
-    };
-  }, [client]);
   // Closing the dialog stops a clone that is still running.
   useEffect(() => () => running.current?.cancel(), []);
 
@@ -304,18 +350,6 @@ function CloneRepo({
   const dir = folder ?? "~/aven/projects";
   const dest = name ? joinDest(dir, name) : "";
   const busy = state.kind === "running";
-
-  const saveFolder = async () => {
-    if (folderEdit === null || !client) return;
-    setFolderError(null);
-    try {
-      const s = await client.setProjectSettings(folderEdit.trim());
-      setFolder(s.projectsDir);
-      setFolderEdit(null);
-    } catch (e) {
-      setFolderError(describeError(e));
-    }
-  };
 
   const clone = async (e: FormEvent) => {
     e.preventDefault();
@@ -385,63 +419,16 @@ function CloneRepo({
         )}
       </p>
 
-      <div className="clone-dest" role="group" aria-label="Destination">
-        <span className="field-label">Destination</span>
-        <div className="row clone-dest-row">
-          {folderEdit === null ? (
-            <>
-              <span className="mono clone-folder" title={expandHome(dir, home)}>
-                {dir}/
-              </span>
-              <input
-                className="input mono clone-name"
-                aria-label="Folder name"
-                placeholder="repo"
-                value={name}
-                onChange={(e) => setNameEdit(e.target.value)}
-                disabled={busy}
-                spellCheck={false}
-              />
-              <button type="button" className="btn ghost" onClick={() => setFolderEdit(dir)} disabled={busy || folder === null}>
-                Change folder
-              </button>
-            </>
-          ) : (
-            <>
-              <input
-                className="input mono"
-                aria-label={`Projects folder on ${machine.label}`}
-                value={folderEdit}
-                onChange={(e) => setFolderEdit(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void saveFolder();
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setFolderEdit(null);
-                  }
-                }}
-                autoFocus
-                spellCheck={false}
-              />
-              <button type="button" className="btn" onClick={saveFolder}>
-                Save folder
-              </button>
-              <button type="button" className="btn ghost" onClick={() => (setFolderEdit(null), setFolderError(null))}>
-                Cancel
-              </button>
-            </>
-          )}
-        </div>
-        {folderEdit !== null ? <p className="quiet">New clones on {machine.label} go here; also in Settings › Projects folder.</p> : null}
-        {folderError ? (
-          <p className="form-error" role="alert">
-            {folderError}
-          </p>
-        ) : null}
-      </div>
+      <Destination
+        machine={machine}
+        folder={folder}
+        onFolder={setFolder}
+        onEditing={setEditingFolder}
+        name={name}
+        onName={setNameEdit}
+        placeholder="repo"
+        disabled={busy}
+      />
 
       {state.kind === "running" ? <CloneProgressView progress={state.progress} dest={dest} /> : null}
       {state.kind === "failed" ? (
@@ -465,7 +452,7 @@ function CloneRepo({
           </button>
         ) : (
           <>
-            <button type="submit" className="btn primary" disabled={!parsed || !name.trim() || folder === null || folderEdit !== null}>
+            <button type="submit" className="btn primary" disabled={!parsed || !name.trim() || folder === null || editingFolder}>
               Clone
             </button>
             <button type="button" className="btn ghost" onClick={onCancel}>
@@ -552,5 +539,269 @@ function CloneFailureView({
       {next ? <div className="clone-next">{next}</div> : null}
       {detail ? <pre className="clone-detail mono">{detail}</pre> : null}
     </div>
+  );
+}
+
+/** The machine's projects folder setting, as set ("~/aven/projects"); null while loading. */
+function useProjectsFolder(machine: AddProjectMachine): [string | null, (f: string) => void] {
+  const client = machine.store!.getState().client;
+  const [folder, setFolder] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    client
+      ?.getProjectSettings()
+      .then((s) => live && setFolder(s.projectsDir))
+      .catch(() => live && setFolder("~/aven/projects"));
+    return () => {
+      live = false;
+    };
+  }, [client]);
+  return [folder, setFolder];
+}
+
+/**
+ * "<projects folder>/" then the name field, with Change folder, which edits
+ * and saves the machine's projects folder in place. Clone and New project
+ * share it.
+ */
+function Destination({
+  machine,
+  folder,
+  onFolder,
+  onEditing,
+  name,
+  onName,
+  nameLabel = "Folder name",
+  describedBy,
+  placeholder,
+  disabled,
+  autoFocus,
+}: {
+  machine: AddProjectMachine;
+  folder: string | null;
+  onFolder: (f: string) => void;
+  onEditing: (editing: boolean) => void;
+  name: string;
+  onName: (n: string) => void;
+  /** The name field's accessible name. */
+  nameLabel?: string;
+  describedBy?: string;
+  placeholder: string;
+  disabled: boolean;
+  autoFocus?: boolean;
+}) {
+  const store = machine.store!;
+  const client = store.getState().client;
+  const home = store.getState().info?.homeDir ?? "";
+  const [edit, setEdit] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const dir = folder ?? "~/aven/projects";
+  const editing = (v: string | null) => {
+    setEdit(v);
+    onEditing(v !== null);
+  };
+  const save = async () => {
+    if (edit === null || !client) return;
+    setError(null);
+    try {
+      const s = await client.setProjectSettings(edit.trim());
+      onFolder(s.projectsDir);
+      editing(null);
+    } catch (e) {
+      setError(describeError(e));
+    }
+  };
+  return (
+    <div className="clone-dest" role="group" aria-label="Destination">
+      <span className="field-label">Destination</span>
+      <div className="row clone-dest-row">
+        {edit === null ? (
+          <>
+            <span className="mono clone-folder" title={expandHome(dir, home)}>
+              {dir}/
+            </span>
+            <input
+              className="input mono clone-name"
+              aria-label={nameLabel}
+              aria-describedby={describedBy}
+              placeholder={placeholder}
+              value={name}
+              onChange={(e) => onName(e.target.value)}
+              disabled={disabled}
+              autoFocus={autoFocus}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <button type="button" className="btn ghost" onClick={() => editing(dir)} disabled={disabled || folder === null}>
+              Change folder
+            </button>
+          </>
+        ) : (
+          <>
+            <input
+              className="input mono"
+              aria-label={`Projects folder on ${machine.label}`}
+              value={edit}
+              onChange={(e) => setEdit(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void save();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  editing(null);
+                }
+              }}
+              autoFocus
+              spellCheck={false}
+            />
+            <button type="button" className="btn" onClick={save}>
+              Save folder
+            </button>
+            <button type="button" className="btn ghost" onClick={() => (editing(null), setError(null))}>
+              Cancel
+            </button>
+          </>
+        )}
+      </div>
+      {edit !== null ? <p className="quiet">New projects and clones on {machine.label} go here; also in Settings › Projects folder.</p> : null}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** What is at a new project's destination: nothing, a folder (a repository or not), or unknown yet. */
+type DestState = { path: string; kind: "free" | "folder" | "repo" | "checking" };
+
+/**
+ * New project: a name, and Aven creates <projects folder>/<name> on the
+ * machine as a git repository (create_project). The full path shows live
+ * under the field; a name that is taken offers adding that folder instead.
+ */
+function NewProject({
+  machine,
+  onDone,
+  onCancel,
+  onAddExisting,
+}: {
+  machine: AddProjectMachine;
+  onDone: (p: Project) => void;
+  onCancel: () => void;
+  onAddExisting: (path: string) => void;
+}) {
+  const store = machine.store!;
+  const client = store.getState().client;
+  const home = store.getState().info?.homeDir ?? "";
+  const [name, setName] = useState("");
+  const [folder, setFolder] = useProjectsFolder(machine);
+  const [editingFolder, setEditingFolder] = useState(false);
+  const [dest, setDest] = useState<DestState | null>(null);
+  const { busy, error, run, clear } = useAction();
+  const hintId = useId();
+
+  const problem = folderNameProblem(name);
+  const dir = folder ?? "~/aven/projects";
+  const path = name && !problem ? expandHome(joinDest(dir, name), home) : "";
+
+  // Is the destination taken? Checked as the name settles.
+  useEffect(() => {
+    if (!path || !client) {
+      setDest(null);
+      return;
+    }
+    let live = true;
+    setDest({ path, kind: "checking" });
+    const t = setTimeout(() => {
+      client.statPath(path).then(
+        () =>
+          client.statPath(`${path}/.git`).then(
+            () => live && setDest({ path, kind: "repo" }),
+            () => live && setDest({ path, kind: "folder" }),
+          ),
+        () => live && setDest({ path, kind: "free" }),
+      );
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [path, client]);
+
+  const taken = dest?.path === path && (dest.kind === "folder" || dest.kind === "repo");
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!path || taken || busy || folder === null || editingFolder) return;
+    const project = await run(async () => {
+      try {
+        return await store.createProject(name, dir);
+      } catch (err) {
+        if (err instanceof AvenError && err.code === ErrorCode.ALREADY_EXISTS) setDest({ path, kind: "folder" });
+        else if (err instanceof AvenError && err.code === ErrorCode.UNIMPLEMENTED) {
+          throw new Error(`The daemon on ${machine.label} is too old to create projects. Reconnect it in Machines to update it.`);
+        }
+        throw err;
+      }
+    });
+    if (project) onDone(project);
+  };
+
+  let hint: ReactNode;
+  if (problem) hint = <span className="bad">{problem}</span>;
+  else if (!path) hint = <>Aven makes the folder on {machine.label} and runs git init there: branch main, an empty first commit.</>;
+  else if (taken)
+    hint = (
+      <>
+        <span className="bad">
+          <span className="mono">{tildify(path, home)}</span> already exists{dest.kind === "repo" ? " and is a git repository" : ""}.
+        </span>{" "}
+        <button type="button" className="link" onClick={() => onAddExisting(path)}>
+          Add that folder instead
+        </button>
+      </>
+    );
+  else
+    hint = (
+      <>
+        Creates <span className="mono new-path">{path}</span> with git on branch main and an empty first commit.
+      </>
+    );
+
+  return (
+    <form className="inline-form add-new" onSubmit={create} aria-label="New project">
+      <Destination
+        machine={machine}
+        folder={folder}
+        onFolder={setFolder}
+        onEditing={setEditingFolder}
+        name={name}
+        onName={(n) => (setName(n), clear())}
+        nameLabel="Project name"
+        describedBy={hintId}
+        placeholder="my-project"
+        disabled={busy}
+        autoFocus
+      />
+      <p id={hintId} className="quiet new-hint" aria-live="polite">
+        {hint}
+      </p>
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="row add-actions">
+        <button type="submit" className="btn primary" disabled={busy || !path || taken || folder === null || editingFolder}>
+          {busy ? "Creating…" : "Create project"}
+        </button>
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }

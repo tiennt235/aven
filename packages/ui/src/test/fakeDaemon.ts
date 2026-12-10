@@ -844,6 +844,9 @@ export class FakeDaemon {
     if (v) this.vaults.set(vaultId, create(VaultSchema, { ...v, noteCount: graph.length }));
   }
 
+  /** get_github_avatar answers: lowercased owner → image bytes; others are not found. */
+  avatars = new Map<string, Uint8Array>();
+
   projectSettings() {
     const dir = this.projectsDir || "~/aven/projects";
     return { projectsDir: dir, projectsDirPath: this.fs.resolve(dir), defaultProjectsDir: "~/aven/projects" };
@@ -1005,10 +1008,28 @@ export class FakeDaemon {
         if (!path.startsWith("/")) throw new Fail(ErrorCode.INVALID_ARGUMENT, `${path || "path"}: not an absolute path`);
         // Folders the fake filesystem knows must hold .git, like avend's check.
         if (this.fs.exists(path) && !this.fs.exists(`${path}/.git`)) {
-          throw new Fail(ErrorCode.INVALID_ARGUMENT, `${path} is not inside a git repository (fatal: not a git repository (or any of the parent directories): .git)`);
+          if (!x.value.initGit) {
+            throw new Fail(ErrorCode.FAILED_PRECONDITION, `${path} is not inside a git repository (fatal: not a git repository (or any of the parent directories): .git)`);
+          }
+          this.fs.mkdir(`${path}/.git`, true);
         }
         if ([...this.projects.values()].some((p) => p.path === path)) throw new Fail(ErrorCode.INVALID_ARGUMENT, "project already added");
         return { case: "project", value: this.addProject({ path, name: x.value.name }) };
+      }
+      case "createProject": {
+        const name = x.value.name;
+        if (!name || name !== name.trim() || name === "." || name === ".." || /[/\\]/.test(name)) throw new Fail(ErrorCode.INVALID_ARGUMENT, "the name cannot contain / or \\");
+        const parentDir = this.fs.resolve(x.value.parentDir.trim() || this.projectsDir || "~/aven/projects");
+        const path = `${parentDir.replace(/\/+$/, "")}/${name}`;
+        if (this.fs.exists(path)) throw new Fail(ErrorCode.ALREADY_EXISTS, `${path} already exists`);
+        this.fs.mkdir(`${path}/.git`, true);
+        return { case: "project", value: this.addProject({ path, name }) };
+      }
+      case "getGithubAvatar": {
+        const data = this.avatars.get(x.value.owner.toLowerCase());
+        if (!data) throw new Fail(ErrorCode.NOT_FOUND, `no avatar for ${x.value.owner}`);
+        const svg = new TextDecoder().decode(data.subarray(0, 4)) === "<svg";
+        return { case: "githubAvatar", value: { owner: x.value.owner, data, contentType: svg ? "image/svg+xml" : "image/png" } };
       }
       case "getProjectSettings":
         return { case: "projectSettings", value: this.projectSettings() };

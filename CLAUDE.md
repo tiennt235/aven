@@ -13,6 +13,8 @@ Read docs/PLAN.md for architecture and the milestone list before starting work.
   the user's own CLIs (`claude`, `codex`, ...).
 - Remote targets are Linux and macOS only; Windows is a desktop host target.
 - Run `pnpm typecheck && pnpm test` before committing.
+- No two files whose names differ only by case (`ProjectIcon.tsx` and `projectIcon.ts`): macOS and
+  Windows CI fail on them while Linux passes.
 
 ## UI changes: impeccable review
 

@@ -13,8 +13,12 @@ export interface AvenBridge {
   requestStatus(): void;
   /** Reconnect to the daemon now (starting it if it is not running) instead of waiting for the backoff. */
   reconnect(): void;
-  /** Native folder picker; resolves null when cancelled. */
-  pickDirectory(): Promise<string | null>;
+  /**
+   * Native folder picker, with New Folder (macOS) and typing a folder that
+   * does not exist yet (Windows); resolves null when cancelled. title names
+   * what the folder is for ("Add project").
+   */
+  pickDirectory(title?: string): Promise<string | null>;
   /** Host path of a File dropped from the OS (Electron webUtils); null when it has none. */
   getPathForFile(file: File): string | null;
   /** Opens an http(s) or file URL in the user's default browser; anything else is ignored. */

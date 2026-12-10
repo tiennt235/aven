@@ -161,7 +161,7 @@ function ConnectVault({
               type="button"
               className="btn"
               onClick={async () => {
-                const dir = await act.run(() => pickDirectory());
+                const dir = await act.run(() => pickDirectory("Vault folder"));
                 if (dir) setValue(dir);
               }}
             >

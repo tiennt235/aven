@@ -61,6 +61,7 @@ import {
 } from "./gen/aven/v1/daemon_pb.js";
 import type {
   CheckLog,
+  GitHubAvatar,
   CreatePullRequestRequestSchema,
   GetCheckLogRequestSchema,
   GitHubStatus,
@@ -104,6 +105,7 @@ import type {
 } from "./gen/aven/v1/machines_pb.js";
 import type {
   AddProjectRequestSchema,
+  CreateProjectRequestSchema,
   CloneEvent,
   CloneProjectRequestSchema,
   CreateWorktreeRequestSchema,
@@ -251,6 +253,15 @@ export class AvenClient {
 
   addProject(req: Init<typeof AddProjectRequestSchema>): Promise<Project> {
     return this.request({ case: "addProject", value: req }, "project");
+  }
+
+  /**
+   * Creates <parentDir or the projects folder>/<name> on this client's
+   * machine as a new git repository (branch main, one empty commit) and
+   * adds it as a project.
+   */
+  createProject(req: Init<typeof CreateProjectRequestSchema>): Promise<Project> {
+    return this.request({ case: "createProject", value: req }, "project");
   }
 
   /**
@@ -435,6 +446,11 @@ export class AvenClient {
 
   getCheckLog(req: Init<typeof GetCheckLogRequestSchema>): Promise<CheckLog> {
     return this.request({ case: "getCheckLog", value: req }, "checkLog");
+  }
+
+  /** A GitHub owner's avatar, cached by the host daemon; NOT_FOUND when it has none or is offline. */
+  getGithubAvatar(owner: string): Promise<GitHubAvatar> {
+    return this.request({ case: "getGithubAvatar", value: { owner } }, "githubAvatar");
   }
 
   // --- remote machines (host daemon) ---

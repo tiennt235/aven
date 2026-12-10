@@ -31,6 +31,11 @@ type Worktrees interface {
 type Options struct {
 	// APIURL overrides https://api.github.com (tests point it at httptest).
 	APIURL string
+	// AvatarDir caches owner avatars (get_github_avatar). Empty: the call
+	// answers not found.
+	AvatarDir string
+	// AvatarURL overrides https://github.com for avatar fetches (tests).
+	AvatarURL string
 }
 
 // entry is the cached state of one worktree.
@@ -45,6 +50,8 @@ type Service struct {
 	wts  Worktrees
 	opts Options
 	api  *client
+	// avatars serves get_github_avatar.
+	avatars *avatars
 
 	// Timing; tests shorten these before calling Run.
 	now      func() time.Time
@@ -78,6 +85,7 @@ func New(bus *events.Bus, wts Worktrees, opts Options) *Service {
 		cache:    map[string]*entry{},
 	}
 	s.api = newClient(opts.APIURL, func() time.Time { return s.now() })
+	s.avatars = newAvatars(opts.AvatarDir, opts.AvatarURL)
 	return s
 }
 
@@ -85,6 +93,13 @@ func New(bus *events.Bus, wts Worktrees, opts Options) *Service {
 func (s *Service) Register(srv *rpc.Server) {
 	srv.Unary("get_github_status", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GithubStatus{GithubStatus: s.Status(ctx)}}, nil
+	})
+	srv.Unary("get_github_avatar", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		a, err := s.avatars.get(ctx, f.GetGetGithubAvatar().GetOwner())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GithubAvatar{GithubAvatar: a}}, nil
 	})
 	srv.Unary("list_pull_requests", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		items := s.ListPullRequests(ctx, f.GetListPullRequests().GetProjectId())

@@ -1,9 +1,11 @@
-import { Maximize, Minus, Plus } from "lucide-react";
+import { Maximize, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import { ExportCanvas } from "./ExportCanvas.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AvenClient, Vault } from "@aven/protocol";
 import { describeError } from "../../errors.js";
+import { Icon, ICON } from "../../icons.js";
 import { IconButton } from "../../primitives/IconButton.js";
+import { Popover } from "../../primitives/Popover.js";
 import { SearchInput } from "../../primitives/SearchInput.js";
 import { EmptyState, ErrorState, LoadingState } from "../../primitives/States.js";
 import { panelProps, Tabs } from "../../primitives/Tabs.js";
@@ -24,7 +26,7 @@ import {
 } from "./model.js";
 import "./graph.css";
 
-export type GraphClient = Pick<AvenClient, "listVaults" | "getVaultGraph"> & Partial<Pick<AvenClient, "exportGraphCanvas">>;
+export type GraphClient = Pick<AvenClient, "listVaults" | "getVaultGraph"> & Partial<Pick<AvenClient, "exportGraphCanvas" | "readFile">>;
 
 export interface KnowledgeGraphProps {
   client: GraphClient;
@@ -55,6 +57,7 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"graph" | "list">("graph");
   const [selected, setSelected] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const canvas = useRef<GraphCanvasHandle>(null);
   // Tags follow the vault (on when it has few links) until the user sets them.
   const tagsSet = useRef(false);
@@ -104,12 +107,19 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
   const matches = useMemo(() => new Set(matchIds), [matchIds]);
   const label = useMemo(() => graphSummary(graph), [graph]);
   const vault = vaults.state === "ready" ? vaults.value.find((v) => v.id === vaultId) : undefined;
+  const vaultPath = vault?.path;
+  const reader = useMemo(
+    () => (client.readFile && vaultPath ? (path: string) => readNote(client as Required<Pick<GraphClient, "readFile">>, vaultPath, path) : undefined),
+    [client, vaultPath],
+  );
   const selectedNode = selected ? (graph.byId.get(selected) ?? whole.byId.get(selected)) : undefined;
 
   const select = (id: string | null) => {
     setSelected(id);
     if (id && mode === "graph") canvas.current?.centerOn(id);
   };
+  /** Project, tag and kind filters in use; the Show toggles are views, named by the legend. */
+  const active = [options.project, options.tag, options.kind].filter(Boolean).length;
   const set = <K extends keyof GraphOptions>(k: K, v: GraphOptions[K]) => setOptions((o) => ({ ...o, [k]: v }));
 
   if (vaults.state === "loading") return <LoadingState label="Loading vaults…" />;
@@ -153,21 +163,50 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
             ))}
           </select>
         ) : null}
-        <Filter label="Project" all="All projects" values={values.projects} value={options.project} onChange={(v) => set("project", v)} />
-        <Filter label="Tag" all="All tags" values={values.tags} value={options.tag} onChange={(v) => set("tag", v)} format={(t) => `#${t}`} />
-        <Filter label="Kind" all="All kinds" values={values.kinds} value={options.kind} onChange={(v) => set("kind", v)} />
-        <div className="kg-toggles" role="group" aria-label="Show">
-          <Toggle
-            label="Tags"
-            checked={options.showTags}
-            onChange={(v) => {
-              tagsSet.current = true;
-              set("showTags", v);
-            }}
-          />
-          <Toggle label="Sources" checked={options.showSources} onChange={(v) => set("showSources", v)} />
-          <Toggle label="Unresolved" checked={options.showUnresolved} onChange={(v) => set("showUnresolved", v)} />
-        </div>
+        <Popover
+          className="kg-filters"
+          buttonClassName={`btn small-btn${active ? " on" : ""}`}
+          label={active ? `Filters, ${active} on` : "Filters"}
+          open={filtersOpen}
+          onOpenChange={setFiltersOpen}
+          placement="down"
+          trigger={
+            <>
+              <Icon icon={SlidersHorizontal} size={ICON.sm} />
+              Filters
+              {active ? (
+                <span className="badge count" aria-hidden>
+                  {active}
+                </span>
+              ) : null}
+            </>
+          }
+        >
+          <div className="kg-filter-panel">
+            <Filter label="Project" all="All projects" values={values.projects} value={options.project} onChange={(v) => set("project", v)} />
+            <Filter label="Tag" all="All tags" values={values.tags} value={options.tag} onChange={(v) => set("tag", v)} format={(t) => `#${t}`} />
+            <Filter label="Kind" all="All kinds" values={values.kinds} value={options.kind} onChange={(v) => set("kind", v)} />
+            <fieldset className="kg-toggles">
+              <legend className="kn-label">Show</legend>
+              <Toggle
+                label="Tags"
+                checked={options.showTags}
+                onChange={(v) => {
+                  tagsSet.current = true;
+                  set("showTags", v);
+                }}
+              />
+              <Toggle label="Sources" checked={options.showSources} onChange={(v) => set("showSources", v)} />
+              <Toggle label="Unresolved" checked={options.showUnresolved} onChange={(v) => set("showUnresolved", v)} />
+            </fieldset>
+            {active ? (
+              <button type="button" className="btn small-btn ghost kg-filter-clear" onClick={() => setOptions((o) => ({ ...o, project: "", tag: "", kind: "" }))}>
+                Clear filters
+              </button>
+            ) : null}
+          </div>
+        </Popover>
+        <span className="kg-grow" />
         {client.exportGraphCanvas && vault && graph.nodes.some((n) => n.kind === "note") ? (
           <ExportCanvas
             client={client as Pick<AvenClient, "exportGraphCanvas">}
@@ -231,6 +270,7 @@ export function KnowledgeGraph({ client, projectId, openExternal }: KnowledgeGra
             incoming={incoming}
             onSelect={select}
             onOpenNote={openNote}
+            readNote={reader}
             onClose={() => setSelected(null)}
           />
         ) : null}
@@ -258,15 +298,24 @@ function Filter({
 }) {
   if (!values.length) return null;
   return (
-    <select className="input kg-select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{all}</option>
-      {values.map((v) => (
-        <option key={v} value={v}>
-          {format(v)}
-        </option>
-      ))}
-    </select>
+    <label className="kn-field">
+      <span className="kn-label">{label}</span>
+      <select className="input kg-select" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{all}</option>
+        {values.map((v) => (
+          <option key={v} value={v}>
+            {format(v)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
+}
+
+/** The first 64 KB of a note, from the host's working copy of the vault. */
+async function readNote(client: Required<Pick<GraphClient, "readFile">>, vaultPath: string, path: string): Promise<string> {
+  const chunk = await client.readFile({ path: `${vaultPath.replace(/\/+$/, "")}/${path}`, length: 64 * 1024 });
+  return new TextDecoder().decode(chunk.data);
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {

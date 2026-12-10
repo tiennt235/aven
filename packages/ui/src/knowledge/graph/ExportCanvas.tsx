@@ -1,4 +1,6 @@
+import { FileOutput } from "lucide-react";
 import { useState } from "react";
+import { IconButton } from "../../primitives/IconButton.js";
 import type { AvenClient, SaveNotesResult, Vault } from "@aven/protocol";
 import { useAction } from "../../useAction.js";
 import "../obsidian.css";
@@ -32,9 +34,12 @@ export function ExportCanvas({
   const path = done?.paths[0] ?? "";
   return (
     <span className="kn-canvas-export">
-      <button type="button" className="btn small-btn" onClick={() => void run()} disabled={act.busy}>
-        {act.busy ? "Exporting…" : "Export to Canvas"}
-      </button>
+      <IconButton icon={FileOutput} label="Export to Canvas" onClick={() => void run()} disabled={act.busy} aria-busy={act.busy || undefined} />
+      {act.busy ? (
+        <span className="kn-canvas-status muted" role="status">
+          Exporting…
+        </span>
+      ) : null}
       {done ? (
         <span className="kn-canvas-status" role="status" title={path}>
           Saved <span className="mono">{path.split("/").pop()}</span> · <code className="mono">{done.commitSha.slice(0, 7)}</code>

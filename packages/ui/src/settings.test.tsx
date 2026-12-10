@@ -324,7 +324,7 @@ describe("Distill selection", () => {
     let form = await screen.findByRole("form", { name: "Distill into notes" });
     const text = within(form).getByRole("textbox", { name: "Terminal selection" }) as HTMLTextAreaElement;
     expect(text.value).toContain("FAIL cache_test.go:41 stale entry");
-    expect(within(form).getByRole("tab", { name: "Terminal" }).getAttribute("aria-selected")).toBe("true");
+    expect((within(form).getByRole("radio", { name: "Terminal" }) as HTMLInputElement).checked).toBe(true);
     // Distill drafts notes into the vault.
     fireEvent.submit(form);
     await waitFor(() => expect(d.callsOf("distill")).toHaveLength(1));

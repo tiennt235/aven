@@ -5,6 +5,14 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Transcript, TranscriptSummary } from "@aven/protocol";
 import { useAction } from "../useAction.js";
 import { toggleSelection, type TranscriptsClient } from "./model.js";
+import { RelativeTime } from "./RelativeTime.js";
+
+/** A message's author in words: "You", the agent's name, "Tool". */
+function roleName(role: string, kind: string | undefined): string {
+  if (role === "user") return "You";
+  if (role === "assistant") return kind === "codex" ? "Codex" : "Claude Code";
+  return role ? role[0]!.toUpperCase() + role.slice(1) : "";
+}
 
 export interface TranscriptSelection {
   path: string;
@@ -56,7 +64,8 @@ export function TranscriptSource({
     const t = await opening.run(() => client.getTranscript(path));
     if (!t) return;
     setOpen(t);
-    if (!keep) setSelected(new Set());
+    // The whole conversation is the common case: start with every message selected.
+    if (!keep) setSelected(new Set(t.messages.map((m) => m.index)));
     anchor.current = null;
   };
 
@@ -107,7 +116,7 @@ export function TranscriptSource({
                 }}
               >
                 <input type="checkbox" checked={selected.has(m.index)} readOnly aria-label={`Message ${m.index + 1}`} />
-                <span className="kn-role">{m.role}</span>
+                <span className="kn-role">{roleName(m.role, open.summary?.kind)}</span>
                 <span className={m.role === "tool" ? "mono small kn-msg-text" : "kn-msg-text"}>{m.text}</span>
               </label>
             </li>
@@ -135,8 +144,8 @@ export function TranscriptSource({
             <button type="button" className="kn-transcript-item" onClick={() => void openPath(t.path)} disabled={opening.busy}>
               <span className="kn-ellipsis">{t.title}</span>
               <span className="muted small">
-                <span className="tag">{t.kind === "codex" ? "Codex" : "Claude"}</span> {t.messageCount > 0 ? `${t.messageCount} messages` : "counting…"} ·{" "}
-                {new Date(Number(t.updatedAtUnixMs)).toLocaleString()}
+                <span className="tag">{t.kind === "codex" ? "Codex" : "Claude"}</span> {t.messageCount > 0 ? `${t.messageCount} message${t.messageCount === 1 ? "" : "s"}` : "counting…"} ·{" "}
+                <RelativeTime ms={Number(t.updatedAtUnixMs)} />
                 {all ? <span className="mono"> · {t.cwd}</span> : null}
               </span>
             </button>

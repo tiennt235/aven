@@ -325,7 +325,7 @@ describe("KnowledgePanel", () => {
     const client = new FakeKnowledge();
     render(<KnowledgePanel client={client} onDrafted={() => {}} />);
     await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
-    fireEvent.click(screen.getByRole("tab", { name: "Web page" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Web page" }));
     expect(screen.getByText(/npm i -g defuddle/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Web page URL"), { target: { value: " https://example.com/post " } });
     expect(screen.getByText("web page")).toBeTruthy();
@@ -342,6 +342,7 @@ describe("KnowledgePanel", () => {
 
     // Transcripts are filtered to the worktree; "All folders" lifts it.
     const list = await screen.findByRole("list", { name: "Transcripts" });
+    expect(within(list).getByText(/5 messages/)).toBeTruthy();
     expect(within(list).getAllByRole("button")).toHaveLength(1);
     fireEvent.click(screen.getByLabelText(/All folders/));
     await waitFor(() => expect(within(screen.getByRole("list", { name: "Transcripts" })).getAllByRole("button")).toHaveLength(2));
@@ -349,6 +350,10 @@ describe("KnowledgePanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Why do retries need a budget\?/ }));
     const msgs = await screen.findByRole("list", { name: "Messages" });
+    // Opening selects the whole conversation.
+    expect(screen.getByText("5 of 5 selected")).toBeTruthy();
+    expect(within(msgs).getAllByText("You")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "None" }));
     fireEvent.click(within(msgs).getByText("Unbounded retries amplify outages."));
     fireEvent.click(within(msgs).getByText("A budget caps them at 10%."), { shiftKey: true });
     expect(screen.getByText("3 of 5 selected")).toBeTruthy();
@@ -416,8 +421,8 @@ describe("KnowledgePanel", () => {
     render(<KnowledgePanel client={host} transcriptsClient={remote} transcriptsMachine="devbox" cwd="/home/dev/aven/feat" onDrafted={drafted} />);
     fireEvent.click(await screen.findByRole("button", { name: /Fix the flaky test/ }));
     const msgs = await screen.findByRole("list", { name: "Messages" });
-    fireEvent.click(within(msgs).getByText("Why is TestSSH flaky?"));
-    fireEvent.click(within(msgs).getByText("It races the sshd startup."));
+    // All three start selected; leave the tool call out.
+    fireEvent.click(within(msgs).getByText("tool: Bash(go test ./...)"));
     expect(queries).toEqual(["/home/dev/aven/feat"]);
     await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_brain"));
 
@@ -442,12 +447,12 @@ describe("KnowledgePanel", () => {
   it("opens with a terminal selection and uses the project's default vault", async () => {
     const fake = new FakeKnowledge();
     render(<KnowledgePanel client={fake} projectId="prj_aven" initialSource={terminalSource("$ go test ./...\nok")} onDrafted={() => {}} />);
-    expect((screen.getByRole("tab", { name: "Terminal" }) as HTMLElement).getAttribute("aria-selected")).toBe("true");
+    expect((screen.getByRole("radio", { name: "Terminal" }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Terminal selection") as HTMLTextAreaElement).value).toBe("$ go test ./...\nok");
     await waitFor(() => expect((screen.getByLabelText("Vault") as HTMLSelectElement).value).toBe("vlt_work"));
 
     // Paste adds a second source.
-    fireEvent.click(screen.getByRole("tab", { name: "Paste" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Paste" }));
     fireEvent.change(screen.getByLabelText("Pasted chat"), { target: { value: "me: hi\nbot: hello" } });
     expect(screen.getByText("terminal text, pasted text")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Instructions (optional)"), { target: { value: "fail" } });

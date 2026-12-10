@@ -3,10 +3,11 @@ import type { Vault } from "@aven/protocol";
 import { EmptyState } from "../primitives/States.js";
 import { useAction } from "../useAction.js";
 import { useCandidates, type Candidate, type CandidateStore, type KeptDistillSource, type ResolveSource } from "./candidates.js";
-import { MarkdownPreview } from "./MarkdownPreview.js";
+import { MarkdownPreview, stripFrontmatter } from "./MarkdownPreview.js";
 import { LintWarnings, useDraftLint } from "./LintWarnings.js";
 import type { DraftNote } from "@aven/protocol";
 import { commitMessage, type KnowledgeClient } from "./model.js";
+import { RelativeTime } from "./RelativeTime.js";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 
@@ -351,7 +352,7 @@ function CandidateCard({
         <dd>{c.project || <span className="muted">none</span>}</dd>
         <dt>Proposed</dt>
         <dd>
-          <time dateTime={new Date(c.createdAt).toISOString()}>{new Date(c.createdAt).toLocaleString()}</time>
+          <RelativeTime ms={c.createdAt} />
         </dd>
       </dl>
       <label className="kn-field">
@@ -365,12 +366,14 @@ function CandidateCard({
           </Suspense>
           <MarkdownPreview markdown={c.markdown} />
         </div>
-      ) : null}
+      ) : (
+        <NoteExcerpt c={c} />
+      )}
       <div className="row kn-card-actions">
         <button type="button" className="btn small-btn" aria-expanded={editing} onClick={() => setEditing((e) => !e)}>
           {editing ? "Done editing" : "Edit"}
         </button>
-        <button type="button" className="btn small-btn primary" disabled={busy || !c.path.trim()} onClick={onApprove}>
+        <button type="button" className="btn small-btn" disabled={busy || !c.path.trim()} onClick={onApprove}>
           Approve
         </button>
         <button type="button" className="btn small-btn ghost" onClick={onReject}>
@@ -378,6 +381,35 @@ function CandidateCard({
         </button>
       </div>
     </article>
+  );
+}
+
+/**
+ * What Approve commits, before anyone opens Edit: the note rendered (its
+ * frontmatter is the facts above), cut at about eight lines with "Show all".
+ * An append shows the section that will be added to the existing note.
+ */
+function NoteExcerpt({ c }: { c: Candidate }) {
+  const [all, setAll] = useState(false);
+  const id = useId();
+  const body = stripFrontmatter(c.markdown);
+  const long = body.split("\n").length > 8 || body.length > 600;
+  return (
+    <section className={`kn-excerpt${all || !long ? " open" : ""}`} aria-label={c.append ? `Section to append to ${c.path}` : `Note: ${c.title}`}>
+      {c.append ? (
+        <p className="kn-excerpt-head small muted">
+          Appended to <code className="mono">{c.path || "the existing note"}</code>
+        </p>
+      ) : null}
+      <div className="kn-excerpt-body" id={id}>
+        {body.trim() ? <MarkdownPreview markdown={body} /> : <p className="quiet">The note has no text.</p>}
+      </div>
+      {long ? (
+        <button type="button" className="kn-link kn-excerpt-toggle small" aria-expanded={all} aria-controls={id} onClick={() => setAll((a) => !a)}>
+          {all ? "Show less" : "Show all"}
+        </button>
+      ) : null}
+    </section>
   );
 }
 

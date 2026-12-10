@@ -29,7 +29,7 @@
 .kn-projects legend { margin-bottom: 4px; }
 
 /* Sources */
-.kn-tabs { padding: 0; }
+.kn-sources { align-self: flex-start; }
 .kn-source { min-height: 160px; }
 .kn-textarea { min-height: 180px; resize: vertical; font-size: var(--text-xs); }
 .kn-transcripts { display: flex; flex-direction: column; gap: 8px; }
@@ -47,8 +47,8 @@
 .kn-messages { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .kn-msg + .kn-msg { border-top: 1px solid var(--border); }
 .kn-msg.selected { background: color-mix(in srgb, var(--aven-accent) 10%, transparent); }
-.kn-msg-label { display: grid; grid-template-columns: auto 72px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 12px; cursor: pointer; user-select: none; }
-.kn-role { font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; color: var(--muted-foreground); padding-top: 2px; }
+.kn-msg-label { display: grid; grid-template-columns: auto 84px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 12px; cursor: pointer; user-select: none; }
+.kn-role { font-size: var(--text-xs); color: var(--muted-foreground); padding-top: 1px; }
 .kn-msg-text { white-space: pre-wrap; word-break: break-word; font-size: var(--text-sm); max-height: 12em; overflow: hidden; }
 .kn-msg-tool .kn-msg-text { color: var(--muted-foreground); }
 
@@ -103,9 +103,26 @@
 .kn-link { padding: 0; border: 0; background: transparent; color: var(--aven-accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .kn-link:hover { color: var(--aven-accent-hover); }
 .kn-card-actions { gap: var(--space-3); }
+/* The note as it will be saved, cut at about eight lines until "Show all". */
+.kn-excerpt { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.kn-excerpt-head { margin: 0; }
+.kn-excerpt-body { position: relative; max-height: 11.5em; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
+.kn-excerpt-body::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3em; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--background));
+}
+.kn-excerpt.open .kn-excerpt-body { max-height: none; }
+.kn-excerpt.open .kn-excerpt-body::after { display: none; }
+.kn-excerpt-body > .quiet { margin: 0; padding: 8px 12px; }
+.kn-excerpt .kn-preview > :first-child { margin-top: 8px; }
+.kn-excerpt .kn-preview > :last-child { margin-bottom: 8px; }
+.kn-excerpt-toggle { align-self: flex-start; }
+/* Sticky at the window's bottom edge: .main's bottom padding (--kn-below) is pulled under the bar, so no card shows beneath it. */
 .kn-approve-bar {
-  position: sticky; bottom: 0; z-index: 1; display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--space-5);
-  padding: var(--space-5) var(--space-6); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  --kn-below: 40px;
+  position: sticky; bottom: calc(-1 * var(--kn-below)); z-index: 1; display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--space-5);
+  margin-bottom: calc(-1 * var(--kn-below)); padding: var(--space-5) var(--space-6) calc(var(--space-5) + var(--kn-below));
+  background: var(--surface); border: 1px solid var(--border); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 .kn-grow { flex: 1 1 280px; }
 .kn-approve-bar .kn-check { padding-bottom: 6px; }
@@ -115,6 +132,7 @@
 .kn-decided-list li + li { border-top: 1px solid var(--border); }
 .kn-decided-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) {
+  .kn-approve-bar { --kn-below: 88px; }
   .kn-decided-list li { grid-template-columns: auto minmax(0, 1fr) auto; }
   .kn-decided-list li > .mono { display: none; }
   .kn-note-body { grid-template-columns: minmax(0, 1fr); }

@@ -417,9 +417,10 @@ Cmd on macOS, Ctrl elsewhere. Global ones are handled in the capture phase, so a
 | Cmd/Ctrl+K | Open or close the command palette. Not inside the code editor (Cmd/Ctrl+K starts Monaco's chords there). On Linux and Windows a focused terminal keeps Ctrl+K (readline's kill-line); the sidebar's Search button opens it from there. On macOS Cmd+K always opens it: the terminal does not bind it. |
 | 1 … 9 | On Home: open the numbered Needs you item. Without modifiers, and not while typing. |
 | Alt+Up / Alt+Down | Previous or next worktree in sidebar order, wrapping; worktrees of collapsed projects are skipped. Not inside the code editor (it moves lines there). |
+| F6 / Shift+F6 | Move focus to the next or previous region: sidebar, page or terminals, worktree details, assistant, status bar. From a focused terminal too: it keeps Tab and Shift+Tab for its programs, so F6 is the way out. |
 | Cmd/Ctrl+B | Collapse or expand the sidebar (narrow: open or close the drawer). On Linux and Windows a focused terminal keeps Ctrl+B (readline, tmux). |
 | Cmd/Ctrl+Alt+B | Show or hide the worktree context panel (VS Code's secondary side bar key). On Linux and Windows a focused terminal keeps it, since Ctrl+Alt is AltGr on many layouts. |
-| Cmd/Ctrl+J | Open or close the AVEN assistant. On Linux and Windows a focused terminal keeps Ctrl+J (a newline there); the sidebar's Ask AVEN button opens it from there. |
+| Cmd/Ctrl+J | Open or close the Aven assistant. On Linux and Windows a focused terminal keeps Ctrl+J (a newline there); the sidebar's Ask Aven button opens it from there. |
 | Cmd/Ctrl+P | In a worktree: search its file names in the Files tab (opens the panel). On Linux and Windows a focused terminal keeps Ctrl+P (readline's previous command). |
 | Cmd/Ctrl+Shift+F | In a worktree: search the text of its files in the Files tab (opens the panel). |
 | Cmd/Ctrl+Shift+\` | Show or hide the instant-session window; with nothing running, start an instant terminal. |

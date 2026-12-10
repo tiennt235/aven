@@ -32,6 +32,12 @@ export const shortcuts: Shortcut[] = [
     note: "Not inside the code editor (it moves lines there).",
   },
   {
+    group: "Navigation",
+    keys: ["F6", "Shift+F6"],
+    action: "Move focus to the next or previous region: sidebar, page or terminals, worktree details, assistant, status bar.",
+    note: "From a focused terminal too: it keeps Tab and Shift+Tab for its programs, so F6 is the way out.",
+  },
+  {
     group: "Panels and windows",
     keys: ["Mod+B"],
     action: "Collapse or expand the sidebar (narrow: open or close the drawer).",
@@ -46,8 +52,8 @@ export const shortcuts: Shortcut[] = [
   {
     group: "Panels and windows",
     keys: ["Mod+J"],
-    action: "Open or close the AVEN assistant.",
-    note: "On Linux and Windows a focused terminal keeps Ctrl+J (a newline there); the sidebar's Ask AVEN button opens it from there.",
+    action: "Open or close the Aven assistant.",
+    note: "On Linux and Windows a focused terminal keeps Ctrl+J (a newline there); the sidebar's Ask Aven button opens it from there.",
   },
   {
     group: "Panels and windows",

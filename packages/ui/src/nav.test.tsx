@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { AgentStatus, MachineState } from "@aven/protocol";
 import { App } from "./App.js";
 import { candidates } from "./knowledge/candidates.js";
-import { loadNavPlace, loadNavPrefs, navShortcut, restoreView } from "./nav.js";
+import { focusRegion, loadNavPlace, loadNavPrefs, navShortcut, restoreView } from "./nav.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, sidebar, workspaceMenu } from "./test/nav.js";
 
@@ -351,5 +351,61 @@ describe("navShortcut", () => {
     expect(navShortcut(key({ key: "ArrowDown", altKey: true }), false, false)).toEqual({ kind: "worktree", dir: 1 });
     expect(navShortcut(key({ key: "ArrowUp", altKey: true }), true, true)).toEqual({ kind: "worktree", dir: -1 });
     expect(navShortcut(key({ key: "ArrowUp", altKey: true, shiftKey: true }), false, false)).toBeNull();
+  });
+});
+
+describe("F6 regions", () => {
+  const key = (init: Partial<KeyboardEvent>) => ({ key: "", code: "", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...init });
+  it("is F6 and Shift+F6, from a terminal too, on every platform", () => {
+    expect(navShortcut(key({ key: "F6", code: "F6" }), false, true)).toEqual({ kind: "region", dir: 1 });
+    expect(navShortcut(key({ key: "F6", code: "F6", shiftKey: true }), true, true)).toEqual({ kind: "region", dir: -1 });
+    expect(navShortcut(key({ key: "F6", code: "F6", ctrlKey: true }), false, false)).toBeNull();
+    expect(navShortcut(key({ key: "F6", code: "F6", altKey: true }), false, false)).toBeNull();
+  });
+
+  it("moves focus out of the terminal to the details panel, the status bar, the sidebar and back, skipping hidden ones", () => {
+    document.body.innerHTML = `
+      <div class="shell">
+        <header class="mobile-bar"><button>Menu</button></header>
+        <aside class="sidebar"><div role="tree"><div role="treeitem" tabindex="-1">a</div><div role="treeitem" tabindex="0">b</div></div></aside>
+        <main class="main">
+          <div role="tablist"><button role="tab" aria-selected="false">x</button><button role="tab" aria-selected="true">zsh</button></div>
+          <div class="terminal-pane" hidden><textarea class="xterm-helper-textarea" aria-label="other"></textarea></div>
+          <div class="terminal-pane"><textarea class="xterm-helper-textarea" aria-label="Terminal input"></textarea></div>
+        </main>
+        <aside class="ctx-panel"><button role="tab" aria-selected="false">Files</button><button role="tab" aria-selected="true">Changes</button></aside>
+        <aside class="asst-panel" hidden><button>Send</button></aside>
+        <footer class="statusbar"><button>Usage</button></footer>
+      </div>`;
+    const name = () => (document.activeElement as HTMLElement).getAttribute("aria-label") ?? document.activeElement!.textContent;
+    // From nowhere: the page (its shown terminal, not the hidden one).
+    focusRegion(1);
+    expect(name()).toBe("Terminal input");
+    // The terminal keeps Tab; F6 leaves it for the details panel's selected tab.
+    focusRegion(1);
+    expect(name()).toBe("Changes");
+    // The hidden assistant is skipped.
+    focusRegion(1);
+    expect(name()).toBe("Usage");
+    // Wraps to the sidebar's current row (the phone bar counts only on phones).
+    focusRegion(1);
+    expect(name()).toBe("b");
+    // Shift+F6 goes back.
+    focusRegion(-1);
+    expect(name()).toBe("Usage");
+    focusRegion(-1);
+    focusRegion(-1);
+    expect(name()).toBe("Terminal input");
+    document.body.innerHTML = "";
+  });
+
+  it("is handled by the app: F6 moves focus into the page, Shift+F6 to the sidebar", async () => {
+    const { d } = seeded();
+    start(d);
+    await within(sidebar()).findByText("fix-login");
+    press({ key: "F6", code: "F6" });
+    expect(main().contains(document.activeElement)).toBe(true);
+    press({ key: "F6", code: "F6", shiftKey: true });
+    expect(sidebar().contains(document.activeElement)).toBe(true);
   });
 });

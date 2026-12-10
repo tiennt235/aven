@@ -261,6 +261,8 @@ export function TerminalPane({
     const unlinks = attachLinks(t, (c) => links.activate.current(c));
     // Ctrl/Cmd+Shift+D: distill the selection (the shell never sees the key).
     t.attachCustomKeyEventHandler((e) => {
+      // F6 and Shift+F6 leave the terminal for the next region (nav.ts focusRegion); the terminal never gets them.
+      if (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey) return false;
       // Ctrl+V (not macOS, where Cmd+V is the paste event below): an image on
       // the desktop's clipboard is pasted as its path; otherwise the
       // program gets ^V as before.

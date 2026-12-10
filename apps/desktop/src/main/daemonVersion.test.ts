@@ -102,3 +102,109 @@ describe("DaemonGuard", () => {
     expect(notices).toEqual([{ state: "none" }]);
   });
 });
+
+describe("DaemonGuard: restarting always resolves", () => {
+  type Probe = { build: { version: string; protocol: number }; pid: number; sessions: { state: number; agentId: string }[] };
+  const fresh: Probe = { build: { version: "v0.4.0", protocol: 1 }, pid: 5000, sessions: [] };
+
+  /** restartDaemon like the real link: the new daemon's connect fires (via reconnect) while it runs or after. */
+  function setup(first: Probe, opts: { reconnect?: "during" | "after" | "never"; kill?: () => Promise<void>; after?: Probe; probeFails?: number } = {}) {
+    const notices: DaemonNotice[] = [];
+    let probe = first;
+    let fails = 0;
+    const g: DaemonGuard = new DaemonGuard({
+      link: {
+        restartDaemon: async (kill) => {
+          await kill();
+          probe = opts.after ?? fresh;
+          fails = opts.probeFails ?? 0;
+          if ((opts.reconnect ?? "during") === "during") void g.onConnected();
+          else if (opts.reconnect === "after") setTimeout(() => void g.onConnected(), 0);
+        },
+      },
+      bundled: async () => ({ version: "v0.4.0", protocol: 1 }),
+      onNotice: (n) => notices.push(n),
+      probe: async () => {
+        if (fails > 0) {
+          fails--;
+          throw new Error("connect ECONNREFUSED");
+        }
+        return probe;
+      },
+      stop: opts.kill ?? (async () => {}),
+      sleep: async () => {},
+      reconnectTimeoutMs: 20,
+    });
+    return { g, notices };
+  }
+  const idleOld: Probe = { build: { version: "v0.3.0", protocol: 1 }, pid: 4242, sessions: [] };
+  const busyOld: Probe = { build: { version: "v0.3.0", protocol: 1 }, pid: 4242, sessions: [{ state: RUNNING, agentId: "" }] };
+
+  it("automatic restart: a reconnect during the restart clears the notice", async () => {
+    const { g, notices } = setup(idleOld);
+    await g.onConnected();
+    expect(notices.map((n) => n.state)).toEqual(["restarting", "none"]);
+    expect(g.current()).toEqual({ state: "none" });
+  });
+
+  it("Restart it now: a reconnect during the restart clears the notice", async () => {
+    const { g } = setup(busyOld);
+    await g.onConnected();
+    expect(g.current().state).toBe("outdated");
+    g.handle({ op: "restart" });
+    await vi.waitFor(() => expect(g.current()).toEqual({ state: "none" }));
+  });
+
+  it("a reconnect after the restart clears the notice", async () => {
+    const { g } = setup(idleOld, { reconnect: "after" });
+    await g.onConnected();
+    await vi.waitFor(() => expect(g.current()).toEqual({ state: "none" }));
+  });
+
+  it("a failing stop sets failed; Try again then works", async () => {
+    let n = 0;
+    const { g } = setup(busyOld, {
+      kill: async () => {
+        if (n++ === 0) throw new Error("avend (pid 4242) did not exit");
+      },
+    });
+    await g.onConnected();
+    g.handle({ op: "restart" });
+    await vi.waitFor(() => expect(g.current()).toEqual({ state: "failed", message: "avend (pid 4242) did not exit" }));
+    g.handle({ op: "restart" });
+    await vi.waitFor(() => expect(g.current()).toEqual({ state: "none" }));
+  });
+
+  it("the new daemon starting slowly is probed again, not left at restarting", async () => {
+    const { g } = setup(idleOld, { probeFails: 2 });
+    await g.onConnected();
+    expect(g.current()).toEqual({ state: "none" });
+  });
+
+  it("the new daemon never answering sets failed", async () => {
+    const { g } = setup(idleOld, { probeFails: 99 });
+    await g.onConnected();
+    expect(g.current()).toEqual({ state: "failed", message: "connect ECONNREFUSED" });
+  });
+
+  it("no reconnect after the restart: failed after the timeout", async () => {
+    const { g } = setup(idleOld, { reconnect: "never" });
+    await g.onConnected();
+    expect(g.current().state).toBe("restarting");
+    await vi.waitFor(() => expect(g.current()).toEqual({ state: "failed", message: "the background service did not come back" }));
+  });
+
+  it("still the old build after the restart: failed, no restart loop", async () => {
+    const { g, notices } = setup(idleOld, { after: { ...idleOld, pid: 4300 } });
+    await g.onConnected();
+    expect(g.current()).toEqual({ state: "failed", message: "the background service is still v0.3.0" });
+    expect(notices.filter((n) => n.state === "restarting")).toHaveLength(1);
+  });
+
+  it("a second reconnect later still checks", async () => {
+    const { g, notices } = setup(idleOld);
+    await g.onConnected();
+    await g.onConnected();
+    expect(notices.map((n) => n.state)).toEqual(["restarting", "none", "none"]);
+  });
+});

@@ -1124,9 +1124,19 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
   background: var(--attention-bg); border-bottom: 1px solid var(--border);
 }
 .daemon-banner > span { flex: 1 1 240px; }
+/* Edge to edge at the top of the page: pulled up into the page's top padding;
+   a second banner stacks under the first. On macOS (inset title bar) that
+   padding is the drag strip, so the banners sit below it, never under it. */
 .main > .daemon-banner { margin: -28px -32px 20px; }
+.main:not(.flush) > .daemon-banner + .daemon-banner { margin-top: -20px; }
 .main.flush > .daemon-banner { margin: 0; flex: none; }
-@media (max-width: 720px) { .main > .daemon-banner { margin: -16px -16px 16px; } }
+@media (min-width: 721px) {
+  :root[data-titlebar="inset"] .main > .page-drag + .daemon-banner { margin-top: 0; }
+}
+@media (max-width: 720px) {
+  .main > .daemon-banner { margin: -16px -16px 16px; }
+  .main:not(.flush) > .daemon-banner + .daemon-banner { margin-top: -16px; }
+}
 
 /* --- worktree file tabs, file tree and search (Files tab of the context panel) --- */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

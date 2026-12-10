@@ -64,6 +64,10 @@ export interface GuardDeps {
   probe?: () => Promise<{ build: AvendBuild; pid: number; sessions: { state: number; agentId: string }[] }>;
   stop?: (pid: number) => Promise<void>;
   log?: (msg: string) => void;
+  /** How long the new daemon may take to connect after a restart before it counts as failed. */
+  reconnectTimeoutMs?: number;
+  /** Waits between probe attempts while a restart is checked; default setTimeout. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 const defaultProbe = () =>
@@ -73,10 +77,18 @@ const defaultProbe = () =>
     return { build: { version: info.version, protocol: info.protocolVersion }, pid: info.pid, sessions };
   });
 
+/** Probe attempts after a restart: the new daemon may still be starting. */
+const RESTART_PROBES = 5;
+
 /**
  * avend is detached and outlives the app, so an updated app can meet the
  * old build. On every connect: same version, nothing; older and idle,
  * restart it; older with terminals or agents running, ask (DaemonNotice).
+ *
+ * One check or restart runs at a time. A connect that arrives meanwhile
+ * (the new daemon's, after a restart) is not dropped: the check runs again
+ * once the current one ends, so "restarting" always resolves to none,
+ * outdated or failed.
  */
 export class DaemonGuard {
   private notice: DaemonNotice = { state: "none" };
@@ -84,7 +96,11 @@ export class DaemonGuard {
   private later: number | null = null;
   private pid = 0;
   private busy = false;
+  /** A connect arrived while busy: check again when the current job ends. */
+  private again = false;
   private build: Promise<AvendBuild | null> | null = null;
+  /** Fails the restart when the new daemon does not connect in time. */
+  private watchdog: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly d: GuardDeps) {}
 
@@ -94,24 +110,7 @@ export class DaemonGuard {
 
   /** Call when the link (re)connects. */
   async onConnected(): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
-    try {
-      const bundled = await (this.build ??= this.d.bundled());
-      if (!bundled) return;
-      const p = await (this.d.probe ?? defaultProbe)();
-      this.pid = p.pid;
-      const decision = decideDaemon(bundled, p.build, countRunning(p.sessions, SessionState.RUNNING));
-      this.d.log?.(`avend ${p.build.version} running, ${bundled.version} bundled: ${decision.action}`);
-      if (decision.action === "keep") return this.set({ state: "none" });
-      if (decision.action === "restart") return await this.restart();
-      if (this.later === p.pid && !decision.notice.protocolMismatch) return this.set({ state: "none" });
-      this.set(decision.notice);
-    } catch (e) {
-      this.d.log?.(`daemon version check: ${(e as Error).message}`);
-    } finally {
-      this.busy = false;
-    }
+    await this.exclusive(() => this.check());
   }
 
   handle(c: DaemonCommand): void {
@@ -121,21 +120,90 @@ export class DaemonGuard {
       this.set({ state: "none" });
       return;
     }
-    if (c.op === "restart" && (this.notice.state === "outdated" || this.notice.state === "failed")) void this.restart();
+    if (c.op === "restart" && (this.notice.state === "outdated" || this.notice.state === "failed")) {
+      void this.exclusive(() => this.restart());
+    }
   }
 
+  /** Runs job unless another runs; then re-checks for every connect that arrived meanwhile. */
+  private async exclusive(job: () => Promise<void>): Promise<void> {
+    if (this.busy) {
+      this.again = true;
+      return;
+    }
+    this.busy = true;
+    try {
+      await job();
+      while (this.again) {
+        this.again = false;
+        await this.check();
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async check(): Promise<void> {
+    const restarting = this.notice.state === "restarting";
+    try {
+      const bundled = await (this.build ??= this.d.bundled());
+      if (!bundled) return this.set({ state: "none" });
+      const p = await this.probe(restarting ? RESTART_PROBES : 1);
+      this.pid = p.pid;
+      const decision = decideDaemon(bundled, p.build, countRunning(p.sessions, SessionState.RUNNING));
+      this.d.log?.(`avend ${p.build.version} running, ${bundled.version} bundled: ${decision.action}`);
+      if (decision.action === "keep") return this.set({ state: "none" });
+      // Restarted, and still not the bundled build: say so instead of restarting in a loop.
+      if (restarting) return this.set({ state: "failed", message: `the background service is still ${p.build.version}` });
+      if (decision.action === "restart") return await this.restart();
+      if (this.later === p.pid && !decision.notice.protocolMismatch) return this.set({ state: "none" });
+      this.set(decision.notice);
+    } catch (e) {
+      const msg = (e as Error).message;
+      this.d.log?.(`daemon version check: ${msg}`);
+      if (restarting) this.set({ state: "failed", message: msg });
+    }
+  }
+
+  private async probe(attempts: number) {
+    const probe = this.d.probe ?? defaultProbe;
+    const sleep = this.d.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    for (let i = 1; ; i++) {
+      try {
+        return await probe();
+      } catch (e) {
+        if (i >= attempts) throw e;
+        await sleep(500);
+      }
+    }
+  }
+
+  /** Stops the old daemon; the link then connects to a new one, whose connect re-checks. */
   private async restart(): Promise<void> {
     const pid = this.pid;
     this.set({ state: "restarting" });
     try {
-      // The reconnect after this runs onConnected again, which clears the notice.
       await this.d.link.restartDaemon(() => (this.d.stop ?? stopProcess)(pid));
     } catch (e) {
       this.set({ state: "failed", message: (e as Error).message });
+      return;
     }
+    if (this.notice.state !== "restarting") return;
+    // The new daemon's connect may have come while this ran (queued in exclusive) or comes later.
+    this.watchdog = setTimeout(() => {
+      this.watchdog = null;
+      if (this.notice.state === "restarting" && !this.busy) {
+        this.set({ state: "failed", message: "the background service did not come back" });
+      }
+    }, this.d.reconnectTimeoutMs ?? 30_000);
+    this.watchdog.unref?.();
   }
 
   private set(n: DaemonNotice): void {
+    if (n.state !== "restarting" && this.watchdog) {
+      clearTimeout(this.watchdog);
+      this.watchdog = null;
+    }
     this.notice = n;
     this.d.onNotice(n);
   }

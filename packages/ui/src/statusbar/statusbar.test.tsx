@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
-import { UsageSnapshotSchema, UsageWindowSchema } from "@aven/protocol";
+import { MachineStatsSchema, UsageSnapshotSchema, UsageWindowSchema } from "@aven/protocol";
 import { App } from "../App.js";
 import { Fleet } from "../fleet.js";
 import { getSettings, resetSettings } from "../settings.js";
@@ -9,6 +9,7 @@ import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { openFromSidebar, switchMachine } from "../test/nav.js";
 import { gb, level, levelWord, rate, ratePair, resets, windowLabel, windowStale } from "./format.js";
 import { USAGE_HINT } from "./StatusBar.js";
+import { statsAlert } from "./hooks.js";
 import { StatusBar } from "./index.js";
 
 afterEach(() => resetSettings());
@@ -220,6 +221,14 @@ describe("status bar", () => {
     await waitFor(() => expect(bar().querySelector(".sb-alert")).not.toBeNull());
     act(() => remote.setStats({ ...remote.stats!, cpuPercent: 10, disks: [{ ...disk, usedBytes: disk.totalBytes / 2n }] }));
     await waitFor(() => expect(bar().querySelector(".sb-alert")).toBeNull());
+  });
+
+  it("counts every disk of another machine, naming the one that is full", () => {
+    const disk = (path: string, used: number) => ({ path, usedBytes: BigInt(used), totalBytes: 100n });
+    const base = { cpuPercent: 10, memUsedBytes: 1n, memTotalBytes: 10n, unavailable: [] as string[] };
+    expect(statsAlert(create(MachineStatsSchema, { ...base, disks: [disk("/home/ci", 70), disk("/srv", 95)] }))).toEqual({ level: "danger", what: ["disk /srv 95% (critical)"] });
+    expect(statsAlert(create(MachineStatsSchema, { ...base, disks: [disk("/home/ci", 86)] }))).toEqual({ level: "warn", what: ["disk 86% (high)"] });
+    expect(statsAlert(create(MachineStatsSchema, { ...base, disks: [disk("/home/ci", 10)] })).level).toBe("ok");
   });
 
   it("shows no stats for a machine that has not connected, rather than the host's under its name", async () => {

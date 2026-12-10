@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AvenClient, MachineStats, UsageSnapshot } from "@aven/protocol";
 import { isClosed, isUnimplemented } from "../errors.js";
 import type { Fleet, MachineEntry } from "../fleet.js";
-import { level, levelWord, pct, statsView, type Level } from "./format.js";
+import { level, levelWord, pct, percent, statsView, type Level } from "./format.js";
 
 export const STATS_INTERVAL_MS = 2000;
 /** Codex usage is read from its session files on get_usage; ask again this often. */
@@ -67,7 +67,9 @@ export function statsAlert(stats: MachineStats): { level: Level; what: string[] 
   const parts: [string, number][] = [];
   if (v.cpu !== null) parts.push(["CPU", v.cpu]);
   if (v.mem) parts.push(["memory", v.mem.percent]);
-  if (v.disk) parts.push(["disk", v.disk.percent]);
+  // Every measured disk, not only the home one: a remote's build disk fills up first.
+  const many = stats.disks.length > 1;
+  for (const d of stats.disks) parts.push([many ? `disk ${d.path}` : "disk", percent(d.usedBytes, d.totalBytes)]);
   const over = parts.filter(([, p]) => level(p) !== "ok").sort((a, b) => b[1] - a[1]);
   const worst: Level = over.some(([, p]) => level(p) === "danger") ? "danger" : over.length ? "warn" : "ok";
   return { level: worst, what: over.map(([n, p]) => `${n} ${pct(p)} (${levelWord(level(p))})`) };

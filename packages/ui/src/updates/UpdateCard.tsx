@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { Icon, ICON } from "../icons.js";
 import { useOverlay } from "../overlay.js";
 import { count } from "./useUpdates.js";
-import { cardPlacement, cardStep, loadLater, noteLine, saveLater, type Box, type CardStep } from "./updateCard.js";
+import { cardPlacement, cardStep, loadLater, noteLine, saveLater, type Box, type CardStep } from "./cardState.js";
 import type { UpdatesHost, UpdateView } from "./types.js";
 import "./updateCard.css";
 

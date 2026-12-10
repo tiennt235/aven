@@ -3,7 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { SessionSchema, SessionState } from "@aven/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UpdateCard } from "./UpdateCard.js";
-import { CARD_GAP, CARD_INSET, LATER_KEY, cardPlacement, cardStep, liveSessions, noteLine } from "./updateCard.js";
+import { CARD_GAP, CARD_INSET, LATER_KEY, cardPlacement, cardStep, liveSessions, noteLine } from "./cardState.js";
 import type { UpdateCommand, UpdatesHost, UpdateState, UpdateView } from "./types.js";
 
 function setup(status: UpdateState, live = { terminals: 0, agents: 0 }) {

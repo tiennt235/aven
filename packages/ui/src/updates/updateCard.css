@@ -1,6 +1,6 @@
 /* Update card (UpdateCard.tsx, DESIGN.md "Update card"): the toast family's
    surface in the window's bottom-right corner, above the status bar and the
-   instant-session button; right/bottom/width come from updateCard.ts. Under
+   instant-session button; right/bottom/width come from cardState.ts. Under
    toasts (z 50) so a toast is never covered. */
 .update-card {
   position: fixed; z-index: 45; box-sizing: border-box;

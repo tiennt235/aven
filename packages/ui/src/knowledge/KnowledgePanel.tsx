@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import type { DistillDraft, Vault } from "@aven/protocol";
 import { useAction } from "../useAction.js";
 import { TranscriptSource, type TranscriptSelection } from "./TranscriptSource.js";
+import { kindLabel } from "../kinds/kindLabel.js";
 import { transcriptText, type KnowledgeClient, type KnowledgeSource, type TranscriptsClient } from "./model.js";
 import "./knowledge.css";
 import "../theme/theme.css"; // .segmented
@@ -165,7 +166,7 @@ export function KnowledgePanel({
     if (!d || !vault) return;
     const t = transcript?.transcript.summary;
     const sourceLabel = [
-      transcript ? `transcript “${t?.title || "untitled"}” (${t?.kind || "agent"}${remoteTranscripts ? ` on ${transcriptsMachine || "another machine"}` : ""})` : "",
+      transcript ? `transcript “${t?.title || "untitled"}” (${t?.kind ? kindLabel(t.kind) : "agent"}${remoteTranscripts ? ` on ${transcriptsMachine || "another machine"}` : ""})` : "",
       terminal.trim() ? terminalLabel : "",
       paste.trim() ? pasteLabel : "",
       pageUrl.trim() ? `web page ${pageUrl.trim()}` : "",

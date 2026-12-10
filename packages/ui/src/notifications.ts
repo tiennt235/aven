@@ -11,6 +11,7 @@ import {
   type WorktreePullRequest,
 } from "@aven/protocol";
 import { baseName } from "./files.js";
+import { kindLabel } from "./kinds/kindLabel.js";
 import { worktreeLabel } from "./model.js";
 import type { StoreState } from "./store.js";
 
@@ -75,7 +76,7 @@ const agentKinds: Partial<Record<AgentStatus, { kind: NoticeKind; verb: string }
 function agentNotice(machine: string, state: StoreState, a: Agent, now: number): Notice | null {
   const k = agentKinds[a.status];
   if (!k) return null;
-  const name = a.profile || a.kind;
+  const name = a.profile || kindLabel(a.kind, state.agentKinds);
   return {
     id: `${machine}:agent:${a.id}:${a.status}:${a.updatedAtUnixMs}`,
     kind: k.kind,

@@ -80,7 +80,7 @@ describe("assistant action cards", () => {
     expect(params).toEqual([
       ["Worktree", "fix-login"],
       ["Profile", "reviewer"],
-      ["Kind", "claude-code"],
+      ["Agent", "Claude Code"],
       ["Prompt", "Review the auth change"],
       ["Skips permission prompts", "yes"],
     ]);

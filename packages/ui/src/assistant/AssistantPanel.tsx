@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
-import { ArrowUp, History, Square, SquarePen, Trash2, X } from "lucide-react";
+import { AppWindow, ArrowUp, BookOpen, GitBranch, History, Square, SquarePen, Trash2, X } from "lucide-react";
 import type { AgentKind, AgentProfile, AssistantThread } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
 import { age } from "../model.js";
@@ -194,7 +194,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
         running={running}
         canStop={Boolean(run)}
         disabled={!s.connected}
-        chip={attach ? route.label : null}
+        chip={attach ? route : null}
         onRemoveChip={() => setChipOff(route.key)}
         onSend={(t) => {
           setMode("chat");
@@ -322,7 +322,8 @@ function Composer({
   running: boolean;
   canStop: boolean;
   disabled: boolean;
-  chip: string | null;
+  /** The place sent with the message, or null when the user removed it. */
+  chip: Pick<RouteContext, "label" | "mark"> | null;
   onRemoveChip: () => void;
   onSend: (text: string) => boolean;
   onStop: () => void;
@@ -357,8 +358,9 @@ function Composer({
       {chip ? (
         <div className="asst-chip-row">
           <span className="asst-chip" title="Sent with your message">
-            <span className="ellipsis">{chip}</span>
-            <button type="button" className="asst-chip-x" aria-label={`Remove context: ${chip}`} onClick={onRemoveChip}>
+            <ChipMark mark={chip.mark} />
+            <span className="ellipsis">{chip.label}</span>
+            <button type="button" className="asst-chip-x" aria-label={`Remove context: ${chip.label}`} onClick={onRemoveChip}>
               <Icon icon={X} size={12} />
             </button>
           </span>
@@ -427,4 +429,10 @@ function ResizeHandle({ width, onWidth }: { width: number; onWidth: (w: number) 
       onKeyDown={key}
     />
   );
+}
+
+/** The chip's leading mark: the agent's product mark, else what kind of place it is. Decorative: the text names it. */
+function ChipMark({ mark }: { mark: RouteContext["mark"] }) {
+  if (mark.type === "agent") return <KindIcon kind={mark.kind} size={12} />;
+  return <Icon icon={mark.type === "worktree" ? GitBranch : mark.type === "knowledge" ? BookOpen : AppWindow} size={12} />;
 }

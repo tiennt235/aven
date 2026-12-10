@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { AgentStatus, WorktreeActivityKind, type Agent, type Worktree } from "@aven/protocol";
 import { agentStatusText, statusLabel } from "./model.js";
-import { kindLabel } from "./profiles/draft.js";
+import { kindLabel } from "./kinds/kindLabel.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;

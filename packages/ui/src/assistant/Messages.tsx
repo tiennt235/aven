@@ -8,7 +8,7 @@ import type { LiveRun } from "./store.js";
 import { isThemeAction, themeProposal } from "../theme/proposal.js";
 import { ThemeSwatch } from "../theme/ThemeSwatch.js";
 import { KindIcon } from "../kinds/kindIcons.js";
-import { kindLabel } from "../profiles/draft.js";
+import { kindLabel } from "../kinds/kindLabel.js";
 import { firstLines, isProfileAction, profileProposal, type ProfileProposal } from "./profileProposal.js";
 
 type Render = (md: string) => string;
@@ -135,8 +135,13 @@ export function ActionCard({
         {params.map((p) => (
           <div key={p.label} className={p.long ? "long" : ""}>
             <dt>{p.label}</dt>
-            <dd className="mono" title={p.id ? `${p.value} (${p.id})` : undefined}>
-              {p.long ? (
+            <dd className={p.kind ? "asst-profile-agent" : "mono"} title={p.id ? `${p.value} (${p.id})` : undefined}>
+              {p.kind ? (
+                <>
+                  <KindIcon kind={p.kind} size={ICON.sm} />
+                  {p.value}
+                </>
+              ) : p.long ? (
                 <pre className="asst-param-long" tabIndex={0} aria-label={p.label}>
                   {p.value}
                 </pre>

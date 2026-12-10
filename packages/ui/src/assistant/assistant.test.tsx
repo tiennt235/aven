@@ -235,7 +235,7 @@ describe("Aven assistant panel", () => {
     fireEvent.click(within(sidebar()).getByText("fix-login"));
     await screen.findByRole("tablist", { name: "Terminals" });
     await openPanel();
-    const chip = thePanel().getByRole("button", { name: "Remove context: worktree fix-login" });
+    const chip = thePanel().getByRole("button", { name: "Remove context: fix-login" });
     ask("What changed?");
     await waitFor(() => expect(sends(d)).toHaveLength(1));
     expect(sends(d)[0]!.context).toMatchObject({ worktreeId: login.id, projectId: login.projectId, page: "worktree" });

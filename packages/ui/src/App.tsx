@@ -12,6 +12,7 @@ import { actionItems, navigationItems } from "./palette/items.js";
 import { BrowserPane } from "./BrowserPane.js";
 import { BrowserPanes, type BrowserHost } from "./browserHost.js";
 import { browserSocket, type CdpSocketFactory } from "./cdp.js";
+import { copyFailure } from "./clipboard.js";
 import { describeError } from "./errors.js";
 import { PortsPanel, PortsStrip } from "./PortsPanel.js";
 import { ForwardPortDialog } from "./forwards.js";
@@ -537,7 +538,7 @@ export function App({
     const write = copyText ?? ((t: string) => navigator.clipboard.writeText(t));
     void write(text).then(
       () => toast({ text: `Copied ${what}` }),
-      (e: unknown) => toast({ text: `Could not copy ${what}: ${describeError(e)}`, bad: true }),
+      (e: unknown) => toast({ text: `Could not copy ${what}: ${copyFailure(e)}.`, bad: true }),
     );
   };
   /** Copies a forward's URL and says so. */

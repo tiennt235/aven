@@ -65,11 +65,11 @@ describe("Restart and resume an agent", () => {
     d.exitSession(noId.sessionId, 0);
     start(d);
     const tabs = await openWorktree();
-    fireEvent.click(within(tabs).getByRole("tab", { name: /shell/ }));
+    fireEvent.click(within(tabs).getByRole("tab", { name: /Shell command/ }));
     await waitFor(() => expect(within(banner()!).getByRole("button", { name: "Restart" })).toBeTruthy());
     expect(within(banner()!).queryByRole("button", { name: "Resume conversation" })).toBeNull();
 
-    const claudeTabs = within(tabs).getAllByRole("tab", { name: /claude-code/ });
+    const claudeTabs = within(tabs).getAllByRole("tab", { name: /Claude Code/ });
     fireEvent.click(claudeTabs.at(-1)!);
     await waitFor(() => expect(within(banner()!).getByRole("button", { name: "Resume conversation" }).title).toMatch(/latest conversation in its folder: Aven has no session id/));
   });
@@ -80,10 +80,10 @@ describe("Restart and resume an agent", () => {
     start(d);
     await within(sidebar()).findByRole("button", { name: /^Home/ });
     openPage("Agents");
-    const restart = await within(main()).findByRole("button", { name: /^Restart claude-code/ });
+    const restart = await within(main()).findByRole("button", { name: /^Restart Claude Code/ });
     // Only the ended agent has them.
     expect(within(main()).getAllByRole("button", { name: /^Restart / })).toHaveLength(1);
-    expect(within(main()).getByRole("button", { name: /^Resume conversation of claude-code/ })).toBeTruthy();
+    expect(within(main()).getByRole("button", { name: /^Resume conversation of Claude Code/ })).toBeTruthy();
     fireEvent.click(restart);
     await waitFor(() => expect(d.callsOf("restartAgent")).toEqual([expect.objectContaining({ agentId: crashed.id, resume: false })]));
     // It opens the agent's new session in its worktree.
@@ -167,7 +167,7 @@ describe("Restart and resume an agent", () => {
     ctrlK();
     const palette = screen.getByRole("dialog", { name: "Command palette" });
     fireEvent.change(within(palette).getByRole("combobox", { name: "Search Aven" }), { target: { value: "resume" } });
-    const option = await waitFor(() => within(palette).getAllByRole("option").find((o) => o.textContent?.startsWith("Resume conversation: claude-code"))!);
+    const option = await waitFor(() => within(palette).getAllByRole("option").find((o) => o.textContent?.startsWith("Resume conversation: Claude Code"))!);
     fireEvent.click(option);
     await waitFor(() => expect(d.callsOf("restartAgent")).toEqual([expect.objectContaining({ agentId: crashed.id, resume: true })]));
   });
@@ -177,7 +177,7 @@ describe("Restart and resume an agent", () => {
     start(d);
     await within(sidebar()).findByRole("button", { name: /^Home/ });
     openPage("Agents");
-    const restart = await within(main()).findByRole("button", { name: /^Restart claude-code/ });
+    const restart = await within(main()).findByRole("button", { name: /^Restart Claude Code/ });
     // Another window restarted it meanwhile; this one has not heard yet.
     d.agents.set(crashed.id, { ...d.agents.get(crashed.id)!, status: AgentStatus.WORKING });
     fireEvent.click(restart);

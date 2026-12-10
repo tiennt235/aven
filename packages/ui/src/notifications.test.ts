@@ -74,7 +74,7 @@ describe("deriveNotices", () => {
     expect(n).toMatchObject({
       kind: "needs-input",
       machine: "",
-      title: "claude-code needs input",
+      title: "Claude Code needs input",
       where: "aven / fix-login",
       detail: "Allow Bash(ls)?",
       atUnixMs: 1000,

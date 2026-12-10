@@ -9,6 +9,7 @@ import type { MachineEntry } from "./fleet.js";
 import { age, statusOrder, subagentsLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import type { StoreState } from "./store.js";
 import { KindIcon } from "./kinds/kindIcons.js";
+import { kindLabel } from "./kinds/kindLabel.js";
 import { ICON } from "./icons.js";
 
 interface Row {
@@ -133,7 +134,7 @@ function AgentRow({
   const p = w ? state.projects.get(w.projectId) : undefined;
   const where = a.instant ? "instant" : `${p ? `${p.name} / ` : ""}${w ? worktreeLabel(w, p?.name) : a.worktreeId}`;
   const started = new Date(Number(a.startedAtUnixMs)).toLocaleString();
-  const name = `${a.profile || a.kind} · ${where}`;
+  const name = `${a.profile || kindLabel(a.kind, state.agentKinds)} · ${where}`;
   const restart = (resume: boolean) => {
     if (!onRestart) return;
     setBusy(true);
@@ -151,7 +152,7 @@ function AgentRow({
         <StatusMark status={a.status} decorative />
         <span className="agent-kind ellipsis">
           <KindIcon kind={a.kind} size={ICON.sm} />
-          {a.kind}
+          {kindLabel(a.kind, state.agentKinds)}
           {a.profile ? <span className="muted"> · {a.profile}</span> : null} <SkipsPromptsMark agent={a} />
         </span>
         <span className="agent-where mono ellipsis" title={a.instant ? a.cwd : w ? worktreeBranch(w) || w.path : undefined}>

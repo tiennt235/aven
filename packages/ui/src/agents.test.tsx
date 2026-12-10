@@ -98,7 +98,7 @@ describe("Runs", () => {
     expect(groups).toEqual(["needs input 1", "working 1", "idle 1", "done 1"]);
 
     const first = rows()[0]!;
-    expect(first.textContent).toContain("claude-code");
+    expect(first.textContent).toContain("Claude Code");
     expect(first.textContent).toContain("aven / fix-login");
     expect(first.querySelector(".agent-machine")?.textContent).toBe("laptop");
     expect(first.querySelector(".agent-age")?.textContent).toBe("2h");

@@ -15,6 +15,7 @@ import { StatusMark } from "./primitives/StatusBadge.js";
 import { displaySafe } from "./paste.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import type { StoreState } from "./store.js";
+import { kindLabel } from "./kinds/kindLabel.js";
 
 /** Open PRs of a project's worktrees, with their check rollup and review state. */
 export function prRollup(state: StoreState, projectId: string): { open: number; failing: number; pending: number; changes: number; approved: number } {
@@ -138,12 +139,13 @@ function ProjectRows({
   const ids = new Set(wts.map((w) => w.id));
   const agents = [...state.agents.values()].filter((a) => ids.has(a.worktreeId));
   const r = prRollup(state, p.id);
+  // Only what needs action takes the danger colour; the rest of the rollup stays muted.
   const facts = [
-    r.failing ? `${r.failing} failing` : "",
-    r.pending ? `${r.pending} pending` : "",
-    r.changes ? `${r.changes} changes requested` : "",
-    r.approved ? `${r.approved} approved` : "",
-  ].filter(Boolean);
+    r.failing ? { text: `${r.failing} failing`, bad: true } : null,
+    r.pending ? { text: `${r.pending} pending`, bad: false } : null,
+    r.changes ? { text: `${r.changes} changes requested`, bad: true } : null,
+    r.approved ? { text: `${r.approved} approved`, bad: false } : null,
+  ].filter((f) => f !== null);
   return (
     <Fragment>
       <tr data-row={`p/${p.id}`} tabIndex={-1} className="project-tr" onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), onToggle())}>
@@ -169,9 +171,14 @@ function ProjectRows({
           {r.open === 0 ? (
             <span className="muted">none open</span>
           ) : (
-            <span className={r.failing || r.changes ? "bad" : ""}>
+            <span>
               {r.open} open
-              {facts.length ? <span className="muted"> · {facts.join(" · ")}</span> : null}
+              {facts.map((f) => (
+                <Fragment key={f.text}>
+                  <span className="muted"> · </span>
+                  <span className={f.bad ? "bad" : "muted"}>{f.text}</span>
+                </Fragment>
+              ))}
             </span>
           )}
         </td>
@@ -199,7 +206,7 @@ function ProjectRows({
                 <td className="num">
                   <span className="marks">
                     {mine.map((a) => (
-                      <StatusMark key={a.id} status={a.status} small label={`${a.kind}: ${statusLabel(a.status)}`} />
+                      <StatusMark key={a.id} status={a.status} small label={`${kindLabel(a.kind, state.agentKinds)}: ${statusLabel(a.status)}`} />
                     ))}
                   </span>
                 </td>

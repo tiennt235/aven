@@ -77,7 +77,7 @@ describe("Command palette", () => {
     expect([...active().querySelectorAll("b.palette-hit")].map((b) => b.textContent).join("")).toBe("fxlg");
 
     key("ArrowDown");
-    expect(active().textContent).toContain("claude-code · aven / fix-login");
+    expect(active().textContent).toContain("Claude Code · aven / fix-login");
     key("ArrowUp");
     key("ArrowUp");
     // Wraps to the last result.

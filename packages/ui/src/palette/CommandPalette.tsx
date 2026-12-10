@@ -1,5 +1,8 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ICON } from "../icons.js";
+import { KindIcon } from "../kinds/kindIcons.js";
 import { Dialog } from "../primitives/Dialog.js";
+import { StatusMark } from "../primitives/StatusBadge.js";
 import { EmptyState } from "../primitives/States.js";
 import { SearchInput } from "../primitives/SearchInput.js";
 import { loadRecent, pushRecent, search, type PaletteItem } from "./items.js";
@@ -103,6 +106,12 @@ export function CommandPalette({ items, onClose, onAsk }: { items: PaletteItem[]
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => run(item)}
                 >
+                  {item.agent ? (
+                    <span className="palette-marks" aria-hidden>
+                      <StatusMark status={item.agent.status} small decorative />
+                      <KindIcon kind={item.agent.kind} size={ICON.sm} />
+                    </span>
+                  ) : null}
                   <span className="palette-label ellipsis">
                     <Highlight text={item.label} query={query} />
                   </span>

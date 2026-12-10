@@ -55,7 +55,7 @@ describe("Notification inbox", () => {
     await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 2 unread"));
 
     fireEvent.click(bell());
-    expect(notices().map((n) => n.querySelector(".notice-title")?.textContent)).toEqual(["Checks failing on #7 (unread)", "claude-code needs input (unread)"]);
+    expect(notices().map((n) => n.querySelector(".notice-title")?.textContent)).toEqual(["Checks failing on #7 (unread)", "Claude Code needs input (unread)"]);
     expect(notices()[1]!.textContent).toContain("aven / fix-login");
     expect(notices()[1]!.textContent).toContain("Allow Bash(pnpm test)?");
 
@@ -116,7 +116,7 @@ describe("Notification inbox", () => {
     expect(copy!.textContent).toContain("Copy failed");
     expect(copy!.textContent).toContain("notes.md · laptop → build-01");
     expect(copy!.textContent).toContain("disk full");
-    expect(done!.textContent).toContain("claude-code finished");
+    expect(done!.textContent).toContain("Claude Code finished");
     expect(done!.textContent).toContain("api / ");
     expect(done!.textContent).toContain("· build-01");
   });

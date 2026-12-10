@@ -72,9 +72,9 @@ export function DiffView({
           )}
         </span>
         {parsed && (parsed.added > 0 || parsed.removed > 0) ? (
-          <span className="diff-counts" aria-label={`${parsed.added} added, ${parsed.removed} removed`}>
-            <span className="diff-add-n">+{parsed.added}</span>
-            <span className="diff-del-n">−{parsed.removed}</span>
+          <span className="diff-counts" aria-label={[parsed.added > 0 ? `${parsed.added} added` : "", parsed.removed > 0 ? `${parsed.removed} removed` : ""].filter(Boolean).join(", ")}>
+            {parsed.added > 0 ? <span className="diff-add-n">+{parsed.added}</span> : null}
+            {parsed.removed > 0 ? <span className="diff-del-n">−{parsed.removed}</span> : null}
           </span>
         ) : null}
         <span className="diff-actions">

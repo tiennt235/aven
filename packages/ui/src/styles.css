@@ -709,6 +709,71 @@ textarea.input { resize: vertical; }
 .terminal-pane { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .terminal-pane[hidden] { display: none; }
 .terminal-host { flex: 1; min-height: 0; padding: 6px 0 0 12px; }
+
+/* Tab groups (DESIGN.md, Tab groups; layout/SplitView.tsx): the main area splits into groups, each a strip and its panes.
+   Splits are flex rows or columns sized by fraction; a 1px rule between children is the divider. */
+.wt-main > .split-view { flex: 1; min-height: 0; display: flex; }
+.split-view { position: relative; min-width: 0; }
+.split { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.split.split-column { flex-direction: column; }
+.split-child { display: flex; min-width: 0; min-height: 0; overflow: hidden; }
+.split.split-row > .split-child { min-width: 160px; }
+.split.split-column > .split-child { min-height: 96px; }
+.tab-group { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.tab-group > .wt-tabbar { position: relative; }
+.group-body { position: relative; flex: 1; min-height: 0; background: var(--term-bg); }
+/* A pane's own node moves between groups (no remount); neither wrapper takes a box. */
+.pane-slot, .pane-host { display: contents; }
+.group-body .file-tab-pane { position: absolute; inset: 0; }
+/* Which group the keyboard and + act on: its tab in front keeps the sage top edge; the others' go neutral. */
+.tab-group.in-split:not(.focused) .wt-tabs .tab.active { box-shadow: inset 0 2px 0 var(--border-strong); }
+.tab-group.in-split:not(.focused) .wt-tabs .tab.active .tab-label { color: var(--muted-foreground); }
+.splitter { flex: none; position: relative; z-index: 3; background: var(--border); touch-action: none; -webkit-app-region: no-drag; }
+.splitter.splitter-row { width: 1px; cursor: col-resize; }
+.splitter.splitter-column { height: 1px; cursor: row-resize; }
+/* A 7px hit area over the rule, shown as the ResizeHandle's 45% accent on hover, drag and keyboard focus. */
+.splitter::before { content: ""; position: absolute; inset: 0 -3px; transition: background-color var(--duration-fast) ease-out; }
+.splitter.splitter-column::before { inset: -3px 0; }
+.splitter:hover::before, .splitter.dragging::before, .splitter:focus-visible::before { background: color-mix(in srgb, var(--aven-accent) 45%, transparent); }
+.splitter:focus-visible { outline: none; }
+/* Dragging a tab: the ghost follows the pointer, the target shows where it lands. */
+.split-view.dragging, .split-view.dragging * { cursor: grabbing !important; }
+.split-view.dragging .group-body * { pointer-events: none; }
+.wt-tabs .tab.drag-source { opacity: 0.45; }
+/* A narrow group's strip scrolls; its + stays at the visible end so new tabs are always one click away. */
+.tab-group.in-split .wt-tabs > .tab-new { position: sticky; right: -8px; z-index: 1; background: var(--surface); }
+.tab-ghost {
+  position: fixed; z-index: 1000; pointer-events: none; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  background: var(--surface-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-pop);
+  color: var(--foreground); font-size: var(--text-xs); white-space: nowrap;
+}
+.drop-marker { position: absolute; top: 4px; bottom: 4px; z-index: 3; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--aven-accent); pointer-events: none; }
+.drop-preview {
+  position: absolute; inset: 4px; z-index: 4; pointer-events: none; border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--aven-accent) 70%, transparent); background: color-mix(in srgb, var(--aven-accent) 16%, transparent);
+  transition: top var(--duration-control) var(--ease-out), right var(--duration-control) var(--ease-out), bottom var(--duration-control) var(--ease-out), left var(--duration-control) var(--ease-out);
+  animation: drop-in var(--duration-fast) ease-out;
+}
+.drop-preview.left { right: 50%; }
+.drop-preview.right { left: 50%; }
+.drop-preview.top { bottom: 50%; }
+.drop-preview.bottom { top: 50%; }
+@keyframes drop-in { from { opacity: 0; } }
+/* Reduced motion: the preview changes place at once; only its fade is left (and that runs at 0ms). */
+@media (prefers-reduced-motion: reduce) { .drop-preview { transition: none; } }
+/* Phones: one group shows; the switcher before its tabs names which of how many. */
+.group-switch {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; align-self: center; height: 28px; margin-left: 8px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: transparent; color: var(--foreground);
+  font: inherit; font-size: var(--text-xs); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.group-switch:hover, .group-switch[aria-expanded="true"] { background: var(--surface-hover); }
+.wt-tabbar > .menu-root:has(> .group-switch) { padding: 0; }
+.group-switch-menu { width: min(300px, calc(100vw - 24px)); }
+.group-switch-menu .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-switch-n { min-width: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.tab-menu .menu-item { justify-content: space-between; }
+.tab-menu-key { flex: none; font: inherit; font-size: var(--text-2xs); color: var(--muted-foreground); }
 .terminal-host .xterm { height: 100%; }
 .terminal-host .xterm-viewport { background: transparent !important; }
 /* A 7 px scrollbar (xterm draws 14): thin like the rest of the app's, still easy to grab. */

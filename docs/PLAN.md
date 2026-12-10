@@ -162,11 +162,12 @@ Launch from UI, command palette, or "run on PR" shortcut.
 
 ### 5.6 Remote, ports, forwarding
 - Port scan in each `avend` via `gopsutil` (Linux `/proc/net`, macOS, Windows `GetExtendedTcpTable`), every 3 s, mapped to PID → worktree.
-- Forward: remote port → host `localhost:<same or free port>` through the existing SSH connection (`direct-tcpip`) or Coder tailnet. Auto-forward option for new ports opened by processes in a worktree.
+- Forward: remote port → host `localhost:<same port, else the next free one up, else any free port>` through the existing SSH connection (`direct-tcpip`) or Coder tailnet. Auto-forward option for new ports opened by processes in a worktree.
 - Port panel: machine, port, process, worktree, forwarded-to, open in host browser / embedded pane.
 
 ### 5.7 Browser
 - **Remote → host open**: `avend` sets `BROWSER` and puts `xdg-open` / `open` shims first in `PATH` for its sessions. Shim calls the remote daemon, which tells the host; host auto-forwards `localhost:<port>` URLs and rewrites them, then opens the host default browser (OAuth flows like `gh auth login` work).
+- **Terminal links**: http(s) and mailto URLs in terminal output (wrapped rows joined) and OSC 8 hyperlinks open a small menu: Copy, Open in browser, Open in Aven; Cmd/Ctrl+click opens where the setting says. A remote's localhost link is forwarded first (same port number when free, else the next one up, reusing an existing forward).
 - **Embedded pane**: Electron `WebContentsView` tabs inside the workspace, pointed at forwarded ports. Devtools available. Web/mobile clients get an "open in new tab" fallback.
 - **Headless remote**: `avend` starts Chromium headless on the remote with CDP on a local port; UI pane streams via CDP `Page.startScreencast` and sends input events; agents get the same CDP endpoint (Playwright MCP `--cdp-endpoint`) so you watch what the agent does.
 

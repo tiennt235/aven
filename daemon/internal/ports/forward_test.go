@@ -581,3 +581,116 @@ func freeLocalPort(t *testing.T) uint32 {
 	ln.Close()
 	return uint32(p)
 }
+
+// fakeListener stands for a listener on a port listenTCP was asked for.
+type fakeListener struct{ port int }
+
+func (l fakeListener) Accept() (net.Conn, error) { return nil, errors.New("fake") }
+func (l fakeListener) Close() error              { return nil }
+func (l fakeListener) Addr() net.Addr            { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: l.port} }
+
+// fakePorts makes listenTCP refuse the taken ports as in use and record
+// what it tried; port 0 ("any") gets 50000.
+func fakePorts(t *testing.T, taken ...uint32) *[]uint32 {
+	t.Helper()
+	busy := map[uint32]bool{}
+	for _, p := range taken {
+		busy[p] = true
+	}
+	tried := &[]uint32{}
+	old := listenTCP
+	listenTCP = func(port uint32) (net.Listener, error) {
+		*tried = append(*tried, port)
+		if busy[port] {
+			return nil, &net.OpError{Op: "listen", Net: "tcp", Err: syscall.EADDRINUSE}
+		}
+		if port == 0 {
+			return fakeListener{50000}, nil
+		}
+		return fakeListener{int(port)}, nil
+	}
+	t.Cleanup(func() { listenTCP = old })
+	return tried
+}
+
+// With no local port asked for, the forward takes the remote port's
+// number, else the next free one up, else (after nearbyTries) any port.
+func TestListenLocalNearRemotePort(t *testing.T) {
+	port := func(ln net.Listener) int { return ln.Addr().(*net.TCPAddr).Port }
+	cases := []struct {
+		name   string
+		remote uint32
+		taken  []uint32
+		want   int
+	}{
+		{"free", 3000, nil, 3000},
+		{"taken", 3000, []uint32{3000}, 3001},
+		{"several taken", 3000, []uint32{3000, 3001, 3002}, 3003},
+		{"a gap is used", 3000, []uint32{3000, 3002}, 3001},
+		{"top of the range", 65535, []uint32{65535}, 50000},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fakePorts(t, c.taken...)
+			ln, err := listenLocal(0, c.remote)
+			if err != nil || port(ln) != c.want {
+				t.Fatalf("listenLocal(0, %d) with %v taken = %v, %v; want port %d", c.remote, c.taken, ln, err, c.want)
+			}
+		})
+	}
+
+	t.Run("limit reached", func(t *testing.T) {
+		var taken []uint32
+		for p := uint32(3000); p < 3000+nearbyTries; p++ {
+			taken = append(taken, p)
+		}
+		tried := fakePorts(t, taken...)
+		ln, err := listenLocal(0, 3000)
+		if err != nil || port(ln) != 50000 {
+			t.Fatalf("all %d nearby ports taken: %v, %v; want any free port", nearbyTries, ln, err)
+		}
+		if len(*tried) != nearbyTries+1 || (*tried)[nearbyTries-1] != 3000+nearbyTries-1 || (*tried)[nearbyTries] != 0 {
+			t.Fatalf("tried %v", *tried)
+		}
+	})
+
+	t.Run("an asked-for port never moves", func(t *testing.T) {
+		fakePorts(t, 4000)
+		if ln, err := listenLocal(4000, 3000); err == nil {
+			t.Fatalf("listenLocal(4000) with 4000 taken = %v", ln)
+		}
+	})
+}
+
+// A temporary forward the user opened (a terminal link) prefers the remote
+// port and the ones above it; an existing forward of the port is reused.
+func TestForwardTemporaryPreferRemotePort(t *testing.T) {
+	fastProbe(t)
+	fc := &fakeCaller{fakeDialer: fakeDialer{connected: true}}
+	svc := New(events.New(), nil, nil, Options{Dialer: fc, DB: store.OpenTest(t)})
+	defer svc.Close()
+	srv := rpc.NewTestServer(t)
+	svc.Register(srv)
+	c := rpc.StartTest(t, srv)
+
+	// The app listens on the remote port, which is this machine too: that
+	// number is taken here, so the forward takes the next free one up.
+	app := echoServer(t)
+	fwd := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(app), Temporary: true, PreferRemotePort: true})).GetPortForward()
+	if !fwd.Auto || fwd.LocalPort <= uint32(app) || fwd.LocalPort >= uint32(app)+nearbyTries {
+		t.Fatalf("forward of taken port %d = %v; want a port just above it", app, fwd)
+	}
+	echo(t, fwd.LocalPort, "prefer remote port")
+
+	again := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: uint32(app), Temporary: true, PreferRemotePort: true})).GetPortForward()
+	if again.Id != fwd.Id || again.LocalPort != fwd.LocalPort {
+		t.Fatalf("second open = %v, first %v: want the same forward", again, fwd)
+	}
+
+	// A free remote port number keeps its number here.
+	free := freeLocalPort(t)
+	same := wantOK(t, startFwd(c, &avenv1.StartPortForwardRequest{MachineId: "m1", RemotePort: free, Temporary: true, PreferRemotePort: true})).GetPortForward()
+	if same.LocalPort != free {
+		t.Fatalf("forward of free port %d = %v", free, same)
+	}
+}

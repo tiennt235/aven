@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AgentStatus } from "@aven/protocol";
+import { AgentStatus, MachineState } from "@aven/protocol";
 import { App } from "./App.js";
 import { candidates } from "./knowledge/candidates.js";
-import { loadNavPrefs, navShortcut } from "./nav.js";
+import { loadNavPlace, loadNavPrefs, navShortcut, restoreView } from "./nav.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, sidebar, workspaceMenu } from "./test/nav.js";
 
@@ -115,6 +115,49 @@ describe("navigation", () => {
     press({ key: "ArrowDown", altKey: true });
     await new Promise((r) => setTimeout(r, 50));
     expect(shownFacts()).toContain("docs");
+  });
+
+  it("reopens where it was after a restart: the worktree, then Home once that worktree is gone", async () => {
+    const { d, fix } = seeded();
+    start(d);
+    await within(sidebar()).findByText("fix-login");
+    press({ key: "ArrowDown", altKey: true });
+    press({ key: "ArrowDown", altKey: true });
+    await waitFor(() => expect(shownWorktree()).toBe("fix-login"));
+    expect(loadNavPlace()).toMatchObject({ machine: "", view: { kind: "worktree", worktreeId: fix.id }, lastWorktree: { "": fix.id } });
+
+    // Restart: a new page on the same daemon.
+    cleanup();
+    start(d);
+    await waitFor(() => expect(shownWorktree()).toBe("fix-login"));
+
+    cleanup();
+    d.worktrees.delete(fix.id);
+    start(d);
+    await waitFor(() => expect(h1()).toBe("Home"));
+    expect(loadNavPlace().view).toEqual({ kind: "home" });
+  });
+
+  it("waits for a remembered remote worktree while its machine connects", async () => {
+    const host = new FakeDaemon({ hostname: "laptop" });
+    const build = new FakeDaemon({ hostname: "build-01" });
+    const rp = build.addProject({ path: "/srv/api" });
+    const perf = build.addWorktree({ projectId: rp.id, path: "/srv/w/perf", branch: "perf" });
+    const m = host.addMachine({ name: "build" }, build);
+    host.setMachineState(m.id, MachineState.CONNECTING, "starting avend");
+    localStorage.setItem("aven.nav.place", JSON.stringify({ machine: m.id, view: { kind: "worktree", worktreeId: perf.id }, tabs: {}, lastWorktree: { [m.id]: perf.id } }));
+    start(host);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(loadNavPlace().view).toEqual({ kind: "worktree", worktreeId: perf.id });
+    act(() => host.setMachineState(m.id, MachineState.CONNECTED));
+    await waitFor(() => expect(shownWorktree()).toBe("perf"));
+
+    // A machine that stays disconnected: its Home.
+    cleanup();
+    host.setMachineState(m.id, MachineState.DISCONNECTED);
+    start(host);
+    await waitFor(() => expect(loadNavPlace().view).toEqual({ kind: "home" }));
+    expect(loadNavPlace().machine).toBe(m.id);
   });
 
   it("is one Tab stop in the tree: arrows move, Right/Left expand, collapse and move between levels", async () => {
@@ -229,6 +272,20 @@ describe("navigation", () => {
     expect(within(main()).getByRole("heading", { name: "Daemon" })).toBeTruthy();
     // No transfers yet: no transfers button.
     expect(within(sidebar()).queryByRole("button", { name: /Transfers|copying/ })).toBeNull();
+  });
+});
+
+describe("remembered place", () => {
+  it("keeps views it knows, without one-shot requests, and drops broken entries", () => {
+    expect(restoreView({ kind: "agents", tab: "profiles", newProfile: 3 })).toEqual({ kind: "agents", tab: "profiles" });
+    expect(restoreView({ kind: "agents", tab: "nope" })).toEqual({ kind: "agents" });
+    expect(restoreView({ kind: "worktree" })).toBeNull();
+    expect(restoreView({ kind: "knowledge", worktreeId: "w1" })).toEqual({ kind: "knowledge", worktreeId: "w1" });
+    expect(restoreView({ kind: "files" })).toBeNull();
+    localStorage.setItem("aven.nav.place", JSON.stringify({ machine: 4, view: { kind: "worktree" }, tabs: { "/w1": "s1", "/w2": 7 }, lastWorktree: [] }));
+    expect(loadNavPlace()).toEqual({ machine: "", view: { kind: "home" }, tabs: { "/w1": "s1" }, lastWorktree: {} });
+    localStorage.setItem("aven.nav.place", "{");
+    expect(loadNavPlace()).toEqual({ machine: "", view: { kind: "home" }, tabs: {}, lastWorktree: {} });
   });
 });
 

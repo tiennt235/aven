@@ -11,6 +11,7 @@ import { clipboardHasImage, clipboardImagePng } from "./clipboardImage";
 import { bundledAvend } from "./daemonVersion";
 import { SettingsFile } from "./settings";
 import { ThemeFiles } from "./themes";
+import { placeWindow, WindowStateKeeper, type DisplayInfo } from "./windowState";
 import { displayVersion, installKind, RELEASES, RELEASES_API, Updater, updateFileName, type GitHubRelease, type ReleaseFallback } from "./updater";
 
 let win: BrowserWindow | null = null;
@@ -49,10 +50,28 @@ const tabs = new BrowserTabs(
   (e) => win?.webContents.send(IPC.browserEvent, e),
 );
 
+/** Where the window was last time (window-state.json); one main window, so one state. */
+let windowState: WindowStateKeeper | null = null;
+const displayInfo = (d: Electron.Display): DisplayInfo => ({ id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor });
+
 function createWindow(): void {
-  win = new BrowserWindow({
-    width: 1280,
-    height: 820,
+  windowState ??= new WindowStateKeeper({
+    path: join(app.getPath("userData"), "window-state.json"),
+    displayMatching: (r) => displayInfo(screen.getDisplayMatching(r)),
+  });
+  // Same display, size and place as last time when it is still there; else
+  // the default size on the display with the cursor.
+  const placed = placeWindow(
+    windowState.saved(),
+    screen.getAllDisplays().map(displayInfo),
+    displayInfo(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())),
+  );
+  log("window")(
+    `display ${placed.display.id} (scale ${placed.display.scaleFactor}), ${placed.bounds.width}x${placed.bounds.height} at ${placed.bounds.x},${placed.bounds.y}` +
+      `${placed.maximized ? ", maximized" : ""}${placed.fullScreen ? ", full screen" : ""}${placed.restored ? "" : " (default)"}`,
+  );
+  const w = (win = new BrowserWindow({
+    ...placed.bounds,
     minWidth: 720,
     minHeight: 480,
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
@@ -63,8 +82,30 @@ function createWindow(): void {
       sandbox: true,
       nodeIntegration: false,
     },
+  }));
+  // Windows sizes a new window with the primary display's scale factor: on a
+  // display with another one, set the bounds again once it is there.
+  if (placed.display.scaleFactor !== screen.getPrimaryDisplay().scaleFactor) w.setBounds(placed.bounds);
+  windowState.track(w, placed);
+  // Hidden until the first paint (no white flash), then shown in the saved mode.
+  w.once("ready-to-show", () => {
+    if (placed.fullScreen) {
+      // macOS: native full screen takes the display the window is on, so it
+      // must be shown there first. Windows and Linux go full screen hidden.
+      if (process.platform === "darwin") {
+        w.show();
+        w.setFullScreen(true);
+      } else {
+        w.setFullScreen(true);
+        w.show();
+      }
+    } else if (placed.maximized) {
+      w.maximize(); // shows it too
+      w.show();
+    } else {
+      w.show();
+    }
   });
-  win.once("ready-to-show", () => win?.show());
   win.on("closed", () => {
     win = null;
     tabs.reset();
@@ -175,6 +216,8 @@ function startUpdater(): void {
     currentVersion: displayVersion({ packaged: app.isPackaged, appVersion: app.getVersion(), envVersion: process.env.AVEN_VERSION, packageVersion: __AVEN_PACKAGE_VERSION__ }),
     settings,
     openExternal: (url) => void shell.openExternal(url),
+    // quitAndInstall closes the window on its own path: write where it is first.
+    beforeInstall: () => windowState?.flush(),
     onView: (v) => win?.webContents.send(IPC.updateView, v),
     firstCheckMs: testFeed ? 1000 : undefined,
     installWhenReady: Boolean(testFeed && process.env.AVEN_UPDATE_TEST_INSTALL),
@@ -220,6 +263,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  windowState?.flush();
   updater?.stop();
   themeFiles?.close();
   link.stop();

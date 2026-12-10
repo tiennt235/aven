@@ -320,10 +320,13 @@ export function App({
   }, [machine, hostState]);
 
   const worktree = view.kind === "worktree" ? state?.worktrees.get(view.worktreeId) : undefined;
-  // The selected worktree went away (removed here or elsewhere): back to its machine.
+  // The selected worktree went away (removed here or elsewhere), or its machine
+  // is not connected: back to its machine. A view restored at launch waits for
+  // the host's machine list, and for a remote machine that is still connecting.
+  const machineSettling = !state && machine !== HOST && (!hostState.loaded || remote?.state === MachineState.CONNECTING);
   useEffect(() => {
-    if (view.kind === "worktree" && (!state || (state.loaded && !worktree))) setView({ kind: "home" });
-  }, [view, worktree, state]);
+    if (view.kind === "worktree" && (state ? state.loaded && !worktree : !machineSettling)) setView({ kind: "home" });
+  }, [view, worktree, state, machineSettling]);
 
   const pageTitles: Partial<Record<View["kind"], string>> = {
     home: "Home",

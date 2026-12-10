@@ -61,7 +61,7 @@ function memSettings(init: Partial<DesktopSettings> = {}) {
   return { get: () => cur, set: (p: Partial<DesktopSettings>) => (cur = { ...cur, ...p }) };
 }
 
-function setup(install: InstallKind = { kind: "inPlace" }, settings = memSettings(), fallback?: ReleaseFallback) {
+function setup(install: InstallKind = { kind: "inPlace" }, settings = memSettings(), fallback?: ReleaseFallback, beforeInstall?: () => void) {
   const u = new FakeUpdater();
   const views: UpdateView[] = [];
   const opened: string[] = [];
@@ -76,6 +76,7 @@ function setup(install: InstallKind = { kind: "inPlace" }, settings = memSetting
     now: () => 1000,
     log: (m) => logs.push(m),
     fallback,
+    beforeInstall,
   });
   return { u, up, views, opened, settings, logs, last: () => views.at(-1)! };
 }
@@ -153,6 +154,22 @@ describe("Updater", () => {
     await up.check();
     expect(u.checks).toBe(1);
     up.handle({ op: "install" });
+    expect(u.installs).toEqual([[true, true]]);
+  });
+
+  it("saves the window state before quitAndInstall, and installs even when that fails", async () => {
+    const order: string[] = [];
+    const { u, up } = setup(undefined, undefined, undefined, () => {
+      order.push(`save ${u.installs.length}`);
+      throw new Error("disk full");
+    });
+    u.result = async () => {
+      u.emit("update-available", { version: "1.1.0" });
+      u.emit("update-downloaded", { version: "1.1.0" });
+    };
+    await up.check();
+    up.handle({ op: "install" });
+    expect(order).toEqual(["save 0"]);
     expect(u.installs).toEqual([[true, true]]);
   });
 

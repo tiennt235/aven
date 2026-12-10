@@ -100,6 +100,9 @@ describe("file viewer", () => {
     await openFiles();
     const mtime0 = d.fs.stat(`${REPO}/README.md`).mtimeUnixMs;
     await openFile("README.md");
+    // Markdown opens rendered; Edit switches to the editor.
+    expect(await screen.findByText("Agent workspace.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     const editor = (await screen.findByLabelText("Editor")) as HTMLTextAreaElement;
     expect(editor.value).toBe("# Aven\n\nAgent workspace.\n");
     expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
@@ -141,8 +144,8 @@ describe("file viewer", () => {
     start(d);
     await openFiles();
     await openFile("NOTES.md");
-    await screen.findByLabelText("Editor");
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    // Markdown opens as the preview, no click needed.
+    expect(screen.queryByLabelText("Editor")).toBeNull();
     const article = await waitFor(() => {
       const a = document.querySelector("article.markdown");
       expect(a?.querySelector("h1")?.textContent).toBe("Title");

@@ -266,8 +266,8 @@ export function SessionsTable({
                           </span>
                         </td>
                         <td className="where-cell" title={r.cwd}>
-                          <span className="mono ellipsis">{r.where}</span>
-                          <span className="mono muted ellipsis small">{r.cwd}</span>
+                          <span className="ellipsis">{r.where}</span>
+                          <span className="mono muted ellipsis">{r.cwd}</span>
                         </td>
                         {multi ? <td className="ellipsis">{machineLabel(r.machine)}</td> : null}
                         <td className="muted">{!s ? "no session" : here.has(s.id) ? "open here" : "detached"}</td>

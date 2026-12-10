@@ -95,7 +95,7 @@
 /* With that wide column, Agent and Where keep a readable width: the table scrolls sideways (.table-scroll) instead. */
 .sessions-table.restart-3 { min-width: 840px; }
 .sessions-table.restart-4 { min-width: 900px; }
-/* Where: the project / worktree, with the directory on a muted second line. */
+/* Where: the project / worktree (a name, so the UI font), with the directory on a muted second line in the code font (12px). */
 .where-cell > span { display: block; }
 .table tr[data-row]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .table tr[data-row]:hover { background: var(--surface-hover); }

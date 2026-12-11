@@ -96,7 +96,7 @@ describe("status bar", () => {
     expect(bar().querySelector(".sb-value.warn svg")).not.toBeNull();
     expect(bar().querySelector(".sb-value.danger")?.textContent).toContain("critical");
     // The tooltip says it in words too.
-    const button = within(bar()).getAllByRole("button")[0]!;
+    const button = within(bar()).getAllByRole("button").at(-1)!;
     act(() => button.focus());
     expect(screen.getByRole("tooltip").textContent).toMatch(/CPU 88% of 8 cores \(high\).*Memory .* \(96%\) \(critical\)/);
   });
@@ -188,7 +188,7 @@ describe("status bar", () => {
     await switchMachine("build-01");
     await waitFor(() => expect(bar().textContent).toContain("build-01CPU 61%"));
 
-    fireEvent.click(within(bar()).getAllByRole("button")[0]!);
+    fireEvent.click(within(bar()).getAllByRole("button").at(-1)!);
     const panel = screen.getByRole("dialog", { name: "Machine stats" });
     await waitFor(() => expect(within(panel).getByRole("region", { name: "laptop" }).textContent).toContain("23% of 8 cores"));
     expect(within(panel).getByRole("region", { name: "build-01" }).textContent).toContain("61% of 8 cores");
@@ -208,7 +208,7 @@ describe("status bar", () => {
     await waitFor(() => expect(bar().querySelector(".sb-alert")?.textContent).toBe("critical build-01"));
     expect(bar().querySelector(".sb-alert.danger svg")).not.toBeNull();
     expect(bar().textContent).toContain("CPU 23%");
-    const button = within(bar()).getAllByRole("button")[0]!;
+    const button = within(bar()).getAllByRole("button").at(-1)!;
     act(() => button.focus());
     expect(screen.getByRole("tooltip").textContent).toContain("build-01: disk 95% (critical), CPU 90% (high).");
     act(() => button.blur());

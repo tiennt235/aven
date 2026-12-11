@@ -193,10 +193,10 @@ describe("machines UI", () => {
         state: RemoteDaemonUpdateState.FAILED,
         fromVersion: "v0.5.7",
         toVersion: "v0.5.24",
-        error: "avend is still v0.5.7 after a restart",
+        error: "it is still v0.5.7 after a restart",
       }),
     );
-    expect((await screen.findByRole("alert")).textContent).toBe("Updating avend to v0.5.24 failed: avend is still v0.5.7 after a restart.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Updating avend to v0.5.24 failed: it is still v0.5.7 after a restart.");
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
@@ -216,12 +216,13 @@ describe("machines UI", () => {
         atUnixMs: 5n,
       }),
     );
-    const text = "avend on build updated in place to v0.5.24; its terminals and agents kept running. Not kept: port forward 3000.";
-    await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(2)); // the panel and the toast
+    const tail = "updated in place from v0.5.7 to v0.5.24; its terminals and agents kept running. Not kept: port forward 3000.";
+    expect(await screen.findByText(`avend ${tail}`)).toBeTruthy(); // the panel
+    expect(await screen.findByText(`avend on build ${tail}`)).toBeTruthy(); // the toast
     // Another event for the same update: no second toast.
     act(() => host.setMachineState(m.id, MachineState.CONNECTED));
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.getAllByText(text)).toHaveLength(2);
+    expect(screen.getAllByText(`avend on build ${tail}`)).toHaveLength(1);
   });
 
   it("aggregates agents across machines and opens a remote one", async () => {

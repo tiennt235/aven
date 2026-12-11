@@ -43,6 +43,23 @@ if (params.has("workers")) {
     daemon.addMessage({ type: OrchestrationMessageType.WORKER_DONE, dispatchId: [...daemon.dispatches.values()][0]!.id, subject: "Done: Fix the login page copy", body: "Copy fixed in three places; tests pass.", toAgentId: coord.id });
   }, 2500);
 }
+// ?machine-update=waiting|waiting-error|failed|upgraded|restarted: build-01's avend is older than the host's in that state.
+const machineUpdate = params.get("machine-update");
+if (machineUpdate) {
+  const { RemoteDaemonUpdateState } = await import("@aven/protocol");
+  const m = [...daemon.machines.values()].find((x) => x.name === "build-01")!;
+  const base = { fromVersion: "v0.5.7", toVersion: "v0.5.24", atUnixMs: BigInt(Date.now()) };
+  const waiting = { ...base, state: RemoteDaemonUpdateState.WAITING, terminals: 2, agents: 1 };
+  const updates = {
+    waiting,
+    "waiting-error": { ...waiting, error: "cannot pause the terminals for the upgrade: session s_4 did not stop in 5s" },
+    failed: { ...base, state: RemoteDaemonUpdateState.FAILED, error: "it is still v0.5.7 after a restart" },
+    upgraded: { ...base, state: RemoteDaemonUpdateState.UPGRADED, kept: true, lost: ["port forward 3000: listener re-created"] },
+    restarted: { ...base, state: RemoteDaemonUpdateState.UPGRADED, kept: false },
+  };
+  const u = (updates as Record<string, (typeof updates)[keyof typeof updates]>)[machineUpdate];
+  if (u) daemon.setMachineUpdate(m.id, u.state === RemoteDaemonUpdateState.UPGRADED ? "v0.5.24" : "v0.5.7", u);
+}
 const conn = fakeConnection(daemon);
 conn.connect();
 

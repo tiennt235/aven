@@ -116,7 +116,7 @@ func (s *Service) settleVersion(ctx context.Context, client *ssh.Client, bin str
 	}
 	// Restarted on purpose, and still the old build: say so, never again by itself.
 	if restarted {
-		return c, s.failed(old.GetVersion(), fmt.Sprintf("avend is still %s after a restart", old.GetVersion())), nil
+		return c, s.failed(old.GetVersion(), fmt.Sprintf("it is still %s after a restart", old.GetVersion())), nil
 	}
 	r, err := countRunning(ctx, c.l)
 	if err != nil {
@@ -136,7 +136,7 @@ func (s *Service) settleVersion(ctx context.Context, client *ssh.Client, bin str
 			return conn{}, nil, err
 		}
 		if v := c.info.GetVersion(); v != s.opts.Version {
-			return c, s.failed(v, fmt.Sprintf("avend is still %s after a restart", v)), nil
+			return c, s.failed(v, fmt.Sprintf("it is still %s after a restart", v)), nil
 		}
 		return c, nil, nil
 	}

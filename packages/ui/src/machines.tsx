@@ -463,14 +463,18 @@ export function MachinePanel({ hostStore, machine, onRemoved }: { hostStore: Sto
   );
 }
 
-/** What the update line says after an in-place update of a machine's avend (also its toast). */
-export function machineUpgradedText(m: Machine): { text: string; bad?: boolean } | null {
+/**
+ * What is said after an in-place update of a machine's avend: in its toast
+ * (naming the machine), or on its own panel (inPanel).
+ */
+export function machineUpgradedText(m: Machine, inPanel = false): { text: string; bad?: boolean } | null {
   const u = m.daemonUpdate;
   if (u?.state !== RemoteDaemonUpdateState.UPGRADED) return null;
+  const avend = inPanel ? "avend" : `avend on ${m.name}`;
   if (!u.kept) {
-    return { text: `avend on ${m.name} updated to ${u.toVersion}, but it restarted: terminals and agents that were running there stopped.`, bad: true };
+    return { text: `${avend} updated to ${u.toVersion}, but it restarted: terminals and agents that were running there stopped.`, bad: true };
   }
-  const base = `avend on ${m.name} updated in place to ${u.toVersion}; its terminals and agents kept running.`;
+  const base = `${avend} updated in place from ${u.fromVersion} to ${u.toVersion}; its terminals and agents kept running.`;
   return { text: u.lost.length ? `${base} Not kept: ${u.lost.join("; ")}.` : base };
 }
 
@@ -518,7 +522,7 @@ export function MachineUpdate({ hostStore, machine }: { hostStore: Store; machin
       );
       break;
     case RemoteDaemonUpdateState.UPGRADED: {
-      const t = machineUpgradedText(machine)!;
+      const t = machineUpgradedText(machine, true)!;
       body = <p className={t.bad ? "form-error" : "quiet"}>{t.text}</p>;
       break;
     }

@@ -55,7 +55,7 @@ func toolByName(name string) *tool {
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 func num(desc string) map[string]any { return map[string]any{"type": "integer", "description": desc} }
 
-var machineProp = str("Machine name or id. Empty means the host; for list tools, empty means the host and every connected machine.")
+var machineProp = str("Machine name or id. Empty means the machine this assistant runs on (the host in the desktop app); for list tools, empty means that machine and every connected machine it reaches.")
 
 // withMachine adds the optional machine argument every tool takes.
 func withMachine(props map[string]any) map[string]any {
@@ -121,7 +121,7 @@ func (e *toolEnv) call(ctx context.Context, machineID string, f *avenv1.ClientFr
 		}
 		return e.s.local.Call(ctx, f)
 	}
-	if e.s.opts.Remote == nil {
+	if e.s.opts.Remote == nil || e.s.opts.OnRemote {
 		return nil, rpc.NotFound("unknown machine %q", machineID)
 	}
 	resp, err := e.s.opts.Remote.Call(ctx, machineID, f)
@@ -139,9 +139,21 @@ type target struct {
 	label string // what the model sees
 }
 
-func (e *toolEnv) host() target { return target{label: e.s.opts.Hostname + " (host)"} }
+// host is this daemon's machine: the host, or on a remote daemon that
+// remote.
+func (e *toolEnv) host() target {
+	if e.s.opts.OnRemote {
+		return target{label: e.s.opts.Hostname + " (this machine)"}
+	}
+	return target{label: e.s.opts.Hostname + " (host)"}
+}
 
+// machines lists the other machines this daemon reaches; none on a remote
+// daemon, which cannot reach the host or other remotes.
 func (e *toolEnv) machines(ctx context.Context) ([]*avenv1.Machine, error) {
+	if e.s.opts.OnRemote {
+		return nil, nil
+	}
 	resp, err := e.call(ctx, "", &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListMachines{ListMachines: &avenv1.ListMachinesRequest{}}})
 	if err != nil {
 		var re *rpc.Error
@@ -157,6 +169,14 @@ func (e *toolEnv) machines(ctx context.Context) ([]*avenv1.Machine, error) {
 // host's name mean the host; else a machine name or id.
 func (e *toolEnv) target(ctx context.Context, name string) (target, error) {
 	name = strings.TrimSpace(name)
+	if e.s.opts.OnRemote {
+		// Only this machine: "host" here would mean the user's computer,
+		// which this daemon cannot reach.
+		if name == "" || strings.EqualFold(name, "local") || strings.EqualFold(name, "this") || strings.EqualFold(name, e.s.opts.Hostname) {
+			return e.host(), nil
+		}
+		return target{}, rpc.NotFound("machine %q is not reachable from here: this assistant runs on the remote machine %q and sees that machine only; leave machine empty", name, e.s.opts.Hostname)
+	}
 	if name == "" || strings.EqualFold(name, "host") || strings.EqualFold(name, "local") || strings.EqualFold(name, e.s.opts.Hostname) {
 		return e.host(), nil
 	}

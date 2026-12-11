@@ -43,7 +43,11 @@ func listMachines(ctx context.Context, e *toolEnv, args json.RawMessage) (any, s
 	if osName == "" {
 		osName = runtime.GOOS
 	}
-	out := []machineOut{{Name: e.s.opts.Hostname, Kind: "host", Connected: true, OS: osName}}
+	kind := "host"
+	if e.s.opts.OnRemote {
+		kind = "remote (this machine; no other machine is reachable from here)"
+	}
+	out := []machineOut{{Name: e.s.opts.Hostname, Kind: kind, Connected: true, OS: osName}}
 	ms, err := e.machines(ctx)
 	if err != nil {
 		return nil, "", err
@@ -512,7 +516,8 @@ func listPorts(ctx context.Context, e *toolEnv, args json.RawMessage) (any, stri
 	}
 	out := map[string]any{"listening": ports}
 	// Forwards live on the host; list them unless one remote was asked for.
-	if hostIncluded || strings.TrimSpace(a.Machine) != "" {
+	// A remote daemon has none.
+	if !e.s.opts.OnRemote && (hostIncluded || strings.TrimSpace(a.Machine) != "") {
 		resp, err := e.call(ctx, "", &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListPortForwards{ListPortForwards: &avenv1.ListPortForwardsRequest{}}})
 		if err == nil {
 			names := map[string]string{}

@@ -44,6 +44,8 @@ type harnessOpts struct {
 	claude, codex string
 	timeout       time.Duration
 	register      func(srv *rpc.Server)
+	// onRemote runs the service as a remote machine's daemon.
+	onRemote bool
 }
 
 func newHarness(t *testing.T, o harnessOpts) *harness {
@@ -61,7 +63,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	s, err := New(context.Background(), db, Options{
 		AvendPath: os.Args[0], SocketPath: sock, RunRoot: filepath.Join(dir, "runs"),
 		Hostname: "devbox", OS: runtime.GOOS, ClaudeCommand: o.claude, CodexCommand: o.codex,
-		RunTimeout: o.timeout,
+		RunTimeout: o.timeout, OnRemote: o.onRemote,
 		Now:        func() time.Time { return time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC) },
 	})
 	if err != nil {

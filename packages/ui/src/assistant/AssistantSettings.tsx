@@ -25,6 +25,8 @@ export function AssistantSettingsSection({ store, kinds }: { store: AssistantSto
   if (!s.settings) return s.settingsError ? <ErrorState message={s.settingsError} onRetry={() => void store.loadSettings()} /> : <LoadingState />;
   const settings = s.settings;
   const modelValue = model ?? settings.model;
+  /** A remote daemon's machine: these settings, the CLI and its login are that machine's. */
+  const where = settings.remote ? settings.machine || "this machine" : "this computer";
 
   const save = (cli: string, m: string) => {
     setError("");
@@ -65,14 +67,14 @@ export function AssistantSettingsSection({ store, kinds }: { store: AssistantSto
         />
       </label>
       <p className="quiet">
-        The assistant runs your own CLI headless on this computer, with read access to Aven through a local MCP server. The model is passed to
+        The assistant runs your own CLI headless on {where}, with read access to Aven through a local MCP server. The model is passed to
         the CLI's own --model flag. Open it with {isMac() ? "⌘J" : "Ctrl+J"} or the sidebar's
         <Icon icon={Sparkles} size={ICON.sm} /> Ask Aven.
       </p>
       {error ? <p className="form-error">{error}</p> : saved ? <p className="quiet" role="status">{saved}</p> : null}
       {confirm ? (
         <div className="confirm slim" role="alertdialog" aria-label="Confirm clear">
-          <p>Delete every assistant conversation on this computer? This cannot be undone.</p>
+          <p>Delete every assistant conversation on {where}? This cannot be undone.</p>
           <div className="row">
             <button
               type="button"

@@ -23,8 +23,9 @@ const (
 	maxNotesScanned = 5000
 )
 
-// Vaults live on the host; the machine argument is accepted and ignored
-// so every tool takes the same shape.
+// Vaults are this daemon's (the host's, or on a remote daemon the remote's
+// own, if it has any); the machine argument is accepted and ignored so
+// every tool takes the same shape.
 
 func (e *toolEnv) vaults(ctx context.Context, ref string) ([]*avenv1.Vault, error) {
 	resp, err := e.call(ctx, "", &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListVaults{ListVaults: &avenv1.ListVaultsRequest{}}})
@@ -83,7 +84,11 @@ func searchNotes(ctx context.Context, e *toolEnv, args json.RawMessage) (any, st
 		return nil, "", err
 	}
 	if len(vs) == 0 {
-		return map[string]any{"results": []noteHit{}, "note": "no vault is connected (Knowledge → Connect vault)"}, "Searched notes: no vault", nil
+		note := "no vault is connected (Knowledge → Connect vault)"
+		if e.s.opts.OnRemote {
+			note = "no vault is connected on " + e.s.opts.Hostname + ": notes are only on machines with a vault (Knowledge → Connect vault)"
+		}
+		return map[string]any{"results": []noteHit{}, "note": note}, "Searched notes: no vault", nil
 	}
 	hits := []noteHit{}
 	scanned, more := 0, false

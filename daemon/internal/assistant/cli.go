@@ -138,7 +138,7 @@ func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv
 	if err := os.WriteFile(tokenFile, []byte(r.token), 0o600); err != nil {
 		return "", err
 	}
-	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, now: s.opts.Now(), ctx: r.ctxInfo})
+	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, remote: s.opts.OnRemote, now: s.opts.Now(), ctx: r.ctxInfo})
 	prompt := userPrompt(history, acts, text)
 	mcp := s.mcpArgs(r, tokenFile)
 
@@ -185,6 +185,9 @@ func (s *Service) runCLI(r *run, command string, args []string, dir, prompt stri
 	}
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+			if s.opts.OnRemote {
+				return "", fmt.Errorf("%s not found on PATH on %s: connect to %s over SSH, install it there and log in first", command, s.opts.Hostname, s.opts.Hostname)
+			}
 			return "", fmt.Errorf("%s not found on PATH: install it and log in first", command)
 		}
 		return "", err
@@ -235,13 +238,30 @@ func (s *Service) runCLI(r *run, command string, args []string, dir, prompt stri
 		if msg == "" {
 			msg = result.text
 		}
-		return text, fmt.Errorf("%s failed: %s", filepath.Base(command), oneLine(msg+" "+stderr.String(), 500))
+		return text, s.cliError(fmt.Errorf("%s failed: %s", filepath.Base(command), oneLine(msg+" "+stderr.String(), 500)), cliOf(p))
 	case result == nil && waitErr != nil:
-		return text, fmt.Errorf("%s exited: %v: %s", filepath.Base(command), waitErr, oneLine(stderr.String(), 500))
+		return text, s.cliError(fmt.Errorf("%s exited: %v: %s", filepath.Base(command), waitErr, oneLine(stderr.String(), 500)), cliOf(p))
 	case result == nil:
 		return text, fmt.Errorf("%s ended without a result: %s", filepath.Base(command), oneLine(stderr.String(), 500))
 	}
 	return text, nil
+}
+
+// loginRE matches a CLI's "not logged in" errors (the panel's
+// not-logged-in state matches the same words).
+var loginRE = regexp.MustCompile(`(?i)not logged in|please run /login|invalid api key|unauthori[sz]ed|codex login`)
+
+// cliError adds, on a remote daemon, where to log in: the CLI runs with
+// that machine's own login, which only a shell there can fix.
+func (s *Service) cliError(err error, cli string) error {
+	if !s.opts.OnRemote || !loginRE.MatchString(err.Error()) {
+		return err
+	}
+	login := "run `claude` once"
+	if cli == CLICodex {
+		login = "run `codex login`"
+	}
+	return fmt.Errorf("%w (log in on %s: connect to it over SSH and %s)", err, s.opts.Hostname, login)
 }
 
 // tailBuffer keeps the last max bytes written to it.

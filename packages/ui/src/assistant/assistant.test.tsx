@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AgentStatus, ChecksState, type AssistantSendRequest } from "@aven/protocol";
+import { create } from "@bufbuild/protobuf";
+import { AgentStatus, AssistantSettingsSchema, ChecksState, type AssistantSendRequest } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, openFromSidebar, sidebar } from "../test/nav.js";
@@ -441,6 +442,50 @@ describe("Aven assistant panel", () => {
     fireEvent.click(thePanel().getByRole("link", { name: "the worktree" }));
     await screen.findByRole("tablist", { name: "Terminals" });
     fireEvent.click(thePanel().getByRole("button", { name: "Open fix-login" }));
+  });
+});
+
+describe("Ask Aven on a remote machine's daemon", () => {
+  /** A phone paired straight with the remote "devbox": its daemon is the only one this client sees. */
+  function remoteOnly() {
+    const d = new FakeDaemon({ hostname: "devbox" });
+    d.setKinds([{ id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.340" }]);
+    d.assistant.settings = create(AssistantSettingsSchema, { cli: "claude-code", model: "", machine: "devbox", remote: true });
+    const p = d.addProject({ path: "/home/dev/src/aven" });
+    d.addWorktree({ projectId: p.id, path: "/w/fix-login", branch: "fix-login" });
+    return d;
+  }
+
+  it("says which machine it reads, and how to fix the CLI there over SSH", async () => {
+    window.matchMedia = (q: string) => ({ ...realMatchMedia(q), matches: q === "(max-width: 720px)" || q === "(max-width: 1024px)" });
+    const d = remoteOnly();
+    const errors = ['"claude" not found on PATH on devbox: connect to devbox over SSH, install it there and log in first', "claude failed: Not logged in · Please run /login (log in on devbox: connect to it over SSH and run `claude` once)"];
+    let n = 0;
+    d.assistant.script = () => (n < errors.length ? [{ error: errors[n++]! }] : [{ text: "One project, **aven**." }]);
+    start(d);
+    await screen.findByRole("button", { name: "Menu" });
+    ctrlJ(document.body);
+    await waitFor(() => expect(panel()).not.toBeNull());
+    expect(panel()!.classList.contains("sheet")).toBe(true);
+    await waitFor(() => expect(thePanel().getByText(/Aven reads the projects, agents and pull requests on devbox through the Claude Code CLI logged in there/)).toBeTruthy());
+    expect(thePanel().getByText(/Other machines are not reachable from here/)).toBeTruthy();
+    expect(thePanel().getByRole("button", { name: "Claude Code" }).getAttribute("title")).toBe("claude 2.1.340 on devbox · open Agents › Providers");
+
+    ask("what is running?");
+    const missing = await thePanel().findByRole("alert");
+    expect(missing.textContent).toContain("Claude Code is not installed on devbox");
+    expect(missing.textContent).toContain("Connect to devbox over SSH, install Claude Code there");
+    expect(missing.textContent).not.toContain("this computer");
+
+    fireEvent.click(within(missing).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(thePanel().getByRole("alert").textContent).toContain("Claude Code is not logged in on devbox"));
+    expect(thePanel().getByRole("alert").textContent).toContain("Connect to devbox over SSH, run claude there and log in");
+    expect(thePanel().getByRole("button", { name: "Claude Code · not logged in" })).toBeTruthy();
+
+    fireEvent.click(within(thePanel().getByRole("alert")).getByRole("button", { name: "Try again" }));
+    await thePanel().findByText("aven", { selector: "strong" });
+    expect(thePanel().queryByRole("alert")).toBeNull();
+    expect(thePanel().getByRole("button", { name: "Claude Code" })).toBeTruthy();
   });
 });
 

@@ -455,7 +455,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 
 	asst, err := assistant.New(ctx, db, assistant.Options{
 		AvendPath: self, SocketPath: *socket, RunRoot: filepath.Join(dataDir, "assistant", "runs"),
-		Remote: mach, Hostname: hostname, OS: runtime.GOOS, Events: bus, Usage: use,
+		Remote: mach, OnRemote: o.remote, Hostname: hostname, OS: runtime.GOOS, Events: bus, Usage: use,
 	})
 	if err != nil {
 		return nil, err

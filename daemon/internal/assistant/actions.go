@@ -831,6 +831,9 @@ func proposeForward(ctx context.Context, e *toolEnv, args json.RawMessage) (*pro
 	if a.Port < 1 || a.Port > 65535 {
 		return nil, rpc.InvalidArgument("port must be 1-65535")
 	}
+	if e.s.opts.OnRemote {
+		return nil, rpc.InvalidArgument("port forwards run on the host (the Aven desktop app); this assistant runs on the remote machine %q and cannot make one", e.s.opts.Hostname)
+	}
 	t, err := e.target(ctx, a.Machine)
 	if err != nil {
 		return nil, err

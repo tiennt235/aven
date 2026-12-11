@@ -18,7 +18,7 @@ export interface AssistantPanelProps {
   /** Where the user is: the context chip and the suggestions. */
   route: RouteContext;
   suggestions: string[];
-  /** The host's agent CLIs (Providers data), for the CLI pill. */
+  /** The connected daemon's agent CLIs (Providers data), for the CLI pill. */
   kinds: AgentKind[] | null;
   /** Phone width: a full-screen sheet. */
   sheet: boolean;
@@ -59,6 +59,8 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
   const error = s.errors.get(id);
   const title = view?.thread?.title || (id === NEW ? "New conversation" : "Conversation");
   const cli = s.settings?.cli ?? "claude-code";
+  /** Set when the connected daemon is a remote machine's (a client paired with it): its assistant sees that machine only. */
+  const remoteMachine = s.settings?.remote ? s.settings.machine || "this machine" : "";
   const running = Boolean(run) || Boolean(view?.thread?.running);
 
   // The chip comes back whenever the place changes.
@@ -100,7 +102,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
           <h2 className="ellipsis" title={title}>
             {mode === "history" ? "History" : title}
           </h2>
-          <CliPill cli={cli} kinds={kinds} notLoggedIn={s.notLoggedIn} onProviders={onProviders} />
+          <CliPill cli={cli} kinds={kinds} notLoggedIn={s.notLoggedIn} machine={remoteMachine} onProviders={onProviders} />
         </div>
         <IconButton
           icon={SquarePen}
@@ -141,7 +143,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
       ) : (
         <div ref={scroller} className="asst-body" aria-live="polite" aria-busy={running}>
           {!s.connected ? (
-            <EmptyState title="Not connected to the daemon">The assistant runs on this computer's daemon. It works again once Aven reconnects.</EmptyState>
+            <EmptyState title="Not connected to the daemon">The assistant runs on the daemon Aven is connected to. It works again once Aven reconnects.</EmptyState>
           ) : view?.loading ? (
             <LoadingState label="Loading conversation…" />
           ) : view?.error ? (
@@ -150,7 +152,9 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
             <div className="asst-empty">
               <p className="asst-empty-title">Ask about your workspace</p>
               <p className="muted">
-                Aven reads your machines, projects, agents, pull requests and notes through your own {cliName(cli)} CLI. It changes nothing without asking.
+                {remoteMachine
+                  ? `Aven reads the projects, agents and pull requests on ${remoteMachine} through the ${cliName(cli)} CLI logged in there. Other machines are not reachable from here. It changes nothing without asking.`
+                  : `Aven reads your machines, projects, agents, pull requests and notes through your own ${cliName(cli)} CLI. It changes nothing without asking.`}
               </p>
               <ul className="asst-suggestions" aria-label="Suggestions">
                 {suggestions.map((q) => (
@@ -182,7 +186,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
                 onOpenLink={onOpenLink}
                 onOpenUrl={onOpenUrl}
               />
-              {error ? <TurnErrorState error={error} cli={cli} onRetry={() => store.retry(attach ? route.context : null)} onProviders={onProviders} /> : null}
+              {error ? <TurnErrorState error={error} cli={cli} machine={remoteMachine} onRetry={() => store.retry(attach ? route.context : null)} onProviders={onProviders} /> : null}
             </>
           )}
         </div>
@@ -206,8 +210,12 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
   );
 }
 
-/** The assistant's CLI and whether it can run: installed, not installed, not logged in (when a run said so). */
-function CliPill({ cli, kinds, notLoggedIn, onProviders }: { cli: string; kinds: AgentKind[] | null; notLoggedIn: boolean; onProviders: () => void }) {
+/**
+ * The assistant's CLI on the connected daemon's machine and whether it can
+ * run there: installed, not installed, not logged in (when a run said so).
+ * machine names a remote daemon's machine; empty on the host.
+ */
+function CliPill({ cli, kinds, notLoggedIn, machine, onProviders }: { cli: string; kinds: AgentKind[] | null; notLoggedIn: boolean; machine: string; onProviders: () => void }) {
   const kind = kinds?.find((k) => k.id === cli);
   const state = !kind ? "" : !kind.installed ? "not installed" : notLoggedIn ? "not logged in" : "";
   const label = `${cliName(cli)}${state ? ` · ${state}` : ""}`;
@@ -215,7 +223,7 @@ function CliPill({ cli, kinds, notLoggedIn, onProviders }: { cli: string; kinds:
     <button
       type="button"
       className={`tag asst-cli ${state ? "warn" : ""}`}
-      title={kind?.installed ? `${kind.command} ${kind.version || "(version unknown)"} · open Agents › Providers` : "Open Agents › Providers"}
+      title={`${kind?.installed ? `${kind.command} ${kind.version || "(version unknown)"}${machine ? ` on ${machine}` : ""} · open` : "Open"} Agents › Providers`}
       onClick={onProviders}
     >
       <KindIcon kind={cli || "claude-code"} size={12} />

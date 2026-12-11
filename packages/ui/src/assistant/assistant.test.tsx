@@ -305,7 +305,7 @@ describe("Aven assistant panel", () => {
     expect(document.querySelector(".shell")!.classList.contains("asst-open")).toBe(false);
   });
 
-  // The shell never scrolls (DESIGN.md, "Layout"); scripts/check-shell-scroll.cjs checks it with real layout.
+  // The shell never scrolls (DESIGN.md, "Layout"); scripts/check-layout.cjs checks it with real layout.
   it("focuses the composer without scrolling anything, on open and on New thread", async () => {
     const { d } = seeded();
     start(d);

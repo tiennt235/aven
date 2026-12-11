@@ -136,6 +136,8 @@ if (params.has("asstlong")) {
   daemon.assistant.addAction(th.id, msgs.length, { tool: "create_theme", title: "Create theme Dusk and apply it", machineName: "laptop (host)", paramsJson: JSON.stringify({ theme: dusk, apply: true }) });
   localStorage.setItem("aven.assistant", JSON.stringify({ width: 400, threadId: th.id }));
 }
+// ?nocodex: Codex is not installed (the new-tab KindRow's disabled icon and its caption).
+if (params.has("nocodex")) daemon.setKinds(daemon.kinds.map((k) => (k.id === "codex" ? { ...k, installed: false, version: "" } : k)));
 const conn = fakeConnection(daemon);
 conn.connect();
 

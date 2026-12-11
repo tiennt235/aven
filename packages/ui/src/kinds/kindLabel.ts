@@ -18,3 +18,13 @@ const NAMES: Record<string, string> = {
 export function kindLabel(id: string, kinds?: readonly AgentKind[] | null): string {
   return NAMES[id] ?? (kinds?.find((k) => k.id === id)?.displayName || id);
 }
+
+/** Short state of an agent CLI that is not installed, for captions and menu rows: "Codex: not installed". */
+export function notInstalledLabel(name: string): string {
+  return `${name}: not installed`;
+}
+
+/** The detail behind it, for a tooltip or aria-description: "codex is not on PATH on devbox". */
+export function notInstalledDetail(command: string, machine?: string): string {
+  return `${command} is not on PATH${machine ? ` on ${machine}` : ""}`;
+}

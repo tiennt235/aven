@@ -738,7 +738,9 @@ describe("instant new-tab row", () => {
     expect(m.querySelector(".kind-row-items")!.textContent).toBe("");
     expect(captionOf(within(m).getByRole("menuitem", { name: "Terminal" }))).toBe("Terminal");
     expect(captionOf(within(m).getByRole("menuitem", { name: "Claude Code" }))).toBe("Claude Code (skips permission prompts)");
-    expect(captionOf(within(m).getByRole("menuitem", { name: "Codex" }))).toBe("codex not on PATH");
+    expect(captionOf(within(m).getByRole("menuitem", { name: "Codex" }))).toBe("Codex: not installed");
+    // Not the tab strip's .tabs class: that rule (a sideways-scrolling flex row) put the caption beside the icons.
+    expect(m.classList.contains("tabs")).toBe(false);
   });
 
   it("offers a browser tab on the desktop", async () => {

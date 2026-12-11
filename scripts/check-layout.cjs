@@ -7,7 +7,10 @@
 // stays above an on-screen keyboard (a pinch zoom stands in for the keyboard: both shrink the visual viewport).
 //
 //   pnpm --filter @aven/ui exec vite build --config src/test/harness/vite.config.ts --outDir <dir>
-//   node scripts/check-shell-scroll.cjs <dir> [shots dir]       (Linux: needs xvfb-run)
+//   node scripts/check-layout.cjs <dir> [shots dir]       (Linux: needs xvfb-run)
+//
+// Also the instant window's new-tab menu (KindRow), with Codex not installed, at the default and the narrowest
+// window and as a phone sheet: it never scrolls sideways, keeps every icon inside it and stays inside the window.
 //
 // Exits 1 when a check fails.
 const { spawnSync } = require("node:child_process");
@@ -16,13 +19,13 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 
-const self = process.argv.findIndex((a) => a.endsWith("check-shell-scroll.cjs"));
+const self = process.argv.findIndex((a) => a.endsWith("check-layout.cjs"));
 const [dir, shots] = process.argv.slice(self + 1).filter((a) => !a.startsWith("--"));
-if (!dir) throw new Error("usage: node scripts/check-shell-scroll.cjs <built harness dir> [shots dir]");
+if (!dir) throw new Error("usage: node scripts/check-layout.cjs <built harness dir> [shots dir]");
 
 if (!process.versions.electron) {
   const electron = require(require.resolve("electron", { paths: [path.join(__dirname, "../apps/desktop")] }));
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "aven-shell-scroll-"));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "aven-check-layout-"));
   const args = ["--no-sandbox", __filename, path.resolve(dir), ...(shots ? [path.resolve(shots)] : [])];
   const [cmd, argv] = process.platform === "linux" ? ["xvfb-run", ["-a", "-s", "-screen 0 1920x1200x24", electron, ...args]] : [electron, args];
   const r = spawnSync(cmd, argv, { stdio: "inherit", env: { ...process.env, AVEN_CHECK_PROFILE: profile } });
@@ -35,7 +38,7 @@ if (!process.versions.electron) {
 }
 
 const { app, BrowserWindow } = require("electron");
-app.setPath("userData", process.env.AVEN_CHECK_PROFILE ?? path.join(os.tmpdir(), "aven-shell-scroll"));
+app.setPath("userData", process.env.AVEN_CHECK_PROFILE ?? path.join(os.tmpdir(), "aven-check-layout"));
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 const root = path.resolve(dir);
@@ -147,7 +150,40 @@ app.whenReady().then(async () => {
     const back = await sheet();
     expect(back.top === 0 && Math.abs(back.h - 844) <= 1, "phone: the sheet fills the window again", `sheet ${back.top}+${back.h}`);
     await shoot("phone-sheet");
+    await wc.debugger.sendCommand("Emulation.clearDeviceMetricsOverride");
     wc.debugger.detach();
+
+    // 3. The instant window's new-tab menu.
+    for (const [name, size, layout] of [
+      ["default window", [1440, 900], null],
+      ["narrowest window", [1440, 900], { x: 600, y: 200, w: 360, h: 320, minimized: false, maximized: false }],
+      ["phone sheet", [390, 844], null],
+    ]) {
+      w.setContentSize(...size);
+      await wait(300);
+      await wc.loadURL(`http://127.0.0.1:${port}/index.html?nocodex${size[0] < 720 ? "&web" : ""}`);
+      await js(`localStorage.clear(), ${layout ? `localStorage.setItem("aven.instant.window", ${JSON.stringify(JSON.stringify(layout))}),` : ""} true`);
+      wc.reload();
+      await until(`!!document.querySelector(".shell")`, "the shell");
+      await key("`", ["control", "shift"]);
+      await until(`!!document.querySelector(".instant-window .instant-add:not(:disabled)")`, "the instant window");
+      await js(`document.querySelector(".instant-window .instant-add").click(), true`);
+      await until(`!!document.querySelector(".instant-menu.at-tabs")`, "the new-tab menu");
+      await js(`document.querySelector('.instant-menu.at-tabs [data-kind="codex"]').focus(), true`);
+      await wait(200);
+      const m = await js(`(() => {
+        const m = document.querySelector(".instant-menu.at-tabs"), win = document.querySelector(".instant-window").getBoundingClientRect(), b = m.getBoundingClientRect();
+        const icons = [...m.querySelectorAll(".kind-btn")].map((i) => i.getBoundingClientRect());
+        return { sw: m.scrollWidth, cw: m.clientWidth, caption: m.querySelector(".kind-row-caption").textContent,
+          iconsIn: icons.every((i) => i.width >= 31 && i.left >= b.left && i.right <= b.right),
+          inWindow: b.left >= win.left && b.right <= win.right && b.right <= innerWidth };
+      })()`);
+      expect(m.sw <= m.cw, `instant menu, ${name}: no sideways overflow`, `scrollWidth ${m.sw}, clientWidth ${m.cw}`);
+      expect(m.iconsIn, `instant menu, ${name}: every icon whole and inside the menu`);
+      expect(m.inWindow, `instant menu, ${name}: inside the instant window and the viewport`);
+      expect(m.caption === "Codex: not installed", `instant menu, ${name}: caption`, m.caption);
+      await shoot(`instant-menu-${name.replace(/ /g, "-")}`);
+    }
   } catch (e) {
     failed++;
     console.log(`FAIL: ${e && e.stack ? e.stack : e}`);

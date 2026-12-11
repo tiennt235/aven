@@ -1,7 +1,8 @@
 /* KindRow: what a new tab can be, as a row of icons (instant window, worktree tab strip). */
 .menu.kind-row { width: max-content; min-width: 0; max-width: 260px; padding: 4px; }
-.kind-row-items { display: flex; gap: 2px; }
-.kind-btn { width: 32px; height: 32px; color: var(--foreground); }
+/* Icons keep 32px and wrap to a second row rather than shrink or scroll sideways. */
+.kind-row-items { display: flex; flex-wrap: wrap; gap: 2px; }
+.kind-btn { flex: none; width: 32px; height: 32px; color: var(--foreground); }
 .kind-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--surface-hover); }
 .kind-btn[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .kind-row .kind-btn[aria-disabled="true"]:hover { background: transparent; color: var(--foreground); }

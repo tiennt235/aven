@@ -64,15 +64,15 @@ jobs:
       - name: Desktop bundle
         run: pnpm --filter @aven/desktop build
       # Real layout (jsdom has none): the shell never scrolls with Ask Aven open, and the phone sheet
-      # stays above the keyboard. Needs the Electron binary the job otherwise skips.
-      - name: Shell never scrolls (Electron)
+      # stays above the keyboard; the instant new-tab menu does not overflow. Needs the Electron binary the job otherwise skips.
+      - name: Layout checks (Electron)
         if: runner.os == 'Linux'
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: ""
         run: |
           (cd apps/desktop && node node_modules/electron/install.js)
           pnpm --filter @aven/ui exec vite build --config src/test/harness/vite.config.ts --outDir "$RUNNER_TEMP/harness"
-          node scripts/check-shell-scroll.cjs "$RUNNER_TEMP/harness"
+          node scripts/check-layout.cjs "$RUNNER_TEMP/harness"
 
   daemon-targets:
     name: Cross-build avend

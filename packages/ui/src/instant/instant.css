@@ -50,14 +50,15 @@ body:has(.instant-fab-root.fab-br:not([hidden])) .ctx-panel:not([data-fab-avoid]
 }
 
 /* The new-tab row: icon buttons only, their names in tooltips. */
-.instant-menu.fab { position: absolute; right: 0; bottom: calc(100% + 8px); top: auto; }
-.fab-tl .instant-menu.fab, .fab-tr .instant-menu.fab { top: calc(100% + 8px); bottom: auto; }
-.fab-tl .instant-menu.fab, .fab-bl .instant-menu.fab { left: 0; right: auto; }
+.instant-menu.at-fab { position: absolute; right: 0; bottom: calc(100% + 8px); top: auto; }
+.fab-tl .instant-menu.at-fab, .fab-tr .instant-menu.at-fab { top: calc(100% + 8px); bottom: auto; }
+.fab-tl .instant-menu.at-fab, .fab-bl .instant-menu.at-fab { left: 0; right: auto; }
 .instant-fab-place { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); display: flex; flex-direction: column; }
 .instant-fab-place .menu-item { width: 100%; font-size: var(--text-xs); }
 .instant-fab-place .menu-item { display: flex; align-items: center; gap: 6px; }
 .instant-fab-check { display: inline-grid; place-items: center; width: 14px; color: var(--aven-accent); }
-.instant-menu.tabs { position: absolute; left: 8px; right: auto; top: calc(100% + 2px); z-index: 5; }
+/* Placement classes are at-fab and at-tabs, never the bare "tabs": that is the tab strip's rule (a flex row that scrolls sideways), which laid the caption beside the icons and squeezed them. */
+.instant-menu.at-tabs { position: absolute; left: 8px; right: auto; top: calc(100% + 2px); z-index: 5; }
 .instant-background { width: 100%; margin-top: 4px; font-size: var(--text-xs); white-space: normal; text-align: left; }
 .instant-menu-error { margin: 4px 2px 0; font-size: var(--text-xs); }
 .instant-web-label { max-width: 180px; }

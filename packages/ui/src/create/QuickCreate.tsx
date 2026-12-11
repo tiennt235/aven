@@ -11,6 +11,7 @@ import { NewWorktreeModal } from "./NewWorktreeModal.js";
 import { MenuButton, MenuItem, MenuSeparator } from "../primitives/Menu.js";
 import type { Store, StoreState } from "../store.js";
 import { useAction } from "../useAction.js";
+import { notInstalledDetail, notInstalledLabel } from "../kinds/kindLabel.js";
 import "./create.css";
 
 export type CreateId = "new-worktree" | "start-agent" | "new-terminal" | "instant-session" | "new-profile" | "add-project";
@@ -177,8 +178,8 @@ export function StartAgentForm({
         <span className="create-label">Agent</span>
         <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} autoFocus>
           {kinds.map((k) => (
-            <option key={k.id} value={k.id} disabled={!k.installed}>
-              {k.installed ? `${k.displayName} ${k.version}`.trim() : `${k.displayName} (not installed: ${k.command} not on PATH)`}
+            <option key={k.id} value={k.id} disabled={!k.installed} title={k.installed ? undefined : notInstalledDetail(k.command, state.info?.hostname)}>
+              {k.installed ? `${k.displayName} ${k.version}`.trim() : notInstalledLabel(k.displayName)}
             </option>
           ))}
         </select>

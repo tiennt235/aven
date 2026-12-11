@@ -718,7 +718,7 @@ function InstantKindRow({
       state={state}
       choices={newTabChoices(state, browser)}
       label="Start instant session"
-      className={`instant-menu ${placement}`}
+      className={`instant-menu at-${placement}`}
       opener=".instant-fab, .instant-add"
       onPick={onPick}
       onClose={onClose}

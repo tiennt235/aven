@@ -91,6 +91,20 @@ func (m *Manager) Register(srv *rpc.Server) {
 		}}}, nil
 	})
 
+	srv.Unary("read_session_log", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		id := f.GetReadSessionLog().GetSessionId()
+		if id == "" {
+			return nil, rpc.InvalidArgument("session_id is required")
+		}
+		in, err := m.LogInfo(id)
+		if err != nil {
+			return nil, wireErr(err, id)
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionLog{SessionLog: &avenv1.SessionLog{
+			Path: in.Path, Bytes: uint64(in.Bytes), Rotated: in.Rotated,
+		}}}, nil
+	})
+
 	// Input and resizes run inline so they apply in the order the client sent them.
 	srv.UnaryInline("write_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		req := f.GetWriteSession()

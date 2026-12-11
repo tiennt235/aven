@@ -52,6 +52,13 @@ type HandoffSession struct {
 	// (UserInput), so notices still wait for a half-typed line.
 	UserAtUnixMs int64 `json:"user_at_unix_ms,omitempty"`
 	Draft        bool  `json:"draft,omitempty"`
+	// Logged: the session keeps a log (sessions.CreateOptions.Log). A
+	// running one goes on appending to it, starting with LogLine, the line
+	// the old daemon held unwritten, and LogCR (a carriage return will
+	// start that line over).
+	Logged  bool   `json:"logged,omitempty"`
+	LogLine []byte `json:"log_line,omitempty"`
+	LogCR   bool   `json:"log_cr,omitempty"`
 }
 
 // HandoffChunk is one buffered output chunk.
@@ -191,7 +198,10 @@ func (m *Manager) Freeze(timeout time.Duration) ([]HandoffSession, error) {
 	}
 	for _, s := range all {
 		s.mu.Lock()
-		h := HandoffSession{LastSeq: s.lastSeq, PTYMaster: -1, PTYSlave: -1, Exited: s.exited, Draft: s.draft}
+		h := HandoffSession{LastSeq: s.lastSeq, PTYMaster: -1, PTYSlave: -1, Exited: s.exited, Draft: s.draft, Logged: s.logged}
+		if s.log != nil {
+			h.LogLine, h.LogCR = s.log.Pending()
+		}
 		if !s.userAt.IsZero() {
 			h.UserAtUnixMs = s.userAt.UnixMilli()
 		}
@@ -297,6 +307,13 @@ func (m *Manager) Detach() {
 			<-s.readDone
 			<-s.writeDone
 			s.proc.Close()
+			// The next daemon appends to the log, from the line it was given.
+			s.mu.Lock()
+			if s.log != nil {
+				s.log.Abandon()
+				s.log = nil
+			}
+			s.mu.Unlock()
 		}
 	}
 }
@@ -319,6 +336,7 @@ func (m *Manager) Adopt(list []HandoffSession) (lost []string) {
 			s.userAt = time.UnixMilli(h.UserAtUnixMs)
 		}
 		s.draft = h.Draft
+		s.logged = h.Logged
 		for _, c := range h.Chunks {
 			s.chunks = append(s.chunks, chunk{seq: c.Seq, data: c.Data})
 			s.size += len(c.Data)
@@ -347,6 +365,9 @@ func (m *Manager) Adopt(list []HandoffSession) (lost []string) {
 			close(s.writeDone)
 		} else {
 			s.proc = p
+			if h.Logged {
+				s.log = m.openLog(info.Id, h.LogLine, h.LogCR)
+			}
 			s.held = h.Input
 			s.exitKnown, s.exitCode = h.ExitKnown, h.ExitCode
 			info.State = avenv1.SessionState_SESSION_STATE_RUNNING

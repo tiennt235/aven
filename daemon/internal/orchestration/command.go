@@ -294,7 +294,7 @@ func (s *Service) openTerminal(ctx context.Context, c *caller, r *avenv1.OpenTer
 	}
 	sess, err := s.terms.Create(ctx, sessions.CreateOptions{
 		WorktreeID: wt.GetId(), Cwd: cwd, Cols: clampSize(r.GetCols()), Rows: clampSize(r.GetRows()),
-		Title: r.GetTitle(), ParentSessionID: c.sessionID, AutoClose: !r.GetKeep(),
+		Title: r.GetTitle(), ParentSessionID: c.sessionID, AutoClose: !r.GetKeep(), Log: true,
 	})
 	if err != nil {
 		return nil, err

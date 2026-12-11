@@ -29,6 +29,7 @@ uncommitted changes or with commits not in the project's base branch.
 aven terminal list [--worktree W]
 aven terminal open --cmd "pnpm dev" --title "dev server"   # a shell beside yours
 aven terminal read agt_123 --lines 80          # last lines of the screen, as the user sees it
+aven terminal log ses_456                      # path of its full output as plain text
 aven terminal send ses_456 --text "npm test"   # types the text, then Enter
 aven terminal wait ses_456 --for exit --timeout 600
 aven terminal wait agt_123 --for regex --pattern "All tests passed"
@@ -40,6 +41,22 @@ aven terminal close current                    # closes your own terminal
 the raw bytes with escape codes removed). `wait` follows output produced
 after it starts (a regex also matches text newly drawn on the screen); exit
 status 2 means it timed out.
+
+Open a terminal only for a long-running process the user benefits from
+watching: a dev server, a watch build, a log tail, a REPL the user may type
+into. Wait until it is ready with `aven terminal wait <id> --for regex
+--pattern "ready on|listening"`. Run anything whose output you need to
+reason about (tests, builds, lint, migrations, one-off commands) in your own
+shell tool instead, because its output then comes back to you whole, while
+a terminal gives you only the screen.
+
+A terminal you open keeps its whole output as plain text: `aven terminal
+log <terminal>` prints the file's path (`--json`: path, bytes, rotated);
+search it with your own Read and Grep tools, also after the terminal has
+closed. Escape codes are stripped, a progress line keeps its last state,
+and a line appears once it ends. Past 50 MiB the older half moves to
+`<path>.1`; logs are deleted 7 days after their last line. Terminals the
+user opened keep no log.
 
 `open` starts a shell in your worktree (`--worktree`, `--cwd` inside it)
 and types `--cmd` into it. Aven shows it beside your terminal without the

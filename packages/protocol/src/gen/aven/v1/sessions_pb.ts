@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/sessions.proto.
  */
 export const file_aven_v1_sessions: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Nlc3Npb25zLnByb3RvEgdhdmVuLnYxItECCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC3dvcmt0cmVlX2lkGAIgASgJEgsKA2N3ZBgDIAEoCRIMCgRhcmd2GAQgAygJEg0KBXRpdGxlGAUgASgJEgsKA3BpZBgGIAEoDRIkCgVzdGF0ZRgHIAEoDjIVLmF2ZW4udjEuU2Vzc2lvblN0YXRlEhEKCWV4aXRfY29kZRgIIAEoBRIMCgRjb2xzGAkgASgNEgwKBHJvd3MYCiABKA0SGgoSY3JlYXRlZF9hdF91bml4X21zGAsgASgDEhAKCGFnZW50X2lkGAwgASgJEg8KB2luc3RhbnQYDSABKAgSGQoRcGFyZW50X3Nlc3Npb25faWQYDiABKAkSEgoKYXV0b19jbG9zZRgPIAEoCBIrCghlbmRlZF9ieRgQIAEoDjIZLmF2ZW4udjEuU2Vzc2lvbkVuZFJlYXNvbiIxCgtTZXNzaW9uTGlzdBIiCghzZXNzaW9ucxgBIAMoCzIQLmF2ZW4udjEuU2Vzc2lvbiI7ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg8KB2luc3RhbnQYAiABKAgijwEKFENyZWF0ZVNlc3Npb25SZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRIMCgRhcmd2GAMgAygJEgsKA2VudhgEIAMoCRIMCgRjb2xzGAUgASgNEgwKBHJvd3MYBiABKA0SDQoFdGl0bGUYByABKAkSDwoHaW5zdGFudBgIIAEoCCI9ChRBdHRhY2hTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCWFmdGVyX3NlcRgCIAEoBCKBAQoNU2Vzc2lvbk91dHB1dBIMCgRkYXRhGAEgASgMEgsKA3NlcRgCIAEoBBIOCgZleGl0ZWQYAyABKAgSEQoJZXhpdF9jb2RlGAQgASgFEhAKCHJlbmRlcmVkGAUgASgIEgwKBHRleHQYBiABKAkSEgoKYWx0X3NjcmVlbhgHIAEoCCI3ChNXcml0ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEZGF0YRgCIAEoDCJGChRSZXNpemVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBGNvbHMYAiABKA0SDAoEcm93cxgDIAEoDSI4ChJLaWxsU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZmb3JnZXQYAiABKAgiaQoWUmVhZFNlc3Npb25UYWlsUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCW1heF9ieXRlcxgCIAEoDRIOCgZzY3JlZW4YAyABKAgSGAoQc2Nyb2xsYmFja19saW5lcxgEIAEoDSp0ChBTZXNzaW9uRW5kUmVhc29uEiIKHlNFU1NJT05fRU5EX1JFQVNPTl9VTlNQRUNJRklFRBAAEh0KGVNFU1NJT05fRU5EX1JFQVNPTl9FWElURUQQARIdChlTRVNTSU9OX0VORF9SRUFTT05fQ0xPU0VEEAIqYgoMU2Vzc2lvblN0YXRlEh0KGVNFU1NJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIZChVTRVNTSU9OX1NUQVRFX1JVTk5JTkcQARIYChRTRVNTSU9OX1NUQVRFX0VYSVRFRBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChZhdmVuL3YxL3Nlc3Npb25zLnByb3RvEgdhdmVuLnYxItECCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC3dvcmt0cmVlX2lkGAIgASgJEgsKA2N3ZBgDIAEoCRIMCgRhcmd2GAQgAygJEg0KBXRpdGxlGAUgASgJEgsKA3BpZBgGIAEoDRIkCgVzdGF0ZRgHIAEoDjIVLmF2ZW4udjEuU2Vzc2lvblN0YXRlEhEKCWV4aXRfY29kZRgIIAEoBRIMCgRjb2xzGAkgASgNEgwKBHJvd3MYCiABKA0SGgoSY3JlYXRlZF9hdF91bml4X21zGAsgASgDEhAKCGFnZW50X2lkGAwgASgJEg8KB2luc3RhbnQYDSABKAgSGQoRcGFyZW50X3Nlc3Npb25faWQYDiABKAkSEgoKYXV0b19jbG9zZRgPIAEoCBIrCghlbmRlZF9ieRgQIAEoDjIZLmF2ZW4udjEuU2Vzc2lvbkVuZFJlYXNvbiIxCgtTZXNzaW9uTGlzdBIiCghzZXNzaW9ucxgBIAMoCzIQLmF2ZW4udjEuU2Vzc2lvbiI7ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg8KB2luc3RhbnQYAiABKAgijwEKFENyZWF0ZVNlc3Npb25SZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRIMCgRhcmd2GAMgAygJEgsKA2VudhgEIAMoCRIMCgRjb2xzGAUgASgNEgwKBHJvd3MYBiABKA0SDQoFdGl0bGUYByABKAkSDwoHaW5zdGFudBgIIAEoCCI9ChRBdHRhY2hTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCWFmdGVyX3NlcRgCIAEoBCKBAQoNU2Vzc2lvbk91dHB1dBIMCgRkYXRhGAEgASgMEgsKA3NlcRgCIAEoBBIOCgZleGl0ZWQYAyABKAgSEQoJZXhpdF9jb2RlGAQgASgFEhAKCHJlbmRlcmVkGAUgASgIEgwKBHRleHQYBiABKAkSEgoKYWx0X3NjcmVlbhgHIAEoCCI3ChNXcml0ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEZGF0YRgCIAEoDCJGChRSZXNpemVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBGNvbHMYAiABKA0SDAoEcm93cxgDIAEoDSI4ChJLaWxsU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZmb3JnZXQYAiABKAgiaQoWUmVhZFNlc3Npb25UYWlsUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCW1heF9ieXRlcxgCIAEoDRIOCgZzY3JlZW4YAyABKAgSGAoQc2Nyb2xsYmFja19saW5lcxgEIAEoDSIrChVSZWFkU2Vzc2lvbkxvZ1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSI6CgpTZXNzaW9uTG9nEgwKBHBhdGgYASABKAkSDQoFYnl0ZXMYAiABKAQSDwoHcm90YXRlZBgDIAEoCCp0ChBTZXNzaW9uRW5kUmVhc29uEiIKHlNFU1NJT05fRU5EX1JFQVNPTl9VTlNQRUNJRklFRBAAEh0KGVNFU1NJT05fRU5EX1JFQVNPTl9FWElURUQQARIdChlTRVNTSU9OX0VORF9SRUFTT05fQ0xPU0VEEAIqYgoMU2Vzc2lvblN0YXRlEh0KGVNFU1NJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIZChVTRVNTSU9OX1NUQVRFX1JVTk5JTkcQARIYChRTRVNTSU9OX1NUQVRFX0VYSVRFRBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
 
 /**
  * A PTY owned by the daemon. It outlives client connections.
@@ -434,6 +434,67 @@ export type ReadSessionTailRequest = Message<"aven.v1.ReadSessionTailRequest"> &
  */
 export const ReadSessionTailRequestSchema: GenMessage<ReadSessionTailRequest> = /*@__PURE__*/
   messageDesc(file_aven_v1_sessions, 9);
+
+/**
+ * Where a terminal's full output is kept as plain text. Only terminals an
+ * agent opened (`aven terminal open`) keep a log; it outlives the terminal
+ * and is deleted 7 days after its last line. Answered with session_log;
+ * NOT_FOUND when the terminal has no log (a user terminal, or one whose
+ * log was deleted), FAILED_PRECONDITION for a live terminal that keeps
+ * none.
+ *
+ * @generated from message aven.v1.ReadSessionLogRequest
+ */
+export type ReadSessionLogRequest = Message<"aven.v1.ReadSessionLogRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+};
+
+/**
+ * Describes the message aven.v1.ReadSessionLogRequest.
+ * Use `create(ReadSessionLogRequestSchema)` to create a new message.
+ */
+export const ReadSessionLogRequestSchema: GenMessage<ReadSessionLogRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_sessions, 10);
+
+/**
+ * @generated from message aven.v1.SessionLog
+ */
+export type SessionLog = Message<"aven.v1.SessionLog"> & {
+  /**
+   * Absolute path of the log on the terminal's machine. Escape sequences
+   * are stripped; a line redrawn with carriage returns keeps its last
+   * text. A line still being written is not in the file yet.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * Size of the log plus its rotated file.
+   *
+   * @generated from field: uint64 bytes = 2;
+   */
+  bytes: bigint;
+
+  /**
+   * The log grew past its cap: path + ".1" holds the lines before path's
+   * (both files together keep the newest 50 to 100 MiB) and older ones
+   * are gone.
+   *
+   * @generated from field: bool rotated = 3;
+   */
+  rotated: boolean;
+};
+
+/**
+ * Describes the message aven.v1.SessionLog.
+ * Use `create(SessionLogSchema)` to create a new message.
+ */
+export const SessionLogSchema: GenMessage<SessionLog> = /*@__PURE__*/
+  messageDesc(file_aven_v1_sessions, 11);
 
 /**
  * @generated from enum aven.v1.SessionEndReason

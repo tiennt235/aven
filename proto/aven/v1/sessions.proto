@@ -139,3 +139,26 @@ message ReadSessionTailRequest {
   bool screen = 3;
   uint32 scrollback_lines = 4;
 }
+
+// Where a terminal's full output is kept as plain text. Only terminals an
+// agent opened (`aven terminal open`) keep a log; it outlives the terminal
+// and is deleted 7 days after its last line. Answered with session_log;
+// NOT_FOUND when the terminal has no log (a user terminal, or one whose
+// log was deleted), FAILED_PRECONDITION for a live terminal that keeps
+// none.
+message ReadSessionLogRequest {
+  string session_id = 1;
+}
+
+message SessionLog {
+  // Absolute path of the log on the terminal's machine. Escape sequences
+  // are stripped; a line redrawn with carriage returns keeps its last
+  // text. A line still being written is not in the file yet.
+  string path = 1;
+  // Size of the log plus its rotated file.
+  uint64 bytes = 2;
+  // The log grew past its cap: path + ".1" holds the lines before path's
+  // (both files together keep the newest 50 to 100 MiB) and older ones
+  // are gone.
+  bool rotated = 3;
+}

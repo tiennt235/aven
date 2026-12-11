@@ -902,6 +902,123 @@ func (x *ReadSessionTailRequest) GetScrollbackLines() uint32 {
 	return 0
 }
 
+// Where a terminal's full output is kept as plain text. Only terminals an
+// agent opened (`aven terminal open`) keep a log; it outlives the terminal
+// and is deleted 7 days after its last line. Answered with session_log;
+// NOT_FOUND when the terminal has no log (a user terminal, or one whose
+// log was deleted), FAILED_PRECONDITION for a live terminal that keeps
+// none.
+type ReadSessionLogRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadSessionLogRequest) Reset() {
+	*x = ReadSessionLogRequest{}
+	mi := &file_aven_v1_sessions_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadSessionLogRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadSessionLogRequest) ProtoMessage() {}
+
+func (x *ReadSessionLogRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_sessions_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadSessionLogRequest.ProtoReflect.Descriptor instead.
+func (*ReadSessionLogRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_sessions_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ReadSessionLogRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type SessionLog struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Absolute path of the log on the terminal's machine. Escape sequences
+	// are stripped; a line redrawn with carriage returns keeps its last
+	// text. A line still being written is not in the file yet.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Size of the log plus its rotated file.
+	Bytes uint64 `protobuf:"varint,2,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	// The log grew past its cap: path + ".1" holds the lines before path's
+	// (both files together keep the newest 50 to 100 MiB) and older ones
+	// are gone.
+	Rotated       bool `protobuf:"varint,3,opt,name=rotated,proto3" json:"rotated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionLog) Reset() {
+	*x = SessionLog{}
+	mi := &file_aven_v1_sessions_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionLog) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionLog) ProtoMessage() {}
+
+func (x *SessionLog) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_sessions_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionLog.ProtoReflect.Descriptor instead.
+func (*SessionLog) Descriptor() ([]byte, []int) {
+	return file_aven_v1_sessions_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SessionLog) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SessionLog) GetBytes() uint64 {
+	if x != nil {
+		return x.Bytes
+	}
+	return 0
+}
+
+func (x *SessionLog) GetRotated() bool {
+	if x != nil {
+		return x.Rotated
+	}
+	return false
+}
+
 var File_aven_v1_sessions_proto protoreflect.FileDescriptor
 
 const file_aven_v1_sessions_proto_rawDesc = "" +
@@ -974,7 +1091,15 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +
 	"\tmax_bytes\x18\x02 \x01(\rR\bmaxBytes\x12\x16\n" +
 	"\x06screen\x18\x03 \x01(\bR\x06screen\x12)\n" +
-	"\x10scrollback_lines\x18\x04 \x01(\rR\x0fscrollbackLines*t\n" +
+	"\x10scrollback_lines\x18\x04 \x01(\rR\x0fscrollbackLines\"6\n" +
+	"\x15ReadSessionLogRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"P\n" +
+	"\n" +
+	"SessionLog\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x14\n" +
+	"\x05bytes\x18\x02 \x01(\x04R\x05bytes\x12\x18\n" +
+	"\arotated\x18\x03 \x01(\bR\arotated*t\n" +
 	"\x10SessionEndReason\x12\"\n" +
 	"\x1eSESSION_END_REASON_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19SESSION_END_REASON_EXITED\x10\x01\x12\x1d\n" +
@@ -997,7 +1122,7 @@ func file_aven_v1_sessions_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_sessions_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_aven_v1_sessions_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_aven_v1_sessions_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_aven_v1_sessions_proto_goTypes = []any{
 	(SessionEndReason)(0),          // 0: aven.v1.SessionEndReason
 	(SessionState)(0),              // 1: aven.v1.SessionState
@@ -1011,6 +1136,8 @@ var file_aven_v1_sessions_proto_goTypes = []any{
 	(*ResizeSessionRequest)(nil),   // 9: aven.v1.ResizeSessionRequest
 	(*KillSessionRequest)(nil),     // 10: aven.v1.KillSessionRequest
 	(*ReadSessionTailRequest)(nil), // 11: aven.v1.ReadSessionTailRequest
+	(*ReadSessionLogRequest)(nil),  // 12: aven.v1.ReadSessionLogRequest
+	(*SessionLog)(nil),             // 13: aven.v1.SessionLog
 }
 var file_aven_v1_sessions_proto_depIdxs = []int32{
 	1, // 0: aven.v1.Session.state:type_name -> aven.v1.SessionState
@@ -1034,7 +1161,7 @@ func file_aven_v1_sessions_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_sessions_proto_rawDesc), len(file_aven_v1_sessions_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

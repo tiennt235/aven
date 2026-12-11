@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -137,6 +138,8 @@ type fakeTerms struct {
 	typedAt map[string]time.Time
 	drafts  map[string]bool
 	n       int
+	// logged: sessions created with CreateOptions.Log.
+	logged []string
 }
 
 // Create records a running session; like sessions.Manager it keeps the
@@ -152,6 +155,9 @@ func (t *fakeTerms) Create(_ context.Context, o sessions.CreateOptions) (*avenv1
 		s.AutoClose = o.AutoClose
 	}
 	t.sessions[s.Id] = s
+	if o.Log {
+		t.logged = append(t.logged, s.Id)
+	}
 	return proto.Clone(s).(*avenv1.Session), nil
 }
 
@@ -757,6 +763,13 @@ func TestOpenTerminal(t *testing.T) {
 	}
 	if w := f.terms.written(s.GetId()); len(w) != 1 || w[0] != "pnpm dev\r" {
 		t.Fatalf("typed %q", w)
+	}
+	// An opened terminal keeps a log (aven terminal log).
+	f.terms.mu.Lock()
+	logged := slices.Contains(f.terms.logged, s.GetId())
+	f.terms.mu.Unlock()
+	if !logged {
+		t.Fatalf("terminal open did not ask for a log: %v", f.terms.logged)
 	}
 	// Another worktree: it opens there, but the caller is not its parent.
 	other := f.mustCmd(t, coord, openTerm(&avenv1.OpenTerminal{WorktreeId: "wt_real"})).GetSession()

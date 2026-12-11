@@ -22,6 +22,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/termlog"
 	"github.com/tiennt235/aven/daemon/internal/vtscreen"
 )
 
@@ -88,6 +89,9 @@ type CreateOptions struct {
 	// AutoClose: the session closes by itself after a clean exit
 	// (Session.auto_close). Kept only when the session has a parent.
 	AutoClose bool
+	// Log keeps the session's output as plain text in the manager's log
+	// directory (SetLogDir; read_session_log): terminals an agent opens.
+	Log bool
 }
 
 // Output is one chunk of session output. The last value on a Watch channel
@@ -124,6 +128,10 @@ type Manager struct {
 	// onActivity, when set, is told about output or input in a worktree's
 	// session (projects.Service.TouchWorktree). It must not block.
 	onActivity func(worktreeID string)
+	// logDir: where sessions created with Log write their output (empty:
+	// none do); logMax: the size at which a log rotates.
+	logDir string
+	logMax int64
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -197,6 +205,11 @@ type session struct {
 	exitCode  int
 	// held is input taken from the queue but not yet written, in order.
 	held [][]byte
+
+	// logged: the session keeps a log (CreateOptions.Log); log writes it
+	// until the session exits or is handed off.
+	logged bool
+	log    *termlog.Writer
 }
 
 func newSession(m *Manager, p process, info *avenv1.Session) *session {
@@ -266,6 +279,10 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 	}
 
 	parent := m.liveParent(opts.ParentSessionID, opts.WorktreeID)
+	var lw *termlog.Writer
+	if opts.Log {
+		lw = m.openLog(id, nil, false)
+	}
 	s := newSession(m, p, &avenv1.Session{
 		Id:              id,
 		WorktreeId:      opts.WorktreeID,
@@ -282,6 +299,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		ParentSessionId: parent,
 		AutoClose:       opts.AutoClose && parent != "",
 	})
+	s.log, s.logged = lw, lw != nil
 	snap := s.snapshot()
 	// Insert and publish under m.mu, so a Forget of this id publishes its
 	// session_removed after this upsert.
@@ -290,6 +308,9 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		// A hand-off began while the process started: it would not be
 		// carried over.
 		m.mu.Unlock()
+		if lw != nil {
+			_ = lw.Close()
+		}
 		_ = p.Signal(true)
 		go func() {
 			p.Wait()
@@ -406,6 +427,7 @@ func (s *session) run() {
 
 	s.mu.Lock()
 	s.exited = true
+	s.closeLogLocked()
 	s.info.State = avenv1.SessionState_SESSION_STATE_EXITED
 	s.info.ExitCode = int32(code)
 	s.info.EndedBy = avenv1.SessionEndReason_SESSION_END_REASON_EXITED
@@ -504,6 +526,9 @@ func (s *session) appendOutput(data []byte) {
 	}
 	if s.m.onActivity != nil && s.info.WorktreeId != "" {
 		s.m.onActivity(s.info.WorktreeId)
+	}
+	if s.log != nil {
+		s.log.Write(data)
 	}
 	s.lastSeq++
 	s.chunks = append(s.chunks, chunk{seq: s.lastSeq, data: data})

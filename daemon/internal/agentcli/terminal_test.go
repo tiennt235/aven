@@ -6,6 +6,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,5 +82,61 @@ func TestTerminalReadAndWaitRenderTheScreen(t *testing.T) {
 	}
 	if code, out, errOut := cli("terminal", "wait", s.GetId(), "--for", "regex", "--pattern", "status: ready", "--timeout", "10"); code != 0 || !bytes.Contains([]byte(out), []byte("status: ready")) {
 		t.Errorf("wait for redrawn text = %d %q %s", code, out, errOut)
+	}
+}
+
+// terminal log prints where a terminal's plain-text log is, and says
+// clearly when a terminal keeps none.
+func TestTerminalLog(t *testing.T) {
+	ctx := context.Background()
+	terms := sessions.New(events.New(), nil)
+	defer terms.Close()
+	dir := t.TempDir()
+	terms.SetLogDir(dir)
+	sock := rpc.TestSocket(t)
+	srv := rpc.NewTestServer(t)
+	terms.Register(srv)
+	rpc.StartTestAt(t, srv, sock)
+	cli := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := agentcli.Run(ctx, args, agentcli.Env{Socket: sock, Stdout: &out, Stderr: &errb})
+		return code, out.String(), errb.String()
+	}
+
+	s, err := terms.Create(ctx, sessions.CreateOptions{Cwd: t.TempDir(), Argv: []string{"sh", "-c", `printf '\033[32mserver ready\033[0m\n'`}, Log: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := terms.Wait(ctx, s.GetId()); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, s.GetId()+".log")
+	if code, out, errOut := cli("terminal", "log", s.GetId()); code != 0 || out != path+"\n" {
+		t.Fatalf("terminal log = %d %q %s", code, out, errOut)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "server ready\n" {
+		t.Fatalf("log holds %q", b)
+	}
+	var j struct {
+		Path    string `json:"path"`
+		Bytes   int    `json:"bytes"`
+		Rotated bool   `json:"rotated"`
+	}
+	if _, out, _ := cli("terminal", "log", s.GetId(), "--json"); json.Unmarshal([]byte(out), &j) != nil || j.Path != path || j.Bytes != len("server ready\n") || j.Rotated {
+		t.Fatalf("--json = %q", out)
+	}
+
+	user, err := terms.Create(ctx, sessions.CreateOptions{Cwd: t.TempDir(), Argv: []string{"sleep", "30"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := cli("terminal", "log", user.GetId()); code != 1 || out != "" || !strings.Contains(errOut, "keeps no log") || !strings.Contains(errOut, "aven terminal read") {
+		t.Errorf("user terminal = %d %q %q", code, out, errOut)
+	}
+	if code, _, errOut := cli("terminal", "log", "ses_gone"); code != 1 || !strings.Contains(errOut, "has no log") {
+		t.Errorf("unknown terminal = %d %q", code, errOut)
+	}
+	if code, _, errOut := cli("terminal", "log"); code != 1 || !strings.Contains(errOut, "name the terminal") {
+		t.Errorf("no terminal = %d %q", code, errOut)
 	}
 }

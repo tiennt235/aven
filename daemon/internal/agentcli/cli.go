@@ -449,6 +449,26 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 		return 0, r.print(map[string]any{"sessionId": id, "text": text, "rendered": o.GetRendered(), "altScreen": o.GetAltScreen(),
 			"seq": o.GetSeq(), "exited": o.GetExited(), "exitCode": o.GetExitCode()},
 			func(w io.Writer) { fmt.Fprintln(w, text) })
+	case "log":
+		pos, err := parse(fs, args)
+		if err != nil {
+			return 1, err
+		}
+		sel, err := one(pos, "terminal")
+		if err != nil {
+			return 1, err
+		}
+		id, err := r.sessionOf(ctx, sel)
+		if err != nil {
+			return 1, err
+		}
+		f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionLog{ReadSessionLog: &avenv1.ReadSessionLogRequest{SessionId: id}}})
+		if err != nil {
+			return 1, err
+		}
+		l := f.GetSessionLog()
+		return 0, r.print(map[string]any{"path": l.GetPath(), "bytes": l.GetBytes(), "rotated": l.GetRotated()},
+			func(w io.Writer) { fmt.Fprintln(w, l.GetPath()) })
 	case "send":
 		text := fs.String("text", "", "")
 		enter := fs.Bool("enter", true, "")

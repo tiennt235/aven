@@ -476,6 +476,13 @@ func (h *harness) start() {
 	done := make(chan struct{})
 	go func() { s.Run(h.ctx); close(done) }()
 	h.t.Cleanup(func() { h.stop(); <-done })
+	// The notifier takes the agents' states as they are when it starts; a change made before that is its
+	// starting point, not news. Wait for it, as a loaded CI runner can start it late.
+	select {
+	case <-s.notes.seeded:
+	case <-time.After(5 * time.Second):
+		h.t.Fatal("the notifier did not start")
+	}
 }
 
 // setup stores the token (the bridge starts polling).

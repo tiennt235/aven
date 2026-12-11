@@ -92,7 +92,7 @@ Read tools (no confirmation). Each takes an optional `machine` and returns compa
 | `list_projects` | per machine: repo, path, default branch |
 | `list_worktrees` | branch, path, dirty, PR number/state |
 | `list_agents` | id, profile/kind, worktree, status (running / needs input / done / error), started |
-| `get_agent_output` | last N lines (default 80, max 400) of the agent's terminal, ANSI stripped |
+| `get_agent_output` | last N lines (default 80, max 400) of the agent's terminal screen, rendered by the daemon (raw output with ANSI stripped from a daemon too old to render) |
 | `list_sessions` | terminals and instant sessions, state |
 | `get_pull_request` | state, checks, reviews, mergeability |
 | `get_check_log` | tail of a failed check's log (max 400 lines) |

@@ -42,10 +42,33 @@ agent id (its terminal), or `current`.
 |---|---|---|
 | `terminal list` | `--worktree W` | sessions |
 | `terminal open` | `--worktree W` (default current) `--cmd C` `--title T` `--cwd DIR` | Session: a shell in the worktree with the caller's terminal as its parent (placement below); `--cmd` (one line) is typed into it with Enter, and the shell stays after it ends; `--cwd` (relative to where `aven` runs) must be inside the worktree, symlinks followed. Same switch and free-memory guard as `agent start`; at most 8 live terminals opened per caller terminal |
-| `terminal read` | `<term>` `--lines N` (default 50) | last N lines, ANSI stripped |
+| `terminal read` | `<term>` `--lines N` (default 50) `--raw` | the last N lines of the screen as the user sees it (below); `--raw`: the raw output with escape sequences stripped instead. `--json` adds `rendered` and `altScreen` |
 | `terminal send` | `<term>` `--text T` `--enter` (or `--no-enter`; default enter) | types text, then Enter after 150 ms (agent TUIs treat a fast trailing CR as part of a paste) |
-| `terminal wait` | `<term>` `--for exit\|quiet\|regex` `--pattern RE` `--quiet-ms N` (default 3000) `--timeout S` (default 600) | exit status 0 when met, 2 on timeout; `--json` prints `{met, reason, exitCode}` |
+| `terminal wait` | `<term>` `--for exit\|quiet\|regex` `--pattern RE` `--quiet-ms N` (default 3000) `--timeout S` (default 600) | exit status 0 when met, 2 on timeout; `--json` prints `{met, reason, exitCode}`. Regex matching below |
 | `terminal close` | `<term>` | kills the session |
+
+**What `terminal read` shows.** The daemon replays the session's buffered
+output (its newest 1 MiB) through a terminal emulator sized to the session
+and returns the screen: what the user sees in Aven, as plain text. On the
+main screen that is the visible rows plus scrollback above them (N lines
+are asked for, capped at 2,000); while a full-screen program (vim, htop,
+Codex) is on the alternate screen, only that screen. Trailing spaces and
+blank lines are trimmed; wide characters (CJK, emoji) take one place in the
+text. Stripping escapes from the raw bytes, as `--raw` does, works for
+programs that print lines but turns a TUI that draws with cursor moves
+(Claude Code puts words in place with column moves) into fragments. A
+daemon too old to render answers with raw output, and `read` strips it.
+When the buffer no longer holds the session's start, the replay starts at
+the first escape or line break, and a program that switched to the
+alternate screen before that point shows on the main screen.
+
+**What `terminal wait --for regex` matches.** Output that arrives after the
+wait starts, two ways: the new bytes as written, escapes stripped (as
+before), and the rendered screen with 200 lines of scrollback, rendered at
+most every 250 ms while output comes. The screen holds text from before the
+wait, so a screen match counts only when the pattern matches more often
+than it did at the start (or at its fewest since), so text that was
+already showing does not end the wait.
 
 ### agent
 | Command | Flags | Result |

@@ -22,6 +22,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/vtscreen"
 )
 
 // ErrNotFound is returned for unknown session ids.
@@ -874,6 +875,53 @@ func (m *Manager) Tail(id string, maxBytes int) (Output, error) {
 		data = data[len(data)-maxBytes:]
 	}
 	return Output{Data: data, Seq: s.lastSeq, Exited: s.exited, ExitCode: int(s.info.ExitCode)}, nil
+}
+
+// ScreenReplay caps the buffered output Screen replays: the newest bytes,
+// enough for any program's last full redraw (a replay of 1 MiB of
+// escape-heavy TUI output takes about 50ms).
+const ScreenReplay = 1 << 20
+
+// Screen is the session's output as a user sees it: its buffered output
+// replayed through a terminal emulator of the session's current size (see
+// vtscreen.Render), with up to scrollback lines above the screen.
+func (m *Manager) Screen(id string, scrollback int) (Screen, error) {
+	s, err := m.get(id)
+	if err != nil {
+		return Screen{}, err
+	}
+	s.mu.Lock()
+	i, n := len(s.chunks), 0
+	for i > 0 && n < ScreenReplay {
+		i--
+		n += len(s.chunks[i].data)
+	}
+	data := make([]byte, 0, n)
+	for _, c := range s.chunks[i:] {
+		data = append(data, c.data...)
+	}
+	// From the start: no output yet, or none trimmed from the buffer
+	// (seqs start at 1) and none cut here.
+	fromStart := len(s.chunks) == 0 || i == 0 && s.chunks[0].seq == 1 && n <= ScreenReplay
+	if n > ScreenReplay {
+		data = data[n-ScreenReplay:]
+	}
+	cols, rows := int(s.info.Cols), int(s.info.Rows)
+	out := Screen{Seq: s.lastSeq, Exited: s.exited, ExitCode: int(s.info.ExitCode)}
+	s.mu.Unlock()
+
+	r := vtscreen.Render(data, cols, rows, scrollback, fromStart)
+	out.Text, out.AltScreen = r.Text, r.AltScreen
+	return out, nil
+}
+
+// Screen is Manager.Screen's answer.
+type Screen struct {
+	Text      string
+	AltScreen bool
+	Seq       uint64
+	Exited    bool
+	ExitCode  int
 }
 
 // Close kills every session and waits briefly for them to exit. After a

@@ -78,6 +78,14 @@ message SessionOutput {
   // Set on the final frame when the process has exited.
   bool exited = 3;
   int32 exit_code = 4;
+  // Set only in the answer to a read_session_tail with screen = true:
+  // rendered is true and text holds the rendered screen (data is then
+  // empty). A daemon that predates screen leaves rendered false and sends
+  // data; callers fall back to stripping escapes from it.
+  bool rendered = 5;
+  string text = 6;
+  // The program is on the alternate screen (a full-screen program).
+  bool alt_screen = 7;
 }
 
 message WriteSessionRequest {
@@ -98,9 +106,18 @@ message KillSessionRequest {
 }
 
 // The newest output of a session, for readers that want a snapshot rather
-// than a stream (the assistant's get_agent_output). Answered with
-// session_output; data is at most max_bytes (default and cap 256 KiB).
+// than a stream. Answered with session_output; data is at most max_bytes
+// (default and cap 256 KiB).
+//
+// With screen = true the daemon instead replays the session's buffered
+// output through a terminal emulator sized to the session and answers with
+// the text a user sees (session_output.text, rendered = true): the visible
+// screen (the alternate screen when a full-screen program is on it), and on
+// the main screen up to scrollback_lines lines above it (cap 2,000).
+// Trailing spaces and blank lines are trimmed. max_bytes is ignored.
 message ReadSessionTailRequest {
   string session_id = 1;
   uint32 max_bytes = 2;
+  bool screen = 3;
+  uint32 scrollback_lines = 4;
 }

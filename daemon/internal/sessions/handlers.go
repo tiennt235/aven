@@ -7,6 +7,7 @@ import (
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/vtscreen"
 )
 
 // Register serves the session calls on srv.
@@ -71,6 +72,16 @@ func (m *Manager) Register(srv *rpc.Server) {
 
 	srv.Unary("read_session_tail", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		req := f.GetReadSessionTail()
+		if req.GetScreen() {
+			sc, err := m.Screen(req.GetSessionId(), int(min(req.GetScrollbackLines(), vtscreen.MaxScrollback)))
+			if err != nil {
+				return nil, wireErr(err, req.GetSessionId())
+			}
+			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{
+				Seq: sc.Seq, Exited: sc.Exited, ExitCode: int32(sc.ExitCode),
+				Rendered: true, Text: sc.Text, AltScreen: sc.AltScreen,
+			}}}, nil
+		}
 		o, err := m.Tail(req.GetSessionId(), int(req.GetMaxBytes()))
 		if err != nil {
 			return nil, wireErr(err, req.GetSessionId())

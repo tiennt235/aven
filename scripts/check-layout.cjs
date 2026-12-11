@@ -12,6 +12,10 @@
 // Also the instant window's new-tab menu (KindRow), with Codex not installed, at the default and the narrowest
 // window and as a phone sheet: it never scrolls sideways, keeps every icon inside it and stays inside the window.
 //
+// Terminals (terminal.html, two side by side): the last row sits on the host's bottom edge, 1px (the snap room) above
+// it, after window resizes and after one pane changes height as a divider drag would; the remainder of the height
+// that rows do not fill goes above the first row, never as a band under the prompt.
+//
 // Exits 1 when a check fails.
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -193,6 +197,33 @@ app.whenReady().then(async () => {
       expect(m.caption === "Codex: not installed", `instant menu, ${name}: caption`, m.caption);
       await shoot(`instant-menu-${name.replace(/ /g, "-")}`);
     }
+
+    // Terminals: no band under the last row (DESIGN.md, Terminal grid).
+    w.setContentSize(1200, 800);
+    await wc.loadURL(`http://127.0.0.1:${port}/terminal.html?gpu=off&split`);
+    await js(`document.fonts.ready.then(() => true)`);
+    await until(`document.querySelectorAll(".terminal-pane .xterm-screen").length === 2`, "two terminals");
+    const grid = async (label) => {
+      await wait(500);
+      const panes = await js(`[...document.querySelectorAll(".terminal-pane:not([hidden])")].map((p) => {
+        const h = p.querySelector(".terminal-host").getBoundingClientRect(), s = p.querySelector(".xterm-screen").getBoundingClientRect();
+        const cell = s.height / Number(p.dataset.grid.split("x")[1]);
+        return { below: h.bottom - s.bottom, above: s.top - h.top, cell };
+      })`);
+      for (const [i, x] of panes.entries()) {
+        const detail = `${x.above.toFixed(1)}px above the first row, ${x.below.toFixed(1)}px below the last, cell ${x.cell.toFixed(1)}`;
+        expect(Math.abs(x.below - 1) < 0.5, `terminal ${i + 1}, ${label}: the last row on the bottom edge`, detail);
+        expect(x.above >= 6 - 0.5 && x.above < 6 + x.cell, `terminal ${i + 1}, ${label}: the remainder above the first row`, detail);
+      }
+    };
+    for (const h of [800, 771, 787, 803]) {
+      w.setContentSize(1200, h);
+      await grid(`window ${h}px tall`);
+    }
+    // A column split's divider changes a pane's height.
+    await js(`document.querySelector(".terminal-pane").parentElement.style.marginTop = "37px", true`);
+    await grid("a pane 37px shorter");
+    await shoot("terminals-split");
   } catch (e) {
     failed++;
     console.log(`FAIL: ${e && e.stack ? e.stack : e}`);

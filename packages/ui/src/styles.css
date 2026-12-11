@@ -735,7 +735,11 @@ textarea.input { resize: vertical; }
 .terminals { position: relative; flex: 1; min-height: 0; background: var(--term-bg); }
 .terminal-pane { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .terminal-pane[hidden] { display: none; }
-.terminal-host { flex: 1; min-height: 0; padding: 6px 0 0 12px; }
+/* The grid sits on the host's bottom edge: the rows never fill the height exactly (a remainder under one row, plus a
+   row crispGrid trims at 2x), and that space goes above the first row, beside the tab strip's own gap, not as a band
+   under the prompt. 1px under the grid for the device-pixel snap (fitGrid counts it as padding). `safe`: a grid taller
+   than the host (before the first fit) overflows at the bottom, never up under the strip. */
+.terminal-host { flex: 1; min-height: 0; padding: 6px 0 1px 12px; display: flex; flex-direction: column; justify-content: safe flex-end; }
 
 /* Tab groups (DESIGN.md, Tab groups; layout/SplitView.tsx): the main area splits into groups, each a strip and its panes.
    Splits are flex rows or columns sized by fraction; a 1px rule between children is the divider. */
@@ -805,7 +809,7 @@ textarea.input { resize: vertical; }
 .group-switch-n { min-width: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .tab-menu .menu-item { justify-content: space-between; }
 .tab-menu-key { flex: none; font: inherit; font-size: var(--text-2xs); color: var(--muted-foreground); }
-.terminal-host .xterm { height: 100%; }
+.terminal-host .xterm { flex: none; }
 .terminal-host .xterm-viewport { background: transparent !important; }
 /* A 7 px scrollbar (xterm draws 14): thin like the rest of the app's, still easy to grab. */
 .terminal-host .xterm .xterm-scrollable-element > .scrollbar.vertical,

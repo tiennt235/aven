@@ -71,9 +71,10 @@ export const SCROLLBAR_WIDTH = 14;
  * addon reads the host's computed height, which under `box-sizing:
  * border-box` includes its padding, so it proposed up to a padding's worth
  * more rows than show and the last one sat under the status bar. This reads
- * clientWidth/clientHeight (padding, no border or scrollbar), takes the
- * padding off, and keeps one pixel for the device-pixel snap, which can move
- * the grid down by less than a pixel.
+ * clientWidth/clientHeight (padding, no border or scrollbar) and takes the
+ * padding off. The host's 1px bottom padding is the room for the device-pixel
+ * snap, which can move the grid down by less than a pixel; the CSS puts the
+ * grid on the bottom edge, so what the rows leave over sits above them.
  */
 export function fitGrid(
   host: { clientWidth: number; clientHeight: number; padding: { top: number; right: number; bottom: number; left: number } },
@@ -82,6 +83,6 @@ export function fitGrid(
 ): { cols: number; rows: number } | null {
   if (!(cell.width > 0) || !(cell.height > 0)) return null;
   const w = host.clientWidth - host.padding.left - host.padding.right - scrollbar;
-  const h = host.clientHeight - host.padding.top - host.padding.bottom - 1;
+  const h = host.clientHeight - host.padding.top - host.padding.bottom;
   return { cols: Math.max(2, Math.floor(w / cell.width)), rows: Math.max(1, Math.floor(h / cell.height)) };
 }

@@ -51,9 +51,10 @@ describe("crisp grid", () => {
 });
 
 describe("fit grid", () => {
-  const pad = { top: 6, right: 0, bottom: 0, left: 12 };
+  // The host's CSS padding: 6px over the grid, 1px under it for the device-pixel snap.
+  const pad = { top: 6, right: 0, bottom: 1, left: 12 };
   it("leaves the host's padding out, so the last row is not under the status bar", () => {
-    // 600px host with 6px top padding and 17px rows: 593px usable (one kept for the pixel snap) is 34 rows.
+    // 600px host with 6px top and 1px bottom padding and 17px rows: 593px usable is 34 rows.
     // The fit addon read 600 (border-box height) and proposed 35, the last one 11px past the bottom.
     const g = fitGrid({ clientWidth: 800, clientHeight: 600, padding: pad }, { width: 8, height: 17 }, 14);
     expect(g!.rows).toBe(34);
@@ -64,7 +65,21 @@ describe("fit grid", () => {
     for (let h = 40; h < 1200; h += 7) {
       for (const cell of [15, 17, 19.5, 22.4]) {
         const g = fitGrid({ clientWidth: 500, clientHeight: h, padding: pad }, { width: 8, height: cell }, 14)!;
-        if (g.rows > 1) expect(pad.top + g.rows * cell + 1).toBeLessThanOrEqual(h);
+        if (g.rows > 1) expect(pad.top + g.rows * cell + pad.bottom).toBeLessThanOrEqual(h);
+      }
+    }
+  });
+  it("leaves less than a row over, and less than two once crispGrid trims at 2x", () => {
+    // The CSS puts the grid on the host's bottom edge, so this space shows above the first row, never under the last.
+    for (let h = 60; h < 1200; h += 3) {
+      for (const device of [34, 37, 39]) {
+        const cell = device / 2;
+        const p = fitGrid({ clientWidth: 500, clientHeight: h, padding: pad }, { width: 8, height: cell }, 14)!;
+        const left = (rows: number) => h - pad.top - pad.bottom - rows * cell;
+        expect(left(p.rows)).toBeLessThan(cell);
+        const g = crispGrid(p, { width: 16, height: device }, 2);
+        expect((g.rows * device) % 2).toBe(0);
+        expect(left(g.rows)).toBeLessThan(2 * cell);
       }
     }
   });

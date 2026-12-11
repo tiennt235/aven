@@ -39,7 +39,9 @@ none runs, it says to connect to the machine from the Aven app once.
   remote serves a marked frame as that device's call. The mark is honoured
   on the local socket only (where the host's link arrives) and can only
   lower a call's rights; on a device's own connection it is ignored, and
-  the host overwrites it from the connection.
+  the host overwrites it from the connection. A remote older than the
+  mark would see the host instead, so the host also refuses the
+  local-only calls it knows for devices before forwarding them.
 - `enable`, `pair` and `revoke` refuse when stdin is not a terminal: an
   agent's tool call has none, so an agent in an Aven terminal cannot run
   them unnoticed. The message says to run the command yourself.

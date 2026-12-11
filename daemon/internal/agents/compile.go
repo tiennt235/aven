@@ -24,6 +24,10 @@ type launch struct {
 	warnings []string
 	// skip: argv holds the kind's skip-permissions flag.
 	skip bool
+	// parentSession: the session that asked for this start
+	// (StartAgentRequest.parent_session_id); sessions keeps it only when
+	// it is live in the same worktree.
+	parentSession string
 }
 
 // compile turns a kind, an optional profile and the request into a launch.

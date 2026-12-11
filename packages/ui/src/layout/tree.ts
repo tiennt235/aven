@@ -168,13 +168,21 @@ function collapse(l: Layout): Layout {
   return { root, focused };
 }
 
+/** How normalize places new tabs that an agent opened (placeChild). */
+export interface Placement {
+  /** The tab that asked for this one, when it should open beside it. */
+  parentOf: (key: TabKey) => TabKey | undefined;
+  space?: Space;
+}
+
 /**
  * Brings a layout in line with the tabs that exist: keys that are gone drop
  * out (the tab beside a removed active tab comes to front), a key in two
- * groups stays in the first, new keys open in the focused group, empty
- * groups go and their splits collapse. Idempotent.
+ * groups stays in the first, new keys open in the focused group (or, with
+ * `place`, beside their parent: placeChild), empty groups go and their
+ * splits collapse. Idempotent.
  */
-export function normalize(l: Layout, existing: readonly TabKey[]): Layout {
+export function normalize(l: Layout, existing: readonly TabKey[], place?: Placement): Layout {
   const have = new Set(existing);
   const seen = new Set<TabKey>();
   let next: Layout = {
@@ -186,9 +194,26 @@ export function normalize(l: Layout, existing: readonly TabKey[]): Layout {
   };
   if (!findGroup(next, next.focused)) next = { ...next, focused: groups(next)[0]!.id };
   const missing = existing.filter((k) => !seen.has(k));
-  if (missing.length > 0) {
+  // Children first meet the layout here: in order (oldest first), so a parent is placed before its children.
+  if (missing.length === 0) return collapse(next);
+  if (!place || !missing.some((k) => place.parentOf(k) !== undefined)) {
     next = mapGroup(next, next.focused, (g) => ({ ...g, tabs: [...g.tabs, ...missing], active: g.active ?? missing.at(-1)! }));
+    return collapse(next);
   }
+  // One at a time, oldest first, so a parent has its place before its children look for it.
+  next = collapse(next);
+  let plain: TabKey | undefined;
+  for (const k of missing) {
+    const parent = place.parentOf(k);
+    if (parent !== undefined && groupOf(next, parent)) {
+      const siblings = existing.filter((s) => s !== k && place.parentOf(s) === parent);
+      next = placeChild(next, parent, k, siblings, place.space, place.parentOf);
+      continue;
+    }
+    plain = k;
+    next = mapGroup(next, next.focused, (g) => ({ ...g, tabs: [...g.tabs, k] }));
+  }
+  if (plain) next = mapGroup(next, next.focused, (g) => ({ ...g, active: g.active ?? plain }));
   return collapse(next);
 }
 
@@ -436,6 +461,181 @@ export function dropZone(r: { left: number; top: number; width: number; height: 
 export function insertIndex(tabMids: readonly number[], x: number): number {
   const i = tabMids.findIndex((m) => x < m);
   return i < 0 ? tabMids.length : i;
+}
+
+// --- Placement of a child beside its parent (docs/agent-cli.md, DESIGN.md Tab groups) ---
+
+/** Smallest group: 160px wide, 96px tall (dividers and placement keep to it). */
+export const MIN_W = 160;
+export const MIN_H = 96;
+
+/** The main area's size in pixels; placement skips the size check without it (phones, before the first measure). */
+export interface Space {
+  w: number;
+  h: number;
+}
+
+function parentOf(root: Node, id: string): { parent: Split; index: number } | undefined {
+  if (root.kind === "group") return undefined;
+  const i = root.children.findIndex((c) => c.id === id);
+  if (i >= 0) return { parent: root, index: i };
+  for (const c of root.children) {
+    const hit = parentOf(c, id);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/** The ancestors of node id, nearest first, each with the index of the child on the way down. */
+function ancestors(root: Node, id: string): { split: Split; index: number }[] {
+  const out: { split: Split; index: number }[] = [];
+  let cur = id;
+  for (let hit = parentOf(root, cur); hit; hit = parentOf(root, cur)) {
+    out.push({ split: hit.parent, index: hit.index });
+    cur = hit.parent.id;
+  }
+  return out;
+}
+
+/**
+ * Puts `fresh` after node `at`: into at's parent split when that runs in
+ * `dir` (a row: `at` gives up half its size; a column: every child the same
+ * height), else `at` becomes a two-way split. Same-direction nesting
+ * flattens in collapse.
+ */
+function insertAfter(l: Layout, at: string, dir: Split["dir"], fresh: Group): Layout {
+  const splitId = newId(l, "n");
+  const walk = (n: Node, parent: Split | null): Node => {
+    if (n.id === at && !(parent && parent.dir === dir)) return { kind: "split", id: splitId, dir, children: [n, fresh], sizes: [0.5, 0.5] };
+    if (n.kind === "group") return n;
+    const i = n.children.findIndex((c) => c.id === at);
+    if (i >= 0 && n.dir === dir) {
+      const children = [...n.children.slice(0, i + 1), fresh, ...n.children.slice(i + 1)];
+      const s = n.sizes[i] ?? 1 / n.children.length;
+      const sizes = dir === "column" ? evenSizes(children.length) : [...n.sizes.slice(0, i), s / 2, s / 2, ...n.sizes.slice(i + 1)];
+      return { ...n, children, sizes };
+    }
+    return { ...n, children: n.children.map((c) => walk(c, n)) };
+  };
+  return collapse({ root: walk(l.root, null), focused: l.focused });
+}
+
+const has = (n: Node, ids: ReadonlySet<string>) => groups(n).some((g) => ids.has(g.id));
+
+/** Whether every group that a placement made smaller is still at least MIN_W x MIN_H. */
+function fits(before: Layout, after: Layout, space: Space): boolean {
+  const old = rects(before);
+  for (const [id, r] of rects(after)) {
+    const o = old.get(id);
+    if (o && r.w >= o.w - EPS && r.h >= o.h - EPS) continue;
+    if (r.w * space.w < MIN_W - 0.5 || r.h * space.h < MIN_H - 0.5) return false;
+  }
+  return true;
+}
+
+/**
+ * Places a new tab `child` beside the tab `parent` that asked for it (an
+ * agent's `aven terminal open` or `aven agent start`), without moving focus:
+ *
+ * - P (the parent's group) with no child yet: a new group right of P, [P | C1].
+ * - Later children stack below the last earlier child still in that right
+ *   column, every child of the column the same height: [P | (C1 / C2 / C3)].
+ * - The rule nests: a child of C1 goes right of C1, [P | ((C1 | G1) / C2)].
+ *   A sibling goes below the previous sibling together with its
+ *   descendants: when they were flattened into P's row ([P | C1 | G1]),
+ *   that run becomes its own row first, keeping its ratios.
+ * - Children the user closed or moved: the column right of P while one is
+ *   still there; else the column of the first surviving child (below the
+ *   last child in it); with none left, right of P again.
+ * - A split that would make a group smaller than MIN_W x MIN_H in `space`
+ *   is not made: the child becomes a tab of the group of the child it would
+ *   have gone beside (else P's group), in front there unless that group is
+ *   focused or is P's own.
+ *
+ * `siblings` are the parent's earlier children, oldest first; ones not in
+ * the layout are ignored. `parentOfKey` names each tab's parent, to find a
+ * sibling's descendants. A child already in the layout, or a parent that
+ * is not, leaves the layout unchanged.
+ */
+/**
+ * The node holding `cell` together with the rest of its family: when cell
+ * sits in a row whose neighbouring children hold only `family` tabs (a
+ * sibling's own children, flattened into the same row), that contiguous run
+ * is wrapped into a row node of its own, keeping its ratios, so a column
+ * can split the family as one.
+ */
+function wrapFamily(l: Layout, cell: Node, family: ReadonlySet<TabKey>): { layout: Layout; cell: string } {
+  const at = parentOf(l.root, cell.id);
+  if (!at || at.parent.dir !== "row") return { layout: l, cell: cell.id };
+  const kin = (n: Node) => groups(n).every((g) => g.tabs.length > 0 && g.tabs.every((k) => family.has(k)));
+  const kids = at.parent.children;
+  let a = at.index;
+  let b = at.index;
+  while (a > 0 && kin(kids[a - 1]!)) a--;
+  while (b < kids.length - 1 && kin(kids[b + 1]!)) b++;
+  if (a === b) return { layout: l, cell: cell.id };
+  if (a === 0 && b === kids.length - 1) return wrapFamily(l, at.parent, family);
+  const sizes = kids.map((_, i) => at.parent.sizes[i] ?? 1 / kids.length);
+  const sum = sizes.slice(a, b + 1).reduce((x, y) => x + y, 0);
+  const id = newId(l, "n");
+  const run: Split = { kind: "split", id, dir: "row", children: kids.slice(a, b + 1), sizes: sizes.slice(a, b + 1).map((s) => s / sum) };
+  const replaced: Split = {
+    ...at.parent,
+    children: [...kids.slice(0, a), run, ...kids.slice(b + 1)],
+    sizes: [...sizes.slice(0, a), sum, ...sizes.slice(b + 1)],
+  };
+  const walk = (n: Node): Node => (n.kind === "group" ? n : n.id === replaced.id ? replaced : { ...n, children: n.children.map(walk) });
+  return { layout: { ...l, root: walk(l.root) }, cell: id };
+}
+
+export function placeChild(l: Layout, parent: TabKey, child: TabKey, siblings: readonly TabKey[], space?: Space, parentOfKey?: (k: TabKey) => TabKey | undefined): Layout {
+  const p = groupOf(l, parent);
+  if (!p || groupOf(l, child)) return l;
+  const sib = siblings.filter((k) => k !== child && k !== parent);
+  const sibGroups = sib.map((k) => groupOf(l, k)).filter((g): g is Group => Boolean(g) && g!.id !== p.id);
+  const sibIds = new Set(sibGroups.map((g) => g.id));
+  const fresh: Group = { kind: "group", id: newId(l, "g"), tabs: [child], active: child };
+
+  let next: Layout | null = null;
+  /** The group of the child it goes beside: the fallback when there is no room. */
+  let near: Group | undefined;
+  if (sibGroups.length > 0) {
+    // The column right of P: the node after P's branch in its nearest row.
+    const row = ancestors(l.root, p.id).find((a) => a.split.dir === "row");
+    const right = row?.split.children[row.index + 1];
+    let column: Node | undefined = right && has(right, sibIds) ? right : undefined;
+    if (!column) {
+      // Moved elsewhere: the column of the first surviving child.
+      const first = sibGroups[0]!;
+      const col = ancestors(l.root, first.id).find((a) => a.split.dir === "column");
+      column = col ? col.split : first;
+    }
+    // Below the last cell of the column that holds a child.
+    const cells = column.kind === "split" && column.dir === "column" ? column.children : [column];
+    const cell = [...cells].reverse().find((c) => has(c, sibIds))!;
+    near = [...groups(cell)].reverse().find((g) => sibIds.has(g.id));
+    // Below the previous sibling together with its descendants.
+    const prev = new Set(sib.filter((k) => groups(cell).some((g) => g.tabs.includes(k))));
+    const inFamily = (k: TabKey) => {
+      const seen = new Set<TabKey>();
+      for (let c: TabKey | undefined = k; c !== undefined && !seen.has(c); c = parentOfKey?.(c)) {
+        if (prev.has(c)) return true;
+        seen.add(c);
+      }
+      return false;
+    };
+    const family = new Set(groups(l).flatMap((g) => g.tabs).filter(inFamily));
+    const w = wrapFamily(l, cell, family);
+    next = insertAfter(w.layout, w.cell, "column", fresh);
+  } else {
+    next = insertAfter(l, p.id, "row", fresh);
+  }
+  if (!space || space.w <= 0 || space.h <= 0 || fits(l, next, space)) return next;
+
+  // No room for another group: a tab of the nearest child's group, else P's.
+  const into = near ?? p;
+  const front = into.id !== l.focused && into.id !== p.id;
+  return mapGroup(l, into.id, (g) => ({ ...g, tabs: [...g.tabs, child], active: front ? child : (g.active ?? child) }));
 }
 
 // --- Persistence ---

@@ -19,6 +19,7 @@ import (
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/skills"
 	"github.com/tiennt235/aven/daemon/internal/store"
 )
@@ -43,6 +44,7 @@ type Agents interface {
 
 // Terminals is what the service needs of sessions.Manager.
 type Terminals interface {
+	Create(ctx context.Context, opts sessions.CreateOptions) (*avenv1.Session, error)
 	Get(id string) (*avenv1.Session, error)
 	List(worktreeID string) []*avenv1.Session
 	Write(id string, data []byte) error
@@ -56,7 +58,10 @@ type Terminals interface {
 const (
 	DefaultMinFreeMemory = 2 << 30
 	MaxDepth             = 2
-	maxWorkersCap        = 64
+	// MaxOpenTerminals: live terminals one caller may have open through
+	// `aven terminal open` at a time, against runaway loops.
+	MaxOpenTerminals = 8
+	maxWorkersCap    = 64
 )
 
 // Options configure a Service.

@@ -9,7 +9,7 @@ const helpText = `aven: drive Aven from an agent's terminal (worktrees, terminal
 Usage: aven <group> <command> [flags] [--json]
 
   worktree       list | create | remove
-  terminal       list | read | send | wait | close
+  terminal       list | open | read | send | wait | close
   agent          list | status | start | stop
   orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
   skills         list | get aven-cli | get orchestration
@@ -27,17 +27,23 @@ aven worktree remove <worktree> [--force] [--delete-branch]
   changes or commits not in the project's base branch.
 `,
 	"terminal": `aven terminal list [--worktree W]
+aven terminal open [--worktree current] [--cmd C] [--title T] [--cwd DIR]
 aven terminal read <terminal> [--lines 50]
 aven terminal send <terminal> --text T [--no-enter]
 aven terminal wait <terminal> --for exit|quiet|regex [--pattern RE] [--quiet-ms 3000] [--timeout 600]
 aven terminal close <terminal>
   A terminal is a session id, an agent id (its terminal) or "current".
   wait follows output from now on; exit status 2 on timeout.
+  open starts a shell (typing --cmd into it) and opens it beside your
+  terminal in Aven: your first one to the right, later ones stacked below
+  it. --cwd stays inside the worktree. At most 8 open per terminal.
 `,
 	"agent": `aven agent list [--worktree W] [--mine]
 aven agent status <agent>
 aven agent start [--worktree current] [--kind claude-code|codex|gemini | --profile P] [--prompt T | --prompt-file F]
 aven agent stop <agent>
+  An agent started in your own worktree opens beside your terminal, like
+  terminal open.
 `,
 	"orchestration": `aven orchestration worker-start --task-title T (--spec-file F | --spec T) [--worktree new|current|<sel>]
     [--name N] [--base-branch B] [--project P] [--agent claude-code|codex|<profile>]

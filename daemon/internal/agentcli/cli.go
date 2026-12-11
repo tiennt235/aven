@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -475,6 +476,39 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 			} else {
 				fmt.Fprintln(r.env.Stderr, "aven: timed out waiting for", *forWhat)
 			}
+		})
+	case "open":
+		worktree := fs.String("worktree", "current", "")
+		cmd := fs.String("cmd", "", "")
+		title := fs.String("title", "", "")
+		cwd := fs.String("cwd", "", "")
+		pos, err := parse(fs, args)
+		if err != nil {
+			return 1, err
+		}
+		if len(pos) > 0 {
+			return 1, &usageError{"terminal open takes no arguments: pass the command with --cmd"}
+		}
+		// A relative --cwd is from where aven runs; the daemon keeps it
+		// inside the worktree.
+		if *cwd != "" && !filepath.IsAbs(*cwd) {
+			if wd, err := os.Getwd(); err == nil {
+				*cwd = filepath.Join(wd, *cwd)
+			}
+		}
+		f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_OpenTerminal{OpenTerminal: &avenv1.OpenTerminal{
+			WorktreeId: *worktree, Command: *cmd, Title: *title, Cwd: *cwd,
+		}}})
+		if err != nil {
+			return 1, err
+		}
+		s := f.GetSession()
+		return 0, r.print(s, func(w io.Writer) {
+			where := "beside this terminal"
+			if s.GetParentSessionId() == "" {
+				where = "as a new tab"
+			}
+			fmt.Fprintf(w, "Opened %s in %s (%s)\n", s.GetId(), oneLine(s.GetCwd()), where)
 		})
 	case "close":
 		pos, err := parse(fs, args)

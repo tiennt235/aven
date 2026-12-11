@@ -5,7 +5,7 @@ import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { AgentStatus, type Agent, type Project, type Session, type Worktree } from "@aven/protocol";
 import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
@@ -36,6 +36,7 @@ import {
   fileKey,
   focus,
   focusedGroup,
+  focusedTab,
   groupOf,
   groups,
   moveToward,
@@ -46,6 +47,8 @@ import {
   splitWith,
   type Dir,
   type Group,
+  type Layout,
+  type Space,
   type TabKey,
 } from "./layout/tree.js";
 
@@ -107,6 +110,7 @@ export function WorktreeView({
   layoutKey?: string;
 }) {
   const [withProfile, setWithProfile] = useState(false);
+  const labelOfKeyRef = useRef<(k: TabKey) => string>(() => "");
   // The + row's "…": an agent with a first prompt, or a profile.
   const [withPrompt, setWithPrompt] = useState(false);
   const action = useAction();
@@ -119,6 +123,17 @@ export function WorktreeView({
   const hiddenHere = all.filter((s) => hidden.has(s.id));
   const files = fileTabs?.tabs ?? [];
   const narrow = useMedia(DRAWER_QUERY);
+  // A tab hidden in this window comes back in the focused group when shown, never beside its parent.
+  const wasHidden = useRef(new Set<string>());
+  for (const s of hiddenHere) wasHidden.current.add(s.id);
+  /** Sessions an agent opened (`aven terminal open`, `aven agent start`): child key → the key of the terminal that asked. */
+  const parentKeys = new Map<TabKey, TabKey>();
+  for (const s of sessions) {
+    if (s.parentSessionId && !wasHidden.current.has(s.id)) parentKeys.set(sessionKey(s.id), sessionKey(s.parentSessionId));
+  }
+  // The main area's size, for placement's room check (phones have no splits: no check).
+  const mainEl = useRef<HTMLDivElement>(null);
+  const space = useSize(mainEl);
   // Tab groups: every tab has a place in the layout; the tab in front of the focused group is the app's active tab.
   const { layout, update } = useLayout({
     storeKey: layoutKey ?? worktree.id,
@@ -129,7 +144,10 @@ export function WorktreeView({
       if (kind === "session") onActivate(id);
       else fileActions?.activate(id);
     },
+    place: { parentOf: (k) => parentKeys.get(k), space: narrow ? undefined : space },
   });
+  // Tabs an agent opened beside it while this worktree was open: marked new until they are in front of the focused group, and announced.
+  const { unseen, announcement } = useArrivals(layoutKey ?? worktree.id, layout, parentKeys, (k) => labelOfKeyRef.current(k), narrow);
   const front = focusedGroup(layout).active;
   const active = front?.startsWith("s:") ? sessions.find((s) => sessionKey(s.id) === front) : undefined;
   /** Each file viewer's save, for "Save" when closing a tab with unsaved edits. */
@@ -255,8 +273,14 @@ export function WorktreeView({
     const t = fileOf(k);
     return t ? fileName(t) : "";
   };
+  labelOfKeyRef.current = labelOfKey;
   const allGroups = groups(layout);
   const many = allGroups.length > 1;
+  /** "New: opened by Claude Code" for a tab an agent opened that the user has not looked at yet. */
+  const openedBy = (k: TabKey) => {
+    const p = parentKeys.get(k);
+    return p ? `New: opened by ${labelOfKey(p)}` : "New";
+  };
   // The details toggle ends the strip at the top-right corner of the main area.
   const corner = (() => {
     if (narrow) return layout.focused;
@@ -386,7 +410,8 @@ export function WorktreeView({
           aria-selected={selected}
           className="tab-label"
           onClick={() => select(k)}
-          title={[s.argv.join(" ") || s.title, bannerDetail(agent)].filter(Boolean).join("\n")}
+          aria-description={unseen.has(k) ? openedBy(k) : undefined}
+          title={[s.argv.join(" ") || s.title, bannerDetail(agent), unseen.has(k) ? openedBy(k) : ""].filter(Boolean).join("\n")}
         >
           {agent ? (
             <StatusMark status={agent.status} small decorative />
@@ -403,6 +428,7 @@ export function WorktreeView({
             <span className="tab-status">{agentStatusText(agent)}</span>
           ) : null}
           {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
+          {unseen.has(k) ? <span className="tab-new-mark" aria-hidden /> : null}
         </button>
         <button
           type="button"
@@ -682,9 +708,13 @@ export function WorktreeView({
         </Modal>
       ) : null}
 
+      <div className="visually-hidden" role="status" aria-live="polite">
+        {announcement}
+      </div>
+
       <div className="wt-split">
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
-        <div className="wt-main">
+        <div className="wt-main" ref={mainEl}>
           <SplitView
             layout={layout}
             update={update}
@@ -694,7 +724,8 @@ export function WorktreeView({
             renderTop={renderTop}
             renderEmpty={renderEmpty}
             ghost={ghost}
-            groupLabel={(g) => g.tabs.map(labelOfKey).join(", ") || "No tabs"}
+            groupLabel={(g) => (g.tabs.map(labelOfKey).join(", ") || "No tabs") + (g.tabs.some((k) => unseen.has(k)) ? " (new)" : "")}
+            groupNew={(g) => g.tabs.some((k) => unseen.has(k))}
             onMoved={focusPane}
           />
         </div>
@@ -734,6 +765,65 @@ function FileCloseConfirm({ name, onSave, onDiscard, onCancel }: { name: string;
       </div>
     </div>
   );
+}
+
+/** An element's size, kept current by a ResizeObserver; undefined before the first measure. */
+function useSize(ref: RefObject<HTMLElement | null>): Space | undefined {
+  const [size, setSize] = useState<Space | undefined>(undefined);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => {
+      const r = e?.contentRect;
+      if (r) setSize((s) => (s && s.w === Math.round(r.width) && s.h === Math.round(r.height) ? s : { w: Math.round(r.width), h: Math.round(r.height) }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
+}
+
+/**
+ * Tabs that agents opened beside themselves while the worktree was open:
+ * each is "unseen" until it is in front of the focused group (the user
+ * clicked it, or moved focus there), and one polite announcement names the
+ * latest ("Terminal opened beside Claude Code"; on phones "…in group 3").
+ * Tabs already there when the worktree opened are neither marked nor
+ * announced.
+ */
+function useArrivals(storeKey: string, layout: Layout, parents: ReadonlyMap<TabKey, TabKey>, label: (k: TabKey) => string, narrow: boolean) {
+  const known = useRef<{ key: string; keys: Set<TabKey> } | null>(null);
+  const [unseen, setUnseen] = useState<{ key: string; set: ReadonlySet<TabKey> }>({ key: storeKey, set: new Set() });
+  const [announcement, setAnnouncement] = useState("");
+  const all = groups(layout);
+  const keys = all.flatMap((g) => g.tabs);
+  const front = focusedTab(layout);
+  const sig = keys.join("|");
+  useEffect(() => {
+    const prev = known.current;
+    known.current = { key: storeKey, keys: new Set(keys) };
+    if (!prev || prev.key !== storeKey) {
+      setUnseen({ key: storeKey, set: new Set() });
+      setAnnouncement("");
+      return;
+    }
+    const arrived = keys.filter((k) => !prev.keys.has(k) && parents.has(k) && k !== front);
+    if (arrived.length === 0) return;
+    setUnseen((u) => ({ key: storeKey, set: new Set([...(u.key === storeKey ? u.set : []), ...arrived]) }));
+    const k = arrived.at(-1)!;
+    const at = all.findIndex((g) => g.tabs.includes(k));
+    const where = narrow && all.length > 1 ? `, in group ${at + 1} of ${all.length}` : "";
+    setAnnouncement(`${label(k)} opened beside ${label(parents.get(k)!)}${where}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeKey, sig]);
+  // Seen: in front of the focused group, or gone.
+  const live = unseen.key === storeKey ? unseen.set : new Set<TabKey>();
+  useEffect(() => {
+    if (live.size === 0) return;
+    const left = [...live].filter((k) => k !== front && keys.includes(k));
+    if (left.length !== live.size) setUnseen({ key: storeKey, set: new Set(left) });
+  });
+  return { unseen: live, announcement };
 }
 
 function without<T>(set: ReadonlySet<T>, v: T): ReadonlySet<T> {

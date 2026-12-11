@@ -23,6 +23,11 @@ message Session {
   // Started from the instant-session button: a host terminal not tied to
   // a project or worktree.
   bool instant = 13;
+  // The terminal whose agent or shell opened this one through the `aven`
+  // CLI (`aven terminal open`, `aven agent start`): a live session in the
+  // same worktree when this one was created, else empty. Clients place a
+  // session with a parent beside it (DESIGN.md, Tab groups).
+  string parent_session_id = 14;
 }
 
 enum SessionState {

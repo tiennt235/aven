@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/orchestration.proto.
  */
 export const file_aven_v1_orchestration: GenFile = /*@__PURE__*/
-  fileDesc("ChthdmVuL3YxL29yY2hlc3RyYXRpb24ucHJvdG8SB2F2ZW4udjEiMwoLQWdlbnRDYWxsZXISEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSKdBQoTQWdlbnRDb21tYW5kUmVxdWVzdBIkCgZjYWxsZXIYASABKAsyFC5hdmVuLnYxLkFnZW50Q2FsbGVyEjkKD2NyZWF0ZV93b3JrdHJlZRgKIAEoCzIeLmF2ZW4udjEuQ3JlYXRlV29ya3RyZWVSZXF1ZXN0SAASNwoPcmVtb3ZlX3dvcmt0cmVlGAsgASgLMhwuYXZlbi52MS5BZ2VudFJlbW92ZVdvcmt0cmVlSAASMQoLc3RhcnRfYWdlbnQYDCABKAsyGi5hdmVuLnYxLlN0YXJ0QWdlbnRSZXF1ZXN0SAASLwoKc3RvcF9hZ2VudBgNIAEoCzIZLmF2ZW4udjEuU3RvcEFnZW50UmVxdWVzdEgAEi4KDXRlcm1pbmFsX3NlbmQYDiABKAsyFS5hdmVuLnYxLlRlcm1pbmFsU2VuZEgAEjMKDGtpbGxfc2Vzc2lvbhgPIAEoCzIbLmF2ZW4udjEuS2lsbFNlc3Npb25SZXF1ZXN0SAASLAoMd29ya2VyX3N0YXJ0GBQgASgLMhQuYXZlbi52MS5Xb3JrZXJTdGFydEgAEjkKDHNlbmRfbWVzc2FnZRgVIAEoCzIhLmF2ZW4udjEuU2VuZE9yY2hlc3RyYXRpb25NZXNzYWdlSAASPQoOY2hlY2tfbWVzc2FnZXMYFiABKAsyIy5hdmVuLnYxLkNoZWNrT3JjaGVzdHJhdGlvbk1lc3NhZ2VzSAASOQoPbGlzdF9kaXNwYXRjaGVzGBcgASgLMh4uYXZlbi52MS5MaXN0RGlzcGF0Y2hlc1JlcXVlc3RIABI1Cg1zdG9wX2Rpc3BhdGNoGBggASgLMhwuYXZlbi52MS5TdG9wRGlzcGF0Y2hSZXF1ZXN0SABCCQoHY29tbWFuZCJQChNBZ2VudFJlbW92ZVdvcmt0cmVlEhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiPwoMVGVybWluYWxTZW5kEhIKCnNlc3Npb25faWQYASABKAkSDAoEdGV4dBgCIAEoCRINCgVlbnRlchgDIAEoCCKHAQoLV29ya2VyU3RhcnQSEgoKdGFza190aXRsZRgBIAEoCRIMCgRzcGVjGAIgASgJEhAKCHdvcmt0cmVlGAMgASgJEgwKBG5hbWUYBCABKAkSEwoLYmFzZV9icmFuY2gYBSABKAkSEgoKcHJvamVjdF9pZBgGIAEoCRINCgVhZ2VudBgHIAEoCSK6AgoIRGlzcGF0Y2gSCgoCaWQYASABKAkSHAoUY29vcmRpbmF0b3JfYWdlbnRfaWQYAiABKAkSHgoWY29vcmRpbmF0b3Jfc2Vzc2lvbl9pZBgDIAEoCRIXCg93b3JrZXJfYWdlbnRfaWQYBCABKAkSEwoLd29ya3RyZWVfaWQYBSABKAkSEgoKdGFza190aXRsZRgGIAEoCRIMCgRzcGVjGAcgASgJEicKBnN0YXR1cxgIIAEoDjIXLmF2ZW4udjEuRGlzcGF0Y2hTdGF0dXMSDwoHc3VtbWFyeRgJIAEoCRITCgtyZXBvcnRfcGF0aBgKIAEoCRINCgVkZXB0aBgLIAEoDRIaChJjcmVhdGVkX2F0X3VuaXhfbXMYDCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGA0gASgDIjUKDERpc3BhdGNoTGlzdBIlCgpkaXNwYXRjaGVzGAEgAygLMhEuYXZlbi52MS5EaXNwYXRjaCI5ChVMaXN0RGlzcGF0Y2hlc1JlcXVlc3QSEwoLY29vcmRpbmF0b3IYASABKAkSCwoDYWxsGAIgASgIIioKE1N0b3BEaXNwYXRjaFJlcXVlc3QSEwoLZGlzcGF0Y2hfaWQYASABKAkitAIKFE9yY2hlc3RyYXRpb25NZXNzYWdlEgoKAmlkGAEgASgJEhMKC2Rpc3BhdGNoX2lkGAIgASgJEi8KBHR5cGUYAyABKA4yIS5hdmVuLnYxLk9yY2hlc3RyYXRpb25NZXNzYWdlVHlwZRIVCg1mcm9tX2FnZW50X2lkGAQgASgJEhcKD2Zyb21fc2Vzc2lvbl9pZBgFIAEoCRITCgt0b19hZ2VudF9pZBgGIAEoCRIVCg10b19zZXNzaW9uX2lkGAcgASgJEg8KB3N1YmplY3QYCCABKAkSDAoEYm9keRgJIAEoCRIQCghyZXBseV90bxgKIAEoCRITCgtyZXBvcnRfcGF0aBgLIAEoCRIMCgRyZWFkGAwgASgIEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgNIAEoAyJLChhPcmNoZXN0cmF0aW9uTWVzc2FnZUxpc3QSLwoIbWVzc2FnZXMYASADKAsyHS5hdmVuLnYxLk9yY2hlc3RyYXRpb25NZXNzYWdlIq0BChhTZW5kT3JjaGVzdHJhdGlvbk1lc3NhZ2USLwoEdHlwZRgBIAEoDjIhLmF2ZW4udjEuT3JjaGVzdHJhdGlvbk1lc3NhZ2VUeXBlEgoKAnRvGAIgASgJEg8KB3N1YmplY3QYAyABKAkSDAoEYm9keRgEIAEoCRIQCghyZXBseV90bxgFIAEoCRITCgtyZXBvcnRfcGF0aBgGIAEoCRIOCgZmYWlsZWQYByABKAgiNwoaQ2hlY2tPcmNoZXN0cmF0aW9uTWVzc2FnZXMSCwoDYWxsGAEgASgIEgwKBHBlZWsYAiABKAgiQAogTGlzdE9yY2hlc3RyYXRpb25NZXNzYWdlc1JlcXVlc3QSDQoFcGFydHkYASABKAkSDQoFbGltaXQYAiABKA0iOwokTWFya09yY2hlc3RyYXRpb25NZXNzYWdlc1JlYWRSZXF1ZXN0EhMKC21lc3NhZ2VfaWRzGAEgAygJIiEKH0dldE9yY2hlc3RyYXRpb25TZXR0aW5nc1JlcXVlc3QiwwEKH1NldE9yY2hlc3RyYXRpb25TZXR0aW5nc1JlcXVlc3QSIAoTYWxsb3dfYWdlbnRfYWN0aW9ucxgBIAEoCEgAiAEBEhgKC21heF93b3JrZXJzGAIgASgNSAGIAQESIgoVbWluX2ZyZWVfbWVtb3J5X2J5dGVzGAMgASgESAKIAQFCFgoUX2FsbG93X2FnZW50X2FjdGlvbnNCDgoMX21heF93b3JrZXJzQhgKFl9taW5fZnJlZV9tZW1vcnlfYnl0ZXMiiwEKFU9yY2hlc3RyYXRpb25TZXR0aW5ncxIbChNhbGxvd19hZ2VudF9hY3Rpb25zGAEgASgIEhMKC21heF93b3JrZXJzGAIgASgNEhEKCW1heF9kZXB0aBgDIAEoDRIOCgZyZW1vdGUYBCABKAgSHQoVbWluX2ZyZWVfbWVtb3J5X2J5dGVzGAUgASgEIhcKFUdldEFnZW50U2tpbGxzUmVxdWVzdCJwCg9BZ2VudFNraWxsU3RhdGUSKQoGdGFyZ2V0GAEgASgOMhkuYXZlbi52MS5BZ2VudFNraWxsVGFyZ2V0EhEKCWluc3RhbGxlZBgCIAEoCBINCgVwYXRocxgDIAMoCRIQCghjb25mbGljdBgEIAEoCSI4CgtBZ2VudFNraWxscxIpCgd0YXJnZXRzGAEgAygLMhguYXZlbi52MS5BZ2VudFNraWxsU3RhdGUiVQoYSW5zdGFsbEFnZW50U2tpbGxSZXF1ZXN0EikKBnRhcmdldBgBIAEoDjIZLmF2ZW4udjEuQWdlbnRTa2lsbFRhcmdldBIOCgZyZW1vdmUYAiABKAgqoQEKDkRpc3BhdGNoU3RhdHVzEh8KG0RJU1BBVENIX1NUQVRVU19VTlNQRUNJRklFRBAAEhsKF0RJU1BBVENIX1NUQVRVU19SVU5OSU5HEAESGAoURElTUEFUQ0hfU1RBVFVTX0RPTkUQAhIaChZESVNQQVRDSF9TVEFUVVNfRkFJTEVEEAMSGwoXRElTUEFUQ0hfU1RBVFVTX1NUT1BQRUQQBCq7AgoYT3JjaGVzdHJhdGlvbk1lc3NhZ2VUeXBlEioKJk9SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX1VOU1BFQ0lGSUVEEAASJgoiT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfTUVTU0FHRRABEicKI09SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX1FVRVNUSU9OEAISJAogT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfUkVQTFkQAxIqCiZPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9XT1JLRVJfRE9ORRAEEikKJU9SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX0VTQ0FMQVRJT04QBRIlCiFPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9TWVNURU0QBip4ChBBZ2VudFNraWxsVGFyZ2V0EiIKHkFHRU5UX1NLSUxMX1RBUkdFVF9VTlNQRUNJRklFRBAAEiIKHkFHRU5UX1NLSUxMX1RBUkdFVF9DTEFVREVfQ09ERRABEhwKGEFHRU5UX1NLSUxMX1RBUkdFVF9DT0RFWBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents, file_aven_v1_projects, file_aven_v1_sessions]);
+  fileDesc("ChthdmVuL3YxL29yY2hlc3RyYXRpb24ucHJvdG8SB2F2ZW4udjEiMwoLQWdlbnRDYWxsZXISEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSLNBQoTQWdlbnRDb21tYW5kUmVxdWVzdBIkCgZjYWxsZXIYASABKAsyFC5hdmVuLnYxLkFnZW50Q2FsbGVyEjkKD2NyZWF0ZV93b3JrdHJlZRgKIAEoCzIeLmF2ZW4udjEuQ3JlYXRlV29ya3RyZWVSZXF1ZXN0SAASNwoPcmVtb3ZlX3dvcmt0cmVlGAsgASgLMhwuYXZlbi52MS5BZ2VudFJlbW92ZVdvcmt0cmVlSAASMQoLc3RhcnRfYWdlbnQYDCABKAsyGi5hdmVuLnYxLlN0YXJ0QWdlbnRSZXF1ZXN0SAASLwoKc3RvcF9hZ2VudBgNIAEoCzIZLmF2ZW4udjEuU3RvcEFnZW50UmVxdWVzdEgAEi4KDXRlcm1pbmFsX3NlbmQYDiABKAsyFS5hdmVuLnYxLlRlcm1pbmFsU2VuZEgAEjMKDGtpbGxfc2Vzc2lvbhgPIAEoCzIbLmF2ZW4udjEuS2lsbFNlc3Npb25SZXF1ZXN0SAASLgoNb3Blbl90ZXJtaW5hbBgQIAEoCzIVLmF2ZW4udjEuT3BlblRlcm1pbmFsSAASLAoMd29ya2VyX3N0YXJ0GBQgASgLMhQuYXZlbi52MS5Xb3JrZXJTdGFydEgAEjkKDHNlbmRfbWVzc2FnZRgVIAEoCzIhLmF2ZW4udjEuU2VuZE9yY2hlc3RyYXRpb25NZXNzYWdlSAASPQoOY2hlY2tfbWVzc2FnZXMYFiABKAsyIy5hdmVuLnYxLkNoZWNrT3JjaGVzdHJhdGlvbk1lc3NhZ2VzSAASOQoPbGlzdF9kaXNwYXRjaGVzGBcgASgLMh4uYXZlbi52MS5MaXN0RGlzcGF0Y2hlc1JlcXVlc3RIABI1Cg1zdG9wX2Rpc3BhdGNoGBggASgLMhwuYXZlbi52MS5TdG9wRGlzcGF0Y2hSZXF1ZXN0SABCCQoHY29tbWFuZCJQChNBZ2VudFJlbW92ZVdvcmt0cmVlEhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiPwoMVGVybWluYWxTZW5kEhIKCnNlc3Npb25faWQYASABKAkSDAoEdGV4dBgCIAEoCRINCgVlbnRlchgDIAEoCCJsCgxPcGVuVGVybWluYWwSEwoLd29ya3RyZWVfaWQYASABKAkSDwoHY29tbWFuZBgCIAEoCRINCgV0aXRsZRgDIAEoCRILCgNjd2QYBCABKAkSDAoEY29scxgFIAEoDRIMCgRyb3dzGAYgASgNIocBCgtXb3JrZXJTdGFydBISCgp0YXNrX3RpdGxlGAEgASgJEgwKBHNwZWMYAiABKAkSEAoId29ya3RyZWUYAyABKAkSDAoEbmFtZRgEIAEoCRITCgtiYXNlX2JyYW5jaBgFIAEoCRISCgpwcm9qZWN0X2lkGAYgASgJEg0KBWFnZW50GAcgASgJIroCCghEaXNwYXRjaBIKCgJpZBgBIAEoCRIcChRjb29yZGluYXRvcl9hZ2VudF9pZBgCIAEoCRIeChZjb29yZGluYXRvcl9zZXNzaW9uX2lkGAMgASgJEhcKD3dvcmtlcl9hZ2VudF9pZBgEIAEoCRITCgt3b3JrdHJlZV9pZBgFIAEoCRISCgp0YXNrX3RpdGxlGAYgASgJEgwKBHNwZWMYByABKAkSJwoGc3RhdHVzGAggASgOMhcuYXZlbi52MS5EaXNwYXRjaFN0YXR1cxIPCgdzdW1tYXJ5GAkgASgJEhMKC3JlcG9ydF9wYXRoGAogASgJEg0KBWRlcHRoGAsgASgNEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgMIAEoAxIaChJ1cGRhdGVkX2F0X3VuaXhfbXMYDSABKAMiNQoMRGlzcGF0Y2hMaXN0EiUKCmRpc3BhdGNoZXMYASADKAsyES5hdmVuLnYxLkRpc3BhdGNoIjkKFUxpc3REaXNwYXRjaGVzUmVxdWVzdBITCgtjb29yZGluYXRvchgBIAEoCRILCgNhbGwYAiABKAgiKgoTU3RvcERpc3BhdGNoUmVxdWVzdBITCgtkaXNwYXRjaF9pZBgBIAEoCSK0AgoUT3JjaGVzdHJhdGlvbk1lc3NhZ2USCgoCaWQYASABKAkSEwoLZGlzcGF0Y2hfaWQYAiABKAkSLwoEdHlwZRgDIAEoDjIhLmF2ZW4udjEuT3JjaGVzdHJhdGlvbk1lc3NhZ2VUeXBlEhUKDWZyb21fYWdlbnRfaWQYBCABKAkSFwoPZnJvbV9zZXNzaW9uX2lkGAUgASgJEhMKC3RvX2FnZW50X2lkGAYgASgJEhUKDXRvX3Nlc3Npb25faWQYByABKAkSDwoHc3ViamVjdBgIIAEoCRIMCgRib2R5GAkgASgJEhAKCHJlcGx5X3RvGAogASgJEhMKC3JlcG9ydF9wYXRoGAsgASgJEgwKBHJlYWQYDCABKAgSGgoSY3JlYXRlZF9hdF91bml4X21zGA0gASgDIksKGE9yY2hlc3RyYXRpb25NZXNzYWdlTGlzdBIvCghtZXNzYWdlcxgBIAMoCzIdLmF2ZW4udjEuT3JjaGVzdHJhdGlvbk1lc3NhZ2UirQEKGFNlbmRPcmNoZXN0cmF0aW9uTWVzc2FnZRIvCgR0eXBlGAEgASgOMiEuYXZlbi52MS5PcmNoZXN0cmF0aW9uTWVzc2FnZVR5cGUSCgoCdG8YAiABKAkSDwoHc3ViamVjdBgDIAEoCRIMCgRib2R5GAQgASgJEhAKCHJlcGx5X3RvGAUgASgJEhMKC3JlcG9ydF9wYXRoGAYgASgJEg4KBmZhaWxlZBgHIAEoCCI3ChpDaGVja09yY2hlc3RyYXRpb25NZXNzYWdlcxILCgNhbGwYASABKAgSDAoEcGVlaxgCIAEoCCJACiBMaXN0T3JjaGVzdHJhdGlvbk1lc3NhZ2VzUmVxdWVzdBINCgVwYXJ0eRgBIAEoCRINCgVsaW1pdBgCIAEoDSI7CiRNYXJrT3JjaGVzdHJhdGlvbk1lc3NhZ2VzUmVhZFJlcXVlc3QSEwoLbWVzc2FnZV9pZHMYASADKAkiIQofR2V0T3JjaGVzdHJhdGlvblNldHRpbmdzUmVxdWVzdCLDAQofU2V0T3JjaGVzdHJhdGlvblNldHRpbmdzUmVxdWVzdBIgChNhbGxvd19hZ2VudF9hY3Rpb25zGAEgASgISACIAQESGAoLbWF4X3dvcmtlcnMYAiABKA1IAYgBARIiChVtaW5fZnJlZV9tZW1vcnlfYnl0ZXMYAyABKARIAogBAUIWChRfYWxsb3dfYWdlbnRfYWN0aW9uc0IOCgxfbWF4X3dvcmtlcnNCGAoWX21pbl9mcmVlX21lbW9yeV9ieXRlcyKLAQoVT3JjaGVzdHJhdGlvblNldHRpbmdzEhsKE2FsbG93X2FnZW50X2FjdGlvbnMYASABKAgSEwoLbWF4X3dvcmtlcnMYAiABKA0SEQoJbWF4X2RlcHRoGAMgASgNEg4KBnJlbW90ZRgEIAEoCBIdChVtaW5fZnJlZV9tZW1vcnlfYnl0ZXMYBSABKAQiFwoVR2V0QWdlbnRTa2lsbHNSZXF1ZXN0InAKD0FnZW50U2tpbGxTdGF0ZRIpCgZ0YXJnZXQYASABKA4yGS5hdmVuLnYxLkFnZW50U2tpbGxUYXJnZXQSEQoJaW5zdGFsbGVkGAIgASgIEg0KBXBhdGhzGAMgAygJEhAKCGNvbmZsaWN0GAQgASgJIjgKC0FnZW50U2tpbGxzEikKB3RhcmdldHMYASADKAsyGC5hdmVuLnYxLkFnZW50U2tpbGxTdGF0ZSJVChhJbnN0YWxsQWdlbnRTa2lsbFJlcXVlc3QSKQoGdGFyZ2V0GAEgASgOMhkuYXZlbi52MS5BZ2VudFNraWxsVGFyZ2V0Eg4KBnJlbW92ZRgCIAEoCCqhAQoORGlzcGF0Y2hTdGF0dXMSHwobRElTUEFUQ0hfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGwoXRElTUEFUQ0hfU1RBVFVTX1JVTk5JTkcQARIYChRESVNQQVRDSF9TVEFUVVNfRE9ORRACEhoKFkRJU1BBVENIX1NUQVRVU19GQUlMRUQQAxIbChdESVNQQVRDSF9TVEFUVVNfU1RPUFBFRBAEKrsCChhPcmNoZXN0cmF0aW9uTWVzc2FnZVR5cGUSKgomT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfVU5TUEVDSUZJRUQQABImCiJPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9NRVNTQUdFEAESJwojT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfUVVFU1RJT04QAhIkCiBPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9SRVBMWRADEioKJk9SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX1dPUktFUl9ET05FEAQSKQolT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfRVNDQUxBVElPThAFEiUKIU9SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX1NZU1RFTRAGKngKEEFnZW50U2tpbGxUYXJnZXQSIgoeQUdFTlRfU0tJTExfVEFSR0VUX1VOU1BFQ0lGSUVEEAASIgoeQUdFTlRfU0tJTExfVEFSR0VUX0NMQVVERV9DT0RFEAESHAoYQUdFTlRfU0tJTExfVEFSR0VUX0NPREVYEAJCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM", [file_aven_v1_agents, file_aven_v1_projects, file_aven_v1_sessions]);
 
 /**
  * Who runs the command: AVEN_SESSION_ID and AVEN_AGENT_ID of the terminal
@@ -104,6 +104,14 @@ export type AgentCommandRequest = Message<"aven.v1.AgentCommandRequest"> & {
      */
     value: KillSessionRequest;
     case: "killSession";
+  } | {
+    /**
+     * Answered with session. worktree_id empty: the caller's worktree.
+     *
+     * @generated from field: aven.v1.OpenTerminal open_terminal = 16;
+     */
+    value: OpenTerminal;
+    case: "openTerminal";
   } | {
     /**
      * Answered with dispatch.
@@ -216,6 +224,60 @@ export const TerminalSendSchema: GenMessage<TerminalSend> = /*@__PURE__*/
   messageDesc(file_aven_v1_orchestration, 3);
 
 /**
+ * A new shell terminal opened by an agent (`aven terminal open`). Its
+ * parent is the caller's terminal, so clients place it beside the caller.
+ *
+ * @generated from message aven.v1.OpenTerminal
+ */
+export type OpenTerminal = Message<"aven.v1.OpenTerminal"> & {
+  /**
+   * "current" or empty: the caller's worktree; else an id, name, branch
+   * or path.
+   *
+   * @generated from field: string worktree_id = 1;
+   */
+  worktreeId: string;
+
+  /**
+   * A command typed into the new shell (with Enter) once it starts; the
+   * shell stays open after it ends.
+   *
+   * @generated from field: string command = 2;
+   */
+  command: string;
+
+  /**
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * A directory inside the worktree (absolute, or relative to its root);
+   * empty is the worktree root.
+   *
+   * @generated from field: string cwd = 4;
+   */
+  cwd: string;
+
+  /**
+   * @generated from field: uint32 cols = 5;
+   */
+  cols: number;
+
+  /**
+   * @generated from field: uint32 rows = 6;
+   */
+  rows: number;
+};
+
+/**
+ * Describes the message aven.v1.OpenTerminal.
+ * Use `create(OpenTerminalSchema)` to create a new message.
+ */
+export const OpenTerminalSchema: GenMessage<OpenTerminal> = /*@__PURE__*/
+  messageDesc(file_aven_v1_orchestration, 4);
+
+/**
  * @generated from message aven.v1.WorkerStart
  */
 export type WorkerStart = Message<"aven.v1.WorkerStart"> & {
@@ -270,7 +332,7 @@ export type WorkerStart = Message<"aven.v1.WorkerStart"> & {
  * Use `create(WorkerStartSchema)` to create a new message.
  */
 export const WorkerStartSchema: GenMessage<WorkerStart> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 4);
+  messageDesc(file_aven_v1_orchestration, 5);
 
 /**
  * One worker started by a coordinator (orchestration worker-start).
@@ -355,7 +417,7 @@ export type Dispatch = Message<"aven.v1.Dispatch"> & {
  * Use `create(DispatchSchema)` to create a new message.
  */
 export const DispatchSchema: GenMessage<Dispatch> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 5);
+  messageDesc(file_aven_v1_orchestration, 6);
 
 /**
  * @generated from message aven.v1.DispatchList
@@ -372,7 +434,7 @@ export type DispatchList = Message<"aven.v1.DispatchList"> & {
  * Use `create(DispatchListSchema)` to create a new message.
  */
 export const DispatchListSchema: GenMessage<DispatchList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 6);
+  messageDesc(file_aven_v1_orchestration, 7);
 
 /**
  * @generated from message aven.v1.ListDispatchesRequest
@@ -397,7 +459,7 @@ export type ListDispatchesRequest = Message<"aven.v1.ListDispatchesRequest"> & {
  * Use `create(ListDispatchesRequestSchema)` to create a new message.
  */
 export const ListDispatchesRequestSchema: GenMessage<ListDispatchesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 7);
+  messageDesc(file_aven_v1_orchestration, 8);
 
 /**
  * @generated from message aven.v1.StopDispatchRequest
@@ -414,7 +476,7 @@ export type StopDispatchRequest = Message<"aven.v1.StopDispatchRequest"> & {
  * Use `create(StopDispatchRequestSchema)` to create a new message.
  */
 export const StopDispatchRequestSchema: GenMessage<StopDispatchRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 8);
+  messageDesc(file_aven_v1_orchestration, 9);
 
 /**
  * @generated from message aven.v1.OrchestrationMessage
@@ -493,7 +555,7 @@ export type OrchestrationMessage = Message<"aven.v1.OrchestrationMessage"> & {
  * Use `create(OrchestrationMessageSchema)` to create a new message.
  */
 export const OrchestrationMessageSchema: GenMessage<OrchestrationMessage> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 9);
+  messageDesc(file_aven_v1_orchestration, 10);
 
 /**
  * @generated from message aven.v1.OrchestrationMessageList
@@ -510,7 +572,7 @@ export type OrchestrationMessageList = Message<"aven.v1.OrchestrationMessageList
  * Use `create(OrchestrationMessageListSchema)` to create a new message.
  */
 export const OrchestrationMessageListSchema: GenMessage<OrchestrationMessageList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 10);
+  messageDesc(file_aven_v1_orchestration, 11);
 
 /**
  * @generated from message aven.v1.SendOrchestrationMessage
@@ -565,7 +627,7 @@ export type SendOrchestrationMessage = Message<"aven.v1.SendOrchestrationMessage
  * Use `create(SendOrchestrationMessageSchema)` to create a new message.
  */
 export const SendOrchestrationMessageSchema: GenMessage<SendOrchestrationMessage> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 11);
+  messageDesc(file_aven_v1_orchestration, 12);
 
 /**
  * @generated from message aven.v1.CheckOrchestrationMessages
@@ -591,7 +653,7 @@ export type CheckOrchestrationMessages = Message<"aven.v1.CheckOrchestrationMess
  * Use `create(CheckOrchestrationMessagesSchema)` to create a new message.
  */
 export const CheckOrchestrationMessagesSchema: GenMessage<CheckOrchestrationMessages> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 12);
+  messageDesc(file_aven_v1_orchestration, 13);
 
 /**
  * For the UI: messages on this daemon, newest first.
@@ -617,7 +679,7 @@ export type ListOrchestrationMessagesRequest = Message<"aven.v1.ListOrchestratio
  * Use `create(ListOrchestrationMessagesRequestSchema)` to create a new message.
  */
 export const ListOrchestrationMessagesRequestSchema: GenMessage<ListOrchestrationMessagesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 13);
+  messageDesc(file_aven_v1_orchestration, 14);
 
 /**
  * @generated from message aven.v1.MarkOrchestrationMessagesReadRequest
@@ -634,7 +696,7 @@ export type MarkOrchestrationMessagesReadRequest = Message<"aven.v1.MarkOrchestr
  * Use `create(MarkOrchestrationMessagesReadRequestSchema)` to create a new message.
  */
 export const MarkOrchestrationMessagesReadRequestSchema: GenMessage<MarkOrchestrationMessagesReadRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 14);
+  messageDesc(file_aven_v1_orchestration, 15);
 
 /**
  * @generated from message aven.v1.GetOrchestrationSettingsRequest
@@ -647,7 +709,7 @@ export type GetOrchestrationSettingsRequest = Message<"aven.v1.GetOrchestrationS
  * Use `create(GetOrchestrationSettingsRequestSchema)` to create a new message.
  */
 export const GetOrchestrationSettingsRequestSchema: GenMessage<GetOrchestrationSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 15);
+  messageDesc(file_aven_v1_orchestration, 16);
 
 /**
  * @generated from message aven.v1.SetOrchestrationSettingsRequest
@@ -674,7 +736,7 @@ export type SetOrchestrationSettingsRequest = Message<"aven.v1.SetOrchestrationS
  * Use `create(SetOrchestrationSettingsRequestSchema)` to create a new message.
  */
 export const SetOrchestrationSettingsRequestSchema: GenMessage<SetOrchestrationSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 16);
+  messageDesc(file_aven_v1_orchestration, 17);
 
 /**
  * Per-machine, kept by that machine's daemon.
@@ -727,7 +789,7 @@ export type OrchestrationSettings = Message<"aven.v1.OrchestrationSettings"> & {
  * Use `create(OrchestrationSettingsSchema)` to create a new message.
  */
 export const OrchestrationSettingsSchema: GenMessage<OrchestrationSettings> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 17);
+  messageDesc(file_aven_v1_orchestration, 18);
 
 /**
  * @generated from message aven.v1.GetAgentSkillsRequest
@@ -740,7 +802,7 @@ export type GetAgentSkillsRequest = Message<"aven.v1.GetAgentSkillsRequest"> & {
  * Use `create(GetAgentSkillsRequestSchema)` to create a new message.
  */
 export const GetAgentSkillsRequestSchema: GenMessage<GetAgentSkillsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 18);
+  messageDesc(file_aven_v1_orchestration, 19);
 
 /**
  * @generated from message aven.v1.AgentSkillState
@@ -776,7 +838,7 @@ export type AgentSkillState = Message<"aven.v1.AgentSkillState"> & {
  * Use `create(AgentSkillStateSchema)` to create a new message.
  */
 export const AgentSkillStateSchema: GenMessage<AgentSkillState> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 19);
+  messageDesc(file_aven_v1_orchestration, 20);
 
 /**
  * @generated from message aven.v1.AgentSkills
@@ -793,7 +855,7 @@ export type AgentSkills = Message<"aven.v1.AgentSkills"> & {
  * Use `create(AgentSkillsSchema)` to create a new message.
  */
 export const AgentSkillsSchema: GenMessage<AgentSkills> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 20);
+  messageDesc(file_aven_v1_orchestration, 21);
 
 /**
  * Writes or removes the Aven skill for one agent CLI; only from the user's
@@ -818,7 +880,7 @@ export type InstallAgentSkillRequest = Message<"aven.v1.InstallAgentSkillRequest
  * Use `create(InstallAgentSkillRequestSchema)` to create a new message.
  */
 export const InstallAgentSkillRequestSchema: GenMessage<InstallAgentSkillRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_orchestration, 21);
+  messageDesc(file_aven_v1_orchestration, 22);
 
 /**
  * @generated from enum aven.v1.DispatchStatus

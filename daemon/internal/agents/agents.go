@@ -432,6 +432,7 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	if err != nil {
 		return nil, rpc.InvalidArgument("%v", err)
 	}
+	l.parentSession = req.GetParentSessionId()
 	// Stored with the agent: what it runs unattended is visible, and a
 	// later restart of it can start it the same way.
 	a.SkipPermissions = l.skip
@@ -563,6 +564,9 @@ func (s *Service) run(ctx context.Context, a *avenv1.Agent, k kindDef, l *launch
 		Rows:       clamp16(rows),
 		Title:      k.name,
 		AgentID:    a.Id,
+		// Only the first start has a parent: a restart takes the ended
+		// tab's place.
+		ParentSessionID: l.parentSession,
 	})
 	if err != nil {
 		s.update(context.WithoutCancel(ctx), a.Id, func(a *avenv1.Agent) {

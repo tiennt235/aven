@@ -62,6 +62,7 @@ case "$prompt" in
   printf '%s\n' "$line" > "$AVEN_E2E_OUT/notice.txt"
   aven orchestration check --json > "$AVEN_E2E_OUT/check.json" 2> "$AVEN_E2E_OUT/check.err"
   aven terminal read current --lines 5 > "$AVEN_E2E_OUT/read.txt" 2>&1
+  aven terminal open --cmd 'echo opened-$((40+2))' --title "dev" --json > "$AVEN_E2E_OUT/open.json" 2> "$AVEN_E2E_OUT/open.err"
   read -r line
   ;;
 esac
@@ -244,6 +245,26 @@ func TestEndToEndWorkerStartAndDone(t *testing.T) {
 	}
 	if !strings.Contains(string(read), "orchestration message") {
 		t.Fatalf("terminal read = %q", read)
+	}
+	// terminal open: a shell beside the coordinator's terminal, running --cmd.
+	var opened avenv1.Session
+	if b := waitFile(t, filepath.Join(out, "open.json"), 10*time.Second); protoJSON(b, &opened) != nil {
+		errOut, _ := os.ReadFile(filepath.Join(out, "open.err"))
+		t.Fatalf("open.json %q (stderr %s)", b, errOut)
+	}
+	if opened.GetParentSessionId() != coord.GetSessionId() || opened.GetWorktreeId() != coord.GetWorktreeId() || opened.GetTitle() != "dev" {
+		t.Fatalf("opened = %v", &opened)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		tail, _ := terms.Tail(opened.GetId(), 1<<16)
+		if bytes.Contains(tail.Data, []byte("opened-42")) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("--cmd did not run: %q", tail.Data)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

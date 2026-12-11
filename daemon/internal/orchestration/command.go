@@ -2,12 +2,15 @@ package orchestration
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/stats"
 )
 
@@ -85,6 +88,8 @@ func describe(req *avenv1.AgentCommandRequest) (name, target string) {
 		return "terminal_send", cmd.TerminalSend.GetSessionId()
 	case *avenv1.AgentCommandRequest_KillSession:
 		return "kill_session", cmd.KillSession.GetSessionId()
+	case *avenv1.AgentCommandRequest_OpenTerminal:
+		return "open_terminal", cmd.OpenTerminal.GetWorktreeId()
 	case *avenv1.AgentCommandRequest_WorkerStart:
 		return "worker_start", cmd.WorkerStart.GetTaskTitle()
 	case *avenv1.AgentCommandRequest_SendMessage:
@@ -181,7 +186,7 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		}
 		a, err := s.ag.Start(ctx, &avenv1.StartAgentRequest{
 			WorktreeId: wt.GetId(), Kind: r.GetKind(), Profile: r.GetProfile(), Prompt: r.GetPrompt(),
-			Cols: r.GetCols(), Rows: r.GetRows(), ParentAgentId: c.agentID,
+			Cols: r.GetCols(), Rows: r.GetRows(), ParentAgentId: c.agentID, ParentSessionId: c.sessionID,
 		})
 		if err != nil {
 			return nil, err
@@ -199,6 +204,13 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 			return nil, err
 		}
 		return nil, s.ag.Stop(ctx, id)
+
+	case *avenv1.AgentCommandRequest_OpenTerminal:
+		sess, err := s.openTerminal(ctx, c, cmd.OpenTerminal, st)
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Session{Session: sess}}, nil
 
 	case *avenv1.AgentCommandRequest_TerminalSend:
 		r := cmd.TerminalSend
@@ -233,6 +245,95 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		return dispatchFrame(d), nil
 	}
 	return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "unknown agent command")
+}
+
+// openTerminal starts a shell in a worktree for an agent (`aven terminal
+// open`), with the caller's terminal as its parent, and types the command
+// into it when one is given.
+func (s *Service) openTerminal(ctx context.Context, c *caller, r *avenv1.OpenTerminal, st *avenv1.OrchestrationSettings) (*avenv1.Session, error) {
+	wt, err := s.resolveWorktree(ctx, c, r.GetWorktreeId())
+	if err != nil {
+		return nil, err
+	}
+	cwd, err := insideWorktree(wt.GetPath(), r.GetCwd())
+	if err != nil {
+		return nil, err
+	}
+	if strings.ContainsAny(r.GetCommand(), "\r\n") {
+		return nil, rpc.InvalidArgument("--cmd is one line; put several commands in a script")
+	}
+	if len(r.GetTitle()) > 200 {
+		return nil, rpc.InvalidArgument("--title is longer than 200 bytes")
+	}
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
+	if err := s.checkMemory(st, "a terminal"); err != nil {
+		return nil, err
+	}
+	if c.sessionID != "" {
+		n := 0
+		for _, ss := range s.terms.List("") {
+			if ss.GetParentSessionId() == c.sessionID && ss.GetAgentId() == "" && ss.GetState() != avenv1.SessionState_SESSION_STATE_EXITED {
+				n++
+			}
+		}
+		if n >= MaxOpenTerminals {
+			return nil, rpc.FailedPrecondition("not opening a terminal: this terminal already has %d open (at most %d); close one with aven terminal close", n, MaxOpenTerminals)
+		}
+	}
+	sess, err := s.terms.Create(ctx, sessions.CreateOptions{
+		WorktreeID: wt.GetId(), Cwd: cwd, Cols: clampSize(r.GetCols()), Rows: clampSize(r.GetRows()),
+		Title: r.GetTitle(), ParentSessionID: c.sessionID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if cmd := r.GetCommand(); cmd != "" {
+		// The PTY holds the line until the shell reads it.
+		if err := s.terms.Write(sess.GetId(), []byte(cmd+"\r")); err != nil {
+			return nil, err
+		}
+	}
+	return sess, nil
+}
+
+// insideWorktree resolves --cwd against the worktree root (relative paths
+// are inside it) and refuses a directory outside it, symlinks followed.
+// Empty stays empty: the worktree root.
+func insideWorktree(root, dir string) (string, error) {
+	if dir == "" {
+		return "", nil
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(root, dir)
+	}
+	dir = filepath.Clean(dir)
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		realRoot = filepath.Clean(root)
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", rpc.InvalidArgument("--cwd %s does not exist", dir)
+		}
+		return "", rpc.InvalidArgument("--cwd %s: %v", dir, err)
+	}
+	if real != realRoot && !strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
+		return "", rpc.InvalidArgument("--cwd %s is outside the worktree %s", dir, root)
+	}
+	if fi, err := os.Stat(real); err != nil || !fi.IsDir() {
+		return "", rpc.InvalidArgument("--cwd %s is not a directory", dir)
+	}
+	return dir, nil
+}
+
+// clampSize keeps a terminal size from the CLI in range; 0 is the default.
+func clampSize(v uint32) uint16 {
+	if v > 1000 {
+		return 1000
+	}
+	return uint16(v)
 }
 
 func (s *Service) removeWorktree(ctx context.Context, c *caller, r *avenv1.AgentRemoveWorktree) error {

@@ -21,7 +21,7 @@ func TestHelpAndSkills(t *testing.T) {
 	if code, out, _ := run(t); code != 0 || !strings.Contains(out, "orchestration") {
 		t.Fatalf("help: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "terminal", "--help"); code != 0 || !strings.Contains(out, "aven terminal wait") {
+	if code, out, _ := run(t, "terminal", "--help"); code != 0 || !strings.Contains(out, "aven terminal wait") || !strings.Contains(out, "aven terminal open") {
 		t.Fatalf("terminal help: %d %q", code, out)
 	}
 	if code, out, _ := run(t, "skills", "get", "orchestration"); code != 0 || !strings.HasPrefix(out, "# Aven orchestration") {
@@ -43,6 +43,9 @@ func TestUsageAndErrors(t *testing.T) {
 		t.Fatalf("%d %q", code, errs)
 	}
 	if code, _, errs := run(t, "worktree", "remove"); code != 1 || !strings.Contains(errs, "name the worktree") {
+		t.Fatalf("%d %q", code, errs)
+	}
+	if code, _, errs := run(t, "terminal", "open", "pnpm", "dev"); code != 1 || !strings.Contains(errs, "--cmd") {
 		t.Fatalf("%d %q", code, errs)
 	}
 	// No daemon: a JSON error on stderr with --json.

@@ -175,12 +175,21 @@ func (s *Service) checkStart(ctx context.Context, c *caller, st *avenv1.Orchestr
 			return 0, rpc.FailedPrecondition("not starting an agent: %d of at most %d are running (Settings › Agents)", n, limit)
 		}
 	}
-	if min := st.GetMinFreeMemoryBytes(); min > 0 {
-		if free, ok := s.freeMemory(); ok && free < min {
-			return 0, rpc.FailedPrecondition("not starting an agent: %s free, below the %s threshold (Settings › Agents)", FormatGB(free), FormatGB(min))
-		}
+	if err := s.checkMemory(st, "an agent"); err != nil {
+		return 0, err
 	}
 	return depth, nil
+}
+
+// checkMemory refuses a start (what: "an agent", "a terminal") while the
+// machine's free memory is below the setting.
+func (s *Service) checkMemory(st *avenv1.OrchestrationSettings, what string) error {
+	if min := st.GetMinFreeMemoryBytes(); min > 0 {
+		if free, ok := s.freeMemory(); ok && free < min {
+			return rpc.FailedPrecondition("not starting %s: %s free, below the %s threshold (Settings › Agents)", what, FormatGB(free), FormatGB(min))
+		}
+	}
+	return nil
 }
 
 // WorkerStart creates (or picks) the worktree, starts the worker agent
@@ -258,7 +267,7 @@ func (s *Service) WorkerStart(ctx context.Context, c *caller, r *avenv1.WorkerSt
 		Kind:          kind,
 		Profile:       profile,
 		Prompt:        Preamble(d, depth < MaxDepth) + r.GetSpec(),
-		ParentAgentId: c.agentID,
+		ParentAgentId: c.agentID, ParentSessionId: c.sessionID,
 	})
 	if err != nil {
 		if created {

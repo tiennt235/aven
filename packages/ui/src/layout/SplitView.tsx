@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { Icon } from "../icons.js";
 import { MenuButton, MenuItem } from "../primitives/Menu.js";
-import { dropZone, equalize, focus, groups, insertIndex, moveTab, resize, splitWith, type Group, type Layout, type Node, type Split, type TabKey, type Zone } from "./tree.js";
+import { dropZone, equalize, focus, groups, insertIndex, MIN_H, MIN_W, moveTab, resize, splitWith, type Group, type Layout, type Node, type Split, type TabKey, type Zone } from "./tree.js";
 
 /** A tab's content: rendered once, kept mounted, and moved between groups without remounting. */
 export interface PaneSpec {
@@ -13,9 +13,6 @@ export interface PaneSpec {
 
 type Target = { group: string; kind: "strip"; index: number; x: number } | { group: string; kind: "body"; zone: Zone };
 
-/** Smallest group: 160px wide, 96px tall. */
-const MIN_W = 160;
-const MIN_H = 96;
 /** Under this much travel a press on a tab stays a click. */
 const DRAG_PX = 5;
 
@@ -37,6 +34,7 @@ export function SplitView({
   panes,
   ghost,
   groupLabel,
+  groupNew,
   onMoved,
 }: {
   layout: Layout;
@@ -54,6 +52,8 @@ export function SplitView({
   ghost: (key: TabKey) => ReactNode;
   /** A group's name in the phone switcher: its tab in front. */
   groupLabel: (g: Group) => string;
+  /** Whether a group holds a tab marked new (the switcher button shows the mark when another group does). */
+  groupNew?: (g: Group) => boolean;
   /** After a drop moved a tab: focus its pane. */
   onMoved?: (key: TabKey) => void;
 }) {
@@ -214,7 +214,7 @@ export function SplitView({
         onPointerDownCapture={() => focusGroup(g.id)}
       >
         <div className="wt-tabbar" data-role="bar" onPointerDown={onStripPointerDown}>
-          {narrow && many ? <GroupSwitcher all={all} current={g} label={groupLabel} onPick={focusGroup} /> : null}
+          {narrow && many ? <GroupSwitcher all={all} current={g} label={groupLabel} fresh={all.filter((x) => x.id !== g.id && groupNew?.(x)).length} onPick={focusGroup} /> : null}
           {renderStrip(g, n, all.length)}
           {t?.kind === "strip" ? <div className="drop-marker" style={{ left: t.x }} aria-hidden /> : null}
         </div>
@@ -294,10 +294,21 @@ function Slot({ host }: { host: HTMLDivElement }) {
 }
 
 /** Phones: which group shows. */
-function GroupSwitcher({ all, current, label, onPick }: { all: Group[]; current: Group; label: (g: Group) => string; onPick: (id: string) => void }) {
+function GroupSwitcher({ all, current, label, fresh, onPick }: { all: Group[]; current: Group; label: (g: Group) => string; fresh: number; onPick: (id: string) => void }) {
   const n = all.indexOf(current) + 1;
   return (
-    <MenuButton label={`${n}/${all.length}`} buttonLabel={`Group ${n} of ${all.length}: switch group`} menuLabel="Tab groups" buttonClassName="group-switch" menuClassName="group-switch-menu">
+    <MenuButton
+      label={
+        fresh > 0 ? (
+          <>
+            {`${n}/${all.length}`}
+            <span className="tab-new-mark" aria-hidden />
+          </>
+        ) : (
+          `${n}/${all.length}`
+        )
+      }
+      buttonLabel={`Group ${n} of ${all.length}: switch group${fresh > 0 ? `, ${fresh} with new tabs` : ""}`} menuLabel="Tab groups" buttonClassName="group-switch" menuClassName="group-switch-menu">
       {(close) =>
         all.map((g, i) => (
           <MenuItem

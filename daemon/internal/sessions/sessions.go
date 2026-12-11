@@ -80,6 +80,10 @@ type CreateOptions struct {
 	// Instant marks a host session started without a project or worktree
 	// (the instant-session button). It cannot have a WorktreeID.
 	Instant bool
+	// ParentSessionID: the terminal that opened this one through the
+	// `aven` CLI. Kept only when it is a live session in the same
+	// worktree; otherwise the new session has no parent.
+	ParentSessionID string
 }
 
 // Output is one chunk of session output. The last value on a Watch channel
@@ -263,6 +267,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		CreatedAtUnixMs: time.Now().UnixMilli(),
 		AgentId:         opts.AgentID,
 		Instant:         opts.Instant,
+		ParentSessionId: m.liveParent(opts.ParentSessionID, opts.WorktreeID),
 	})
 	snap := s.snapshot()
 	// Insert and publish under m.mu, so a Forget of this id publishes its
@@ -289,6 +294,24 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 	go s.writeLoop()
 	go s.run()
 	return snap, nil
+}
+
+// liveParent returns id when it names a running session of worktreeID
+// (not an instant one), else "".
+func (m *Manager) liveParent(id, worktreeID string) string {
+	if id == "" || worktreeID == "" {
+		return ""
+	}
+	p, err := m.get(id)
+	if err != nil {
+		return ""
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.exited || p.info.GetWorktreeId() != worktreeID {
+		return ""
+	}
+	return id
 }
 
 // cwd picks the working directory: opts.Cwd, else the worktree, else home.

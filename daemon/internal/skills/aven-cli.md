@@ -27,6 +27,7 @@ uncommitted changes or with commits not in the project's base branch.
 ## Terminals
 ```sh
 aven terminal list [--worktree W]
+aven terminal open --cmd "pnpm dev" --title "dev server"   # a shell beside yours
 aven terminal read agt_123 --lines 80          # last lines, escape codes removed
 aven terminal send ses_456 --text "npm test"   # types the text, then Enter
 aven terminal wait ses_456 --for exit --timeout 600
@@ -36,6 +37,12 @@ aven terminal close ses_456
 ```
 `wait` follows output produced after it starts; exit status 2 means it
 timed out.
+
+`open` starts a shell in your worktree (`--worktree`, `--cwd` inside it)
+and types `--cmd` into it. Aven shows it beside your terminal without the
+user arranging anything: your first one to the right, later ones stacked
+below it. At most 8 of yours are open at a time; close the ones you are
+done with (`aven terminal close`).
 
 ## Agents
 ```sh
@@ -48,7 +55,9 @@ aven agent stop agt_123
 Agents you start record you as their parent; the user sees who started
 what in Aven and can stop any of them. They run with the user's settings
 for permission prompts; `agent start` takes no CLI arguments. Starting one
-follows the same limits as a worker (free memory, cap, depth 2).
+follows the same limits as a worker (free memory, cap, depth 2). One
+started in your own worktree opens beside your terminal, like `terminal
+open`.
 
 ## Rules
 - Everything you do through `aven` is logged and shown to the user.

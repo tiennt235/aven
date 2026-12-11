@@ -494,11 +494,17 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	acc.Register(srv)
 
 	// Telegram bridge: a bot paired with this daemon (docs/specs/telegram.md).
-	// AVEN_TELEGRAM_API points it at a fake Bot API (integration tests).
-	tg, err := telegram.New(ctx, db, telegram.Options{
+	// AVEN_TELEGRAM_API points it at a fake Bot API and
+	// AVEN_TELEGRAM_TOKEN_FILE keeps the token out of the keychain
+	// (integration tests).
+	tgOpts := telegram.Options{
 		DataDir: dataDir, APIBase: os.Getenv("AVEN_TELEGRAM_API"), Events: bus, Assistant: asst,
 		OpenURL: acc.URL, Hostname: hostname, Log: log,
-	})
+	}
+	if f := os.Getenv("AVEN_TELEGRAM_TOKEN_FILE"); f != "" {
+		tgOpts.Tokens = telegram.FileTokens(f)
+	}
+	tg, err := telegram.New(ctx, db, tgOpts)
 	if err != nil {
 		return nil, err
 	}

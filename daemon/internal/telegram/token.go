@@ -172,3 +172,7 @@ func defaultTokenStore(dataDir string) TokenStore {
 	}
 	return file
 }
+
+// FileTokens keeps the token in a 0600 file at path (tests, and machines
+// without a keychain).
+func FileTokens(path string) TokenStore { return fileStore{path: path} }

@@ -43,6 +43,7 @@ agent id (its terminal), or `current`.
 | `terminal list` | `--worktree W` | sessions |
 | `terminal open` | `--worktree W` (default current) `--cmd C` `--title T` `--cwd DIR` `--keep` | Session: a shell in the worktree with the caller's terminal as its parent (placement below); `--cmd` (one line) is typed into it with Enter, and the shell stays after it ends; `--cwd` (relative to where `aven` runs) must be inside the worktree, symlinks followed. It closes by itself when the shell exits 0 (below); `--keep` keeps it. Same switch and free-memory guard as `agent start`; at most 8 live terminals opened per caller terminal |
 | `terminal read` | `<term>` `--lines N` (default 50) `--raw` | the last N lines of the screen as the user sees it (below); `--raw`: the raw output with escape sequences stripped instead. `--json` adds `rendered` and `altScreen` |
+| `terminal log` | `<term>` | the absolute path of the terminal's plain-text log (below); `--json` prints `{path, bytes, rotated}`. Fails with NOT_FOUND for a terminal without one (a user's terminal, an agent's, or a log deleted after 7 days) and FAILED_PRECONDITION for a live terminal that keeps none |
 | `terminal send` | `<term>` `--text T` `--enter` (or `--no-enter`; default enter) | types text, then Enter after 150 ms (agent TUIs treat a fast trailing CR as part of a paste) |
 | `terminal wait` | `<term>` `--for exit\|quiet\|regex` `--pattern RE` `--quiet-ms N` (default 3000) `--timeout S` (default 600) | exit status 0 when met, 2 on timeout; `--json` prints `{met, reason, exitCode}`. Regex matching below |
 | `terminal close` | `<term>` (`current`: the caller's own) | closes the session: its tab goes in every client. Only the caller's own terminal and ones it or its descendants opened (Close only your own); an agent's terminal stops the agent. On `current` it prints "Closing this terminal" and exits 0; the terminal ends 500 ms later |
@@ -69,6 +70,41 @@ most every 250 ms while output comes. The screen holds text from before the
 wait, so a screen match counts only when the pattern matches more often
 than it did at the start (or at its fewest since), so text that was
 already showing does not end the wait.
+
+**When to open a terminal.** `terminal open` is for long-running processes
+the user benefits from watching: dev servers, watch builds, log tails, a
+REPL the user may type into. Wait for one to be ready with `terminal wait
+--for regex --pattern "…"`. Anything whose output the agent needs to reason
+about (tests, builds, lint, migrations, one-off commands) runs in the
+agent's own shell tool, because its output then comes back to the agent
+directly instead of through `read`'s screen of the last lines.
+
+**The log of an opened terminal (`terminal log`).** Every terminal opened
+with `terminal open` (`CreateOptions.Log`) writes its whole output as plain
+text to `<data dir>/logs/sessions/<session id>.log` (`~/.aven/...` or
+`$AVEN_HOME/...`, on the terminal's machine), so the agent searches it with
+its own Read/Grep tools after the scrollback (2 MiB) has moved on or the
+terminal has closed. User terminals and agent terminals keep none.
+
+- Plain text, written as output arrives (`daemon/internal/termlog`): escape
+  sequences are stripped by a streaming stripper that keeps its state
+  across writes (a sequence split between two reads is still removed);
+  other control characters but tab are dropped; trailing spaces trimmed;
+  invalid UTF-8 replaced. A carriage return followed by more text starts
+  the line over, so a progress bar redrawn thousands of times leaves its
+  last state as one line. A line goes to the file when it ends (newline),
+  or at 64 KiB; the line in progress is written when the terminal exits.
+- Capped: once the file would pass 50 MiB it moves to `<id>.log.1`
+  (replacing an older one) and a new `<id>.log` starts, so the newest 50 to
+  100 MiB are kept. Directory mode 0700, files 0600.
+- Kept 7 days after the last write: avend deletes older logs (with their
+  `.1`) when it starts and daily, except those of running terminals.
+- A hand-off (`upgrade_daemon`) carries the log with the session: the new
+  daemon reopens the file and keeps appending, starting from the line the
+  old one held unwritten.
+- `read_session_log {session_id}` answers `session_log {path, bytes,
+  rotated}`; it also finds the log of a terminal the daemon has forgotten
+  (one that closed by itself).
 
 ### agent
 | Command | Flags | Result |

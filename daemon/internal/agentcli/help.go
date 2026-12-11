@@ -13,7 +13,7 @@ const helpText = `aven: drive Aven from an agent's terminal (worktrees, terminal
 Usage: aven <group> <command> [flags] [--json]
 
   worktree       list | create | remove
-  terminal       list | open | read | send | wait | close
+  terminal       list | open | read | log | send | wait | close
   agent          list | status | start | stop
   orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
   skills         list | get aven-cli | get orchestration
@@ -35,6 +35,7 @@ aven worktree remove <worktree> [--force] [--delete-branch]
 	"terminal": `aven terminal list [--worktree W]
 aven terminal open [--worktree current] [--cmd C] [--title T] [--cwd DIR] [--keep]
 aven terminal read <terminal> [--lines 50] [--raw]
+aven terminal log <terminal>
 aven terminal send <terminal> --text T [--no-enter]
 aven terminal wait <terminal> --for exit|quiet|regex [--pattern RE] [--quiet-ms 3000] [--timeout 600]
 aven terminal close <terminal>
@@ -47,6 +48,12 @@ aven terminal close <terminal>
   it. --cwd stays inside the worktree. At most 8 open per terminal.
   It closes by itself when its shell exits with status 0; a failure keeps
   it open for the user to read. --keep keeps it open regardless.
+  Its whole output is kept as plain text: log prints the file's path
+  (--json: path, bytes, rotated) for your own search tools. Past 50 MiB
+  the older half moves to <path>.1; logs go 7 days after the last line.
+  Open terminals only for long-running processes the user benefits from
+  watching (dev servers, watch builds, log tails); run tests, builds and
+  one-off commands in your own shell, where their output comes back to you.
   close works on your own terminal ("current") and on terminals you or
   your children opened; others are the user's to close.
 `,

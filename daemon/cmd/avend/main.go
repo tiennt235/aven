@@ -361,6 +361,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	defer proj.Close()
 	go proj.RunActivity(ctx)
 	terms = sessions.New(bus, proj)
+	terms.SetLogDir(filepath.Join(dataDir, "logs", "sessions"))
 	terms.OnActivity(func(id string) { proj.TouchWorktree(id, projects.ActivityTerminal) })
 	defer terms.Close() // does nothing after a hand-off
 	var lost []string
@@ -387,6 +388,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 			agentsResume = &agents.HandoffState{}
 		}
 	}
+	go terms.RunLogCleanup(ctx)
 	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj, Setups: proj, Resume: agentsResume})
 	if err != nil {
 		return nil, err

@@ -77,6 +77,8 @@ message ClientFrame {
     KillSessionRequest kill_session = 35;
     // Answered with session_output: the newest buffered output.
     ReadSessionTailRequest read_session_tail = 36;
+    // Answered with session_log: where the terminal's plain-text log is.
+    ReadSessionLogRequest read_session_log = 37;
 
     // Agents (agents.proto)
     ListAgentKindsRequest list_agent_kinds = 40;
@@ -261,6 +263,7 @@ message ServerFrame {
     Session session = 30;
     SessionList session_list = 31;
     SessionOutput session_output = 32;
+    SessionLog session_log = 33;
 
     AgentKindList agent_kind_list = 40;
     Agent agent = 41;

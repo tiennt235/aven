@@ -4,6 +4,7 @@ package rpc
 
 import (
 	"context"
+	"google.golang.org/protobuf/proto"
 	"io"
 	"log/slog"
 	"net"
@@ -57,21 +58,53 @@ func TestStopAcceptingQueuesNewClientsForTheNextServer(t *testing.T) {
 	}
 
 	oldSrv.StopAccepting()
+	// A client dials and asks for the version, reconnecting when a server
+	// refuses it with StatusServiceRestart, as real clients do. An Accept
+	// already under way can still take a connection after StopAccepting
+	// (holdListener.Accept); the old server must then refuse it, never
+	// serve it.
 	type dialed struct {
-		ws  *websocket.Conn
-		err error
+		ws      *websocket.Conn
+		version string
+		err     error
 	}
 	got := make(chan dialed, 1)
 	go func() {
 		hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return DialLocal(ctx, sock) }}}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		ws, _, err := websocket.Dial(ctx, "ws://avend"+Path, &websocket.DialOptions{HTTPClient: hc})
-		got <- dialed{ws, err}
+		probe, _ := proto.Marshal(&avenv1.ClientFrame{Id: 1, Call: &avenv1.ClientFrame_GetInfo{GetInfo: &avenv1.GetInfoRequest{}}})
+		for {
+			ws, _, err := websocket.Dial(ctx, "ws://avend"+Path, &websocket.DialOptions{HTTPClient: hc})
+			if err != nil {
+				got <- dialed{err: err}
+				return
+			}
+			if err := ws.Write(ctx, websocket.MessageBinary, probe); err != nil {
+				ws.CloseNow()
+				continue
+			}
+			_, b, err := ws.Read(ctx)
+			if websocket.CloseStatus(err) == StatusServiceRestart {
+				ws.CloseNow()
+				continue
+			}
+			if err != nil {
+				got <- dialed{err: err}
+				return
+			}
+			var f avenv1.ServerFrame
+			if err := proto.Unmarshal(b, &f); err != nil {
+				got <- dialed{err: err}
+				return
+			}
+			got <- dialed{ws: ws, version: f.GetGetInfo().GetVersion()}
+			return
+		}
 	}()
 	select {
 	case d := <-got:
-		t.Fatalf("the old server took a connection after StopAccepting: %v", d.err)
+		t.Fatalf("a client was answered after StopAccepting: version %q, err %v", d.version, d.err)
 	case <-time.After(300 * time.Millisecond):
 	}
 	if v := info(c1); v != "old" {
@@ -93,10 +126,9 @@ func TestStopAcceptingQueuesNewClientsForTheNextServer(t *testing.T) {
 	if d.err != nil {
 		t.Fatalf("queued client: %v", d.err)
 	}
-	c2 := &TestClient{t: t, ws: d.ws}
 	defer d.ws.CloseNow()
-	if v := info(c2); v != "new" {
-		t.Fatalf("queued client served by %q", v)
+	if d.version != "new" {
+		t.Fatalf("queued client served by %q", d.version)
 	}
 }
 

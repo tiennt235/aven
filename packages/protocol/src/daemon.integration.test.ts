@@ -478,7 +478,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     const off = await client.getTelegram();
     expect(off.tokenSet).toBe(false);
     await expect(client.setTelegramToken("not a token")).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
-    const on = await client.setTelegramToken("123456789:AAHintegrationintegrationintegr1234");
+    const on = await client.setTelegramToken("123456789:" + "AAHintegrationintegrationintegr1234");
     expect(on).toMatchObject({ tokenSet: true, botUsername: "box_bot", enabled: true, tokenStorage: "file" });
     expect(JSON.stringify(on)).not.toContain("AAHintegration");
     const p = await client.createTelegramPairing();

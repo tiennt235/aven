@@ -19,7 +19,8 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/store"
 )
 
-const testToken = "123456789:AAHtestTOKENtestTOKENtestTOKEN12345"
+// Fake bot tokens are split so secret scanners do not report test data.
+const testToken = "123456789:" + "AAHtestTOKENtestTOKENtestTOKEN12345"
 
 // call is one request the fake Bot API got.
 type call struct {

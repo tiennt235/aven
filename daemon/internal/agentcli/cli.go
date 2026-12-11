@@ -204,11 +204,25 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 func one(pos []string, what string) (string, error) {
 	switch len(pos) {
 	case 1:
+		// An empty argument ("$ID" unset) never means "current".
+		if strings.TrimSpace(pos[0]) == "" {
+			return "", &usageError{emptyHint(what)}
+		}
 		return pos[0], nil
 	case 0:
 		return "", &usageError{"name the " + what}
 	}
 	return "", &usageError{"one " + what + " only"}
+}
+
+func emptyHint(what string) string {
+	switch what {
+	case "terminal":
+		return "name a terminal: an id, an agent id, or current"
+	case "agent":
+		return "name an agent: an id, or current"
+	}
+	return "name the " + what
 }
 
 func jsonMarshal(v any) ([]byte, error) {
@@ -355,7 +369,9 @@ func (r *runner) worktree(ctx context.Context, sub string, args []string) error 
 // id (its terminal) or a session id.
 func (r *runner) sessionOf(ctx context.Context, sel string) (string, error) {
 	switch {
-	case sel == "current" || sel == "":
+	case strings.TrimSpace(sel) == "":
+		return "", &usageError{emptyHint("terminal")}
+	case sel == "current":
 		if r.env.SessionID == "" {
 			return "", errors.New("not in an Aven terminal (AVEN_SESSION_ID is not set): name the terminal")
 		}
@@ -429,9 +445,12 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 		if err != nil {
 			return 1, err
 		}
+		// No argument reads this terminal; an empty one is refused.
 		sel := "current"
 		if len(pos) > 0 {
-			sel = pos[0]
+			if sel, err = one(pos, "terminal"); err != nil {
+				return 1, err
+			}
 		}
 		id, err := r.sessionOf(ctx, sel)
 		if err != nil {

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { AgentStatus, SessionState, type Agent, type Session } from "@aven/protocol";
 
 /**
  * Worktree terminal tabs closed with "Keep running in background": the
@@ -62,4 +63,29 @@ export function useHiddenTabs(): ReadonlySet<string> {
     hiddenTabs,
     hiddenTabs,
   );
+}
+
+const RANK: Partial<Record<AgentStatus, number>> = {
+  [AgentStatus.NEEDS_INPUT]: 0,
+  [AgentStatus.WORKING]: 1,
+  [AgentStatus.STARTING]: 1,
+  [AgentStatus.IDLE]: 2,
+};
+
+/**
+ * The worktree's main agent session, to show when the worktree is opened
+ * with nothing in its main area: a live agent session (not a plain shell,
+ * not an ended one) that needs input, else one running, else the most
+ * recent idle one; the newest wins within a rank.
+ */
+export function mainAgentSession(sessions: readonly Session[], agents: ReadonlyMap<string, Agent>): Session | undefined {
+  let best: { s: Session; rank: number } | undefined;
+  for (const s of sessions) {
+    if (!s.agentId || s.state === SessionState.EXITED) continue;
+    const a = agents.get(s.agentId);
+    const rank = a ? RANK[a.status] : undefined;
+    if (rank === undefined) continue;
+    if (!best || rank < best.rank || (rank === best.rank && s.createdAtUnixMs > best.s.createdAtUnixMs)) best = { s, rank };
+  }
+  return best?.s;
 }

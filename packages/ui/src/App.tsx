@@ -972,7 +972,6 @@ export function App({
                     worktree={worktree}
                     onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
                     onCopyUrl={copyUrl}
-                    fallback={<EmptyState>Nothing in this worktree is listening on a port.</EmptyState>}
                   />
                 }
                 portsFoot={

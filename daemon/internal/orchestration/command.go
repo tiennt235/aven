@@ -195,7 +195,10 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 
 	case *avenv1.AgentCommandRequest_StopAgent:
 		id := cmd.StopAgent.GetAgentId()
-		if id == "" || id == "current" {
+		if strings.TrimSpace(id) == "" {
+			return nil, errNoAgentNamed
+		}
+		if id == "current" {
 			if c.agentID == "" {
 				return nil, rpc.InvalidArgument("this terminal runs no agent Aven started: name the agent, or close the terminal with aven terminal close current")
 			}
@@ -469,10 +472,19 @@ func (s *Service) resolveWorktree(ctx context.Context, c *caller, sel string) (*
 	return MatchWorktree(list, sel)
 }
 
+// Empty selectors are refused: only the literal "current" means the caller,
+// so a script whose variable came out empty cannot close its own terminal.
+var (
+	errNoTerminalNamed = rpc.InvalidArgument("name a terminal: an id, an agent id, or current")
+	errNoAgentNamed    = rpc.InvalidArgument("name an agent: an id, or current")
+)
+
 // resolveSession: a session id, an agent id (its terminal) or "current".
 func (s *Service) resolveSession(ctx context.Context, c *caller, sel string) (string, error) {
 	switch {
-	case sel == "" || sel == "current":
+	case strings.TrimSpace(sel) == "":
+		return "", errNoTerminalNamed
+	case sel == "current":
 		if c.sessionID == "" {
 			return "", rpc.InvalidArgument("no terminal named")
 		}

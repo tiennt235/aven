@@ -81,7 +81,7 @@ if (params.has("routes")) {
   const n = Number(params.get("routes")) || 1;
   const names = ["iPhone", "iPad", "Pixel 8", "work-laptop", "studio-mac"];
   daemon.remoteAccess = { ...daemon.remoteAccess, enabled: true, bindAddress: "100.101.102.103", port: 7420, urls: ["http://100.101.102.103:7420/"],
-    interfaces: [...daemon.remoteAccess.interfaces, { $typeName: "aven.v1.NetworkInterface", name: "utun0", addresses: ["100.96.0.39"], isTailscale: false, tailscaleAddresses: [] }],
+    interfaces: [...daemon.remoteAccess.interfaces, { $typeName: "aven.v1.NetworkInterface", name: "utun0", addresses: ["100.96.0.39"], isTailscale: false, tailscaleAddresses: [], userspace: false }],
     misroutedPeers: names.slice(0, n).map((name, i) => ({ $typeName: "aven.v1.MisroutedPeer", name, address: `100.101.2.${3 + i}`, interface: "utun0", vpn: "Cloudflare WARP", vpnRange: "100.96.0.0/12", os: "iOS", paired: i === 0 })) };
 }
 

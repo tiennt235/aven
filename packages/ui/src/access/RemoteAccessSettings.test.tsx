@@ -218,14 +218,15 @@ describe("RemoteAccessSettings", () => {
       expect(qr.querySelector("path")?.getAttribute("d")).toMatch(/^M4 4h1/);
       expect(decode(qrMatrix("http://100.101.102.103:7420/pair#secret-1"))).toBe("http://100.101.102.103:7420/pair#secret-1");
       expect(screen.getByLabelText("Pairing code").textContent).toBe("ABCD-2341");
-      expect(screen.getByText("Expires in 5:00")).toBeTruthy();
+      // The ticking countdown is not a live region (read out every second).
+      expect(screen.getByText("Expires in 5:00").closest("[aria-live], [role=status]")).toBeNull();
 
       t = NOW + 61_000;
       await act(() => vi.advanceTimersByTimeAsync(1000));
       expect(screen.getByText("Expires in 3:59")).toBeTruthy();
       t = NOW + 5 * 60_000;
       await act(() => vi.advanceTimersByTimeAsync(1000));
-      expect(screen.getByText("This code expired.")).toBeTruthy();
+      expect(screen.getByRole("status").textContent).toBe("This code expired.");
       fireEvent.click(screen.getByRole("button", { name: "New code" }));
       t = NOW;
       await waitFor(() => expect(screen.getByLabelText("Pairing code").textContent).toBe("ABCD-2342"));

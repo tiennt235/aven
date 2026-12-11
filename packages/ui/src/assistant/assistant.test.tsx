@@ -305,6 +305,61 @@ describe("Aven assistant panel", () => {
     expect(document.querySelector(".shell")!.classList.contains("asst-open")).toBe(false);
   });
 
+  // The shell never scrolls (DESIGN.md, "Layout"); scripts/check-shell-scroll.cjs checks it with real layout.
+  it("focuses the composer without scrolling anything, on open and on New thread", async () => {
+    const { d } = seeded();
+    start(d);
+    await loaded();
+    const calls: (FocusOptions | undefined)[] = [];
+    const realFocus = HTMLTextAreaElement.prototype.focus;
+    HTMLTextAreaElement.prototype.focus = function (this: HTMLTextAreaElement, o?: FocusOptions) {
+      calls.push(o);
+      return realFocus.call(this, o);
+    };
+    try {
+      await openPanel();
+      expect(document.activeElement).toBe(composer());
+      fireEvent.click(thePanel().getByRole("button", { name: "New thread" }));
+      expect(calls.length).toBeGreaterThanOrEqual(2);
+      expect(calls.every((o) => o?.preventScroll === true)).toBe(true);
+    } finally {
+      HTMLTextAreaElement.prototype.focus = realFocus;
+    }
+  });
+
+  it("the phone sheet follows the visual viewport, so the composer stays above the keyboard", async () => {
+    window.matchMedia = (q: string) => ({ ...realMatchMedia(q), matches: q === "(max-width: 720px)" || q === "(max-width: 1024px)" });
+    const vv = Object.assign(new EventTarget(), { offsetTop: 0, height: 844 });
+    const real = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
+    try {
+      const { d } = seeded();
+      start(d);
+      await screen.findByRole("button", { name: "Menu" });
+      fireEvent.keyDown(document.body, { key: "j", code: "KeyJ", ctrlKey: true });
+      await waitFor(() => expect(panel()).not.toBeNull());
+      const sheet = panel()!;
+      expect(sheet.style.getPropertyValue("--vv-h")).toBe("844px");
+      // The keyboard opens: iOS shrinks and pans the visual viewport, not the layout one.
+      act(() => {
+        Object.assign(vv, { offsetTop: 120, height: 400 });
+        vv.dispatchEvent(new Event("resize"));
+      });
+      expect(sheet.style.getPropertyValue("--vv-top")).toBe("120px");
+      expect(sheet.style.getPropertyValue("--vv-h")).toBe("400px");
+      expect(sheet.hasAttribute("data-keyboard")).toBe(true);
+      act(() => {
+        Object.assign(vv, { offsetTop: 0, height: 844 });
+        vv.dispatchEvent(new Event("scroll"));
+      });
+      expect(sheet.style.getPropertyValue("--vv-h")).toBe("844px");
+      expect(sheet.hasAttribute("data-keyboard")).toBe(false);
+    } finally {
+      if (real) Object.defineProperty(window, "visualViewport", real);
+      else delete (window as { visualViewport?: unknown }).visualViewport;
+    }
+  });
+
   it("restores the last thread on reopen and after a reload", async () => {
     const { d } = seeded();
     const view = start(d);

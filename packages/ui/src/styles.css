@@ -175,6 +175,12 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* The shell never scrolls; regions do (DESIGN.md, "Layout"). clip, not hidden: a hidden box can still be
+   scrolled by focus() or scrollIntoView, which shifted the whole app up when something overflowed it. */
+html, body, #root { overflow: clip; }
+html { overscroll-behavior: none; }
+/* Region scrollers keep the wheel and touch scroll that reaches their end (no chaining to what is behind). */
+.sidebar-scroll, .main, .notice-list, .viewer-body, .modal-body, .search-results, .tree-scroll { overscroll-behavior: contain; }
 body { background: var(--background); color: var(--foreground); }
 button, input, select, textarea { font-family: inherit; }
 input[type="checkbox"], input[type="radio"], progress { accent-color: var(--aven-accent); }

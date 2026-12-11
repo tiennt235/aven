@@ -45,11 +45,12 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
   const input = useRef<HTMLTextAreaElement>(null);
   const [mode, setMode] = useState<"chat" | "history">("chat");
   useOverlay(root, sheet);
+  useVisualViewport(root, sheet);
 
   // Focus in on open, back where it was on close.
   useLayoutEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
     return () => {
       if (prev && prev.isConnected && prev !== document.body) prev.focus();
     };
@@ -94,7 +95,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
         e.preventDefault();
         if (mode === "history") {
           setMode("chat");
-          input.current?.focus();
+          input.current?.focus({ preventScroll: true });
         } else close();
       }}
     >
@@ -112,7 +113,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
           onClick={() => {
             store.newThread();
             setMode("chat");
-            input.current?.focus();
+            input.current?.focus({ preventScroll: true });
           }}
         />
         <IconButton
@@ -138,7 +139,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
           onOpen={(t) => {
             store.selectThread(t.id);
             setMode("chat");
-            input.current?.focus();
+            input.current?.focus({ preventScroll: true });
           }}
           onDelete={(t) => store.deleteThread(t.id)}
         />
@@ -357,4 +358,33 @@ function ResizeHandle({ width, onWidth }: { width: number; onWidth: (w: number) 
       onKeyDown={key}
     />
   );
+}
+
+/**
+ * The phone sheet covers the visual viewport, not the layout one: when the on-screen keyboard opens
+ * (iOS Safari does not resize the layout viewport, it pans the visual one), the sheet shrinks to the
+ * part above the keyboard so the composer stays in sight. The shell itself never scrolls for it.
+ */
+function useVisualViewport(ref: React.RefObject<HTMLElement | null>, active: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const vv = window.visualViewport;
+    if (!active || !el || !vv) return;
+    const sync = () => {
+      el.style.setProperty("--vv-top", `${vv.offsetTop}px`);
+      el.style.setProperty("--vv-h", `${vv.height}px`);
+      // The keyboard covers the home indicator, so its safe-area inset is not paid above the keyboard.
+      el.toggleAttribute("data-keyboard", window.innerHeight - vv.height > 80);
+    };
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+      el.style.removeProperty("--vv-top");
+      el.style.removeProperty("--vv-h");
+      el.removeAttribute("data-keyboard");
+    };
+  }, [ref, active]);
 }

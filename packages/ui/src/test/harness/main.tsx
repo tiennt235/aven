@@ -125,6 +125,17 @@ if (tgParam) {
 // Each remote's daemon gets the same bot state, so Settings › Telegram shows a remote with a bot too.
 if (tgParam) for (const r of daemon.remotes.values()) r.telegram = daemon.telegram;
 if (tgParam === "expiring") daemon.telegramPairingMs = 1000;
+// ?asstlong: Ask Aven opens on a long thread that ends in a create_theme card (⌘J; the shell must not scroll).
+if (params.has("asstlong")) {
+  const msgs = Array.from({ length: 24 }, (_, i) => ({
+    role: (i % 2 ? "assistant" : "user") as "user" | "assistant",
+    text: i % 2 ? `Answer ${i}: ${"The sidebar lists every machine, project and worktree; the status bar shows the daemon and agents. ".repeat(3)}` : `Question ${i}: what changed in the shell?`,
+  }));
+  const th = daemon.assistant.addThread("Make me a dusk theme", msgs);
+  const dusk = { name: "Dusk", mode: "dark", extends: "Aven Green", dark: { background: "#14121a", "aven-accent": "#b48cff" } };
+  daemon.assistant.addAction(th.id, msgs.length, { tool: "create_theme", title: "Create theme Dusk and apply it", machineName: "laptop (host)", paramsJson: JSON.stringify({ theme: dusk, apply: true }) });
+  localStorage.setItem("aven.assistant", JSON.stringify({ width: 400, threadId: th.id }));
+}
 const conn = fakeConnection(daemon);
 conn.connect();
 

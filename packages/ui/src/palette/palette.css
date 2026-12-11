@@ -5,7 +5,7 @@
 .modal.palette .modal-body { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 8px; overflow: hidden; }
 .palette-search { margin: 0 4px; }
 .palette-search .input { font-size: var(--text-md, 14px); padding-top: 8px; padding-bottom: 8px; }
-.palette-list { overflow-y: auto; max-height: min(420px, 56vh); }
+.palette-list { overscroll-behavior: contain; overflow-y: auto; max-height: min(420px, 56vh); }
 .palette-group + .palette-group { margin-top: 6px; }
 .palette-group-label { padding: 6px 12px 4px; font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-foreground); }
 .palette-item {

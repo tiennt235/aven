@@ -15,7 +15,7 @@
 .chg-head { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 4px 2px 12px; border-bottom: 1px solid var(--border); }
 .chg-summary { flex: 1; min-width: 0; font-size: var(--text-xs); color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chg-head .icon-btn { width: 28px; height: 28px; }
-.chg-groups { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 8px; }
+.chg-groups { overscroll-behavior: contain; flex: 1; min-height: 0; overflow: auto; padding: 4px 0 8px; }
 .chg-group + .chg-group { margin-top: 4px; }
 .chg-group-bar { display: flex; align-items: center; padding-right: var(--space-4); }
 .chg-group-bar .icon-btn { width: 24px; height: 24px; }
@@ -128,7 +128,7 @@
 .diff-actions .icon-btn { width: 28px; height: 28px; }
 .diff-facts { margin: 0; padding: 4px 12px; font-size: var(--text-xs); color: var(--muted-foreground); border-bottom: 1px solid var(--border); background: var(--surface-elevated); }
 .diff-notice { margin: 0; padding: 6px 12px; font-size: var(--text-xs); color: var(--warning); border-bottom: 1px solid var(--border); }
-.diff-body { flex: 1; min-height: 0; overflow: auto; }
+.diff-body { overscroll-behavior: contain; flex: 1; min-height: 0; overflow: auto; }
 .diff-body > .state-block { margin: 24px; }
 .diff-table {
   border-collapse: collapse; min-width: 100%; font-family: var(--font-code); font-size: var(--text-xs); line-height: 20px;

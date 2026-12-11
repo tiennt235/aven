@@ -9,6 +9,7 @@ The mark is the owner's logo. Nothing here is drawn by hand except
 | `aven-mark.svg` | Vector reconstruction of the mark, transparent background, viewBox `-475 -475 950 950` (the mark spans ±470). Two dark ribbons under two light ones, each pair 180° apart, drawn in a frame turned 45°. The source for every icon below. |
 | `aven-mark-on-light.svg` | The same drawing in the on-light tone (deeper greens) for light backgrounds. Generated. |
 | `aven-telegram-512.png` | The bot's profile photo (docs/telegram.md): the mark on the field inside Telegram's circle crop. Generated. |
+| `aven-social-1280x640.png` | GitHub's social preview (repo Settings › Social preview, uploaded by hand: GitHub has no API for it): the mark centred on the field, no text. Generated. |
 
 Generated elsewhere by the same script:
 

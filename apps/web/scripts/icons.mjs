@@ -198,3 +198,10 @@ write("apps/web/public/icon-maskable-512.png", png(bleed(512, 0.8), 512));
 write("apps/web/public/apple-touch-icon.png", png(bleed(180, 0.78), 180));
 // Telegram bot profile photo (docs/telegram.md): Telegram crops to a circle.
 write("brand/aven-telegram-512.png", png(bleed(512, 0.8), 512));
+// GitHub social preview (repo Settings › Social preview): 1280x640, the mark centred on the field, no text so the
+// render does not depend on installed fonts. 400px tall keeps it clear of the crops some sites make to a square.
+{
+  const [w, h, m] = [1280, 640, 400];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${FIELD}"/>${mark((w - m) / 2, (h - m) / 2, m)}</svg>`;
+  write("brand/aven-social-1280x640.png", png(svg, w));
+}

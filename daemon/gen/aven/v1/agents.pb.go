@@ -153,8 +153,11 @@ type AgentKind struct {
 	// The flag that skips the CLI's permission prompts (Claude Code:
 	// --dangerously-skip-permissions); empty when the kind has none.
 	SkipPermissionsFlag string `protobuf:"bytes,6,opt,name=skip_permissions_flag,json=skipPermissionsFlag,proto3" json:"skip_permissions_flag,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The AgentProfile.permission values this kind can apply, in picker
+	// order. AGENT_PERMISSION_AUTO only when the installed CLI has it.
+	Permissions   []AgentPermission `protobuf:"varint,7,rep,packed,name=permissions,proto3,enum=aven.v1.AgentPermission" json:"permissions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentKind) Reset() {
@@ -227,6 +230,13 @@ func (x *AgentKind) GetSkipPermissionsFlag() string {
 		return x.SkipPermissionsFlag
 	}
 	return ""
+}
+
+func (x *AgentKind) GetPermissions() []AgentPermission {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
 }
 
 type AgentKindList struct {
@@ -1231,14 +1241,15 @@ var File_aven_v1_agents_proto protoreflect.FileDescriptor
 
 const file_aven_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x14aven/v1/agents.proto\x12\aaven.v1\"\xc4\x01\n" +
+	"\x14aven/v1/agents.proto\x12\aaven.v1\x1a\x16aven/v1/profiles.proto\"\x80\x02\n" +
 	"\tAgentKind\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x18\n" +
 	"\acommand\x18\x03 \x01(\tR\acommand\x12\x1c\n" +
 	"\tinstalled\x18\x04 \x01(\bR\tinstalled\x12\x18\n" +
 	"\aversion\x18\x05 \x01(\tR\aversion\x122\n" +
-	"\x15skip_permissions_flag\x18\x06 \x01(\tR\x13skipPermissionsFlag\"9\n" +
+	"\x15skip_permissions_flag\x18\x06 \x01(\tR\x13skipPermissionsFlag\x12:\n" +
+	"\vpermissions\x18\a \x03(\x0e2\x18.aven.v1.AgentPermissionR\vpermissions\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
 	"\x15ListAgentKindsRequest\"\xd0\x06\n" +
@@ -1361,17 +1372,19 @@ var file_aven_v1_agents_proto_goTypes = []any{
 	(*GetAgentSettingsRequest)(nil), // 13: aven.v1.GetAgentSettingsRequest
 	(*SetAgentSettingsRequest)(nil), // 14: aven.v1.SetAgentSettingsRequest
 	(*AgentSettings)(nil),           // 15: aven.v1.AgentSettings
+	(AgentPermission)(0),            // 16: aven.v1.AgentPermission
 }
 var file_aven_v1_agents_proto_depIdxs = []int32{
-	2, // 0: aven.v1.AgentKindList.kinds:type_name -> aven.v1.AgentKind
-	0, // 1: aven.v1.Agent.status:type_name -> aven.v1.AgentStatus
-	1, // 2: aven.v1.Agent.setup_wait:type_name -> aven.v1.AgentSetupWait
-	5, // 3: aven.v1.AgentList.agents:type_name -> aven.v1.Agent
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	16, // 0: aven.v1.AgentKind.permissions:type_name -> aven.v1.AgentPermission
+	2,  // 1: aven.v1.AgentKindList.kinds:type_name -> aven.v1.AgentKind
+	0,  // 2: aven.v1.Agent.status:type_name -> aven.v1.AgentStatus
+	1,  // 3: aven.v1.Agent.setup_wait:type_name -> aven.v1.AgentSetupWait
+	5,  // 4: aven.v1.AgentList.agents:type_name -> aven.v1.Agent
+	5,  // [5:5] is the sub-list for method output_type
+	5,  // [5:5] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_agents_proto_init() }
@@ -1379,6 +1392,7 @@ func file_aven_v1_agents_proto_init() {
 	if File_aven_v1_agents_proto != nil {
 		return
 	}
+	file_aven_v1_profiles_proto_init()
 	file_aven_v1_agents_proto_msgTypes[7].OneofWrappers = []any{}
 	file_aven_v1_agents_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}

@@ -165,6 +165,9 @@ message ClientFrame {
     PreviewAgentProfileRequest preview_agent_profile = 113;
     // Answered with agent_profile_list; errors is always empty.
     ListProfileTemplatesRequest list_profile_templates = 114;
+    ListSkillChoicesRequest list_skill_choices = 115;
+    GetAgentMemoryRequest get_agent_memory = 116;
+    SetAgentMemoryRequest set_agent_memory = 117;
 
     // Knowledge vaults (knowledge.proto); host daemon.
     ListVaultsRequest list_vaults = 120;
@@ -311,6 +314,8 @@ message ServerFrame {
     AgentProfile agent_profile = 110;
     AgentProfileList agent_profile_list = 111;
     AgentProfilePreview agent_profile_preview = 112;
+    SkillChoiceList skill_choice_list = 113;
+    AgentMemory agent_memory = 114;
 
     Vault vault = 120;
     VaultList vault_list = 121;

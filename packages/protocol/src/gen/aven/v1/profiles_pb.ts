@@ -2,15 +2,15 @@
 // @generated from file aven/v1/profiles.proto (package aven.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file aven/v1/profiles.proto.
  */
 export const file_aven_v1_profiles: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Byb2ZpbGVzLnByb3RvEgdhdmVuLnYxIo8ECgxBZ2VudFByb2ZpbGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIMCgRraW5kGAMgASgJEg0KBW1vZGVsGAQgASgJEhUKDXN5c3RlbV9wcm9tcHQYBSABKAkSFgoOaW5pdGlhbF9wcm9tcHQYBiABKAkSOgoLbWNwX3NlcnZlcnMYByADKAsyJS5hdmVuLnYxLkFnZW50UHJvZmlsZS5NY3BTZXJ2ZXJzRW50cnkSFQoNYWxsb3dlZF90b29scxgIIAMoCRIYChBkaXNhbGxvd2VkX3Rvb2xzGAkgAygJEhcKD3Blcm1pc3Npb25fbW9kZRgKIAEoCRISCgpleHRyYV9hcmdzGAsgAygJEisKA2VudhgMIAMoCzIeLmF2ZW4udjEuQWdlbnRQcm9maWxlLkVudkVudHJ5EhQKDG5ld193b3JrdHJlZRgNIAEoCBIMCgRwYXRoGA4gASgJEh0KEHNraXBfcGVybWlzc2lvbnMYDyABKAhIAIgBARpFCg9NY3BTZXJ2ZXJzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuYXZlbi52MS5NY3BTZXJ2ZXI6AjgBGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCEwoRX3NraXBfcGVybWlzc2lvbnMi7wEKCU1jcFNlcnZlchIPCgdjb21tYW5kGAEgASgJEgwKBGFyZ3MYAiADKAkSKAoDZW52GAMgAygLMhsuYXZlbi52MS5NY3BTZXJ2ZXIuRW52RW50cnkSCwoDdXJsGAQgASgJEjAKB2hlYWRlcnMYBSADKAsyHy5hdmVuLnYxLk1jcFNlcnZlci5IZWFkZXJzRW50cnkaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJLChBBZ2VudFByb2ZpbGVMaXN0EicKCHByb2ZpbGVzGAEgAygLMhUuYXZlbi52MS5BZ2VudFByb2ZpbGUSDgoGZXJyb3JzGAIgAygJIhoKGExpc3RBZ2VudFByb2ZpbGVzUmVxdWVzdCIdChtMaXN0UHJvZmlsZVRlbXBsYXRlc1JlcXVlc3QiUQoXU2F2ZUFnZW50UHJvZmlsZVJlcXVlc3QSJgoHcHJvZmlsZRgBIAEoCzIVLmF2ZW4udjEuQWdlbnRQcm9maWxlEg4KBmNyZWF0ZRgCIAEoCCIpChlEZWxldGVBZ2VudFByb2ZpbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkiOgoaUHJldmlld0FnZW50UHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIOCgZwcm9tcHQYAiABKAkiqAEKE0FnZW50UHJvZmlsZVByZXZpZXcSDAoEYXJndhgBIAMoCRILCgNlbnYYAiADKAkSNgoFZmlsZXMYAyADKAsyJy5hdmVuLnYxLkFnZW50UHJvZmlsZVByZXZpZXcuRmlsZXNFbnRyeRIQCgh3YXJuaW5ncxgEIAMoCRosCgpGaWxlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
+  fileDesc("ChZhdmVuL3YxL3Byb2ZpbGVzLnByb3RvEgdhdmVuLnYxIoAFCgxBZ2VudFByb2ZpbGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIMCgRraW5kGAMgASgJEg0KBW1vZGVsGAQgASgJEhUKDXN5c3RlbV9wcm9tcHQYBSABKAkSFgoOaW5pdGlhbF9wcm9tcHQYBiABKAkSOgoLbWNwX3NlcnZlcnMYByADKAsyJS5hdmVuLnYxLkFnZW50UHJvZmlsZS5NY3BTZXJ2ZXJzRW50cnkSFQoNYWxsb3dlZF90b29scxgIIAMoCRIYChBkaXNhbGxvd2VkX3Rvb2xzGAkgAygJEhcKD3Blcm1pc3Npb25fbW9kZRgKIAEoCRISCgpleHRyYV9hcmdzGAsgAygJEisKA2VudhgMIAMoCzIeLmF2ZW4udjEuQWdlbnRQcm9maWxlLkVudkVudHJ5EhQKDG5ld193b3JrdHJlZRgNIAEoCBIMCgRwYXRoGA4gASgJEh0KEHNraXBfcGVybWlzc2lvbnMYDyABKAhIAIgBARIMCgRzb3VsGBAgASgJEiwKCnBlcm1pc3Npb24YESABKA4yGC5hdmVuLnYxLkFnZW50UGVybWlzc2lvbhIOCgZza2lsbHMYEiADKAkSDgoGbWVtb3J5GBMgASgIEhMKC21lbW9yeV9wYXRoGBQgASgJGkUKD01jcFNlcnZlcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5hdmVuLnYxLk1jcFNlcnZlcjoCOAEaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUITChFfc2tpcF9wZXJtaXNzaW9ucyKBAgoJTWNwU2VydmVyEg8KB2NvbW1hbmQYASABKAkSDAoEYXJncxgCIAMoCRIoCgNlbnYYAyADKAsyGy5hdmVuLnYxLk1jcFNlcnZlci5FbnZFbnRyeRILCgN1cmwYBCABKAkSMAoHaGVhZGVycxgFIAMoCzIfLmF2ZW4udjEuTWNwU2VydmVyLkhlYWRlcnNFbnRyeRIQCghkaXNhYmxlZBgGIAEoCBoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi4KDEhlYWRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIksKEEFnZW50UHJvZmlsZUxpc3QSJwoIcHJvZmlsZXMYASADKAsyFS5hdmVuLnYxLkFnZW50UHJvZmlsZRIOCgZlcnJvcnMYAiADKAkiGgoYTGlzdEFnZW50UHJvZmlsZXNSZXF1ZXN0Ih0KG0xpc3RQcm9maWxlVGVtcGxhdGVzUmVxdWVzdCJRChdTYXZlQWdlbnRQcm9maWxlUmVxdWVzdBImCgdwcm9maWxlGAEgASgLMhUuYXZlbi52MS5BZ2VudFByb2ZpbGUSDgoGY3JlYXRlGAIgASgIIikKGURlbGV0ZUFnZW50UHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCSI6ChpQcmV2aWV3QWdlbnRQcm9maWxlUmVxdWVzdBIMCgRuYW1lGAEgASgJEg4KBnByb21wdBgCIAEoCSKoAQoTQWdlbnRQcm9maWxlUHJldmlldxIMCgRhcmd2GAEgAygJEgsKA2VudhgCIAMoCRI2CgVmaWxlcxgDIAMoCzInLmF2ZW4udjEuQWdlbnRQcm9maWxlUHJldmlldy5GaWxlc0VudHJ5EhAKCHdhcm5pbmdzGAQgAygJGiwKCkZpbGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIwChdMaXN0U2tpbGxDaG9pY2VzUmVxdWVzdBIVCg1wcm9qZWN0X3BhdGhzGAEgAygJInoKC1NraWxsQ2hvaWNlEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSJAoGc291cmNlGAMgASgOMhQuYXZlbi52MS5Ta2lsbFNvdXJjZRIMCgRwYXRoGAQgASgJEhQKDHByb2plY3RfcGF0aBgFIAEoCSJMCg9Ta2lsbENob2ljZUxpc3QSJAoGc2tpbGxzGAEgAygLMhQuYXZlbi52MS5Ta2lsbENob2ljZRITCgtsaWJyYXJ5X2RpchgCIAEoCSIlChVHZXRBZ2VudE1lbW9yeVJlcXVlc3QSDAoEbmFtZRgBIAEoCSI2ChVTZXRBZ2VudE1lbW9yeVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIPCgdjb250ZW50GAIgASgJIk8KC0FnZW50TWVtb3J5EgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIPCgdjb250ZW50GAMgASgJEhMKC2xpbWl0X2J5dGVzGAQgASgNKqYBCg9BZ2VudFBlcm1pc3Npb24SIAocQUdFTlRfUEVSTUlTU0lPTl9VTlNQRUNJRklFRBAAEhgKFEFHRU5UX1BFUk1JU1NJT05fQVNLEAESIQodQUdFTlRfUEVSTUlTU0lPTl9BQ0NFUFRfRURJVFMQAhIZChVBR0VOVF9QRVJNSVNTSU9OX0FVVE8QAxIZChVBR0VOVF9QRVJNSVNTSU9OX0ZVTEwQBCqUAQoLU2tpbGxTb3VyY2USHAoYU0tJTExfU09VUkNFX1VOU1BFQ0lGSUVEEAASFQoRU0tJTExfU09VUkNFX0FWRU4QARIYChRTS0lMTF9TT1VSQ0VfTElCUkFSWRACEhwKGFNLSUxMX1NPVVJDRV9DTEFVREVfVVNFUhADEhgKFFNLSUxMX1NPVVJDRV9QUk9KRUNUEARCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
 
 /**
  * A reusable agent definition ("bot"). Stored as YAML files in
@@ -116,6 +116,47 @@ export type AgentProfile = Message<"aven.v1.AgentProfile"> & {
    * @generated from field: optional bool skip_permissions = 15;
    */
   skipPermissions?: boolean | undefined;
+
+  /**
+   * Who the agent is: persona, tone, values (markdown). Goes first in
+   * the system prompt, before system_prompt.
+   *
+   * @generated from field: string soul = 16;
+   */
+  soul: string;
+
+  /**
+   * Set: decides the agent's permissions, and permission_mode and
+   * skip_permissions are ignored. Unset: as before (see the enum).
+   *
+   * @generated from field: aven.v1.AgentPermission permission = 17;
+   */
+  permission: AgentPermission;
+
+  /**
+   * Skills given to this agent only, by name: Aven's own (aven-cli,
+   * orchestration) or a folder in ~/.aven/skills. Claude Code loads them
+   * from a per-agent plugin dir (--plugin-dir); other kinds ignore them.
+   *
+   * @generated from field: repeated string skills = 18;
+   */
+  skills: string[];
+
+  /**
+   * Keep a persistent memory file (memory_path): its contents go into the
+   * system prompt at start, and the agent is told to keep it up to date.
+   *
+   * @generated from field: bool memory = 19;
+   */
+  memory: boolean;
+
+  /**
+   * Where the memory file is (read only):
+   * ~/.aven/profiles/memory/<name>/MEMORY.md.
+   *
+   * @generated from field: string memory_path = 20;
+   */
+  memoryPath: string;
 };
 
 /**
@@ -157,6 +198,13 @@ export type McpServer = Message<"aven.v1.McpServer"> & {
    * @generated from field: map<string, string> headers = 5;
    */
   headers: { [key: string]: string };
+
+  /**
+   * Kept in the profile but not given to the CLI.
+   *
+   * @generated from field: bool disabled = 6;
+   */
+  disabled: boolean;
 };
 
 /**
@@ -324,4 +372,269 @@ export type AgentProfilePreview = Message<"aven.v1.AgentProfilePreview"> & {
  */
 export const AgentProfilePreviewSchema: GenMessage<AgentProfilePreview> = /*@__PURE__*/
   messageDesc(file_aven_v1_profiles, 8);
+
+/**
+ * Lists the skills an agent can be given on this machine, and those its
+ * CLI loads by itself.
+ *
+ * @generated from message aven.v1.ListSkillChoicesRequest
+ */
+export type ListSkillChoicesRequest = Message<"aven.v1.ListSkillChoicesRequest"> & {
+  /**
+   * Projects whose .claude/skills to list too.
+   *
+   * @generated from field: repeated string project_paths = 1;
+   */
+  projectPaths: string[];
+};
+
+/**
+ * Describes the message aven.v1.ListSkillChoicesRequest.
+ * Use `create(ListSkillChoicesRequestSchema)` to create a new message.
+ */
+export const ListSkillChoicesRequestSchema: GenMessage<ListSkillChoicesRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_profiles, 9);
+
+/**
+ * @generated from message aven.v1.SkillChoice
+ */
+export type SkillChoice = Message<"aven.v1.SkillChoice"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 2;
+   */
+  description: string;
+
+  /**
+   * @generated from field: aven.v1.SkillSource source = 3;
+   */
+  source: SkillSource;
+
+  /**
+   * The skill's folder; empty for Aven's own.
+   *
+   * @generated from field: string path = 4;
+   */
+  path: string;
+
+  /**
+   * For SKILL_SOURCE_PROJECT: the project it came from.
+   *
+   * @generated from field: string project_path = 5;
+   */
+  projectPath: string;
+};
+
+/**
+ * Describes the message aven.v1.SkillChoice.
+ * Use `create(SkillChoiceSchema)` to create a new message.
+ */
+export const SkillChoiceSchema: GenMessage<SkillChoice> = /*@__PURE__*/
+  messageDesc(file_aven_v1_profiles, 10);
+
+/**
+ * @generated from message aven.v1.SkillChoiceList
+ */
+export type SkillChoiceList = Message<"aven.v1.SkillChoiceList"> & {
+  /**
+   * @generated from field: repeated aven.v1.SkillChoice skills = 1;
+   */
+  skills: SkillChoice[];
+
+  /**
+   * ~/.aven/skills on this machine, created on demand.
+   *
+   * @generated from field: string library_dir = 2;
+   */
+  libraryDir: string;
+};
+
+/**
+ * Describes the message aven.v1.SkillChoiceList.
+ * Use `create(SkillChoiceListSchema)` to create a new message.
+ */
+export const SkillChoiceListSchema: GenMessage<SkillChoiceList> = /*@__PURE__*/
+  messageDesc(file_aven_v1_profiles, 11);
+
+/**
+ * An agent's memory file. The name need not be saved yet.
+ *
+ * @generated from message aven.v1.GetAgentMemoryRequest
+ */
+export type GetAgentMemoryRequest = Message<"aven.v1.GetAgentMemoryRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message aven.v1.GetAgentMemoryRequest.
+ * Use `create(GetAgentMemoryRequestSchema)` to create a new message.
+ */
+export const GetAgentMemoryRequestSchema: GenMessage<GetAgentMemoryRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_profiles, 12);
+
+/**
+ * Replaces the memory file; empty content deletes it (Clear memory).
+ * Content over AgentMemory.limit_bytes fails with INVALID_ARGUMENT.
+ *
+ * @generated from message aven.v1.SetAgentMemoryRequest
+ */
+export type SetAgentMemoryRequest = Message<"aven.v1.SetAgentMemoryRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string content = 2;
+   */
+  content: string;
+};
+
+/**
+ * Describes the message aven.v1.SetAgentMemoryRequest.
+ * Use `create(SetAgentMemoryRequestSchema)` to create a new message.
+ */
+export const SetAgentMemoryRequestSchema: GenMessage<SetAgentMemoryRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_profiles, 13);
+
+/**
+ * @generated from message aven.v1.AgentMemory
+ */
+export type AgentMemory = Message<"aven.v1.AgentMemory"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string content = 3;
+   */
+  content: string;
+
+  /**
+   * The most the file may hold; this much goes into the system prompt.
+   *
+   * @generated from field: uint32 limit_bytes = 4;
+   */
+  limitBytes: number;
+};
+
+/**
+ * Describes the message aven.v1.AgentMemory.
+ * Use `create(AgentMemorySchema)` to create a new message.
+ */
+export const AgentMemorySchema: GenMessage<AgentMemory> = /*@__PURE__*/
+  messageDesc(file_aven_v1_profiles, 14);
+
+/**
+ * How much an agent may do without asking (the Agents page's Permission
+ * picker). Each kind maps it to its own flags (daemon/internal/agents
+ * compile.go); AgentKind.permissions lists what the installed CLI supports.
+ *
+ * @generated from enum aven.v1.AgentPermission
+ */
+export enum AgentPermission {
+  /**
+   * Follows permission_mode and skip_permissions, else the machine
+   * setting (AgentSettings.skip_permissions): profiles saved before
+   * the picker keep working unchanged.
+   *
+   * @generated from enum value: AGENT_PERMISSION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The CLI's own prompts: it asks before commands and edits.
+   *
+   * @generated from enum value: AGENT_PERMISSION_ASK = 1;
+   */
+  ASK = 1,
+
+  /**
+   * File edits without asking; commands still ask (Claude Code
+   * acceptEdits, Codex --full-auto, Gemini --approval-mode auto_edit).
+   *
+   * @generated from enum value: AGENT_PERMISSION_ACCEPT_EDITS = 2;
+   */
+  ACCEPT_EDITS = 2,
+
+  /**
+   * The CLI approves or refuses each action itself after a safety
+   * review (Claude Code --permission-mode auto, when the installed
+   * version has it).
+   *
+   * @generated from enum value: AGENT_PERMISSION_AUTO = 3;
+   */
+  AUTO = 3,
+
+  /**
+   * No prompts: the kind's skip-permissions flag.
+   *
+   * @generated from enum value: AGENT_PERMISSION_FULL = 4;
+   */
+  FULL = 4,
+}
+
+/**
+ * Describes the enum aven.v1.AgentPermission.
+ */
+export const AgentPermissionSchema: GenEnum<AgentPermission> = /*@__PURE__*/
+  enumDesc(file_aven_v1_profiles, 0);
+
+/**
+ * @generated from enum aven.v1.SkillSource
+ */
+export enum SkillSource {
+  /**
+   * @generated from enum value: SKILL_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Built into avend (aven skills list).
+   *
+   * @generated from enum value: SKILL_SOURCE_AVEN = 1;
+   */
+  AVEN = 1,
+
+  /**
+   * ~/.aven/skills/<name>/SKILL.md: given only to agents that pick it.
+   *
+   * @generated from enum value: SKILL_SOURCE_LIBRARY = 2;
+   */
+  LIBRARY = 2,
+
+  /**
+   * Claude Code's user skills (~/.claude/skills): it loads them in every
+   * session.
+   *
+   * @generated from enum value: SKILL_SOURCE_CLAUDE_USER = 3;
+   */
+  CLAUDE_USER = 3,
+
+  /**
+   * A project's .claude/skills: Claude Code loads them in that project.
+   *
+   * @generated from enum value: SKILL_SOURCE_PROJECT = 4;
+   */
+  PROJECT = 4,
+}
+
+/**
+ * Describes the enum aven.v1.SkillSource.
+ */
+export const SkillSourceSchema: GenEnum<SkillSource> = /*@__PURE__*/
+  enumDesc(file_aven_v1_profiles, 1);
 

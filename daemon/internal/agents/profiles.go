@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,6 +25,8 @@ var (
 	// MCP server names and env/header keys become TOML bare keys in Codex
 	// -c overrides.
 	bareKeyRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	// A skill is a folder name: no separators, no leading dot.
+	skillNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 )
 
 // profileFile is the YAML form of an AgentProfile: the proto fields in
@@ -43,15 +46,41 @@ type profileFile struct {
 	Env             map[string]string        `yaml:"env,omitempty"`
 	NewWorktree     bool                     `yaml:"new_worktree,omitempty"`
 	// Pointer: an explicit false turns skipping off for this profile.
-	SkipPermissions *bool `yaml:"skip_permissions,omitempty"`
+	SkipPermissions *bool    `yaml:"skip_permissions,omitempty"`
+	Soul            string   `yaml:"soul,omitempty"`
+	Permission      string   `yaml:"permission,omitempty"`
+	Skills          []string `yaml:"skills,omitempty"`
+	Memory          bool     `yaml:"memory,omitempty"`
 }
 
 type mcpServerFile struct {
-	Command string            `yaml:"command,omitempty"`
-	Args    []string          `yaml:"args,omitempty"`
-	Env     map[string]string `yaml:"env,omitempty"`
-	URL     string            `yaml:"url,omitempty"`
-	Headers map[string]string `yaml:"headers,omitempty"`
+	Command  string            `yaml:"command,omitempty"`
+	Args     []string          `yaml:"args,omitempty"`
+	Env      map[string]string `yaml:"env,omitempty"`
+	URL      string            `yaml:"url,omitempty"`
+	Headers  map[string]string `yaml:"headers,omitempty"`
+	Disabled bool              `yaml:"disabled,omitempty"`
+}
+
+// permissionNames are AgentPermission values as profile files spell them.
+var permissionNames = map[avenv1.AgentPermission]string{
+	avenv1.AgentPermission_AGENT_PERMISSION_ASK:          "ask",
+	avenv1.AgentPermission_AGENT_PERMISSION_ACCEPT_EDITS: "accept-edits",
+	avenv1.AgentPermission_AGENT_PERMISSION_AUTO:         "auto",
+	avenv1.AgentPermission_AGENT_PERMISSION_FULL:         "full",
+}
+
+// parsePermission reads a profile file's permission; "" is unset.
+func parsePermission(s string) (avenv1.AgentPermission, error) {
+	if s == "" {
+		return avenv1.AgentPermission_AGENT_PERMISSION_UNSPECIFIED, nil
+	}
+	for v, name := range permissionNames {
+		if name == s {
+			return v, nil
+		}
+	}
+	return 0, fmt.Errorf("permission %q must be one of ask, accept-edits, auto, full", s)
 }
 
 func (f *profileFile) proto(path string) *avenv1.AgentProfile {
@@ -61,11 +90,12 @@ func (f *profileFile) proto(path string) *avenv1.AgentProfile {
 		AllowedTools: f.AllowedTools, DisallowedTools: f.DisallowedTools,
 		PermissionMode: f.PermissionMode, ExtraArgs: f.ExtraArgs, Env: f.Env,
 		NewWorktree: f.NewWorktree, Path: path, SkipPermissions: f.SkipPermissions,
+		Soul: f.Soul, Skills: f.Skills, Memory: f.Memory,
 	}
 	if len(f.McpServers) > 0 {
 		p.McpServers = map[string]*avenv1.McpServer{}
 		for name, m := range f.McpServers {
-			p.McpServers[name] = &avenv1.McpServer{Command: m.Command, Args: m.Args, Env: m.Env, Url: m.URL, Headers: m.Headers}
+			p.McpServers[name] = &avenv1.McpServer{Command: m.Command, Args: m.Args, Env: m.Env, Url: m.URL, Headers: m.Headers, Disabled: m.Disabled}
 		}
 	}
 	return p
@@ -78,11 +108,12 @@ func fileOf(p *avenv1.AgentProfile) *profileFile {
 		AllowedTools: p.GetAllowedTools(), DisallowedTools: p.GetDisallowedTools(),
 		PermissionMode: p.GetPermissionMode(), ExtraArgs: p.GetExtraArgs(), Env: p.GetEnv(),
 		NewWorktree: p.GetNewWorktree(), SkipPermissions: p.SkipPermissions,
+		Soul: p.GetSoul(), Permission: permissionNames[p.GetPermission()], Skills: p.GetSkills(), Memory: p.GetMemory(),
 	}
 	if len(p.GetMcpServers()) > 0 {
 		f.McpServers = map[string]mcpServerFile{}
 		for name, m := range p.GetMcpServers() {
-			f.McpServers[name] = mcpServerFile{Command: m.GetCommand(), Args: m.GetArgs(), Env: m.GetEnv(), URL: m.GetUrl(), Headers: m.GetHeaders()}
+			f.McpServers[name] = mcpServerFile{Command: m.GetCommand(), Args: m.GetArgs(), Env: m.GetEnv(), URL: m.GetUrl(), Headers: m.GetHeaders(), Disabled: m.GetDisabled()}
 		}
 	}
 	return f
@@ -99,6 +130,14 @@ func validateProfile(p *avenv1.AgentProfile) error {
 	}
 	if _, ok := findKind(p.GetKind()); !ok {
 		return fmt.Errorf("unknown kind %q", p.GetKind())
+	}
+	if _, ok := permissionNames[p.GetPermission()]; !ok && p.GetPermission() != avenv1.AgentPermission_AGENT_PERMISSION_UNSPECIFIED {
+		return fmt.Errorf("unknown permission %v", p.GetPermission())
+	}
+	for _, sk := range p.GetSkills() {
+		if !skillNameRE.MatchString(sk) {
+			return fmt.Errorf("skill name %q must match %s", sk, skillNameRE)
+		}
 	}
 	for name, m := range p.GetMcpServers() {
 		if !bareKeyRE.MatchString(name) {
@@ -128,7 +167,13 @@ func parseProfile(path string, data []byte) (*avenv1.AgentProfile, error) {
 		return nil, err
 	}
 	f.Name = strings.TrimSuffix(filepath.Base(path), ".yaml")
+	perm, err := parsePermission(f.Permission)
+	if err != nil {
+		return nil, err
+	}
 	p := f.proto(path)
+	p.Permission = perm
+	p.MemoryPath = filepath.Join(filepath.Dir(path), memoryDirName, f.Name, memoryFile)
 	if err := validateProfile(p); err != nil {
 		return nil, err
 	}
@@ -216,7 +261,8 @@ func (s *Service) SaveProfile(p *avenv1.AgentProfile, create bool) (*avenv1.Agen
 	return parseProfile(path, data)
 }
 
-// DeleteProfile removes <name>.yaml, or returns NOT_FOUND.
+// DeleteProfile removes <name>.yaml and the agent's memory, or returns
+// NOT_FOUND.
 func (s *Service) DeleteProfile(name string) error {
 	if !profileNameRE.MatchString(name) {
 		return rpc.InvalidArgument("invalid profile name %q", name)
@@ -225,7 +271,69 @@ func (s *Service) DeleteProfile(name string) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return rpc.NotFound("profile %q not found", name)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// A new agent of the same name starts with no memory.
+	return os.RemoveAll(filepath.Dir(s.memoryPath(name)))
+}
+
+// Agent memory: one markdown file per profile, next to the profiles.
+const (
+	memoryDirName = "memory"
+	memoryFile    = "MEMORY.md"
+	// MemoryLimit is the most a memory file may hold; that much goes into
+	// the system prompt (and must fit one argv string, 128 KiB on Linux).
+	MemoryLimit = 16 << 10
+)
+
+func (s *Service) memoryPath(name string) string {
+	return filepath.Join(s.opts.ProfilesDir, memoryDirName, name, memoryFile)
+}
+
+// readMemory returns the agent's memory, "" when it has none.
+func (s *Service) readMemory(name string) (string, error) {
+	b, err := os.ReadFile(s.memoryPath(name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	return string(b), err
+}
+
+// Memory returns an agent's memory file. The profile need not exist yet.
+func (s *Service) Memory(name string) (*avenv1.AgentMemory, error) {
+	if !profileNameRE.MatchString(name) {
+		return nil, rpc.InvalidArgument("invalid profile name %q", name)
+	}
+	content, err := s.readMemory(name)
+	if err != nil {
+		return nil, err
+	}
+	return &avenv1.AgentMemory{Name: name, Path: s.memoryPath(name), Content: content, LimitBytes: MemoryLimit}, nil
+}
+
+// SetMemory replaces an agent's memory file; empty content removes it.
+func (s *Service) SetMemory(name, content string) (*avenv1.AgentMemory, error) {
+	if !profileNameRE.MatchString(name) {
+		return nil, rpc.InvalidArgument("invalid profile name %q", name)
+	}
+	if len(content) > MemoryLimit {
+		return nil, rpc.InvalidArgument("memory is %d bytes; the limit is %d", len(content), MemoryLimit)
+	}
+	path := s.memoryPath(name)
+	if content == "" {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return nil, err
+		}
+		if err := writeFileAtomic(path, []byte(content), false); err != nil {
+			return nil, err
+		}
+	}
+	return s.Memory(name)
 }
 
 // PreviewProfile compiles a profile without writing or starting anything.
@@ -245,7 +353,11 @@ func (s *Service) PreviewProfile(ctx context.Context, name, prompt string) (*ave
 	if err != nil {
 		return nil, rpc.InvalidArgument("%v", err)
 	}
-	return &avenv1.AgentProfilePreview{Argv: l.argv, Env: l.env, Files: l.files, Warnings: l.warnings}, nil
+	files := maps.Clone(l.files)
+	for path, target := range l.links {
+		files[path] = "(link to " + target + ")"
+	}
+	return &avenv1.AgentProfilePreview{Argv: l.argv, Env: l.env, Files: files, Warnings: l.warnings}, nil
 }
 
 func (s *Service) profilePath(name string) string {

@@ -21,6 +21,134 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// How much an agent may do without asking (the Agents page's Permission
+// picker). Each kind maps it to its own flags (daemon/internal/agents
+// compile.go); AgentKind.permissions lists what the installed CLI supports.
+type AgentPermission int32
+
+const (
+	// Follows permission_mode and skip_permissions, else the machine
+	// setting (AgentSettings.skip_permissions): profiles saved before
+	// the picker keep working unchanged.
+	AgentPermission_AGENT_PERMISSION_UNSPECIFIED AgentPermission = 0
+	// The CLI's own prompts: it asks before commands and edits.
+	AgentPermission_AGENT_PERMISSION_ASK AgentPermission = 1
+	// File edits without asking; commands still ask (Claude Code
+	// acceptEdits, Codex --full-auto, Gemini --approval-mode auto_edit).
+	AgentPermission_AGENT_PERMISSION_ACCEPT_EDITS AgentPermission = 2
+	// The CLI approves or refuses each action itself after a safety
+	// review (Claude Code --permission-mode auto, when the installed
+	// version has it).
+	AgentPermission_AGENT_PERMISSION_AUTO AgentPermission = 3
+	// No prompts: the kind's skip-permissions flag.
+	AgentPermission_AGENT_PERMISSION_FULL AgentPermission = 4
+)
+
+// Enum value maps for AgentPermission.
+var (
+	AgentPermission_name = map[int32]string{
+		0: "AGENT_PERMISSION_UNSPECIFIED",
+		1: "AGENT_PERMISSION_ASK",
+		2: "AGENT_PERMISSION_ACCEPT_EDITS",
+		3: "AGENT_PERMISSION_AUTO",
+		4: "AGENT_PERMISSION_FULL",
+	}
+	AgentPermission_value = map[string]int32{
+		"AGENT_PERMISSION_UNSPECIFIED":  0,
+		"AGENT_PERMISSION_ASK":          1,
+		"AGENT_PERMISSION_ACCEPT_EDITS": 2,
+		"AGENT_PERMISSION_AUTO":         3,
+		"AGENT_PERMISSION_FULL":         4,
+	}
+)
+
+func (x AgentPermission) Enum() *AgentPermission {
+	p := new(AgentPermission)
+	*p = x
+	return p
+}
+
+func (x AgentPermission) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AgentPermission) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_profiles_proto_enumTypes[0].Descriptor()
+}
+
+func (AgentPermission) Type() protoreflect.EnumType {
+	return &file_aven_v1_profiles_proto_enumTypes[0]
+}
+
+func (x AgentPermission) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AgentPermission.Descriptor instead.
+func (AgentPermission) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{0}
+}
+
+type SkillSource int32
+
+const (
+	SkillSource_SKILL_SOURCE_UNSPECIFIED SkillSource = 0
+	// Built into avend (aven skills list).
+	SkillSource_SKILL_SOURCE_AVEN SkillSource = 1
+	// ~/.aven/skills/<name>/SKILL.md: given only to agents that pick it.
+	SkillSource_SKILL_SOURCE_LIBRARY SkillSource = 2
+	// Claude Code's user skills (~/.claude/skills): it loads them in every
+	// session.
+	SkillSource_SKILL_SOURCE_CLAUDE_USER SkillSource = 3
+	// A project's .claude/skills: Claude Code loads them in that project.
+	SkillSource_SKILL_SOURCE_PROJECT SkillSource = 4
+)
+
+// Enum value maps for SkillSource.
+var (
+	SkillSource_name = map[int32]string{
+		0: "SKILL_SOURCE_UNSPECIFIED",
+		1: "SKILL_SOURCE_AVEN",
+		2: "SKILL_SOURCE_LIBRARY",
+		3: "SKILL_SOURCE_CLAUDE_USER",
+		4: "SKILL_SOURCE_PROJECT",
+	}
+	SkillSource_value = map[string]int32{
+		"SKILL_SOURCE_UNSPECIFIED": 0,
+		"SKILL_SOURCE_AVEN":        1,
+		"SKILL_SOURCE_LIBRARY":     2,
+		"SKILL_SOURCE_CLAUDE_USER": 3,
+		"SKILL_SOURCE_PROJECT":     4,
+	}
+)
+
+func (x SkillSource) Enum() *SkillSource {
+	p := new(SkillSource)
+	*p = x
+	return p
+}
+
+func (x SkillSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SkillSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_profiles_proto_enumTypes[1].Descriptor()
+}
+
+func (SkillSource) Type() protoreflect.EnumType {
+	return &file_aven_v1_profiles_proto_enumTypes[1]
+}
+
+func (x SkillSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SkillSource.Descriptor instead.
+func (SkillSource) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{1}
+}
+
 // A reusable agent definition ("bot"). Stored as YAML files in
 // ~/.aven/profiles/<name>.yaml so users can edit and version them.
 // Starting an agent with a profile compiles it to the CLI's own flags;
@@ -54,8 +182,24 @@ type AgentProfile struct {
 	// (AgentSettings.skip_permissions), except that a profile with a
 	// permission_mode keeps that mode unless this is set to true.
 	SkipPermissions *bool `protobuf:"varint,15,opt,name=skip_permissions,json=skipPermissions,proto3,oneof" json:"skip_permissions,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Who the agent is: persona, tone, values (markdown). Goes first in
+	// the system prompt, before system_prompt.
+	Soul string `protobuf:"bytes,16,opt,name=soul,proto3" json:"soul,omitempty"`
+	// Set: decides the agent's permissions, and permission_mode and
+	// skip_permissions are ignored. Unset: as before (see the enum).
+	Permission AgentPermission `protobuf:"varint,17,opt,name=permission,proto3,enum=aven.v1.AgentPermission" json:"permission,omitempty"`
+	// Skills given to this agent only, by name: Aven's own (aven-cli,
+	// orchestration) or a folder in ~/.aven/skills. Claude Code loads them
+	// from a per-agent plugin dir (--plugin-dir); other kinds ignore them.
+	Skills []string `protobuf:"bytes,18,rep,name=skills,proto3" json:"skills,omitempty"`
+	// Keep a persistent memory file (memory_path): its contents go into the
+	// system prompt at start, and the agent is told to keep it up to date.
+	Memory bool `protobuf:"varint,19,opt,name=memory,proto3" json:"memory,omitempty"`
+	// Where the memory file is (read only):
+	// ~/.aven/profiles/memory/<name>/MEMORY.md.
+	MemoryPath    string `protobuf:"bytes,20,opt,name=memory_path,json=memoryPath,proto3" json:"memory_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentProfile) Reset() {
@@ -193,6 +337,41 @@ func (x *AgentProfile) GetSkipPermissions() bool {
 	return false
 }
 
+func (x *AgentProfile) GetSoul() string {
+	if x != nil {
+		return x.Soul
+	}
+	return ""
+}
+
+func (x *AgentProfile) GetPermission() AgentPermission {
+	if x != nil {
+		return x.Permission
+	}
+	return AgentPermission_AGENT_PERMISSION_UNSPECIFIED
+}
+
+func (x *AgentProfile) GetSkills() []string {
+	if x != nil {
+		return x.Skills
+	}
+	return nil
+}
+
+func (x *AgentProfile) GetMemory() bool {
+	if x != nil {
+		return x.Memory
+	}
+	return false
+}
+
+func (x *AgentProfile) GetMemoryPath() string {
+	if x != nil {
+		return x.MemoryPath
+	}
+	return ""
+}
+
 type McpServer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// stdio server
@@ -200,8 +379,10 @@ type McpServer struct {
 	Args    []string          `protobuf:"bytes,2,rep,name=args,proto3" json:"args,omitempty"`
 	Env     map[string]string `protobuf:"bytes,3,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// or remote server
-	Url           string            `protobuf:"bytes,4,opt,name=url,proto3" json:"url,omitempty"`
-	Headers       map[string]string `protobuf:"bytes,5,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Url     string            `protobuf:"bytes,4,opt,name=url,proto3" json:"url,omitempty"`
+	Headers map[string]string `protobuf:"bytes,5,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Kept in the profile but not given to the CLI.
+	Disabled      bool `protobuf:"varint,6,opt,name=disabled,proto3" json:"disabled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -269,6 +450,13 @@ func (x *McpServer) GetHeaders() map[string]string {
 		return x.Headers
 	}
 	return nil
+}
+
+func (x *McpServer) GetDisabled() bool {
+	if x != nil {
+		return x.Disabled
+	}
+	return false
 }
 
 type AgentProfileList struct {
@@ -622,11 +810,357 @@ func (x *AgentProfilePreview) GetWarnings() []string {
 	return nil
 }
 
+// Lists the skills an agent can be given on this machine, and those its
+// CLI loads by itself.
+type ListSkillChoicesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Projects whose .claude/skills to list too.
+	ProjectPaths  []string `protobuf:"bytes,1,rep,name=project_paths,json=projectPaths,proto3" json:"project_paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSkillChoicesRequest) Reset() {
+	*x = ListSkillChoicesRequest{}
+	mi := &file_aven_v1_profiles_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSkillChoicesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSkillChoicesRequest) ProtoMessage() {}
+
+func (x *ListSkillChoicesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_profiles_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSkillChoicesRequest.ProtoReflect.Descriptor instead.
+func (*ListSkillChoicesRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListSkillChoicesRequest) GetProjectPaths() []string {
+	if x != nil {
+		return x.ProjectPaths
+	}
+	return nil
+}
+
+type SkillChoice struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Name        string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Description string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	Source      SkillSource            `protobuf:"varint,3,opt,name=source,proto3,enum=aven.v1.SkillSource" json:"source,omitempty"`
+	// The skill's folder; empty for Aven's own.
+	Path string `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	// For SKILL_SOURCE_PROJECT: the project it came from.
+	ProjectPath   string `protobuf:"bytes,5,opt,name=project_path,json=projectPath,proto3" json:"project_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SkillChoice) Reset() {
+	*x = SkillChoice{}
+	mi := &file_aven_v1_profiles_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SkillChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SkillChoice) ProtoMessage() {}
+
+func (x *SkillChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_profiles_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SkillChoice.ProtoReflect.Descriptor instead.
+func (*SkillChoice) Descriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SkillChoice) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SkillChoice) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SkillChoice) GetSource() SkillSource {
+	if x != nil {
+		return x.Source
+	}
+	return SkillSource_SKILL_SOURCE_UNSPECIFIED
+}
+
+func (x *SkillChoice) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SkillChoice) GetProjectPath() string {
+	if x != nil {
+		return x.ProjectPath
+	}
+	return ""
+}
+
+type SkillChoiceList struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Skills []*SkillChoice         `protobuf:"bytes,1,rep,name=skills,proto3" json:"skills,omitempty"`
+	// ~/.aven/skills on this machine, created on demand.
+	LibraryDir    string `protobuf:"bytes,2,opt,name=library_dir,json=libraryDir,proto3" json:"library_dir,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SkillChoiceList) Reset() {
+	*x = SkillChoiceList{}
+	mi := &file_aven_v1_profiles_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SkillChoiceList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SkillChoiceList) ProtoMessage() {}
+
+func (x *SkillChoiceList) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_profiles_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SkillChoiceList.ProtoReflect.Descriptor instead.
+func (*SkillChoiceList) Descriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SkillChoiceList) GetSkills() []*SkillChoice {
+	if x != nil {
+		return x.Skills
+	}
+	return nil
+}
+
+func (x *SkillChoiceList) GetLibraryDir() string {
+	if x != nil {
+		return x.LibraryDir
+	}
+	return ""
+}
+
+// An agent's memory file. The name need not be saved yet.
+type GetAgentMemoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAgentMemoryRequest) Reset() {
+	*x = GetAgentMemoryRequest{}
+	mi := &file_aven_v1_profiles_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAgentMemoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAgentMemoryRequest) ProtoMessage() {}
+
+func (x *GetAgentMemoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_profiles_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAgentMemoryRequest.ProtoReflect.Descriptor instead.
+func (*GetAgentMemoryRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetAgentMemoryRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// Replaces the memory file; empty content deletes it (Clear memory).
+// Content over AgentMemory.limit_bytes fails with INVALID_ARGUMENT.
+type SetAgentMemoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Content       string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAgentMemoryRequest) Reset() {
+	*x = SetAgentMemoryRequest{}
+	mi := &file_aven_v1_profiles_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAgentMemoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAgentMemoryRequest) ProtoMessage() {}
+
+func (x *SetAgentMemoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_profiles_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAgentMemoryRequest.ProtoReflect.Descriptor instead.
+func (*SetAgentMemoryRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SetAgentMemoryRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SetAgentMemoryRequest) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+type AgentMemory struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Path    string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Content string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	// The most the file may hold; this much goes into the system prompt.
+	LimitBytes    uint32 `protobuf:"varint,4,opt,name=limit_bytes,json=limitBytes,proto3" json:"limit_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentMemory) Reset() {
+	*x = AgentMemory{}
+	mi := &file_aven_v1_profiles_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentMemory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentMemory) ProtoMessage() {}
+
+func (x *AgentMemory) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_profiles_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentMemory.ProtoReflect.Descriptor instead.
+func (*AgentMemory) Descriptor() ([]byte, []int) {
+	return file_aven_v1_profiles_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *AgentMemory) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AgentMemory) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *AgentMemory) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+func (x *AgentMemory) GetLimitBytes() uint32 {
+	if x != nil {
+		return x.LimitBytes
+	}
+	return 0
+}
+
 var File_aven_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_aven_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"\x16aven/v1/profiles.proto\x12\aaven.v1\"\xd3\x05\n" +
+	"\x16aven/v1/profiles.proto\x12\aaven.v1\"\xf2\x06\n" +
 	"\fAgentProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x12\n" +
@@ -645,20 +1179,29 @@ const file_aven_v1_profiles_proto_rawDesc = "" +
 	"\x03env\x18\f \x03(\v2\x1e.aven.v1.AgentProfile.EnvEntryR\x03env\x12!\n" +
 	"\fnew_worktree\x18\r \x01(\bR\vnewWorktree\x12\x12\n" +
 	"\x04path\x18\x0e \x01(\tR\x04path\x12.\n" +
-	"\x10skip_permissions\x18\x0f \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01\x1aQ\n" +
+	"\x10skip_permissions\x18\x0f \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01\x12\x12\n" +
+	"\x04soul\x18\x10 \x01(\tR\x04soul\x128\n" +
+	"\n" +
+	"permission\x18\x11 \x01(\x0e2\x18.aven.v1.AgentPermissionR\n" +
+	"permission\x12\x16\n" +
+	"\x06skills\x18\x12 \x03(\tR\x06skills\x12\x16\n" +
+	"\x06memory\x18\x13 \x01(\bR\x06memory\x12\x1f\n" +
+	"\vmemory_path\x18\x14 \x01(\tR\n" +
+	"memoryPath\x1aQ\n" +
 	"\x0fMcpServersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
 	"\x05value\x18\x02 \x01(\v2\x12.aven.v1.McpServerR\x05value:\x028\x01\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x13\n" +
-	"\x11_skip_permissions\"\xa9\x02\n" +
+	"\x11_skip_permissions\"\xc5\x02\n" +
 	"\tMcpServer\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12\x12\n" +
 	"\x04args\x18\x02 \x03(\tR\x04args\x12-\n" +
 	"\x03env\x18\x03 \x03(\v2\x1b.aven.v1.McpServer.EnvEntryR\x03env\x12\x10\n" +
 	"\x03url\x18\x04 \x01(\tR\x03url\x129\n" +
-	"\aheaders\x18\x05 \x03(\v2\x1f.aven.v1.McpServer.HeadersEntryR\aheaders\x1a6\n" +
+	"\aheaders\x18\x05 \x03(\v2\x1f.aven.v1.McpServer.HeadersEntryR\aheaders\x12\x1a\n" +
+	"\bdisabled\x18\x06 \x01(\bR\bdisabled\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
@@ -686,7 +1229,42 @@ const file_aven_v1_profiles_proto_rawDesc = "" +
 	"\n" +
 	"FilesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\">\n" +
+	"\x17ListSkillChoicesRequest\x12#\n" +
+	"\rproject_paths\x18\x01 \x03(\tR\fprojectPaths\"\xa8\x01\n" +
+	"\vSkillChoice\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12,\n" +
+	"\x06source\x18\x03 \x01(\x0e2\x14.aven.v1.SkillSourceR\x06source\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12!\n" +
+	"\fproject_path\x18\x05 \x01(\tR\vprojectPath\"`\n" +
+	"\x0fSkillChoiceList\x12,\n" +
+	"\x06skills\x18\x01 \x03(\v2\x14.aven.v1.SkillChoiceR\x06skills\x12\x1f\n" +
+	"\vlibrary_dir\x18\x02 \x01(\tR\n" +
+	"libraryDir\"+\n" +
+	"\x15GetAgentMemoryRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"E\n" +
+	"\x15SetAgentMemoryRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\tR\acontent\"p\n" +
+	"\vAgentMemory\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x18\n" +
+	"\acontent\x18\x03 \x01(\tR\acontent\x12\x1f\n" +
+	"\vlimit_bytes\x18\x04 \x01(\rR\n" +
+	"limitBytes*\xa6\x01\n" +
+	"\x0fAgentPermission\x12 \n" +
+	"\x1cAGENT_PERMISSION_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14AGENT_PERMISSION_ASK\x10\x01\x12!\n" +
+	"\x1dAGENT_PERMISSION_ACCEPT_EDITS\x10\x02\x12\x19\n" +
+	"\x15AGENT_PERMISSION_AUTO\x10\x03\x12\x19\n" +
+	"\x15AGENT_PERMISSION_FULL\x10\x04*\x94\x01\n" +
+	"\vSkillSource\x12\x1c\n" +
+	"\x18SKILL_SOURCE_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11SKILL_SOURCE_AVEN\x10\x01\x12\x18\n" +
+	"\x14SKILL_SOURCE_LIBRARY\x10\x02\x12\x1c\n" +
+	"\x18SKILL_SOURCE_CLAUDE_USER\x10\x03\x12\x18\n" +
+	"\x14SKILL_SOURCE_PROJECT\x10\x04B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_profiles_proto_rawDescOnce sync.Once
@@ -700,37 +1278,49 @@ func file_aven_v1_profiles_proto_rawDescGZIP() []byte {
 	return file_aven_v1_profiles_proto_rawDescData
 }
 
-var file_aven_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_aven_v1_profiles_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_aven_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_aven_v1_profiles_proto_goTypes = []any{
-	(*AgentProfile)(nil),                // 0: aven.v1.AgentProfile
-	(*McpServer)(nil),                   // 1: aven.v1.McpServer
-	(*AgentProfileList)(nil),            // 2: aven.v1.AgentProfileList
-	(*ListAgentProfilesRequest)(nil),    // 3: aven.v1.ListAgentProfilesRequest
-	(*ListProfileTemplatesRequest)(nil), // 4: aven.v1.ListProfileTemplatesRequest
-	(*SaveAgentProfileRequest)(nil),     // 5: aven.v1.SaveAgentProfileRequest
-	(*DeleteAgentProfileRequest)(nil),   // 6: aven.v1.DeleteAgentProfileRequest
-	(*PreviewAgentProfileRequest)(nil),  // 7: aven.v1.PreviewAgentProfileRequest
-	(*AgentProfilePreview)(nil),         // 8: aven.v1.AgentProfilePreview
-	nil,                                 // 9: aven.v1.AgentProfile.McpServersEntry
-	nil,                                 // 10: aven.v1.AgentProfile.EnvEntry
-	nil,                                 // 11: aven.v1.McpServer.EnvEntry
-	nil,                                 // 12: aven.v1.McpServer.HeadersEntry
-	nil,                                 // 13: aven.v1.AgentProfilePreview.FilesEntry
+	(AgentPermission)(0),                // 0: aven.v1.AgentPermission
+	(SkillSource)(0),                    // 1: aven.v1.SkillSource
+	(*AgentProfile)(nil),                // 2: aven.v1.AgentProfile
+	(*McpServer)(nil),                   // 3: aven.v1.McpServer
+	(*AgentProfileList)(nil),            // 4: aven.v1.AgentProfileList
+	(*ListAgentProfilesRequest)(nil),    // 5: aven.v1.ListAgentProfilesRequest
+	(*ListProfileTemplatesRequest)(nil), // 6: aven.v1.ListProfileTemplatesRequest
+	(*SaveAgentProfileRequest)(nil),     // 7: aven.v1.SaveAgentProfileRequest
+	(*DeleteAgentProfileRequest)(nil),   // 8: aven.v1.DeleteAgentProfileRequest
+	(*PreviewAgentProfileRequest)(nil),  // 9: aven.v1.PreviewAgentProfileRequest
+	(*AgentProfilePreview)(nil),         // 10: aven.v1.AgentProfilePreview
+	(*ListSkillChoicesRequest)(nil),     // 11: aven.v1.ListSkillChoicesRequest
+	(*SkillChoice)(nil),                 // 12: aven.v1.SkillChoice
+	(*SkillChoiceList)(nil),             // 13: aven.v1.SkillChoiceList
+	(*GetAgentMemoryRequest)(nil),       // 14: aven.v1.GetAgentMemoryRequest
+	(*SetAgentMemoryRequest)(nil),       // 15: aven.v1.SetAgentMemoryRequest
+	(*AgentMemory)(nil),                 // 16: aven.v1.AgentMemory
+	nil,                                 // 17: aven.v1.AgentProfile.McpServersEntry
+	nil,                                 // 18: aven.v1.AgentProfile.EnvEntry
+	nil,                                 // 19: aven.v1.McpServer.EnvEntry
+	nil,                                 // 20: aven.v1.McpServer.HeadersEntry
+	nil,                                 // 21: aven.v1.AgentProfilePreview.FilesEntry
 }
 var file_aven_v1_profiles_proto_depIdxs = []int32{
-	9,  // 0: aven.v1.AgentProfile.mcp_servers:type_name -> aven.v1.AgentProfile.McpServersEntry
-	10, // 1: aven.v1.AgentProfile.env:type_name -> aven.v1.AgentProfile.EnvEntry
-	11, // 2: aven.v1.McpServer.env:type_name -> aven.v1.McpServer.EnvEntry
-	12, // 3: aven.v1.McpServer.headers:type_name -> aven.v1.McpServer.HeadersEntry
-	0,  // 4: aven.v1.AgentProfileList.profiles:type_name -> aven.v1.AgentProfile
-	0,  // 5: aven.v1.SaveAgentProfileRequest.profile:type_name -> aven.v1.AgentProfile
-	13, // 6: aven.v1.AgentProfilePreview.files:type_name -> aven.v1.AgentProfilePreview.FilesEntry
-	1,  // 7: aven.v1.AgentProfile.McpServersEntry.value:type_name -> aven.v1.McpServer
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	17, // 0: aven.v1.AgentProfile.mcp_servers:type_name -> aven.v1.AgentProfile.McpServersEntry
+	18, // 1: aven.v1.AgentProfile.env:type_name -> aven.v1.AgentProfile.EnvEntry
+	0,  // 2: aven.v1.AgentProfile.permission:type_name -> aven.v1.AgentPermission
+	19, // 3: aven.v1.McpServer.env:type_name -> aven.v1.McpServer.EnvEntry
+	20, // 4: aven.v1.McpServer.headers:type_name -> aven.v1.McpServer.HeadersEntry
+	2,  // 5: aven.v1.AgentProfileList.profiles:type_name -> aven.v1.AgentProfile
+	2,  // 6: aven.v1.SaveAgentProfileRequest.profile:type_name -> aven.v1.AgentProfile
+	21, // 7: aven.v1.AgentProfilePreview.files:type_name -> aven.v1.AgentProfilePreview.FilesEntry
+	1,  // 8: aven.v1.SkillChoice.source:type_name -> aven.v1.SkillSource
+	12, // 9: aven.v1.SkillChoiceList.skills:type_name -> aven.v1.SkillChoice
+	3,  // 10: aven.v1.AgentProfile.McpServersEntry.value:type_name -> aven.v1.McpServer
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_profiles_proto_init() }
@@ -744,13 +1334,14 @@ func file_aven_v1_profiles_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_profiles_proto_rawDesc), len(file_aven_v1_profiles_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   14,
+			NumEnums:      2,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_aven_v1_profiles_proto_goTypes,
 		DependencyIndexes: file_aven_v1_profiles_proto_depIdxs,
+		EnumInfos:         file_aven_v1_profiles_proto_enumTypes,
 		MessageInfos:      file_aven_v1_profiles_proto_msgTypes,
 	}.Build()
 	File_aven_v1_profiles_proto = out.File

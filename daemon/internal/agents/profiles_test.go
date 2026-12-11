@@ -51,6 +51,7 @@ func TestProfileYAMLRoundTrip(t *testing.T) {
 	}
 	want := proto.Clone(p).(*avenv1.AgentProfile)
 	want.Path = path
+	want.MemoryPath = filepath.Join(f.data, "profiles", "memory", "pr-bot", "MEMORY.md")
 	if !proto.Equal(saved, want) {
 		t.Fatalf("saved = %v\nwant  %v", saved, want)
 	}

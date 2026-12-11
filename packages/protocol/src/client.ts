@@ -20,6 +20,8 @@ import type {
   AgentProfile,
   AgentProfileList,
   AgentProfilePreview,
+  AgentMemory,
+  SkillChoiceList,
   AgentProfileSchema,
 } from "./gen/aven/v1/profiles_pb.js";
 import type {
@@ -735,6 +737,21 @@ export class AvenClient {
 
   previewAgentProfile(name: string, prompt = ""): Promise<AgentProfilePreview> {
     return this.request({ case: "previewAgentProfile", value: { name, prompt } }, "agentProfilePreview");
+  }
+
+  /** Skills an agent can be given (Aven's, ~/.aven/skills) and those its CLI loads by itself (~/.claude/skills, the projects'). */
+  listSkillChoices(projectPaths: string[] = []): Promise<SkillChoiceList> {
+    return this.request({ case: "listSkillChoices", value: { projectPaths } }, "skillChoiceList");
+  }
+
+  /** An agent's memory file; empty when it has none yet. */
+  getAgentMemory(name: string): Promise<AgentMemory> {
+    return this.request({ case: "getAgentMemory", value: { name } }, "agentMemory");
+  }
+
+  /** Replaces an agent's memory; "" clears it. Over AgentMemory.limitBytes fails with INVALID_ARGUMENT. */
+  setAgentMemory(name: string, content: string): Promise<AgentMemory> {
+    return this.request({ case: "setAgentMemory", value: { name, content } }, "agentMemory");
   }
 
   // --- knowledge vaults (host); transcripts (machine where the agent ran) ---

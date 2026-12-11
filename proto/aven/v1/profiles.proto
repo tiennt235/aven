@@ -4,6 +4,27 @@ package aven.v1;
 
 option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 
+// How much an agent may do without asking (the Agents page's Permission
+// picker). Each kind maps it to its own flags (daemon/internal/agents
+// compile.go); AgentKind.permissions lists what the installed CLI supports.
+enum AgentPermission {
+  // Follows permission_mode and skip_permissions, else the machine
+  // setting (AgentSettings.skip_permissions): profiles saved before
+  // the picker keep working unchanged.
+  AGENT_PERMISSION_UNSPECIFIED = 0;
+  // The CLI's own prompts: it asks before commands and edits.
+  AGENT_PERMISSION_ASK = 1;
+  // File edits without asking; commands still ask (Claude Code
+  // acceptEdits, Codex --full-auto, Gemini --approval-mode auto_edit).
+  AGENT_PERMISSION_ACCEPT_EDITS = 2;
+  // The CLI approves or refuses each action itself after a safety
+  // review (Claude Code --permission-mode auto, when the installed
+  // version has it).
+  AGENT_PERMISSION_AUTO = 3;
+  // No prompts: the kind's skip-permissions flag.
+  AGENT_PERMISSION_FULL = 4;
+}
+
 // A reusable agent definition ("bot"). Stored as YAML files in
 // ~/.aven/profiles/<name>.yaml so users can edit and version them.
 // Starting an agent with a profile compiles it to the CLI's own flags;
@@ -36,6 +57,22 @@ message AgentProfile {
   // (AgentSettings.skip_permissions), except that a profile with a
   // permission_mode keeps that mode unless this is set to true.
   optional bool skip_permissions = 15;
+  // Who the agent is: persona, tone, values (markdown). Goes first in
+  // the system prompt, before system_prompt.
+  string soul = 16;
+  // Set: decides the agent's permissions, and permission_mode and
+  // skip_permissions are ignored. Unset: as before (see the enum).
+  AgentPermission permission = 17;
+  // Skills given to this agent only, by name: Aven's own (aven-cli,
+  // orchestration) or a folder in ~/.aven/skills. Claude Code loads them
+  // from a per-agent plugin dir (--plugin-dir); other kinds ignore them.
+  repeated string skills = 18;
+  // Keep a persistent memory file (memory_path): its contents go into the
+  // system prompt at start, and the agent is told to keep it up to date.
+  bool memory = 19;
+  // Where the memory file is (read only):
+  // ~/.aven/profiles/memory/<name>/MEMORY.md.
+  string memory_path = 20;
 }
 
 message McpServer {
@@ -46,6 +83,8 @@ message McpServer {
   // or remote server
   string url = 4;
   map<string, string> headers = 5;
+  // Kept in the profile but not given to the CLI.
+  bool disabled = 6;
 }
 
 message AgentProfileList {
@@ -87,4 +126,60 @@ message AgentProfilePreview {
   // Profile settings this kind cannot apply, e.g. "gemini: mcp_servers
   // are ignored; ...".
   repeated string warnings = 4;
+}
+
+// Lists the skills an agent can be given on this machine, and those its
+// CLI loads by itself.
+message ListSkillChoicesRequest {
+  // Projects whose .claude/skills to list too.
+  repeated string project_paths = 1;
+}
+
+enum SkillSource {
+  SKILL_SOURCE_UNSPECIFIED = 0;
+  // Built into avend (aven skills list).
+  SKILL_SOURCE_AVEN = 1;
+  // ~/.aven/skills/<name>/SKILL.md: given only to agents that pick it.
+  SKILL_SOURCE_LIBRARY = 2;
+  // Claude Code's user skills (~/.claude/skills): it loads them in every
+  // session.
+  SKILL_SOURCE_CLAUDE_USER = 3;
+  // A project's .claude/skills: Claude Code loads them in that project.
+  SKILL_SOURCE_PROJECT = 4;
+}
+
+message SkillChoice {
+  string name = 1;
+  string description = 2;
+  SkillSource source = 3;
+  // The skill's folder; empty for Aven's own.
+  string path = 4;
+  // For SKILL_SOURCE_PROJECT: the project it came from.
+  string project_path = 5;
+}
+
+message SkillChoiceList {
+  repeated SkillChoice skills = 1;
+  // ~/.aven/skills on this machine, created on demand.
+  string library_dir = 2;
+}
+
+// An agent's memory file. The name need not be saved yet.
+message GetAgentMemoryRequest {
+  string name = 1;
+}
+
+// Replaces the memory file; empty content deletes it (Clear memory).
+// Content over AgentMemory.limit_bytes fails with INVALID_ARGUMENT.
+message SetAgentMemoryRequest {
+  string name = 1;
+  string content = 2;
+}
+
+message AgentMemory {
+  string name = 1;
+  string path = 2;
+  string content = 3;
+  // The most the file may hold; this much goes into the system prompt.
+  uint32 limit_bytes = 4;
 }

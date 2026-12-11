@@ -340,6 +340,25 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfilePreview{AgentProfilePreview: pv}}, nil
 	})
+	srv.Unary("list_skill_choices", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		list := s.SkillChoices(f.GetListSkillChoices().GetProjectPaths())
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SkillChoiceList{SkillChoiceList: list}}, nil
+	})
+	srv.Unary("get_agent_memory", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		m, err := s.Memory(f.GetGetAgentMemory().GetName())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentMemory{AgentMemory: m}}, nil
+	})
+	srv.Unary("set_agent_memory", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		r := f.GetSetAgentMemory()
+		m, err := s.SetMemory(r.GetName(), r.GetContent())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentMemory{AgentMemory: m}}, nil
+	})
 }
 
 // List returns agents, newest first; all of them when worktreeID is empty.
@@ -456,7 +475,7 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		}
 		a.WorktreeId = wt.GetId()
 	}
-	if err := writeLaunchFiles(l.files); err != nil {
+	if err := writeLaunch(l); err != nil {
 		s.cleanup(a.Id)
 		return nil, err
 	}
@@ -641,6 +660,36 @@ func (s *Service) newWorktree(ctx context.Context, profile, fromID string) (*ave
 		BaseRef:   base,
 		RunSetup:  true,
 	})
+}
+
+func writeLaunch(l *launch) error {
+	for _, d := range l.dirs {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return err
+		}
+	}
+	if err := writeLaunchFiles(l.files); err != nil {
+		return err
+	}
+	for path, target := range l.links {
+		if err := linkDir(path, target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// linkDir makes path a symlink to the folder target, or a copy of it
+// where symlinks are not allowed (Windows without developer mode).
+func linkDir(path, target string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	_ = os.RemoveAll(path) // a restart lays the plugin out again
+	if err := os.Symlink(target, path); err == nil {
+		return nil
+	}
+	return os.CopyFS(path, os.DirFS(target))
 }
 
 func writeLaunchFiles(files map[string]string) error {

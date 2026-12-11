@@ -56,6 +56,12 @@ describe("worktreeLead", () => {
     expect(worktreeLead([agent(AgentStatus.DONE), agent(AgentStatus.ERROR)], {})).toMatchObject({ state: "error", label: "2 agents: 1 error, 1 done" });
   });
 
+  it("names an agent by its title when it has one", () => {
+    const a = create(AgentSchema, { ...agent(AgentStatus.NEEDS_INPUT), title: "Fix the login redirect loop", statusDetail: "Allow Bash: pnpm test" });
+    expect(worktreeLead([a], {})?.label).toBe("Fix the login redirect loop: needs input");
+    expect(agentLines([a], {})[0]).toMatch(/^Fix the login redirect loop: .* · Allow Bash: pnpm test$/);
+  });
+
   it("drops a done agent once seen at that update, and brings it back when it finishes again", () => {
     const a = agent(AgentStatus.DONE, "claude-code", "agt_x");
     expect(worktreeLead([a], {})).toMatchObject({ state: "done", label: "Claude Code: done" });

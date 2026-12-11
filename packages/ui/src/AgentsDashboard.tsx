@@ -132,9 +132,9 @@ function AgentRow({
   const [busy, setBusy] = useState(false);
   const w = state.worktrees.get(a.worktreeId);
   const p = w ? state.projects.get(w.projectId) : undefined;
-  const where = a.instant ? "instant" : `${p ? `${p.name} / ` : ""}${w ? worktreeLabel(w, p?.name) : a.worktreeId}`;
+  const where = a.instant ? "instant" : `${p ? `${p.name} / ` : ""}${w ? worktreeLabel(w, p?.name) : ""}`;
   const started = new Date(Number(a.startedAtUnixMs)).toLocaleString();
-  const name = `${a.profile || kindLabel(a.kind, state.agentKinds)} · ${where}`;
+  const name = `${a.title || a.profile || kindLabel(a.kind, state.agentKinds)} · ${where}`;
   const restart = (resume: boolean) => {
     if (!onRestart) return;
     setBusy(true);
@@ -152,8 +152,15 @@ function AgentRow({
         <StatusMark status={a.status} decorative />
         <span className="agent-kind ellipsis">
           <KindIcon kind={a.kind} size={ICON.sm} />
-          {kindLabel(a.kind, state.agentKinds)}
-          {a.profile ? <span className="muted"> · {a.profile}</span> : null} <SkipsPromptsMark agent={a} />
+          {a.title ? (
+            <span title={`${kindLabel(a.kind, state.agentKinds)}${a.profile ? ` · ${a.profile}` : ""}`}>{a.title}</span>
+          ) : (
+            <>
+              {kindLabel(a.kind, state.agentKinds)}
+              {a.profile ? <span className="muted"> · {a.profile}</span> : null}
+            </>
+          )}{" "}
+          <SkipsPromptsMark agent={a} />
         </span>
         <span className="agent-where mono ellipsis" title={a.instant ? a.cwd : w ? worktreeBranch(w) || w.path : undefined}>
           {where}

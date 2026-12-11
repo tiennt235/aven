@@ -219,7 +219,9 @@ func TestTopicsArePerProjectAndRecreated(t *testing.T) {
 	h.s.notes.mu.Unlock()
 	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
 	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_ERROR, "exit 1")
-	h.tg.wait("sendMessage", func(c call) bool { return strings.Contains(c.str("text"), "<b>Failed</b>") && c.num("message_thread_id") == 12 })
+	h.tg.wait("sendMessage", func(c call) bool {
+		return strings.Contains(c.str("text"), "<b>Failed</b>") && c.num("message_thread_id") == 12
+	})
 	if n := len(h.tg.callsOf("createForumTopic")); n != 2 {
 		t.Fatalf("%d topics made", n)
 	}
@@ -375,7 +377,9 @@ func TestCommands(t *testing.T) {
 	say := func(text string) { h.tg.push(Update{Message: privateMsg(owner, text)}) }
 
 	say("/agents")
-	h.tg.wait("sendMessage", textHas("<b>needs input</b> · claude-code · <code>web / auth-fix</code> · <code>d4444</code>"))
+	h.tg.wait("sendMessage", func(c call) bool {
+		return strings.Contains(c.str("text"), "<b>claude-code</b> · web / auth-fix · ") && strings.Contains(c.str("text"), "<code>d4444</code>\nNeeds input")
+	})
 	say("/worktrees web")
 	h.tg.wait("sendMessage", textHas("<code>auth-fix</code> · 1 agent"))
 	say("/read auth-fix 5")
@@ -679,5 +683,58 @@ func TestNoticeFormatTitleAndReply(t *testing.T) {
 	a.Title, a.LastMessage = "", a.StatusDetail
 	if got = formatNotice(a, "auth-fix", noticeIdle, "screen text", false); got != "<b>Finished</b> · claude-code · <code>auth-fix</code>\nFixed the loop: the cookie path was wrong." {
 		t.Fatalf("got %s", got)
+	}
+}
+
+func TestFormatAgentList(t *testing.T) {
+	now := time.UnixMilli(10_000_000_000)
+	at := func(ago time.Duration) int64 { return now.Add(-ago).UnixMilli() }
+	S := func(st avenv1.AgentStatus, id string, ago time.Duration, more func(*avenv1.Agent)) *avenv1.Agent {
+		a := &avenv1.Agent{Id: "agt_" + id, Kind: "claude-code", WorktreeId: "wt", Status: st, UpdatedAtUnixMs: at(ago)}
+		if more != nil {
+			more(a)
+		}
+		return a
+	}
+	where := func(*avenv1.Agent) string { return "aven / master" }
+	agents := []*avenv1.Agent{
+		S(avenv1.AgentStatus_AGENT_STATUS_IDLE, "idle1", time.Minute, func(a *avenv1.Agent) {
+			a.Title, a.StatusDetail = "Fix the login redirect loop", "Fixed the loop: the cookie path was wrong."
+		}),
+		S(avenv1.AgentStatus_AGENT_STATUS_WORKING, "work1", 2*time.Minute, func(a *avenv1.Agent) { a.Title = "Coordinator" }),
+		// Its workers fold into it.
+		S(avenv1.AgentStatus_AGENT_STATUS_WORKING, "child1", time.Minute, func(a *avenv1.Agent) { a.ParentAgentId = "agt_work1" }),
+		S(avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "child2", time.Minute, func(a *avenv1.Agent) { a.ParentAgentId = "agt_work1" }),
+		S(avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "ask1", 5*time.Minute, func(a *avenv1.Agent) {
+			a.Title, a.StatusDetail = "Notifications <b>", "Allow Bash: pnpm test --filter auth"
+		}),
+		S(avenv1.AgentStatus_AGENT_STATUS_DONE, "done1", time.Hour, func(a *avenv1.Agent) { a.Title, a.StatusDetail = "Bump deps", "All green." }),
+		// Not listed: stopped on purpose, finished long ago.
+		S(avenv1.AgentStatus_AGENT_STATUS_DONE, "stop1", time.Minute, func(a *avenv1.Agent) { a.EndedOnPurpose = true }),
+		S(avenv1.AgentStatus_AGENT_STATUS_DONE, "old1", 10*time.Hour, nil),
+	}
+	got := strings.Join(formatAgentList(agents, where, now), "\n")
+	want := strings.Join([]string{
+		"<b>Notifications &lt;b&gt;</b> · aven / master · 5m <code>ask1</code>\nNeeds input: Allow Bash: pnpm test --filter auth\n",
+		"<b>Coordinator</b> · aven / master · 2m <code>work1</code>\nWorking · <i>+2 sessions it opened</i>\n",
+		"<b>Fix the login redirect loop</b> · aven / master · 1m <code>idle1</code>\nIdle: Fixed the loop: the cookie path was wrong.\n",
+		"<b>Bump deps</b> · aven / master · 1h <code>done1</code>\nFinished: All green.\n",
+	}, "\n")
+	if got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+
+	// A child whose parent is gone stands alone; nothing running says so.
+	alone := []*avenv1.Agent{
+		S(avenv1.AgentStatus_AGENT_STATUS_DONE, "kid", time.Hour, func(a *avenv1.Agent) { a.ParentAgentId = "agt_gone"; a.Title = "Helper" }),
+		S(avenv1.AgentStatus_AGENT_STATUS_DONE, "d2", 3*time.Hour, nil),
+		S(avenv1.AgentStatus_AGENT_STATUS_DONE, "d3", 12*time.Hour, nil),
+	}
+	lines := formatAgentList(alone, where, now)
+	if lines[0] != "Nothing running. 2 finished today." || len(lines) != 3 || !strings.HasPrefix(lines[1], "<b>Helper</b>") {
+		t.Fatalf("got %q", lines)
+	}
+	if got := formatAgentList(nil, where, now); len(got) != 1 || got[0] != "Nothing running." {
+		t.Fatalf("empty: %q", got)
 	}
 }

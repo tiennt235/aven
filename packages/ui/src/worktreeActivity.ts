@@ -184,7 +184,7 @@ export function worktreeLead(agents: readonly Agent[], seenMap: Readonly<Record<
   const top = shown[0]!;
   let label: string;
   if (shown.length === 1) {
-    label = `${kindLabel(top.a.kind)}: ${statusLabel(leadStatus[top.s])}`;
+    label = `${top.a.title || kindLabel(top.a.kind)}: ${statusLabel(leadStatus[top.s])}`;
   } else {
     const counts = rank.flatMap((s) => {
       const n = shown.filter((x) => x.s === s).length;
@@ -202,5 +202,5 @@ export function worktreeLead(agents: readonly Agent[], seenMap: Readonly<Record<
 export function agentLines(agents: readonly Agent[], seenMap: Readonly<Record<string, string>>): string[] {
   return agents
     .filter((a) => !(a.status === AgentStatus.DONE && seenMap[a.id] === String(a.updatedAtUnixMs)))
-    .map((a) => `${kindLabel(a.kind)}: ${agentStatusText(a)}${a.statusDetail ? ` · ${a.statusDetail}` : ""}`);
+    .map((a) => `${a.title || kindLabel(a.kind)}: ${agentStatusText(a)}${a.statusDetail ? ` · ${a.statusDetail}` : ""}`);
 }

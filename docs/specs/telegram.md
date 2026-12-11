@@ -92,6 +92,11 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
   with a button), `/new <project> <name> [prompt]` (a card: Run makes the worktree and starts
   Claude Code in it), `/clear` (new assistant thread here), `/help`. An agent is named by its
   id, the end of its id, its worktree, or its profile/kind when that is unique.
+- `/agents`: needs input first, then running, idle, and those finished in the last 6 hours
+  (not ones ended on purpose). Each entry: **title** · worktree · age, the short id as a code
+  tag for commands, then its state and status detail ("Needs input: Allow Bash: pnpm test").
+  Agents another agent started fold into it ("+3 sessions it opened"); with nothing live it
+  says "Nothing running." and how many finished today.
 
 ## 6. Ask Aven
 

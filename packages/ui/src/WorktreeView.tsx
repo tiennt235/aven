@@ -152,7 +152,7 @@ export function WorktreeView({
   // last tab while here leaves the area empty. Before paint, so the empty state does not flash.
   const openedWith = useRef(false);
   useLayoutEffect(() => {
-    if (openedWith.current || !state.loaded || state.errors.sessions) return;
+    if (openedWith.current || !state.listed.has("sessions") || !state.listed.has("agents")) return;
     openedWith.current = true;
     if (sessions.length > 0 || files.length > 0) return;
     const main = mainAgentSession(ownHidden, state.agents);
@@ -785,7 +785,7 @@ export function WorktreeView({
     <div className="terminals-empty">
       {state.errors.sessions ? (
         <ErrorState message={state.errors.sessions} className="centered" />
-      ) : !state.loaded ? (
+      ) : !state.listed.has("sessions") ? (
         <LoadingState label="Loading terminals…" className="centered" />
       ) : (
         <EmptyState className="centered">

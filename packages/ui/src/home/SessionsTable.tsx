@@ -141,8 +141,8 @@ export function SessionsTable({
   );
   // Clear forgets exited sessions; an agent without one has nothing to clear.
   const exited = rows.filter((r) => !r.running && r.session);
-  const loading = entries.some((e) => e.state.client && !e.state.loaded);
-  const errors = entries.filter((e) => e.state.errors.sessions).map((e) => `${machineLabel(e.id)}: ${e.state.errors.sessions}`);
+  const loading = entries.some((e) => e.state.client && !(e.state.listed.has("agents") && e.state.listed.has("sessions")));
+  const errors = entries.flatMap((e) => (["agents", "sessions"] as const).flatMap((part) => (e.state.errors[part] ? [`${machineLabel(e.id)}: ${e.state.errors[part]}`] : [])));
 
   const end = (r: SessionRow) => action.run(() => storeOf(r.machine).killSession(r.session!.id, false));
   const clear = (list: SessionRow[]) => action.run(() => Promise.all(list.map((r) => storeOf(r.machine).killSession(r.session!.id, true))));

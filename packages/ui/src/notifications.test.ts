@@ -25,7 +25,7 @@ import {
 } from "@aven/protocol";
 import { addNotices, answeredAgents, deriveNotices, dropAnswered, isUnread, MAX_NOTICES, type Notice } from "./notifications.js";
 import { seenInTerminal } from "./useNotifications.js";
-import { Store, type StoreState } from "./store.js";
+import { Store, type Section, type StoreState } from "./store.js";
 import { AvenClient } from "@aven/protocol";
 import { FakeDaemon } from "./test/fakeDaemon.js";
 
@@ -35,6 +35,8 @@ const worktree = create(WorktreeSchema, { id: "w1", projectId: "p1", branch: "fi
 function state(
   p: {
     loaded?: boolean;
+    /** The parts listed; default: every part when loaded, none otherwise. */
+    listed?: Section[];
     agents?: Agent[];
     prs?: WorktreePullRequest[];
     transfers?: Transfer[];
@@ -44,6 +46,7 @@ function state(
 ): StoreState {
   return {
     loaded: p.loaded ?? true,
+    listed: new Set(p.listed ?? ((p.loaded ?? true) ? ["agents", "prs", "messages", "transfers", "dispatches", "sessions", "projects", "worktrees"] : [])),
     projects: new Map([[project.id, project]]),
     worktrees: new Map([[worktree.id, worktree]]),
     agents: new Map((p.agents ?? []).map((a) => [a.id, a])),
@@ -71,6 +74,22 @@ describe("deriveNotices", () => {
     expect(deriveNotices("", undefined, loaded)).toEqual([]);
     expect(deriveNotices("", state({ loaded: false }), loaded)).toEqual([]);
     expect(deriveNotices("", loaded, loaded)).toEqual([]);
+  });
+
+  it("says nothing for a part that lists for the first time after failing", () => {
+    // Agents, PRs, messages and transfers each: the part was missing (its listing failed), then it came back.
+    const msg = create(OrchestrationMessageSchema, { id: "m1", dispatchId: "d1", type: OrchestrationMessageType.WORKER_DONE, body: "done" });
+    const without = state({ listed: ["projects", "worktrees", "sessions", "dispatches"] });
+    const back = state({
+      agents: [agent(AgentStatus.NEEDS_INPUT)],
+      prs: [pr(ChecksState.FAILURE)],
+      messages: [msg],
+      transfers: [transfer(TransferState.DONE)],
+    });
+    expect(deriveNotices("", without, back)).toEqual([]);
+    expect(answeredAgents("", state({ agents: [agent(AgentStatus.NEEDS_INPUT)], listed: [] }), state())).toEqual([]);
+    // Once listed, the same parts are news again.
+    expect(deriveNotices("", state(), back).map((n) => n.kind)).toContain("needs-input");
   });
 
   it("reports an agent needing input, finishing and failing, with place and target", () => {
@@ -168,6 +187,34 @@ describe("agents first seen already ended", () => {
     d.unimplemented.delete("listAgents");
     d.failEvents();
     await waitFor(() => store.getState().agents.has(a.id));
+    expect(notices).toEqual([]);
+    store.dispose();
+  });
+
+  it("stay quiet when a failing listing recovers on its retry", async () => {
+    const d = new FakeDaemon();
+    const p = d.addProject({ path: "/src/aven" });
+    const wt = d.addWorktree({ projectId: p.id, path: "/w/general", branch: "general" });
+    const done = d.addAgent({ worktreeId: wt.id, kind: "claude-code" });
+    d.setAgentStatus(done.id, AgentStatus.DONE);
+    const asking = d.addAgent({ worktreeId: wt.id, kind: "claude-code" });
+    d.setAgentStatus(asking.id, AgentStatus.NEEDS_INPUT, "Allow Bash(ls)?");
+    d.failing.add("listAgents");
+    d.failing.add("listPullRequests");
+    const store = new Store({ relistBackoffScale: 0.001 });
+    const notices: Notice[] = [];
+    let prev = store.getState();
+    store.subscribe(() => {
+      const next = store.getState();
+      notices.push(...deriveNotices("", prev, next));
+      prev = next;
+    });
+    store.setClient(new AvenClient(d.connect()));
+    await waitFor(() => d.callsOf("listAgents").length >= 2);
+    d.failing.clear();
+    await waitFor(() => store.getState().loaded);
+    expect(store.getState().agents.size).toBe(2);
+    // The question was waiting before the agents listed: the agent list shows it, no notice claims it just came.
     expect(notices).toEqual([]);
     store.dispose();
   });

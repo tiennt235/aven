@@ -459,8 +459,8 @@ function ProjectTree({
     <>
       {state.errors.projects ? <ErrorState className="tree-state" message={state.errors.projects} /> : null}
       {state.errors.worktrees && projects.length > 0 ? <ErrorState className="tree-state" message={`Worktrees: ${state.errors.worktrees}`} /> : null}
-      {!state.loaded && !state.errors.projects ? <LoadingState className="tree-state" label="Loading projects…" /> : null}
-      {state.loaded && projects.length === 0 && !state.errors.projects ? <EmptyState className="tree-state">No projects yet. Add one with + above.</EmptyState> : null}
+      {!state.listed.has("projects") && !state.errors.projects ? <LoadingState className="tree-state" label="Loading projects…" /> : null}
+      {state.listed.has("projects") && projects.length === 0 && !state.errors.projects ? <EmptyState className="tree-state">No projects yet. Add one with + above.</EmptyState> : null}
       <ul className="tree" ref={list} onKeyDown={treeKeys} {...roving}>
         {projects.map((p) => (
           <ProjectNode

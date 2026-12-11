@@ -43,7 +43,7 @@ export interface NeedsItem {
  * the link to its daemon is down, a remote that dropped).
  */
 export function shownEntries(entries: MachineEntry[]): MachineEntry[] {
-  return entries.filter((e) => e.state.client || e.state.loaded);
+  return entries.filter((e) => e.state.client || e.state.listed.size > 0);
 }
 
 /**
@@ -186,6 +186,8 @@ export function Home({
   const items = needsYou(shown, machineLabel);
   // Disconnected: what is on screen is the last known state, not "nothing".
   const lost = status.state !== "connected" && lostAt !== null ? lostAt : null;
+  // A connected machine whose agents or PRs have not listed yet (a failing listing is retried): "nothing waiting" is not known.
+  const listing = shown.some((e) => e.state.client && !(e.state.listed.has("agents") && e.state.listed.has("prs")));
 
   const open = (n: NeedsItem) => {
     if (n.kind === "input" && n.sessionId) onOpenSession(n.machine, n.worktreeId, n.sessionId);
@@ -210,7 +212,7 @@ export function Home({
 
   return (
     <div className="page home">
-      <NeedsYou items={items} status={status} lostAt={lost} loaded={shown.length > 0} onOpen={open} onRestart={onRestartAgent} />
+      <NeedsYou items={items} status={status} lostAt={lost} loaded={shown.length > 0} listing={listing} onOpen={open} onRestart={onRestartAgent} />
 
       <div className="home-grid">
         <div className="home-main">
@@ -250,6 +252,7 @@ function NeedsYou({
   status,
   lostAt,
   loaded,
+  listing,
   onOpen,
   onRestart,
 }: {
@@ -259,6 +262,8 @@ function NeedsYou({
   lostAt: number | null;
   /** Some machine's state was ever loaded (live or last known). */
   loaded: boolean;
+  /** Some connected machine's agents or PRs are still listing. */
+  listing: boolean;
   onOpen: (n: NeedsItem) => void;
   onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
 }) {
@@ -288,6 +293,8 @@ function NeedsYou({
       {items.length === 0 ? (
         empty === null ? (
           <LoadingState label="Connecting…" />
+        ) : listing && lostAt === null ? (
+          <LoadingState label="Loading agents…" />
         ) : (
           <EmptyState>{empty}</EmptyState>
         )
@@ -350,7 +357,7 @@ function HomeProjects({
     <div className="home-projects-groups" {...roving}>
       {entries.map((e) => {
         const projects = sortedProjects(e.state);
-        const body = !e.state.loaded ? (
+        const body = !e.state.listed.has("projects") && !e.state.errors.projects ? (
           <LoadingState label="Loading projects…" />
         ) : e.state.errors.projects ? (
           <ErrorState message={e.state.errors.projects} />

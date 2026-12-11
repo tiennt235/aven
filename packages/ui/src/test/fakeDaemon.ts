@@ -190,6 +190,8 @@ export class FakeDaemon {
   /** The machine's agent setting (get/set_agent_settings); the daemon's default is on. */
   skipPermissions = true;
   readonly unimplemented: Set<string>;
+  /** Call names answered with INTERNAL, like a busy daemon's transient failure; delete one to let it succeed. */
+  readonly failing = new Set<string>();
   /** Worker dispatches and orchestration messages (orchestration.proto). */
   readonly dispatches = new Map<string, Dispatch>();
   readonly messages = new Map<string, OrchestrationMessage>();
@@ -1037,6 +1039,9 @@ export class FakeDaemon {
         c.reply({ id: target, end: true });
       }
       return;
+    }
+    if (this.failing.has(call)) {
+      return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.INTERNAL, message: `${call}: daemon busy` } } });
     }
     if (this.unimplemented.has(call)) {
       return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.UNIMPLEMENTED, message: `${call} is not implemented` } } });

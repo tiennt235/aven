@@ -330,15 +330,46 @@ func TestWriteDuringFreezeIsNotLost(t *testing.T) {
 	if len(accepted) == 0 {
 		t.Fatal("no write accepted")
 	}
+	// Each accepted line shows twice: the terminal's echo, then cat's copy.
+	// They need not be adjacent: when cat lags, several echoes come first
+	// ("w8\r\nw9\r\nw8\r\nw9"), so wait for the last line's second copy.
 	last := accepted[len(accepted)-1]
-	out := readUntil(t, watch(t, m2, s.Id, 0), last+"\r\n"+last)
-	seen := map[string]bool{}
-	for _, l := range strings.Split(string(out), "\r\n") {
-		seen[l] = true
-	}
+	out := readUntilLines(t, watch(t, m2, s.Id, 0), last, 2)
+	seen := lineCounts(out)
 	for _, l := range accepted {
-		if !seen[l] {
-			t.Fatalf("accepted %q missing (%d accepted) from %q", l, len(accepted), out)
+		if seen[l] != 2 {
+			t.Fatalf("accepted %q seen %d times, want echo and output (%d accepted) in %q", l, seen[l], len(accepted), out)
+		}
+	}
+}
+
+// lineCounts counts the whole lines of terminal output.
+func lineCounts(out []byte) map[string]int {
+	n := map[string]int{}
+	for _, l := range strings.Split(string(out), "\r\n") {
+		n[l]++
+	}
+	return n
+}
+
+// readUntilLines reads ch until line has shown as a whole line times times.
+func readUntilLines(t *testing.T, ch <-chan Output, line string, times int) []byte {
+	t.Helper()
+	var buf []byte
+	timeout := time.After(10 * time.Second)
+	for {
+		// A last line without its "\r\n" may still grow ("w1" into "w12").
+		if i := bytes.LastIndex(buf, []byte("\r\n")); i >= 0 && lineCounts(buf[:i+2])[line] >= times {
+			return buf
+		}
+		select {
+		case o, ok := <-ch:
+			if !ok {
+				t.Fatalf("channel closed before %q showed %d times; got %q", line, times, buf)
+			}
+			buf = append(buf, o.Data...)
+		case <-timeout:
+			t.Fatalf("timed out waiting for %q to show %d times; got %q", line, times, buf)
 		}
 	}
 }
@@ -451,4 +482,21 @@ func TestHandoffKeepsUserInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitExit(t, m2, s.Id)
+}
+
+// Output recorded from a failing run of TestWriteDuringFreezeIsNotLost
+// before it waited this way: cat lagged, so the echoes of w14 to w18 came
+// before cat's copies and "w18\r\nw18" never showed, though nothing was
+// lost.
+func TestReadUntilLinesLaggingCat(t *testing.T) {
+	ch := make(chan Output, 2)
+	ch <- Output{Data: []byte("w12\r\nw12\r\nw13\r\nw13\r\nw14\r\nw15\r\nw16\r\nw17\r\nw18\r\nw14\r\nw15\r\nw16\r\nw1")}
+	ch <- Output{Data: []byte("7\r\nw18\r\n")}
+	out := readUntilLines(t, ch, "w18", 2)
+	if bytes.Contains(out, []byte("w18\r\nw18")) {
+		t.Fatal("fixture no longer has the lagging shape")
+	}
+	if n := lineCounts(out)["w17"]; n != 2 {
+		t.Fatalf("w17 seen %d times", n)
+	}
 }

@@ -488,11 +488,13 @@ textarea.input { resize: vertical; }
   background: transparent; border-radius: 0; width: 5px; height: 9px; margin: 0 1.5px 2px;
   border: solid var(--status-completed); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
+/* A stroked cross drawn by the SVG mask: two crisp round-capped lines at any
+   pixel ratio, the weight of the done check (the old crossed gradients went
+   blotchy at 9px). */
 .dot.agent-error {
-  border-radius: 0; background:
-    linear-gradient(45deg, transparent 38%, var(--status-failed) 38% 62%, transparent 62%),
-    linear-gradient(-45deg, transparent 38%, var(--status-failed) 38% 62%, transparent 62%);
-  width: 9px; height: 9px;
+  border-radius: 0; width: 10px; height: 10px; background: var(--status-failed);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.75 1.75l6.5 6.5M8.25 1.75l-6.5 6.5' stroke='%23000' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.75 1.75l6.5 6.5M8.25 1.75l-6.5 6.5' stroke='%23000' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 @keyframes agent-pulse {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--aven-accent) 45%, transparent); }

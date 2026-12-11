@@ -363,7 +363,7 @@ The core vocabulary of the product. Shape, color and a text label (dashboard gro
 | needs input (waiting) | diamond with halo | `--status-waiting` (amber) |
 | idle | ring | `--status-idle` (muted) |
 | done (completed) | check mark | `--status-completed` (blue) |
-| error (failed) | cross | `--status-failed` (red) |
+| error (failed) | cross: two 2px round-capped strokes (an SVG mask), the weight of the check; never a filled or gradient X, which goes blotchy at 10px | `--status-failed` (red) |
 
 One exception: a worktree row's lead mark in the sidebar draws working as a spinner (a rotating ring, static under reduced motion), so a busy worktree reads at a glance in a list of glyphs; everywhere else working is the pulsing circle.
 

@@ -95,7 +95,23 @@ func waitFile(t *testing.T, path string, timeout time.Duration) []byte {
 	}
 }
 
-func TestEndToEndWorkerStartAndDone(t *testing.T) {
+// e2e is a daemon with projects, sessions, agents and orchestration on a
+// test socket, the aven shim on PATH, and a project whose main checkout is
+// wt.
+type e2e struct {
+	ctx    context.Context
+	out    string
+	terms  *sessions.Manager
+	proj   *projects.Service
+	ag     *agents.Service
+	orch   *orchestration.Service
+	client *rpc.TestClient
+	p      *avenv1.Project
+	wt     *avenv1.Worktree
+}
+
+func newE2E(t *testing.T, orchOpts orchestration.Options) *e2e {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell scripts")
 	}
@@ -115,6 +131,9 @@ func TestEndToEndWorkerStartAndDone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if orchOpts.FreeMemory == nil {
+		orchOpts.FreeMemory = func() (uint64, bool) { return 16 << 30, true }
+	}
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(fakeClaude), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +150,7 @@ func TestEndToEndWorkerStartAndDone(t *testing.T) {
 	git(t, repo, "commit", "-q", "--allow-empty", "-m", "init")
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	db := store.OpenTest(t)
 	bus := events.New()
 	sock := rpc.TestSocket(t)
@@ -141,12 +160,12 @@ func TestEndToEndWorkerStartAndDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	terms = sessions.New(bus, proj)
-	defer terms.Close()
+	t.Cleanup(terms.Close)
 	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: sock, DataDir: filepath.Join(tmp, "data"), Worktrees: proj, Setups: proj})
 	if err != nil {
 		t.Fatal(err)
 	}
-	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{FreeMemory: func() (uint64, bool) { return 16 << 30, true }})
+	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +189,19 @@ func TestEndToEndWorkerStartAndDone(t *testing.T) {
 	if err != nil || len(wts) != 1 {
 		t.Fatalf("worktrees = %v %v", wts, err)
 	}
+	return &e2e{ctx: ctx, out: out, terms: terms, proj: proj, ag: ag, orch: orch, client: client, p: p, wt: wts[0]}
+}
+
+func TestEndToEndWorkerStartAndDone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	e := newE2E(t, orchestration.Options{})
+	ctx, out, terms, proj, ag, orch, client, p := e.ctx, e.out, e.terms, e.proj, e.ag, e.orch, e.client, e.p
+	wts := []*avenv1.Worktree{e.wt}
 	// The coordinator: an agent the user started in the main checkout.
 	r := client.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StartAgent{StartAgent: &avenv1.StartAgentRequest{
 		WorktreeId: wts[0].GetId(), Kind: "claude-code", Prompt: "COORDINATOR: start one worker", SkipPermissions: new(bool),
@@ -269,3 +301,109 @@ func TestEndToEndWorkerStartAndDone(t *testing.T) {
 }
 
 func protoJSON(b []byte, m proto.Message) error { return protojson.Unmarshal(b, m) }
+
+// A terminal opened through `aven terminal open` closes by itself when its
+// shell exits 0, stays with its exit code on a failure or with --keep, and
+// `aven terminal close current` answers before its own terminal goes.
+func TestEndToEndChildClose(t *testing.T) {
+	e := newE2E(t, orchestration.Options{})
+	t.Setenv("SHELL", "/bin/sh")
+	o := e.out
+	// A terminal the user opened: not the caller's to close.
+	user, err := e.terms.Create(e.ctx, sessions.CreateOptions{WorktreeID: e.wt.GetId(), Argv: []string{"sleep", "30"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := `aven terminal open --cmd 'exit 0' --json > "` + o + `/ok.json" 2>&1
+aven terminal open --cmd 'exit 3' --json > "` + o + `/fail.json" 2>&1
+aven terminal open --keep --cmd 'exit 0' --json > "` + o + `/keep.json" 2>&1
+aven terminal open --keep --json > "` + o + `/stop.json" 2>&1
+sleep 1
+aven terminal close "$(sed -n 's/.*"id": "\(ses_[^"]*\)".*/\1/p' "` + o + `/stop.json" | head -n 1)" > "` + o + `/stopped.txt" 2>&1
+sleep 0.5
+aven terminal list > "` + o + `/list.txt" 2>&1
+aven terminal close ` + user.GetId() + ` --json > "` + o + `/deny.txt" 2>&1
+aven terminal close current > "` + o + `/self.tmp" 2>&1
+echo "status $?" >> "` + o + `/self.tmp"
+mv "` + o + `/self.tmp" "` + o + `/self.txt"
+sleep 30
+`
+	parent, err := e.terms.Create(e.ctx, sessions.CreateOptions{WorktreeID: e.wt.GetId(), Argv: []string{"/bin/sh", "-c", script}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := func(name string) *avenv1.Session {
+		t.Helper()
+		var s avenv1.Session
+		if b := waitFile(t, filepath.Join(o, name), 60*time.Second); protoJSON(b, &s) != nil {
+			t.Fatalf("%s: %q", name, b)
+		}
+		if s.GetParentSessionId() != parent.GetId() {
+			t.Fatalf("%s: parent %q", name, s.GetParentSessionId())
+		}
+		return &s
+	}
+	ok, fail, keep, stopped := child("ok.json"), child("fail.json"), child("keep.json"), child("stop.json")
+	if !ok.GetAutoClose() || !fail.GetAutoClose() || keep.GetAutoClose() {
+		t.Fatalf("auto_close: ok %v fail %v keep %v", ok.GetAutoClose(), fail.GetAutoClose(), keep.GetAutoClose())
+	}
+
+	defer func() {
+		if t.Failed() {
+			es, _ := os.ReadDir(o)
+			for _, x := range es {
+				b, _ := os.ReadFile(filepath.Join(o, x.Name()))
+				t.Logf("%s: %s", x.Name(), b)
+			}
+		}
+	}()
+	self := string(waitFile(t, filepath.Join(o, "self.txt"), 60*time.Second))
+	if deny, _ := os.ReadFile(filepath.Join(o, "deny.txt")); !strings.Contains(string(deny), "ERROR_CODE_PERMISSION_DENIED") || !strings.Contains(string(deny), "this terminal was not opened by you; close it in Aven") {
+		t.Fatalf("closing the user's terminal: %s", deny)
+	}
+	if got, err := e.terms.Get(user.GetId()); err != nil || got.GetState() != avenv1.SessionState_SESSION_STATE_RUNNING {
+		t.Fatalf("user terminal = %v %v", got, err)
+	}
+	if self != "Closing this terminal\nstatus 0\n" {
+		t.Fatalf("terminal close current printed %q", self)
+	}
+	gone := func(id string) bool {
+		deadline := time.Now().Add(15 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := e.terms.Get(id); err != nil {
+				return true
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		return false
+	}
+	if !gone(ok.GetId()) {
+		t.Fatal("the child that exited 0 is still there")
+	}
+	// Closed on purpose by its parent, --keep or not, killed by a signal: gone,
+	// and not listed meanwhile.
+	if !gone(stopped.GetId()) {
+		b, _ := os.ReadFile(filepath.Join(o, "stopped.txt"))
+		t.Fatalf("the child its parent closed is still there (%s)", b)
+	}
+	if list, _ := os.ReadFile(filepath.Join(o, "list.txt")); strings.Contains(string(list), stopped.GetId()) {
+		t.Fatalf("terminal list shows the closed child: %s", list)
+	}
+	if !gone(parent.GetId()) {
+		t.Fatal("terminal close current did not close the caller's terminal")
+	}
+	for _, s := range []*avenv1.Session{fail, keep} {
+		code, err := e.terms.Wait(e.ctx, s.GetId())
+		if err != nil {
+			t.Fatalf("%s: %v", s.GetId(), err)
+		}
+		time.Sleep(1500 * time.Millisecond) // past the auto-close delay
+		got, err := e.terms.Get(s.GetId())
+		if err != nil || got.GetState() != avenv1.SessionState_SESSION_STATE_EXITED || got.GetExitCode() != int32(code) {
+			t.Fatalf("%s: %v %v", s.GetId(), got, err)
+		}
+	}
+	if got, _ := e.terms.Get(fail.GetId()); got.GetExitCode() != 3 {
+		t.Fatalf("failed child exit code = %d", got.GetExitCode())
+	}
+}

@@ -16,6 +16,7 @@ import {
   ServerFrameSchema,
   SessionSchema,
   SessionState,
+  SessionEndReason,
   WorktreeSchema,
   type Agent,
   type AgentKind,
@@ -524,18 +525,32 @@ export class FakeDaemon {
     );
   }
 
-  exitSession(sessionId: string, exitCode: number): void {
+  /** Ends a session the way a deliberate close or stop does (`aven terminal close`, the app's Stop): ended_by CLOSED, then forgotten. */
+  closeSession(sessionId: string, exitCode = 129): void {
+    this.exitSession(sessionId, exitCode, SessionEndReason.CLOSED);
+  }
+
+  exitSession(sessionId: string, exitCode: number, endedBy = SessionEndReason.EXITED): void {
     const s = this.sessions.get(sessionId);
     const out = this.output.get(sessionId);
     if (!s || !out) return;
     out.exitCode = exitCode;
-    const next = create(SessionSchema, { ...s, state: SessionState.EXITED, exitCode });
+    const next = create(SessionSchema, { ...s, state: SessionState.EXITED, exitCode, endedBy });
     this.sessions.set(sessionId, next);
     this.forStreams("attachSession", sessionId, (c, id) => {
       c.reply({ id, end: true, body: { case: "sessionOutput", value: { seq: this.seq, exited: true, exitCode } } });
       c.streams.delete(id);
     });
     this.emit({ case: "sessionUpserted", value: next });
+    // Like avend: a session closed on purpose, or one that closes by itself after a clean exit, is forgotten.
+    if (endedBy === SessionEndReason.CLOSED || (next.autoClose && exitCode === 0)) setTimeout(() => this.forgetSession(sessionId), 0);
+  }
+
+  /** Drops a session, as avend does when it forgets one (session_removed). */
+  forgetSession(sessionId: string): void {
+    if (!this.sessions.delete(sessionId)) return;
+    this.output.delete(sessionId);
+    this.emit({ case: "sessionRemoved", value: sessionId });
   }
 
   /** Ends every watchEvents stream with an error, as avend does for slow subscribers. */
@@ -1162,7 +1177,7 @@ export class FakeDaemon {
           this.output.delete(s.id);
           this.emit({ case: "sessionRemoved", value: s.id });
         } else {
-          this.exitSession(s.id, 143);
+          this.closeSession(s.id, 143);
         }
         return ok;
       }
@@ -1271,8 +1286,8 @@ export class FakeDaemon {
       case "stopAgent": {
         const a = this.agents.get(x.value.agentId);
         if (!a) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
-        this.exitSession(a.sessionId, 0);
         this.setAgentStatus(a.id, AgentStatus.DONE);
+        this.closeSession(a.sessionId, 129);
         return ok;
       }
       case "getGithubStatus":

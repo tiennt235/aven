@@ -647,9 +647,11 @@ type OpenTerminal struct {
 	Title   string `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
 	// A directory inside the worktree (absolute, or relative to its root);
 	// empty is the worktree root.
-	Cwd           string `protobuf:"bytes,4,opt,name=cwd,proto3" json:"cwd,omitempty"`
-	Cols          uint32 `protobuf:"varint,5,opt,name=cols,proto3" json:"cols,omitempty"`
-	Rows          uint32 `protobuf:"varint,6,opt,name=rows,proto3" json:"rows,omitempty"`
+	Cwd  string `protobuf:"bytes,4,opt,name=cwd,proto3" json:"cwd,omitempty"`
+	Cols uint32 `protobuf:"varint,5,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows uint32 `protobuf:"varint,6,opt,name=rows,proto3" json:"rows,omitempty"`
+	// `--keep`: the terminal stays open after it ends (no Session.auto_close).
+	Keep          bool `protobuf:"varint,7,opt,name=keep,proto3" json:"keep,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -726,6 +728,13 @@ func (x *OpenTerminal) GetRows() uint32 {
 	return 0
 }
 
+func (x *OpenTerminal) GetKeep() bool {
+	if x != nil {
+		return x.Keep
+	}
+	return false
+}
+
 type WorkerStart struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	TaskTitle string                 `protobuf:"bytes,1,opt,name=task_title,json=taskTitle,proto3" json:"task_title,omitempty"`
@@ -739,7 +748,11 @@ type WorkerStart struct {
 	// Project of a new worktree; default the caller's.
 	ProjectId string `protobuf:"bytes,6,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// An agent kind or profile name; default claude-code.
-	Agent         string `protobuf:"bytes,7,opt,name=agent,proto3" json:"agent,omitempty"`
+	Agent string `protobuf:"bytes,7,opt,name=agent,proto3" json:"agent,omitempty"`
+	// `--keep`: the worker's terminal stays open after it ends (no
+	// Session.auto_close). Only a worker in the caller's worktree has a
+	// parent terminal and so closes by itself at all.
+	Keep          bool `protobuf:"varint,8,opt,name=keep,proto3" json:"keep,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -821,6 +834,13 @@ func (x *WorkerStart) GetAgent() string {
 		return x.Agent
 	}
 	return ""
+}
+
+func (x *WorkerStart) GetKeep() bool {
+	if x != nil {
+		return x.Keep
+	}
+	return false
 }
 
 // One worker started by a coordinator (orchestration worker-start).
@@ -1965,7 +1985,7 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +
-	"\x05enter\x18\x03 \x01(\bR\x05enter\"\x99\x01\n" +
+	"\x05enter\x18\x03 \x01(\bR\x05enter\"\xad\x01\n" +
 	"\fOpenTerminal\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x18\n" +
@@ -1973,7 +1993,8 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\x05title\x18\x03 \x01(\tR\x05title\x12\x10\n" +
 	"\x03cwd\x18\x04 \x01(\tR\x03cwd\x12\x12\n" +
 	"\x04cols\x18\x05 \x01(\rR\x04cols\x12\x12\n" +
-	"\x04rows\x18\x06 \x01(\rR\x04rows\"\xc6\x01\n" +
+	"\x04rows\x18\x06 \x01(\rR\x04rows\x12\x12\n" +
+	"\x04keep\x18\a \x01(\bR\x04keep\"\xda\x01\n" +
 	"\vWorkerStart\x12\x1d\n" +
 	"\n" +
 	"task_title\x18\x01 \x01(\tR\ttaskTitle\x12\x12\n" +
@@ -1984,7 +2005,8 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"baseBranch\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x06 \x01(\tR\tprojectId\x12\x14\n" +
-	"\x05agent\x18\a \x01(\tR\x05agent\"\xda\x03\n" +
+	"\x05agent\x18\a \x01(\tR\x05agent\x12\x12\n" +
+	"\x04keep\x18\b \x01(\bR\x04keep\"\xda\x03\n" +
 	"\bDispatch\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x120\n" +
 	"\x14coordinator_agent_id\x18\x02 \x01(\tR\x12coordinatorAgentId\x124\n" +

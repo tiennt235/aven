@@ -33,6 +33,9 @@ const (
 	ErrorCode_ERROR_CODE_ALREADY_EXISTS ErrorCode = 5
 	// The call is valid but the state refuses it, e.g. a commit hook failed.
 	ErrorCode_ERROR_CODE_FAILED_PRECONDITION ErrorCode = 6
+	// The caller may not act on this target, e.g. an agent closing a
+	// terminal it did not open (docs/agent-cli.md).
+	ErrorCode_ERROR_CODE_PERMISSION_DENIED ErrorCode = 7
 )
 
 // Enum value maps for ErrorCode.
@@ -45,6 +48,7 @@ var (
 		4: "ERROR_CODE_INTERNAL",
 		5: "ERROR_CODE_ALREADY_EXISTS",
 		6: "ERROR_CODE_FAILED_PRECONDITION",
+		7: "ERROR_CODE_PERMISSION_DENIED",
 	}
 	ErrorCode_value = map[string]int32{
 		"ERROR_CODE_UNSPECIFIED":         0,
@@ -54,6 +58,7 @@ var (
 		"ERROR_CODE_INTERNAL":            4,
 		"ERROR_CODE_ALREADY_EXISTS":      5,
 		"ERROR_CODE_FAILED_PRECONDITION": 6,
+		"ERROR_CODE_PERMISSION_DENIED":   7,
 	}
 )
 
@@ -5203,7 +5208,7 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x1eorchestration_message_upserted\x18\x1b \x01(\v2\x1d.aven.v1.OrchestrationMessageH\x00R\x1corchestrationMessageUpserted\x12f\n" +
 	"\x1eorchestration_settings_changed\x18\x1c \x01(\v2\x1e.aven.v1.OrchestrationSettingsH\x00R\x1corchestrationSettingsChanged\x12D\n" +
 	"\x10telegram_updated\x18( \x01(\v2\x17.aven.v1.TelegramStatusH\x00R\x0ftelegramUpdatedB\x06\n" +
-	"\x04kind*\xdc\x01\n" +
+	"\x04kind*\xfe\x01\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bERROR_CODE_INVALID_ARGUMENT\x10\x01\x12\x18\n" +
@@ -5211,7 +5216,8 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x18ERROR_CODE_UNIMPLEMENTED\x10\x03\x12\x17\n" +
 	"\x13ERROR_CODE_INTERNAL\x10\x04\x12\x1d\n" +
 	"\x19ERROR_CODE_ALREADY_EXISTS\x10\x05\x12\"\n" +
-	"\x1eERROR_CODE_FAILED_PRECONDITION\x10\x06B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x1eERROR_CODE_FAILED_PRECONDITION\x10\x06\x12 \n" +
+	"\x1cERROR_CODE_PERMISSION_DENIED\x10\aB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_daemon_proto_rawDescOnce sync.Once

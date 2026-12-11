@@ -406,7 +406,13 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 		if err != nil {
 			return 1, err
 		}
-		list := f.GetSessionList()
+		list := &avenv1.SessionList{}
+		for _, s := range f.GetSessionList().GetSessions() {
+			// Closed on purpose: its tab is going away, nothing is left behind.
+			if s.GetEndedBy() != avenv1.SessionEndReason_SESSION_END_REASON_CLOSED {
+				list.Sessions = append(list.Sessions, s)
+			}
+		}
 		return 0, r.print(list, func(w io.Writer) {
 			for _, s := range list.GetSessions() {
 				state := "running"
@@ -511,6 +517,7 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 		cmd := fs.String("cmd", "", "")
 		title := fs.String("title", "", "")
 		cwd := fs.String("cwd", "", "")
+		keep := fs.Bool("keep", false, "")
 		pos, err := parse(fs, args)
 		if err != nil {
 			return 1, err
@@ -526,7 +533,7 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 			}
 		}
 		f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_OpenTerminal{OpenTerminal: &avenv1.OpenTerminal{
-			WorktreeId: *worktree, Command: *cmd, Title: *title, Cwd: *cwd,
+			WorktreeId: *worktree, Command: *cmd, Title: *title, Cwd: *cwd, Keep: *keep,
 		}}})
 		if err != nil {
 			return 1, err
@@ -551,7 +558,14 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 		if _, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_KillSession{KillSession: &avenv1.KillSessionRequest{SessionId: sel}}}); err != nil {
 			return 1, err
 		}
-		return 0, r.print(map[string]any{"ok": true}, func(w io.Writer) { fmt.Fprintf(w, "Closed %s\n", sel) })
+		self := sel == "current" || sel == r.env.SessionID || (r.env.AgentID != "" && sel == r.env.AgentID)
+		return 0, r.print(map[string]any{"ok": true}, func(w io.Writer) {
+			if self {
+				fmt.Fprintln(w, closingSelf)
+			} else {
+				fmt.Fprintf(w, "Closed %s\n", sel)
+			}
+		})
 	}
 	return 1, &usageError{fmt.Sprintf("unknown command terminal %q", sub)}
 }
@@ -785,6 +799,7 @@ func (r *runner) agent(ctx context.Context, sub string, args []string) error {
 		profile := fs.String("profile", "", "")
 		prompt := fs.String("prompt", "", "")
 		promptFile := fs.String("prompt-file", "", "")
+		keep := fs.Bool("keep", false, "")
 		if _, err := parse(fs, args); err != nil {
 			return err
 		}
@@ -799,7 +814,7 @@ func (r *runner) agent(ctx context.Context, sub string, args []string) error {
 			*prompt = string(b)
 		}
 		f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_StartAgent{StartAgent: &avenv1.StartAgentRequest{
-			WorktreeId: *worktree, Kind: *kind, Profile: *profile, Prompt: *prompt,
+			WorktreeId: *worktree, Kind: *kind, Profile: *profile, Prompt: *prompt, Keep: *keep,
 		}}})
 		if err != nil {
 			return err
@@ -818,7 +833,14 @@ func (r *runner) agent(ctx context.Context, sub string, args []string) error {
 		if _, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: id}}}); err != nil {
 			return err
 		}
-		return r.print(map[string]any{"ok": true}, func(w io.Writer) { fmt.Fprintf(w, "Stopped %s\n", id) })
+		self := id == "current" || (r.env.AgentID != "" && id == r.env.AgentID)
+		return r.print(map[string]any{"ok": true}, func(w io.Writer) {
+			if self {
+				fmt.Fprintln(w, closingSelf)
+			} else {
+				fmt.Fprintf(w, "Stopped %s\n", id)
+			}
+		})
 	}
 	return &usageError{fmt.Sprintf("unknown command agent %q", sub)}
 }
@@ -845,6 +867,7 @@ func (r *runner) orchestration(ctx context.Context, sub string, args []string) (
 		base := fs.String("base-branch", "", "")
 		project := fs.String("project", "", "")
 		agent := fs.String("agent", "", "")
+		keep := fs.Bool("keep", false, "")
 		if _, err := parse(fs, args); err != nil {
 			return 1, err
 		}
@@ -862,7 +885,7 @@ func (r *runner) orchestration(ctx context.Context, sub string, args []string) (
 			return 1, &usageError{"worker-start needs --spec-file or --spec"}
 		}
 		f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_WorkerStart{WorkerStart: &avenv1.WorkerStart{
-			TaskTitle: *title, Spec: *spec, Worktree: *worktree, Name: *name, BaseBranch: *base, ProjectId: *project, Agent: *agent,
+			TaskTitle: *title, Spec: *spec, Worktree: *worktree, Name: *name, BaseBranch: *base, ProjectId: *project, Agent: *agent, Keep: *keep,
 		}}})
 		if err != nil {
 			return 1, err

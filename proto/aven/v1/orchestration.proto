@@ -82,6 +82,8 @@ message OpenTerminal {
   string cwd = 4;
   uint32 cols = 5;
   uint32 rows = 6;
+  // `--keep`: the terminal stays open after it ends (no Session.auto_close).
+  bool keep = 7;
 }
 
 message WorkerStart {
@@ -97,6 +99,10 @@ message WorkerStart {
   string project_id = 6;
   // An agent kind or profile name; default claude-code.
   string agent = 7;
+  // `--keep`: the worker's terminal stays open after it ends (no
+  // Session.auto_close). Only a worker in the caller's worktree has a
+  // parent terminal and so closes by itself at all.
+  bool keep = 8;
 }
 
 enum DispatchStatus {

@@ -34,6 +34,7 @@ aven terminal wait ses_456 --for exit --timeout 600
 aven terminal wait agt_123 --for regex --pattern "All tests passed"
 aven terminal wait agt_123 --for quiet --quiet-ms 5000
 aven terminal close ses_456
+aven terminal close current                    # closes your own terminal
 ```
 `read` shows the rendered screen, full-screen programs included (`--raw`:
 the raw bytes with escape codes removed). `wait` follows output produced
@@ -46,6 +47,22 @@ user arranging anything: your first one to the right, later ones stacked
 below it. At most 8 of yours are open at a time; close the ones you are
 done with (`aven terminal close`).
 
+A terminal or agent you open beside yours closes by itself when it ends
+cleanly (exit status 0); one that fails stays open with its exit status so
+the user can see why. Pass `--keep` to `terminal open` or `agent start`
+to keep it open anyway, e.g. for output the user should read. Closing or
+stopping one on purpose (`terminal close`, `agent stop`, `orchestration
+stop`) removes its tab whatever the exit code, `--keep` or not, and it
+leaves `aven terminal list`.
+
+You can close or stop only what is yours: your own terminal (`current`),
+and terminals, agents and workers that you or the ones you started opened.
+Anything else fails with "this terminal was not opened by you; close it in
+Aven": leave it to the user. When your own work is done and nothing in
+your terminal is left for the user to read, close yourself with `aven
+terminal close current` (or `aven agent stop current`); it prints
+"Closing this terminal", and the terminal ends a moment later.
+
 ## Agents
 ```sh
 aven agent start --worktree fix-login --kind claude-code --prompt-file task.md
@@ -53,6 +70,7 @@ aven agent start --profile pr-reviewer --prompt "Review the diff on this branch"
 aven agent list [--worktree W] [--mine]
 aven agent status agt_123
 aven agent stop agt_123
+aven agent stop current                        # stops you; your terminal closes
 ```
 Agents you start record you as their parent; the user sees who started
 what in Aven and can stop any of them. They run with the user's settings

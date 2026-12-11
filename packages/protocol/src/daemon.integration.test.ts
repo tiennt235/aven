@@ -13,7 +13,7 @@ import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AgentSkillTarget } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
-import { SessionState } from "./gen/aven/v1/sessions_pb.js";
+import { SessionEndReason, SessionState } from "./gen/aven/v1/sessions_pb.js";
 import { CloneFailureKind, SetupSource, WorktreeActivityKind, WorktreeSetupState, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
 
 const win = process.platform === "win32";
@@ -968,13 +968,26 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
       env: { ...process.env, AVEN_SOCKET: sock, AVEN_SESSION_ID: parent.id },
       encoding: "utf8",
     });
-    const opened = JSON.parse(out) as { id: string; parentSessionId: string; worktreeId: string; title: string };
-    expect(opened).toMatchObject({ parentSessionId: parent.id, worktreeId: wt.id, title: "dev" });
+    const opened = JSON.parse(out) as { id: string; parentSessionId: string; worktreeId: string; title: string; autoClose?: boolean };
+    expect(opened).toMatchObject({ parentSessionId: parent.id, worktreeId: wt.id, title: "dev", autoClose: true });
     const listed = (await client.listSessions(wt.id)).find((s) => s.id === opened.id);
     expect(listed?.parentSessionId).toBe(parent.id);
     for (let i = 0; i < 250 && seen.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
     expect(seen).toContain(parent.id);
     sub.cancel();
+
+    // Stopped on purpose (the app's Stop): ended_by CLOSED, then forgotten.
+    let endedBy: SessionEndReason | undefined;
+    let removed = false;
+    const sub2 = client.watchEvents((e) => {
+      if (e.kind.case === "sessionUpserted" && e.kind.value.id === opened.id && e.kind.value.state === SessionState.EXITED) endedBy = e.kind.value.endedBy;
+      if (e.kind.case === "sessionRemoved" && e.kind.value === opened.id) removed = true;
+    });
+    await client.killSession(opened.id);
+    for (let i = 0; i < 500 && !removed; i++) await new Promise((r) => setTimeout(r, 20));
+    sub2.cancel();
+    expect(endedBy).toBe(SessionEndReason.CLOSED);
+    expect(removed).toBe(true);
 
     // A caller that is not a live terminal of this worktree is no parent.
     await client.killSession(parent.id);

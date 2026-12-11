@@ -4,6 +4,10 @@ import "encoding/json"
 
 func jsonStd(v any) ([]byte, error) { return json.MarshalIndent(v, "", "  ") }
 
+// closingSelf is what terminal close and agent stop print when the caller
+// closes its own terminal: the daemon ends it just after this reply.
+const closingSelf = "Closing this terminal"
+
 const helpText = `aven: drive Aven from an agent's terminal (worktrees, terminals, agents, workers).
 
 Usage: aven <group> <command> [flags] [--json]
@@ -29,7 +33,7 @@ aven worktree remove <worktree> [--force] [--delete-branch]
   changes or commits not in the project's base branch.
 `,
 	"terminal": `aven terminal list [--worktree W]
-aven terminal open [--worktree current] [--cmd C] [--title T] [--cwd DIR]
+aven terminal open [--worktree current] [--cmd C] [--title T] [--cwd DIR] [--keep]
 aven terminal read <terminal> [--lines 50] [--raw]
 aven terminal send <terminal> --text T [--no-enter]
 aven terminal wait <terminal> --for exit|quiet|regex [--pattern RE] [--quiet-ms 3000] [--timeout 600]
@@ -41,23 +45,29 @@ aven terminal close <terminal>
   open starts a shell (typing --cmd into it) and opens it beside your
   terminal in Aven: your first one to the right, later ones stacked below
   it. --cwd stays inside the worktree. At most 8 open per terminal.
+  It closes by itself when its shell exits with status 0; a failure keeps
+  it open for the user to read. --keep keeps it open regardless.
+  close works on your own terminal ("current") and on terminals you or
+  your children opened; others are the user's to close.
 `,
 	"agent": `aven agent list [--worktree W] [--mine]
 aven agent status <agent>
-aven agent start [--worktree current] [--kind claude-code|codex|gemini | --profile P] [--prompt T | --prompt-file F]
-aven agent stop <agent>
+aven agent start [--worktree current] [--kind claude-code|codex|gemini | --profile P] [--prompt T | --prompt-file F] [--keep]
+aven agent stop <agent|current>
   An agent started in your own worktree opens beside your terminal, like
-  terminal open.
+  terminal open, and closes by itself when it exits with status 0
+  (--keep keeps it). stop works on yourself ("current") and on agents you
+  or your children started.
 `,
 	"orchestration": `aven orchestration worker-start --task-title T (--spec-file F | --spec T) [--worktree new|current|<sel>]
-    [--name N] [--base-branch B] [--project P] [--agent claude-code|codex|<profile>]
+    [--name N] [--base-branch B] [--project P] [--agent claude-code|codex|<profile>] [--keep]
 aven orchestration send --to <dispatch|agent|terminal> [--subject S] --body B [--type message|question|escalation]
 aven orchestration ask --question Q          (worker → its coordinator)
 aven orchestration reply --id <message> --body B
 aven orchestration worker-done --summary S [--report PATH] [--failed]
 aven orchestration check [--wait] [--timeout 600] [--all]
 aven orchestration list [--all]
-aven orchestration stop <dispatch>
+aven orchestration stop <dispatch>          (dispatches you coordinate)
   Messages arrive as a notice typed into your terminal when you are idle:
   "You have 1 orchestration message. Run ` + "`aven orchestration check`" + `."
 `,

@@ -11,12 +11,13 @@ import (
 // InstallShim writes the `aven` command into dir (the daemon's shims
 // directory, first on every session's PATH): it runs
 // `AVEN_SOCKET=<socket> <avend> cli "$@"`, keeping an AVEN_SOCKET the
-// terminal already has. Rewritten on every daemon start.
+// terminal already has (agent terminals; plain ones get none, see
+// sessions.sessionEnv). Rewritten on every daemon start.
 func InstallShim(dir, avendPath, socket string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	name, script := "aven", fmt.Sprintf("#!/bin/sh\n# Written by avend: the aven command for agents (docs/agent-cli.md).\n: \"${AVEN_SOCKET:=%s}\"\nexport AVEN_SOCKET\nexec %s cli \"$@\"\n", shQuote(socket), shQuote(avendPath))
+	name, script := "aven", fmt.Sprintf("#!/bin/sh\n# Written by avend: the aven command for agents (docs/agent-cli.md).\nif [ -z \"${AVEN_SOCKET:-}\" ]; then AVEN_SOCKET=%s; fi\nexport AVEN_SOCKET\nexec %s cli \"$@\"\n", shQuote(socket), shQuote(avendPath))
 	if runtime.GOOS == "windows" {
 		esc := func(s string) string { return strings.ReplaceAll(s, "%", "%%") }
 		name = "aven.cmd"

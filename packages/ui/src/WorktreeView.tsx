@@ -6,7 +6,7 @@ import { EmptyState, ErrorState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
-import { AgentStatus, type Agent, type Project, type Session, type Worktree } from "@aven/protocol";
+import { AgentStatus, SessionEndReason, type Agent, type Project, type Session, type Worktree } from "@aven/protocol";
 import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
 import type { FileTab, FileTabs } from "./fileTabs.js";
@@ -148,6 +148,8 @@ export function WorktreeView({
   });
   // Tabs an agent opened beside it while this worktree was open: marked new until they are in front of the focused group, and announced.
   const { unseen, announcement } = useArrivals(layoutKey ?? worktree.id, layout, parentKeys, (k) => labelOfKeyRef.current(k), narrow);
+  /** Sessions this window closed itself (×, Stop): not announced when they go. */
+  const closedHere = useRef(new Set<string>());
   const front = focusedGroup(layout).active;
   const active = front?.startsWith("s:") ? sessions.find((s) => sessionKey(s.id) === front) : undefined;
   /** Each file viewer's save, for "Save" when closing a tab with unsaved edits. */
@@ -188,13 +190,20 @@ export function WorktreeView({
   }, [fronts, browserOpen]);
   /** After a move or a keyboard switch: focus that tab's terminal or editor once it has its place. */
   const pendingFocus = useRef<TabKey | null>(null);
+  const focusKey = (k: TabKey) => {
+    const pane = [...(rootEl.current?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])].find((el) => el.dataset.pane === k);
+    const target = pane?.querySelector<HTMLElement>("textarea") ?? tabButton(k);
+    target?.focus();
+  };
   useEffect(() => {
     const k = pendingFocus.current;
     if (!k) return;
     pendingFocus.current = null;
-    const pane = [...(rootEl.current?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])].find((el) => el.dataset.pane === k);
-    const target = pane?.querySelector<HTMLElement>("textarea") ?? tabButton(k);
-    target?.focus();
+    focusKey(k);
+  });
+  const departure = useDepartures(all, closedHere.current, (s) => labelOf(s), rootEl, () => {
+    const k = focusedGroup(layout).active;
+    if (k) focusKey(k);
   });
   const focusPane = (k: TabKey | null | undefined) => {
     if (k) pendingFocus.current = k;
@@ -217,6 +226,7 @@ export function WorktreeView({
     if (next?.sessionId) onActivate(next.sessionId);
   };
   const close = async (id: string) => {
+    closedHere.current.add(id);
     await action.run(() => store.killSession(id, true));
   };
   const labelOf = (s: Session) => sessionLabel(s, s.agentId ? state.agents.get(s.agentId) : undefined);
@@ -253,6 +263,7 @@ export function WorktreeView({
       const s = state.sessions.get(id);
       if (s && !isExited(s)) continue;
       setStopping((st) => without(st, id));
+      closedHere.current.add(id);
       if (s) void store.killSession(id, true).catch(() => {});
     }
   }, [stopping, state.sessions, store]);
@@ -711,6 +722,9 @@ export function WorktreeView({
       <div className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </div>
+      <div className="visually-hidden" role="status" aria-live="polite" data-departures>
+        {departure}
+      </div>
 
       <div className="wt-split">
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
@@ -824,6 +838,56 @@ function useArrivals(storeKey: string, layout: Layout, parents: ReadonlyMap<TabK
     if (left.length !== live.size) setUnseen({ key: storeKey, set: new Set(left) });
   });
   return { unseen: live, announcement };
+}
+
+/**
+ * Tabs that close without this window closing them: a terminal or agent an
+ * agent opened that ended cleanly (Session.autoClose), or any session
+ * someone closed or stopped on purpose elsewhere (endedBy CLOSED: an agent
+ * through `aven`, another device). The daemon forgets the session, so the
+ * tab simply leaves the layout and its group collapses; this adds one
+ * polite announcement, and keyboard focus that was in the closed pane
+ * moves to the tab in front of the focused group instead of falling to
+ * the page.
+ */
+function useDepartures(
+  sessions: readonly Session[],
+  closedHere: Set<string>,
+  label: (s: Session) => string,
+  rootEl: RefObject<HTMLDivElement | null>,
+  refocus: () => void,
+): string {
+  const last = useRef(new Map<string, Session>());
+  /** The pane that last held keyboard focus. */
+  const focusedPane = useRef<string | undefined>(undefined);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const root = rootEl.current;
+    if (!root) return;
+    const onFocus = (e: FocusEvent) => {
+      const el = e.target as HTMLElement | null;
+      focusedPane.current = el?.closest<HTMLElement>("[data-pane]")?.dataset.pane ?? el?.closest<HTMLElement>("[data-tab]")?.dataset.tab;
+    };
+    root.addEventListener("focusin", onFocus);
+    return () => root.removeEventListener("focusin", onFocus);
+  }, [rootEl]);
+  const sig = sessions.map((s) => s.id).join("|");
+  useEffect(() => {
+    const now = new Map(sessions.map((s) => [s.id, s]));
+    const gone = [...last.current.values()].filter((s) => !now.has(s.id) && (s.autoClose || s.endedBy === SessionEndReason.CLOSED) && !closedHere.has(s.id));
+    last.current = now;
+    for (const id of closedHere) if (!now.has(id)) closedHere.delete(id);
+    if (gone.length === 0) return;
+    const s = gone.at(-1)!;
+    setMessage(isExited(s) && s.endedBy !== SessionEndReason.CLOSED && s.exitCode === 0 ? `${label(s)} finished and closed` : `${label(s)} closed`);
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !rootEl.current?.contains(active);
+    if (lost && gone.some((g) => focusedPane.current === `s:${g.id}`)) refocus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+  // The last state of every session, for the one that goes next.
+  for (const s of sessions) if (last.current.has(s.id)) last.current.set(s.id, s);
+  return message;
 }
 
 function without<T>(set: ReadonlySet<T>, v: T): ReadonlySet<T> {

@@ -186,7 +186,7 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		}
 		a, err := s.ag.Start(ctx, &avenv1.StartAgentRequest{
 			WorktreeId: wt.GetId(), Kind: r.GetKind(), Profile: r.GetProfile(), Prompt: r.GetPrompt(),
-			Cols: r.GetCols(), Rows: r.GetRows(), ParentAgentId: c.agentID, ParentSessionId: c.sessionID,
+			Cols: r.GetCols(), Rows: r.GetRows(), ParentAgentId: c.agentID, ParentSessionId: c.sessionID, Keep: r.GetKeep(),
 		})
 		if err != nil {
 			return nil, err
@@ -195,15 +195,20 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 
 	case *avenv1.AgentCommandRequest_StopAgent:
 		id := cmd.StopAgent.GetAgentId()
-		if id == c.agentID {
-			return nil, rpc.InvalidArgument("an agent cannot stop itself through aven; exit instead")
+		if id == "" || id == "current" {
+			if c.agentID == "" {
+				return nil, rpc.InvalidArgument("this terminal runs no agent Aven started: name the agent, or close the terminal with aven terminal close current")
+			}
+			id = c.agentID
 		}
-		// A worker's dispatch says it was stopped, not that it failed.
-		if d, err := s.dispatchOfWorker(ctx, id); err == nil && d.GetStatus() == avenv1.DispatchStatus_DISPATCH_STATUS_RUNNING {
-			_, err := s.StopDispatch(ctx, d.GetId(), "Stopped by "+c.party())
+		a, err := s.ag.Get(ctx, id)
+		if err != nil {
 			return nil, err
 		}
-		return nil, s.ag.Stop(ctx, id)
+		if !s.owns(ctx, c, "", id) {
+			return nil, errAgentNotYours
+		}
+		return nil, s.stopAgent(ctx, c, a)
 
 	case *avenv1.AgentCommandRequest_OpenTerminal:
 		sess, err := s.openTerminal(ctx, c, cmd.OpenTerminal, st)
@@ -225,10 +230,10 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		if err != nil {
 			return nil, err
 		}
-		if id == c.sessionID {
-			return nil, rpc.InvalidArgument("a terminal cannot close itself through aven; exit instead")
+		if !s.owns(ctx, c, id, "") {
+			return nil, errTerminalNotYours
 		}
-		return nil, s.terms.Kill(id)
+		return nil, s.closeSession(ctx, c, id)
 
 	case *avenv1.AgentCommandRequest_WorkerStart:
 		d, err := s.WorkerStart(ctx, c, cmd.WorkerStart, st)
@@ -238,8 +243,14 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		return dispatchFrame(d), nil
 
 	case *avenv1.AgentCommandRequest_StopDispatch:
-		d, err := s.StopDispatch(ctx, cmd.StopDispatch.GetDispatchId(), "Stopped by "+c.party())
+		d, err := s.dispatch(ctx, cmd.StopDispatch.GetDispatchId())
 		if err != nil {
+			return nil, err
+		}
+		if !coordinatorOf(d).is(c) && !s.owns(ctx, c, "", d.GetWorkerAgentId()) {
+			return nil, rpc.PermissionDenied("dispatch %s was not started by you; stop it in Aven", d.GetId())
+		}
+		if d, err = s.stopDispatch(ctx, c, d); err != nil {
 			return nil, err
 		}
 		return dispatchFrame(d), nil
@@ -283,7 +294,7 @@ func (s *Service) openTerminal(ctx context.Context, c *caller, r *avenv1.OpenTer
 	}
 	sess, err := s.terms.Create(ctx, sessions.CreateOptions{
 		WorktreeID: wt.GetId(), Cwd: cwd, Cols: clampSize(r.GetCols()), Rows: clampSize(r.GetRows()),
-		Title: r.GetTitle(), ParentSessionID: c.sessionID,
+		Title: r.GetTitle(), ParentSessionID: c.sessionID, AutoClose: !r.GetKeep(),
 	})
 	if err != nil {
 		return nil, err

@@ -41,11 +41,11 @@ agent id (its terminal), or `current`.
 | Command | Flags | Result |
 |---|---|---|
 | `terminal list` | `--worktree W` | sessions |
-| `terminal open` | `--worktree W` (default current) `--cmd C` `--title T` `--cwd DIR` | Session: a shell in the worktree with the caller's terminal as its parent (placement below); `--cmd` (one line) is typed into it with Enter, and the shell stays after it ends; `--cwd` (relative to where `aven` runs) must be inside the worktree, symlinks followed. Same switch and free-memory guard as `agent start`; at most 8 live terminals opened per caller terminal |
+| `terminal open` | `--worktree W` (default current) `--cmd C` `--title T` `--cwd DIR` `--keep` | Session: a shell in the worktree with the caller's terminal as its parent (placement below); `--cmd` (one line) is typed into it with Enter, and the shell stays after it ends; `--cwd` (relative to where `aven` runs) must be inside the worktree, symlinks followed. It closes by itself when the shell exits 0 (below); `--keep` keeps it. Same switch and free-memory guard as `agent start`; at most 8 live terminals opened per caller terminal |
 | `terminal read` | `<term>` `--lines N` (default 50) `--raw` | the last N lines of the screen as the user sees it (below); `--raw`: the raw output with escape sequences stripped instead. `--json` adds `rendered` and `altScreen` |
 | `terminal send` | `<term>` `--text T` `--enter` (or `--no-enter`; default enter) | types text, then Enter after 150 ms (agent TUIs treat a fast trailing CR as part of a paste) |
 | `terminal wait` | `<term>` `--for exit\|quiet\|regex` `--pattern RE` `--quiet-ms N` (default 3000) `--timeout S` (default 600) | exit status 0 when met, 2 on timeout; `--json` prints `{met, reason, exitCode}`. Regex matching below |
-| `terminal close` | `<term>` | kills the session |
+| `terminal close` | `<term>` (`current`: the caller's own) | closes the session: its tab goes in every client. Only the caller's own terminal and ones it or its descendants opened (Close only your own); an agent's terminal stops the agent. On `current` it prints "Closing this terminal" and exits 0; the terminal ends 500 ms later |
 
 **What `terminal read` shows.** The daemon replays the session's buffered
 output (its newest 1 MiB) through a terminal emulator sized to the session
@@ -75,20 +75,20 @@ already showing does not end the wait.
 |---|---|---|
 | `agent list` | `--worktree W` `--mine` | agents (`--mine`: started by the caller) |
 | `agent status` | `<agent>` | one agent |
-| `agent start` | `--worktree W` (default current) `--kind K` \| `--profile P` `--prompt T` \| `--prompt-file F` | Agent (ids of agent and session); the same limits as a worker (depth, free memory, cap). Arguments, `skip_permissions`, `instant` and `cwd` are refused: what an agent runs unattended follows the machine's Settings › Agents and the user's profiles |
-| `agent stop` | `<agent>` | ok |
+| `agent start` | `--worktree W` (default current) `--kind K` \| `--profile P` `--prompt T` \| `--prompt-file F` `--keep` | Agent (ids of agent and session); the same limits as a worker (depth, free memory, cap). Arguments, `skip_permissions`, `instant` and `cwd` are refused: what an agent runs unattended follows the machine's Settings › Agents and the user's profiles |
+| `agent stop` | `<agent>` \| `current` | stops it and closes its tab; only the caller itself and agents it or its descendants started. `current` prints "Closing this terminal" |
 
 ### orchestration
 | Command | Flags | Result |
 |---|---|---|
-| `orchestration worker-start` | `--spec-file F` (or `--spec T`) `--task-title T` `--worktree new\|current\|<sel>` (default new) `--name N` `--base-branch B` `--project P` `--agent claude-code\|codex\|<kind>\|<profile>` (default claude-code) | Dispatch with worktree and worker agent ids |
+| `orchestration worker-start` | `--spec-file F` (or `--spec T`) `--task-title T` `--worktree new\|current\|<sel>` (default new) `--name N` `--base-branch B` `--project P` `--agent claude-code\|codex\|<kind>\|<profile>` (default claude-code) `--keep` | Dispatch with worktree and worker agent ids |
 | `orchestration send` | `--to <dispatch\|agent\|session>` `--subject S` `--body B` | message; only to the caller's coordinator (or the agent that started it) and its workers (or the agents it started) |
 | `orchestration ask` | `--question Q` | question to the caller's coordinator; the answer arrives as a notice |
 | `orchestration reply` | `--id <message>` `--body B` | reply to the message's sender; only to a message sent to the caller |
 | `orchestration worker-done` | `--summary S` `[--report PATH]` `[--failed]` | settles the caller's dispatch, notifies its coordinator |
 | `orchestration check` | `--wait` `--timeout S` `--all` | unread messages for the caller (`--all` includes read). It reads them with `peek`, prints them, and only then marks them read (`mark_orchestration_messages_read`), so a check killed before printing loses nothing. Subject, body and report path are printed with escape sequences and C0/C1 control characters removed (newline and tab kept) |
 | `orchestration list` | | dispatches the caller started (or all, from a non-agent shell) |
-| `orchestration stop` | `<dispatch>` | stops the worker agent; dispatch STOPPED |
+| `orchestration stop` | `<dispatch>` | stops the worker agent and closes its tab; dispatch STOPPED. Only dispatches the caller coordinates (or whose worker it started, or is) |
 
 ### skills
 `skills list`, `skills get aven-cli|orchestration` print the guides built
@@ -176,6 +176,47 @@ For a parent P (the tab group holding the caller's terminal):
 - The new pane takes neither focus nor the keyboard; its tab gets the new
   tab emphasis and a polite announcement. On phones it is one more group
   in the group switcher.
+
+## Closing: children close by themselves, agents close only their own
+
+- Auto-close. A session with a parent terminal (`terminal open`, `agent
+  start`, `worker-start --worktree current`) opened without `--keep` has
+  `Session.auto_close`. When its process exits 0, avend forgets it 1 s
+  after the exit (watchers, `terminal wait --for exit` and clients see the
+  exit first) and publishes `session_removed`: its tab leaves every
+  client's layout and its group collapses (`normalize`). A non-zero exit or
+  a signal of its own keeps it, exit bar and code included, so the user
+  sees why. Terminals the user opened have no parent and never close by
+  themselves.
+- Closed on purpose. A session someone closes or stops deliberately goes
+  too, whatever its exit code (129 from SIGHUP included) and with or
+  without `--keep`: `terminal close`, `agent stop`, `orchestration stop`
+  (by the caller, its parent or an ancestor), and the app's Stop
+  (`kill_session` without forget, `stop_agent`). The session records it:
+  `Session.ended_by` CLOSED (EXITED when the process ended on its own), and
+  `aven terminal list` leaves such sessions out, so agents do not report
+  them as left behind. Only an unexpected exit keeps the pane.
+- Close yourself. `terminal close current` (or the caller's own session or
+  agent id) and `agent stop current` are allowed: the daemon answers
+  first and ends the terminal `SelfCloseDelay` (500 ms) later, so the
+  `aven` process in it prints "Closing this terminal" and exits 0. A
+  worker that stops itself before `worker-done` leaves its dispatch
+  STOPPED, as `stop_agent` always did: send `worker-done` first, then
+  close.
+- Close only your own. Over `agent_command` (any terminal or agent calling
+  `aven`), `terminal close`, `agent stop` and `orchestration stop` succeed
+  only on the caller itself and on what descends from it: a session whose
+  parent terminal, agent, starting agent (`parent_agent_id`) or
+  dispatch coordinator chain reaches the caller. Anything else is refused
+  with `ERROR_CODE_PERMISSION_DENIED` "this terminal was not opened by you;
+  close it in Aven" ("this agent was not started by you; stop it in Aven"
+  for agents, "dispatch … was not started by you" for dispatches). The UI
+  and paired devices use their own calls (`kill_session`, `stop_agent`,
+  `stop_dispatch`) and close anything.
+- Not gated by ownership yet: `terminal send` types into any terminal
+  (the user's included) and `worker-start --worktree <sel>` starts a worker
+  in any worktree. `orchestration send` already follows dispatch
+  relations; `worktree remove` has its own guards.
 
 ## Worker start
 

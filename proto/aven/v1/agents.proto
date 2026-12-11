@@ -144,6 +144,10 @@ message StartAgentRequest {
   // caller's terminal, recorded as the new session's parent_session_id
   // when it is live in the same worktree.
   string parent_session_id = 12;
+  // `aven agent start --keep`: the new agent's terminal stays open after
+  // it ends. Without it, an agent with a parent terminal gets
+  // Session.auto_close.
+  bool keep = 13;
 }
 
 message StopAgentRequest {

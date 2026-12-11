@@ -49,6 +49,9 @@ type Terminals interface {
 	List(worktreeID string) []*avenv1.Session
 	Write(id string, data []byte) error
 	Kill(id string) error
+	// CloseWhenExited forgets the session once it has exited, whatever
+	// its exit code.
+	CloseWhenExited(id string) error
 	// UserInput: when the user last typed into the session, and whether
 	// the input line may hold a draft.
 	UserInput(id string) (at time.Time, draft bool, err error)
@@ -82,6 +85,11 @@ type Options struct {
 	// Gemini; not Claude Code's hooks) get a notice only after being IDLE
 	// this long; default 5 s.
 	QuietIdleGrace time.Duration
+	// SelfCloseDelay: a terminal or agent that closes or stops itself
+	// (`aven terminal close current`) ends this long after the reply was
+	// sent, so the `aven` process in it gets the reply first; default
+	// 500 ms.
+	SelfCloseDelay time.Duration
 	// SkillDirs: where install_agent_skill writes; zero resolves from
 	// the home directory and environment.
 	SkillDirs skills.Dirs
@@ -180,6 +188,9 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, proj Projects, ag A
 	}
 	if opts.QuietIdleGrace == 0 {
 		opts.QuietIdleGrace = 5 * time.Second
+	}
+	if opts.SelfCloseDelay == 0 {
+		opts.SelfCloseDelay = 500 * time.Millisecond
 	}
 	s := &Service{db: db, bus: bus, proj: proj, ag: ag, terms: terms, opts: opts, noticed: map[string]int64{}, retrying: map[string]bool{}}
 	if err := s.reconcile(ctx); err != nil {

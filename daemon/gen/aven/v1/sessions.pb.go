@@ -21,6 +21,55 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type SessionEndReason int32
+
+const (
+	SessionEndReason_SESSION_END_REASON_UNSPECIFIED SessionEndReason = 0
+	SessionEndReason_SESSION_END_REASON_EXITED      SessionEndReason = 1
+	SessionEndReason_SESSION_END_REASON_CLOSED      SessionEndReason = 2
+)
+
+// Enum value maps for SessionEndReason.
+var (
+	SessionEndReason_name = map[int32]string{
+		0: "SESSION_END_REASON_UNSPECIFIED",
+		1: "SESSION_END_REASON_EXITED",
+		2: "SESSION_END_REASON_CLOSED",
+	}
+	SessionEndReason_value = map[string]int32{
+		"SESSION_END_REASON_UNSPECIFIED": 0,
+		"SESSION_END_REASON_EXITED":      1,
+		"SESSION_END_REASON_CLOSED":      2,
+	}
+)
+
+func (x SessionEndReason) Enum() *SessionEndReason {
+	p := new(SessionEndReason)
+	*p = x
+	return p
+}
+
+func (x SessionEndReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SessionEndReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_sessions_proto_enumTypes[0].Descriptor()
+}
+
+func (SessionEndReason) Type() protoreflect.EnumType {
+	return &file_aven_v1_sessions_proto_enumTypes[0]
+}
+
+func (x SessionEndReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SessionEndReason.Descriptor instead.
+func (SessionEndReason) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_sessions_proto_rawDescGZIP(), []int{0}
+}
+
 type SessionState int32
 
 const (
@@ -54,11 +103,11 @@ func (x SessionState) String() string {
 }
 
 func (SessionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_aven_v1_sessions_proto_enumTypes[0].Descriptor()
+	return file_aven_v1_sessions_proto_enumTypes[1].Descriptor()
 }
 
 func (SessionState) Type() protoreflect.EnumType {
-	return &file_aven_v1_sessions_proto_enumTypes[0]
+	return &file_aven_v1_sessions_proto_enumTypes[1]
 }
 
 func (x SessionState) Number() protoreflect.EnumNumber {
@@ -67,7 +116,7 @@ func (x SessionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SessionState.Descriptor instead.
 func (SessionState) EnumDescriptor() ([]byte, []int) {
-	return file_aven_v1_sessions_proto_rawDescGZIP(), []int{0}
+	return file_aven_v1_sessions_proto_rawDescGZIP(), []int{1}
 }
 
 // A PTY owned by the daemon. It outlives client connections.
@@ -95,8 +144,20 @@ type Session struct {
 	// same worktree when this one was created, else empty. Clients place a
 	// session with a parent beside it (DESIGN.md, Tab groups).
 	ParentSessionId string `protobuf:"bytes,14,opt,name=parent_session_id,json=parentSessionId,proto3" json:"parent_session_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Closes by itself: a session with a parent (above) opened without
+	// `--keep`. When it ends with exit code 0 the daemon forgets it shortly
+	// after the exit (session_removed), so its tab closes in every client.
+	// A non-zero exit of its own (a crash, a failure) keeps it, with its
+	// exit code, for the user to read.
+	AutoClose bool `protobuf:"varint,15,opt,name=auto_close,json=autoClose,proto3" json:"auto_close,omitempty"`
+	// Why an exited session ended. CLOSED: someone closed or stopped it on
+	// purpose (`aven terminal close`, `aven agent stop`, `aven orchestration
+	// stop`, the app's Stop), whatever exit code the signal produced; the
+	// daemon forgets such a session shortly after, with or without
+	// auto_close. EXITED: the process ended on its own.
+	EndedBy       SessionEndReason `protobuf:"varint,16,opt,name=ended_by,json=endedBy,proto3,enum=aven.v1.SessionEndReason" json:"ended_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -225,6 +286,20 @@ func (x *Session) GetParentSessionId() string {
 		return x.ParentSessionId
 	}
 	return ""
+}
+
+func (x *Session) GetAutoClose() bool {
+	if x != nil {
+		return x.AutoClose
+	}
+	return false
+}
+
+func (x *Session) GetEndedBy() SessionEndReason {
+	if x != nil {
+		return x.EndedBy
+	}
+	return SessionEndReason_SESSION_END_REASON_UNSPECIFIED
 }
 
 type SessionList struct {
@@ -831,7 +906,7 @@ var File_aven_v1_sessions_proto protoreflect.FileDescriptor
 
 const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\n" +
-	"\x16aven/v1/sessions.proto\x12\aaven.v1\"\x88\x03\n" +
+	"\x16aven/v1/sessions.proto\x12\aaven.v1\"\xdd\x03\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vworktree_id\x18\x02 \x01(\tR\n" +
@@ -848,7 +923,10 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\x12created_at_unix_ms\x18\v \x01(\x03R\x0fcreatedAtUnixMs\x12\x19\n" +
 	"\bagent_id\x18\f \x01(\tR\aagentId\x12\x18\n" +
 	"\ainstant\x18\r \x01(\bR\ainstant\x12*\n" +
-	"\x11parent_session_id\x18\x0e \x01(\tR\x0fparentSessionId\";\n" +
+	"\x11parent_session_id\x18\x0e \x01(\tR\x0fparentSessionId\x12\x1d\n" +
+	"\n" +
+	"auto_close\x18\x0f \x01(\bR\tautoClose\x124\n" +
+	"\bended_by\x18\x10 \x01(\x0e2\x19.aven.v1.SessionEndReasonR\aendedBy\";\n" +
 	"\vSessionList\x12,\n" +
 	"\bsessions\x18\x01 \x03(\v2\x10.aven.v1.SessionR\bsessions\"P\n" +
 	"\x13ListSessionsRequest\x12\x1f\n" +
@@ -896,7 +974,11 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +
 	"\tmax_bytes\x18\x02 \x01(\rR\bmaxBytes\x12\x16\n" +
 	"\x06screen\x18\x03 \x01(\bR\x06screen\x12)\n" +
-	"\x10scrollback_lines\x18\x04 \x01(\rR\x0fscrollbackLines*b\n" +
+	"\x10scrollback_lines\x18\x04 \x01(\rR\x0fscrollbackLines*t\n" +
+	"\x10SessionEndReason\x12\"\n" +
+	"\x1eSESSION_END_REASON_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19SESSION_END_REASON_EXITED\x10\x01\x12\x1d\n" +
+	"\x19SESSION_END_REASON_CLOSED\x10\x02*b\n" +
 	"\fSessionState\x12\x1d\n" +
 	"\x19SESSION_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SESSION_STATE_RUNNING\x10\x01\x12\x18\n" +
@@ -914,29 +996,31 @@ func file_aven_v1_sessions_proto_rawDescGZIP() []byte {
 	return file_aven_v1_sessions_proto_rawDescData
 }
 
-var file_aven_v1_sessions_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_aven_v1_sessions_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_aven_v1_sessions_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_aven_v1_sessions_proto_goTypes = []any{
-	(SessionState)(0),              // 0: aven.v1.SessionState
-	(*Session)(nil),                // 1: aven.v1.Session
-	(*SessionList)(nil),            // 2: aven.v1.SessionList
-	(*ListSessionsRequest)(nil),    // 3: aven.v1.ListSessionsRequest
-	(*CreateSessionRequest)(nil),   // 4: aven.v1.CreateSessionRequest
-	(*AttachSessionRequest)(nil),   // 5: aven.v1.AttachSessionRequest
-	(*SessionOutput)(nil),          // 6: aven.v1.SessionOutput
-	(*WriteSessionRequest)(nil),    // 7: aven.v1.WriteSessionRequest
-	(*ResizeSessionRequest)(nil),   // 8: aven.v1.ResizeSessionRequest
-	(*KillSessionRequest)(nil),     // 9: aven.v1.KillSessionRequest
-	(*ReadSessionTailRequest)(nil), // 10: aven.v1.ReadSessionTailRequest
+	(SessionEndReason)(0),          // 0: aven.v1.SessionEndReason
+	(SessionState)(0),              // 1: aven.v1.SessionState
+	(*Session)(nil),                // 2: aven.v1.Session
+	(*SessionList)(nil),            // 3: aven.v1.SessionList
+	(*ListSessionsRequest)(nil),    // 4: aven.v1.ListSessionsRequest
+	(*CreateSessionRequest)(nil),   // 5: aven.v1.CreateSessionRequest
+	(*AttachSessionRequest)(nil),   // 6: aven.v1.AttachSessionRequest
+	(*SessionOutput)(nil),          // 7: aven.v1.SessionOutput
+	(*WriteSessionRequest)(nil),    // 8: aven.v1.WriteSessionRequest
+	(*ResizeSessionRequest)(nil),   // 9: aven.v1.ResizeSessionRequest
+	(*KillSessionRequest)(nil),     // 10: aven.v1.KillSessionRequest
+	(*ReadSessionTailRequest)(nil), // 11: aven.v1.ReadSessionTailRequest
 }
 var file_aven_v1_sessions_proto_depIdxs = []int32{
-	0, // 0: aven.v1.Session.state:type_name -> aven.v1.SessionState
-	1, // 1: aven.v1.SessionList.sessions:type_name -> aven.v1.Session
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // 0: aven.v1.Session.state:type_name -> aven.v1.SessionState
+	0, // 1: aven.v1.Session.ended_by:type_name -> aven.v1.SessionEndReason
+	2, // 2: aven.v1.SessionList.sessions:type_name -> aven.v1.Session
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_sessions_proto_init() }
@@ -949,7 +1033,7 @@ func file_aven_v1_sessions_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_sessions_proto_rawDesc), len(file_aven_v1_sessions_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,

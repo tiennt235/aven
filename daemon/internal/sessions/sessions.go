@@ -85,6 +85,9 @@ type CreateOptions struct {
 	// `aven` CLI. Kept only when it is a live session in the same
 	// worktree; otherwise the new session has no parent.
 	ParentSessionID string
+	// AutoClose: the session closes by itself after a clean exit
+	// (Session.auto_close). Kept only when the session has a parent.
+	AutoClose bool
 }
 
 // Output is one chunk of session output. The last value on a Watch channel
@@ -105,6 +108,9 @@ type Manager struct {
 	// Tunables, set before the first Create (tests shorten them).
 	scrollback int
 	killGrace  time.Duration
+	// closeDelay: how long an exited session that closes by itself stays,
+	// so watchers (agents, `aven terminal wait`, clients) get its exit.
+	closeDelay time.Duration
 	// beforeExitPublish, when set, runs on exit just before the exited
 	// upsert is published (tests use it to race Forget).
 	beforeExitPublish func(id string)
@@ -135,6 +141,7 @@ func New(bus *events.Bus, loc Locator) *Manager {
 		loc:        loc,
 		scrollback: DefaultScrollback,
 		killGrace:  3 * time.Second,
+		closeDelay: time.Second,
 		sessions:   map[string]*session{},
 	}
 }
@@ -171,6 +178,9 @@ type session struct {
 	// hold a half-typed command (UserInput).
 	userAt time.Time
 	draft  bool
+	// closing: CloseWhenExited asked for the session to be forgotten
+	// once it has exited, whatever its exit code.
+	closing bool
 
 	// Hand-off (handoff.go). frozen: the reader and writer are parked and
 	// run holds an exit it sees; thawed is closed when Thaw or Detach ends
@@ -255,6 +265,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		return nil, rpc.InvalidArgument("start %s: %v", argv[0], err)
 	}
 
+	parent := m.liveParent(opts.ParentSessionID, opts.WorktreeID)
 	s := newSession(m, p, &avenv1.Session{
 		Id:              id,
 		WorktreeId:      opts.WorktreeID,
@@ -268,7 +279,8 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		CreatedAtUnixMs: time.Now().UnixMilli(),
 		AgentId:         opts.AgentID,
 		Instant:         opts.Instant,
-		ParentSessionId: m.liveParent(opts.ParentSessionID, opts.WorktreeID),
+		ParentSessionId: parent,
+		AutoClose:       opts.AutoClose && parent != "",
 	})
 	snap := s.snapshot()
 	// Insert and publish under m.mu, so a Forget of this id publishes its
@@ -396,6 +408,10 @@ func (s *session) run() {
 	s.exited = true
 	s.info.State = avenv1.SessionState_SESSION_STATE_EXITED
 	s.info.ExitCode = int32(code)
+	s.info.EndedBy = avenv1.SessionEndReason_SESSION_END_REASON_EXITED
+	if s.closing {
+		s.info.EndedBy = avenv1.SessionEndReason_SESSION_END_REASON_CLOSED
+	}
 	s.notifyLocked()
 	if s.m.beforeExitPublish != nil {
 		s.m.beforeExitPublish(s.info.Id)
@@ -403,8 +419,53 @@ func (s *session) run() {
 	// Published under s.mu: a client that sees the exit (Get, Watch) can
 	// count on the event already being out.
 	s.m.publishUpsertIfLive(s, proto.Clone(s.info).(*avenv1.Session))
+	closes := s.closing || s.info.AutoClose && code == 0
 	s.mu.Unlock()
 	close(s.done)
+	if closes {
+		s.m.forgetLater(s)
+	}
+}
+
+// CloseWhenExited makes the session close by itself once it has exited,
+// whatever its exit code, recorded as ended_by CLOSED: someone closes or
+// stops it on purpose (the `aven` CLI, the app's Stop). It does not end
+// the process; Kill does, after this. An exited session is forgotten after
+// the usual delay.
+func (m *Manager) CloseWhenExited(id string) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.closing = true
+	exited := s.exited
+	s.mu.Unlock()
+	if exited {
+		m.forgetLater(s)
+	}
+	return nil
+}
+
+// forgetLater forgets s after closeDelay, unless it was forgotten (or
+// replaced) meanwhile. A hand-off in progress delays it.
+func (m *Manager) forgetLater(s *session) {
+	id := s.info.GetId()
+	var try func(n int)
+	try = func(n int) {
+		time.AfterFunc(m.closeDelay, func() {
+			m.mu.Lock()
+			same := m.sessions[id] == s
+			m.mu.Unlock()
+			if !same {
+				return
+			}
+			if err := m.Forget(id); errors.Is(err, errUpgrading) && n < 10 {
+				try(n + 1)
+			}
+		})
+	}
+	try(0)
 }
 
 // drain waits until the PTY has no unread output, twice in a row so the

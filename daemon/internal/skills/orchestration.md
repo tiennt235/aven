@@ -54,6 +54,8 @@ aven orchestration worker-done --summary "What you did, what you found, what is 
 ```
 - Send `worker-done` exactly once, at the end; `--failed` only when you
   could not do the task. Then stop: do not start other work.
+- If you close yourself (`aven agent stop current`), send `worker-done`
+  first: stopping before it marks your dispatch STOPPED, not done.
 - Ask only for decisions you cannot make from the task, the code or sensible
   defaults.
 

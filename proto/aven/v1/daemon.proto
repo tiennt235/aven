@@ -356,6 +356,9 @@ enum ErrorCode {
   ERROR_CODE_ALREADY_EXISTS = 5;
   // The call is valid but the state refuses it, e.g. a commit hook failed.
   ERROR_CODE_FAILED_PRECONDITION = 6;
+  // The caller may not act on this target, e.g. an agent closing a
+  // terminal it did not open (docs/agent-cli.md).
+  ERROR_CODE_PERMISSION_DENIED = 7;
 }
 
 // Stops the stream started by the call with this id.

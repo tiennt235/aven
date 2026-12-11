@@ -28,6 +28,9 @@ type launch struct {
 	// (StartAgentRequest.parent_session_id); sessions keeps it only when
 	// it is live in the same worktree.
 	parentSession string
+	// autoClose: the session closes by itself after a clean exit
+	// (Session.auto_close); first start only, like parentSession.
+	autoClose bool
 }
 
 // compile turns a kind, an optional profile and the request into a launch.

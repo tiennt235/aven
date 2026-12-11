@@ -131,6 +131,8 @@ type fakeTerms struct {
 	sessions map[string]*avenv1.Session
 	writes   map[string][]string
 	killed   []string
+	// closing: sessions CloseWhenExited was called for.
+	closing []string
 	// typed: user input per session (UserInput).
 	typedAt map[string]time.Time
 	drafts  map[string]bool
@@ -147,6 +149,7 @@ func (t *fakeTerms) Create(_ context.Context, o sessions.CreateOptions) (*avenv1
 		State: avenv1.SessionState_SESSION_STATE_RUNNING}
 	if p, ok := t.sessions[o.ParentSessionID]; ok && p.WorktreeId == o.WorktreeID && p.State != avenv1.SessionState_SESSION_STATE_EXITED {
 		s.ParentSessionId = p.Id
+		s.AutoClose = o.AutoClose
 	}
 	t.sessions[s.Id] = s
 	return proto.Clone(s).(*avenv1.Session), nil
@@ -171,6 +174,15 @@ func (t *fakeTerms) Kill(id string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.killed = append(t.killed, id)
+	return nil
+}
+func (t *fakeTerms) CloseWhenExited(id string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, ok := t.sessions[id]; !ok {
+		return rpc.NotFound("session %q not found", id)
+	}
+	t.closing = append(t.closing, id)
 	return nil
 }
 func (t *fakeTerms) List(worktreeID string) []*avenv1.Session {
@@ -234,6 +246,9 @@ func newFixture(t *testing.T, opts Options) *fixture {
 	f.terms.sessions["ses_shell"] = &avenv1.Session{Id: "ses_shell", WorktreeId: "wt_coord"}
 	opts.FreeMemory = func() (uint64, bool) { return f.free, true }
 	opts.EnterDelay = time.Millisecond
+	if opts.SelfCloseDelay == 0 {
+		opts.SelfCloseDelay = 20 * time.Millisecond
+	}
 	if opts.TypingQuiet == 0 {
 		opts.TypingQuiet = 50 * time.Millisecond
 	}
@@ -597,11 +612,11 @@ func TestTerminalAndAgentCommands(t *testing.T) {
 	if w := f.terms.written(a.GetSessionId()); len(w) != 2 || w[0] != "go" || w[1] != "\r" {
 		t.Fatalf("typed %q", w)
 	}
-	if _, err := f.cmd(t, coord, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_KillSession{KillSession: &avenv1.KillSessionRequest{SessionId: "current"}}}); err == nil {
-		t.Fatal("closed its own terminal")
+	if _, err := f.cmd(t, coord, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_KillSession{KillSession: &avenv1.KillSessionRequest{SessionId: "ses_shell"}}}); err == nil {
+		t.Fatal("closed the user's terminal")
 	}
-	if _, err := f.cmd(t, coord, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: "agt_coord"}}}); err == nil {
-		t.Fatal("stopped itself")
+	if _, err := f.cmd(t, &avenv1.AgentCaller{SessionId: "ses_shell"}, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: "agt_coord"}}}); err == nil {
+		t.Fatal("a shell stopped another terminal's agent")
 	}
 	f.mustCmd(t, coord, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: a.GetId()}}})
 	if _, err := f.cmd(t, &avenv1.AgentCaller{}, check()); err == nil {
@@ -612,7 +627,7 @@ func TestTerminalAndAgentCommands(t *testing.T) {
 	var n int
 	var errs int
 	f.s.db.QueryRow(`SELECT COUNT(*), SUM(error != '') FROM agent_actions WHERE caller_agent_id = 'agt_coord'`).Scan(&n, &errs)
-	if n != 5 || errs != 2 {
+	if n != 4 || errs != 1 {
 		t.Fatalf("actions = %d (%d failed)", n, errs)
 	}
 }

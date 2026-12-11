@@ -111,6 +111,10 @@ func (m *Manager) Register(srv *rpc.Server) {
 		if req.GetForget() {
 			return nil, wireErr(m.Forget(req.GetSessionId()), req.GetSessionId())
 		}
+		// The app's Stop: the session closes once it has exited.
+		if err := m.CloseWhenExited(req.GetSessionId()); err != nil {
+			return nil, wireErr(err, req.GetSessionId())
+		}
 		return nil, wireErr(m.Kill(req.GetSessionId()), req.GetSessionId())
 	})
 }

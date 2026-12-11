@@ -170,14 +170,16 @@ export function WorktreeView({
   const [morphIn, setMorphIn] = useState<ReadonlyMap<string, Rect> | undefined>(undefined);
   /** Node rects the panes grow back from, on a switch to Terminals; pairs once the panes are measured. */
   const [morphBack, setMorphBack] = useState<{ from: ReadonlyMap<string, Rect>; pairs: MorphPair[] | null } | null>(null);
-  // A tab hidden in this window comes back in the focused group when shown, never beside its parent.
-  const wasHidden = useRef(new Set<string>());
-  for (const s of hiddenHere) wasHidden.current.add(s.id);
+  // A tab hidden in this window goes back where it spawned when shown: beside its parent when that is shown here
+  // (placeChild, oldest first, so Show all restores [P | (C1 / C2 / C3)]), else in the focused group. It is not new:
+  // no New mark, no announcement.
+  const wasHidden = useRef(new Set<TabKey>());
+  for (const s of hiddenHere) wasHidden.current.add(sessionKey(s.id));
   /** Sessions an agent opened (`aven terminal open`, `aven agent start`): child key → the key of the terminal that asked. */
   const parentKeys = new Map<TabKey, TabKey>();
   for (const s of sessions) {
     const parent = guests.get(s.id)?.parentSessionId ?? s.parentSessionId;
-    if (parent && !wasHidden.current.has(s.id)) parentKeys.set(sessionKey(s.id), sessionKey(parent));
+    if (parent) parentKeys.set(sessionKey(s.id), sessionKey(parent));
   }
   // The main area's size, for placement's room check (phones have no splits: no check).
   const mainEl = useRef<HTMLDivElement>(null);
@@ -195,7 +197,7 @@ export function WorktreeView({
     place: { parentOf: (k) => parentKeys.get(k), space: narrow ? undefined : space },
   });
   // Tabs an agent opened beside it while this worktree was open: marked new until they are in front of the focused group, and announced.
-  const { unseen, announcement } = useArrivals(layoutKey ?? worktree.id, layout, parentKeys, (k) => labelOfKeyRef.current(k), narrow);
+  const { unseen, announcement } = useArrivals(layoutKey ?? worktree.id, layout, parentKeys, wasHidden.current, (k) => labelOfKeyRef.current(k), narrow);
   /** Sessions this window closed itself (×, Stop): not announced when they go. */
   const closedHere = useRef(new Set<string>());
   const front = focusedGroup(layout).active;
@@ -715,7 +717,7 @@ export function WorktreeView({
                     key={s.id}
                     onClick={() => {
                       closeMenu();
-                      // It comes back in this group (the focused one).
+                      // It goes back beside its parent when that is shown here, else into this group; in front and focused.
                       showHere(s.id);
                       onActivate(s.id);
                     }}
@@ -724,6 +726,22 @@ export function WorktreeView({
                     {isExited(s) ? <span className="muted">exited {s.exitCode}</span> : null}
                   </MenuItem>
                 ))}
+                {hiddenHere.length > 1 ? (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem
+                      onClick={() => {
+                        closeMenu();
+                        // Each goes back where it spawned, oldest first (the menu's order), as one layout change; the
+                        // oldest is focused, as a single Show focuses the tab it shows.
+                        for (const s of hiddenHere) showHere(s.id);
+                        onActivate(hiddenHere[0]!.id);
+                      }}
+                    >
+                      <span>Show all</span>
+                    </MenuItem>
+                  </>
+                ) : null}
               </>
             )}
           </MenuButton>
@@ -987,10 +1005,17 @@ function useSize(ref: RefObject<HTMLElement | null>): Space | undefined {
  * each is "unseen" until it is in front of the focused group (the user
  * clicked it, or moved focus there), and one polite announcement names the
  * latest ("Terminal opened beside Claude Code"; on phones "…in group 3").
- * Tabs already there when the worktree opened are neither marked nor
- * announced.
+ * Tabs already there when the worktree opened, and hidden tabs shown
+ * again, are neither marked nor announced.
  */
-function useArrivals(storeKey: string, layout: Layout, parents: ReadonlyMap<TabKey, TabKey>, label: (k: TabKey) => string, narrow: boolean) {
+function useArrivals(
+  storeKey: string,
+  layout: Layout,
+  parents: ReadonlyMap<TabKey, TabKey>,
+  reshown: ReadonlySet<TabKey>,
+  label: (k: TabKey) => string,
+  narrow: boolean,
+) {
   const known = useRef<{ key: string; keys: Set<TabKey> } | null>(null);
   const [unseen, setUnseen] = useState<{ key: string; set: ReadonlySet<TabKey> }>({ key: storeKey, set: new Set() });
   const [announcement, setAnnouncement] = useState("");
@@ -1006,7 +1031,7 @@ function useArrivals(storeKey: string, layout: Layout, parents: ReadonlyMap<TabK
       setAnnouncement("");
       return;
     }
-    const arrived = keys.filter((k) => !prev.keys.has(k) && parents.has(k) && k !== front);
+    const arrived = keys.filter((k) => !prev.keys.has(k) && parents.has(k) && !reshown.has(k) && k !== front);
     if (arrived.length === 0) return;
     setUnseen((u) => ({ key: storeKey, set: new Set([...(u.key === storeKey ? u.set : []), ...arrived]) }));
     const k = arrived.at(-1)!;

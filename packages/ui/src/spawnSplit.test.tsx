@@ -130,4 +130,53 @@ describe("Workers' tabs beside their coordinator", () => {
     });
     await waitFor(() => expect(names()).toEqual([["Claude Code"]]));
   });
+
+  it("Show all puts hidden workers back where they spawned, in spawn order, without New marks", async () => {
+    const x = seeded();
+    const gap = x.d.addWorktree({ projectId: x.general.projectId, path: "/w/term-gap", branch: "term-gap" });
+    const conn = fakeConnection(x.d);
+    conn.connect();
+    render(<App connection={conn} />);
+    await open("general");
+    await waitFor(() => expect(names()).toEqual([["Claude Code"]]));
+    act(() => void worker(x, x.logo, "Logo"));
+    act(() => void worker(x, x.quiet, "Quiet"));
+    act(() => void worker(x, gap, "Gap"));
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["tab-logo"], ["quiet-notices"], ["term-gap"]]));
+    for (const n of ["tab-logo", "quiet-notices", "term-gap"]) fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${n}`) }));
+    // Hide them in another order than they spawned.
+    for (const n of ["quiet-notices", "term-gap", "tab-logo"]) fireEvent.click(screen.getByRole("button", { name: `Close ${n}` }));
+    await waitFor(() => expect(names()).toEqual([["Claude Code"]]));
+    fireEvent.click(screen.getByRole("tab", { name: /^Claude Code/ }));
+
+    const said = document.querySelector(".worktree-view > [role=status]")?.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "3 hidden tabs" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show all" }));
+    // [P | (C1 / C2 / C3)], oldest on top.
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["tab-logo"], ["quiet-notices"], ["term-gap"]]));
+    expect(document.querySelectorAll(".split-column [data-group]")).toHaveLength(3);
+    expect(document.querySelectorAll(".tab-new-mark")).toHaveLength(0);
+    // Not announced again: the live region still holds the last spawn's text.
+    expect(document.querySelector(".worktree-view > [role=status]")?.textContent).toBe(said);
+    // The oldest is focused, as a single Show focuses the tab it shows.
+    expect(document.querySelector(".tab-group.focused [role=tab][aria-selected=true]")!.textContent).toContain("tab-logo");
+    expect(screen.queryByRole("button", { name: /hidden tab/ })).toBeNull();
+  });
+
+  it("Show one puts a hidden worker back beside its coordinator, focused", async () => {
+    const x = seeded();
+    worker(x, x.logo, "Logo");
+    const conn = fakeConnection(x.d);
+    conn.connect();
+    render(<App connection={conn} />);
+    await open("general");
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["tab-logo"]]));
+    fireEvent.click(screen.getByRole("button", { name: "Close tab-logo" }));
+    await waitFor(() => expect(names()).toEqual([["Claude Code"]]));
+    fireEvent.click(screen.getByRole("button", { name: "1 hidden tab" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Show tab-logo/ }));
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["tab-logo"]]));
+    expect(document.querySelector(".tab-group.focused [role=tab][aria-selected=true]")!.textContent).toContain("tab-logo");
+    expect(screen.getByRole("tab", { name: /^tab-logo/ }).getAttribute("aria-description")).toBeNull();
+  });
 });

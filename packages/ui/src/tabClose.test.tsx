@@ -90,6 +90,34 @@ describe("Worktree tab close", () => {
     expect(tab.textContent).not.toContain("stopping");
   });
 
+  it("Show all brings every hidden tab back", async () => {
+    const { d, shell } = seeded();
+    await openWorktree(d);
+    for (const name of ["zsh", "Claude Code"]) {
+      fireEvent.click(within(tabs()).getByRole("button", { name: `Close ${name}` }));
+      fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Keep running in background" }));
+      await waitFor(() => expect(within(tabs()).queryByRole("tab", { name: new RegExp(name) })).toBeNull());
+    }
+    expect(hiddenTabs().has(shell.id)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "2 hidden tabs" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show all" }));
+    await within(tabs()).findByRole("tab", { name: /zsh/ });
+    await within(tabs()).findByRole("tab", { name: /Claude Code/ });
+    expect(hiddenTabs().size).toBe(0);
+    expect(screen.queryByRole("button", { name: /hidden tab/ })).toBeNull();
+    expect(d.callsOf("killSession")).toEqual([]);
+  });
+
+  it("lists no Show all for a single hidden tab", async () => {
+    const { d } = seeded();
+    await openWorktree(d);
+    fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
+    fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Keep running in background" }));
+    await waitFor(() => expect(within(tabs()).queryByRole("tab", { name: /zsh/ })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "1 hidden tab" }));
+    expect(screen.queryByRole("menuitem", { name: "Show all" })).toBeNull();
+  });
+
   it("keeps a running tab in the background, lists it under N hidden, and brings it back via Open", async () => {
     const { d, shell } = seeded();
     await openWorktree(d);

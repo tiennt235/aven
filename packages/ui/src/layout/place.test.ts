@@ -245,6 +245,51 @@ describe("normalize with placement", () => {
   });
 });
 
+// Hiding a tab drops it from the live tabs (normalize forgets its place); showing it again places it like a fresh spawn.
+describe("hidden tabs shown again", () => {
+  const parentsHere = new Map([
+    ["C1", "P"],
+    ["C2", "P"],
+    ["C3", "P"],
+  ]);
+  const place: Placement = { parentOf: (k) => parentsHere.get(k), space: BIG };
+  const spawned = () => normalize(single(["P"]), ["P", "C1", "C2", "C3"], place);
+
+  it("Show all: every child back beside its parent in spawn order, same ratios as a fresh spawn", () => {
+    const fresh = spawned();
+    const hidden = normalize(fresh, ["P"], place);
+    expect(shape(hidden)).toBe("P");
+    const back = normalize(hidden, ["P", "C1", "C2", "C3"], place);
+    expect(shape(back)).toBe("[P | (C1 / C2 / C3)]");
+    expect(back.root.kind === "split" && back.root.sizes).toEqual(fresh.root.kind === "split" && fresh.root.sizes);
+    expect(focusedTab(back)).toBe("P");
+  });
+
+  it("Show one: right of the parent when no sibling is shown, else below the last one shown", () => {
+    let l = normalize(spawned(), ["P"], place);
+    l = normalize(l, ["P", "C2"], place);
+    expect(shape(l)).toBe("[P | C2]");
+    l = normalize(l, ["P", "C1", "C2"], place);
+    expect(shape(l)).toBe("[P | (C2 / C1)]");
+  });
+
+  it("a parent hidden too comes back first, its children beside it", () => {
+    const back = normalize(single(["x"]), ["x", "P", "C1", "C2"], place);
+    expect(shape(back)).toBe("[x,P | (C1 / C2)]");
+  });
+
+  it("a parent not shown: the focused group", () => {
+    const l = normalize(single(["x"]), ["x", "C1", "C2"], place);
+    expect(shape(l)).toBe("x,C1,C2");
+  });
+
+  it("under the 160x96 minimum: tabs in one group, as at spawn", () => {
+    const tight: Placement = { ...place, space: { w: 400, h: 150 } };
+    const l = normalize(single(["P"]), ["P", "C1", "C2", "C3"], tight);
+    expect(shape(l)).toBe("[P | C1,C2,C3]");
+  });
+});
+
 // A worker that a coordinator agent in this worktree started runs in its own worktree; WorktreeView lists its
 // session here too, with the coordinator's session as its parent (orchestration/nesting.ts guestSessions).
 describe("workers' tabs from other worktrees", () => {

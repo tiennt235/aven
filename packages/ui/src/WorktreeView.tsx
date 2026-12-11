@@ -30,6 +30,7 @@ import { DRAWER_QUERY, isMac, useMedia } from "./nav.js";
 import { formatKeys } from "./shortcuts.js";
 import { SplitView, type PaneSpec } from "./layout/SplitView.js";
 import { useLayout } from "./layout/useLayout.js";
+import { guestHideId, guestSessions } from "./orchestration/nesting.js";
 import { ProjectGraph } from "./graph/ProjectGraph.js";
 import { MorphLayer, nodeSessions, paneSessions, type MorphPair } from "./graph/morph.js";
 import type { Rect } from "./graph/layout.js";
@@ -133,9 +134,18 @@ export function WorktreeView({
   const settings = useSettings();
   const hidden = useHiddenTabs();
   const all = [...state.sessions.values()].filter((s) => s.worktreeId === worktree.id).sort(byCreated);
+  // Workers that agents here started run in their own worktrees; their terminals are also tabs here, beside
+  // the coordinator's (orchestration/nesting.ts). Closing one here hides it here only.
+  const guests = guestSessions(state, worktree.id);
+  const guestList = [...guests.values()].map((g) => g.session);
+  const guestHidden = (id: string) => hidden.has(guestHideId(worktree.id, id));
   // Tabs closed with "Keep running in background" are left out until opened again.
-  const sessions = all.filter((s) => !hidden.has(s.id));
-  const hiddenHere = all.filter((s) => hidden.has(s.id));
+  const sessions = [...all.filter((s) => !hidden.has(s.id)), ...guestList.filter((s) => !guestHidden(s.id))].sort(byCreated);
+  const ownHidden = all.filter((s) => hidden.has(s.id));
+  const hiddenHere = [...ownHidden, ...guestList.filter((s) => guestHidden(s.id))].sort(byCreated);
+  /** Hide a tab in this window: a guest only here, an own session everywhere it shows. */
+  const hideHere = (id: string) => hideTab(guests.has(id) ? guestHideId(worktree.id, id) : id);
+  const showHere = (id: string) => showTab(guests.has(id) ? guestHideId(worktree.id, id) : id);
   const files = fileTabs?.tabs ?? [];
   // Opening a worktree whose main area would be empty shows its main agent, even one hidden with "Keep running in
   // background"; the other hidden ones stay in "N hidden". Once per opening, after the first session list: closing the
@@ -145,7 +155,7 @@ export function WorktreeView({
     if (openedWith.current || !state.loaded || state.errors.sessions) return;
     openedWith.current = true;
     if (sessions.length > 0 || files.length > 0) return;
-    const main = mainAgentSession(hiddenHere, state.agents);
+    const main = mainAgentSession(ownHidden, state.agents);
     if (main) {
       showTab(main.id);
       onActivate(main.id);
@@ -166,7 +176,8 @@ export function WorktreeView({
   /** Sessions an agent opened (`aven terminal open`, `aven agent start`): child key → the key of the terminal that asked. */
   const parentKeys = new Map<TabKey, TabKey>();
   for (const s of sessions) {
-    if (s.parentSessionId && !wasHidden.current.has(s.id)) parentKeys.set(sessionKey(s.id), sessionKey(s.parentSessionId));
+    const parent = guests.get(s.id)?.parentSessionId ?? s.parentSessionId;
+    if (parent && !wasHidden.current.has(s.id)) parentKeys.set(sessionKey(s.id), sessionKey(parent));
   }
   // The main area's size, for placement's room check (phones have no splits: no check).
   const mainEl = useRef<HTMLDivElement>(null);
@@ -338,15 +349,28 @@ export function WorktreeView({
     if (next?.sessionId) onActivate(next.sessionId);
   };
   const close = async (id: string) => {
+    if (guests.has(id)) return hideHere(id);
     closedHere.current.add(id);
     await action.run(() => store.killSession(id, true));
   };
-  const labelOf = (s: Session) => sessionLabel(s, s.agentId ? state.agents.get(s.agentId) : undefined);
+  const labelOf = (s: Session) => {
+    const g = guests.get(s.id);
+    // A worker's tab is named for its worktree: two Claude Code tabs side by side would not tell which is which.
+    return g ? worktreeLabel(g.worktree, project?.name) : sessionLabel(s, s.agentId ? state.agents.get(s.agentId) : undefined);
+  };
+  /** A worker's tab tooltip: its task and where it runs. */
+  const guestFacts = (s: Session) => {
+    const g = guests.get(s.id);
+    return g ? `Worker: ${g.dispatch.taskTitle}\nRuns in worktree ${worktreeLabel(g.worktree, project?.name)}; closing it here leaves it running` : "";
+  };
   /**
    * × or middle-click (several ids: one question for all): exited tabs close; running ones ask
    * first, or stop, or hide, as Settings › Terminal says (closeRunningTab).
    */
-  const requestClose = (list: readonly Session[]) => {
+  const requestClose = (asked: readonly Session[]) => {
+    // A worker's tab here only hides: the worker and its own worktree's tab carry on.
+    for (const s of asked) if (guests.has(s.id)) hideHere(s.id);
+    const list = asked.filter((s) => !guests.has(s.id));
     for (const s of list) if (isExited(s)) void close(s.id);
     const live = list.filter((s) => !isExited(s) && !stopping.has(s.id));
     if (live.length === 0) return;
@@ -370,7 +394,7 @@ export function WorktreeView({
   const keepAll = (list: readonly Session[]) => {
     setConfirm(null);
     // Its group shows the tab beside it (useLayout tells the app).
-    for (const s of list) hideTab(s.id);
+    for (const s of list) hideHere(s.id);
   };
   /** After the dialog: the first asked tab if it is still there, else the focused group's tab in front. */
   const focusStrip = (ids: readonly string[]) => {
@@ -542,7 +566,7 @@ export function WorktreeView({
           className="tab-label"
           onClick={() => select(k)}
           aria-description={unseen.has(k) ? openedBy(k) : undefined}
-          title={[s.argv.join(" ") || s.title, bannerDetail(agent), unseen.has(k) ? openedBy(k) : ""].filter(Boolean).join("\n")}
+          title={[guestFacts(s), s.argv.join(" ") || s.title, bannerDetail(agent), unseen.has(k) ? openedBy(k) : ""].filter(Boolean).join("\n")}
         >
           {agent ? (
             <>
@@ -556,7 +580,7 @@ export function WorktreeView({
               <Icon icon={SquareTerminal} size={ICON.sm} />
             </span>
           )}
-          <span>{sessionLabel(s, agent)}</span>
+          <span>{labelOf(s)}</span>
           <SkipsPromptsMark agent={agent} />
           {isStopping ? (
             <span className="tab-status">stopping…</span>
@@ -569,7 +593,7 @@ export function WorktreeView({
         <button
           type="button"
           className="tab-close"
-          aria-label={`Close ${sessionLabel(s, agent)}`}
+          aria-label={`Close ${labelOf(s)}`}
           title="Close"
           data-asking={confirm?.includes(s.id) ? "" : undefined}
           disabled={isStopping}
@@ -692,7 +716,7 @@ export function WorktreeView({
                     onClick={() => {
                       closeMenu();
                       // It comes back in this group (the focused one).
-                      showTab(s.id);
+                      showHere(s.id);
                       onActivate(s.id);
                     }}
                   >

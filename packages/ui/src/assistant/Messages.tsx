@@ -4,7 +4,9 @@ import { IconButton } from "../primitives/IconButton.js";
 import type { AssistantAction, AssistantMessage, AssistantToolCall } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
 import { actionParams, actionResult, actionState, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
-import type { LiveRun } from "./store.js";
+import type { LiveRun, ShownRef } from "./store.js";
+import { RefChip } from "./Composer.js";
+import { chipRefs, messageSegments } from "./mentions.js";
 import { isThemeAction, themeProposal } from "../theme/proposal.js";
 import { ThemeSwatch } from "../theme/ThemeSwatch.js";
 import { KindIcon } from "../kinds/kindIcons.js";
@@ -372,11 +374,33 @@ interface LinkProps {
   onOpenUrl: (url: string) => void;
 }
 
-export function UserBubble({ text }: { text: string }) {
+/** The user's message: mentions as inline chips, attachments as chips under it with what became of them. */
+export function UserBubble({ text, refs = [] }: { text: string; refs?: readonly ShownRef[] }) {
+  const chips = chipRefs(text, refs);
   return (
     <div className="asst-msg user">
       <span className="visually-hidden">You said:</span>
-      <div className="asst-bubble">{text}</div>
+      {text ? (
+        <div className="asst-bubble">
+          {messageSegments(text, refs).map((sg, i) =>
+            "ref" in sg ? (
+              <span key={i} className={`asst-mention ${sg.ref.note ? "noted" : ""}`} title={sg.ref.note ? `${sg.ref.label}: ${sg.ref.note}` : undefined}>
+                {sg.text}
+              </span>
+            ) : (
+              sg.text
+            ),
+          )}
+        </div>
+      ) : null}
+      {chips.length ? (
+        <div className="asst-msg-chips" aria-label="Attached">
+          {chips.map((r, i) => (
+            <RefChip key={i} kind={r.kind} label={r.label} note={r.note || undefined} title={r.kind === "selection" && r.text ? r.text : undefined} />
+          ))}
+        </div>
+      ) : null}
+      {refs.some((r) => r.note) ? <span className="visually-hidden">{refs.filter((r) => r.note).map((r) => `${r.label}: ${r.note}`).join(". ")}</span> : null}
     </div>
   );
 }
@@ -435,14 +459,14 @@ export function MessageList({ messages, actions, run, cards, ...links }: { messa
     <>
       {messages.map((m) =>
         m.role === "user" ? (
-          <UserBubble key={m.seq} text={m.text} />
+          <UserBubble key={m.seq} text={m.text} refs={m.references} />
         ) : (
           <AssistantBubble key={m.seq} text={m.text} tools={m.tools} actions={actions.filter((a) => a.seq === m.seq)} cards={cards} {...links} />
         ),
       )}
       {run ? (
         <>
-          {runUserShown || (run.watched && !run.user) ? null : <UserBubble text={run.user?.text ?? run.userText} />}
+          {runUserShown || (run.watched && !run.user) ? null : <UserBubble text={run.user?.text ?? run.userText} refs={run.user?.references ?? run.userRefs} />}
           <AssistantBubble text={run.answer} tools={run.tools} actions={liveCards} live cards={cards} {...links} />
         </>
       ) : null}

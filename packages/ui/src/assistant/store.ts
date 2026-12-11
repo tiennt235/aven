@@ -1,7 +1,17 @@
 import { AssistantActionStatus, AvenError, ErrorCode, type AssistantAction, type AssistantEvent, type AssistantMessage, type AssistantSettings, type AssistantThread, type AssistantToolCall, type AvenClient, type Event as DaemonEvent, type Subscription } from "@aven/protocol";
 import { describeError } from "../errors.js";
 import { isThemeAction, runThemeAction, themeProposal } from "../theme/proposal.js";
+import type { Attachment, RefInit, RefView } from "./mentions.js";
 import { classifyError, type AssistantContextInit, type TurnError } from "./model.js";
+
+/** What a message carries besides its text: references (mentions, attachments) and images. */
+export interface SendExtras {
+  references: RefInit[];
+  images: { name: string; mediaType: string; data: Uint8Array }[];
+}
+
+/** A reference as a bubble shows it, before and after the daemon stored it. */
+export type ShownRef = RefView;
 
 export const ASSISTANT_MIN = 360;
 export const ASSISTANT_MAX = 480;
@@ -17,6 +27,10 @@ export interface LiveRun {
   user: AssistantMessage | null;
   /** The user's text, shown until the daemon echoes it. */
   userText: string;
+  /** What the user attached, shown with it until the echo. */
+  userRefs: ShownRef[];
+  /** What was sent besides the text, for Retry. */
+  extras?: SendExtras;
   answer: string;
   tools: AssistantToolCall[];
   /** Re-attached to a run started elsewhere (another window, before a reload). */
@@ -41,16 +55,16 @@ export interface AssistantState {
   current: string;
   views: ReadonlyMap<string, ThreadView>;
   runs: ReadonlyMap<string, LiveRun>;
-  /** The last turn's failure per thread key, until the next send. */
-  errors: ReadonlyMap<string, TurnError & { text: string }>;
+  /** The last turn's failure per thread key, until the next send; Retry sends the same text and attachments. */
+  errors: ReadonlyMap<string, TurnError & { text: string; extras?: SendExtras }>;
   threads: AssistantThread[] | null;
   threadsError: string | null;
   settings: AssistantSettings | null;
   settingsError: string | null;
   /** A run said the CLI is not logged in (the pill says so until a run succeeds). */
   notLoggedIn: boolean;
-  /** Text to put in the composer (palette's "Ask Aven"), with a counter so the same text twice still lands. */
-  draft: { text: string; seq: number };
+  /** Text and attachments to put in the composer (palette's "Ask Aven", "Ask Aven about this"), with a counter so the same text twice still lands. */
+  draft: { text?: string; seq: number; attachments?: Attachment[] };
   /** Why Run or Dismiss failed to reach the daemon, per action id (the card shows it). */
   actionErrors: ReadonlyMap<string, string>;
 }
@@ -96,7 +110,10 @@ const EVENTS_RETRY_MS = 1000;
 
 const emptyView = (): ThreadView => ({ thread: null, messages: [], actions: [], loading: true, error: null });
 
-const newRun = (key: string, text: string, watched: boolean): LiveRun => ({ key, text, user: null, userText: text, answer: "", tools: [], watched });
+const newRun = (key: string, text: string, watched: boolean, userRefs: ShownRef[] = []): LiveRun => ({ key, text, user: null, userText: text, userRefs, answer: "", tools: [], watched });
+
+/** The bubble's references of what is being sent: the references, then the images by name. */
+const shownRefs = (x: SendExtras | undefined): ShownRef[] => [...(x?.references ?? []), ...(x?.images ?? []).map((i) => ({ kind: "image", label: i.name }))];
 
 /**
  * The assistant panel's state, kept above the panel so a reply keeps
@@ -256,9 +273,10 @@ export class AssistantStore {
 
   // --- panel ---
 
-  open(text?: string): void {
+  /** Opens the panel; text replaces the composer's text, attachments are added to its chips. */
+  open(text?: string, attachments?: Attachment[]): void {
     const patch: Partial<AssistantState> = { open: true };
-    if (text !== undefined) patch.draft = { text, seq: this.state.draft.seq + 1 };
+    if (text !== undefined || attachments) patch.draft = { seq: this.state.draft.seq + 1, ...(text !== undefined ? { text } : {}), ...(attachments ? { attachments } : {}) };
     this.set(patch);
     this.loadCurrent();
     if (!this.state.settings) void this.loadSettings();
@@ -391,25 +409,26 @@ export class AssistantStore {
   // --- runs ---
 
   /** Sends text in the current thread (or a new one). False when a reply is already running there. */
-  send(text: string, context: AssistantContextInit | null): boolean {
+  send(text: string, context: AssistantContextInit | null, extras?: SendExtras): boolean {
     const client = this.client;
     const key = this.state.current;
     const body = text.trim();
-    if (!body || this.state.runs.has(key) || this.state.views.get(key)?.thread?.running) return false;
+    const attached = (extras?.references.length ?? 0) + (extras?.images.length ?? 0) > 0;
+    if ((!body && !attached) || this.state.runs.has(key) || this.state.views.get(key)?.thread?.running) return false;
     const errors = new Map(this.state.errors);
     errors.delete(key);
     if (!client) {
-      errors.set(key, { kind: "failed", message: "Not connected to the daemon", text: body });
+      errors.set(key, { kind: "failed", message: "Not connected to the daemon", text: body, ...(extras ? { extras } : {}) });
       this.set({ errors });
       return false;
     }
-    const run = newRun(key, body, false);
+    const run = { ...newRun(key, body, false, shownRefs(extras)), ...(extras ? { extras } : {}) };
     const runs = new Map(this.state.runs);
     runs.set(key, run);
     this.set({ runs, errors });
 
     let at = key;
-    const sub = client.assistantSend({ threadId: key, text: body, context: context ?? undefined }, (e) => {
+    const sub = client.assistantSend({ threadId: key, text: body, context: context ?? undefined, references: extras?.references ?? [], images: extras?.images ?? [] }, (e) => {
       if (this.client === client) at = this.onEvent(at, e);
     });
     this.streams.set(key, sub);
@@ -440,7 +459,7 @@ export class AssistantStore {
     client?.stopAssistantRun(threadId).catch((e: unknown) => {
       this.stopped.delete(threadId);
       const errors = new Map(this.state.errors);
-      errors.set(threadId, { kind: "failed", message: `Could not stop the reply: ${describeError(e)}`, text: this.state.runs.get(threadId)?.text ?? "" });
+      errors.set(threadId, { kind: "failed", message: `Could not stop the reply: ${describeError(e)}`, text: this.state.runs.get(threadId)?.text ?? "", ...(this.state.runs.get(threadId)?.extras ? { extras: this.state.runs.get(threadId)!.extras } : {}) });
       this.set({ errors });
     });
   }
@@ -610,7 +629,7 @@ export class AssistantStore {
     }
     else if (err !== null && (run.answer.trim() || run.tools.length)) {
       // avend stored what was said; show the same without a reload.
-      messages.push({ $typeName: "aven.v1.AssistantMessage", seq: (run.user?.seq ?? 0) + 1, role: "assistant", text: run.answer, tools: run.tools, createdAtUnixMs: BigInt(Date.now()) });
+      messages.push({ $typeName: "aven.v1.AssistantMessage", seq: (run.user?.seq ?? 0) + 1, role: "assistant", text: run.answer, tools: run.tools, references: [], createdAtUnixMs: BigInt(Date.now()) });
     }
     const views = new Map(this.state.views);
     views.set(key, { ...view, messages, loading: false, thread: view.thread ? { ...view.thread, running: false } : view.thread });
@@ -618,7 +637,7 @@ export class AssistantStore {
     let notLoggedIn = this.state.notLoggedIn;
     if (err !== null) {
       const e = cancelled ? { kind: "cancelled" as const, message: "" } : classifyError(err);
-      errors.set(key, { ...e, text: run.text });
+      errors.set(key, { ...e, text: run.text, ...(run.extras ? { extras: run.extras } : {}) });
       if (e.kind === "not-logged-in") notLoggedIn = true;
     } else notLoggedIn = false;
     this.set({ runs, views, errors, notLoggedIn });
@@ -633,6 +652,6 @@ export class AssistantStore {
   /** Puts a failed turn's text back for another try. */
   retry(context: AssistantContextInit | null): void {
     const e = this.state.errors.get(this.state.current);
-    if (e) this.send(e.text, context);
+    if (e) this.send(e.text, context, e.extras);
   }
 }

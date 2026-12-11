@@ -42,6 +42,10 @@ type run struct {
 	ctxInfo             *avenv1.AssistantContext
 	// seq the run's assistant message gets; actions are stored under it.
 	seq uint32
+	// attached is the user turn's attachments part (refs.go); images go to
+	// the CLI as images.
+	attached string
+	images   []*avenv1.AssistantImage
 	// stopped: ended by stop_assistant_run or delete, not by the CLI.
 	stopped atomic.Bool
 
@@ -135,15 +139,32 @@ func (s *Service) Send(ctx context.Context, req *avenv1.AssistantSendRequest, em
 // background.
 func (s *Service) start(ctx context.Context, req *avenv1.AssistantSendRequest) (*run, error) {
 	text := strings.TrimSpace(req.GetText())
-	if text == "" {
+	refs, images := req.GetReferences(), req.GetImages()
+	if text == "" && len(refs) == 0 && len(images) == 0 {
 		return nil, rpc.InvalidArgument("text is required")
 	}
 	if utf8.RuneCountInString(text) > maxInputChars {
 		return nil, rpc.InvalidArgument("message is longer than %d characters", maxInputChars)
 	}
+	if err := checkAttachments(refs, images); err != nil {
+		return nil, err
+	}
 	st, err := s.Settings(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if len(images) > 0 {
+		if err := s.imageSupport(ctx, st.Cli); err != nil {
+			return nil, err
+		}
+	}
+	title := text
+	if title == "" {
+		var labels []string
+		for _, r := range storedRefs(refs, images) {
+			labels = append(labels, r.Label)
+		}
+		title = "About " + strings.Join(labels, ", ")
 	}
 
 	var th *avenv1.AssistantThread
@@ -151,7 +172,7 @@ func (s *Service) start(ctx context.Context, req *avenv1.AssistantSendRequest) (
 		if th, err = s.thread(ctx, id); err != nil {
 			return nil, err
 		}
-	} else if th, err = s.createThread(ctx, text, st.Cli); err != nil {
+	} else if th, err = s.createThread(ctx, title, st.Cli); err != nil {
 		return nil, err
 	}
 
@@ -188,7 +209,10 @@ func (s *Service) start(ctx context.Context, req *avenv1.AssistantSendRequest) (
 	if err != nil {
 		return abort(err)
 	}
-	user, err := s.addMessage(ctx, th.Id, "user", text, nil, st.Cli)
+	// Attached items are read now, so the stored message carries their notes.
+	r.attached = attachmentBlocks(s.resolveRefs(ctx, refs, req.GetContext()), newToken()[:12])
+	r.images = images
+	user, err := s.addMessage(ctx, th.Id, "user", text, nil, storedRefs(refs, images), st.Cli)
 	if err != nil {
 		return abort(err)
 	}
@@ -214,7 +238,7 @@ func (s *Service) finish(r *run, st *avenv1.AssistantSettings, history []*avenv1
 	var msg *avenv1.AssistantMessage
 	var storeErr error
 	if strings.TrimSpace(answer) != "" || len(tools) > 0 {
-		if msg, storeErr = s.addMessage(ctx, r.threadID, "assistant", answer, tools, ""); isNotFound(storeErr) {
+		if msg, storeErr = s.addMessage(ctx, r.threadID, "assistant", answer, tools, nil, ""); isNotFound(storeErr) {
 			storeErr = nil
 		}
 	}

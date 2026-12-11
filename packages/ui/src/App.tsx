@@ -35,6 +35,7 @@ import { Home, needsLabel, needsYou, shownEntries } from "./home/Home.js";
 import { MachinesPage } from "./MachinesPage.js";
 import { ProjectsPage } from "./ProjectsPage.js";
 import { sessionLabel, worktreeBranch, worktreeLabel } from "./model.js";
+import { kindLabel } from "./kinds/kindLabel.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
 import { Sidebar } from "./Sidebar.js";
 import { useConnection } from "./useConnection.js";
@@ -57,6 +58,8 @@ import { ArrowLeft, Menu, Network } from "lucide-react";
 import { ConnectionBanner, useLostAt } from "./ConnectionBanner.js";
 import { connectThemeHost, localThemeHost, themeContext, type ThemeHost } from "./theme/engine.js";
 import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantStore, routeContext, suggestions, type AppLink } from "./assistant/index.js";
+import { fileItem, mentionItems, selectionAttachments, type RefInit } from "./assistant/mentions.js";
+import type { MentionSource } from "./assistant/Composer.js";
 import { Icon, ICON } from "./icons.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
 import { AgentOrchestrationSettings } from "./orchestration/OrchestrationSettings.js";
@@ -675,6 +678,40 @@ export function App({
     nav.setPanelOpen(!nav.panel.open);
   };
   const baseRoute = routeContext(view, machine, state, machineLabel(machine), worktree ? tabs[`${machine}/${worktree.id}`] : undefined);
+  // The @ picker of Ask Aven: every machine's items, and the current worktree's files.
+  const mentionNow = useRef({ machine, worktreeId: worktree?.id ?? "", machineLabel });
+  mentionNow.current = { machine, worktreeId: worktree?.id ?? "", machineLabel };
+  const filesClient = state?.client ?? null;
+  const filesRoot = worktree?.path ?? "";
+  const filesWorktree = worktree?.id ?? "";
+  const mentionSource = useMemo<MentionSource>(
+    () => ({
+      items: () => mentionItems(fleet.entries(), mentionNow.current.machineLabel, mentionNow.current),
+      ...(filesClient && filesRoot
+        ? {
+            files: (q: string, signal: AbortSignal) =>
+              filesClient.findFiles({ root: filesRoot, query: q, limit: 8 }, signal).then((r) => r.files.map((f, i) => fileItem(machine === HOST ? "" : machine, filesWorktree, f.path, i))),
+          }
+        : {}),
+    }),
+    [fleet, filesClient, filesRoot, filesWorktree, machine],
+  );
+  /** "Ask Aven about this": the selection quoted, and its terminal (the agent's, when an agent runs there) as a reference. */
+  const askAboutSelection = (text: string, sessionId: string) => {
+    const st = state;
+    const s = st?.sessions.get(sessionId);
+    let ref: RefInit | null = null;
+    if (st && s) {
+      const machineId = machine === HOST ? "" : machine;
+      const wt = st.worktrees.get(s.worktreeId);
+      const where = wt ? ` · ${worktreeLabel(wt, st.projects.get(wt.projectId)?.name)}` : "";
+      const agent = s.agentId ? st.agents.get(s.agentId) : undefined;
+      ref = agent
+        ? { kind: "agent", machineId, id: agent.id, path: "", label: `${agent.profile || kindLabel(agent.kind, st.agentKinds)}${where}` }
+        : { kind: "terminal", machineId, id: s.id, path: "", label: `${sessionLabel(s, undefined)}${where}` };
+    }
+    assistant.open(undefined, selectionAttachments(text, ref));
+  };
   // The current theme rides along for get_theme; read when a message is sent.
   const route = {
     ...baseRoute,
@@ -960,6 +997,7 @@ export function App({
             browserOpen={pane?.open ?? false}
             onBrowserTab={() => void panes.openTab(paneKey, "")}
             onDistill={(text, sessionId) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine, sessionId })}
+            onAskAven={askAboutSelection}
             browser={
               pane ? (
                 <BrowserPane
@@ -1116,6 +1154,7 @@ export function App({
             if (nav.narrow) assistant.close();
             go({ kind: "agents", tab: "providers" });
           }}
+          mentions={mentionSource}
           profiles={assistantProfiles}
         />
       ) : null}

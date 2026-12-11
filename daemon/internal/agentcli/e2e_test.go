@@ -319,7 +319,7 @@ aven terminal open --cmd 'exit 3' --json > "` + o + `/fail.json" 2>&1
 aven terminal open --keep --cmd 'exit 0' --json > "` + o + `/keep.json" 2>&1
 aven terminal open --keep --json > "` + o + `/stop.json" 2>&1
 sleep 1
-aven terminal close "$(sed -n 's/.*"id": "\(ses_[^"]*\)".*/\1/p' "` + o + `/stop.json" | head -n 1)" > "` + o + `/stopped.txt" 2>&1
+aven terminal close "$(sed -n 's/.*"id": *"\(ses_[^"]*\)".*/\1/p' "` + o + `/stop.json" | head -n 1)" > "` + o + `/stopped.txt" 2>&1
 sleep 0.5
 aven terminal list > "` + o + `/list.txt" 2>&1
 aven terminal close ` + user.GetId() + ` --json > "` + o + `/deny.txt" 2>&1

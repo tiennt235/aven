@@ -27,7 +27,8 @@ import (
 //	            "send `<text>` to agent <id>" becomes send_agent_input
 //	otherwise   replay the recorded sample stream
 //
-// AVEN_FAKE_HELP=old makes --help list no --tools and no partial messages.
+// AVEN_FAKE_HELP=old makes --help list no --tools, no partial messages and
+// no stream-json input, and `exec --help` no --image.
 func fakeCLI(dir string, args []string) int {
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Println("2.1.335 (Claude Code)")
@@ -39,6 +40,14 @@ func fakeCLI(dir string, args []string) int {
 		if os.Getenv("AVEN_FAKE_HELP") != "old" {
 			fmt.Println("  --include-partial-messages            Include partial message chunks")
 			fmt.Println(`  --tools <tools...>                    Built-in tools to make available: "" for none`)
+			fmt.Println(`  --input-format <format>               Input format (only works with --print): "text" (default), or "stream-json"`)
+		}
+		return 0
+	}
+	if len(args) == 2 && args[0] == "exec" && args[1] == "--help" {
+		fmt.Println("Usage: codex exec [OPTIONS] [PROMPT]")
+		if os.Getenv("AVEN_FAKE_HELP") != "old" {
+			fmt.Println("  -i, --image <FILE>...  Optional image(s) to attach to the initial prompt")
 		}
 		return 0
 	}

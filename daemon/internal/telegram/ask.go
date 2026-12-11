@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -52,13 +53,13 @@ func (s *Service) ask(ctx context.Context, api *API, m *Message) {
 		return
 	}
 	st := &stream{s: s, api: api, chat: m.Chat.ID, thread: thread, msgs: []int64{first.MessageID}, sent: []string{"…"}}
-	req := &avenv1.AssistantSendRequest{ThreadId: tid, Text: m.Text, Context: s.askContext(ctx, m)}
+	req := &avenv1.AssistantSendRequest{ThreadId: tid, Text: m.Text, Context: s.askContext(ctx, m), References: mentions(m.Text)}
 	s.audit(m.From.ID, "asked the assistant", "chars", len(m.Text), "thread", tid)
 	err = s.opts.Assistant.Send(ctx, req, st.event)
 	var re *rpc.Error
 	if errors.As(err, &re) && re.Code == avenv1.ErrorCode_ERROR_CODE_NOT_FOUND && tid != "" {
 		// The thread was deleted in Aven: start a new one.
-		req = &avenv1.AssistantSendRequest{Text: req.GetText(), Context: req.GetContext()}
+		req = &avenv1.AssistantSendRequest{Text: req.GetText(), Context: req.GetContext(), References: req.GetReferences()}
 		err = s.opts.Assistant.Send(ctx, req, st.event)
 	}
 	if errors.As(err, &re) && re.Code == avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS {
@@ -72,6 +73,51 @@ func (s *Service) ask(ctx context.Context, api *API, m *Message) {
 	st.finish(ctx, "", "")
 }
 
+// mentionRE matches "@agent <shortid>", "@pr <n>", "@worktree <name>" and
+// "@file <path>" at the start of the text or after a space.
+var mentionRE = regexp.MustCompile(`(?:^|\s)@(agent|pr|worktree|file)\s+(\S+)`)
+
+// mentions turns the @ mentions of a message into references; the
+// assistant resolves them as it does the app's (agent by the end of its
+// id, pr by number, worktree by branch or directory, file relative to the
+// replied-to agent's worktree or the topic project's main worktree).
+func mentions(text string) []*avenv1.AssistantReference {
+	var out []*avenv1.AssistantReference
+	seen := map[string]bool{}
+	for _, m := range mentionRE.FindAllStringSubmatch(text, maxMentions) {
+		kind, arg := m[1], strings.TrimRight(m[2], ".,;:!?)")
+		if arg == "" || seen[kind+" "+arg] {
+			continue
+		}
+		seen[kind+" "+arg] = true
+		r := &avenv1.AssistantReference{Kind: kind, Id: arg, Label: arg}
+		switch kind {
+		case "pr":
+			r.Id = "#" + strings.TrimPrefix(arg, "#")
+			r.Label = r.Id
+		case "file":
+			r.Id, r.Path = "", arg
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// maxMentions is the most items one Telegram message attaches.
+const maxMentions = 10
+
+// refNotes is the line the bridge adds when attached items were trimmed or
+// could not be read.
+func refNotes(refs []*avenv1.AssistantReference) string {
+	var notes []string
+	for _, r := range refs {
+		if r.GetNote() != "" {
+			notes = append(notes, "@"+r.GetKind()+" "+r.GetLabel()+": "+r.GetNote())
+		}
+	}
+	return strings.Join(notes, "; ")
+}
+
 // stream edits the answer in place as text arrives: at most once per
 // EditEvery, continuing in new messages past the length limit.
 type stream struct {
@@ -83,6 +129,7 @@ type stream struct {
 	mu       sync.Mutex
 	text     string
 	note     string   // the bridge's own line at the end, in italics
+	refNote  string   // what became of attached items that were trimmed or failed
 	msgs     []int64  // the answer's messages
 	sent     []string // what each shows
 	lastEdit time.Time
@@ -96,6 +143,9 @@ func (st *stream) event(e *avenv1.AssistantEvent) error {
 		if id := k.Started.GetThread().GetId(); id != "" {
 			st.s.setAssistantThread(ctx, st.chat, st.thread, id)
 		}
+		st.mu.Lock()
+		st.refNote = refNotes(k.Started.GetUserMessage().GetReferences())
+		st.mu.Unlock()
 	case *avenv1.AssistantEvent_TextDelta:
 		st.mu.Lock()
 		st.text += k.TextDelta
@@ -130,6 +180,9 @@ func (st *stream) finish(ctx context.Context, final, note string) {
 		st.text = final
 	}
 	st.note = note
+	if st.refNote != "" {
+		st.note = strings.TrimSpace("Attached: " + st.refNote + ". " + note)
+	}
 	st.mu.Unlock()
 	st.flush(ctx, true)
 }

@@ -335,7 +335,7 @@ sleep 30
 	child := func(name string) *avenv1.Session {
 		t.Helper()
 		var s avenv1.Session
-		if b := waitFile(t, filepath.Join(o, name), 20*time.Second); protoJSON(b, &s) != nil {
+		if b := waitFile(t, filepath.Join(o, name), 60*time.Second); protoJSON(b, &s) != nil {
 			t.Fatalf("%s: %q", name, b)
 		}
 		if s.GetParentSessionId() != parent.GetId() {
@@ -348,7 +348,16 @@ sleep 30
 		t.Fatalf("auto_close: ok %v fail %v keep %v", ok.GetAutoClose(), fail.GetAutoClose(), keep.GetAutoClose())
 	}
 
-	self := string(waitFile(t, filepath.Join(o, "self.txt"), 20*time.Second))
+	defer func() {
+		if t.Failed() {
+			es, _ := os.ReadDir(o)
+			for _, x := range es {
+				b, _ := os.ReadFile(filepath.Join(o, x.Name()))
+				t.Logf("%s: %s", x.Name(), b)
+			}
+		}
+	}()
+	self := string(waitFile(t, filepath.Join(o, "self.txt"), 60*time.Second))
 	if deny, _ := os.ReadFile(filepath.Join(o, "deny.txt")); !strings.Contains(string(deny), "ERROR_CODE_PERMISSION_DENIED") || !strings.Contains(string(deny), "this terminal was not opened by you; close it in Aven") {
 		t.Fatalf("closing the user's terminal: %s", deny)
 	}

@@ -27,6 +27,7 @@ export function SettingsView({
   agentPermissions,
   updates,
   updateView,
+  daemonWaiting,
 }: {
   hostState: StoreState;
   /** This client talks to the host daemon over its local socket (desktop), not through remote access. */
@@ -44,6 +45,8 @@ export function SettingsView({
   /** The desktop shell's updater; web clients have none and show no Updates section. */
   updates?: UpdatesHost | undefined;
   updateView?: UpdateView | null;
+  /** Settings › Updates: the old background service waiting for its sessions to end (desktop). */
+  daemonWaiting?: ReactNode;
 }) {
   const settings = useSettings();
   const info = hostState.info;
@@ -76,7 +79,12 @@ export function SettingsView({
       ? {
           id: "updates",
           title: "Updates",
-          body: <UpdatesSettings host={updates} view={updateView ?? null} />,
+          body: (
+            <>
+              <UpdatesSettings host={updates} view={updateView ?? null} />
+              {daemonWaiting}
+            </>
+          ),
         }
       : null,
     {

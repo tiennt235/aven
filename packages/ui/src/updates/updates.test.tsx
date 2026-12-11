@@ -90,29 +90,49 @@ describe("in-app updates", () => {
     await waitFor(() => expect(h.sent).toEqual([{ op: "install" }]));
   });
 
-  it("the daemon banner offers Restart and Later, without Later on a protocol mismatch", async () => {
+  it("the daemon banner only asks when Aven cannot talk to the old service", async () => {
     const h = fakeHosts();
     start(h);
     await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
-    h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 2, agents: 1, protocolMismatch: false });
+    h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 2, agents: 1 });
     const banner = within(main()).getByRole("alert");
     expect(banner.textContent).toBe(
-      "The background service is still v0.3.0 (Aven is v0.4.0), and cannot update while it runs. Restarting stops 2 terminals and 1 agent; you can resume agents from Home.Restart nowLater",
+      "The background service is still v0.3.0 (Aven is v0.4.0), and this version of Aven cannot talk to it. Restarting stops 2 terminals and 1 agent; you can resume agents from Home.Restart now",
     );
+    expect(within(banner).queryByRole("button", { name: "Later" })).toBeNull();
     fireEvent.click(within(banner).getByRole("button", { name: "Restart now" }));
-    fireEvent.click(within(banner).getByRole("button", { name: "Later" }));
-    expect(h.daemonSent).toEqual([{ op: "restart" }, { op: "later" }]);
+    expect(h.daemonSent).toEqual([{ op: "restart" }]);
 
-    h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 0, protocolMismatch: true });
-    expect(within(main()).queryByRole("button", { name: "Later" })).toBeNull();
+    h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 0 });
     const text = within(main()).getByRole("alert").textContent;
-    expect(text).toContain("cannot talk to it");
     expect(text).toContain("Restarting stops 1 terminal.");
     expect(text).not.toContain("resume");
+  });
 
-    // An in-place update that failed says so, with the reason.
-    h.setNotice({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 0, protocolMismatch: false, upgradeError: "exec refused" });
-    expect(within(main()).getByRole("alert").textContent).toContain("and updating it in place failed (exec refused).");
+  it("waiting for the old service to go idle: no banner, one line in Settings → Updates", async () => {
+    const h = fakeHosts();
+    start(h);
+    await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
+    h.setNotice({ state: "waiting", running: "v0.5.15", bundled: "v0.5.20", terminals: 1, agents: 0 });
+    expect(within(main()).queryByRole("alert")).toBeNull();
+    expect(within(main()).queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/background service/i)).toBeNull();
+
+    await openFromSidebar("Settings");
+    const panel = await screen.findByRole("region", { name: "Updates" });
+    expect(within(panel).getByText("The background service is still v0.5.15. It updates by itself when its last terminal and agent end.")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Restart now (stops 1 terminal)" }));
+    expect(h.daemonSent).toEqual([{ op: "restart" }]);
+
+    // An in-place update that failed says why, in the same line.
+    h.setNotice({ state: "waiting", running: "v0.5.15", bundled: "v0.5.20", terminals: 2, agents: 1, upgradeError: "exec refused" });
+    expect(within(panel).getByText(/Updating it in place failed: exec refused\./)).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Restart now (stops 2 terminals and 1 agent)" })).toBeTruthy();
+
+    // Once it restarted, the row goes away.
+    h.setNotice({ state: "none" });
+    expect(within(panel).queryByText(/background service/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("an in-place update shows no banner and one toast per update", async () => {

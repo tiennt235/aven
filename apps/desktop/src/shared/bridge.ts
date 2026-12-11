@@ -105,19 +105,28 @@ export interface UpdatesBridge {
 }
 
 /**
- * A running avend from an older app version that main could not restart
- * on its own because terminals or agents run in it. protocolMismatch: the
- * app cannot talk to it, so the restart is required.
+ * What main knows about the running avend when it is from an older app
+ * version (see DaemonGuard in main/daemonGuard.ts).
  */
 export type DaemonNotice =
   | { state: "none" }
+  /**
+   * Older and cannot talk to this app (protocol mismatch): nothing works
+   * until it restarts, so the banner asks. Only for that case.
+   */
+  | { state: "outdated"; running: string; bundled: string; terminals: number; agents: number }
+  /**
+   * Older, with terminals or agents running, and not updatable in place
+   * (a build before upgrade_daemon, Windows, or a failed hand-off). Nothing
+   * is interrupted: main restarts it to the bundled build by itself once
+   * none runs. Settings → Updates says so and offers Restart now.
+   */
   | {
-      state: "outdated";
+      state: "waiting";
       running: string;
       bundled: string;
       terminals: number;
       agents: number;
-      protocolMismatch: boolean;
       /** Set when an in-place upgrade was tried and failed; "" when that build predates it. */
       upgradeError?: string;
     }
@@ -130,7 +139,7 @@ export type DaemonNotice =
    */
   | { state: "upgraded"; version: string; kept: boolean; lost: string[]; at: number };
 
-export type DaemonCommand = { op: "restart" } | { op: "later" };
+export type DaemonCommand = { op: "restart" };
 
 export interface DaemonBridge {
   send(c: DaemonCommand): void;

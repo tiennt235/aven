@@ -66,7 +66,7 @@ function ago(ms: number, now: number): string {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-/** Plural for the restart banner: "1 terminal", "2 agents". */
+/** Plural for what a restart stops: "1 terminal", "2 agents". */
 export function count(n: number, one: string): string {
   return `${n} ${one}${n === 1 ? "" : "s"}`;
 }

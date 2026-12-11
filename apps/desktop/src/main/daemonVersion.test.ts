@@ -18,15 +18,17 @@ describe("decideDaemon", () => {
   it("restarts an older idle daemon without asking", () => {
     expect(decideDaemon(bundled, { version: "v0.3.0", protocol: 1 }, idle)).toEqual({ action: "restart" });
   });
-  it("asks when terminals or agents run in the older daemon", () => {
+  it("waits when terminals or agents run in the older daemon", () => {
     expect(decideDaemon(bundled, { version: "v0.3.0", protocol: 1 }, { terminals: 2, agents: 1 })).toEqual({
-      action: "ask",
-      notice: { state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 2, agents: 1, protocolMismatch: false },
+      action: "wait",
+      notice: { state: "waiting", running: "v0.3.0", bundled: "v0.4.0", terminals: 2, agents: 1 },
     });
   });
-  it("marks a protocol mismatch (the restart is required)", () => {
-    const d = decideDaemon(bundled, { version: "v0.3.0", protocol: 0 }, { terminals: 1, agents: 0 });
-    expect(d.action === "ask" && d.notice.protocolMismatch).toBe(true);
+  it("asks on a protocol mismatch (the restart is required)", () => {
+    expect(decideDaemon(bundled, { version: "v0.3.0", protocol: 0 }, { terminals: 1, agents: 0 })).toEqual({
+      action: "ask",
+      notice: { state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 0 },
+    });
   });
 });
 
@@ -76,23 +78,26 @@ describe("DaemonGuard", () => {
     expect(notices.map((n) => n.state)).toEqual(["restarting", "none"]);
   });
 
-  it("asks while sessions run; Later hides it for that daemon", async () => {
+  it("waits while sessions run: no banner, nothing stopped", async () => {
     const { g, notices, restarts } = guard("v0.3.0", [{ state: RUNNING, agentId: "" }, { state: RUNNING, agentId: "a" }]);
     await g.onConnected();
-    expect(g.current()).toMatchObject({ state: "outdated", terminals: 1, agents: 1 });
-    g.handle({ op: "later" });
-    expect(g.current()).toEqual({ state: "none" });
-    await g.onConnected(); // a renderer reload reconnects: still Later
-    expect(g.current()).toEqual({ state: "none" });
+    expect(g.current()).toEqual({ state: "waiting", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 1 });
+    await g.onConnected(); // a renderer reload reconnects: still waiting, told once
+    expect(notices).toHaveLength(1);
     expect(restarts).toEqual([]);
-    expect(notices.at(-1)).toEqual({ state: "none" });
   });
 
-  it("protocol mismatch: Later is refused, Restart stops the old pid", async () => {
+  it("waiting: Restart now stops the old pid anyway", async () => {
+    const { g, stopped } = guard("v0.3.0", [{ state: RUNNING, agentId: "" }]);
+    await g.onConnected();
+    g.handle({ op: "restart" });
+    await vi.waitFor(() => expect(stopped).toEqual([4242]));
+  });
+
+  it("protocol mismatch: the banner (outdated); Restart stops the old pid", async () => {
     const { g, stopped } = guard("v0.3.0", [{ state: RUNNING, agentId: "" }], 0);
     await g.onConnected();
-    g.handle({ op: "later" });
-    expect(g.current()).toMatchObject({ state: "outdated", protocolMismatch: true });
+    expect(g.current()).toEqual({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 1, agents: 0 });
     g.handle({ op: "restart" });
     await vi.waitFor(() => expect(stopped).toEqual([4242]));
   });
@@ -151,7 +156,7 @@ describe("DaemonGuard: restarting always resolves", () => {
   it("Restart it now: a reconnect during the restart clears the notice", async () => {
     const { g } = setup(busyOld);
     await g.onConnected();
-    expect(g.current().state).toBe("outdated");
+    expect(g.current().state).toBe("waiting");
     g.handle({ op: "restart" });
     await vi.waitFor(() => expect(g.current()).toEqual({ state: "none" }));
   });
@@ -262,38 +267,38 @@ describe("DaemonGuard: in-place upgrade", () => {
     await vi.waitFor(() => expect(g.current()).toMatchObject({ state: "upgraded", kept: false }));
   });
 
-  it("a daemon that predates upgrade_daemon: the banner, and no second try", async () => {
+  it("a daemon that predates upgrade_daemon: waiting, and no second try", async () => {
     const { g, calls } = setup({
       upgrade: async () => {
         throw new AvenError(ErrorCode.UNIMPLEMENTED, "unknown or unimplemented call");
       },
     });
     await g.onConnected();
-    expect(g.current()).toEqual({ state: "outdated", running: "v0.3.0", bundled: "v0.4.0", terminals: 0, agents: 1, protocolMismatch: false });
+    expect(g.current()).toEqual({ state: "waiting", running: "v0.3.0", bundled: "v0.4.0", terminals: 0, agents: 1 });
     await g.onConnected();
     expect(calls).toEqual(["upgrade"]);
   });
 
-  it("a refused upgrade: the banner, with the reason", async () => {
+  it("a refused upgrade: waiting, with the reason (no banner)", async () => {
     const { g } = setup({
       upgrade: async () => {
         throw new AvenError(ErrorCode.FAILED_PRECONDITION, "cannot pause the terminals");
       },
     });
     await g.onConnected();
-    expect(g.current()).toMatchObject({ state: "outdated", upgradeError: "cannot pause the terminals" });
+    expect(g.current()).toMatchObject({ state: "waiting", upgradeError: "cannot pause the terminals" });
   });
 
-  it("accepted, but still the old build after (the exec failed): the banner", async () => {
+  it("accepted, but still the old build after (the exec failed): waiting, with the reason", async () => {
     const { g } = setup({ after: { ...old, handoff: { fromVersion: "v0.3.0", lost: ["the upgrade itself: exec failed"] } } });
     await g.onConnected();
-    await vi.waitFor(() => expect(g.current()).toMatchObject({ state: "outdated", upgradeError: "the upgrade itself: exec failed" }));
+    await vi.waitFor(() => expect(g.current()).toMatchObject({ state: "waiting", upgradeError: "the upgrade itself: exec failed" }));
   });
 
-  it("Windows: no in-place upgrade, the banner as before", async () => {
+  it("Windows: no in-place upgrade, waiting", async () => {
     const { g, calls } = setup({ platform: "win32" });
     await g.onConnected();
-    expect(g.current().state).toBe("outdated");
+    expect(g.current().state).toBe("waiting");
     expect(calls).toEqual([]);
   });
 
@@ -301,5 +306,98 @@ describe("DaemonGuard: in-place upgrade", () => {
     const { g, calls } = setup({ first: { ...old, sessions: [] } });
     await g.onConnected();
     expect(calls).toEqual(["restart"]);
+  });
+});
+
+describe("DaemonGuard: waiting for an old daemon to go idle", () => {
+  type Session = { state: number; agentId: string };
+  const bundled = { version: "v0.4.0", protocol: 1 };
+
+  /**
+   * An old daemon (v0.3.0) that cannot upgrade in place, polled every few ms.
+   * sessions is what it runs; startOnRestart: a session starts after the
+   * check, right before the stop; after: the build the restart brings up.
+   */
+  function setup(opts: { sessions: Session[]; startOnRestart?: boolean; after?: string; upgradeError?: string }) {
+    const notices: DaemonNotice[] = [];
+    const stopped: number[] = [];
+    const d = { sessions: opts.sessions, version: "v0.3.0", pid: 4242 };
+    const g: DaemonGuard = new DaemonGuard({
+      link: {
+        restartDaemon: async (kill) => {
+          if (opts.startOnRestart) d.sessions = [{ state: RUNNING, agentId: "" }];
+          await kill();
+          if (stopped.length) Object.assign(d, { version: opts.after ?? "v0.4.0", pid: 5000, sessions: [] });
+          void g.onConnected();
+        },
+      },
+      bundled: async () => bundled,
+      onNotice: (n) => notices.push(n),
+      probe: async () => ({ build: { version: d.version, protocol: 1 }, pid: d.pid, sessions: d.sessions }),
+      stop: async (pid) => void stopped.push(pid),
+      sleep: async () => {},
+      platform: "linux",
+      ...(opts.upgradeError !== undefined
+        ? {
+            upgrade: async () => {
+              throw new AvenError(ErrorCode.FAILED_PRECONDITION, opts.upgradeError!);
+            },
+          }
+        : {}),
+      pollMs: 5,
+      reconnectTimeoutMs: 1000,
+    });
+    return { g, d, notices, stopped };
+  }
+
+  it("outdated and busy: waiting, no banner", async () => {
+    const { g, notices, stopped } = setup({ sessions: [{ state: RUNNING, agentId: "a1" }] });
+    await g.onConnected();
+    expect(g.current()).toEqual({ state: "waiting", running: "v0.3.0", bundled: "v0.4.0", terminals: 0, agents: 1 });
+    expect(notices.some((n) => n.state === "outdated")).toBe(false);
+    expect(stopped).toEqual([]);
+  });
+
+  it("the last session ends: restarted to the bundled build by itself", async () => {
+    const { g, d, notices, stopped } = setup({ sessions: [{ state: RUNNING, agentId: "" }] });
+    await g.onConnected();
+    expect(g.current().state).toBe("waiting");
+    d.sessions = [{ state: EXITED, agentId: "" }];
+    await vi.waitFor(() => expect(g.current()).toEqual({ state: "none" }));
+    expect(stopped).toEqual([4242]);
+    expect(notices.map((n) => n.state)).toEqual(["waiting", "restarting", "none"]);
+  });
+
+  it("the restart brings back the old build: failed, and no more polling", async () => {
+    const { g, d, notices, stopped } = setup({ sessions: [{ state: RUNNING, agentId: "" }], after: "v0.3.0" });
+    await g.onConnected();
+    d.sessions = [];
+    await vi.waitFor(() => expect(g.current()).toEqual({ state: "failed", message: "the background service is still v0.3.0" }));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(stopped).toEqual([4242]);
+    expect(notices.filter((n) => n.state === "restarting")).toHaveLength(1);
+  });
+
+  it("a session started right before the restart: not stopped, still waiting", async () => {
+    const { g, d, stopped } = setup({ sessions: [{ state: RUNNING, agentId: "" }], startOnRestart: true });
+    await g.onConnected();
+    d.sessions = [];
+    // The poll finds it idle; the count right before the stop finds the new session.
+    await vi.waitFor(() => expect(g.current()).toMatchObject({ state: "waiting", terminals: 1 }));
+    expect(stopped).toEqual([]);
+  });
+
+  it("an in-place upgrade that fails: waiting, with the error", async () => {
+    const { g, notices } = setup({ sessions: [{ state: RUNNING, agentId: "" }], upgradeError: "cannot pause the terminals" });
+    await g.onConnected();
+    expect(g.current()).toEqual({
+      state: "waiting",
+      running: "v0.3.0",
+      bundled: "v0.4.0",
+      terminals: 1,
+      agents: 0,
+      upgradeError: "cannot pause the terminals",
+    });
+    expect(notices.some((n) => n.state === "outdated")).toBe(false);
   });
 });

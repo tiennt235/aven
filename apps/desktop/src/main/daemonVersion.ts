@@ -28,28 +28,23 @@ export interface Running {
 export type DaemonDecision =
   | { action: "keep" }
   | { action: "restart" }
+  /** Busy, same protocol: leave it running until it is idle. */
+  | { action: "wait"; notice: Extract<DaemonNotice, { state: "waiting" }> }
+  /** Busy, and this app cannot talk to it: only a restart helps. */
   | { action: "ask"; notice: Extract<DaemonNotice, { state: "outdated" }> };
 
 /**
  * After the app updated, the detached avend may still be the old build.
  * Same version: keep it. Different and idle: restart it without asking.
- * Different with terminals or agents running: ask (a protocol mismatch
- * makes the restart required, the app cannot talk to that daemon).
+ * Different with terminals or agents running: wait for them to end (it
+ * still serves this app), unless the protocol differs, then ask.
  */
 export function decideDaemon(bundled: AvendBuild, running: AvendBuild, live: Running): DaemonDecision {
   if (bundled.version === running.version) return { action: "keep" };
   if (live.terminals === 0 && live.agents === 0) return { action: "restart" };
-  return {
-    action: "ask",
-    notice: {
-      state: "outdated",
-      running: running.version,
-      bundled: bundled.version,
-      terminals: live.terminals,
-      agents: live.agents,
-      protocolMismatch: bundled.protocol !== running.protocol,
-    },
-  };
+  const notice = { running: running.version, bundled: bundled.version, terminals: live.terminals, agents: live.agents };
+  if (bundled.protocol !== running.protocol) return { action: "ask", notice: { state: "outdated", ...notice } };
+  return { action: "wait", notice: { state: "waiting", ...notice } };
 }
 
 /** Counts running sessions: those with an agent are agents, the rest terminals. */

@@ -1208,6 +1208,7 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 /* Updates: the sidebar pill while an update downloads or waits, Settings → Updates, and the banner
    for a background service left from the previous version. */
 .foot-btn.update-pill > .icon { color: var(--aven-accent); }
+.foot-btn.update-pill.stalled > .icon { color: var(--danger); }
 .foot-btn.update-pill.ready { font-weight: 500; }
 .foot-btn.update-pill[aria-disabled="true"] { cursor: default; }
 .foot-btn.update-pill[aria-disabled="true"]:hover { background: transparent; }

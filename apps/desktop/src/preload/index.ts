@@ -47,6 +47,7 @@ const bridge: AvenBridge = {
     send: (c: UpdateCommand) => ipcRenderer.send(IPC.updateCommand, c),
     onView: (cb) => listen<UpdateView>(IPC.updateView, cb),
     request: () => ipcRenderer.send(IPC.requestUpdate),
+    openLogs: () => ipcRenderer.send(IPC.openLogs),
   },
   daemon: {
     send: (c: DaemonCommand) => ipcRenderer.send(IPC.daemonCommand, c),

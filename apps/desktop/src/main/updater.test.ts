@@ -12,6 +12,8 @@ import {
   missingUpdateFile,
   notesText,
   RETRY_PUBLISHING_MS,
+  STALL_MS,
+  STALL_POLL_MS,
   updateFileName,
   Updater,
   type AutoUpdater,
@@ -36,12 +38,29 @@ const rel = (tag_name: string, files: string[], o: Partial<GitHubRelease> = {}):
   ...o,
 });
 
+/** A CancellationToken stand-in: the test sees which downloads were cancelled. */
+class FakeToken {
+  cancelled = false;
+  cancel() {
+    this.cancelled = true;
+  }
+}
+
 /** electron-updater's autoUpdater, driven by the test. */
 class FakeUpdater extends EventEmitter implements AutoUpdater {
   autoDownload = true;
   autoInstallOnAppQuit = false;
   allowPrerelease = false;
+  disableDifferentialDownload = false;
   checks = 0;
+  /** Tokens of the downloads started, oldest first. */
+  downloads: FakeToken[] = [];
+  /** Settles a download: default never (the test emits its events). */
+  download: (t: FakeToken) => Promise<unknown> = () => new Promise(() => {});
+  downloadUpdate(t: never) {
+    this.downloads.push(t);
+    return this.download(t);
+  }
   installs: [boolean | undefined, boolean | undefined][] = [];
   result: () => Promise<unknown> = async () => {
     this.emit("checking-for-update");
@@ -66,6 +85,7 @@ function setup(install: InstallKind = { kind: "inPlace" }, settings = memSetting
   const views: UpdateView[] = [];
   const opened: string[] = [];
   const logs: string[] = [];
+  let forgotten = 0;
   const up = new Updater({
     updater: u,
     install,
@@ -77,8 +97,10 @@ function setup(install: InstallKind = { kind: "inPlace" }, settings = memSetting
     log: (m) => logs.push(m),
     fallback,
     beforeInstall,
+    newToken: () => new FakeToken(),
+    forgetDownload: () => void forgotten++,
   });
-  return { u, up, views, opened, settings, logs, last: () => views.at(-1)! };
+  return { u, up, views, opened, settings, logs, last: () => views.at(-1)!, forgotten: () => forgotten };
 }
 
 /** A fallback over a fixed releases list, recording the feeds it sets. */
@@ -107,7 +129,8 @@ describe("Updater", () => {
 
   it("configures electron-updater from the install kind and channel", () => {
     const { u } = setup();
-    expect([u.autoDownload, u.autoInstallOnAppQuit, u.allowPrerelease]).toEqual([true, true, true]);
+    // The download is the Updater's own (cancellable), never electron-updater's autoDownload.
+    expect([u.autoDownload, u.autoInstallOnAppQuit, u.allowPrerelease]).toEqual([false, true, true]);
     const deb = setup({ kind: "manual" }, memSettings({ updateChannel: "stable" })).u;
     expect([deb.autoDownload, deb.autoInstallOnAppQuit, deb.allowPrerelease]).toEqual([false, false, false]);
   });
@@ -147,7 +170,8 @@ describe("Updater", () => {
     await up.check();
     expect(views.map((v) => v.status.state)).toEqual(["checking", "checking", "available", "downloading", "ready", "ready"]);
     expect(views[2]!.status).toEqual({ state: "available", version: "1.1.0", notes: "Fixes", manual: false });
-    expect(views[3]!.status).toEqual({ state: "downloading", version: "1.1.0", percent: 42 });
+    expect(views[3]!.status).toEqual({ state: "downloading", version: "1.1.0", percent: 42, transferred: 0, total: 0 });
+    expect(u.downloads).toHaveLength(1);
     expect(last().status).toEqual({ state: "ready", version: "1.1.0" });
 
     // Ready stays ready: no new check.
@@ -278,6 +302,7 @@ describe("Updater", () => {
     u.result = async () => void u.emit("update-available", { version: "1.1.0", releaseNotes: null });
     await up.check();
     expect(last().status).toEqual({ state: "available", version: "1.1.0", notes: "", manual: true });
+    expect(u.downloads).toEqual([]);
     up.handle({ op: "install" });
     expect(u.installs).toEqual([]);
     expect(opened).toEqual(["https://github.com/tiennt235/aven/releases/tag/v1.1.0"]);
@@ -306,9 +331,153 @@ describe("Updater", () => {
     expect(u.checks).toBe(0);
   });
 
+  describe("download", () => {
+    const ZIP = 155_000_000;
+    const files = [{ url: "Aven-1.1.0-mac-arm64.zip", size: ZIP }, { url: "Aven-1.1.0-mac-arm64.dmg", size: 160_000_000 }];
+    /** A check that finds 1.1.0; the download then runs on the test's events. */
+    const finds = (u: FakeUpdater) => async () => {
+      u.emit("checking-for-update");
+      u.emit("update-available", { version: "1.1.0", releaseNotes: null, files });
+    };
+    const bytes = (u: FakeUpdater, transferred: number, total = ZIP) =>
+      u.emit("download-progress", { percent: (transferred / total) * 100, transferred, total, bytesPerSecond: 1_000_000 });
+
+    it("shows bytes: transferred and total of the file, percent from them", async () => {
+      const { u, up, last } = setup();
+      u.result = finds(u);
+      await up.check();
+      bytes(u, 12_400_000);
+      expect(last().status).toEqual({ state: "downloading", version: "1.1.0", percent: 8, transferred: 12_400_000, total: ZIP });
+      // Never past the total, never negative, a missing total is unknown (0), not NaN.
+      bytes(u, ZIP + 5);
+      expect(last().status).toMatchObject({ transferred: ZIP, total: ZIP, percent: 100 });
+      u.emit("download-progress", { percent: NaN, transferred: 3_000_000, total: NaN });
+      expect(last().status).toMatchObject({ transferred: 3_000_000, total: 0, percent: 0 });
+    });
+
+    it("a differential download is marked partial; its fallback to the whole file starts again from 0", async () => {
+      const { u, up, last, logs } = setup();
+      u.result = finds(u);
+      await up.check();
+      bytes(u, 20_000_000, 40_800_000);
+      expect(last().status).toEqual({ state: "downloading", version: "1.1.0", percent: 49, transferred: 20_000_000, total: 40_800_000, partial: true });
+      bytes(u, 1_000_000);
+      expect(last().status).toEqual({ state: "downloading", version: "1.1.0", percent: 1, transferred: 1_000_000, total: ZIP });
+      expect(logs.some((l) => l.startsWith("download restarted: 155.0 MB (was 40.8 MB"))).toBe(true);
+    });
+
+    it("a first stall (differential on) falls back to a full download on its own", async () => {
+      const { u, up, last, logs, views, forgotten } = setup();
+      u.result = finds(u);
+      await up.check();
+      bytes(u, 400_000, 40_800_000);
+      await vi.advanceTimersByTimeAsync(STALL_MS);
+      expect(u.downloads).toHaveLength(2);
+      expect(u.downloads[0]!.cancelled).toBe(true);
+      expect(forgotten()).toBe(1);
+      expect(u.disableDifferentialDownload).toBe(true);
+      expect(views.some((v) => v.status.state === "stalled")).toBe(false);
+      expect(last().status.state).toBe("available");
+      expect(logs).toContain("retrying with a full download (differential off)");
+      bytes(u, 5_000_000);
+      expect(last().status).toMatchObject({ state: "downloading", transferred: 5_000_000, total: ZIP });
+      u.emit("update-downloaded", { version: "1.1.0" });
+      expect(last().status).toEqual({ state: "ready", version: "1.1.0" });
+    });
+
+    it("stalled → retry → downloading → ready: a full download with no bytes for 60 s waits for Retry", async () => {
+      const { u, up, last, logs, forgotten } = setup();
+      u.disableDifferentialDownload = true; // after the automatic fallback, or a platform without differential downloads
+      u.result = finds(u);
+      await up.check();
+      bytes(u, 1_550_000);
+      // Bytes keep the watchdog quiet...
+      await vi.advanceTimersByTimeAsync(STALL_MS - STALL_POLL_MS);
+      bytes(u, 1_600_000);
+      await vi.advanceTimersByTimeAsync(STALL_MS - STALL_POLL_MS);
+      expect(last().status.state).toBe("downloading");
+      // ...the same count for 60 s does not.
+      bytes(u, 1_600_000);
+      await vi.advanceTimersByTimeAsync(STALL_POLL_MS);
+      expect(last().status).toEqual({ state: "stalled", version: "1.1.0", transferred: 1_600_000, total: ZIP, message: "No data received for 60 s." });
+      expect(u.downloads[0]!.cancelled).toBe(true);
+      expect(forgotten()).toBe(1);
+      expect(u.disableDifferentialDownload).toBe(true);
+      expect(logs).toContain("stalled: no bytes for 60 s at 1.6 of 155.0 MB; cancelling the download");
+
+      // A late event from the cancelled download changes nothing.
+      bytes(u, 1_700_000);
+      expect(last().status.state).toBe("stalled");
+
+      // Retry is a check: it is not refused while stalled, and starts a new download.
+      up.handle({ op: "check" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(u.checks).toBe(2);
+      expect(u.downloads).toHaveLength(2);
+      expect(u.downloads[1]!.cancelled).toBe(false);
+      bytes(u, 80_000_000);
+      expect(last().status).toMatchObject({ state: "downloading", transferred: 80_000_000, total: ZIP, percent: 52 });
+      u.emit("update-downloaded", { version: "1.1.0" });
+      expect(last().status).toEqual({ state: "ready", version: "1.1.0" });
+      // The watchdog is gone with the download.
+      await vi.advanceTimersByTimeAsync(STALL_MS * 2);
+      expect(last().status.state).toBe("ready");
+    });
+
+    it("no first byte within 60 s is a stall too", async () => {
+      const { u, up, last } = setup();
+      u.result = finds(u);
+      await up.check();
+      expect(last().status.state).toBe("available");
+      // The automatic full download gets no byte either.
+      await vi.advanceTimersByTimeAsync(STALL_MS * 2);
+      expect(u.downloads).toHaveLength(2);
+      expect(last().status).toMatchObject({ state: "stalled", transferred: 0, total: 0 });
+    });
+
+    it("does not start a second download while one runs", async () => {
+      const { u, up } = setup();
+      u.result = finds(u);
+      await up.check();
+      await up.check();
+      expect([u.checks, u.downloads.length]).toEqual([1, 1]);
+    });
+
+    it("error mid-download → retry → downloading → ready", async () => {
+      const { u, up, last } = setup();
+      u.result = finds(u);
+      u.download = () => Promise.reject(new Error("net::ERR_CONNECTION_RESET"));
+      await up.check();
+      bytes(u, 40_000_000);
+      u.emit("error", new Error("net::ERR_CONNECTION_RESET\n  at stack"));
+      expect(last().status).toEqual({ state: "error", message: "net::ERR_CONNECTION_RESET", version: "1.1.0" });
+      // No stall after the error: the watchdog stopped.
+      await vi.advanceTimersByTimeAsync(STALL_MS * 2);
+      expect(last().status.state).toBe("error");
+
+      u.download = () => new Promise(() => {});
+      up.handle({ op: "check" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(u.downloads).toHaveLength(2);
+      bytes(u, 10_000_000);
+      expect(last().status).toMatchObject({ state: "downloading", transferred: 10_000_000 });
+      u.emit("update-downloaded", { version: "1.1.0" });
+      expect(last().status).toEqual({ state: "ready", version: "1.1.0" });
+    });
+  });
+
   it("installs at once when asked to (update gate)", async () => {
     const u = new FakeUpdater();
-    new Updater({ updater: u, install: { kind: "inPlace" }, currentVersion: "0.0.1", settings: memSettings(), openExternal: () => {}, onView: () => {}, installWhenReady: true });
+    new Updater({
+      updater: u,
+      install: { kind: "inPlace" },
+      currentVersion: "0.0.1",
+      settings: memSettings(),
+      openExternal: () => {},
+      onView: () => {},
+      installWhenReady: true,
+      newToken: () => new FakeToken(),
+    });
     u.emit("update-downloaded", { version: "0.0.2" });
     expect(u.installs).toHaveLength(1);
   });

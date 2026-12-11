@@ -4,7 +4,7 @@ import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, openFromSidebar, sidebar } from "../test/nav.js";
 import type { DaemonCommand, DaemonHost, DaemonNotice, UpdateCommand, UpdatesHost, UpdateState, UpdateView } from "./types.js";
-import { pendingText, updateStatusText, upgradeToast } from "./useUpdates.js";
+import { bytesProgress, formatBytes, pendingText, updateStatusText, upgradeToast } from "./useUpdates.js";
 
 /** The shell's updater and daemon check, driven by the test. */
 function fakeHosts() {
@@ -18,6 +18,7 @@ function fakeHosts() {
     send: (c) => sent.push(c),
     onView: (cb) => (viewSubs.add(cb), () => viewSubs.delete(cb)),
     request: () => viewSubs.forEach((cb) => cb(view)),
+    openLogs: () => sent.push({ op: "openLogs" } as unknown as UpdateCommand),
   };
   const daemonHost: DaemonHost = {
     send: (c) => daemonSent.push(c),
@@ -47,12 +48,40 @@ describe("in-app updates", () => {
     await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
     expect(within(sidebar()).queryByText(/Update/)).toBeNull();
 
-    h.setStatus({ state: "downloading", version: "0.4.0", percent: 40 });
+    h.setStatus({ state: "downloading", version: "0.4.0", percent: 40, transferred: 62000000, total: 155000000 });
     expect(within(sidebar()).getByText("Updating · 40%")).toBeTruthy();
 
     h.setStatus({ state: "ready", version: "0.4.0" });
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Update ready · Restart" }));
     expect(h.sent).toEqual([{ op: "install" }]);
+  });
+
+  it("a stalled download: the pill says so and retries; Settings says why, with Retry and the logs folder", async () => {
+    const h = fakeHosts();
+    start(h);
+    await within(sidebar()).findByRole("button", { name: /^Workspace:/ });
+    h.setStatus({ state: "stalled", version: "0.5.22", transferred: 1_550_000, total: 154_671_689, message: "No data received for 60 s." });
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Update stalled" }));
+    expect(h.sent).toEqual([{ op: "check" }]);
+
+    await openFromSidebar("Settings");
+    const panel = await screen.findByRole("region", { name: "Updates" });
+    expect(within(panel).getByRole("status").textContent).toBe(
+      "The download of Aven 0.5.22 stalled at 1.5 of 154 MB. No data received for 60 s. Retry starts it again.",
+    );
+    fireEvent.click(within(panel).getByRole("button", { name: "Retry the download" }));
+    fireEvent.click(within(panel).getByRole("button", { name: /Open logs folder/ }));
+    expect(h.sent.slice(1)).toEqual([{ op: "check" }, { op: "openLogs" }]);
+
+    // Downloading again: bytes in Settings, the percent in the pill, no Retry.
+    h.setStatus({ state: "downloading", version: "0.5.22", percent: 8, transferred: 12_400_000, total: 154_671_689 });
+    expect(within(panel).getByRole("status").textContent).toBe("Downloading Aven 0.5.22 · 12 of 154 MB");
+    expect(within(sidebar()).getByText("Updating · 8%")).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "Retry the download" })).toBeNull();
+    // A download that failed part-way offers Retry too.
+    h.setStatus({ state: "error", message: "net::ERR_CONNECTION_RESET", version: "0.5.22" });
+    expect(within(panel).getByRole("status").textContent).toBe("Downloading Aven 0.5.22 failed: net::ERR_CONNECTION_RESET");
+    expect(within(panel).getByRole("button", { name: "Retry the download" })).toBeTruthy();
   });
 
   it("Settings → Updates: version, channel, automatic checks, Check now", async () => {
@@ -181,5 +210,35 @@ describe("updateStatusText", () => {
     expect(pendingText({ ...v({ state: "none", pending: "v0.4.3" }), auto: false })).toBe("Aven 0.4.3 is still being published. Check again in a few minutes.");
     expect(pendingText(v({ state: "none" }))).toBeNull();
     expect(updateStatusText(v({ state: "unsupported", message: "Move Aven to Applications to get updates." }))).toBe("Move Aven to Applications to get updates.");
+  });
+  it("a differential download says it fetches only the changed parts", () => {
+    expect(updateStatusText(v({ state: "downloading", version: "0.5.22", percent: 49, transferred: 20_000_000, total: 40_750_000, partial: true }))).toBe(
+      "Downloading Aven 0.5.22 · 20 of 40 MB (changed parts only)",
+    );
+    // No byte counts (an older main): the percent.
+    expect(updateStatusText(v({ state: "downloading", version: "0.5.22", percent: 3, transferred: 0, total: 0 }))).toBe("Downloading Aven 0.5.22 · 3%");
+  });
+});
+
+describe("bytes", () => {
+  it("formatBytes: decimal units, one decimal under 10 MB, rounded down", () => {
+    expect([0, -5, NaN, 999, 840_000, 9_449_999, 12_999_999, 154_671_689, 1_234_000_000].map(formatBytes)).toEqual([
+      "0 B",
+      "0 B",
+      "0 B",
+      "999 B",
+      "840 KB",
+      "9.4 MB",
+      "12 MB",
+      "154 MB",
+      "1.2 GB",
+    ]);
+  });
+  it("bytesProgress names the unit once when both share it, and never reads as done early", () => {
+    expect(bytesProgress(12_400_000, 154_671_689)).toBe("12 of 154 MB");
+    expect(bytesProgress(840_000, 154_671_689)).toBe("840 KB of 154 MB");
+    expect(bytesProgress(154_600_000, 154_671_689)).toBe("154 of 154 MB");
+    expect(bytesProgress(200_000_000, 154_671_689)).toBe("154 of 154 MB");
+    expect(bytesProgress(3_000_000, 0)).toBe("3.0 MB");
   });
 });

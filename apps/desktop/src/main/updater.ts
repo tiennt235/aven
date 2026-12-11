@@ -7,26 +7,56 @@ export const FIRST_CHECK_MS = 30_000;
 export const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
 /** After a check finds a release still being published (no update file yet). */
 export const RETRY_PUBLISHING_MS = 10 * 60 * 1000;
+/** A download that receives no bytes for this long is stalled: cancelled, and Retry starts it again. */
+export const STALL_MS = 60_000;
+/** How often the stall watchdog looks. */
+export const STALL_POLL_MS = 5_000;
+/** How often a running download writes its progress to the log. */
+export const PROGRESS_LOG_MS = 10_000;
 export const RELEASES = "https://github.com/tiennt235/aven/releases";
 /** Published releases, newest first (public repo: no token). */
 export const RELEASES_API = "https://api.github.com/repos/tiennt235/aven/releases?per_page=30";
+
+/** electron-updater's CancellationToken, as far as this module uses it. */
+export interface Cancellable {
+  cancel(): void;
+}
+
+/**
+ * electron-updater's download-progress event. A full download counts the
+ * file (total: its size); a differential one (macOS and AppImage, from the
+ * blockmaps) counts only the changed blocks it fetches (total: their sum,
+ * well under the file's size), and when it fails it falls back to a full
+ * download whose events start again from 0 with the file's size.
+ */
+export interface DownloadProgress {
+  percent: number;
+  transferred?: number;
+  total?: number;
+  bytesPerSecond?: number;
+}
 
 /** The part of electron-updater's AppUpdater this module drives (tests pass a fake). */
 export interface AutoUpdater {
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
   allowPrerelease: boolean;
+  disableDifferentialDownload: boolean;
   on(event: "checking-for-update", fn: () => void): unknown;
-  on(event: "update-available" | "update-not-available" | "update-downloaded", fn: (info: UpdateInfo) => void): unknown;
-  on(event: "download-progress", fn: (p: { percent: number }) => void): unknown;
+  on(event: "update-available" | "update-not-available" | "update-downloaded" | "update-cancelled", fn: (info: UpdateInfo) => void): unknown;
+  on(event: "download-progress", fn: (p: DownloadProgress) => void): unknown;
   on(event: "error", fn: (err: Error) => void): unknown;
   checkForUpdates(): Promise<unknown>;
+  /** The token must be one of electron-updater's CancellationTokens (UpdaterDeps.newToken). */
+  downloadUpdate(token: never): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 }
 
 export interface UpdateInfo {
   version: string;
   releaseNotes?: string | { version: string; note: string | null }[] | null;
+  /** The release's files; a full download's progress total is one of their sizes. */
+  files?: { url: string; size?: number }[];
 }
 
 /** The fields of a GitHub API release this module reads. */
@@ -171,7 +201,34 @@ export interface UpdaterDeps {
   log?: (msg: string) => void;
   /** Off with a test feed: there is no GitHub feed to fall back from. */
   fallback?: ReleaseFallback;
+  /** A new electron-updater CancellationToken, one per download. */
+  newToken: () => Cancellable;
+  /**
+   * Drops electron-updater's record of a download in flight. A stalled
+   * differential download does not see its cancellation until bytes arrive,
+   * so its promise can stay pending, and electron-updater would hand a retry
+   * that same dead promise ("already in progress").
+   */
+  forgetDownload?: () => void;
 }
+
+/** One download in flight, started by this module (autoDownload is off). */
+interface Download {
+  token: Cancellable;
+  info: UpdateInfo;
+  version: string;
+  /** Sizes of the release's files: a total equal to none of them is a differential download. */
+  sizes: number[];
+  transferred: number;
+  total: number;
+  /** Time without new bytes, counted by the watchdog. */
+  idleMs: number;
+  /** Time since the last progress line in the log; null before the first. */
+  sinceLogMs: number | null;
+}
+
+const MB = 1e6;
+const mb = (n: number) => (n / MB).toFixed(1);
 
 /**
  * The app's update cycle: a check 30 s after launch and every 4 hours (when
@@ -181,6 +238,12 @@ export interface UpdaterDeps {
  * A release whose update file is missing (still being published) is not an
  * error: the check falls back to the newest complete release, shows "up to
  * date" with a note naming the pending one, and checks again in 10 minutes.
+ *
+ * The download is this module's own (autoDownload off, downloadUpdate with
+ * a CancellationToken), so it can be watched: 60 s without a byte cancels
+ * it. The first time, a full download (differential off) starts on its
+ * own; when that stalls too the state is "stalled" and Retry (a check)
+ * starts a new one. An error mid-download is retried the same way.
  */
 export class Updater {
   private status: UpdateState = { state: "idle" };
@@ -193,6 +256,8 @@ export class Updater {
   private pending: string | null = null;
   /** During the fallback check: errors are logged, not shown. */
   private quiet = false;
+  private dl: Download | null = null;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
   private readonly now: () => number;
 
   constructor(private readonly d: UpdaterDeps) {
@@ -202,23 +267,23 @@ export class Updater {
       return;
     }
     const u = d.updater;
-    // A .deb cannot replace itself: only learn the version, never download.
-    u.autoDownload = d.install.kind === "inPlace";
+    // The download is started here (startDownload), not by electron-updater, so it can be cancelled.
+    // A .deb cannot replace itself: it only learns the version, never downloads.
+    u.autoDownload = false;
     u.autoInstallOnAppQuit = d.install.kind === "inPlace";
     u.allowPrerelease = d.settings.get().updateChannel === "prerelease";
 
     u.on("checking-for-update", () => this.set({ state: "checking" }));
-    // In place, the download starts right after (autoDownload).
-    u.on("update-available", (info) =>
-      this.set({ state: "available", version: info.version, notes: notesText(info.releaseNotes), manual: d.install.kind === "manual" }),
-    );
-    u.on("update-not-available", () => this.set({ state: "none" }));
-    u.on("download-progress", (p) => {
-      const s = this.status;
-      const version = s.state === "downloading" || s.state === "available" ? s.version : "";
-      this.set({ state: "downloading", version, percent: Math.max(0, Math.min(100, Math.round(p.percent))) });
+    u.on("update-available", (info) => {
+      this.set({ state: "available", version: info.version, notes: notesText(info.releaseNotes), manual: d.install.kind === "manual" });
+      if (d.install.kind === "inPlace") this.startDownload(info);
     });
+    u.on("update-not-available", () => this.set({ state: "none" }));
+    u.on("download-progress", (p) => this.progress(p));
+    u.on("update-cancelled", (info) => this.d.log?.(`download of ${info?.version ?? "the update"} cancelled`));
     u.on("update-downloaded", (info) => {
+      if (this.dl) this.d.log?.(`downloaded ${info.version} (${mb(this.dl.transferred)} of ${mb(this.dl.total)} MB fetched)`);
+      this.endDownload();
       this.set({ state: "ready", version: info.version });
       if (d.installWhenReady) this.install();
     });
@@ -237,6 +302,7 @@ export class Updater {
   }
 
   stop(): void {
+    this.stopWatchdog();
     if (this.first) clearTimeout(this.first);
     if (this.every) clearInterval(this.every);
     if (this.retry) clearTimeout(this.retry);
@@ -259,8 +325,8 @@ export class Updater {
   async check(): Promise<void> {
     if (this.status.state === "unsupported" || this.checking) return;
     // A download in progress or done stays; checking again would only re-announce it.
-    const s = this.status.state;
-    if (s === "ready" || s === "downloading" || (s === "available" && this.d.install.kind === "inPlace")) return;
+    // A stalled or failed one is retried: the check finds the update and starts a new download.
+    if (this.status.state === "ready" || this.dl) return;
     this.checking = true;
     this.pending = null;
     if (this.retry) clearTimeout(this.retry);
@@ -345,6 +411,105 @@ export class Updater {
     if (this.d.settings.get().autoUpdate) this.retry = setTimeout(() => void this.check(), RETRY_PUBLISHING_MS);
   }
 
+  /** Starts the download of an update the check found; a running one is cancelled first. */
+  private startDownload(info: UpdateInfo): void {
+    if (this.dl) this.dl.token.cancel();
+    const u = this.d.updater;
+    const token = this.d.newToken();
+    const sizes = (info.files ?? []).map((f) => f.size).filter((n): n is number => typeof n === "number" && n > 0);
+    this.dl = { token, info, version: info.version, sizes, transferred: 0, total: 0, idleMs: 0, sinceLogMs: null };
+    this.d.log?.(`downloading ${info.version}${u.disableDifferentialDownload ? " (full download: differential off after a stall)" : ""}`);
+    this.startWatchdog();
+    u.downloadUpdate(token as never).then(
+      () => {},
+      (err: unknown) => {
+        // Cancelled (a stall, or a newer download) or failed: errors also come as the "error" event.
+        if (this.dl?.token === token) this.d.log?.(`download ended: ${String((err as Error)?.message ?? err).split("\n")[0]}`);
+      },
+    );
+  }
+
+  private progress(p: DownloadProgress): void {
+    const dl = this.dl;
+    // Events from a cancelled download (a stall) arrive late: drop them.
+    if (!dl) return;
+    const total = Number.isFinite(p.total) && p.total! > 0 ? Math.round(p.total!) : 0;
+    const raw = Number.isFinite(p.transferred) && p.transferred! > 0 ? Math.round(p.transferred!) : 0;
+    const transferred = total ? Math.min(raw, total) : raw;
+    if (total !== dl.total && dl.total) {
+      // The differential download failed and electron-updater fell back to the whole file.
+      this.d.log?.(`download restarted: ${mb(total)} MB (was ${mb(dl.total)} MB, a differential download that failed)`);
+    }
+    if (transferred !== dl.transferred || total !== dl.total) dl.idleMs = 0;
+    dl.transferred = transferred;
+    dl.total = total;
+    const percent = total ? (transferred / total) * 100 : p.percent;
+    const partial = total > 0 && dl.sizes.length > 0 && !dl.sizes.includes(total);
+    this.status = {
+      state: "downloading",
+      version: dl.version,
+      percent: Math.max(0, Math.min(100, Math.round(Number.isFinite(percent) ? percent : 0))),
+      transferred,
+      total,
+      ...(partial ? { partial: true } : {}),
+    };
+    this.emit();
+    if (dl.sinceLogMs === null || dl.sinceLogMs >= PROGRESS_LOG_MS) {
+      dl.sinceLogMs = 0;
+      const speed = p.bytesPerSecond ? `, ${mb(p.bytesPerSecond)} MB/s` : "";
+      this.d.log?.(`progress ${mb(transferred)} of ${mb(total)} MB${partial ? " (differential: changed blocks only)" : ""}${speed}`);
+    }
+  }
+
+  private startWatchdog(): void {
+    this.stopWatchdog();
+    this.watchdog = setInterval(() => {
+      const dl = this.dl;
+      if (!dl) return this.stopWatchdog();
+      dl.idleMs += STALL_POLL_MS;
+      if (dl.sinceLogMs !== null) dl.sinceLogMs += STALL_POLL_MS;
+      if (dl.idleMs >= STALL_MS) this.stall(dl);
+    }, STALL_POLL_MS);
+  }
+
+  private stopWatchdog(): void {
+    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog = null;
+  }
+
+  private endDownload(): void {
+    this.dl = null;
+    this.stopWatchdog();
+  }
+
+  /**
+   * No bytes for STALL_MS: cancel and forget the download. The first stall
+   * with differential downloads on (macOS and AppImage fetch only the
+   * changed blocks of the zip, one range request each) starts a full
+   * download at once, since the stall may be in that path; a full download
+   * that stalls too is "stalled", for the user to Retry.
+   */
+  private stall(dl: Download): void {
+    this.endDownload();
+    const u = this.d.updater;
+    const secs = Math.round(STALL_MS / 1000);
+    this.d.log?.(`stalled: no bytes for ${secs} s at ${mb(dl.transferred)} of ${mb(dl.total)} MB; cancelling the download`);
+    try {
+      dl.token.cancel();
+    } catch (err) {
+      this.d.log?.(`cancel failed: ${String((err as Error)?.message ?? err)}`);
+    }
+    this.d.forgetDownload?.();
+    if (!u.disableDifferentialDownload) {
+      u.disableDifferentialDownload = true;
+      this.d.log?.("retrying with a full download (differential off)");
+      this.set({ state: "available", version: dl.version, notes: notesText(dl.info.releaseNotes), manual: false });
+      this.startDownload(dl.info);
+      return;
+    }
+    this.set({ state: "stalled", version: dl.version, transferred: dl.transferred, total: dl.total, message: `No data received for ${secs} s.` });
+  }
+
   private fail(err: Error): void {
     const message = (err?.message || String(err)).split("\n")[0]!.slice(0, 300);
     if (this.quiet) {
@@ -357,6 +522,14 @@ export class Updater {
       this.pending = tag;
       return;
     }
+    const dl = this.dl;
+    if (dl) {
+      // Mid-download: the version stays, so Retry and the card can name it.
+      this.endDownload();
+      this.d.log?.(`download failed at ${mb(dl.transferred)} of ${mb(dl.total)} MB: ${message}`);
+      this.set({ state: "error", message, version: dl.version });
+      return;
+    }
     this.d.log?.(`error: ${message}`);
     this.set({ state: "error", message });
   }
@@ -364,7 +537,7 @@ export class Updater {
   private set(s: UpdateState): void {
     if (this.status.state === "unsupported") return;
     this.status = s;
-    this.d.log?.(`state ${JSON.stringify(s)}`);
+    this.d.log?.(`state ${s.state === "available" ? JSON.stringify({ ...s, notes: s.notes ? `${s.notes.length} chars` : "" }) : JSON.stringify(s)}`);
     this.emit();
   }
 

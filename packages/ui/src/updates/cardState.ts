@@ -9,7 +9,8 @@ export type CardStep =
   | { step: "available"; version: string; notes: string; manual: boolean }
   | { step: "downloading"; version: string; percent: number }
   | { step: "ready"; version: string }
-  | { step: "error"; version: string; message: string };
+  /** stalled: no bytes for 60 s, not a failure the server or the network reported. */
+  | { step: "error"; version: string; message: string; stalled?: boolean };
 
 export interface CardContext {
   /** The last version the updater named (available, downloading, ready); errors carry none of their own. */
@@ -35,8 +36,10 @@ export function cardStep(s: UpdateState, ctx: CardContext): CardStep | null {
       return ctx.engaged ? { step: "downloading", version: s.version || ctx.version, percent: s.percent } : null;
     case "ready":
       return { step: "ready", version: s.version };
+    case "stalled":
+      return ctx.inFlight ? { step: "error", version: s.version || ctx.version, message: s.message, stalled: true } : null;
     case "error":
-      return ctx.inFlight ? { step: "error", version: ctx.version, message: s.message } : null;
+      return ctx.inFlight || s.version ? { step: "error", version: s.version || ctx.version, message: s.message } : null;
     default:
       return null;
   }

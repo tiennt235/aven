@@ -66,14 +66,19 @@ const clipboard = params.has("clipimage") ? { read: async () => clipPng, has: as
 const mode = params.get("mode");
 if (mode === "dark" || mode === "light") localStorage.setItem("aven.theme", JSON.stringify({ themeId: "aven-green", mode, accent: null }));
 
-// ?update=available|downloading|ready|error: a desktop updater in that state (the update card, the pill).
+// ?update=available|downloading|stalled|ready|error: a desktop updater in that state (the update card, the pill).
 // downloading presses Retry on a failed download first, the way a download shows on the card.
 const updateParam = params.get("update");
 let updateView: UpdateView = { status: { state: "idle" }, currentVersion: "0.3.0", channel: "prerelease", auto: true, lastChecked: null };
 const updateSubs = new Set<(v: UpdateView) => void>();
 const setUpdate = (status: UpdateState) => ((updateView = { ...updateView, status }), updateSubs.forEach((cb) => cb(updateView)));
 const updates: UpdatesHost | undefined = updateParam
-  ? { send: (c) => console.log("update command", c), onView: (cb) => (updateSubs.add(cb), () => updateSubs.delete(cb)), request: () => updateSubs.forEach((cb) => cb(updateView)) }
+  ? {
+      send: (c) => console.log("update command", c),
+      onView: (cb) => (updateSubs.add(cb), () => updateSubs.delete(cb)),
+      request: () => updateSubs.forEach((cb) => cb(updateView)),
+      openLogs: () => console.log("open logs folder"),
+    }
   : undefined;
 if (updateParam) {
   localStorage.removeItem("aven.update.later");
@@ -81,15 +86,19 @@ if (updateParam) {
   setTimeout(() => {
     if (updateParam === "available") setUpdate({ state: "available", version: v, notes: "• Update card in the corner when a new version is out\n• Fixes", manual: true });
     if (updateParam === "ready") setUpdate({ state: "ready", version: v });
+    if (updateParam === "stalled") {
+      setUpdate({ state: "downloading", version: v, percent: 1, transferred: 1_550_000, total: 154_671_689 });
+      setTimeout(() => setUpdate({ state: "stalled", version: v, transferred: 1_550_000, total: 154_671_689, message: "No data received for 60 s." }), 100);
+    }
     if (updateParam === "error" || updateParam === "downloading") {
       // Separate tasks, as the shell's IPC events arrive.
-      setUpdate({ state: "downloading", version: v, percent: 71 });
+      setUpdate({ state: "downloading", version: v, percent: 71, transferred: 110_000_000, total: 154_671_689 });
       setTimeout(() => setUpdate({ state: "error", message: "net::ERR_CONNECTION_RESET while downloading Aven-0.4.0-arm64-mac.zip" }), 100);
     }
     if (updateParam === "downloading") {
       setTimeout(() => {
         [...document.querySelectorAll<HTMLButtonElement>(".update-card button")].find((b) => b.textContent === "Retry")?.click();
-        setTimeout(() => setUpdate({ state: "downloading", version: v, percent: 62 }), 100);
+        setTimeout(() => setUpdate({ state: "downloading", version: v, percent: 62, transferred: 96_000_000, total: 154_671_689 }), 100);
       }, 400);
     }
   }, 800);

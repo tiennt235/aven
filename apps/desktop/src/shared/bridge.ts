@@ -70,11 +70,18 @@ export type UpdateState =
   | { state: "idle" }
   | { state: "checking" }
   | { state: "available"; version: string; notes: string; manual: boolean }
-  | { state: "downloading"; version: string; percent: number }
+  /**
+   * transferred and total are bytes (total 0: unknown). partial: a
+   * differential download, whose total counts only the changed blocks.
+   */
+  | { state: "downloading"; version: string; percent: number; transferred: number; total: number; partial?: boolean }
+  /** No bytes for 60 s: cancelled; a check (Retry) starts it again. message says why. */
+  | { state: "stalled"; version: string; transferred: number; total: number; message: string }
   | { state: "ready"; version: string }
   /** pending: a newer release whose files are still being published (e.g. "v0.4.3"). */
   | { state: "none"; pending?: string }
-  | { state: "error"; message: string }
+  /** version: the download of that version failed mid-way (a check retries it). */
+  | { state: "error"; message: string; version?: string }
   | { state: "unsupported"; message: string };
 
 /** Pre-releases: every GitHub release. Stable: only releases not marked pre-release. */
@@ -102,6 +109,8 @@ export interface UpdatesBridge {
   onView(cb: (v: UpdateView) => void): () => void;
   /** Ask main for the current view (it is re-sent through onView). */
   request(): void;
+  /** Opens the folder with the app's log files (main.log, the previous one in main.old.log). */
+  openLogs(): void;
 }
 
 /**
@@ -194,6 +203,7 @@ export const IPC = {
   updateCommand: "aven:update-command",
   updateView: "aven:update-view",
   requestUpdate: "aven:request-update",
+  openLogs: "aven:open-logs",
   daemonCommand: "aven:daemon-command",
   daemonNotice: "aven:daemon-notice",
   requestDaemon: "aven:request-daemon",

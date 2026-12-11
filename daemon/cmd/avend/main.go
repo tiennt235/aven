@@ -80,7 +80,7 @@ func run(args []string) error {
 		// The aven command (the shim in every session's PATH runs this).
 		os.Exit(agentcli.Run(context.Background(), args, agentcli.EnvFromOS()))
 		return nil
-	case "worktree", "terminal", "agent", "orchestration", "skills":
+	case "worktree", "terminal", "agent", "orchestration", "skills", "access":
 		os.Exit(agentcli.Run(context.Background(), append([]string{cmd}, args...), agentcli.EnvFromOS()))
 		return nil
 	case "version":
@@ -91,7 +91,7 @@ func run(args []string) error {
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, statusline, mcp, cli, worktree, terminal, agent, orchestration, skills, version)", cmd)
+		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, statusline, mcp, cli, worktree, terminal, agent, orchestration, skills, access, version)", cmd)
 	}
 }
 
@@ -404,7 +404,8 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	gh := github.New(bus, proj, github.Options{AvatarDir: filepath.Join(dataDir, "cache", "avatars"), AvatarURL: os.Getenv("AVEN_GITHUB_URL")})
 	go gh.Run(ctx)
 
-	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version})
+	web, webFallback := resolveWebDir(*webDir, *binaryDir, dataDir, o.remote, version.Version)
+	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version, WebDir: web, Log: log})
 	if err != nil {
 		return nil, err
 	}
@@ -479,7 +480,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	srv.SetRouter(mach)
 
 	// Remote access for the web and mobile companions over the user's VPN.
-	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: resolveWebDir(*webDir, *binaryDir), Log: log})
+	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: web, WebFallback: webFallback, Log: log})
 	if err != nil {
 		return nil, err
 	}
@@ -518,22 +519,32 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	return st, nil
 }
 
-// resolveWebDir picks the web client directory: the flag, else
+// resolveWebDir picks the web client directory and its fallback: the
+// flag alone; on a remote (--remote) <data dir>/web/<version>, which the
+// host uploads with avend (machines.RemoteWebDir); on the host
 // <binary-dir>/../web (packaged app: resources/web), else apps/web/dist
-// next to daemon/bin in a source checkout. Empty when none exists.
-func resolveWebDir(flagValue, binaryDir string) string {
+// next to daemon/bin in a source checkout. The fallback is <data dir>/web
+// (~/.aven/web), where a web client can be put by hand
+// (docs/remote-access.md). The server looks on every request, so either
+// may be filled in later. The host uploads dir (not the fallback) to
+// remotes.
+func resolveWebDir(flagValue, binaryDir, dataDir string, remote bool, ver string) (dir, fallback string) {
 	if flagValue != "" {
-		return flagValue
+		return flagValue, ""
+	}
+	fallback = filepath.Join(dataDir, "web")
+	if remote {
+		return machines.RemoteWebDir(dataDir, ver), fallback
 	}
 	for _, d := range []string{
 		filepath.Join(binaryDir, "..", "web"),
 		filepath.Join(binaryDir, "..", "..", "apps", "web", "dist"),
 	} {
 		if fi, err := os.Stat(filepath.Join(d, "index.html")); err == nil && !fi.IsDir() {
-			return filepath.Clean(d)
+			return filepath.Clean(d), fallback
 		}
 	}
-	return ""
+	return "", fallback
 }
 
 func envOr(key, def string) string {

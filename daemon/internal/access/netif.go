@@ -114,6 +114,71 @@ func tailscaleAddrs(name string, addrs []netip.Addr, known map[netip.Addr]bool) 
 	return ts
 }
 
+// userspaceName names the entry for a Tailscale address no interface has.
+const userspaceName = "tailscaled (userspace networking)"
+
+// userspaceInterfaces lists the addresses the local Tailscale reports that
+// no interface holds, up or down: tailscaled runs with
+// --tun=userspace-networking and delivers their connections to loopback.
+// IPv4 first.
+func userspaceInterfaces(raw []rawInterface, known map[netip.Addr]bool) []*avenv1.NetworkInterface {
+	held := map[netip.Addr]bool{}
+	for _, ri := range raw {
+		for _, a := range ri.addrs {
+			held[a.Unmap()] = true
+		}
+	}
+	var addrs []netip.Addr
+	for a := range known {
+		if !held[a] && !a.IsLoopback() && !a.IsUnspecified() {
+			addrs = append(addrs, a)
+		}
+	}
+	sort.Slice(addrs, func(i, j int) bool {
+		if addrs[i].Is4() != addrs[j].Is4() {
+			return addrs[i].Is4()
+		}
+		return addrs[i].Less(addrs[j])
+	})
+	var out []*avenv1.NetworkInterface
+	for _, a := range addrs {
+		out = append(out, &avenv1.NetworkInterface{
+			Name: userspaceName, Addresses: []string{a.String()}, TailscaleAddresses: []string{a.String()},
+			IsTailscale: true, Userspace: true,
+		})
+	}
+	return out
+}
+
+// isUserspaceBind reports whether addr is a userspace-networking Tailscale
+// address (see userspaceInterfaces).
+func isUserspaceBind(ifs []*avenv1.NetworkInterface, addr string) bool {
+	want, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	for _, ni := range ifs {
+		if !ni.GetUserspace() {
+			continue
+		}
+		for _, a := range ni.GetAddresses() {
+			if got, err := netip.ParseAddr(a); err == nil && got == want.Unmap() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// loopbackFor is where tailscaled's userspace networking delivers
+// connections for addr.
+func loopbackFor(addr string) string {
+	if a, err := netip.ParseAddr(addr); err == nil && a.Unmap().Is6() {
+		return "::1"
+	}
+	return "127.0.0.1"
+}
+
 // isTailscaleBind reports whether addr is one of the interfaces'
 // Tailscale addresses. An address that is not listed is not: the
 // listener never opens off Tailscale without the opt-in.

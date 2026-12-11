@@ -82,6 +82,13 @@ func (s *Service) CreatePairing(nameHint string) (*avenv1.Pairing, error) {
 	return &avenv1.Pairing{Code: p.code, Url: s.lis.origin + "/pair#" + p.secret, ExpiresAtUnixMs: p.expires.UnixMilli()}, nil
 }
 
+// CancelPairing withdraws the offer with code, if it is still there.
+func (s *Service) CancelPairing(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.pairings, normalizeCode(code))
+}
+
 func (s *Service) prunePairingsLocked(now time.Time) {
 	for code, p := range s.pairings {
 		if !now.Before(p.expires) {
@@ -174,7 +181,7 @@ func (s *Service) servePair(w http.ResponseWriter, r *http.Request, origin strin
 	}
 	p := s.takePairing(strings.TrimSpace(req.Secret), req.Code)
 	if p == nil {
-		writeJSON(w, http.StatusUnauthorized, pairResponse{Error: "this pairing code is wrong, used or expired; make a new one in the Aven desktop app"})
+		writeJSON(w, http.StatusUnauthorized, pairResponse{Error: "this pairing code is wrong, used or expired; make a new one in the Aven desktop app or with `aven access pair`"})
 		return
 	}
 	name := cleanName(req.Name)

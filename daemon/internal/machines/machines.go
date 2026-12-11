@@ -9,6 +9,7 @@ package machines
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -34,6 +35,13 @@ type Options struct {
 	// SSHDir holds the user's ssh config, known_hosts and default keys.
 	// Default ~/.ssh.
 	SSHDir string
+	// WebDir holds the web client this daemon serves (access.Options.WebDir),
+	// uploaded to remotes with avend. Empty or without index.html: none
+	// is uploaded.
+	WebDir string
+	// Log gets what goes wrong without failing a connection (a web client
+	// upload). Nil discards.
+	Log *slog.Logger
 }
 
 const maxBackoff = 30 * time.Second

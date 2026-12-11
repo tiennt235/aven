@@ -12,7 +12,6 @@ import {
   type Device,
   type Event,
   type RemoteAccess,
-  type SetRemoteAccessRequest,
 } from "@aven/protocol";
 import { RemoteAccessSettings, ago, bindChoices, formatCode, isTailscaleAddress, rangeSpan, routeWarning, type RemoteAccessClient } from "./RemoteAccessSettings.js";
 import { qrMatrix } from "./qr.js";
@@ -28,7 +27,7 @@ class FakeAccess implements RemoteAccessClient {
     ],
   });
   devices: Device[] = [create(DeviceSchema, { id: "dev_1", name: "Old tablet", lastSeenUnixMs: BigInt(NOW - 3 * 3600_000), lastAddress: "100.90.1.1:51234" })];
-  sets: Partial<SetRemoteAccessRequest>[] = [];
+  sets: Parameters<RemoteAccessClient["setRemoteAccess"]>[0][] = [];
   revoked: string[] = [];
   listener: ((e: Event) => void) | null = null;
   pairings = 0;
@@ -38,7 +37,7 @@ class FakeAccess implements RemoteAccessClient {
     this.gets.push(opts);
     return this.ra;
   };
-  setRemoteAccess = async (req: Partial<SetRemoteAccessRequest>) => {
+  setRemoteAccess = async (req: Parameters<RemoteAccessClient["setRemoteAccess"]>[0]) => {
     this.sets.push(req);
     const ts = isTailscaleAddress(this.ra.interfaces, req.bindAddress ?? "");
     if (req.enabled && !ts && !req.allowNonTailscale) {

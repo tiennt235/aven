@@ -159,7 +159,9 @@ func TestEndToEndSSH(t *testing.T) {
 	buildAvend(t, binDir, version)
 	t.Setenv("SSH_AUTH_SOCK", "")
 
-	svc, bus := newService(t, Options{BinaryDir: binDir, Version: version, SSHDir: sshDir})
+	hostWeb := filepath.Join(root, "web")
+	fakeWebClient(t, hostWeb, "e2e")
+	svc, bus := newService(t, Options{BinaryDir: binDir, Version: version, SSHDir: sshDir, WebDir: hostWeb})
 	host := rpc.NewTestServer(t)
 	bus.Register(host)
 	svc.Register(host)
@@ -196,7 +198,7 @@ func TestEndToEndSSH(t *testing.T) {
 	if m.GetOs() != runtime.GOOS || m.GetArch() != runtime.GOARCH || m.GetDaemonVersion() != version {
 		t.Fatalf("machine info: %v", m)
 	}
-	if d := drainDetails(); !slices.Contains(d, "uploading avend") || !slices.Contains(d, "starting avend") {
+	if d := drainDetails(); !slices.Contains(d, "uploading avend") || !slices.Contains(d, "uploading web client") || !slices.Contains(d, "starting avend") {
 		t.Fatalf("progress details = %q", d)
 	}
 	if _, err := os.Stat(filepath.Join(remoteHome, ".aven", "bin", "avend-"+version)); err != nil {
@@ -210,6 +212,15 @@ func TestEndToEndSSH(t *testing.T) {
 	}
 	pid := int(info.GetPid())
 	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
+
+	// The remote daemon serves the web client uploaded with it.
+	if _, err := os.Stat(filepath.Join(remoteHome, ".aven", "web", version, "index.html")); err != nil {
+		t.Fatalf("web client not uploaded: %v", err)
+	}
+	ra := c.call(&avenv1.ClientFrame{Id: 12, Machine: m.Id, Call: &avenv1.ClientFrame_GetRemoteAccess{GetRemoteAccess: &avenv1.GetRemoteAccessRequest{}}})
+	if ra.GetRemoteAccess() == nil || ra.GetRemoteAccess().GetWebClientMissing() {
+		t.Fatalf("remote get_remote_access = %v", ra)
+	}
 
 	// DialMachine reaches a port as seen from the remote (direct-tcpip).
 	echo, err := net.Listen("tcp", "127.0.0.1:0")
@@ -287,7 +298,7 @@ func TestEndToEndSSH(t *testing.T) {
 	drainDetails()
 	c.call(&avenv1.ClientFrame{Id: 7, Call: &avenv1.ClientFrame_ConnectMachine{ConnectMachine: &avenv1.ConnectMachineRequest{MachineId: m.Id}}})
 	m = c.connected(m.Id)
-	if d := drainDetails(); slices.Contains(d, "uploading avend") {
+	if d := drainDetails(); slices.Contains(d, "uploading avend") || slices.Contains(d, "uploading web client") {
 		t.Fatalf("re-uploaded an unchanged binary: %q", d)
 	}
 	if info := c.call(getInfo(8, m.Id)).GetGetInfo(); int(info.GetPid()) != pid {

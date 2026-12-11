@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mattn/go-isatty"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -35,6 +36,13 @@ type Env struct {
 	Stderr    io.Writer
 	// ReadFile reads --spec-file / --prompt-file; nil uses os.ReadFile.
 	ReadFile func(string) ([]byte, error)
+	// Stdin answers revoke's confirmation.
+	Stdin io.Reader
+	// StdinTTY reports whether stdin is a terminal; nil means it is not
+	// (access enable, pair and revoke refuse then).
+	StdinTTY func() bool
+	// StdoutTTY: stdout is a terminal (colors, a live countdown).
+	StdoutTTY bool
 }
 
 // EnvFromOS reads AVEN_SOCKET (else the default socket), AVEN_SESSION_ID
@@ -44,11 +52,20 @@ func EnvFromOS() Env {
 	if sock == "" {
 		sock, _ = paths.SocketPath()
 	}
-	return Env{Socket: sock, SessionID: os.Getenv("AVEN_SESSION_ID"), AgentID: os.Getenv("AVEN_AGENT_ID"), Stdout: os.Stdout, Stderr: os.Stderr}
+	return Env{
+		Socket: sock, SessionID: os.Getenv("AVEN_SESSION_ID"), AgentID: os.Getenv("AVEN_AGENT_ID"),
+		Stdout: os.Stdout, Stderr: os.Stderr, Stdin: os.Stdin,
+		StdinTTY:  func() bool { return isTerminal(os.Stdin) },
+		StdoutTTY: isTerminal(os.Stdout),
+	}
+}
+
+func isTerminal(f *os.File) bool {
+	return isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd())
 }
 
 // Groups are the command groups; avend routes these names here.
-var Groups = []string{"worktree", "terminal", "agent", "orchestration", "skills"}
+var Groups = []string{"worktree", "terminal", "agent", "orchestration", "skills", "access"}
 
 // exitTimeout is the exit status of a wait that timed out.
 const exitTimeout = 2
@@ -157,6 +174,8 @@ func (r *runner) run(ctx context.Context, args []string) (int, error) {
 		return r.orchestration(ctx, sub, rest)
 	case "skills":
 		return 0, r.skills(sub, rest)
+	case "access":
+		return r.access(ctx, sub, rest)
 	}
 	return 1, &usageError{fmt.Sprintf("unknown command %q", group)}
 }

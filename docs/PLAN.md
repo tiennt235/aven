@@ -223,6 +223,7 @@ Obsidian skills: the text skills of [obsidianmd/obsidian-skills](https://github.
 ## 6. Security
 - Daemon listens on a local unix socket / named pipe by default; tailnet listener only when enabled, and only via `tsnet` (no public bind).
 - Client pairing: QR code with a device token; tokens scoped and revocable per device.
+- A remote machine turns remote access on and pairs a phone from an SSH shell with `aven access` (Tailscale, including userspace networking in containers): docs/remote-access.md.
 - Mobile/web: approvals for destructive actions (delete worktree, stop agent) require confirmation.
 - Secrets (GitHub token, Coder token) in OS keychain on host; never sent to remote daemons except as needed per session env. No model API keys are stored; agent CLIs keep their own logins.
 - Remote `avend` binaries checksum-verified on upload.

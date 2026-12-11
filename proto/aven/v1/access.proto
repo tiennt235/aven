@@ -25,6 +25,12 @@ message NetworkInterface {
   // and every address of a tailscale* interface. A 100.64.0.0/10 address
   // alone is not enough: Cloudflare WARP and carrier NAT use that range.
   repeated string tailscale_addresses = 4;
+  // A Tailscale address that no interface holds: tailscaled runs with
+  // --tun=userspace-networking (containers such as Coder workspaces) and
+  // delivers connections to it on loopback. A listener for such an
+  // address binds 127.0.0.1 (::1 for IPv6) and serves as the address.
+  // Such an entry has only this one address.
+  bool userspace = 5;
 }
 
 message RemoteAccess {
@@ -46,6 +52,10 @@ message RemoteAccess {
   // only while listening on a Tailscale address; empty when all is fine
   // or the tailscale CLI is missing.
   repeated MisroutedPeer misrouted_peers = 8;
+  // The daemon has no web client to serve (no index.html in its web
+  // directory, ~/.aven/web on a remote): a device opening the URL gets an
+  // error page. The app's own daemon always has one.
+  bool web_client_missing = 9;
 }
 
 // A tailnet peer this computer routes elsewhere: usually another VPN that
@@ -84,6 +94,21 @@ message SetRemoteAccessRequest {
   // Required to enable on an address that is not Tailscale's. Turning it
   // off while enabled on such an address is refused.
   bool allow_non_tailscale = 4;
+  // Who asked, for the daemon log; unset from the desktop app.
+  AccessActor actor = 5;
+}
+
+// Who changed remote access, logged by the daemon. The local socket is
+// same-user only: a label for the log, not authentication.
+message AccessActor {
+  // "cli" for `aven access`.
+  string via = 1;
+  // AVEN_SESSION_ID / AVEN_AGENT_ID of the terminal the command ran in.
+  string session_id = 2;
+  string agent_id = 3;
+  // stdin was a terminal.
+  bool tty = 4;
+  int32 pid = 5;
 }
 
 // A one-time pairing offer shown as a QR code and a short code.
@@ -98,6 +123,13 @@ message Pairing {
 message CreatePairingRequest {
   // Shown in the device list.
   string device_name_hint = 1;
+  AccessActor actor = 2;
+}
+
+// Withdraws an offer that was not used yet. Answered with ok, also when the
+// offer is gone already.
+message CancelPairingRequest {
+  string code = 1;
 }
 
 message Device {
@@ -116,4 +148,5 @@ message ListDevicesRequest {}
 
 message RevokeDeviceRequest {
   string device_id = 1;
+  AccessActor actor = 2;
 }

@@ -137,6 +137,8 @@ message ClientFrame {
     CreatePairingRequest create_pairing = 102;
     ListDevicesRequest list_devices = 103;
     RevokeDeviceRequest revoke_device = 104;
+    // Answered with ok.
+    CancelPairingRequest cancel_pairing = 105;
 
     // Agent profiles (profiles.proto)
     ListAgentProfilesRequest list_agent_profiles = 110;

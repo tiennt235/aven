@@ -207,7 +207,7 @@ export function normalize(l: Layout, existing: readonly TabKey[], place?: Placem
     const parent = place.parentOf(k);
     if (parent !== undefined && groupOf(next, parent)) {
       const siblings = existing.filter((s) => s !== k && place.parentOf(s) === parent);
-      next = placeChild(next, parent, k, siblings, place.space);
+      next = placeChild(next, parent, k, siblings, place.space, place.parentOf);
       continue;
     }
     plain = k;
@@ -541,6 +541,9 @@ function fits(before: Layout, after: Layout, space: Space): boolean {
  * - Later children stack below the last earlier child still in that right
  *   column, every child of the column the same height: [P | (C1 / C2 / C3)].
  * - The rule nests: a child of C1 goes right of C1, [P | ((C1 | G1) / C2)].
+ *   A sibling goes below the previous sibling together with its
+ *   descendants: when they were flattened into P's row ([P | C1 | G1]),
+ *   that run becomes its own row first, keeping its ratios.
  * - Children the user closed or moved: the column right of P while one is
  *   still there; else the column of the first surviving child (below the
  *   last child in it); with none left, right of P again.
@@ -550,10 +553,42 @@ function fits(before: Layout, after: Layout, space: Space): boolean {
  *   focused or is P's own.
  *
  * `siblings` are the parent's earlier children, oldest first; ones not in
- * the layout are ignored. A child already in the layout, or a parent that
+ * the layout are ignored. `parentOfKey` names each tab's parent, to find a
+ * sibling's descendants. A child already in the layout, or a parent that
  * is not, leaves the layout unchanged.
  */
-export function placeChild(l: Layout, parent: TabKey, child: TabKey, siblings: readonly TabKey[], space?: Space): Layout {
+/**
+ * The node holding `cell` together with the rest of its family: when cell
+ * sits in a row whose neighbouring children hold only `family` tabs (a
+ * sibling's own children, flattened into the same row), that contiguous run
+ * is wrapped into a row node of its own, keeping its ratios, so a column
+ * can split the family as one.
+ */
+function wrapFamily(l: Layout, cell: Node, family: ReadonlySet<TabKey>): { layout: Layout; cell: string } {
+  const at = parentOf(l.root, cell.id);
+  if (!at || at.parent.dir !== "row") return { layout: l, cell: cell.id };
+  const kin = (n: Node) => groups(n).every((g) => g.tabs.length > 0 && g.tabs.every((k) => family.has(k)));
+  const kids = at.parent.children;
+  let a = at.index;
+  let b = at.index;
+  while (a > 0 && kin(kids[a - 1]!)) a--;
+  while (b < kids.length - 1 && kin(kids[b + 1]!)) b++;
+  if (a === b) return { layout: l, cell: cell.id };
+  if (a === 0 && b === kids.length - 1) return wrapFamily(l, at.parent, family);
+  const sizes = kids.map((_, i) => at.parent.sizes[i] ?? 1 / kids.length);
+  const sum = sizes.slice(a, b + 1).reduce((x, y) => x + y, 0);
+  const id = newId(l, "n");
+  const run: Split = { kind: "split", id, dir: "row", children: kids.slice(a, b + 1), sizes: sizes.slice(a, b + 1).map((s) => s / sum) };
+  const replaced: Split = {
+    ...at.parent,
+    children: [...kids.slice(0, a), run, ...kids.slice(b + 1)],
+    sizes: [...sizes.slice(0, a), sum, ...sizes.slice(b + 1)],
+  };
+  const walk = (n: Node): Node => (n.kind === "group" ? n : n.id === replaced.id ? replaced : { ...n, children: n.children.map(walk) });
+  return { layout: { ...l, root: walk(l.root) }, cell: id };
+}
+
+export function placeChild(l: Layout, parent: TabKey, child: TabKey, siblings: readonly TabKey[], space?: Space, parentOfKey?: (k: TabKey) => TabKey | undefined): Layout {
   const p = groupOf(l, parent);
   if (!p || groupOf(l, child)) return l;
   const sib = siblings.filter((k) => k !== child && k !== parent);
@@ -579,7 +614,19 @@ export function placeChild(l: Layout, parent: TabKey, child: TabKey, siblings: r
     const cells = column.kind === "split" && column.dir === "column" ? column.children : [column];
     const cell = [...cells].reverse().find((c) => has(c, sibIds))!;
     near = [...groups(cell)].reverse().find((g) => sibIds.has(g.id));
-    next = insertAfter(l, cell.id, "column", fresh);
+    // Below the previous sibling together with its descendants.
+    const prev = new Set(sib.filter((k) => groups(cell).some((g) => g.tabs.includes(k))));
+    const inFamily = (k: TabKey) => {
+      const seen = new Set<TabKey>();
+      for (let c: TabKey | undefined = k; c !== undefined && !seen.has(c); c = parentOfKey?.(c)) {
+        if (prev.has(c)) return true;
+        seen.add(c);
+      }
+      return false;
+    };
+    const family = new Set(groups(l).flatMap((g) => g.tabs).filter(inFamily));
+    const w = wrapFamily(l, cell, family);
+    next = insertAfter(w.layout, w.cell, "column", fresh);
   } else {
     next = insertAfter(l, p.id, "row", fresh);
   }

@@ -128,6 +128,10 @@ For a parent P (the tab group holding the caller's terminal):
 - Later children stack below the previous sibling in that right column:
   `[P | (C1 / C2 / C3)]`, equal heights.
 - Recursive: a child of C1 goes right of C1: `[P | ((C1 | G1) / C2)]`.
+  A sibling goes below the previous sibling together with its
+  descendants, also when they came first and share P's row
+  (`[P | C1 | G1]` then C2 gives `[P | ((C1 | G1) / C2)]`), at every
+  depth.
 - Siblings the user closed or moved: the column of the first surviving
   child still beside P is used; a new sibling goes below the last child
   still in it. With none left, the child opens right of P again.

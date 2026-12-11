@@ -58,13 +58,61 @@ describe("placeChild", () => {
     expect(shape(m)).toBe("[P | ([C1 | (G1 / G2)] / C2 / C3)]");
   });
 
-  it("a grandchild before any sibling: the next sibling still goes below C1", () => {
-    const l = grow(single(["P"]), [
+  it("a grandchild before any sibling: the next sibling goes below C1's whole family", () => {
+    let l = grow(single(["P"]), [
       ["C1", "P"],
       ["G1", "C1"],
-      ["C2", "P"],
     ]);
-    expect(shape(l)).toBe("[P | (C1 / C2) | G1]");
+    expect(shape(l)).toBe("[P | C1 | G1]");
+    l = grow(l, [["C2", "P"]]);
+    expect(shape(l)).toBe("[P | ([C1 | G1] / C2)]");
+    // The family keeps its ratios; the new column is split evenly.
+    const col = l.root.kind === "split" ? l.root.children[1]! : null;
+    expect(col?.kind === "split" && col.sizes).toEqual([0.5, 0.5]);
+    const fam = col?.kind === "split" ? col.children[0]! : null;
+    expect(fam?.kind === "split" && fam.sizes).toEqual([0.5, 0.5]);
+    expect(l.root.kind === "split" && l.root.sizes).toEqual([0.5, 0.5]);
+    expect(focusedTab(l)).toBe("P");
+  });
+
+  it("a grandchild and great-grandchild before C2: C2 goes below the three", () => {
+    let l = grow(single(["P"]), [
+      ["C1", "P"],
+      ["G1", "C1"],
+      ["GG1", "G1"],
+    ]);
+    expect(shape(l)).toBe("[P | C1 | G1 | GG1]");
+    l = grow(l, [["C2", "P"]]);
+    expect(shape(l)).toBe("[P | ([C1 | G1 | GG1] / C2)]");
+    // Deeper: G2 goes below G1's family (G1 and GG1), not below G1 alone.
+    let m = grow(single(["P"]), [
+      ["C1", "P"],
+      ["G1", "C1"],
+      ["GG1", "G1"],
+    ]);
+    m = grow(m, [["G2", "C1"]]);
+    expect(shape(m)).toBe("[P | C1 | ([G1 | GG1] / G2)]");
+  });
+
+  it("C2 after the user moved G1 away goes below C1 alone", () => {
+    let l = grow(single(["P"]), [
+      ["C1", "P"],
+      ["G1", "C1"],
+    ]);
+    // G1 dragged into P's group: [P,G1 | C1].
+    l = moveTab(l, "G1", groupOf(l, "P")!.id);
+    l = { ...l, focused: groupOf(l, "P")!.id };
+    expect(shape(l)).toBe("[P,G1 | C1]");
+    expect(shape(grow(l, [["C2", "P"]]))).toBe("[P,G1 | (C1 / C2)]");
+    // G1 split below P: C1 stands alone in the row.
+    let m = grow(single(["P"]), [
+      ["C1", "P"],
+      ["G1", "C1"],
+    ]);
+    m = moveTab(m, "G1", groupOf(m, "P")!.id);
+    m = splitWith(m, "G1", groupOf(m, "P")!.id, "bottom");
+    expect(shape(m)).toBe("[(P / G1) | C1]");
+    expect(shape(grow(m, [["C2", "P"]]))).toBe("[(P / G1) | (C1 / C2)]");
   });
 
   it("works from a parent that is not alone in its group or its split", () => {

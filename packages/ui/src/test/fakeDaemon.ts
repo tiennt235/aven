@@ -388,7 +388,8 @@ export class FakeDaemon {
     return session;
   }
 
-  addAgent(a: MessageInitShape<typeof AgentSchema> & { worktreeId: string; kind: string }, scrollback = ""): Agent {
+  /** parentSessionId: the terminal that started it through `aven agent start` (Session.parent_session_id). */
+  addAgent(a: MessageInitShape<typeof AgentSchema> & { worktreeId: string; kind: string }, scrollback = "", parentSessionId = ""): Agent {
     const kind = this.kinds.find((k) => k.id === a.kind);
     const session = this.addSession(
       {
@@ -396,6 +397,7 @@ export class FakeDaemon {
         argv: [kind?.command ?? a.kind],
         title: kind?.displayName ?? a.kind,
         instant: a.instant ?? false,
+        parentSessionId,
         ...(a.cwd ? { cwd: a.cwd } : {}),
       },
       scrollback,

@@ -46,6 +46,20 @@ if (params.has("workers")) {
 const conn = fakeConnection(daemon);
 conn.connect();
 
+// avenSpawn(parentSessionId, title, kind?): what `aven terminal open` (or `aven agent start --kind`) from that terminal does.
+Object.assign(globalThis, {
+  avenSpawn: (parent: string, title: string, kind?: string) => {
+    const p = daemon.sessions.get(parent);
+    if (!p) throw new Error(`no session ${parent}`);
+    if (kind) {
+      const a = daemon.addAgent({ worktreeId: p.worktreeId, kind, status: AgentStatus.WORKING, parentAgentId: p.agentId }, `${title}\r\n`, parent);
+      return a.sessionId;
+    }
+    return daemon.addSession({ worktreeId: p.worktreeId, title, argv: ["/bin/zsh"], parentSessionId: parent }, `$ ${title}\r\n`).id;
+  },
+  avenSessions: (path: string) => [...daemon.sessions.values()].filter((s) => daemon.worktrees.get(s.worktreeId)?.path.endsWith(path)).map((s) => ({ id: s.id, title: s.title, agentId: s.agentId })),
+});
+
 // Keep the working agent busy so live output is visible.
 const working = [...daemon.agents.values()].find((a) => a.status === AgentStatus.WORKING);
 if (working) {

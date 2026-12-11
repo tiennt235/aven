@@ -422,13 +422,13 @@ export function WorktreeView({
           )}
           <span>{sessionLabel(s, agent)}</span>
           <SkipsPromptsMark agent={agent} />
-          {unseen.has(k) ? <span className="tab-new-mark" aria-hidden /> : null}
           {isStopping ? (
             <span className="tab-status">stopping…</span>
           ) : agent ? (
             <span className="tab-status">{agentStatusText(agent)}</span>
           ) : null}
           {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
+          {unseen.has(k) ? <span className="tab-new-mark" aria-hidden /> : null}
         </button>
         <button
           type="button"
@@ -725,6 +725,7 @@ export function WorktreeView({
             renderEmpty={renderEmpty}
             ghost={ghost}
             groupLabel={(g) => (g.tabs.map(labelOfKey).join(", ") || "No tabs") + (g.tabs.some((k) => unseen.has(k)) ? " (new)" : "")}
+            groupNew={(g) => g.tabs.some((k) => unseen.has(k))}
             onMoved={focusPane}
           />
         </div>

@@ -199,6 +199,14 @@ func permissionDetail(tool string, input json.RawMessage, cwd string) string {
 
 // relPath is p relative to dir when it is inside it.
 func relPath(p, dir string) string {
+	// Slash paths (a Unix agent's) are cut the same way on every host OS;
+	// filepath would not call them absolute on Windows.
+	if strings.HasPrefix(p, "/") && strings.HasPrefix(dir, "/") {
+		if rest, ok := strings.CutPrefix(p, strings.TrimSuffix(dir, "/")+"/"); ok && rest != "" {
+			return rest
+		}
+		return p
+	}
 	if dir == "" || !filepath.IsAbs(p) {
 		return p
 	}

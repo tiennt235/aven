@@ -167,7 +167,8 @@ func TestNoticeFields(t *testing.T) {
 	os.WriteFile(tr, []byte(`{"type":"ai-title","aiTitle":"Login redirect loop"}`+"\n"+
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"All green now. Pushed."}]}}`+"\n"), 0o600)
 	hook(a.Id, "PreToolUse", `{}`)
-	got = hook(a.Id, "Stop", `{"transcript_path":"`+tr+`"}`)
+	trJSON, _ := json.Marshal(tr) // a Windows path has backslashes
+	got = hook(a.Id, "Stop", `{"transcript_path":`+string(trJSON)+`}`)
 	if got.StatusDetail != "All green now. Pushed." || got.Title != "Login redirect loop" {
 		t.Fatalf("Stop from transcript: %q title %q", got.StatusDetail, got.Title)
 	}
@@ -183,7 +184,7 @@ func TestNoticeFields(t *testing.T) {
 	if b.Title != "Notifications that say something" || b.Name != b.Title {
 		t.Fatalf("named: %q %q", b.Title, b.Name)
 	}
-	if got = hook(b.Id, "Stop", `{"transcript_path":"`+tr+`","last_assistant_message":"Done."}`); got.Title != b.Name {
+	if got = hook(b.Id, "Stop", `{"transcript_path":`+string(trJSON)+`,"last_assistant_message":"Done."}`); got.Title != b.Name {
 		t.Fatalf("named agent took the CLI title: %q", got.Title)
 	}
 	if err := f.svc.Stop(ctx, b.Id); err != nil {

@@ -197,7 +197,8 @@ describe("App", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Start agent in fix-login" }));
     const codex = dialog.getByRole("option", { name: /Codex/ });
     expect(codex).toHaveProperty("disabled", true);
-    expect(codex.textContent).toContain("not installed: codex not on PATH");
+    expect(codex.textContent).toBe("Codex: not installed");
+    expect(codex.getAttribute("title")).toMatch(/^codex is not on PATH/);
 
     fireEvent.change(dialog.getByRole("combobox", { name: "Agent" }), { target: { value: "claude-code" } });
     fireEvent.change(dialog.getByRole("textbox", { name: "First prompt (optional)" }), { target: { value: "fix the login bug" } });
@@ -269,11 +270,13 @@ describe("App", () => {
     expect(caption.textContent).toBe("Claude Code (skips permission prompts)");
     fireEvent.mouseOver(items[3]!);
     expect(caption.textContent).toBe("Browser tab");
-    expect(captionOf(items[2]!)).toBe("codex not on PATH");
-    // No tooltip over the caption; screen readers get the state as the icon's description.
+    // A missing CLI is a disabled icon with a short caption; the detail is its description and native tooltip.
+    expect(captionOf(items[2]!)).toBe("Codex: not installed");
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
-    expect(items[2]!.getAttribute("aria-description")).toBe("codex not on PATH");
-    expect(caption.textContent).toBe("codex not on PATH");
+    expect(items[2]!.getAttribute("aria-disabled")).toBe("true");
+    expect(items[2]!.getAttribute("aria-description")).toMatch(/^Codex: not installed\. codex is not on PATH/);
+    expect(items[2]!.getAttribute("title")).toMatch(/^codex is not on PATH/);
+    expect(caption.textContent).toBe("Codex: not installed");
     fireEvent.click(items[2]!);
     expect(d.callsOf("startAgent")).toEqual([]);
     expect(captionOf(items[1]!)).toBe("Claude Code (skips permission prompts)");
@@ -314,7 +317,7 @@ describe("App", () => {
     expect(items[4]!.querySelector("svg")!.getAttribute("data-brand")).toBeNull();
     expect(items[4]!.querySelector("svg")!.classList.contains("lucide-bot")).toBe(true);
     expect(captionOf(items[3]!)).toBe("Gemini CLI");
-    expect(captionOf(items[4]!)).toBe("aider not on PATH");
+    expect(captionOf(items[4]!)).toMatch(/: not installed$/);
   });
 
   it("says Claude Code asks first in the + row when the machine setting is off", async () => {

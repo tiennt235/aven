@@ -117,7 +117,7 @@ export function Composer({
       setMarks([]);
     }
     if (draft.attachments?.length) setAttachments((a) => [...a, ...draft.attachments!.filter((x) => !a.some((y) => y.key === x.key))]);
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   }, [draft, inputRef]);
 
   // Image previews are object URLs: let them go with their chip.
@@ -180,7 +180,7 @@ export function Composer({
     setMarks(r.mentions);
     setPicker(null);
     caretTo.current = r.caret;
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   };
 
   const submit = () => {
@@ -307,7 +307,7 @@ export function Composer({
               title={a.ref.kind === "selection" ? a.ref.text : undefined}
               onRemove={() => {
                 setAttachments((x) => x.filter((y) => y !== a));
-                inputRef.current?.focus();
+                inputRef.current?.focus({ preventScroll: true });
               }}
             />
           ))}

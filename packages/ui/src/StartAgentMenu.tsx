@@ -4,6 +4,7 @@ import { MenuButton, MenuItem, MenuSeparator } from "./primitives/Menu.js";
 import type { Store, StoreState } from "./store.js";
 import { useAction } from "./useAction.js";
 import { KindIcon } from "./kinds/kindIcons.js";
+import { notInstalledDetail } from "./kinds/kindLabel.js";
 import { ICON } from "./icons.js";
 
 /** "Start agent" button: pick an installed agent CLI, give an optional first prompt. */
@@ -89,12 +90,12 @@ export function StartAgentMenu({
               <MenuItem
                 key={k.id}
                 disabled={!k.installed}
-                title={k.installed ? `${k.command} ${k.version}` : `${k.command} not found on PATH`}
+                title={k.installed ? `${k.command} ${k.version}` : notInstalledDetail(k.command, state.info?.hostname)}
                 onClick={() => setKind(k)}
               >
                 <KindIcon kind={k.id} size={ICON.md} />
                 <span className="grow">{k.displayName}</span>
-                <span className="muted mono small">{k.installed ? k.version : `not installed: ${k.command} not on PATH`}</span>
+                <span className="muted mono small">{k.installed ? k.version : "not installed"}</span>
               </MenuItem>
             ))}
             {onStartWithProfile ? (

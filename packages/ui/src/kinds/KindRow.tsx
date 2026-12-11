@@ -6,7 +6,7 @@ import { useOverlay } from "../overlay.js";
 import { moveFocus } from "../primitives/focus.js";
 import type { StoreState } from "../store.js";
 import { KindIcon } from "./kindIcons.js";
-import { kindLabel } from "./kindLabel.js";
+import { kindLabel, notInstalledDetail, notInstalledLabel } from "./kindLabel.js";
 import "./kindRow.css";
 
 /** What a new tab can be: "terminal", "browser" (a tab in the browser pane) or a daemon AgentKind id. */
@@ -119,6 +119,8 @@ export function KindRow({
 
   const kinds = state.agentKinds;
   const tips = new Map<KindChoice, string>();
+  /** The longer story of a disabled icon (its description and tooltip), where the caption says it short. */
+  const details = new Map<KindChoice, string>();
   for (const id of choices) {
     const c = choiceDef(id, state);
     if (id === "terminal" || id === "browser") {
@@ -133,7 +135,7 @@ export function KindRow({
         : !k
           ? `${c.label}: not known to the daemon`
           : !k.installed
-            ? `${k.command} not on PATH`
+            ? (details.set(id, notInstalledDetail(k.command, state.info?.hostname)), notInstalledLabel(c.label))
             : startSkipsPrompts(k, state.agentSettings)
               ? `${c.label} (skips permission prompts)`
               : c.label,
@@ -166,7 +168,7 @@ export function KindRow({
           const tip = tips.get(id)!;
           if (id === "terminal" || id === "browser") return <KindButton key={id} choice={c} tip={tip} onPick={onPick} />;
           const k = kinds?.find((x) => x.id === id);
-          return <KindButton key={id} choice={c} tip={tip} disabled={!k?.installed} onPick={onPick} />;
+          return <KindButton key={id} choice={c} tip={tip} detail={details.get(id)} disabled={!k?.installed} onPick={onPick} />;
         })}
         {onMore ? <KindButton choice={MORE} tip={MORE.label} onPick={onMore} /> : null}
       </div>
@@ -181,17 +183,19 @@ export function KindRow({
 
 /**
  * One icon of the row: its name is the label; the row's caption shows the name with the state (missing CLI,
- * skipped prompts), which screen readers get as its description. No tooltip: it would cover the caption with
- * the same words.
+ * skipped prompts), which screen readers get as its description. No tooltip, which would cover the caption with
+ * the same words, except the detail of a missing CLI ("codex is not on PATH on devbox"), which the short caption
+ * ("Codex: not installed") leaves out.
  */
-function KindButton({ choice, tip, disabled = false, onPick }: { choice: ChoiceDef; tip: string; disabled?: boolean; onPick: (c: KindChoice) => void }) {
+function KindButton({ choice, tip, detail, disabled = false, onPick }: { choice: ChoiceDef; tip: string; detail?: string; disabled?: boolean; onPick: (c: KindChoice) => void }) {
   return (
     <button
       type="button"
       role="menuitem"
       className="icon-btn kind-btn"
       aria-label={choice.label}
-      aria-description={tip !== choice.label ? tip : undefined}
+      aria-description={detail ? `${tip}. ${detail}` : tip !== choice.label ? tip : undefined}
+      title={detail}
       aria-disabled={disabled || undefined}
       data-kind={choice.id}
       onClick={() => !disabled && onPick(choice.id)}

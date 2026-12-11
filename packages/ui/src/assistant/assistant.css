@@ -26,7 +26,9 @@
 .asst-cli:hover { border-color: var(--border-strong); color: var(--foreground); }
 .asst-cli.warn:hover { color: var(--warning); }
 
-.asst-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+/* position: relative makes the scroller the containing block of the messages' visually hidden labels
+   ("You said:"), which are absolute: with the panel as theirs they hung below the window and made the document taller. */
+.asst-body { position: relative; overscroll-behavior: contain; flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .asst-body > .state-block { padding: 8px 0; }
 
 /* Messages: the user's in a quiet bubble on the right, Aven's as text. */
@@ -134,7 +136,7 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
 .asst-suggestion:hover { border-color: var(--border-strong); background: var(--surface-hover); }
 
 /* History. */
-.asst-history { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.asst-history { position: relative; overscroll-behavior: contain; flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .asst-threads { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .asst-thread { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-md); }
 .asst-thread:hover { background: var(--surface-hover); }
@@ -219,9 +221,12 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
   .shell.asst-open, .shell.rail.asst-open { grid-template-columns: minmax(0, 1fr); }
   .asst-panel.sheet {
     position: fixed; inset: 0; z-index: 60; width: auto; border-left: 0;
+    /* The visual viewport (AssistantPanel useVisualViewport): above the on-screen keyboard. */
+    top: var(--vv-top, 0px); bottom: auto; height: var(--vv-h, 100%);
     padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
     animation: asst-up var(--duration-panel) var(--ease-out);
   }
+  .asst-panel.sheet[data-keyboard] { padding-bottom: 0; }
   .asst-head { padding-left: 16px; }
   .asst-head .icon-btn { width: 36px; height: 36px; }
   .asst-thread-open, .asst-suggestion { min-height: 36px; }

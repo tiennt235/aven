@@ -166,7 +166,7 @@
     --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(237, 241, 235, 0.04);
     --shadow-float: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(237, 241, 235, 0.05);
     --shadow-raise: 0 1px 6px rgba(0, 0, 0, 0.4);
-    --term-bg: #0f1311;
+    --term-bg: #1c221e;
     --term-fg: #edf1eb;
     --term-cursor: #a3b99b;
     --term-selection: rgba(163, 185, 155, 0.28);
@@ -1242,6 +1242,10 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 .settings .setting .input.narrow { width: 88px; }
 .settings .facts { grid-template-columns: var(--setting-label-w) minmax(0, 1fr); }
 .settings .facts + .setting { margin-top: var(--space-5); }
+/* Settings › Terminal: the display-dependent default beside its field. */
+.settings .setting-default { color: var(--muted-foreground); font-size: var(--text-xs); }
+/* After a narrow number field, start where a select's hint starts, so the hints form one column. */
+.settings .setting .input.narrow + .setting-default { margin-left: calc(240px - 88px); }
 .settings .quiet, .settings .panel > p, .settings .muted { max-width: var(--help-w); }
 .settings .panel > p + .btn { margin-top: var(--space-2); }
 .settings .quiet > .icon { display: inline-block; vertical-align: -3px; margin: 0 2px; }
@@ -1297,6 +1301,7 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
   .settings .setting > :first-child:not(input) { width: auto; }
   .settings .setting select, .settings .setting .input { width: 100%; }
   .settings .setting .input.narrow { width: 120px; }
+  .settings .setting .input.narrow + .setting-default { margin-left: 0; }
   .settings .facts { grid-template-columns: 110px minmax(0, 1fr); }
   .settings .agent-permissions code { white-space: normal; }
 }

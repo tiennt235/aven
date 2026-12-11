@@ -5,7 +5,7 @@ import { SessionSchema } from "@aven/protocol";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/xterm";
 import { fontPlatform, terminalFontStack } from "./fonts.js";
-import { defaultSettings, getSettings, resetSettings, setSetting } from "./settings.js";
+import { defaultSettings, displayDefaults, getSettings, isUserSet, refreshDisplay, resetSettings, setSetting } from "./settings.js";
 import { TerminalPane, terminalFontOptions } from "./TerminalPane.js";
 import { TerminalSettings } from "./TerminalSettings.js";
 import { softwareGpu } from "./webgl.js";
@@ -140,16 +140,76 @@ describe("unicode widths", () => {
 });
 
 describe("terminal settings", () => {
-  it("defaults to line height 1, regular text, bold at 700 and contrast 4.5 (VS Code's)", () => {
+  it("defaults to bold at 700 and contrast 4.5 (VS Code's)", () => {
     const d = defaultSettings();
-    expect(d.terminalLineHeight).toBe(1);
-    expect(d.terminalFontWeight).toBe("normal");
     expect(d.terminalFontWeightBold).toBe("bold");
     expect(d.terminalMinimumContrast).toBe(4.5);
     expect(terminalFontOptions(d)).toMatchObject({ fontWeightBold: "bold", minimumContrastRatio: 4.5 });
     expect(d.terminalGpu).toBe("auto");
     expect(d.terminalLigatures).toBe(false);
-    expect(d.terminalFontSize).toBe(/Mac/.test(navigator.platform) ? 13 : 14);
+    expect(d.terminalFontSize).toBe(14);
+  });
+
+  it("picks size, weight and line height for the display", () => {
+    // Retina Mac: 14px, line height 1.1, regular.
+    expect(displayDefaults({ dpr: 2, mac: true, medium: true })).toEqual({ terminalFontSize: 14, terminalFontWeight: "normal", terminalFontWeightBold: "bold", terminalLineHeight: 1.1 });
+    // 1x Mac: Medium when the face has it.
+    expect(displayDefaults({ dpr: 1, mac: true, medium: true })).toMatchObject({ terminalFontSize: 14, terminalFontWeight: "500", terminalLineHeight: 1.1 });
+    expect(displayDefaults({ dpr: 1, mac: true, medium: false, heavy: true })).toMatchObject({ terminalFontWeight: "normal", terminalFontWeightBold: "bold" });
+    // Bold keeps its distance from Medium text: 800 where the face has it, else 700.
+    expect(displayDefaults({ dpr: 1, mac: true, medium: true, heavy: true }).terminalFontWeightBold).toBe("800");
+    expect(displayDefaults({ dpr: 2, mac: true, medium: true, heavy: true }).terminalFontWeightBold).toBe("bold");
+    // Elsewhere: line height 1 on high-DPI displays, 1.1 on 1x.
+    expect(displayDefaults({ dpr: 2, mac: false, medium: true })).toMatchObject({ terminalFontWeight: "normal", terminalLineHeight: 1 });
+    expect(displayDefaults({ dpr: 1.25, mac: false, medium: true })).toMatchObject({ terminalFontWeight: "500", terminalLineHeight: 1.1 });
+  });
+
+  it("follows the display when it changes, and keeps what the user set", () => {
+    const dpr = window.devicePixelRatio;
+    try {
+      Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
+      refreshDisplay();
+      const retina = getSettings().terminalLineHeight;
+      Object.defineProperty(window, "devicePixelRatio", { value: 1, configurable: true });
+      refreshDisplay();
+      expect(getSettings().terminalLineHeight).toBe(1.1);
+      expect(retina).toBe(/Mac/.test(navigator.platform) ? 1.1 : 1);
+      setSetting("terminalLineHeight", 1.3);
+      Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
+      refreshDisplay();
+      expect(getSettings().terminalLineHeight).toBe(1.3);
+      expect(isUserSet("terminalLineHeight")).toBe(true);
+      expect(isUserSet("terminalFontSize")).toBe(false);
+    } finally {
+      Object.defineProperty(window, "devicePixelRatio", { value: dpr, configurable: true });
+      refreshDisplay();
+    }
+  });
+
+  it("shows the display's default beside size, weight and line height", () => {
+    render(<TerminalSettings />);
+    const d = defaultSettings();
+    const described = (label: string) => document.getElementById(screen.getByLabelText(label).getAttribute("aria-describedby")!)?.textContent;
+    expect(described("Font size")).toBe(`Default: ${d.terminalFontSize} on this display`);
+    expect(described("Line height")).toBe(`Default: ${d.terminalLineHeight} on this display`);
+    expect(described("Bold weight")).toMatch(/^Default: (Bold \(700\)|Extra bold \(800\)) on this display$/);
+    expect(described("Font weight")).toMatch(/^Default: (Regular \(400\)|Medium \(500\)) on this display$/);
+  });
+
+  it("takes values equal to an older save's defaults as unset, and saves only what the user set", async () => {
+    const mac = /Mac/.test(navigator.platform);
+    localStorage.setItem("aven.settings", JSON.stringify({ terminalFontSize: mac ? 13 : 14, terminalLineHeight: 1, terminalFontWeight: "normal", terminalFontWeightBold: "bold", terminalGpu: "off" }));
+    vi.resetModules();
+    const fresh = await import("./settings.js");
+    expect(fresh.isUserSet("terminalFontSize")).toBe(false);
+    expect(fresh.isUserSet("terminalLineHeight")).toBe(false);
+    expect(fresh.getSettings()).toMatchObject({ terminalFontSize: 14, terminalGpu: "off" });
+    fresh.setSetting("terminalFontSize", 13);
+    expect(JSON.parse(localStorage.getItem("aven.settings")!)).toEqual({ terminalGpu: "off", terminalFontSize: 13, format: 2 });
+    // The new format keeps a 13 the user chose.
+    vi.resetModules();
+    expect((await import("./settings.js")).getSettings().terminalFontSize).toBe(13);
+    localStorage.removeItem("aven.settings");
   });
 
   it("clamps line height to 1.0–1.4", () => {
@@ -176,7 +236,7 @@ describe("terminal settings", () => {
     expect(getSettings()).toMatchObject({ terminalLineHeight: 1.2, terminalFontSize: 15, terminalGpu: "off", terminalLigatures: true, terminalFontFamily: "Fira Code", terminalMinimumContrast: 1 });
     expect(JSON.parse(localStorage.getItem("aven.settings")!)).toMatchObject({ terminalLineHeight: 1.2 });
     fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
-    expect(getSettings().terminalLineHeight).toBe(1);
+    expect(getSettings().terminalLineHeight).toBe(defaultSettings().terminalLineHeight);
     expect(getSettings().terminalFontFamily).toBe("");
     expect(getSettings().terminalMinimumContrast).toBe(4.5);
   });

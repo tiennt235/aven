@@ -157,3 +157,47 @@ export function onFontsLoaded(cb: () => void): () => void {
     fonts.removeEventListener?.("loadingdone", loaded);
   };
 }
+
+const weightCache = new Map<string, boolean>();
+
+/**
+ * Whether text in this stack draws heavier at `weight` than at `than` (400 by default): true
+ * when the face it resolves to has that weight (a static Medium cut, or a
+ * variable face whose range covers it). Browsers do not synthesise 500 or 600,
+ * so a face without the weight draws the nearest one it has and the two match. False
+ * where canvas pixels cannot be read (tests). Cached per stack and font state.
+ */
+export function faceHasWeight(stack: string, weight: string, than = "400"): boolean {
+  // No font loading API: not a browser that draws text (jsdom).
+  if (typeof document === "undefined" || !document.fonts) return false;
+  const key = `${stack}|${weight}|${than}|${fontState(stack, 13)}`;
+  const known = weightCache.get(key);
+  if (known !== undefined) return known;
+  let has = false;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 40;
+    const ctx = canvas.getContext?.("2d", { willReadFrequently: true }) as CanvasRenderingContext2D | null;
+    if (ctx && typeof ctx.getImageData === "function") {
+      const ink = (w: string) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.font = `${w} 28px ${stack}`;
+        ctx.fillStyle = "#000";
+        ctx.textBaseline = "top";
+        ctx.fillText("mwMW@#lil", 2, 4);
+        const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let sum = 0;
+        for (let i = 3; i < d.length; i += 4) sum += d[i]!;
+        return sum;
+      };
+      const base = ink(than);
+      // A heavier cut covers more pixels; 2% keeps antialiasing noise out.
+      has = base > 0 && ink(weight) > base * 1.02;
+    }
+  } catch {
+    has = false;
+  }
+  weightCache.set(key, has);
+  return has;
+}

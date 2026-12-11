@@ -67,7 +67,7 @@
 
 /* Phones: icons and the most important number; the popovers span the width. */
 .statusbar.narrow { gap: 0; }
-.statusbar.narrow .sb-button { gap: 4px; padding: 0 6px; }
+.statusbar.narrow .sb-button { gap: 3px; padding: 0 4px; }
 @media (max-width: 720px) {
   .shell.has-statusbar { grid-template-rows: auto minmax(0, 1fr) 37px; }
   .statusbar { height: 37px; }

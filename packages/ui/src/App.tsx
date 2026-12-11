@@ -1,3 +1,4 @@
+import { TelegramSettings } from "./telegram/TelegramSettings.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { machineUpgradedText } from "./machines.js";
 import { IconButton } from "./primitives/IconButton.js";
@@ -1005,6 +1006,7 @@ export function App({
                 onProfiles={() => setView({ kind: "agents", tab: "profiles" })}
                 pickDirectory={pickDirectory}
                 assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}
+                telegram={<TelegramSettings machines={env.machines} />}
                 projectsFolder={<ProjectsFolderSettings machines={env.machines} />}
                 agentPermissions={
                   <>

@@ -401,6 +401,7 @@ func (s *Service) listen(addr, key string) (*listener, error) {
 
 // Register serves the remote access calls (local socket only) on srv.
 func (s *Service) Register(srv *rpc.Server) {
+	srv.MarkLocalOnly("get_remote_access", "set_remote_access", "create_pairing", "cancel_pairing", "list_devices", "revoke_device")
 	local := func(h rpc.UnaryFunc) rpc.UnaryFunc {
 		return func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 			if !rpc.IsLocal(ctx) {
@@ -471,6 +472,16 @@ func remoteAccessFrame(ra *avenv1.RemoteAccess) *avenv1.ServerFrame {
 		return nil
 	}
 	return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_RemoteAccess{RemoteAccess: ra}}
+}
+
+// URL is the address paired devices open while the listener is up, else "".
+func (s *Service) URL() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lis == nil {
+		return ""
+	}
+	return s.lis.origin + "/"
 }
 
 // RemoteAccess returns the settings, live state and candidate interfaces.

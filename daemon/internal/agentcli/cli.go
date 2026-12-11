@@ -43,6 +43,9 @@ type Env struct {
 	StdinTTY func() bool
 	// StdoutTTY: stdout is a terminal (colors, a live countdown).
 	StdoutTTY bool
+	// ReadSecret asks for a secret without echo (telegram setup's token);
+	// nil reads the terminal on stdin.
+	ReadSecret func(prompt string) (string, error)
 }
 
 // EnvFromOS reads AVEN_SOCKET (else the default socket), AVEN_SESSION_ID
@@ -65,7 +68,7 @@ func isTerminal(f *os.File) bool {
 }
 
 // Groups are the command groups; avend routes these names here.
-var Groups = []string{"worktree", "terminal", "agent", "orchestration", "skills", "access"}
+var Groups = []string{"worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram"}
 
 // exitTimeout is the exit status of a wait that timed out.
 const exitTimeout = 2
@@ -176,6 +179,8 @@ func (r *runner) run(ctx context.Context, args []string) (int, error) {
 		return 0, r.skills(sub, rest)
 	case "access":
 		return r.access(ctx, sub, rest)
+	case "telegram":
+		return r.telegram(ctx, sub, rest)
 	}
 	return 1, &usageError{fmt.Sprintf("unknown command %q", group)}
 }

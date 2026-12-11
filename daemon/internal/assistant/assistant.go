@@ -228,6 +228,7 @@ func (s *Service) Register(srv *rpc.Server) {
 		return settingsFrame(st, err)
 	})
 	srv.Unary("assistant_tool_call", s.toolCallFrame)
+	srv.MarkLocalOnly("assistant_tool_call")
 }
 
 // toolCallFrame serves assistant_tool_call: local socket only, so a paired

@@ -38,6 +38,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/shellenv"
 	"github.com/tiennt235/aven/daemon/internal/stats"
 	"github.com/tiennt235/aven/daemon/internal/store"
+	"github.com/tiennt235/aven/daemon/internal/telegram"
 	"github.com/tiennt235/aven/daemon/internal/usage"
 	"github.com/tiennt235/aven/daemon/internal/version"
 )
@@ -85,7 +86,7 @@ func run(args []string) error {
 		// The aven command (the shim in every session's PATH runs this).
 		os.Exit(agentcli.Run(context.Background(), args, agentcli.EnvFromOS()))
 		return nil
-	case "worktree", "terminal", "agent", "orchestration", "skills", "access":
+	case "worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram":
 		os.Exit(agentcli.Run(context.Background(), append([]string{cmd}, args...), agentcli.EnvFromOS()))
 		return nil
 	case "version":
@@ -491,6 +492,25 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	}
 	defer acc.Close()
 	acc.Register(srv)
+
+	// Telegram bridge: a bot paired with this daemon (docs/specs/telegram.md).
+	// AVEN_TELEGRAM_API points it at a fake Bot API and
+	// AVEN_TELEGRAM_TOKEN_FILE keeps the token out of the keychain
+	// (integration tests).
+	tgOpts := telegram.Options{
+		DataDir: dataDir, APIBase: os.Getenv("AVEN_TELEGRAM_API"), Events: bus, Assistant: asst,
+		OpenURL: acc.URL, Hostname: hostname, Log: log,
+	}
+	if f := os.Getenv("AVEN_TELEGRAM_TOKEN_FILE"); f != "" {
+		tgOpts.Tokens = telegram.FileTokens(f)
+	}
+	tg, err := telegram.New(ctx, db, tgOpts)
+	if err != nil {
+		return nil, err
+	}
+	tg.Register(srv)
+	go tg.Run(ctx)
+	defer tg.Close()
 
 	up := &handoff.Upgrader{Terms: terms, Listener: ln, Server: srv, RunDir: filepath.Dir(*socket), Stop: cancel, Log: log}
 	if withoutUpgrade == "" {

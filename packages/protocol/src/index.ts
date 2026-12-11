@@ -14,3 +14,4 @@ export * from "./gen/aven/v1/projects_pb.js";
 export * from "./gen/aven/v1/sessions_pb.js";
 export * from "./gen/aven/v1/stats_pb.js";
 export * from "./gen/aven/v1/usage_pb.js";
+export * from "./gen/aven/v1/telegram_pb.js";

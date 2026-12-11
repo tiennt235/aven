@@ -4,11 +4,15 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
@@ -189,5 +193,48 @@ func TestInProcessCall(t *testing.T) {
 	}
 	if f, err := srv.CallAs(remote, Origin{}, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListProjects{ListProjects: &avenv1.ListProjectsRequest{}}}); err != nil || f.GetProjectList() == nil {
 		t.Fatalf("call as local: %v %v", f, err)
+	}
+}
+
+// A paired device can neither call a local-only call nor have it
+// forwarded to another machine, where it would arrive as the host's own.
+func TestLocalOnlyCallsAreNotForwardedForDevices(t *testing.T) {
+	srv := NewTestServer(t)
+	srv.UnaryLocal("get_telegram", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, nil
+	})
+	r := echoRouter{got: make(chan *avenv1.ClientFrame, 4)}
+	srv.SetRouter(r)
+
+	hs := httptest.NewServer(srv.HandlerFor(Origin{DeviceID: "dev_1", Address: "100.64.0.2"}))
+	t.Cleanup(hs.Close)
+	ws, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(hs.URL, "http"), &websocket.DialOptions{Subprotocols: []string{Subprotocol}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ws.CloseNow() })
+	phone := &TestClient{t: t, ws: ws}
+
+	tg := func(machine string) *avenv1.ClientFrame {
+		return &avenv1.ClientFrame{Machine: machine, Call: &avenv1.ClientFrame_GetTelegram{GetTelegram: &avenv1.GetTelegramRequest{}}}
+	}
+	for _, m := range []string{"", "mch_x"} {
+		if f := phone.Call(tg(m)); f.GetError().GetMessage() != "local only" {
+			t.Fatalf("device, machine %q: %v", m, f)
+		}
+	}
+	if len(r.got) != 0 {
+		t.Fatal("forwarded a local-only call for a device")
+	}
+	// Other calls still go through; the local client may forward it.
+	if f := phone.Call(&avenv1.ClientFrame{Machine: "mch_x", Call: &avenv1.ClientFrame_GetInfo{GetInfo: &avenv1.GetInfoRequest{}}}); f.GetOk() == nil {
+		t.Fatalf("device get_info: %v", f)
+	}
+	local := StartTest(t, srv)
+	if f := local.Call(tg("mch_x")); f.GetOk() == nil {
+		t.Fatalf("local forward: %v", f)
+	}
+	if f := local.Call(tg("")); f.GetOk() == nil {
+		t.Fatalf("local call: %v", f)
 	}
 }

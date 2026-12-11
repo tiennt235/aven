@@ -60,6 +60,24 @@ if (machineUpdate) {
   const u = (updates as Record<string, (typeof updates)[keyof typeof updates]>)[machineUpdate];
   if (u) daemon.setMachineUpdate(m.id, u.state === RemoteDaemonUpdateState.UPGRADED ? "v0.5.24" : "v0.5.7", u);
 }
+// ?telegram=bot|expiring|paired|group|conflict|refused (expiring: pairing codes last 1 s): Settings › Telegram in that state (none: no bot yet).
+const tgParam = params.get("telegram");
+if (tgParam) {
+  const { create } = await import("@bufbuild/protobuf");
+  const { TelegramState, TelegramStatusSchema } = await import("@aven/protocol");
+  daemon.telegram = create(TelegramStatusSchema, {
+    tokenSet: true, botUsername: "devbox_aven_bot", botName: "Dev box", enabled: true, state: TelegramState.RUNNING, tokenStorage: "keychain",
+    ...(tgParam === "paired" || tgParam === "group" ? { privateChat: true, user: { id: 42n, name: "Tien Nguyen", username: "tien", pairedAtUnixMs: 1n } } : {}),
+    ...(tgParam === "group" ? { group: { id: -100777n, title: "Aven agents", forum: true, topics: 3 } } : {}),
+    ...(tgParam === "conflict"
+      ? { state: TelegramState.CONFLICT, error: "This bot is polled elsewhere (another Aven daemon or program uses the same token, or a webhook is set). Use one bot per machine. Telegram said: Conflict: terminated by other getUpdates request" }
+      : {}),
+    ...(tgParam === "refused" ? { state: TelegramState.ERROR, error: "Telegram refused the bot token (it was revoked?). Paste a new one from @BotFather." } : {}),
+  });
+}
+// Each remote's daemon gets the same bot state, so Settings › Telegram shows a remote with a bot too.
+if (tgParam) for (const r of daemon.remotes.values()) r.telegram = daemon.telegram;
+if (tgParam === "expiring") daemon.telegramPairingMs = 1000;
 const conn = fakeConnection(daemon);
 conn.connect();
 

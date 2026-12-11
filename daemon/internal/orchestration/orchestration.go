@@ -233,6 +233,7 @@ func liveAgent(a *avenv1.Agent) bool {
 
 // Register adds the orchestration calls to srv.
 func (s *Service) Register(srv *rpc.Server) {
+	srv.MarkLocalOnly("install_agent_skill", "set_orchestration_settings")
 	srv.Unary("agent_command", func(ctx context.Context, req *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return s.Command(ctx, req.GetAgentCommand())
 	})

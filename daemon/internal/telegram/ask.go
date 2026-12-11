@@ -1,0 +1,281 @@
+package telegram
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+)
+
+// Ask Aven: plain text from the paired user is a turn of the assistant on
+// this daemon, one assistant thread per chat and topic. This file is the
+// only place that talks to the assistant.
+
+func (s *Service) assistantThread(ctx context.Context, chat, thread int64) string {
+	var id string
+	_ = s.db.QueryRowContext(ctx, `SELECT assistant_thread_id FROM telegram_threads WHERE chat_id = ? AND thread_id = ?`, chat, thread).Scan(&id)
+	return id
+}
+
+func (s *Service) setAssistantThread(ctx context.Context, chat, thread int64, id string) {
+	_, _ = s.db.ExecContext(ctx, `INSERT INTO telegram_threads(chat_id, thread_id, assistant_thread_id) VALUES(?, ?, ?)
+		ON CONFLICT(chat_id, thread_id) DO UPDATE SET assistant_thread_id = excluded.assistant_thread_id`, chat, thread, id)
+}
+
+// askContext: the topic's project, and the agent and worktree of a
+// replied-to agent message.
+func (s *Service) askContext(ctx context.Context, m *Message) *avenv1.AssistantContext {
+	ac := &avenv1.AssistantContext{ProjectId: s.topicProject(ctx, m.Chat.ID, topicOf(m)), Page: "telegram"}
+	if r := m.ReplyToMessage; r != nil {
+		if am, _ := s.messageAgent(ctx, m.Chat.ID, r.MessageID); am != nil {
+			ac.AgentId, ac.WorktreeId = am.agentID, am.worktreeID
+		}
+	}
+	return ac
+}
+
+func (s *Service) ask(ctx context.Context, api *API, m *Message) {
+	if s.opts.Assistant == nil {
+		_, _ = s.reply(ctx, api, m, "The assistant is not available on this daemon.", nil)
+		return
+	}
+	thread := topicOf(m)
+	tid := s.assistantThread(ctx, m.Chat.ID, thread)
+	first, err := s.reply(ctx, api, m, "…", nil)
+	if err != nil {
+		return
+	}
+	st := &stream{s: s, api: api, chat: m.Chat.ID, thread: thread, msgs: []int64{first.MessageID}, sent: []string{"…"}}
+	req := &avenv1.AssistantSendRequest{ThreadId: tid, Text: m.Text, Context: s.askContext(ctx, m)}
+	s.audit(m.From.ID, "asked the assistant", "chars", len(m.Text), "thread", tid)
+	err = s.opts.Assistant.Send(ctx, req, st.event)
+	var re *rpc.Error
+	if errors.As(err, &re) && re.Code == avenv1.ErrorCode_ERROR_CODE_NOT_FOUND && tid != "" {
+		// The thread was deleted in Aven: start a new one.
+		req = &avenv1.AssistantSendRequest{Text: req.GetText(), Context: req.GetContext()}
+		err = s.opts.Assistant.Send(ctx, req, st.event)
+	}
+	if errors.As(err, &re) && re.Code == avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS {
+		st.finish(ctx, "", "Still answering your last message here. Wait for it, or /clear to start a new conversation.")
+		return
+	}
+	if err != nil {
+		st.finish(ctx, "", "The assistant failed: "+err.Error())
+		return
+	}
+	st.finish(ctx, "", "")
+}
+
+// stream edits the answer in place as text arrives: at most once per
+// EditEvery, continuing in new messages past the length limit.
+type stream struct {
+	s      *Service
+	api    *API
+	chat   int64
+	thread int64
+
+	mu       sync.Mutex
+	text     string
+	note     string   // the bridge's own line at the end, in italics
+	msgs     []int64  // the answer's messages
+	sent     []string // what each shows
+	lastEdit time.Time
+	ended    bool
+}
+
+func (st *stream) event(e *avenv1.AssistantEvent) error {
+	ctx := context.Background()
+	switch k := e.GetKind().(type) {
+	case *avenv1.AssistantEvent_Started:
+		if id := k.Started.GetThread().GetId(); id != "" {
+			st.s.setAssistantThread(ctx, st.chat, st.thread, id)
+		}
+	case *avenv1.AssistantEvent_TextDelta:
+		st.mu.Lock()
+		st.text += k.TextDelta
+		due := st.s.now().Sub(st.lastEdit) >= st.s.opts.EditEvery
+		st.mu.Unlock()
+		if due {
+			st.flush(ctx, false)
+		}
+	case *avenv1.AssistantEvent_Action:
+		st.flush(ctx, true)
+		st.s.sendActionCard(ctx, st.api, st.chat, st.thread, k.Action)
+	case *avenv1.AssistantEvent_Done:
+		st.finish(ctx, k.Done.GetText(), "")
+	case *avenv1.AssistantEvent_Stopped:
+		st.finish(ctx, k.Stopped.GetText(), "Stopped.")
+	case *avenv1.AssistantEvent_Error:
+		st.finish(ctx, "", "The assistant failed: "+k.Error)
+	}
+	return nil
+}
+
+// finish shows the final text (final, when set, replaces what streamed)
+// and a note in italics.
+func (st *stream) finish(ctx context.Context, final, note string) {
+	st.mu.Lock()
+	if st.ended {
+		st.mu.Unlock()
+		return
+	}
+	st.ended = true
+	if final != "" {
+		st.text = final
+	}
+	st.note = note
+	st.mu.Unlock()
+	st.flush(ctx, true)
+}
+
+// flush shows the text so far: edits the messages that changed and sends
+// new ones past the limit. Not forced: only when EditEvery passed.
+func (st *stream) flush(ctx context.Context, force bool) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if !force && st.s.now().Sub(st.lastEdit) < st.s.opts.EditEvery {
+		return
+	}
+	var chunks []string
+	if strings.TrimSpace(st.text) != "" {
+		chunks = markdownChunks(st.text, chunkLimit)
+	}
+	switch {
+	case !st.ended && len(chunks) == 0:
+		return
+	case !st.ended:
+		chunks[len(chunks)-1] += " …"
+	case st.note != "":
+		n := "<i>" + esc(st.note) + "</i>"
+		if len(chunks) > 0 && len([]rune(chunks[len(chunks)-1]))+len([]rune(n)) < chunkLimit {
+			chunks[len(chunks)-1] += "\n\n" + n
+		} else {
+			chunks = append(chunks, n)
+		}
+	case len(chunks) == 0:
+		chunks = []string{"<i>No answer.</i>"}
+	}
+	for i, c := range chunks {
+		if i < len(st.msgs) {
+			if st.sent[i] == c {
+				continue
+			}
+			if err := st.api.EditMessageText(ctx, &outMessage{ChatID: st.chat, MessageID: st.msgs[i], Text: c, ParseMode: "HTML"}); err != nil {
+				st.s.log.Debug("telegram: edit answer", "err", err)
+				continue
+			}
+			st.sent[i] = c
+			continue
+		}
+		m, err := st.api.SendMessage(ctx, htmlMessage(st.chat, st.thread, c, nil))
+		if err != nil {
+			st.s.log.Debug("telegram: send answer", "err", err)
+			break
+		}
+		st.msgs = append(st.msgs, m.MessageID)
+		st.sent = append(st.sent, c)
+	}
+	st.lastEdit = st.s.now()
+}
+
+// themeTools need a window: Telegram shows them without buttons.
+var themeTools = map[string]bool{"apply_theme": true, "create_theme": true}
+
+// sendActionCard shows a proposed action with every parameter, and Run /
+// Dismiss unless notifications only.
+func (s *Service) sendActionCard(ctx context.Context, api *API, chat, thread int64, a *avenv1.AssistantAction) {
+	c, _ := s.snapshot()
+	machine := a.GetMachineName()
+	if machine == "" {
+		machine = s.opts.Hostname
+	}
+	var b strings.Builder
+	b.WriteString("<b>Proposed:</b> " + esc(a.GetTitle()))
+	b.WriteString("\non " + esc(machine) + " · <code>" + esc(a.GetTool()) + "</code>")
+	var params map[string]any
+	_ = json.Unmarshal([]byte(a.GetParamsJson()), &params)
+	keys := make([]string, 0, len(params))
+	for k := range params {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		v := params[k]
+		str, ok := v.(string)
+		if !ok {
+			raw, _ := json.Marshal(v)
+			str = string(raw)
+		}
+		if strings.Contains(str, "\n") || len(str) > 80 {
+			b.WriteString("\n" + esc(k) + ":\n" + pre(str, 1500))
+		} else {
+			b.WriteString("\n" + esc(k) + ": <code>" + esc(str) + "</code>")
+		}
+	}
+	var kb *Keyboard
+	switch {
+	case themeTools[a.GetTool()]:
+		b.WriteString("\n<i>Themes belong to a device: open Aven to apply this one.</i>")
+	case c.notifOnly:
+		b.WriteString("\n<i>Notifications only: run it from Aven.</i>")
+	default:
+		kb = &Keyboard{InlineKeyboard: [][]Button{{
+			{Text: "Run", CallbackData: s.callback(ctx, chat, "run", a.GetId())},
+			{Text: "Dismiss", CallbackData: s.callback(ctx, chat, "dismiss_action", a.GetId())},
+		}}}
+	}
+	text := clip(b.String(), maxMessage-100)
+	m, err := api.SendMessage(ctx, htmlMessage(chat, thread, text, kb))
+	if err != nil {
+		s.log.Warn("telegram: send action card", "err", err)
+		return
+	}
+	if kb != nil {
+		s.rememberBody(ctx, m, text)
+	}
+}
+
+// resolveAction runs or dismisses a card as the Telegram origin.
+func (s *Service) resolveAction(ctx context.Context, api *API, q *CallbackQuery, cb *storedCallback) {
+	var id string
+	_ = json.Unmarshal(cb.payload, &id)
+	run := cb.kind == "run"
+	_ = api.AnswerCallbackQuery(ctx, q.ID, "")
+	s.audit(q.From.ID, map[bool]string{true: "ran assistant action", false: "dismissed assistant action"}[run], "action", id)
+	if run {
+		s.settle(ctx, api, q.Message, "<i>Running…</i>")
+	}
+	go func() {
+		ctx := context.WithoutCancel(ctx)
+		f, err := s.do(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ResolveAssistantAction{ResolveAssistantAction: &avenv1.ResolveAssistantActionRequest{ActionId: id, Run: run}}})
+		if err != nil {
+			s.settle(ctx, api, q.Message, "Failed: "+esc(err.Error()))
+			return
+		}
+		a := f.GetAssistantAction()
+		var res string
+		switch a.GetStatus() {
+		case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE:
+			res = "Done."
+			var r struct {
+				URL string `json:"url"`
+			}
+			if json.Unmarshal([]byte(a.GetResultJson()), &r) == nil && strings.HasPrefix(r.URL, "https://") {
+				res += ` <a href="` + esc(r.URL) + `">Open</a>`
+			}
+		case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_FAILED:
+			res = "Failed: " + esc(a.GetError())
+		case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DISMISSED:
+			res = "Dismissed."
+		default:
+			res = "Running…"
+		}
+		s.settle(ctx, api, q.Message, res)
+	}()
+}

@@ -15,6 +15,7 @@ import "aven/v1/profiles.proto";
 import "aven/v1/projects.proto";
 import "aven/v1/sessions.proto";
 import "aven/v1/stats.proto";
+import "aven/v1/telegram.proto";
 import "aven/v1/usage.proto";
 
 option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
@@ -212,6 +213,14 @@ message ClientFrame {
     GetGitHubAvatarRequest get_github_avatar = 170;
     // Remote machines (machines.proto), continued; host daemon only.
     RestartMachineDaemonRequest restart_machine_daemon = 171;
+
+    // Telegram bridge (telegram.proto); every daemon, local socket only.
+    GetTelegramRequest get_telegram = 190;
+    SetTelegramTokenRequest set_telegram_token = 191;
+    SetTelegramSettingsRequest set_telegram_settings = 192;
+    CreateTelegramPairingRequest create_telegram_pairing = 193;
+    CancelTelegramPairingRequest cancel_telegram_pairing = 194;
+    UnpairTelegramRequest unpair_telegram = 195;
   }
 }
 
@@ -311,6 +320,9 @@ message ServerFrame {
     OrchestrationMessageList orchestration_message_list = 163;
     OrchestrationSettings orchestration_settings = 164;
     AgentSkills agent_skills = 165;
+
+    TelegramStatus telegram_status = 190;
+    TelegramPairing telegram_pairing = 191;
   }
 }
 
@@ -453,5 +465,7 @@ message Event {
     OrchestrationMessage orchestration_message_upserted = 27;
     // set_orchestration_settings changed this machine's settings.
     OrchestrationSettings orchestration_settings_changed = 28;
+    // The Telegram bridge changed: settings, state, pairing or group.
+    TelegramStatus telegram_updated = 40;
   }
 }

@@ -7,7 +7,7 @@ through messages, the way a coordinator drives workers through Orca's CLI.
 ## Entry points
 
 - `avend <group> …` with groups `worktree`, `terminal`, `agent`,
-  `orchestration`, `skills`, `access` (plus `avend cli <group> …`).
+  `orchestration`, `skills`, `access`, `telegram` (plus `avend cli <group> …`).
 - `aven` on PATH in every Aven terminal: a shim in `<data>/shims` (next to
   `xdg-open` / `open`) that runs `AVEN_SOCKET=<socket> avend cli "$@"`. It is
   only a client: `aven` with no arguments prints help, never starts a daemon.
@@ -77,6 +77,11 @@ phone and web companions on the machine the command runs on, for a remote
 without an Aven window: docs/remote-access.md. The calls are local only,
 and `enable`, `pair` and `revoke` need a terminal on stdin, so agents
 cannot run them.
+
+### telegram
+`telegram status|setup|pair|unpair|enable|disable`: the machine's Telegram
+bot (docs/telegram.md). Local only; `setup`, `pair`, `unpair` and `enable`
+need a terminal on stdin, so agents cannot run them.
 
 ## Wire protocol
 

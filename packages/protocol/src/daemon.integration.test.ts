@@ -115,6 +115,15 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
 `,
     );
     fakeGitHub = createHttpServer((req, res) => {
+      // Also a Bot API for the Telegram bridge (AVEN_TELEGRAM_API).
+      const bot = /^\/bot123456789:AAH[A-Za-z0-9_-]+\/(\w+)$/.exec(req.url ?? "");
+      if (bot) {
+        const result: Record<string, unknown> = { getMe: { id: 123456789, is_bot: true, first_name: "Box", username: "box_bot" }, getUpdates: [] };
+        const send = () => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result: result[bot[1]!] ?? true }));
+        if (bot[1] === "getUpdates") setTimeout(send, 200);
+        else send();
+        return;
+      }
       if (req.url === "/octo.png?size=64") res.writeHead(200, { "content-type": "image/png" }).end(png);
       else res.writeHead(404).end();
     });
@@ -132,6 +141,8 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
         // The fake CLIs must stay first on PATH.
         AVEN_SKIP_SHELL_PATH: "1",
         AVEN_GITHUB_URL: `http://127.0.0.1:${(fakeGitHub.address() as AddressInfo).port}`,
+        AVEN_TELEGRAM_API: `http://127.0.0.1:${(fakeGitHub.address() as AddressInfo).port}`,
+        AVEN_TELEGRAM_TOKEN_FILE: join(dir, "telegram-token"),
         // Vault commits (add_aven_views, export_graph_canvas) need an identity.
         GIT_AUTHOR_NAME: "Aven Test",
         GIT_AUTHOR_EMAIL: "test@example.com",
@@ -461,6 +472,24 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     } finally {
       busy.close();
     }
+  });
+
+  it("sets up the Telegram bridge, pairs and unpairs", async () => {
+    const off = await client.getTelegram();
+    expect(off.tokenSet).toBe(false);
+    await expect(client.setTelegramToken("not a token")).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    const on = await client.setTelegramToken("123456789:AAHintegrationintegrationintegr1234");
+    expect(on).toMatchObject({ tokenSet: true, botUsername: "box_bot", enabled: true, tokenStorage: "file" });
+    expect(JSON.stringify(on)).not.toContain("AAHintegration");
+    const p = await client.createTelegramPairing();
+    expect(p.code).toMatch(/^[A-Z2-9]{8}$/);
+    expect(p.link).toBe(`https://t.me/box_bot?start=${p.code}`);
+    await client.cancelTelegramPairing(p.code);
+    const only = await client.setTelegramSettings({ enabled: true, notificationsOnly: true });
+    expect(only.notificationsOnly).toBe(true);
+    await expect(client.unpairTelegram(42n)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+    const gone = await client.setTelegramToken("");
+    expect(gone).toMatchObject({ tokenSet: false, botUsername: "" });
   });
 
   it("takes a non-Tailscale address for remote access only with the opt-in", async () => {

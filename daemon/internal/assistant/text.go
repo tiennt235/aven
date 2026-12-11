@@ -4,6 +4,9 @@ import (
 	"strings"
 )
 
+// PlainText is stripANSI for other packages (the Telegram bridge).
+func PlainText(s string) string { return stripANSI(s) }
+
 // stripANSI turns raw terminal output into plain text: escape sequences
 // are dropped (cursor moves to another row become line breaks, so
 // full-screen programs keep some layout), a carriage return keeps only

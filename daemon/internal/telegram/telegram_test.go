@@ -1,0 +1,576 @@
+package telegram
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+)
+
+func TestTokenIsCheckedStoredAndNeverShown(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	if _, err := h.s.SetToken(ctx, "not a token"); err == nil || !strings.Contains(err.Error(), "not a bot token") {
+		t.Fatalf("bad format: %v", err)
+	}
+	// A well-formed token Telegram does not know.
+	if _, err := h.s.SetToken(ctx, "987654321:AAHunknownunknownunknownunknown1234"); err == nil || !strings.Contains(err.Error(), "does not know this token") {
+		t.Fatalf("unknown token: %v", err)
+	}
+	if h.toks.tok != "" {
+		t.Fatal("stored a refused token")
+	}
+	st, err := h.s.SetToken(ctx, testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.GetTokenSet() || st.GetBotUsername() != "devbox_bot" || !st.GetEnabled() || h.toks.tok != testToken {
+		t.Fatalf("status %v", st)
+	}
+	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
+	b, _ := protojson.Marshal(h.s.Status(ctx))
+	if strings.Contains(string(b), "AAHtest") || strings.Contains(h.logs.String(), "AAHtest") {
+		t.Fatal("the token leaked into the status or the log")
+	}
+	// Removing it forgets the bot.
+	st, err = h.s.SetToken(ctx, "")
+	if err != nil || st.GetTokenSet() || st.GetBotUsername() != "" || h.toks.tok != "" {
+		t.Fatalf("remove: %v %v", st, err)
+	}
+}
+
+func TestAPIErrorsAreScrubbedAndRetryAfterIsHonoured(t *testing.T) {
+	tg := newFakeTG(t)
+	api := newAPI("http://127.0.0.1:1", testToken, nil)
+	_, err := api.GetMe(context.Background())
+	if err == nil || strings.Contains(err.Error(), "AAHtest") || !strings.Contains(err.Error(), "<token>") {
+		t.Fatalf("network error not scrubbed: %v", err)
+	}
+	api = newAPI(tg.srv.URL, testToken, nil)
+	tg.retryOnce = "sendMessage"
+	start := time.Now()
+	if _, err := api.SendMessage(context.Background(), htmlMessage(1, 0, "hi", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < 900*time.Millisecond || len(tg.callsOf("sendMessage")) != 2 {
+		t.Fatalf("429 not waited out: %v, %d calls", time.Since(start), len(tg.callsOf("sendMessage")))
+	}
+}
+
+func TestSettingsCallsAreLocalOnly(t *testing.T) {
+	h := newHarness(t)
+	c := rpc.StartTest(t, h.srv)
+	f := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramToken{SetTelegramToken: &avenv1.SetTelegramTokenRequest{Token: testToken}}})
+	if f.GetTelegramStatus().GetBotUsername() != "devbox_bot" {
+		t.Fatalf("set token: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreateTelegramPairing{CreateTelegramPairing: &avenv1.CreateTelegramPairingRequest{}}})
+	p := f.GetTelegramPairing()
+	if len(p.GetCode()) != 8 || p.GetLink() != "https://t.me/devbox_bot?start="+p.GetCode() {
+		t.Fatalf("pairing: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CancelTelegramPairing{CancelTelegramPairing: &avenv1.CancelTelegramPairingRequest{Code: p.GetCode()}}})
+	if f.GetOk() == nil || h.s.takePairing(p.GetCode()) {
+		t.Fatalf("cancel: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{Enabled: true, NotificationsOnly: true}}})
+	if !f.GetTelegramStatus().GetNotificationsOnly() {
+		t.Fatalf("settings: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_UnpairTelegram{UnpairTelegram: &avenv1.UnpairTelegramRequest{UserId: 42}}})
+	if f.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Fatalf("unpair nobody: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_GetTelegram{GetTelegram: &avenv1.GetTelegramRequest{}}})
+	if !f.GetTelegramStatus().GetTokenSet() {
+		t.Fatalf("get: %v", f)
+	}
+	// Telegram itself, or a paired phone, cannot change any of it.
+	for _, call := range []*avenv1.ClientFrame{
+		{Call: &avenv1.ClientFrame_GetTelegram{GetTelegram: &avenv1.GetTelegramRequest{}}},
+		{Call: &avenv1.ClientFrame_SetTelegramToken{SetTelegramToken: &avenv1.SetTelegramTokenRequest{}}},
+		{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{}}},
+		{Call: &avenv1.ClientFrame_CreateTelegramPairing{CreateTelegramPairing: &avenv1.CreateTelegramPairingRequest{}}},
+		{Call: &avenv1.ClientFrame_UnpairTelegram{UnpairTelegram: &avenv1.UnpairTelegramRequest{UserId: 42}}},
+	} {
+		if _, err := h.srv.CallAs(context.Background(), Origin, call); err == nil || err.Error() != "local only" {
+			t.Fatalf("%T from Telegram: %v", call.Call, err)
+		}
+	}
+	if h.toks.tok != testToken {
+		t.Fatal("token changed")
+	}
+}
+
+func TestPairingAndStrangers(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	events := h.bus.Subscribe(h.ctx)
+	p, err := h.s.CreatePairing()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A stranger guessing gets nothing back.
+	h.tg.push(Update{Message: privateMsg(stranger, "/start WRONGCOD")})
+	h.tg.none("sendMessage", nil, "wrong code")
+	h.tg.push(Update{Message: privateMsg(owner, "/start "+strings.ToLower(p.GetCode()))})
+	h.tg.wait("sendMessage", textHas("Paired with Aven on <b>devbox</b>"))
+	st := h.s.Status(context.Background())
+	if st.GetUser().GetId() != 42 || st.GetUser().GetUsername() != "tien" || !st.GetPrivateChat() {
+		t.Fatalf("status %v", st)
+	}
+	paired := false
+	for !paired {
+		select {
+		case e := <-events:
+			paired = e.GetTelegramUpdated().GetUser().GetId() == 42
+		case <-time.After(3 * time.Second):
+			t.Fatal("no telegram_updated event")
+		}
+	}
+	// The code is used up; the stranger cannot pair with it.
+	n := len(h.tg.callsOf("sendMessage"))
+	h.tg.push(Update{Message: privateMsg(stranger, "/start "+p.GetCode())})
+	// Nor talk to the bot, run commands or press buttons.
+	h.tg.push(Update{Message: privateMsg(stranger, "/agents")})
+	h.tg.push(Update{Message: privateMsg(stranger, "what is running?")})
+	cb := h.s.callback(context.Background(), stranger.ID, "stop", "agt_x")
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "cq1", From: stranger, Data: cb, Message: &Message{MessageID: 5, Chat: Chat{ID: stranger.ID}}}})
+	ans := h.tg.wait("answerCallbackQuery", func(c call) bool { return c.str("callback_query_id") == "cq1" })
+	if ans.str("text") != "" {
+		t.Fatalf("told the stranger something: %v", ans.p)
+	}
+	h.tg.none("sendMessage", func(call) bool { return len(h.tg.callsOf("sendMessage")) > n }, "stranger")
+	if len(h.aven.snap().stopped) != 0 || len(h.asst.requests()) != 0 || h.s.Status(context.Background()).GetUser().GetId() != 42 {
+		t.Fatal("a stranger got through")
+	}
+	if !strings.Contains(h.logs.String(), "not paired") {
+		t.Fatal("strangers are not logged at debug")
+	}
+	// Unpair forgets the user.
+	if err := h.s.Unpair(context.Background(), 41); err == nil {
+		t.Fatal("unpaired someone else")
+	}
+	if err := h.s.Unpair(context.Background(), 42); err != nil || h.s.Status(context.Background()).GetUser() != nil {
+		t.Fatalf("unpair: %v", err)
+	}
+}
+
+func TestConflictStopsPolling(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	h.tg.mu.Lock()
+	h.tg.conflict = true
+	h.tg.mu.Unlock()
+	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_CONFLICT)
+	st := h.s.Status(context.Background())
+	if !strings.Contains(st.GetError(), "polled elsewhere") {
+		t.Fatalf("error %q", st.GetError())
+	}
+	h.tg.mu.Lock()
+	polls := h.tg.polls
+	h.tg.mu.Unlock()
+	time.Sleep(300 * time.Millisecond)
+	h.tg.mu.Lock()
+	again := h.tg.polls
+	h.tg.conflict = false
+	h.tg.mu.Unlock()
+	if again != polls {
+		t.Fatalf("kept polling after 409: %d -> %d", polls, again)
+	}
+	// Saving the settings again starts it.
+	if _, err := h.s.SetSettings(context.Background(), true, false); err != nil {
+		t.Fatal(err)
+	}
+	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
+}
+
+func TestTopicsArePerProjectAndRecreated(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	h.bind()
+	a := newAgent("agt_aaaaaaaa1111", "wt_auth", "ses_1")
+	h.aven.setAgent(a)
+	h.aven.tails["ses_1"] = "Do you want to proceed?\n❯ 1. Yes\n  2. No\n"
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "Bash: rm -rf build")
+	topic := h.tg.wait("createForumTopic", nil)
+	if topic.num("chat_id") != groupID || topic.str("name") != "web" {
+		t.Fatalf("topic %v", topic.p)
+	}
+	msg := h.tg.wait("sendMessage", textHas("Needs input"))
+	if msg.num("message_thread_id") != 11 || strings.Contains(msg.str("text"), "<b>web</b>") {
+		t.Fatalf("not in the project's topic: %v", msg.p)
+	}
+	if st := h.s.Status(context.Background()); st.GetGroup().GetTopics() != 1 || !st.GetGroup().GetForum() {
+		t.Fatalf("group %v", st.GetGroup())
+	}
+	// The user deletes the topic: the next notice makes a new one.
+	h.tg.mu.Lock()
+	h.tg.gone[11] = true
+	h.tg.mu.Unlock()
+	time.Sleep(10 * time.Millisecond)
+	h.s.notes.mu.Lock()
+	h.s.notes.sent = map[string]sentNote{} // not an edit
+	h.s.notes.mu.Unlock()
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_ERROR, "exit 1")
+	h.tg.wait("sendMessage", func(c call) bool { return strings.Contains(c.str("text"), "Error") && c.num("message_thread_id") == 12 })
+	if n := len(h.tg.callsOf("createForumTopic")); n != 2 {
+		t.Fatalf("%d topics made", n)
+	}
+	// A message in the topic asks with the project as context.
+	h.asst.setReply(func(req *avenv1.AssistantSendRequest, emit func(*avenv1.AssistantEvent) error) error {
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Done{Done: &avenv1.AssistantMessage{Text: "ok"}}})
+		return nil
+	})
+	h.tg.push(Update{Message: groupMsg(owner, 12, "how is it going?")})
+	h.tg.wait("editMessageText", textHas("ok"))
+	if got := h.asst.requests()[0].GetContext().GetProjectId(); got != "prj_web" {
+		t.Fatalf("context project %q", got)
+	}
+}
+
+func TestBindNeedsTopics(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	m := groupMsg(owner, 0, "/bind")
+	m.Chat.IsForum = false
+	h.tg.push(Update{Message: m})
+	h.tg.wait("sendMessage", textHas("no topics"))
+	if h.s.Status(context.Background()).GetGroup() != nil {
+		t.Fatal("bound a group without topics")
+	}
+	// A stranger's /bind in a forum does nothing.
+	h.tg.push(Update{Message: groupMsg(stranger, 0, "/bind")})
+	time.Sleep(200 * time.Millisecond)
+	if h.s.Status(context.Background()).GetGroup() != nil {
+		t.Fatal("a stranger bound a group")
+	}
+}
+
+func TestNoticeFormatScrubAndOptions(t *testing.T) {
+	h := newHarness(t, func(o *Options) { o.OpenURL = func() string { return "http://100.64.0.5:7420/" } })
+	h.pair()
+	a := newAgent("agt_bbbbbbbb2222", "wt_auth", "ses_2")
+	h.aven.setAgent(a)
+	h.aven.tails["ses_2"] = "\x1b[1mexport API_TOKEN=sk-livesecretsecretsecret123\x1b[0m\r\n" +
+		"curl -H 'Authorization: Bearer abcdefghijklmnop'\r\n" +
+		"Do you want to make this edit to <main.go>?\r\n" +
+		"\x1b[36m❯\x1b[0m 1. Yes\r\n" +
+		"  2. Yes, and don't ask again this session (shift+tab)\r\n" +
+		"  3. No, and tell Claude what to do differently (esc)\r\n"
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "Edit main.go")
+	msg := h.tg.wait("sendMessage", textHas("Needs input"))
+	text := msg.str("text")
+	for _, want := range []string{"<b>web</b>\n<b>Needs input</b> · claude-code · <code>auth-fix</code>", "Edit main.go", "<pre>", "&lt;main.go&gt;", "[redacted]", "Reply to this message"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("notice lacks %q:\n%s", want, text)
+		}
+	}
+	for _, leak := range []string{"sk-livesecret", "abcdefghijklmnop", "\x1b"} {
+		if strings.Contains(text, leak) {
+			t.Errorf("notice leaks %q", leak)
+		}
+	}
+	// Telegram refused the bare-IP URL button: sent again without it.
+	if msg.button("Open in Aven") != "" {
+		t.Fatal("sent with the URL button")
+	}
+	for _, b := range []string{"1. Yes", "Show more"} {
+		if msg.button(b) == "" {
+			t.Errorf("no %q button: %v", b, msg.buttons())
+		}
+	}
+	if len(msg.buttons()) != 4 { // three long options, one a row, then Show more
+		t.Errorf("rows %v", msg.buttons())
+	}
+
+	// Option 2: types "2" (no Enter) as the Telegram origin.
+	data := ""
+	for _, row := range msg.buttons() {
+		if strings.HasPrefix(row[0]["text"].(string), "2.") {
+			data = row[0]["callback_data"].(string)
+		}
+	}
+	sentMsg := &Message{MessageID: msg.num("message_id"), Chat: Chat{ID: owner.ID, Type: "private"}}
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "s1", From: stranger, Data: data, Message: sentMsg}})
+	h.tg.wait("answerCallbackQuery", func(c call) bool { return c.str("callback_query_id") == "s1" })
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "o1", From: owner, Data: data, Message: sentMsg}})
+	h.tg.wait("answerCallbackQuery", func(c call) bool { return c.str("callback_query_id") == "o1" && c.str("text") == "Chose 2" })
+	ws := h.aven.writesSnapshot()
+	if len(ws) != 1 || ws[0].data != "2" || ws[0].session != "ses_2" || !ws[0].remote {
+		t.Fatalf("writes %v", ws)
+	}
+	h.tg.wait("editMessageText", textHas("Chose <b>2. Yes, and don"))
+	// Once it no longer waits, the button does nothing.
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "o2", From: owner, Data: data, Message: sentMsg}})
+	h.tg.wait("answerCallbackQuery", func(c call) bool {
+		return c.str("callback_query_id") == "o2" && strings.Contains(c.str("text"), "not waiting")
+	})
+	if len(h.aven.writesSnapshot()) != 1 {
+		t.Fatal("typed into an agent that does not wait")
+	}
+}
+
+func TestNoticesSettleAndEdit(t *testing.T) {
+	h := newHarness(t, func(o *Options) { o.Settle = 150 * time.Millisecond })
+	h.pair()
+	a := newAgent("agt_cccccccc3333", "wt_main", "ses_3")
+	h.aven.setAgent(a)
+	h.aven.tails["ses_3"] = "line 1\nline 2\n"
+	// A flap back to work within the settle time sends nothing.
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "")
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+	h.tg.none("sendMessage", textHas("Needs input"), "flap")
+	// Repeated updates of one state send one message.
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "q1")
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "q2")
+	first := h.tg.wait("sendMessage", textHas("Needs input"))
+	if !strings.Contains(first.str("text"), "q2") || !strings.Contains(first.str("text"), "<b>api</b>") {
+		t.Fatalf("notice %q", first.str("text"))
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := len(h.tg.callsOf("sendMessage")); n != 2 { // Paired, then this
+		t.Fatalf("%d messages", n)
+	}
+	// Finished its turn within a minute: the message is edited.
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
+	ed := h.tg.wait("editMessageText", textHas("Finished its turn"))
+	if ed.num("message_id") != 102 || !strings.Contains(ed.str("text"), "<blockquote expandable>line 1\nline 2</blockquote>") {
+		t.Fatalf("edit %v", ed.p)
+	}
+	if n := len(h.tg.callsOf("sendMessage")); n != 2 {
+		t.Fatalf("sent a new message instead: %d", n)
+	}
+	// Reply to it: typed into the agent, Enter after the delay.
+	h.tg.push(Update{Message: &Message{MessageID: 900, From: &owner, Chat: Chat{ID: owner.ID, Type: "private"}, Text: "run the tests",
+		ReplyToMessage: &Message{MessageID: 102, Chat: Chat{ID: owner.ID}}}})
+	h.tg.wait("sendMessage", textHas("Typed into the agent"))
+	ws := h.aven.writesSnapshot()
+	if len(ws) != 2 || ws[0].data != "run the tests" || ws[1].data != "\r" || ws[0].session != "ses_3" {
+		t.Fatalf("writes %v", ws)
+	}
+	if d := ws[1].at.Sub(ws[0].at); d < 30*time.Millisecond {
+		t.Fatalf("Enter after %v", d)
+	}
+	if !ws[0].remote || !strings.Contains(h.logs.String(), "typed into agent") {
+		t.Fatal("not as Telegram, or not audited")
+	}
+}
+
+func TestCommands(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	a := newAgent("agt_dddddddd4444", "wt_auth", "ses_4")
+	a.Status = avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT
+	h.aven.setAgent(a)
+	h.aven.tails["ses_4"] = strings.Repeat("output line\n", 50)
+	say := func(text string) { h.tg.push(Update{Message: privateMsg(owner, text)}) }
+
+	say("/agents")
+	h.tg.wait("sendMessage", textHas("<b>needs input</b> · claude-code · <code>web / auth-fix</code> · <code>d4444</code>"))
+	say("/worktrees web")
+	h.tg.wait("sendMessage", textHas("<code>auth-fix</code> · 1 agent"))
+	say("/read auth-fix 5")
+	r := h.tg.wait("sendMessage", textHas("<pre>output line"))
+	if strings.Count(r.str("text"), "output line") != 5 {
+		t.Fatalf("read %q", r.str("text"))
+	}
+	say("/read nobody")
+	h.tg.wait("sendMessage", textHas("no agent"))
+
+	say("/stop d4444")
+	card := h.tg.wait("sendMessage", textHas("Stop <b>claude-code</b>"))
+	stop := card.button("Stop claude-code")
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "x", From: owner, Data: stop, Message: &Message{MessageID: 1, Chat: Chat{ID: owner.ID}}}})
+	h.tg.wait("editMessageText", textHas("Stopped."))
+	if len(h.aven.snap().stopped) != 1 || h.aven.snap().stopped[0] != "agt_dddddddd4444" {
+		t.Fatalf("stopped %v", h.aven.snap().stopped)
+	}
+
+	say("/new web login-page Build the login page")
+	card = h.tg.wait("sendMessage", textHas("<b>New worktree</b>"))
+	if !strings.Contains(card.str("text"), "Build the login page") {
+		t.Fatalf("card %q", card.str("text"))
+	}
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "y", From: owner, Data: card.button("Run"), Message: &Message{MessageID: 2, Chat: Chat{ID: owner.ID}}}})
+	h.tg.wait("editMessageText", textHas("Done: worktree <code>login-page</code>"))
+	if len(h.aven.snap().created) != 1 || h.aven.snap().created[0].GetProjectId() != "prj_web" || h.aven.snap().started[0].GetPrompt() != "Build the login page" {
+		t.Fatalf("created %v started %v", h.aven.snap().created, h.aven.snap().started)
+	}
+	say("/help")
+	h.tg.wait("sendMessage", textHas("/worktrees [project]"))
+}
+
+func TestAskStreamsWithThrottledEditsAndSplits(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	long := strings.Repeat("word ", 1200) // over one message
+	h.asst.setReply(func(req *avenv1.AssistantSendRequest, emit func(*avenv1.AssistantEvent) error) error {
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Started{Started: &avenv1.AssistantStarted{Thread: &avenv1.AssistantThread{Id: "ath_1"}}}})
+		for i := 0; i < 30; i++ {
+			_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_TextDelta{TextDelta: "**two** agents <wait> "}})
+			time.Sleep(10 * time.Millisecond)
+		}
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Done{Done: &avenv1.AssistantMessage{Text: "Two agents wait.\n\n" + long}}})
+		return nil
+	})
+	h.tg.push(Update{Message: privateMsg(owner, "which agents wait for me?")})
+	h.tg.wait("sendMessage", func(c call) bool { return c.str("text") == "…" })
+	h.tg.wait("editMessageText", textHas("Two agents wait."))
+	edits := h.tg.callsOf("editMessageText")
+	// 300 ms of deltas at most once per 100 ms, plus the final one.
+	if len(edits) > 6 {
+		t.Fatalf("%d edits", len(edits))
+	}
+	if !strings.Contains(edits[0].str("text"), "<b>two</b> agents &lt;wait&gt;") {
+		t.Fatalf("not converted: %q", edits[0].str("text"))
+	}
+	cont := h.tg.wait("sendMessage", textHas("word word"))
+	if n := len([]rune(cont.str("text"))); n > maxMessage {
+		t.Fatalf("continuation is %d long", n)
+	}
+	for _, e := range h.tg.callsOf("editMessageText") {
+		if len([]rune(e.str("text"))) > maxMessage {
+			t.Fatal("an edit is over the limit")
+		}
+	}
+	// The second message continues the same thread.
+	h.tg.push(Update{Message: privateMsg(owner, "and now?")})
+	deadline := time.Now().Add(3 * time.Second)
+	for len(h.asst.requests()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if len(h.asst.requests()) != 2 || h.asst.requests()[1].GetThreadId() != "ath_1" || h.asst.requests()[0].GetThreadId() != "" {
+		t.Fatalf("threads %v", h.asst.requests())
+	}
+}
+
+func TestActionCardsRunAndDismiss(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	h.asst.setReply(func(req *avenv1.AssistantSendRequest, emit func(*avenv1.AssistantEvent) error) error {
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_TextDelta{TextDelta: "I can do that."}})
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: &avenv1.AssistantAction{
+			Id: "act_1", Tool: "start_agent", Title: "Start agent reviewer on auth-fix",
+			ParamsJson: `{"worktree":"auth-fix","profile":"reviewer","prompt":"Review <it>"}`,
+		}}})
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: &avenv1.AssistantAction{Id: "act_2", Tool: "apply_theme", Title: "Use the dark theme"}}})
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Done{Done: &avenv1.AssistantMessage{Text: "I can do that."}}})
+		return nil
+	})
+	h.tg.push(Update{Message: privateMsg(owner, "start the reviewer")})
+	card := h.tg.wait("sendMessage", textHas("<b>Proposed:</b> Start agent reviewer"))
+	for _, want := range []string{"on devbox", "prompt: <code>Review &lt;it&gt;</code>", "profile: <code>reviewer</code>", "worktree: <code>auth-fix</code>"} {
+		if !strings.Contains(card.str("text"), want) {
+			t.Errorf("card lacks %q: %s", want, card.str("text"))
+		}
+	}
+	theme := h.tg.wait("sendMessage", textHas("Use the dark theme"))
+	if len(theme.buttons()) != 0 {
+		t.Fatal("a theme card has buttons")
+	}
+	run := card.button("Run")
+	msg := &Message{MessageID: 7, Chat: Chat{ID: owner.ID}}
+	// A stranger's press is ignored.
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "s", From: stranger, Data: run, Message: msg}})
+	h.tg.wait("answerCallbackQuery", func(c call) bool { return c.str("callback_query_id") == "s" })
+	time.Sleep(100 * time.Millisecond)
+	if len(h.aven.snap().resolved) != 0 {
+		t.Fatal("a stranger ran the action")
+	}
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "o", From: owner, Data: run, Message: msg}})
+	h.tg.wait("editMessageText", textHas("Done."))
+	sn := h.aven.snap()
+	res := sn.resolved
+	origin := sn.origins[len(sn.origins)-1]
+	if len(res) != 1 || res[0].GetActionId() != "act_1" || !res[0].GetRun() || !origin.Remote || origin.DeviceID != "telegram" {
+		t.Fatalf("resolved %v as %v", res, origin)
+	}
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "d", From: owner, Data: card.button("Dismiss"), Message: msg}})
+	h.tg.wait("editMessageText", textHas("Dismissed."))
+	if len(h.aven.snap().resolved) != 2 || h.aven.snap().resolved[1].GetRun() {
+		t.Fatalf("dismiss %v", h.aven.snap().resolved)
+	}
+	if !strings.Contains(h.logs.String(), "ran assistant action") {
+		t.Fatal("not audited")
+	}
+}
+
+func TestNotificationsOnly(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	if _, err := h.s.SetSettings(context.Background(), true, true); err != nil {
+		t.Fatal(err)
+	}
+	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
+	a := newAgent("agt_eeeeeeee5555", "wt_auth", "ses_5")
+	h.aven.setAgent(a)
+	h.aven.tails["ses_5"] = "❯ 1. Yes\n  2. No\n"
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "")
+	n := h.tg.wait("sendMessage", textHas("Needs input"))
+	if n.button("1. Yes") != "" || strings.Contains(n.str("text"), "Reply to this message") {
+		t.Fatalf("offers input: %v", n.p)
+	}
+	if n.button("Show more") == "" {
+		t.Fatal("no Show more")
+	}
+	h.tg.push(Update{Message: privateMsg(owner, "/stop eeee5555")})
+	h.tg.wait("sendMessage", textHas("Notifications only: I don't take commands"))
+	// The notice was message 102.
+	h.tg.push(Update{Message: &Message{MessageID: 2, From: &owner, Chat: Chat{ID: owner.ID, Type: "private"}, Text: "yes",
+		ReplyToMessage: &Message{MessageID: 102, Chat: Chat{ID: owner.ID}}}})
+	h.tg.wait("sendMessage", textHas("replies are not typed"))
+	// A button from before the switch does nothing either.
+	cb := h.s.callback(context.Background(), owner.ID, "stop", a.Id)
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "n", From: owner, Data: cb, Message: &Message{MessageID: 3, Chat: Chat{ID: owner.ID}}}})
+	h.tg.wait("answerCallbackQuery", func(c call) bool {
+		return c.str("callback_query_id") == "n" && strings.Contains(c.str("text"), "Notifications only")
+	})
+	// Ask Aven answers, but its cards have no Run.
+	h.asst.setReply(func(req *avenv1.AssistantSendRequest, emit func(*avenv1.AssistantEvent) error) error {
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: &avenv1.AssistantAction{Id: "act_9", Tool: "stop_agent", Title: "Stop it", ParamsJson: `{}`}}})
+		return nil
+	})
+	h.tg.push(Update{Message: privateMsg(owner, "stop it")})
+	card := h.tg.wait("sendMessage", textHas("Stop it"))
+	if len(card.buttons()) != 0 {
+		t.Fatal("card has buttons")
+	}
+	if len(h.aven.writesSnapshot()) != 0 || len(h.aven.snap().stopped) != 0 {
+		t.Fatal("acted in notifications-only mode")
+	}
+}
+
+func TestInboundRateLimit(t *testing.T) {
+	h := newHarness(t, func(o *Options) { o.InboundPerMinute = 3 })
+	h.pair()
+	for i := 0; i < 6; i++ {
+		h.tg.push(Update{Message: privateMsg(owner, "/help")})
+	}
+	h.tg.wait("sendMessage", textHas("Too many messages"))
+	time.Sleep(200 * time.Millisecond)
+	if n := len(h.tg.callsOf("sendMessage")); n != 1+3+1 {
+		t.Fatalf("%d messages", n)
+	}
+}
+
+func TestStateSurvivesRestart(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	h.stop()
+	time.Sleep(50 * time.Millisecond)
+	h.start()
+	st := h.s.Status(context.Background())
+	if st.GetUser().GetId() != 42 || st.GetBotUsername() != "devbox_bot" {
+		t.Fatalf("after restart: %v", st)
+	}
+	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
+}

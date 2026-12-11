@@ -10,15 +10,17 @@ export interface StartWithProfileProps {
   client: StartWithProfileClient;
   /** Worktree selected at first; the user can pick another. */
   worktreeId?: string;
+  /** Agent selected at first (the Agents page's Start). */
+  profile?: string;
   onStarted?: (agent: Agent) => void;
 }
 
-/** Start an agent from a profile: pick the profile and a worktree, give a prompt. */
-export function StartWithProfile({ client, worktreeId = "", onStarted }: StartWithProfileProps) {
+/** Start a saved agent (a profile): pick it and a worktree, give a prompt. */
+export function StartWithProfile({ client, worktreeId = "", profile: initialProfile = "", onStarted }: StartWithProfileProps) {
   const [profiles, setProfiles] = useState<AgentProfile[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [worktrees, setWorktrees] = useState<Worktree[]>([]);
-  const [profile, setProfile] = useState("");
+  const [profile, setProfile] = useState(initialProfile);
   const [worktree, setWorktree] = useState(worktreeId);
   const [prompt, setPrompt] = useState("");
   const load = useAction();
@@ -57,12 +59,12 @@ export function StartWithProfile({ client, worktreeId = "", onStarted }: StartWi
   };
 
   if (profiles !== null && profiles.length === 0) {
-    return <p className="muted">No agent profiles yet. Create one under Profiles.</p>;
+    return <p className="muted">No agents yet. Create one on the Agents page.</p>;
   }
   return (
-    <form className="inline-form start-with-profile" onSubmit={submit} aria-label="Start agent with profile">
+    <form className="inline-form start-with-profile" onSubmit={submit} aria-label="Start a saved agent">
       <div className="row">
-        <select className="input" aria-label="Profile" value={profile} disabled={!profiles} onChange={(e) => setProfile(e.target.value)}>
+        <select className="input" aria-label="Agent" value={profile} disabled={!profiles} onChange={(e) => setProfile(e.target.value)}>
           {profiles?.map((p) => (
             <option key={p.name} value={p.name}>
               {p.name}

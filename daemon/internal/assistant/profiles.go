@@ -20,13 +20,13 @@ import (
 // save_agent_profile proposes an agent profile: a new one, or a new
 // version of a saved one. Like the theme tools, Run calls nothing here:
 // the client that clicked Save sends the stored profile with the normal
-// save_agent_profile call to the machine (as the Agent profiles page
+// save_agent_profile call to the machine (as the Agents page
 // does), then marks the action done. The daemon never writes a profile
 // from a proposal. Instructions in a profile are data: they reach an agent
 // only when the user starts one with it.
 
 // claudePermissionModes are Claude Code's --permission-mode choices, as the
-// profile editor offers them (packages/ui/src/profiles/draft.ts).
+// Agents page editor offers them (packages/ui/src/profiles/draft.ts).
 var claudePermissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "dontAsk", "manual", "plan"}
 
 var (

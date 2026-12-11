@@ -5,7 +5,7 @@ import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, openFromSidebar, sidebar, openPage } from "./test/nav.js";
 
-// ProfilesPanel's YAML tab loads Monaco, which does not run in jsdom.
+// The YAML editor loads Monaco, which does not run in jsdom.
 vi.mock("./editor/CodeEditor.js", () => ({ default: () => <textarea aria-label="YAML editor" /> }));
 
 function seeded() {
@@ -18,14 +18,16 @@ function seeded() {
   const wt = [...d.worktrees.values()][0]!;
   const login = d.addWorktree({ projectId: p.id, path: "/w/fix-login", branch: "fix-login" });
   d.addProfile({ name: "reviewer", kind: "claude-code" });
+  d.addProfile({ name: "docs", kind: "claude-code", description: "Keeps the docs current" });
   const now = Date.now();
-  d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.WORKING, prompt: "write docs", startedAtUnixMs: BigInt(now - 5 * 60_000), updatedAtUnixMs: BigInt(now - 1000) });
+  d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.WORKING, prompt: "write docs", profile: "reviewer", startedAtUnixMs: BigInt(now - 5 * 60_000), updatedAtUnixMs: BigInt(now - 1000) });
   const waiting = d.addAgent({
     worktreeId: login.id,
     kind: "claude-code",
     status: AgentStatus.NEEDS_INPUT,
     statusDetail: "Allow Bash(pnpm test)?",
     skipPermissions: true,
+    profile: "reviewer",
     startedAtUnixMs: BigInt(now - 2 * 3600_000),
     updatedAtUnixMs: BigInt(now),
   });
@@ -52,137 +54,92 @@ function start(d: FakeDaemon) {
 
 async function openAgents() {
   await within(sidebar()).findByRole("button", { name: /^Home/ });
-    openPage("Agents");
-  return within(main()).getByRole("tablist", { name: "Agents" });
+  openPage("Agents");
+  return screen.findByRole("complementary", { name: "Agents" });
 }
 
 const rows = () => [...main().querySelectorAll<HTMLButtonElement>(".agent-row")];
 
 describe("Agents page", () => {
-  it("has Runs, Profiles and Providers tabs with arrow keys between them", async () => {
+  it("lists the machine's agents, with no tabs and no past runs", async () => {
     const { d } = seeded();
     start(d);
-    const tabs = await openAgents();
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Runs", "Profiles", "Providers"]);
-    const runs = within(tabs).getByRole("tab", { name: "Runs" });
-    expect(runs.getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(runs.id);
-
-    runs.focus();
-    fireEvent.keyDown(runs, { key: "ArrowRight" });
-    expect(within(tabs).getByRole("tab", { name: "Profiles" }).getAttribute("aria-selected")).toBe("true");
-    await within(await screen.findByRole("complementary", { name: "Agent profiles" })).findByText("reviewer");
-
-    fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(within(tabs).getByRole("tab", { name: "Providers" }).getAttribute("aria-selected")).toBe("true");
-    await screen.findByRole("region", { name: "laptop" });
-  });
-
-  it("opens on Profiles from the workspace menu's Agent profiles", async () => {
-    const { d } = seeded();
-    start(d);
-    await openFromSidebar("Agent profiles");
-    expect(within(main()).getByRole("tab", { name: "Profiles" }).getAttribute("aria-selected")).toBe("true");
+    const roster = await openAgents();
+    await waitFor(() => expect(rows().map((r) => r.querySelector(".agent-row-name")?.textContent)).toEqual(["docs", "reviewer"]));
     expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
-    await screen.findByText("reviewer");
+    expect(within(main()).queryByRole("tablist")).toBeNull();
+    expect(roster.querySelector(".agents-count")?.textContent).toBe("2");
+    expect(rows()[0]!.textContent).toContain("Keeps the docs current");
+    // A run that came from no saved agent is not listed here.
+    expect(within(main()).queryByText("write docs")).toBeNull();
   });
-});
 
-describe("Runs", () => {
-  it("lists needs-input first with kind, place, machine and running time", async () => {
+  it("opens from the sidebar's Agents row", async () => {
     const { d } = seeded();
     start(d);
-    await openAgents();
-    await waitFor(() => expect(rows().length).toBe(4));
-    const groups = within(main()).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(groups).toEqual(["needs input 1", "working 1", "idle 1", "done 1"]);
-
-    const first = rows()[0]!;
-    expect(first.textContent).toContain("Claude Code");
-    expect(first.textContent).toContain("aven / fix-login");
-    expect(first.querySelector(".agent-machine")?.textContent).toBe("laptop");
-    expect(first.querySelector(".agent-age")?.textContent).toBe("2h");
-
-    const instant = rows().at(-1)!;
-    expect(instant.querySelector(".agent-where")?.textContent).toBe("instant · /home/dev");
-    // A finished agent's time stops at its last update.
-    expect(instant.querySelector(".agent-age")?.textContent).toBe("5m");
-    // The remote machine's agents are on the same list, named by machine.
-    const idle = rows()[2]!;
-    expect(idle.querySelector(".agent-machine")?.textContent).toBe("build-01");
-    expect(idle.querySelector(".agent-where")?.textContent).toMatch(/^api \/ /);
+    await openFromSidebar("Agents");
+    expect(within(sidebar()).getByRole("button", { name: "Agents" }).getAttribute("aria-current")).toBe("page");
+    await within(await screen.findByRole("complementary", { name: "Agents" })).findByText("reviewer");
   });
 
-  it("shows running sub-agents before the status detail", async () => {
+  it("shows an agent's running instances on its row and in the editor, each linked to its terminal", async () => {
     const { d, waiting } = seeded();
     start(d);
-    await openAgents();
-    await waitFor(() => expect(rows().length).toBe(4));
-    expect(main().querySelector(".agent-subagents")).toBeNull();
-    act(() => d.setAgentStatus(waiting.id, AgentStatus.NEEDS_INPUT, "Allow Bash(pnpm test)?", { runningSubagents: 2 }));
-    await waitFor(() => expect(rows()[0]!.querySelector(".agent-detail")?.textContent).toBe("2 sub-agentsAllow Bash(pnpm test)?"));
-    expect(rows()[0]!.querySelector(".agent-subagents")?.textContent).toBe("2 sub-agents");
-  });
+    const roster = await openAgents();
+    const reviewer = await within(roster).findByRole("button", { name: /reviewer/ });
+    expect(within(reviewer).getByRole("img", { name: "2 running, 1 needs input" })).toBeTruthy();
+    expect(reviewer.querySelector(".agent-row-running.waiting")).toBeTruthy();
+    expect(within(roster).getByRole("button", { name: /docs/ }).querySelector(".agent-row-running")).toBeNull();
 
-  it("marks the agents that skip permission prompts with an icon and a tooltip", async () => {
-    const { d } = seeded();
-    start(d);
-    await openAgents();
-    await waitFor(() => expect(rows().length).toBe(4));
-    const marks = rows().map((r) => within(r).queryByRole("img", { name: "skips prompts" }));
-    expect(marks.map(Boolean)).toEqual([true, false, false, false]);
-    vi.useFakeTimers();
-    try {
-      fireEvent.mouseEnter(marks[0]!.parentElement!);
-      act(() => void vi.advanceTimersByTime(600));
-      expect(screen.getByRole("tooltip").textContent).toBe("Skips permission prompts: runs commands and edits files without asking");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("roves focus with the arrow keys and keeps one row in the Tab order", async () => {
-    const { d, waiting } = seeded();
-    start(d);
-    await openAgents();
-    await waitFor(() => expect(rows().length).toBe(4));
-    const list = rows();
-    expect(list.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
-
-    list[0]!.focus();
-    fireEvent.keyDown(list[0]!, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(list[1]);
-    fireEvent.keyDown(list[1]!, { key: "End" });
-    expect(document.activeElement).toBe(list[3]);
-    fireEvent.keyDown(list[3]!, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(list[0]);
-    fireEvent.keyDown(list[0]!, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(list[3]);
-    fireEvent.keyDown(list[3]!, { key: "Home" });
-    fireEvent.keyDown(list[0]!, { key: "ArrowDown" });
-    // The last row focused is the one Tab comes back to.
-    await waitFor(() => expect(rows().map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]));
-
-    // Enter on a button clicks it: the needs-input agent opens in its worktree.
-    fireEvent.click(list[0]!);
+    fireEvent.click(reviewer);
+    const running = await screen.findByRole("region", { name: "Running" });
+    expect(within(running).getByRole("heading").textContent).toBe("Running · 2 running, 1 needs input");
+    const items = within(running).getAllByRole("listitem");
+    expect(items.map((li) => li.querySelector(".agent-running-place")?.textContent)).toEqual(["aven / fix-login", expect.stringMatching(/^aven \//)]);
+    fireEvent.click(within(running).getByRole("button", { name: "Open terminal: aven / fix-login" }));
     expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
   });
 
-  it("shows the empty state with no agents", async () => {
+  it("drops an instance from the row once it ends", async () => {
+    const { d, waiting } = seeded();
+    start(d);
+    const roster = await openAgents();
+    const reviewer = await within(roster).findByRole("button", { name: /reviewer/ });
+    await within(reviewer).findByRole("img", { name: "2 running, 1 needs input" });
+    act(() => d.setAgentStatus(waiting.id, AgentStatus.DONE));
+    await within(reviewer).findByRole("img", { name: "1 running" });
+  });
+
+  it("starts an agent in a worktree from its editor", async () => {
+    const { d } = seeded();
+    start(d);
+    const roster = await openAgents();
+    fireEvent.click(await within(roster).findByRole("button", { name: /docs/ }));
+    fireEvent.click(await within(main()).findByRole("button", { name: "Start…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start docs" });
+    const go = await within(dialog).findByRole("button", { name: "Start" });
+    await waitFor(() => expect((go as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(go);
+    await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ profile: "docs" })]));
+  });
+
+  it("teaches what an agent is when there are none, with Blank and the templates one click away", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    await openAgents();
-    await screen.findByText("No agents running");
+    const roster = await openAgents();
+    await within(roster).findByText("None on laptop yet.");
+    expect(await within(main()).findByRole("heading", { name: "No agents yet" })).toBeTruthy();
+    fireEvent.click(within(main()).getByRole("button", { name: /^Blank agent/ }));
+    expect(await within(main()).findByRole("heading", { level: 2, name: "New agent" })).toBeTruthy();
   });
 });
 
-describe("Profiles", () => {
-  it("edits the picked machine's profiles", async () => {
+describe("Machines", () => {
+  it("edits the picked machine's agents", async () => {
     const { d, remote } = seeded();
     start(d);
-    const tabs = await openAgents();
-    fireEvent.click(within(tabs).getByRole("tab", { name: "Profiles" }));
+    await openAgents();
     const picker = screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
     // mac-mini never connected: it has no store, so nothing to pick.
     expect([...picker.options].map((o) => o.textContent)).toEqual(["laptop", "build-01"]);
@@ -191,7 +148,7 @@ describe("Profiles", () => {
 
     const build = [...picker.options].find((o) => o.textContent === "build-01")!;
     fireEvent.change(picker, { target: { value: build.value } });
-    const list = await screen.findByRole("complementary", { name: "Agent profiles" });
+    const list = await screen.findByRole("complementary", { name: "Agents" });
     await within(list).findByText("gpu-bench");
     expect(within(list).queryByText("reviewer")).toBeNull();
     expect(remote.callsOf("listAgentProfiles").length).toBeGreaterThan(0);
@@ -203,26 +160,29 @@ describe("Profiles", () => {
     const m = d.addMachine({ name: "old-box", target: { case: "ssh", value: { host: "old-box" } } }, off);
     d.connectMachine(m.id);
     start(d);
-    const tabs = await openAgents();
-    fireEvent.click(within(tabs).getByRole("tab", { name: "Profiles" }));
+    await openAgents();
     const picker = screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
     await waitFor(() => expect([...picker.options].some((o) => o.textContent === "old-box")).toBe(true));
     d.disconnectMachine(m.id);
     await waitFor(() => expect([...picker.options].some((o) => o.textContent === "old-box (not connected)")).toBe(true));
     fireEvent.change(picker, { target: { value: m.id } });
     await screen.findByText("old-box is not connected");
-    expect(screen.queryByRole("complementary", { name: "Agent profiles" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Agents" })).toBeNull();
   });
 });
 
-describe("Providers", () => {
+describe("Settings › Agents: agent CLIs", () => {
+  async function openClis() {
+    await within(sidebar()).findByRole("button", { name: /^Home/ });
+    await openFromSidebar("Settings");
+    return within(main()).findByRole("region", { name: "Agents" });
+  }
+
   it("lists each connected machine's agent CLIs with version or why not installed", async () => {
     const { d } = seeded();
     start(d);
-    const tabs = await openAgents();
-    fireEvent.click(within(tabs).getByRole("tab", { name: "Providers" }));
-
-    const laptop = await screen.findByRole("region", { name: "laptop" });
+    const section = await openClis();
+    const laptop = await within(section).findByRole("region", { name: "Agent CLIs on laptop" });
     const claude = (await within(laptop).findByText("Claude Code")).closest("li")!;
     expect(claude.textContent).toContain("installed");
     expect(claude.textContent).toContain("2.1.4");
@@ -230,20 +190,30 @@ describe("Providers", () => {
     expect(gemini.textContent).toContain("not installed");
     expect(gemini.textContent).toContain("“gemini” not found on PATH");
 
-    const build = await screen.findByRole("region", { name: "build-01" });
+    const build = await within(section).findByRole("region", { name: "Agent CLIs on build-01" });
     const codex = (await within(build).findByText("Codex")).closest("li")!;
     expect(codex.textContent).toContain("version unknown");
     // Nothing to install from here, and a never-connected machine has no section.
-    expect(within(main()).queryByRole("button", { name: /install/i })).toBeNull();
-    expect(screen.queryByRole("region", { name: "mac-mini" })).toBeNull();
+    expect(within(laptop).queryByRole("button", { name: /install/i })).toBeNull();
+    expect(within(section).queryByRole("region", { name: "Agent CLIs on mac-mini" })).toBeNull();
   });
 
   it("shows the daemon's error when it cannot list agent CLIs", async () => {
     const d = new FakeDaemon({ hostname: "laptop", unimplemented: ["listAgentKinds"] });
     start(d);
-    const tabs = await openAgents();
-    fireEvent.click(within(tabs).getByRole("tab", { name: "Providers" }));
-    const laptop = await screen.findByRole("region", { name: "laptop" });
+    const section = await openClis();
+    const laptop = await within(section).findByRole("region", { name: "Agent CLIs on laptop" });
     expect((await within(laptop).findByRole("alert")).textContent).toMatch(/not available yet/i);
+  });
+
+  it("shows the installed CLIs in the agent editor's Provider section", async () => {
+    const { d } = seeded();
+    start(d);
+    const roster = await openAgents();
+    fireEvent.click(await within(roster).findByRole("button", { name: /reviewer/ }));
+    const provider = await screen.findByRole("radiogroup", { name: "Provider" });
+    const gemini = within(provider).getByRole("radio", { name: /Gemini CLI/ });
+    expect(gemini.closest("label")!.textContent).toContain("not installed");
+    expect((within(provider).getByRole("radio", { name: /Claude Code/ }) as HTMLInputElement).checked).toBe(true);
   });
 });

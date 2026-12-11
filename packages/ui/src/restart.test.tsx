@@ -5,7 +5,7 @@ import { AgentStatus, AssistantActionSchema } from "@aven/protocol";
 import { App } from "./App.js";
 import { actionParams } from "./assistant/model.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { main, openPage, sidebar } from "./test/nav.js";
+import { main, sidebar } from "./test/nav.js";
 
 function seeded() {
   const d = new FakeDaemon({ hostname: "laptop" });
@@ -74,16 +74,15 @@ describe("Restart and resume an agent", () => {
     await waitFor(() => expect(within(banner()!).getByRole("button", { name: "Resume conversation" }).title).toMatch(/latest conversation in its folder: Aven has no session id/));
   });
 
-  it("puts Restart and Resume conversation on an ended agent's row in Runs", async () => {
+  it("puts Restart and Resume conversation on an ended agent's row in Home's Agents table", async () => {
     const { d, wt, crashed } = seeded();
     d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.WORKING });
     start(d);
-    await within(sidebar()).findByRole("button", { name: /^Home/ });
-    openPage("Agents");
-    const restart = await within(main()).findByRole("button", { name: /^Restart Claude Code/ });
+    const sessions = await within(main()).findByRole("region", { name: "Agents" });
+    const restart = await within(sessions).findByRole("button", { name: /^Restart Claude Code/ });
     // Only the ended agent has them.
-    expect(within(main()).getAllByRole("button", { name: /^Restart / })).toHaveLength(1);
-    expect(within(main()).getByRole("button", { name: /^Resume conversation of Claude Code/ })).toBeTruthy();
+    expect(within(sessions).getAllByRole("button", { name: /^Restart / })).toHaveLength(1);
+    expect(within(sessions).getByRole("button", { name: /^Resume conversation of Claude Code/ })).toBeTruthy();
     fireEvent.click(restart);
     await waitFor(() => expect(d.callsOf("restartAgent")).toEqual([expect.objectContaining({ agentId: crashed.id, resume: false })]));
     // It opens the agent's new session in its worktree.
@@ -175,9 +174,8 @@ describe("Restart and resume an agent", () => {
   it("shows a refused restart as a toast", async () => {
     const { d, crashed } = seeded();
     start(d);
-    await within(sidebar()).findByRole("button", { name: /^Home/ });
-    openPage("Agents");
-    const restart = await within(main()).findByRole("button", { name: /^Restart Claude Code/ });
+    const sessions = await within(main()).findByRole("region", { name: "Agents" });
+    const restart = await within(sessions).findByRole("button", { name: /^Restart Claude Code/ });
     // Another window restarted it meanwhile; this one has not heard yet.
     d.agents.set(crashed.id, { ...d.agents.get(crashed.id)!, status: AgentStatus.WORKING });
     fireEvent.click(restart);

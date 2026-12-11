@@ -7,7 +7,7 @@ import type { BrowserHost } from "./browserHost.js";
 import { getSettings, resetSettings } from "./settings.js";
 import { shortcutGroups, shortcuts } from "./shortcuts.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { openFromSidebar, sidebar, switchMachine, openPage } from "./test/nav.js";
+import { main, openFromSidebar, sidebar, switchMachine, openPage } from "./test/nav.js";
 
 // ProfilesPanel's YAML tab loads Monaco, which does not run in jsdom.
 vi.mock("./editor/CodeEditor.js", () => ({ default: () => <textarea aria-label="YAML editor" /> }));
@@ -168,8 +168,8 @@ describe("Settings", () => {
     expect(skips[0]).toHaveProperty("checked", false);
     expect(skips[0]!.closest("label")!.className).not.toMatch(/\bon\b/);
 
-    fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open agent profiles" }));
-    const list = await screen.findByRole("complementary", { name: "Agent profiles" });
+    fireEvent.click(within(screen.getByRole("region", { name: "Agents" })).getByRole("button", { name: "Open Agents" }));
+    const list = await screen.findByRole("complementary", { name: "Agents" });
     await within(list).findByText("reviewer");
   });
 
@@ -208,34 +208,33 @@ describe("Settings", () => {
   });
 });
 
-describe("Profiles", () => {
-  it("lists each machine's own profiles", async () => {
+describe("Agents", () => {
+  it("lists each machine's own agents", async () => {
     const { d, remote } = seeded();
     start(d);
-    await openFromSidebar("Agent profiles");
-    await within(await screen.findByRole("complementary", { name: "Agent profiles" })).findByText("ci-fixer");
+    await openFromSidebar("Agents");
+    await within(await screen.findByRole("complementary", { name: "Agents" })).findByText("ci-fixer");
 
     await switchMachine("build-01");
-    await openFromSidebar("Agent profiles");
+    await openFromSidebar("Agents");
     expect((screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("build-01");
-    const list = await screen.findByRole("complementary", { name: "Agent profiles" });
+    const list = await screen.findByRole("complementary", { name: "Agents" });
     await within(list).findByText("gpu-bench");
     expect(within(list).queryByText("reviewer")).toBeNull();
     expect(remote.callsOf("listAgentProfiles").length).toBeGreaterThan(0);
   });
 
-  it("starts a profile from the daemon's templates and saves it only on Save", async () => {
+  it("starts an agent from the daemon's templates and saves it only on Save", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    await openFromSidebar("Agent profiles");
-    await screen.findByText("No profiles yet. New can start one from a template.");
-    fireEvent.click(screen.getByRole("button", { name: "New" }));
-    fireEvent.click(await within(screen.getByRole("menu", { name: "New profile" })).findByRole("menuitem", { name: /^ci-fixer/ }));
+    await openFromSidebar("Agents");
+    await screen.findByText("None on laptop yet.");
+    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+    fireEvent.click(await within(screen.getByRole("menu", { name: "New agent" })).findByRole("menuitem", { name: /^ci-fixer/ }));
     expect(d.callsOf("listProfileTemplates").length).toBeGreaterThan(0);
     expect(d.profiles.size).toBe(0);
-    const form = screen.getByRole("form", { name: "Profile" });
-    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-    await screen.findByText("/home/dev/.aven/profiles/ci-fixer.yaml");
+    fireEvent.click(within(main()).getByRole("button", { name: "Save" }));
+    await within(await screen.findByRole("complementary", { name: "Agents" })).findByText("ci-fixer");
     expect(d.profiles.get("ci-fixer")).toMatchObject({ kind: "claude-code", systemPrompt: "You fix failing CI jobs." });
     expect(d.callsOf("saveAgentProfile")).toMatchObject([{ create: true }]);
   });
@@ -245,13 +244,13 @@ describe("Profiles", () => {
     start(d);
     fireEvent.click(await within(sidebar()).findByText("main"));
     await openStartDialog();
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start with profile…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Start with profile" });
-    const profile = await within(dialog).findByRole("combobox", { name: "Profile" });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Start a saved agent…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start a saved agent" });
+    const profile = await within(dialog).findByRole("combobox", { name: "Agent" });
     await waitFor(() => expect((profile as HTMLSelectElement).options.length).toBe(2));
     fireEvent.change(profile, { target: { value: "reviewer" } });
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Prompt" }), { target: { value: "Review the last commit" } });
-    fireEvent.submit(within(dialog).getByRole("form", { name: "Start agent with profile" }));
+    fireEvent.submit(within(dialog).getByRole("form", { name: "Start a saved agent" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const req = d.callsOf("startAgent")[0] as StartAgentRequest;

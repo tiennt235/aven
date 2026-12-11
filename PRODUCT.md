@@ -43,7 +43,7 @@ Success: the developer never loses track of an agent that is waiting for input, 
 - GitHub pull request state per worktree: checks, reviews, mergeability.
 - Ports on host and remotes, forwarding, an embedded browser pane.
 - File explorer and editor, transfers between machines.
-- Agent profiles (reusable agent definitions).
+- Agents: reusable agent definitions ("bots") per machine, with soul, prompt, skills, MCP servers, memory and permission.
 - Knowledge: distill transcripts and terminal output into notes, review them, commit to the user's Obsidian vault.
 - Instant sessions: a floating window for a terminal or agent with no project.
 - Remote targets are Linux and macOS only; Windows is a desktop host target.
@@ -53,7 +53,7 @@ Success: the developer never loses track of an agent that is waiting for input, 
 
 Settled with the maintainer during the 2026 redesign; change them only with the maintainer.
 
-- Four destinations: Home, Projects, Agents, Knowledge. Machines and Agent profiles sit under Home in the sidebar; Settings is the gear in its bottom-left corner, beside the workspace menu (the machine switcher).
+- Four destinations: Home, Projects, Agents, Knowledge. Machines and Agents sit under Home in the sidebar (Agents opens the Agents page: the selected machine's saved agents, not past runs); Settings is the gear in its bottom-left corner, beside the workspace menu (the machine switcher).
 - The sidebar shows the selected machine's projects and worktrees as a tree in the style of Orca: worktrees are named by their directory, with the branch in the tooltip.
 - One sans family, Inter, for every UI role, with JetBrains Mono for code; both bundled.
 - The app follows the OS theme (`prefers-color-scheme`); there is no theme switch. Dark is the reference theme; both meet WCAG AA.

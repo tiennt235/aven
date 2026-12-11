@@ -13,11 +13,10 @@ export type View =
   | { kind: "home" }
   /** The selected machine's projects. */
   | { kind: "projects" }
-  /** Agent runs, profiles (per machine) and providers (agent CLIs per machine). */
+  /** The agents (saved agent definitions, "bots") of one machine. */
   | {
       kind: "agents";
-      tab?: AgentsTab;
-      /** Quick create: open Profiles' New menu (a new number each time). */
+      /** Quick create: open the New agent menu (a new number each time). */
       newProfile?: number;
       /** Aven's Edit…: open this profile unsaved in the editor (a new seq each time). */
       profileDraft?: ProfileDraftRequest;
@@ -27,12 +26,9 @@ export type View =
   | { kind: "knowledge"; worktreeId?: string }
   /** The machines the host knows, and the selected one's daemon facts. */
   | { kind: "machines" }
-  | { kind: "settings" }
+  /** section: a Settings section to jump to (its id, e.g. "agents"). */
+  | { kind: "settings"; section?: string }
   | { kind: "worktree"; worktreeId: string };
-
-/** The Agents page's tabs, in order; runs when none is given. */
-export const agentsTabs = ["runs", "profiles", "providers"] as const;
-export type AgentsTab = (typeof agentsTabs)[number];
 
 /** The four sidebar destinations, in Cmd/Ctrl+1..4 order. */
 export const destinations = ["home", "projects", "agents", "knowledge"] as const;

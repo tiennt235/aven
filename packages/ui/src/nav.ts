@@ -3,7 +3,7 @@ import { AgentStatus, type Agent, type Project, type Worktree } from "@aven/prot
 import { HOST } from "./fleet.js";
 import { worktreeOrder } from "./model.js";
 import type { StoreState } from "./store.js";
-import { agentsTabs, destinations, type AgentsTab, type Destination, type View } from "./view.js";
+import { destinations, type Destination, type View } from "./view.js";
 
 /** Sidebar preferences kept on this client. */
 export interface NavPrefs {
@@ -95,7 +95,8 @@ export function restoreView(v: unknown): View | null {
     case "settings":
       return { kind: o.kind };
     case "agents":
-      return agentsTabs.includes(o.tab as AgentsTab) ? { kind: "agents", tab: o.tab as AgentsTab } : { kind: "agents" };
+      // A saved Runs, Profiles or Providers tab (before the Agents page had one view) lands on Agents.
+      return { kind: "agents" };
     case "knowledge":
       return typeof o.worktreeId === "string" && o.worktreeId ? { kind: "knowledge", worktreeId: o.worktreeId } : { kind: "knowledge" };
     case "worktree":

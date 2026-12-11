@@ -61,7 +61,7 @@ describe("App", () => {
 
   it("stays usable against a daemon that implements nothing yet", async () => {
     const d = new FakeDaemon({
-      unimplemented: ["listProjects", "listWorktrees", "listSessions", "listAgents", "listAgentKinds", "watchEvents", "addProject"],
+      unimplemented: ["listProjects", "listWorktrees", "listSessions", "listAgents", "listAgentKinds", "listAgentProfiles", "watchEvents", "addProject"],
     });
     start(d);
     expect(await screen.findAllByText(/not available yet/i)).not.toHaveLength(0);
@@ -330,30 +330,6 @@ describe("App", () => {
     fireEvent.click(plus);
     const claude = within(screen.getByRole("menu", { name: "New tab" })).getByRole("menuitem", { name: "Claude Code" });
     expect(captionOf(claude)).toBe("Claude Code");
-  });
-
-  it("lists agents needing input first and opens one on click", async () => {
-    const { d, p, wt } = seeded();
-    const other = d.addWorktree({ projectId: p.id, path: "/w/docs", branch: "docs" });
-    d.addAgent({ worktreeId: other.id, kind: "claude-code", status: AgentStatus.WORKING, prompt: "write docs" });
-    const waiting = d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(rm -rf build)?" });
-    start(d);
-
-    await within(sidebar()).findByRole("button", { name: /^Home/ });
-    openPage("Agents");
-    const main = document.querySelector("main") as HTMLElement;
-    const groups = await within(main).findAllByRole("heading", { level: 2 });
-    expect(groups.map((g) => g.textContent)).toEqual(["needs input 1", "working 1"]);
-    const row = screen.getByText("Allow Bash(rm -rf build)?").closest("button")!;
-    expect(row.closest(".agent-group")?.classList.contains("attention")).toBe(true);
-
-    fireEvent.click(row);
-    expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
-    const tab = within(screen.getByRole("tablist", { name: "Terminals" })).getByRole("tab", { selected: true });
-    expect(tab.closest(".tab")).toBeTruthy();
-    expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
-    // The detail is repeated above the terminal.
-    expect(screen.getByText("Allow Bash(rm -rf build)?")).toBeTruthy();
   });
 
   it("says nothing about a connection that is fine, and only speaks up after a second of connecting", async () => {

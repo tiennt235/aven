@@ -18,7 +18,7 @@ export async function switchMachine(name: string | RegExp): Promise<void> {
 }
 
 /** Opens Machines or Agent profiles (rows under Home) or Settings (the gear in the bottom row) from the sidebar. */
-export async function openFromSidebar(item: "Machines" | "Agent profiles" | "Settings"): Promise<void> {
+export async function openFromSidebar(item: "Machines" | "Agents" | "Settings"): Promise<void> {
   fireEvent.click(await within(sidebar()).findByRole("button", { name: item }));
 }
 

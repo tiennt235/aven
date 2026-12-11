@@ -1,4 +1,4 @@
-import { openPage, sidebar } from "../test/nav.js";
+import { sidebar } from "../test/nav.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, SessionState, type CreateSessionRequest, type StartAgentRequest } from "@aven/protocol";
@@ -392,13 +392,13 @@ describe("instant sessions", () => {
     await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ instant: true, cwd: "/tmp/work" })]));
   });
 
-  it("opens an instant agent picked in the agents dashboard", async () => {
+  it("opens an instant agent picked in Home's Agents table", async () => {
     const d = seeded();
     const a = d.addAgent({ worktreeId: "", kind: "claude-code", instant: true, cwd: "/home/dev" });
     start(d);
     await waitFor(() => expect(win()).not.toBeNull());
-    openPage("Agents");
-    fireEvent.click(await screen.findByRole("button", { name: /Claude Code/ }));
+    const table = await screen.findByRole("region", { name: "Agents" });
+    fireEvent.click(await within(table).findByRole("button", { name: /^Open Claude Code/ }));
     await waitFor(() => expect(win()!.hidden).toBe(false));
     expect(within(win()!).getByRole("tab", { selected: true }).textContent).toContain("Claude Code");
     expect(a.instant).toBe(true);

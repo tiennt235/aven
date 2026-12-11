@@ -15,13 +15,15 @@ import { UpdatesSettings, type UpdatesHost, type UpdateView } from "./updates/in
 
 /**
  * App settings: remote access (host, local socket only), where agents'
- * URLs open, agent profiles, and what the app is connected to.
+ * URLs open, agents and their CLIs, and what the app is connected to.
  */
 export function SettingsView({
   hostState,
   localClient,
   embeddedBrowser,
   onProfiles,
+  section,
+  agentClis,
   pickDirectory,
   assistant,
   telegram,
@@ -36,6 +38,10 @@ export function SettingsView({
   localClient: boolean;
   embeddedBrowser: boolean;
   onProfiles: () => void;
+  /** A section to jump to on open (a link from the assistant or the palette). */
+  section?: string | undefined;
+  /** Settings › Agents: each machine's agent CLIs, installed or not. */
+  agentClis?: ReactNode;
   /** Native folder picker (desktop) for "Use a local folder" and the instant sessions' start folder. */
   pickDirectory?: PickDirectory | undefined;
   /** Settings › Assistant (the CLI, model and clearing conversations). */
@@ -188,13 +194,14 @@ export function SettingsView({
       body: (
         <>
           <p className="quiet">
-            Agent profiles are reusable agent setups (CLI, model, system prompt, MCP servers, tools) kept as YAML in ~/.aven/profiles on each
-            machine. Start one from a worktree's Start agent menu.
+            Agents are reusable agent setups (CLI, soul, prompt, skills, MCP servers, memory, permission) kept as YAML in ~/.aven/profiles on each
+            machine. Start one from the Agents page or a worktree's Start agent menu.
           </p>
           <button type="button" className="btn" onClick={onProfiles}>
-            Open agent profiles
+            Open Agents
           </button>
           {agentPermissions}
+          {agentClis}
         </>
       ),
     },
@@ -234,7 +241,7 @@ export function SettingsView({
     },
   ];
   const sections = all.filter((x): x is SettingsSection => x !== null);
-  return <SettingsPage sections={sections} />;
+  return <SettingsPage sections={sections} initial={section} />;
 }
 
 type SettingsSection = {
@@ -271,7 +278,7 @@ const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: re
  * The Settings page: every section in one scroll, with a section index beside it on wide windows
  * (sticky, marks where you are) and a sticky "Section" jump menu above it on narrow ones (DESIGN.md › Settings index).
  */
-function SettingsPage({ sections }: { sections: SettingsSection[] }) {
+function SettingsPage({ sections, initial }: { sections: SettingsSection[]; initial?: string | undefined }) {
   const root = useRef<HTMLDivElement>(null);
   const clicked = useRef<string | null>(null);
   const ids = sections.map((s) => s.id);
@@ -304,6 +311,11 @@ function SettingsPage({ sections }: { sections: SettingsSection[] }) {
     el.scrollIntoView?.({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
     el.focus({ preventScroll: true });
   };
+  // Opened for one section: go there once it is on the page.
+  useEffect(() => {
+    if (initial && ids.includes(initial)) jump(initial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
   const onLink = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
     e.preventDefault();
     jump(id);

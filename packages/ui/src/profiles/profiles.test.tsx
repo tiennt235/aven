@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import {
+  AgentKindSchema,
+  AgentPermission,
+  AgentMemorySchema,
+  SkillChoiceListSchema,
+  SkillSource,
   AgentProfileListSchema,
   AgentProfilePreviewSchema,
   AgentProfileSchema,
@@ -78,7 +83,7 @@ class FakeProfiles implements ProfilesClient, StartWithProfileClient {
   async saveAgentProfile(init: Parameters<ProfilesClient["saveAgentProfile"]>[0], opts: { create?: boolean } = {}) {
     this.creates.push(opts.create ?? false);
     if (opts.create && this.profiles.has(init.name!)) throw new AvenError(ErrorCode.ALREADY_EXISTS, `a profile named ${init.name} already exists`);
-    if (init.kind === "emacs") throw new AvenError(ErrorCode.INVALID_ARGUMENT, `unknown kind "emacs"`);
+    if (init.model === "nope") throw new AvenError(ErrorCode.INVALID_ARGUMENT, `unknown model "nope"`);
     const p = create(AgentProfileSchema, { ...init, path: `${DIR}/${init.name}.yaml` });
     this.saved.push(p);
     this.put(p);
@@ -100,6 +105,33 @@ class FakeProfiles implements ProfilesClient, StartWithProfileClient {
       files: { [`/data/agents/agt_preview/mcp.json`]: `{"mcpServers":{}}` },
       warnings: p.kind === "gemini" ? ["gemini: mcp_servers are ignored; add them to Gemini's settings.json"] : [],
     });
+  }
+
+  memories = new Map<string, string>();
+  memoryWrites: [string, string][] = [];
+  skillChoices = create(SkillChoiceListSchema, {
+    libraryDir: "/home/u/.aven/skills",
+    skills: [
+      { name: "aven-cli", description: "The aven command.", source: SkillSource.AVEN },
+      { name: "orchestration", description: "Worker agents.", source: SkillSource.AVEN },
+      { name: "go-style", description: "House rules for Go.", source: SkillSource.LIBRARY, path: "/home/u/.aven/skills/go-style" },
+      { name: "pdf", description: "PDF files.", source: SkillSource.CLAUDE_USER, path: "/home/u/.claude/skills/pdf" },
+    ],
+  });
+
+  async listSkillChoices() {
+    return this.skillChoices;
+  }
+
+  async getAgentMemory(name: string) {
+    return create(AgentMemorySchema, { name, path: `${DIR}/memory/${name}/MEMORY.md`, content: this.memories.get(name) ?? "", limitBytes: 16384 });
+  }
+
+  async setAgentMemory(name: string, content: string) {
+    this.memoryWrites.push([name, content]);
+    if (content) this.memories.set(name, content);
+    else this.memories.delete(name);
+    return this.getAgentMemory(name);
   }
 
   async readFile(req: { path?: string }) {
@@ -183,56 +215,72 @@ describe("profile drafts", () => {
   });
 });
 
-const EMPTY = "No profiles yet. New can start one from a template.";
+const EMPTY = /^None on this machine yet\.$/;
 
 /** Opens New and picks an item by its accessible name. */
 async function newFrom(item: string | RegExp) {
-  fireEvent.click(await screen.findByRole("button", { name: "New" }));
-  fireEvent.click(within(screen.getByRole("menu", { name: "New profile" })).getByRole("menuitem", { name: item }));
+  fireEvent.click(await screen.findByRole("button", { name: "New agent" }));
+  fireEvent.click(within(screen.getByRole("menu", { name: "New agent" })).getByRole("menuitem", { name: item }));
 }
 
+/** The editor's form (its sections); Save is in the editor's head, outside it. */
+const editor = () => screen.getByRole("form", { name: "Agent settings" });
+const saveButton = () => within(screen.getByRole("region", { name: "Agent" })).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+const pickKind = (name: RegExp) => fireEvent.click(within(screen.getByRole("radiogroup", { name: "Provider" })).getByRole("radio", { name }));
+const kinds = [
+  create(AgentKindSchema, { id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.4", skipPermissionsFlag: "--dangerously-skip-permissions", permissions: [AgentPermission.ASK, AgentPermission.ACCEPT_EDITS, AgentPermission.AUTO, AgentPermission.FULL] }),
+  create(AgentKindSchema, { id: "codex", displayName: "Codex", command: "codex", installed: true, permissions: [AgentPermission.ASK, AgentPermission.ACCEPT_EDITS, AgentPermission.FULL] }),
+  create(AgentKindSchema, { id: "gemini", displayName: "Gemini CLI", command: "gemini", installed: false }),
+];
+
 describe("ProfilesPanel", () => {
-  it("lists profiles and the files that failed to parse", async () => {
+  it("lists agents and the files that failed to parse", async () => {
     const c = new FakeProfiles("reviewer", "ci-fixer");
     c.files.set(`${DIR}/broken.yaml`, "kind: [\n");
     render(<ProfilesPanel client={c} />);
-    const list = await screen.findByRole("complementary", { name: "Agent profiles" });
+    const list = await screen.findByRole("complementary", { name: "Agents" });
     await within(list).findByText("ci-fixer");
-    expect(within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New", "ci-fixerClaude Code", "reviewerClaude Code"]);
-    expect(within(screen.getByRole("status", { name: "Profiles that failed to load" })).getByText(/^broken\.yaml: yaml:/)).toBeTruthy();
+    expect(within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New agent", "CFci-fixerClaude Code", "REreviewerClaude Code"]);
+    expect(within(screen.getByRole("status", { name: "Agents that failed to load" })).getByText(/^broken\.yaml: yaml:/)).toBeTruthy();
   });
 
-  it("creates a profile from the form, previews it and deletes it", async () => {
+  it("creates an agent from the sections, previews it and deletes it", async () => {
     const c = new FakeProfiles();
-    render(<ProfilesPanel client={c} />);
+    render(<ProfilesPanel client={c} kinds={kinds} />);
     await newFrom("Blank");
-    const form = screen.getByRole("form", { name: "Profile" });
+    const form = editor();
     fireEvent.change(field(form, "Name"), { target: { value: "gem" } });
-    fireEvent.change(within(form).getByRole("combobox", { name: "Kind" }), { target: { value: "gemini" } });
+    pickKind(/^Gemini CLI/);
+    expect(within(form).getByText(/Gemini CLI is not installed on this machine/)).toBeTruthy();
     fireEvent.change(field(form, "Model"), { target: { value: "pro" } });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Soul" }), { target: { value: "Terse and careful." } });
+    fireEvent.change(field(form, "Instructions"), { target: { value: "Fix tests." } });
     fireEvent.change(field(form, "Allowed tools"), { target: { value: "Read\nBash(git *)\n" } });
     fireEvent.change(field(form, "Environment"), { target: { value: "FOO=bar" } });
     fireEvent.click(within(form).getByRole("button", { name: "Add MCP server" }));
-    const server = within(form).getByRole("group", { name: "MCP server 1" });
+    const server = within(form).getByRole("group", { name: "MCP server new" });
     fireEvent.change(within(server).getByLabelText("Server name"), { target: { value: "fs" } });
     fireEvent.change(within(server).getByLabelText("Command"), { target: { value: "mcp-fs" } });
     fireEvent.change(within(server).getByLabelText("Arguments"), { target: { value: "/tmp\n/srv" } });
-    fireEvent.click(within(form).getByLabelText("Start in a new worktree"));
-    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(form).getByLabelText(/^Start in a new worktree/));
+    fireEvent.click(saveButton());
 
     await waitFor(() => expect(c.saved).toHaveLength(1));
     expect(c.saved[0]).toMatchObject({
       name: "gem",
       kind: "gemini",
       model: "pro",
+      soul: "Terse and careful.",
+      systemPrompt: "Fix tests.",
       allowedTools: ["Read", "Bash(git *)"],
       env: { FOO: "bar" },
       mcpServers: { fs: { command: "mcp-fs", args: ["/tmp", "/srv"] } },
       newWorktree: true,
+      permission: AgentPermission.UNSPECIFIED,
     });
     // Now selected, with its path, a read-only name and the preview.
     await screen.findByText(`${DIR}/gem.yaml`);
-    expect(field(screen.getByRole("form", { name: "Profile" }), "Name").readOnly).toBe(true);
+    expect(field(editor(), "Name").readOnly).toBe(true);
 
     const preview = screen.getByRole("region", { name: "Preview" });
     fireEvent.change(within(preview).getByLabelText("Preview prompt"), { target: { value: "hi" } });
@@ -242,7 +290,8 @@ describe("ProfilesPanel", () => {
     expect(within(preview).getByRole("list", { name: "Warnings" }).textContent).toContain("mcp_servers are ignored");
     expect(within(preview).getByText("/data/agents/agt_preview/mcp.json")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete agent" }));
+    expect(screen.getByRole("alert").textContent).toContain("Its file and its memory go");
     fireEvent.click(screen.getByRole("button", { name: "Delete gem" }));
     await screen.findByText(EMPTY);
     expect(c.profiles.size).toBe(0);
@@ -252,40 +301,38 @@ describe("ProfilesPanel", () => {
     const c = new FakeProfiles();
     render(<ProfilesPanel client={c} />);
     await newFrom("Blank");
-    const form = screen.getByRole("form", { name: "Profile" });
+    const form = editor();
     fireEvent.change(field(form, "Name"), { target: { value: "Has Spaces" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    fireEvent.click(saveButton());
     expect((await within(form).findByRole("alert")).textContent).toMatch(/^Name: lower-case/);
     expect(c.saved).toHaveLength(0);
 
     fireEvent.change(field(form, "Name"), { target: { value: "ok" } });
-    // Kind the daemon rejects (not offered by the form; set through the select's value).
-    const kind = within(form).getByRole("combobox", { name: "Kind" }) as HTMLSelectElement;
-    kind.add(new Option("emacs", "emacs"));
-    fireEvent.change(kind, { target: { value: "emacs" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-    expect((await within(form).findByRole("alert")).textContent).toBe(`unknown kind "emacs"`);
+    // Something only the daemon checks.
+    fireEvent.change(field(form, "Model"), { target: { value: "nope" } });
+    fireEvent.click(saveButton());
+    expect((await within(form).findByRole("alert")).textContent).toBe(`unknown model "nope"`);
   });
 
-  it("edits the raw YAML file and reports parse errors", async () => {
+  it("edits the raw YAML file from Advanced and reports parse errors", async () => {
     const c = new FakeProfiles("reviewer");
     render(<ProfilesPanel client={c} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^reviewer/ }));
-    fireEvent.click(screen.getByRole("tab", { name: "YAML" }));
-    const editor = (await screen.findByLabelText("YAML editor")) as HTMLTextAreaElement;
-    expect(editor.value).toBe("name: reviewer\nkind: claude-code\n");
-    fireEvent.change(editor, { target: { value: "kind: [\n" } });
+    fireEvent.click(await screen.findByRole("button", { name: /reviewer/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit the YAML file" }));
+    const yaml = (await screen.findByLabelText("YAML editor")) as HTMLTextAreaElement;
+    expect(yaml.value).toBe("name: reviewer\nkind: claude-code\n");
+    fireEvent.change(yaml, { target: { value: "kind: [\n" } });
     fireEvent.click(screen.getByRole("button", { name: "Save YAML" }));
-    await screen.findByRole("status", { name: "Profiles that failed to load" });
+    await screen.findByRole("status", { name: "Agents that failed to load" });
     expect(c.files.get(`${DIR}/reviewer.yaml`)).toBe("kind: [\n");
   });
 
-  it("starts a new profile from a template without writing it until Save", async () => {
+  it("starts a new agent from a template without writing it until Save", async () => {
     const c = new FakeProfiles();
     render(<ProfilesPanel client={c} />);
     await screen.findByText(EMPTY);
-    fireEvent.click(screen.getByRole("button", { name: "New" }));
-    const menu = screen.getByRole("menu", { name: "New profile" });
+    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+    const menu = screen.getByRole("menu", { name: "New agent" });
     expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
       "Blank",
       "reviewerReviews the branch without editing",
@@ -294,19 +341,20 @@ describe("ProfilesPanel", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: /^reviewer/ }));
     expect(screen.queryByRole("menu")).toBeNull();
 
-    expect(screen.getByRole("heading", { name: "New profile" })).toBeTruthy();
-    const form = screen.getByRole("form", { name: "Profile" });
+    expect(screen.getByRole("heading", { level: 2, name: "reviewer" })).toBeTruthy();
+    expect(screen.getByText("· Not saved yet")).toBeTruthy();
+    const form = editor();
     const name = field(form, "Name");
     expect(name.value).toBe("reviewer");
     expect(name.readOnly).toBe(false);
     expect(field(form, "Description").value).toBe("Reviews the branch without editing");
-    expect(field(form, "System prompt").value).toBe("You are a code reviewer.");
-    expect(field(form, "Permission mode").value).toBe("plan");
+    expect(field(form, "Instructions").value).toBe("You are a code reviewer.");
+    expect(field(form, "CLI permission mode").value).toBe("plan");
     expect(c.saved).toHaveLength(0);
     expect(c.profiles.size).toBe(0);
 
     fireEvent.change(name, { target: { value: "my-reviewer" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    fireEvent.click(saveButton());
     await screen.findByText(`${DIR}/my-reviewer.yaml`);
     expect(c.saved).toHaveLength(1);
     expect(c.creates).toEqual([true]);
@@ -318,27 +366,29 @@ describe("ProfilesPanel", () => {
       initialPrompt: "Review the changes on this branch.",
     });
     // Templates stay templates: the menu still offers them.
-    fireEvent.click(screen.getByRole("button", { name: "New" }));
+    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
     expect(within(screen.getByRole("menu")).getAllByRole("menuitem")).toHaveLength(3);
   });
 
   it("switching templates starts the editor over, and Blank clears it", async () => {
     render(<ProfilesPanel client={new FakeProfiles()} />);
     await newFrom(/^reviewer/);
-    fireEvent.change(field(screen.getByRole("form", { name: "Profile" }), "Model"), { target: { value: "opus" } });
+    fireEvent.change(field(editor(), "Model"), { target: { value: "opus" } });
     await newFrom(/^ci-fixer/);
-    let form = screen.getByRole("form", { name: "Profile" });
+    // The edit to the first draft is not dropped without asking.
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    let form = editor();
     expect(field(form, "Name").value).toBe("ci-fixer");
     expect(field(form, "Model").value).toBe("");
     await newFrom("Blank");
-    form = screen.getByRole("form", { name: "Profile" });
+    form = editor();
     expect(field(form, "Name").value).toBe("");
-    expect(field(form, "System prompt").value).toBe("");
+    expect(field(form, "Instructions").value).toBe("");
   });
 
   it("reaches the New menu from the keyboard", async () => {
     render(<ProfilesPanel client={new FakeProfiles()} />);
-    const button = await screen.findByRole("button", { name: "New" });
+    const button = await screen.findByRole("button", { name: "New agent" });
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
@@ -358,39 +408,38 @@ describe("ProfilesPanel", () => {
     const c = new FakeProfiles();
     c.templates = new AvenError(ErrorCode.UNIMPLEMENTED, "unknown call");
     render(<ProfilesPanel client={c} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New agent" }));
     const menu = screen.getByRole("menu");
     await within(menu).findByText(/Templates did not load: unknown call/);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Blank" }));
-    expect(field(screen.getByRole("form", { name: "Profile" }), "Name").value).toBe("");
+    expect(field(editor(), "Name").value).toBe("");
   });
 
-  it("will not let a new profile take an existing name", async () => {
+  it("will not let a new agent take an existing name", async () => {
     const c = new FakeProfiles("reviewer");
     render(<ProfilesPanel client={c} />);
-    await within(await screen.findByRole("complementary", { name: "Agent profiles" })).findByText("reviewer");
+    await within(await screen.findByRole("complementary", { name: "Agents" })).findByText("reviewer");
     await newFrom(/^reviewer/);
-    const form = screen.getByRole("form", { name: "Profile" });
+    const form = editor();
     const name = field(form, "Name");
-    const save = within(form).getByRole("button", { name: "Save" }) as HTMLButtonElement;
     const error = within(form).getByRole("alert");
-    expect(error.textContent).toBe("A profile named reviewer already exists");
+    expect(error.textContent).toBe("An agent named reviewer already exists");
     expect(name.getAttribute("aria-invalid")).toBe("true");
     expect(name.getAttribute("aria-describedby")).toBe(error.id);
-    expect(save.disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
     fireEvent.submit(form);
     expect(c.creates).toEqual([]);
 
     // Blank, typing a taken name with stray spaces, says the same.
     await newFrom("Blank");
-    const blank = screen.getByRole("form", { name: "Profile" });
+    const blank = editor();
     fireEvent.change(field(blank, "Name"), { target: { value: " reviewer " } });
-    expect(within(blank).getByRole("alert").textContent).toBe("A profile named reviewer already exists");
+    expect(within(blank).getByRole("alert").textContent).toBe("An agent named reviewer already exists");
 
     fireEvent.change(field(blank, "Name"), { target: { value: "reviewer-2" } });
     expect(within(blank).queryByRole("alert")).toBeNull();
     expect(field(blank, "Name").getAttribute("aria-invalid")).toBeNull();
-    fireEvent.click(within(blank).getByRole("button", { name: "Save" }));
+    fireEvent.click(saveButton());
     await screen.findByText(`${DIR}/reviewer-2.yaml`);
     expect(c.creates).toEqual([true]);
   });
@@ -402,30 +451,199 @@ describe("ProfilesPanel", () => {
     await newFrom(/^ci-fixer/);
     // Another client saves ci-fixer before this one does.
     c.put(create(AgentProfileSchema, { name: "ci-fixer", kind: "codex", path: `${DIR}/ci-fixer.yaml` }));
-    const form = screen.getByRole("form", { name: "Profile" });
-    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
-    expect((await within(form).findByRole("alert")).textContent).toBe("a profile named ci-fixer already exists");
+    fireEvent.click(saveButton());
+    expect((await within(editor()).findByRole("alert")).textContent).toBe("a profile named ci-fixer already exists");
     expect(c.creates).toEqual([true]);
     expect(c.profiles.get("ci-fixer")?.kind).toBe("codex");
   });
 
-  it("saves an existing profile in place, as before", async () => {
+  it("saves an existing agent in place, as before", async () => {
     const c = new FakeProfiles("reviewer");
     render(<ProfilesPanel client={c} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^reviewer/ }));
-    const form = screen.getByRole("form", { name: "Profile" });
-    fireEvent.change(field(form, "Model"), { target: { value: "opus" } });
-    expect(within(form).queryByRole("alert")).toBeNull();
-    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("button", { name: /reviewer/ }));
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.change(field(editor(), "Model"), { target: { value: "opus" } });
+    expect(screen.getByText("· Unsaved changes")).toBeTruthy();
+    fireEvent.click(saveButton());
     await waitFor(() => expect(c.saved).toHaveLength(1));
     expect(c.creates).toEqual([false]);
     expect(c.saved[0]).toMatchObject({ name: "reviewer", model: "opus" });
   });
 
-  it("only offers YAML once a profile is saved", async () => {
+  it("only offers the YAML file once an agent is saved", async () => {
     render(<ProfilesPanel client={new FakeProfiles()} />);
     await newFrom("Blank");
-    expect((screen.getByRole("tab", { name: "YAML" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Edit the YAML file" })).toBeNull();
+  });
+});
+
+describe("Agent sections", () => {
+  async function openReviewer(c: FakeProfiles, props: Partial<Parameters<typeof ProfilesPanel>[0]> = {}) {
+    render(<ProfilesPanel client={c} kinds={kinds} {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: /reviewer/ }));
+    return editor();
+  }
+
+  it("marks the machine's default permission and stores no choice for it", async () => {
+    const c = new FakeProfiles("reviewer");
+    const form = await openReviewer(c, { skipByDefault: true });
+    const group = within(form).getByRole("radiogroup", { name: "Permission" });
+    const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((r) => r.closest("label")!.querySelector(".permission-option-title")!.textContent)).toEqual([
+      "Ask for approval",
+      "Accept edits",
+      "Auto-approve with review",
+      "Full accessDefault",
+    ]);
+    // Unset follows the machine: Full access here.
+    expect(radios.map((r) => r.checked)).toEqual([false, false, false, true]);
+    fireEvent.click(radios[1]!);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(c.saved).toHaveLength(1));
+    expect(c.saved[0]!.permission).toBe(AgentPermission.ACCEPT_EDITS);
+  });
+
+  it("disables a mode the CLI lacks, with the reason, and hides Auto-approve for other CLIs", async () => {
+    const c = new FakeProfiles("reviewer");
+    const old = [create(AgentKindSchema, { ...kinds[0]!, permissions: [AgentPermission.ASK, AgentPermission.ACCEPT_EDITS, AgentPermission.FULL] }), kinds[1]!];
+    const form = await openReviewer(c, { kinds: old });
+    let group = within(form).getByRole("radiogroup", { name: "Permission" });
+    const auto = within(group).getByRole("radio", { name: /^Auto-approve/ }) as HTMLInputElement;
+    expect(auto.disabled).toBe(true);
+    expect(document.getElementById(auto.getAttribute("aria-describedby")!)!.textContent).toMatch(/Claude Code/);
+
+    pickKind(/^Codex/);
+    group = within(form).getByRole("radiogroup", { name: "Permission" });
+    expect(within(group).queryByRole("radio", { name: /^Auto-approve/ })).toBeNull();
+    expect(within(group).getAllByRole("radio")).toHaveLength(3);
+  });
+
+  it("names an older permission_mode instead of checking a mode", async () => {
+    const c = new FakeProfiles();
+    c.put(create(AgentProfileSchema, { name: "reviewer", kind: "claude-code", permissionMode: "plan", path: `${DIR}/reviewer.yaml` }));
+    const form = await openReviewer(c);
+    const group = within(form).getByRole("radiogroup", { name: "Permission" });
+    expect((within(group).getAllByRole("radio") as HTMLInputElement[]).some((r) => r.checked)).toBe(false);
+    expect(within(form).getByText("permission_mode: plan")).toBeTruthy();
+    fireEvent.click(within(group).getByRole("radio", { name: /^Ask for approval/ }));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(c.saved).toHaveLength(1));
+    expect(c.saved[0]).toMatchObject({ permission: AgentPermission.ASK, permissionMode: "" });
+  });
+
+  it("picks skills from Aven's and the library, and lists Claude's own as loaded by itself", async () => {
+    const c = new FakeProfiles("reviewer");
+    const form = await openReviewer(c);
+    const list = await within(form).findByRole("list", { name: "Skills to give" });
+    expect(within(list).getAllByRole("checkbox")).toHaveLength(3);
+    fireEvent.click(within(list).getByRole("checkbox", { name: /go-style/ }));
+    fireEvent.click(within(list).getByRole("checkbox", { name: /orchestration/ }));
+    expect(within(form).getByText(/Claude Code also loads 1 skill by itself/)).toBeTruthy();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(c.saved).toHaveLength(1));
+    expect(c.saved[0]!.skills).toEqual(["go-style", "orchestration"]);
+  });
+
+  it("keeps a skill the machine lacks listed with a warning until removed", async () => {
+    const c = new FakeProfiles();
+    c.put(create(AgentProfileSchema, { name: "reviewer", kind: "claude-code", skills: ["gone"], path: `${DIR}/reviewer.yaml` }));
+    const form = await openReviewer(c);
+    await within(form).findByText(/Not found on this machine/);
+    fireEvent.click(within(form).getByRole("button", { name: "Remove gone" }));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(c.saved).toHaveLength(1));
+    expect(c.saved[0]!.skills).toEqual([]);
+  });
+
+  it("adds MCP servers from pasted JSON and turns one off without removing it", async () => {
+    const c = new FakeProfiles("reviewer");
+    const form = await openReviewer(c);
+    fireEvent.click(within(form).getByRole("button", { name: "Paste JSON" }));
+    fireEvent.change(field(form, "Paste JSON"), { target: { value: "not json" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add servers" }));
+    expect(within(form).getByRole("alert").textContent).toMatch(/JSON/);
+    fireEvent.change(field(form, "Paste JSON"), {
+      target: { value: JSON.stringify({ mcpServers: { github: { command: "gh-mcp", args: ["stdio"] }, docs: { type: "http", url: "https://m.example/mcp" } } }) },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Add servers" }));
+    fireEvent.click(within(form).getByRole("switch", { name: "docs on" }));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(c.saved).toHaveLength(1));
+    expect(c.saved[0]!.mcpServers).toMatchObject({ github: { command: "gh-mcp", args: ["stdio"], disabled: false }, docs: { url: "https://m.example/mcp", disabled: true } });
+  });
+
+  it("edits, saves and clears the agent's memory on its own", async () => {
+    const c = new FakeProfiles("reviewer");
+    c.memories.set("reviewer", "# Notes\n");
+    const form = await openReviewer(c);
+    const text = (await within(form).findByRole("textbox", { name: "Memory" })) as HTMLTextAreaElement;
+    await waitFor(() => expect(text.value).toBe("# Notes\n"));
+    expect(within(form).getByText(`${DIR}/memory/reviewer/MEMORY.md`)).toBeTruthy();
+    expect(within(form).getByText("0.0 KB of 16 KB")).toBeTruthy();
+    fireEvent.change(text, { target: { value: "# Notes\n- small PRs\n" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save memory" }));
+    await waitFor(() => expect(c.memoryWrites).toEqual([["reviewer", "# Notes\n- small PRs\n"]]));
+    // The agent's own Save is not involved.
+    expect(c.saved).toHaveLength(0);
+
+    fireEvent.change(text, { target: { value: "x".repeat(16385) } });
+    expect(within(form).getByText(/Over the 16 KB limit/)).toBeTruthy();
+    expect((within(form).getByRole("button", { name: "Save memory" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(within(form).getByRole("button", { name: "Clear memory" }));
+    // The confirm takes focus on Cancel; its danger button names the action.
+    expect(document.activeElement).toBe(within(form).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Clear memory" }));
+    await waitFor(() => expect(c.memoryWrites.at(-1)).toEqual(["reviewer", ""]));
+    expect(c.memories.has("reviewer")).toBe(false);
+  });
+
+  it("asks before unsaved edits go, for the fields and for the memory", async () => {
+    const c = new FakeProfiles("reviewer", "ci-fixer");
+    const form = await openReviewer(c);
+    fireEvent.change(field(form, "Model"), { target: { value: "opus" } });
+    fireEvent.click(screen.getByRole("button", { name: /ci-fixer/ }));
+    const bar = screen.getByRole("alert");
+    expect(bar.textContent).toContain("Discard unsaved changes to reviewer?");
+    expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Cancel" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByText(/Discard unsaved changes/)).toBeNull();
+    expect(field(editor(), "Model").value).toBe("opus");
+
+    fireEvent.click(screen.getByRole("button", { name: /ci-fixer/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByRole("heading", { level: 2, name: "ci-fixer" })).toBeTruthy();
+    expect(c.saved).toHaveLength(0);
+
+    // Memory edits count too, and the head says so.
+    const memory = (await within(editor()).findByRole("textbox", { name: "Memory" })) as HTMLTextAreaElement;
+    fireEvent.change(memory, { target: { value: "- note" } });
+    expect(screen.getByText("· Unsaved memory")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /reviewer/ }));
+    expect(screen.getByText("Discard unsaved changes to ci-fixer?")).toBeTruthy();
+  });
+
+  it("returns focus to Delete when the delete confirm is cancelled", async () => {
+    const c = new FakeProfiles("reviewer");
+    await openReviewer(c);
+    fireEvent.click(screen.getByRole("button", { name: "Delete agent" }));
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete agent" })));
+    expect(c.profiles.size).toBe(1);
+  });
+
+  it("jumps to a section from the index", async () => {
+    const c = new FakeProfiles("reviewer");
+    await openReviewer(c);
+    const index = screen.getByRole("navigation", { name: "Agent sections" });
+    expect(within(index).getAllByRole("link").map((a) => a.textContent)).toEqual(["Identity", "Provider", "Soul", "Prompt", "Skills", "MCP servers", "Memory", "Permission", "Advanced"]);
+    fireEvent.click(within(index).getByRole("link", { name: "Memory" }));
+    expect(document.activeElement?.id).toBe("agent-section-memory");
+    // The Section select (shown under 1100px) does the same.
+    fireEvent.change(screen.getByRole("combobox", { name: "Section" }), { target: { value: "permission" } });
+    expect(document.activeElement?.id).toBe("agent-section-permission");
   });
 });
 
@@ -434,22 +652,22 @@ describe("StartWithProfile", () => {
     const c = new FakeProfiles("reviewer", "ci-fixer");
     const started = vi.fn();
     render(<StartWithProfile client={c} worktreeId="wt_feat" onStarted={started} />);
-    const form = await screen.findByRole("form", { name: "Start agent with profile" });
+    const form = await screen.findByRole("form", { name: "Start a saved agent" });
     const wt = within(form).getByRole("combobox", { name: "Worktree" }) as HTMLSelectElement;
     await waitFor(() => expect(wt.options).toHaveLength(2));
     // Main checkout first; the given worktree is preselected.
     expect([...wt.options].map((o) => o.textContent)).toEqual(["aven / main", "aven / feat"]);
     expect(wt.value).toBe("wt_feat");
 
-    fireEvent.change(within(form).getByRole("combobox", { name: "Profile" }), { target: { value: "reviewer" } });
+    fireEvent.change(within(form).getByRole("combobox", { name: "Agent" }), { target: { value: "reviewer" } });
     fireEvent.change(within(form).getByLabelText("Prompt"), { target: { value: "  look at auth  " } });
     fireEvent.click(within(form).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(started).toHaveBeenCalledTimes(1));
     expect(c.started[0]).toMatchObject({ worktreeId: "wt_feat", profile: "reviewer", kind: "claude-code", prompt: "look at auth" });
   });
 
-  it("says so when there are no profiles", async () => {
+  it("says so when there are no saved agents", async () => {
     render(<StartWithProfile client={new FakeProfiles()} />);
-    await screen.findByText(/No agent profiles yet/);
+    await screen.findByText(/No agents yet/);
   });
 });

@@ -726,13 +726,13 @@ export function WorktreeView({
           />
           {state.client ? (
             <button type="button" className="btn ghost" onClick={() => (setWithPrompt(false), setWithProfile(true))}>
-              Start with profile…
+              Start a saved agent…
             </button>
           ) : null}
         </Modal>
       ) : null}
       {withProfile && state.client ? (
-        <Modal title="Start with profile" onClose={() => setWithProfile(false)}>
+        <Modal title="Start a saved agent" onClose={() => setWithProfile(false)}>
           <StartWithProfile
             client={state.client}
             worktreeId={worktree.id}

@@ -1,128 +1,140 @@
-import { useEffect, useState } from "react";
-import type { AgentKind } from "@aven/protocol";
-import { AgentsDashboard } from "./AgentsDashboard.js";
+import { useEffect, useMemo, useState } from "react";
+import { AgentStatus, type Agent, type AgentKind } from "@aven/protocol";
+import { agentEnded } from "./agents/Restart.js";
 import type { MachineEntry } from "./fleet.js";
+import { Modal } from "./Modal.js";
+import { worktreeLabel } from "./model.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
-import { Tabs, panelProps } from "./primitives/Tabs.js";
-import { ProfilesPanel } from "./profiles/ProfilesPanel.js";
-import { agentsTabs, type AgentsTab, type ProfileDraftRequest } from "./view.js";
+import { ProfilesPanel, type Instance } from "./profiles/ProfilesPanel.js";
+import { StartWithProfile } from "./profiles/StartWithProfile.js";
 import { KindIcon } from "./kinds/kindIcons.js";
 import { ICON } from "./icons.js";
-
-const tabLabels: Record<AgentsTab, string> = { runs: "Runs", profiles: "Profiles", providers: "Providers" };
+import type { ProfileDraftRequest } from "./view.js";
 
 /**
- * The Agents destination: Runs (every agent on every connected machine),
- * Profiles (one machine's agent profiles) and Providers (the agent CLIs each
- * machine has).
+ * The Agents destination: the agents (saved agent definitions, "bots") of one
+ * machine, each with its soul, prompt, skills, MCP servers, memory and
+ * permission, and the instances of each that run there. Past runs and their
+ * Resume conversation live on Home, in the worktree and in the palette.
  */
 export function AgentsPage({
   entries,
   machine,
   machineLabel,
-  tab,
-  onTab,
   onOpen,
-  onRestart,
   newProfile,
   profileDraft,
   savedProfile,
 }: {
   entries: MachineEntry[];
-  /** Aven's Edit…: a profile to open unsaved in the editor. */
+  /** Aven's Edit…: an agent to open unsaved in the editor. */
   profileDraft?: ProfileDraftRequest | undefined;
-  /** A profile saved from Aven's card: the list reloads and selects it. */
+  /** An agent saved from Aven's card: the list reloads and selects it. */
   savedProfile?: { name: string; seq: number } | undefined;
-  /** The machine the sidebar shows: where Profiles starts. */
+  /** The machine the sidebar shows: where the page starts. */
   machine: string;
   machineLabel: (machineId: string) => string;
-  tab: AgentsTab;
-  onTab: (tab: AgentsTab) => void;
-  /** Open the New profile menu (quick create); a new number each time. */
+  /** Open the New agent menu (quick create); a new number each time. */
   newProfile?: number | undefined;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
-  onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
-}) {
-  return (
-    <div className="agents-page">
-      <Tabs
-        label="Agents"
-        idPrefix="agents"
-        className="page-tabs"
-        value={tab}
-        onChange={onTab}
-        items={agentsTabs.map((id) => ({ id, label: tabLabels[id] }))}
-      />
-      <div className="agents-panel" {...panelProps("agents", tab)}>
-        {tab === "runs" ? (
-          <AgentsDashboard entries={entries} machineLabel={machineLabel} onOpen={onOpen} onRestart={onRestart} />
-        ) : tab === "profiles" ? (
-          <MachineProfiles entries={entries} machine={machine} machineLabel={machineLabel} newProfile={newProfile} draft={profileDraft} saved={savedProfile} />
-        ) : (
-          <Providers entries={entries} machineLabel={machineLabel} />
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Profiles live in ~/.aven/profiles on each machine: pick the machine, then edit its profiles. */
-function MachineProfiles({
-  entries,
-  machine,
-  machineLabel,
-  newProfile,
-  draft,
-  saved,
-}: {
-  entries: MachineEntry[];
-  machine: string;
-  machineLabel: (id: string) => string;
-  newProfile?: number | undefined;
-  draft?: ProfileDraftRequest | undefined;
-  saved?: { name: string; seq: number } | undefined;
 }) {
   const [picked, setPicked] = useState(machine);
   // Switching machine in the sidebar moves the picker with it.
   // A draft from Aven also brings the picker back to its machine (the sidebar's).
-  useEffect(() => setPicked(machine), [machine, draft?.seq]);
+  useEffect(() => setPicked(machine), [machine, profileDraft?.seq]);
+  const [starting, setStarting] = useState<string | null>(null);
   // The sidebar's machine is listed even before it ever connected.
   const ids = [...new Set([...entries.map((e) => e.id), machine])];
   const id = ids.includes(picked) ? picked : machine;
-  const client = entries.find((e) => e.id === id)?.state.client;
+  const state = entries.find((e) => e.id === id)?.state;
+  const client = state?.client;
+  const label = machineLabel(id);
+
+  // Running agents by the saved agent they started from.
+  const instances = useMemo(() => {
+    const m = new Map<string, Instance[]>();
+    if (!state) return m;
+    for (const a of state.agents.values()) {
+      if (!a.profile || agentEnded(a)) continue;
+      const wt = a.worktreeId ? state.worktrees.get(a.worktreeId) : undefined;
+      const project = wt ? state.projects.get(wt.projectId) : undefined;
+      const place = a.instant || !wt ? "instant" : `${project?.name ?? "project"} / ${worktreeLabel(wt, project?.name)}`;
+      m.set(a.profile, [...(m.get(a.profile) ?? []), { agent: a, place }]);
+    }
+    // The ones waiting for an answer first, as on Home.
+    const waits = (i: Instance) => (i.agent.status === AgentStatus.NEEDS_INPUT ? 0 : 1);
+    for (const list of m.values()) list.sort((x, y) => waits(x) - waits(y));
+    return m;
+  }, [state]);
+  const projectPaths = useMemo(() => (state ? [...state.projects.values()].map((p) => p.path).filter(Boolean) : []), [state]);
+
   return (
-    <div className="agents-profiles">
+    <div className="agents-page">
       <div className="agents-toolbar">
-        <label className="agents-picker">
-          <span className="profile-label">Machine</span>
-          <select className="machine-select" value={id} onChange={(e) => setPicked(e.target.value)}>
-            {ids.map((m) => (
-              <option key={m} value={m}>
-                {`${machineLabel(m)}${entries.find((e) => e.id === m)?.state.client ? "" : " (not connected)"}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="muted small">Profiles are YAML files in ~/.aven/profiles on {machineLabel(id)}.</p>
+        {ids.length > 1 ? (
+          <label className="agents-picker">
+            <span className="profile-label">Machine</span>
+            <select className="machine-select" value={id} onChange={(e) => setPicked(e.target.value)}>
+              {ids.map((m) => (
+                <option key={m} value={m}>
+                  {`${machineLabel(m)}${entries.find((e) => e.id === m)?.state.client ? "" : " (not connected)"}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <p className="muted small">
+          Agents are YAML files in <code>~/.aven/profiles</code> on {label}.
+        </p>
       </div>
-      {client ? (
-        <ProfilesPanel key={id} client={client} openNew={newProfile} draft={id === machine ? draft : undefined} saved={id === machine ? saved : undefined} />
+      {client && state ? (
+        <ProfilesPanel
+          key={id}
+          client={client}
+          openNew={newProfile}
+          draft={id === machine ? profileDraft : undefined}
+          saved={id === machine ? savedProfile : undefined}
+          machineLabel={label}
+          kinds={state.agentKinds}
+          skipByDefault={state.agentSettings ? state.agentSettings.skipPermissions : null}
+          instances={instances}
+          projectPaths={projectPaths}
+          onOpenInstance={(a: Agent) => onOpen(id, a.worktreeId, a.sessionId)}
+          onStart={setStarting}
+        />
       ) : (
-        <EmptyState title={`${machineLabel(id)} is not connected`}>Connect it from Machines to edit its agent profiles.</EmptyState>
+        <EmptyState title={`${label} is not connected`}>Connect it from Machines to see and edit its agents.</EmptyState>
       )}
+      {starting && client ? (
+        <Modal title={`Start ${starting}`} onClose={() => setStarting(null)}>
+          <StartWithProfile
+            client={client}
+            profile={starting}
+            onStarted={(a) => {
+              setStarting(null);
+              if (a.sessionId) onOpen(id, a.worktreeId, a.sessionId);
+            }}
+          />
+        </Modal>
+      ) : null}
     </div>
   );
 }
 
-/** Each connected machine's agent CLIs: installed with its version, or why not. */
-function Providers({ entries, machineLabel }: { entries: MachineEntry[]; machineLabel: (id: string) => string }) {
+/**
+ * Each connected machine's agent CLIs, installed with the version or why not (Settings › Agents; it was the
+ * Agents page's Providers tab).
+ */
+export function AgentClis({ entries, machineLabel }: { entries: MachineEntry[]; machineLabel: (id: string) => string }) {
   const connected = entries.filter((e) => e.state.client);
-  if (connected.length === 0) return <EmptyState title="No machine connected">Agent CLIs are listed once a machine's daemon is connected.</EmptyState>;
+  if (connected.length === 0) return <p className="quiet">Agent CLIs are listed once a machine's daemon is connected.</p>;
   return (
     <div className="providers">
+      <h3>Agent CLIs</h3>
+      <p className="quiet">What each machine can run, found on its PATH. Aven does not install CLIs.</p>
       {connected.map((e) => (
-        <section key={e.id} className="provider-machine" aria-label={machineLabel(e.id)}>
-          <h2>{machineLabel(e.id)}</h2>
+        <section key={e.id} className="provider-machine" aria-label={`Agent CLIs on ${machineLabel(e.id)}`}>
+          <h4>{machineLabel(e.id)}</h4>
           <KindList kinds={e.state.agentKinds} error={e.state.errors.agentKinds} loaded={e.state.loaded} />
         </section>
       ))}
@@ -130,7 +142,7 @@ function Providers({ entries, machineLabel }: { entries: MachineEntry[]; machine
   );
 }
 
-function KindList({ kinds, error, loaded }: { kinds: AgentKind[] | null; error?: string; loaded: boolean }) {
+function KindList({ kinds, error, loaded }: { kinds: AgentKind[] | null; error?: string | undefined; loaded: boolean }) {
   if (error) return <ErrorState message={error} />;
   if (!kinds) return loaded ? <EmptyState>The daemon did not list its agent CLIs.</EmptyState> : <LoadingState />;
   if (kinds.length === 0) return <EmptyState>The daemon knows no agent CLIs.</EmptyState>;

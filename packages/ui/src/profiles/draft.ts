@@ -1,7 +1,7 @@
 // Form state for one agent profile, and conversion to and from the
 // protocol message. Lists are edited one item per line (tool patterns such
 // as "Bash(git *)" contain spaces); maps as KEY=VALUE lines.
-import type { AgentProfile, AvenClient } from "@aven/protocol";
+import { AgentPermission, type AgentProfile, type AvenClient } from "@aven/protocol";
 
 /** What save_agent_profile accepts. */
 export type ProfileInit = Parameters<AvenClient["saveAgentProfile"]>[0];
@@ -32,7 +32,24 @@ export interface McpDraft {
   url: string;
   /** Name=value lines. */
   headers: string;
+  /** Kept in the file, not given to the CLI. */
+  disabled: boolean;
 }
+
+/** The Permission picker's values; "" follows the machine (or the file's permission_mode). */
+export type PermissionChoice = "" | "ask" | "accept-edits" | "auto" | "full";
+
+const PERM_TO: Record<PermissionChoice, AgentPermission> = {
+  "": AgentPermission.UNSPECIFIED,
+  ask: AgentPermission.ASK,
+  "accept-edits": AgentPermission.ACCEPT_EDITS,
+  auto: AgentPermission.AUTO,
+  full: AgentPermission.FULL,
+};
+
+export const permissionChoice = (p: AgentPermission): PermissionChoice =>
+  (Object.keys(PERM_TO) as PermissionChoice[]).find((k) => PERM_TO[k] === p) ?? "";
+export const permissionValue = (c: PermissionChoice): AgentPermission => PERM_TO[c];
 
 export interface ProfileDraft {
   name: string;
@@ -50,6 +67,10 @@ export interface ProfileDraft {
   env: string;
   newWorktree: boolean;
   mcp: McpDraft[];
+  soul: string;
+  permission: PermissionChoice;
+  skills: string[];
+  memory: boolean;
 }
 
 export function emptyDraft(): ProfileDraft {
@@ -68,11 +89,15 @@ export function emptyDraft(): ProfileDraft {
     env: "",
     newWorktree: false,
     mcp: [],
+    soul: "",
+    permission: "",
+    skills: [],
+    memory: false,
   };
 }
 
 export function emptyMcp(): McpDraft {
-  return { name: "", transport: "stdio", command: "", args: "", env: "", url: "", headers: "" };
+  return { name: "", transport: "stdio", command: "", args: "", env: "", url: "", headers: "", disabled: false };
 }
 
 const lines = (xs: readonly string[]) => xs.join("\n");
@@ -97,6 +122,10 @@ export function toDraft(p: AgentProfile): ProfileDraft {
     extraArgs: lines(p.extraArgs),
     env: kvLines(p.env),
     newWorktree: p.newWorktree,
+    soul: p.soul,
+    permission: permissionChoice(p.permission),
+    skills: [...p.skills],
+    memory: p.memory,
     mcp: Object.keys(p.mcpServers)
       .sort()
       .map((name) => {
@@ -109,6 +138,7 @@ export function toDraft(p: AgentProfile): ProfileDraft {
           env: kvLines(s.env),
           url: s.url,
           headers: kvLines(s.headers),
+          disabled: s.disabled,
         };
       }),
   };
@@ -157,12 +187,12 @@ export function fromDraft(d: ProfileDraft): { profile: ProfileInit; problems: st
       const headers = parseKV(m.headers);
       if (!m.url.trim()) problems.push(`MCP server ${n}: URL is required.`);
       if (headers.bad.length) problems.push(`MCP server ${n}: headers not Name=value: ${headers.bad.join(", ")}`);
-      mcpServers[n] = { url: m.url.trim(), headers: headers.map };
+      mcpServers[n] = { url: m.url.trim(), headers: headers.map, disabled: m.disabled };
     } else {
       const senv = parseKV(m.env);
       if (!m.command.trim()) problems.push(`MCP server ${n}: command is required.`);
       if (senv.bad.length) problems.push(`MCP server ${n}: env not KEY=VALUE: ${senv.bad.join(", ")}`);
-      mcpServers[n] = { command: m.command.trim(), args: splitLines(m.args), env: senv.map };
+      mcpServers[n] = { command: m.command.trim(), args: splitLines(m.args), env: senv.map, disabled: m.disabled };
     }
   }
 
@@ -183,6 +213,55 @@ export function fromDraft(d: ProfileDraft): { profile: ProfileInit; problems: st
       extraArgs: splitLines(d.extraArgs),
       env: env.map,
       newWorktree: d.newWorktree,
+      soul: d.soul.trim(),
+      permission: permissionValue(d.permission),
+      skills: d.skills,
+      memory: d.memory,
     },
   };
+}
+
+/**
+ * MCP servers from pasted JSON: Claude Code's and Cursor's {"mcpServers": {...}}, or the
+ * map itself ({"name": {"command": ...}}), or one server under a "name" key. Returns the
+ * drafts, or an error a user can act on.
+ */
+export function mcpFromJson(text: string): { servers: McpDraft[]; error?: string } {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch (e) {
+    return { servers: [], error: `Not JSON: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+  if (!obj(v)) return { servers: [], error: "Expected an object of servers." };
+  const map = obj(v.mcpServers) ? v.mcpServers : obj(v.servers) ? v.servers : v;
+  const strs = (x: unknown) => (Array.isArray(x) ? x.filter((a): a is string => typeof a === "string") : []);
+  const kv = (x: unknown) =>
+    obj(x)
+      ? Object.entries(x)
+          .filter((e): e is [string, string] => typeof e[1] === "string")
+          .map(([k, val]) => `${k}=${val}`)
+          .join("\n")
+      : "";
+  const servers: McpDraft[] = [];
+  for (const [name, raw] of Object.entries(map)) {
+    if (!obj(raw)) continue;
+    const url = typeof raw.url === "string" ? raw.url : typeof raw.serverUrl === "string" ? raw.serverUrl : "";
+    const command = typeof raw.command === "string" ? raw.command : "";
+    if (!url && !command) continue;
+    servers.push({
+      ...emptyMcp(),
+      name,
+      transport: url ? "remote" : "stdio",
+      command,
+      args: strs(raw.args).join("\n"),
+      env: kv(raw.env),
+      url,
+      headers: kv(raw.headers),
+      disabled: raw.disabled === true,
+    });
+  }
+  if (servers.length === 0) return { servers, error: "No server with a command or url found." };
+  return { servers };
 }

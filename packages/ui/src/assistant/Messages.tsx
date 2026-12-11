@@ -162,7 +162,7 @@ export function ActionCard({
             Save
           </button>
           <button type="button" className="btn small-btn" disabled={state === "running" || !profile.profile || !onEditProfile} onClick={() => onEditProfile?.(a, profile)}>
-            Edit…
+            Edit in Agents
           </button>
           <IconButton icon={X} iconSize={ICON.sm} label="Dismiss" disabled={state === "running"} onClick={() => onResolve(a, false)} />
           <span className="asst-card-note">{state === "running" ? "Saving…" : "Nothing is saved until you click Save."}</span>
@@ -221,11 +221,11 @@ export function ActionCard({
   );
 }
 
-/** What a save_agent_profile card's Save and Edit… do. */
+/** What a save_agent_profile card's Save and Edit in Agents do. */
 export interface ProfileCardHandlers {
   /** Save the proposed profile on the action's machine, then mark the card done. */
   onSaveProfile?: (a: AssistantAction, p: ProfileProposal) => void;
-  /** Open the Agent profiles page with the proposal as an unsaved draft. */
+  /** Open the Agents page with the proposal as an unsaved draft. */
   onEditProfile?: (a: AssistantAction, p: ProfileProposal) => void;
 }
 
@@ -519,7 +519,7 @@ export function TurnErrorState({
     },
     timeout: { title: "The reply took too long and was stopped", text: "Ask a narrower question, or try again.", retry: true },
     busy: { title: "A reply is already running in this thread", text: "Wait for it to finish, or stop it first." },
-    failed: { title: "The reply failed", text: "Try again; if it keeps failing, check the CLI in Agents › Providers.", providers: true, retry: true },
+    failed: { title: "The reply failed", text: "Try again; if it keeps failing, check the CLI in Settings › Agents.", providers: true, retry: true },
   };
   const c = copy[error.kind];
   return (
@@ -536,7 +536,7 @@ export function TurnErrorState({
         ) : null}
         {c.providers ? (
           <button type="button" className="btn ghost small-btn" onClick={onProviders}>
-            Open Agents › Providers
+            Open Settings › Agents
           </button>
         ) : null}
       </div>

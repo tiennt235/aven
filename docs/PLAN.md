@@ -14,7 +14,7 @@ One workspace to run coding agents across machines:
 | Worktrees | Create / list / delete git worktrees, branch per task, cleanup when merged |
 | Terminals | Persistent PTY sessions per worktree that survive app restarts, can be reattached from any client |
 | Agents | Claude Code, Codex, Gemini, any CLI, any shell command; status (running / waiting for input / done / error) |
-| Agent profiles ("bots") | Reusable definitions: prompt, model, tools, MCP servers, permissions, target runtime |
+| Agents ("bots") | Reusable definitions per machine: soul, prompt, model, skills, MCP servers, memory, permissions, target runtime |
 | PR tracking | GitHub PR per worktree branch: state, CI checks, reviews, mergeability, notifications |
 | Remote | Generic SSH hosts and Coder workspaces (lifecycle via Coder API); Linux and macOS remotes |
 | Ports | List listening ports on host and remote, map to process / worktree, forward remote → host |
@@ -137,27 +137,55 @@ Claude Code hooks (names and input fields checked against Claude Code 2.1.335; `
 
 Codex (not installed here, so from its documentation, UNVERIFIED): `notify` runs a program with one JSON argument, and the only event it sends is `agent-turn-complete` (fields `thread-id`, `turn-id`, `cwd`, `input-messages`, `last-assistant-message`). Nothing for approvals, errors, sub-agents or session end, so Codex keeps output heuristics for those. Its TUI's own notifications (`tui.notifications`, also `approval-requested`) go to the terminal, not to a program. Newer releases are said to have experimental lifecycle hooks in `config.toml`; check them against an installed codex before relying on them.
 
-Dashboard: all agents across machines, filter by status; "needs input" pushes a notification (desktop notification, mobile push in phase 2).
+Every agent session across machines is listed on Home (the Agents table, with filters; needs input first); "needs input" pushes a notification (desktop notification, mobile push in phase 2).
 
 Restart (`restart_agent`): an ended agent (its PTY exited: crash, killed CLI, reboot, avend restart) starts again as a new session of the same agent id, with the same kind, worktree or cwd, profile, argv and skip-permissions mode, and no prompt. Resume continues the conversation: Claude Code `--resume <session_id>` (the id from its SessionStart hook), else `--continue` in the cwd; Codex `codex resume --last` (not checked against a codex binary). Agents an avend restart ended are marked `ended_by_restart` and offered in Home › Needs you; nothing restarts on its own.
 
 Agents drive Aven themselves through the `aven` command in every Aven terminal (worktrees, terminals, agents, and coordinator/worker orchestration with messages and notices): docs/agent-cli.md.
 
-### 5.4 Agent profiles
-YAML in `~/.aven/profiles/*.yaml` (synced with the vault repo optionally):
+### 5.4 Agents (profiles)
+An agent ("bot") is a saved agent definition: one YAML file per agent in `~/.aven/profiles/<name>.yaml` on each machine (the file format is still called a profile). The Agents page (sidebar: Agents) lists the selected machine's agents, their running instances, and edits one in sections:
+
 ```yaml
 name: pr-reviewer
-runtime: claude-code        # claude-code | codex | gemini | shell
-model: opus                 # passed to the CLI's own --model flag
-system_prompt: |
-  ...
-mcp_servers: [github, playwright]
+description: Reviews pull requests without editing
+kind: claude-code            # claude-code | codex | gemini | shell
+model: opus                  # passed to the CLI's own --model flag
+soul: |                      # persona, tone, values; first in the system prompt
+  You are a patient senior reviewer.
+system_prompt: |             # the instructions, after the soul
+  Review the diff of the current branch...
+initial_prompt: Review the changes on this branch.
+skills: [orchestration, go-style]   # Aven's skills or folders in ~/.aven/skills
+memory: true                 # ~/.aven/profiles/memory/<name>/MEMORY.md
+permission: accept-edits     # ask | accept-edits | auto | full; unset follows the machine
+mcp_servers:
+  github: { command: github-mcp-server, args: [stdio] }
+  linear: { url: https://mcp.linear.app/mcp, disabled: true }
 allowed_tools: [Read, Grep, Bash(git *)]
-env: { }
-worktree: new               # new | current
+env: {}
+extra_args: []
+new_worktree: false
 ```
-A profile compiles to CLI flags per runtime, for example Claude Code: `--model`, `--append-system-prompt`, `--mcp-config`, `--allowedTools`; Codex: `--model`, `-c` overrides, `--config` profile. Aven never holds model credentials: each CLI uses the login the user already has (Claude subscription, ChatGPT login, etc.).
-Launch from UI, command palette, or "run on PR" shortcut.
+
+Files written before these fields keep working: every new field is optional, and an unset `permission` keeps the older `permission_mode` / `skip_permissions` behaviour.
+
+How each part reaches the CLI (`daemon/internal/agents/compile.go`):
+
+| Field | Claude Code | Codex | Gemini CLI |
+|---|---|---|---|
+| soul, system_prompt, memory | `--append-system-prompt` (soul, then instructions, then the memory section) | start of the first prompt | start of the first prompt |
+| skills | a per-agent plugin dir, `--plugin-dir` (Aven's skills as stubs, library skills linked) | not supported (warning) | not supported (warning) |
+| memory file | its folder via `--add-dir` so the agent can edit it | prompt only | prompt only |
+| permission ask | the CLI's default prompts | default | default |
+| permission accept-edits | `--permission-mode acceptEdits` | `--full-auto` (unverified) | `--approval-mode auto_edit` (unverified) |
+| permission auto | `--permission-mode auto`, offered only when `claude --help` lists it | not offered | not offered |
+| permission full | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--approval-mode yolo` (unverified) |
+| mcp_servers (enabled) | `--mcp-config` file | `-c mcp_servers.*` | ignored (Gemini reads its settings.json) |
+
+Memory is a markdown file of at most 16 KB, given to the agent at start with an instruction to keep it current; the Agents page shows it, saves it (`set_agent_memory`) and clears it. Deleting an agent deletes its memory. Skills offered by `list_skill_choices`: Aven's own, `~/.aven/skills` (given only to agents that pick them), and for information the skills Claude Code loads by itself (`~/.claude/skills`, each project's `.claude/skills`).
+
+Aven never holds model credentials: each CLI uses the login the user already has (Claude subscription, ChatGPT login, etc.). Start an agent from the Agents page (Start…, then a worktree and a prompt), a worktree's Start agent menu (Start a saved agent…), the assistant's card, or the palette. The CLIs installed on each machine are listed in Settings › Agents (Agent CLIs) and in the Provider section of the editor.
 
 ### 5.5 PR tracking
 - Poll GitHub GraphQL per tracked branch (60 s, faster when a check is pending; conditional requests to stay under rate limit).
@@ -254,7 +282,7 @@ Status as of 2026-12-07: M0–M9 are implemented on `general`, except the Expo m
 | M4 | Coder | Coder login, workspace list / start / stop, connect | done via the REST API and `coder ssh --stdio` (no AGPL SDK); tested only against a fake API and a fake `coder`, not a real deployment |
 | M5 | Files | explorer, viewer/editor, transfer host ↔ remote with resume | done |
 | M6 | Ports + browser | port list, forward, auto-forward, URL-open shim, embedded pane, headless remote Chromium stream | done |
-| M7 | Agent profiles | profile YAML + UI, compile to Claude Code / Codex / Gemini flags | done; Codex and Gemini flags not checked against installed CLIs |
+| M7 | Agents (profiles) | profile YAML + Agents page, compile to Claude Code / Codex / Gemini flags; soul, skills, memory, permission picker | done; Codex and Gemini flags not checked against installed CLIs |
 | M8 | Knowledge | transcript parsers, selection UI, distill via `claude -p`, review, vault commit/push | done |
 | M9 | Web + mobile companion | listener on a VPN interface (no tsnet), pairing, responsive PWA; then Expo wrapper with push | PWA done; Expo wrapper not started |
 

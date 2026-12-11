@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   ArrowDownUp,
+  Bot,
   ChevronRight,
   FolderTree,
   GitBranch,
@@ -11,7 +12,6 @@ import {
   Plus,
   Server,
   Settings,
-  UserRoundCog,
 } from "lucide-react";
 import { MachineState, TransferState, type Agent, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
@@ -42,7 +42,7 @@ import { ResizeHandle } from "./primitives/ResizeHandle.js";
 
 /**
  * The sidebar: Home with the count of agents that need you, Machines and
- * Agent profiles, the selected machine's project and worktree tree, and a
+ * Agents, the selected machine's project and worktree tree, and a
  * bottom row with notifications, transfers, Settings (a gear) and the
  * workspace menu (the machine switcher).
  * Collapsed it is a 64px icon rail without the tree.
@@ -127,11 +127,11 @@ export function Sidebar({
           />
           <DestItem icon={Server} label="Machines" active={view.kind === "machines"} collapsed={collapsed} onClick={() => onView({ kind: "machines" })} />
           <DestItem
-            icon={UserRoundCog}
-            label="Agent profiles"
-            active={view.kind === "agents" && view.tab === "profiles"}
+            icon={Bot}
+            label="Agents"
+            active={view.kind === "agents"}
             collapsed={collapsed}
-            onClick={() => onView({ kind: "agents", tab: "profiles" })}
+            onClick={() => onView({ kind: "agents" })}
           />
           {collapsed ? (
             <ProjectsItem

@@ -48,44 +48,91 @@ export interface Notice {
   kind: NoticeKind;
   /** The machine it happened on (for transfers, the host). */
   machine: string;
-  /** What changed, e.g. "claude-code needs input", "Checks failing on #128". */
+  /** What it is about: the agent's title, "#128 Fix login", the worker's task, the file. */
   title: string;
-  /** "project / worktree", "instant", or the transfer's file. */
+  /** What happened to it: "Finished", "Needs input", "Checks failing". */
+  verb: string;
+  /** "project / worktree" (the worktree's name, never its id), "instant", or "". */
   where: string;
-  /** One more line: the agent's question, the failing count, the transfer error. */
+  /** What it did or wants: the first sentence of its reply, "Allow Bash: pnpm test", the question, the error. */
   detail: string;
   /** Copies: source and destination machine ids, labelled by the UI. */
   route?: [string, string];
   atUnixMs: number;
   target: NoticeTarget;
+  /** Notices of one subject (an agent, a PR, a dispatch): a newer one replaces the older unread one. */
+  group?: string;
+  /** How many notices this row stands for (collapsed by group); 1 when absent. */
+  count?: number;
 }
 
+/** Choices from Settings › Notifications. */
+export interface NoticeOptions {
+  /** Announce agent-opened sessions (an agent started them) finishing; off: only their questions and errors. */
+  notifyChildFinished?: boolean;
+}
+
+/** "project / worktree" by the worktree's name; "" when the worktree is not known (never its id). */
 function where(state: StoreState, worktreeId: string): string {
   const w = state.worktrees.get(worktreeId);
-  if (!w) return worktreeId;
+  if (!w) return "";
   const p = state.projects.get(w.projectId);
   return `${p ? `${p.name} / ` : ""}${worktreeLabel(w, p?.name)}`;
 }
 
-const agentKinds: Partial<Record<AgentStatus, { kind: NoticeKind; verb: string }>> = {
-  [AgentStatus.NEEDS_INPUT]: { kind: "needs-input", verb: "needs input" },
-  [AgentStatus.DONE]: { kind: "agent-done", verb: "finished" },
-  [AgentStatus.ERROR]: { kind: "agent-error", verb: "failed" },
-};
+/** Claude Code's idle reminder, as daemons before Agent.title reported it (status NEEDS_INPUT). */
+const IDLE_REMINDER = "Claude is waiting for your input";
 
-function agentNotice(machine: string, state: StoreState, a: Agent, now: number): Notice | null {
-  const k = agentKinds[a.status];
-  if (!k) return null;
-  const name = a.profile || kindLabel(a.kind, state.agentKinds);
+/** What an agent works on: its title (name, CLI session title, first prompt), else its profile or kind. */
+export function agentTitle(a: Agent, state: StoreState): string {
+  return a.title || a.profile || kindLabel(a.kind, state.agentKinds);
+}
+
+/**
+ * The notice an agent's status change means, or null. Not news: a turn
+ * reminder (idle_prompt) after the turn ended, an end someone caused on
+ * purpose, an exit right after a finished turn, and (unless the setting is
+ * on) an agent-opened session finishing: the agent that opened it handles
+ * that. The daemon's Telegram notices follow the same rules (telegram/notify.go).
+ */
+function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus | undefined, a: Agent, now: number, opts: NoticeOptions): Notice | null {
+  let kind: NoticeKind;
+  let verb: string;
+  switch (a.status) {
+    case AgentStatus.NEEDS_INPUT:
+      if (prevStatus === AgentStatus.IDLE && a.statusDetail === IDLE_REMINDER) return null;
+      [kind, verb] = ["needs-input", "Needs input"];
+      break;
+    case AgentStatus.IDLE:
+      if (prevStatus !== AgentStatus.WORKING && prevStatus !== AgentStatus.NEEDS_INPUT) return null;
+      [kind, verb] = ["agent-done", "Finished"];
+      break;
+    case AgentStatus.DONE:
+      // "stopped": stop_agent on a daemon from before ended_on_purpose.
+      if (a.endedOnPurpose || a.statusDetail === "stopped" || prevStatus === AgentStatus.IDLE) return null;
+      [kind, verb] = ["agent-done", "Finished"];
+      break;
+    case AgentStatus.ERROR:
+      if (a.endedOnPurpose) return null;
+      [kind, verb] = ["agent-error", "Failed"];
+      break;
+    default:
+      return null;
+  }
+  const child = a.parentAgentId !== "" || !!state.sessions.get(a.sessionId)?.parentSessionId;
+  if (kind === "agent-done" && child && !opts.notifyChildFinished) return null;
+  const detail = a.statusDetail;
   return {
     id: `${machine}:agent:${a.id}:${a.status}:${a.updatedAtUnixMs}`,
-    kind: k.kind,
+    kind,
     machine,
-    title: `${name} ${k.verb}`,
-    where: a.instant ? "instant" : where(state, a.worktreeId),
-    detail: a.statusDetail || (a.prompt ? a.prompt.split("\n")[0]! : ""),
+    title: agentTitle(a, state),
+    verb,
+    where: a.instant ? "instant" : where(state, a.worktreeId) || (a.cwd ? baseName(a.cwd) : ""),
+    detail: detail || (a.title ? "" : (a.prompt.split("\n")[0] ?? "")),
     atUnixMs: now,
     target: { kind: "session", machine, worktreeId: a.worktreeId, sessionId: a.sessionId },
+    group: `${machine}:agent:${a.id}`,
   };
 }
 
@@ -96,21 +143,23 @@ function prNotices(machine: string, state: StoreState, prev: WorktreePullRequest
   if (!a || !b || a.number !== b.number) return [];
   const base = {
     machine,
+    title: b.title ? `#${b.number} ${b.title}` : `#${b.number}`,
     where: where(state, next.worktreeId),
     atUnixMs: now,
     target: { kind: "worktree" as const, machine, worktreeId: next.worktreeId },
+    group: `${machine}:pr:${next.worktreeId}:${b.number}`,
   };
   const stamp = `${machine}:pr:${next.worktreeId}:${b.number}`;
   const out: Notice[] = [];
   if (b.checksState !== a.checksState) {
     if (b.checksState === ChecksState.FAILURE) {
-      out.push({ ...base, id: `${stamp}:checks:fail:${b.updatedAtUnixMs}`, kind: "checks-failing", title: `Checks failing on #${b.number}`, detail: `${b.checksFailed} of ${b.checksTotal} failed · ${b.title}` });
+      out.push({ ...base, id: `${stamp}:checks:fail:${b.updatedAtUnixMs}`, kind: "checks-failing", verb: "Checks failing", detail: `${b.checksFailed} of ${b.checksTotal} checks failed` });
     } else if (b.checksState === ChecksState.SUCCESS && (a.checksState === ChecksState.PENDING || a.checksState === ChecksState.FAILURE)) {
-      out.push({ ...base, id: `${stamp}:checks:pass:${b.updatedAtUnixMs}`, kind: "checks-passing", title: `Checks passing on #${b.number}`, detail: b.title });
+      out.push({ ...base, id: `${stamp}:checks:pass:${b.updatedAtUnixMs}`, kind: "checks-passing", verb: "Checks passing", detail: "" });
     }
   }
   if (b.reviewDecision === ReviewDecision.CHANGES_REQUESTED && a.reviewDecision !== ReviewDecision.CHANGES_REQUESTED) {
-    out.push({ ...base, id: `${stamp}:review:${b.updatedAtUnixMs}`, kind: "changes-requested", title: `Changes requested on #${b.number}`, detail: b.title });
+    out.push({ ...base, id: `${stamp}:review:${b.updatedAtUnixMs}`, kind: "changes-requested", verb: "Changes requested", detail: "" });
   }
   return out;
 }
@@ -125,8 +174,9 @@ function transferNotice(machine: string, prev: Transfer | undefined, t: Transfer
     id: `${machine}:transfer:${t.id}:${t.state}`,
     kind: done ? "transfer-done" : "transfer-failed",
     machine,
-    title: done ? "Copy finished" : "Copy failed",
-    where: baseName(t.srcPath),
+    title: baseName(t.srcPath),
+    verb: done ? "Copied" : "Copy failed",
+    where: "",
     detail: done ? "" : t.error,
     route: [t.srcMachine, t.dstMachine],
     atUnixMs: now,
@@ -142,19 +192,21 @@ function transferNotice(machine: string, prev: Transfer | undefined, t: Transfer
 function messageNotice(machine: string, state: StoreState, m: OrchestrationMessage, now: number): Notice | null {
   const d = state.dispatches.get(m.dispatchId);
   let kind: NoticeKind;
-  let title = m.subject;
+  let verb: string;
   switch (m.type) {
     case OrchestrationMessageType.WORKER_DONE:
       kind = d?.status === DispatchStatus.FAILED ? "worker-failed" : "worker-done";
+      verb = kind === "worker-failed" ? "Worker failed" : "Worker finished";
       break;
     case OrchestrationMessageType.QUESTION:
     case OrchestrationMessageType.ESCALATION:
       kind = "worker-question";
-      title = `Worker asks: ${m.subject}`;
+      verb = m.type === OrchestrationMessageType.ESCALATION ? "Worker is blocked" : "Worker asks";
       break;
     case OrchestrationMessageType.SYSTEM:
       // Aven settled the dispatch: stopped reads as done, the rest failed.
       kind = d?.status === DispatchStatus.STOPPED || d?.status === DispatchStatus.DONE ? "worker-done" : "worker-failed";
+      verb = d?.status === DispatchStatus.STOPPED ? "Worker stopped" : kind === "worker-done" ? "Worker finished" : "Worker failed";
       break;
     default:
       return null;
@@ -162,14 +214,19 @@ function messageNotice(machine: string, state: StoreState, m: OrchestrationMessa
   const coord = m.toAgentId ? state.agents.get(m.toAgentId) : undefined;
   const sessionId = coord?.sessionId ?? m.toSessionId;
   const worktreeId = coord?.worktreeId ?? state.sessions.get(m.toSessionId)?.worktreeId ?? "";
+  const subject = m.subject.trim();
+  const title = d?.taskTitle || subject;
+  const body = m.body.trim().split("\n")[0] ?? "";
+  // The subject when it says more than the task title; else the body's first line (a question's body is often its subject again).
+  const detail = subject && subject !== title && !subject.endsWith(`: ${title}`) ? subject : body !== subject ? body : "";
   return {
     id: `${machine}:msg:${m.id}`,
     kind,
     machine,
     title,
+    verb,
     where: d ? where(state, d.worktreeId) : "",
-    // A question's body is usually its subject again: no second copy.
-    detail: m.body.trim() === m.subject.trim() ? "" : (m.body.split("\n")[0] ?? ""),
+    detail,
     atUnixMs: now,
     target: sessionId ? { kind: "session", machine, worktreeId, sessionId } : { kind: "worktree", machine, worktreeId: d?.worktreeId ?? worktreeId },
   };
@@ -180,13 +237,14 @@ function messageNotice(machine: string, state: StoreState, m: OrchestrationMessa
  * listing has loaded, so connecting (or a machine joining) is never news;
  * after that, a re-listing that finds the same state adds nothing.
  */
-export function deriveNotices(machine: string, prev: StoreState | undefined, next: StoreState, now = Date.now()): Notice[] {
+export function deriveNotices(machine: string, prev: StoreState | undefined, next: StoreState, now = Date.now(), opts: NoticeOptions = {}): Notice[] {
   if (!prev?.loaded || !next.loaded || prev === next) return [];
   const out: Notice[] = [];
   if (next.agents !== prev.agents) {
     for (const a of next.agents.values()) {
-      if (prev.agents.get(a.id)?.status === a.status) continue;
-      const n = agentNotice(machine, next, a, now);
+      const was = prev.agents.get(a.id)?.status;
+      if (was === a.status) continue;
+      const n = agentNotice(machine, next, was, a, now, opts);
       if (n) out.push(n);
     }
   }
@@ -212,13 +270,37 @@ export function deriveNotices(machine: string, prev: StoreState | undefined, nex
 /** The most notices kept in memory; older ones drop off. */
 export const MAX_NOTICES = 100;
 
-/** Adds fresh notices newest first, skipping ids already there. */
-export function addNotices(list: readonly Notice[], fresh: readonly Notice[]): readonly Notice[] {
+/**
+ * Adds fresh notices newest first, skipping ids already there. A notice
+ * with a group replaces the group's older unread row (its latest state
+ * wins) and counts it; a read row stays as it was.
+ */
+export function addNotices(list: readonly Notice[], fresh: readonly Notice[], unread: (n: Notice) => boolean = () => true): readonly Notice[] {
   if (fresh.length === 0) return list;
   const seen = new Set(list.map((n) => n.id));
-  const add = fresh.filter((n) => !seen.has(n.id) && (seen.add(n.id), true));
+  let rest = list;
+  const add: Notice[] = [];
+  for (const n of fresh) {
+    if (seen.has(n.id)) continue;
+    seen.add(n.id);
+    let count = 1;
+    if (n.group) {
+      const i = add.findIndex((x) => x.group === n.group);
+      if (i >= 0) {
+        count += add[i]!.count ?? 1;
+        add.splice(i, 1);
+      } else {
+        const old = rest.find((x) => x.group === n.group && unread(x));
+        if (old) {
+          count += old.count ?? 1;
+          rest = rest.filter((x) => x !== old);
+        }
+      }
+    }
+    add.push(count > 1 ? { ...n, count } : n);
+  }
   if (add.length === 0) return list;
-  return [...add.reverse(), ...list].slice(0, MAX_NOTICES);
+  return [...add.reverse(), ...rest].slice(0, MAX_NOTICES);
 }
 
 /** Which notices the user has seen: everything up to readAt, plus ones opened since. */

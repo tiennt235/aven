@@ -69,11 +69,18 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
 
 ## 5. Notifications and reply-to-agent
 
-- On `agent_upserted`, a change into needs input, idle after work ("finished its turn"), done
-  or error is held for 1.5 s (a quick flap back to working sends nothing), then sent to the
-  project's topic: state, agent (profile or kind), worktree, status detail and the last lines
-  of the terminal (20 for needs input in `<pre>`, 10 collapsed in an expandable quote for
-  done), ANSI stripped and secrets scrubbed with the log scrubber's patterns plus bot tokens.
+- On `agent_upserted`, a change into needs input, idle after work ("Finished"), done or
+  error is held for 1.5 s (a quick flap back to working sends nothing), then sent to the
+  project's topic: state, the agent's title (Agent.title, else profile or kind), worktree,
+  status detail (what it asks, the first sentence of its reply, the error) and, for a finished
+  turn, the CLI's reply (Agent.last_message) in an expandable quote; without a reply, the last
+  lines of the terminal (20 for needs input in `<pre>`, 10 collapsed in an expandable quote
+  for done), ANSI stripped and secrets scrubbed with the log scrubber's patterns plus bot
+  tokens.
+- Not sent, as in the app's notifications: an end someone caused on purpose
+  (Agent.ended_on_purpose), an exit right after a finished turn, and a finished turn or exit
+  of an agent another agent started (parent_agent_id): its parent handles that. Claude Code's
+  idle reminder does not change an idle agent's status, so it sends nothing.
 - One message per agent per state change. A change within a minute of the agent's last message
   edits that message instead of sending another.
 - Buttons on needs input: **Show more** (60 lines), one button per option when the prompt is a
@@ -85,6 +92,11 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
   with a button), `/new <project> <name> [prompt]` (a card: Run makes the worktree and starts
   Claude Code in it), `/clear` (new assistant thread here), `/help`. An agent is named by its
   id, the end of its id, its worktree, or its profile/kind when that is unique.
+- `/agents`: needs input first, then running, idle, and those finished in the last 6 hours
+  (not ones ended on purpose). Each entry: **title** · worktree · age, the short id as a code
+  tag for commands, then its state and status detail ("Needs input: Allow Bash: pnpm test").
+  Agents another agent started fold into it ("+3 sessions it opened"); with nothing live it
+  says "Nothing running." and how many finished today.
 
 ## 6. Ask Aven
 

@@ -11,7 +11,7 @@ export function kindName(kind: string, kinds?: readonly AgentKind[]): string {
   return kinds?.find((k) => k.id === kind)?.displayName || kind;
 }
 
-/** What an agent is called on Home: its profile's name, else its kind's display name. */
+/** What an agent is called on Home: its title (name, CLI session title, first prompt), else its profile's name, else its kind's display name. */
 export function agentName(a: Agent, kinds?: readonly AgentKind[]): string {
-  return a.profile || kindName(a.kind, kinds);
+  return a.title || a.profile || kindName(a.kind, kinds);
 }

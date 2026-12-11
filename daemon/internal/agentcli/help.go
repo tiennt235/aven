@@ -59,7 +59,7 @@ aven terminal close <terminal>
 `,
 	"agent": `aven agent list [--worktree W] [--mine]
 aven agent status <agent>
-aven agent start [--worktree current] [--kind claude-code|codex|gemini | --profile P] [--prompt T | --prompt-file F] [--keep]
+aven agent start [--worktree current] [--kind claude-code|codex|gemini | --profile P] [--prompt T | --prompt-file F] [--keep] [--name N]
 aven agent stop <agent|current>
   An agent started in your own worktree opens beside your terminal, like
   terminal open, and closes by itself when it exits with status 0

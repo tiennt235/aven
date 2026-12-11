@@ -81,7 +81,9 @@ describe("Worker notices", () => {
     fireEvent.click(bell());
     const panel = within(sidebar()).getByRole("dialog", { name: /^Notifications/ });
     const rows = [...panel.querySelectorAll<HTMLButtonElement>(".notice")];
-    expect(rows.map((n) => n.querySelector(".notice-title")?.textContent)).toEqual(["Done: Add redirect tests (unread)", "Worker asks: Keep the old API? (unread)"]);
+    expect(rows.map((n) => n.querySelector(".notice-head")?.textContent)).toEqual(["Add redirect tests (unread)", "Add redirect tests (unread)"]);
+    expect(rows.map((n) => n.querySelector(".notice-verb")?.textContent)).toEqual(["Worker finished", "Worker asks"]);
+    expect(rows[1]!.querySelector(".notice-detail")?.textContent).toBe("Keep the old API?");
     expect(rows[0]!.textContent).toContain("aven / redirect-tests");
     expect(rows[0]!.textContent).toContain("Tests added.");
     fireEvent.click(rows[1]!);

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
@@ -136,7 +135,7 @@ const helpText = `<b>Aven on %s</b>
 Plain text asks the Aven assistant. In a project's topic it knows the project.
 Reply to an agent's message to type into its terminal.
 
-/agents: agents and their state
+/agents: what agents wait on, run and finished
 /worktrees [project]: worktrees
 /read &lt;agent&gt; [lines]: the agent's terminal
 /stop &lt;agent&gt;: stop an agent (asks first)
@@ -190,32 +189,23 @@ func (s *Service) cmdAgents(ctx context.Context, api *API, m *Message, project s
 		s.fail(ctx, api, m, err)
 		return
 	}
-	day := s.now().Add(-24 * time.Hour).UnixMilli()
-	var lines []string
-	agents := append([]*avenv1.Agent(nil), w.agents...)
-	sort.SliceStable(agents, func(i, j int) bool { return agents[i].GetUpdatedAtUnixMs() > agents[j].GetUpdatedAtUnixMs() })
-	for _, a := range agents {
-		p := w.agentProject(a)
-		if project != "" && (p == nil || p.GetId() != project) {
-			continue
+	var agents []*avenv1.Agent
+	for _, a := range w.agents {
+		if p := w.agentProject(a); project == "" || p != nil && p.GetId() == project {
+			agents = append(agents, a)
 		}
-		if !live(a) && a.GetUpdatedAtUnixMs() < day {
-			continue
-		}
-		where := worktreeLabel(w.worktrees[a.GetWorktreeId()])
-		if a.GetInstant() || where == "" {
-			where = "instant"
-		}
-		if project == "" && p != nil {
-			where = p.GetName() + " / " + where
-		}
-		lines = append(lines, fmt.Sprintf("<b>%s</b> · %s · <code>%s</code> · <code>%s</code>", esc(stateWord(a.GetStatus())), esc(agentName(a)), esc(where), shortID(a.GetId())))
 	}
-	if len(lines) == 0 {
-		_, _ = s.reply(ctx, api, m, "No agents running, and none ended in the last day.", nil)
-		return
+	where := func(a *avenv1.Agent) string {
+		wt := worktreeLabel(w.worktrees[a.GetWorktreeId()])
+		if a.GetInstant() || wt == "" {
+			wt = "instant"
+		}
+		if p := w.agentProject(a); project == "" && p != nil {
+			wt = p.GetName() + " / " + wt
+		}
+		return wt
 	}
-	s.replyLines(ctx, api, m, lines)
+	s.replyLines(ctx, api, m, formatAgentList(agents, where, s.now()))
 }
 
 // replyLines replies with lines, split over messages under the limit.

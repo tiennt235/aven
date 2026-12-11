@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/agents.proto.
  */
 export const file_aven_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKBAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCSIyCg1BZ2VudEtpbmRMaXN0EiEKBWtpbmRzGAEgAygLMhIuYXZlbi52MS5BZ2VudEtpbmQiFwoVTGlzdEFnZW50S2luZHNSZXF1ZXN0IuUDCgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC3dvcmt0cmVlX2lkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSJAoGc3RhdHVzGAUgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAYgASgJEg4KBnByb21wdBgHIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYCCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAkgASgDEhcKD3RyYW5zY3JpcHRfcGF0aBgKIAEoCRIPCgdwcm9maWxlGAsgASgJEg8KB2luc3RhbnQYDCABKAgSCwoDY3dkGA0gASgJEhgKEHNraXBfcGVybWlzc2lvbnMYDiABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYDyABKA0SDAoEYXJndhgQIAMoCRIWCg5jbGlfc2Vzc2lvbl9pZBgRIAEoCRIRCglyZXN1bWFibGUYEiABKAgSGAoQZW5kZWRfYnlfcmVzdGFydBgTIAEoCBIrCgpzZXR1cF93YWl0GBQgASgOMhcuYXZlbi52MS5BZ2VudFNldHVwV2FpdBIXCg9wYXJlbnRfYWdlbnRfaWQYFSABKAkiRAoUU3RhcnRBZ2VudE5vd1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEY29scxgCIAEoDRIMCgRyb3dzGAMgASgNIisKCUFnZW50TGlzdBIeCgZhZ2VudHMYASADKAsyDi5hdmVuLnYxLkFnZW50IjkKEUxpc3RBZ2VudHNSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg8KB2luc3RhbnQYAiABKAgilQIKEVN0YXJ0QWdlbnRSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEgwKBGtpbmQYAiABKAkSDgoGcHJvbXB0GAMgASgJEgwKBGFyZ3YYBCADKAkSDAoEY29scxgFIAEoDRIMCgRyb3dzGAYgASgNEg8KB3Byb2ZpbGUYByABKAkSCwoDY3dkGAggASgJEg8KB2luc3RhbnQYCSABKAgSHQoQc2tpcF9wZXJtaXNzaW9ucxgKIAEoCEgAiAEBEhcKD3BhcmVudF9hZ2VudF9pZBgLIAEoCRIZChFwYXJlbnRfc2Vzc2lvbl9pZBgMIAEoCRIMCgRrZWVwGA0gASgIQhMKEV9za2lwX3Blcm1pc3Npb25zIiQKEFN0b3BBZ2VudFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiUwoTUmVzdGFydEFnZW50UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIOCgZyZXN1bWUYAiABKAgSDAoEY29scxgDIAEoDRIMCgRyb3dzGAQgASgNIk8KFlJlcG9ydEFnZW50SG9va1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFZXZlbnQYAiABKAkSFAoMcGF5bG9hZF9qc29uGAMgASgMIhkKF0dldEFnZW50U2V0dGluZ3NSZXF1ZXN0Ik0KF1NldEFnZW50U2V0dGluZ3NSZXF1ZXN0Eh0KEHNraXBfcGVybWlzc2lvbnMYASABKAhIAIgBAUITChFfc2tpcF9wZXJtaXNzaW9ucyIpCg1BZ2VudFNldHRpbmdzEhgKEHNraXBfcGVybWlzc2lvbnMYASABKAgqxAEKC0FnZW50U3RhdHVzEhwKGEFHRU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEhkKFUFHRU5UX1NUQVRVU19TVEFSVElORxABEhgKFEFHRU5UX1NUQVRVU19XT1JLSU5HEAISHAoYQUdFTlRfU1RBVFVTX05FRURTX0lOUFVUEAMSFQoRQUdFTlRfU1RBVFVTX0lETEUQBBIVChFBR0VOVF9TVEFUVVNfRE9ORRAFEhYKEkFHRU5UX1NUQVRVU19FUlJPUhAGKm0KDkFnZW50U2V0dXBXYWl0EiAKHEFHRU5UX1NFVFVQX1dBSVRfVU5TUEVDSUZJRUQQABIcChhBR0VOVF9TRVRVUF9XQUlUX1dBSVRJTkcQARIbChdBR0VOVF9TRVRVUF9XQUlUX0ZBSUxFRBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKBAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCSIyCg1BZ2VudEtpbmRMaXN0EiEKBWtpbmRzGAEgAygLMhIuYXZlbi52MS5BZ2VudEtpbmQiFwoVTGlzdEFnZW50S2luZHNSZXF1ZXN0IrIECgVBZ2VudBIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhMKC3dvcmt0cmVlX2lkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSJAoGc3RhdHVzGAUgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAYgASgJEg4KBnByb21wdBgHIAEoCRIaChJzdGFydGVkX2F0X3VuaXhfbXMYCCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAkgASgDEhcKD3RyYW5zY3JpcHRfcGF0aBgKIAEoCRIPCgdwcm9maWxlGAsgASgJEg8KB2luc3RhbnQYDCABKAgSCwoDY3dkGA0gASgJEhgKEHNraXBfcGVybWlzc2lvbnMYDiABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYDyABKA0SDAoEYXJndhgQIAMoCRIWCg5jbGlfc2Vzc2lvbl9pZBgRIAEoCRIRCglyZXN1bWFibGUYEiABKAgSGAoQZW5kZWRfYnlfcmVzdGFydBgTIAEoCBIrCgpzZXR1cF93YWl0GBQgASgOMhcuYXZlbi52MS5BZ2VudFNldHVwV2FpdBIXCg9wYXJlbnRfYWdlbnRfaWQYFSABKAkSDAoEbmFtZRgWIAEoCRINCgV0aXRsZRgXIAEoCRIUCgxsYXN0X21lc3NhZ2UYGCABKAkSGAoQZW5kZWRfb25fcHVycG9zZRgZIAEoCCJEChRTdGFydEFnZW50Tm93UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRjb2xzGAIgASgNEgwKBHJvd3MYAyABKA0iKwoJQWdlbnRMaXN0Eh4KBmFnZW50cxgBIAMoCzIOLmF2ZW4udjEuQWdlbnQiOQoRTGlzdEFnZW50c1JlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDwoHaW5zdGFudBgCIAEoCCKjAgoRU3RhcnRBZ2VudFJlcXVlc3QSEwoLd29ya3RyZWVfaWQYASABKAkSDAoEa2luZBgCIAEoCRIOCgZwcm9tcHQYAyABKAkSDAoEYXJndhgEIAMoCRIMCgRjb2xzGAUgASgNEgwKBHJvd3MYBiABKA0SDwoHcHJvZmlsZRgHIAEoCRILCgNjd2QYCCABKAkSDwoHaW5zdGFudBgJIAEoCBIdChBza2lwX3Blcm1pc3Npb25zGAogASgISACIAQESFwoPcGFyZW50X2FnZW50X2lkGAsgASgJEhkKEXBhcmVudF9zZXNzaW9uX2lkGAwgASgJEgwKBGtlZXAYDSABKAgSDAoEbmFtZRgOIAEoCUITChFfc2tpcF9wZXJtaXNzaW9ucyIkChBTdG9wQWdlbnRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIlMKE1Jlc3RhcnRBZ2VudFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDgoGcmVzdW1lGAIgASgIEgwKBGNvbHMYAyABKA0SDAoEcm93cxgEIAEoDSJPChZSZXBvcnRBZ2VudEhvb2tSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWV2ZW50GAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoDCIZChdHZXRBZ2VudFNldHRpbmdzUmVxdWVzdCJNChdTZXRBZ2VudFNldHRpbmdzUmVxdWVzdBIdChBza2lwX3Blcm1pc3Npb25zGAEgASgISACIAQFCEwoRX3NraXBfcGVybWlzc2lvbnMiKQoNQWdlbnRTZXR0aW5ncxIYChBza2lwX3Blcm1pc3Npb25zGAEgASgIKsQBCgtBZ2VudFN0YXR1cxIcChhBR0VOVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVBR0VOVF9TVEFUVVNfU1RBUlRJTkcQARIYChRBR0VOVF9TVEFUVVNfV09SS0lORxACEhwKGEFHRU5UX1NUQVRVU19ORUVEU19JTlBVVBADEhUKEUFHRU5UX1NUQVRVU19JRExFEAQSFQoRQUdFTlRfU1RBVFVTX0RPTkUQBRIWChJBR0VOVF9TVEFUVVNfRVJST1IQBiptCg5BZ2VudFNldHVwV2FpdBIgChxBR0VOVF9TRVRVUF9XQUlUX1VOU1BFQ0lGSUVEEAASHAoYQUdFTlRfU0VUVVBfV0FJVF9XQUlUSU5HEAESGwoXQUdFTlRfU0VUVVBfV0FJVF9GQUlMRUQQAkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
@@ -123,7 +123,10 @@ export type Agent = Message<"aven.v1.Agent"> & {
   status: AgentStatus;
 
   /**
-   * Short human text, e.g. the permission being asked for.
+   * Short human text for the status, the body of its notifications:
+   * what it asks for (NEEDS_INPUT: "Allow Bash: pnpm test", a question),
+   * the first sentence of its last reply (IDLE after a turn), or the
+   * error (ERROR).
    *
    * @generated from field: string status_detail = 6;
    */
@@ -238,6 +241,46 @@ export type Agent = Message<"aven.v1.Agent"> & {
    * @generated from field: string parent_agent_id = 21;
    */
   parentAgentId: string;
+
+  /**
+   * The name it was started with: `aven agent start --name`, or the task
+   * title of an orchestration worker. Empty when none was given.
+   *
+   * @generated from field: string name = 22;
+   */
+  name: string;
+
+  /**
+   * What the agent works on, for lists and notifications: its name when
+   * set, else the CLI's own session title (Claude Code: the transcript's
+   * custom-title, else its ai-title), else its first prompt cut to about
+   * 60 characters. Updated as a better source appears; empty until one
+   * does.
+   *
+   * @generated from field: string title = 23;
+   */
+  title: string;
+
+  /**
+   * The CLI's last reply when its turn ended (Claude Code: the Stop hook's
+   * last_assistant_message, else the last assistant text in the
+   * transcript; Codex: the notify payload's last-assistant-message), cut
+   * to 2000 characters. status_detail then holds its first sentence.
+   *
+   * @generated from field: string last_message = 24;
+   */
+  lastMessage: string;
+
+  /**
+   * The run was ended on purpose: stop_agent (the app's Stop, `aven agent
+   * stop`, an orchestration stop), its terminal closed (Session.ended_by
+   * CLOSED: kill_session, `aven terminal close`; status DONE "closed"), or
+   * its terminal forgotten while it ran.
+   * Clients do not announce such an end as "finished". Cleared on restart.
+   *
+   * @generated from field: bool ended_on_purpose = 25;
+   */
+  endedOnPurpose: boolean;
 };
 
 /**
@@ -417,6 +460,14 @@ export type StartAgentRequest = Message<"aven.v1.StartAgentRequest"> & {
    * @generated from field: bool keep = 13;
    */
   keep: boolean;
+
+  /**
+   * `aven agent start --name`, or an orchestration task title: becomes
+   * Agent.name and Agent.title.
+   *
+   * @generated from field: string name = 14;
+   */
+  name: string;
 };
 
 /**

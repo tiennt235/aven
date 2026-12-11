@@ -839,6 +839,7 @@ func (r *runner) agent(ctx context.Context, sub string, args []string) error {
 		prompt := fs.String("prompt", "", "")
 		promptFile := fs.String("prompt-file", "", "")
 		keep := fs.Bool("keep", false, "")
+		name := fs.String("name", "", "")
 		if _, err := parse(fs, args); err != nil {
 			return err
 		}
@@ -853,7 +854,7 @@ func (r *runner) agent(ctx context.Context, sub string, args []string) error {
 			*prompt = string(b)
 		}
 		f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_StartAgent{StartAgent: &avenv1.StartAgentRequest{
-			WorktreeId: *worktree, Kind: *kind, Profile: *profile, Prompt: *prompt, Keep: *keep,
+			WorktreeId: *worktree, Kind: *kind, Profile: *profile, Prompt: *prompt, Keep: *keep, Name: *name,
 		}}})
 		if err != nil {
 			return err

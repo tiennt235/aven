@@ -500,7 +500,7 @@ export class FakeDaemon {
     };
   }
 
-  setAgentStatus(id: string, status: AgentStatus, detail = "", more: Partial<Pick<Agent, "runningSubagents">> = {}): void {
+  setAgentStatus(id: string, status: AgentStatus, detail = "", more: Partial<Pick<Agent, "runningSubagents" | "title" | "lastMessage" | "endedOnPurpose">> = {}): void {
     const a = this.agents.get(id);
     if (!a) return;
     const next = create(AgentSchema, { ...a, status, statusDetail: detail, ...more, updatedAtUnixMs: BigInt(Date.now()) });
@@ -1286,7 +1286,7 @@ export class FakeDaemon {
       case "stopAgent": {
         const a = this.agents.get(x.value.agentId);
         if (!a) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
-        this.setAgentStatus(a.id, AgentStatus.DONE);
+        this.setAgentStatus(a.id, AgentStatus.DONE, "stopped", { endedOnPurpose: true });
         this.closeSession(a.sessionId, 129);
         return ok;
       }

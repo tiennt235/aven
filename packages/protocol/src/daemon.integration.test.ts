@@ -696,6 +696,31 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.stopAgent(a.id);
   });
 
+  it.skipIf(win)("gives an agent a title and says what it asks and did, from its hooks", async () => {
+    const cwd = mkdtempSync(join(dir, "notice-"));
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd, name: "Fix the login redirect loop" });
+    expect([a.name, a.title]).toEqual(["Fix the login redirect loop", "Fix the login redirect loop"]);
+    const hook = (event: string, payload: object) =>
+      execFileSync(bin, ["hook", event], { input: JSON.stringify(payload), env: { ...process.env, AVEN_AGENT_ID: a.id, AVEN_SOCKET: sock } });
+    const get = async () => (await client.listAgents({ instant: true })).find((x) => x.id === a.id);
+    hook("PermissionRequest", { tool_name: "Bash", tool_input: { command: "pnpm test --filter auth" } });
+    expect((await get())?.statusDetail).toBe("Allow Bash: pnpm test --filter auth");
+    hook("PreToolUse", { tool_name: "Bash" });
+    hook("Stop", { last_assistant_message: "Fixed the loop: the cookie path was wrong. Added a test." });
+    const done = await get();
+    expect([done?.status, done?.statusDetail, done?.lastMessage]).toEqual([
+      AgentStatus.IDLE,
+      "Fixed the loop: the cookie path was wrong.",
+      "Fixed the loop: the cookie path was wrong. Added a test.",
+    ]);
+    // The idle reminder leaves it idle.
+    hook("Notification", { message: "Claude is waiting for your input", notification_type: "idle_prompt" });
+    expect((await get())?.status).toBe(AgentStatus.IDLE);
+    await client.stopAgent(a.id);
+    await until(async () => (await get())?.status === AgentStatus.DONE);
+    expect((await get())?.endedOnPurpose).toBe(true);
+  });
+
   // Polls cond every 50 ms for up to 5 s.
   async function until(cond: () => Promise<boolean>): Promise<void> {
     for (let i = 0; i < 100; i++) {

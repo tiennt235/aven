@@ -267,6 +267,7 @@ func (s *Service) WorkerStart(ctx context.Context, c *caller, r *avenv1.WorkerSt
 		Kind:          kind,
 		Profile:       profile,
 		Prompt:        Preamble(d, depth < MaxDepth) + r.GetSpec(),
+		Name:          title,
 		ParentAgentId: c.agentID, ParentSessionId: c.sessionID, Keep: r.GetKeep(),
 	})
 	if err != nil {

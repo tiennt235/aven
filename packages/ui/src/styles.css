@@ -253,12 +253,14 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 .drop-targets { border-top: 1px solid var(--border); margin: 6px -8px 0; padding: 8px 8px 0; }
 /* Notification inbox (bottom row). */
 .inbox-btn .badge { flex: none; }
-.inbox-root .popover { width: 360px; max-height: min(480px, 70vh); padding: 0; display: flex; flex-direction: column; }
+/* Only the list scrolls: the popover clips and the head stays put. */
+.inbox-root .popover { width: 380px; max-height: min(520px, 70vh); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.inbox-head { flex: none; }
 .inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--border); }
 /* A panel title, not a sidebar group label: the popover sits inside .sidebar, whose h2 rule is micro caps. */
 .inbox-head h2, .sidebar .inbox-head h2 { margin: 0; padding: 0; font-size: var(--text-md); font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--foreground); }
 .inbox-root .state-block { margin: 12px; }
-.notice-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; }
+.notice-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
 .notice {
   display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 8px; align-items: start;
   width: 100%; padding: 8px; border: 0; border-radius: var(--radius-md); background: transparent;
@@ -270,9 +272,16 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 .notice-mark.bad { color: var(--danger); }
 .notice-mark.good { color: var(--success); }
 .notice-mark.warn { color: var(--warning); }
-.notice-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.notice-title { font-size: var(--text-sm); color: var(--foreground); }
+.notice-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.notice-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; line-height: 18px; }
+.notice-title { min-width: 0; font-size: var(--text-sm); color: var(--foreground); }
 .notice.unread .notice-title { font-weight: 600; }
+.notice-count { flex: none; font-size: var(--text-xs); font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.notice-verb { color: var(--foreground); font-weight: 500; }
+.notice-verb.bad { color: var(--danger); }
+.notice-where .mono { font-size: var(--text-xs); }
+/* What it did or wants: at most two lines. */
+.notice-detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--muted-foreground); }
 .notice-age { font-variant-numeric: tabular-nums; line-height: 18px; }
 .notice.unread .notice-age::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--aven-accent); vertical-align: 1px; }
 

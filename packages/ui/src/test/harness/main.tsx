@@ -43,6 +43,53 @@ if (params.has("workers")) {
     daemon.addMessage({ type: OrchestrationMessageType.WORKER_DONE, dispatchId: [...daemon.dispatches.values()][0]!.id, subject: "Done: Fix the login page copy", body: "Copy fixed in three places; tests pass.", toAgentId: coord.id });
   }, 2500);
 }
+// ?notices: after load, a realistic mix of agent, PR and worker events for the notifications
+// inbox, noise included (a stop on purpose, an agent-opened session finishing, Claude Code's
+// idle reminder). ?notices=many repeats it for a long, scrolling list.
+if (params.has("notices")) {
+  const wts = [...daemon.worktrees.values()];
+  const pick = (i: number) => wts[i % wts.length]!;
+  const set = (id: string, st: AgentStatus, detail: string, more: object = {}) => daemon.setAgentStatus(id, st, detail, more as never);
+  const rounds = params.get("notices") === "many" ? 4 : 1;
+  const agents = Array.from({ length: rounds }, (_, r) => {
+    const mk = (i: number, title: string, extra: object = {}) => {
+      const a = daemon.addAgent({ worktreeId: pick(i + r).id, kind: "claude-code", status: AgentStatus.WORKING, ...extra } as never);
+      return { a, t: { title: r ? `${title} (${r + 1})` : title } };
+    };
+    return {
+      loop: mk(0, "Fix the login redirect loop"),
+      notif: mk(1, "Notifications that say something"),
+      cache: mk(2, "Pick a cache for the usage poller"),
+      docs: mk(3, "Regenerate the docs screenshots", { kind: "codex" }),
+      stop: mk(4, "Spike: xterm WebGL on low-DPI screens"),
+      child: mk(0, "Add redirect tests for the login flow", { parentAgentId: "agt_coordinator" }),
+      idle: mk(1, "Review PR #131"),
+      long: mk(2, "Telegram /agents grouping"),
+    };
+  });
+  setTimeout(() => {
+    for (const x of agents) {
+      set(x.loop.a.id, AgentStatus.NEEDS_INPUT, "Allow Bash: pnpm test --filter @aven/ui -- notifications", x.loop.t);
+      set(x.loop.a.id, AgentStatus.WORKING, "", x.loop.t);
+      set(x.loop.a.id, AgentStatus.IDLE, "Fixed the loop: the session cookie was set on /auth instead of /, so every request bounced back to /login.", x.loop.t);
+      set(x.notif.a.id, AgentStatus.NEEDS_INPUT, "Allow Edit: packages/ui/src/notifications.ts", x.notif.t);
+      set(x.cache.a.id, AgentStatus.NEEDS_INPUT, "Which cache should the usage poller use: an in-memory LRU, or SQLite so it survives a daemon restart?", x.cache.t);
+      set(x.docs.a.id, AgentStatus.ERROR, "API Error: Rate limit reached", x.docs.t);
+      set(x.stop.a.id, AgentStatus.DONE, "stopped", { ...x.stop.t, endedOnPurpose: true });
+      set(x.child.a.id, AgentStatus.IDLE, "Added 6 redirect tests; all pass.", x.child.t);
+      set(x.idle.a.id, AgentStatus.IDLE, "Reviewed #131: two comments on the polling interval.", x.idle.t);
+      set(x.idle.a.id, AgentStatus.NEEDS_INPUT, "Claude is waiting for your input", x.idle.t);
+      set(
+        x.long.a.id,
+        AgentStatus.IDLE,
+        "Grouped /agents by state: needs input first, then running, idle and the ones finished in the last six hours, with agent-opened sessions folded into their parent as a count.",
+        x.long.t,
+      );
+    }
+    const prWt = [...daemon.prs.entries()].find(([, p]) => p.pullRequest?.number === 131)?.[0];
+    if (prWt) daemon.setPr(prWt, { ...daemon.prs.get(prWt)!.pullRequest!, checksState: 3 /* SUCCESS */, checksPassed: 6, checksPending: 0 } as never);
+  }, 2500);
+}
 // ?machine-update=waiting|waiting-error|failed|upgraded|restarted: build-01's avend is older than the host's in that state.
 const machineUpdate = params.get("machine-update");
 if (machineUpdate) {

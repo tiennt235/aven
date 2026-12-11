@@ -74,13 +74,14 @@ describe("deriveNotices", () => {
     expect(n).toMatchObject({
       kind: "needs-input",
       machine: "",
-      title: "Claude Code needs input",
+      title: "Claude Code",
+      verb: "Needs input",
       where: "aven / fix-login",
       detail: "Allow Bash(ls)?",
       atUnixMs: 1000,
       target: { kind: "session", machine: "", worktreeId: "w1", sessionId: "s1" },
     });
-    expect(deriveNotices("", before, state({ agents: [agent(AgentStatus.DONE)] }))[0]?.kind).toBe("agent-done");
+    expect(deriveNotices("", before, state({ agents: [agent(AgentStatus.DONE)] }))[0]).toMatchObject({ kind: "agent-done", verb: "Finished" });
     expect(deriveNotices("", before, state({ agents: [agent(AgentStatus.ERROR)] }))[0]?.kind).toBe("agent-error");
     // Working, idle and starting are not news.
     expect(deriveNotices("", state({ agents: [agent(AgentStatus.NEEDS_INPUT)] }), state({ agents: [agent(AgentStatus.WORKING)] }))).toEqual([]);
@@ -100,7 +101,14 @@ describe("deriveNotices", () => {
   it("reports PR checks turning failing or passing and changes requested, only on a PR already seen", () => {
     const pending = state({ prs: [pr(ChecksState.PENDING)] });
     const [fail] = deriveNotices("", pending, state({ prs: [pr(ChecksState.FAILURE)] }));
-    expect(fail).toMatchObject({ kind: "checks-failing", title: "Checks failing on #128", detail: "2 of 5 failed · Fix login", target: { kind: "worktree", worktreeId: "w1" } });
+    expect(fail).toMatchObject({
+      kind: "checks-failing",
+      title: "#128 Fix login",
+      verb: "Checks failing",
+      where: "aven / fix-login",
+      detail: "2 of 5 checks failed",
+      target: { kind: "worktree", worktreeId: "w1" },
+    });
     expect(deriveNotices("", pending, state({ prs: [pr(ChecksState.SUCCESS)] }))[0]?.kind).toBe("checks-passing");
     // From no checks to passing is not a change worth a notice.
     expect(deriveNotices("", state({ prs: [pr(ChecksState.NONE)] }), state({ prs: [pr(ChecksState.SUCCESS)] }))).toEqual([]);
@@ -114,12 +122,72 @@ describe("deriveNotices", () => {
   it("reports a copy finishing or failing once", () => {
     const running = state({ transfers: [transfer(TransferState.RUNNING)] });
     const [done] = deriveNotices("", running, state({ transfers: [transfer(TransferState.DONE)] }));
-    expect(done).toMatchObject({ kind: "transfer-done", where: "report.pdf", route: ["", "m1"], target: { kind: "transfers", transferId: "t1" } });
+    expect(done).toMatchObject({ kind: "transfer-done", title: "report.pdf", verb: "Copied", route: ["", "m1"], target: { kind: "transfers", transferId: "t1" } });
     const [failed] = deriveNotices("", running, state({ transfers: [transfer(TransferState.FAILED, "disk full")] }));
     expect(failed).toMatchObject({ kind: "transfer-failed", detail: "disk full" });
     const finished = state({ transfers: [transfer(TransferState.DONE)] });
     expect(deriveNotices("", finished, state({ transfers: [transfer(TransferState.DONE)] }))).toEqual([]);
     expect(deriveNotices("", running, state({ transfers: [transfer(TransferState.CANCELLED)] }))).toEqual([]);
+  });
+});
+
+describe("what agent notices say", () => {
+  const working = state({ agents: [agent(AgentStatus.WORKING, { title: "Fix the login redirect loop" })] });
+  const after = (extra: MessageInitShape<typeof AgentSchema>, status = AgentStatus.IDLE, opts = {}, before = working) =>
+    deriveNotices("", before, state({ agents: [agent(status, { title: "Fix the login redirect loop", updatedAtUnixMs: 11n, ...extra })] }), 1000, opts);
+
+  it("titles a finished turn by the agent and says what it did", () => {
+    const long = "Fixed the redirect loop: the session cookie was set on /auth instead of /, so every request bounced back to the login page.";
+    const [n] = after({ statusDetail: long });
+    expect(n).toMatchObject({ kind: "agent-done", title: "Fix the login redirect loop", verb: "Finished", where: "aven / fix-login", detail: long, group: ":agent:a1" });
+  });
+
+  it("says what a permission prompt or question asks", () => {
+    const ask = (detail: string) => after({ statusDetail: detail }, AgentStatus.NEEDS_INPUT)[0];
+    expect(ask("Allow Bash: pnpm test --filter auth")).toMatchObject({ verb: "Needs input", detail: "Allow Bash: pnpm test --filter auth" });
+    expect(ask("Allow Edit: src/auth.ts")?.detail).toBe("Allow Edit: src/auth.ts");
+    expect(ask("Allow WebFetch: https://example.com/docs")?.detail).toBe("Allow WebFetch: https://example.com/docs");
+    expect(ask("github: Pick a repo")?.detail).toBe("github: Pick a repo");
+  });
+
+  it("drops the idle reminder after a finished turn (older daemons)", () => {
+    const idle = state({ agents: [agent(AgentStatus.IDLE)] });
+    expect(after({ statusDetail: "Claude is waiting for your input" }, AgentStatus.NEEDS_INPUT, {}, idle)).toEqual([]);
+    // A real question after idle still counts.
+    expect(after({ statusDetail: "Allow Bash: ls" }, AgentStatus.NEEDS_INPUT, {}, idle)).toHaveLength(1);
+  });
+
+  it("drops an end caused on purpose, and an exit right after a finished turn", () => {
+    expect(after({ endedOnPurpose: true, statusDetail: "stopped" }, AgentStatus.DONE)).toEqual([]);
+    expect(after({ endedOnPurpose: true, statusDetail: "terminal session lost" }, AgentStatus.ERROR)).toEqual([]);
+    expect(after({ statusDetail: "stopped" }, AgentStatus.DONE)).toEqual([]); // a daemon from before ended_on_purpose
+    expect(after({}, AgentStatus.DONE, {}, state({ agents: [agent(AgentStatus.IDLE)] }))).toEqual([]);
+    // Idle without a turn before it (started, restarted) is not "finished".
+    expect(after({}, AgentStatus.IDLE, {}, state({ agents: [agent(AgentStatus.STARTING)] }))).toEqual([]);
+  });
+
+  it("keeps agent-opened sessions to questions and errors unless the setting is on", () => {
+    const child = { parentAgentId: "agt_parent" };
+    expect(after(child)).toEqual([]);
+    expect(after(child, AgentStatus.DONE)).toEqual([]);
+    expect(after(child, AgentStatus.NEEDS_INPUT)).toHaveLength(1);
+    expect(after(child, AgentStatus.ERROR)).toHaveLength(1);
+    expect(after(child, AgentStatus.IDLE, { notifyChildFinished: true })).toHaveLength(1);
+  });
+
+  it("never shows a worktree id", () => {
+    const gone = (extra: MessageInitShape<typeof AgentSchema>) =>
+      deriveNotices("", state({ agents: [agent(AgentStatus.WORKING, { worktreeId: "wt_c726mtdyhwxp", ...extra })] }), state({ agents: [agent(AgentStatus.NEEDS_INPUT, { worktreeId: "wt_c726mtdyhwxp", ...extra })] }))[0];
+    expect(gone({})?.where).toBe("");
+    expect(gone({ cwd: "/home/dev/aven" })?.where).toBe("aven");
+    const prGone = (p: WorktreePullRequest) => ({ ...p, worktreeId: "wt_c726mtdyhwxp" });
+    const [n] = deriveNotices("", state({ prs: [prGone(pr(ChecksState.PENDING))] }), state({ prs: [prGone(pr(ChecksState.SUCCESS))] }));
+    expect(n).toMatchObject({ title: "#128 Fix login", verb: "Checks passing", where: "" });
+  });
+
+  it("falls back to the kind and the first prompt line without a title", () => {
+    const [n] = deriveNotices("", state({ agents: [agent(AgentStatus.WORKING)] }), state({ agents: [agent(AgentStatus.ERROR, { prompt: "Review the PR\nmore", updatedAtUnixMs: 11n })] }));
+    expect(n).toMatchObject({ title: "Claude Code", verb: "Failed", detail: "Review the PR" });
   });
 });
 
@@ -140,7 +208,18 @@ describe("worker message notices", () => {
 });
 
 describe("addNotices", () => {
-  const n = (id: string, at = 1): Notice => ({ id, kind: "agent-done", machine: "", title: id, where: "", detail: "", atUnixMs: at, target: { kind: "transfers", transferId: "" } });
+  const n = (id: string, at = 1, group?: string): Notice => ({
+    id,
+    kind: "agent-done",
+    machine: "",
+    title: id,
+    verb: "Finished",
+    where: "",
+    detail: "",
+    atUnixMs: at,
+    target: { kind: "transfers", transferId: "" },
+    group,
+  });
 
   it("puts new ones first and drops repeats", () => {
     const a = addNotices([], [n("1"), n("2")]);
@@ -148,6 +227,26 @@ describe("addNotices", () => {
     const b = addNotices(a, [n("2"), n("3"), n("3")]);
     expect(b.map((x) => x.id)).toEqual(["3", "2", "1"]);
     expect(addNotices(b, [n("1")])).toBe(b);
+  });
+
+  it("collapses a group to its latest unread row, with a count", () => {
+    const a = addNotices([], [n("1", 1, "g"), n("x", 1), n("2", 2, "g")]);
+    expect(a.map((x) => [x.id, x.count ?? 1])).toEqual([
+      ["2", 2],
+      ["x", 1],
+    ]);
+    const b = addNotices(a, [n("3", 3, "g")]);
+    expect(b.map((x) => [x.id, x.count ?? 1])).toEqual([
+      ["3", 3],
+      ["x", 1],
+    ]);
+    // A read row stays; the next one starts a new count.
+    const c = addNotices(b, [n("4", 4, "g")], (x) => x.id !== "3");
+    expect(c.map((x) => [x.id, x.count ?? 1])).toEqual([
+      ["4", 1],
+      ["3", 3],
+      ["x", 1],
+    ]);
   });
 
   it("keeps at most MAX_NOTICES", () => {

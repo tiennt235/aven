@@ -90,12 +90,15 @@ func (s *Service) Restart(ctx context.Context, req *avenv1.RestartAgentRequest) 
 		claimed = true
 		a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_STARTING, detail
 		a.StartedAtUnixMs = s.now().UnixMilli()
-		a.EndedByRestart = false
+		a.EndedByRestart, a.EndedOnPurpose = false, false
 		a.SetupWait = avenv1.AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED
 		a.SkipPermissions = l.skip
 		if !req.GetResume() {
-			// A new conversation: the old id and transcript are not its own.
-			a.CliSessionId, a.TranscriptPath = "", ""
+			// A new conversation: the old id, transcript and reply are not its own.
+			a.CliSessionId, a.TranscriptPath, a.LastMessage = "", "", ""
+			if a.Name == "" {
+				a.Title = ""
+			}
 		}
 	})
 	if err != nil {
@@ -105,7 +108,7 @@ func (s *Service) Restart(ctx context.Context, req *avenv1.RestartAgentRequest) 
 		return nil, rpc.InvalidArgument("agent %s is already running", id)
 	}
 	if err := writeLaunchFiles(l.files); err != nil {
-		s.finish(context.WithoutCancel(ctx), id, old.SessionId, "failed to restart: "+err.Error(), avenv1.AgentStatus_AGENT_STATUS_ERROR)
+		s.finish(context.WithoutCancel(ctx), id, old.SessionId, "failed to restart: "+err.Error(), avenv1.AgentStatus_AGENT_STATUS_ERROR, false)
 		return nil, err
 	}
 	a, err = s.run(ctx, a, k, l, cwd, req.GetCols(), req.GetRows(), nil)

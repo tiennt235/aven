@@ -174,6 +174,11 @@ var migrations = []string{
 	`ALTER TABLE agents ADD COLUMN setup_wait INTEGER NOT NULL DEFAULT 0`,
 	// Agent.parent_agent_id: the agent that started it through `aven`.
 	`ALTER TABLE agents ADD COLUMN parent_agent_id TEXT NOT NULL DEFAULT ''`,
+	// Agent.name, title, last_message, ended_on_purpose.
+	`ALTER TABLE agents ADD COLUMN name TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE agents ADD COLUMN title TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE agents ADD COLUMN last_message TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE agents ADD COLUMN ended_on_purpose INTEGER NOT NULL DEFAULT 0`,
 }
 
 // endedByRestartDetail is the status detail of agents a daemon restart ended.
@@ -421,6 +426,11 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		Argv:            req.GetArgv(),
 		Resumable:       canResume(k.id),
 		ParentAgentId:   req.GetParentAgentId(),
+		Name:            clip(req.GetName()),
+	}
+	a.Title = a.Name
+	if a.Title == "" {
+		a.Title = promptTitle(req.GetPrompt())
 	}
 	cwd := ""
 	if a.Instant {
@@ -596,7 +606,7 @@ func (s *Service) run(ctx context.Context, a *avenv1.Agent, k kindDef, l *launch
 	if err != nil {
 		// Without output we never learn the exit; don't leave it STARTING.
 		_ = s.terms.Kill(sess.GetId())
-		s.finish(context.WithoutCancel(ctx), a.Id, sess.GetId(), "cannot watch terminal: "+err.Error(), avenv1.AgentStatus_AGENT_STATUS_ERROR)
+		s.finish(context.WithoutCancel(ctx), a.Id, sess.GetId(), "cannot watch terminal: "+err.Error(), avenv1.AgentStatus_AGENT_STATUS_ERROR, false)
 		return nil, err
 	}
 	go s.track(a.Id, sess.GetId(), !k.hooks, out)
@@ -659,6 +669,7 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 			_, err := s.update(ctx, id, func(a *avenv1.Agent) {
 				a.SetupWait = avenv1.AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED
 				a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_DONE, "stopped"
+				a.EndedOnPurpose = true
 			})
 			return err
 		}
@@ -705,17 +716,24 @@ func (s *Service) track(id, sess string, activity bool, out <-chan sessions.Outp
 				return // ended by the daemon's shutdown: see Shutdown
 			}
 			if !ok {
-				s.takeStopping(id)
-				s.finish(ctx, id, sess, "terminal session lost", avenv1.AgentStatus_AGENT_STATUS_ERROR)
+				// The session was forgotten (its tab closed) or this
+				// watcher was dropped. A forgotten one was closed on purpose.
+				stopped := s.takeStopping(id)
+				s.finish(ctx, id, sess, "terminal session lost", avenv1.AgentStatus_AGENT_STATUS_ERROR, stopped || s.forgotten(sess))
 				return
 			}
 			if o.Exited {
+				// Closed on purpose through kill_session (the app's Stop,
+				// `aven terminal close`: Session.ended_by CLOSED) ends it on
+				// purpose too, whatever its exit code.
 				if s.takeStopping(id) {
-					s.finish(ctx, id, sess, "stopped", avenv1.AgentStatus_AGENT_STATUS_DONE)
+					s.finish(ctx, id, sess, "stopped", avenv1.AgentStatus_AGENT_STATUS_DONE, true)
+				} else if s.closedOnPurpose(sess) {
+					s.finish(ctx, id, sess, "closed", avenv1.AgentStatus_AGENT_STATUS_DONE, true)
 				} else if o.ExitCode == 0 {
-					s.finish(ctx, id, sess, "", avenv1.AgentStatus_AGENT_STATUS_DONE)
+					s.finish(ctx, id, sess, "", avenv1.AgentStatus_AGENT_STATUS_DONE, false)
 				} else {
-					s.finish(ctx, id, sess, fmt.Sprintf("exited with code %d", o.ExitCode), avenv1.AgentStatus_AGENT_STATUS_ERROR)
+					s.finish(ctx, id, sess, fmt.Sprintf("exited with code %d", o.ExitCode), avenv1.AgentStatus_AGENT_STATUS_ERROR, false)
 				}
 				return
 			}
@@ -748,6 +766,38 @@ func (s *Service) setStopping(id string, on bool) {
 	}
 }
 
+// sessionGetter is the part of sessions.Manager that says how a session
+// ended; test fakes may leave it out.
+type sessionGetter interface {
+	Get(id string) (*avenv1.Session, error)
+}
+
+// forgotten reports whether session id is gone from the terminals (its
+// tab was closed), as opposed to only this watcher being dropped.
+func (s *Service) forgotten(id string) bool {
+	g, ok := s.terms.(sessionGetter)
+	if !ok {
+		return false
+	}
+	_, err := g.Get(id)
+	return errors.Is(err, sessions.ErrNotFound)
+}
+
+// closedOnPurpose reports whether exited session id was closed on purpose:
+// ended_by CLOSED (kill_session, `aven terminal close`), or already
+// forgotten.
+func (s *Service) closedOnPurpose(id string) bool {
+	g, ok := s.terms.(sessionGetter)
+	if !ok {
+		return false
+	}
+	ses, err := g.Get(id)
+	if errors.Is(err, sessions.ErrNotFound) {
+		return true
+	}
+	return err == nil && ses.GetEndedBy() == avenv1.SessionEndReason_SESSION_END_REASON_CLOSED
+}
+
 // takeStopping reports whether stop_agent ended id, and forgets it.
 func (s *Service) takeStopping(id string) bool {
 	s.flagMu.Lock()
@@ -773,14 +823,22 @@ func (s *Service) hasHooked(id string) bool {
 // has moved on from (restart_agent replaced it) changes nothing. Its files
 // and flags go in the same update that makes it final, under s.mu, so a
 // restart that follows never loses the next session's.
-func (s *Service) finish(ctx context.Context, id, sessionID, detail string, st avenv1.AgentStatus) {
+//
+// onPurpose: someone ended it (stop_agent, its terminal closed), so clients
+// do not announce the end as news (Agent.ended_on_purpose).
+func (s *Service) finish(ctx context.Context, id, sessionID, detail string, st avenv1.AgentStatus, onPurpose bool) {
 	s.update(ctx, id, func(a *avenv1.Agent) {
 		if a.SessionId != sessionID {
 			return
 		}
 		// An exit error after a StopFailure keeps the failure's text.
 		if s.live(a) && !(a.Status == avenv1.AgentStatus_AGENT_STATUS_ERROR && st == a.Status) {
-			a.Status, a.StatusDetail = st, detail
+			// A clean exit after a finished turn keeps the turn's summary.
+			if !(st == avenv1.AgentStatus_AGENT_STATUS_DONE && detail == "" && a.Status == avenv1.AgentStatus_AGENT_STATUS_IDLE) {
+				a.StatusDetail = detail
+			}
+			a.Status = st
+			a.EndedOnPurpose = onPurpose
 		}
 		a.RunningSubagents = 0
 		s.flagMu.Lock()
@@ -858,9 +916,9 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 	a.UpdatedAtUnixMs = s.now().UnixMilli()
 	_, err = s.db.ExecContext(ctx, `UPDATE agents SET session_id = ?, status = ?, status_detail = ?,
 		updated_at = ?, transcript_path = ?, cwd = ?, running_subagents = ?, started_at = ?, skip_permissions = ?,
-		cli_session_id = ?, ended_by_restart = ?, setup_wait = ? WHERE id = ?`,
+		cli_session_id = ?, ended_by_restart = ?, setup_wait = ?, title = ?, last_message = ?, ended_on_purpose = ? WHERE id = ?`,
 		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Cwd, a.RunningSubagents, a.StartedAtUnixMs,
-		a.SkipPermissions, a.CliSessionId, a.EndedByRestart, a.SetupWait, a.Id)
+		a.SkipPermissions, a.CliSessionId, a.EndedByRestart, a.SetupWait, a.Title, a.LastMessage, a.EndedOnPurpose, a.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -873,10 +931,10 @@ func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
 		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions, a.RunningSubagents,
-		string(argv), a.CliSessionId, a.EndedByRestart, a.SetupWait, a.ParentAgentId)
+		string(argv), a.CliSessionId, a.EndedByRestart, a.SetupWait, a.ParentAgentId, a.Name, a.Title, a.LastMessage, a.EndedOnPurpose)
 	if err == nil {
 		s.publish(a)
 	}
@@ -887,7 +945,7 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart, setup_wait, parent_agent_id`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart, setup_wait, parent_agent_id, name, title, last_message, ended_on_purpose`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
@@ -896,7 +954,7 @@ func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	var wait int32
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
 		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions, &a.RunningSubagents,
-		&argv, &a.CliSessionId, &a.EndedByRestart, &wait, &a.ParentAgentId)
+		&argv, &a.CliSessionId, &a.EndedByRestart, &wait, &a.ParentAgentId, &a.Name, &a.Title, &a.LastMessage, &a.EndedOnPurpose)
 	if err != nil {
 		return nil, err
 	}

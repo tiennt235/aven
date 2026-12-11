@@ -217,6 +217,9 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 /* macOS desktop: the window has inset traffic lights (set by the desktop renderer). */
 :root[data-titlebar="inset"] .sidebar { padding-top: 40px; }
 .brand { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--text-md); font-weight: 600; padding: 0 0 8px 8px; min-height: 32px; }
+/* The mark (brand/aven-mark.svg, 18px) and the name: 8px apart, the mark on the text's centre line. */
+.brand-lockup { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.aven-mark { flex: none; display: block; }
 .sidebar-toggle { color: var(--muted-foreground); }
 /* Shortcut hints (Ctrl+K, Ctrl+J) only where a keyboard is the likely input: not in the phone drawer, not on a
    touch-first screen. The shortcut stays in the tooltip and aria-keyshortcuts. */
@@ -275,7 +278,8 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
 
 /* Collapsed: a 64px rail of icons; labels stay for screen readers. */
 .sidebar.collapsed { padding: 12px 8px 8px; }
-.sidebar.collapsed .brand { justify-content: center; padding: 0 0 8px; }
+/* The rail: the mark alone, the expand toggle under it. */
+.sidebar.collapsed .brand { flex-direction: column; justify-content: center; gap: 8px; padding: 0 0 8px; }
 .sidebar.collapsed .brand-name,
 .sidebar.collapsed .nav-label,
 .sidebar.collapsed .drop-targets h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -359,6 +363,9 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
   margin-bottom: 16px;
   max-width: 720px;
 }
+/* Settings › About: the mark at 32px beside the name, above the facts. */
+.about-brand { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; }
+.about-name { font-size: var(--text-lg); font-weight: 600; }
 .facts { display: grid; grid-template-columns: 140px 1fr; gap: 6px 16px; margin: 0; }
 .facts dt { color: var(--muted-foreground); }
 .facts dd { margin: 0; font-family: var(--font-code); font-size: var(--text-sm); }
@@ -1198,6 +1205,7 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 
 /* --- web: pair a device (apps/web/src/pair.tsx) --- */
 .pair { max-width: 380px; margin: 12vh auto 0; padding: 24px 20px; }
+.pair .aven-mark { margin: 0 0 16px; }
 .pair h1 { font-size: var(--text-xl); font-weight: 600; margin: 0 0 8px; }
 .pair-form { display: flex; flex-direction: column; gap: 12px; }
 .pair-form p { margin: 0; }

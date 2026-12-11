@@ -1,4 +1,5 @@
 import { RemoteAccessSettings } from "./access/index.js";
+import { AvenMark } from "./brand/AvenMark.js";
 import type { PickDirectory } from "./forms.js";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { InstantSettings } from "./instant/InstantSettings.js";
@@ -186,25 +187,33 @@ export function SettingsView({
     {
       id: "about",
       title: "About",
-      body: info ? (
-        <dl className="facts">
-          <dt>Host</dt>
-          <dd>{info.hostname}</dd>
-          <dt>Daemon</dt>
-          <dd>avend {info.version}</dd>
-          <dt>Protocol</dt>
-          <dd>{info.protocolVersion}</dd>
-          <dt>Platform</dt>
-          <dd>
-            {info.os}/{info.arch}
-          </dd>
-          <dt>Connection</dt>
-          <dd>{localClient ? "local socket" : "remote access"}</dd>
-        </dl>
-      ) : hostState.errors.info ? (
-        <ErrorState message={hostState.errors.info} />
-      ) : (
-        <EmptyState>Not connected to the daemon.</EmptyState>
+      body: (
+        <>
+          <div className="about-brand">
+            <AvenMark size={32} />
+            <span className="about-name">Aven</span>
+          </div>
+          {info ? (
+            <dl className="facts">
+              <dt>Host</dt>
+              <dd>{info.hostname}</dd>
+              <dt>Daemon</dt>
+              <dd>avend {info.version}</dd>
+              <dt>Protocol</dt>
+              <dd>{info.protocolVersion}</dd>
+              <dt>Platform</dt>
+              <dd>
+                {info.os}/{info.arch}
+              </dd>
+              <dt>Connection</dt>
+              <dd>{localClient ? "local socket" : "remote access"}</dd>
+            </dl>
+          ) : hostState.errors.info ? (
+            <ErrorState message={hostState.errors.info} />
+          ) : (
+            <EmptyState>Not connected to the daemon.</EmptyState>
+          )}
+        </>
       ),
     },
   ];

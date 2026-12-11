@@ -24,3 +24,4 @@ export {
   type KnowledgeGraphProps,
   type LocalGraphProps,
 } from "./knowledge/index.js";
+export { AvenMark } from "./brand/AvenMark.js";

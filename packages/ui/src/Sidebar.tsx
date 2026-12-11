@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { MachineState, TransferState, type Agent, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
+import { AvenMark } from "./brand/AvenMark.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
 import { NewWorktreeModal } from "./create/NewWorktreeModal.js";
 import { WorkerRows, workersOf } from "./orchestration/Workers.js";
@@ -99,7 +100,10 @@ export function Sidebar({
   return (
     <aside className={`sidebar ${collapsed ? "collapsed" : ""}`} aria-label="Sidebar">
       <div className="brand">
-        <span className="brand-name">Aven</span>
+        <span className="brand-lockup">
+          <AvenMark size={18} />
+          <span className="brand-name">Aven</span>
+        </span>
         <IconButton
           icon={collapsed ? PanelLeftOpen : PanelLeftClose}
           label={collapsed ? "Expand sidebar" : "Collapse sidebar"}

@@ -1,3 +1,5 @@
+<img src="brand/aven-mark.svg" width="72" alt="Aven mark">
+
 # Aven
 
 An agent workspace: run Claude Code, Codex, Gemini and other coding agents

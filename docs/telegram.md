@@ -19,6 +19,10 @@ commands from Telegram are more than you want.
 3. Use a new bot for each machine. Telegram delivers a bot's messages to one
    reader: when two daemons use the same token, the second stops and says
    "this bot is polled elsewhere".
+4. Optional, the bot's picture: send `/setuserpic` to @BotFather, pick the bot,
+   then send `brand/aven-telegram-512.png` from this repository as a photo
+   (512x512, the Aven mark on its dark field inside the circle Telegram crops
+   to). Aven never sets it through the Bot API; BotFather is the only place.
 
 ## 2. Give the token to Aven
 

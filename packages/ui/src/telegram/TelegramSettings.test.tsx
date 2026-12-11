@@ -20,7 +20,7 @@ const TOKEN = "123456789:" + "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
 class FakeTelegram implements TelegramClient {
   st: TelegramStatus = create(TelegramStatusSchema, { state: TelegramState.OFF });
   tokens: string[] = [];
-  settings: { enabled: boolean; notificationsOnly: boolean }[] = [];
+  settings: { enabled: boolean; notificationsOnly: boolean; notificationsOff?: boolean }[] = [];
   cancelled: string[] = [];
   unpaired: bigint[] = [];
   listener: ((e: Event) => void) | null = null;
@@ -32,7 +32,7 @@ class FakeTelegram implements TelegramClient {
     if (token.endsWith("x")) throw new Error("Telegram does not know this token. Copy it again from @BotFather.");
     return (this.st = create(TelegramStatusSchema, { tokenSet: true, botUsername: "box_bot", enabled: true, state: TelegramState.RUNNING }));
   };
-  setTelegramSettings = async (s: { enabled: boolean; notificationsOnly: boolean }) => {
+  setTelegramSettings = async (s: { enabled: boolean; notificationsOnly: boolean; notificationsOff?: boolean }) => {
     this.settings.push(s);
     return (this.st = create(TelegramStatusSchema, { ...this.st, ...s, error: "", state: s.enabled ? TelegramState.RUNNING : TelegramState.OFF }));
   };
@@ -150,6 +150,25 @@ describe("TelegramSettings", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Remove the bot" })).getByRole("button", { name: "Remove bot" }));
     await screen.findByLabelText("Bot token");
     expect(fake.tokens.at(-1)).toBe("");
+  });
+
+  it("turns notifications off while the bot keeps running, and says when it then sends nothing", async () => {
+    const fake = new FakeTelegram();
+    await fake.setTelegramToken(TOKEN);
+    render(<TelegramSettings machines={host(fake)} now={() => NOW} />);
+    const send = (await screen.findByLabelText("Send notifications")) as HTMLInputElement;
+    expect(send.checked).toBe(true);
+    expect(send.getAttribute("aria-describedby")).toBeTruthy();
+    fireEvent.click(send);
+    await waitFor(() => expect(fake.settings).toEqual([{ enabled: true, notificationsOnly: false, notificationsOff: true }]));
+    await waitFor(() => expect((screen.getByLabelText("Send notifications") as HTMLInputElement).checked).toBe(false));
+    expect((screen.getByLabelText("Run the bot on devbox") as HTMLInputElement).checked).toBe(true);
+    // Notifications only does not touch the switch, and the help says what the pair means.
+    fireEvent.click(screen.getByLabelText("Notifications only"));
+    await waitFor(() => expect(fake.settings.at(-1)).toEqual({ enabled: true, notificationsOnly: true }));
+    await waitFor(() => expect(document.getElementById(send.getAttribute("aria-describedby")!)?.textContent).toBe("Off with Notifications only: the bot sends nothing and answers only /help."));
+    fireEvent.click(screen.getByLabelText("Send notifications"));
+    await waitFor(() => expect(fake.settings.at(-1)).toEqual({ enabled: true, notificationsOnly: true, notificationsOff: false }));
   });
 
   it("says when the bot is polled elsewhere and retries", async () => {

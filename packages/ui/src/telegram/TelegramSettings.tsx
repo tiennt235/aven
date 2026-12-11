@@ -92,6 +92,7 @@ function MachineTelegram({ label, remote, client, now }: { label: string; remote
   const [clock, setClock] = useState(now);
   const tokenId = useId();
   const tokenHelp = useId();
+  const notifHelp = useId();
   const pairedAt = useRef<bigint | null>(null);
   const triggers = useRef<{ unpair: HTMLButtonElement | null; remove: HTMLButtonElement | null }>({ unpair: null, remove: null });
 
@@ -143,6 +144,11 @@ function MachineTelegram({ label, remote, client, now }: { label: string; remote
     run(async () => {
       apply(await client.setTelegramSettings({ enabled, notificationsOnly }));
       if (!enabled) setPairing(null);
+    });
+  const setNotifications = (on: boolean) =>
+    run(async () => {
+      if (!st) return;
+      apply(await client.setTelegramSettings({ enabled: st.enabled, notificationsOnly: st.notificationsOnly, notificationsOff: !on }));
     });
   const pair = () =>
     run(async () => {
@@ -363,6 +369,21 @@ function MachineTelegram({ label, remote, client, now }: { label: string; remote
         <input type="checkbox" checked={st.enabled} disabled={busy} onChange={(e) => void setSettings(e.target.checked, st.notificationsOnly)} />
         <span>Run the bot on {label}</span>
       </label>
+      <div>
+        <label className="setting setting-check">
+          <input type="checkbox" checked={!st.notificationsOff} disabled={busy} aria-describedby={notifHelp} onChange={(e) => void setNotifications(e.target.checked)} />
+          <span>Send notifications</span>
+        </label>
+        <p className="quiet tg-check-help" id={notifHelp}>
+          {st.notificationsOff && st.notificationsOnly ? (
+            <>
+              Off with Notifications only: the bot sends nothing and answers only <code>/help</code>.
+            </>
+          ) : (
+            "Agents that need input, finish or fail send a message. Off, the bot still answers replies, commands and questions."
+          )}
+        </p>
+      </div>
       <div>
         <label className="setting setting-check">
           <input type="checkbox" checked={st.notificationsOnly} disabled={busy} onChange={(e) => void setSettings(st.enabled, e.target.checked)} />

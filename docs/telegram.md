@@ -1,6 +1,6 @@
 # Aven on Telegram
 
-Status: 2026-12-11. A Telegram bot of your own tells you when an agent needs
+Status: 2026-12-12. A Telegram bot of your own tells you when an agent needs
 you, finishes or fails, lets you answer it from your phone, and answers
 questions as Ask Aven. The bot runs inside a machine's daemon (avend), so a
 remote's bot keeps working while your Mac is off. Design: docs/specs/telegram.md.
@@ -65,6 +65,12 @@ project's topic gives Ask Aven that project as context.
   sends a message with its last terminal lines. A newer state within a minute
   edits the same message. Buttons: Show more, the choices of a Claude Code
   permission prompt, Open in Aven (when remote access is on).
+- **Turn notifications off** (Settings › Telegram › Send notifications, or
+  `aven telegram notifications off`): the bot sends no more agent messages and
+  does not edit earlier ones, but stays on: replies, commands and Ask Aven keep
+  working. Turn them on again the same way. With **Notifications only** also
+  on, the bot sends nothing and answers only `/help`; Settings says so under
+  the switch.
 - **Answer an agent:** reply to its message. Aven types your text into the
   agent and presses Enter.
 - **Ask Aven:** send any other message. The answer streams in; an action it
@@ -75,23 +81,28 @@ project's topic gives Ask Aven that project as context.
   thread here), `/help`.
 
 From Telegram, Aven does what a paired phone may do, never more: no
-settings, no remote access or Telegram changes, no deleting worktrees.
+settings, no remote access or Telegram changes, no deleting worktrees. So
+there is no `/notify` command: notifications are switched in Aven or with
+`aven telegram notifications`.
 Every change waits for a button press, at most 30 messages a minute are
 handled, and each action is written to the daemon's log.
 
 ## From a shell
 
 `aven telegram` works on the machine it runs on, through the local socket
-only; `setup`, `pair`, `unpair` and `enable` need a terminal.
+only; `setup`, `pair`, `unpair`, `enable` and `notifications on` need a
+terminal.
 
 | Command | Result |
 |---|---|
-| `aven telegram status` | bot, state, paired user, group (`--json` too) |
+| `aven telegram status` | bot, state, notifications on or off, paired user, group (`--json` too) |
 | `aven telegram setup [--notifications-only]` | asks for the token, checks it, turns the bot on |
 | `aven telegram pair` | prints the link, the code and a QR code, waits until you pair (exit 2 when the code expires) |
 | `aven telegram unpair <user> [--yes]` | `<user>` is the Telegram user id or @username; forgets the group too |
 | `aven telegram enable [--notifications-only \| --full]` | turns the bot on, optionally switching the mode |
 | `aven telegram disable` | stops the bot; the token and pairing stay |
+| `aven telegram notifications off` | stops agent notifications; the bot keeps answering |
+| `aven telegram notifications on` | sends agent notifications again |
 
 ## When something is wrong
 

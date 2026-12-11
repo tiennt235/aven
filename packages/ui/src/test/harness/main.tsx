@@ -168,7 +168,7 @@ if (usageParam) {
     build.usage.set("claude-code", create(UsageSnapshotSchema, { cli: "claude-code", accountKey: "acct-a", source: "live", liveEnabled: true, observedAtUnixMs: BigInt(now - 20_000), windows: windows(61, 79) }));
   }
 }
-// ?telegram=bot|expiring|paired|group|conflict|refused (expiring: pairing codes last 1 s): Settings › Telegram in that state (none: no bot yet).
+// ?telegram=bot|expiring|paired|group|conflict|refused|quiet (expiring: pairing codes last 1 s; quiet: paired, notifications off and notifications only): Settings › Telegram in that state (none: no bot yet).
 const tgParam = params.get("telegram");
 if (tgParam) {
   const { create } = await import("@bufbuild/protobuf");
@@ -176,6 +176,7 @@ if (tgParam) {
   daemon.telegram = create(TelegramStatusSchema, {
     tokenSet: true, botUsername: "devbox_aven_bot", botName: "Dev box", enabled: true, state: TelegramState.RUNNING, tokenStorage: "keychain",
     ...(tgParam === "paired" || tgParam === "group" ? { privateChat: true, user: { id: 42n, name: "Tien Nguyen", username: "tien", pairedAtUnixMs: 1n } } : {}),
+    ...(tgParam === "quiet" ? { privateChat: true, notificationsOff: true, notificationsOnly: true, user: { id: 42n, name: "Tien Nguyen", username: "tien", pairedAtUnixMs: 1n } } : {}),
     ...(tgParam === "group" ? { group: { id: -100777n, title: "Aven agents", forum: true, topics: 3 } } : {}),
     ...(tgParam === "conflict"
       ? { state: TelegramState.CONFLICT, error: "This bot is polled elsewhere (another Aven daemon or program uses the same token, or a webhook is set). Use one bot per machine. Telegram said: Conflict: terminated by other getUpdates request" }
@@ -185,6 +186,8 @@ if (tgParam) {
 }
 // Each remote's daemon gets the same bot state, so Settings › Telegram shows a remote with a bot too.
 if (tgParam) for (const r of daemon.remotes.values()) r.telegram = daemon.telegram;
+// ?telegram=… opens on Settings.
+if (tgParam) localStorage.setItem("aven.nav.place", JSON.stringify({ machine: "", view: { kind: "settings" }, tabs: {}, lastWorktree: {} }));
 if (tgParam === "expiring") daemon.telegramPairingMs = 1000;
 // ?asstlong: Ask Aven opens on a long thread that ends in a create_theme card (⌘J; the shell must not scroll).
 if (params.has("asstlong")) {

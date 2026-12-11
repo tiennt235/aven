@@ -175,6 +175,21 @@ func TestTelegramCLI(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "notifications only") {
 		t.Fatalf("enable: %d %q", code, out)
 	}
+	// Notifications off keeps the bot and its mode; on needs a terminal.
+	code, out, _ = d.aven(ctx, false, "", "telegram", "notifications", "off")
+	if code != 0 || !strings.Contains(out, "Notifications: off (with notifications only, the bot sends nothing)") || !strings.Contains(out, "State:    on, notifications only") {
+		t.Fatalf("notifications off: %d %q", code, out)
+	}
+	if code, _, errs := d.aven(ctx, false, "", "telegram", "notifications", "on"); code == 0 || !strings.Contains(errs, "needs an interactive terminal") {
+		t.Fatalf("notifications on without a TTY: %d %q", code, errs)
+	}
+	if code, _, _ := d.aven(ctx, true, "", "telegram", "notifications", "maybe"); code == 0 {
+		t.Fatal("notifications maybe accepted")
+	}
+	code, out, _ = d.aven(ctx, true, "", "telegram", "notifications", "on")
+	if code != 0 || !strings.Contains(out, "Notifications: on") {
+		t.Fatalf("notifications on: %d %q", code, out)
+	}
 	if code, _, errs := d.aven(ctx, true, "n\n", "telegram", "unpair", "@tien"); code == 0 || !strings.Contains(errs, "not unpaired") {
 		t.Fatalf("unpair declined: %d %q", code, errs)
 	}

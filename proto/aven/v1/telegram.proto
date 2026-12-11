@@ -62,6 +62,11 @@ message TelegramStatus {
   TelegramGroup group = 10;
   // "keychain" or "file".
   string token_storage = 11;
+  // Agent notices (needs input, finished, failed) are not sent; the bot
+  // still polls and answers. Inverted so a daemon that predates it reads
+  // as sending. With notifications_only too, the bot sends nothing of
+  // its own and answers only /start and /help.
+  bool notifications_off = 12;
 }
 
 message GetTelegramRequest {}
@@ -78,6 +83,9 @@ message SetTelegramSettingsRequest {
   bool enabled = 1;
   bool notifications_only = 2;
   AccessActor actor = 3;
+  // Unset keeps the current value, so a client that predates the switch
+  // does not turn notifications back on.
+  optional bool notifications_off = 4;
 }
 
 // A one-time code the user sends as /start <code> to the bot.

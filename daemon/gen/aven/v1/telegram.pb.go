@@ -241,9 +241,14 @@ type TelegramStatus struct {
 	// The group bound with /bind; unset when none.
 	Group *TelegramGroup `protobuf:"bytes,10,opt,name=group,proto3" json:"group,omitempty"`
 	// "keychain" or "file".
-	TokenStorage  string `protobuf:"bytes,11,opt,name=token_storage,json=tokenStorage,proto3" json:"token_storage,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TokenStorage string `protobuf:"bytes,11,opt,name=token_storage,json=tokenStorage,proto3" json:"token_storage,omitempty"`
+	// Agent notices (needs input, finished, failed) are not sent; the bot
+	// still polls and answers. Inverted so a daemon that predates it reads
+	// as sending. With notifications_only too, the bot sends nothing of
+	// its own and answers only /start and /help.
+	NotificationsOff bool `protobuf:"varint,12,opt,name=notifications_off,json=notificationsOff,proto3" json:"notifications_off,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TelegramStatus) Reset() {
@@ -353,6 +358,13 @@ func (x *TelegramStatus) GetTokenStorage() string {
 	return ""
 }
 
+func (x *TelegramStatus) GetNotificationsOff() bool {
+	if x != nil {
+		return x.NotificationsOff
+	}
+	return false
+}
+
 type GetTelegramRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -449,8 +461,11 @@ type SetTelegramSettingsRequest struct {
 	Enabled           bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	NotificationsOnly bool                   `protobuf:"varint,2,opt,name=notifications_only,json=notificationsOnly,proto3" json:"notifications_only,omitempty"`
 	Actor             *AccessActor           `protobuf:"bytes,3,opt,name=actor,proto3" json:"actor,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Unset keeps the current value, so a client that predates the switch
+	// does not turn notifications back on.
+	NotificationsOff *bool `protobuf:"varint,4,opt,name=notifications_off,json=notificationsOff,proto3,oneof" json:"notifications_off,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SetTelegramSettingsRequest) Reset() {
@@ -502,6 +517,13 @@ func (x *SetTelegramSettingsRequest) GetActor() *AccessActor {
 		return x.Actor
 	}
 	return nil
+}
+
+func (x *SetTelegramSettingsRequest) GetNotificationsOff() bool {
+	if x != nil && x.NotificationsOff != nil {
+		return *x.NotificationsOff
+	}
+	return false
 }
 
 // A one-time code the user sends as /start <code> to the bot.
@@ -732,7 +754,7 @@ const file_aven_v1_telegram_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x14\n" +
 	"\x05forum\x18\x03 \x01(\bR\x05forum\x12\x16\n" +
-	"\x06topics\x18\x04 \x01(\rR\x06topics\"\x99\x03\n" +
+	"\x06topics\x18\x04 \x01(\rR\x06topics\"\xc6\x03\n" +
 	"\x0eTelegramStatus\x12\x1b\n" +
 	"\ttoken_set\x18\x01 \x01(\bR\btokenSet\x12!\n" +
 	"\fbot_username\x18\x02 \x01(\tR\vbotUsername\x12\x19\n" +
@@ -745,15 +767,18 @@ const file_aven_v1_telegram_proto_rawDesc = "" +
 	"\fprivate_chat\x18\t \x01(\bR\vprivateChat\x12,\n" +
 	"\x05group\x18\n" +
 	" \x01(\v2\x16.aven.v1.TelegramGroupR\x05group\x12#\n" +
-	"\rtoken_storage\x18\v \x01(\tR\ftokenStorage\"\x14\n" +
+	"\rtoken_storage\x18\v \x01(\tR\ftokenStorage\x12+\n" +
+	"\x11notifications_off\x18\f \x01(\bR\x10notificationsOff\"\x14\n" +
 	"\x12GetTelegramRequest\"[\n" +
 	"\x17SetTelegramTokenRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12*\n" +
-	"\x05actor\x18\x02 \x01(\v2\x14.aven.v1.AccessActorR\x05actor\"\x91\x01\n" +
+	"\x05actor\x18\x02 \x01(\v2\x14.aven.v1.AccessActorR\x05actor\"\xd9\x01\n" +
 	"\x1aSetTelegramSettingsRequest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
 	"\x12notifications_only\x18\x02 \x01(\bR\x11notificationsOnly\x12*\n" +
-	"\x05actor\x18\x03 \x01(\v2\x14.aven.v1.AccessActorR\x05actor\"\x89\x01\n" +
+	"\x05actor\x18\x03 \x01(\v2\x14.aven.v1.AccessActorR\x05actor\x120\n" +
+	"\x11notifications_off\x18\x04 \x01(\bH\x00R\x10notificationsOff\x88\x01\x01B\x14\n" +
+	"\x12_notifications_off\"\x89\x01\n" +
 	"\x0fTelegramPairing\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12+\n" +
@@ -822,6 +847,7 @@ func file_aven_v1_telegram_proto_init() {
 		return
 	}
 	file_aven_v1_access_proto_init()
+	file_aven_v1_telegram_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

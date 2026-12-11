@@ -195,7 +195,9 @@ func (n *notifier) notify(ctx context.Context, a *avenv1.Agent, kind string) {
 	s.mu.Lock()
 	api, running, c := s.api, s.state == avenv1.TelegramState_TELEGRAM_STATE_RUNNING, s.cfg
 	s.mu.Unlock()
-	if api == nil || !running || c.userID == 0 {
+	// Notices off: nothing new and no edit of an earlier notice. The bot
+	// keeps polling and answering.
+	if api == nil || !running || c.userID == 0 || c.notifOff {
 		return
 	}
 	w, err := s.world(ctx)

@@ -73,6 +73,15 @@ jobs:
           (cd apps/desktop && node node_modules/electron/install.js)
           pnpm --filter @aven/ui exec vite build --config src/test/harness/vite.config.ts --outDir "$RUNNER_TEMP/harness"
           node scripts/check-layout.cjs "$RUNNER_TEMP/harness"
+      # The built app against a real avend: images, PDF, video, Word, sheets and the image diff
+      # render under the renderer's own CSP. The install skips Electron's binary; this step fetches it.
+      - name: File previews in the desktop app
+        if: runner.os == 'Linux'
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: ""
+        run: |
+          (cd apps/desktop && node node_modules/electron/install.js)
+          node scripts/check-file-previews.cjs
 
   daemon-targets:
     name: Cross-build avend

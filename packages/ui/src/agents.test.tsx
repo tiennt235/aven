@@ -111,17 +111,22 @@ describe("Agents page", () => {
     await within(reviewer).findByRole("img", { name: "1 running" });
   });
 
-  it("starts an agent in a worktree from its editor", async () => {
+  it("starts an agent machine-wide from its editor by default and opens it in the instant window", async () => {
     const { d } = seeded();
     start(d);
     const roster = await openAgents();
     fireEvent.click(await within(roster).findByRole("button", { name: /docs/ }));
     fireEvent.click(await within(main()).findByRole("button", { name: "Start…" }));
     const dialog = await screen.findByRole("dialog", { name: "Start docs" });
+    const where = within(dialog).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement;
+    expect(where.selectedOptions[0]?.textContent).toBe("This computer (laptop) · home folder");
     const go = await within(dialog).findByRole("button", { name: "Start" });
     await waitFor(() => expect((go as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(go);
-    await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ profile: "docs" })]));
+    await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ profile: "docs", instant: true, cwd: "" })]));
+    expect((d.callsOf("startAgent")[0] as { worktreeId?: string }).worktreeId).toBeFalsy();
+    const agent = [...d.agents.values()].find((a) => a.profile === "docs")!;
+    await waitFor(() => expect(document.querySelector(`.instant-window .terminal-pane[data-session="${agent.sessionId}"]`)).toBeTruthy());
   });
 
   it("teaches what an agent is when there are none, with Blank and the templates one click away", async () => {

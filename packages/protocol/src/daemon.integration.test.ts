@@ -719,6 +719,16 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.stopAgent(a.id);
     await expect(client.startAgent({ kind: "shell", argv: ["true"] })).rejects.toThrow(/worktree_id is required/);
   });
+  it.skipIf(win)("starts a saved agent machine-wide: instant, in the home folder", async () => {
+    // The Start dialog's "This computer · home folder": instant with no cwd, so the daemon uses home.
+    await client.saveAgentProfile({ name: "machine-wide", kind: "claude-code", initialPrompt: "Look around." }, { create: true });
+    const a = await client.startAgent({ profile: "machine-wide", kind: "claude-code", instant: true, cwd: "", prompt: "this run" });
+    expect([a.instant, a.worktreeId, a.profile]).toEqual([true, "", "machine-wide"]);
+    expect(a.cwd).toBe((await client.getInfo()).homeDir);
+    expect((await client.listAgents({ instant: true })).map((x) => x.id)).toContain(a.id);
+    await client.stopAgent(a.id);
+    await client.deleteAgentProfile("machine-wide");
+  });
   it.skipIf(win)("starts Claude Code skipping permission prompts as the machine setting says", async () => {
     expect(await client.getAgentSettings()).toMatchObject({ skipPermissions: true });
     const kinds = await client.listAgentKinds();

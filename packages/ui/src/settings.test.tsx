@@ -249,7 +249,9 @@ describe("Agents", () => {
     const profile = await within(dialog).findByRole("combobox", { name: "Agent" });
     await waitFor(() => expect((profile as HTMLSelectElement).options.length).toBe(2));
     fireEvent.change(profile, { target: { value: "reviewer" } });
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Prompt" }), { target: { value: "Review the last commit" } });
+    // Opened from a worktree: that worktree, not the machine, is where it runs.
+    expect((within(dialog).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement).value).toBe(wt.id);
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Task for this run (optional)" }), { target: { value: "Review the last commit" } });
     fireEvent.submit(within(dialog).getByRole("form", { name: "Start a saved agent" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

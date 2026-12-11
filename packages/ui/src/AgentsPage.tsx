@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AgentStatus, type Agent, type AgentKind } from "@aven/protocol";
 import { agentEnded } from "./agents/Restart.js";
 import { guardLeave } from "./leaveGuard.js";
-import type { MachineEntry } from "./fleet.js";
+import { HOST, type MachineEntry } from "./fleet.js";
 import { Modal } from "./Modal.js";
 import { worktreeLabel } from "./model.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
@@ -114,9 +114,12 @@ export function AgentsPage({
           <StartWithProfile
             client={client}
             profile={starting}
+            machine={{ name: label, host: id === HOST }}
             onStarted={(a) => {
               setStarting(null);
-              if (a.sessionId) onOpen(id, a.worktreeId, a.sessionId);
+              // A machine-wide agent opens in the instant window, which shows this computer's only; a remote
+              // one stays listed under its agent here.
+              if (a.sessionId && (a.worktreeId || id === HOST)) onOpen(id, a.worktreeId, a.sessionId);
             }}
           />
         </Modal>

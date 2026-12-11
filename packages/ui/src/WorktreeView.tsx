@@ -86,6 +86,7 @@ export function WorktreeView({
   layoutKey,
   graphKey,
   onOpenElsewhere,
+  machine,
 }: {
   store: Store;
   state: StoreState;
@@ -124,6 +125,8 @@ export function WorktreeView({
   graphKey?: string;
   /** The graph's Open terminal for a session in another worktree of the project. */
   onOpenElsewhere?: (worktreeId: string, sessionId: string) => void;
+  /** The name of the machine this worktree is on and whether it is this computer (the saved-agent dialog's machine option). */
+  machine?: { name: string; host: boolean };
 }) {
   const [withProfile, setWithProfile] = useState(false);
   const labelOfKeyRef = useRef<(k: TabKey) => string>(() => "");
@@ -871,9 +874,13 @@ export function WorktreeView({
           <StartWithProfile
             client={state.client}
             worktreeId={worktree.id}
+            machine={machine}
             onStarted={(a) => {
               setWithProfile(false);
-              if (a.sessionId) onActivate(a.sessionId);
+              if (!a.sessionId) return;
+              // Another worktree's tab, or the instant window for a machine-wide agent.
+              if (a.worktreeId === worktree.id || !onOpenElsewhere) onActivate(a.sessionId);
+              else onOpenElsewhere(a.worktreeId, a.sessionId);
             }}
           />
         </Modal>

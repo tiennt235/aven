@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   ArrowDownUp,
   Bot,
@@ -13,12 +13,14 @@ import {
   Server,
   Settings,
 } from "lucide-react";
-import { MachineState, TransferState, type Agent, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
+import { MachineState, TransferState, type Agent, type Dispatch, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { AvenMark } from "./brand/AvenMark.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
 import { NewWorktreeModal } from "./create/NewWorktreeModal.js";
-import { WorkerRows, workersOf } from "./orchestration/Workers.js";
+import { workerStatus } from "./orchestration/Workers.js";
+import { visibleEntries, workerRunning, worktreeTree } from "./orchestration/nesting.js";
+import { describeError } from "./errors.js";
 import { ProjectIcon } from "./projectIcon/index.js";
 import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
@@ -388,12 +390,13 @@ function ProjectsSection({
 }
 
 /** Projects and their worktrees on the selected machine, with PR, change and agent marks. */
-const TREE_ROW = ".nav-row.project, .nav-row.worktree, .nav-row.worker";
+const TREE_ROW = ".nav-row.project, .nav-row.worktree";
 
 /**
  * Tree keys: Up/Down/Home/End move between visible rows; Right expands a
- * project, or moves into its first worktree; Left collapses it, or moves
- * from a worktree up to its project (from a worker, up to its worktree).
+ * project (or a worktree with workers' worktrees under it), or moves into
+ * its first row; Left collapses it, or moves up to the row it sits under
+ * (a worker's worktree to its coordinator's, a worktree to its project).
  * Enter and Space are the buttons' own.
  */
 function treeKeys(e: KeyboardEvent<HTMLUListElement>) {
@@ -402,17 +405,28 @@ function treeKeys(e: KeyboardEvent<HTMLUListElement>) {
   const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(TREE_ROW)];
   if (moveFocus(rows, e.key, true)) return e.preventDefault();
   const project = row.matches(".project");
-  const open = row.getAttribute("aria-expanded") === "true";
-  if (e.key === "ArrowRight" && project) {
-    e.preventDefault();
-    if (!open) row.click();
-    else row.closest("li")?.querySelector<HTMLElement>(".nav-row.worktree")?.focus();
+  const expanded = row.getAttribute("aria-expanded");
+  const open = expanded === "true";
+  /** A worktree row's disclosure (only rows with worktrees under them have one). */
+  const toggle = () => row.parentElement?.querySelector<HTMLElement>(".wt-disclosure")?.click();
+  if (e.key === "ArrowRight") {
+    if (project) {
+      e.preventDefault();
+      if (!open) row.click();
+      else row.closest("li")?.querySelector<HTMLElement>(".nav-row.worktree")?.focus();
+    } else if (expanded !== null) {
+      e.preventDefault();
+      if (!open) toggle();
+      else rows.find((r) => r.dataset.parent === row.dataset.rk)?.focus();
+    }
   } else if (e.key === "ArrowLeft") {
     e.preventDefault();
     if (project) {
       if (open) row.click();
-    } else if (row.matches(".worker")) {
-      row.closest("ul.workers")?.closest("li")?.querySelector<HTMLElement>(".nav-row.worktree")?.focus();
+    } else if (open) {
+      toggle();
+    } else if (row.dataset.parent) {
+      rows.find((r) => r.dataset.rk === row.dataset.parent)?.focus();
     } else {
       row.closest("ul.nested")?.closest("li")?.querySelector<HTMLElement>(".nav-row.project")?.focus();
     }
@@ -453,13 +467,14 @@ function ProjectTree({
             key={p.id}
             store={store}
             project={p}
-            worktrees={projectWorktrees(state, p.id)}
             state={state}
             agents={state.agents}
             prs={state.prs}
             view={nav.view}
             open={!nav.isProjectClosed(nav.machine, p.id)}
             onToggle={() => nav.toggleProject(nav.machine, p.id)}
+            isWorktreeClosed={(id) => nav.isWorktreeClosed(nav.machine, id)}
+            onToggleWorktree={(id) => nav.toggleWorktree(nav.machine, id)}
             onView={onView}
             onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree}
             connected={connected}
@@ -474,12 +489,13 @@ function ProjectNode({
   store,
   state,
   project,
-  worktrees,
   agents,
   prs,
   view,
   open,
   onToggle,
+  isWorktreeClosed,
+  onToggleWorktree,
   onView,
   onCopyPath,
   onDeleteWorktree,
@@ -488,19 +504,23 @@ function ProjectNode({
   store: Store;
   state: StoreState;
   project: Project;
-  worktrees: Worktree[];
   agents: ReadonlyMap<string, Agent>;
   prs: ReadonlyMap<string, WorktreePullRequest>;
   view: View;
   open: boolean;
   onToggle: () => void;
+  isWorktreeClosed: (worktreeId: string) => boolean;
+  onToggleWorktree: (worktreeId: string) => void;
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
   onDeleteWorktree?: ((w: Worktree) => void) | undefined;
   connected: boolean;
 }) {
   const [creating, setCreating] = useState(false);
-  const [menu, setMenu] = useState<{ x: number; y: number; w: Worktree; row: HTMLElement } | null>(null);
+  const [stopError, setStopError] = useState<string | null>(null);
+  // Workers' worktrees sit under the worktree whose agent started them (orchestration/nesting.ts).
+  const entries = visibleEntries(worktreeTree(state, project.id), isWorktreeClosed);
+  const [menu, setMenu] = useState<{ x: number; y: number; w: Worktree; row: HTMLElement; dispatch?: Dispatch } | null>(null);
   const now = useActivityClock();
   const seen = useSeenAgents();
 
@@ -535,36 +555,61 @@ function ProjectNode({
       ) : null}
       {open ? (
         <ul className="tree nested">
-          {worktrees.map((w) => {
+          {entries.map((e) => {
+            const w = e.worktree;
+            const d = e.dispatch;
             const mine = [...agents.values()].filter((a) => a.worktreeId === w.id);
             const active = view.kind === "worktree" && view.worktreeId === w.id;
             const lead = worktreeLead(mine, seen);
             const age = activityAge(w.lastActivityUnixMs, now);
-            const facts = worktreeFacts(w, project.name, [...agentLines(mine, seen), activityFact(w, now)]);
+            const label = worktreeLabel(w, project.name);
+            // A worker's worktree names its task right after its name (tooltip and description).
+            const task = d ? `Worker task: ${d.taskTitle}${workerRunning(d) ? "" : ` (${workerStatus(state, d).text})`}` : "";
+            const facts = worktreeFacts(w, project.name, [...agentLines(mine, seen), activityFact(w, now)], task);
             const descId = `wt-desc-${w.id}`;
+            const hasKids = e.children > 0;
+            const kidsOpen = hasKids && !isWorktreeClosed(w.id);
+            const parentRk = e.ancestors[0] ? `w:${e.ancestors[0]}` : undefined;
             return (
-              <li key={w.id}>
+              <li key={w.id} className="wt-item" style={{ "--depth": e.depth } as CSSProperties}>
+                {hasKids ? (
+                  // The mouse's disclosure; the keyboard uses Left/Right on the row (aria-expanded).
+                  <button
+                    type="button"
+                    className="wt-disclosure"
+                    tabIndex={-1}
+                    aria-label={`${kidsOpen ? "Hide" : "Show"} workers of ${label}`}
+                    title={`${kidsOpen ? "Hide" : "Show"} workers' worktrees`}
+                    onClick={() => onToggleWorktree(w.id)}
+                  >
+                    <span className={`caret ${kidsOpen ? "open" : ""}`} aria-hidden>
+                      <Icon icon={ChevronRight} size={ICON.sm} />
+                    </span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  className={`nav-row worktree ${active ? "active" : ""}`}
+                  className={`nav-row worktree ${active ? "active" : ""} ${e.depth > 0 ? "worker-wt" : ""}`}
                   data-rk={`w:${w.id}`}
+                  data-parent={parentRk}
                   aria-current={active ? "page" : undefined}
+                  aria-expanded={hasKids ? kidsOpen : undefined}
                   aria-describedby={descId}
                   title={facts}
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setMenu({ ...menuPoint(e), w, row: e.currentTarget });
+                  onContextMenu={(ev) => {
+                    ev.preventDefault();
+                    setMenu({ ...menuPoint(ev), w, row: ev.currentTarget, ...(d ? { dispatch: d } : {}) });
                   }}
-                  onKeyDown={(e) => {
-                    if (!((e.shiftKey && e.key === "F10") || e.key === "ContextMenu")) return;
-                    e.preventDefault();
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setMenu({ x: r.left + 24, y: r.bottom, w, row: e.currentTarget });
+                  onKeyDown={(ev) => {
+                    if (!((ev.shiftKey && ev.key === "F10") || ev.key === "ContextMenu")) return;
+                    ev.preventDefault();
+                    const r = ev.currentTarget.getBoundingClientRect();
+                    setMenu({ x: r.left + 24, y: r.bottom, w, row: ev.currentTarget, ...(d ? { dispatch: d } : {}) });
                   }}
                 >
                   <WorktreeLeadMark lead={lead} isMain={w.isMain} />
-                  <span className="grow ellipsis mono">{worktreeLabel(w, project.name)}</span>
+                  <span className="grow ellipsis mono">{label}</span>
                   <PrBadge entry={prs.get(w.id)} />
                   {age ? (
                     <span className="wt-age" aria-hidden>
@@ -576,25 +621,36 @@ function ProjectNode({
                 <span id={descId} className="sr-only">
                   {sentences(facts.split("\n").slice(1))}
                 </span>
-                <WorkerRows
-                  store={store}
-                  state={state}
-                  workers={workersOf(state, w.id)}
-                  worktreeLabel={(id) => {
-                    const wt = state.worktrees.get(id);
-                    return wt ? worktreeLabel(wt, project.name) : id;
-                  }}
-                  onOpen={(d) => onView({ kind: "worktree", worktreeId: d.worktreeId })}
-                />
               </li>
             );
           })}
-          {worktrees.length === 0 ? <li className="quiet indent">No worktrees listed.</li> : null}
+          {stopError ? (
+            <li className="form-error indent" role="alert">
+              {stopError}
+            </li>
+          ) : null}
+          {entries.length === 0 ? <li className="quiet indent">No worktrees listed.</li> : null}
         </ul>
       ) : null}
       {menu ? (
         <ContextMenu x={menu.x} y={menu.y} label={`Worktree ${worktreeLabel(menu.w, project.name)}`} onClose={() => (setMenu(null), menu.row.focus())}>
           <MenuItem onClick={() => (setMenu(null), onView({ kind: "worktree", worktreeId: menu.w.id }))}>Open</MenuItem>
+          {menu.dispatch && workerRunning(menu.dispatch) ? (
+            <MenuItem
+              className="danger"
+              disabled={!connected}
+              title={`Stop the worker on "${menu.dispatch.taskTitle}"; its worktree stays`}
+              onClick={() => {
+                const id = menu.dispatch!.id;
+                setMenu(null);
+                setStopError(null);
+                menu.row.focus();
+                store.stopDispatch(id).catch((err: unknown) => setStopError(`Could not stop the worker: ${describeError(err)}`));
+              }}
+            >
+              Stop worker
+            </MenuItem>
+          ) : null}
           <MenuItem disabled={!onCopyPath} onClick={() => (setMenu(null), onCopyPath?.(menu.w.path), menu.row.focus())}>
             Copy path
           </MenuItem>
@@ -804,10 +860,11 @@ function sentences(lines: readonly string[]): string {
  * A worktree row's tooltip: label, branch, path · sha, main checkout and
  * uncommitted changes, then extra lines (one per agent, last activity).
  */
-export function worktreeFacts(w: Worktree, projectName: string, extra: readonly string[] = []): string {
+export function worktreeFacts(w: Worktree, projectName: string, extra: readonly string[] = [], task = ""): string {
   const branch = worktreeBranch(w);
   return [
     worktreeLabel(w, projectName),
+    task,
     branch ? `Branch ${branch}` : "No branch (detached)",
     `${w.path}${w.headSha ? ` · ${w.headSha.slice(0, 8)}` : ""}`,
     [w.isMain ? "Main checkout" : "", w.dirty ? "Uncommitted changes" : ""].filter(Boolean).join(" · "),

@@ -21,7 +21,7 @@ if (params.has("bigvault")) {
 if (params.has("noauth")) {
   daemon.github = { ...daemon.github, authenticated: false, login: "", source: "", error: "gh: not logged in to any GitHub hosts" };
 }
-// ?workers: an agent that started three workers through `aven orchestration worker-start` (sidebar rows, inbox).
+// ?workers: an agent that started three workers through `aven orchestration worker-start` (nested worktrees, tabs beside it, inbox).
 if (params.has("workers")) {
   const { DispatchStatus, OrchestrationMessageType } = await import("@aven/protocol");
   const wts = [...daemon.worktrees.values()];
@@ -29,7 +29,7 @@ if (params.has("workers")) {
   const coord = [...daemon.agents.values()].find((a) => a.worktreeId === home.id) ?? daemon.addAgent({ worktreeId: home.id, kind: "claude-code", status: AgentStatus.IDLE });
   const spawn = (name: string, status: AgentStatus) => {
     const wt = daemon.addWorktree({ projectId: home.projectId, path: `/home/dev/aven/workspaces/aven/${name}`, branch: name });
-    return { wt, a: daemon.addAgent({ worktreeId: wt.id, kind: "claude-code", status, parentAgentId: coord.id }) };
+    return { wt, a: daemon.addAgent({ worktreeId: wt.id, kind: "claude-code", status, parentAgentId: coord.id }, "", coord.sessionId) };
   };
   const w1 = spawn("redirect-tests-k3fx", AgentStatus.WORKING);
   const w2 = spawn("login-copy-9q2m", AgentStatus.IDLE);

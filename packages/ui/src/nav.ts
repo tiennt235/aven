@@ -3,6 +3,7 @@ import { AgentStatus, type Agent, type Project, type Worktree } from "@aven/prot
 import { guardLeave } from "./leaveGuard.js";
 import { HOST } from "./fleet.js";
 import { worktreeOrder } from "./model.js";
+import { visibleEntries, worktreeTree } from "./orchestration/nesting.js";
 import type { StoreState } from "./store.js";
 import { destinations, type Destination, type View } from "./view.js";
 
@@ -12,6 +13,8 @@ export interface NavPrefs {
   collapsed: boolean;
   /** Projects whose worktrees are hidden in the tree, as `${machine}/${projectId}`. */
   closedProjects: string[];
+  /** Worktrees whose workers' worktrees are hidden in the tree, as `${machine}/${worktreeId}`. */
+  closedWorktrees: string[];
   /** The worktree context panel beside the terminals (wide windows). */
   panelOpen: boolean;
   /** Its width in px, PANEL_MIN to PANEL_MAX. */
@@ -36,7 +39,7 @@ export const SIDEBAR_DEFAULT = 240;
 export const clampSidebar = (w: number) => Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)));
 
 const PREFS_KEY = "aven.nav";
-const defaults: NavPrefs = { collapsed: false, closedProjects: [], panelOpen: true, panelWidth: PANEL_DEFAULT, panelTab: "files", sidebarWidth: SIDEBAR_DEFAULT };
+const defaults: NavPrefs = { collapsed: false, closedProjects: [], closedWorktrees: [], panelOpen: true, panelWidth: PANEL_DEFAULT, panelTab: "files", sidebarWidth: SIDEBAR_DEFAULT };
 
 export function loadNavPrefs(): NavPrefs {
   try {
@@ -44,6 +47,7 @@ export function loadNavPrefs(): NavPrefs {
     return {
       collapsed: raw?.collapsed === true,
       closedProjects: Array.isArray(raw?.closedProjects) ? raw.closedProjects.filter((x): x is string => typeof x === "string") : [],
+      closedWorktrees: Array.isArray(raw?.closedWorktrees) ? raw.closedWorktrees.filter((x): x is string => typeof x === "string") : [],
       panelOpen: raw?.panelOpen !== false,
       panelWidth: typeof raw?.panelWidth === "number" && Number.isFinite(raw.panelWidth) ? clampPanel(raw.panelWidth) : defaults.panelWidth,
       panelTab: panelTabs.includes(raw?.panelTab as PanelTab) ? (raw!.panelTab as PanelTab) : defaults.panelTab,
@@ -143,11 +147,18 @@ export function projectWorktrees(state: StoreState, projectId: string): Worktree
 
 /**
  * The worktree before or after current in sidebar order, wrapping around.
- * Worktrees of closed projects are skipped unless current is one of them.
+ * Worktrees of closed projects, and workers' worktrees under a closed
+ * worktree, are skipped unless current is one of them.
  * With no current worktree, down picks the first and up the last.
  */
-export function adjacentWorktree(state: StoreState, current: string | undefined, dir: 1 | -1, isClosed: (projectId: string) => boolean): string | undefined {
-  const all = sortedProjects(state).flatMap((p) => projectWorktrees(state, p.id));
+export function adjacentWorktree(
+  state: StoreState,
+  current: string | undefined,
+  dir: 1 | -1,
+  isClosed: (projectId: string) => boolean,
+  isWorktreeClosed: (worktreeId: string) => boolean = () => false,
+): string | undefined {
+  const all = sortedProjects(state).flatMap((p) => visibleEntries(worktreeTree(state, p.id), isWorktreeClosed, current).map((e) => e.worktree));
   const list = all.filter((w) => !isClosed(w.projectId) || w.id === current);
   if (list.length === 0) return undefined;
   const i = current ? list.findIndex((w) => w.id === current) : -1;
@@ -363,6 +374,14 @@ export function useNav() {
       closedProjects: p.closedProjects.includes(key) ? p.closedProjects.filter((k) => k !== key) : [...p.closedProjects, key],
     }));
   }, []);
+  const isWorktreeClosed = useCallback((m: string, worktreeId: string) => prefs.closedWorktrees.includes(`${m}/${worktreeId}`), [prefs]);
+  const toggleWorktree = useCallback((m: string, worktreeId: string) => {
+    const key = `${m}/${worktreeId}`;
+    setPrefs((p) => ({
+      ...p,
+      closedWorktrees: p.closedWorktrees.includes(key) ? p.closedWorktrees.filter((k) => k !== key) : [...p.closedWorktrees, key],
+    }));
+  }, []);
   const toggleSidebar = useCallback(() => setPrefs((p) => ({ ...p, collapsed: !p.collapsed })), []);
   /** Opened together with a view change (Home's "open PR"): the change does not close it. */
   const keepSheet = useRef(false);
@@ -405,6 +424,9 @@ export function useNav() {
     setSidebarWidth,
     isProjectClosed,
     toggleProject,
+    /** A worktree's workers' worktrees folded away in the tree (per device, like projects). */
+    isWorktreeClosed,
+    toggleWorktree,
     transfersOpen,
     setTransfersOpen,
     /** The context panel: a column beside the terminals, or a sheet over them (sheet true). */

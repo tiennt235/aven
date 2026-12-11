@@ -36,36 +36,73 @@ function start(d: FakeDaemon) {
   render(<App connection={conn} />);
 }
 
-const workerRows = () => [...sidebar().querySelectorAll<HTMLButtonElement>(".nav-row.worker")];
+const rows = () => [...sidebar().querySelectorAll<HTMLButtonElement>(".nav-row.worktree")];
+const row = (name: string) => rows().find((r) => r.querySelector(".mono")?.textContent === name)!;
+/** Worktree rows as "name@depth", in sidebar order. */
+const tree = () => rows().map((r) => `${r.querySelector(".mono")?.textContent}@${(r.closest("li") as HTMLElement).style.getPropertyValue("--depth")}`);
 
 describe("Workers in the sidebar", () => {
-  it("lists a coordinator's workers under its worktree, opens and stops them", async () => {
+  it("nests a coordinator's workers' worktrees under its worktree, with the task, Stop and a disclosure", async () => {
     const { d, running } = seeded();
     start(d);
-    await waitFor(() => expect(workerRows()).toHaveLength(2));
-    const list = within(sidebar()).getByRole("list", { name: "Workers" });
-    // Under the coordinator's worktree row.
-    expect(list.closest("li")!.querySelector(".nav-row.worktree")!.textContent).toContain("fix-login");
-    expect(workerRows().map((r) => r.textContent).sort()).toEqual(["Add redirect tests", "Fix login copy"]);
-    const run = workerRows().find((r) => r.textContent === "Add redirect tests")!;
-    expect(within(run).getByRole("img").getAttribute("aria-label")).toBe("Worker working");
-    const fin = workerRows().find((r) => r.textContent === "Fix login copy")!;
-    expect(within(fin).getByRole("img").getAttribute("aria-label")).toBe("Worker reported done");
-    expect(fin.title).toContain("Copy fixed.");
-    // Only the running one can be stopped.
-    expect(within(list).getAllByRole("button", { name: /^Stop worker/ })).toHaveLength(1);
+    // One row per worker: its worktree, under the coordinator's, never again at top level.
+    await waitFor(() => expect(tree()).toEqual(["main@0", "fix-login@0", "redirect-tests@1", "login-copy@1"]));
+    expect(sidebar().querySelectorAll(".nav-row.worker")).toHaveLength(0);
+    const run = row("redirect-tests");
+    expect(run.title.split("\n")[1]).toBe("Worker task: Add redirect tests");
+    expect(row("login-copy").title).toContain("Worker task: Fix login copy (reported done)");
+    expect(document.getElementById(run.getAttribute("aria-describedby")!)!.textContent).toContain("Worker task: Add redirect tests");
+    expect(row("fix-login").getAttribute("aria-expanded")).toBe("true");
+    expect(run.hasAttribute("aria-expanded")).toBe(false);
 
-    // Left from a worker goes up to its worktree.
+    // Left from a worker's worktree goes up to its coordinator's; Left there folds, Right unfolds and goes in.
     run.focus();
     fireEvent.keyDown(run, { key: "ArrowLeft" });
-    expect(document.activeElement?.textContent).toContain("fix-login");
+    expect(document.activeElement).toBe(row("fix-login"));
+    fireEvent.keyDown(row("fix-login"), { key: "ArrowLeft" });
+    await waitFor(() => expect(tree()).toEqual(["main@0", "fix-login@0"]));
+    expect(row("fix-login").getAttribute("aria-expanded")).toBe("false");
+    // Remembered per device.
+    expect(JSON.parse(localStorage.getItem("aven.nav")!).closedWorktrees).toEqual([expect.stringMatching(/\/wt/)]);
+    fireEvent.keyDown(row("fix-login"), { key: "ArrowRight" });
+    await waitFor(() => expect(tree()).toHaveLength(4));
+    fireEvent.keyDown(row("fix-login"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(row("redirect-tests"));
+    // The mouse's disclosure.
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Hide workers of fix-login" }));
+    await waitFor(() => expect(tree()).toHaveLength(2));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Show workers of fix-login" }));
+    await waitFor(() => expect(tree()).toHaveLength(4));
 
-    fireEvent.click(run);
+    fireEvent.click(row("redirect-tests"));
     await waitFor(() => expect(main().textContent).toContain("redirect-tests"));
 
-    fireEvent.click(within(list).getByRole("button", { name: 'Stop worker "Add redirect tests"' }));
+    // Stop from the row menu, while it runs only.
+    fireEvent.contextMenu(row("login-copy"));
+    expect(screen.queryByRole("menuitem", { name: "Stop worker" })).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    fireEvent.contextMenu(row("redirect-tests"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Stop worker" }));
     await waitFor(() => expect(d.dispatches.get(running.id)?.status).toBe(DispatchStatus.STOPPED));
-    await waitFor(() => expect(within(list).queryAllByRole("button", { name: /^Stop worker/ })).toHaveLength(0));
+    // Done or stopped, the worktree is still that worker's branch: it stays nested.
+    await waitFor(() => expect(row("redirect-tests").title).toContain("(stopped)"));
+    expect(tree()).toEqual(["main@0", "fix-login@0", "redirect-tests@1", "login-copy@1"]);
+  });
+
+  it("puts a worker's worktree back at top level when its coordinator's worktree is gone, and nests to depth 2", async () => {
+    const { d, login, a } = seeded();
+    const p = [...d.projects.values()][0]!;
+    const deep = d.addWorktree({ projectId: p.id, path: "/w/deep-check", branch: "deep-check" });
+    const c = d.addAgent({ worktreeId: deep.id, kind: "claude-code", status: AgentStatus.WORKING, parentAgentId: a.id });
+    d.addDispatch({ coordinatorAgentId: a.id, coordinatorSessionId: a.sessionId, workerAgentId: c.id, worktreeId: deep.id, taskTitle: "Check deep", depth: 2 });
+    d.addWorktree({ projectId: p.id, path: "/w/mine", branch: "mine" });
+    start(d);
+    await waitFor(() => expect(tree()).toEqual(["main@0", "fix-login@0", "redirect-tests@1", "deep-check@2", "login-copy@1", "mine@0"]));
+    act(() => {
+      d.worktrees.delete(login.id);
+      d.emit({ case: "worktreeRemoved", value: login.id });
+    });
+    await waitFor(() => expect(tree()).toEqual(["main@0", "redirect-tests@0", "deep-check@1", "login-copy@0", "mine@0"]));
   });
 });
 
@@ -73,7 +110,7 @@ describe("Worker notices", () => {
   it("adds worker-done, questions and failures to the inbox, opening the coordinator's terminal", async () => {
     const { d, coord, running } = seeded();
     start(d);
-    await waitFor(() => expect(workerRows()).toHaveLength(2));
+    await waitFor(() => expect(sidebar().textContent).toContain("redirect-tests"));
     act(() => void d.addMessage({ dispatchId: running.id, type: OrchestrationMessageType.QUESTION, subject: "Keep the old API?", body: "Keep the old API?", toAgentId: coord.id }));
     act(() => void d.addMessage({ dispatchId: running.id, type: OrchestrationMessageType.WORKER_DONE, subject: "Done: Add redirect tests", body: "Tests added.\nAll green.", toAgentId: coord.id }));
     const bell = () => within(sidebar()).getByRole("button", { name: /^Notifications/ });

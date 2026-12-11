@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { sidebar } from "./test/nav.js";
@@ -44,5 +45,89 @@ describe("Agent-opened tabs beside their parent", () => {
     expect(document.querySelectorAll(".tab-new-mark")).toHaveLength(1);
     // Terminals that were already there never re-attached.
     expect(d.callsOf("attachSession").length - attaches).toBe(3);
+  });
+});
+
+// A worker started by an agent here runs in its own worktree; its terminal is also a tab here, beside the agent.
+describe("Workers' tabs beside their coordinator", () => {
+  function seeded() {
+    const d = new FakeDaemon();
+    d.setKinds([{ id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.4" }]);
+    const p = d.addProject({ path: "/src/aven" });
+    const general = d.addWorktree({ projectId: p.id, path: "/w/general", branch: "general" });
+    const logo = d.addWorktree({ projectId: p.id, path: "/w/tab-logo", branch: "tab-logo" });
+    const quiet = d.addWorktree({ projectId: p.id, path: "/w/quiet-notices", branch: "quiet-notices" });
+    const coord = d.addAgent({ worktreeId: general.id, kind: "claude-code", status: AgentStatus.WORKING });
+    return { d, general, logo, quiet, coord };
+  }
+  function worker(x: ReturnType<typeof seeded>, wt: { id: string }, title: string) {
+    const a = x.d.addAgent({ worktreeId: wt.id, kind: "claude-code", status: AgentStatus.WORKING, parentAgentId: x.coord.id }, "", x.coord.sessionId);
+    x.d.addDispatch({ coordinatorAgentId: x.coord.id, coordinatorSessionId: x.coord.sessionId, workerAgentId: a.id, worktreeId: wt.id, taskTitle: title });
+    return a;
+  }
+  /** Tab names without their status text. */
+  const names = () => strips().map((st) => within(st).queryAllByRole("tab").map((t) => (t.textContent ?? "").replace(t.querySelector(".tab-status")?.textContent ?? "", "")));
+  const open = async (name: string) => fireEvent.click(await within(sidebar()).findByText(name));
+
+  it("opens right of the coordinator, then below, named for the worker's worktree; closing here only hides it here", async () => {
+    const x = seeded();
+    const conn = fakeConnection(x.d);
+    conn.connect();
+    render(<App connection={conn} />);
+    await open("general");
+    await waitFor(() => expect(names()).toEqual([["Claude Code"]]));
+
+    act(() => void worker(x, x.logo, "Agent tabs show the agent's logo"));
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["tab-logo"]]));
+    await waitFor(() => expect(document.querySelector(".worktree-view > [role=status]")!.textContent).toBe("tab-logo opened beside Claude Code"));
+    const tab = screen.getByRole("tab", { name: /^tab-logo/ });
+    expect(tab.title.split("\n").slice(0, 2)).toEqual(["Worker: Agent tabs show the agent's logo", "Runs in worktree tab-logo; closing it here leaves it running"]);
+    expect(tab.getAttribute("aria-description")).toBe("New: opened by Claude Code");
+    // The agent's status, like other agent tabs; focus stays on the coordinator.
+    expect(tab.querySelector(".tab-status")).not.toBeNull();
+    expect(document.querySelector(".tab-group.focused [role=tab][aria-selected=true]")!.textContent).toContain("Claude Code");
+
+    act(() => void worker(x, x.quiet, "Notifications: fewer rows"));
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["tab-logo"], ["quiet-notices"]]));
+    expect(document.querySelectorAll(".split-column [data-group]")).toHaveLength(2);
+
+    // Close in general: no question, nothing stops, it is listed as hidden here.
+    const stops = x.d.callsOf("stopAgent").length + x.d.callsOf("killSession").length;
+    fireEvent.click(screen.getByRole("button", { name: "Close tab-logo" }));
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["quiet-notices"]]));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(x.d.callsOf("stopAgent").length + x.d.callsOf("killSession").length).toBe(stops);
+    expect(screen.getByRole("button", { name: "1 hidden tab" })).toBeTruthy();
+
+    // Its own worktree still has it.
+    await open("tab-logo");
+    await waitFor(() => expect(names()).toEqual([["Claude Code"]]));
+  });
+
+  it("keeps the split across a reload and drops it when the worker's worktree is removed", async () => {
+    const x = seeded();
+    worker(x, x.logo, "Logo");
+    const first = fakeConnection(x.d);
+    first.connect();
+    const view = render(<App connection={first} />);
+    await open("general");
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["tab-logo"]]));
+    // Seen once: the stored layout (per device) keeps the tab where it is.
+    fireEvent.click(screen.getByRole("tab", { name: /^tab-logo/ }));
+    view.unmount();
+
+    const again = fakeConnection(x.d);
+    again.connect();
+    render(<App connection={again} />);
+    await open("general");
+    await waitFor(() => expect(names()).toEqual([["Claude Code"], ["tab-logo"]]));
+    // Not new the second time.
+    expect(screen.getByRole("tab", { name: /^tab-logo/ }).getAttribute("aria-description")).toBeNull();
+
+    act(() => {
+      x.d.worktrees.delete(x.logo.id);
+      x.d.emit({ case: "worktreeRemoved", value: x.logo.id });
+    });
+    await waitFor(() => expect(names()).toEqual([["Claude Code"]]));
   });
 });

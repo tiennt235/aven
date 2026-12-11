@@ -101,7 +101,8 @@ describe("project graph view", () => {
     const project = await within(sidebar()).findByText("shop-api");
     const row = project.closest("li")!;
     fireEvent.click(within(row).getAllByText("main")[0]!);
-    await screen.findByRole("tablist", { name: "Terminals" });
+    // The coordinator's workers sit beside it in main: several tab groups.
+    await screen.findAllByRole("tablist", { name: /^Terminals/ });
     fireEvent.click(within(main()).getAllByRole("radio", { name: "Graph" })[0]!);
     const graph = await screen.findByRole("region", { name: "Project graph" });
     return { ...s, graph };
@@ -151,8 +152,8 @@ describe("project graph view", () => {
     fireEvent.click(within(graph).getByRole("button", { name: /^pnpm dev/ }));
     fireEvent.click(within(graph).getByRole("button", { name: /Open terminal/ }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Project graph" })).toBeNull());
-    const tabs = await screen.findByRole("tablist", { name: "Terminals" });
-    await waitFor(() => expect(within(tabs).getByRole("tab", { selected: true }).textContent).toContain("pnpm dev"));
+    await screen.findAllByRole("tablist", { name: /^Terminals/ });
+    await waitFor(() => expect(document.querySelector(".tab-group.focused [role=tab][aria-selected=true]")?.textContent).toContain("pnpm dev"));
     expect(d.sessions.get(g.dev.id)).toBeTruthy();
   });
 

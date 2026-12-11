@@ -244,3 +244,38 @@ describe("normalize with placement", () => {
     expect(shape(l)).toBe("x,C1");
   });
 });
+
+// A worker that a coordinator agent in this worktree started runs in its own worktree; WorktreeView lists its
+// session here too, with the coordinator's session as its parent (orchestration/nesting.ts guestSessions).
+describe("workers' tabs from other worktrees", () => {
+  const coordinator = "s:coord";
+  const fromHere = new Map([
+    ["s:dev", coordinator], // `aven terminal open` here
+    ["s:w-logo", coordinator], // worker in tab-logo
+    ["s:w-quiet", coordinator], // worker in quiet-notices
+  ]);
+  const here: Placement = { parentOf: (k) => fromHere.get(k), space: BIG };
+
+  it("opens like any child: right of the coordinator, then stacked below", () => {
+    let l = normalize(single([coordinator, "s:shell"]), [coordinator, "s:shell", "s:w-logo"], here);
+    expect(shape(l)).toBe("[s:coord,s:shell | s:w-logo]");
+    expect(focusedTab(l)).toBe("s:shell");
+    l = normalize(l, [coordinator, "s:shell", "s:w-logo", "s:dev", "s:w-quiet"], here);
+    expect(shape(l)).toBe("[s:coord,s:shell | (s:w-logo / s:dev / s:w-quiet)]");
+  });
+
+  it("keeps its place across a reload and goes with its worktree", () => {
+    const l = normalize(single([coordinator]), [coordinator, "s:w-logo", "s:w-quiet"], here);
+    // Stored and read back (useLayout keeps JSON per device): unchanged while the workers' sessions are listed.
+    const back = JSON.parse(JSON.stringify(l)) as Layout;
+    expect(shape(normalize(back, [coordinator, "s:w-logo", "s:w-quiet"], here))).toBe("[s:coord | (s:w-logo / s:w-quiet)]");
+    // tab-logo removed: its worker's session is no longer listed here, and its group goes.
+    expect(shape(normalize(back, [coordinator, "s:w-quiet"], here))).toBe("[s:coord | s:w-quiet]");
+  });
+
+  it("under the 160x96 minimum: a tab in the coordinator's group", () => {
+    const l = normalize(single([coordinator]), [coordinator, "s:w-logo"], { ...here, space: { w: 300, h: 900 } });
+    expect(shape(l)).toBe("s:coord,s:w-logo");
+    expect(focusedTab(l)).toBe(coordinator);
+  });
+});

@@ -237,8 +237,8 @@ describe("instant sessions", () => {
     const [s] = [...d.sessions.values()];
 
     fireEvent.click(w.getByRole("button", { name: "Close zsh" }));
-    const ask = w.getByRole("alertdialog", { name: "Session still running" });
-    expect(ask.textContent).toContain("zsh is still running.");
+    const ask = screen.getByRole("alertdialog", { name: "zsh is still running" });
+    expect(ask.textContent).toContain("reopen it from the instant button's menu");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep running in background" }));
     expect(win()).toBeNull();
     expect(d.callsOf("killSession")).toHaveLength(0);
@@ -252,7 +252,7 @@ describe("instant sessions", () => {
     expect(w.getAllByRole("tab")).toHaveLength(1);
 
     fireEvent.click(w.getByRole("button", { name: "Close zsh" }));
-    fireEvent.click(w.getByRole("button", { name: "Stop it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop it" }));
     await waitFor(() => expect(d.sessions.has(s!.id)).toBe(false));
     expect(d.callsOf("killSession")).toEqual([
       expect.objectContaining({ sessionId: s!.id, forget: false }),
@@ -268,9 +268,30 @@ describe("instant sessions", () => {
     const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));
     const [agent] = [...d.agents.values()];
     fireEvent.click(await w.findByRole("button", { name: "Close Claude Code" }));
-    fireEvent.click(w.getByRole("button", { name: "Stop it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop it" }));
     await waitFor(() => expect(d.callsOf("stopAgent")).toEqual([expect.objectContaining({ agentId: agent!.id })]));
     await waitFor(() => expect(d.sessions.has(agent!.sessionId)).toBe(false));
+  });
+
+  it("follows Settings › Terminal: Don't ask again with Stop it stops the next close at once", async () => {
+    const d = seeded();
+    start(d);
+    let w = await startTerminal(d);
+    fireEvent.click(w.getByRole("button", { name: "New instant session" }));
+    fireEvent.click(within(menu()).getByRole("menuitem", { name: /Terminal/ }));
+    await waitFor(() => expect(w.getAllByRole("tab")).toHaveLength(2));
+    const [a, b] = [...d.sessions.values()];
+
+    fireEvent.click(w.getAllByRole("button", { name: "Close zsh" })[0]!);
+    const ask = screen.getByRole("alertdialog", { name: "zsh is still running" });
+    fireEvent.click(within(ask).getByRole("checkbox", { name: "Don't ask again" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Stop it" }));
+    await waitFor(() => expect(d.sessions.has(a!.id)).toBe(false));
+
+    w = within(win()!);
+    fireEvent.click(w.getByRole("button", { name: "Close zsh" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(d.sessions.has(b!.id)).toBe(false));
   });
 
   it("restores instant sessions minimized after a reload", async () => {

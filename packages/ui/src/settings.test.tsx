@@ -56,6 +56,35 @@ describe("Settings", () => {
     localStorage.removeItem("aven.settings");
   });
 
+  it("turns the old \"Ask before closing a running terminal\" off into closeRunningTab stop", async () => {
+    localStorage.setItem("aven.settings", JSON.stringify({ confirmCloseRunning: false, format: 2 }));
+    vi.resetModules();
+    let fresh = await import("./settings.js");
+    expect(fresh.getSettings().closeRunningTab).toBe("stop");
+    expect(fresh.getSettings()).not.toHaveProperty("confirmCloseRunning");
+    // On (the default) asks, as before.
+    localStorage.setItem("aven.settings", JSON.stringify({ confirmCloseRunning: true, format: 2 }));
+    vi.resetModules();
+    fresh = await import("./settings.js");
+    expect(fresh.getSettings().closeRunningTab).toBe("ask");
+    localStorage.removeItem("aven.settings");
+  });
+
+  it("shows and changes what closing a running tab does in Settings › Terminal", async () => {
+    const { d } = seeded();
+    start(d, { localClient: true });
+    await openFromSidebar("Settings");
+    const section = await screen.findByRole("region", { name: "Terminal" });
+    const select = within(section).getByRole("combobox", { name: "When you close a running tab" }) as HTMLSelectElement;
+    expect(select.value).toBe("ask");
+    expect([...select.options].map((o) => o.text)).toEqual(["Ask", "Stop it", "Keep running in background"]);
+    fireEvent.change(select, { target: { value: "keep" } });
+    expect(getSettings().closeRunningTab).toBe("keep");
+    expect(JSON.parse(localStorage.getItem("aven.settings")!)).toMatchObject({ closeRunningTab: "keep" });
+    fireEvent.change(select, { target: { value: "ask" } });
+    expect(getSettings().closeRunningTab).toBe("ask");
+  });
+
   it("moves the instant window's old folder key into the settings once", async () => {
     localStorage.setItem("aven.settings", JSON.stringify({ openUrlsIn: "aven" }));
     localStorage.setItem("aven.instant.cwd", "/home/dev/notes");

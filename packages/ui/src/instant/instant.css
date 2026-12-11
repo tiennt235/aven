@@ -88,7 +88,6 @@ body:has(.instant-fab-root.fab-br:not([hidden])) .ctx-panel:not([data-fab-avoid]
 /* Settings › Instant sessions: the start folder, then its buttons. */
 .instant-folder-value, .instant-folder-form { min-height: var(--control-h); display: flex; align-items: center; gap: var(--space-4); min-width: 0; flex-wrap: wrap; }
 .instant-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 320px; font-size: var(--text-xs); }
-.instant-confirm { flex: none; }
 .instant-error { padding: 4px 12px; margin: 0; flex: none; }
 .instant-window .terminals { flex: 1; min-height: 0; }
 .instant-window .terminals[hidden] { display: none; }

@@ -88,6 +88,26 @@ func TestMachineRegistry(t *testing.T) {
 	}
 }
 
+func TestRestartMachineDaemonNeedsConnection(t *testing.T) {
+	svc, bus := newService(t, Options{})
+	srv := rpc.NewTestServer(t)
+	bus.Register(srv)
+	svc.Register(srv)
+	c := rpc.StartTest(t, srv)
+	restart := func(id string) *avenv1.ServerFrame {
+		return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_RestartMachineDaemon{RestartMachineDaemon: &avenv1.RestartMachineDaemonRequest{MachineId: id}}})
+	}
+	if f := restart("m_none"); errCode(f) != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Fatalf("restart unknown machine = %v", f)
+	}
+	m := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddMachine{AddMachine: &avenv1.AddMachineRequest{
+		Target: &avenv1.AddMachineRequest_Ssh{Ssh: &avenv1.SshTarget{Host: "devbox"}},
+	}}}).GetMachine()
+	if f := restart(m.GetId()); errCode(f) != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND || !strings.Contains(f.GetError().GetMessage(), "not connected") {
+		t.Fatalf("restart disconnected machine = %v", f)
+	}
+}
+
 func TestConnectUnknownHostIsError(t *testing.T) {
 	// A host that is not in known_hosts must fail without trusting it.
 	sshDir := t.TempDir()

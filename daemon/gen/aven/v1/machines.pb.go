@@ -21,6 +21,61 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type RemoteDaemonUpdateState int32
+
+const (
+	RemoteDaemonUpdateState_REMOTE_DAEMON_UPDATE_STATE_UNSPECIFIED RemoteDaemonUpdateState = 0
+	// Old daemon kept until its last terminal and agent end.
+	RemoteDaemonUpdateState_REMOTE_DAEMON_UPDATE_STATE_WAITING RemoteDaemonUpdateState = 1
+	// Updated in place on this connection.
+	RemoteDaemonUpdateState_REMOTE_DAEMON_UPDATE_STATE_UPGRADED RemoteDaemonUpdateState = 2
+	// A restart came back with the old version; not retried by itself.
+	RemoteDaemonUpdateState_REMOTE_DAEMON_UPDATE_STATE_FAILED RemoteDaemonUpdateState = 3
+)
+
+// Enum value maps for RemoteDaemonUpdateState.
+var (
+	RemoteDaemonUpdateState_name = map[int32]string{
+		0: "REMOTE_DAEMON_UPDATE_STATE_UNSPECIFIED",
+		1: "REMOTE_DAEMON_UPDATE_STATE_WAITING",
+		2: "REMOTE_DAEMON_UPDATE_STATE_UPGRADED",
+		3: "REMOTE_DAEMON_UPDATE_STATE_FAILED",
+	}
+	RemoteDaemonUpdateState_value = map[string]int32{
+		"REMOTE_DAEMON_UPDATE_STATE_UNSPECIFIED": 0,
+		"REMOTE_DAEMON_UPDATE_STATE_WAITING":     1,
+		"REMOTE_DAEMON_UPDATE_STATE_UPGRADED":    2,
+		"REMOTE_DAEMON_UPDATE_STATE_FAILED":      3,
+	}
+)
+
+func (x RemoteDaemonUpdateState) Enum() *RemoteDaemonUpdateState {
+	p := new(RemoteDaemonUpdateState)
+	*p = x
+	return p
+}
+
+func (x RemoteDaemonUpdateState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RemoteDaemonUpdateState) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_machines_proto_enumTypes[0].Descriptor()
+}
+
+func (RemoteDaemonUpdateState) Type() protoreflect.EnumType {
+	return &file_aven_v1_machines_proto_enumTypes[0]
+}
+
+func (x RemoteDaemonUpdateState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RemoteDaemonUpdateState.Descriptor instead.
+func (RemoteDaemonUpdateState) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{0}
+}
+
 type MachineKind int32
 
 const (
@@ -54,11 +109,11 @@ func (x MachineKind) String() string {
 }
 
 func (MachineKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_aven_v1_machines_proto_enumTypes[0].Descriptor()
+	return file_aven_v1_machines_proto_enumTypes[1].Descriptor()
 }
 
 func (MachineKind) Type() protoreflect.EnumType {
-	return &file_aven_v1_machines_proto_enumTypes[0]
+	return &file_aven_v1_machines_proto_enumTypes[1]
 }
 
 func (x MachineKind) Number() protoreflect.EnumNumber {
@@ -67,7 +122,7 @@ func (x MachineKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MachineKind.Descriptor instead.
 func (MachineKind) EnumDescriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{0}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{1}
 }
 
 type MachineState int32
@@ -109,11 +164,11 @@ func (x MachineState) String() string {
 }
 
 func (MachineState) Descriptor() protoreflect.EnumDescriptor {
-	return file_aven_v1_machines_proto_enumTypes[1].Descriptor()
+	return file_aven_v1_machines_proto_enumTypes[2].Descriptor()
 }
 
 func (MachineState) Type() protoreflect.EnumType {
-	return &file_aven_v1_machines_proto_enumTypes[1]
+	return &file_aven_v1_machines_proto_enumTypes[2]
 }
 
 func (x MachineState) Number() protoreflect.EnumNumber {
@@ -122,7 +177,7 @@ func (x MachineState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MachineState.Descriptor instead.
 func (MachineState) EnumDescriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{1}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{2}
 }
 
 type CoderWorkspaceStatus int32
@@ -171,11 +226,11 @@ func (x CoderWorkspaceStatus) String() string {
 }
 
 func (CoderWorkspaceStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_aven_v1_machines_proto_enumTypes[2].Descriptor()
+	return file_aven_v1_machines_proto_enumTypes[3].Descriptor()
 }
 
 func (CoderWorkspaceStatus) Type() protoreflect.EnumType {
-	return &file_aven_v1_machines_proto_enumTypes[2]
+	return &file_aven_v1_machines_proto_enumTypes[3]
 }
 
 func (x CoderWorkspaceStatus) Number() protoreflect.EnumNumber {
@@ -184,7 +239,7 @@ func (x CoderWorkspaceStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CoderWorkspaceStatus.Descriptor instead.
 func (CoderWorkspaceStatus) EnumDescriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{2}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{3}
 }
 
 // A remote computer reached through the host daemon. Clients talk only to
@@ -208,8 +263,11 @@ type Machine struct {
 	Arch            string `protobuf:"bytes,9,opt,name=arch,proto3" json:"arch,omitempty"`
 	DaemonVersion   string `protobuf:"bytes,10,opt,name=daemon_version,json=daemonVersion,proto3" json:"daemon_version,omitempty"`
 	CreatedAtUnixMs int64  `protobuf:"varint,11,opt,name=created_at_unix_ms,json=createdAtUnixMs,proto3" json:"created_at_unix_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Set while the machine's avend is older than the host's (waiting, or a
+	// restart that came back old) and for a while after an in-place update.
+	DaemonUpdate  *RemoteDaemonUpdate `protobuf:"bytes,12,opt,name=daemon_update,json=daemonUpdate,proto3" json:"daemon_update,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Machine) Reset() {
@@ -330,6 +388,13 @@ func (x *Machine) GetCreatedAtUnixMs() int64 {
 	return 0
 }
 
+func (x *Machine) GetDaemonUpdate() *RemoteDaemonUpdate {
+	if x != nil {
+		return x.DaemonUpdate
+	}
+	return nil
+}
+
 type isMachine_Target interface {
 	isMachine_Target()
 }
@@ -346,6 +411,127 @@ func (*Machine_Ssh) isMachine_Target() {}
 
 func (*Machine_Coder) isMachine_Target() {}
 
+// How a connected machine's avend moves to the host's version. On connect
+// an older daemon is replaced when nothing runs in it, else asked to
+// upgrade in place (upgrade_daemon, terminals and agents kept); when it
+// cannot (it predates the call, or the hand-off failed) it keeps running
+// and the host counts its terminals and agents every 30 s, restarting it
+// on the new build once none runs.
+type RemoteDaemonUpdate struct {
+	state protoimpl.MessageState  `protogen:"open.v1"`
+	State RemoteDaemonUpdateState `protobuf:"varint,1,opt,name=state,proto3,enum=aven.v1.RemoteDaemonUpdateState" json:"state,omitempty"`
+	// The version the host uploaded, which the machine moves to.
+	ToVersion string `protobuf:"bytes,2,opt,name=to_version,json=toVersion,proto3" json:"to_version,omitempty"`
+	// The version the machine ran before (upgraded) or runs (waiting, failed).
+	FromVersion string `protobuf:"bytes,3,opt,name=from_version,json=fromVersion,proto3" json:"from_version,omitempty"`
+	// Waiting: running in the old daemon, stopped by a restart.
+	Terminals uint32 `protobuf:"varint,4,opt,name=terminals,proto3" json:"terminals,omitempty"`
+	Agents    uint32 `protobuf:"varint,5,opt,name=agents,proto3" json:"agents,omitempty"`
+	// Waiting: why it was not updated in place ("" when the daemon predates
+	// in-place updates). Failed: what went wrong.
+	Error string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	// Upgraded: the same process took over, so terminals and agents kept
+	// running; lost names what it could not carry over.
+	Kept          bool     `protobuf:"varint,7,opt,name=kept,proto3" json:"kept,omitempty"`
+	Lost          []string `protobuf:"bytes,8,rep,name=lost,proto3" json:"lost,omitempty"`
+	AtUnixMs      int64    `protobuf:"varint,9,opt,name=at_unix_ms,json=atUnixMs,proto3" json:"at_unix_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoteDaemonUpdate) Reset() {
+	*x = RemoteDaemonUpdate{}
+	mi := &file_aven_v1_machines_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteDaemonUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteDaemonUpdate) ProtoMessage() {}
+
+func (x *RemoteDaemonUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteDaemonUpdate.ProtoReflect.Descriptor instead.
+func (*RemoteDaemonUpdate) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RemoteDaemonUpdate) GetState() RemoteDaemonUpdateState {
+	if x != nil {
+		return x.State
+	}
+	return RemoteDaemonUpdateState_REMOTE_DAEMON_UPDATE_STATE_UNSPECIFIED
+}
+
+func (x *RemoteDaemonUpdate) GetToVersion() string {
+	if x != nil {
+		return x.ToVersion
+	}
+	return ""
+}
+
+func (x *RemoteDaemonUpdate) GetFromVersion() string {
+	if x != nil {
+		return x.FromVersion
+	}
+	return ""
+}
+
+func (x *RemoteDaemonUpdate) GetTerminals() uint32 {
+	if x != nil {
+		return x.Terminals
+	}
+	return 0
+}
+
+func (x *RemoteDaemonUpdate) GetAgents() uint32 {
+	if x != nil {
+		return x.Agents
+	}
+	return 0
+}
+
+func (x *RemoteDaemonUpdate) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *RemoteDaemonUpdate) GetKept() bool {
+	if x != nil {
+		return x.Kept
+	}
+	return false
+}
+
+func (x *RemoteDaemonUpdate) GetLost() []string {
+	if x != nil {
+		return x.Lost
+	}
+	return nil
+}
+
+func (x *RemoteDaemonUpdate) GetAtUnixMs() int64 {
+	if x != nil {
+		return x.AtUnixMs
+	}
+	return 0
+}
+
 type SshTarget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A Host alias from ~/.ssh/config, or a hostname.
@@ -360,7 +546,7 @@ type SshTarget struct {
 
 func (x *SshTarget) Reset() {
 	*x = SshTarget{}
-	mi := &file_aven_v1_machines_proto_msgTypes[1]
+	mi := &file_aven_v1_machines_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -372,7 +558,7 @@ func (x *SshTarget) String() string {
 func (*SshTarget) ProtoMessage() {}
 
 func (x *SshTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[1]
+	mi := &file_aven_v1_machines_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -385,7 +571,7 @@ func (x *SshTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SshTarget.ProtoReflect.Descriptor instead.
 func (*SshTarget) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{1}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *SshTarget) GetHost() string {
@@ -432,7 +618,7 @@ type CoderTarget struct {
 
 func (x *CoderTarget) Reset() {
 	*x = CoderTarget{}
-	mi := &file_aven_v1_machines_proto_msgTypes[2]
+	mi := &file_aven_v1_machines_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -444,7 +630,7 @@ func (x *CoderTarget) String() string {
 func (*CoderTarget) ProtoMessage() {}
 
 func (x *CoderTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[2]
+	mi := &file_aven_v1_machines_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -457,7 +643,7 @@ func (x *CoderTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoderTarget.ProtoReflect.Descriptor instead.
 func (*CoderTarget) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{2}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CoderTarget) GetDeploymentUrl() string {
@@ -493,7 +679,7 @@ type CoderStatus struct {
 
 func (x *CoderStatus) Reset() {
 	*x = CoderStatus{}
-	mi := &file_aven_v1_machines_proto_msgTypes[3]
+	mi := &file_aven_v1_machines_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -505,7 +691,7 @@ func (x *CoderStatus) String() string {
 func (*CoderStatus) ProtoMessage() {}
 
 func (x *CoderStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[3]
+	mi := &file_aven_v1_machines_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -518,7 +704,7 @@ func (x *CoderStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoderStatus.ProtoReflect.Descriptor instead.
 func (*CoderStatus) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{3}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CoderStatus) GetAuthenticated() bool {
@@ -557,7 +743,7 @@ type GetCoderStatusRequest struct {
 
 func (x *GetCoderStatusRequest) Reset() {
 	*x = GetCoderStatusRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[4]
+	mi := &file_aven_v1_machines_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -569,7 +755,7 @@ func (x *GetCoderStatusRequest) String() string {
 func (*GetCoderStatusRequest) ProtoMessage() {}
 
 func (x *GetCoderStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[4]
+	mi := &file_aven_v1_machines_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -582,7 +768,7 @@ func (x *GetCoderStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCoderStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetCoderStatusRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{4}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{5}
 }
 
 type CoderWorkspace struct {
@@ -601,7 +787,7 @@ type CoderWorkspace struct {
 
 func (x *CoderWorkspace) Reset() {
 	*x = CoderWorkspace{}
-	mi := &file_aven_v1_machines_proto_msgTypes[5]
+	mi := &file_aven_v1_machines_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -613,7 +799,7 @@ func (x *CoderWorkspace) String() string {
 func (*CoderWorkspace) ProtoMessage() {}
 
 func (x *CoderWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[5]
+	mi := &file_aven_v1_machines_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -626,7 +812,7 @@ func (x *CoderWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoderWorkspace.ProtoReflect.Descriptor instead.
 func (*CoderWorkspace) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{5}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CoderWorkspace) GetId() string {
@@ -687,7 +873,7 @@ type CoderWorkspaceList struct {
 
 func (x *CoderWorkspaceList) Reset() {
 	*x = CoderWorkspaceList{}
-	mi := &file_aven_v1_machines_proto_msgTypes[6]
+	mi := &file_aven_v1_machines_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -699,7 +885,7 @@ func (x *CoderWorkspaceList) String() string {
 func (*CoderWorkspaceList) ProtoMessage() {}
 
 func (x *CoderWorkspaceList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[6]
+	mi := &file_aven_v1_machines_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -712,7 +898,7 @@ func (x *CoderWorkspaceList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoderWorkspaceList.ProtoReflect.Descriptor instead.
 func (*CoderWorkspaceList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CoderWorkspaceList) GetWorkspaces() []*CoderWorkspace {
@@ -730,7 +916,7 @@ type ListCoderWorkspacesRequest struct {
 
 func (x *ListCoderWorkspacesRequest) Reset() {
 	*x = ListCoderWorkspacesRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[7]
+	mi := &file_aven_v1_machines_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -742,7 +928,7 @@ func (x *ListCoderWorkspacesRequest) String() string {
 func (*ListCoderWorkspacesRequest) ProtoMessage() {}
 
 func (x *ListCoderWorkspacesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[7]
+	mi := &file_aven_v1_machines_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -755,7 +941,7 @@ func (x *ListCoderWorkspacesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCoderWorkspacesRequest.ProtoReflect.Descriptor instead.
 func (*ListCoderWorkspacesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{8}
 }
 
 type StartCoderWorkspaceRequest struct {
@@ -768,7 +954,7 @@ type StartCoderWorkspaceRequest struct {
 
 func (x *StartCoderWorkspaceRequest) Reset() {
 	*x = StartCoderWorkspaceRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[8]
+	mi := &file_aven_v1_machines_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -780,7 +966,7 @@ func (x *StartCoderWorkspaceRequest) String() string {
 func (*StartCoderWorkspaceRequest) ProtoMessage() {}
 
 func (x *StartCoderWorkspaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[8]
+	mi := &file_aven_v1_machines_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -793,7 +979,7 @@ func (x *StartCoderWorkspaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartCoderWorkspaceRequest.ProtoReflect.Descriptor instead.
 func (*StartCoderWorkspaceRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{8}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StartCoderWorkspaceRequest) GetWorkspace() string {
@@ -812,7 +998,7 @@ type StopCoderWorkspaceRequest struct {
 
 func (x *StopCoderWorkspaceRequest) Reset() {
 	*x = StopCoderWorkspaceRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[9]
+	mi := &file_aven_v1_machines_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -824,7 +1010,7 @@ func (x *StopCoderWorkspaceRequest) String() string {
 func (*StopCoderWorkspaceRequest) ProtoMessage() {}
 
 func (x *StopCoderWorkspaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[9]
+	mi := &file_aven_v1_machines_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -837,7 +1023,7 @@ func (x *StopCoderWorkspaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopCoderWorkspaceRequest.ProtoReflect.Descriptor instead.
 func (*StopCoderWorkspaceRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{9}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *StopCoderWorkspaceRequest) GetWorkspace() string {
@@ -856,7 +1042,7 @@ type MachineList struct {
 
 func (x *MachineList) Reset() {
 	*x = MachineList{}
-	mi := &file_aven_v1_machines_proto_msgTypes[10]
+	mi := &file_aven_v1_machines_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +1054,7 @@ func (x *MachineList) String() string {
 func (*MachineList) ProtoMessage() {}
 
 func (x *MachineList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[10]
+	mi := &file_aven_v1_machines_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +1067,7 @@ func (x *MachineList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineList.ProtoReflect.Descriptor instead.
 func (*MachineList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{10}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *MachineList) GetMachines() []*Machine {
@@ -899,7 +1085,7 @@ type ListMachinesRequest struct {
 
 func (x *ListMachinesRequest) Reset() {
 	*x = ListMachinesRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[11]
+	mi := &file_aven_v1_machines_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -911,7 +1097,7 @@ func (x *ListMachinesRequest) String() string {
 func (*ListMachinesRequest) ProtoMessage() {}
 
 func (x *ListMachinesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[11]
+	mi := &file_aven_v1_machines_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -924,7 +1110,7 @@ func (x *ListMachinesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMachinesRequest.ProtoReflect.Descriptor instead.
 func (*ListMachinesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{12}
 }
 
 type AddMachineRequest struct {
@@ -943,7 +1129,7 @@ type AddMachineRequest struct {
 
 func (x *AddMachineRequest) Reset() {
 	*x = AddMachineRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[12]
+	mi := &file_aven_v1_machines_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -955,7 +1141,7 @@ func (x *AddMachineRequest) String() string {
 func (*AddMachineRequest) ProtoMessage() {}
 
 func (x *AddMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[12]
+	mi := &file_aven_v1_machines_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -968,7 +1154,7 @@ func (x *AddMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddMachineRequest.ProtoReflect.Descriptor instead.
 func (*AddMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{12}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AddMachineRequest) GetName() string {
@@ -1035,7 +1221,7 @@ type RemoveMachineRequest struct {
 
 func (x *RemoveMachineRequest) Reset() {
 	*x = RemoveMachineRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[13]
+	mi := &file_aven_v1_machines_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1047,7 +1233,7 @@ func (x *RemoveMachineRequest) String() string {
 func (*RemoveMachineRequest) ProtoMessage() {}
 
 func (x *RemoveMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[13]
+	mi := &file_aven_v1_machines_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1060,7 +1246,7 @@ func (x *RemoveMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveMachineRequest.ProtoReflect.Descriptor instead.
 func (*RemoveMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{13}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RemoveMachineRequest) GetMachineId() string {
@@ -1079,7 +1265,7 @@ type ConnectMachineRequest struct {
 
 func (x *ConnectMachineRequest) Reset() {
 	*x = ConnectMachineRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[14]
+	mi := &file_aven_v1_machines_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1091,7 +1277,7 @@ func (x *ConnectMachineRequest) String() string {
 func (*ConnectMachineRequest) ProtoMessage() {}
 
 func (x *ConnectMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[14]
+	mi := &file_aven_v1_machines_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1104,7 +1290,7 @@ func (x *ConnectMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectMachineRequest.ProtoReflect.Descriptor instead.
 func (*ConnectMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{14}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ConnectMachineRequest) GetMachineId() string {
@@ -1125,7 +1311,7 @@ type DisconnectMachineRequest struct {
 
 func (x *DisconnectMachineRequest) Reset() {
 	*x = DisconnectMachineRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[15]
+	mi := &file_aven_v1_machines_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1137,7 +1323,7 @@ func (x *DisconnectMachineRequest) String() string {
 func (*DisconnectMachineRequest) ProtoMessage() {}
 
 func (x *DisconnectMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[15]
+	mi := &file_aven_v1_machines_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1336,7 @@ func (x *DisconnectMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectMachineRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{15}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DisconnectMachineRequest) GetMachineId() string {
@@ -1167,6 +1353,54 @@ func (x *DisconnectMachineRequest) GetStopRemoteDaemon() bool {
 	return false
 }
 
+// Restarts a connected machine's avend on the host's version now, which
+// stops its terminals and agents. Only while its update waits or failed
+// (FAILED_PRECONDITION otherwise). Answered with machine; the machine
+// reconnects in the background.
+type RestartMachineDaemonRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestartMachineDaemonRequest) Reset() {
+	*x = RestartMachineDaemonRequest{}
+	mi := &file_aven_v1_machines_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestartMachineDaemonRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestartMachineDaemonRequest) ProtoMessage() {}
+
+func (x *RestartMachineDaemonRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_machines_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestartMachineDaemonRequest.ProtoReflect.Descriptor instead.
+func (*RestartMachineDaemonRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *RestartMachineDaemonRequest) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
 // Host entries from ~/.ssh/config, to offer when adding a machine.
 type SshConfigHost struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1180,7 +1414,7 @@ type SshConfigHost struct {
 
 func (x *SshConfigHost) Reset() {
 	*x = SshConfigHost{}
-	mi := &file_aven_v1_machines_proto_msgTypes[16]
+	mi := &file_aven_v1_machines_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1192,7 +1426,7 @@ func (x *SshConfigHost) String() string {
 func (*SshConfigHost) ProtoMessage() {}
 
 func (x *SshConfigHost) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[16]
+	mi := &file_aven_v1_machines_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1205,7 +1439,7 @@ func (x *SshConfigHost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SshConfigHost.ProtoReflect.Descriptor instead.
 func (*SshConfigHost) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{16}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SshConfigHost) GetAlias() string {
@@ -1245,7 +1479,7 @@ type SshConfigHostList struct {
 
 func (x *SshConfigHostList) Reset() {
 	*x = SshConfigHostList{}
-	mi := &file_aven_v1_machines_proto_msgTypes[17]
+	mi := &file_aven_v1_machines_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1257,7 +1491,7 @@ func (x *SshConfigHostList) String() string {
 func (*SshConfigHostList) ProtoMessage() {}
 
 func (x *SshConfigHostList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[17]
+	mi := &file_aven_v1_machines_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1270,7 +1504,7 @@ func (x *SshConfigHostList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SshConfigHostList.ProtoReflect.Descriptor instead.
 func (*SshConfigHostList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{17}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SshConfigHostList) GetHosts() []*SshConfigHost {
@@ -1288,7 +1522,7 @@ type ListSshConfigHostsRequest struct {
 
 func (x *ListSshConfigHostsRequest) Reset() {
 	*x = ListSshConfigHostsRequest{}
-	mi := &file_aven_v1_machines_proto_msgTypes[18]
+	mi := &file_aven_v1_machines_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1300,7 +1534,7 @@ func (x *ListSshConfigHostsRequest) String() string {
 func (*ListSshConfigHostsRequest) ProtoMessage() {}
 
 func (x *ListSshConfigHostsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_machines_proto_msgTypes[18]
+	mi := &file_aven_v1_machines_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1313,14 +1547,14 @@ func (x *ListSshConfigHostsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSshConfigHostsRequest.ProtoReflect.Descriptor instead.
 func (*ListSshConfigHostsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_machines_proto_rawDescGZIP(), []int{18}
+	return file_aven_v1_machines_proto_rawDescGZIP(), []int{20}
 }
 
 var File_aven_v1_machines_proto protoreflect.FileDescriptor
 
 const file_aven_v1_machines_proto_rawDesc = "" +
 	"\n" +
-	"\x16aven/v1/machines.proto\x12\aaven.v1\"\xff\x02\n" +
+	"\x16aven/v1/machines.proto\x12\aaven.v1\"\xc1\x03\n" +
 	"\aMachine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +
@@ -1333,8 +1567,21 @@ const file_aven_v1_machines_proto_rawDesc = "" +
 	"\x04arch\x18\t \x01(\tR\x04arch\x12%\n" +
 	"\x0edaemon_version\x18\n" +
 	" \x01(\tR\rdaemonVersion\x12+\n" +
-	"\x12created_at_unix_ms\x18\v \x01(\x03R\x0fcreatedAtUnixMsB\b\n" +
-	"\x06target\"l\n" +
+	"\x12created_at_unix_ms\x18\v \x01(\x03R\x0fcreatedAtUnixMs\x12@\n" +
+	"\rdaemon_update\x18\f \x01(\v2\x1b.aven.v1.RemoteDaemonUpdateR\fdaemonUpdateB\b\n" +
+	"\x06target\"\xa0\x02\n" +
+	"\x12RemoteDaemonUpdate\x126\n" +
+	"\x05state\x18\x01 \x01(\x0e2 .aven.v1.RemoteDaemonUpdateStateR\x05state\x12\x1d\n" +
+	"\n" +
+	"to_version\x18\x02 \x01(\tR\ttoVersion\x12!\n" +
+	"\ffrom_version\x18\x03 \x01(\tR\vfromVersion\x12\x1c\n" +
+	"\tterminals\x18\x04 \x01(\rR\tterminals\x12\x16\n" +
+	"\x06agents\x18\x05 \x01(\rR\x06agents\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12\x12\n" +
+	"\x04kept\x18\a \x01(\bR\x04kept\x12\x12\n" +
+	"\x04lost\x18\b \x03(\tR\x04lost\x12\x1c\n" +
+	"\n" +
+	"at_unix_ms\x18\t \x01(\x03R\batUnixMs\"l\n" +
 	"\tSshTarget\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\x12\x12\n" +
@@ -1386,7 +1633,10 @@ const file_aven_v1_machines_proto_rawDesc = "" +
 	"\x18DisconnectMachineRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12,\n" +
-	"\x12stop_remote_daemon\x18\x02 \x01(\bR\x10stopRemoteDaemon\"i\n" +
+	"\x12stop_remote_daemon\x18\x02 \x01(\bR\x10stopRemoteDaemon\"<\n" +
+	"\x1bRestartMachineDaemonRequest\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\x01 \x01(\tR\tmachineId\"i\n" +
 	"\rSshConfigHost\x12\x14\n" +
 	"\x05alias\x18\x01 \x01(\tR\x05alias\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x12\n" +
@@ -1394,7 +1644,12 @@ const file_aven_v1_machines_proto_rawDesc = "" +
 	"\x04port\x18\x04 \x01(\rR\x04port\"A\n" +
 	"\x11SshConfigHostList\x12,\n" +
 	"\x05hosts\x18\x01 \x03(\v2\x16.aven.v1.SshConfigHostR\x05hosts\"\x1b\n" +
-	"\x19ListSshConfigHostsRequest*Y\n" +
+	"\x19ListSshConfigHostsRequest*\xbd\x01\n" +
+	"\x17RemoteDaemonUpdateState\x12*\n" +
+	"&REMOTE_DAEMON_UPDATE_STATE_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"REMOTE_DAEMON_UPDATE_STATE_WAITING\x10\x01\x12'\n" +
+	"#REMOTE_DAEMON_UPDATE_STATE_UPGRADED\x10\x02\x12%\n" +
+	"!REMOTE_DAEMON_UPDATE_STATE_FAILED\x10\x03*Y\n" +
 	"\vMachineKind\x12\x1c\n" +
 	"\x18MACHINE_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10MACHINE_KIND_SSH\x10\x01\x12\x16\n" +
@@ -1426,48 +1681,53 @@ func file_aven_v1_machines_proto_rawDescGZIP() []byte {
 	return file_aven_v1_machines_proto_rawDescData
 }
 
-var file_aven_v1_machines_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_aven_v1_machines_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_aven_v1_machines_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_aven_v1_machines_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_aven_v1_machines_proto_goTypes = []any{
-	(MachineKind)(0),                   // 0: aven.v1.MachineKind
-	(MachineState)(0),                  // 1: aven.v1.MachineState
-	(CoderWorkspaceStatus)(0),          // 2: aven.v1.CoderWorkspaceStatus
-	(*Machine)(nil),                    // 3: aven.v1.Machine
-	(*SshTarget)(nil),                  // 4: aven.v1.SshTarget
-	(*CoderTarget)(nil),                // 5: aven.v1.CoderTarget
-	(*CoderStatus)(nil),                // 6: aven.v1.CoderStatus
-	(*GetCoderStatusRequest)(nil),      // 7: aven.v1.GetCoderStatusRequest
-	(*CoderWorkspace)(nil),             // 8: aven.v1.CoderWorkspace
-	(*CoderWorkspaceList)(nil),         // 9: aven.v1.CoderWorkspaceList
-	(*ListCoderWorkspacesRequest)(nil), // 10: aven.v1.ListCoderWorkspacesRequest
-	(*StartCoderWorkspaceRequest)(nil), // 11: aven.v1.StartCoderWorkspaceRequest
-	(*StopCoderWorkspaceRequest)(nil),  // 12: aven.v1.StopCoderWorkspaceRequest
-	(*MachineList)(nil),                // 13: aven.v1.MachineList
-	(*ListMachinesRequest)(nil),        // 14: aven.v1.ListMachinesRequest
-	(*AddMachineRequest)(nil),          // 15: aven.v1.AddMachineRequest
-	(*RemoveMachineRequest)(nil),       // 16: aven.v1.RemoveMachineRequest
-	(*ConnectMachineRequest)(nil),      // 17: aven.v1.ConnectMachineRequest
-	(*DisconnectMachineRequest)(nil),   // 18: aven.v1.DisconnectMachineRequest
-	(*SshConfigHost)(nil),              // 19: aven.v1.SshConfigHost
-	(*SshConfigHostList)(nil),          // 20: aven.v1.SshConfigHostList
-	(*ListSshConfigHostsRequest)(nil),  // 21: aven.v1.ListSshConfigHostsRequest
+	(RemoteDaemonUpdateState)(0),        // 0: aven.v1.RemoteDaemonUpdateState
+	(MachineKind)(0),                    // 1: aven.v1.MachineKind
+	(MachineState)(0),                   // 2: aven.v1.MachineState
+	(CoderWorkspaceStatus)(0),           // 3: aven.v1.CoderWorkspaceStatus
+	(*Machine)(nil),                     // 4: aven.v1.Machine
+	(*RemoteDaemonUpdate)(nil),          // 5: aven.v1.RemoteDaemonUpdate
+	(*SshTarget)(nil),                   // 6: aven.v1.SshTarget
+	(*CoderTarget)(nil),                 // 7: aven.v1.CoderTarget
+	(*CoderStatus)(nil),                 // 8: aven.v1.CoderStatus
+	(*GetCoderStatusRequest)(nil),       // 9: aven.v1.GetCoderStatusRequest
+	(*CoderWorkspace)(nil),              // 10: aven.v1.CoderWorkspace
+	(*CoderWorkspaceList)(nil),          // 11: aven.v1.CoderWorkspaceList
+	(*ListCoderWorkspacesRequest)(nil),  // 12: aven.v1.ListCoderWorkspacesRequest
+	(*StartCoderWorkspaceRequest)(nil),  // 13: aven.v1.StartCoderWorkspaceRequest
+	(*StopCoderWorkspaceRequest)(nil),   // 14: aven.v1.StopCoderWorkspaceRequest
+	(*MachineList)(nil),                 // 15: aven.v1.MachineList
+	(*ListMachinesRequest)(nil),         // 16: aven.v1.ListMachinesRequest
+	(*AddMachineRequest)(nil),           // 17: aven.v1.AddMachineRequest
+	(*RemoveMachineRequest)(nil),        // 18: aven.v1.RemoveMachineRequest
+	(*ConnectMachineRequest)(nil),       // 19: aven.v1.ConnectMachineRequest
+	(*DisconnectMachineRequest)(nil),    // 20: aven.v1.DisconnectMachineRequest
+	(*RestartMachineDaemonRequest)(nil), // 21: aven.v1.RestartMachineDaemonRequest
+	(*SshConfigHost)(nil),               // 22: aven.v1.SshConfigHost
+	(*SshConfigHostList)(nil),           // 23: aven.v1.SshConfigHostList
+	(*ListSshConfigHostsRequest)(nil),   // 24: aven.v1.ListSshConfigHostsRequest
 }
 var file_aven_v1_machines_proto_depIdxs = []int32{
-	0,  // 0: aven.v1.Machine.kind:type_name -> aven.v1.MachineKind
-	4,  // 1: aven.v1.Machine.ssh:type_name -> aven.v1.SshTarget
-	5,  // 2: aven.v1.Machine.coder:type_name -> aven.v1.CoderTarget
-	1,  // 3: aven.v1.Machine.state:type_name -> aven.v1.MachineState
-	2,  // 4: aven.v1.CoderWorkspace.status:type_name -> aven.v1.CoderWorkspaceStatus
-	8,  // 5: aven.v1.CoderWorkspaceList.workspaces:type_name -> aven.v1.CoderWorkspace
-	3,  // 6: aven.v1.MachineList.machines:type_name -> aven.v1.Machine
-	4,  // 7: aven.v1.AddMachineRequest.ssh:type_name -> aven.v1.SshTarget
-	5,  // 8: aven.v1.AddMachineRequest.coder:type_name -> aven.v1.CoderTarget
-	19, // 9: aven.v1.SshConfigHostList.hosts:type_name -> aven.v1.SshConfigHost
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	1,  // 0: aven.v1.Machine.kind:type_name -> aven.v1.MachineKind
+	6,  // 1: aven.v1.Machine.ssh:type_name -> aven.v1.SshTarget
+	7,  // 2: aven.v1.Machine.coder:type_name -> aven.v1.CoderTarget
+	2,  // 3: aven.v1.Machine.state:type_name -> aven.v1.MachineState
+	5,  // 4: aven.v1.Machine.daemon_update:type_name -> aven.v1.RemoteDaemonUpdate
+	0,  // 5: aven.v1.RemoteDaemonUpdate.state:type_name -> aven.v1.RemoteDaemonUpdateState
+	3,  // 6: aven.v1.CoderWorkspace.status:type_name -> aven.v1.CoderWorkspaceStatus
+	10, // 7: aven.v1.CoderWorkspaceList.workspaces:type_name -> aven.v1.CoderWorkspace
+	4,  // 8: aven.v1.MachineList.machines:type_name -> aven.v1.Machine
+	6,  // 9: aven.v1.AddMachineRequest.ssh:type_name -> aven.v1.SshTarget
+	7,  // 10: aven.v1.AddMachineRequest.coder:type_name -> aven.v1.CoderTarget
+	22, // 11: aven.v1.SshConfigHostList.hosts:type_name -> aven.v1.SshConfigHost
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_machines_proto_init() }
@@ -1479,7 +1739,7 @@ func file_aven_v1_machines_proto_init() {
 		(*Machine_Ssh)(nil),
 		(*Machine_Coder)(nil),
 	}
-	file_aven_v1_machines_proto_msgTypes[12].OneofWrappers = []any{
+	file_aven_v1_machines_proto_msgTypes[13].OneofWrappers = []any{
 		(*AddMachineRequest_Ssh)(nil),
 		(*AddMachineRequest_Coder)(nil),
 	}
@@ -1488,8 +1748,8 @@ func file_aven_v1_machines_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_machines_proto_rawDesc), len(file_aven_v1_machines_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   19,
+			NumEnums:      4,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

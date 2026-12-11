@@ -420,6 +420,10 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.deleteAssistantThread(threadId);
   });
 
+  it("restarts only a connected machine's daemon", async () => {
+    await expect(client.restartMachineDaemon("m_none")).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+  });
+
   it("refuses a busy local port and a remote host that is not a hostname", async () => {
     const busy = createServer();
     await new Promise<void>((r) => busy.listen(0, "127.0.0.1", r));

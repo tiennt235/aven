@@ -5,11 +5,12 @@ import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
-import { CoderWorkspaceStatus, MachineState, type CoderStatus, type CoderWorkspace, type Machine, type SshConfigHost } from "@aven/protocol";
+import { CoderWorkspaceStatus, MachineState, RemoteDaemonUpdateState, type CoderStatus, type CoderWorkspace, type Machine, type SshConfigHost } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
 import type { Store, StoreState } from "./store.js";
 import { useAction } from "./useAction.js";
+import { stopsText } from "./updates/DaemonBanner.js";
 
 const stateText: Record<MachineState, string> = {
   [MachineState.UNSPECIFIED]: "unknown",
@@ -457,6 +458,81 @@ export function MachinePanel({ hostStore, machine, onRemoved }: { hostStore: Sto
         )}
       </div>
       {action.error ? <p className="form-error" role="alert">{action.error}</p> : null}
+      <MachineUpdate hostStore={hostStore} machine={machine} />
     </section>
+  );
+}
+
+/**
+ * What is said after an in-place update of a machine's avend: in its toast
+ * (naming the machine), or on its own panel (inPanel).
+ */
+export function machineUpgradedText(m: Machine, inPanel = false): { text: string; bad?: boolean } | null {
+  const u = m.daemonUpdate;
+  if (u?.state !== RemoteDaemonUpdateState.UPGRADED) return null;
+  const avend = inPanel ? "avend" : `avend on ${m.name}`;
+  if (!u.kept) {
+    return { text: `${avend} updated to ${u.toVersion}, but it restarted: terminals and agents that were running there stopped.`, bad: true };
+  }
+  const base = `${avend} updated in place from ${u.fromVersion} to ${u.toVersion}; its terminals and agents kept running.`;
+  return { text: u.lost.length ? `${base} Not kept: ${u.lost.join("; ")}.` : base };
+}
+
+/**
+ * The end of a machine's panel while its avend is not the host's version:
+ * like Settings › Updates for the host (DaemonWaiting), one quiet line and
+ * Restart now while the old daemon waits for its last terminal and agent;
+ * the reason when a restart came back old; a quiet note after an in-place
+ * update. Nothing otherwise.
+ */
+export function MachineUpdate({ hostStore, machine }: { hostStore: Store; machine: Machine }) {
+  const action = useAction();
+  const u = machine.daemonUpdate;
+  if (!u || machine.state !== MachineState.CONNECTED) return null;
+  const restart = (label: string) => (
+    <div className="update-actions">
+      <button type="button" className="btn" disabled={action.busy} onClick={() => action.run(() => hostStore.restartMachineDaemon(machine.id))}>
+        {label}
+      </button>
+    </div>
+  );
+  let body;
+  switch (u.state) {
+    case RemoteDaemonUpdateState.WAITING: {
+      const stops = stopsText(u);
+      body = (
+        <>
+          <p className="quiet">
+            avend {u.fromVersion} runs here; it updates to {u.toVersion} when its last terminal and agent end.
+            {u.error ? ` Updating it in place failed: ${u.error}.` : ""}
+          </p>
+          {restart(stops ? `Restart now (stops ${stops})` : "Restart now")}
+        </>
+      );
+      break;
+    }
+    case RemoteDaemonUpdateState.FAILED:
+      body = (
+        <>
+          <p className="form-error" role="alert">
+            Updating avend to {u.toVersion} failed: {u.error}.
+          </p>
+          {restart("Try again")}
+        </>
+      );
+      break;
+    case RemoteDaemonUpdateState.UPGRADED: {
+      const t = machineUpgradedText(machine, true)!;
+      body = <p className={t.bad ? "form-error" : "quiet"}>{t.text}</p>;
+      break;
+    }
+    default:
+      return null;
+  }
+  return (
+    <div className="daemon-waiting">
+      {body}
+      {action.error ? <p className="form-error" role="alert">{action.error}</p> : null}
+    </div>
   );
 }

@@ -210,6 +210,8 @@ message ClientFrame {
     CreateProjectRequest create_project = 169;
     // GitHub (github.proto), continued; host daemon only.
     GetGitHubAvatarRequest get_github_avatar = 170;
+    // Remote machines (machines.proto), continued; host daemon only.
+    RestartMachineDaemonRequest restart_machine_daemon = 171;
   }
 }
 

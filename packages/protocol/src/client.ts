@@ -486,6 +486,15 @@ export class AvenClient {
     await this.request({ case: "disconnectMachine", value: { machineId, stopRemoteDaemon } }, "ok");
   }
 
+  /**
+   * Restarts a connected machine's old avend on the host's version now
+   * (its update waits or failed), stopping its terminals and agents. The
+   * machine reconnects in the background.
+   */
+  restartMachineDaemon(machineId: string): Promise<Machine> {
+    return this.request({ case: "restartMachineDaemon", value: { machineId } }, "machine");
+  }
+
   async listSshConfigHosts(): Promise<SshConfigHost[]> {
     return (await this.request({ case: "listSshConfigHosts", value: {} }, "sshConfigHostList")).hosts;
   }

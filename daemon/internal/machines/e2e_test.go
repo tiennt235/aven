@@ -132,11 +132,13 @@ func testSSHD(t *testing.T, root string) *sshdFixture {
 }
 
 // buildAvend builds avend for this machine into binDir/<os>-<arch>/avend.
-func buildAvend(t *testing.T, binDir, version string) {
+// buildAvend builds avend as version into binDir/<os>-<arch>/avend;
+// ldflags are added (e.g. "-X main.withoutUpgrade=1").
+func buildAvend(t *testing.T, binDir, version string, ldflags ...string) {
 	t.Helper()
 	out := filepath.Join(binDir, runtime.GOOS+"-"+runtime.GOARCH, "avend")
-	cmd := exec.Command("go", "build", "-o", out,
-		"-ldflags", "-X github.com/tiennt235/aven/daemon/internal/version.Version="+version, "../../cmd/avend")
+	flags := strings.Join(append([]string{"-X github.com/tiennt235/aven/daemon/internal/version.Version=" + version}, ldflags...), " ")
+	cmd := exec.Command("go", "build", "-o", out, "-ldflags", flags, "../../cmd/avend")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build avend: %v\n%s", err, b)

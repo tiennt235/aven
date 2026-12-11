@@ -42,6 +42,11 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/version"
 )
 
+// withoutUpgrade, set with -ldflags "-X main.withoutUpgrade=1", builds an
+// avend that answers upgrade_daemon UNIMPLEMENTED like one from before the
+// call (v0.5.18 and older). Tests of the remote update path use it.
+var withoutUpgrade string
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "avend:", err)
@@ -488,7 +493,9 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	acc.Register(srv)
 
 	up := &handoff.Upgrader{Terms: terms, Listener: ln, Server: srv, RunDir: filepath.Dir(*socket), Stop: cancel, Log: log}
-	up.Register(srv)
+	if withoutUpgrade == "" {
+		up.Register(srv)
+	}
 
 	log.Info("avend listening", "socket", *socket, "version", version.Version)
 	if ln != nil {

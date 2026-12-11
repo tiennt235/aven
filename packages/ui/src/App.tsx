@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { machineUpgradedText } from "./machines.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, MachineState, type AgentProfile, type Project, type UrlOpenRequested } from "@aven/protocol";
 import { AgentsPage } from "./AgentsPage.js";
@@ -532,6 +533,19 @@ export function App({
     toast(upgradeToast(daemonNotice));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [daemonNotice]);
+
+  // A remote's avend was updated in place: once per machine and update (at).
+  const machineUpgradesShown = useRef(new Map<string, bigint>());
+  useEffect(() => {
+    for (const m of hostState.machines.values()) {
+      const t = machineUpgradedText(m);
+      const at = m.daemonUpdate?.atUnixMs;
+      if (!t || at === undefined || machineUpgradesShown.current.get(m.id) === at) continue;
+      machineUpgradesShown.current.set(m.id, at);
+      toast(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostState.machines]);
 
   /** Copies text and says so ("Copied <what>"); resolves true once copied, false when the clipboard refused. */
   const copy = (text: string, what = text): Promise<boolean> => {

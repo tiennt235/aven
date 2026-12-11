@@ -43,6 +43,8 @@ type remote struct {
 	client *ssh.Client
 	link   *link
 	info   *avenv1.GetInfoResponse
+	// update is how far the daemon is from this host's version (nil: there).
+	update *avenv1.RemoteDaemonUpdate
 	stop   func() // closes the session and the SSH connection
 
 	// use is read-held by commands that must finish on this connection
@@ -80,7 +82,10 @@ func (r *remote) stopDaemon(ctx context.Context) error {
 
 // dialRemote connects over SSH, makes sure this version of avend is on
 // the machine, starts `avend proxy` there and speaks the protocol over it.
-func (s *Service) dialRemote(ctx context.Context, rec *record, progress func(string)) (*remote, error) {
+//
+// memo carries what earlier connections learnt about updating the
+// remote's daemon; the returned remote's update says what is left.
+func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo, progress func(string)) (*remote, error) {
 	var client *ssh.Client
 	var err error
 	if rec.coder != nil {
@@ -115,29 +120,17 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, progress func(str
 	}
 
 	progress("starting avend")
-	l, sess, info, err := startProxy(ctx, client, bin)
+	c, err := startProxyConn(ctx, client, bin)
 	if err != nil {
 		return nil, err
 	}
 	// A daemon left running from an older host version: the proxy above
-	// (this version's binary) found its socket and talks to it. Replace it
-	// while nothing runs there; with sessions running, keep it (the
-	// machine's daemon_version shows the old one; Disconnect with "stop
-	// the remote daemon", then Connect, upgrades it).
-	if info.GetVersion() != s.opts.Version {
-		if n, err := runningSessions(ctx, l); err == nil && n == 0 {
-			progress("upgrading avend")
-			l.close(errDisconnected)
-			sess.Close()
-			if err := stopRemotePid(ctx, client, info.GetPid()); err != nil {
-				return nil, fmt.Errorf("stop avend %s on remote: %w", info.GetVersion(), err)
-			}
-			progress("starting avend")
-			if l, sess, info, err = startProxy(ctx, client, bin); err != nil {
-				return nil, err
-			}
-		}
+	// (this version's binary) found its socket and talks to it (update.go).
+	c, update, err := s.settleVersion(ctx, client, bin, c, memo, progress)
+	if err != nil {
+		return nil, err
 	}
+	l, sess, info := c.l, c.sess, c.info
 
 	if s.opts.WebDir != "" {
 		if err := pruneWebClients(ctx, client, s.opts.Version, info.GetVersion()); err != nil {
@@ -160,7 +153,7 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, progress func(str
 		l.close(errDisconnected)
 	}()
 	ok = true
-	return &remote{client: client, link: l, info: info, stop: stop}, nil
+	return &remote{client: client, link: l, info: info, update: update, stop: stop}, nil
 }
 
 // startProxy runs `<bin> proxy` on the remote (which starts the remote's
@@ -198,24 +191,9 @@ func startProxy(ctx context.Context, client *ssh.Client, bin string) (*link, *ss
 	return l, sess, resp.GetGetInfo(), nil
 }
 
-// runningSessions counts the remote daemon's sessions that still run.
-func runningSessions(ctx context.Context, l *link) (int, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	resp, err := l.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListSessions{ListSessions: &avenv1.ListSessionsRequest{}}})
-	if err != nil {
-		return 0, err
-	}
-	if resp.GetSessionList() == nil {
-		return 0, fmt.Errorf("unexpected list_sessions reply: %v", resp.GetError().GetMessage())
-	}
-	n := 0
-	for _, s := range resp.GetSessionList().GetSessions() {
-		if s.GetState() == avenv1.SessionState_SESSION_STATE_RUNNING {
-			n++
-		}
-	}
-	return n, nil
+func startProxyConn(ctx context.Context, client *ssh.Client, bin string) (conn, error) {
+	l, sess, info, err := startProxy(ctx, client, bin)
+	return conn{l: l, sess: sess, info: info}, err
 }
 
 // stopRemotePid sends SIGTERM to the remote avend and waits up to 10 s
@@ -229,6 +207,15 @@ func stopRemotePid(ctx context.Context, c *ssh.Client, pid uint32) error {
 	script := fmt.Sprintf(`kill -TERM %[1]d 2>/dev/null || exit 0; i=0; while kill -0 %[1]d 2>/dev/null; do i=$((i+1)); [ $i -gt 100 ] && exit 1; sleep 0.1; done`, pid)
 	_, err := run(ctx, c, script, nil)
 	return err
+}
+
+// stopRemote stops the remote daemon with pid (stopRemotePid unless a
+// test replaces it).
+func (s *Service) stopRemote(ctx context.Context, c *ssh.Client, pid uint32) error {
+	if s.stopPid != nil {
+		return s.stopPid(ctx, c, pid)
+	}
+	return stopRemotePid(ctx, c, pid)
 }
 
 func (s *Service) logger() *slog.Logger {

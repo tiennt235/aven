@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AgentStatus, AvenClient, MachineState } from "@aven/protocol";
+import { AgentStatus, AvenClient, MachineState, RemoteDaemonUpdateState } from "@aven/protocol";
 import { App } from "./App.js";
 import { Fleet } from "./fleet.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
@@ -157,6 +157,72 @@ describe("machines UI", () => {
     await waitFor(() => expect(host.machines.has(m.id)).toBe(false));
     await waitFor(() => expect(within(sidebar()).getByRole("button", { name: /^Workspace:/ }).textContent).not.toContain("build"));
     expect(await within(sidebar()).findByText("aven")).toBeTruthy(); // back on the host
+  });
+
+  it("says when a machine's old avend waits to update, and restarts it on request", async () => {
+    const { host, m } = seeded();
+    host.connectMachine(m.id);
+    host.setMachineUpdate(m.id, "v0.5.7", {
+      state: RemoteDaemonUpdateState.WAITING,
+      fromVersion: "v0.5.7",
+      toVersion: "v0.5.24",
+      terminals: 2,
+      agents: 1,
+    });
+    start(host);
+    await switchMachine("build");
+    await openFromSidebar("Machines");
+    expect(await screen.findByText("avend v0.5.7 runs here; it updates to v0.5.24 when its last terminal and agent end.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restart now (stops 2 terminals and 1 agent)" }));
+    await waitFor(() => expect(host.restarts).toEqual([m.id]));
+    await waitFor(() => expect(screen.queryByText(/runs here; it updates/)).toBeNull());
+
+    // The in-place error, then a restart that came back old.
+    act(() =>
+      host.setMachineUpdate(m.id, "v0.5.7", {
+        state: RemoteDaemonUpdateState.WAITING,
+        fromVersion: "v0.5.7",
+        toVersion: "v0.5.24",
+        terminals: 1,
+        error: "avend v0.5.24 is older than the running v0.5.30",
+      }),
+    );
+    expect(await screen.findByText(/Updating it in place failed: avend v0\.5\.24 is older than the running v0\.5\.30\./)).toBeTruthy();
+    act(() =>
+      host.setMachineUpdate(m.id, "v0.5.7", {
+        state: RemoteDaemonUpdateState.FAILED,
+        fromVersion: "v0.5.7",
+        toVersion: "v0.5.24",
+        error: "it is still v0.5.7 after a restart",
+      }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe("Updating avend to v0.5.24 failed: it is still v0.5.7 after a restart.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("shows an in-place update of a machine's avend once, in a toast and on its panel", async () => {
+    const { host, m } = seeded();
+    host.connectMachine(m.id);
+    start(host);
+    await switchMachine("build");
+    await openFromSidebar("Machines");
+    act(() =>
+      host.setMachineUpdate(m.id, "v0.5.24", {
+        state: RemoteDaemonUpdateState.UPGRADED,
+        fromVersion: "v0.5.7",
+        toVersion: "v0.5.24",
+        kept: true,
+        lost: ["port forward 3000"],
+        atUnixMs: 5n,
+      }),
+    );
+    const tail = "updated in place from v0.5.7 to v0.5.24; its terminals and agents kept running. Not kept: port forward 3000.";
+    expect(await screen.findByText(`avend ${tail}`)).toBeTruthy(); // the panel
+    expect(await screen.findByText(`avend on build ${tail}`)).toBeTruthy(); // the toast
+    // Another event for the same update: no second toast.
+    act(() => host.setMachineState(m.id, MachineState.CONNECTED));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getAllByText(`avend on build ${tail}`)).toHaveLength(1);
   });
 
   it("aggregates agents across machines and opens a remote one", async () => {

@@ -21,6 +21,7 @@ import { agentStatusText, bannerDetail, isExited, sessionLabel, statusClass } fr
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { useOverlay } from "../overlay.js";
 import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
+import { KindIcon } from "../kinds/kindIcons.js";
 import { KindRow, newTabChoices, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
 import { TerminalPane } from "../TerminalPane.js";
@@ -590,7 +591,12 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                   <div key={s.id} data-session={s.id} className={`tab ${s.id === activeItem?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
                     <button type="button" role="tab" aria-selected={s.id === activeItem?.id} className="tab-label" onClick={() => setActiveId(s.id)} title={[`${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, bannerDetail(agent)].filter(Boolean).join("\n")}>
                       {agent ? (
-                        <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
+                        <>
+                          <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
+                          <span className="tab-glyph" aria-hidden>
+                            <KindIcon kind={agent.kind} size={ICON.sm} />
+                          </span>
+                        </>
                       ) : (
                         <span className="tab-glyph" aria-hidden>
                           <Icon icon={SquareTerminal} size={ICON.sm} />

@@ -19,6 +19,7 @@ import { StartWithProfile } from "./profiles/StartWithProfile.js";
 import { agentStatusText, bannerDetail, byCreated, isExited, sessionLabel, worktreeLabel } from "./model.js";
 import { StartAgentForm } from "./create/QuickCreate.js";
 import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
+import { KindIcon } from "./kinds/kindIcons.js";
 import { RestartActions, agentEnded } from "./agents/Restart.js";
 import { NoSetupHint, SetupWaitBanners } from "./create/SetupBanners.js";
 import { NewTabButton } from "./kinds/NewTabButton.js";
@@ -544,7 +545,12 @@ export function WorktreeView({
           title={[s.argv.join(" ") || s.title, bannerDetail(agent), unseen.has(k) ? openedBy(k) : ""].filter(Boolean).join("\n")}
         >
           {agent ? (
-            <StatusMark status={agent.status} small decorative />
+            <>
+              <StatusMark status={agent.status} small decorative />
+              <span className="tab-glyph" aria-hidden>
+                <KindIcon kind={agent.kind} size={ICON.sm} />
+              </span>
+            </>
           ) : (
             <span className="tab-glyph" aria-hidden>
               <Icon icon={SquareTerminal} size={ICON.sm} />

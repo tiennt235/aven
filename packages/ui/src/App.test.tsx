@@ -288,6 +288,8 @@ describe("App", () => {
     const tab = await screen.findByRole("tab", { name: /Claude Code/ });
     expect(tab.getAttribute("aria-selected")).toBe("true");
     expect(within(tab).getByRole("img", { name: "skips prompts" })).toBeTruthy();
+    // The product's mark after the status dot, before the name.
+    expect(tab.querySelector('.dot + .tab-glyph > .brand-mark[data-brand="claude"]')).toBeTruthy();
 
     // Escape closes the row and gives focus back to the +.
     fireEvent.click(plus);

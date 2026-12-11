@@ -199,6 +199,7 @@ describe("instant sessions", () => {
     await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain("Claude Code"));
     // The tab marks an agent that runs without asking.
     expect(within(w.getByRole("tab", { selected: true })).getByRole("img", { name: "skips prompts" })).toBeTruthy();
+    expect(w.getByRole("tab", { selected: true }).querySelector('.dot + .tab-glyph > .brand-mark[data-brand="claude"]')).toBeTruthy();
     expect(w.getByRole("tab", { selected: true }).textContent).toContain("starting");
 
     act(() => d.setAgentStatus(agent!.id, AgentStatus.NEEDS_INPUT, "Claude needs your permission to use Bash"));

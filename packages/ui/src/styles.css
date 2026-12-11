@@ -697,7 +697,7 @@ textarea.input { resize: vertical; }
 .wt-more-btn > svg:last-child { display: none; }
 /* macOS inset title bar: the strip's empty space drags the window; tabs and buttons do not. */
 :root[data-titlebar="inset"] .wt-tabbar, :root[data-titlebar="inset"] .wt-tabs { -webkit-app-region: drag; }
-:root[data-titlebar="inset"] .wt-tabbar :is(.tab, button, .menu, .tab-error) { -webkit-app-region: no-drag; }
+:root[data-titlebar="inset"] .wt-tabbar :is(.tab, button, label, .segmented, .menu, .tab-error) { -webkit-app-region: no-drag; }
 /* × shows on hover, focus and the active tab; it keeps its room so labels do not shift. */
 .wt-tabs .tab-close { opacity: 0; }
 .wt-tabs .tab:hover .tab-close, .wt-tabs .tab:focus-within .tab-close, .wt-tabs .tab.active .tab-close, .wt-tabs .tab-close[data-asking] { opacity: 1; }

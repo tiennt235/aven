@@ -269,6 +269,55 @@ describe("terminal settings", () => {
     expect(css()).toContain('font-family: "Fira Code", ');
   });
 
+  it("follows devicePixelRatio changes (window moved to another display) until it closes", () => {
+    // Each resolution query keeps its change listeners, so the test can fire them.
+    const lists = new Map<string, Set<() => void>>();
+    const base = window.matchMedia;
+    const spy = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => {
+      if (!query.startsWith("(resolution:")) return base(query);
+      const set = lists.get(query) ?? new Set<() => void>();
+      lists.set(query, set);
+      return { ...base(query), media: query, addEventListener: (_: string, cb: () => void) => set.add(cb), removeEventListener: (_: string, cb: () => void) => set.delete(cb) } as never;
+    });
+    const dpr = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+    const setDpr = (v: number) => Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => v });
+    const open = Terminal.prototype.open;
+    let opened: Terminal | undefined;
+    const openSpy = vi.spyOn(Terminal.prototype, "open").mockImplementation(function (this: Terminal, el: HTMLElement) {
+      opened = this;
+      open.call(this, el);
+    });
+    try {
+      setDpr(1);
+      const session = create(SessionSchema, { id: "ses-dpr", title: "zsh", cols: 80, rows: 24 });
+      const { unmount } = render(<TerminalPane client={null} session={session} visible onClose={() => {}} />);
+      const family = String(opened!.options.fontFamily);
+      const assigned: string[] = [];
+      const options = opened!.options;
+      // The re-measure is a fontFamily toggle (xterm measures cells again on a family change).
+      Object.defineProperty(options, "fontFamily", { configurable: true, get: () => family, set: (v: string) => void assigned.push(v) });
+      expect(lists.get("(resolution: 1dppx)")?.size).toBe(1);
+      setDpr(2);
+      act(() => [...lists.get("(resolution: 1dppx)")!].forEach((cb) => cb()));
+      expect(assigned).toEqual([`${family}, monospace`, family]);
+      expect(lists.get("(resolution: 1dppx)")?.size).toBe(0);
+      expect(lists.get("(resolution: 2dppx)")?.size).toBe(1);
+      // And back to the first display.
+      setDpr(1);
+      act(() => [...lists.get("(resolution: 2dppx)")!].forEach((cb) => cb()));
+      expect(assigned).toHaveLength(4);
+      expect(lists.get("(resolution: 2dppx)")?.size).toBe(0);
+      expect(lists.get("(resolution: 1dppx)")?.size).toBe(1);
+      unmount();
+      expect([...lists.values()].every((s) => s.size === 0)).toBe(true);
+    } finally {
+      openSpy.mockRestore();
+      spy.mockRestore();
+      if (dpr) Object.defineProperty(window, "devicePixelRatio", dpr);
+      else delete (window as { devicePixelRatio?: number }).devicePixelRatio;
+    }
+  });
+
   it("applies the minimum contrast to an open terminal", () => {
     const session = create(SessionSchema, { id: "ses-2", title: "zsh", cols: 80, rows: 24 });
     const open = Terminal.prototype.open;

@@ -1,6 +1,10 @@
 // Dev harness, not shipped: two TerminalPanes as tabs over the fake daemon,
 // with a Claude Code-like TUI feed, for render checks in a headless browser.
 // Open terminal.html?gpu=on|off|auto&lig=1&split; drive it through window.harness.
+// For a 2x page use a real scale factor (--force-device-scale-factor=2, or Electron as in
+// scripts/check-webgl-dpr.cjs), not Playwright/CDP deviceScaleFactor emulation: under emulation the
+// browser reports device-pixel-content-box sizes in CSS pixels, and xterm's WebGL renderer sizes its
+// canvas from them, so canvases drop to 1x after the first resize. No real display does that.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { AvenClient, Session } from "@aven/protocol";

@@ -302,6 +302,16 @@ const daemonHost: DaemonHost | undefined = daemonNotice
   ? { send: (c) => console.log("daemon command", c), onNotice: (cb) => (cb(daemonNotice), () => {}), request: () => {} }
   : undefined;
 
+// ?remote-instant: an instant terminal here and a saved agent started machine-wide on build-01 (an instant agent
+// in its home folder), both in the instant window: the remote one's tab follows, led by its machine's name.
+if (params.has("remote-instant")) {
+  daemon.addSession({ worktreeId: "", instant: true, cwd: "/home/dev", title: "zsh" }, "dev@devbox ~ % \r\n");
+  const build = [...daemon.remotes.values()].find((r) => r.hostname === "build-01")!;
+  build.addAgent(
+    { worktreeId: "", kind: "claude-code", instant: true, cwd: "/home/ci", profile: "memory-cleanup", status: AgentStatus.WORKING },
+    "Freeing memory on build-01: 3 stale node processes hold 2.1 GB.\r\n",
+  );
+}
 if (params.has("files")) await (await import("./files.js")).seedFiles(daemon);
 
 Object.assign(window, { daemon, conn, cdp, opened, setUpdate });

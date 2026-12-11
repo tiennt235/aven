@@ -680,7 +680,7 @@ textarea.input { resize: vertical; }
   border: 0; background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--text-xs); cursor: pointer; white-space: nowrap;
 }
 .tab.active .tab-label { color: var(--foreground); }
-.tab.exited .tab-label > span:not(.tab-status) { text-decoration: line-through; text-decoration-color: var(--muted-foreground); }
+.tab.exited .tab-label > span:not(.tab-status):not(.tab-machine) { text-decoration: line-through; text-decoration-color: var(--muted-foreground); }
 .tab-glyph { display: grid; place-items: center; color: var(--muted-foreground); }
 .tab-status { font-size: var(--text-2xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 /* A tab an agent opened beside itself, not yet looked at: the Inbox's unread dot (DESIGN.md, Tab groups). */

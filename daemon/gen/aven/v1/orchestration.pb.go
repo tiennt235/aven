@@ -258,6 +258,7 @@ type AgentCommandRequest struct {
 	//	*AgentCommandRequest_StopAgent
 	//	*AgentCommandRequest_TerminalSend
 	//	*AgentCommandRequest_KillSession
+	//	*AgentCommandRequest_OpenTerminal
 	//	*AgentCommandRequest_WorkerStart
 	//	*AgentCommandRequest_SendMessage
 	//	*AgentCommandRequest_CheckMessages
@@ -366,6 +367,15 @@ func (x *AgentCommandRequest) GetKillSession() *KillSessionRequest {
 	return nil
 }
 
+func (x *AgentCommandRequest) GetOpenTerminal() *OpenTerminal {
+	if x != nil {
+		if x, ok := x.Command.(*AgentCommandRequest_OpenTerminal); ok {
+			return x.OpenTerminal
+		}
+	}
+	return nil
+}
+
 func (x *AgentCommandRequest) GetWorkerStart() *WorkerStart {
 	if x != nil {
 		if x, ok := x.Command.(*AgentCommandRequest_WorkerStart); ok {
@@ -445,6 +455,11 @@ type AgentCommandRequest_KillSession struct {
 	KillSession *KillSessionRequest `protobuf:"bytes,15,opt,name=kill_session,json=killSession,proto3,oneof"`
 }
 
+type AgentCommandRequest_OpenTerminal struct {
+	// Answered with session. worktree_id empty: the caller's worktree.
+	OpenTerminal *OpenTerminal `protobuf:"bytes,16,opt,name=open_terminal,json=openTerminal,proto3,oneof"`
+}
+
 type AgentCommandRequest_WorkerStart struct {
 	// Answered with dispatch.
 	WorkerStart *WorkerStart `protobuf:"bytes,20,opt,name=worker_start,json=workerStart,proto3,oneof"`
@@ -481,6 +496,8 @@ func (*AgentCommandRequest_StopAgent) isAgentCommandRequest_Command() {}
 func (*AgentCommandRequest_TerminalSend) isAgentCommandRequest_Command() {}
 
 func (*AgentCommandRequest_KillSession) isAgentCommandRequest_Command() {}
+
+func (*AgentCommandRequest_OpenTerminal) isAgentCommandRequest_Command() {}
 
 func (*AgentCommandRequest_WorkerStart) isAgentCommandRequest_Command() {}
 
@@ -617,6 +634,98 @@ func (x *TerminalSend) GetEnter() bool {
 	return false
 }
 
+// A new shell terminal opened by an agent (`aven terminal open`). Its
+// parent is the caller's terminal, so clients place it beside the caller.
+type OpenTerminal struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "current" or empty: the caller's worktree; else an id, name, branch
+	// or path.
+	WorktreeId string `protobuf:"bytes,1,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
+	// A command typed into the new shell (with Enter) once it starts; the
+	// shell stays open after it ends.
+	Command string `protobuf:"bytes,2,opt,name=command,proto3" json:"command,omitempty"`
+	Title   string `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	// A directory inside the worktree (absolute, or relative to its root);
+	// empty is the worktree root.
+	Cwd           string `protobuf:"bytes,4,opt,name=cwd,proto3" json:"cwd,omitempty"`
+	Cols          uint32 `protobuf:"varint,5,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows          uint32 `protobuf:"varint,6,opt,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenTerminal) Reset() {
+	*x = OpenTerminal{}
+	mi := &file_aven_v1_orchestration_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenTerminal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenTerminal) ProtoMessage() {}
+
+func (x *OpenTerminal) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_orchestration_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenTerminal.ProtoReflect.Descriptor instead.
+func (*OpenTerminal) Descriptor() ([]byte, []int) {
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *OpenTerminal) GetWorktreeId() string {
+	if x != nil {
+		return x.WorktreeId
+	}
+	return ""
+}
+
+func (x *OpenTerminal) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *OpenTerminal) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *OpenTerminal) GetCwd() string {
+	if x != nil {
+		return x.Cwd
+	}
+	return ""
+}
+
+func (x *OpenTerminal) GetCols() uint32 {
+	if x != nil {
+		return x.Cols
+	}
+	return 0
+}
+
+func (x *OpenTerminal) GetRows() uint32 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
 type WorkerStart struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	TaskTitle string                 `protobuf:"bytes,1,opt,name=task_title,json=taskTitle,proto3" json:"task_title,omitempty"`
@@ -637,7 +746,7 @@ type WorkerStart struct {
 
 func (x *WorkerStart) Reset() {
 	*x = WorkerStart{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[4]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -649,7 +758,7 @@ func (x *WorkerStart) String() string {
 func (*WorkerStart) ProtoMessage() {}
 
 func (x *WorkerStart) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[4]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -662,7 +771,7 @@ func (x *WorkerStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerStart.ProtoReflect.Descriptor instead.
 func (*WorkerStart) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{4}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *WorkerStart) GetTaskTitle() string {
@@ -739,7 +848,7 @@ type Dispatch struct {
 
 func (x *Dispatch) Reset() {
 	*x = Dispatch{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[5]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -751,7 +860,7 @@ func (x *Dispatch) String() string {
 func (*Dispatch) ProtoMessage() {}
 
 func (x *Dispatch) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[5]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -764,7 +873,7 @@ func (x *Dispatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Dispatch.ProtoReflect.Descriptor instead.
 func (*Dispatch) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{5}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Dispatch) GetId() string {
@@ -867,7 +976,7 @@ type DispatchList struct {
 
 func (x *DispatchList) Reset() {
 	*x = DispatchList{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[6]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -879,7 +988,7 @@ func (x *DispatchList) String() string {
 func (*DispatchList) ProtoMessage() {}
 
 func (x *DispatchList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[6]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -892,7 +1001,7 @@ func (x *DispatchList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DispatchList.ProtoReflect.Descriptor instead.
 func (*DispatchList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DispatchList) GetDispatches() []*Dispatch {
@@ -914,7 +1023,7 @@ type ListDispatchesRequest struct {
 
 func (x *ListDispatchesRequest) Reset() {
 	*x = ListDispatchesRequest{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[7]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -926,7 +1035,7 @@ func (x *ListDispatchesRequest) String() string {
 func (*ListDispatchesRequest) ProtoMessage() {}
 
 func (x *ListDispatchesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[7]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -939,7 +1048,7 @@ func (x *ListDispatchesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDispatchesRequest.ProtoReflect.Descriptor instead.
 func (*ListDispatchesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListDispatchesRequest) GetCoordinator() string {
@@ -965,7 +1074,7 @@ type StopDispatchRequest struct {
 
 func (x *StopDispatchRequest) Reset() {
 	*x = StopDispatchRequest{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[8]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -977,7 +1086,7 @@ func (x *StopDispatchRequest) String() string {
 func (*StopDispatchRequest) ProtoMessage() {}
 
 func (x *StopDispatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[8]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -990,7 +1099,7 @@ func (x *StopDispatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopDispatchRequest.ProtoReflect.Descriptor instead.
 func (*StopDispatchRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{8}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StopDispatchRequest) GetDispatchId() string {
@@ -1022,7 +1131,7 @@ type OrchestrationMessage struct {
 
 func (x *OrchestrationMessage) Reset() {
 	*x = OrchestrationMessage{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[9]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1034,7 +1143,7 @@ func (x *OrchestrationMessage) String() string {
 func (*OrchestrationMessage) ProtoMessage() {}
 
 func (x *OrchestrationMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[9]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1047,7 +1156,7 @@ func (x *OrchestrationMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrchestrationMessage.ProtoReflect.Descriptor instead.
 func (*OrchestrationMessage) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{9}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *OrchestrationMessage) GetId() string {
@@ -1150,7 +1259,7 @@ type OrchestrationMessageList struct {
 
 func (x *OrchestrationMessageList) Reset() {
 	*x = OrchestrationMessageList{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[10]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1162,7 +1271,7 @@ func (x *OrchestrationMessageList) String() string {
 func (*OrchestrationMessageList) ProtoMessage() {}
 
 func (x *OrchestrationMessageList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[10]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1175,7 +1284,7 @@ func (x *OrchestrationMessageList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrchestrationMessageList.ProtoReflect.Descriptor instead.
 func (*OrchestrationMessageList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{10}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *OrchestrationMessageList) GetMessages() []*OrchestrationMessage {
@@ -1205,7 +1314,7 @@ type SendOrchestrationMessage struct {
 
 func (x *SendOrchestrationMessage) Reset() {
 	*x = SendOrchestrationMessage{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[11]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1217,7 +1326,7 @@ func (x *SendOrchestrationMessage) String() string {
 func (*SendOrchestrationMessage) ProtoMessage() {}
 
 func (x *SendOrchestrationMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[11]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1230,7 +1339,7 @@ func (x *SendOrchestrationMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendOrchestrationMessage.ProtoReflect.Descriptor instead.
 func (*SendOrchestrationMessage) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SendOrchestrationMessage) GetType() OrchestrationMessageType {
@@ -1294,7 +1403,7 @@ type CheckOrchestrationMessages struct {
 
 func (x *CheckOrchestrationMessages) Reset() {
 	*x = CheckOrchestrationMessages{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[12]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1306,7 +1415,7 @@ func (x *CheckOrchestrationMessages) String() string {
 func (*CheckOrchestrationMessages) ProtoMessage() {}
 
 func (x *CheckOrchestrationMessages) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[12]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1319,7 +1428,7 @@ func (x *CheckOrchestrationMessages) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckOrchestrationMessages.ProtoReflect.Descriptor instead.
 func (*CheckOrchestrationMessages) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{12}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CheckOrchestrationMessages) GetAll() bool {
@@ -1348,7 +1457,7 @@ type ListOrchestrationMessagesRequest struct {
 
 func (x *ListOrchestrationMessagesRequest) Reset() {
 	*x = ListOrchestrationMessagesRequest{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[13]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1360,7 +1469,7 @@ func (x *ListOrchestrationMessagesRequest) String() string {
 func (*ListOrchestrationMessagesRequest) ProtoMessage() {}
 
 func (x *ListOrchestrationMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[13]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1373,7 +1482,7 @@ func (x *ListOrchestrationMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrchestrationMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListOrchestrationMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{13}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListOrchestrationMessagesRequest) GetParty() string {
@@ -1399,7 +1508,7 @@ type MarkOrchestrationMessagesReadRequest struct {
 
 func (x *MarkOrchestrationMessagesReadRequest) Reset() {
 	*x = MarkOrchestrationMessagesReadRequest{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[14]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1411,7 +1520,7 @@ func (x *MarkOrchestrationMessagesReadRequest) String() string {
 func (*MarkOrchestrationMessagesReadRequest) ProtoMessage() {}
 
 func (x *MarkOrchestrationMessagesReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[14]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1424,7 +1533,7 @@ func (x *MarkOrchestrationMessagesReadRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use MarkOrchestrationMessagesReadRequest.ProtoReflect.Descriptor instead.
 func (*MarkOrchestrationMessagesReadRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{14}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *MarkOrchestrationMessagesReadRequest) GetMessageIds() []string {
@@ -1442,7 +1551,7 @@ type GetOrchestrationSettingsRequest struct {
 
 func (x *GetOrchestrationSettingsRequest) Reset() {
 	*x = GetOrchestrationSettingsRequest{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[15]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1454,7 +1563,7 @@ func (x *GetOrchestrationSettingsRequest) String() string {
 func (*GetOrchestrationSettingsRequest) ProtoMessage() {}
 
 func (x *GetOrchestrationSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[15]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1467,7 +1576,7 @@ func (x *GetOrchestrationSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrchestrationSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetOrchestrationSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{15}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{16}
 }
 
 type SetOrchestrationSettingsRequest struct {
@@ -1481,7 +1590,7 @@ type SetOrchestrationSettingsRequest struct {
 
 func (x *SetOrchestrationSettingsRequest) Reset() {
 	*x = SetOrchestrationSettingsRequest{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[16]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1493,7 +1602,7 @@ func (x *SetOrchestrationSettingsRequest) String() string {
 func (*SetOrchestrationSettingsRequest) ProtoMessage() {}
 
 func (x *SetOrchestrationSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[16]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1506,7 +1615,7 @@ func (x *SetOrchestrationSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOrchestrationSettingsRequest.ProtoReflect.Descriptor instead.
 func (*SetOrchestrationSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{16}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SetOrchestrationSettingsRequest) GetAllowAgentActions() bool {
@@ -1553,7 +1662,7 @@ type OrchestrationSettings struct {
 
 func (x *OrchestrationSettings) Reset() {
 	*x = OrchestrationSettings{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[17]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1565,7 +1674,7 @@ func (x *OrchestrationSettings) String() string {
 func (*OrchestrationSettings) ProtoMessage() {}
 
 func (x *OrchestrationSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[17]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1578,7 +1687,7 @@ func (x *OrchestrationSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrchestrationSettings.ProtoReflect.Descriptor instead.
 func (*OrchestrationSettings) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{17}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *OrchestrationSettings) GetAllowAgentActions() bool {
@@ -1624,7 +1733,7 @@ type GetAgentSkillsRequest struct {
 
 func (x *GetAgentSkillsRequest) Reset() {
 	*x = GetAgentSkillsRequest{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[18]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1636,7 +1745,7 @@ func (x *GetAgentSkillsRequest) String() string {
 func (*GetAgentSkillsRequest) ProtoMessage() {}
 
 func (x *GetAgentSkillsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[18]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1649,7 +1758,7 @@ func (x *GetAgentSkillsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentSkillsRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentSkillsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{18}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{19}
 }
 
 type AgentSkillState struct {
@@ -1666,7 +1775,7 @@ type AgentSkillState struct {
 
 func (x *AgentSkillState) Reset() {
 	*x = AgentSkillState{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[19]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1678,7 +1787,7 @@ func (x *AgentSkillState) String() string {
 func (*AgentSkillState) ProtoMessage() {}
 
 func (x *AgentSkillState) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[19]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1691,7 +1800,7 @@ func (x *AgentSkillState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSkillState.ProtoReflect.Descriptor instead.
 func (*AgentSkillState) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{19}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AgentSkillState) GetTarget() AgentSkillTarget {
@@ -1731,7 +1840,7 @@ type AgentSkills struct {
 
 func (x *AgentSkills) Reset() {
 	*x = AgentSkills{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[20]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1743,7 +1852,7 @@ func (x *AgentSkills) String() string {
 func (*AgentSkills) ProtoMessage() {}
 
 func (x *AgentSkills) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[20]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1756,7 +1865,7 @@ func (x *AgentSkills) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSkills.ProtoReflect.Descriptor instead.
 func (*AgentSkills) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{20}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *AgentSkills) GetTargets() []*AgentSkillState {
@@ -1778,7 +1887,7 @@ type InstallAgentSkillRequest struct {
 
 func (x *InstallAgentSkillRequest) Reset() {
 	*x = InstallAgentSkillRequest{}
-	mi := &file_aven_v1_orchestration_proto_msgTypes[21]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1790,7 +1899,7 @@ func (x *InstallAgentSkillRequest) String() string {
 func (*InstallAgentSkillRequest) ProtoMessage() {}
 
 func (x *InstallAgentSkillRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_orchestration_proto_msgTypes[21]
+	mi := &file_aven_v1_orchestration_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1803,7 +1912,7 @@ func (x *InstallAgentSkillRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallAgentSkillRequest.ProtoReflect.Descriptor instead.
 func (*InstallAgentSkillRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{21}
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *InstallAgentSkillRequest) GetTarget() AgentSkillTarget {
@@ -1828,7 +1937,7 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\vAgentCaller\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x19\n" +
-	"\bagent_id\x18\x02 \x01(\tR\aagentId\"\xbe\x06\n" +
+	"\bagent_id\x18\x02 \x01(\tR\aagentId\"\xfc\x06\n" +
 	"\x13AgentCommandRequest\x12,\n" +
 	"\x06caller\x18\x01 \x01(\v2\x14.aven.v1.AgentCallerR\x06caller\x12I\n" +
 	"\x0fcreate_worktree\x18\n" +
@@ -1839,7 +1948,8 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\n" +
 	"stop_agent\x18\r \x01(\v2\x19.aven.v1.StopAgentRequestH\x00R\tstopAgent\x12<\n" +
 	"\rterminal_send\x18\x0e \x01(\v2\x15.aven.v1.TerminalSendH\x00R\fterminalSend\x12@\n" +
-	"\fkill_session\x18\x0f \x01(\v2\x1b.aven.v1.KillSessionRequestH\x00R\vkillSession\x129\n" +
+	"\fkill_session\x18\x0f \x01(\v2\x1b.aven.v1.KillSessionRequestH\x00R\vkillSession\x12<\n" +
+	"\ropen_terminal\x18\x10 \x01(\v2\x15.aven.v1.OpenTerminalH\x00R\fopenTerminal\x129\n" +
 	"\fworker_start\x18\x14 \x01(\v2\x14.aven.v1.WorkerStartH\x00R\vworkerStart\x12F\n" +
 	"\fsend_message\x18\x15 \x01(\v2!.aven.v1.SendOrchestrationMessageH\x00R\vsendMessage\x12L\n" +
 	"\x0echeck_messages\x18\x16 \x01(\v2#.aven.v1.CheckOrchestrationMessagesH\x00R\rcheckMessages\x12I\n" +
@@ -1855,7 +1965,15 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +
-	"\x05enter\x18\x03 \x01(\bR\x05enter\"\xc6\x01\n" +
+	"\x05enter\x18\x03 \x01(\bR\x05enter\"\x99\x01\n" +
+	"\fOpenTerminal\x12\x1f\n" +
+	"\vworktree_id\x18\x01 \x01(\tR\n" +
+	"worktreeId\x12\x18\n" +
+	"\acommand\x18\x02 \x01(\tR\acommand\x12\x14\n" +
+	"\x05title\x18\x03 \x01(\tR\x05title\x12\x10\n" +
+	"\x03cwd\x18\x04 \x01(\tR\x03cwd\x12\x12\n" +
+	"\x04cols\x18\x05 \x01(\rR\x04cols\x12\x12\n" +
+	"\x04rows\x18\x06 \x01(\rR\x04rows\"\xc6\x01\n" +
 	"\vWorkerStart\x12\x1d\n" +
 	"\n" +
 	"task_title\x18\x01 \x01(\tR\ttaskTitle\x12\x12\n" +
@@ -1991,7 +2109,7 @@ func file_aven_v1_orchestration_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_orchestration_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_aven_v1_orchestration_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_aven_v1_orchestration_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_aven_v1_orchestration_proto_goTypes = []any{
 	(DispatchStatus)(0),                          // 0: aven.v1.DispatchStatus
 	(OrchestrationMessageType)(0),                // 1: aven.v1.OrchestrationMessageType
@@ -2000,55 +2118,57 @@ var file_aven_v1_orchestration_proto_goTypes = []any{
 	(*AgentCommandRequest)(nil),                  // 4: aven.v1.AgentCommandRequest
 	(*AgentRemoveWorktree)(nil),                  // 5: aven.v1.AgentRemoveWorktree
 	(*TerminalSend)(nil),                         // 6: aven.v1.TerminalSend
-	(*WorkerStart)(nil),                          // 7: aven.v1.WorkerStart
-	(*Dispatch)(nil),                             // 8: aven.v1.Dispatch
-	(*DispatchList)(nil),                         // 9: aven.v1.DispatchList
-	(*ListDispatchesRequest)(nil),                // 10: aven.v1.ListDispatchesRequest
-	(*StopDispatchRequest)(nil),                  // 11: aven.v1.StopDispatchRequest
-	(*OrchestrationMessage)(nil),                 // 12: aven.v1.OrchestrationMessage
-	(*OrchestrationMessageList)(nil),             // 13: aven.v1.OrchestrationMessageList
-	(*SendOrchestrationMessage)(nil),             // 14: aven.v1.SendOrchestrationMessage
-	(*CheckOrchestrationMessages)(nil),           // 15: aven.v1.CheckOrchestrationMessages
-	(*ListOrchestrationMessagesRequest)(nil),     // 16: aven.v1.ListOrchestrationMessagesRequest
-	(*MarkOrchestrationMessagesReadRequest)(nil), // 17: aven.v1.MarkOrchestrationMessagesReadRequest
-	(*GetOrchestrationSettingsRequest)(nil),      // 18: aven.v1.GetOrchestrationSettingsRequest
-	(*SetOrchestrationSettingsRequest)(nil),      // 19: aven.v1.SetOrchestrationSettingsRequest
-	(*OrchestrationSettings)(nil),                // 20: aven.v1.OrchestrationSettings
-	(*GetAgentSkillsRequest)(nil),                // 21: aven.v1.GetAgentSkillsRequest
-	(*AgentSkillState)(nil),                      // 22: aven.v1.AgentSkillState
-	(*AgentSkills)(nil),                          // 23: aven.v1.AgentSkills
-	(*InstallAgentSkillRequest)(nil),             // 24: aven.v1.InstallAgentSkillRequest
-	(*CreateWorktreeRequest)(nil),                // 25: aven.v1.CreateWorktreeRequest
-	(*StartAgentRequest)(nil),                    // 26: aven.v1.StartAgentRequest
-	(*StopAgentRequest)(nil),                     // 27: aven.v1.StopAgentRequest
-	(*KillSessionRequest)(nil),                   // 28: aven.v1.KillSessionRequest
+	(*OpenTerminal)(nil),                         // 7: aven.v1.OpenTerminal
+	(*WorkerStart)(nil),                          // 8: aven.v1.WorkerStart
+	(*Dispatch)(nil),                             // 9: aven.v1.Dispatch
+	(*DispatchList)(nil),                         // 10: aven.v1.DispatchList
+	(*ListDispatchesRequest)(nil),                // 11: aven.v1.ListDispatchesRequest
+	(*StopDispatchRequest)(nil),                  // 12: aven.v1.StopDispatchRequest
+	(*OrchestrationMessage)(nil),                 // 13: aven.v1.OrchestrationMessage
+	(*OrchestrationMessageList)(nil),             // 14: aven.v1.OrchestrationMessageList
+	(*SendOrchestrationMessage)(nil),             // 15: aven.v1.SendOrchestrationMessage
+	(*CheckOrchestrationMessages)(nil),           // 16: aven.v1.CheckOrchestrationMessages
+	(*ListOrchestrationMessagesRequest)(nil),     // 17: aven.v1.ListOrchestrationMessagesRequest
+	(*MarkOrchestrationMessagesReadRequest)(nil), // 18: aven.v1.MarkOrchestrationMessagesReadRequest
+	(*GetOrchestrationSettingsRequest)(nil),      // 19: aven.v1.GetOrchestrationSettingsRequest
+	(*SetOrchestrationSettingsRequest)(nil),      // 20: aven.v1.SetOrchestrationSettingsRequest
+	(*OrchestrationSettings)(nil),                // 21: aven.v1.OrchestrationSettings
+	(*GetAgentSkillsRequest)(nil),                // 22: aven.v1.GetAgentSkillsRequest
+	(*AgentSkillState)(nil),                      // 23: aven.v1.AgentSkillState
+	(*AgentSkills)(nil),                          // 24: aven.v1.AgentSkills
+	(*InstallAgentSkillRequest)(nil),             // 25: aven.v1.InstallAgentSkillRequest
+	(*CreateWorktreeRequest)(nil),                // 26: aven.v1.CreateWorktreeRequest
+	(*StartAgentRequest)(nil),                    // 27: aven.v1.StartAgentRequest
+	(*StopAgentRequest)(nil),                     // 28: aven.v1.StopAgentRequest
+	(*KillSessionRequest)(nil),                   // 29: aven.v1.KillSessionRequest
 }
 var file_aven_v1_orchestration_proto_depIdxs = []int32{
 	3,  // 0: aven.v1.AgentCommandRequest.caller:type_name -> aven.v1.AgentCaller
-	25, // 1: aven.v1.AgentCommandRequest.create_worktree:type_name -> aven.v1.CreateWorktreeRequest
+	26, // 1: aven.v1.AgentCommandRequest.create_worktree:type_name -> aven.v1.CreateWorktreeRequest
 	5,  // 2: aven.v1.AgentCommandRequest.remove_worktree:type_name -> aven.v1.AgentRemoveWorktree
-	26, // 3: aven.v1.AgentCommandRequest.start_agent:type_name -> aven.v1.StartAgentRequest
-	27, // 4: aven.v1.AgentCommandRequest.stop_agent:type_name -> aven.v1.StopAgentRequest
+	27, // 3: aven.v1.AgentCommandRequest.start_agent:type_name -> aven.v1.StartAgentRequest
+	28, // 4: aven.v1.AgentCommandRequest.stop_agent:type_name -> aven.v1.StopAgentRequest
 	6,  // 5: aven.v1.AgentCommandRequest.terminal_send:type_name -> aven.v1.TerminalSend
-	28, // 6: aven.v1.AgentCommandRequest.kill_session:type_name -> aven.v1.KillSessionRequest
-	7,  // 7: aven.v1.AgentCommandRequest.worker_start:type_name -> aven.v1.WorkerStart
-	14, // 8: aven.v1.AgentCommandRequest.send_message:type_name -> aven.v1.SendOrchestrationMessage
-	15, // 9: aven.v1.AgentCommandRequest.check_messages:type_name -> aven.v1.CheckOrchestrationMessages
-	10, // 10: aven.v1.AgentCommandRequest.list_dispatches:type_name -> aven.v1.ListDispatchesRequest
-	11, // 11: aven.v1.AgentCommandRequest.stop_dispatch:type_name -> aven.v1.StopDispatchRequest
-	0,  // 12: aven.v1.Dispatch.status:type_name -> aven.v1.DispatchStatus
-	8,  // 13: aven.v1.DispatchList.dispatches:type_name -> aven.v1.Dispatch
-	1,  // 14: aven.v1.OrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
-	12, // 15: aven.v1.OrchestrationMessageList.messages:type_name -> aven.v1.OrchestrationMessage
-	1,  // 16: aven.v1.SendOrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
-	2,  // 17: aven.v1.AgentSkillState.target:type_name -> aven.v1.AgentSkillTarget
-	22, // 18: aven.v1.AgentSkills.targets:type_name -> aven.v1.AgentSkillState
-	2,  // 19: aven.v1.InstallAgentSkillRequest.target:type_name -> aven.v1.AgentSkillTarget
-	20, // [20:20] is the sub-list for method output_type
-	20, // [20:20] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	29, // 6: aven.v1.AgentCommandRequest.kill_session:type_name -> aven.v1.KillSessionRequest
+	7,  // 7: aven.v1.AgentCommandRequest.open_terminal:type_name -> aven.v1.OpenTerminal
+	8,  // 8: aven.v1.AgentCommandRequest.worker_start:type_name -> aven.v1.WorkerStart
+	15, // 9: aven.v1.AgentCommandRequest.send_message:type_name -> aven.v1.SendOrchestrationMessage
+	16, // 10: aven.v1.AgentCommandRequest.check_messages:type_name -> aven.v1.CheckOrchestrationMessages
+	11, // 11: aven.v1.AgentCommandRequest.list_dispatches:type_name -> aven.v1.ListDispatchesRequest
+	12, // 12: aven.v1.AgentCommandRequest.stop_dispatch:type_name -> aven.v1.StopDispatchRequest
+	0,  // 13: aven.v1.Dispatch.status:type_name -> aven.v1.DispatchStatus
+	9,  // 14: aven.v1.DispatchList.dispatches:type_name -> aven.v1.Dispatch
+	1,  // 15: aven.v1.OrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
+	13, // 16: aven.v1.OrchestrationMessageList.messages:type_name -> aven.v1.OrchestrationMessage
+	1,  // 17: aven.v1.SendOrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
+	2,  // 18: aven.v1.AgentSkillState.target:type_name -> aven.v1.AgentSkillTarget
+	23, // 19: aven.v1.AgentSkills.targets:type_name -> aven.v1.AgentSkillState
+	2,  // 20: aven.v1.InstallAgentSkillRequest.target:type_name -> aven.v1.AgentSkillTarget
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_orchestration_proto_init() }
@@ -2066,20 +2186,21 @@ func file_aven_v1_orchestration_proto_init() {
 		(*AgentCommandRequest_StopAgent)(nil),
 		(*AgentCommandRequest_TerminalSend)(nil),
 		(*AgentCommandRequest_KillSession)(nil),
+		(*AgentCommandRequest_OpenTerminal)(nil),
 		(*AgentCommandRequest_WorkerStart)(nil),
 		(*AgentCommandRequest_SendMessage)(nil),
 		(*AgentCommandRequest_CheckMessages)(nil),
 		(*AgentCommandRequest_ListDispatches)(nil),
 		(*AgentCommandRequest_StopDispatch)(nil),
 	}
-	file_aven_v1_orchestration_proto_msgTypes[16].OneofWrappers = []any{}
+	file_aven_v1_orchestration_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_orchestration_proto_rawDesc), len(file_aven_v1_orchestration_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

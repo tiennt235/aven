@@ -41,6 +41,7 @@ agent id (its terminal), or `current`.
 | Command | Flags | Result |
 |---|---|---|
 | `terminal list` | `--worktree W` | sessions |
+| `terminal open` | `--worktree W` (default current) `--cmd C` `--title T` `--cwd DIR` | Session: a shell in the worktree with the caller's terminal as its parent (placement below); `--cmd` (one line) is typed into it with Enter, and the shell stays after it ends; `--cwd` (relative to where `aven` runs) must be inside the worktree, symlinks followed. Same switch and free-memory guard as `agent start`; at most 8 live terminals opened per caller terminal |
 | `terminal read` | `<term>` `--lines N` (default 50) | last N lines, ANSI stripped |
 | `terminal send` | `<term>` `--text T` `--enter` (or `--no-enter`; default enter) | types text, then Enter after 150 ms (agent TUIs treat a fast trailing CR as part of a paste) |
 | `terminal wait` | `<term>` `--for exit\|quiet\|regex` `--pattern RE` `--quiet-ms N` (default 3000) `--timeout S` (default 600) | exit status 0 when met, 2 on timeout; `--json` prints `{met, reason, exitCode}` |
@@ -78,8 +79,8 @@ limits and the action log live in one place (`daemon/internal/orchestration`):
 ```
 agent_command(AgentCommandRequest{caller{session_id, agent_id}, oneof command{
   create_worktree, remove_worktree, start_agent, stop_agent,
-  terminal_send, kill_session, worker_start, send_message, check_messages,
-  list_dispatches, stop_dispatch }})
+  terminal_send, kill_session, open_terminal, worker_start, send_message,
+  check_messages, list_dispatches, stop_dispatch }})
 ```
 Answered with the existing bodies (`worktree`, `agent`, `ok`) or the new
 `dispatch`, `dispatch_list`, `orchestration_message`,
@@ -107,6 +108,35 @@ OrchestrationMessage { id "msg_…", dispatchId, type MESSAGE|QUESTION|REPLY|
   toSessionId, subject, body, replyTo, reportPath, read, createdAtUnixMs }
 ```
 `Agent.parent_agent_id` records which agent started an agent.
+`Session.parent_session_id` records which terminal asked for a session
+(`terminal open`, `agent start`, `worker-start --worktree current`): the
+caller's `AVEN_SESSION_ID`, kept only when it is a live session in the
+same worktree as the new one, else empty. A restarted agent's new session
+has none (it takes the ended tab's place).
+
+## Placement beside the caller
+
+An agent's new terminal or agent appears next to the agent that asked, in
+every client, without the user arranging anything. Each device applies
+the rule to its own layout (`aven.layout`) the first time it sees the
+session; one that already has a place in that layout keeps it, and a
+session without a parent opens as a plain new tab, as before.
+`placeChild` in `packages/ui/src/layout/tree.ts` implements it.
+
+For a parent P (the tab group holding the caller's terminal):
+- The first child opens in a new group to the right of P: `[P | C1]`.
+- Later children stack below the previous sibling in that right column:
+  `[P | (C1 / C2 / C3)]`, equal heights.
+- Recursive: a child of C1 goes right of C1: `[P | ((C1 | G1) / C2)]`.
+- Siblings the user closed or moved: the column of the first surviving
+  child still beside P is used; a new sibling goes below the last child
+  still in it. With none left, the child opens right of P again.
+- A split that would make a group smaller than the layout minimum (160px
+  wide, 96px tall) is not made: the child opens as a tab in the nearest
+  child group, else in P's group.
+- The new pane takes neither focus nor the keyboard; its tab gets the new
+  tab emphasis and a polite announcement. On phones it is one more group
+  in the group switcher.
 
 ## Worker start
 
@@ -178,7 +208,10 @@ agent, status, Stop) under its row.
   is an agent, its RUNNING dispatches when it is a plain terminal.
 - These limits apply to `worker-start` and `agent start` alike, checked
   and recorded under one lock, so concurrent starts cannot pass the cap
-  together.
+  together. `terminal open` has the switch and the free-memory check
+  ("Not starting a terminal: …") and its own cap: at most 8 live
+  terminals opened by one caller terminal, against loops that keep
+  opening them.
 - Depth: the number of agents above an agent along `parent_agent_id` (0
   for one the user started); a new agent's is its starter's + 1, at most 2.
   Following the agents, not the dispatches, means `agent start` cannot

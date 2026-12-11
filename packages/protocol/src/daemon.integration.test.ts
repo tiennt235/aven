@@ -13,6 +13,7 @@ import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AgentSkillTarget } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
+import { SessionState } from "./gen/aven/v1/sessions_pb.js";
 import { CloneFailureKind, SetupSource, WorktreeActivityKind, WorktreeSetupState, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
 
 const win = process.platform === "win32";
@@ -914,6 +915,43 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect((await client.gitChanges(wt.id)).staged).toEqual([]);
     await client.removeProject(project.id);
   });
+  it.skipIf(win)("records the terminal that opened a session through aven terminal open", async () => {
+    const repo = join(dir, "spawn-repo");
+    mkdirSync(repo, { recursive: true });
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
+    const project = await client.addProject({ path: repo });
+    const wt = (await client.listWorktrees(project.id))[0]!;
+    const parent = await client.createSession({ worktreeId: wt.id, argv: ["sleep", "30"] });
+    expect(parent.parentSessionId).toBe("");
+
+    const seen: string[] = [];
+    const sub = client.watchEvents((e) => {
+      if (e.kind.case === "sessionUpserted" && e.kind.value.parentSessionId) seen.push(e.kind.value.parentSessionId);
+    });
+    const out = execFileSync(bin, ["cli", "terminal", "open", "--title", "dev", "--json"], {
+      env: { ...process.env, AVEN_SOCKET: sock, AVEN_SESSION_ID: parent.id },
+      encoding: "utf8",
+    });
+    const opened = JSON.parse(out) as { id: string; parentSessionId: string; worktreeId: string; title: string };
+    expect(opened).toMatchObject({ parentSessionId: parent.id, worktreeId: wt.id, title: "dev" });
+    const listed = (await client.listSessions(wt.id)).find((s) => s.id === opened.id);
+    expect(listed?.parentSessionId).toBe(parent.id);
+    for (let i = 0; i < 250 && seen.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(seen).toContain(parent.id);
+    sub.cancel();
+
+    // A caller that is not a live terminal of this worktree is no parent.
+    await client.killSession(parent.id);
+    for (let i = 0; i < 250 && (await client.listSessions(wt.id)).some((s) => s.id === parent.id && s.state === SessionState.RUNNING); i++) await new Promise((r) => setTimeout(r, 20));
+    const orphan = JSON.parse(
+      execFileSync(bin, ["cli", "terminal", "open", "--json"], { env: { ...process.env, AVEN_SOCKET: sock, AVEN_SESSION_ID: parent.id }, encoding: "utf8" }),
+    ) as { parentSessionId?: string };
+    expect(orphan.parentSessionId ?? "").toBe("");
+    for (const s of await client.listSessions(wt.id)) await client.killSession(s.id, true).catch(() => {});
+    await client.removeProject(project.id);
+  });
+
   it("keeps orchestration settings, lists dispatches and messages, and installs the agent skill", async () => {
     const st = await client.getOrchestrationSettings();
     expect(st).toMatchObject({ allowAgentActions: true, remote: false, maxWorkers: 0, maxDepth: 2, minFreeMemoryBytes: BigInt(2 * 1024 ** 3) });

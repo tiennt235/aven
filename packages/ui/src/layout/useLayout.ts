@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { activate as activateKey, focusedTab, groups, normalize, parseLayout, sameLayout, single, type Layout, type TabKey } from "./tree.js";
+import { activate as activateKey, focusedTab, groups, normalize, parseLayout, sameLayout, single, type Layout, type Placement, type TabKey } from "./tree.js";
 
 /**
  * Tab-group layouts per worktree, kept per device (localStorage
@@ -52,6 +52,7 @@ export function useLayout({
   tabs,
   appActive,
   onAppActivate,
+  place,
 }: {
   storeKey: string;
   /** Every tab of the worktree, in strip order (sessions, then files). */
@@ -60,6 +61,8 @@ export function useLayout({
   appActive: TabKey | undefined;
   /** Tell the app which tab is now in front of the focused group. */
   onAppActivate: (key: TabKey) => void;
+  /** Tabs an agent opened go beside the tab that asked, the first time this layout meets them (placeChild). */
+  place?: Placement;
 }) {
   const [st, setSt] = useState(() => ({ key: storeKey, layout: loadLayout(storeKey) ?? single() }));
   let stored = st.layout;
@@ -69,7 +72,9 @@ export function useLayout({
   }
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
-  const layout = normalize(stored, tabs);
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const layout = normalize(stored, tabs, place);
 
   // New tabs are placed for good, and gone ones forgotten, once there are tabs to place.
   useEffect(() => {
@@ -83,7 +88,7 @@ export function useLayout({
   const update = useCallback(
     (fn: (l: Layout) => Layout) =>
       setSt((s) => {
-        const next = fn(normalize(s.layout, tabsRef.current));
+        const next = fn(normalize(s.layout, tabsRef.current, placeRef.current));
         return sameLayout(next, s.layout) ? s : { ...s, layout: next };
       }),
     [],

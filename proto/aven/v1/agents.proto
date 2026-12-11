@@ -140,6 +140,10 @@ message StartAgentRequest {
   // Set by the daemon for agents an agent starts (agent_command); see
   // Agent.parent_agent_id.
   string parent_agent_id = 11;
+  // Set by the daemon for agents started through the `aven` CLI: the
+  // caller's terminal, recorded as the new session's parent_session_id
+  // when it is live in the same worktree.
+  string parent_session_id = 12;
 }
 
 message StopAgentRequest {

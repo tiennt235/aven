@@ -89,9 +89,14 @@ type Session struct {
 	AgentId string `protobuf:"bytes,12,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	// Started from the instant-session button: a host terminal not tied to
 	// a project or worktree.
-	Instant       bool `protobuf:"varint,13,opt,name=instant,proto3" json:"instant,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Instant bool `protobuf:"varint,13,opt,name=instant,proto3" json:"instant,omitempty"`
+	// The terminal whose agent or shell opened this one through the `aven`
+	// CLI (`aven terminal open`, `aven agent start`): a live session in the
+	// same worktree when this one was created, else empty. Clients place a
+	// session with a parent beside it (DESIGN.md, Tab groups).
+	ParentSessionId string `protobuf:"bytes,14,opt,name=parent_session_id,json=parentSessionId,proto3" json:"parent_session_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -213,6 +218,13 @@ func (x *Session) GetInstant() bool {
 		return x.Instant
 	}
 	return false
+}
+
+func (x *Session) GetParentSessionId() string {
+	if x != nil {
+		return x.ParentSessionId
+	}
+	return ""
 }
 
 type SessionList struct {
@@ -767,7 +779,7 @@ var File_aven_v1_sessions_proto protoreflect.FileDescriptor
 
 const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\n" +
-	"\x16aven/v1/sessions.proto\x12\aaven.v1\"\xdc\x02\n" +
+	"\x16aven/v1/sessions.proto\x12\aaven.v1\"\x88\x03\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vworktree_id\x18\x02 \x01(\tR\n" +
@@ -783,7 +795,8 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	" \x01(\rR\x04rows\x12+\n" +
 	"\x12created_at_unix_ms\x18\v \x01(\x03R\x0fcreatedAtUnixMs\x12\x19\n" +
 	"\bagent_id\x18\f \x01(\tR\aagentId\x12\x18\n" +
-	"\ainstant\x18\r \x01(\bR\ainstant\";\n" +
+	"\ainstant\x18\r \x01(\bR\ainstant\x12*\n" +
+	"\x11parent_session_id\x18\x0e \x01(\tR\x0fparentSessionId\";\n" +
 	"\vSessionList\x12,\n" +
 	"\bsessions\x18\x01 \x03(\v2\x10.aven.v1.SessionR\bsessions\"P\n" +
 	"\x13ListSessionsRequest\x12\x1f\n" +

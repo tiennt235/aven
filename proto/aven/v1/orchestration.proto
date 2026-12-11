@@ -35,6 +35,8 @@ message AgentCommandRequest {
     TerminalSend terminal_send = 14;
     // Answered with ok.
     KillSessionRequest kill_session = 15;
+    // Answered with session. worktree_id empty: the caller's worktree.
+    OpenTerminal open_terminal = 16;
     // Answered with dispatch.
     WorkerStart worker_start = 20;
     // Answered with orchestration_message.
@@ -63,6 +65,23 @@ message TerminalSend {
   string session_id = 1;
   string text = 2;
   bool enter = 3;
+}
+
+// A new shell terminal opened by an agent (`aven terminal open`). Its
+// parent is the caller's terminal, so clients place it beside the caller.
+message OpenTerminal {
+  // "current" or empty: the caller's worktree; else an id, name, branch
+  // or path.
+  string worktree_id = 1;
+  // A command typed into the new shell (with Enter) once it starts; the
+  // shell stays open after it ends.
+  string command = 2;
+  string title = 3;
+  // A directory inside the worktree (absolute, or relative to its root);
+  // empty is the worktree root.
+  string cwd = 4;
+  uint32 cols = 5;
+  uint32 rows = 6;
 }
 
 message WorkerStart {

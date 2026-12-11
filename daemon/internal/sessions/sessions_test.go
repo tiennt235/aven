@@ -497,3 +497,36 @@ func TestOnActivityForWorktreeSessions(t *testing.T) {
 		t.Fatalf("activity calls = %d, want input and output", n)
 	}
 }
+
+// A parent is kept only when it is a live session of the same worktree.
+func TestParentSessionValidated(t *testing.T) {
+	dir := t.TempDir()
+	m, _ := newManager(t, fakeLocator{"wt_a": dir, "wt_b": dir})
+	ctx := context.Background()
+	mk := func(wt, parent string, argv ...string) *avenv1.Session {
+		t.Helper()
+		s, err := m.Create(ctx, CreateOptions{WorktreeID: wt, Argv: argv, ParentSessionID: parent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	p := mk("wt_a", "", "sleep", "30")
+	if c := mk("wt_a", p.Id, "sleep", "30"); c.ParentSessionId != p.Id {
+		t.Fatalf("same worktree: parent %q", c.ParentSessionId)
+	}
+	if c := mk("wt_b", p.Id, "sleep", "30"); c.ParentSessionId != "" {
+		t.Fatalf("other worktree: parent %q", c.ParentSessionId)
+	}
+	if c := mk("wt_a", "ses_gone", "sleep", "30"); c.ParentSessionId != "" {
+		t.Fatalf("unknown parent kept: %q", c.ParentSessionId)
+	}
+	ended := mk("wt_a", "", "true")
+	exit(t, drain(t, watch(t, m, ended.Id, 0)))
+	if c := mk("wt_a", ended.Id, "sleep", "30"); c.ParentSessionId != "" {
+		t.Fatalf("exited parent kept: %q", c.ParentSessionId)
+	}
+	if got, _ := m.Get(p.Id); got.ParentSessionId != "" {
+		t.Fatalf("parent has a parent: %q", got.ParentSessionId)
+	}
+}

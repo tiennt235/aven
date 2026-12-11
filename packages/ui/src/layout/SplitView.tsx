@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { Icon } from "../icons.js";
 import { MenuButton, MenuItem } from "../primitives/Menu.js";
-import { dropZone, equalize, focus, groups, insertIndex, moveTab, resize, splitWith, type Group, type Layout, type Node, type Split, type TabKey, type Zone } from "./tree.js";
+import { dropZone, equalize, focus, groups, insertIndex, MIN_H, MIN_W, moveTab, resize, splitWith, type Group, type Layout, type Node, type Split, type TabKey, type Zone } from "./tree.js";
 
 /** A tab's content: rendered once, kept mounted, and moved between groups without remounting. */
 export interface PaneSpec {
@@ -13,9 +13,6 @@ export interface PaneSpec {
 
 type Target = { group: string; kind: "strip"; index: number; x: number } | { group: string; kind: "body"; zone: Zone };
 
-/** Smallest group: 160px wide, 96px tall. */
-const MIN_W = 160;
-const MIN_H = 96;
 /** Under this much travel a press on a tab stays a click. */
 const DRAG_PX = 5;
 

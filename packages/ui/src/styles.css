@@ -659,6 +659,9 @@ textarea.input { resize: vertical; }
 .tab.exited .tab-label > span:not(.tab-status) { text-decoration: line-through; text-decoration-color: var(--muted-foreground); }
 .tab-glyph { display: grid; place-items: center; color: var(--muted-foreground); }
 .tab-status { font-size: var(--text-2xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* A tab an agent opened beside itself, not yet looked at: the Inbox's unread dot (DESIGN.md, Tab groups). */
+.tab-new-mark { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--aven-accent); animation: tab-new-in var(--duration-fast) var(--ease-out); }
+@keyframes tab-new-in { from { opacity: 0; } }
 /* An agent that runs without permission prompts (agents/SkipsPrompts.tsx). */
 .skips-prompts { display: inline-grid; place-items: center; vertical-align: -2px; color: var(--muted-foreground); }
 .tab-close { display: grid; place-items: center; width: 28px; height: 28px; margin-right: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }

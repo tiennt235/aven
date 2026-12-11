@@ -3,6 +3,8 @@ package orchestration
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/skills"
 	"github.com/tiennt235/aven/daemon/internal/store"
 )
@@ -131,6 +134,22 @@ type fakeTerms struct {
 	// typed: user input per session (UserInput).
 	typedAt map[string]time.Time
 	drafts  map[string]bool
+	n       int
+}
+
+// Create records a running session; like sessions.Manager it keeps the
+// parent only when that is a live session of the same worktree.
+func (t *fakeTerms) Create(_ context.Context, o sessions.CreateOptions) (*avenv1.Session, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.n++
+	s := &avenv1.Session{Id: fmt.Sprintf("ses_t%d", t.n), WorktreeId: o.WorktreeID, Cwd: o.Cwd, Title: o.Title,
+		State: avenv1.SessionState_SESSION_STATE_RUNNING}
+	if p, ok := t.sessions[o.ParentSessionID]; ok && p.WorktreeId == o.WorktreeID && p.State != avenv1.SessionState_SESSION_STATE_EXITED {
+		s.ParentSessionId = p.Id
+	}
+	t.sessions[s.Id] = s
+	return proto.Clone(s).(*avenv1.Session), nil
 }
 
 func (t *fakeTerms) Get(id string) (*avenv1.Session, error) {
@@ -159,7 +178,7 @@ func (t *fakeTerms) List(worktreeID string) []*avenv1.Session {
 	defer t.mu.Unlock()
 	var out []*avenv1.Session
 	for _, s := range t.sessions {
-		if s.WorktreeId == worktreeID {
+		if worktreeID == "" || s.WorktreeId == worktreeID {
 			out = append(out, s)
 		}
 	}
@@ -691,5 +710,95 @@ func TestSkillHandlers(t *testing.T) {
 	r = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_InstallAgentSkill{InstallAgentSkill: &avenv1.InstallAgentSkillRequest{}}})
 	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
 		t.Fatalf("no target = %v", r)
+	}
+}
+
+func openTerm(r *avenv1.OpenTerminal) *avenv1.AgentCommandRequest {
+	return &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_OpenTerminal{OpenTerminal: r}}
+}
+
+// terminal open: a shell in the caller's worktree with the caller's
+// terminal as its parent; --cmd typed with Enter; --cwd inside the
+// worktree only; the switch, free memory and the per-caller cap refuse.
+func TestOpenTerminal(t *testing.T) {
+	f := newFixture(t, Options{})
+	ctx := context.Background()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "web", "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "out")); err != nil {
+		t.Fatal(err)
+	}
+	f.proj.wts = append(f.proj.wts, &avenv1.Worktree{Id: "wt_real", ProjectId: "prj_1", Path: root, Branch: "real"})
+	f.terms.sessions["ses_real"] = &avenv1.Session{Id: "ses_real", WorktreeId: "wt_real", AgentId: "agt_real"}
+	f.ag.add(&avenv1.Agent{Id: "agt_real", Kind: "claude-code", WorktreeId: "wt_real", SessionId: "ses_real", Status: avenv1.AgentStatus_AGENT_STATUS_WORKING})
+	real := &avenv1.AgentCaller{SessionId: "ses_real", AgentId: "agt_real"}
+
+	s := f.mustCmd(t, coord, openTerm(&avenv1.OpenTerminal{Command: "pnpm dev", Title: "dev server"})).GetSession()
+	if s.GetWorktreeId() != "wt_coord" || s.GetParentSessionId() != "ses_coord" || s.GetTitle() != "dev server" {
+		t.Fatalf("session = %v", s)
+	}
+	if w := f.terms.written(s.GetId()); len(w) != 1 || w[0] != "pnpm dev\r" {
+		t.Fatalf("typed %q", w)
+	}
+	// Another worktree: it opens there, but the caller is not its parent.
+	other := f.mustCmd(t, coord, openTerm(&avenv1.OpenTerminal{WorktreeId: "wt_real"})).GetSession()
+	if other.GetWorktreeId() != "wt_real" || other.GetParentSessionId() != "" {
+		t.Fatalf("other worktree: %v", other)
+	}
+
+	sub := f.mustCmd(t, real, openTerm(&avenv1.OpenTerminal{Cwd: "web/src"})).GetSession()
+	if sub.GetCwd() != filepath.Join(root, "web", "src") || sub.GetParentSessionId() != "ses_real" {
+		t.Fatalf("cwd session = %v", sub)
+	}
+	for _, c := range []struct{ cwd, want string }{
+		{"..", "outside the worktree"},
+		{outside, "outside the worktree"},
+		{"out", "outside the worktree"},
+		{"nope", "does not exist"},
+	} {
+		if _, err := f.cmd(t, real, openTerm(&avenv1.OpenTerminal{Cwd: c.cwd})); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("cwd %q: err = %v, want %q", c.cwd, err, c.want)
+		}
+	}
+	if _, err := f.cmd(t, coord, openTerm(&avenv1.OpenTerminal{Command: "a\nb"})); err == nil {
+		t.Error("a two-line --cmd was accepted")
+	}
+
+	// At most MaxOpenTerminals live children per caller; an exited one
+	// frees its place.
+	for i := 1; i < MaxOpenTerminals; i++ {
+		f.mustCmd(t, coord, openTerm(&avenv1.OpenTerminal{}))
+	}
+	if _, err := f.cmd(t, coord, openTerm(&avenv1.OpenTerminal{})); err == nil || !strings.Contains(err.Error(), "at most 8") {
+		t.Fatalf("cap: err = %v", err)
+	}
+	f.terms.mu.Lock()
+	f.terms.sessions[s.GetId()].State = avenv1.SessionState_SESSION_STATE_EXITED
+	f.terms.mu.Unlock()
+	f.mustCmd(t, coord, openTerm(&avenv1.OpenTerminal{}))
+
+	// Free memory and the switch refuse like agent start.
+	f.free = 1 << 30
+	if _, err := f.cmd(t, real, openTerm(&avenv1.OpenTerminal{})); err == nil || !strings.Contains(err.Error(), "not starting a terminal: 1.0 GB free") {
+		t.Fatalf("memory: err = %v", err)
+	}
+	f.free = 8 << 30
+	if _, err := f.s.SetSettings(ctx, &avenv1.SetOrchestrationSettingsRequest{AllowAgentActions: proto.Bool(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.cmd(t, real, openTerm(&avenv1.OpenTerminal{})); err == nil || !strings.Contains(err.Error(), "Settings › Agents") {
+		t.Fatalf("switch off: err = %v", err)
+	}
+}
+
+// agent start records the caller's terminal as the new session's parent.
+func TestAgentStartParentSession(t *testing.T) {
+	f := newFixture(t, Options{})
+	f.mustCmd(t, coord, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_StartAgent{StartAgent: &avenv1.StartAgentRequest{Kind: "codex"}}})
+	if got := f.ag.started[0].GetParentSessionId(); got != "ses_coord" {
+		t.Fatalf("parent_session_id = %q", got)
 	}
 }

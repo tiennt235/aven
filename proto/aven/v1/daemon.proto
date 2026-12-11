@@ -240,6 +240,8 @@ message ClientFrame {
     // Interactions for the project graph (orchestration.proto). Answered
     // with interaction_list.
     ListInteractionsRequest list_interactions = 172;
+    // Projects (projects.proto), continued. Answered with file_chunk.
+    ReadGitFileRequest read_git_file = 173;
 
     // Telegram bridge (telegram.proto); every daemon, local socket only.
     GetTelegramRequest get_telegram = 190;

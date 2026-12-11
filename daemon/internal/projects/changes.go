@@ -27,6 +27,11 @@ const (
 	// Untracked files are counted only while small, and only so many of them.
 	maxCountBytes = 1 << 20
 	maxCountFiles = 500
+	// maxGitFileBytes caps read_git_file: each chunk reads the blob from the start.
+	maxGitFileBytes = 64 << 20
+	// Chunk length of read_git_file: the default and the most one call returns.
+	gitFileChunk    = 1 << 20
+	maxGitFileChunk = 4 << 20
 )
 
 // gitRaw runs `git -C dir args...` and returns stdout, keeping at most limit
@@ -310,6 +315,59 @@ func (s *Service) GitDiff(ctx context.Context, req *avenv1.GitDiffRequest) (*ave
 		}
 	}
 	return diffResult(p, out, cut), nil
+}
+
+// ReadGitFile returns a chunk of one path as it is at a revision ("HEAD")
+// or, with no revision, in the index: the old side of a binary diff.
+func (s *Service) ReadGitFile(ctx context.Context, req *avenv1.ReadGitFileRequest) (*avenv1.FileChunk, error) {
+	dir, err := s.gitWorktreeDir(ctx, req.GetWorktreeId())
+	if err != nil {
+		return nil, err
+	}
+	p, err := relPath(req.GetPath())
+	if err != nil {
+		return nil, err
+	}
+	rev := req.GetRev()
+	// The object name is one argument; a leading "-" would read as an option.
+	if strings.HasPrefix(rev, "-") || strings.ContainsAny(rev, ": \t\n\x00") {
+		return nil, rpc.InvalidArgument("bad revision %q", rev)
+	}
+	obj := rev + ":" + p
+	out, err := git(ctx, gitTimeout, dir, "cat-file", "-s", obj)
+	if err != nil {
+		where := rev
+		if where == "" {
+			where = "the index"
+		}
+		return nil, rpc.NotFound("%s is not in %s", p, where)
+	}
+	size, err := strconv.ParseUint(strings.TrimSpace(out), 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("git cat-file -s %s: %q", obj, out)
+	}
+	if size > maxGitFileBytes {
+		return nil, rpc.InvalidArgument("%s is too large to read from git (%d bytes; the limit is %d)", p, size, maxGitFileBytes)
+	}
+	length := uint64(req.GetLength())
+	if length == 0 {
+		length = gitFileChunk
+	}
+	length = min(length, maxGitFileChunk)
+	off := min(req.GetOffset(), size)
+	end := min(off+length, size)
+	c := &avenv1.FileChunk{Offset: off, TotalSize: size, Eof: end >= size}
+	if end > off {
+		data, _, err := gitRaw(ctx, dir, int(end), nil, "cat-file", "blob", obj)
+		if err != nil {
+			return nil, err
+		}
+		if uint64(len(data)) < end {
+			return nil, fmt.Errorf("git cat-file blob %s: %d bytes, expected %d", obj, len(data), end)
+		}
+		c.Data = data[off:end]
+	}
+	return c, nil
 }
 
 func diffResult(p string, out []byte, cut bool) *avenv1.GitDiff {

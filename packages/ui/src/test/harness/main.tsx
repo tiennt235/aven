@@ -299,6 +299,8 @@ const daemonHost: DaemonHost | undefined = daemonNotice
   ? { send: (c) => console.log("daemon command", c), onNotice: (cb) => (cb(daemonNotice), () => {}), request: () => {} }
   : undefined;
 
+if (params.has("files")) await (await import("./files.js")).seedFiles(daemon);
+
 Object.assign(window, { daemon, conn, cdp, opened, setUpdate });
 
 createRoot(document.getElementById("root")!).render(
@@ -307,6 +309,7 @@ createRoot(document.getElementById("root")!).render(
       connection={conn}
       pickDirectory={params.has("picker") ? async () => "/home/dev/src/picked" : undefined}
       openExternal={(url) => void opened.push(url)}
+      hostFiles={params.has("web") ? undefined : { open: async (p) => (opened.push(`open ${p}`), ""), reveal: (p) => void opened.push(`reveal ${p}`) }}
       readClipboardImage={clipboard?.read}
       clipboardHasImage={clipboard?.has}
       browserHost={browserHost}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="240" height="240" onload="window.__svgRan=1">
+  <script>window.__svgRan = 1</script>
+  <rect x="10" y="10" width="100" height="100" rx="24" fill="#4a6844"/>
+  <circle cx="60" cy="60" r="26" fill="none" stroke="#f4f6f2" stroke-width="10"/>
+</svg>

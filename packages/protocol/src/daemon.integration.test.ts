@@ -1043,6 +1043,12 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(diff.binary).toBe(false);
     expect((await client.gitDiff({ worktreeId: wt.id, path: "b.txt", staged: true })).text).toContain("+staged");
     await expect(client.gitDiff({ worktreeId: wt.id, path: "../x" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    // The old side of a change, from HEAD and from the index.
+    const old = await client.readGitFile({ worktreeId: wt.id, path: "a.txt", rev: "HEAD" });
+    expect(new TextDecoder().decode(old.data)).toBe("one\ntwo\n");
+    expect(old).toMatchObject({ totalSize: 8n, eof: true });
+    expect(new TextDecoder().decode((await client.readGitFile({ worktreeId: wt.id, path: "b.txt" })).data)).toContain("staged");
+    await expect(client.readGitFile({ worktreeId: wt.id, path: "a.txt", rev: "-x" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
 
     const info = await client.worktreeInfo(wt.id);
     expect(info).toMatchObject({ branch: "main", upstream: "", ahead: 0, behind: 0, headSubject: "First commit", remoteName: "", remoteUrl: "" });

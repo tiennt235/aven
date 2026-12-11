@@ -1,0 +1,25 @@
+region	month	agents	hours	notes
+eu-west	2026-01	3	12.50	
+us-east	2026-02	10	14.25	
+ap-south	2026-03	6	16.00	
+eu-west	2026-04	13	17.75	
+us-east	2026-05	9	19.50	quoted, with a comma and "quotes"
+ap-south	2026-06	5	21.25	
+eu-west	2026-07	12	23.00	
+us-east	2026-08	8	24.75	
+ap-south	2026-09	4	26.50	
+eu-west	2026-10	11	28.25	
+us-east	2026-11	7	30.00	
+ap-south	2026-12	3	31.75	
+eu-west	2026-01	10	33.50	
+us-east	2026-02	6	35.25	
+ap-south	2026-03	13	37.00	
+eu-west	2026-04	9	38.75	
+us-east	2026-05	5	40.50	
+ap-south	2026-06	12	42.25	
+eu-west	2026-07	8	44.00	
+us-east	2026-08	4	45.75	
+ap-south	2026-09	11	47.50	
+eu-west	2026-10	7	49.25	
+us-east	2026-11	3	51.00	
+ap-south	2026-12	10	52.75	

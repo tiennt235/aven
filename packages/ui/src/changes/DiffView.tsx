@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FileText, FolderSearch, RotateCw } from "lucide-react";
 import type { AvenClient, GitDiff } from "@aven/protocol";
 import { describeError } from "../errors.js";
+import { formatSize, joinPath, readGitWhole, readWhole } from "../files.js";
+import { BinaryDiff, MAX_DIFF_IMAGE, type SideReader } from "./BinaryDiff.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import { parseDiff, type DiffLine } from "./diff.js";
@@ -16,7 +18,8 @@ const FIRST_ROWS = 4000;
  * One path's diff, read-only, as a tab beside the file tabs: a header with
  * the path, which side (Staged, Unstaged, Untracked, Conflict), +/- counts,
  * Refresh, Open file and Reveal in Files; then the hunks with old and new
- * line numbers. Added and removed lines carry a + or − as text, so the
+ * line numbers. A binary file shows its images (BinaryDiff.tsx) or a
+ * notice with Open. Added and removed lines carry a + or − as text, so the
  * tint is never the only mark. Paired removed and added lines mark the
  * words that changed with a stronger tint (wordDiff.ts). Reloads when the worktree's changes do
  * (seq), keeping the old text on screen meanwhile.
@@ -24,6 +27,7 @@ const FIRST_ROWS = 4000;
 export function DiffView({
   client,
   worktreeId,
+  worktreePath,
   spec,
   seq,
   onOpenFile,
@@ -31,6 +35,8 @@ export function DiffView({
 }: {
   client: AvenClient | null;
   worktreeId: string;
+  /** The worktree's root on its machine: the work tree side of a binary file is read from there. */
+  worktreePath: string;
   spec: DiffSpec;
   /** The worktree's changes reloaded: fetch again. */
   seq: number;
@@ -57,6 +63,19 @@ export function DiffView({
   const rows = useMemo(() => (parsed ? (all ? parsed.lines : parsed.lines.slice(0, FIRST_ROWS)) : []), [parsed, all]);
   // Only the rows on screen: "Show all" computes the rest when asked.
   const words = useMemo(() => wordHighlights(rows, parsed?.combined), [rows, parsed]);
+  const sides = useMemo(() => binarySides(client, worktreeId, worktreePath, spec), [client, worktreeId, worktreePath, spec]);
+  const [size, setSize] = useState<bigint | undefined>(undefined);
+  useEffect(() => {
+    if (!client || !diff?.binary || spec.status === "D") return;
+    let live = true;
+    client.statPath(joinPath(worktreePath, spec.path)).then(
+      (e) => live && setSize(e.size),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, diff?.binary, worktreePath, spec.path, spec.status, seq, reload]);
 
   return (
     <section className="diff-view" aria-label={`Changes in ${spec.path}, ${sideLabel(spec.group).toLowerCase()}`}>
@@ -92,7 +111,7 @@ export function DiffView({
         ) : !diff ? (
           <LoadingState label="Loading diff…" />
         ) : diff.binary ? (
-          <EmptyState title="Binary file">Git shows no text diff for it. Open it from Files to see it.</EmptyState>
+          <BinaryDiff path={spec.path} oldSide={sides.old} newSide={sides.new} size={size} onOpenFile={onOpenFile} reloadKey={`${spec.path}:${spec.staged}:${seq}:${reload}`} />
         ) : rows.length === 0 ? (
           <EmptyState>No differences left: this side matches. Refresh the Changes list.</EmptyState>
         ) : (
@@ -126,6 +145,27 @@ export function DiffView({
       </div>
     </section>
   );
+}
+
+/**
+ * Where each side of a binary change comes from. Unstaged: the index, then
+ * the work tree. Staged: HEAD (the old path of a rename), then the index.
+ * Conflicts: HEAD, then the work tree. Added and untracked files have no
+ * old side, deleted ones no new side.
+ */
+export function binarySides(client: AvenClient | null, worktreeId: string, worktreePath: string, spec: DiffSpec): { old: SideReader; new: SideReader } {
+  if (!client) return { old: null, new: null };
+  const git = (rev: string, p: string) => () => readGitWhole(client, worktreeId, p, rev, MAX_DIFF_IMAGE);
+  const work = async () => {
+    const abs = joinPath(worktreePath, spec.path);
+    const e = await client.statPath(abs);
+    if (Number(e.size) > MAX_DIFF_IMAGE) throw new Error(`it is ${formatSize(e.size)}; images over ${formatSize(MAX_DIFF_IMAGE)} are not shown`);
+    return readWhole(client, abs, undefined, MAX_DIFF_IMAGE);
+  };
+  const added = spec.status === "A" || spec.status === "?";
+  const old = added ? null : spec.staged || spec.group === "conflicted" ? git("HEAD", spec.origPath ?? spec.path) : git("", spec.path);
+  const neu = spec.status === "D" ? null : spec.staged ? git("", spec.path) : work;
+  return { old, new: neu };
 }
 
 const SIGN: Record<DiffLine["kind"], string> = { add: "+", del: "−", context: "", hunk: "", note: "" };

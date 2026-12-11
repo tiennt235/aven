@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, powerMonitor, screen, shell } from "electron";
 import electronUpdater from "electron-updater";
@@ -15,6 +15,7 @@ import { ThemeFiles } from "./themes";
 import { placeWindow, WindowStateKeeper, type DisplayInfo } from "./windowState";
 import { displayVersion, installKind, RELEASES, RELEASES_API, Updater, updateFileName, type GitHubRelease, type ReleaseFallback } from "./updater";
 import windowIcon from "../../resources/icon.png?asset";
+import { openRefusal } from "./hostFiles";
 
 let win: BrowserWindow | null = null;
 
@@ -174,6 +175,16 @@ ipcMain.on(IPC.browserCommand, (_e, c: BrowserCommand) => tabs.handle(c));
 ipcMain.on(IPC.updateCommand, (_e, c: UpdateCommand) => updater?.handle(c));
 ipcMain.on(IPC.requestUpdate, (e) => {
   if (updater) e.sender.send(IPC.updateView, updater.view());
+});
+// Host files from the file viewer: opened with their default app unless
+// they are programs (opening one would run it), or shown in their folder.
+ipcMain.handle(IPC.openPath, async (_e, path: unknown) => {
+  const refused = await openRefusal(path);
+  if (refused) return refused;
+  return shell.openPath(path as string);
+});
+ipcMain.on(IPC.showItemInFolder, (_e, path: unknown) => {
+  if (typeof path === "string" && isAbsolute(path)) shell.showItemInFolder(path);
 });
 ipcMain.on(IPC.openLogs, () => {
   log("app")(`opening the logs folder ${logFile.dir}`);

@@ -29,7 +29,7 @@ import { TerminalEnvContext, type TerminalEnv } from "./terminalPaste.js";
 import { forwardNotice, hostReachable, isExternal, isOpenable, isWebUrl, reachFromHost } from "./urls.js";
 import type { Connection } from "./connection.js";
 import { Fleet, HOST } from "./fleet.js";
-import { transferInto, type DragPayload, type FileEnv } from "./fileEnv.js";
+import { transferInto, type DragPayload, type FileEnv, type HostFiles } from "./fileEnv.js";
 import { DeleteWorktreeDialog, type PickDirectory } from "./forms.js";
 import { Home, needsLabel, needsYou, shownEntries } from "./home/Home.js";
 import { MachinesPage } from "./MachinesPage.js";
@@ -79,6 +79,8 @@ export interface AppProps {
    * (web, mobile) files are uploaded and downloaded through the browser.
    */
   hostPathForFile?: (f: File) => string | null;
+  /** Desktop only: open a host file with its default app, or show it in its folder. */
+  hostFiles?: HostFiles;
   /** Opens a URL in the user's default browser (desktop: shell.openExternal). Default: window.open. */
   openExternal?: (url: string) => void;
   /** Puts text on the system clipboard (desktop: the bridge to main). Default: navigator.clipboard. */
@@ -127,6 +129,7 @@ export function App({
   connection,
   pickDirectory,
   hostPathForFile,
+  hostFiles,
   openExternal,
   copyText,
   readClipboardImage,
@@ -357,6 +360,9 @@ export function App({
     client: (id) => entries.find((e) => e.id === id)?.state.client ?? null,
     host: fleet.host,
     hostPathForFile,
+    hostFiles,
+    // openSystem is declared further down; called only after render.
+    openLink: (url) => openSystem(url),
   };
 
   /** The open worktree's uncommitted changes: the Changes tab, its count, Info and open diff tabs share them. */
@@ -883,6 +889,7 @@ export function App({
                   key={tab.path}
                   client={state.client}
                   worktreeId={worktree.id}
+                  worktreePath={worktree.path}
                   spec={tab.diff}
                   seq={git.seq}
                   onOpenFile={tab.diff.status === "D" ? undefined : () => updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, joinPath(worktree.path, tab.diff!.path), { preview: false, focus: true }))}

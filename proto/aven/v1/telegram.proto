@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package aven.v1;
+
+import "aven/v1/access.proto";
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// The Telegram bridge (docs/specs/telegram.md): a bot the user pairs with
+// one daemon. Every call here is accepted on the daemon's local socket only
+// (and never forwarded to another machine for a paired device), so neither
+// a phone nor Telegram itself can change it.
+
+enum TelegramState {
+  TELEGRAM_STATE_UNSPECIFIED = 0;
+  // No token, or turned off.
+  TELEGRAM_STATE_OFF = 1;
+  // Polling Telegram for updates.
+  TELEGRAM_STATE_RUNNING = 2;
+  // Telegram answered getUpdates with 409: another process polls this bot
+  // (or a webhook is set). Stopped until the settings are saved again.
+  TELEGRAM_STATE_CONFLICT = 3;
+  // The token was refused (401) or the last poll failed; error says why.
+  // Network errors retry by themselves.
+  TELEGRAM_STATE_ERROR = 4;
+}
+
+message TelegramUser {
+  int64 id = 1;
+  // First and last name as Telegram gives them.
+  string name = 2;
+  // Without the @; may be empty.
+  string username = 3;
+  int64 paired_at_unix_ms = 4;
+}
+
+message TelegramGroup {
+  int64 id = 1;
+  string title = 2;
+  // Topics are on; without them everything goes to General.
+  bool forum = 3;
+  // Project topics made so far.
+  uint32 topics = 4;
+}
+
+// What the bridge is doing. The token itself never leaves the daemon.
+message TelegramStatus {
+  bool token_set = 1;
+  // The bot's @username (without the @), from getMe.
+  string bot_username = 2;
+  string bot_name = 3;
+  bool enabled = 4;
+  // No replies to agents, no commands, no Run on action cards.
+  bool notifications_only = 5;
+  TelegramState state = 6;
+  string error = 7;
+  // The paired Telegram user; unset when none.
+  TelegramUser user = 8;
+  // The paired user's private chat with the bot is known.
+  bool private_chat = 9;
+  // The group bound with /bind; unset when none.
+  TelegramGroup group = 10;
+  // "keychain" or "file".
+  string token_storage = 11;
+}
+
+message GetTelegramRequest {}
+
+// Checks the token with getMe and stores it, then starts the bridge
+// (enabled). An empty token removes the bot, the pairing and the group.
+// A different bot than before also forgets the pairing and the group.
+message SetTelegramTokenRequest {
+  string token = 1;
+  AccessActor actor = 2;
+}
+
+message SetTelegramSettingsRequest {
+  bool enabled = 1;
+  bool notifications_only = 2;
+  AccessActor actor = 3;
+}
+
+// A one-time code the user sends as /start <code> to the bot.
+message TelegramPairing {
+  // 8 characters.
+  string code = 1;
+  // https://t.me/<bot>?start=<code>
+  string link = 2;
+  int64 expires_at_unix_ms = 3;
+  string bot_username = 4;
+}
+
+message CreateTelegramPairingRequest {
+  AccessActor actor = 1;
+}
+
+// Withdraws an unused offer; ok also when it is gone.
+message CancelTelegramPairingRequest {
+  string code = 1;
+}
+
+// Forgets the paired user, the private chat and the bound group. user_id
+// must be the paired user's (0 is refused).
+message UnpairTelegramRequest {
+  int64 user_id = 1;
+  AccessActor actor = 2;
+}

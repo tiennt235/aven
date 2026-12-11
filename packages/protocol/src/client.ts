@@ -133,6 +133,7 @@ import type {
 } from "./gen/aven/v1/sessions_pb.js";
 
 import type { UsageSnapshot } from "./gen/aven/v1/usage_pb.js";
+import type { TelegramPairing, TelegramStatus } from "./gen/aven/v1/telegram_pb.js";
 import type { MachineStats } from "./gen/aven/v1/stats_pb.js";
 
 type Init<S extends Parameters<typeof create>[0]> = MessageInitShape<S>;
@@ -683,6 +684,33 @@ export class AvenClient {
 
   async revokeDevice(deviceId: string): Promise<void> {
     await this.request({ case: "revokeDevice", value: { deviceId } }, "ok");
+  }
+
+  // --- Telegram bridge (local socket only; per machine) ---
+
+  getTelegram(): Promise<TelegramStatus> {
+    return this.request({ case: "getTelegram", value: {} }, "telegramStatus");
+  }
+
+  /** Checks the token with Telegram and stores it; "" removes the bot and its pairing. */
+  setTelegramToken(token: string): Promise<TelegramStatus> {
+    return this.request({ case: "setTelegramToken", value: { token } }, "telegramStatus");
+  }
+
+  setTelegramSettings(req: { enabled: boolean; notificationsOnly: boolean }): Promise<TelegramStatus> {
+    return this.request({ case: "setTelegramSettings", value: req }, "telegramStatus");
+  }
+
+  createTelegramPairing(): Promise<TelegramPairing> {
+    return this.request({ case: "createTelegramPairing", value: {} }, "telegramPairing");
+  }
+
+  async cancelTelegramPairing(code: string): Promise<void> {
+    await this.request({ case: "cancelTelegramPairing", value: { code } }, "ok");
+  }
+
+  async unpairTelegram(userId: bigint): Promise<void> {
+    await this.request({ case: "unpairTelegram", value: { userId } }, "ok");
   }
 
   // --- agent profiles ---

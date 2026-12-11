@@ -353,8 +353,8 @@ export class AvenClient {
   }
 
   /** The newest buffered output (at most maxBytes, default and cap 256 KiB), without attaching. */
-  readSessionTail(sessionId: string, maxBytes = 0): Promise<SessionOutput> {
-    return this.request({ case: "readSessionTail", value: { sessionId, maxBytes } }, "sessionOutput");
+  readSessionTail(sessionId: string, maxBytes = 0, opts: { screen?: boolean; scrollbackLines?: number } = {}): Promise<SessionOutput> {
+    return this.request({ case: "readSessionTail", value: { sessionId, maxBytes, screen: opts.screen ?? false, scrollbackLines: opts.scrollbackLines ?? 0 } }, "sessionOutput");
   }
 
   /** Signals a running session; with forget, drops an exited one. */

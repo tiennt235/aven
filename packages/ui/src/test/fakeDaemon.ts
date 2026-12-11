@@ -89,6 +89,8 @@ import {
   DispatchSchema,
   DispatchStatus,
   OrchestrationMessageSchema,
+  InteractionSchema,
+  type Interaction,
   OrchestrationSettingsSchema,
   AgentSkillTarget,
   AgentSkillsSchema,
@@ -608,6 +610,16 @@ export class FakeDaemon {
     const v = create(DispatchSchema, { id: `dsp_${this.dispatches.size + 1}`, status: DispatchStatus.RUNNING, depth: 1, ...d });
     this.dispatches.set(v.id, v);
     this.emit({ case: "dispatchUpserted", value: v });
+    return v;
+  }
+
+  /** Interactions for the project graph, oldest first (list_interactions). */
+  readonly interactions: Interaction[] = [];
+
+  addInteraction(i: MessageInitShape<typeof InteractionSchema>): Interaction {
+    const v = create(InteractionSchema, { id: `int_${this.interactions.length + 1}`, atUnixMs: BigInt(Date.now()), ...i });
+    this.interactions.push(v);
+    this.emit({ case: "interaction", value: v });
     return v;
   }
 
@@ -1213,6 +1225,22 @@ export class FakeDaemon {
         if (this.agents.has(d.workerAgentId)) this.setAgentStatus(d.workerAgentId, AgentStatus.DONE);
         this.emit({ case: "dispatchUpserted", value: next });
         return { case: "dispatch", value: next };
+      }
+      case "readSessionTail": {
+        // As avend: the buffered tail; with screen, the text without escapes (a stand-in for the rendered screen).
+        const out = this.output.get(x.value.sessionId);
+        if (!out) throw new Fail(ErrorCode.NOT_FOUND, "no such session");
+        const bytes = out.chunks.flatMap((c) => [...c.data]);
+        const data = new Uint8Array(bytes);
+        const seq = BigInt(out.chunks.at(-1)?.seq ?? 0);
+        if (!x.value.screen) return { case: "sessionOutput", value: { data, seq } };
+        const text = new TextDecoder().decode(data).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+        return { case: "sessionOutput", value: { seq, rendered: true, text } };
+      }
+      case "listInteractions": {
+        const wts = new Set([...this.worktrees.values()].filter((w) => w.projectId === x.value.projectId).map((w) => w.id));
+        const list = x.value.projectId ? this.interactions.filter((i) => wts.has(i.targetWorktreeId) || wts.has(i.callerWorktreeId) || i.projectId === x.value.projectId) : this.interactions;
+        return { case: "interactionList", value: { interactions: x.value.limit ? list.slice(-x.value.limit) : list } };
       }
       case "listOrchestrationMessages":
         return { case: "orchestrationMessageList", value: { messages: [...this.messages.values()].reverse() } };

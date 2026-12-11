@@ -51,6 +51,12 @@ export const shortcuts: Shortcut[] = [
   },
   {
     group: "Panels and windows",
+    keys: ["Mod+Shift+G"],
+    action: "In a worktree: switch between Terminals and the project graph (remembered per project on this device).",
+    note: "From a focused terminal too.",
+  },
+  {
+    group: "Panels and windows",
     keys: ["Mod+J"],
     action: "Open or close the Aven assistant.",
     note: "On Linux and Windows a focused terminal keeps Ctrl+J (a newline there); the sidebar's Ask Aven button opens it from there.",

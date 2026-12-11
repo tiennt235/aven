@@ -123,10 +123,10 @@ body:has(.instant-fab-root.fab-br:not([hidden])) .ctx-panel:not([data-fab-avoid]
 }
 .instant-home { font-size: var(--text-xs); margin-left: calc(-1 * var(--space-2)); }
 
-/* Phones: the details bottom sheet's scrim covers the terminals, so the button steps out while the sheet is open
+/* Phones: the details bottom sheet's scrim (worktree details, the project graph's node details) covers the terminals, so the button steps out while the sheet is open
    and fades back when it closes (fixed position: nothing moves; reduced motion takes the duration to 0). */
 @media (max-width: 720px) {
-  body:has(.ctx-panel.sheet) .instant-fab-root {
+  body:has(.ctx-panel.sheet, .pg-details.sheet) .instant-fab-root {
     opacity: 0; visibility: hidden; pointer-events: none;
     transition: opacity var(--duration-panel) var(--ease-out), visibility 0s linear var(--duration-panel);
   }

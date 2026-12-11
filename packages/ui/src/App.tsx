@@ -863,6 +863,8 @@ export function App({
             worktree={worktree}
             project={state.projects.get(worktree.projectId)}
             layoutKey={`${machine}/${worktree.id}`}
+            graphKey={`${machine}/${worktree.projectId}`}
+            onOpenElsewhere={(wt, id) => openSession(machine, wt, id)}
             activeSessionId={tabs[`${machine}/${worktree.id}`]}
             onActivate={(id) => {
               updateFileTabs(`${machine}/${worktree.id}`, (t) => activateFile(t, null));

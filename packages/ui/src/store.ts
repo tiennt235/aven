@@ -24,6 +24,7 @@ import type {
   Subscription,
   Dispatch,
   OrchestrationMessage,
+  Interaction,
   Transfer,
   UsageSnapshot,
   Worktree,
@@ -48,7 +49,8 @@ export type Section =
   | "forwards"
   | "browsers"
   | "dispatches"
-  | "messages";
+  | "messages"
+  | "interactions";
 
 /** Everything the UI shows about one daemon. Replaced, never mutated. */
 export interface StoreState {
@@ -84,6 +86,8 @@ export interface StoreState {
   dispatches: ReadonlyMap<string, Dispatch>;
   /** Messages between coordinators and workers (the newest 200), by id. */
   messages: ReadonlyMap<string, OrchestrationMessage>;
+  /** Who acted on which terminal, agent or dispatch (the project graph), oldest first, the newest 1,000. */
+  interactions: readonly Interaction[];
   /** True once the first full list finished (successfully or not). */
   loaded: boolean;
   /** Last failure per section, cleared when that section loads again. */
@@ -126,6 +130,7 @@ const empty: StoreState = {
   browserExecutable: null,
   dispatches: new Map(),
   messages: new Map(),
+  interactions: [],
   loaded: false,
   errors: {},
 };
@@ -573,9 +578,11 @@ export class Store {
       // An older avend has no orchestration: no workers to show.
       orNone(() => c.listDispatches()),
       orNone(() => c.listOrchestrationMessages()),
+      // An older avend keeps no interactions: the graph shows structure only.
+      orNone(() => c.listInteractions()),
     ]);
     if (!current()) return;
-    const [info, projects, worktrees, sessions, agents, kinds, agentSettings, github, prs, machines, transfers, ports, forwards, browsers, dispatches, messages] = results;
+    const [info, projects, worktrees, sessions, agents, kinds, agentSettings, github, prs, machines, transfers, ports, forwards, browsers, dispatches, messages, interactions] = results;
     const next: Partial<StoreState> = { loaded: true };
     const errors = { ...this.state.errors };
     const take = <T>(section: Section, r: PromiseSettledResult<T>, ok: (v: T) => void) => {
@@ -608,6 +615,7 @@ export class Store {
     });
     take("dispatches", dispatches, (v) => (next.dispatches = byId(v)));
     take("messages", messages, (v) => (next.messages = byId(v)));
+    take("interactions", interactions, (v) => (next.interactions = v.slice(-MAX_INTERACTIONS)));
     // A successful re-list means the event stream is back; keep its error only if it is still unsupported.
     if (!this.eventsUnsupported) delete errors.events;
     this.set({ ...next, errors });
@@ -657,6 +665,8 @@ export class Store {
         return this.put("transfers", k.value);
       case "dispatchUpserted":
         return this.put("dispatches", k.value);
+      case "interaction":
+        return this.set({ interactions: [...this.state.interactions, k.value].slice(-MAX_INTERACTIONS) });
       case "orchestrationMessageUpserted":
         return this.put("messages", k.value);
       case "portsChanged":
@@ -713,6 +723,9 @@ export class Store {
     this.subs.forEach((cb) => cb());
   }
 }
+
+/** Interactions a store keeps (the daemon keeps 500 per project). */
+const MAX_INTERACTIONS = 1000;
 
 /** list(), or an empty list when the daemon (or a test double) has no such call. */
 async function orNone<T>(list: () => Promise<T[]>): Promise<T[]> {

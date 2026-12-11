@@ -106,6 +106,19 @@ if (params.get("assistant") === "web") {
   daemon.assistant.addAction(th.id, 2, { tool: "web_fetch", title: "Blocked: 169.254.169.254/latest/meta-data/iam/", status: AssistantActionStatus.FAILED, error: "Blocked without asking: it points at a private or local address (169.254.169.254).", paramsJson: JSON.stringify({ url: "http://169.254.169.254/latest/meta-data/iam/", host: "169.254.169.254" }) });
   localStorage.setItem("aven.assistant", JSON.stringify({ width: 420, threadId: th.id }));
 }
+// ?graph: a project run by a coordinator with three workers (graph/), opened in its main checkout;
+// ?graph=graph opens it in the Graph view; ?graph=live (or graph=graph,live) also plays an interaction every 2.5 s.
+const graphParam = params.get("graph");
+if (graphParam !== null) {
+  const { addGraphSample } = await import("../graphSample.js");
+  const g = addGraphSample(daemon);
+  const flags = graphParam.split(",");
+  localStorage.setItem("aven.nav.place", JSON.stringify({ machine: "", view: { kind: "worktree", worktreeId: g.main.id }, tabs: { [`/${g.main.id}`]: g.coord.sessionId }, lastWorktree: {} }));
+  localStorage.setItem("aven.graphView", JSON.stringify({ [`/${g.project.id}`]: { mode: flags.includes("graph") ? "graph" : "terminals", scope: "project", list: flags.includes("list") } }));
+  if (flags.includes("live")) setInterval(g.tick, 2500);
+  // For captures: the sample and the fake daemon behind it.
+  Object.assign(window, { graphSample: g, graphDaemon: daemon });
+}
 // ?machine-update=waiting|waiting-error|failed|upgraded|restarted: build-01's avend is older than the host's in that state.
 const machineUpdate = params.get("machine-update");
 if (machineUpdate) {

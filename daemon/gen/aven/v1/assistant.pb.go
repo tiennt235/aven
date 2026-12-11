@@ -1277,7 +1277,13 @@ type AssistantSettings struct {
 	// "claude-code" (default) or "codex".
 	Cli string `protobuf:"bytes,1,opt,name=cli,proto3" json:"cli,omitempty"`
 	// Passed to the CLI's own --model flag; empty uses the CLI's default.
-	Model         string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	Model string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	// Read only: the machine this daemon runs on (its hostname), where the
+	// CLI runs with that machine's login. Settings belong to this daemon.
+	Machine string `protobuf:"bytes,3,opt,name=machine,proto3" json:"machine,omitempty"`
+	// Read only: this daemon runs on a remote machine (a client paired with
+	// it directly); its assistant sees that machine only.
+	Remote        bool `protobuf:"varint,4,opt,name=remote,proto3" json:"remote,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1324,6 +1330,20 @@ func (x *AssistantSettings) GetModel() string {
 		return x.Model
 	}
 	return ""
+}
+
+func (x *AssistantSettings) GetMachine() string {
+	if x != nil {
+		return x.Machine
+	}
+	return ""
+}
+
+func (x *AssistantSettings) GetRemote() bool {
+	if x != nil {
+		return x.Remote
+	}
+	return false
 }
 
 type SetAssistantSettingsRequest struct {
@@ -1591,10 +1611,12 @@ const file_aven_v1_assistant_proto_rawDesc = "" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\":\n" +
 	"\x1bWatchAssistantThreadRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"\x1d\n" +
-	"\x1bGetAssistantSettingsRequest\";\n" +
+	"\x1bGetAssistantSettingsRequest\"m\n" +
 	"\x11AssistantSettings\x12\x10\n" +
 	"\x03cli\x18\x01 \x01(\tR\x03cli\x12\x14\n" +
-	"\x05model\x18\x02 \x01(\tR\x05model\"E\n" +
+	"\x05model\x18\x02 \x01(\tR\x05model\x12\x18\n" +
+	"\amachine\x18\x03 \x01(\tR\amachine\x12\x16\n" +
+	"\x06remote\x18\x04 \x01(\bR\x06remote\"E\n" +
 	"\x1bSetAssistantSettingsRequest\x12\x10\n" +
 	"\x03cli\x18\x01 \x01(\tR\x03cli\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\"\x82\x01\n" +

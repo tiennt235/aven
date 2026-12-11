@@ -1,6 +1,7 @@
 // Package assistant is the Aven assistant (docs/specs/assistant.md): a chat
 // that runs the user's own agent CLI (Claude Code or Codex) headless on the
-// host. The CLI reads Aven's state through `avend mcp`, a stdio MCP server
+// daemon's machine: the host, or a remote whose daemon a paired phone
+// reaches directly (Options.OnRemote). The CLI reads Aven's state through `avend mcp`, a stdio MCP server
 // that forwards each tool call to this service with the run's one-time
 // token. Aven makes no model API calls and holds no keys.
 //
@@ -55,9 +56,14 @@ type Options struct {
 	SocketPath string
 	// RunRoot holds one directory per run (<DataDir>/assistant/runs).
 	RunRoot string
-	// Remote reaches other machines; nil means host only.
+	// Remote reaches other machines; nil means this machine only.
 	Remote Remote
-	// Hostname and OS describe the host in the system prompt and tools.
+	// OnRemote: this daemon runs on a remote machine (avend serve --remote).
+	// The tools see this machine only, the system prompt says so, and
+	// errors about the CLI name the machine. Remote is ignored.
+	OnRemote bool
+	// Hostname and OS describe this daemon's machine in the system prompt
+	// and tools.
 	Hostname, OS string
 	// ClaudeCommand and CodexCommand override the CLI executables (tests).
 	ClaudeCommand, CodexCommand string
@@ -149,6 +155,9 @@ func New(ctx context.Context, db *store.DB, opts Options) (*Service, error) {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.OnRemote {
+		opts.Remote = nil // other machines are not reachable from here
 	}
 	// An action that was running when the daemon stopped did not report
 	// back; say so instead of leaving it spinning.
@@ -243,9 +252,10 @@ func settingsFrame(st *avenv1.AssistantSettings, err error) (*avenv1.ServerFrame
 
 // ---- settings ----
 
-// Settings returns the stored settings; the CLI defaults to Claude Code.
+// Settings returns this daemon's stored settings; the CLI defaults to
+// Claude Code. Machine and Remote say where the assistant runs.
 func (s *Service) Settings(ctx context.Context) (*avenv1.AssistantSettings, error) {
-	st := &avenv1.AssistantSettings{Cli: CLIClaude}
+	st := s.where(&avenv1.AssistantSettings{Cli: CLIClaude})
 	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM assistant_settings`)
 	if err != nil {
 		return nil, err
@@ -293,7 +303,14 @@ func (s *Service) SetSettings(ctx context.Context, req *avenv1.SetAssistantSetti
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return &avenv1.AssistantSettings{Cli: cli, Model: model}, nil
+	return s.where(&avenv1.AssistantSettings{Cli: cli, Model: model}), nil
+}
+
+// where fills in the machine the assistant runs on.
+func (s *Service) where(st *avenv1.AssistantSettings) *avenv1.AssistantSettings {
+	st.Machine = s.opts.Hostname
+	st.Remote = s.opts.OnRemote
+	return st
 }
 
 // ---- threads and messages ----

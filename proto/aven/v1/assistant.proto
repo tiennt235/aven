@@ -178,6 +178,12 @@ message AssistantSettings {
   string cli = 1;
   // Passed to the CLI's own --model flag; empty uses the CLI's default.
   string model = 2;
+  // Read only: the machine this daemon runs on (its hostname), where the
+  // CLI runs with that machine's login. Settings belong to this daemon.
+  string machine = 3;
+  // Read only: this daemon runs on a remote machine (a client paired with
+  // it directly); its assistant sees that machine only.
+  bool remote = 4;
 }
 
 message SetAssistantSettingsRequest {

@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { connect, createServer, type AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -259,7 +259,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
   }
 
   it.skipIf(win)("runs the assistant through the CLI and keeps threads and settings", async () => {
-    expect(await client.getAssistantSettings()).toMatchObject({ cli: "claude-code", model: "" });
+    expect(await client.getAssistantSettings()).toMatchObject({ cli: "claude-code", model: "", machine: hostname(), remote: false });
     const events: AssistantEvent[] = [];
     await client.assistantSend({ text: "which projects do I have?", context: { page: "projects" } }, (e) => events.push(e)).done;
     const first = events[0]!;
@@ -1058,5 +1058,67 @@ describe.skipIf(!existsSync(bin))("avend upgrade_daemon", () => {
     await expect.poll(() => more, { timeout: 10_000 }).toContain("still here");
     expect(more).not.toContain("ready");
     await c2.killSession(s.id);
+  });
+});
+
+// A remote machine's daemon (avend serve --remote) runs its own assistant:
+// its settings say where it runs, and a logged-out `claude` there is an
+// error event that says to log in on that machine over SSH.
+describe.skipIf(!existsSync(bin) || win)("avend --remote assistant", () => {
+  let dir: string;
+  let daemon: ChildProcess;
+  let ws: WebSocket;
+  let client: AvenClient;
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "aven-rm-"));
+    const sock = join(dir, "d.sock");
+    const fakeBin = join(dir, "bin");
+    mkdirSync(fakeBin);
+    writeFileSync(
+      join(fakeBin, "claude"),
+      `#!/bin/sh
+case "$1" in
+  --version) echo "2.1.335 (Claude Code)"; exit 0 ;;
+  --help) echo "  --tools <tools...>"; exit 0 ;;
+esac
+cat >/dev/null
+echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'
+`,
+    );
+    chmodSync(join(fakeBin, "claude"), 0o755);
+    daemon = spawn(bin, ["serve", "--remote", "--socket", sock, "--db", join(dir, "a.db"), "--worktree-root", join(dir, "wt")], {
+      stdio: "ignore",
+      env: { ...process.env, AVEN_HOME: join(dir, "home"), AVEN_SKIP_SHELL_PATH: "1", CLAUDE_CONFIG_DIR: join(dir, "claude"), PATH: `${fakeBin}${delimiter}${process.env.PATH}` },
+    });
+    for (let i = 0; ; i++) {
+      try {
+        ws = await open(sock);
+        break;
+      } catch (err) {
+        if (i >= 150) throw err;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    }
+    client = new AvenClient(wsTransport(ws));
+  });
+
+  afterAll(async () => {
+    ws?.close();
+    if (daemon && daemon.exitCode === null && daemon.signalCode === null) {
+      const exited = new Promise((r) => daemon.once("exit", r));
+      daemon.kill();
+      await exited;
+    }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  it("says where it runs and how to log in there", async () => {
+    expect(await client.getAssistantSettings()).toMatchObject({ cli: "claude-code", machine: hostname(), remote: true });
+    const events: AssistantEvent[] = [];
+    await client.assistantSend({ text: "what is running?" }, (e) => events.push(e)).done;
+    const last = events.at(-1)!.kind;
+    expect(last.case).toBe("error");
+    expect(last.case === "error" && last.value).toContain(`log in on ${hostname()}: connect to it over SSH`);
   });
 });

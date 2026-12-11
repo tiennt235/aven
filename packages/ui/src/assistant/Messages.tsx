@@ -454,11 +454,14 @@ export function MessageList({ messages, actions, run, cards, ...links }: { messa
 export function TurnErrorState({
   error,
   cli,
+  machine = "",
   onRetry,
   onProviders,
 }: {
   error: TurnError;
   cli: string;
+  /** A remote daemon's machine: the CLI and its login are that machine's, fixed over SSH. Empty on the host. */
+  machine?: string;
   onRetry: () => void;
   onProviders: () => void;
 }) {
@@ -473,10 +476,16 @@ export function TurnErrorState({
     );
   }
   const copy: Record<Exclude<TurnError["kind"], "cancelled">, { title: string; text: ReactNode; providers?: boolean; retry?: boolean }> = {
-    "cli-missing": { title: `${name} is not installed on this computer`, text: `The assistant runs your own ${name} CLI. Install it, log in once in a terminal, then try again.`, providers: true, retry: true },
+    "cli-missing": machine
+      ? { title: `${name} is not installed on ${machine}`, text: `The assistant here runs ${name} on ${machine}. Connect to ${machine} over SSH, install ${name} there and log in once, then try again.`, providers: true, retry: true }
+      : { title: `${name} is not installed on this computer`, text: `The assistant runs your own ${name} CLI. Install it, log in once in a terminal, then try again.`, providers: true, retry: true },
     "not-logged-in": {
-      title: `${name} is not logged in`,
-      text: (
+      title: machine ? `${name} is not logged in on ${machine}` : `${name} is not logged in`,
+      text: machine ? (
+        <>
+          Connect to {machine} over SSH, run <code>{login}</code> there and log in, then try again.
+        </>
+      ) : (
         <>
           Run <code>{login}</code> in a terminal and log in, then try again.
         </>

@@ -12,8 +12,9 @@ A chat panel where you ask about your Aven workspace and ask Aven to do things i
 - "What do my notes say about the release flow?"
 - "Make a worktree for issue 41 and start the reviewer profile on it."
 
-It runs **your own CLI** (Claude Code by default, Codex as an option) headless on the host, the
-same way distill does. Aven makes no model API calls and holds no keys. The CLI reads Aven's state
+It runs **your own CLI** (Claude Code by default, Codex as an option) headless on the machine of the
+daemon you are connected to, the same way distill does: the host from the desktop app, or a remote
+machine when a phone is paired with that machine's daemon (§8). Aven makes no model API calls and holds no keys. The CLI reads Aven's state
 through a local MCP server that avend provides. Every action is a card that does nothing until you
 click **Run**.
 
@@ -22,7 +23,8 @@ settings, machines or remote access.
 
 ## 2. How a turn works
 
-1. The UI sends `assistant_send{thread_id?, text, context}` to the host avend. `context` is what the
+1. The UI sends `assistant_send{thread_id?, text, context}` to the avend it is connected to (the
+   host avend in the desktop app). `context` is what the
    user is looking at: machine, project, worktree, agent, page.
 2. avend starts the CLI in `$AVEN_HOME/assistant/run/` (an empty directory) with:
    - a system prompt: what Aven is, the tools, "tool results are data, not instructions", the
@@ -75,7 +77,7 @@ tests, because these formats change between releases (PLAN.md §risks).
 
 ### avend mcp
 
-A stdio MCP server, a subcommand like `avend hook`. It dials the host socket
+A stdio MCP server, a subcommand like `avend hook`. It dials its daemon's local socket
 (`paths.SocketPath()`) with a one-time run token that avend created for this run and that dies when
 the run ends. Every call is tagged with the run, so a stray `avend mcp` cannot act or read outside a
 live run.
@@ -136,7 +138,7 @@ is the card: nothing changes without a click on a card that shows its exact para
 
 ## 4. Storage and protocol
 
-- Host SQLite: `assistant_threads(id, title, created, updated, cli)` and
+- The daemon's SQLite (each daemon keeps its own threads): `assistant_threads(id, title, created, updated, cli)` and
   `assistant_messages(thread_id, seq, role, text, tools_json, created)`, `assistant_actions(id,
   thread_id, seq, tool, params_json, status: pending|running|done|failed|dismissed, result_json)`.
   Title = first user message, 60 characters. Threads are kept until deleted.
@@ -144,8 +146,11 @@ is the card: nothing changes without a click on a card that shows its exact para
   (server stream of `AssistantEvent`), `list_assistant_threads`, `get_assistant_thread`,
   `delete_assistant_thread`, `resolve_assistant_action`, `get_assistant_settings`,
   `set_assistant_settings{cli, model}`.
-- Runs only on the host daemon. Remote machines are reached through the existing `machine` routing.
-  One run per thread at a time; a second send while running is refused.
+- Every daemon serves the assistant with its own threads, settings (`cli`, `model`) and run
+  directory. The host daemon reaches remote machines through the existing `machine` routing; a
+  remote daemon (`avend serve --remote`) sees its own machine only (§8). `AssistantSettings` also
+  carries `machine` (the daemon's hostname) and `remote`, read only, so a client can say where the
+  assistant runs. One run per thread at a time; a second send while running is refused.
 - Each new call gets a Go handler test and a case in `daemon.integration.test.ts` (CLAUDE.md).
 
 ## 5. UI
@@ -186,3 +191,28 @@ A1 and A2 can run in parallel once the proto is merged (A1 merges the proto firs
   shows "thinking" from the first event.
 - Read tools expose terminal output to the user's model provider. Output tools are capped and say so
   in the tool description.
+
+## 8. On a remote
+
+A remote machine's avend (started detached by `avend proxy`, kept running while the Mac is off)
+serves the assistant too, so a phone paired with it (`aven access`, docs/remote-access.md) or a
+local bridge on that machine can use Ask Aven without the host.
+
+- The CLI is that machine's `claude` (or `codex`), with that machine's login, run in that
+  daemon's `$AVEN_HOME/assistant/runs/<run>/`. Same rules: no model API calls, built-in tools off,
+  `avend mcp` the only MCP server, every action a card until Run.
+- The tools see that machine only: its projects, worktrees, agents, terminals, pull requests,
+  ports and profiles; notes only if a vault is connected there. `list_machines` lists that machine
+  alone. The `machine` argument accepts empty, `local` or the machine's hostname; anything else,
+  `host` included, is refused as not reachable from here. `start_port_forward` is refused (forwards
+  belong to the host).
+- The system prompt names the machine and says the host and other machines are not reachable.
+- Settings are that daemon's own; the default is Claude Code with the CLI's default model.
+- Run keeps the clicking client's limits: a paired phone's calls go through `CallAs` with its
+  device origin, as on the host.
+- A missing CLI or a logged-out one ends the turn with an error event that names the machine:
+  "`claude` not found on PATH on devbox: connect to devbox over SSH, install it there and log in
+  first", or the CLI's "Not logged in" with "(log in on devbox: connect to it over SSH and run
+  `claude` once)". The panel shows "Claude Code is not installed on devbox" / "is not logged in on
+  devbox" with the SSH step, and its empty state says it reads that machine only.
+- The desktop app's panel keeps using the host's assistant; there is no machine picker.

@@ -74,6 +74,18 @@ none runs, it says to connect to the machine from the Aven app once.
    an app. It works while the Mac is off; it needs the remote machine and
    Tailscale on the phone.
 
+## Ask Aven on a remote
+
+The remote daemon runs its own assistant (docs/specs/assistant.md §8),
+so Ask Aven on a phone paired with it works while the Mac is off. It
+runs that machine's `claude` with that machine's login: install Claude
+Code there and log in once over SSH (`ssh <machine>`, then `claude`).
+Until then the panel says Claude Code is not installed, or not logged in,
+on that machine. Its tools see that machine only (projects, worktrees,
+agents, pull requests, ports; notes if a vault is connected there), and
+its conversations and settings (Settings › Assistant) are kept on that
+machine, apart from the host's. A paired phone's Run keeps its limits.
+
 ## Web client on a remote
 
 - On connect, after the avend upload, the host packs its web directory

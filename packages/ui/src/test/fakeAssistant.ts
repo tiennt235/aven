@@ -153,7 +153,7 @@ export class FakeAssistant {
 
   setSettings(cli: string, model: string): AssistantSettings {
     if (cli && cli !== "claude-code" && cli !== "codex") throw new AssistantFail(ErrorCode.INVALID_ARGUMENT, `unknown assistant CLI "${cli}"`);
-    this.settings = create(AssistantSettingsSchema, { cli: cli || "claude-code", model: model.trim() });
+    this.settings = create(AssistantSettingsSchema, { cli: cli || "claude-code", model: model.trim(), machine: this.settings.machine, remote: this.settings.remote });
     return this.settings;
   }
 

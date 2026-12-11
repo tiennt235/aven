@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, ChecksState, TransferState } from "@aven/protocol";
 import { App } from "./App.js";
@@ -83,8 +83,10 @@ describe("Notification inbox", () => {
     start(d);
     await loaded();
     const title = { title: "Fix the login redirect loop" };
-    act(() => d.setAgentStatus(working.id, AgentStatus.NEEDS_INPUT, "Allow Bash: pnpm test --filter auth", title));
+    act(() => d.setAgentStatus(working.id, AgentStatus.IDLE, "Read the redirect code.", title));
     act(() => d.setAgentStatus(working.id, AgentStatus.WORKING, "", title));
+    // A later turn: the fake stamps updatedAt by the millisecond.
+    await new Promise((r) => setTimeout(r, 2));
     act(() => d.setAgentStatus(working.id, AgentStatus.IDLE, "Fixed the loop: the cookie path was wrong.", title));
     await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread"));
     fireEvent.click(bell());
@@ -101,6 +103,73 @@ describe("Notification inbox", () => {
     act(() => d.setAgentStatus(working.id, AgentStatus.DONE, "stopped", { ...title, endedOnPurpose: true }));
     await new Promise((r) => setTimeout(r, 20));
     expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread");
+  });
+
+  it("drops an answered question, and a read row when the agent has news again", async () => {
+    const { d, working } = seeded();
+    start(d);
+    await loaded();
+    act(() => d.setAgentStatus(working.id, AgentStatus.NEEDS_INPUT, "Allow Bash: pnpm test"));
+    await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread"));
+    // Answered in its terminal elsewhere: working again, the row and the badge go.
+    act(() => d.setAgentStatus(working.id, AgentStatus.WORKING, ""));
+    await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications"));
+    fireEvent.click(bell());
+    await within(panel()).findByText("Nothing new");
+    fireEvent.click(bell());
+
+    act(() => d.setAgentStatus(working.id, AgentStatus.IDLE, "First turn."));
+    await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread"));
+    fireEvent.click(bell());
+    fireEvent.click(within(panel()).getByRole("button", { name: "Mark all read" }));
+    fireEvent.click(bell());
+    act(() => d.setAgentStatus(working.id, AgentStatus.WORKING, ""));
+    act(() => d.setAgentStatus(working.id, AgentStatus.IDLE, "Second turn."));
+    await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread"));
+    fireEvent.click(bell());
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]!.querySelector(".notice-detail")?.textContent).toBe("Second turn.");
+    expect(notices()[0]!.querySelector(".notice-count")).toBeNull();
+  });
+
+  it("says nothing about an agent whose terminal the owner is watching", async () => {
+    const { d, docs, working } = seeded();
+    start(d);
+    await loaded();
+    const focused = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      // Open the agent's terminal (from a first notice), then it finishes in front of the owner.
+      act(() => d.setAgentStatus(working.id, AgentStatus.ERROR, "exit status 2"));
+      await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread"));
+      fireEvent.click(bell());
+      fireEvent.click(notices()[0]!);
+      expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
+      await waitFor(() => expect(document.querySelector(`.terminal-pane[data-session="${working.sessionId}"]`)?.hasAttribute("hidden")).toBe(false));
+      act(() => d.setAgentStatus(working.id, AgentStatus.WORKING, ""));
+      act(() => d.setAgentStatus(working.id, AgentStatus.NEEDS_INPUT, "Allow Bash: ls"));
+      act(() => d.setAgentStatus(working.id, AgentStatus.IDLE, "Done."));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(bell().getAttribute("aria-label")).toBe("Notifications");
+
+      // The window loses focus: notified as before.
+      focused.mockReturnValue(false);
+      act(() => void window.dispatchEvent(new Event("blur")));
+      act(() => d.setAgentStatus(working.id, AgentStatus.WORKING, ""));
+      act(() => d.setAgentStatus(working.id, AgentStatus.IDLE, "Done again."));
+      await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread"));
+      // Back to the window, the terminal still in front: the owner sees it, the row reads.
+      focused.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event("focus")));
+      await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications"));
+
+      // An agent in another worktree is not watched.
+      const other = d.addAgent({ worktreeId: docs.id, kind: "claude-code", status: AgentStatus.WORKING });
+      await new Promise((r) => setTimeout(r, 20));
+      act(() => d.setAgentStatus(other.id, AgentStatus.IDLE, "Docs done."));
+      await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread"));
+    } finally {
+      focused.mockRestore();
+    }
   });
 
   it("marks all read and remembers it in localStorage", async () => {

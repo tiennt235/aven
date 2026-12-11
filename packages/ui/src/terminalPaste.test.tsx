@@ -97,7 +97,8 @@ describe("terminal image paste", () => {
     expect(file.mode).toBe(0o600);
     expect(file.data).toEqual(new Uint8Array(3).fill(7));
     expect(t.sent.join("")).toBe(`${path} `);
-    expect(t.toast).toHaveBeenCalledWith({ text: `Image uploaded to devbox: ${path}`, bad: false });
+    // The pasted path says where it went: no toast.
+    expect(t.toast).not.toHaveBeenCalled();
   });
 
   it("pastes as a bracketed paste when the program asked for one", async () => {
@@ -129,7 +130,7 @@ describe("terminal image paste", () => {
     expect(paths[1]).toBe(`${paths[0]!.slice(0, paths[0]!.lastIndexOf("/"))}/notes.txt`);
     expect(t.sent.join("")).toBe(`'${paths[0]}' ${paths[1]} `);
     expect(t.c.makeDir).toHaveBeenLastCalledWith(expect.stringMatching(/^~\/\.cache\/aven\/paste\/\d{8}-\d{6}-[0-9a-f]{4}$/), false, 0o700);
-    expect(t.toast).toHaveBeenCalledWith({ text: expect.stringMatching(/^2 files uploaded to devbox: \/home\/dev\/\.cache\/aven\/paste\//), bad: false });
+    expect(t.toast).not.toHaveBeenCalled();
     expect(t.pane.hasAttribute("data-drop")).toBe(false);
   });
 

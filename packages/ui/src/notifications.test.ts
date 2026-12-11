@@ -21,7 +21,8 @@ import {
   type Transfer,
   type WorktreePullRequest,
 } from "@aven/protocol";
-import { addNotices, deriveNotices, isUnread, MAX_NOTICES, type Notice } from "./notifications.js";
+import { addNotices, answeredAgents, deriveNotices, dropAnswered, isUnread, MAX_NOTICES, type Notice } from "./notifications.js";
+import { seenInTerminal } from "./useNotifications.js";
 import type { StoreState } from "./store.js";
 
 const project = create(ProjectSchema, { id: "p1", name: "aven" });
@@ -229,7 +230,7 @@ describe("addNotices", () => {
     expect(addNotices(b, [n("1")])).toBe(b);
   });
 
-  it("collapses a group to its latest unread row, with a count", () => {
+  it("keeps one row per group, its latest state; the count covers unread rows only", () => {
     const a = addNotices([], [n("1", 1, "g"), n("x", 1), n("2", 2, "g")]);
     expect(a.map((x) => [x.id, x.count ?? 1])).toEqual([
       ["2", 2],
@@ -240,13 +241,14 @@ describe("addNotices", () => {
       ["3", 3],
       ["x", 1],
     ]);
-    // A read row stays; the next one starts a new count.
+    // A read row drops too; the next one starts a new count.
     const c = addNotices(b, [n("4", 4, "g")], (x) => x.id !== "3");
     expect(c.map((x) => [x.id, x.count ?? 1])).toEqual([
       ["4", 1],
-      ["3", 3],
       ["x", 1],
     ]);
+    // Rows without a group (transfers, workers, the assistant) each keep their own row.
+    expect(addNotices(c, [n("y", 5)]).map((x) => x.id)).toEqual(["y", "4", "x"]);
   });
 
   it("keeps at most MAX_NOTICES", () => {
@@ -258,5 +260,64 @@ describe("addNotices", () => {
     expect(isUnread(n("1", 5), { readAt: 4, ids: [] })).toBe(true);
     expect(isUnread(n("1", 5), { readAt: 5, ids: [] })).toBe(false);
     expect(isUnread(n("1", 5), { readAt: 0, ids: ["1"] })).toBe(false);
+  });
+});
+
+describe("watched agents", () => {
+  const watching = (id: string) => id === "s1";
+
+  it("makes no notice for a change in a terminal the owner is watching", () => {
+    const before = state({ agents: [agent(AgentStatus.WORKING)] });
+    for (const status of [AgentStatus.NEEDS_INPUT, AgentStatus.IDLE, AgentStatus.ERROR]) {
+      const after = state({ agents: [agent(status, { statusDetail: "x", updatedAtUnixMs: 11n })] });
+      expect(deriveNotices("", before, after, 1000, { watching })).toEqual([]);
+      // Another terminal in front, or the window unfocused: notified as before.
+      expect(deriveNotices("", before, after, 1000, { watching: () => false })).toHaveLength(1);
+    }
+  });
+
+  it("leaves PR, copy and worker notices alone", () => {
+    const before = state({ prs: [pr(ChecksState.PENDING)] });
+    expect(deriveNotices("", before, state({ prs: [pr(ChecksState.FAILURE)] }), 1000, { watching: () => true })).toHaveLength(1);
+  });
+
+  it("reads an agent's unread rows once its terminal is watched", () => {
+    const row = (id: string, sessionId: string, kind: Notice["kind"] = "agent-done"): Notice => ({
+      id,
+      kind,
+      machine: "",
+      title: id,
+      verb: "",
+      where: "",
+      detail: "",
+      atUnixMs: 1,
+      target: { kind: "session", machine: "", worktreeId: "w1", sessionId },
+    });
+    const list = [row("a", "s1"), row("b", "s2"), row("c", "s1", "worker-done"), row("d", "s1", "needs-input")];
+    expect(seenInTerminal(list, (n) => n.id !== "d", watching)).toEqual(["a"]);
+    expect(seenInTerminal(list, () => true, watching)).toEqual(["a", "d"]);
+  });
+});
+
+describe("answered questions", () => {
+  const waiting = state({ agents: [agent(AgentStatus.NEEDS_INPUT)] });
+
+  it("finds agents that stopped waiting: working, finished, failed or gone", () => {
+    for (const status of [AgentStatus.WORKING, AgentStatus.IDLE, AgentStatus.DONE, AgentStatus.ERROR]) {
+      expect(answeredAgents("m1", waiting, state({ agents: [agent(status)] }))).toEqual(["m1:agent:a1"]);
+    }
+    expect(answeredAgents("m1", waiting, state())).toEqual(["m1:agent:a1"]);
+    expect(answeredAgents("m1", waiting, state({ agents: [agent(AgentStatus.NEEDS_INPUT, { updatedAtUnixMs: 12n })] }))).toEqual([]);
+    expect(answeredAgents("m1", undefined, waiting)).toEqual([]);
+  });
+
+  it("drops the agent's Needs input row and nothing else", () => {
+    const [ask] = deriveNotices("", state({ agents: [agent(AgentStatus.WORKING)] }), waiting, 1);
+    const other: Notice = { ...ask!, id: "o", group: ":agent:a2" };
+    const done: Notice = { ...ask!, id: "d", kind: "agent-done" };
+    expect(dropAnswered([ask!, other], [":agent:a1"]).map((n) => n.id)).toEqual(["o"]);
+    expect(dropAnswered([done], [":agent:a1"]).map((n) => n.id)).toEqual(["d"]);
+    const list = [other];
+    expect(dropAnswered(list, [])).toBe(list);
   });
 });

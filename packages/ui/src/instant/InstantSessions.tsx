@@ -678,7 +678,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
 
           <div className="terminals" hidden={Boolean(activeWeb)}>
             {visible.map((s) => (
-              <TerminalPane key={s.id} client={client} session={s} visible={!layout.minimized && s.id === active?.id} onClose={() => requestClose([s.id])} />
+              <TerminalPane key={s.id} client={client} session={s} visible={!layout.minimized && !activeWeb && s.id === active?.id} onClose={() => requestClose([s.id])} />
             ))}
           </div>
           {browser && activeWeb && !layout.minimized ? (

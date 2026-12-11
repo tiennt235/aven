@@ -40,6 +40,7 @@ import type {
   AgentSkills,
   AgentSkillTarget,
   Dispatch,
+  Interaction,
   OrchestrationMessage,
   OrchestrationSettings,
   SetOrchestrationSettingsRequestSchema,
@@ -352,8 +353,8 @@ export class AvenClient {
   }
 
   /** The newest buffered output (at most maxBytes, default and cap 256 KiB), without attaching. */
-  readSessionTail(sessionId: string, maxBytes = 0): Promise<SessionOutput> {
-    return this.request({ case: "readSessionTail", value: { sessionId, maxBytes } }, "sessionOutput");
+  readSessionTail(sessionId: string, maxBytes = 0, opts: { screen?: boolean; scrollbackLines?: number } = {}): Promise<SessionOutput> {
+    return this.request({ case: "readSessionTail", value: { sessionId, maxBytes, screen: opts.screen ?? false, scrollbackLines: opts.scrollbackLines ?? 0 } }, "sessionOutput");
   }
 
   /** Signals a running session; with forget, drops an exited one. */
@@ -412,6 +413,15 @@ export class AvenClient {
   /** Orchestration messages, newest first; party (agent or session id) filters. */
   async listOrchestrationMessages(party = "", limit = 0): Promise<OrchestrationMessage[]> {
     return (await this.request({ case: "listOrchestrationMessages", value: { party, limit } }, "orchestrationMessageList")).messages;
+  }
+
+  /**
+   * Who acted on which terminal, agent or dispatch, oldest first (the
+   * project graph): projectId empty lists every project's. An older
+   * daemon answers UNIMPLEMENTED.
+   */
+  async listInteractions(projectId = "", limit = 0): Promise<Interaction[]> {
+    return (await this.request({ case: "listInteractions", value: { projectId, limit } }, "interactionList")).interactions;
   }
 
   async markOrchestrationMessagesRead(messageIds: string[]): Promise<void> {

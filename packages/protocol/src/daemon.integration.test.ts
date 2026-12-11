@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AvenClient, AvenError, type Transport } from "./client.js";
 import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
-import { AgentSkillTarget } from "./gen/aven/v1/orchestration_pb.js";
+import { AgentSkillTarget, InteractionSource, InteractionVerb, type Interaction } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 import { AgentPermission, SkillSource } from "./gen/aven/v1/profiles_pb.js";
@@ -1092,6 +1092,45 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
       execFileSync(bin, ["cli", "terminal", "open", "--json"], { env: { ...process.env, AVEN_SOCKET: sock, AVEN_SESSION_ID: parent.id }, encoding: "utf8" }),
     ) as { parentSessionId?: string };
     expect(orphan.parentSessionId ?? "").toBe("");
+    for (const s of await client.listSessions(wt.id)) await client.killSession(s.id, true).catch(() => {});
+    await client.removeProject(project.id);
+  });
+
+  it.skipIf(win)("records agent-CLI interactions for the project graph and lists them", async () => {
+    const repo = join(dir, "graph-repo");
+    mkdirSync(repo, { recursive: true });
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
+    const project = await client.addProject({ path: repo });
+    const wt = (await client.listWorktrees(project.id))[0]!;
+    const caller = await client.createSession({ worktreeId: wt.id, argv: ["sleep", "30"] });
+    const target = await client.createSession({ worktreeId: wt.id, argv: ["/bin/sh", "-c", "exec cat"] });
+
+    const live: Interaction[] = [];
+    const sub = client.watchEvents((e) => {
+      if (e.kind.case === "interaction") live.push(e.kind.value);
+    });
+    // Give the watch a moment to subscribe before the command runs.
+    await new Promise((r) => setTimeout(r, 100));
+    execFileSync(bin, ["cli", "terminal", "send", target.id, "--text", "secret words"], {
+      env: { ...process.env, AVEN_SOCKET: sock, AVEN_SESSION_ID: caller.id },
+      encoding: "utf8",
+    });
+    for (let i = 0; i < 250 && live.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    sub.cancel();
+    expect(live[0]).toMatchObject({
+      source: InteractionSource.AGENT,
+      verb: InteractionVerb.TYPED,
+      callerSessionId: caller.id,
+      targetSessionId: target.id,
+      targetWorktreeId: wt.id,
+      projectId: project.id,
+      preview: "",
+    });
+    const listed = await client.listInteractions(project.id);
+    expect(listed.map((i) => i.id)).toContain(live[0]!.id);
+    expect(await client.listInteractions("prj_missing")).toEqual([]);
+
     for (const s of await client.listSessions(wt.id)) await client.killSession(s.id, true).catch(() => {});
     await client.removeProject(project.id);
   });

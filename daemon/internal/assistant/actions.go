@@ -249,6 +249,9 @@ func (s *Service) execute1(ctx context.Context, o rpc.Origin, a *avenv1.Assistan
 			return "", errors.New("assistant: service not registered")
 		}
 		resp, err = s.local.CallAs(ctx, o, f)
+		if err == nil {
+			s.record(ctx, actionInteraction(f, resp))
+		}
 	} else {
 		resp, err = (&toolEnv{s: s}).call(ctx, machine, f)
 	}
@@ -973,4 +976,31 @@ func openInApp(ctx context.Context, e *toolEnv, args json.RawMessage) (any, stri
 func mustJSON(v any) json.RawMessage {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// actionInteraction is what an action the user ran did to a session or
+// agent, for the project graph; nil for the rest (worktrees, PRs, ports).
+func actionInteraction(f *avenv1.ClientFrame, resp *avenv1.ServerFrame) *avenv1.Interaction {
+	it := &avenv1.Interaction{Source: avenv1.InteractionSource_INTERACTION_SOURCE_ASSISTANT}
+	switch c := f.GetCall().(type) {
+	case *avenv1.ClientFrame_StartAgent:
+		it.Verb, it.TargetAgentId, it.TargetSessionId = avenv1.InteractionVerb_INTERACTION_VERB_OPENED, resp.GetAgent().GetId(), resp.GetAgent().GetSessionId()
+	case *avenv1.ClientFrame_RestartAgent:
+		it.Verb, it.TargetAgentId, it.TargetSessionId = avenv1.InteractionVerb_INTERACTION_VERB_OPENED, resp.GetAgent().GetId(), resp.GetAgent().GetSessionId()
+	case *avenv1.ClientFrame_WriteSession:
+		it.Verb, it.TargetSessionId = avenv1.InteractionVerb_INTERACTION_VERB_TYPED, c.WriteSession.GetSessionId()
+	case *avenv1.ClientFrame_StopAgent:
+		it.Verb, it.TargetAgentId = avenv1.InteractionVerb_INTERACTION_VERB_STOPPED, c.StopAgent.GetAgentId()
+	default:
+		return nil
+	}
+	return it
+}
+
+// record notes an interaction on this machine; nil does nothing.
+func (s *Service) record(ctx context.Context, it *avenv1.Interaction) {
+	if it == nil {
+		return
+	}
+	s.opts.Interactions.Record(ctx, it)
 }

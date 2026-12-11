@@ -233,6 +233,9 @@ message ClientFrame {
     GetGitHubAvatarRequest get_github_avatar = 170;
     // Remote machines (machines.proto), continued; host daemon only.
     RestartMachineDaemonRequest restart_machine_daemon = 171;
+    // Interactions for the project graph (orchestration.proto). Answered
+    // with interaction_list.
+    ListInteractionsRequest list_interactions = 172;
 
     // Telegram bridge (telegram.proto); every daemon, local socket only.
     GetTelegramRequest get_telegram = 190;
@@ -343,6 +346,7 @@ message ServerFrame {
     OrchestrationMessageList orchestration_message_list = 163;
     OrchestrationSettings orchestration_settings = 164;
     AgentSkills agent_skills = 165;
+    InteractionList interaction_list = 166;
 
     TelegramStatus telegram_status = 190;
     TelegramPairing telegram_pairing = 191;
@@ -491,6 +495,9 @@ message Event {
     OrchestrationMessage orchestration_message_upserted = 27;
     // set_orchestration_settings changed this machine's settings.
     OrchestrationSettings orchestration_settings_changed = 28;
+    // Someone acted on a terminal, agent or dispatch (orchestration.proto,
+    // Interaction).
+    Interaction interaction = 29;
     // The Telegram bridge changed: settings, state, pairing or group.
     TelegramStatus telegram_updated = 40;
   }

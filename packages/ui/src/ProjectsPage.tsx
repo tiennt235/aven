@@ -1,10 +1,11 @@
 import { Fragment, useState } from "react";
-import { ChevronRight, Settings2 } from "lucide-react";
+import { ChevronRight, Settings2, Waypoints } from "lucide-react";
 import { ChecksState, PullRequestState, ReviewDecision, type Project, type WorktreePullRequest } from "@aven/protocol";
 import type { MachineEntry } from "./fleet.js";
 import { useAddProject } from "./addProject/context.js";
 import { useOpenProjectSetup } from "./create/ProjectSetup.js";
 import { IconButton } from "./primitives/IconButton.js";
+import { loadGraphPrefs, saveGraphPrefs } from "./graph/viewMode.js";
 import { ProjectIcon } from "./projectIcon/index.js";
 import { Icon, ICON } from "./icons.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
@@ -183,6 +184,17 @@ function ProjectRows({
           )}
         </td>
         <td className="row-actions">
+          {wts[0] ? (
+            <IconButton
+              icon={Waypoints}
+              label={`${p.name} graph: its terminals and agents`}
+              onClick={() => {
+                const key = `${machine}/${p.id}`;
+                saveGraphPrefs(key, { ...loadGraphPrefs(key), mode: "graph" });
+                onOpen(machine, wts[0]!.id);
+              }}
+            />
+          ) : null}
           <IconButton icon={Settings2} label={`${p.name} settings (setup script)`} onClick={() => openSetup(machine, p.id)} />
         </td>
       </tr>

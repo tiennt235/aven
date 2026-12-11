@@ -16,6 +16,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/tiennt235/aven/daemon/internal/interactions"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -59,6 +60,10 @@ type Options struct {
 	Tokens    TokenStore
 	Events    Events
 	Assistant Assistant
+	// Interactions records what the bridge does to agents (typed a reply,
+	// stopped, started, read the screen) for the project graph; nil
+	// records nothing.
+	Interactions *interactions.Recorder
 	// OpenURL returns the URL a phone opens Aven at (remote access), or "".
 	OpenURL func() string
 	// Hostname names this machine in messages.

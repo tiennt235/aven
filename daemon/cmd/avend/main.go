@@ -27,6 +27,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/files"
 	"github.com/tiennt235/aven/daemon/internal/github"
 	"github.com/tiennt235/aven/daemon/internal/handoff"
+	"github.com/tiennt235/aven/daemon/internal/interactions"
 	"github.com/tiennt235/aven/daemon/internal/knowledge"
 	"github.com/tiennt235/aven/daemon/internal/machines"
 	"github.com/tiennt235/aven/daemon/internal/orchestration"
@@ -402,7 +403,36 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	// resumable ("ended by restart") instead of exiting with SIGHUP's code.
 	defer ag.Shutdown()
 
-	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{Remote: o.remote, Log: log})
+	// Who acted on which terminal, agent or dispatch, for the project
+	// graph: in memory only, the newest 500 per project.
+	inter := interactions.New(bus, interactions.Lookup{
+		SessionWorktree: func(id string) string {
+			if s, err := terms.Get(id); err == nil {
+				return s.GetWorktreeId()
+			}
+			return ""
+		},
+		AgentWorktree: func(ctx context.Context, id string) string {
+			if a, err := ag.Get(ctx, id); err == nil {
+				return a.GetWorktreeId()
+			}
+			return ""
+		},
+		WorktreeProject: func(ctx context.Context, id string) string {
+			list, err := proj.ListWorktrees(ctx, &avenv1.ListWorktreesRequest{})
+			if err != nil {
+				return ""
+			}
+			for _, wt := range list {
+				if wt.GetId() == id {
+					return wt.GetProjectId()
+				}
+			}
+			return ""
+		},
+	})
+
+	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{Remote: o.remote, Log: log, Interactions: inter})
 	if err != nil {
 		return nil, err
 	}
@@ -464,6 +494,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	asst, err := assistant.New(ctx, db, assistant.Options{
 		AvendPath: self, SocketPath: *socket, RunRoot: filepath.Join(dataDir, "assistant", "runs"),
 		Remote: mach, OnRemote: o.remote, Hostname: hostname, OS: runtime.GOOS, Events: bus, Usage: use,
+		Interactions: inter,
 	})
 	if err != nil {
 		return nil, err
@@ -477,6 +508,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	terms.Register(srv)
 	ag.Register(srv)
 	orch.Register(srv)
+	inter.Register(srv)
 	gh.Register(srv)
 	mach.Register(srv)
 	fsvc.Register(srv)
@@ -500,7 +532,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	// AVEN_TELEGRAM_TOKEN_FILE keeps the token out of the keychain
 	// (integration tests).
 	tgOpts := telegram.Options{
-		DataDir: dataDir, APIBase: os.Getenv("AVEN_TELEGRAM_API"), Events: bus, Assistant: asst,
+		DataDir: dataDir, APIBase: os.Getenv("AVEN_TELEGRAM_API"), Events: bus, Assistant: asst, Interactions: inter,
 		OpenURL: acc.URL, Hostname: hostname, Log: log,
 	}
 	if f := os.Getenv("AVEN_TELEGRAM_TOKEN_FILE"); f != "" {

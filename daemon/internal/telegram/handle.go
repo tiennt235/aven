@@ -326,6 +326,7 @@ func (s *Service) cmdRead(ctx context.Context, api *API, m *Message, project, ar
 		return
 	}
 	s.audit(m.From.ID, "read", "agent", a.GetId(), "lines", n)
+	s.record(ctx, avenv1.InteractionVerb_INTERACTION_VERB_READ_SCREEN, a.GetSessionId(), a.GetId())
 	s.sendTail(ctx, api, m, w, a, n)
 }
 
@@ -445,6 +446,7 @@ func (s *Service) replyToAgent(ctx context.Context, api *API, m *Message, am *ag
 			_, _ = s.reply(ctx, api, m, "Could not type into the agent: "+esc(err.Error()), nil)
 			return
 		}
+		s.record(ctx, avenv1.InteractionVerb_INTERACTION_VERB_TYPED, am.sessionID, am.agentID)
 		_, _ = s.reply(ctx, api, m, "Typed into the agent.", nil)
 	}()
 }

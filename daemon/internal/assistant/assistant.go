@@ -17,6 +17,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/tiennt235/aven/daemon/internal/interactions"
 	"io"
 	"net/netip"
 	"strings"
@@ -51,6 +52,11 @@ type Publisher interface {
 type Options struct {
 	// Events gets thread and action changes; nil publishes nothing.
 	Events Publisher
+	// Interactions records what Ask Aven does to this machine's sessions
+	// and agents (an action the user ran, a screen it read) for the
+	// project graph; nil records nothing. Remote machines' are not
+	// recorded: their daemons keep their own graph.
+	Interactions *interactions.Recorder
 	// AvendPath is the avend binary the CLI launches as `avend mcp`.
 	AvendPath string
 	// SocketPath is the host socket `avend mcp` dials.

@@ -125,8 +125,13 @@ func (l *link) forward(p *rpc.Peer, f *avenv1.ClientFrame) {
 }
 
 // call sends one call for the host itself and returns its final frame.
+// When ctx carries a paired device's call (an assistant action a phone
+// confirmed), the frame is marked for that device, so the remote applies
+// the device's limits.
 func (l *link) call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 	f = proto.Clone(f).(*avenv1.ClientFrame)
+	f.ForwardedFor = nil
+	rpc.MarkForwarded(ctx, f)
 	reply := make(chan *avenv1.ServerFrame, 1)
 	l.mu.Lock()
 	if l.closed {

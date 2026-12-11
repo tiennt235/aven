@@ -95,6 +95,26 @@ func TestRemoteDaemonPairedDeviceRun(t *testing.T) {
 	}
 }
 
+// A phone's Run that its host forwards arrives on the remote's local
+// socket, marked for the phone: the phone's limits still apply there, and
+// the host's own Run is not limited.
+func TestRemoteDaemonForwardedDeviceRun(t *testing.T) {
+	h, rec := newRemoteHarness(t)
+	r, _ := h.liveRun(t)
+	p := h.propose(t, r, "start_agent", `{"worktree":"auth-fix","kind":"claude-code","prompt":"go"}`)
+	f := h.c.Call(&avenv1.ClientFrame{
+		ForwardedFor: &avenv1.ForwardedFor{DeviceId: "dev_phone"},
+		Call:         &avenv1.ClientFrame_ResolveAssistantAction{ResolveAssistantAction: &avenv1.ResolveAssistantActionRequest{ActionId: p.ActionID, Run: true}},
+	})
+	if a := f.GetAssistantAction(); a.GetStatus() != avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_FAILED || a.GetError() != errDeviceRefused.Message || len(rec.ran()) != 0 {
+		t.Errorf("forwarded device run: %v, ran %v", f, rec.ran())
+	}
+	p = h.propose(t, r, "start_agent", `{"worktree":"auth-fix","kind":"claude-code","prompt":"go"}`)
+	if a := h.resolve(p.ActionID, true).GetAssistantAction(); a.GetStatus() != avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE || len(rec.ran()) != 1 {
+		t.Errorf("host run: %v", a)
+	}
+}
+
 // Settings belong to each daemon and say where the assistant runs.
 func TestRemoteDaemonSettings(t *testing.T) {
 	host := newHarness(t, harnessOpts{})

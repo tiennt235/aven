@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,6 +101,21 @@ func DialTest(t *testing.T, sock string) *TestClient {
 		},
 	}}
 	ws, _, err := websocket.Dial(context.Background(), "ws://avend"+Path, &websocket.DialOptions{HTTPClient: hc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws.SetReadLimit(maxFrameBytes)
+	t.Cleanup(func() { ws.CloseNow() })
+	return &TestClient{t: t, ws: ws}
+}
+
+// StartDeviceTest serves srv to one paired device with origin o (as
+// remote access does, over TCP) and connects it.
+func StartDeviceTest(t *testing.T, srv *Server, o Origin) *TestClient {
+	t.Helper()
+	hs := httptest.NewServer(srv.HandlerFor(o))
+	t.Cleanup(hs.Close)
+	ws, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(hs.URL, "http")+Path, &websocket.DialOptions{Subprotocols: []string{Subprotocol}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,12 +26,27 @@ option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 // Streaming calls keep sending frames until the client sends Cancel{id: N}
 // or the server ends the stream.
 
+// The paired device a host forwarded a frame for (ClientFrame.forwarded_for).
+message ForwardedFor {
+  string device_id = 1;
+  // The device's network address as the host saw it, for logs.
+  string address = 2;
+}
+
 message ClientFrame {
   uint64 id = 1;
   // Target machine id; empty means the daemon that received the frame.
   // The host daemon forwards frames for remote machines and relays every
   // response frame back with the original id.
   string machine = 3;
+  // Set by a host daemon on a frame it forwards to another machine for a
+  // paired device, from that device's connection: the receiving daemon
+  // then serves the frame as that device's call, not as the host's own.
+  // A daemon honours it only on its local socket (where host links
+  // arrive), and there it can only lower privilege; on a paired device's
+  // connection it is ignored and, if the frame is forwarded, overwritten.
+  // Clients never set it.
+  ForwardedFor forwarded_for = 4;
   oneof call {
     CancelRequest cancel = 2;
     GetInfoRequest get_info = 10;

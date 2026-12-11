@@ -480,7 +480,9 @@ func (c *conn) serve(parent context.Context) {
 }
 
 func (c *conn) dispatch(ctx context.Context, f *avenv1.ClientFrame) {
+	ctx = forwardedOrigin(ctx, f)
 	if f.Machine != "" {
+		MarkForwarded(ctx, f)
 		c.srv.mu.RLock()
 		r := c.srv.router
 		local := false

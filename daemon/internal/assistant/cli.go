@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
 )
 
@@ -35,11 +37,15 @@ type claudeCaps struct {
 	tools bool
 	// partial: --include-partial-messages streams text deltas.
 	partial bool
+	// streamInput: --input-format stream-json, which takes image blocks.
+	streamInput bool
 }
 
 type probeCache struct {
 	mu   sync.Mutex
 	caps map[string]claudeCaps // by command
+	// codexImage: `codex exec --help` lists --image, by command.
+	codexImage map[string]bool
 }
 
 var versionRE = regexp.MustCompile(`\d+\.\d+\.\d+`)
@@ -74,17 +80,92 @@ func (s *Service) claudeProbe(ctx context.Context, command string) claudeCaps {
 
 func parseClaudeCaps(version, help string) claudeCaps {
 	return claudeCaps{
-		version: versionRE.FindString(version),
-		tools:   regexp.MustCompile(`(?m)^\s*--tools\b`).MatchString(help),
-		partial: strings.Contains(help, "--include-partial-messages"),
+		version:     versionRE.FindString(version),
+		tools:       regexp.MustCompile(`(?m)^\s*--tools\b`).MatchString(help),
+		partial:     strings.Contains(help, "--include-partial-messages"),
+		streamInput: regexp.MustCompile(`--input-format\b`).MatchString(help) && strings.Contains(help, "stream-json"),
 	}
+}
+
+// codexProbe reads whether `codex exec` takes --image, once per command.
+func (s *Service) codexProbe(ctx context.Context, command string) bool {
+	s.probes.mu.Lock()
+	defer s.probes.mu.Unlock()
+	if v, ok := s.probes.codexImage[command]; ok {
+		return v
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, command, "exec", "--help")
+	cmd.Env = sessions.CleanEnv(os.Environ())
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return false // retried next time
+	}
+	v := regexp.MustCompile(`--image\b`).Match(out)
+	if s.probes.codexImage == nil {
+		s.probes.codexImage = map[string]bool{}
+	}
+	s.probes.codexImage[command] = v
+	return v
+}
+
+// imageSupport says whether the assistant's CLI takes images; the error
+// says why not.
+func (s *Service) imageSupport(ctx context.Context, cli string) error {
+	if cli == CLICodex {
+		if !s.codexProbe(ctx, s.opts.CodexCommand) {
+			return rpc.InvalidArgument("Images aren't supported by this CLI version: %s exec has no --image option. Update Codex, or send the message without images.", filepath.Base(s.opts.CodexCommand))
+		}
+		return nil
+	}
+	c := s.claudeProbe(ctx, s.opts.ClaudeCommand)
+	if !c.streamInput {
+		v := c.version
+		if v == "" {
+			v = "version unknown"
+		}
+		return rpc.InvalidArgument("Images aren't supported by this CLI version (%s %s has no stream-json input). Update Claude Code, or send the message without images.", filepath.Base(s.opts.ClaudeCommand), v)
+	}
+	return nil
+}
+
+// claudeImageInput is the stream-json user message with the prompt and the
+// images, for --input-format stream-json.
+func claudeImageInput(prompt string, images []*avenv1.AssistantImage) string {
+	content := []map[string]any{{"type": "text", "text": prompt}}
+	for _, im := range images {
+		content = append(content, map[string]any{"type": "image", "source": map[string]any{
+			"type": "base64", "media_type": im.MediaType, "data": base64.StdEncoding.EncodeToString(im.Data),
+		}})
+	}
+	b, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}})
+	return string(b) + "\n"
+}
+
+// imageFiles writes the images into the run directory for codex --image.
+func imageFiles(dir string, images []*avenv1.AssistantImage) ([]string, error) {
+	var paths []string
+	for i, im := range images {
+		ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}[im.MediaType]
+		p := filepath.Join(dir, fmt.Sprintf("image-%d%s", i+1, ext))
+		if err := os.WriteFile(p, im.Data, 0o600); err != nil {
+			return nil, err
+		}
+		paths = append(paths, p)
+	}
+	return paths, nil
 }
 
 // claudeArgs is the Claude Code invocation (spec §2). The prompt goes on
 // stdin. Built-in tools are off; only the aven MCP server is loaded and
 // allowed. --no-session-persistence keeps runs out of ~/.claude transcripts.
-func claudeArgs(c claudeCaps, mcpConfig, system, model string) []string {
+func claudeArgs(c claudeCaps, mcpConfig, system, model string, images bool) []string {
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence"}
+	if images {
+		args = append(args, "--input-format", "stream-json")
+	}
 	if c.partial {
 		args = append(args, "--include-partial-messages")
 	}
@@ -108,7 +189,7 @@ func claudeArgs(c claudeCaps, mcpConfig, system, model string) []string {
 //
 // UNVERIFIED: written from the Codex docs (exec --json, -c overrides for
 // mcp_servers); no codex binary was available to check it against.
-func codexArgs(avend string, mcpArgs []string, model string) []string {
+func codexArgs(avend string, mcpArgs []string, model string, images []string) []string {
 	cmd, _ := json.Marshal(avend)    // a JSON string is a TOML basic string
 	list, _ := json.Marshal(mcpArgs) // and a JSON string array a TOML array
 	args := []string{"exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only",
@@ -116,6 +197,9 @@ func codexArgs(avend string, mcpArgs []string, model string) []string {
 		"-c", "mcp_servers.aven.args=" + string(list)}
 	if model != "" {
 		args = append(args, "--model", model)
+	}
+	for _, p := range images {
+		args = append(args, "--image="+p) // one value each: a bare --image would take "-" too
 	}
 	return append(args, "-")
 }
@@ -139,7 +223,7 @@ func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv
 		return "", err
 	}
 	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, remote: s.opts.OnRemote, now: s.opts.Now(), ctx: r.ctxInfo})
-	prompt := userPrompt(history, acts, text)
+	prompt := userPrompt(history, acts, text, r.attached)
 	mcp := s.mcpArgs(r, tokenFile)
 
 	var command string
@@ -148,7 +232,11 @@ func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv
 	switch st.Cli {
 	case CLICodex:
 		command = s.opts.CodexCommand
-		args = codexArgs(s.opts.AvendPath, mcp, st.Model)
+		imgs, err := imageFiles(dir, r.images)
+		if err != nil {
+			return "", err
+		}
+		args = codexArgs(s.opts.AvendPath, mcp, st.Model, imgs)
 		prompt = system + "\n---\n\n" + prompt
 		p = &codexParser{}
 	default:
@@ -160,7 +248,10 @@ func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv
 		if err := os.WriteFile(cfgPath, cfg, 0o600); err != nil {
 			return "", err
 		}
-		args = claudeArgs(s.claudeProbe(r.ctx, command), cfgPath, system, st.Model)
+		args = claudeArgs(s.claudeProbe(r.ctx, command), cfgPath, system, st.Model, len(r.images) > 0)
+		if len(r.images) > 0 {
+			prompt = claudeImageInput(prompt, r.images)
+		}
 		p = &claudeParser{}
 	}
 	return s.runCLI(r, command, args, dir, prompt, p)

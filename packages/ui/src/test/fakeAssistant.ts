@@ -4,6 +4,7 @@ import {
   AssistantActionStatus,
   AssistantEventSchema,
   AssistantMessageSchema,
+  AssistantReferenceSchema,
   AssistantSettingsSchema,
   AssistantThreadSchema,
   AssistantToolCallSchema,
@@ -90,6 +91,8 @@ export class FakeAssistant {
   private readonly state = new Map<string, RunState>();
   /** Wait between script steps, so streaming is visible in the harness. */
   stepMs = 0;
+  /** The daemon's note for an attached item (trimmed, could not attach); none by default. */
+  refNote: ((r: AssistantSendRequest["references"][number]) => string) | null = null;
   script: (req: AssistantSendRequest) => AssistantStep[] = () => [
     { tool: { name: "list_projects", argumentsJson: "{}", summary: "Read 1 project" } },
     { text: "You have **one project**, " },
@@ -180,14 +183,19 @@ export class FakeAssistant {
   /** Starts a run and attaches write to it. */
   send(req: AssistantSendRequest, write: Write): void {
     const text = req.text.trim();
-    if (!text) throw new AssistantFail(ErrorCode.INVALID_ARGUMENT, "text is required");
+    // As avend: attachments are kept without their text (300 characters) or bytes; images by name.
+    const references = [
+      ...req.references.map((r) => create(AssistantReferenceSchema, { ...r, text: r.text.slice(0, 300), note: this.refNote?.(r) ?? "" })),
+      ...req.images.map((i) => create(AssistantReferenceSchema, { kind: "image", label: i.name })),
+    ];
+    if (!text && references.length === 0) throw new AssistantFail(ErrorCode.INVALID_ARGUMENT, "text is required");
     let th = req.threadId ? this.threads.get(req.threadId) : undefined;
     if (req.threadId && !th) throw new AssistantFail(ErrorCode.NOT_FOUND, `assistant thread "${req.threadId}" not found`);
     if (th && this.runs.has(th.id)) throw new AssistantFail(ErrorCode.ALREADY_EXISTS, "a reply is already running in this thread; stop it first");
-    th ??= this.addThread(text);
+    th ??= this.addThread(text || `About ${references.map((r) => r.label).join(", ")}`);
     const threadId = th.id;
     const msgs = this.messages.get(threadId)!;
-    const user = create(AssistantMessageSchema, { seq: msgs.length + 1, role: "user", text, createdAtUnixMs: BigInt(this.now()) });
+    const user = create(AssistantMessageSchema, { seq: msgs.length + 1, role: "user", text, references, createdAtUnixMs: BigInt(this.now()) });
     msgs.push(user);
     const updated = create(AssistantThreadSchema, { ...th, updatedAtUnixMs: BigInt(this.now()), cli: this.settings.cli });
     this.threads.set(threadId, updated);

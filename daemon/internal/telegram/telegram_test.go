@@ -604,3 +604,38 @@ func TestStateSurvivesRestart(t *testing.T) {
 	}
 	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
 }
+
+func TestMentions(t *testing.T) {
+	got := mentions("why is @agent 1a2b3 stuck on @pr #41, see @file src/a.go and @worktree auth-fix. Again @agent 1a2b3; mail me@agent x")
+	want := []string{"agent|1a2b3||1a2b3", "pr|#41||#41", "file||src/a.go|src/a.go", "worktree|auth-fix||auth-fix"}
+	var have []string
+	for _, r := range got {
+		have = append(have, r.GetKind()+"|"+r.GetId()+"|"+r.GetPath()+"|"+r.GetLabel())
+	}
+	if strings.Join(have, " ") != strings.Join(want, " ") {
+		t.Errorf("mentions:\n got %v\nwant %v", have, want)
+	}
+	if mentions("@pr 7")[0].GetId() != "#7" || len(mentions("no mentions @here")) != 0 || len(mentions("@agent")) != 0 {
+		t.Error("edge cases")
+	}
+	if n := refNotes([]*avenv1.AssistantReference{{Kind: "file", Label: "a.go", Note: "trimmed: first 24 KiB of 30 KiB"}, {Kind: "pr", Label: "#1"}}); n != "@file a.go: trimmed: first 24 KiB of 30 KiB" {
+		t.Errorf("notes %q", n)
+	}
+}
+
+func TestAskSendsMentionsAsReferences(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	h.asst.setReply(func(req *avenv1.AssistantSendRequest, emit func(*avenv1.AssistantEvent) error) error {
+		refs := []*avenv1.AssistantReference{{Kind: "agent", Label: "1a2b3"}, {Kind: "file", Label: "big.go", Note: "could not attach: no worktree for this file"}}
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Started{Started: &avenv1.AssistantStarted{Thread: &avenv1.AssistantThread{Id: "ath_1"}, UserMessage: &avenv1.AssistantMessage{References: refs}}}})
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Done{Done: &avenv1.AssistantMessage{Text: "Looked."}}})
+		return nil
+	})
+	h.tg.push(Update{Message: privateMsg(owner, "what is @agent 1a2b3 doing with @file big.go?")})
+	h.tg.wait("editMessageText", textHas("Attached: @file big.go: could not attach: no worktree for this file."))
+	reqs := h.asst.requests()
+	if len(reqs) != 1 || len(reqs[0].GetReferences()) != 2 || reqs[0].GetReferences()[0].GetId() != "1a2b3" || reqs[0].GetReferences()[1].GetPath() != "big.go" {
+		t.Fatalf("requests %v", reqs)
+	}
+}

@@ -164,8 +164,8 @@ func TestClaudeCaps(t *testing.T) {
 	if c != (claudeCaps{version: "1.0.30"}) {
 		t.Errorf("%+v", c)
 	}
-	newArgs := claudeArgs(claudeCaps{tools: true, partial: true}, "/r/mcp.json", "SYS", "")
-	oldArgs := claudeArgs(claudeCaps{}, "/r/mcp.json", "SYS", "sonnet")
+	newArgs := claudeArgs(claudeCaps{tools: true, partial: true}, "/r/mcp.json", "SYS", "", false)
+	oldArgs := claudeArgs(claudeCaps{}, "/r/mcp.json", "SYS", "sonnet", false)
 	if strings.Join(newArgs, " ") != "-p --output-format stream-json --verbose --no-session-persistence --include-partial-messages --mcp-config /r/mcp.json --strict-mcp-config --allowedTools mcp__aven__* --tools  --system-prompt SYS" {
 		t.Errorf("new: %q", newArgs)
 	}

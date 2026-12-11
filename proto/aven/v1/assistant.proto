@@ -24,6 +24,49 @@ message AssistantContext {
   string theme_json = 6;
 }
 
+// An item the user attached to a message: an @ mention in the text, a
+// quoted terminal selection, a dropped text file or an image. The daemon
+// resolves each one to text when the message is sent and gives it to the
+// CLI as a labelled block of quoted content in the user turn; the stored
+// message keeps the references (without text or image bytes) for its
+// bubble.
+message AssistantReference {
+  // agent, terminal, worktree, project, file, pr, check, machine,
+  // selection or image.
+  string kind = 1;
+  // The machine the item is on; empty means the machine the assistant
+  // runs on.
+  string machine_id = 2;
+  // agent: agent id (or the end of it, 4+ characters). terminal: session
+  // id. worktree: id, branch or directory name. project: id or name.
+  // file: the worktree's id, branch or name (empty: the context's
+  // worktree). pr: the worktree, or "#<number>". check: the worktree.
+  // machine: machine id or name. selection: the terminal's session id,
+  // when known.
+  string id = 3;
+  // file: path relative to the worktree. check: the check's name.
+  string path = 4;
+  // What the user sees: the chip text, without the "@".
+  string label = 5;
+  // selection: the quoted text. file: the content of a file the client
+  // read itself (dropped or pasted); the daemon reads nothing then.
+  // Stored messages keep the first 300 characters.
+  string text = 6;
+  // Set by the daemon at send time: why the item was trimmed or could not
+  // be attached ("trimmed: first 24 KiB of 130 KiB", "binary file: not
+  // attached").
+  string note = 7;
+}
+
+// An image pasted or dropped into the message: given to the CLI as image
+// input when it supports it (claude: stream-json input; codex: --image).
+// At most 4, 3.75 MiB each; png, jpeg, gif or webp.
+message AssistantImage {
+  string name = 1;
+  string media_type = 2;
+  bytes data = 3;
+}
+
 // Stream of AssistantEvent frames until the run ends. An empty thread_id
 // starts a new thread. A second send to a thread with a live run fails
 // with ALREADY_EXISTS. The run does not depend on the stream: cancelling
@@ -33,6 +76,9 @@ message AssistantSendRequest {
   string thread_id = 1;
   string text = 2;
   AssistantContext context = 3;
+  // Attached items; text may then be empty.
+  repeated AssistantReference references = 4;
+  repeated AssistantImage images = 5;
 }
 
 message AssistantEvent {
@@ -87,6 +133,9 @@ message AssistantMessage {
   // Tool calls made while producing this (assistant) message.
   repeated AssistantToolCall tools = 4;
   int64 created_at_unix_ms = 5;
+  // User messages: the attached items, with the daemon's notes. Images are
+  // kind "image" with their name as label.
+  repeated AssistantReference references = 6;
 }
 
 message AssistantToolCall {

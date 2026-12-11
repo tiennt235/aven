@@ -20,7 +20,7 @@ type promptInput struct {
 	// remote: this daemon runs on a remote machine and reaches no other.
 	remote bool
 	now    time.Time
-	ctx          *avenv1.AssistantContext
+	ctx    *avenv1.AssistantContext
 }
 
 // systemPrompt says what Aven is, what the tools do, that tool results are
@@ -86,7 +86,7 @@ func oneLine(s string, n int) string {
 
 // userPrompt is what the CLI gets on stdin: the earlier turns that fit,
 // each with what became of the actions it proposed, then the new message.
-func userPrompt(history []*avenv1.AssistantMessage, acts []*avenv1.AssistantAction, text string) string {
+func userPrompt(history []*avenv1.AssistantMessage, acts []*avenv1.AssistantAction, text, attached string) string {
 	bySeq := map[uint32][]*avenv1.AssistantAction{}
 	for _, a := range acts {
 		bySeq[a.Seq] = append(bySeq[a.Seq], a)
@@ -101,6 +101,9 @@ func userPrompt(history []*avenv1.AssistantMessage, acts []*avenv1.AssistantActi
 		}
 		for _, m := range kept {
 			fmt.Fprintf(&b, "[%s]\n%s\n", m.Role, strings.TrimSpace(m.Text))
+			if len(m.References) > 0 {
+				fmt.Fprintf(&b, "(attached then: %s; not repeated here)\n", refList(m.References))
+			}
 			for _, a := range bySeq[m.Seq] {
 				fmt.Fprintf(&b, "(proposed action %s: %s; %s)\n", a.Id, a.Title, actionOutcome(a))
 			}
@@ -110,6 +113,7 @@ func userPrompt(history []*avenv1.AssistantMessage, acts []*avenv1.AssistantActi
 	}
 	b.WriteString(text)
 	b.WriteString("\n")
+	b.WriteString(attached)
 	return b.String()
 }
 

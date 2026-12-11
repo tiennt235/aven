@@ -62,6 +62,7 @@ export function TerminalPane({
   focusOnShow = true,
   onClose,
   onDistill,
+  onAskAven,
 }: {
   client: AvenClient | null;
   session: Session;
@@ -71,6 +72,8 @@ export function TerminalPane({
   onClose: () => void;
   /** "Distill selection": the selected terminal text, for the knowledge flow. */
   onDistill?: ((text: string) => void) | undefined;
+  /** "Ask Aven about this": opens Ask Aven with the selected text quoted. */
+  onAskAven?: ((text: string) => void) | undefined;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; selection: string; image: boolean } | null>(null);
   const env = useContext(TerminalEnvContext);
@@ -530,9 +533,21 @@ export function TerminalPane({
           <MenuItem onClick={act(() => term.current?.selectAll())}>
             <span className="grow">Select all</span>
           </MenuItem>
+          {onDistill || onAskAven ? <MenuSeparator /> : null}
+          {onAskAven ? (
+            <MenuItem
+              disabled={!menu.selection.trim()}
+              title={menu.selection.trim() ? "Opens Ask Aven with the selection quoted and this terminal attached" : "Select terminal text first"}
+              onClick={() => {
+                setMenu(null);
+                onAskAven(menu.selection);
+              }}
+            >
+              <span className="grow">Ask Aven about this</span>
+            </MenuItem>
+          ) : null}
           {onDistill ? (
             <>
-              <MenuSeparator />
               <MenuItem disabled={!menu.selection.trim()} title={menu.selection.trim() ? undefined : "Select terminal text first"} onClick={act(() => onDistill(menu.selection))}>
                 <span className="grow">Distill selection</span>
                 <span className="muted small">{shortcut}</span>

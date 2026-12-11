@@ -84,6 +84,7 @@ prompt=$(cat)
 case " $* " in *" stream-json "*)
   case "$prompt" in *SLOW*) echo $$ > "${join(dir, "assistant.pid")}"; exec sleep 30 ;; esac
   case "$prompt" in *PROPOSE*) printf '%s' "$prompt" | node "${join(dir, "bin", "propose.mjs")}" "$@"; exit $? ;; esac
+  printf '%s' "$prompt" > "${join(dir, "assistant.prompt")}"
   echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}'
   echo '{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}'
   echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"You have "}}}'
@@ -325,6 +326,36 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.deleteAssistantThread(threadId);
     expect(await client.listAssistantThreads()).toEqual([]);
     await expect(client.getAssistantThread(threadId)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+  });
+
+  it.skipIf(win)("sends attached items as references: the CLI gets them quoted, the thread keeps them", async () => {
+    const events: AssistantEvent[] = [];
+    await client.assistantSend(
+      {
+        text: "what does this say?",
+        references: [
+          { kind: "selection", label: "Selection (1 line)", text: "QUOTED-OUTPUT-42" },
+          { kind: "machine", label: "this machine" },
+        ],
+      },
+      (e) => events.push(e),
+    ).done;
+    const started = events[0]!.kind;
+    expect(started.case).toBe("started");
+    const user = started.case === "started" ? started.value.userMessage! : null;
+    expect(user?.references.map((r) => [r.kind, r.label, r.text, r.note])).toEqual([
+      ["selection", "Selection (1 line)", "QUOTED-OUTPUT-42", ""],
+      ["machine", "this machine", "", ""],
+    ]);
+    const prompt = readFileSync(join(dir, "assistant.prompt"), "utf8");
+    expect(prompt).toContain("The user attached 2 items to this message");
+    expect(prompt).toMatch(/<aven-attachment-[0-9a-f]+ kind="selection" label="Selection \(1 line\)">\nQUOTED-OUTPUT-42\n<\/aven-attachment-/);
+    expect(prompt).toContain(`Machine ${hostname()} (host)`);
+    const detail = await client.getAssistantThread(events[0]!.threadId);
+    expect(detail.messages[0]!.references.map((r) => r.kind)).toEqual(["selection", "machine"]);
+    // An unknown kind is refused.
+    await expect(client.assistantSend({ text: "x", references: [{ kind: "secrets" }] }, () => {}).done).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    await client.deleteAssistantThread(events[0]!.threadId);
   });
 
   it.skipIf(win)("creates a project from a name and initializes git in a plain folder", async () => {

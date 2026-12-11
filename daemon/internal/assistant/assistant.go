@@ -137,6 +137,8 @@ var schema = []string{
 	`ALTER TABLE assistant_actions ADD COLUMN machine_name TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE assistant_actions ADD COLUMN title TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE assistant_actions ADD COLUMN error TEXT NOT NULL DEFAULT ''`,
+	// Attached items of user messages (refs.go), as JSON; empty for none.
+	`ALTER TABLE assistant_messages ADD COLUMN refs_json TEXT NOT NULL DEFAULT ''`,
 }
 
 // New migrates the assistant schema and returns the service.
@@ -403,7 +405,7 @@ func (s *Service) GetThread(ctx context.Context, id string) (*avenv1.AssistantTh
 // messages returns the thread's messages, oldest first; limit > 0 keeps
 // only the newest limit.
 func (s *Service) messages(ctx context.Context, threadID string, limit int) ([]*avenv1.AssistantMessage, error) {
-	q := `SELECT seq, role, text, tools_json, created FROM assistant_messages WHERE thread_id = ? ORDER BY seq DESC`
+	q := `SELECT seq, role, text, tools_json, created, refs_json FROM assistant_messages WHERE thread_id = ? ORDER BY seq DESC`
 	args := []any{threadID}
 	if limit > 0 {
 		q += ` LIMIT ?`
@@ -417,11 +419,12 @@ func (s *Service) messages(ctx context.Context, threadID string, limit int) ([]*
 	var list []*avenv1.AssistantMessage
 	for rows.Next() {
 		m := &avenv1.AssistantMessage{}
-		var tools string
-		if err := rows.Scan(&m.Seq, &m.Role, &m.Text, &tools, &m.CreatedAtUnixMs); err != nil {
+		var tools, refs string
+		if err := rows.Scan(&m.Seq, &m.Role, &m.Text, &tools, &m.CreatedAtUnixMs, &refs); err != nil {
 			return nil, err
 		}
 		m.Tools = decodeTools(tools)
+		m.References = decodeRefs(refs)
 		list = append(list, m)
 	}
 	for i, j := 0, len(list)-1; i < j; i, j = i+1, j-1 {
@@ -498,18 +501,18 @@ func decodeTools(s string) []*avenv1.AssistantToolCall {
 }
 
 // addMessage appends a message to the thread and bumps its updated time.
-func (s *Service) addMessage(ctx context.Context, threadID, role, text string, tools []*avenv1.AssistantToolCall, cli string) (*avenv1.AssistantMessage, error) {
+func (s *Service) addMessage(ctx context.Context, threadID, role, text string, tools []*avenv1.AssistantToolCall, refs []*avenv1.AssistantReference, cli string) (*avenv1.AssistantMessage, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	m := &avenv1.AssistantMessage{Role: role, Text: text, Tools: tools, CreatedAtUnixMs: s.now()}
+	m := &avenv1.AssistantMessage{Role: role, Text: text, Tools: tools, References: refs, CreatedAtUnixMs: s.now()}
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) + 1 FROM assistant_messages WHERE thread_id = ?`, threadID).Scan(&m.Seq); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO assistant_messages(thread_id, seq, role, text, tools_json, created) VALUES(?, ?, ?, ?, ?, ?)`,
-		threadID, m.Seq, role, text, encodeTools(tools), m.CreatedAtUnixMs); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO assistant_messages(thread_id, seq, role, text, tools_json, created, refs_json) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+		threadID, m.Seq, role, text, encodeTools(tools), m.CreatedAtUnixMs, encodeRefs(refs)); err != nil {
 		return nil, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE assistant_threads SET updated = ?, cli = CASE WHEN ? = '' THEN cli ELSE ? END WHERE id = ?`,

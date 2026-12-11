@@ -73,6 +73,7 @@ export function WorktreeView({
   browserOpen,
   onBrowserTab,
   onDistill,
+  onAskAven,
   fileTabs,
   fileActions,
   renderFile,
@@ -97,6 +98,8 @@ export function WorktreeView({
   onBrowserTab?: () => void;
   /** "Distill selection" in a terminal, with that terminal's session id. */
   onDistill?: (text: string, sessionId: string) => void;
+  /** "Ask Aven about this": the selected terminal text and its session. */
+  onAskAven?: (text: string, sessionId: string) => void;
   /** Files open as tabs after the terminals (opened from the Files panel). */
   fileTabs?: FileTabs;
   fileActions?: {
@@ -672,6 +675,7 @@ export function WorktreeView({
           focusOnShow={focused}
           onClose={() => close(s.id)}
           onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined}
+          onAskAven={onAskAven ? (text) => onAskAven(text, s.id) : undefined}
         />
       ),
     })),

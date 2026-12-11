@@ -11,6 +11,8 @@ import {
   ProjectSchema,
   PullRequestSchema,
   ReviewDecision,
+  SessionSchema,
+  SessionState,
   TransferSchema,
   TransferState,
   WorktreePullRequestSchema,
@@ -23,7 +25,9 @@ import {
 } from "@aven/protocol";
 import { addNotices, answeredAgents, deriveNotices, dropAnswered, isUnread, MAX_NOTICES, type Notice } from "./notifications.js";
 import { seenInTerminal } from "./useNotifications.js";
-import type { StoreState } from "./store.js";
+import { Store, type StoreState } from "./store.js";
+import { AvenClient } from "@aven/protocol";
+import { FakeDaemon } from "./test/fakeDaemon.js";
 
 const project = create(ProjectSchema, { id: "p1", name: "aven" });
 const worktree = create(WorktreeSchema, { id: "w1", projectId: "p1", branch: "fix-login" });
@@ -132,6 +136,51 @@ describe("deriveNotices", () => {
   });
 });
 
+describe("agents first seen already ended", () => {
+  it("are not news: a finish or failure must be seen live", () => {
+    const empty = state();
+    expect(deriveNotices("", empty, state({ agents: [agent(AgentStatus.DONE)] }))).toEqual([]);
+    expect(deriveNotices("", empty, state({ agents: [agent(AgentStatus.ERROR, { statusDetail: "crashed" })] }))).toEqual([]);
+    // A question still waiting is: someone has to answer it.
+    expect(deriveNotices("", empty, state({ agents: [agent(AgentStatus.NEEDS_INPUT)] }))[0]?.kind).toBe("needs-input");
+  });
+
+  it("stay quiet when a re-listing finds agents the first listing missed", async () => {
+    // The owner's report: agents that ended a day earlier came back as bare Finished rows.
+    const d = new FakeDaemon({ unimplemented: ["listAgents"] });
+    d.setKinds([{ id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.0" }]);
+    const p = d.addProject({ path: "/src/aven" });
+    const wt = d.addWorktree({ projectId: p.id, path: "/w/general", branch: "general" });
+    const a = d.addAgent({ worktreeId: wt.id, kind: "claude-code" });
+    d.setAgentStatus(a.id, AgentStatus.DONE);
+    const store = new Store({ resyncDelayMs: 0 });
+    const notices: Notice[] = [];
+    let prev = store.getState();
+    store.subscribe(() => {
+      const next = store.getState();
+      notices.push(...deriveNotices("", prev, next));
+      prev = next;
+    });
+    store.setClient(new AvenClient(d.connect()));
+    await waitFor(() => store.getState().loaded);
+    // The first listing loaded without its agents (the call failed); the next one has them.
+    expect(store.getState().agents.size).toBe(0);
+    d.unimplemented.delete("listAgents");
+    d.failEvents();
+    await waitFor(() => store.getState().agents.has(a.id));
+    expect(notices).toEqual([]);
+    store.dispose();
+  });
+});
+
+async function waitFor(cond: () => boolean, ms = 5000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
 describe("what agent notices say", () => {
   const working = state({ agents: [agent(AgentStatus.WORKING, { title: "Fix the login redirect loop" })] });
   const after = (extra: MessageInitShape<typeof AgentSchema>, status = AgentStatus.IDLE, opts = {}, before = working) =>
@@ -189,6 +238,14 @@ describe("what agent notices say", () => {
   it("falls back to the kind and the first prompt line without a title", () => {
     const [n] = deriveNotices("", state({ agents: [agent(AgentStatus.WORKING)] }), state({ agents: [agent(AgentStatus.ERROR, { prompt: "Review the PR\nmore", updatedAtUnixMs: 11n })] }));
     expect(n).toMatchObject({ title: "Claude Code", verb: "Failed", detail: "Review the PR" });
+  });
+
+  it("never leaves a Finished row bare: says how the CLI exited", () => {
+    const before = state({ agents: [agent(AgentStatus.WORKING)] });
+    const [n] = deriveNotices("", before, state({ agents: [agent(AgentStatus.DONE, { updatedAtUnixMs: 11n })] }));
+    expect(n).toMatchObject({ title: "Claude Code", verb: "Finished", detail: "Exited" });
+    const exited = { ...state({ agents: [agent(AgentStatus.DONE, { updatedAtUnixMs: 11n })] }), sessions: new Map([["s1", create(SessionSchema, { id: "s1", state: SessionState.EXITED, exitCode: 0 })]]) };
+    expect(deriveNotices("", before, exited)[0]?.detail).toBe("Exited with code 0");
   });
 });
 

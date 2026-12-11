@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/coder/websocket"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
 
 // Subprotocol is the WebSocket subprotocol remote clients offer (with
@@ -21,6 +23,9 @@ type Origin struct {
 	DeviceID string
 	// Address is the remote network address.
 	Address string
+	// Forwarded: a host daemon forwarded the call for the device over its
+	// link (ClientFrame.forwarded_for); the device is not connected here.
+	Forwarded bool
 }
 
 type originKey struct{}
@@ -59,4 +64,31 @@ func (s *Server) HandlerFor(o Origin) http.Handler {
 		c := &conn{srv: s, ws: ws, streams: map[uint64]context.CancelFunc{}}
 		c.serve(WithOrigin(r.Context(), o))
 	})
+}
+
+// forwardedOrigin returns the context a frame runs in. A frame marked
+// forwarded_for on a local connection (a host's link: the host's proxy
+// reaches this daemon's local socket) runs as the paired device it names,
+// so every IsLocal and device check here applies to it unchanged. On a
+// paired device's own connection the mark is ignored: a device can neither
+// pass for another device nor, by leaving it out, for a local client (its
+// connection is not local). The mark can only lower privilege.
+func forwardedOrigin(ctx context.Context, f *avenv1.ClientFrame) context.Context {
+	ff := f.GetForwardedFor()
+	if ff == nil || !IsLocal(ctx) {
+		return ctx
+	}
+	return WithOrigin(ctx, Origin{Remote: true, DeviceID: ff.GetDeviceId(), Address: ff.GetAddress(), Forwarded: true})
+}
+
+// MarkForwarded sets f's forwarded_for from the caller ctx carries, before
+// f goes to another machine: a paired device's call stays that device's
+// call there. A local caller's frame is left as it is (unmarked, or marked
+// by the caller itself, which can only lower its privilege).
+func MarkForwarded(ctx context.Context, f *avenv1.ClientFrame) {
+	if IsLocal(ctx) {
+		return
+	}
+	o := OriginOf(ctx)
+	f.ForwardedFor = &avenv1.ForwardedFor{DeviceId: o.DeviceID, Address: o.Address}
 }

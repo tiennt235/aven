@@ -16,6 +16,7 @@ import (
 // sends one frame, then waits for cancel; open counts running streams and
 // lastID is the upstream id of the latest stream.
 type upstream struct {
+	srv      *rpc.Server
 	sock     string
 	open     atomic.Int32
 	lastID   atomic.Uint64
@@ -52,19 +53,20 @@ func startUpstream(t *testing.T) *upstream {
 		}
 		return ctx.Err()
 	})
-	u.sock = serve(t, srv)
+	u.srv, u.sock = srv, serve(t, srv)
 	return u
 }
 
 // routed sets up host daemon -> Service -> link -> upstream, with one
 // machine "m" attached to the link, and returns the host socket.
 type routed struct {
-	svc  *Service
-	up   *upstream
-	link *link
-	id   string
-	host string
-	conn net.Conn // the link's byte stream
+	svc     *Service
+	up      *upstream
+	link    *link
+	id      string
+	host    string
+	hostSrv *rpc.Server
+	conn    net.Conn // the link's byte stream
 }
 
 func newRouted(t *testing.T) *routed {
@@ -92,7 +94,7 @@ func newRouted(t *testing.T) *routed {
 	host := rpc.NewTestServer(t)
 	svc.Register(host)
 	host.SetRouter(svc)
-	return &routed{svc: svc, up: up, link: l, id: m.Id, host: serve(t, host), conn: conn}
+	return &routed{svc: svc, up: up, link: l, id: m.Id, host: serve(t, host), hostSrv: host, conn: conn}
 }
 
 func watch(id uint64, machine string) *avenv1.ClientFrame {

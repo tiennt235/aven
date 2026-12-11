@@ -33,6 +33,15 @@ none runs, it says to connect to the machine from the Aven app once.
 - The calls are the ones Settings › Remote access uses, and the daemon
   accepts them on its local socket only. A paired device can never turn
   remote access on, pair another device or revoke one.
+- A device paired with the host reaches remote machines through the host,
+  and stays a paired device there: the host marks every frame it forwards
+  for a device with that device (`ClientFrame.forwarded_for`), and the
+  remote serves a marked frame as that device's call. The mark is honoured
+  on the local socket only (where the host's link arrives) and can only
+  lower a call's rights; on a device's own connection it is ignored, and
+  the host overwrites it from the connection. A remote older than the
+  mark would see the host instead, so the host also refuses the
+  local-only calls it knows for devices before forwarding them.
 - `enable`, `pair` and `revoke` refuse when stdin is not a terminal: an
   agent's tool call has none, so an agent in an Aven terminal cannot run
   them unnoticed. The message says to run the command yourself.

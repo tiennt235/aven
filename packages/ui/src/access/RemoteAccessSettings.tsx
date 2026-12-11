@@ -354,12 +354,16 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
                 {formatCode(pairing.code)}
               </p>
               {unencrypted ? <p className="warn-text">Not a Tailscale address: this code travels unencrypted. Pair only over a VPN you trust.</p> : null}
+              {/* Not a live region: it would be read out every second.
+                  Screen readers hear the expiry only. */}
               {left > 0 ? (
-                <p className="quiet" aria-live="polite">
+                <p className="quiet">
                   Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
                 </p>
               ) : (
-                <p className="warn-text">This code expired.</p>
+                <p className="warn-text" role="status">
+                  This code expired.
+                </p>
               )}
               <div className="row">
                 {left === 0 ? (

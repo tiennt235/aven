@@ -30,6 +30,22 @@ type fakeTerms struct {
 	forgot  []string
 	closing []string
 	failErr error
+	ids     map[string]bool // every session created
+}
+
+// Get says how a session ended, as sessions.Manager does: a forgotten one
+// is not found; one CloseWhenExited marked ends CLOSED.
+func (f *fakeTerms) Get(id string) (*avenv1.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.ids[id] || slices.Contains(f.forgot, id) {
+		return nil, sessions.ErrNotFound
+	}
+	ses := &avenv1.Session{Id: id}
+	if slices.Contains(f.closing, id) {
+		ses.EndedBy = avenv1.SessionEndReason_SESSION_END_REASON_CLOSED
+	}
+	return ses, nil
 }
 
 func (f *fakeTerms) CloseWhenExited(id string) error {
@@ -39,7 +55,9 @@ func (f *fakeTerms) CloseWhenExited(id string) error {
 	return nil
 }
 
-func newFakeTerms() *fakeTerms { return &fakeTerms{outs: map[string]chan sessions.Output{}} }
+func newFakeTerms() *fakeTerms {
+	return &fakeTerms{outs: map[string]chan sessions.Output{}, ids: map[string]bool{}}
+}
 
 func (f *fakeTerms) Create(_ context.Context, o sessions.CreateOptions) (*avenv1.Session, error) {
 	f.mu.Lock()
@@ -49,6 +67,7 @@ func (f *fakeTerms) Create(_ context.Context, o sessions.CreateOptions) (*avenv1
 	}
 	f.created = append(f.created, o)
 	id := ids.New("ses")
+	f.ids[id] = true
 	f.outs[id] = make(chan sessions.Output, 16)
 	return &avenv1.Session{Id: id, WorktreeId: o.WorktreeID, Cwd: o.Cwd, Argv: o.Argv, AgentId: o.AgentID, Instant: o.Instant}, nil
 }

@@ -723,11 +723,13 @@ func (s *Service) track(id, sess string, activity bool, out <-chan sessions.Outp
 				return
 			}
 			if o.Exited {
-				// TODO(child-close): a session closed on purpose through
-				// kill_session (Session.ended_by == CLOSED, once that lands)
-				// is also ended_on_purpose, whatever its exit code.
+				// Closed on purpose through kill_session (the app's Stop,
+				// `aven terminal close`: Session.ended_by CLOSED) ends it on
+				// purpose too, whatever its exit code.
 				if s.takeStopping(id) {
 					s.finish(ctx, id, sess, "stopped", avenv1.AgentStatus_AGENT_STATUS_DONE, true)
+				} else if s.closedOnPurpose(sess) {
+					s.finish(ctx, id, sess, "closed", avenv1.AgentStatus_AGENT_STATUS_DONE, true)
 				} else if o.ExitCode == 0 {
 					s.finish(ctx, id, sess, "", avenv1.AgentStatus_AGENT_STATUS_DONE, false)
 				} else {
@@ -764,17 +766,36 @@ func (s *Service) setStopping(id string, on bool) {
 	}
 }
 
+// sessionGetter is the part of sessions.Manager that says how a session
+// ended; test fakes may leave it out.
+type sessionGetter interface {
+	Get(id string) (*avenv1.Session, error)
+}
+
 // forgotten reports whether session id is gone from the terminals (its
 // tab was closed), as opposed to only this watcher being dropped.
 func (s *Service) forgotten(id string) bool {
-	g, ok := s.terms.(interface {
-		Get(id string) (*avenv1.Session, error)
-	})
+	g, ok := s.terms.(sessionGetter)
 	if !ok {
 		return false
 	}
 	_, err := g.Get(id)
 	return errors.Is(err, sessions.ErrNotFound)
+}
+
+// closedOnPurpose reports whether exited session id was closed on purpose:
+// ended_by CLOSED (kill_session, `aven terminal close`), or already
+// forgotten.
+func (s *Service) closedOnPurpose(id string) bool {
+	g, ok := s.terms.(sessionGetter)
+	if !ok {
+		return false
+	}
+	ses, err := g.Get(id)
+	if errors.Is(err, sessions.ErrNotFound) {
+		return true
+	}
+	return err == nil && ses.GetEndedBy() == avenv1.SessionEndReason_SESSION_END_REASON_CLOSED
 }
 
 // takeStopping reports whether stop_agent ended id, and forgets it.

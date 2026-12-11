@@ -210,3 +210,26 @@ func TestNoticeFields(t *testing.T) {
 		t.Fatalf("codex: %v %q %q", got.Status, got.StatusDetail, got.Title)
 	}
 }
+
+// A terminal closed on purpose (kill_session: the app's Stop, `aven
+// terminal close`; Session.ended_by CLOSED) ends its agent on purpose,
+// whatever the exit code the signal gave; an exit of its own does not.
+func TestClosedSessionEndsOnPurpose(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	a := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindClaudeCode})
+	if err := f.terms.CloseWhenExited(a.SessionId); err != nil {
+		t.Fatal(err)
+	}
+	f.terms.Kill(a.SessionId) // exits 129
+	got := f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_DONE)
+	if !got.EndedOnPurpose || got.StatusDetail != "closed" {
+		t.Fatalf("closed: on purpose %v, %q", got.EndedOnPurpose, got.StatusDetail)
+	}
+
+	b := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindClaudeCode})
+	f.terms.exit(b.SessionId, 3)
+	if got = f.waitStatus(t, b.Id, avenv1.AgentStatus_AGENT_STATUS_ERROR); got.EndedOnPurpose {
+		t.Fatal("an exit of its own counted as on purpose")
+	}
+}

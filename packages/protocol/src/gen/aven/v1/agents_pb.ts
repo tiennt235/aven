@@ -273,7 +273,9 @@ export type Agent = Message<"aven.v1.Agent"> & {
 
   /**
    * The run was ended on purpose: stop_agent (the app's Stop, `aven agent
-   * stop`, an orchestration stop) or its terminal forgotten while it ran.
+   * stop`, an orchestration stop), its terminal closed (Session.ended_by
+   * CLOSED: kill_session, `aven terminal close`; status DONE "closed"), or
+   * its terminal forgotten while it ran.
    * Clients do not announce such an end as "finished". Cleared on restart.
    *
    * @generated from field: bool ended_on_purpose = 25;

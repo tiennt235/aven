@@ -44,15 +44,16 @@ func TestFilterInterfaces(t *testing.T) {
 		{name: "utun4", up: true, addrs: addrs("10.8.0.2")},
 		{name: "weird", up: true, addrs: addrs("0.0.0.0", "::")},
 	}
-	got := filterInterfaces(raw, false)
+	got := filterInterfaces(raw, false, nil)
 	want := map[string]struct {
 		addrs string
 		ts    bool
 	}{
 		"tailscale0": {"100.101.102.103 fd7a:115c:a1e0::1", true},
 		"en0":        {"192.168.1.5", false},
-		"utun3":      {"100.88.1.2", true},
-		"utun4":      {"10.8.0.2", false},
+		// 100.64.0.0/10 alone: WARP, carrier NAT or another VPN.
+		"utun3": {"100.88.1.2", false},
+		"utun4": {"10.8.0.2", false},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("interfaces = %v", got)
@@ -63,7 +64,7 @@ func TestFilterInterfaces(t *testing.T) {
 			t.Errorf("%s: %v, want %+v", ni.GetName(), ni, w)
 		}
 	}
-	if withLo := filterInterfaces(raw, true); !hasAddress(withLo, "127.0.0.1") {
+	if withLo := filterInterfaces(raw, true, nil); !hasAddress(withLo, "127.0.0.1") {
 		t.Fatal("loopback missing when allowed")
 	}
 }
@@ -280,12 +281,13 @@ func TestTailscaleOnlyByDefault(t *testing.T) {
 		t.Fatalf("opt-in off while disabled: %v", ra)
 	}
 
-	// A Tailscale address needs no opt-in: by range, or a tailscale* name.
+	// A Tailscale address needs no opt-in: one the interfaces mark (by
+	// range with evidence, or a tailscale* name); never an unlisted one.
 	f.setInterfaces(nil)
-	if !isTailscaleBind(nil, "100.101.102.103") || !isTailscaleBind(nil, "fd7a:115c:a1e0::5") || isTailscaleBind(nil, "192.168.1.5") {
-		t.Fatal("isTailscaleBind by range")
+	if isTailscaleBind(nil, "100.101.102.103") || isTailscaleBind(nil, "fd7a:115c:a1e0::5") || isTailscaleBind(nil, "192.168.1.5") {
+		t.Fatal("isTailscaleBind of an address no interface has")
 	}
-	named := filterInterfaces([]rawInterface{{name: "tailscale0", up: true, addrs: addrs("10.77.0.2")}}, false)
+	named := filterInterfaces([]rawInterface{{name: "tailscale0", up: true, addrs: addrs("10.77.0.2")}}, false, nil)
 	if !isTailscaleBind(named, "10.77.0.2") || isTailscaleBind(named, "10.77.0.3") {
 		t.Fatal("isTailscaleBind by interface name")
 	}

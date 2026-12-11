@@ -22,13 +22,21 @@ const (
 )
 
 type NetworkInterface struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Name      string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Addresses []string               `protobuf:"bytes,2,rep,name=addresses,proto3" json:"addresses,omitempty"`
-	// 100.64.0.0/10 or fd7a:115c:a1e0::/48 address, or a tailscale* name.
-	IsTailscale   bool `protobuf:"varint,3,opt,name=is_tailscale,json=isTailscale,proto3" json:"is_tailscale,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// IPv4 first, then IPv6.
+	Addresses []string `protobuf:"bytes,2,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	// Set when tailscale_addresses is not empty. For older clients: new
+	// ones read tailscale_addresses, which marks addresses, not interfaces.
+	IsTailscale bool `protobuf:"varint,3,opt,name=is_tailscale,json=isTailscale,proto3" json:"is_tailscale,omitempty"`
+	// The addresses that are Tailscale's: ones the local Tailscale reports
+	// (`tailscale ip`), any in fd7a:115c:a1e0::/48, a 100.64.0.0/10 address
+	// on an interface that also has one of those or is named tailscale*,
+	// and every address of a tailscale* interface. A 100.64.0.0/10 address
+	// alone is not enough: Cloudflare WARP and carrier NAT use that range.
+	TailscaleAddresses []string `protobuf:"bytes,4,rep,name=tailscale_addresses,json=tailscaleAddresses,proto3" json:"tailscale_addresses,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NetworkInterface) Reset() {
@@ -80,6 +88,13 @@ func (x *NetworkInterface) GetIsTailscale() bool {
 		return x.IsTailscale
 	}
 	return false
+}
+
+func (x *NetworkInterface) GetTailscaleAddresses() []string {
+	if x != nil {
+		return x.TailscaleAddresses
+	}
+	return nil
 }
 
 type RemoteAccess struct {
@@ -599,11 +614,12 @@ var File_aven_v1_access_proto protoreflect.FileDescriptor
 
 const file_aven_v1_access_proto_rawDesc = "" +
 	"\n" +
-	"\x14aven/v1/access.proto\x12\aaven.v1\"g\n" +
+	"\x14aven/v1/access.proto\x12\aaven.v1\"\x98\x01\n" +
 	"\x10NetworkInterface\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\taddresses\x18\x02 \x03(\tR\taddresses\x12!\n" +
-	"\fis_tailscale\x18\x03 \x01(\bR\visTailscale\"\xf4\x01\n" +
+	"\fis_tailscale\x18\x03 \x01(\bR\visTailscale\x12/\n" +
+	"\x13tailscale_addresses\x18\x04 \x03(\tR\x12tailscaleAddresses\"\xf4\x01\n" +
 	"\fRemoteAccess\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x12\n" +

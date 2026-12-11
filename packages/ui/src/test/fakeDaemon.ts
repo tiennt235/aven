@@ -285,7 +285,7 @@ export class FakeDaemon {
   remoteAccess: RemoteAccess = create(RemoteAccessSchema, {
     interfaces: [
       { name: "en0", addresses: ["192.168.1.20"] },
-      { name: "tailscale0", addresses: ["100.101.102.103"], isTailscale: true },
+      { name: "tailscale0", addresses: ["100.101.102.103"], isTailscale: true, tailscaleAddresses: ["100.101.102.103"] },
     ],
   });
   readonly devices = new Map<string, Device>();
@@ -1531,7 +1531,7 @@ export class FakeDaemon {
         const v = x.value;
         // Like avend: a non-Tailscale address needs the opt-in, and the
         // opt-in cannot go off under a listener on such an address.
-        const ts = this.remoteAccess.interfaces.some((i) => i.isTailscale && i.addresses.includes(v.bindAddress));
+        const ts = this.remoteAccess.interfaces.some((i) => i.tailscaleAddresses.includes(v.bindAddress));
         if (v.enabled && !ts && !v.allowNonTailscale) {
           const cur = this.remoteAccess;
           if (cur.enabled && cur.allowNonTailscale && cur.bindAddress === v.bindAddress)

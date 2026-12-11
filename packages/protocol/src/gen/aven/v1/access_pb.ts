@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/access.proto.
  */
 export const file_aven_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FjY2Vzcy5wcm90bxIHYXZlbi52MSJJChBOZXR3b3JrSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSEQoJYWRkcmVzc2VzGAIgAygJEhQKDGlzX3RhaWxzY2FsZRgDIAEoCCKsAQoMUmVtb3RlQWNjZXNzEg8KB2VuYWJsZWQYASABKAgSFAoMYmluZF9hZGRyZXNzGAIgASgJEgwKBHBvcnQYAyABKA0SDAoEdXJscxgEIAMoCRItCgppbnRlcmZhY2VzGAUgAygLMhkuYXZlbi52MS5OZXR3b3JrSW50ZXJmYWNlEg0KBWVycm9yGAYgASgJEhsKE2FsbG93X25vbl90YWlsc2NhbGUYByABKAgiGAoWR2V0UmVtb3RlQWNjZXNzUmVxdWVzdCJqChZTZXRSZW1vdGVBY2Nlc3NSZXF1ZXN0Eg8KB2VuYWJsZWQYASABKAgSFAoMYmluZF9hZGRyZXNzGAIgASgJEgwKBHBvcnQYAyABKA0SGwoTYWxsb3dfbm9uX3RhaWxzY2FsZRgEIAEoCCJACgdQYWlyaW5nEgwKBGNvZGUYASABKAkSCwoDdXJsGAIgASgJEhoKEmV4cGlyZXNfYXRfdW5peF9tcxgDIAEoAyIwChRDcmVhdGVQYWlyaW5nUmVxdWVzdBIYChBkZXZpY2VfbmFtZV9oaW50GAEgASgJIm4KBkRldmljZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhkKEXBhaXJlZF9hdF91bml4X21zGAMgASgDEhkKEWxhc3Rfc2Vlbl91bml4X21zGAQgASgDEhQKDGxhc3RfYWRkcmVzcxgFIAEoCSIuCgpEZXZpY2VMaXN0EiAKB2RldmljZXMYASADKAsyDy5hdmVuLnYxLkRldmljZSIUChJMaXN0RGV2aWNlc1JlcXVlc3QiKAoTUmV2b2tlRGV2aWNlUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAlCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
+  fileDesc("ChRhdmVuL3YxL2FjY2Vzcy5wcm90bxIHYXZlbi52MSJmChBOZXR3b3JrSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSEQoJYWRkcmVzc2VzGAIgAygJEhQKDGlzX3RhaWxzY2FsZRgDIAEoCBIbChN0YWlsc2NhbGVfYWRkcmVzc2VzGAQgAygJIqwBCgxSZW1vdGVBY2Nlc3MSDwoHZW5hYmxlZBgBIAEoCBIUCgxiaW5kX2FkZHJlc3MYAiABKAkSDAoEcG9ydBgDIAEoDRIMCgR1cmxzGAQgAygJEi0KCmludGVyZmFjZXMYBSADKAsyGS5hdmVuLnYxLk5ldHdvcmtJbnRlcmZhY2USDQoFZXJyb3IYBiABKAkSGwoTYWxsb3dfbm9uX3RhaWxzY2FsZRgHIAEoCCIYChZHZXRSZW1vdGVBY2Nlc3NSZXF1ZXN0ImoKFlNldFJlbW90ZUFjY2Vzc1JlcXVlc3QSDwoHZW5hYmxlZBgBIAEoCBIUCgxiaW5kX2FkZHJlc3MYAiABKAkSDAoEcG9ydBgDIAEoDRIbChNhbGxvd19ub25fdGFpbHNjYWxlGAQgASgIIkAKB1BhaXJpbmcSDAoEY29kZRgBIAEoCRILCgN1cmwYAiABKAkSGgoSZXhwaXJlc19hdF91bml4X21zGAMgASgDIjAKFENyZWF0ZVBhaXJpbmdSZXF1ZXN0EhgKEGRldmljZV9uYW1lX2hpbnQYASABKAkibgoGRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSGQoRcGFpcmVkX2F0X3VuaXhfbXMYAyABKAMSGQoRbGFzdF9zZWVuX3VuaXhfbXMYBCABKAMSFAoMbGFzdF9hZGRyZXNzGAUgASgJIi4KCkRldmljZUxpc3QSIAoHZGV2aWNlcxgBIAMoCzIPLmF2ZW4udjEuRGV2aWNlIhQKEkxpc3REZXZpY2VzUmVxdWVzdCIoChNSZXZva2VEZXZpY2VSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * @generated from message aven.v1.NetworkInterface
@@ -22,16 +22,30 @@ export type NetworkInterface = Message<"aven.v1.NetworkInterface"> & {
   name: string;
 
   /**
+   * IPv4 first, then IPv6.
+   *
    * @generated from field: repeated string addresses = 2;
    */
   addresses: string[];
 
   /**
-   * 100.64.0.0/10 or fd7a:115c:a1e0::/48 address, or a tailscale* name.
+   * Set when tailscale_addresses is not empty. For older clients: new
+   * ones read tailscale_addresses, which marks addresses, not interfaces.
    *
    * @generated from field: bool is_tailscale = 3;
    */
   isTailscale: boolean;
+
+  /**
+   * The addresses that are Tailscale's: ones the local Tailscale reports
+   * (`tailscale ip`), any in fd7a:115c:a1e0::/48, a 100.64.0.0/10 address
+   * on an interface that also has one of those or is named tailscale*,
+   * and every address of a tailscale* interface. A 100.64.0.0/10 address
+   * alone is not enough: Cloudflare WARP and carrier NAT use that range.
+   *
+   * @generated from field: repeated string tailscale_addresses = 4;
+   */
+  tailscaleAddresses: string[];
 };
 
 /**

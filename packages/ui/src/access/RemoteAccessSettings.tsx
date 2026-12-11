@@ -28,28 +28,33 @@ interface Choice {
   tailscale: boolean;
 }
 
+/** The interface's Tailscale addresses. An older daemon marks whole interfaces only. */
+function tailscaleAddresses(i: NetworkInterface): string[] {
+  return i.tailscaleAddresses.length > 0 || !i.isTailscale ? i.tailscaleAddresses : i.addresses;
+}
+
 /**
  * Bind choices: Tailscale addresses only, unless the user allowed others;
  * then those follow, each marked unencrypted (the listener is plain HTTP).
+ * IPv4 before IPv6 in each group: phones and typed URLs handle it better,
+ * and the first choice is the default.
  */
 export function bindChoices(ifs: NetworkInterface[], allowNonTailscale = false): Choice[] {
-  const sorted = [...ifs].filter((i) => allowNonTailscale || i.isTailscale).sort((a, b) => Number(b.isTailscale) - Number(a.isTailscale));
-  return sorted.flatMap((i) =>
-    i.addresses.map((address) => ({
+  const all = ifs.flatMap((i) => {
+    const ts = new Set(tailscaleAddresses(i));
+    return i.addresses.map((address) => ({
       address,
-      label: `${address} — ${i.name} (${i.isTailscale ? "Tailscale" : "unencrypted"})`,
-      tailscale: i.isTailscale,
-    })),
-  );
+      label: `${address} — ${i.name} (${ts.has(address) ? "Tailscale" : "unencrypted"})`,
+      tailscale: ts.has(address),
+    }));
+  });
+  const rank = (c: Choice) => (c.tailscale ? 0 : 2) + (c.address.includes(":") ? 1 : 0);
+  return all.filter((c) => allowNonTailscale || c.tailscale).sort((a, b) => rank(a) - rank(b));
 }
 
-/** Whether addr is a Tailscale address: in its ranges, or on an interface counted as Tailscale. */
+/** Whether addr is one of the addresses the daemon marks as Tailscale's. */
 export function isTailscaleAddress(ifs: NetworkInterface[], addr: string): boolean {
-  const a = addr.toLowerCase();
-  const v4 = /^100\.(\d+)\.\d+\.\d+$/.exec(a);
-  if (v4 && Number(v4[1]) >= 64 && Number(v4[1]) <= 127) return true;
-  if (/^fd7a:115c:a1e0:/.test(a)) return true;
-  return ifs.some((i) => i.isTailscale && i.addresses.includes(addr));
+  return ifs.some((i) => tailscaleAddresses(i).includes(addr));
 }
 
 function message(e: unknown): string {
@@ -202,7 +207,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   }
 
   const listening = ra.urls.length > 0;
-  const hasTailscale = ra.interfaces.some((i) => i.isTailscale);
+  const hasTailscale = ra.interfaces.some((i) => tailscaleAddresses(i).length > 0);
   // Listening off Tailscale: the pairing view repeats the warning.
   const unencrypted = listening && !isTailscaleAddress(ra.interfaces, ra.bindAddress);
   // Only while the device is still listed: revoked elsewhere, it goes too.

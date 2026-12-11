@@ -23,7 +23,7 @@ class FakeAccess implements RemoteAccessClient {
   ra: RemoteAccess = create(RemoteAccessSchema, {
     interfaces: [
       create(NetworkInterfaceSchema, { name: "en0", addresses: ["192.168.1.20"] }),
-      create(NetworkInterfaceSchema, { name: "tailscale0", addresses: ["100.101.102.103"], isTailscale: true }),
+      create(NetworkInterfaceSchema, { name: "tailscale0", addresses: ["100.101.102.103"], isTailscale: true, tailscaleAddresses: ["100.101.102.103"] }),
     ],
   });
   devices: Device[] = [create(DeviceSchema, { id: "dev_1", name: "Old tablet", lastSeenUnixMs: BigInt(NOW - 3 * 3600_000), lastAddress: "100.90.1.1:51234" })];
@@ -35,7 +35,7 @@ class FakeAccess implements RemoteAccessClient {
   getRemoteAccess = async () => this.ra;
   setRemoteAccess = async (req: Partial<SetRemoteAccessRequest>) => {
     this.sets.push(req);
-    const ts = this.ra.interfaces.some((i) => i.isTailscale && i.addresses.includes(req.bindAddress ?? ""));
+    const ts = isTailscaleAddress(this.ra.interfaces, req.bindAddress ?? "");
     if (req.enabled && !ts && !req.allowNonTailscale) {
       if (this.ra.enabled && this.ra.allowNonTailscale && this.ra.bindAddress === req.bindAddress)
         throw new Error(`remote access is on at ${req.bindAddress}, which is not a Tailscale address; pick a Tailscale address or turn remote access off first`);
@@ -314,10 +314,35 @@ describe("RemoteAccessSettings", () => {
     expect(ago(0, NOW)).toBe("never");
     expect(ago(NOW - 5 * 60_000, NOW)).toBe("5 min ago");
     expect(bindChoices([])).toEqual([]);
-    expect(isTailscaleAddress([], "100.64.0.1")).toBe(true);
-    expect(isTailscaleAddress([], "100.128.0.1")).toBe(false);
-    expect(isTailscaleAddress([], "fd7a:115c:a1e0::9")).toBe(true);
+    // Only the addresses the daemon marks; a range alone says nothing.
+    expect(isTailscaleAddress([], "100.64.0.1")).toBe(false);
+    expect(isTailscaleAddress([], "fd7a:115c:a1e0::9")).toBe(false);
+    // An older daemon marks whole interfaces.
     expect(isTailscaleAddress([create(NetworkInterfaceSchema, { name: "tailscale0", addresses: ["10.7.0.2"], isTailscale: true })], "10.7.0.2")).toBe(true);
+  });
+
+  it("marks addresses, not interfaces, and puts Tailscale IPv4 first (WARP beside Tailscale on a Mac)", () => {
+    const ifs = [
+      create(NetworkInterfaceSchema, { name: "utun0", addresses: ["100.96.0.39", "2606:4700:cf1:1000::27"] }),
+      create(NetworkInterfaceSchema, {
+        name: "utun7",
+        addresses: ["100.66.254.69", "fd7a:115c:a1e0::f501:febf"],
+        isTailscale: true,
+        tailscaleAddresses: ["fd7a:115c:a1e0::f501:febf", "100.66.254.69"],
+      }),
+      create(NetworkInterfaceSchema, { name: "en0", addresses: ["fd00::5", "192.168.1.20"] }),
+    ];
+    expect(bindChoices(ifs).map((c) => c.label)).toEqual(["100.66.254.69 — utun7 (Tailscale)", "fd7a:115c:a1e0::f501:febf — utun7 (Tailscale)"]);
+    expect(bindChoices(ifs, true).map((c) => c.address)).toEqual([
+      "100.66.254.69",
+      "fd7a:115c:a1e0::f501:febf",
+      "100.96.0.39",
+      "192.168.1.20",
+      "2606:4700:cf1:1000::27",
+      "fd00::5",
+    ]);
+    expect(isTailscaleAddress(ifs, "100.96.0.39")).toBe(false);
+    expect(isTailscaleAddress(ifs, "100.66.254.69")).toBe(true);
   });
 
   it("encodes long IPv6 pairing URLs that phones can read", () => {

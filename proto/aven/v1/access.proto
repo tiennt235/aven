@@ -14,9 +14,17 @@ option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 
 message NetworkInterface {
   string name = 1;
+  // IPv4 first, then IPv6.
   repeated string addresses = 2;
-  // 100.64.0.0/10 or fd7a:115c:a1e0::/48 address, or a tailscale* name.
+  // Set when tailscale_addresses is not empty. For older clients: new
+  // ones read tailscale_addresses, which marks addresses, not interfaces.
   bool is_tailscale = 3;
+  // The addresses that are Tailscale's: ones the local Tailscale reports
+  // (`tailscale ip`), any in fd7a:115c:a1e0::/48, a 100.64.0.0/10 address
+  // on an interface that also has one of those or is named tailscale*,
+  // and every address of a tailscale* interface. A 100.64.0.0/10 address
+  // alone is not enough: Cloudflare WARP and carrier NAT use that range.
+  repeated string tailscale_addresses = 4;
 }
 
 message RemoteAccess {

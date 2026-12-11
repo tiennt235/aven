@@ -14,6 +14,7 @@ Usage: aven <group> <command> [flags] [--json]
   orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
   skills         list | get aven-cli | get orchestration
   access         status | enable | disable | pair | devices | revoke   (remote access for phones)
+  telegram       status | setup | pair | unpair | enable | disable       (the Telegram bot)
 
 Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven-cli`" + ` for the guide.
 --json prints the answer as JSON on stdout; errors go to stderr with exit status 1.
@@ -72,6 +73,21 @@ aven access revoke <device> [--yes]
   pairs or the offer expires (exit status 2; Ctrl+C withdraws it).
   A device is an id or a name. enable, pair and revoke need a terminal:
   run them yourself, not through an agent.
+`,
+	"telegram": `aven telegram status
+aven telegram setup [--notifications-only]
+aven telegram pair
+aven telegram unpair <user> [--yes]
+aven telegram enable [--notifications-only | --full]
+aven telegram disable
+  The Telegram bridge of this machine's daemon, like Settings › Telegram
+  (docs/telegram.md). setup asks for the bot token from @BotFather (not
+  echoed); use one bot per machine. pair prints a t.me link, the
+  /start code and a QR code, then waits until you send it (exit status 2
+  when the code expires; Ctrl+C withdraws it). A user is the paired
+  user's id, @username or name. setup, pair, unpair and enable need a
+  terminal: run them yourself, not through an agent. Telegram bot
+  messages are not end-to-end encrypted.
 `,
 	"skills": `aven skills list
 aven skills get aven-cli|orchestration

@@ -14,6 +14,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24
 	golang.org/x/crypto v0.60.0
 	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0

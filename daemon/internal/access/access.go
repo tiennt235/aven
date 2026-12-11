@@ -474,6 +474,16 @@ func remoteAccessFrame(ra *avenv1.RemoteAccess) *avenv1.ServerFrame {
 	return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_RemoteAccess{RemoteAccess: ra}}
 }
 
+// URL is the address paired devices open while the listener is up, else "".
+func (s *Service) URL() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lis == nil {
+		return ""
+	}
+	return s.lis.origin + "/"
+}
+
 // RemoteAccess returns the settings, live state and candidate interfaces.
 func (s *Service) RemoteAccess() (*avenv1.RemoteAccess, error) {
 	return s.remoteAccess(context.Background(), false)

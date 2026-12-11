@@ -240,7 +240,7 @@ export function Home({
           </section>
         </aside>
       </div>
-      <SessionsTable entries={shown} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onRestart={onRestartAgent} onAll={() => onView({ kind: "agents" })} />
+      <SessionsTable entries={shown} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onRestart={onRestartAgent} />
     </div>
   );
 }

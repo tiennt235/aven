@@ -27,7 +27,7 @@ export interface AssistantPanelProps {
   onProviders: () => void;
   /** The @ picker's items; without it "@" is plain text. */
   mentions?: MentionSource;
-  /** save_agent_profile cards: Save on the machine (machineId "" is the host) and Edit… in the Agent profiles page. */
+  /** save_agent_profile cards: Save on the machine (machineId "" is the host) and Edit in Agents on the Agents page. */
   profiles?: {
     save: (machineId: string, profile: AgentProfile, create: boolean) => Promise<void>;
     edit: (machineId: string, profile: AgentProfile, replace: boolean) => void;
@@ -227,7 +227,7 @@ function CliPill({ cli, kinds, notLoggedIn, machine, onProviders }: { cli: strin
     <button
       type="button"
       className={`tag asst-cli ${state ? "warn" : ""}`}
-      title={`${kind?.installed ? `${kind.command} ${kind.version || "(version unknown)"}${machine ? ` on ${machine}` : ""} · open` : "Open"} Agents › Providers`}
+      title={`${kind?.installed ? `${kind.command} ${kind.version || "(version unknown)"}${machine ? ` on ${machine}` : ""} · open` : "Open"} Settings › Agents`}
       onClick={onProviders}
     >
       <KindIcon kind={cli || "claude-code"} size={12} />

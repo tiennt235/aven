@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Bot, FolderPlus, GitBranchPlus, Plus, SquareTerminal, Terminal, UserRoundPlus, type LucideIcon } from "lucide-react";
+import { Bot, BotPlus, FolderPlus, GitBranchPlus, Plus, SquareTerminal, Terminal, type LucideIcon } from "lucide-react";
 import type { Agent, Project, Session, Worktree } from "@aven/protocol";
 import { startSkipsPrompts } from "../agents/SkipsPrompts.js";
 import { describeError } from "../errors.js";
@@ -49,7 +49,7 @@ type Open = { kind: "worktree" } | { kind: "agent"; worktree: Worktree } | null;
 
 /**
  * The quick-create actions (new worktree, start agent, new terminal,
- * instant session, new profile, add project) for the sidebar's + menu and
+ * instant session, new agent, add project) for the sidebar's + menu and
  * the command palette, and the dialog the open one shows. Each reuses the
  * form or call the rest of the app already has.
  */
@@ -100,7 +100,7 @@ export function useQuickCreate(ctx: QuickCreateContext): { actions: CreateAction
       reason: ctx.hostConnected ? undefined : "This computer's daemon is not connected",
       run: ctx.startInstant,
     },
-    { id: "new-profile", label: "New agent profile…", icon: UserRoundPlus, run: ctx.newProfile },
+    { id: "new-profile", label: "New agent…", icon: BotPlus, run: ctx.newProfile },
     {
       id: "add-project",
       label: "Add project…",
@@ -171,7 +171,7 @@ export function StartAgentForm({
   };
   if (state.errors.agentKinds) return <p className="form-error">{state.errors.agentKinds}</p>;
   if (!state.agentKinds) return <p className="muted">Loading…</p>;
-  if (!kinds.some((k) => k.installed)) return <p className="muted">No agent CLI is installed on this machine. Agents › Providers lists what the daemon looked for.</p>;
+  if (!kinds.some((k) => k.installed)) return <p className="muted">No agent CLI is installed on this machine. Settings › Agents lists what the daemon looked for.</p>;
   return (
     <form className="create-form" onSubmit={submit} aria-label="Start agent">
       <label className="create-field">

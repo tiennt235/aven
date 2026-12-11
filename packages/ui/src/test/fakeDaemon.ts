@@ -1,5 +1,7 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
+  AgentPermission,
+  SkillSource,
   AgentKindSchema,
   AgentSettingsSchema,
   AgentSchema,
@@ -279,6 +281,11 @@ export class FakeDaemon {
 
   // --- agent profiles (M7) and remote access (M9) ---
   readonly profiles = new Map<string, AgentProfile>();
+  /** Agent memory files by agent name (get_agent_memory, set_agent_memory). */
+  readonly memories = new Map<string, string>();
+  /** ~/.aven/skills and ~/.claude/skills on this machine (list_skill_choices). */
+  librarySkills: { name: string; description: string }[] = [];
+  claudeSkills: { name: string; description: string }[] = [];
   /** What list_profile_templates answers; like the daemon's, never written. */
   profileTemplates: AgentProfile[] = [
     create(AgentProfileSchema, {
@@ -508,9 +515,14 @@ export class FakeDaemon {
     this.emit({ case: "agentUpserted", value: next });
   }
 
-  /** Claude Code and Codex name their skip-permissions flag, as avend does, unless the kind says otherwise. */
+  /**
+   * Claude Code and Codex name their skip-permissions flag, as avend does, unless the kind says otherwise; the
+   * agent CLIs list the permissions avend's kindPermissions gives them (auto only for an installed Claude Code).
+   */
   setKinds(kinds: MessageInitShape<typeof AgentKindSchema>[]): void {
-    this.kinds = kinds.map((k) => create(AgentKindSchema, { skipPermissionsFlag: SKIP_FLAGS[k.id ?? ""] ?? "", ...k }));
+    const perms = (id: string, installed: boolean) =>
+      id === "shell" ? [] : [AgentPermission.ASK, AgentPermission.ACCEPT_EDITS, ...(id === "claude-code" && installed ? [AgentPermission.AUTO] : []), AgentPermission.FULL];
+    this.kinds = kinds.map((k) => create(AgentKindSchema, { skipPermissionsFlag: SKIP_FLAGS[k.id ?? ""] ?? "", permissions: perms(k.id ?? "", k.installed ?? false), ...k }));
   }
 
   /** Appends PTY output and sends it to every attached client. */
@@ -870,7 +882,7 @@ export class FakeDaemon {
   }
 
   addProfile(p: MessageInitShape<typeof AgentProfileSchema> & { name: string }): AgentProfile {
-    const prof = create(AgentProfileSchema, { kind: "claude-code", path: `/home/dev/.aven/profiles/${p.name}.yaml`, ...p });
+    const prof = create(AgentProfileSchema, { kind: "claude-code", path: `/home/dev/.aven/profiles/${p.name}.yaml`, memoryPath: `/home/dev/.aven/profiles/memory/${p.name}/MEMORY.md`, ...p });
     this.profiles.set(prof.name, prof);
     this.fs.put(prof.path, `name: ${prof.name}\nkind: ${prof.kind}\n${prof.model ? `model: ${prof.model}\n` : ""}${prof.description ? `description: ${prof.description}\n` : ""}`);
     return prof;
@@ -1570,7 +1582,28 @@ export class FakeDaemon {
         const p = this.profiles.get(x.value.name);
         if (!p) throw new Fail(ErrorCode.NOT_FOUND, `profile "${x.value.name}" not found`);
         this.profiles.delete(p.name);
+        this.memories.delete(p.name);
         return ok;
+      }
+      case "listSkillChoices": {
+        const skills = [
+          { name: "aven-cli", description: "Worktrees, terminals and agents in Aven through the aven command.", source: SkillSource.AVEN },
+          { name: "orchestration", description: "Start worker agents in Aven worktrees, message them and get their results back.", source: SkillSource.AVEN },
+          ...this.librarySkills.map((s) => ({ ...s, source: SkillSource.LIBRARY, path: `/home/dev/.aven/skills/${s.name}` })),
+          ...this.claudeSkills.map((s) => ({ ...s, source: SkillSource.CLAUDE_USER, path: `/home/dev/.claude/skills/${s.name}` })),
+        ];
+        return { case: "skillChoiceList", value: { skills, libraryDir: "/home/dev/.aven/skills" } };
+      }
+      case "getAgentMemory":
+      case "setAgentMemory": {
+        const name = x.value.name;
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Fail(ErrorCode.INVALID_ARGUMENT, `invalid profile name "${name}"`);
+        if (x.case === "setAgentMemory") {
+          if (x.value.content.length > 16384) throw new Fail(ErrorCode.INVALID_ARGUMENT, `memory is ${x.value.content.length} bytes; the limit is 16384`);
+          if (x.value.content) this.memories.set(name, x.value.content);
+          else this.memories.delete(name);
+        }
+        return { case: "agentMemory", value: { name, path: `/home/dev/.aven/profiles/memory/${name}/MEMORY.md`, content: this.memories.get(name) ?? "", limitBytes: 16384 } };
       }
       case "previewAgentProfile": {
         const p = this.profiles.get(x.value.name);

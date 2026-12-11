@@ -372,5 +372,5 @@ export function actionResult(a: AssistantAction): { summary: string; link: AppLi
 }
 
 /** Button text for a result link. */
-export const linkLabel = (l: AppLink) => (l.kind === "page" && l.id === "profiles" ? "Open agent profiles" : linkLabels[l.kind]);
+export const linkLabel = (l: AppLink) => (l.kind === "page" && l.id === "profiles" ? "Open Agents" : linkLabels[l.kind]);
 const linkLabels: Record<AppLink["kind"], string> = { project: "Open project", worktree: "Open worktree", agent: "Open agent", pr: "Open pull request", note: "Open note", page: "Open page" };

@@ -41,7 +41,7 @@ describe("navigation", () => {
     await within(sidebar()).findByText("fix-login");
     const nav = destinations();
     const home = within(nav).getByRole("button", { name: "Home Needs you: 1 agent waiting for input" });
-    expect(within(nav).getAllByRole("button")).toEqual([home, within(nav).getByRole("button", { name: "Machines" }), within(nav).getByRole("button", { name: "Agent profiles" })]);
+    expect(within(nav).getAllByRole("button")).toEqual([home, within(nav).getByRole("button", { name: "Machines" }), within(nav).getByRole("button", { name: "Agents" })]);
     expect(home.getAttribute("aria-current")).toBe("page");
 
     press({ key: "2", code: "Digit2", ctrlKey: true });
@@ -222,7 +222,7 @@ describe("navigation", () => {
     const { d } = seeded();
     start(d);
     await within(sidebar()).findByText("fix-login");
-    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agent profiles"]);
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agents"]);
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
     press({ key: "ArrowDown", altKey: true });
     await waitFor(() => expect(shownWorktree()).toBe("main"));
@@ -235,7 +235,7 @@ describe("navigation", () => {
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
     // The rail: Home, Machines, Agent profiles, then the Projects icon that opens the tree (the expanded sidebar shows the tree itself).
-    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agent profiles", "Projects"]);
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agents", "Projects"]);
 
     const projects = within(destinations()).getByRole("button", { name: "Projects" });
     act(() => projects.focus());
@@ -271,13 +271,13 @@ describe("navigation", () => {
     fireEvent.keyDown(menu, { key: "Escape" });
 
     const nav = within(sidebar()).getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agent profiles"]);
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agents"]);
     fireEvent.click(within(nav).getByRole("button", { name: "Machines" }));
     await waitFor(() => expect(h1()).toBe("Machines"));
     expect(within(nav).getByRole("button", { name: "Machines" }).getAttribute("aria-current")).toBe("page");
     expect(within(main()).getByRole("heading", { name: "Daemon" })).toBeTruthy();
-    fireEvent.click(within(nav).getByRole("button", { name: "Agent profiles" }));
-    await waitFor(() => expect(within(nav).getByRole("button", { name: "Agent profiles" }).getAttribute("aria-current")).toBe("page"));
+    fireEvent.click(within(nav).getByRole("button", { name: "Agents" }));
+    await waitFor(() => expect(within(nav).getByRole("button", { name: "Agents" }).getAttribute("aria-current")).toBe("page"));
     expect(within(nav).getByRole("button", { name: "Machines" }).getAttribute("aria-current")).toBeNull();
 
     // The gear is the first control of the bottom row's last line, left of the workspace button.
@@ -306,7 +306,8 @@ describe("navigation", () => {
 
 describe("remembered place", () => {
   it("keeps views it knows, without one-shot requests, and drops broken entries", () => {
-    expect(restoreView({ kind: "agents", tab: "profiles", newProfile: 3 })).toEqual({ kind: "agents", tab: "profiles" });
+    // The Agents page had tabs (Runs, Profiles, Providers); a remembered tab opens the page.
+    expect(restoreView({ kind: "agents", tab: "profiles", newProfile: 3 })).toEqual({ kind: "agents" });
     expect(restoreView({ kind: "agents", tab: "nope" })).toEqual({ kind: "agents" });
     expect(restoreView({ kind: "worktree" })).toBeNull();
     expect(restoreView({ kind: "knowledge", worktreeId: "w1" })).toEqual({ kind: "knowledge", worktreeId: "w1" });

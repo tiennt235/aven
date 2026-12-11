@@ -305,6 +305,8 @@ func protoJSON(b []byte, m proto.Message) error { return protojson.Unmarshal(b, 
 // A terminal opened through `aven terminal open` closes by itself when its
 // shell exits 0, stays with its exit code on a failure or with --keep, and
 // `aven terminal close current` answers before its own terminal goes.
+// protojson puts one or two spaces after a colon (fixed per binary), so the
+// script's sed takes either.
 func TestEndToEndChildClose(t *testing.T) {
 	e := newE2E(t, orchestration.Options{})
 	t.Setenv("SHELL", "/bin/sh")

@@ -4,7 +4,7 @@ import { AgentStatus, AvenClient, MachineState, RemoteDaemonUpdateState } from "
 import { App } from "./App.js";
 import { Fleet } from "./fleet.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
-import { main, openFromSidebar, sidebar, switchMachine, openPage } from "./test/nav.js";
+import { main, openFromSidebar, sidebar, switchMachine } from "./test/nav.js";
 
 /** A host with one project and a remote machine "build" with its own project. */
 function seeded() {
@@ -233,14 +233,17 @@ describe("machines UI", () => {
     start(host);
 
     await within(sidebar()).findByRole("button", { name: /^Home/ });
-    openPage("Agents");
     const main = document.querySelector("main") as HTMLElement;
-    const row = (await within(main).findByText("Approve rm -rf dist?")).closest("button")!;
-    expect(row.querySelector(".agent-machine")?.textContent).toBe("build");
-    expect(within(main).getByText("local work", { exact: false }).closest("button")!.querySelector(".agent-machine")?.textContent).toBe("laptop");
+    // Home's Agents table lists both machines' agents, with a Machine column.
+    const table = await within(main).findByRole("region", { name: "Agents" });
+    await waitFor(() => expect(within(table).getAllByRole("row").some((r) => r.getAttribute("aria-label")?.startsWith("Codex"))).toBe(true));
+    const rows = within(table).getAllByRole("row");
+    const row = rows.find((r) => r.getAttribute("aria-label")?.startsWith("Codex"))!;
+    expect(row.querySelector(".col-machine")?.textContent).toBe("build");
+    expect(rows.find((r) => r.getAttribute("aria-label")?.startsWith("Claude Code"))!.querySelector(".col-machine")?.textContent).toBe("laptop");
     expect(within(sidebar()).getByRole("img", { name: "Needs you: 1 agent waiting for input" })).toBeTruthy();
 
-    fireEvent.click(row);
+    fireEvent.click(within(row).getByRole("button", { name: /^Open / }));
     expect(await screen.findByRole("heading", { name: "perf" })).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${remote.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
     // The terminal attached through the host to the remote daemon.

@@ -132,8 +132,8 @@ describe("Home", () => {
     await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: codex.sessionId, forget: false })));
     fireEvent.click(within(sessions()).getByRole("button", { name: /^Clear exited/ }));
     await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: failed.sessionId, forget: true })));
-    fireEvent.click(within(sessions()).getByRole("button", { name: "All agents" }));
-    expect(await within(main()).findByRole("heading", { name: "Agents", level: 1 })).toBeTruthy();
+    // Past runs live here; the Agents page holds the saved agents, so there is no link to it.
+    expect(within(sessions()).queryByRole("button", { name: "All agents" })).toBeNull();
   });
 
   it("drops the kind filter when only one kind of agent runs", async () => {

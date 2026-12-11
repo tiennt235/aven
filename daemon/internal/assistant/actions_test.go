@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -75,9 +76,18 @@ func actionWorkspace(t *testing.T, vault, tail string, rec *recorder) func(srv *
 		stub(srv)
 		srv.Unary("list_agent_kinds", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentKindList{AgentKindList: &avenv1.AgentKindList{Kinds: []*avenv1.AgentKind{
-				{Id: "claude-code", DisplayName: "Claude Code", Command: "claude", Installed: true, SkipPermissionsFlag: "--dangerously-skip-permissions"},
+				{Id: "claude-code", DisplayName: "Claude Code", Command: "claude", Installed: true, SkipPermissionsFlag: "--dangerously-skip-permissions",
+					Permissions: []avenv1.AgentPermission{avenv1.AgentPermission_AGENT_PERMISSION_ASK, avenv1.AgentPermission_AGENT_PERMISSION_ACCEPT_EDITS, avenv1.AgentPermission_AGENT_PERMISSION_FULL}},
 				{Id: "codex", DisplayName: "Codex", Command: "codex", SkipPermissionsFlag: "--dangerously-bypass-approvals-and-sandbox"},
 				{Id: "shell", DisplayName: "Shell command", Installed: true},
+			}}}}, nil
+		})
+		srv.Unary("list_skill_choices", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SkillChoiceList{SkillChoiceList: &avenv1.SkillChoiceList{LibraryDir: "/home/u/.aven/skills", Skills: []*avenv1.SkillChoice{
+				{Name: "aven-cli", Source: avenv1.SkillSource_SKILL_SOURCE_AVEN},
+				{Name: "orchestration", Source: avenv1.SkillSource_SKILL_SOURCE_AVEN},
+				{Name: "go-style", Source: avenv1.SkillSource_SKILL_SOURCE_LIBRARY},
+				{Name: "pdf", Source: avenv1.SkillSource_SKILL_SOURCE_CLAUDE_USER},
 			}}}}, nil
 		})
 		srv.Unary("get_agent_settings", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
@@ -626,6 +636,39 @@ func TestSaveAgentProfileProposes(t *testing.T) {
 	}
 }
 
+// Soul, skills, memory and permission go on the card like the rest, with
+// a line each in what a replacement changes.
+func TestSaveAgentProfileAgentFields(t *testing.T) {
+	h, _ := newActionHarness(t, t.TempDir(), "")
+	r, _ := h.liveRun(t)
+	out := h.propose(t, r, "save_agent_profile", `{"name":"pr-reviewer","soul":"  Patient senior reviewer.  ","skills":["go-style","orchestration"],"memory":true,"permission":"accept-edits"}`)
+	p, prof := profileOf(t, h, out.ActionID)
+	if prof.Soul != "Patient senior reviewer." || !slices.Equal(prof.Skills, []string{"go-style", "orchestration"}) || !prof.Memory ||
+		prof.Permission != avenv1.AgentPermission_AGENT_PERMISSION_ACCEPT_EDITS || prof.MemoryPath != "" {
+		t.Errorf("profile: %v", prof)
+	}
+	want := []string{"Permission: machine setting → accept-edits", "Soul: added", "Skills: +go-style, +orchestration", "Memory: no → yes"}
+	if strings.Join(p.Changes, "|") != strings.Join(want, "|") {
+		t.Errorf("changes %q, want %q", p.Changes, want)
+	}
+	// The stored JSON names the enum as protojson does, for the card.
+	if !strings.Contains(string(p.Profile), `"permission":"AGENT_PERMISSION_ACCEPT_EDITS"`) {
+		t.Errorf("profile json %s", p.Profile)
+	}
+
+	// "" puts the permission back to the machine setting.
+	out = h.propose(t, r, "save_agent_profile", `{"name":"fresh","kind":"claude-code","permission":""}`)
+	if _, prof = profileOf(t, h, out.ActionID); prof.Permission != avenv1.AgentPermission_AGENT_PERMISSION_UNSPECIFIED {
+		t.Errorf("unset permission: %v", prof.Permission)
+	}
+
+	// An older remote avend lists no skills and no permissions: shapes only, and auto stays Claude Code's.
+	out = h.propose(t, r, "save_agent_profile", `{"machine":"buildbox","name":"fixer","kind":"claude-code","skills":["anything"],"permission":"full"}`)
+	if _, prof = profileOf(t, h, out.ActionID); !slices.Equal(prof.Skills, []string{"anything"}) || prof.Permission != avenv1.AgentPermission_AGENT_PERMISSION_FULL {
+		t.Errorf("remote: %v", prof)
+	}
+}
+
 func TestSaveAgentProfileValidation(t *testing.T) {
 	h, rec := newActionHarness(t, t.TempDir(), "")
 	r, _ := h.liveRun(t)
@@ -645,6 +688,12 @@ func TestSaveAgentProfileValidation(t *testing.T) {
 		{`{"name":"pr-reviewer","model":"opus"}`, "nothing to change"},
 		{`{"name":"x","kind":"claude-code","path":"/etc/passwd"}`, "unknown field"},
 		{`{"machine":"mars","name":"x","kind":"claude-code"}`, `no machine named "mars"`},
+		{`{"name":"x","kind":"claude-code","permission":"yolo"}`, "must be one of ask, accept-edits, auto, full"},
+		{`{"name":"x","kind":"claude-code","permission":"auto"}`, "permission auto is not offered by Claude Code on devbox (host) (offers: ask, accept-edits, full)"},
+		{`{"name":"x","kind":"shell","permission":"ask"}`, "a shell command has no permission prompts"},
+		{`{"name":"x","kind":"claude-code","skills":["nope"]}`, `no skill "nope" on devbox (host) (skills: aven-cli, orchestration, go-style; add one as a folder with a SKILL.md in /home/u/.aven/skills)`},
+		{`{"name":"x","kind":"claude-code","skills":["../etc"]}`, "skill"},
+		{`{"name":"x","kind":"claude-code","soul":"` + strings.Repeat("x", maxBodyChars+1) + `"}`, "soul is longer than"},
 	} {
 		text, isErr := h.tool(t, r, "save_agent_profile", c.args)
 		if !isErr || !strings.Contains(text, c.want) {

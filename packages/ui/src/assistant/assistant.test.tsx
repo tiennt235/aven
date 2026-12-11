@@ -189,7 +189,7 @@ describe("Aven assistant panel", () => {
     d.assistant.script = () => [{ text: "ok" }];
   });
 
-  it("links a missing CLI to Agents › Providers", async () => {
+  it("links a missing CLI to Settings › Agents", async () => {
     const { d } = seeded();
     d.assistant.setSettings("codex", "");
     start(d);
@@ -197,7 +197,7 @@ describe("Aven assistant panel", () => {
     await openPanel();
     const pill = await thePanel().findByRole("button", { name: "Codex · not installed" });
     fireEvent.click(pill);
-    await within(main()).findByRole("tab", { name: "Providers", selected: true });
+    await within(main()).findByRole("region", { name: "Agent CLIs on laptop" });
   });
 
   it("lists, searches and deletes threads in History, and opens one", async () => {
@@ -524,7 +524,7 @@ describe("Ask Aven on a remote machine's daemon", () => {
     expect(panel()!.classList.contains("sheet")).toBe(true);
     await waitFor(() => expect(thePanel().getByText(/Aven reads the projects, agents and pull requests on devbox through the Claude Code CLI logged in there/)).toBeTruthy());
     expect(thePanel().getByText(/Other machines are not reachable from here/)).toBeTruthy();
-    expect(thePanel().getByRole("button", { name: "Claude Code" }).getAttribute("title")).toBe("claude 2.1.340 on devbox · open Agents › Providers");
+    expect(thePanel().getByRole("button", { name: "Claude Code" }).getAttribute("title")).toBe("claude 2.1.340 on devbox · open Settings › Agents");
 
     ask("what is running?");
     const missing = await thePanel().findByRole("alert");

@@ -41,9 +41,8 @@ export interface PaletteActions {
 const destinations: { id: string; label: string; view: View; keywords?: string[] }[] = [
   { id: "home", label: "Home", view: { kind: "home" }, keywords: ["dashboard", "sessions"] },
   { id: "projects", label: "Projects", view: { kind: "projects" }, keywords: ["repos"] },
-  { id: "agents", label: "Agents", view: { kind: "agents" }, keywords: ["runs"] },
-  { id: "agents-profiles", label: "Agents › Profiles", view: { kind: "agents", tab: "profiles" } },
-  { id: "agents-providers", label: "Agents › Providers", view: { kind: "agents", tab: "providers" }, keywords: ["cli", "installed"] },
+  { id: "agents", label: "Agents", view: { kind: "agents" }, keywords: ["bots", "profiles", "agent profiles"] },
+  { id: "agent-clis", label: "Settings › Agents", view: { kind: "settings", section: "agents" }, keywords: ["agent clis", "providers", "installed", "permission prompts"] },
   { id: "knowledge", label: "Knowledge", view: { kind: "knowledge" }, keywords: ["vault", "notes", "distill"] },
   { id: "machines", label: "Machines", view: { kind: "machines" }, keywords: ["ssh", "remote", "coder"] },
   { id: "settings", label: "Settings", view: { kind: "settings" }, keywords: ["open settings", "preferences"] },

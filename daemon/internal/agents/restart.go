@@ -56,7 +56,7 @@ func (s *Service) Restart(ctx context.Context, req *avenv1.RestartAgentRequest) 
 		if req.GetResume() && k.id != KindClaudeCode {
 			// Codex and Gemini get the system prompt as the first message,
 			// which the resumed conversation already holds.
-			prof.SystemPrompt = ""
+			prof.SystemPrompt, prof.Soul, prof.Memory = "", "", false
 		}
 	}
 	if req.GetResume() && k.id == KindClaudeCode && old.CliSessionId != "" && old.TranscriptPath != "" {
@@ -107,7 +107,7 @@ func (s *Service) Restart(ctx context.Context, req *avenv1.RestartAgentRequest) 
 	if !claimed {
 		return nil, rpc.InvalidArgument("agent %s is already running", id)
 	}
-	if err := writeLaunchFiles(l.files); err != nil {
+	if err := writeLaunch(l); err != nil {
 		s.finish(context.WithoutCancel(ctx), id, old.SessionId, "failed to restart: "+err.Error(), avenv1.AgentStatus_AGENT_STATUS_ERROR, false)
 		return nil, err
 	}

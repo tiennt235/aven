@@ -13,6 +13,7 @@ import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AgentSkillTarget } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
+import { AgentPermission, SkillSource } from "./gen/aven/v1/profiles_pb.js";
 import { SessionEndReason, SessionState } from "./gen/aven/v1/sessions_pb.js";
 import { CloneFailureKind, SetupSource, WorktreeActivityKind, WorktreeSetupState, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
 
@@ -221,6 +222,35 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
 
     await client.deleteAgentProfile("gem");
     await expect(client.previewAgentProfile("gem")).rejects.toThrow(/not found/);
+  });
+
+  it("keeps an agent's soul, permission, skills and memory", async () => {
+    const saved = await client.saveAgentProfile(
+      { name: "scout", kind: "claude-code", soul: "You are calm.", permission: AgentPermission.ACCEPT_EDITS, skills: ["orchestration"], memory: true },
+      { create: true },
+    );
+    expect(saved).toMatchObject({ soul: "You are calm.", permission: AgentPermission.ACCEPT_EDITS, skills: ["orchestration"], memory: true });
+    expect(saved.memoryPath).toBe(join(dir, "home", "profiles", "memory", "scout", "MEMORY.md"));
+
+    const choices = await client.listSkillChoices();
+    expect(choices.skills.filter((s) => s.source === SkillSource.AVEN).map((s) => s.name)).toEqual(["aven-cli", "orchestration"]);
+    expect(choices.libraryDir).toBe(join(dir, "home", "skills"));
+
+    expect((await client.getAgentMemory("scout")).content).toBe("");
+    const mem = await client.setAgentMemory("scout", "- likes pnpm");
+    expect(mem).toMatchObject({ content: "- likes pnpm", limitBytes: 16384, path: saved.memoryPath });
+    await expect(client.setAgentMemory("scout", "x".repeat(16385))).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    const pv = await client.previewAgentProfile("scout");
+    const sp = pv.argv[pv.argv.indexOf("--append-system-prompt") + 1]!;
+    expect(sp.startsWith("You are calm.")).toBe(true);
+    expect(sp).toContain("- likes pnpm");
+    expect(pv.argv).toContain("--plugin-dir");
+    expect(pv.argv).toContain("acceptEdits");
+
+    await client.setAgentMemory("scout", "");
+    expect((await client.getAgentMemory("scout")).content).toBe("");
+    await client.deleteAgentProfile("scout");
   });
 
   it.skipIf(process.platform === "win32")("distills through the agent CLI and cancels it", async () => {

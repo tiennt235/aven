@@ -30,6 +30,9 @@ const (
 	CodexSkipPermissionsFlag = "--dangerously-bypass-approvals-and-sandbox"
 	// UNVERIFIED, as above: Codex's short alias for the same flag.
 	codexYoloFlag = "--yolo"
+	// UNVERIFIED, as above: sandboxed edits in the workspace without
+	// asking (AGENT_PERMISSION_ACCEPT_EDITS).
+	codexFullAutoFlag = "--full-auto"
 	// The Claude Code --permission-mode that skips every prompt (checked
 	// against `claude --help`).
 	ClaudeBypassPermissionMode = "bypassPermissions"
@@ -90,6 +93,8 @@ func (c *kindCache) list(ctx context.Context) []*avenv1.AgentKind {
 		go func(ak *avenv1.AgentKind) {
 			defer wg.Done()
 			ak.Installed, ak.Version = detect(ctx, ak.Command)
+			auto := ak.Id == KindClaudeCode && ak.Installed && claudeHasAuto(ctx, ak.Command)
+			ak.Permissions = kindPermissions(ak.Id, auto)
 		}(kinds[i])
 	}
 	wg.Wait()
@@ -104,6 +109,49 @@ func (c *kindCache) installed(ctx context.Context, id string) bool {
 		}
 	}
 	return false
+}
+
+// kindPermissions lists the AgentProfile.permission values kind id can
+// apply (compile.go), in picker order; auto only where the CLI has it.
+func kindPermissions(id string, auto bool) []avenv1.AgentPermission {
+	switch id {
+	case KindClaudeCode, KindCodex, KindGemini:
+		out := []avenv1.AgentPermission{avenv1.AgentPermission_AGENT_PERMISSION_ASK, avenv1.AgentPermission_AGENT_PERMISSION_ACCEPT_EDITS}
+		if auto {
+			out = append(out, avenv1.AgentPermission_AGENT_PERMISSION_AUTO)
+		}
+		return append(out, avenv1.AgentPermission_AGENT_PERMISSION_FULL)
+	}
+	return nil
+}
+
+// claudeHasAuto reports whether `claude --help` lists "auto" among its
+// --permission-mode choices (Claude Code 2.1.345 does; older ones do not).
+func claudeHasAuto(ctx context.Context, command string) bool {
+	path, err := exec.LookPath(command)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "--help").Output()
+	if err != nil {
+		return false
+	}
+	return helpHasAuto(string(out))
+}
+
+// helpHasAuto finds "auto" in the --permission-mode entry of Claude
+// Code's help: from the flag to the next option line.
+func helpHasAuto(help string) bool {
+	_, rest, ok := strings.Cut(help, "--permission-mode")
+	if !ok {
+		return false
+	}
+	if i := strings.Index(rest, "\n  -"); i >= 0 {
+		rest = rest[:i]
+	}
+	return strings.Contains(rest, `"auto"`)
 }
 
 // detect looks command up on PATH and asks it for its version.

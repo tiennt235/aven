@@ -269,7 +269,7 @@ export function SessionsTable({
                           <span className="ellipsis">{r.where}</span>
                           <span className="mono muted ellipsis">{r.cwd}</span>
                         </td>
-                        {multi ? <td className="ellipsis">{machineLabel(r.machine)}</td> : null}
+                        {multi ? <td className="ellipsis col-machine">{machineLabel(r.machine)}</td> : null}
                         <td className="muted">{!s ? "no session" : here.has(s.id) ? "open here" : "detached"}</td>
                         <td className="muted num" title={new Date(Number(r.startedAtUnixMs)).toLocaleString()}>
                           {age(r.startedAtUnixMs)}

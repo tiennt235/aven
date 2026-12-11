@@ -1,61 +1,88 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { AgentProfile, AgentProfileList, AgentProfilePreview, AvenClient } from "@aven/protocol";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { sectionDomId } from "./Section.js";
+import { setLeaveGuard } from "../leaveGuard.js";
+import type { Agent, AgentKind, AgentProfile, AgentProfileList, AgentProfilePreview, AvenClient } from "@aven/protocol";
+import { AgentStatus } from "@aven/protocol";
+import { ArrowLeft, ArrowUpRight, Eye, Play, Plus, Trash2 } from "lucide-react";
 import { listKeys, useRoving } from "../primitives/focus.js";
 import { MenuButton, MenuItem, MenuSeparator } from "../primitives/Menu.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
-import { tablistKeys } from "../primitives/Tabs.js";
-import { useAction } from "../useAction.js";
-import {
-  CLAUDE_PERMISSION_MODES,
-  KINDS,
-  emptyDraft,
-  emptyMcp,
-  fromDraft,
-  kindLabel,
-  toDraft,
-  type McpDraft,
-  type ProfileDraft,
-} from "./draft.js";
-import "./profiles.css";
-import { KindIcon } from "../kinds/kindIcons.js";
-import type { ProfileDraftRequest } from "../view.js";
-import { Icon, ICON } from "../icons.js";
-import { Eye, Plus, Trash2, X } from "lucide-react";
+import { StatusMark } from "../primitives/StatusBadge.js";
 import { IconButton } from "../primitives/IconButton.js";
+import { ProjectIcon } from "../projectIcon/ProjectIcon.js";
+import { statusLabel } from "../model.js";
+import { useAction } from "../useAction.js";
+import { Icon, ICON } from "../icons.js";
+import type { ProfileDraftRequest } from "../view.js";
+import { emptyDraft, fromDraft, kindLabel, toDraft, type ProfileDraft } from "./draft.js";
+import { AdvancedSection, IdentitySection, McpSection, PromptSection, ProviderSection, SoulSection } from "./sections.js";
+import { PermissionSection } from "./PermissionPicker.js";
+import { SkillsSection } from "./SkillsPicker.js";
+import { MemorySection } from "./MemoryEditor.js";
+import "./profiles.css";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 
-/** The client calls the profiles UI uses; an AvenClient has them all. */
+/** The client calls the Agents page uses; an AvenClient has them all. */
 export type ProfilesClient = Pick<
   AvenClient,
-  "listAgentProfiles" | "listProfileTemplates" | "saveAgentProfile" | "deleteAgentProfile" | "previewAgentProfile" | "readFile" | "writeFile"
+  | "listAgentProfiles"
+  | "listProfileTemplates"
+  | "saveAgentProfile"
+  | "deleteAgentProfile"
+  | "previewAgentProfile"
+  | "readFile"
+  | "writeFile"
+  | "listSkillChoices"
+  | "getAgentMemory"
+  | "setAgentMemory"
 >;
+
+/** A running agent started from a saved agent, with where it runs. */
+export interface Instance {
+  agent: Agent;
+  /** "project / worktree", or "instant". */
+  place: string;
+}
 
 export interface ProfilesPanelProps {
   client: ProfilesClient;
-  /** Changes each time quick create asks for a new profile: the New menu opens. */
+  /** Changes each time quick create asks for a new agent: the New menu opens. */
   openNew?: number | undefined;
-  /** Aven's Edit…: open this profile unsaved; a saved one of that name when replace. */
+  /** Aven's Edit…: open this agent unsaved; a saved one of that name when replace. */
   draft?: ProfileDraftRequest | undefined;
   /** Saved elsewhere (Aven's Save): reload, then select it. */
   saved?: { name: string; seq: number } | undefined;
+  /** The machine's name, for notes ("Not installed on build-box"). */
+  machineLabel?: string;
+  /** The machine's agent CLIs: install state and the permissions each supports. */
+  kinds?: AgentKind[] | null | undefined;
+  /** The machine's Settings › Agents choice: skip permission prompts by default. Null while unknown. */
+  skipByDefault?: boolean | null | undefined;
+  /** Running agents by the saved agent they were started from. */
+  instances?: ReadonlyMap<string, Instance[]>;
+  /** Projects on this machine, whose .claude/skills the Skills section lists. */
+  projectPaths?: string[];
+  onOpenInstance?: ((a: Agent) => void) | undefined;
+  /** Start the saved agent: the page asks for a worktree and a prompt. */
+  onStart?: ((name: string) => void) | undefined;
 }
 
 /**
- * The selected profile's name, or a new profile: blank, or prefilled from a
+ * The selected agent's name, or a new agent: blank, or prefilled from a
  * template. seq keys the editor, so picking New again starts over.
  */
 type Selection =
-  | { name: string; /** Unsaved edits from Aven to show over the saved profile. */ draft?: AgentProfile; seq?: number }
+  | { name: string; /** Unsaved edits from Aven to show over the saved agent. */ draft?: AgentProfile; seq?: number }
   | { template: AgentProfile | null; seq: number; fromAssistant?: boolean }
   | null;
 
 /**
- * Agent profiles: the list (with files that failed to parse), an editor
- * with a form and a raw YAML tab, Save/Delete, and a preview of what the
- * profile runs.
+ * Agents (saved agent profiles) on one machine: the roster, with the files
+ * that failed to parse and each agent's running instances, beside an
+ * editor in sections (Identity to Advanced) with Save, Start and Delete.
  */
-export function ProfilesPanel({ client, openNew, draft, saved }: ProfilesPanelProps) {
+export function ProfilesPanel({ client, openNew, draft, saved, machineLabel = "this machine", kinds, skipByDefault, instances, projectPaths, onOpenInstance, onStart }: ProfilesPanelProps) {
   const [list, setList] = useState<AgentProfileList | null>(null);
   const [sel, setSel] = useState<Selection>(() => draftSelection(draft));
   // A newer draft (Edit… again) replaces what the editor shows.
@@ -104,40 +131,70 @@ export function ProfilesPanel({ client, openNew, draft, saved }: ProfilesPanelPr
   const selectedName = sel && "name" in sel ? sel.name : null;
   const selected = selectedName !== null ? list?.profiles.find((p) => p.name === selectedName) : undefined;
   const items = useRef<HTMLUListElement>(null);
-  const roving = useRoving(items, ".profile-item");
-  const startNew = (template: AgentProfile | null) => setSel((s) => ({ template, seq: s && "template" in s ? s.seq + 1 : 0 }));
+  const roving = useRoving(items, ".agent-row");
+  // Leaving an agent with unsaved edits (its fields or its memory) waits for Discard.
+  const unsaved = useRef(false);
+  const onDirty = useCallback((d: boolean) => void (unsaved.current = d), []);
+  // next: the selection after Discard; after: a navigation away (another page or machine) to run then.
+  const [pending, setPending] = useState<{ next: (s: Selection) => Selection; what: string; after?: () => void } | null>(null);
+  const editingName = selectedName ?? (sel && "template" in sel ? "the new agent" : "this agent");
+  const nameRef = useRef(editingName);
+  nameRef.current = editingName;
+  const go = (next: (s: Selection) => Selection) => {
+    if (unsaved.current) setPending({ next, what: editingName });
+    else setSel(next);
+  };
+  const discard = () => {
+    if (!pending) return;
+    unsaved.current = false;
+    setSel(pending.next);
+    setPending(null);
+    pending.after?.();
+  };
+  // Leaving the page or its machine with unsaved edits waits on the same bar.
+  useEffect(
+    () =>
+      setLeaveGuard((proceed) => {
+        if (!unsaved.current) return false;
+        setPending({ next: (s) => s, what: nameRef.current, after: proceed });
+        return true;
+      }),
+    [],
+  );
+  const startNew = (template: AgentProfile | null) => go((s) => ({ template, seq: s && "template" in s ? s.seq + 1 : 0 }));
+  const editing = sel !== null && ("template" in sel || selected !== undefined);
+  const shared = { client, kinds, skipByDefault, machineLabel, projectPaths, onOpenInstance, onDirty, onBack: () => go(() => null) };
+
+  // On a wide window the editor never sits empty: open the agent that waits for an answer, else the first.
+  useEffect(() => {
+    if (sel !== null || !list || list.profiles.length === 0) return;
+    if (!window.matchMedia?.("(min-width: 721px)").matches) return;
+    const waiting = list.profiles.find((p) => instances?.get(p.name)?.some((i) => i.agent.status === AgentStatus.NEEDS_INPUT));
+    setSel({ name: (waiting ?? list.profiles[0]!).name });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, sel]);
 
   return (
-    <div className="profiles">
-      <aside className="profiles-list" aria-label="Agent profiles">
-        <div className="section-head first">
-          <h2>Profiles</h2>
-          <NewProfileMenu key={openNew ?? 0} open={Boolean(openNew)} templates={templates} error={templatesError} onPick={startNew} />
+    <div className={`agents-layout${editing ? " editing" : ""}`}>
+      <aside className="agents-roster" aria-label="Agents">
+        <div className="agents-roster-head">
+          <h2>
+            Agents{list && list.profiles.length > 0 ? <span className="agents-count">{list.profiles.length}</span> : null}
+          </h2>
+          <NewAgentMenu key={openNew ?? 0} open={Boolean(openNew)} templates={templates} error={templatesError} onPick={startNew} />
         </div>
         {load.error ? <ErrorState message={load.error} onRetry={() => void reload()} /> : null}
         {list === null && !load.error ? <LoadingState /> : null}
-        {list && list.profiles.length === 0 ? <EmptyState>No profiles yet. New can start one from a template.</EmptyState> : null}
-        <ul className="tree" ref={items} onKeyDown={(e) => listKeys(e, ".profile-item")} {...roving}>
+        {list && list.profiles.length === 0 ? <p className="profile-hint">None on {machineLabel} yet.</p> : null}
+        <ul className="agents-list" ref={items} onKeyDown={(e) => listKeys(e, ".agent-row")} {...roving}>
           {list?.profiles.map((p) => (
             <li key={p.name}>
-              <button
-                type="button"
-                data-rk={p.name}
-                className={`profile-item${selectedName === p.name ? " active" : ""}`}
-                aria-current={selectedName === p.name ? "true" : undefined}
-                onClick={() => setSel({ name: p.name })}
-              >
-                <span className="mono">{p.name}</span>
-                <span className="tag profile-kind">
-                  <KindIcon kind={p.kind} size={ICON.sm} />
-                  {kindLabel(p.kind)}
-                </span>
-              </button>
+              <RosterRow profile={p} kinds={kinds} active={selectedName === p.name} running={instances?.get(p.name) ?? []} onClick={() => (selectedName === p.name ? undefined : go(() => ({ name: p.name })))} />
             </li>
           ))}
         </ul>
         {list && list.errors.length > 0 ? (
-          <div className="profile-errors" role="status" aria-label="Profiles that failed to load">
+          <div className="profile-errors" role="status" aria-label="Agents that failed to load">
             <p className="warn-text small">Not loaded:</p>
             <ul>
               {list.errors.map((e) => (
@@ -149,11 +206,12 @@ export function ProfilesPanel({ client, openNew, draft, saved }: ProfilesPanelPr
           </div>
         ) : null}
       </aside>
-      <section className="profiles-main">
+      <section className="agents-main" aria-label="Agent">
+        {pending ? <DiscardBar what={pending.what} onDiscard={discard} onCancel={() => setPending(null)} /> : null}
         {sel && "template" in sel ? (
-          <ProfileEditor
+          <AgentEditor
             key={`new-${sel.seq}`}
-            client={client}
+            {...shared}
             profile={null}
             template={sel.template}
             fromAssistant={sel.fromAssistant}
@@ -165,11 +223,13 @@ export function ProfilesPanel({ client, openNew, draft, saved }: ProfilesPanelPr
             onDeleted={() => setSel(null)}
           />
         ) : selected ? (
-          <ProfileEditor
+          <AgentEditor
             key={`${selected.name}-${sel && "name" in sel ? (sel.seq ?? "") : ""}`}
-            client={client}
+            {...shared}
             profile={selected}
             proposed={sel && "name" in sel ? sel.draft : undefined}
+            running={instances?.get(selected.name) ?? []}
+            onStart={onStart}
             onSaved={async () => {
               await reload();
             }}
@@ -178,37 +238,97 @@ export function ProfilesPanel({ client, openNew, draft, saved }: ProfilesPanelPr
               await reload();
             }}
           />
-        ) : (
-          <EmptyState>Pick a profile, or create one with New.</EmptyState>
-        )}
+        ) : list && list.profiles.length > 0 ? (
+          <EmptyState>Pick an agent to edit it, or create one with New.</EmptyState>
+        ) : list ? (
+          <FirstAgent templates={templates} onPick={startNew} />
+        ) : null}
       </section>
     </div>
   );
 }
 
-/** Where Aven's draft opens: over the saved profile it replaces, or as a new one. */
+/** No agents yet: what an agent is, then a blank one or a template, one click each. */
+function FirstAgent({ templates, onPick }: { templates: AgentProfile[] | null; onPick: (t: AgentProfile | null) => void }) {
+  return (
+    <div className="agents-first">
+      <h2>No agents yet</h2>
+      <p>
+        An agent is one of your CLIs set up for a job: who it is, what it is told, the skills and MCP servers it gets, what it remembers between
+        sessions and how much it may do without asking. Start it in any worktree, as often as you like.
+      </p>
+      <ul className="agents-first-options">
+        <li>
+          <button type="button" className="agents-first-option" onClick={() => onPick(null)}>
+            <span className="agents-first-name">Blank agent</span>
+            <span className="agents-first-desc">Every section empty; pick the provider first.</span>
+          </button>
+        </li>
+        {templates?.map((t) => (
+          <li key={t.name}>
+            <button type="button" className="agents-first-option" onClick={() => onPick(t)}>
+              <span className="agents-first-name mono">{t.name}</span>
+              <span className="agents-first-desc">{t.description}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Where Aven's draft opens: over the saved agent it replaces, or as a new one. */
 function draftSelection(d: ProfileDraftRequest | undefined): Selection {
   if (!d) return null;
   return d.replace ? { name: d.profile.name, draft: d.profile, seq: d.seq } : { template: d.profile, seq: d.seq, fromAssistant: true };
 }
 
+/** "2 running, 1 needs input": what the row's mark says. */
+export function instancesText(running: Instance[]): string {
+  const waiting = running.filter((i) => i.agent.status === AgentStatus.NEEDS_INPUT).length;
+  const parts = [`${running.length} running`];
+  if (waiting) parts.push(`${waiting} ${waiting === 1 ? "needs" : "need"} input`);
+  return parts.join(", ");
+}
+
+function RosterRow({ profile: p, kinds, active, running, onClick }: { profile: AgentProfile; kinds: AgentKind[] | null | undefined; active: boolean; running: Instance[]; onClick: () => void }) {
+  const waiting = running.some((i) => i.agent.status === AgentStatus.NEEDS_INPUT);
+  return (
+    <button type="button" data-rk={p.name} className={`agent-row${active ? " active" : ""}`} aria-current={active ? "true" : undefined} onClick={onClick}>
+      <ProjectIcon name={p.name} size={20} />
+      <span className="agent-row-text">
+        <span className="agent-row-name">{p.name}</span>
+        <span className="agent-row-sub">{p.description || kindLabel(p.kind, kinds)}</span>
+      </span>
+      {running.length > 0 ? (
+        <span className={`agent-row-running${waiting ? " waiting" : ""}`}>
+          <StatusMark status={waiting ? AgentStatus.NEEDS_INPUT : AgentStatus.WORKING} small label={instancesText(running)} />
+          <span aria-hidden="true">{running.length}</span>
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
 /**
- * "New ▾": Blank, then each template with its description. Picking one
+ * "New": Blank, then each template with its description. Picking one
  * opens an unsaved editor; nothing is written until Save.
  */
-function NewProfileMenu({
-  open,
-  templates,
-  error,
-  onPick,
-}: {
-  open: boolean;
-  templates: AgentProfile[] | null;
-  error: string;
-  onPick: (template: AgentProfile | null) => void;
-}) {
+function NewAgentMenu({ open, templates, error, onPick }: { open: boolean; templates: AgentProfile[] | null; error: string; onPick: (template: AgentProfile | null) => void }) {
   return (
-    <MenuButton label={<Icon icon={Plus} size={ICON.sm} />} buttonLabel="New" tooltip menuLabel="New profile" buttonClassName="btn small-btn icon-menu" menuClassName="profiles-new-menu" defaultOpen={open}>
+    <MenuButton
+      label={
+        <>
+          <Icon icon={Plus} size={ICON.sm} />
+          New
+        </>
+      }
+      buttonLabel="New agent"
+      menuLabel="New agent"
+      buttonClassName="btn small-btn"
+      menuClassName="profiles-new-menu"
+      defaultOpen={open}
+    >
       {(close) => {
         const pick = (t: AgentProfile | null) => {
           close();
@@ -235,26 +355,73 @@ function NewProfileMenu({
   );
 }
 
-function ProfileEditor({
+/** Asks before unsaved edits go: Discard changes or Cancel (focused; Escape cancels). */
+function DiscardBar({ what, onDiscard, onCancel }: { what: string; onDiscard: () => void; onCancel: () => void }) {
+  return (
+    <div className="agent-confirm agent-discard" role="alert" onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+      <span>Discard unsaved changes to {what}?</span>
+      <button type="button" className="btn danger small-btn" onClick={onDiscard}>
+        Discard changes
+      </button>
+      <button type="button" className="btn ghost small-btn" autoFocus onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+const SECTIONS = [
+  ["identity", "Identity"],
+  ["provider", "Provider"],
+  ["soul", "Soul"],
+  ["prompt", "Prompt"],
+  ["skills", "Skills"],
+  ["mcp", "MCP servers"],
+  ["memory", "Memory"],
+  ["permission", "Permission"],
+  ["advanced", "Advanced"],
+] as const;
+
+
+function AgentEditor({
   client,
   profile,
   template = null,
   proposed,
   fromAssistant = false,
   existing = [],
+  kinds,
+  skipByDefault,
+  machineLabel,
+  projectPaths,
+  running = [],
+  onOpenInstance,
+  onStart,
+  onBack,
+  onDirty,
   onSaved,
   onDeleted,
 }: {
   client: ProfilesClient;
   profile: AgentProfile | null;
-  /** Prefills a new profile; ignored when editing one. */
+  /** Prefills a new agent; ignored when editing one. */
   template?: AgentProfile | null;
   /** Unsaved values to show over profile (Aven's Edit…). */
   proposed?: AgentProfile | undefined;
   /** The template is Aven's proposal, not a built-in one. */
   fromAssistant?: boolean | undefined;
-  /** Names already taken; a new profile may not reuse one. */
+  /** Names already taken; a new agent may not reuse one. */
   existing?: string[];
+  kinds: AgentKind[] | null | undefined;
+  skipByDefault: boolean | null | undefined;
+  machineLabel: string;
+  projectPaths: string[] | undefined;
+  running?: Instance[];
+  onOpenInstance: ((a: Agent) => void) | undefined;
+  onStart?: ((name: string) => void) | undefined;
+  onBack: () => void;
+  /** Called with whether the agent or its memory has unsaved edits. */
+  onDirty: (dirty: boolean) => void;
   onSaved: (p: AgentProfile) => Promise<void> | void;
   onDeleted: () => Promise<void> | void;
 }) {
@@ -263,11 +430,43 @@ function ProfileEditor({
     return from ? toDraft(from) : emptyDraft();
   });
   const draftFromAssistant = Boolean((profile && proposed) || fromAssistant);
-  const [tab, setTab] = useState<"form" | "yaml">("form");
   const [problems, setProblems] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dirty, setDirty] = useState(Boolean(profile && proposed));
+  const [yaml, setYaml] = useState(false);
+  const [memDirty, setMemDirty] = useState(false);
   const save = useAction();
+  useEffect(() => onDirty(dirty || memDirty), [dirty, memDirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
+  const trash = useRef<HTMLButtonElement>(null);
+  const refocusTrash = useRef(false);
+  useEffect(() => {
+    if (!confirmDelete && refocusTrash.current) {
+      refocusTrash.current = false;
+      trash.current?.focus();
+    }
+  }, [confirmDelete]);
+  const cancelDelete = () => {
+    refocusTrash.current = true;
+    setConfirmDelete(false);
+  };
+  // The section in view, for the index (aria-current) and the Section select.
+  const [current, setCurrent] = useState<string>("identity");
+  useEffect(() => {
+    const onScroll = () => {
+      // The line under the sticky head (and the Section select when it shows).
+      const bottom = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().bottom ?? 0;
+      const line = Math.max(bottom(".agent-head"), bottom(".agent-section-select")) + 24;
+      let at: string = SECTIONS[0][0];
+      for (const [id] of SECTIONS) {
+        const el = document.getElementById(sectionDomId(id));
+        if (el && el.getBoundingClientRect().top <= line) at = id;
+      }
+      setCurrent(at);
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
 
   // A reload after saving brings a new profile object: show what was stored.
   // Not the first one: that may carry Aven's unsaved draft.
@@ -284,10 +483,15 @@ function ProfileEditor({
     setDraft((d) => ({ ...d, [key]: value }));
     setDirty(true);
   };
+  const patch = (p: Partial<ProfileDraft>) => {
+    setDraft((d) => ({ ...d, ...p }));
+    setDirty(true);
+  };
 
-  // A new profile never replaces one: Save waits for a free name, and the
+  // A new agent never replaces one: Save waits for a free name, and the
   // daemon refuses (create) if one appeared meanwhile.
   const taken = !profile && existing.includes(draft.name.trim()) ? draft.name.trim() : "";
+  const kind = kinds?.find((k) => k.id === draft.kind);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -311,117 +515,104 @@ function ProfileEditor({
     if (ok) await onDeleted();
   };
 
+  const jump = (id: string) => {
+    const el = document.getElementById(sectionDomId(id));
+    el?.scrollIntoView?.({ block: "start" });
+    el?.focus({ preventScroll: true });
+  };
+  const title = profile ? profile.name : draft.name.trim() || "New agent";
+  const formId = `agent-form-${profile?.name ?? "new"}`;
+
   return (
-    <div className="profile-editor">
-      <div className="profile-editor-head">
-        <h2 className="mono">{profile ? profile.name : "New profile"}</h2>
-        {profile ? <span className="muted small mono">{profile.path}</span> : null}
-      </div>
+    <div className="agent-editor">
+      <header className="agent-head">
+        <IconButton icon={ArrowLeft} label="All agents" className="agent-back" onClick={onBack} />
+        <ProjectIcon name={draft.name.trim() || "new agent"} size={32} />
+        <div className="agent-head-text">
+          <h2>{title}</h2>
+          <p>
+            {kindLabel(draft.kind, kinds)}
+            {draft.model.trim() ? <span className="mono"> · {draft.model.trim()}</span> : null}
+            {dirty || !profile ? <span className="agent-unsaved"> · {profile ? "Unsaved changes" : "Not saved yet"}</span> : null}
+            {memDirty ? <span className="agent-unsaved"> · Unsaved memory</span> : null}
+          </p>
+        </div>
+        <div className="agent-head-actions">
+          {profile && onStart ? (
+            <button type="button" className="btn" onClick={() => onStart(profile.name)} disabled={dirty} title={dirty ? "Save your changes first" : undefined}>
+              <Icon icon={Play} size={ICON.sm} />
+              Start…
+            </button>
+          ) : null}
+          <button type="submit" form={formId} className="btn primary" disabled={save.busy || !!taken || (!!profile && !dirty)}>
+            Save
+          </button>
+          {profile ? (
+            confirmDelete ? null : <IconButton ref={trash} icon={Trash2} label="Delete agent" onClick={() => setConfirmDelete(true)} />
+          ) : null}
+        </div>
+      </header>
+      {profile && confirmDelete ? (
+        <div className="agent-confirm" role="alert" onKeyDown={(e) => e.key === "Escape" && cancelDelete()}>
+          <span>
+            Delete {profile.name}? Its file and its memory go; agents running from it keep running.
+          </span>
+          <button type="button" className="btn danger small-btn" disabled={save.busy} onClick={() => void remove()}>
+            Delete {profile.name}
+          </button>
+          <button type="button" className="btn ghost small-btn" autoFocus onClick={cancelDelete}>
+            Cancel
+          </button>
+        </div>
+      ) : null}
       {draftFromAssistant && (dirty || !profile) ? (
         <p className="profile-draft-note" role="status">
-          {profile ? "Aven's proposed changes, not saved yet. Save replaces the profile; picking another profile drops them." : "Aven's proposed profile, not saved yet."}
+          {profile ? "Aven's proposed changes, not saved yet. Save replaces the agent; picking another agent drops them." : "Aven's proposed agent, not saved yet."}
         </p>
       ) : null}
-      <div className="tabs profile-tabs" role="tablist" aria-label="Profile editor" onKeyDown={tablistKeys}>
-        <div className={`tab${tab === "form" ? " active" : ""}`}>
-          <button type="button" role="tab" aria-selected={tab === "form"} className="tab-label" onClick={() => setTab("form")}>
-            Form
-          </button>
-        </div>
-        <div className={`tab${tab === "yaml" ? " active" : ""}`}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "yaml"}
-            className="tab-label"
-            disabled={!profile}
-            title={profile ? undefined : "Save the profile first"}
-            onClick={() => setTab("yaml")}
-          >
-            YAML
-          </button>
-        </div>
-      </div>
+      {running.length > 0 ? <RunningList running={running} onOpen={onOpenInstance} /> : null}
 
-      {tab === "yaml" && profile ? (
-        <YamlTab client={client} profile={profile} onSaved={() => onSaved(profile)} />
-      ) : (
-        <form className="profile-form" onSubmit={submit} aria-label="Profile">
-          <Field label="Name" error={taken ? `A profile named ${taken} already exists` : undefined} errorId="profile-name-taken">
-            <input
-              className="input mono"
-              value={draft.name}
-              aria-invalid={taken ? true : undefined}
-              aria-describedby={taken ? "profile-name-taken" : undefined}
-              readOnly={!!profile}
-              placeholder="pr-reviewer"
-              onChange={(e) => set("name", e.target.value)}
-            />
-          </Field>
-          <Field label="Description">
-            <input className="input" value={draft.description} onChange={(e) => set("description", e.target.value)} />
-          </Field>
-          <Field label="Kind">
-            <select className="input" value={draft.kind} onChange={(e) => set("kind", e.target.value)}>
-              {KINDS.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Model" hint="Passed to the CLI's model flag; empty keeps its default.">
-            <input className="input mono" value={draft.model} placeholder="opus" onChange={(e) => set("model", e.target.value)} />
-          </Field>
-          <Field label="System prompt" hint="Added to the CLI's system prompt.">
-            <textarea className="input" rows={4} value={draft.systemPrompt} onChange={(e) => set("systemPrompt", e.target.value)} />
-          </Field>
-          <Field label="Initial prompt" hint="Sent before the prompt given at start.">
-            <textarea className="input" rows={2} value={draft.initialPrompt} onChange={(e) => set("initialPrompt", e.target.value)} />
-          </Field>
-          <div className="profile-pair">
-            <Field label="Allowed tools" hint="One per line, e.g. Bash(git *)">
-              <textarea className="input mono" rows={3} value={draft.allowedTools} onChange={(e) => set("allowedTools", e.target.value)} />
-            </Field>
-            <Field label="Disallowed tools" hint="One per line">
-              <textarea className="input mono" rows={3} value={draft.disallowedTools} onChange={(e) => set("disallowedTools", e.target.value)} />
-            </Field>
-          </div>
-          <Field label="Permission mode">
-            <input
-              className="input mono"
-              list="aven-permission-modes"
-              value={draft.permissionMode}
-              placeholder="default"
-              onChange={(e) => set("permissionMode", e.target.value)}
-            />
-            <datalist id="aven-permission-modes">
-              {CLAUDE_PERMISSION_MODES.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Permission prompts" hint="Claude Code and Codex only">
-            <select className="input" value={draft.skipPermissions} onChange={(e) => set("skipPermissions", e.target.value as ProfileDraft["skipPermissions"])}>
-              <option value="">As the machine setting says (kept off with a permission mode)</option>
-              <option value="on">Skip them</option>
-              <option value="off">Ask</option>
-            </select>
-          </Field>
-          <McpEditor servers={draft.mcp} onChange={(mcp) => set("mcp", mcp)} />
-          <div className="profile-pair">
-            <Field label="Environment" hint="KEY=VALUE, one per line">
-              <textarea className="input mono" rows={3} value={draft.env} onChange={(e) => set("env", e.target.value)} />
-            </Field>
-            <Field label="Extra arguments" hint="One per line, passed to the CLI as is">
-              <textarea className="input mono" rows={3} value={draft.extraArgs} onChange={(e) => set("extraArgs", e.target.value)} />
-            </Field>
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={draft.newWorktree} onChange={(e) => set("newWorktree", e.target.checked)} />
-            Start in a new worktree
-          </label>
-
+      <div className="agent-body">
+        <nav className="agent-index" aria-label="Agent sections">
+          <ul>
+            {SECTIONS.map(([id, label]) => (
+              <li key={id}>
+                <a href={`#${sectionDomId(id)}`} aria-current={current === id ? "location" : undefined} onClick={(e) => (e.preventDefault(), jump(id))}>
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <label className="agent-section-select">
+          <span className="profile-label">Section</span>
+          <select className="input" value={current} onChange={(e) => (setCurrent(e.target.value), jump(e.target.value))}>
+            {SECTIONS.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <form id={formId} className="agent-form" onSubmit={submit} aria-label="Agent settings">
+          <IdentitySection draft={draft} set={set} saved={!!profile} taken={taken} />
+          <ProviderSection draft={draft} set={set} kinds={kinds} machineLabel={machineLabel} />
+          <SoulSection draft={draft} set={set} />
+          <PromptSection draft={draft} set={set} />
+          <SkillsSection client={client} kind={draft.kind} value={draft.skills} projectPaths={projectPaths} onChange={(v) => set("skills", v)} />
+          <McpSection draft={draft} set={set} />
+          <MemorySection client={client} name={profile?.name ?? ""} enabled={draft.memory} kind={draft.kind} onToggle={(on) => set("memory", on)} onDirty={setMemDirty} />
+          <PermissionSection draft={draft} kind={kind} skipByDefault={skipByDefault} machineLabel={machineLabel} onChange={patch} />
+          <AdvancedSection draft={draft} set={set}>
+            {profile ? (
+              <div className="agent-yaml-toggle">
+                <button type="button" className="btn small-btn" aria-expanded={yaml} onClick={() => setYaml((v) => !v)}>
+                  {yaml ? "Close the YAML file" : "Edit the YAML file"}
+                </button>
+                <span className="muted small mono">{profile.path}</span>
+              </div>
+            ) : null}
+          </AdvancedSection>
           {problems.length ? (
             <ul className="form-error" role="alert">
               {problems.map((p) => (
@@ -429,147 +620,40 @@ function ProfileEditor({
               ))}
             </ul>
           ) : null}
-          {save.error ? <p className="form-error" role="alert">{save.error}</p> : null}
-          <div className="row">
-            <button type="submit" className="btn primary" disabled={save.busy || !!taken}>
-              Save
-            </button>
-            {profile ? (
-              confirmDelete ? (
-                <>
-                  <button type="button" className="btn danger" disabled={save.busy} onClick={() => void remove()}>
-                    Delete {profile.name}
-                  </button>
-                  <button type="button" className="btn ghost" onClick={() => setConfirmDelete(false)}>
-                    Keep
-                  </button>
-                </>
-              ) : (
-                <IconButton icon={Trash2} label="Delete" onClick={() => setConfirmDelete(true)} />
-              )
-            ) : null}
-          </div>
+          {save.error ? (
+            <p className="form-error" role="alert">
+              {save.error}
+            </p>
+          ) : null}
         </form>
-      )}
-
+      </div>
+      {profile && yaml ? <YamlEditor client={client} profile={profile} onSaved={() => onSaved(profile)} /> : null}
       {profile ? <PreviewPane client={client} name={profile.name} stale={dirty} /> : null}
     </div>
   );
 }
 
-function Field({
-  label,
-  hint,
-  error,
-  errorId,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  /** Shown under the input; the input points at it with aria-describedby={errorId}. */
-  error?: string;
-  errorId?: string;
-  children: ReactNode;
-}) {
+/** The agents running from this one, each with a way to its terminal. */
+function RunningList({ running, onOpen }: { running: Instance[]; onOpen: ((a: Agent) => void) | undefined }) {
   return (
-    <label className="profile-field">
-      <span className="profile-label">{label}</span>
-      {children}
-      {hint ? <span className="muted small">{hint}</span> : null}
-      {error ? (
-        <span id={errorId} className="form-error" role="alert">
-          {error}
-        </span>
-      ) : null}
-    </label>
+    <section className="agent-running" aria-label="Running">
+      <h3>Running · {instancesText(running)}</h3>
+      <ul>
+        {running.map(({ agent: a, place }) => (
+          <li key={a.id} className={a.status === AgentStatus.NEEDS_INPUT ? "waiting" : undefined}>
+            <StatusMark status={a.status} small decorative />
+            <span className="agent-running-state">{statusLabel(a.status)}</span>
+            <span className="agent-running-place mono">{place}</span>
+            {onOpen && a.sessionId ? <IconButton icon={ArrowUpRight} iconSize={ICON.sm} label={`Open terminal: ${place}`} onClick={() => onOpen(a)} /> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-function McpEditor({ servers, onChange }: { servers: McpDraft[]; onChange: (s: McpDraft[]) => void }) {
-  const update = (i: number, patch: Partial<McpDraft>) => onChange(servers.map((s, j) => (j === i ? { ...s, ...patch } : s)));
-  return (
-    <fieldset className="profile-mcp">
-      <legend className="profile-label">MCP servers</legend>
-      {servers.length === 0 ? <p className="muted small">None. The CLI's own MCP servers stay enabled.</p> : null}
-      {servers.map((s, i) => (
-        <div key={i} className="profile-mcp-server" role="group" aria-label={`MCP server ${s.name || i + 1}`}>
-          <div className="row">
-            <input
-              className="input mono"
-              aria-label="Server name"
-              placeholder="name"
-              value={s.name}
-              onChange={(e) => update(i, { name: e.target.value })}
-            />
-            <select
-              className="input"
-              aria-label="Transport"
-              value={s.transport}
-              onChange={(e) => update(i, { transport: e.target.value as McpDraft["transport"] })}
-            >
-              <option value="stdio">Command (stdio)</option>
-              <option value="remote">URL (HTTP)</option>
-            </select>
-            <IconButton icon={X} iconSize={ICON.sm} label="Remove" onClick={() => onChange(servers.filter((_, j) => j !== i))} />
-          </div>
-          {s.transport === "stdio" ? (
-            <>
-              <input
-                className="input mono"
-                aria-label="Command"
-                placeholder="command"
-                value={s.command}
-                onChange={(e) => update(i, { command: e.target.value })}
-              />
-              <div className="profile-pair">
-                <textarea
-                  className="input mono"
-                  aria-label="Arguments"
-                  placeholder="arguments, one per line"
-                  rows={2}
-                  value={s.args}
-                  onChange={(e) => update(i, { args: e.target.value })}
-                />
-                <textarea
-                  className="input mono"
-                  aria-label="Server environment"
-                  placeholder="KEY=VALUE"
-                  rows={2}
-                  value={s.env}
-                  onChange={(e) => update(i, { env: e.target.value })}
-                />
-              </div>
-            </>
-          ) : (
-            <>
-              <input
-                className="input mono"
-                aria-label="URL"
-                placeholder="https://…/mcp"
-                value={s.url}
-                onChange={(e) => update(i, { url: e.target.value })}
-              />
-              <textarea
-                className="input mono"
-                aria-label="Headers"
-                placeholder="Name=value, one per line"
-                rows={2}
-                value={s.headers}
-                onChange={(e) => update(i, { headers: e.target.value })}
-              />
-            </>
-          )}
-        </div>
-      ))}
-      <button type="button" className="btn small-btn" onClick={() => onChange([...servers, emptyMcp()])}>
-        Add MCP server
-      </button>
-    </fieldset>
-  );
-}
-
-/** Edits the profile's file as text; the daemon parses it on the next list. */
-function YamlTab({ client, profile, onSaved }: { client: ProfilesClient; profile: AgentProfile; onSaved: () => Promise<void> | void }) {
+/** Edits the agent's file as text; the daemon parses it on the next list. */
+function YamlEditor({ client, profile, onSaved }: { client: ProfilesClient; profile: AgentProfile; onSaved: () => Promise<void> | void }) {
   const [text, setText] = useState<string | null>(null);
   const io = useAction();
 
@@ -595,7 +679,8 @@ function YamlTab({ client, profile, onSaved }: { client: ProfilesClient; profile
   };
 
   return (
-    <div className="profile-yaml">
+    <section className="profile-yaml" aria-label="YAML file">
+      <h3>YAML file</h3>
       {text === null ? (
         io.error ? null : <p className="muted">Loading…</p>
       ) : (
@@ -603,18 +688,22 @@ function YamlTab({ client, profile, onSaved }: { client: ProfilesClient; profile
           <CodeEditor path={profile.path} value={text} language="yaml" onChange={setText} onSave={() => void save()} />
         </Suspense>
       )}
-      {io.error ? <p className="form-error" role="alert">{io.error}</p> : null}
+      {io.error ? (
+        <p className="form-error" role="alert">
+          {io.error}
+        </p>
+      ) : null}
       <div className="row">
         <button type="button" className="btn primary" disabled={io.busy || text === null} onClick={() => void save()}>
           Save YAML
         </button>
         <span className="muted small">Saving from the form rewrites this file with the known fields only.</span>
       </div>
-    </div>
+    </section>
   );
 }
 
-/** Shows what the saved profile runs, without starting it. */
+/** Shows what the saved agent runs, without starting it. */
 function PreviewPane({ client, name, stale }: { client: ProfilesClient; name: string; stale: boolean }) {
   const [prompt, setPrompt] = useState("");
   const [preview, setPreview] = useState<AgentProfilePreview | null>(null);
@@ -629,13 +718,17 @@ function PreviewPane({ client, name, stale }: { client: ProfilesClient; name: st
   const files = preview ? Object.keys(preview.files).sort() : [];
   return (
     <section className="profile-preview" aria-label="Preview">
-      <h3>Preview</h3>
+      <h3>What it runs</h3>
       <form className="row" onSubmit={submit}>
         <input className="input" aria-label="Preview prompt" placeholder="prompt (optional)" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         <IconButton type="submit" icon={Eye} label="Preview" disabled={busy} />
       </form>
-      {stale ? <p className="muted small">Preview shows the saved profile; save to include your changes.</p> : null}
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      {stale ? <p className="muted small">Preview shows the saved agent; save to include your changes.</p> : null}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {preview ? (
         <>
           {preview.warnings.length ? (

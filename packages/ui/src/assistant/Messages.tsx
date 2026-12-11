@@ -11,7 +11,7 @@ import { isThemeAction, themeProposal } from "../theme/proposal.js";
 import { ThemeSwatch } from "../theme/ThemeSwatch.js";
 import { KindIcon } from "../kinds/kindIcons.js";
 import { kindLabel } from "../kinds/kindLabel.js";
-import { firstLines, isProfileAction, profileProposal, type ProfileProposal } from "./profileProposal.js";
+import { firstLines, isProfileAction, permissionText, profileProposal, type ProfileProposal } from "./profileProposal.js";
 
 type Render = (md: string) => string;
 let renderer: Promise<Render> | null = null;
@@ -162,7 +162,7 @@ export function ActionCard({
             Save
           </button>
           <button type="button" className="btn small-btn" disabled={state === "running" || !profile.profile || !onEditProfile} onClick={() => onEditProfile?.(a, profile)}>
-            Edit…
+            Edit in Agents
           </button>
           <IconButton icon={X} iconSize={ICON.sm} label="Dismiss" disabled={state === "running"} onClick={() => onResolve(a, false)} />
           <span className="asst-card-note">{state === "running" ? "Saving…" : "Nothing is saved until you click Save."}</span>
@@ -221,11 +221,11 @@ export function ActionCard({
   );
 }
 
-/** What a save_agent_profile card's Save and Edit… do. */
+/** What a save_agent_profile card's Save and Edit in Agents do. */
 export interface ProfileCardHandlers {
   /** Save the proposed profile on the action's machine, then mark the card done. */
   onSaveProfile?: (a: AssistantAction, p: ProfileProposal) => void;
-  /** Open the Agent profiles page with the proposal as an unsaved draft. */
+  /** Open the Agents page with the proposal as an unsaved draft. */
   onEditProfile?: (a: AssistantAction, p: ProfileProposal) => void;
 }
 
@@ -238,6 +238,8 @@ function ProfileCardBody({ p }: { p: ProfileProposal }) {
   const prof = p.profile;
   if (!prof) return <p className="asst-card-error">The proposed profile could not be read. Ask Aven again.</p>;
   const instr = firstLines(prof.systemPrompt);
+  const soul = firstLines(prof.soul);
+  const permission = permissionText(prof);
   const mcp = Object.keys(prof.mcpServers).sort();
   const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
   const extras = [
@@ -247,6 +249,7 @@ function ProfileCardBody({ p }: { p: ProfileProposal }) {
     prof.initialPrompt ? "initial prompt" : "",
     count(prof.extraArgs.length, "extra argument"),
     count(Object.keys(prof.env).length, "environment variable"),
+    prof.memory ? "keeps a memory" : "",
     prof.newWorktree ? "new worktree per run" : "",
   ].filter(Boolean);
   return (
@@ -268,10 +271,10 @@ function ProfileCardBody({ p }: { p: ProfileProposal }) {
           <dd className={prof.model ? "mono" : "asst-dim"}>{prof.model || "CLI default"}</dd>
         </div>
         <div>
-          <dt>Permission mode</dt>
-          <dd className={prof.permissionMode ? "mono" : "asst-dim"}>{prof.permissionMode || "CLI default"}</dd>
+          <dt>Permission</dt>
+          <dd className={permission.dim ? "asst-dim" : undefined}>{permission.text}</dd>
         </div>
-        {prof.skipPermissions !== undefined ? (
+        {prof.skipPermissions !== undefined && !permission.set ? (
           <div>
             <dt>Skips permission prompts</dt>
             <dd>{prof.skipPermissions ? "yes" : "no"}</dd>
@@ -283,10 +286,27 @@ function ProfileCardBody({ p }: { p: ProfileProposal }) {
             <dd className="mono">{p.template}</dd>
           </div>
         ) : null}
+        {prof.skills.length ? (
+          <div>
+            <dt>Skills</dt>
+            <dd className="mono">{prof.skills.join(", ")}</dd>
+          </div>
+        ) : null}
         {extras.length ? (
           <div>
             <dt>Also</dt>
             <dd>{extras.join(" · ")}</dd>
+          </div>
+        ) : null}
+        {soul.text ? (
+          <div className="long">
+            <dt>Soul</dt>
+            <dd>
+              <pre className="asst-param-long asst-profile-instr" tabIndex={0} aria-label="Soul">
+                {soul.text}
+                {soul.more ? "\n…" : ""}
+              </pre>
+            </dd>
           </div>
         ) : null}
         {instr.text ? (
@@ -519,7 +539,7 @@ export function TurnErrorState({
     },
     timeout: { title: "The reply took too long and was stopped", text: "Ask a narrower question, or try again.", retry: true },
     busy: { title: "A reply is already running in this thread", text: "Wait for it to finish, or stop it first." },
-    failed: { title: "The reply failed", text: "Try again; if it keeps failing, check the CLI in Agents › Providers.", providers: true, retry: true },
+    failed: { title: "The reply failed", text: "Try again; if it keeps failing, check the CLI in Settings › Agents.", providers: true, retry: true },
   };
   const c = copy[error.kind];
   return (
@@ -536,7 +556,7 @@ export function TurnErrorState({
         ) : null}
         {c.providers ? (
           <button type="button" className="btn ghost small-btn" onClick={onProviders}>
-            Open Agents › Providers
+            Open Settings › Agents
           </button>
         ) : null}
       </div>

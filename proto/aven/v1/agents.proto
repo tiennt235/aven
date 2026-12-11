@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package aven.v1;
 
+import "aven/v1/profiles.proto";
+
 option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 
 // An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
@@ -16,6 +18,9 @@ message AgentKind {
   // The flag that skips the CLI's permission prompts (Claude Code:
   // --dangerously-skip-permissions); empty when the kind has none.
   string skip_permissions_flag = 6;
+  // The AgentProfile.permission values this kind can apply, in picker
+  // order. AGENT_PERMISSION_AUTO only when the installed CLI has it.
+  repeated AgentPermission permissions = 7;
 }
 
 message AgentKindList {

@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { AgentStatus, ChecksState, WorktreeActivityKind, WorktreeSchema, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema, UsageSnapshotSchema, MachineStatsSchema } from "@aven/protocol";
+import { AgentPermission, AgentStatus, ChecksState, WorktreeActivityKind, WorktreeSchema, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema, UsageSnapshotSchema, MachineStatsSchema } from "@aven/protocol";
 import { FakeDaemon } from "./fakeDaemon.js";
 
 const esc = "\x1b[";
@@ -41,7 +41,7 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   );
 
   d.addAgent(
-    { worktreeId: login.id, kind: "claude-code", prompt: "Fix the login redirect loop", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(pnpm test --filter auth)?" },
+    { worktreeId: login.id, kind: "claude-code", profile: "reviewer", prompt: "Fix the login redirect loop", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(pnpm test --filter auth)?" },
     `${bold("✻ Claude Code")} ${dim("v2.1.4")}\r\n\r\n` +
       `${dim(">")} Fix the login redirect loop\r\n\r\n` +
       `● Reading ${bold("src/auth/session.ts")}\r\n` +
@@ -61,7 +61,7 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.exitSession(shell.id, 1);
 
   d.addAgent(
-    { worktreeId: docs.id, kind: "claude-code", prompt: "Update README for M1", status: AgentStatus.IDLE },
+    { worktreeId: docs.id, kind: "claude-code", profile: "reviewer", prompt: "Update README for M1", status: AgentStatus.IDLE },
     `${bold("✻ Claude Code")}\r\n> Update README for M1\r\n● Done. README now covers projects and worktrees.\r\n`,
   );
   const failed = d.addAgent({ worktreeId: docs.id, kind: "codex", prompt: "Regenerate screenshots", status: AgentStatus.ERROR, statusDetail: "exit status 2" });
@@ -251,9 +251,24 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.updateForward(closed.id, { state: PortForwardState.ERROR, error: "nothing listening on 127.0.0.1:6007" });
 
   // M7: agent profiles; M9: remote access on the Tailscale address with a paired phone.
-  d.addProfile({ name: "reviewer", kind: "claude-code", model: "opus", description: "Reviews the branch diff and leaves notes" });
+  d.addProfile({
+    name: "reviewer",
+    kind: "claude-code",
+    model: "opus",
+    description: "Reviews the branch diff and leaves notes",
+    soul: "You are a patient senior reviewer. You explain why, not only what, and you never rewrite code that works.",
+    systemPrompt: "Review the diff of the current branch against its base. Report bugs and missing tests first, with file:line references. Do not edit files.",
+    initialPrompt: "Review the changes on this branch.",
+    skills: ["aven-cli", "go-style"],
+    memory: true,
+    permission: AgentPermission.ACCEPT_EDITS,
+    mcpServers: { github: { command: "github-mcp-server", args: ["stdio"] }, linear: { url: "https://mcp.linear.app/mcp", disabled: true } },
+  });
   d.addProfile({ name: "ci-fixer", kind: "claude-code", description: "Reads failed CI logs and fixes the build" });
-  d.addProfile({ name: "docs", kind: "codex", description: "Keeps README and docs/ current" });
+  d.addProfile({ name: "docs", kind: "codex", description: "Keeps README and docs/ current", permissionMode: "plan" });
+  d.memories.set("reviewer", "# Notes\n\n- The maintainer prefers small PRs, one concern each.\n- Go tests run with `go test ./...` from daemon/.\n- CI fails on stale generated files: run `pnpm gen` after proto edits.\n");
+  d.librarySkills = [{ name: "go-style", description: "House rules for Go: errors, naming, tests." }];
+  d.claudeSkills = [{ name: "pdf", description: "Read and fill PDF files." }];
   build.addProfile({ name: "bench", kind: "claude-code", description: "Runs Go benchmarks and compares" });
   d.remoteAccess = { ...d.remoteAccess, enabled: true, bindAddress: "100.101.102.103", port: 7420, urls: ["http://100.101.102.103:7420/"] };
   d.devices.set("dev_1", create(DeviceSchema, { id: "dev_1", name: "Pixel 9", pairedAtUnixMs: BigInt(Date.now() - 86_400_000 * 3), lastSeenUnixMs: BigInt(Date.now() - 600_000), lastAddress: "100.90.4.7:52114" }));

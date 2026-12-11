@@ -53,7 +53,8 @@ func (s *Service) wantSkip(ctx context.Context, k kindDef, p *avenv1.AgentProfil
 }
 
 // DecideSkip decides whether an agent skips permission prompts: the
-// request's override, else the profile's skip_permissions, else the
+// request's override, else the profile's permission (full skips, any other
+// value asks), else the profile's skip_permissions, else the
 // machine setting (asked only when needed). A profile with a
 // permission_mode and no skip_permissions keeps its mode (e.g. the
 // reviewer template's "plan"), and skips only when that mode is Claude's
@@ -65,6 +66,8 @@ func DecideSkip(flag string, p *avenv1.AgentProfile, override *bool, machine fun
 		return false, nil
 	case override != nil:
 		return *override, nil
+	case p.GetPermission() != avenv1.AgentPermission_AGENT_PERMISSION_UNSPECIFIED:
+		return p.GetPermission() == avenv1.AgentPermission_AGENT_PERMISSION_FULL, nil
 	case p != nil && p.SkipPermissions != nil:
 		return p.GetSkipPermissions(), nil
 	case p.GetPermissionMode() != "":

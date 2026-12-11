@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { machineUpgradedText } from "./machines.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, MachineState, type AgentProfile, type Project, type UrlOpenRequested } from "@aven/protocol";
-import { AgentsPage } from "./AgentsPage.js";
+import { AgentClis, AgentsPage } from "./AgentsPage.js";
 import { Inbox } from "./Inbox.js";
 import type { NoticeTarget } from "./notifications.js";
 import { useNotifications } from "./useNotifications.js";
@@ -430,7 +430,7 @@ export function App({
     hostConnected: Boolean(hostState.client),
     openWorktree: (id, sessionId) => (sessionId && showTab(sessionId), nav.openWorktree(machine, id, sessionId)),
     startInstant: () => setInstantStart((n) => n + 1),
-    newProfile: () => go({ kind: "agents", tab: "profiles", newProfile: Date.now() }),
+    newProfile: () => go({ kind: "agents", newProfile: Date.now() }),
     addProject: () => openAddProject(machine),
     onError: (text) => toast({ text, bad: true }),
   });
@@ -751,8 +751,9 @@ export function App({
           home: { kind: "home" },
           projects: { kind: "projects" },
           agents: { kind: "agents" },
-          providers: { kind: "agents", tab: "providers" },
-          profiles: { kind: "agents", tab: "profiles" },
+          // The Providers tab became Settings › Agents (Agent CLIs); Profiles became the Agents page.
+          providers: { kind: "settings", section: "agents" },
+          profiles: { kind: "agents" },
           knowledge: { kind: "knowledge" },
           machines: { kind: "machines" },
           settings: { kind: "settings" },
@@ -773,13 +774,13 @@ export function App({
       const client = fleet.store(m).getState().client;
       if (!client) throw new Error(`${machineLabel(m)} is not connected`);
       await client.saveAgentProfile(profile, { create });
-      // The Agent profiles page of that machine, if open, shows what was saved.
-      if (view.kind === "agents" && view.tab === "profiles" && m === machine) setView({ kind: "agents", tab: "profiles", savedProfile: { name: profile.name, seq: Date.now() } });
+      // The Agents page of that machine, if open, shows what was saved.
+      if (view.kind === "agents" && m === machine) setView({ kind: "agents", savedProfile: { name: profile.name, seq: Date.now() } });
     },
     edit: (machineId: string, profile: AgentProfile, replace: boolean) => {
       const m = machineId && fleet.has(machineId) ? machineId : HOST;
       if (nav.narrow) assistant.close();
-      nav.selectMachine(m, { kind: "agents", tab: "profiles", profileDraft: { profile, replace, seq: Date.now() } });
+      nav.selectMachine(m, { kind: "agents", profileDraft: { profile, replace, seq: Date.now() } });
     },
   };
 
@@ -1029,20 +1030,19 @@ export function App({
                 entries={entries}
                 machine={machine}
                 machineLabel={machineLabel}
-                tab={view.tab ?? "runs"}
-                onTab={(tab) => setView({ kind: "agents", tab })}
                 newProfile={view.newProfile}
                 profileDraft={view.profileDraft}
                 savedProfile={view.savedProfile}
                 onOpen={openSession}
-                onRestart={restartAgent}
               />
             ) : view.kind === "settings" ? (
               <SettingsView
                 hostState={hostState}
                 localClient={localClient}
                 embeddedBrowser={Boolean(browserHost)}
-                onProfiles={() => setView({ kind: "agents", tab: "profiles" })}
+                onProfiles={() => setView({ kind: "agents" })}
+                section={view.section}
+                agentClis={<AgentClis entries={entries} machineLabel={machineLabel} />}
                 pickDirectory={pickDirectory}
                 assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}
                 telegram={<TelegramSettings machines={env.machines} />}
@@ -1153,7 +1153,7 @@ export function App({
           onOpenUrl={openSystem}
           onProviders={() => {
             if (nav.narrow) assistant.close();
-            go({ kind: "agents", tab: "providers" });
+            go({ kind: "settings", section: "agents" });
           }}
           mentions={mentionSource}
           profiles={assistantProfiles}

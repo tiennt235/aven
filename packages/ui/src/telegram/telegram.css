@@ -1,0 +1,31 @@
+/* Settings › Telegram (DESIGN.md › Settings forms › Telegram). Shared Settings classes do the sizing; these only line things up. */
+.telegram-settings, .telegram-machine { display: flex; flex-direction: column; gap: var(--space-4); }
+.telegram-settings > .quiet { margin: 0; }
+/* The column gap spaces the rows; the shared .setting + .setting margin would double it. */
+.settings .telegram-settings .setting.setting { margin-top: 0; }
+/* Value rows hold their height whether or not they carry a button, so the rows keep one rhythm. */
+.telegram-machine .setting:not(.setting-check) { min-height: var(--control-h); align-items: center; }
+.telegram-machine .setting > :first-child { color: var(--foreground); }
+/* A value with its mark or its action: one line, the action after the text. */
+.tg-value { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; flex-wrap: wrap; }
+.tg-value .mono { font-family: var(--font-code); font-size: var(--text-sm); }
+/* Notes that belong to a field row line up with the control column. */
+.telegram-machine .tg-note { margin: 0 0 0 calc(var(--setting-label-w) + 12px); max-width: var(--help-w); }
+.telegram-machine .warn-text.tg-note { font-size: var(--text-xs); }
+/* Help under a checkbox lines up with the checkbox's label. */
+.telegram-machine .tg-check-help { margin: var(--space-2) 0 0 calc(16px + var(--space-4)); }
+.settings .telegram-machine .setting-actions.setting-actions { margin-top: 0; }
+.tg-pair { display: inline-flex; align-items: center; gap: var(--space-3); }
+.tg-pairing { align-self: flex-start; margin-left: calc(var(--setting-label-w) + 12px); width: fit-content; max-width: calc(100% - var(--setting-label-w) - 12px); }
+.tg-pairing .quiet { margin: 0; max-width: 32em; }
+.tg-pairing .code { white-space: nowrap; }
+.tg-pairing > div { flex: 1 1 16em; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.tg-confirm { flex-wrap: wrap; gap: var(--space-4); margin-left: calc(var(--setting-label-w) + 12px); }
+.tg-confirm .warn-text { font-size: var(--text-xs); flex: 0 1 auto; max-width: 32em; }
+@media (max-width: 720px) {
+  .telegram-machine .tg-note, .tg-pairing { align-self: flex-start; margin-left: 0; max-width: 100%; }
+}
+/* A checkbox after field rows keeps the shared 12px above it (8px column gap + 4px). */
+.settings .telegram-machine > label.setting-check { margin-top: var(--space-2); }
+.tg-pairing a { color: var(--aven-accent); text-decoration: underline; text-underline-offset: 2px; }
+.tg-countdown { font-variant-numeric: tabular-nums; }

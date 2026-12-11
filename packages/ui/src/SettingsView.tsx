@@ -23,6 +23,7 @@ export function SettingsView({
   onProfiles,
   pickDirectory,
   assistant,
+  telegram,
   projectsFolder,
   agentPermissions,
   updates,
@@ -38,6 +39,8 @@ export function SettingsView({
   pickDirectory?: PickDirectory | undefined;
   /** Settings › Assistant (the CLI, model and clearing conversations). */
   assistant?: ReactNode;
+  /** Settings › Telegram: the bot of each machine's daemon (local socket only). */
+  telegram?: ReactNode;
   /** Settings › Projects folder (where clones go, per machine). */
   projectsFolder?: ReactNode;
   /** Settings › Agents: skip permission prompts, per machine. */
@@ -75,6 +78,21 @@ export function SettingsView({
           </p>
         ),
     },
+    telegram
+      ? {
+          id: "telegram",
+          title: "Telegram",
+          body: localClient ? (
+            telegram
+          ) : (
+            <p className="muted">
+              Setting up, pairing and removing a Telegram bot only work on {info?.hostname ?? "the computer"} itself (the daemon accepts these
+              calls on its local socket only), so neither a paired device nor Telegram can change them. Open Settings in the Aven desktop app
+              there.
+            </p>
+          ),
+        }
+      : null,
     updates
       ? {
           id: "updates",

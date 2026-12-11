@@ -4,6 +4,7 @@
 .brand-mark[data-brand="claude"] { color: var(--brand-claude, currentColor); }
 .brand-mark[data-brand="gemini"] { color: var(--brand-gemini, currentColor); }
 .brand-mark[data-brand="openai"] { color: var(--brand-openai, currentColor); }
+.brand-mark[data-brand="telegram"] { color: var(--brand-telegram, currentColor); }
 [aria-disabled="true"] > .brand-mark, :disabled > .brand-mark { color: inherit; }
 
 /* Inline before a kind's name in lists (Agents, Providers, Sessions, Profiles, Start agent). */

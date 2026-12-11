@@ -61,6 +61,10 @@ import {
   type PortForward,
   AgentProfileSchema,
   RemoteAccessSchema,
+  TelegramState,
+  TelegramStatusSchema,
+  TelegramUserSchema,
+  type TelegramStatus,
   type AgentProfile,
   type Device,
   type RemoteAccess,
@@ -286,6 +290,18 @@ export class FakeDaemon {
     }),
     create(AgentProfileSchema, { name: "ci-fixer", kind: "claude-code", description: "Fixes a failing CI job from its log", systemPrompt: "You fix failing CI jobs." }),
   ];
+  /** Settings › Telegram: no bot until a token is set (any well-formed one works). */
+  telegram: TelegramStatus = create(TelegramStatusSchema, { state: TelegramState.OFF });
+  /** How long a Telegram pairing code lasts (the harness shortens it to show an expired code). */
+  telegramPairingMs = 5 * 60_000;
+  private setTelegram(t: TelegramStatus) {
+    this.telegram = t;
+    this.emit({ case: "telegramUpdated", value: t });
+  }
+  /** What /start <code> in Telegram does: the user pairs. */
+  telegramPair(name = "Tien", username = "tien") {
+    this.setTelegram(create(TelegramStatusSchema, { ...this.telegram, privateChat: true, user: create(TelegramUserSchema, { id: 42n, name, username, pairedAtUnixMs: BigInt(Date.now()) }) }));
+  }
   remoteAccess: RemoteAccess = create(RemoteAccessSchema, {
     interfaces: [
       { name: "en0", addresses: ["192.168.1.20"] },
@@ -1550,6 +1566,42 @@ export class FakeDaemon {
           value: { argv: [cmd, ...(p.model ? ["--model", p.model] : []), ...(x.value.prompt ? [x.value.prompt] : [])], env: ["AVEN_AGENT_ID=agt_preview"] },
         };
       }
+      case "getTelegram":
+        return { case: "telegramStatus", value: this.telegram };
+      case "setTelegramToken": {
+        const tok = x.value.token.trim();
+        if (!tok) {
+          this.setTelegram(create(TelegramStatusSchema, { state: TelegramState.OFF }));
+          return { case: "telegramStatus", value: this.telegram };
+        }
+        if (!/^\d{5,15}:[A-Za-z0-9_-]{30,64}$/.test(tok)) throw new Fail(ErrorCode.INVALID_ARGUMENT, "that is not a bot token");
+        this.setTelegram(
+          create(TelegramStatusSchema, { ...this.telegram, tokenSet: true, botUsername: "devbox_aven_bot", botName: "Dev box", enabled: true, state: TelegramState.RUNNING, error: "", tokenStorage: "keychain" }),
+        );
+        return { case: "telegramStatus", value: this.telegram };
+      }
+      case "setTelegramSettings":
+        this.setTelegram(
+          create(TelegramStatusSchema, {
+            ...this.telegram,
+            enabled: x.value.enabled,
+            notificationsOnly: x.value.notificationsOnly,
+            state: x.value.enabled ? TelegramState.RUNNING : TelegramState.OFF,
+            error: "",
+          }),
+        );
+        return { case: "telegramStatus", value: this.telegram };
+      case "createTelegramPairing":
+        if (!this.telegram.tokenSet) throw new Fail(ErrorCode.FAILED_PRECONDITION, "no bot token yet");
+        return {
+          case: "telegramPairing",
+          value: { code: "K7QM2X9P", link: `https://t.me/${this.telegram.botUsername}?start=K7QM2X9P`, expiresAtUnixMs: BigInt(Date.now() + this.telegramPairingMs), botUsername: this.telegram.botUsername },
+        };
+      case "cancelTelegramPairing":
+        return ok;
+      case "unpairTelegram":
+        this.setTelegram(create(TelegramStatusSchema, { ...this.telegram, user: undefined, group: undefined, privateChat: false }));
+        return ok;
       case "getRemoteAccess":
         return { case: "remoteAccess", value: this.remoteAccess };
       case "setRemoteAccess": {

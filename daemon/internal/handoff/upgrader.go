@@ -38,6 +38,7 @@ type Upgrader struct {
 
 // Register serves upgrade_daemon on srv.
 func (u *Upgrader) Register(srv *rpc.Server) {
+	srv.MarkLocalOnly("upgrade_daemon")
 	srv.Unary("upgrade_daemon", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		if !rpc.IsLocal(ctx) {
 			return nil, rpc.InvalidArgument("local only")

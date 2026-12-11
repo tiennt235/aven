@@ -112,6 +112,7 @@ func New(ctx context.Context, db *store.DB, bus Publisher, opts Options) (*Servi
 
 // Register serves report_usage and get_usage.
 func (s *Service) Register(srv *rpc.Server) {
+	srv.MarkLocalOnly("report_usage")
 	srv.Unary("report_usage", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		if !rpc.IsLocal(ctx) {
 			return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, "report_usage is only accepted on the local socket")

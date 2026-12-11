@@ -103,8 +103,11 @@ type Server struct {
 	log      *slog.Logger
 	mu       sync.RWMutex
 	handlers map[protoreflect.Name]handler
-	router   Router
-	drop     atomic.Bool
+	// localOnly are calls UnaryLocal registered: refused for paired
+	// devices here and on every machine this server forwards to.
+	localOnly map[protoreflect.Name]bool
+	router    Router
+	drop      atomic.Bool
 	// conns are the open WebSocket connections (hijacked: http.Server
 	// does not close them), dropped at once by a DropOnStop stop.
 	connMu sync.Mutex
@@ -230,7 +233,7 @@ var callOneof = (&avenv1.ClientFrame{}).ProtoReflect().Descriptor().Oneofs().ByN
 // NewServer returns a server with the built-in calls (get_info,
 // watch_heartbeat) registered.
 func NewServer(info *avenv1.GetInfoResponse, log *slog.Logger) *Server {
-	s := &Server{log: log, handlers: map[protoreflect.Name]handler{}}
+	s := &Server{log: log, handlers: map[protoreflect.Name]handler{}, localOnly: map[protoreflect.Name]bool{}}
 	registerBuiltins(s, info)
 	return s
 }
@@ -243,6 +246,29 @@ func (s *Server) Unary(call string, h UnaryFunc) { s.add(call, handler{unary: h}
 // from one client are handled in the order sent (e.g. terminal input).
 // h must return quickly.
 func (s *Server) UnaryInline(call string, h UnaryFunc) { s.add(call, handler{unary: h, inline: true}) }
+
+// UnaryLocal registers h for call, accepted over the local socket only.
+// A paired device can neither call it here nor have it forwarded to
+// another machine, where the call would arrive as the host's own.
+func (s *Server) UnaryLocal(call string, h UnaryFunc) {
+	s.add(call, handler{unary: func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		if !IsLocal(ctx) {
+			return nil, InvalidArgument("local only")
+		}
+		return h(ctx, f)
+	}})
+	s.MarkLocalOnly(call)
+}
+
+// MarkLocalOnly makes the router refuse to forward these calls for paired
+// devices, for handlers that check IsLocal themselves.
+func (s *Server) MarkLocalOnly(calls ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range calls {
+		s.localOnly[protoreflect.Name(c)] = true
+	}
+}
 
 // Stream registers h for call.
 func (s *Server) Stream(call string, h StreamFunc) { s.add(call, handler{stream: h}) }
@@ -457,7 +483,15 @@ func (c *conn) dispatch(ctx context.Context, f *avenv1.ClientFrame) {
 	if f.Machine != "" {
 		c.srv.mu.RLock()
 		r := c.srv.router
+		local := false
+		if fd := f.ProtoReflect().WhichOneof(callOneof); fd != nil {
+			local = c.srv.localOnly[fd.Name()]
+		}
 		c.srv.mu.RUnlock()
+		if local && !IsLocal(ctx) {
+			c.fail(ctx, f.Id, InvalidArgument("local only"))
+			return
+		}
 		if r == nil {
 			if f.GetCancel() == nil {
 				c.fail(ctx, f.Id, NotFound("unknown machine %q", f.Machine))

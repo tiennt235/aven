@@ -401,6 +401,7 @@ func (s *Service) listen(addr, key string) (*listener, error) {
 
 // Register serves the remote access calls (local socket only) on srv.
 func (s *Service) Register(srv *rpc.Server) {
+	srv.MarkLocalOnly("get_remote_access", "set_remote_access", "create_pairing", "cancel_pairing", "list_devices", "revoke_device")
 	local := func(h rpc.UnaryFunc) rpc.UnaryFunc {
 		return func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 			if !rpc.IsLocal(ctx) {

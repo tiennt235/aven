@@ -18,6 +18,7 @@ import (
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/interactions"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/skills"
@@ -93,8 +94,11 @@ type Options struct {
 	// SkillDirs: where install_agent_skill writes; zero resolves from
 	// the home directory and environment.
 	SkillDirs skills.Dirs
-	Log       *slog.Logger
-	Now       func() time.Time
+	// Interactions records commands that act on another terminal, agent
+	// or dispatch, for the project graph; nil records nothing.
+	Interactions *interactions.Recorder
+	Log          *slog.Logger
+	Now          func() time.Time
 }
 
 // Service is safe for concurrent use.

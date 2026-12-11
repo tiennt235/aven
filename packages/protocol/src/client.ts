@@ -40,6 +40,7 @@ import type {
   AgentSkills,
   AgentSkillTarget,
   Dispatch,
+  Interaction,
   OrchestrationMessage,
   OrchestrationSettings,
   SetOrchestrationSettingsRequestSchema,
@@ -412,6 +413,15 @@ export class AvenClient {
   /** Orchestration messages, newest first; party (agent or session id) filters. */
   async listOrchestrationMessages(party = "", limit = 0): Promise<OrchestrationMessage[]> {
     return (await this.request({ case: "listOrchestrationMessages", value: { party, limit } }, "orchestrationMessageList")).messages;
+  }
+
+  /**
+   * Who acted on which terminal, agent or dispatch, oldest first (the
+   * project graph): projectId empty lists every project's. An older
+   * daemon answers UNIMPLEMENTED.
+   */
+  async listInteractions(projectId = "", limit = 0): Promise<Interaction[]> {
+    return (await this.request({ case: "listInteractions", value: { projectId, limit } }, "interactionList")).interactions;
   }
 
   async markOrchestrationMessagesRead(messageIds: string[]): Promise<void> {

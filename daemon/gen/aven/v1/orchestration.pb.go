@@ -192,6 +192,129 @@ func (AgentSkillTarget) EnumDescriptor() ([]byte, []int) {
 	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{2}
 }
 
+type InteractionSource int32
+
+const (
+	InteractionSource_INTERACTION_SOURCE_UNSPECIFIED InteractionSource = 0
+	// A terminal through the `aven` CLI: caller_session_id (and
+	// caller_agent_id when an agent runs in it) say which.
+	InteractionSource_INTERACTION_SOURCE_AGENT InteractionSource = 1
+	// The Telegram bridge, for its paired user.
+	InteractionSource_INTERACTION_SOURCE_TELEGRAM InteractionSource = 2
+	// Ask Aven: an action the user ran from a card, or a screen it read.
+	InteractionSource_INTERACTION_SOURCE_ASSISTANT InteractionSource = 3
+)
+
+// Enum value maps for InteractionSource.
+var (
+	InteractionSource_name = map[int32]string{
+		0: "INTERACTION_SOURCE_UNSPECIFIED",
+		1: "INTERACTION_SOURCE_AGENT",
+		2: "INTERACTION_SOURCE_TELEGRAM",
+		3: "INTERACTION_SOURCE_ASSISTANT",
+	}
+	InteractionSource_value = map[string]int32{
+		"INTERACTION_SOURCE_UNSPECIFIED": 0,
+		"INTERACTION_SOURCE_AGENT":       1,
+		"INTERACTION_SOURCE_TELEGRAM":    2,
+		"INTERACTION_SOURCE_ASSISTANT":   3,
+	}
+)
+
+func (x InteractionSource) Enum() *InteractionSource {
+	p := new(InteractionSource)
+	*p = x
+	return p
+}
+
+func (x InteractionSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (InteractionSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_orchestration_proto_enumTypes[3].Descriptor()
+}
+
+func (InteractionSource) Type() protoreflect.EnumType {
+	return &file_aven_v1_orchestration_proto_enumTypes[3]
+}
+
+func (x InteractionSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use InteractionSource.Descriptor instead.
+func (InteractionSource) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{3}
+}
+
+type InteractionVerb int32
+
+const (
+	InteractionVerb_INTERACTION_VERB_UNSPECIFIED InteractionVerb = 0
+	// Opened a terminal, started an agent or a worker.
+	InteractionVerb_INTERACTION_VERB_OPENED InteractionVerb = 1
+	// Typed into a terminal or agent.
+	InteractionVerb_INTERACTION_VERB_TYPED InteractionVerb = 2
+	// Closed a terminal on purpose.
+	InteractionVerb_INTERACTION_VERB_CLOSED InteractionVerb = 3
+	// Stopped an agent or a worker dispatch on purpose.
+	InteractionVerb_INTERACTION_VERB_STOPPED InteractionVerb = 4
+	// Sent an orchestration message (message_type says which).
+	InteractionVerb_INTERACTION_VERB_MESSAGED InteractionVerb = 5
+	// Read a terminal's screen.
+	InteractionVerb_INTERACTION_VERB_READ_SCREEN InteractionVerb = 6
+)
+
+// Enum value maps for InteractionVerb.
+var (
+	InteractionVerb_name = map[int32]string{
+		0: "INTERACTION_VERB_UNSPECIFIED",
+		1: "INTERACTION_VERB_OPENED",
+		2: "INTERACTION_VERB_TYPED",
+		3: "INTERACTION_VERB_CLOSED",
+		4: "INTERACTION_VERB_STOPPED",
+		5: "INTERACTION_VERB_MESSAGED",
+		6: "INTERACTION_VERB_READ_SCREEN",
+	}
+	InteractionVerb_value = map[string]int32{
+		"INTERACTION_VERB_UNSPECIFIED": 0,
+		"INTERACTION_VERB_OPENED":      1,
+		"INTERACTION_VERB_TYPED":       2,
+		"INTERACTION_VERB_CLOSED":      3,
+		"INTERACTION_VERB_STOPPED":     4,
+		"INTERACTION_VERB_MESSAGED":    5,
+		"INTERACTION_VERB_READ_SCREEN": 6,
+	}
+)
+
+func (x InteractionVerb) Enum() *InteractionVerb {
+	p := new(InteractionVerb)
+	*p = x
+	return p
+}
+
+func (x InteractionVerb) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (InteractionVerb) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_orchestration_proto_enumTypes[4].Descriptor()
+}
+
+func (InteractionVerb) Type() protoreflect.EnumType {
+	return &file_aven_v1_orchestration_proto_enumTypes[4]
+}
+
+func (x InteractionVerb) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use InteractionVerb.Descriptor instead.
+func (InteractionVerb) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{4}
+}
+
 // Who runs the command: AVEN_SESSION_ID and AVEN_AGENT_ID of the terminal
 // it runs in. The local socket is same-user only, so this is a label for
 // policy and history, not authentication.
@@ -1949,6 +2072,266 @@ func (x *InstallAgentSkillRequest) GetRemove() bool {
 	return false
 }
 
+type Interaction struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "int_" and a sequence number, unique for the daemon's run.
+	Id               string            `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	AtUnixMs         int64             `protobuf:"varint,2,opt,name=at_unix_ms,json=atUnixMs,proto3" json:"at_unix_ms,omitempty"`
+	Source           InteractionSource `protobuf:"varint,3,opt,name=source,proto3,enum=aven.v1.InteractionSource" json:"source,omitempty"`
+	Verb             InteractionVerb   `protobuf:"varint,4,opt,name=verb,proto3,enum=aven.v1.InteractionVerb" json:"verb,omitempty"`
+	CallerSessionId  string            `protobuf:"bytes,5,opt,name=caller_session_id,json=callerSessionId,proto3" json:"caller_session_id,omitempty"`
+	CallerAgentId    string            `protobuf:"bytes,6,opt,name=caller_agent_id,json=callerAgentId,proto3" json:"caller_agent_id,omitempty"`
+	CallerWorktreeId string            `protobuf:"bytes,7,opt,name=caller_worktree_id,json=callerWorktreeId,proto3" json:"caller_worktree_id,omitempty"`
+	TargetSessionId  string            `protobuf:"bytes,8,opt,name=target_session_id,json=targetSessionId,proto3" json:"target_session_id,omitempty"`
+	TargetAgentId    string            `protobuf:"bytes,9,opt,name=target_agent_id,json=targetAgentId,proto3" json:"target_agent_id,omitempty"`
+	TargetDispatchId string            `protobuf:"bytes,10,opt,name=target_dispatch_id,json=targetDispatchId,proto3" json:"target_dispatch_id,omitempty"`
+	TargetWorktreeId string            `protobuf:"bytes,11,opt,name=target_worktree_id,json=targetWorktreeId,proto3" json:"target_worktree_id,omitempty"`
+	// MESSAGED: the message's type and id.
+	MessageType OrchestrationMessageType `protobuf:"varint,12,opt,name=message_type,json=messageType,proto3,enum=aven.v1.OrchestrationMessageType" json:"message_type,omitempty"`
+	MessageId   string                   `protobuf:"bytes,13,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// At most 80 characters on one line, without control characters: a
+	// message's subject or a worker's task title. Never typed text or a
+	// message body.
+	Preview string `protobuf:"bytes,14,opt,name=preview,proto3" json:"preview,omitempty"`
+	// The project of the target's worktree, else the caller's.
+	ProjectId     string `protobuf:"bytes,15,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Interaction) Reset() {
+	*x = Interaction{}
+	mi := &file_aven_v1_orchestration_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Interaction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Interaction) ProtoMessage() {}
+
+func (x *Interaction) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_orchestration_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Interaction.ProtoReflect.Descriptor instead.
+func (*Interaction) Descriptor() ([]byte, []int) {
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *Interaction) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Interaction) GetAtUnixMs() int64 {
+	if x != nil {
+		return x.AtUnixMs
+	}
+	return 0
+}
+
+func (x *Interaction) GetSource() InteractionSource {
+	if x != nil {
+		return x.Source
+	}
+	return InteractionSource_INTERACTION_SOURCE_UNSPECIFIED
+}
+
+func (x *Interaction) GetVerb() InteractionVerb {
+	if x != nil {
+		return x.Verb
+	}
+	return InteractionVerb_INTERACTION_VERB_UNSPECIFIED
+}
+
+func (x *Interaction) GetCallerSessionId() string {
+	if x != nil {
+		return x.CallerSessionId
+	}
+	return ""
+}
+
+func (x *Interaction) GetCallerAgentId() string {
+	if x != nil {
+		return x.CallerAgentId
+	}
+	return ""
+}
+
+func (x *Interaction) GetCallerWorktreeId() string {
+	if x != nil {
+		return x.CallerWorktreeId
+	}
+	return ""
+}
+
+func (x *Interaction) GetTargetSessionId() string {
+	if x != nil {
+		return x.TargetSessionId
+	}
+	return ""
+}
+
+func (x *Interaction) GetTargetAgentId() string {
+	if x != nil {
+		return x.TargetAgentId
+	}
+	return ""
+}
+
+func (x *Interaction) GetTargetDispatchId() string {
+	if x != nil {
+		return x.TargetDispatchId
+	}
+	return ""
+}
+
+func (x *Interaction) GetTargetWorktreeId() string {
+	if x != nil {
+		return x.TargetWorktreeId
+	}
+	return ""
+}
+
+func (x *Interaction) GetMessageType() OrchestrationMessageType {
+	if x != nil {
+		return x.MessageType
+	}
+	return OrchestrationMessageType_ORCHESTRATION_MESSAGE_TYPE_UNSPECIFIED
+}
+
+func (x *Interaction) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *Interaction) GetPreview() string {
+	if x != nil {
+		return x.Preview
+	}
+	return ""
+}
+
+func (x *Interaction) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+// Newest last. project_id empty: every project's (each interaction once).
+type ListInteractionsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// 0: all kept (at most 500 per project).
+	Limit         uint32 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListInteractionsRequest) Reset() {
+	*x = ListInteractionsRequest{}
+	mi := &file_aven_v1_orchestration_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListInteractionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListInteractionsRequest) ProtoMessage() {}
+
+func (x *ListInteractionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_orchestration_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListInteractionsRequest.ProtoReflect.Descriptor instead.
+func (*ListInteractionsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ListInteractionsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ListInteractionsRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type InteractionList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Interactions  []*Interaction         `protobuf:"bytes,1,rep,name=interactions,proto3" json:"interactions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InteractionList) Reset() {
+	*x = InteractionList{}
+	mi := &file_aven_v1_orchestration_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InteractionList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InteractionList) ProtoMessage() {}
+
+func (x *InteractionList) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_orchestration_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InteractionList.ProtoReflect.Descriptor instead.
+func (*InteractionList) Descriptor() ([]byte, []int) {
+	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *InteractionList) GetInteractions() []*Interaction {
+	if x != nil {
+		return x.Interactions
+	}
+	return nil
+}
+
 var File_aven_v1_orchestration_proto protoreflect.FileDescriptor
 
 const file_aven_v1_orchestration_proto_rawDesc = "" +
@@ -2098,7 +2481,33 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\atargets\x18\x01 \x03(\v2\x18.aven.v1.AgentSkillStateR\atargets\"e\n" +
 	"\x18InstallAgentSkillRequest\x121\n" +
 	"\x06target\x18\x01 \x01(\x0e2\x19.aven.v1.AgentSkillTargetR\x06target\x12\x16\n" +
-	"\x06remove\x18\x02 \x01(\bR\x06remove*\xa1\x01\n" +
+	"\x06remove\x18\x02 \x01(\bR\x06remove\"\xed\x04\n" +
+	"\vInteraction\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
+	"\n" +
+	"at_unix_ms\x18\x02 \x01(\x03R\batUnixMs\x122\n" +
+	"\x06source\x18\x03 \x01(\x0e2\x1a.aven.v1.InteractionSourceR\x06source\x12,\n" +
+	"\x04verb\x18\x04 \x01(\x0e2\x18.aven.v1.InteractionVerbR\x04verb\x12*\n" +
+	"\x11caller_session_id\x18\x05 \x01(\tR\x0fcallerSessionId\x12&\n" +
+	"\x0fcaller_agent_id\x18\x06 \x01(\tR\rcallerAgentId\x12,\n" +
+	"\x12caller_worktree_id\x18\a \x01(\tR\x10callerWorktreeId\x12*\n" +
+	"\x11target_session_id\x18\b \x01(\tR\x0ftargetSessionId\x12&\n" +
+	"\x0ftarget_agent_id\x18\t \x01(\tR\rtargetAgentId\x12,\n" +
+	"\x12target_dispatch_id\x18\n" +
+	" \x01(\tR\x10targetDispatchId\x12,\n" +
+	"\x12target_worktree_id\x18\v \x01(\tR\x10targetWorktreeId\x12D\n" +
+	"\fmessage_type\x18\f \x01(\x0e2!.aven.v1.OrchestrationMessageTypeR\vmessageType\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\r \x01(\tR\tmessageId\x12\x18\n" +
+	"\apreview\x18\x0e \x01(\tR\apreview\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x0f \x01(\tR\tprojectId\"N\n" +
+	"\x17ListInteractionsRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\rR\x05limit\"K\n" +
+	"\x0fInteractionList\x128\n" +
+	"\finteractions\x18\x01 \x03(\v2\x14.aven.v1.InteractionR\finteractions*\xa1\x01\n" +
 	"\x0eDispatchStatus\x12\x1f\n" +
 	"\x1bDISPATCH_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17DISPATCH_STATUS_RUNNING\x10\x01\x12\x18\n" +
@@ -2116,7 +2525,20 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\x10AgentSkillTarget\x12\"\n" +
 	"\x1eAGENT_SKILL_TARGET_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eAGENT_SKILL_TARGET_CLAUDE_CODE\x10\x01\x12\x1c\n" +
-	"\x18AGENT_SKILL_TARGET_CODEX\x10\x02B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x18AGENT_SKILL_TARGET_CODEX\x10\x02*\x98\x01\n" +
+	"\x11InteractionSource\x12\"\n" +
+	"\x1eINTERACTION_SOURCE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18INTERACTION_SOURCE_AGENT\x10\x01\x12\x1f\n" +
+	"\x1bINTERACTION_SOURCE_TELEGRAM\x10\x02\x12 \n" +
+	"\x1cINTERACTION_SOURCE_ASSISTANT\x10\x03*\xe8\x01\n" +
+	"\x0fInteractionVerb\x12 \n" +
+	"\x1cINTERACTION_VERB_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17INTERACTION_VERB_OPENED\x10\x01\x12\x1a\n" +
+	"\x16INTERACTION_VERB_TYPED\x10\x02\x12\x1b\n" +
+	"\x17INTERACTION_VERB_CLOSED\x10\x03\x12\x1c\n" +
+	"\x18INTERACTION_VERB_STOPPED\x10\x04\x12\x1d\n" +
+	"\x19INTERACTION_VERB_MESSAGED\x10\x05\x12 \n" +
+	"\x1cINTERACTION_VERB_READ_SCREEN\x10\x06B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_orchestration_proto_rawDescOnce sync.Once
@@ -2130,67 +2552,76 @@ func file_aven_v1_orchestration_proto_rawDescGZIP() []byte {
 	return file_aven_v1_orchestration_proto_rawDescData
 }
 
-var file_aven_v1_orchestration_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_aven_v1_orchestration_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_aven_v1_orchestration_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_aven_v1_orchestration_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_aven_v1_orchestration_proto_goTypes = []any{
 	(DispatchStatus)(0),                          // 0: aven.v1.DispatchStatus
 	(OrchestrationMessageType)(0),                // 1: aven.v1.OrchestrationMessageType
 	(AgentSkillTarget)(0),                        // 2: aven.v1.AgentSkillTarget
-	(*AgentCaller)(nil),                          // 3: aven.v1.AgentCaller
-	(*AgentCommandRequest)(nil),                  // 4: aven.v1.AgentCommandRequest
-	(*AgentRemoveWorktree)(nil),                  // 5: aven.v1.AgentRemoveWorktree
-	(*TerminalSend)(nil),                         // 6: aven.v1.TerminalSend
-	(*OpenTerminal)(nil),                         // 7: aven.v1.OpenTerminal
-	(*WorkerStart)(nil),                          // 8: aven.v1.WorkerStart
-	(*Dispatch)(nil),                             // 9: aven.v1.Dispatch
-	(*DispatchList)(nil),                         // 10: aven.v1.DispatchList
-	(*ListDispatchesRequest)(nil),                // 11: aven.v1.ListDispatchesRequest
-	(*StopDispatchRequest)(nil),                  // 12: aven.v1.StopDispatchRequest
-	(*OrchestrationMessage)(nil),                 // 13: aven.v1.OrchestrationMessage
-	(*OrchestrationMessageList)(nil),             // 14: aven.v1.OrchestrationMessageList
-	(*SendOrchestrationMessage)(nil),             // 15: aven.v1.SendOrchestrationMessage
-	(*CheckOrchestrationMessages)(nil),           // 16: aven.v1.CheckOrchestrationMessages
-	(*ListOrchestrationMessagesRequest)(nil),     // 17: aven.v1.ListOrchestrationMessagesRequest
-	(*MarkOrchestrationMessagesReadRequest)(nil), // 18: aven.v1.MarkOrchestrationMessagesReadRequest
-	(*GetOrchestrationSettingsRequest)(nil),      // 19: aven.v1.GetOrchestrationSettingsRequest
-	(*SetOrchestrationSettingsRequest)(nil),      // 20: aven.v1.SetOrchestrationSettingsRequest
-	(*OrchestrationSettings)(nil),                // 21: aven.v1.OrchestrationSettings
-	(*GetAgentSkillsRequest)(nil),                // 22: aven.v1.GetAgentSkillsRequest
-	(*AgentSkillState)(nil),                      // 23: aven.v1.AgentSkillState
-	(*AgentSkills)(nil),                          // 24: aven.v1.AgentSkills
-	(*InstallAgentSkillRequest)(nil),             // 25: aven.v1.InstallAgentSkillRequest
-	(*CreateWorktreeRequest)(nil),                // 26: aven.v1.CreateWorktreeRequest
-	(*StartAgentRequest)(nil),                    // 27: aven.v1.StartAgentRequest
-	(*StopAgentRequest)(nil),                     // 28: aven.v1.StopAgentRequest
-	(*KillSessionRequest)(nil),                   // 29: aven.v1.KillSessionRequest
+	(InteractionSource)(0),                       // 3: aven.v1.InteractionSource
+	(InteractionVerb)(0),                         // 4: aven.v1.InteractionVerb
+	(*AgentCaller)(nil),                          // 5: aven.v1.AgentCaller
+	(*AgentCommandRequest)(nil),                  // 6: aven.v1.AgentCommandRequest
+	(*AgentRemoveWorktree)(nil),                  // 7: aven.v1.AgentRemoveWorktree
+	(*TerminalSend)(nil),                         // 8: aven.v1.TerminalSend
+	(*OpenTerminal)(nil),                         // 9: aven.v1.OpenTerminal
+	(*WorkerStart)(nil),                          // 10: aven.v1.WorkerStart
+	(*Dispatch)(nil),                             // 11: aven.v1.Dispatch
+	(*DispatchList)(nil),                         // 12: aven.v1.DispatchList
+	(*ListDispatchesRequest)(nil),                // 13: aven.v1.ListDispatchesRequest
+	(*StopDispatchRequest)(nil),                  // 14: aven.v1.StopDispatchRequest
+	(*OrchestrationMessage)(nil),                 // 15: aven.v1.OrchestrationMessage
+	(*OrchestrationMessageList)(nil),             // 16: aven.v1.OrchestrationMessageList
+	(*SendOrchestrationMessage)(nil),             // 17: aven.v1.SendOrchestrationMessage
+	(*CheckOrchestrationMessages)(nil),           // 18: aven.v1.CheckOrchestrationMessages
+	(*ListOrchestrationMessagesRequest)(nil),     // 19: aven.v1.ListOrchestrationMessagesRequest
+	(*MarkOrchestrationMessagesReadRequest)(nil), // 20: aven.v1.MarkOrchestrationMessagesReadRequest
+	(*GetOrchestrationSettingsRequest)(nil),      // 21: aven.v1.GetOrchestrationSettingsRequest
+	(*SetOrchestrationSettingsRequest)(nil),      // 22: aven.v1.SetOrchestrationSettingsRequest
+	(*OrchestrationSettings)(nil),                // 23: aven.v1.OrchestrationSettings
+	(*GetAgentSkillsRequest)(nil),                // 24: aven.v1.GetAgentSkillsRequest
+	(*AgentSkillState)(nil),                      // 25: aven.v1.AgentSkillState
+	(*AgentSkills)(nil),                          // 26: aven.v1.AgentSkills
+	(*InstallAgentSkillRequest)(nil),             // 27: aven.v1.InstallAgentSkillRequest
+	(*Interaction)(nil),                          // 28: aven.v1.Interaction
+	(*ListInteractionsRequest)(nil),              // 29: aven.v1.ListInteractionsRequest
+	(*InteractionList)(nil),                      // 30: aven.v1.InteractionList
+	(*CreateWorktreeRequest)(nil),                // 31: aven.v1.CreateWorktreeRequest
+	(*StartAgentRequest)(nil),                    // 32: aven.v1.StartAgentRequest
+	(*StopAgentRequest)(nil),                     // 33: aven.v1.StopAgentRequest
+	(*KillSessionRequest)(nil),                   // 34: aven.v1.KillSessionRequest
 }
 var file_aven_v1_orchestration_proto_depIdxs = []int32{
-	3,  // 0: aven.v1.AgentCommandRequest.caller:type_name -> aven.v1.AgentCaller
-	26, // 1: aven.v1.AgentCommandRequest.create_worktree:type_name -> aven.v1.CreateWorktreeRequest
-	5,  // 2: aven.v1.AgentCommandRequest.remove_worktree:type_name -> aven.v1.AgentRemoveWorktree
-	27, // 3: aven.v1.AgentCommandRequest.start_agent:type_name -> aven.v1.StartAgentRequest
-	28, // 4: aven.v1.AgentCommandRequest.stop_agent:type_name -> aven.v1.StopAgentRequest
-	6,  // 5: aven.v1.AgentCommandRequest.terminal_send:type_name -> aven.v1.TerminalSend
-	29, // 6: aven.v1.AgentCommandRequest.kill_session:type_name -> aven.v1.KillSessionRequest
-	7,  // 7: aven.v1.AgentCommandRequest.open_terminal:type_name -> aven.v1.OpenTerminal
-	8,  // 8: aven.v1.AgentCommandRequest.worker_start:type_name -> aven.v1.WorkerStart
-	15, // 9: aven.v1.AgentCommandRequest.send_message:type_name -> aven.v1.SendOrchestrationMessage
-	16, // 10: aven.v1.AgentCommandRequest.check_messages:type_name -> aven.v1.CheckOrchestrationMessages
-	11, // 11: aven.v1.AgentCommandRequest.list_dispatches:type_name -> aven.v1.ListDispatchesRequest
-	12, // 12: aven.v1.AgentCommandRequest.stop_dispatch:type_name -> aven.v1.StopDispatchRequest
+	5,  // 0: aven.v1.AgentCommandRequest.caller:type_name -> aven.v1.AgentCaller
+	31, // 1: aven.v1.AgentCommandRequest.create_worktree:type_name -> aven.v1.CreateWorktreeRequest
+	7,  // 2: aven.v1.AgentCommandRequest.remove_worktree:type_name -> aven.v1.AgentRemoveWorktree
+	32, // 3: aven.v1.AgentCommandRequest.start_agent:type_name -> aven.v1.StartAgentRequest
+	33, // 4: aven.v1.AgentCommandRequest.stop_agent:type_name -> aven.v1.StopAgentRequest
+	8,  // 5: aven.v1.AgentCommandRequest.terminal_send:type_name -> aven.v1.TerminalSend
+	34, // 6: aven.v1.AgentCommandRequest.kill_session:type_name -> aven.v1.KillSessionRequest
+	9,  // 7: aven.v1.AgentCommandRequest.open_terminal:type_name -> aven.v1.OpenTerminal
+	10, // 8: aven.v1.AgentCommandRequest.worker_start:type_name -> aven.v1.WorkerStart
+	17, // 9: aven.v1.AgentCommandRequest.send_message:type_name -> aven.v1.SendOrchestrationMessage
+	18, // 10: aven.v1.AgentCommandRequest.check_messages:type_name -> aven.v1.CheckOrchestrationMessages
+	13, // 11: aven.v1.AgentCommandRequest.list_dispatches:type_name -> aven.v1.ListDispatchesRequest
+	14, // 12: aven.v1.AgentCommandRequest.stop_dispatch:type_name -> aven.v1.StopDispatchRequest
 	0,  // 13: aven.v1.Dispatch.status:type_name -> aven.v1.DispatchStatus
-	9,  // 14: aven.v1.DispatchList.dispatches:type_name -> aven.v1.Dispatch
+	11, // 14: aven.v1.DispatchList.dispatches:type_name -> aven.v1.Dispatch
 	1,  // 15: aven.v1.OrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
-	13, // 16: aven.v1.OrchestrationMessageList.messages:type_name -> aven.v1.OrchestrationMessage
+	15, // 16: aven.v1.OrchestrationMessageList.messages:type_name -> aven.v1.OrchestrationMessage
 	1,  // 17: aven.v1.SendOrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
 	2,  // 18: aven.v1.AgentSkillState.target:type_name -> aven.v1.AgentSkillTarget
-	23, // 19: aven.v1.AgentSkills.targets:type_name -> aven.v1.AgentSkillState
+	25, // 19: aven.v1.AgentSkills.targets:type_name -> aven.v1.AgentSkillState
 	2,  // 20: aven.v1.InstallAgentSkillRequest.target:type_name -> aven.v1.AgentSkillTarget
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	3,  // 21: aven.v1.Interaction.source:type_name -> aven.v1.InteractionSource
+	4,  // 22: aven.v1.Interaction.verb:type_name -> aven.v1.InteractionVerb
+	1,  // 23: aven.v1.Interaction.message_type:type_name -> aven.v1.OrchestrationMessageType
+	28, // 24: aven.v1.InteractionList.interactions:type_name -> aven.v1.Interaction
+	25, // [25:25] is the sub-list for method output_type
+	25, // [25:25] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_orchestration_proto_init() }
@@ -2221,8 +2652,8 @@ func file_aven_v1_orchestration_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_orchestration_proto_rawDesc), len(file_aven_v1_orchestration_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   23,
+			NumEnums:      5,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

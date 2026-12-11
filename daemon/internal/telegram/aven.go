@@ -88,7 +88,18 @@ func (s *Service) typeText(ctx context.Context, sessionID, text string, enter bo
 
 func (s *Service) stopAgent(ctx context.Context, id string) error {
 	_, err := s.do(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: id}}})
+	if err == nil {
+		s.record(ctx, avenv1.InteractionVerb_INTERACTION_VERB_STOPPED, "", id)
+	}
 	return err
+}
+
+// record notes what the paired user did to a session or agent through the
+// bridge, for the project graph. Never the text.
+func (s *Service) record(ctx context.Context, verb avenv1.InteractionVerb, sessionID, agentID string) {
+	s.opts.Interactions.Record(ctx, &avenv1.Interaction{
+		Source: avenv1.InteractionSource_INTERACTION_SOURCE_TELEGRAM, Verb: verb, TargetSessionId: sessionID, TargetAgentId: agentID,
+	})
 }
 
 // newWorktreeAgent makes a worktree and starts Claude Code in it.
@@ -102,6 +113,7 @@ func (s *Service) newWorktreeAgent(ctx context.Context, projectID, name, prompt 
 	if err != nil {
 		return wt, nil, err
 	}
+	s.record(ctx, avenv1.InteractionVerb_INTERACTION_VERB_OPENED, f.GetAgent().GetSessionId(), f.GetAgent().GetId())
 	return wt, f.GetAgent(), nil
 }
 

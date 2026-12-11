@@ -71,7 +71,72 @@ func (s *Service) Command(ctx context.Context, req *avenv1.AgentCommandRequest) 
 	name, target := describe(req)
 	f, err := s.command(ctx, c, req)
 	s.logAction(ctx, c, name, target, err)
+	if err == nil {
+		s.opts.Interactions.Record(ctx, s.interaction(ctx, c, req, f))
+	}
 	return f, err
+}
+
+// interaction is what a successful command did to another terminal, agent
+// or dispatch, for the project graph; nil for commands that act on none
+// (lists, checks, worktrees) or only on the caller itself.
+func (s *Service) interaction(ctx context.Context, c *caller, req *avenv1.AgentCommandRequest, f *avenv1.ServerFrame) *avenv1.Interaction {
+	it := &avenv1.Interaction{
+		Source: avenv1.InteractionSource_INTERACTION_SOURCE_AGENT, CallerSessionId: c.sessionID, CallerAgentId: c.agentID, CallerWorktreeId: c.worktreeID,
+	}
+	switch cmd := req.GetCommand().(type) {
+	case *avenv1.AgentCommandRequest_OpenTerminal:
+		it.Verb, it.TargetSessionId, it.Preview = avenv1.InteractionVerb_INTERACTION_VERB_OPENED, f.GetSession().GetId(), f.GetSession().GetTitle()
+	case *avenv1.AgentCommandRequest_StartAgent:
+		it.Verb, it.TargetAgentId, it.TargetSessionId = avenv1.InteractionVerb_INTERACTION_VERB_OPENED, f.GetAgent().GetId(), f.GetAgent().GetSessionId()
+	case *avenv1.AgentCommandRequest_WorkerStart:
+		d := f.GetDispatch()
+		it.Verb, it.TargetDispatchId, it.TargetAgentId, it.TargetWorktreeId, it.Preview = avenv1.InteractionVerb_INTERACTION_VERB_OPENED, d.GetId(), d.GetWorkerAgentId(), d.GetWorktreeId(), d.GetTaskTitle()
+		if a, err := s.ag.Get(ctx, d.GetWorkerAgentId()); err == nil {
+			it.TargetSessionId = a.GetSessionId()
+		}
+	case *avenv1.AgentCommandRequest_TerminalSend:
+		// Never the typed text: it may hold anything.
+		it.Verb = avenv1.InteractionVerb_INTERACTION_VERB_TYPED
+		it.TargetSessionId, it.TargetAgentId = targetOf(cmd.TerminalSend.GetSessionId(), c)
+	case *avenv1.AgentCommandRequest_KillSession:
+		it.Verb = avenv1.InteractionVerb_INTERACTION_VERB_CLOSED
+		it.TargetSessionId, it.TargetAgentId = targetOf(cmd.KillSession.GetSessionId(), c)
+	case *avenv1.AgentCommandRequest_StopAgent:
+		it.Verb = avenv1.InteractionVerb_INTERACTION_VERB_STOPPED
+		it.TargetSessionId, it.TargetAgentId = targetOf(cmd.StopAgent.GetAgentId(), c)
+	case *avenv1.AgentCommandRequest_StopDispatch:
+		d := f.GetDispatch()
+		it.Verb, it.TargetDispatchId, it.TargetAgentId, it.TargetWorktreeId, it.Preview = avenv1.InteractionVerb_INTERACTION_VERB_STOPPED, d.GetId(), d.GetWorkerAgentId(), d.GetWorktreeId(), d.GetTaskTitle()
+	case *avenv1.AgentCommandRequest_SendMessage:
+		m := f.GetOrchestrationMessage()
+		it.Verb, it.MessageType, it.MessageId, it.Preview = avenv1.InteractionVerb_INTERACTION_VERB_MESSAGED, m.GetType(), m.GetId(), m.GetSubject()
+		it.TargetAgentId, it.TargetSessionId, it.TargetDispatchId = m.GetToAgentId(), m.GetToSessionId(), m.GetDispatchId()
+	default:
+		return nil
+	}
+	if it.GetTargetSessionId() == "" && it.GetTargetAgentId() == "" && it.GetTargetDispatchId() == "" {
+		return nil
+	}
+	// The caller acting on itself (aven terminal close current) is not an
+	// edge between two nodes.
+	if (it.GetTargetSessionId() != "" && it.GetTargetSessionId() == c.sessionID) || (it.GetTargetAgentId() != "" && it.GetTargetAgentId() == c.agentID) {
+		return nil
+	}
+	return it
+}
+
+// targetOf reads a session selector as the CLI gave it (a session id, an
+// agent id, or empty/"current" for the caller) without failing: the
+// command already resolved it, and the target may be gone by now.
+func targetOf(sel string, c *caller) (sessionID, agentID string) {
+	switch {
+	case sel == "" || sel == "current":
+		return c.sessionID, c.agentID
+	case strings.HasPrefix(sel, "agt_"):
+		return "", sel
+	}
+	return sel, ""
 }
 
 func describe(req *avenv1.AgentCommandRequest) (name, target string) {

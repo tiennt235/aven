@@ -271,3 +271,73 @@ message InstallAgentSkillRequest {
   AgentSkillTarget target = 1;
   bool remove = 2;
 }
+
+// Interactions: who acted on which terminal, agent or dispatch of a
+// project, for the project graph (DESIGN.md, Project graph). Recorded for
+// agent-CLI commands that act on another session, agent or dispatch, and
+// for what the Telegram bridge and Ask Aven do to sessions. The daemon
+// keeps the newest 500 per project in memory only (a restart forgets
+// them) and publishes each one as Event.interaction. Additive: an older
+// daemon answers list_interactions with ERROR_CODE_UNIMPLEMENTED.
+
+enum InteractionSource {
+  INTERACTION_SOURCE_UNSPECIFIED = 0;
+  // A terminal through the `aven` CLI: caller_session_id (and
+  // caller_agent_id when an agent runs in it) say which.
+  INTERACTION_SOURCE_AGENT = 1;
+  // The Telegram bridge, for its paired user.
+  INTERACTION_SOURCE_TELEGRAM = 2;
+  // Ask Aven: an action the user ran from a card, or a screen it read.
+  INTERACTION_SOURCE_ASSISTANT = 3;
+}
+
+enum InteractionVerb {
+  INTERACTION_VERB_UNSPECIFIED = 0;
+  // Opened a terminal, started an agent or a worker.
+  INTERACTION_VERB_OPENED = 1;
+  // Typed into a terminal or agent.
+  INTERACTION_VERB_TYPED = 2;
+  // Closed a terminal on purpose.
+  INTERACTION_VERB_CLOSED = 3;
+  // Stopped an agent or a worker dispatch on purpose.
+  INTERACTION_VERB_STOPPED = 4;
+  // Sent an orchestration message (message_type says which).
+  INTERACTION_VERB_MESSAGED = 5;
+  // Read a terminal's screen.
+  INTERACTION_VERB_READ_SCREEN = 6;
+}
+
+message Interaction {
+  // "int_" and a sequence number, unique for the daemon's run.
+  string id = 1;
+  int64 at_unix_ms = 2;
+  InteractionSource source = 3;
+  InteractionVerb verb = 4;
+  string caller_session_id = 5;
+  string caller_agent_id = 6;
+  string caller_worktree_id = 7;
+  string target_session_id = 8;
+  string target_agent_id = 9;
+  string target_dispatch_id = 10;
+  string target_worktree_id = 11;
+  // MESSAGED: the message's type and id.
+  OrchestrationMessageType message_type = 12;
+  string message_id = 13;
+  // At most 80 characters on one line, without control characters: a
+  // message's subject or a worker's task title. Never typed text or a
+  // message body.
+  string preview = 14;
+  // The project of the target's worktree, else the caller's.
+  string project_id = 15;
+}
+
+// Newest last. project_id empty: every project's (each interaction once).
+message ListInteractionsRequest {
+  string project_id = 1;
+  // 0: all kept (at most 500 per project).
+  uint32 limit = 2;
+}
+
+message InteractionList {
+  repeated Interaction interactions = 1;
+}

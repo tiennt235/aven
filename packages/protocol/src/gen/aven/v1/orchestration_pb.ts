@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/orchestration.proto.
  */
 export const file_aven_v1_orchestration: GenFile = /*@__PURE__*/
-  fileDesc("ChthdmVuL3YxL29yY2hlc3RyYXRpb24ucHJvdG8SB2F2ZW4udjEiMwoLQWdlbnRDYWxsZXISEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSLNBQoTQWdlbnRDb21tYW5kUmVxdWVzdBIkCgZjYWxsZXIYASABKAsyFC5hdmVuLnYxLkFnZW50Q2FsbGVyEjkKD2NyZWF0ZV93b3JrdHJlZRgKIAEoCzIeLmF2ZW4udjEuQ3JlYXRlV29ya3RyZWVSZXF1ZXN0SAASNwoPcmVtb3ZlX3dvcmt0cmVlGAsgASgLMhwuYXZlbi52MS5BZ2VudFJlbW92ZVdvcmt0cmVlSAASMQoLc3RhcnRfYWdlbnQYDCABKAsyGi5hdmVuLnYxLlN0YXJ0QWdlbnRSZXF1ZXN0SAASLwoKc3RvcF9hZ2VudBgNIAEoCzIZLmF2ZW4udjEuU3RvcEFnZW50UmVxdWVzdEgAEi4KDXRlcm1pbmFsX3NlbmQYDiABKAsyFS5hdmVuLnYxLlRlcm1pbmFsU2VuZEgAEjMKDGtpbGxfc2Vzc2lvbhgPIAEoCzIbLmF2ZW4udjEuS2lsbFNlc3Npb25SZXF1ZXN0SAASLgoNb3Blbl90ZXJtaW5hbBgQIAEoCzIVLmF2ZW4udjEuT3BlblRlcm1pbmFsSAASLAoMd29ya2VyX3N0YXJ0GBQgASgLMhQuYXZlbi52MS5Xb3JrZXJTdGFydEgAEjkKDHNlbmRfbWVzc2FnZRgVIAEoCzIhLmF2ZW4udjEuU2VuZE9yY2hlc3RyYXRpb25NZXNzYWdlSAASPQoOY2hlY2tfbWVzc2FnZXMYFiABKAsyIy5hdmVuLnYxLkNoZWNrT3JjaGVzdHJhdGlvbk1lc3NhZ2VzSAASOQoPbGlzdF9kaXNwYXRjaGVzGBcgASgLMh4uYXZlbi52MS5MaXN0RGlzcGF0Y2hlc1JlcXVlc3RIABI1Cg1zdG9wX2Rpc3BhdGNoGBggASgLMhwuYXZlbi52MS5TdG9wRGlzcGF0Y2hSZXF1ZXN0SABCCQoHY29tbWFuZCJQChNBZ2VudFJlbW92ZVdvcmt0cmVlEhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiPwoMVGVybWluYWxTZW5kEhIKCnNlc3Npb25faWQYASABKAkSDAoEdGV4dBgCIAEoCRINCgVlbnRlchgDIAEoCCJ6CgxPcGVuVGVybWluYWwSEwoLd29ya3RyZWVfaWQYASABKAkSDwoHY29tbWFuZBgCIAEoCRINCgV0aXRsZRgDIAEoCRILCgNjd2QYBCABKAkSDAoEY29scxgFIAEoDRIMCgRyb3dzGAYgASgNEgwKBGtlZXAYByABKAgilQEKC1dvcmtlclN0YXJ0EhIKCnRhc2tfdGl0bGUYASABKAkSDAoEc3BlYxgCIAEoCRIQCgh3b3JrdHJlZRgDIAEoCRIMCgRuYW1lGAQgASgJEhMKC2Jhc2VfYnJhbmNoGAUgASgJEhIKCnByb2plY3RfaWQYBiABKAkSDQoFYWdlbnQYByABKAkSDAoEa2VlcBgIIAEoCCK6AgoIRGlzcGF0Y2gSCgoCaWQYASABKAkSHAoUY29vcmRpbmF0b3JfYWdlbnRfaWQYAiABKAkSHgoWY29vcmRpbmF0b3Jfc2Vzc2lvbl9pZBgDIAEoCRIXCg93b3JrZXJfYWdlbnRfaWQYBCABKAkSEwoLd29ya3RyZWVfaWQYBSABKAkSEgoKdGFza190aXRsZRgGIAEoCRIMCgRzcGVjGAcgASgJEicKBnN0YXR1cxgIIAEoDjIXLmF2ZW4udjEuRGlzcGF0Y2hTdGF0dXMSDwoHc3VtbWFyeRgJIAEoCRITCgtyZXBvcnRfcGF0aBgKIAEoCRINCgVkZXB0aBgLIAEoDRIaChJjcmVhdGVkX2F0X3VuaXhfbXMYDCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGA0gASgDIjUKDERpc3BhdGNoTGlzdBIlCgpkaXNwYXRjaGVzGAEgAygLMhEuYXZlbi52MS5EaXNwYXRjaCI5ChVMaXN0RGlzcGF0Y2hlc1JlcXVlc3QSEwoLY29vcmRpbmF0b3IYASABKAkSCwoDYWxsGAIgASgIIioKE1N0b3BEaXNwYXRjaFJlcXVlc3QSEwoLZGlzcGF0Y2hfaWQYASABKAkitAIKFE9yY2hlc3RyYXRpb25NZXNzYWdlEgoKAmlkGAEgASgJEhMKC2Rpc3BhdGNoX2lkGAIgASgJEi8KBHR5cGUYAyABKA4yIS5hdmVuLnYxLk9yY2hlc3RyYXRpb25NZXNzYWdlVHlwZRIVCg1mcm9tX2FnZW50X2lkGAQgASgJEhcKD2Zyb21fc2Vzc2lvbl9pZBgFIAEoCRITCgt0b19hZ2VudF9pZBgGIAEoCRIVCg10b19zZXNzaW9uX2lkGAcgASgJEg8KB3N1YmplY3QYCCABKAkSDAoEYm9keRgJIAEoCRIQCghyZXBseV90bxgKIAEoCRITCgtyZXBvcnRfcGF0aBgLIAEoCRIMCgRyZWFkGAwgASgIEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgNIAEoAyJLChhPcmNoZXN0cmF0aW9uTWVzc2FnZUxpc3QSLwoIbWVzc2FnZXMYASADKAsyHS5hdmVuLnYxLk9yY2hlc3RyYXRpb25NZXNzYWdlIq0BChhTZW5kT3JjaGVzdHJhdGlvbk1lc3NhZ2USLwoEdHlwZRgBIAEoDjIhLmF2ZW4udjEuT3JjaGVzdHJhdGlvbk1lc3NhZ2VUeXBlEgoKAnRvGAIgASgJEg8KB3N1YmplY3QYAyABKAkSDAoEYm9keRgEIAEoCRIQCghyZXBseV90bxgFIAEoCRITCgtyZXBvcnRfcGF0aBgGIAEoCRIOCgZmYWlsZWQYByABKAgiNwoaQ2hlY2tPcmNoZXN0cmF0aW9uTWVzc2FnZXMSCwoDYWxsGAEgASgIEgwKBHBlZWsYAiABKAgiQAogTGlzdE9yY2hlc3RyYXRpb25NZXNzYWdlc1JlcXVlc3QSDQoFcGFydHkYASABKAkSDQoFbGltaXQYAiABKA0iOwokTWFya09yY2hlc3RyYXRpb25NZXNzYWdlc1JlYWRSZXF1ZXN0EhMKC21lc3NhZ2VfaWRzGAEgAygJIiEKH0dldE9yY2hlc3RyYXRpb25TZXR0aW5nc1JlcXVlc3QiwwEKH1NldE9yY2hlc3RyYXRpb25TZXR0aW5nc1JlcXVlc3QSIAoTYWxsb3dfYWdlbnRfYWN0aW9ucxgBIAEoCEgAiAEBEhgKC21heF93b3JrZXJzGAIgASgNSAGIAQESIgoVbWluX2ZyZWVfbWVtb3J5X2J5dGVzGAMgASgESAKIAQFCFgoUX2FsbG93X2FnZW50X2FjdGlvbnNCDgoMX21heF93b3JrZXJzQhgKFl9taW5fZnJlZV9tZW1vcnlfYnl0ZXMiiwEKFU9yY2hlc3RyYXRpb25TZXR0aW5ncxIbChNhbGxvd19hZ2VudF9hY3Rpb25zGAEgASgIEhMKC21heF93b3JrZXJzGAIgASgNEhEKCW1heF9kZXB0aBgDIAEoDRIOCgZyZW1vdGUYBCABKAgSHQoVbWluX2ZyZWVfbWVtb3J5X2J5dGVzGAUgASgEIhcKFUdldEFnZW50U2tpbGxzUmVxdWVzdCJwCg9BZ2VudFNraWxsU3RhdGUSKQoGdGFyZ2V0GAEgASgOMhkuYXZlbi52MS5BZ2VudFNraWxsVGFyZ2V0EhEKCWluc3RhbGxlZBgCIAEoCBINCgVwYXRocxgDIAMoCRIQCghjb25mbGljdBgEIAEoCSI4CgtBZ2VudFNraWxscxIpCgd0YXJnZXRzGAEgAygLMhguYXZlbi52MS5BZ2VudFNraWxsU3RhdGUiVQoYSW5zdGFsbEFnZW50U2tpbGxSZXF1ZXN0EikKBnRhcmdldBgBIAEoDjIZLmF2ZW4udjEuQWdlbnRTa2lsbFRhcmdldBIOCgZyZW1vdmUYAiABKAgqoQEKDkRpc3BhdGNoU3RhdHVzEh8KG0RJU1BBVENIX1NUQVRVU19VTlNQRUNJRklFRBAAEhsKF0RJU1BBVENIX1NUQVRVU19SVU5OSU5HEAESGAoURElTUEFUQ0hfU1RBVFVTX0RPTkUQAhIaChZESVNQQVRDSF9TVEFUVVNfRkFJTEVEEAMSGwoXRElTUEFUQ0hfU1RBVFVTX1NUT1BQRUQQBCq7AgoYT3JjaGVzdHJhdGlvbk1lc3NhZ2VUeXBlEioKJk9SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX1VOU1BFQ0lGSUVEEAASJgoiT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfTUVTU0FHRRABEicKI09SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX1FVRVNUSU9OEAISJAogT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfUkVQTFkQAxIqCiZPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9XT1JLRVJfRE9ORRAEEikKJU9SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX0VTQ0FMQVRJT04QBRIlCiFPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9TWVNURU0QBip4ChBBZ2VudFNraWxsVGFyZ2V0EiIKHkFHRU5UX1NLSUxMX1RBUkdFVF9VTlNQRUNJRklFRBAAEiIKHkFHRU5UX1NLSUxMX1RBUkdFVF9DTEFVREVfQ09ERRABEhwKGEFHRU5UX1NLSUxMX1RBUkdFVF9DT0RFWBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents, file_aven_v1_projects, file_aven_v1_sessions]);
+  fileDesc("ChthdmVuL3YxL29yY2hlc3RyYXRpb24ucHJvdG8SB2F2ZW4udjEiMwoLQWdlbnRDYWxsZXISEgoKc2Vzc2lvbl9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSLNBQoTQWdlbnRDb21tYW5kUmVxdWVzdBIkCgZjYWxsZXIYASABKAsyFC5hdmVuLnYxLkFnZW50Q2FsbGVyEjkKD2NyZWF0ZV93b3JrdHJlZRgKIAEoCzIeLmF2ZW4udjEuQ3JlYXRlV29ya3RyZWVSZXF1ZXN0SAASNwoPcmVtb3ZlX3dvcmt0cmVlGAsgASgLMhwuYXZlbi52MS5BZ2VudFJlbW92ZVdvcmt0cmVlSAASMQoLc3RhcnRfYWdlbnQYDCABKAsyGi5hdmVuLnYxLlN0YXJ0QWdlbnRSZXF1ZXN0SAASLwoKc3RvcF9hZ2VudBgNIAEoCzIZLmF2ZW4udjEuU3RvcEFnZW50UmVxdWVzdEgAEi4KDXRlcm1pbmFsX3NlbmQYDiABKAsyFS5hdmVuLnYxLlRlcm1pbmFsU2VuZEgAEjMKDGtpbGxfc2Vzc2lvbhgPIAEoCzIbLmF2ZW4udjEuS2lsbFNlc3Npb25SZXF1ZXN0SAASLgoNb3Blbl90ZXJtaW5hbBgQIAEoCzIVLmF2ZW4udjEuT3BlblRlcm1pbmFsSAASLAoMd29ya2VyX3N0YXJ0GBQgASgLMhQuYXZlbi52MS5Xb3JrZXJTdGFydEgAEjkKDHNlbmRfbWVzc2FnZRgVIAEoCzIhLmF2ZW4udjEuU2VuZE9yY2hlc3RyYXRpb25NZXNzYWdlSAASPQoOY2hlY2tfbWVzc2FnZXMYFiABKAsyIy5hdmVuLnYxLkNoZWNrT3JjaGVzdHJhdGlvbk1lc3NhZ2VzSAASOQoPbGlzdF9kaXNwYXRjaGVzGBcgASgLMh4uYXZlbi52MS5MaXN0RGlzcGF0Y2hlc1JlcXVlc3RIABI1Cg1zdG9wX2Rpc3BhdGNoGBggASgLMhwuYXZlbi52MS5TdG9wRGlzcGF0Y2hSZXF1ZXN0SABCCQoHY29tbWFuZCJQChNBZ2VudFJlbW92ZVdvcmt0cmVlEhMKC3dvcmt0cmVlX2lkGAEgASgJEg0KBWZvcmNlGAIgASgIEhUKDWRlbGV0ZV9icmFuY2gYAyABKAgiPwoMVGVybWluYWxTZW5kEhIKCnNlc3Npb25faWQYASABKAkSDAoEdGV4dBgCIAEoCRINCgVlbnRlchgDIAEoCCJ6CgxPcGVuVGVybWluYWwSEwoLd29ya3RyZWVfaWQYASABKAkSDwoHY29tbWFuZBgCIAEoCRINCgV0aXRsZRgDIAEoCRILCgNjd2QYBCABKAkSDAoEY29scxgFIAEoDRIMCgRyb3dzGAYgASgNEgwKBGtlZXAYByABKAgilQEKC1dvcmtlclN0YXJ0EhIKCnRhc2tfdGl0bGUYASABKAkSDAoEc3BlYxgCIAEoCRIQCgh3b3JrdHJlZRgDIAEoCRIMCgRuYW1lGAQgASgJEhMKC2Jhc2VfYnJhbmNoGAUgASgJEhIKCnByb2plY3RfaWQYBiABKAkSDQoFYWdlbnQYByABKAkSDAoEa2VlcBgIIAEoCCK6AgoIRGlzcGF0Y2gSCgoCaWQYASABKAkSHAoUY29vcmRpbmF0b3JfYWdlbnRfaWQYAiABKAkSHgoWY29vcmRpbmF0b3Jfc2Vzc2lvbl9pZBgDIAEoCRIXCg93b3JrZXJfYWdlbnRfaWQYBCABKAkSEwoLd29ya3RyZWVfaWQYBSABKAkSEgoKdGFza190aXRsZRgGIAEoCRIMCgRzcGVjGAcgASgJEicKBnN0YXR1cxgIIAEoDjIXLmF2ZW4udjEuRGlzcGF0Y2hTdGF0dXMSDwoHc3VtbWFyeRgJIAEoCRITCgtyZXBvcnRfcGF0aBgKIAEoCRINCgVkZXB0aBgLIAEoDRIaChJjcmVhdGVkX2F0X3VuaXhfbXMYDCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGA0gASgDIjUKDERpc3BhdGNoTGlzdBIlCgpkaXNwYXRjaGVzGAEgAygLMhEuYXZlbi52MS5EaXNwYXRjaCI5ChVMaXN0RGlzcGF0Y2hlc1JlcXVlc3QSEwoLY29vcmRpbmF0b3IYASABKAkSCwoDYWxsGAIgASgIIioKE1N0b3BEaXNwYXRjaFJlcXVlc3QSEwoLZGlzcGF0Y2hfaWQYASABKAkitAIKFE9yY2hlc3RyYXRpb25NZXNzYWdlEgoKAmlkGAEgASgJEhMKC2Rpc3BhdGNoX2lkGAIgASgJEi8KBHR5cGUYAyABKA4yIS5hdmVuLnYxLk9yY2hlc3RyYXRpb25NZXNzYWdlVHlwZRIVCg1mcm9tX2FnZW50X2lkGAQgASgJEhcKD2Zyb21fc2Vzc2lvbl9pZBgFIAEoCRITCgt0b19hZ2VudF9pZBgGIAEoCRIVCg10b19zZXNzaW9uX2lkGAcgASgJEg8KB3N1YmplY3QYCCABKAkSDAoEYm9keRgJIAEoCRIQCghyZXBseV90bxgKIAEoCRITCgtyZXBvcnRfcGF0aBgLIAEoCRIMCgRyZWFkGAwgASgIEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgNIAEoAyJLChhPcmNoZXN0cmF0aW9uTWVzc2FnZUxpc3QSLwoIbWVzc2FnZXMYASADKAsyHS5hdmVuLnYxLk9yY2hlc3RyYXRpb25NZXNzYWdlIq0BChhTZW5kT3JjaGVzdHJhdGlvbk1lc3NhZ2USLwoEdHlwZRgBIAEoDjIhLmF2ZW4udjEuT3JjaGVzdHJhdGlvbk1lc3NhZ2VUeXBlEgoKAnRvGAIgASgJEg8KB3N1YmplY3QYAyABKAkSDAoEYm9keRgEIAEoCRIQCghyZXBseV90bxgFIAEoCRITCgtyZXBvcnRfcGF0aBgGIAEoCRIOCgZmYWlsZWQYByABKAgiNwoaQ2hlY2tPcmNoZXN0cmF0aW9uTWVzc2FnZXMSCwoDYWxsGAEgASgIEgwKBHBlZWsYAiABKAgiQAogTGlzdE9yY2hlc3RyYXRpb25NZXNzYWdlc1JlcXVlc3QSDQoFcGFydHkYASABKAkSDQoFbGltaXQYAiABKA0iOwokTWFya09yY2hlc3RyYXRpb25NZXNzYWdlc1JlYWRSZXF1ZXN0EhMKC21lc3NhZ2VfaWRzGAEgAygJIiEKH0dldE9yY2hlc3RyYXRpb25TZXR0aW5nc1JlcXVlc3QiwwEKH1NldE9yY2hlc3RyYXRpb25TZXR0aW5nc1JlcXVlc3QSIAoTYWxsb3dfYWdlbnRfYWN0aW9ucxgBIAEoCEgAiAEBEhgKC21heF93b3JrZXJzGAIgASgNSAGIAQESIgoVbWluX2ZyZWVfbWVtb3J5X2J5dGVzGAMgASgESAKIAQFCFgoUX2FsbG93X2FnZW50X2FjdGlvbnNCDgoMX21heF93b3JrZXJzQhgKFl9taW5fZnJlZV9tZW1vcnlfYnl0ZXMiiwEKFU9yY2hlc3RyYXRpb25TZXR0aW5ncxIbChNhbGxvd19hZ2VudF9hY3Rpb25zGAEgASgIEhMKC21heF93b3JrZXJzGAIgASgNEhEKCW1heF9kZXB0aBgDIAEoDRIOCgZyZW1vdGUYBCABKAgSHQoVbWluX2ZyZWVfbWVtb3J5X2J5dGVzGAUgASgEIhcKFUdldEFnZW50U2tpbGxzUmVxdWVzdCJwCg9BZ2VudFNraWxsU3RhdGUSKQoGdGFyZ2V0GAEgASgOMhkuYXZlbi52MS5BZ2VudFNraWxsVGFyZ2V0EhEKCWluc3RhbGxlZBgCIAEoCBINCgVwYXRocxgDIAMoCRIQCghjb25mbGljdBgEIAEoCSI4CgtBZ2VudFNraWxscxIpCgd0YXJnZXRzGAEgAygLMhguYXZlbi52MS5BZ2VudFNraWxsU3RhdGUiVQoYSW5zdGFsbEFnZW50U2tpbGxSZXF1ZXN0EikKBnRhcmdldBgBIAEoDjIZLmF2ZW4udjEuQWdlbnRTa2lsbFRhcmdldBIOCgZyZW1vdmUYAiABKAgirwMKC0ludGVyYWN0aW9uEgoKAmlkGAEgASgJEhIKCmF0X3VuaXhfbXMYAiABKAMSKgoGc291cmNlGAMgASgOMhouYXZlbi52MS5JbnRlcmFjdGlvblNvdXJjZRImCgR2ZXJiGAQgASgOMhguYXZlbi52MS5JbnRlcmFjdGlvblZlcmISGQoRY2FsbGVyX3Nlc3Npb25faWQYBSABKAkSFwoPY2FsbGVyX2FnZW50X2lkGAYgASgJEhoKEmNhbGxlcl93b3JrdHJlZV9pZBgHIAEoCRIZChF0YXJnZXRfc2Vzc2lvbl9pZBgIIAEoCRIXCg90YXJnZXRfYWdlbnRfaWQYCSABKAkSGgoSdGFyZ2V0X2Rpc3BhdGNoX2lkGAogASgJEhoKEnRhcmdldF93b3JrdHJlZV9pZBgLIAEoCRI3CgxtZXNzYWdlX3R5cGUYDCABKA4yIS5hdmVuLnYxLk9yY2hlc3RyYXRpb25NZXNzYWdlVHlwZRISCgptZXNzYWdlX2lkGA0gASgJEg8KB3ByZXZpZXcYDiABKAkSEgoKcHJvamVjdF9pZBgPIAEoCSI8ChdMaXN0SW50ZXJhY3Rpb25zUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg0KBWxpbWl0GAIgASgNIj0KD0ludGVyYWN0aW9uTGlzdBIqCgxpbnRlcmFjdGlvbnMYASADKAsyFC5hdmVuLnYxLkludGVyYWN0aW9uKqEBCg5EaXNwYXRjaFN0YXR1cxIfChtESVNQQVRDSF9TVEFUVVNfVU5TUEVDSUZJRUQQABIbChdESVNQQVRDSF9TVEFUVVNfUlVOTklORxABEhgKFERJU1BBVENIX1NUQVRVU19ET05FEAISGgoWRElTUEFUQ0hfU1RBVFVTX0ZBSUxFRBADEhsKF0RJU1BBVENIX1NUQVRVU19TVE9QUEVEEAQquwIKGE9yY2hlc3RyYXRpb25NZXNzYWdlVHlwZRIqCiZPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9VTlNQRUNJRklFRBAAEiYKIk9SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX01FU1NBR0UQARInCiNPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9RVUVTVElPThACEiQKIE9SQ0hFU1RSQVRJT05fTUVTU0FHRV9UWVBFX1JFUExZEAMSKgomT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfV09SS0VSX0RPTkUQBBIpCiVPUkNIRVNUUkFUSU9OX01FU1NBR0VfVFlQRV9FU0NBTEFUSU9OEAUSJQohT1JDSEVTVFJBVElPTl9NRVNTQUdFX1RZUEVfU1lTVEVNEAYqeAoQQWdlbnRTa2lsbFRhcmdldBIiCh5BR0VOVF9TS0lMTF9UQVJHRVRfVU5TUEVDSUZJRUQQABIiCh5BR0VOVF9TS0lMTF9UQVJHRVRfQ0xBVURFX0NPREUQARIcChhBR0VOVF9TS0lMTF9UQVJHRVRfQ09ERVgQAiqYAQoRSW50ZXJhY3Rpb25Tb3VyY2USIgoeSU5URVJBQ1RJT05fU09VUkNFX1VOU1BFQ0lGSUVEEAASHAoYSU5URVJBQ1RJT05fU09VUkNFX0FHRU5UEAESHwobSU5URVJBQ1RJT05fU09VUkNFX1RFTEVHUkFNEAISIAocSU5URVJBQ1RJT05fU09VUkNFX0FTU0lTVEFOVBADKugBCg9JbnRlcmFjdGlvblZlcmISIAocSU5URVJBQ1RJT05fVkVSQl9VTlNQRUNJRklFRBAAEhsKF0lOVEVSQUNUSU9OX1ZFUkJfT1BFTkVEEAESGgoWSU5URVJBQ1RJT05fVkVSQl9UWVBFRBACEhsKF0lOVEVSQUNUSU9OX1ZFUkJfQ0xPU0VEEAMSHAoYSU5URVJBQ1RJT05fVkVSQl9TVE9QUEVEEAQSHQoZSU5URVJBQ1RJT05fVkVSQl9NRVNTQUdFRBAFEiAKHElOVEVSQUNUSU9OX1ZFUkJfUkVBRF9TQ1JFRU4QBkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw", [file_aven_v1_agents, file_aven_v1_projects, file_aven_v1_sessions]);
 
 /**
  * Who runs the command: AVEN_SESSION_ID and AVEN_AGENT_ID of the terminal
@@ -899,6 +899,146 @@ export const InstallAgentSkillRequestSchema: GenMessage<InstallAgentSkillRequest
   messageDesc(file_aven_v1_orchestration, 22);
 
 /**
+ * @generated from message aven.v1.Interaction
+ */
+export type Interaction = Message<"aven.v1.Interaction"> & {
+  /**
+   * "int_" and a sequence number, unique for the daemon's run.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: int64 at_unix_ms = 2;
+   */
+  atUnixMs: bigint;
+
+  /**
+   * @generated from field: aven.v1.InteractionSource source = 3;
+   */
+  source: InteractionSource;
+
+  /**
+   * @generated from field: aven.v1.InteractionVerb verb = 4;
+   */
+  verb: InteractionVerb;
+
+  /**
+   * @generated from field: string caller_session_id = 5;
+   */
+  callerSessionId: string;
+
+  /**
+   * @generated from field: string caller_agent_id = 6;
+   */
+  callerAgentId: string;
+
+  /**
+   * @generated from field: string caller_worktree_id = 7;
+   */
+  callerWorktreeId: string;
+
+  /**
+   * @generated from field: string target_session_id = 8;
+   */
+  targetSessionId: string;
+
+  /**
+   * @generated from field: string target_agent_id = 9;
+   */
+  targetAgentId: string;
+
+  /**
+   * @generated from field: string target_dispatch_id = 10;
+   */
+  targetDispatchId: string;
+
+  /**
+   * @generated from field: string target_worktree_id = 11;
+   */
+  targetWorktreeId: string;
+
+  /**
+   * MESSAGED: the message's type and id.
+   *
+   * @generated from field: aven.v1.OrchestrationMessageType message_type = 12;
+   */
+  messageType: OrchestrationMessageType;
+
+  /**
+   * @generated from field: string message_id = 13;
+   */
+  messageId: string;
+
+  /**
+   * At most 80 characters on one line, without control characters: a
+   * message's subject or a worker's task title. Never typed text or a
+   * message body.
+   *
+   * @generated from field: string preview = 14;
+   */
+  preview: string;
+
+  /**
+   * The project of the target's worktree, else the caller's.
+   *
+   * @generated from field: string project_id = 15;
+   */
+  projectId: string;
+};
+
+/**
+ * Describes the message aven.v1.Interaction.
+ * Use `create(InteractionSchema)` to create a new message.
+ */
+export const InteractionSchema: GenMessage<Interaction> = /*@__PURE__*/
+  messageDesc(file_aven_v1_orchestration, 23);
+
+/**
+ * Newest last. project_id empty: every project's (each interaction once).
+ *
+ * @generated from message aven.v1.ListInteractionsRequest
+ */
+export type ListInteractionsRequest = Message<"aven.v1.ListInteractionsRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * 0: all kept (at most 500 per project).
+   *
+   * @generated from field: uint32 limit = 2;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message aven.v1.ListInteractionsRequest.
+ * Use `create(ListInteractionsRequestSchema)` to create a new message.
+ */
+export const ListInteractionsRequestSchema: GenMessage<ListInteractionsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_orchestration, 24);
+
+/**
+ * @generated from message aven.v1.InteractionList
+ */
+export type InteractionList = Message<"aven.v1.InteractionList"> & {
+  /**
+   * @generated from field: repeated aven.v1.Interaction interactions = 1;
+   */
+  interactions: Interaction[];
+};
+
+/**
+ * Describes the message aven.v1.InteractionList.
+ * Use `create(InteractionListSchema)` to create a new message.
+ */
+export const InteractionListSchema: GenMessage<InteractionList> = /*@__PURE__*/
+  messageDesc(file_aven_v1_orchestration, 25);
+
+/**
  * @generated from enum aven.v1.DispatchStatus
  */
 export enum DispatchStatus {
@@ -1017,4 +1157,100 @@ export enum AgentSkillTarget {
  */
 export const AgentSkillTargetSchema: GenEnum<AgentSkillTarget> = /*@__PURE__*/
   enumDesc(file_aven_v1_orchestration, 2);
+
+/**
+ * @generated from enum aven.v1.InteractionSource
+ */
+export enum InteractionSource {
+  /**
+   * @generated from enum value: INTERACTION_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A terminal through the `aven` CLI: caller_session_id (and
+   * caller_agent_id when an agent runs in it) say which.
+   *
+   * @generated from enum value: INTERACTION_SOURCE_AGENT = 1;
+   */
+  AGENT = 1,
+
+  /**
+   * The Telegram bridge, for its paired user.
+   *
+   * @generated from enum value: INTERACTION_SOURCE_TELEGRAM = 2;
+   */
+  TELEGRAM = 2,
+
+  /**
+   * Ask Aven: an action the user ran from a card, or a screen it read.
+   *
+   * @generated from enum value: INTERACTION_SOURCE_ASSISTANT = 3;
+   */
+  ASSISTANT = 3,
+}
+
+/**
+ * Describes the enum aven.v1.InteractionSource.
+ */
+export const InteractionSourceSchema: GenEnum<InteractionSource> = /*@__PURE__*/
+  enumDesc(file_aven_v1_orchestration, 3);
+
+/**
+ * @generated from enum aven.v1.InteractionVerb
+ */
+export enum InteractionVerb {
+  /**
+   * @generated from enum value: INTERACTION_VERB_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Opened a terminal, started an agent or a worker.
+   *
+   * @generated from enum value: INTERACTION_VERB_OPENED = 1;
+   */
+  OPENED = 1,
+
+  /**
+   * Typed into a terminal or agent.
+   *
+   * @generated from enum value: INTERACTION_VERB_TYPED = 2;
+   */
+  TYPED = 2,
+
+  /**
+   * Closed a terminal on purpose.
+   *
+   * @generated from enum value: INTERACTION_VERB_CLOSED = 3;
+   */
+  CLOSED = 3,
+
+  /**
+   * Stopped an agent or a worker dispatch on purpose.
+   *
+   * @generated from enum value: INTERACTION_VERB_STOPPED = 4;
+   */
+  STOPPED = 4,
+
+  /**
+   * Sent an orchestration message (message_type says which).
+   *
+   * @generated from enum value: INTERACTION_VERB_MESSAGED = 5;
+   */
+  MESSAGED = 5,
+
+  /**
+   * Read a terminal's screen.
+   *
+   * @generated from enum value: INTERACTION_VERB_READ_SCREEN = 6;
+   */
+  READ_SCREEN = 6,
+}
+
+/**
+ * Describes the enum aven.v1.InteractionVerb.
+ */
+export const InteractionVerbSchema: GenEnum<InteractionVerb> = /*@__PURE__*/
+  enumDesc(file_aven_v1_orchestration, 4);
 

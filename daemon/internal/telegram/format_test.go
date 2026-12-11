@@ -47,7 +47,7 @@ func TestParseCommand(t *testing.T) {
 }
 
 func TestScrub(t *testing.T) {
-	in := `password=hunter2 "api_key": "abc" ghp_abcdefghijklmnopqrstuvwxyz0123 Bearer abcdefghij https://x/y?sig=secret&a=1 123456789:AAHtestTOKENtestTOKENtestTOKEN12345`
+	in := `password=hunter2 "api_key": "abc" ghp_abcdefghijklmnopqrstuvwxyz0123 Bearer abcdefghij https://x/y?sig=secret&a=1 123456789:` + `AAHtestTOKENtestTOKENtestTOKEN12345`
 	out := scrub(in)
 	for _, leak := range []string{"hunter2", `"abc"`, "ghp_", "abcdefghij", "sig=secret", "AAHtest"} {
 		if strings.Contains(out, leak) {

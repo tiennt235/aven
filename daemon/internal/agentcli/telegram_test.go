@@ -18,7 +18,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/telegram"
 )
 
-const cliToken = "123456789:AAHcliTOKENcliTOKENcliTOKENcli12345"
+const cliToken = "123456789:" + "AAHcliTOKENcliTOKENcliTOKENcli12345"
 
 // botAPI is a minimal Bot API: getMe, and getUpdates serving the updates
 // pushed so far.

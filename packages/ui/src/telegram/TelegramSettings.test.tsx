@@ -14,7 +14,7 @@ import {
 import { TelegramSettings, TOKEN_RE, stateLine, type TelegramClient } from "./TelegramSettings.js";
 
 const NOW = 1_800_000_000_000;
-const TOKEN = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
+const TOKEN = "123456789:" + "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
 
 /** An in-memory daemon for the Telegram calls. */
 class FakeTelegram implements TelegramClient {

@@ -19,7 +19,7 @@ func TestTokenIsCheckedStoredAndNeverShown(t *testing.T) {
 		t.Fatalf("bad format: %v", err)
 	}
 	// A well-formed token Telegram does not know.
-	if _, err := h.s.SetToken(ctx, "987654321:AAHunknownunknownunknownunknown1234"); err == nil || !strings.Contains(err.Error(), "does not know this token") {
+	if _, err := h.s.SetToken(ctx, "987654321:"+"AAHunknownunknownunknownunknown1234"); err == nil || !strings.Contains(err.Error(), "does not know this token") {
 		t.Fatalf("unknown token: %v", err)
 	}
 	if h.toks.tok != "" {

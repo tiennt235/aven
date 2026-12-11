@@ -26,8 +26,8 @@ export type View =
   | { kind: "knowledge"; worktreeId?: string }
   /** The machines the host knows, and the selected one's daemon facts. */
   | { kind: "machines" }
-  /** section: a Settings section to jump to (its id, e.g. "agents"). */
-  | { kind: "settings"; section?: string }
+  /** section: scroll to that Settings section (its id, e.g. "agents"; a new seq each time, so asking again jumps again). */
+  | { kind: "settings"; section?: string; seq?: number }
   | { kind: "worktree"; worktreeId: string };
 
 /** The four sidebar destinations, in Cmd/Ctrl+1..4 order. */

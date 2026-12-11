@@ -10,7 +10,9 @@ Read docs/PLAN.md for architecture and the milestone list before starting work.
 - The renderer never talks to Node or the network directly: frames go through the
   preload bridge (`apps/desktop/src/shared/bridge.ts`) to the main process.
 - No Anthropic/OpenAI API calls or model keys in the product. Agents and distill run
-  the user's own CLIs (`claude`, `codex`, ...).
+  the user's own CLIs (`claude`, `codex`, ...). The one exception is opt-in live
+  subscription usage (`daemon/internal/usage/live.go`, docs/usage.md): the usage
+  endpoint only, with the CLI's saved login, never stored or logged.
 - Remote targets are Linux and macOS only; Windows is a desktop host target.
 - Run `pnpm typecheck && pnpm test` before committing.
 - No two files whose names differ only by case (`ProjectIcon.tsx` and `projectIcon.ts`): macOS and

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AvenClient, MachineStats, UsageSnapshot } from "@aven/protocol";
 import { isClosed, isUnimplemented } from "../errors.js";
 import type { Fleet, MachineEntry } from "../fleet.js";
@@ -128,13 +128,26 @@ function clientKey(c: AvenClient | null): string {
   return String(id);
 }
 
+export interface UsageState {
+  usage: UsageEntry[];
+  /**
+   * Asks every connected machine for live usage now (refresh_usage; get_usage on a daemon that predates it) and
+   * takes the answers. Resolves when all answered.
+   */
+  refresh: () => Promise<void>;
+}
+
 /**
  * Usage snapshots of every connected machine: get_usage when a machine
  * connects and every USAGE_REFRESH_MS, usage_upserted events in between.
+ * get_usage is also what keeps a daemon's live usage going: it asks the
+ * vendor only while some client asks it.
  */
-export function useUsage(fleet: Fleet, entries: readonly MachineEntry[], enabled = true): UsageEntry[] {
+export function useUsage(fleet: Fleet, entries: readonly MachineEntry[], enabled = true): UsageState {
   const [byMachine, setByMachine] = useState<ReadonlyMap<string, ReadonlyMap<string, UsageSnapshot>>>(new Map());
   const key = entries.map((e) => `${e.id}:${clientKey(e.state.client)}`).join(",");
+  const putRef = useRef<((machine: string, snaps: UsageSnapshot[], replace: boolean) => void) | null>(null);
+  const liveRef = useRef<readonly MachineEntry[]>([]);
   useEffect(() => {
     if (!enabled) return;
     let stopped = false;
@@ -148,6 +161,8 @@ export function useUsage(fleet: Fleet, entries: readonly MachineEntry[], enabled
         return next;
       });
     const live = entries.filter((e) => e.state.client);
+    putRef.current = put;
+    liveRef.current = live;
     // Machines no longer connected keep their last numbers (shown with their age).
     const fetchAll = () => {
       for (const e of live) {
@@ -162,17 +177,34 @@ export function useUsage(fleet: Fleet, entries: readonly MachineEntry[], enabled
     const offs = live.map((e) => fleet.store(e.id).onUsage((s) => put(e.id, [s], false)));
     return () => {
       stopped = true;
+      putRef.current = null;
       clearInterval(timer);
       offs.forEach((o) => o());
     };
     // key stands for entries: their ids and clients.
   }, [fleet, key, enabled]);
 
-  return useMemo(() => {
+  const refresh = useCallback(async () => {
+    await Promise.all(
+      liveRef.current.map((e) => {
+        const c = e.state.client!;
+        return c
+          .refreshUsage()
+          .catch((err: unknown) => (isUnimplemented(err) ? c.getUsage() : Promise.reject(err)))
+          .then(
+            (snaps) => putRef.current?.(e.id, snaps, true),
+            () => {},
+          );
+      }),
+    );
+  }, []);
+
+  const usage = useMemo(() => {
     const out: UsageEntry[] = [];
     for (const [machine, snaps] of byMachine) for (const snapshot of snaps.values()) out.push({ machine, snapshot });
     return out;
   }, [byMachine]);
+  return { usage, refresh };
 }
 
 /** Re-renders every intervalMs, for "3 min ago" and staleness. */
@@ -200,4 +232,36 @@ export function latestPerCli(list: readonly UsageEntry[]): UsageEntry[] {
 function rank(order: string[], cli: string): number {
   const i = order.indexOf(cli);
   return i < 0 ? order.length : i;
+}
+
+/** One subscription account of a CLI: its newest snapshot, and the other machines that report the same account. */
+export interface UsageAccount {
+  entry: UsageEntry;
+  /** Older snapshots of the same account from other machines, newest first. */
+  also: UsageEntry[];
+}
+
+/**
+ * cli's snapshots, one per account, newest first. Two snapshots are one account when the daemons gave the same
+ * account key, or, when either lacks one, when every window they share resets at the same minute (a 5-hour window
+ * starts at an account's first message, so two accounts rarely share it). Different accounts are never merged.
+ */
+export function usageAccounts(list: readonly UsageEntry[], cli: string): UsageAccount[] {
+  const rows = list.filter((u) => u.snapshot.cli === cli).sort((a, b) => Number(b.snapshot.observedAtUnixMs - a.snapshot.observedAtUnixMs));
+  const out: UsageAccount[] = [];
+  for (const u of rows) {
+    const same = out.find((a) => sameAccount(a.entry.snapshot, u.snapshot));
+    if (same) same.also.push(u);
+    else out.push({ entry: u, also: [] });
+  }
+  return out;
+}
+
+export function sameAccount(a: UsageSnapshot, b: UsageSnapshot): boolean {
+  if (a.accountKey && b.accountKey) return a.accountKey === b.accountKey;
+  const resetsOf = (s: UsageSnapshot) => new Map(s.windows.filter((w) => w.resetsAtUnixMs > 0n).map((w) => [w.id, Math.round(Number(w.resetsAtUnixMs) / 60_000)]));
+  const ra = resetsOf(a);
+  const rb = resetsOf(b);
+  const shared = [...ra.keys()].filter((id) => rb.has(id));
+  return shared.length > 0 && shared.every((id) => ra.get(id) === rb.get(id));
 }

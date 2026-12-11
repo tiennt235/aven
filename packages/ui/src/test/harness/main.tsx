@@ -136,6 +136,38 @@ if (machineUpdate) {
   const u = (updates as Record<string, (typeof updates)[keyof typeof updates]>)[machineUpdate];
   if (u) daemon.setMachineUpdate(m.id, u.state === RemoteDaemonUpdateState.UPGRADED ? "v0.5.24" : "v0.5.7", u);
 }
+// ?usage=live|stale|error|accounts: the status bar's Claude Code usage in that state (live on, reported 37 min ago
+// with live off, live failing, two machines on one account).
+const usageParam = params.get("usage");
+if (usageParam) {
+  const { create } = await import("@bufbuild/protobuf");
+  const { UsageSnapshotSchema } = await import("@aven/protocol");
+  const now = Date.now();
+  const hour = 3_600_000;
+  const windows = (five: number, week: number) => [
+    { id: "five_hour", windowMinutes: 300, usedPercent: five, resetsAtUnixMs: BigInt(now + 3.2 * hour) },
+    { id: "seven_day", windowMinutes: 10080, usedPercent: week, resetsAtUnixMs: BigInt(now + 52 * hour) },
+  ];
+  const build = [...daemon.remotes.values()].find((r) => r.hostname === "build-01");
+  const live = usageParam !== "stale";
+  daemon.usageSettings.liveClaude = live;
+  const host = {
+    cli: "claude-code",
+    accountKey: "acct-a",
+    ...(usageParam === "live"
+      ? { source: "live", liveEnabled: true, observedAtUnixMs: BigInt(now - 15_000), windows: windows(61, 79) }
+      : usageParam === "stale"
+        ? { source: "statusline", model: "Opus 5.5", observedAtUnixMs: BigInt(now - 37 * 60_000), windows: windows(9, 70) }
+        : usageParam === "error"
+          ? { source: "live", liveEnabled: true, liveError: "Claude login expired: run claude once", observedAtUnixMs: BigInt(now - 26 * 60_000), windows: windows(58, 78) }
+          : { source: "statusline", model: "Opus 5.5", observedAtUnixMs: BigInt(now - 41 * 60_000), windows: windows(9, 70) }),
+  };
+  daemon.usage.set("claude-code", create(UsageSnapshotSchema, host));
+  if (usageParam === "accounts" && build) {
+    build.usageSettings.liveClaude = true;
+    build.usage.set("claude-code", create(UsageSnapshotSchema, { cli: "claude-code", accountKey: "acct-a", source: "live", liveEnabled: true, observedAtUnixMs: BigInt(now - 20_000), windows: windows(61, 79) }));
+  }
+}
 // ?telegram=bot|expiring|paired|group|conflict|refused (expiring: pairing codes last 1 s): Settings › Telegram in that state (none: no bot yet).
 const tgParam = params.get("telegram");
 if (tgParam) {

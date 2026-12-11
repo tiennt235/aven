@@ -20,7 +20,7 @@ export function StatusBarSettings() {
         <input type="checkbox" checked={s.statusBarUsage} onChange={(e) => setSetting("statusBarUsage", e.target.checked)} />
         <span>Claude Code and Codex usage</span>
       </label>
-      <p className="quiet">Usage is what the CLIs report; Aven reads no credentials and makes no API calls for it. Stats are read only while the bar shows them. Saved on this device.</p>
+      <p className="quiet">Usage is what the CLIs report, unless live usage is on (below). Stats are read only while the bar shows them. Saved on this device.</p>
       <section className="sb-settings-usage" aria-labelledby="sb-usage-h">
         <h3 id="sb-usage-h">Subscription usage</h3>
         <dl className="sb-settings-sources">

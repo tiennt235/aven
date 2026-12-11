@@ -4,10 +4,12 @@ package aven.v1;
 
 option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 
-// Subscription usage of an agent CLI, only as the CLI itself reports it:
-// Claude Code's statusLine input and rate_limit_event lines, Codex's
-// token_count events in its session files. Aven makes no API calls and
-// reads no credentials to get it.
+// Subscription usage of an agent CLI: as the CLI itself reports it
+// (Claude Code's statusLine input and rate_limit_event lines, Codex's
+// token_count events in its session files), and, only when the user turns
+// on live usage for that CLI on that machine, as the vendor's usage
+// endpoint reports it for the login the CLI saved (source "live"). The
+// login is read at call time and never stored, logged or sent to clients.
 
 // One rate-limit window, e.g. the 5-hour or the weekly limit.
 message UsageWindow {
@@ -28,7 +30,8 @@ message UsageSnapshot {
   repeated UsageWindow windows = 2;
   // When windows were reported; 0 when only a limit event is known.
   int64 observed_at_unix_ms = 3;
-  // Where windows came from: "statusline", "codex-session".
+  // Where windows came from: "statusline", "codex-session", or "live"
+  // (the vendor's usage endpoint, opt-in).
   string source = 4;
   // Model and session of the report, when the CLI gave them.
   string model = 5;
@@ -40,6 +43,16 @@ message UsageSnapshot {
   string limit_type = 8;
   int64 limit_resets_at_unix_ms = 9;
   int64 limit_observed_at_unix_ms = 10;
+  // Identifies the subscription account, so clients show one row per
+  // account when two machines report it: a hash of the CLI's account or
+  // organization id (never the id or email itself). Empty when unknown.
+  string account_key = 11;
+  // Live usage is turned on for this CLI on this machine.
+  bool live_enabled = 12;
+  // Why live usage failed last, in a few words ("Claude login expired:
+  // run claude once"); empty when it worked or is off. The windows are
+  // then the last ones known, from any source.
+  string live_error = 13;
 }
 
 message UsageList {
@@ -58,3 +71,23 @@ message ReportUsageRequest {
   // The JSON Claude Code wrote to the statusLine command's stdin.
   bytes statusline_json = 2;
 }
+
+// Per-machine usage settings, kept by that machine's daemon.
+message GetUsageSettingsRequest {}
+
+message SetUsageSettingsRequest {
+  // Unset leaves it as it is.
+  optional bool live_claude = 1;
+  optional bool live_codex = 2;
+}
+
+message UsageSettings {
+  // Live usage from Anthropic for Claude Code's saved login. Default off.
+  bool live_claude = 1;
+  // Live usage from OpenAI for Codex's saved ChatGPT login. Default off.
+  bool live_codex = 2;
+}
+
+// Asks the vendors for live usage now, for each CLI whose live usage is
+// on (at most once every few seconds), then answers with usage_list.
+message RefreshUsageRequest {}

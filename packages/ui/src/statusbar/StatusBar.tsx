@@ -1,8 +1,9 @@
 import { requestInstant } from "../instant/request.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Cpu, Gauge, MemoryStick, OctagonAlert, TriangleAlert } from "lucide-react";
+import { Cpu, Gauge, MemoryStick, OctagonAlert, RotateCw, TriangleAlert } from "lucide-react";
 import type { AvenClient, UsageWindow } from "@aven/protocol";
-import { Icon } from "../icons.js";
+import { ICON, Icon } from "../icons.js";
+import { IconButton } from "../primitives/IconButton.js";
 import { useOverlay } from "../overlay.js";
 import { useTooltip } from "../primitives/Tooltip.js";
 import { useSettings } from "../settings.js";
@@ -10,6 +11,9 @@ import { HOST, type Fleet, type MachineEntry } from "../fleet.js";
 import {
   CLI_FULL_NAMES,
   CLI_NAMES,
+  LIVE_VENDORS,
+  ageText,
+  aged,
   ago,
   gb,
   level,
@@ -21,18 +25,24 @@ import {
   rate,
   ratePair,
   resets,
+  sourceText,
   statsView,
   windowLabel,
   windowStale,
   type Level,
 } from "./format.js";
-import { latestPerCli, useMachineAlerts, useMachineStats, useNow, useUsage, type MachineAlert, type StatsState, type UsageEntry } from "./hooks.js";
+import { latestPerCli, usageAccounts, useMachineAlerts, useMachineStats, useNow, useUsage, type MachineAlert, type StatsState, type UsageEntry } from "./hooks.js";
 import "./statusbar.css";
 import { KindIcon } from "../kinds/kindIcons.js";
 
 /** Claude Code usage comes only from the avend statusline in sessions Aven started (no credentials, no API calls). */
 export const USAGE_HINT = "Shows after a Claude Code reply in a session started from Aven. Sessions started in other apps or terminals don't report here.";
 export const CODEX_USAGE_HINT = "Shows after a Codex session runs on this machine.";
+/** The usage panel's hint while live usage is off for a CLI. */
+export const liveOffHint = (cli: string) =>
+  cli === "codex"
+    ? "Only Codex sessions on machines Aven connects to count here. Live usage asks OpenAI for your current limits instead."
+    : `Work outside Aven doesn't show here. Live usage asks ${LIVE_VENDORS[cli] ?? "the vendor"} for your current limits instead.`;
 
 /**
  * The 24px bar at the bottom of the main window (DESIGN.md, Status bar):
@@ -46,6 +56,7 @@ export function StatusBar({
   machine,
   machineLabel,
   narrow,
+  onOpenSettings,
 }: {
   fleet: Fleet;
   entries: readonly MachineEntry[];
@@ -54,6 +65,8 @@ export function StatusBar({
   machineLabel: (id: string) => string;
   /** Phone width: icons and the most important number only. */
   narrow: boolean;
+  /** Opens Settings › Status bar, where live usage is turned on. */
+  onOpenSettings?: () => void;
 }) {
   const settings = useSettings();
   const now = useNow();
@@ -61,14 +74,18 @@ export function StatusBar({
   const entry = entries.find((e) => e.id === machine) ?? (machine === HOST ? entries[0] : undefined);
   const client = entry?.state.client ?? null;
   const stats = useMachineStats(client, settings.statusBarStats);
-  const usage = useUsage(fleet, entries, settings.statusBarUsage);
+  const { usage, refresh } = useUsage(fleet, entries, settings.statusBarUsage);
   const alerts = useMachineAlerts(entries, entry?.id ?? machine, settings.statusBarStats);
   if (!settings.statusBarStats && !settings.statusBarUsage) return null;
 
   const label = machine === HOST ? "" : machineLabel(machine);
   return (
     <footer className={`statusbar ${narrow ? "narrow" : ""}`} aria-label="Status bar" data-fab-avoid="">
-      {settings.statusBarUsage ? <UsageSection usage={usage} now={now} narrow={narrow} machine={machine} machineLabel={machineLabel} /> : <span />}
+      {settings.statusBarUsage ? (
+        <UsageSection usage={usage} now={now} narrow={narrow} machine={machine} machineLabel={machineLabel} refresh={refresh} onOpenSettings={onOpenSettings} />
+      ) : (
+        <span />
+      )}
       {settings.statusBarStats && client ? (
         <StatsSection state={stats} label={label} narrow={narrow} entries={entries} machine={machine} machineLabel={machineLabel} alerts={alerts} />
       ) : null}
@@ -132,10 +149,10 @@ function Section({
 }
 
 /** A value with its threshold mark: a shape and a word, never color alone. */
-function Value({ p, children }: { p: number; children: ReactNode }) {
+function Value({ p, aged: old = false, children }: { p: number; aged?: boolean; children: ReactNode }) {
   const l = level(p);
   return (
-    <span className={`sb-value${l === "ok" ? "" : ` ${l}`}`}>
+    <span className={`sb-value${l === "ok" ? "" : ` ${l}`}${old ? " aged" : ""}`}>
       {l !== "ok" ? <ThresholdMark level={l} /> : null}
       {children}
     </span>
@@ -362,15 +379,34 @@ function UsageSection({
   narrow,
   machine,
   machineLabel,
+  refresh,
+  onOpenSettings,
 }: {
   usage: UsageEntry[];
   now: number;
   narrow: boolean;
   machine: string;
   machineLabel: (id: string) => string;
+  refresh: () => Promise<void>;
+  onOpenSettings?: () => void;
 }) {
   const latest = latestPerCli(usage).filter((e) => e.snapshot.windows.length > 0);
-  const panel = (close: () => void) => <UsagePanel usage={usage} now={now} machineLabel={machineLabel} onClose={close} />;
+  const panel = (close: () => void) => (
+    <UsagePanel
+      usage={usage}
+      now={now}
+      machineLabel={machineLabel}
+      onClose={close}
+      refresh={refresh}
+      onOpenSettings={
+        onOpenSettings &&
+        (() => {
+          close();
+          onOpenSettings();
+        })
+      }
+    />
+  );
   const hasClaude = latest.some((e) => e.snapshot.cli === "claude-code");
   return (
     <div className="sb-usage-group">
@@ -406,6 +442,9 @@ function CliUsage({ entry, now, narrow }: { entry: UsageEntry; now: number; narr
   const observed = Number(s.observedAtUnixMs);
   const windows = mainWindows(s);
   const name = CLI_NAMES[s.cli] ?? s.cli;
+  // Seen over 10 minutes ago: the numbers dim, and the age is in the name and the tooltip.
+  const old = aged(observed, now);
+  const age = old ? <span className="visually-hidden"> as of {ago(observed, now)}</span> : null;
   if (narrow) {
     // Phones: one window, the fullest that still holds, with its bar.
     const fresh = windows.filter((w) => !windowStale(w, observed, now));
@@ -414,7 +453,8 @@ function CliUsage({ entry, now, narrow }: { entry: UsageEntry; now: number; narr
       <>
         <KindIcon kind={s.cli} size={12} />
         <span className="sb-label">{name}</span>
-        <WindowValue w={top} stale={fresh.length === 0} bar />
+        <WindowValue w={top} stale={fresh.length === 0} aged={old} bar />
+        {age}
       </>
     );
   }
@@ -423,7 +463,8 @@ function CliUsage({ entry, now, narrow }: { entry: UsageEntry; now: number; narr
     <>
       <KindIcon kind={s.cli} size={12} />
       <span className="sb-label">{name}</span>
-      {join(windows.map((w) => <WindowValue key={w.id} w={w} label bar stale={windowStale(w, observed, now)} />))}
+      {join(windows.map((w) => <WindowValue key={w.id} w={w} label bar stale={windowStale(w, observed, now)} aged={old} />))}
+      {age}
       {s.limitStatus === "rejected" ? <span className="sb-value danger"><ThresholdMark level="danger" />limit reached</span> : null}
     </>
   );
@@ -431,9 +472,24 @@ function CliUsage({ entry, now, narrow }: { entry: UsageEntry; now: number; narr
 
 /**
  * A usage window's percentage, with its threshold mark; bar adds a small meter after it (decorative: the
- * percentage is the value, the mark and the word say the level).
+ * percentage is the value, the mark and the word say the level). aged (seen over 10 minutes ago) dims it; out of
+ * date (stale) says so too.
  */
-function WindowValue({ w, label = false, stale, bar = false, large = false }: { w: UsageWindow; label?: boolean; stale: boolean; bar?: boolean; large?: boolean }) {
+function WindowValue({
+  w,
+  label = false,
+  stale,
+  aged: old = false,
+  bar = false,
+  large = false,
+}: {
+  w: UsageWindow;
+  label?: boolean;
+  stale: boolean;
+  aged?: boolean;
+  bar?: boolean;
+  large?: boolean;
+}) {
   const inner = (
     <>
       {label ? `${windowLabel(w)} ` : null}
@@ -449,7 +505,11 @@ function WindowValue({ w, label = false, stale, bar = false, large = false }: { 
       </span>
     );
   }
-  return <Value p={w.usedPercent}>{inner}</Value>;
+  return (
+    <Value p={w.usedPercent} aged={old}>
+      {inner}
+    </Value>
+  );
 }
 
 /** The meter: a track and a fill to the percentage, in the value's colour (warning and danger at the thresholds). */
@@ -471,23 +531,65 @@ function usageTooltip(e: UsageEntry, now: number, current: string, machineLabel:
   const s = e.snapshot;
   const observed = Number(s.observedAtUnixMs);
   const parts = [CLI_FULL_NAMES[s.cli] ?? s.cli, ...s.windows.map((w) => windowText(w, observed, now))];
-  if (e.machine !== current) parts.push(`From ${machineLabel(e.machine)}`);
-  parts.push(`As of ${ago(observed, now)}`);
+  const old = aged(observed, now);
+  // Live and current: where it is from. Otherwise its age, and the machine when it is old or not the selected one.
+  if (s.source === "live" && !old) parts.push(`${sourceText(s)}, ${ageText(s, now)}`);
+  else parts.push(`As of ${ago(observed, now)}${old || e.machine !== current ? `, from ${machineLabel(e.machine)}` : ""}`);
+  if (s.liveError) parts.push(`Live usage unavailable: ${s.liveError}`);
   return `${parts.join(". ")}.`;
 }
 
-function UsagePanel({ usage, now, machineLabel, onClose }: { usage: UsageEntry[]; now: number; machineLabel: (id: string) => string; onClose: () => void }) {
+function UsagePanel({
+  usage,
+  now,
+  machineLabel,
+  onClose,
+  refresh,
+  onOpenSettings,
+}: {
+  usage: UsageEntry[];
+  now: number;
+  machineLabel: (id: string) => string;
+  onClose: () => void;
+  refresh: () => Promise<void>;
+  onOpenSettings?: () => void;
+}) {
   const clis = ["claude-code", "codex"];
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  const onRefresh = () => {
+    setBusy(true);
+    void refresh().finally(() => mounted.current && setBusy(false));
+  };
   return (
     <div className="sb-panel">
-      <h2 className="sb-panel-title">Subscription usage</h2>
-      <p className="quiet">As your CLIs report it: Claude Code after each reply in sessions Aven started, Codex in its session files.</p>
+      <div className="sb-panel-head">
+        <h2 className="sb-panel-title">Subscription usage</h2>
+        <IconButton icon={RotateCw} iconSize={ICON.sm} label={busy ? "Refreshing…" : "Refresh usage"} busy={busy} onClick={onRefresh} />
+      </div>
       {clis.map((cli) => {
-        const rows = usage.filter((u) => u.snapshot.cli === cli).sort((a, b) => Number(b.snapshot.observedAtUnixMs - a.snapshot.observedAtUnixMs));
+        const accounts = usageAccounts(usage, cli).filter((a) => a.entry.snapshot.windows.length > 0 || a.entry.snapshot.liveError);
+        const liveOn = usage.some((u) => u.snapshot.cli === cli && u.snapshot.liveEnabled);
+        const hint = liveOn ? null : (
+          <div className="sb-live-hint">
+            <p className="quiet">{liveOffHint(cli)}</p>
+            {onOpenSettings ? (
+              <button type="button" className="btn small-btn" onClick={onOpenSettings}>
+                Live usage settings
+              </button>
+            ) : null}
+          </div>
+        );
         return (
           <section key={cli} className="sb-cli" aria-label={CLI_FULL_NAMES[cli]}>
             <h3>{CLI_FULL_NAMES[cli]}</h3>
-            {rows.length === 0 ? (
+            {accounts.length === 0 ? (
               cli === "claude-code" ? (
                 <>
                   <p className="quiet">{USAGE_HINT}</p>
@@ -497,8 +599,9 @@ function UsagePanel({ usage, now, machineLabel, onClose }: { usage: UsageEntry[]
                 <p className="quiet">{CODEX_USAGE_HINT}</p>
               )
             ) : (
-              rows.map((r) => <CliFacts key={r.machine} entry={r} now={now} machine={machineLabel(r.machine)} />)
+              accounts.map((a) => <CliFacts key={a.entry.machine} entry={a.entry} also={a.also.map((o) => machineLabel(o.machine))} now={now} machine={machineLabel(a.entry.machine)} />)
             )}
+            {hint}
           </section>
         );
       })}
@@ -506,43 +609,62 @@ function UsagePanel({ usage, now, machineLabel, onClose }: { usage: UsageEntry[]
   );
 }
 
-function CliFacts({ entry, now, machine }: { entry: UsageEntry; now: number; machine: string }) {
+function CliFacts({ entry, also, now, machine }: { entry: UsageEntry; also: string[]; now: number; machine: string }) {
   const s = entry.snapshot;
   const observed = Number(s.observedAtUnixMs);
+  const old = aged(observed, now);
   return (
-    <dl className="sb-facts">
-      {s.windows.map((w) => {
-        const stale = windowStale(w, observed, now);
-        const r = resets(w, now);
-        return (
-          <WindowFact key={w.id} label={windowLabel(w)}>
-            <WindowValue w={w} stale={stale} bar large />
-            {stale ? " out of date" : ` used${levelWord(level(w.usedPercent)) ? ` (${levelWord(level(w.usedPercent))})` : ""}`}
-            {r ? <span className="sb-muted sb-reset">{r.charAt(0).toUpperCase() + r.slice(1)}</span> : null}
-          </WindowFact>
-        );
-      })}
-      <dt>From</dt>
-      <dd>
-        {machine}
-        {observed ? <span className="sb-muted"> · as of {ago(observed, now)}</span> : null}
-      </dd>
-      {s.model ? (
-        <>
-          <dt>Model</dt>
-          <dd>{s.model}</dd>
-        </>
-      ) : null}
-      {s.limitStatus ? (
-        <>
-          <dt>Last run</dt>
-          <dd>
-            {limitStatusText(s)}
-            <span className="sb-muted"> · {ago(Number(s.limitObservedAtUnixMs), now)}</span>
+    <div className="sb-account">
+      {s.windows.length > 0 ? (
+        <dl className="sb-facts">
+          {s.windows.map((w) => {
+            const stale = windowStale(w, observed, now);
+            const r = resets(w, now);
+            return (
+              <WindowFact key={w.id} label={windowLabel(w)}>
+                <WindowValue w={w} stale={stale} aged={old} bar large />
+                {stale ? " out of date" : ` used${levelWord(level(w.usedPercent)) ? ` (${levelWord(level(w.usedPercent))})` : ""}`}
+                {r ? <span className="sb-muted sb-reset">{r.charAt(0).toUpperCase() + r.slice(1)}</span> : null}
+              </WindowFact>
+            );
+          })}
+          <dt>Source</dt>
+          <dd className="sb-source">
+            {sourceText(s)}
+            {observed ? <span className={old ? "sb-age aged" : "sb-age"}> · {ageText(s, now)}</span> : null}
           </dd>
-        </>
+          <dt>From</dt>
+          <dd>
+            {machine}
+            {also.length ? <span className="sb-muted"> · also on {also.join(", ")}</span> : null}
+          </dd>
+          {s.model ? (
+            <>
+              <dt>Model</dt>
+              <dd>{s.model}</dd>
+            </>
+          ) : null}
+          {s.limitStatus ? (
+            <>
+              <dt>Last run</dt>
+              <dd>
+                {limitStatusText(s)}
+                <span className="sb-muted"> · {ago(Number(s.limitObservedAtUnixMs), now)}</span>
+              </dd>
+            </>
+          ) : null}
+        </dl>
       ) : null}
-    </dl>
+      {s.liveError ? (
+        <p className="sb-live-error">
+          <Icon icon={TriangleAlert} size={12} />
+          <span>
+            Live usage unavailable: {s.liveError}
+            {s.windows.length === 0 ? ` (${machine})` : ""}
+          </span>
+        </p>
+      ) : null}
+    </div>
   );
 }
 

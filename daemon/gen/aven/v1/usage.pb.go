@@ -102,7 +102,8 @@ type UsageSnapshot struct {
 	Windows []*UsageWindow `protobuf:"bytes,2,rep,name=windows,proto3" json:"windows,omitempty"`
 	// When windows were reported; 0 when only a limit event is known.
 	ObservedAtUnixMs int64 `protobuf:"varint,3,opt,name=observed_at_unix_ms,json=observedAtUnixMs,proto3" json:"observed_at_unix_ms,omitempty"`
-	// Where windows came from: "statusline", "codex-session".
+	// Where windows came from: "statusline", "codex-session", or "live"
+	// (the vendor's usage endpoint, opt-in).
 	Source string `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
 	// Model and session of the report, when the CLI gave them.
 	Model     string `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`
@@ -114,8 +115,18 @@ type UsageSnapshot struct {
 	LimitType             string `protobuf:"bytes,8,opt,name=limit_type,json=limitType,proto3" json:"limit_type,omitempty"`
 	LimitResetsAtUnixMs   int64  `protobuf:"varint,9,opt,name=limit_resets_at_unix_ms,json=limitResetsAtUnixMs,proto3" json:"limit_resets_at_unix_ms,omitempty"`
 	LimitObservedAtUnixMs int64  `protobuf:"varint,10,opt,name=limit_observed_at_unix_ms,json=limitObservedAtUnixMs,proto3" json:"limit_observed_at_unix_ms,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Identifies the subscription account, so clients show one row per
+	// account when two machines report it: a hash of the CLI's account or
+	// organization id (never the id or email itself). Empty when unknown.
+	AccountKey string `protobuf:"bytes,11,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
+	// Live usage is turned on for this CLI on this machine.
+	LiveEnabled bool `protobuf:"varint,12,opt,name=live_enabled,json=liveEnabled,proto3" json:"live_enabled,omitempty"`
+	// Why live usage failed last, in a few words ("Claude login expired:
+	// run claude once"); empty when it worked or is off. The windows are
+	// then the last ones known, from any source.
+	LiveError     string `protobuf:"bytes,13,opt,name=live_error,json=liveError,proto3" json:"live_error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UsageSnapshot) Reset() {
@@ -216,6 +227,27 @@ func (x *UsageSnapshot) GetLimitObservedAtUnixMs() int64 {
 		return x.LimitObservedAtUnixMs
 	}
 	return 0
+}
+
+func (x *UsageSnapshot) GetAccountKey() string {
+	if x != nil {
+		return x.AccountKey
+	}
+	return ""
+}
+
+func (x *UsageSnapshot) GetLiveEnabled() bool {
+	if x != nil {
+		return x.LiveEnabled
+	}
+	return false
+}
+
+func (x *UsageSnapshot) GetLiveError() string {
+	if x != nil {
+		return x.LiveError
+	}
+	return ""
 }
 
 type UsageList struct {
@@ -356,6 +388,188 @@ func (x *ReportUsageRequest) GetStatuslineJson() []byte {
 	return nil
 }
 
+// Per-machine usage settings, kept by that machine's daemon.
+type GetUsageSettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUsageSettingsRequest) Reset() {
+	*x = GetUsageSettingsRequest{}
+	mi := &file_aven_v1_usage_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUsageSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUsageSettingsRequest) ProtoMessage() {}
+
+func (x *GetUsageSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_usage_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUsageSettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetUsageSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_usage_proto_rawDescGZIP(), []int{5}
+}
+
+type SetUsageSettingsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unset leaves it as it is.
+	LiveClaude    *bool `protobuf:"varint,1,opt,name=live_claude,json=liveClaude,proto3,oneof" json:"live_claude,omitempty"`
+	LiveCodex     *bool `protobuf:"varint,2,opt,name=live_codex,json=liveCodex,proto3,oneof" json:"live_codex,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUsageSettingsRequest) Reset() {
+	*x = SetUsageSettingsRequest{}
+	mi := &file_aven_v1_usage_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUsageSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUsageSettingsRequest) ProtoMessage() {}
+
+func (x *SetUsageSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_usage_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUsageSettingsRequest.ProtoReflect.Descriptor instead.
+func (*SetUsageSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_usage_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SetUsageSettingsRequest) GetLiveClaude() bool {
+	if x != nil && x.LiveClaude != nil {
+		return *x.LiveClaude
+	}
+	return false
+}
+
+func (x *SetUsageSettingsRequest) GetLiveCodex() bool {
+	if x != nil && x.LiveCodex != nil {
+		return *x.LiveCodex
+	}
+	return false
+}
+
+type UsageSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Live usage from Anthropic for Claude Code's saved login. Default off.
+	LiveClaude bool `protobuf:"varint,1,opt,name=live_claude,json=liveClaude,proto3" json:"live_claude,omitempty"`
+	// Live usage from OpenAI for Codex's saved ChatGPT login. Default off.
+	LiveCodex     bool `protobuf:"varint,2,opt,name=live_codex,json=liveCodex,proto3" json:"live_codex,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsageSettings) Reset() {
+	*x = UsageSettings{}
+	mi := &file_aven_v1_usage_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageSettings) ProtoMessage() {}
+
+func (x *UsageSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_usage_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageSettings.ProtoReflect.Descriptor instead.
+func (*UsageSettings) Descriptor() ([]byte, []int) {
+	return file_aven_v1_usage_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *UsageSettings) GetLiveClaude() bool {
+	if x != nil {
+		return x.LiveClaude
+	}
+	return false
+}
+
+func (x *UsageSettings) GetLiveCodex() bool {
+	if x != nil {
+		return x.LiveCodex
+	}
+	return false
+}
+
+// Asks the vendors for live usage now, for each CLI whose live usage is
+// on (at most once every few seconds), then answers with usage_list.
+type RefreshUsageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefreshUsageRequest) Reset() {
+	*x = RefreshUsageRequest{}
+	mi := &file_aven_v1_usage_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefreshUsageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefreshUsageRequest) ProtoMessage() {}
+
+func (x *RefreshUsageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_usage_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefreshUsageRequest.ProtoReflect.Descriptor instead.
+func (*RefreshUsageRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_usage_proto_rawDescGZIP(), []int{8}
+}
+
 var File_aven_v1_usage_proto protoreflect.FileDescriptor
 
 const file_aven_v1_usage_proto_rawDesc = "" +
@@ -365,7 +579,7 @@ const file_aven_v1_usage_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0ewindow_minutes\x18\x02 \x01(\rR\rwindowMinutes\x12!\n" +
 	"\fused_percent\x18\x03 \x01(\x01R\vusedPercent\x12)\n" +
-	"\x11resets_at_unix_ms\x18\x04 \x01(\x03R\x0eresetsAtUnixMs\"\xff\x02\n" +
+	"\x11resets_at_unix_ms\x18\x04 \x01(\x03R\x0eresetsAtUnixMs\"\xe2\x03\n" +
 	"\rUsageSnapshot\x12\x10\n" +
 	"\x03cli\x18\x01 \x01(\tR\x03cli\x12.\n" +
 	"\awindows\x18\x02 \x03(\v2\x14.aven.v1.UsageWindowR\awindows\x12-\n" +
@@ -379,13 +593,32 @@ const file_aven_v1_usage_proto_rawDesc = "" +
 	"limit_type\x18\b \x01(\tR\tlimitType\x124\n" +
 	"\x17limit_resets_at_unix_ms\x18\t \x01(\x03R\x13limitResetsAtUnixMs\x128\n" +
 	"\x19limit_observed_at_unix_ms\x18\n" +
-	" \x01(\x03R\x15limitObservedAtUnixMs\"A\n" +
+	" \x01(\x03R\x15limitObservedAtUnixMs\x12\x1f\n" +
+	"\vaccount_key\x18\v \x01(\tR\n" +
+	"accountKey\x12!\n" +
+	"\flive_enabled\x18\f \x01(\bR\vliveEnabled\x12\x1d\n" +
+	"\n" +
+	"live_error\x18\r \x01(\tR\tliveError\"A\n" +
 	"\tUsageList\x124\n" +
 	"\tsnapshots\x18\x01 \x03(\v2\x16.aven.v1.UsageSnapshotR\tsnapshots\"\x11\n" +
 	"\x0fGetUsageRequest\"O\n" +
 	"\x12ReportUsageRequest\x12\x10\n" +
 	"\x03cli\x18\x01 \x01(\tR\x03cli\x12'\n" +
-	"\x0fstatusline_json\x18\x02 \x01(\fR\x0estatuslineJsonB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x0fstatusline_json\x18\x02 \x01(\fR\x0estatuslineJson\"\x19\n" +
+	"\x17GetUsageSettingsRequest\"\x82\x01\n" +
+	"\x17SetUsageSettingsRequest\x12$\n" +
+	"\vlive_claude\x18\x01 \x01(\bH\x00R\n" +
+	"liveClaude\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"live_codex\x18\x02 \x01(\bH\x01R\tliveCodex\x88\x01\x01B\x0e\n" +
+	"\f_live_claudeB\r\n" +
+	"\v_live_codex\"O\n" +
+	"\rUsageSettings\x12\x1f\n" +
+	"\vlive_claude\x18\x01 \x01(\bR\n" +
+	"liveClaude\x12\x1d\n" +
+	"\n" +
+	"live_codex\x18\x02 \x01(\bR\tliveCodex\"\x15\n" +
+	"\x13RefreshUsageRequestB5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_usage_proto_rawDescOnce sync.Once
@@ -399,13 +632,17 @@ func file_aven_v1_usage_proto_rawDescGZIP() []byte {
 	return file_aven_v1_usage_proto_rawDescData
 }
 
-var file_aven_v1_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_aven_v1_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_aven_v1_usage_proto_goTypes = []any{
-	(*UsageWindow)(nil),        // 0: aven.v1.UsageWindow
-	(*UsageSnapshot)(nil),      // 1: aven.v1.UsageSnapshot
-	(*UsageList)(nil),          // 2: aven.v1.UsageList
-	(*GetUsageRequest)(nil),    // 3: aven.v1.GetUsageRequest
-	(*ReportUsageRequest)(nil), // 4: aven.v1.ReportUsageRequest
+	(*UsageWindow)(nil),             // 0: aven.v1.UsageWindow
+	(*UsageSnapshot)(nil),           // 1: aven.v1.UsageSnapshot
+	(*UsageList)(nil),               // 2: aven.v1.UsageList
+	(*GetUsageRequest)(nil),         // 3: aven.v1.GetUsageRequest
+	(*ReportUsageRequest)(nil),      // 4: aven.v1.ReportUsageRequest
+	(*GetUsageSettingsRequest)(nil), // 5: aven.v1.GetUsageSettingsRequest
+	(*SetUsageSettingsRequest)(nil), // 6: aven.v1.SetUsageSettingsRequest
+	(*UsageSettings)(nil),           // 7: aven.v1.UsageSettings
+	(*RefreshUsageRequest)(nil),     // 8: aven.v1.RefreshUsageRequest
 }
 var file_aven_v1_usage_proto_depIdxs = []int32{
 	0, // 0: aven.v1.UsageSnapshot.windows:type_name -> aven.v1.UsageWindow
@@ -422,13 +659,14 @@ func file_aven_v1_usage_proto_init() {
 	if File_aven_v1_usage_proto != nil {
 		return
 	}
+	file_aven_v1_usage_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_usage_proto_rawDesc), len(file_aven_v1_usage_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

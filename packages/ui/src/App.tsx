@@ -62,6 +62,7 @@ import { fileItem, mentionItems, selectionAttachments, type RefInit } from "./as
 import type { MentionSource } from "./assistant/Composer.js";
 import { Icon, ICON } from "./icons.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
+import { LiveUsageSettings } from "./statusbar/LiveUsageSettings.js";
 import { AgentOrchestrationSettings } from "./orchestration/OrchestrationSettings.js";
 import { ProjectSetupContext, ProjectSetupDialog, type OpenProjectSetup } from "./create/ProjectSetup.js";
 import { AvatarClientContext } from "./projectIcon/index.js";
@@ -1043,7 +1044,6 @@ export function App({
                 localClient={localClient}
                 embeddedBrowser={Boolean(browserHost)}
                 onProfiles={() => setView({ kind: "agents" })}
-                section={view.section}
                 agentClis={<AgentClis entries={entries} machineLabel={machineLabel} />}
                 pickDirectory={pickDirectory}
                 assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}
@@ -1055,6 +1055,8 @@ export function App({
                     <AgentOrchestrationSettings machines={env.machines} />
                   </>
                 }
+                liveUsage={<LiveUsageSettings machines={env.machines} />}
+                jumpTo={view.section ? { section: view.section, seq: view.seq ?? 0 } : undefined}
                 updates={updates}
                 updateView={updateView}
                 daemonWaiting={daemonHost ? <DaemonWaiting host={daemonHost} notice={daemonNotice} /> : undefined}
@@ -1142,7 +1144,14 @@ export function App({
           </>
         )}
       </main>
-      {statusBar ? <StatusBar fleet={fleet} entries={entries} machine={machine} machineLabel={machineLabel} narrow={nav.narrow} /> : null}
+      {statusBar ? <StatusBar
+          fleet={fleet}
+          entries={entries}
+          machine={machine}
+          machineLabel={machineLabel}
+          narrow={nav.narrow}
+          onOpenSettings={() => go({ kind: "settings", section: "status-bar", seq: Date.now() })}
+        /> : null}
       <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} startRequest={instantStart} browser={browserHost ? panes : undefined} />
       {assistantOpen ? (
         <AssistantPanel

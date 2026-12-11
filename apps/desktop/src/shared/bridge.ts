@@ -23,6 +23,10 @@ export interface AvenBridge {
   getPathForFile(file: File): string | null;
   /** Opens an http(s) or file URL in the user's default browser; anything else is ignored. */
   openExternal(url: string): void;
+  /** Opens a host file with its default app (shell.openPath); resolves "" when it opened, else why not. Programs are refused. */
+  openPath(path: string): Promise<string>;
+  /** Shows a host file in Finder, Explorer or the file manager. */
+  showItemInFolder(path: string): void;
   /** Puts text on the system clipboard (main's Electron clipboard). */
   copyText(text: string): Promise<void>;
   /** The system clipboard's image as PNG bytes (main's Electron clipboard); null when it has none. */
@@ -195,6 +199,8 @@ export const IPC = {
   reconnect: "aven:reconnect",
   pickDirectory: "aven:pick-directory",
   openExternal: "aven:open-external",
+  openPath: "aven:open-path",
+  showItemInFolder: "aven:show-item-in-folder",
   copyText: "aven:copy-text",
   readClipboardImage: "aven:read-clipboard-image",
   clipboardHasImage: "aven:clipboard-has-image",

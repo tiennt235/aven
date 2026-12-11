@@ -25,6 +25,7 @@ createRoot(document.getElementById("root")!).render(
       connection={connection}
       pickDirectory={(title) => window.aven.pickDirectory(title)}
       hostPathForFile={(f) => window.aven.getPathForFile(f)}
+      hostFiles={{ open: (p) => window.aven.openPath(p), reveal: (p) => window.aven.showItemInFolder(p) }}
       openExternal={(url) => window.aven.openExternal(url)}
       copyText={(text) => window.aven.copyText(text)}
       readClipboardImage={() => window.aven.readClipboardImage()}

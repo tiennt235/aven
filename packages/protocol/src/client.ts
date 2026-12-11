@@ -118,6 +118,7 @@ import type {
   GitCommitResult,
   GitDiff,
   GitDiffRequestSchema,
+  ReadGitFileRequestSchema,
   GitDiscardRequestSchema,
   GitStageRequestSchema,
   GitUnstageRequestSchema,
@@ -596,6 +597,11 @@ export class AvenClient {
   /** The unified diff of one path in a worktree: staged, or the work tree against the index. */
   gitDiff(req: Init<typeof GitDiffRequestSchema>): Promise<GitDiff> {
     return this.request({ case: "gitDiff", value: req }, "gitDiff");
+  }
+
+  /** A chunk of one path at a revision ("HEAD") or, with rev empty, in the index: the old side of a binary diff. */
+  readGitFile(req: Init<typeof ReadGitFileRequestSchema>): Promise<FileChunk> {
+    return this.request({ case: "readGitFile", value: req }, "fileChunk");
   }
 
   /** Stages paths (or all) in a worktree with `git add`; paths are literal, relative to the worktree. */

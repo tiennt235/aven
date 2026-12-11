@@ -240,3 +240,71 @@ func TestRedactURL(t *testing.T) {
 func runErr(dir string, args ...string) error {
 	return exec.Command("git", append([]string{"-C", dir}, args...)...).Run()
 }
+
+func readGitFile(c *rpc.TestClient, req *avenv1.ReadGitFileRequest) *avenv1.ServerFrame {
+	return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadGitFile{ReadGitFile: req}})
+}
+
+// The old side of a binary diff: HEAD and the index, in chunks.
+func TestReadGitFile(t *testing.T) {
+	repo := newRepo(t, "app")
+	head := make([]byte, 3000)
+	for i := range head {
+		head[i] = byte(i % 251)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "icon.png"), head, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, repo, "add", ".")
+	run(t, repo, "commit", "-q", "-m", "icon")
+	// Staged a new version, then changed the work tree again.
+	if err := os.WriteFile(filepath.Join(repo, "icon.png"), []byte{0, 1, 2}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, repo, "add", "icon.png")
+	if err := os.WriteFile(filepath.Join(repo, "icon.png"), []byte{9}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, wt := changesClient(t, repo)
+
+	// HEAD, read in two chunks.
+	r := readGitFile(c, &avenv1.ReadGitFileRequest{WorktreeId: wt.Id, Path: "icon.png", Rev: "HEAD", Length: 2000})
+	ch := r.GetFileChunk()
+	if r.GetError() != nil || ch.TotalSize != 3000 || len(ch.Data) != 2000 || ch.Eof || ch.Data[1999] != head[1999] {
+		t.Fatalf("HEAD chunk 1: %v", r)
+	}
+	r = readGitFile(c, &avenv1.ReadGitFileRequest{WorktreeId: wt.Id, Path: "icon.png", Rev: "HEAD", Offset: 2000, Length: 2000})
+	ch = r.GetFileChunk()
+	if r.GetError() != nil || ch.Offset != 2000 || len(ch.Data) != 1000 || !ch.Eof || ch.Data[999] != head[2999] {
+		t.Fatalf("HEAD chunk 2: %v", r)
+	}
+	// The index: the staged version, not the work tree's.
+	r = readGitFile(c, &avenv1.ReadGitFileRequest{WorktreeId: wt.Id, Path: "icon.png"})
+	if ch = r.GetFileChunk(); r.GetError() != nil || string(ch.Data) != "\x00\x01\x02" || !ch.Eof {
+		t.Fatalf("index: %v", r)
+	}
+	// Past the end: no data, eof.
+	r = readGitFile(c, &avenv1.ReadGitFileRequest{WorktreeId: wt.Id, Path: "icon.png", Offset: 99})
+	if ch = r.GetFileChunk(); r.GetError() != nil || len(ch.Data) != 0 || !ch.Eof || ch.TotalSize != 3 {
+		t.Fatalf("past the end: %v", r)
+	}
+	// A path HEAD does not have.
+	write(t, filepath.Join(repo, "new.png"), "x")
+	if r = readGitFile(c, &avenv1.ReadGitFileRequest{WorktreeId: wt.Id, Path: "new.png", Rev: "HEAD"}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Fatalf("missing: %v", r)
+	}
+	// Options, object syntax and paths outside the worktree are refused.
+	for _, req := range []*avenv1.ReadGitFileRequest{
+		{WorktreeId: wt.Id, Path: "icon.png", Rev: "--output=/tmp/x"},
+		{WorktreeId: wt.Id, Path: "icon.png", Rev: "HEAD:other"},
+		{WorktreeId: wt.Id, Path: "../x", Rev: "HEAD"},
+		{WorktreeId: wt.Id, Path: "/etc/passwd"},
+	} {
+		if r = readGitFile(c, req); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+			t.Fatalf("%v: %v", req, r)
+		}
+	}
+	if r = readGitFile(c, &avenv1.ReadGitFileRequest{WorktreeId: "wt_nope", Path: "icon.png"}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Fatalf("unknown worktree: %v", r)
+	}
+}

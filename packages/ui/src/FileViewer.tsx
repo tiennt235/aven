@@ -1,4 +1,4 @@
-import { Download, Eye, Pencil, Save, X } from "lucide-react";
+import { Code, Download, Eye, FolderOpen, Pencil, Save, SquareArrowOutUpRight, X } from "lucide-react";
 import { ICON } from "./icons.js";
 import { isMac } from "./nav.js";
 import { formatKeys } from "./shortcuts.js";
@@ -9,18 +9,35 @@ import type { FileEntry } from "@aven/protocol";
 import { describeError } from "./errors.js";
 import type { CodeEditorProps } from "./editor/types.js";
 import { downloadEntry, type FileEnv } from "./fileEnv.js";
-import { baseName, formatSize, imageMime, isConflict, isMarkdown, languageFor, looksBinary, MAX_VIEW_BYTES, readWhole, writeWhole } from "./files.js";
+import { baseName, formatSize, isConflict, languageFor, looksBinary, MAX_VIEW_BYTES, readHead, readWhole, writeWhole } from "./files.js";
+import { fileType, isProgram, previewOf, sizeLimit, typeByName, type FileType } from "./preview/kind.js";
+import { FileNotice } from "./preview/FileNotice.js";
+import { ImageView, useBlobUrl } from "./preview/ImageView.js";
+import { MediaPlayer } from "./preview/MediaPlayer.js";
+import { TableView } from "./preview/TableView.js";
+import { onDocLinkClick } from "./preview/links.js";
 
-// Monaco and the markdown renderer load on first use, outside the main bundle.
+// Monaco, the markdown renderer, pdf.js, mammoth, SheetJS and the pptx
+// reader load on first use, each outside the main bundle.
 const CodeEditor = lazy(() => import("./editor/CodeEditor.js"));
+const PdfView = lazy(() => import("./preview/PdfView.js"));
+const DocxView = lazy(() => import("./preview/DocxView.js"));
+const SheetView = lazy(() => import("./preview/SheetView.js"));
+const SlidesView = lazy(() => import("./preview/SlidesView.js"));
+
+/** Why a file shows a notice instead of its content. */
+type NoticeReason = "binary" | "large" | "broken" | "locked";
 
 type Content =
   | { kind: "loading"; done: number; total: number }
   | { kind: "error"; message: string }
-  | { kind: "text" }
-  | { kind: "image"; url: string }
-  | { kind: "binary" }
-  | { kind: "large" };
+  | { kind: "text"; type: FileType }
+  /** Drawn from its bytes: image, pdf, audio, video, docx, sheet, slides. */
+  | { kind: "bytes"; type: FileType; data: Uint8Array }
+  | { kind: "notice"; type: FileType | null; reason: NoticeReason; message?: string; limit?: number };
+
+/** Encrypted OOXML files are OLE compound files, not zips. */
+const isCompound = (d: Uint8Array) => d[0] === 0xd0 && d[1] === 0xcf && d[2] === 0x11 && d[3] === 0xe0;
 
 /** What a file tab needs from its viewer: save before closing. */
 export interface FileControl {
@@ -29,9 +46,13 @@ export interface FileControl {
 }
 
 /**
- * One file: text in Monaco with save and conflict handling, markdown
- * preview, image preview, or a notice with Download for binary and large
- * files. Mount with key={machine + path}.
+ * One file, shown by its type (preview/kind.ts: the extension, then the
+ * first bytes): text in Monaco with save and conflict handling, with a
+ * rendered preview for markdown, SVG (as an image) and CSV/TSV (as a
+ * table); images, PDF, audio and video; Word, spreadsheets and a slide
+ * outline; otherwise a notice with the type, size and Download (and, on
+ * the desktop for a host file, Open with the system app and Show in
+ * folder). Mount with key={machine + path}.
  */
 export function FileViewer({
   env,
@@ -64,8 +85,9 @@ export function FileViewer({
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  // Markdown opens rendered; Edit switches to the editor.
-  const [preview, setPreview] = useState(() => isMarkdown(path));
+  // Markdown, SVG and CSV/TSV open rendered; Edit (Source) switches to the editor.
+  const previewKind = previewOf(path);
+  const [preview, setPreview] = useState(() => previewKind !== null);
   const [html, setHtml] = useState<string | null>(null);
   const savingRef = useRef(false);
   const dirty = content.kind === "text" && text !== saved;
@@ -76,19 +98,33 @@ export function FileViewer({
     try {
       const e = await client.statPath(path);
       setEntry(e);
-      if (Number(e.size) > MAX_VIEW_BYTES) return setContent({ kind: "large" });
-      const data = await readWhole(client, path, (done, total) => setContent({ kind: "loading", done, total }));
-      mtime.current = e.mtimeUnixMs;
-      const mime = imageMime(path);
-      if (mime && mime !== "image/svg+xml") {
-        return setContent({ kind: "image", url: URL.createObjectURL(new Blob([data as BlobPart], { type: mime })) });
+      const size = Number(e.size);
+      const progress = (done: number, total: number) => setContent({ kind: "loading", done, total });
+      // A name that says text (or nothing) is checked against its first bytes; others are trusted.
+      const named = typeByName(path);
+      let type = named;
+      if (!type || type.view === "text") {
+        const head = size > 0 ? await readHead(client, path) : new Uint8Array();
+        type = named ?? fileType(path, head);
+        if (type.view === "text" && looksBinary(head)) type = fileType("", head);
       }
-      if (looksBinary(data)) return setContent({ kind: "binary" });
+      if (type.view === "binary") return setContent({ kind: "notice", type, reason: "binary" });
+      const limit = sizeLimit(type);
+      if (size > limit) return setContent({ kind: "notice", type, reason: "large", limit });
+      const data = await readWhole(client, path, progress, limit);
+      mtime.current = e.mtimeUnixMs;
+      if (type.view !== "text") {
+        if ((type.view === "docx" || type.view === "slides") && isCompound(data)) {
+          return setContent({ kind: "notice", type, reason: "locked", message: `This ${type.view === "docx" ? "document" : "presentation"} is password-protected; it does not open here.` });
+        }
+        return setContent({ kind: "bytes", type, data });
+      }
+      if (looksBinary(data)) return setContent({ kind: "notice", type: fileType("", data), reason: "binary" });
       const t = new TextDecoder().decode(data);
       setText(t);
       setSaved(t);
       setConflict(false);
-      setContent({ kind: "text" });
+      setContent({ kind: "text", type });
     } catch (e) {
       setContent({ kind: "error", message: describeError(e) });
     }
@@ -100,8 +136,10 @@ export function FileViewer({
     void load();
   }, [load]);
 
-  // Free image blobs.
-  useEffect(() => () => void (content.kind === "image" && URL.revokeObjectURL(content.url)), [content]);
+  /** The file's bytes drawn in the browser failed (an image that does not decode, a codec it lacks). */
+  const broken = useCallback((message: string, locked = false) => {
+    setContent((c) => (c.kind === "bytes" ? { kind: "notice", type: c.type, reason: locked ? "locked" : "broken", message } : c));
+  }, []);
 
   const save = useCallback(
     async (overwrite = false): Promise<boolean> => {
@@ -143,13 +181,13 @@ export function FileViewer({
 
   // Markdown preview renders lazily, from the current (maybe unsaved) text.
   useEffect(() => {
-    if (!preview) return;
+    if (!preview || previewKind !== "markdown") return;
     let live = true;
     void import("./editor/markdown.js").then((m) => live && setHtml(m.renderMarkdown(text)));
     return () => {
       live = false;
     };
-  }, [preview, text]);
+  }, [preview, previewKind, text]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -167,19 +205,61 @@ export function FileViewer({
     );
   };
 
+  // The desktop opens and shows host files with the system; never a program (opening it would run it).
+  const type = content.kind === "text" || content.kind === "bytes" ? content.type : content.kind === "notice" ? content.type : null;
+  const hostFiles = machine === "" ? env.hostFiles : undefined;
+  const canOpen = Boolean(hostFiles && entry && !(type && isProgram(path, type)));
+  const openSystem = () => {
+    if (!hostFiles) return;
+    setNote(null);
+    hostFiles.open(path).then(
+      (err) => setNote(err ? { text: err, bad: true } : { text: `Opened ${baseName(path)}` }),
+      (e: unknown) => setNote({ text: describeError(e), bad: true }),
+    );
+  };
+  const openLink = env.openLink ?? ((u: string) => void window.open(u, "_blank", "noopener,noreferrer"));
+  const svgUrl = useBlobUrl(content.kind === "text" && previewKind === "svg" && preview ? text : null, "image/svg+xml");
+  const blobUrl = useBlobUrl(content.kind === "bytes" && ["image", "audio", "video"].includes(content.type.view) ? content.data : null, content.kind === "bytes" ? content.type.mime : "");
+  const name = baseName(path);
+  const size = entry?.size;
+
+  const systemButtons = (labels: boolean) =>
+    hostFiles && entry ? (
+      labels ? (
+        <>
+          {canOpen ? (
+            <button type="button" className="btn" onClick={openSystem}>
+              Open with system app
+            </button>
+          ) : null}
+          <button type="button" className="btn" onClick={() => hostFiles.reveal(path)}>
+            {revealLabel()}
+          </button>
+        </>
+      ) : (
+        <>
+          {canOpen ? <IconButton icon={SquareArrowOutUpRight} label="Open with system app" onClick={openSystem} /> : null}
+          <IconButton icon={FolderOpen} label={revealLabel()} onClick={() => hostFiles.reveal(path)} />
+        </>
+      )
+    ) : null;
+
   return (
-    <section className="file-viewer" aria-label={`File ${baseName(path)}`} onKeyDown={onKeyDown}>
+    <section className="file-viewer" aria-label={`File ${name}`} onKeyDown={onKeyDown}>
       <header className="viewer-head">
-        <span className="viewer-name mono">{baseName(path)}</span>
+        <span className="viewer-name mono">{name}</span>
         {dirty ? <span className="dirty-dot" title="Unsaved changes" aria-label="unsaved changes" /> : null}
         <span className="viewer-path mono muted ellipsis" title={path}>
           {env.label(machine)}:{path}
         </span>
         <span className="grow" />
         {note ? <span className={note.bad ? "form-error" : "quiet"} role={note.bad ? "alert" : "status"}>{note.text}</span> : null}
-        {content.kind === "text" && isMarkdown(path) ? (
+        {content.kind === "text" && previewKind === "markdown" ? (
           // Names what a click does: Edit from the rendered view, Preview from the editor.
           <IconButton icon={preview ? Pencil : Eye} iconSize={ICON.md} label={preview ? "Edit" : "Preview"} onClick={() => setPreview((v) => !v)} />
+        ) : null}
+        {content.kind === "text" && (previewKind === "svg" || previewKind === "table") ? (
+          <IconButton icon={preview ? Code : Eye} iconSize={ICON.md} label={preview ? "Source" : "Preview"} onClick={() => setPreview((v) => !v)} />
         ) : null}
         {content.kind === "text" ? (
           <IconButton
@@ -192,9 +272,8 @@ export function FileViewer({
             onClick={() => void save()}
           />
         ) : null}
-        {entry && content.kind !== "loading" ? (
-          <IconButton icon={Download} label="Download" onClick={download} />
-        ) : null}
+        {content.kind === "bytes" ? systemButtons(false) : null}
+        {entry && content.kind !== "loading" ? <IconButton icon={Download} label="Download" onClick={download} /> : null}
         {onClose ? <IconButton icon={X} label="Close file" onClick={onClose} /> : null}
       </header>
 
@@ -210,33 +289,52 @@ export function FileViewer({
         </div>
       ) : null}
 
+      {content.kind === "bytes" && (content.type.macros || content.type.view === "slides") ? (
+        <p className="viewer-note">
+          {[content.type.view === "slides" ? "Outline only: slide layout, themes and animations are not drawn." : "", content.type.macros ? "Contains macros; they don't run here." : ""].filter(Boolean).join(" ")}
+        </p>
+      ) : null}
+
       <div className="viewer-body">
         {content.kind === "loading" ? (
           <LoadingState className="pad" label={`Loading…${content.total > 0 ? ` ${formatSize(content.done)} / ${formatSize(content.total)}` : ""}`} />
         ) : null}
         {content.kind === "error" ? <ErrorState className="pad" message={content.message} onRetry={() => void load()} /> : null}
-        {content.kind === "large" || content.kind === "binary" ? (
-          <div className="viewer-notice">
-            <p>
-              {content.kind === "large"
-                ? `Too large to open here (${formatSize(entry?.size ?? 0)}; the limit is ${formatSize(MAX_VIEW_BYTES)}).`
-                : "Binary file: no preview."}
-            </p>
+        {content.kind === "notice" ? (
+          <FileNotice name={name} type={content.type} size={size ?? null} locked={content.reason === "locked"} message={noticeText(content)}>
             <button type="button" className="btn" onClick={download}>
               Download
             </button>
-          </div>
+            {systemButtons(true)}
+          </FileNotice>
         ) : null}
-        {content.kind === "image" ? (
-          <div className="image-preview">
-            <img src={content.url} alt={baseName(path)} />
-            <span className="quiet">{formatSize(entry?.size ?? 0)}</span>
-          </div>
+        {content.kind === "bytes" ? (
+          <Suspense fallback={<LoadingState className="pad" label="Loading viewer…" />}>
+            {content.type.view === "image" && blobUrl ? (
+              <ImageView url={blobUrl} name={name} size={size} onError={() => broken("This image could not be decoded here.")} />
+            ) : null}
+            {(content.type.view === "audio" || content.type.view === "video") && blobUrl ? (
+              <MediaPlayer
+                url={blobUrl}
+                kind={content.type.view}
+                name={name}
+                label={content.type.label}
+                size={size}
+                onError={() => broken(`This ${content.type.view} cannot be played here (its format or codec is not supported).`)}
+              />
+            ) : null}
+            {content.type.view === "pdf" ? <PdfView data={content.data} name={name} size={size} onError={broken} /> : null}
+            {content.type.view === "docx" ? <DocxView data={content.data} name={name} openLink={openLink} onError={broken} /> : null}
+            {content.type.view === "sheet" ? <SheetView data={content.data} name={name} onError={broken} /> : null}
+            {content.type.view === "slides" ? <SlidesView data={content.data} name={name} onError={broken} /> : null}
+          </Suspense>
         ) : null}
-        {content.kind === "text" && preview ? (
+        {content.kind === "text" && preview && previewKind === "markdown" ? (
           // Sanitized by DOMPurify in renderMarkdown.
-          <article className="markdown" dangerouslySetInnerHTML={{ __html: html ?? "" }} />
+          <article className="markdown" onClick={(e) => onDocLinkClick(e, openLink)} dangerouslySetInnerHTML={{ __html: html ?? "" }} />
         ) : null}
+        {content.kind === "text" && preview && previewKind === "svg" && svgUrl ? <ImageView url={svgUrl} name={name} size={size} /> : null}
+        {content.kind === "text" && preview && previewKind === "table" ? <TableView text={text} tsv={path.toLowerCase().endsWith(".tsv")} name={name} /> : null}
         {content.kind === "text" && !preview ? (
           <Suspense fallback={<LoadingState className="pad" label="Loading editor…" />}>
             <CodeEditor key={path} path={path} value={text} language={languageFor(path)} onChange={setText} onSave={() => void save()} reveal={reveal} autoFocus={autoFocus} />
@@ -245,4 +343,18 @@ export function FileViewer({
       </div>
     </section>
   );
+}
+
+/** Finder, Explorer or the file manager, by platform. */
+function revealLabel(): string {
+  if (isMac()) return "Show in Finder";
+  if (typeof navigator !== "undefined" && /Win/i.test(navigator.platform)) return "Show in Explorer";
+  return "Show in folder";
+}
+
+function noticeText(c: { reason: NoticeReason; message?: string | undefined; limit?: number | undefined }): string | undefined {
+  if (c.message) return c.message;
+  if (c.reason === "large") return `Too large to open here (the limit for this type is ${formatSize(c.limit ?? MAX_VIEW_BYTES)}).`;
+  if (c.reason === "binary") return "No preview for this type.";
+  return undefined;
 }

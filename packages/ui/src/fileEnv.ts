@@ -12,6 +12,18 @@ export interface FileEnv {
   host: Store;
   /** Desktop only: the host path of a file dropped from the OS. */
   hostPathForFile?: ((f: File) => string | null) | undefined;
+  /** Desktop only: open or show a file of the host (machine "") with the system. */
+  hostFiles?: HostFiles | undefined;
+  /** Opens a web link from a rendered document (markdown, Word) outside the app. */
+  openLink?: ((url: string) => void) | undefined;
+}
+
+/** The desktop shell's way to hand a host file to the OS (Electron shell). */
+export interface HostFiles {
+  /** Opens the file with its default app; resolves "" when it opened, else why not. Programs are refused. */
+  open(path: string): Promise<string>;
+  /** Shows the file in Finder, Explorer or the file manager. */
+  reveal(path: string): void;
 }
 
 /** Drag payload for a file or folder dragged out of a Files view. */

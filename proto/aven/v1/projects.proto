@@ -343,6 +343,20 @@ message GitDiff {
   bool truncated = 4;
 }
 
+// One path's bytes at a git revision or in the index, read in chunks like
+// read_file (the old side of a binary diff, such as an image). Answered with
+// file_chunk; total_size is the blob's size. Blobs over 64 MiB are refused.
+message ReadGitFileRequest {
+  string worktree_id = 1;
+  // Relative to the worktree root.
+  string path = 2;
+  // A revision such as "HEAD"; empty: the index (stage 0).
+  string rev = 3;
+  uint64 offset = 4;
+  // Default 1 MiB, max 4 MiB.
+  uint32 length = 5;
+}
+
 // Stages paths in a worktree (`git add`): an edit, a new file, a deletion,
 // or a conflict marked resolved. Answers ok.
 message GitStageRequest {

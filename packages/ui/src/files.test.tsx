@@ -168,7 +168,9 @@ describe("file viewer", () => {
     await openFile("big.log");
     await screen.findByLabelText("Editor");
     const reads = (d.callsOf("readFile") as ReadFileRequest[]).filter((r) => r.path.endsWith("big.log"));
+    // The first 8 KiB tells its type (text: no known extension), then the whole file.
     expect(reads.map((r) => [Number(r.offset), r.length])).toEqual([
+      [0, 8192],
       [0, 1 << 20],
       [1 << 20, 1 << 20],
       [2 << 20, 1 << 20],
@@ -176,10 +178,12 @@ describe("file viewer", () => {
 
     await openFile("huge.log");
     expect(await screen.findByText(/Too large to open here/)).toBeTruthy();
-    expect((d.callsOf("readFile") as ReadFileRequest[]).some((r) => r.path.endsWith("huge.log"))).toBe(false);
+    // Only its first 8 KiB, to tell its type.
+    expect((d.callsOf("readFile") as ReadFileRequest[]).filter((r) => r.path.endsWith("huge.log")).map((r) => [Number(r.offset), r.length])).toEqual([[0, 8192]]);
 
     await openFile("app.bin");
-    expect(await screen.findByText("Binary file: no preview.")).toBeTruthy();
+    expect(await screen.findByText("No preview for this type.")).toBeTruthy();
+    expect(screen.getByText(/ELF program/)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Download" }).length).toBeGreaterThan(0);
 
     await openFile("logo.png");

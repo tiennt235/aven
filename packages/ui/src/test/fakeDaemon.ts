@@ -225,6 +225,8 @@ export class FakeDaemon {
   readonly gitChanges = new Map<string, MessageInitShape<typeof GitChangesSchema>>();
   /** git_diff text by `${worktreeId}:${staged ? "staged" : "work"}:${path}`; unset: empty diff. */
   readonly gitDiffs = new Map<string, string>();
+  /** read_git_file: `${worktreeId}:${rev}:${path}` → bytes (rev "" is the index). */
+  readonly gitFiles = new Map<string, Uint8Array>();
   /** git_commit: set to fail the next commits with FAILED_PRECONDITION and this text (a hook's output). */
   commitError: string | null = null;
   /** Messages committed with git_commit, in order. */
@@ -1477,6 +1479,15 @@ export class FakeDaemon {
         if (!this.worktrees.has(v.worktreeId)) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${v.worktreeId}" not found`);
         const text = this.gitDiffs.get(`${v.worktreeId}:${v.staged ? "staged" : "work"}:${v.path}`) ?? "";
         return { case: "gitDiff", value: { path: v.path, text, binary: text.startsWith("Binary files") || text.includes("\nBinary files ") } };
+      }
+      case "readGitFile": {
+        const v = x.value;
+        if (!this.worktrees.has(v.worktreeId)) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${v.worktreeId}" not found`);
+        const data = this.gitFiles.get(`${v.worktreeId}:${v.rev}:${v.path}`);
+        if (!data) throw new Fail(ErrorCode.NOT_FOUND, `${v.path} is not in ${v.rev || "the index"}`);
+        const off = Math.min(Number(v.offset), data.length);
+        const end = Math.min(off + (v.length || 1 << 20), data.length);
+        return { case: "fileChunk", value: { data: data.slice(off, end), offset: BigInt(off), totalSize: BigInt(data.length), eof: end >= data.length } };
       }
       case "gitStage":
       case "gitUnstage":

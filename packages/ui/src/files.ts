@@ -5,20 +5,51 @@ export const CHUNK = 1 << 20;
 /** Larger files are not opened in the viewer. */
 export const MAX_VIEW_BYTES = 5 * 1024 * 1024;
 
-/** Reads a whole file in CHUNK-sized calls. */
-export async function readWhole(client: AvenClient, path: string, onProgress?: (done: number, total: number) => void): Promise<Uint8Array> {
+/** One chunk of a file: the read_file and read_git_file answers. */
+export interface Chunk {
+  data: Uint8Array;
+  totalSize: bigint;
+  eof: boolean;
+}
+
+/**
+ * Reads from offset 0 to the end in CHUNK-sized calls of read. Stops past
+ * limit bytes (the caller checked the size first; a file that grew is cut
+ * there) and when signal aborts.
+ */
+export async function readChunks(
+  read: (offset: number, length: number) => Promise<Chunk>,
+  onProgress?: (done: number, total: number) => void,
+  limit = Infinity,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
   let offset = 0;
-  let total = 0;
   for (;;) {
-    const c = await client.readFile({ path, offset: BigInt(offset), length: CHUNK });
-    total = Number(c.totalSize);
+    signal?.throwIfAborted();
+    const c = await read(offset, CHUNK);
+    const total = Number(c.totalSize);
     parts.push(c.data);
     offset += c.data.length;
     onProgress?.(offset, total);
-    if (c.eof || c.data.length === 0) break;
+    if (c.eof || c.data.length === 0 || offset >= limit) break;
   }
   return concat(parts, offset);
+}
+
+/** Reads a whole file in CHUNK-sized calls. */
+export function readWhole(client: AvenClient, path: string, onProgress?: (done: number, total: number) => void, limit?: number, signal?: AbortSignal): Promise<Uint8Array> {
+  return readChunks((offset, length) => client.readFile({ path, offset: BigInt(offset), length }), onProgress, limit, signal);
+}
+
+/** The first bytes of a file (to tell its type), in one call. */
+export async function readHead(client: AvenClient, path: string, n = 8192): Promise<Uint8Array> {
+  return (await client.readFile({ path, offset: 0n, length: n })).data;
+}
+
+/** A path of a worktree at a git revision ("HEAD"), or in the index (rev ""). */
+export function readGitWhole(client: AvenClient, worktreeId: string, path: string, rev: string, limit?: number, signal?: AbortSignal): Promise<Uint8Array> {
+  return readChunks((offset, length) => client.readGitFile({ worktreeId, path, rev, offset: BigInt(offset), length }), undefined, limit, signal);
 }
 
 /**

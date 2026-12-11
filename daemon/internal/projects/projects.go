@@ -1,7 +1,7 @@
 // Package projects keeps the list of git repositories this daemon manages
 // and their worktrees. It serves list/add/remove_project and
 // list/create/remove_worktree, the worktree git calls (git_changes,
-// git_diff, worktree_info, git_stage, git_unstage, git_discard,
+// git_diff, read_git_file, worktree_info, git_stage, git_unstage, git_discard,
 // git_commit), and publishes project/worktree events.
 //
 // Git is the source of truth for worktrees: lists come from
@@ -183,6 +183,13 @@ func (s *Service) Register(srv *rpc.Server) {
 			return nil, err
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GitDiff{GitDiff: d}}, nil
+	})
+	srv.Unary("read_git_file", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		c, err := s.ReadGitFile(ctx, f.GetReadGitFile())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_FileChunk{FileChunk: c}}, nil
 	})
 	srv.Unary("worktree_info", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		i, err := s.WorktreeInfo(ctx, f.GetWorktreeInfo())

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentStatus, type Agent, type Project, type Worktree } from "@aven/protocol";
+import { guardLeave } from "./leaveGuard.js";
 import { HOST } from "./fleet.js";
 import { worktreeOrder } from "./model.js";
 import type { StoreState } from "./store.js";
@@ -298,7 +299,15 @@ export function useNav() {
   const [place] = useState(loadNavPlace);
   /** The machine whose projects the sidebar and pages show. */
   const [machine, setMachine] = useState<string>(place.machine);
-  const [view, setView] = useState<View>(place.view);
+  const [view, setRawView] = useState<View>(place.view);
+  // Leaving the Agents page asks its editor first (unsaved edits wait on Discard).
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const onAgents = () => viewRef.current.kind === "agents";
+  const setView = useCallback((next: View) => {
+    if (onAgents() && next.kind !== "agents") guardLeave(() => setRawView(next));
+    else setRawView(next);
+  }, []);
   /** Narrow screens: the sidebar is a drawer (styles.css, max-width 720px). */
   const [drawerOpen, setDrawerOpen] = useState(false);
   /** Active terminal tab per `${machine}/${worktreeId}`. */
@@ -325,16 +334,25 @@ export function useNav() {
   }, [drawerOpen]);
 
   const openWorktree = useCallback((machineId: string, worktreeId: string, sessionId?: string) => {
-    setMachine(machineId);
-    setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
-    if (sessionId) setTabs((t) => ({ ...t, [`${machineId}/${worktreeId}`]: sessionId }));
-    setView({ kind: "worktree", worktreeId });
+    const open = () => {
+      setMachine(machineId);
+      setLastWorktree((w) => ({ ...w, [machineId]: worktreeId }));
+      if (sessionId) setTabs((t) => ({ ...t, [`${machineId}/${worktreeId}`]: sessionId }));
+      setRawView({ kind: "worktree", worktreeId });
+    };
+    if (onAgents()) guardLeave(open);
+    else open();
   }, []);
 
   /** Shows machine id's Home, or next (the Machines page keeps itself). */
   const selectMachine = useCallback((id: string, next: View = { kind: "home" }) => {
-    setMachine(id);
-    setView(next);
+    const select = () => {
+      setMachine(id);
+      setRawView(next);
+    };
+    // Another machine's agents (or another page) drop the open editor: ask first.
+    if (onAgents()) guardLeave(select);
+    else select();
   }, []);
 
   const isProjectClosed = useCallback((m: string, projectId: string) => prefs.closedProjects.includes(`${m}/${projectId}`), [prefs]);

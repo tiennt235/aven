@@ -83,6 +83,13 @@ func parsePermission(s string) (avenv1.AgentPermission, error) {
 	return 0, fmt.Errorf("permission %q must be one of ask, accept-edits, auto, full", s)
 }
 
+// PermissionName is v as profile files spell it ("ask", "accept-edits",
+// "auto", "full"); "" when unset.
+func PermissionName(v avenv1.AgentPermission) string { return permissionNames[v] }
+
+// ParsePermission reads a permission as profile files spell it; "" is unset.
+func ParsePermission(s string) (avenv1.AgentPermission, error) { return parsePermission(s) }
+
 func (f *profileFile) proto(path string) *avenv1.AgentProfile {
 	p := &avenv1.AgentProfile{
 		Name: f.Name, Description: f.Description, Kind: f.Kind, Model: f.Model,

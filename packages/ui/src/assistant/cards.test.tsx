@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AssistantActionStatus } from "@aven/protocol";
+import { AgentPermission, AssistantActionStatus } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, sidebar } from "../test/nav.js";
@@ -302,7 +302,7 @@ describe("agent profile cards", () => {
       ["Name", "go-reviewer"],
       ["Agent", "Claude Code"],
       ["Model", "sonnet"],
-      ["Permission mode", "plan"],
+      ["Permission", "CLI mode: plan"],
       ["From template", "reviewer"],
       ["Also", "2 allowed tools · MCP: docs"],
       ["Instructions", "Review Go changes.\nCheck error handling.\nCheck tests.\n…"],
@@ -319,6 +319,32 @@ describe("agent profile cards", () => {
     expect(d.profiles.get("go-reviewer")?.model).toBe("sonnet");
     expect(resolves(d)).toEqual([expect.objectContaining({ run: true })]);
     expect(c.getByRole("button", { name: "Open Agents" })).toBeTruthy();
+  });
+
+  it("shows soul, skills, memory and permission, lists their changes, and Save sends them", async () => {
+    const { d } = seeded();
+    d.addProfile({ name: "pr-reviewer", kind: "claude-code", model: "opus" });
+    storedCard(d, {
+      tool: "save_agent_profile",
+      title: "Replace agent profile pr-reviewer",
+      machineName: "laptop (host)",
+      paramsJson: JSON.stringify({
+        profile: { name: "pr-reviewer", kind: "claude-code", model: "opus", soul: "Patient senior reviewer.\nExplains why.", skills: ["go-style", "orchestration"], memory: true, permission: "AGENT_PERMISSION_ACCEPT_EDITS" },
+        replace: true,
+        changes: ["Permission: machine setting → accept-edits", "Soul: added", "Skills: +go-style, +orchestration", "Memory: no → yes"],
+      }),
+    });
+    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: "Saved agent profile pr-reviewer", applied_by: "client", link: "aven://page/profiles" }) });
+    start(d);
+    await loaded();
+    await openPanel();
+    const c = within(await card("Replace agent profile pr-reviewer"));
+    const rows = Object.fromEntries([...c.getAllByRole("term")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
+    expect(rows).toMatchObject({ Permission: "Accept edits", Skills: "go-style, orchestration", Also: "keeps a memory", Soul: "Patient senior reviewer.\nExplains why." });
+    expect(c.getByRole("list", { name: "Changes" }).textContent).toBe("Permission: machine setting → accept-editsSoul: addedSkills: +go-style, +orchestrationMemory: no → yes");
+    fireEvent.click(c.getByRole("button", { name: "Save" }));
+    await c.findByText("Saved agent profile pr-reviewer");
+    expect(d.profiles.get("pr-reviewer")).toMatchObject({ soul: "Patient senior reviewer.\nExplains why.", skills: ["go-style", "orchestration"], memory: true, permission: AgentPermission.ACCEPT_EDITS });
   });
 
   it("a refused save keeps the card waiting with the reason, and the daemon never hears of it", async () => {

@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -63,17 +64,22 @@ func profileTools() []*tool {
 		return map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": desc}
 	}
 	return []*tool{
-		{name: "save_agent_profile", description: "Propose saving an agent profile (a reusable agent: kind, model, instructions, tools, permission mode, MCP servers). Call list_profiles first: reuse a saved profile's name to change it (the card shows what changes; fields you leave out keep their saved values), or start a new one from a template. Does not act: the user sees a card and saves, edits or dismisses it.",
+		{name: "save_agent_profile", description: "Propose saving an agent profile (a reusable agent: kind, model, soul, instructions, skills, memory, permission, tools, MCP servers). Call list_profiles first: reuse a saved profile's name to change it (the card shows what changes; fields you leave out keep their saved values), or start a new one from a template. Does not act: the user sees a card and saves, edits or dismisses it.",
 			props: withMachine(map[string]any{
-				"name":             str("Profile name: lower-case letters, digits and dashes, e.g. \"pr-reviewer\". A saved profile's name changes that profile."),
-				"template":         str("Built-in template to start from (list_profiles marks them template); the fields you give replace the template's."),
-				"description":      str("One line: what the profile is for."),
-				"kind":             str("Agent kind: claude-code, codex, gemini or shell. Required unless the template or saved profile has one."),
-				"model":            str("Passed to the CLI's model flag as is, e.g. \"opus\"; empty keeps the CLI default."),
-				"system_prompt":    str("Instructions added to the agent's system prompt."),
-				"initial_prompt":   str("Text put before the user's prompt when the agent starts."),
-				"permission_mode":  str("CLI permission mode; Claude Code: " + strings.Join(claudePermissionModes, ", ") + "."),
-				"skip_permissions": map[string]any{"type": "boolean", "description": "Skip the CLI's permission prompts. Leave out to follow the machine setting; set only when the user asks."},
+				"name":           str("Profile name: lower-case letters, digits and dashes, e.g. \"pr-reviewer\". A saved profile's name changes that profile."),
+				"template":       str("Built-in template to start from (list_profiles marks them template); the fields you give replace the template's."),
+				"description":    str("One line: what the profile is for."),
+				"kind":           str("Agent kind: claude-code, codex, gemini or shell. Required unless the template or saved profile has one."),
+				"model":          str("Passed to the CLI's model flag as is, e.g. \"opus\"; empty keeps the CLI default."),
+				"soul":           str("Who the agent is: persona, tone, values (markdown). Goes first in the system prompt, before the instructions."),
+				"system_prompt":  str("Instructions added to the agent's system prompt."),
+				"initial_prompt": str("Text put before the user's prompt when the agent starts."),
+				"permission": map[string]any{"type": "string", "enum": []string{"", "ask", "accept-edits", "auto", "full"},
+					"description": "How much the agent may do before it asks: ask (asks before commands and edits), accept-edits (edits without asking), auto (the CLI's own safety check decides; Claude Code only, where list_agent_kinds offers it), full (never asks). \"\" follows the machine setting. Set full only when the user asks. Overrides permission_mode and skip_permissions."},
+				"permission_mode":  str("Older, CLI-specific permission mode, used only while permission is unset; Claude Code: " + strings.Join(claudePermissionModes, ", ") + ". Prefer permission."),
+				"skip_permissions": map[string]any{"type": "boolean", "description": "Older: skip the CLI's permission prompts, used only while permission is unset. Prefer permission."},
+				"skills":           list("Skills given to this agent only (Claude Code): Aven's (aven-cli, orchestration) or folder names in ~/.aven/skills on the machine. Replaces the list."),
+				"memory":           map[string]any{"type": "boolean", "description": "Keep a memory: a MEMORY.md the agent gets at start and is told to keep current across sessions."},
 				"allowed_tools":    list("Tool patterns the agent may use without asking, e.g. \"Bash(git *)\"."),
 				"disallowed_tools": list("Tool patterns the agent may not use."),
 				"extra_args":       list("Extra CLI arguments, one per item."),
@@ -104,8 +110,12 @@ type profileArgs struct {
 	Description     *string            `json:"description"`
 	Kind            *string            `json:"kind"`
 	Model           *string            `json:"model"`
+	Soul            *string            `json:"soul"`
 	SystemPrompt    *string            `json:"system_prompt"`
 	InitialPrompt   *string            `json:"initial_prompt"`
+	Permission      *string            `json:"permission"`
+	Skills          *[]string          `json:"skills"`
+	Memory          *bool              `json:"memory"`
 	PermissionMode  *string            `json:"permission_mode"`
 	SkipPermissions *bool              `json:"skip_permissions"`
 	AllowedTools    *[]string          `json:"allowed_tools"`
@@ -166,7 +176,7 @@ func proposeSaveProfile(ctx context.Context, e *toolEnv, args json.RawMessage) (
 	} else {
 		p = &avenv1.AgentProfile{}
 	}
-	p.Name, p.Path = name, ""
+	p.Name, p.Path, p.MemoryPath = name, "", ""
 	if err := a.apply(p); err != nil {
 		return nil, err
 	}
@@ -196,6 +206,16 @@ func proposeSaveProfile(ctx context.Context, e *toolEnv, args json.RawMessage) (
 	if a.PermissionMode != nil && p.Kind == "claude-code" && p.PermissionMode != "" && !slices.Contains(claudePermissionModes, p.PermissionMode) {
 		return nil, rpc.InvalidArgument("permission_mode %q is not a Claude Code mode (%s)", p.PermissionMode, strings.Join(claudePermissionModes, ", "))
 	}
+	if a.Permission != nil {
+		if err := checkPermission(kind, p.Permission, t.label); err != nil {
+			return nil, err
+		}
+	}
+	if a.Skills != nil && len(p.Skills) > 0 {
+		if err := e.checkSkills(ctx, t, p.Skills); err != nil {
+			return nil, err
+		}
+	}
 	if err := agents.ValidateProfile(p); err != nil {
 		return nil, rpc.InvalidArgument("%v", err)
 	}
@@ -214,6 +234,62 @@ func proposeSaveProfile(ctx context.Context, e *toolEnv, args json.RawMessage) (
 		title = "Replace agent profile " + name
 	}
 	return &proposal{machine: t, title: title, params: params}, nil
+}
+
+// checkPermission refuses a permission the machine's CLI does not offer
+// (AgentKind.permissions; an older avend lists none, so only auto, which
+// only Claude Code has, and any mode for a shell are refused there).
+func checkPermission(kind *avenv1.AgentKind, v avenv1.AgentPermission, machine string) error {
+	if v == avenv1.AgentPermission_AGENT_PERMISSION_UNSPECIFIED {
+		return nil
+	}
+	name := agents.PermissionName(v)
+	if kind.Command == "" {
+		return rpc.InvalidArgument("permission %s: a shell command has no permission prompts; leave it out", name)
+	}
+	offered := kind.Permissions
+	if len(offered) == 0 {
+		if v == avenv1.AgentPermission_AGENT_PERMISSION_AUTO && kind.Id != "claude-code" {
+			return rpc.InvalidArgument("permission auto is Claude Code's; %s has ask, accept-edits and full", kind.DisplayName)
+		}
+		return nil
+	}
+	if slices.Contains(offered, v) {
+		return nil
+	}
+	var names []string
+	for _, o := range offered {
+		names = append(names, agents.PermissionName(o))
+	}
+	return rpc.InvalidArgument("permission %s is not offered by %s on %s (offers: %s)", name, kind.DisplayName, machine, strings.Join(names, ", "))
+}
+
+// checkSkills refuses skills the machine does not have: Aven's own or
+// folders in its skills library. An older avend cannot list them; then
+// the names are only checked for shape, and a missing one is left out at
+// start with a warning.
+func (e *toolEnv) checkSkills(ctx context.Context, t target, skills []string) error {
+	resp, err := e.call(ctx, t.id, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListSkillChoices{ListSkillChoices: &avenv1.ListSkillChoicesRequest{}}})
+	var re *rpc.Error
+	if errors.As(err, &re) && re.Code == avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var have []string
+	for _, s := range resp.GetSkillChoiceList().GetSkills() {
+		if s.Source == avenv1.SkillSource_SKILL_SOURCE_AVEN || s.Source == avenv1.SkillSource_SKILL_SOURCE_LIBRARY {
+			have = append(have, s.Name)
+		}
+	}
+	for _, s := range skills {
+		if !slices.Contains(have, s) {
+			dir := resp.GetSkillChoiceList().GetLibraryDir()
+			return rpc.NotFound("no skill %q on %s (skills: %s; add one as a folder with a SKILL.md in %s)", s, t.label, strings.Join(have, ", "), dir)
+		}
+	}
+	return nil
 }
 
 // apply puts the given arguments on p, checking each.
@@ -255,12 +331,14 @@ func (a *profileArgs) apply(p *avenv1.AgentProfile) error {
 		text("description", a.Description, maxProfileDesc, true, &p.Description),
 		text("kind", a.Kind, 64, true, &p.Kind),
 		text("model", a.Model, 200, true, &p.Model),
+		text("soul", a.Soul, maxBodyChars, false, &p.Soul),
 		text("system_prompt", a.SystemPrompt, maxBodyChars, false, &p.SystemPrompt),
 		text("initial_prompt", a.InitialPrompt, maxBodyChars, false, &p.InitialPrompt),
 		text("permission_mode", a.PermissionMode, 64, true, &p.PermissionMode),
 		lists("allowed_tools", a.AllowedTools, &p.AllowedTools),
 		lists("disallowed_tools", a.DisallowedTools, &p.DisallowedTools),
 		lists("extra_args", a.ExtraArgs, &p.ExtraArgs),
+		lists("skills", a.Skills, &p.Skills),
 	} {
 		if err != nil {
 			return err
@@ -272,6 +350,16 @@ func (a *profileArgs) apply(p *avenv1.AgentProfile) error {
 	}
 	if a.NewWorktree != nil {
 		p.NewWorktree = *a.NewWorktree
+	}
+	if a.Memory != nil {
+		p.Memory = *a.Memory
+	}
+	if a.Permission != nil {
+		v, err := agents.ParsePermission(strings.TrimSpace(*a.Permission))
+		if err != nil {
+			return rpc.InvalidArgument("%v", err)
+		}
+		p.Permission = v
 	}
 	if a.Env != nil {
 		for k := range *a.Env {
@@ -344,10 +432,22 @@ func profileChanges(old, p *avenv1.AgentProfile) []string {
 	scalar("Description", old.Description, p.Description)
 	scalar("Agent", old.Kind, p.Kind)
 	scalar("Model", old.Model, p.Model)
+	permission := func(v avenv1.AgentPermission) string {
+		if n := agents.PermissionName(v); n != "" {
+			return n
+		}
+		return "machine setting"
+	}
+	scalar("Permission", permission(old.Permission), permission(p.Permission))
 	scalar("Permission mode", old.PermissionMode, p.PermissionMode)
 	scalar("Skips permission prompts", skip(old.SkipPermissions), skip(p.SkipPermissions))
+	long("Soul", old.Soul, p.Soul)
 	long("Instructions", old.SystemPrompt, p.SystemPrompt)
 	long("Initial prompt", old.InitialPrompt, p.InitialPrompt)
+	list("Skills", old.Skills, p.Skills)
+	if old.Memory != p.Memory {
+		out = append(out, fmt.Sprintf("Memory: %s → %s", yesNo(old.Memory), yesNo(p.Memory)))
+	}
 	list("Allowed tools", old.AllowedTools, p.AllowedTools)
 	list("Disallowed tools", old.DisallowedTools, p.DisallowedTools)
 	list("Extra arguments", old.ExtraArgs, p.ExtraArgs)

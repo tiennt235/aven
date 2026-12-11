@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { sectionDomId } from "./Section.js";
+import { setLeaveGuard } from "../leaveGuard.js";
 import type { Agent, AgentKind, AgentProfile, AgentProfileList, AgentProfilePreview, AvenClient } from "@aven/protocol";
 import { AgentStatus } from "@aven/protocol";
 import { ArrowLeft, ArrowUpRight, Eye, Play, Plus, Trash2 } from "lucide-react";
@@ -134,19 +135,32 @@ export function ProfilesPanel({ client, openNew, draft, saved, machineLabel = "t
   // Leaving an agent with unsaved edits (its fields or its memory) waits for Discard.
   const unsaved = useRef(false);
   const onDirty = useCallback((d: boolean) => void (unsaved.current = d), []);
-  const [pending, setPending] = useState<{ next: (s: Selection) => Selection; what: string } | null>(null);
+  // next: the selection after Discard; after: a navigation away (another page or machine) to run then.
+  const [pending, setPending] = useState<{ next: (s: Selection) => Selection; what: string; after?: () => void } | null>(null);
+  const editingName = selectedName ?? (sel && "template" in sel ? "the new agent" : "this agent");
+  const nameRef = useRef(editingName);
+  nameRef.current = editingName;
   const go = (next: (s: Selection) => Selection) => {
-    if (unsaved.current) {
-      const name = selectedName ?? (sel && "template" in sel ? "the new agent" : "this agent");
-      setPending({ next, what: name });
-    } else setSel(next);
+    if (unsaved.current) setPending({ next, what: editingName });
+    else setSel(next);
   };
   const discard = () => {
     if (!pending) return;
     unsaved.current = false;
     setSel(pending.next);
     setPending(null);
+    pending.after?.();
   };
+  // Leaving the page or its machine with unsaved edits waits on the same bar.
+  useEffect(
+    () =>
+      setLeaveGuard((proceed) => {
+        if (!unsaved.current) return false;
+        setPending({ next: (s) => s, what: nameRef.current, after: proceed });
+        return true;
+      }),
+    [],
+  );
   const startNew = (template: AgentProfile | null) => go((s) => ({ template, seq: s && "template" in s ? s.seq + 1 : 0 }));
   const editing = sel !== null && ("template" in sel || selected !== undefined);
   const shared = { client, kinds, skipByDefault, machineLabel, projectPaths, onOpenInstance, onDirty, onBack: () => go(() => null) };

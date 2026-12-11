@@ -154,6 +154,46 @@ describe("Machines", () => {
     expect(remote.callsOf("listAgentProfiles").length).toBeGreaterThan(0);
   });
 
+  it("asks before unsaved edits go when the machine changes or the page is left", async () => {
+    const { d } = seeded();
+    start(d);
+    const roster = await openAgents();
+    fireEvent.click(await within(roster).findByRole("button", { name: /reviewer/ }));
+    const model = (await within(main()).findByLabelText(/^Model/)) as HTMLInputElement;
+    fireEvent.change(model, { target: { value: "sonnet" } });
+
+    // Another machine: held on the bar; the picker stays on laptop until Discard.
+    const picker = screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
+    const build = [...picker.options].find((o) => o.textContent === "build-01")!;
+    fireEvent.change(picker, { target: { value: build.value } });
+    const bar = await screen.findByRole("alert");
+    expect(bar.textContent).toContain("Discard unsaved changes to reviewer?");
+    expect(picker.selectedOptions[0]?.textContent).toBe("laptop");
+    fireEvent.click(within(bar).getByRole("button", { name: "Cancel" }));
+    expect((within(main()).getByLabelText(/^Model/) as HTMLInputElement).value).toBe("sonnet");
+
+    // Another page: the sidebar's Home waits too.
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.change(picker, { target: { value: build.value } });
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Discard changes" }));
+    await within(await screen.findByRole("complementary", { name: "Agents" })).findByText("gpu-bench");
+    expect(d.callsOf("saveAgentProfile")).toHaveLength(0);
+  });
+
+  it("lets navigation through when nothing is unsaved", async () => {
+    const { d } = seeded();
+    start(d);
+    const roster = await openAgents();
+    fireEvent.click(await within(roster).findByRole("button", { name: /reviewer/ }));
+    await within(main()).findByLabelText(/^Model/);
+    fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
+    await waitFor(() => expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Home"));
+    expect(screen.queryByText(/Discard unsaved changes/)).toBeNull();
+  });
+
   it("says when the picked machine is not connected", async () => {
     const { d } = seeded();
     const off = new FakeDaemon({ hostname: "old-box" });

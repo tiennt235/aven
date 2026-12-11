@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AgentStatus, type Agent, type AgentKind } from "@aven/protocol";
 import { agentEnded } from "./agents/Restart.js";
+import { guardLeave } from "./leaveGuard.js";
 import type { MachineEntry } from "./fleet.js";
 import { Modal } from "./Modal.js";
 import { worktreeLabel } from "./model.js";
@@ -74,7 +75,10 @@ export function AgentsPage({
         {ids.length > 1 ? (
           <label className="agents-picker">
             <span className="profile-label">Machine</span>
-            <select className="machine-select" value={id} onChange={(e) => setPicked(e.target.value)}>
+            <select className="machine-select" value={id} onChange={(e) => {
+                const next = e.target.value;
+                guardLeave(() => setPicked(next));
+              }}>
               {ids.map((m) => (
                 <option key={m} value={m}>
                   {`${machineLabel(m)}${entries.find((e) => e.id === m)?.state.client ? "" : " (not connected)"}`}

@@ -75,6 +75,18 @@ app.whenReady().then(async () => {
       }
       throw new Error(`timed out waiting for ${label}`);
     };
+    // A shortcut sent right after a load can land before the app listens for it (the web client wires its
+    // shortcuts after the first daemon frames), so press again until what it opens is there.
+    const pressUntil = async (keyCode, modifiers, cond, label) => {
+      for (let i = 0; i < 6; i++) {
+        await key(keyCode, modifiers);
+        for (let j = 0; j < 30; j++) {
+          if (await js(cond)) return true;
+          await wait(100);
+        }
+      }
+      throw new Error(`timed out waiting for ${label}`);
+    };
     const shoot = async (name) => {
       if (!shots) return;
       fs.mkdirSync(shots, { recursive: true });
@@ -103,8 +115,7 @@ app.whenReady().then(async () => {
       await until(`!!document.querySelector(".page.settings")`, "Settings");
       // Settings › About, as in the report.
       await js(`[...document.querySelectorAll(".page.settings a, .page.settings button")].find((e) => e.textContent.trim() === "About")?.click(), true`);
-      await key("J", [process.platform === "darwin" ? "meta" : "control"]);
-      await until(`!!document.querySelector(".asst-panel .asst-card")`, "the assistant thread with its card");
+      await pressUntil("J", [process.platform === "darwin" ? "meta" : "control"], `!!document.querySelector(".asst-panel .asst-card")`, "the assistant thread with its card");
       await wait(400);
       let s = await scroll();
       expect(s.top === 0 && s.y === 0, `${what}: open Ask Aven`, `scrollTop ${s.top}, document ${s.h}px in ${s.vh}px`);
@@ -124,8 +135,7 @@ app.whenReady().then(async () => {
     await wait(300);
     await wc.loadURL(`http://127.0.0.1:${port}/index.html?asstlong&web`);
     await until(`!!document.querySelector(".shell")`, "the shell");
-    await key("J", [process.platform === "darwin" ? "meta" : "control"]);
-    await until(`!!document.querySelector(".asst-panel.sheet .asst-card")`, "the assistant sheet");
+    await pressUntil("J", [process.platform === "darwin" ? "meta" : "control"], `!!document.querySelector(".asst-panel.sheet .asst-card")`, "the assistant sheet");
     wc.debugger.attach("1.3");
     const sheet = () =>
       js(`(() => {
@@ -165,8 +175,7 @@ app.whenReady().then(async () => {
       await js(`localStorage.clear(), ${layout ? `localStorage.setItem("aven.instant.window", ${JSON.stringify(JSON.stringify(layout))}),` : ""} true`);
       wc.reload();
       await until(`!!document.querySelector(".shell")`, "the shell");
-      await key("`", ["control", "shift"]);
-      await until(`!!document.querySelector(".instant-window .instant-add:not(:disabled)")`, "the instant window");
+      await pressUntil("`", ["control", "shift"], `!!document.querySelector(".instant-window .instant-add:not(:disabled)")`, "the instant window");
       await js(`document.querySelector(".instant-window .instant-add").click(), true`);
       await until(`!!document.querySelector(".instant-menu.at-tabs")`, "the new-tab menu");
       await js(`document.querySelector('.instant-menu.at-tabs [data-kind="codex"]').focus(), true`);

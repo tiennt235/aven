@@ -69,11 +69,18 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
 
 ## 5. Notifications and reply-to-agent
 
-- On `agent_upserted`, a change into needs input, idle after work ("finished its turn"), done
-  or error is held for 1.5 s (a quick flap back to working sends nothing), then sent to the
-  project's topic: state, agent (profile or kind), worktree, status detail and the last lines
-  of the terminal (20 for needs input in `<pre>`, 10 collapsed in an expandable quote for
-  done), ANSI stripped and secrets scrubbed with the log scrubber's patterns plus bot tokens.
+- On `agent_upserted`, a change into needs input, idle after work ("Finished"), done or
+  error is held for 1.5 s (a quick flap back to working sends nothing), then sent to the
+  project's topic: state, the agent's title (Agent.title, else profile or kind), worktree,
+  status detail (what it asks, the first sentence of its reply, the error) and, for a finished
+  turn, the CLI's reply (Agent.last_message) in an expandable quote; without a reply, the last
+  lines of the terminal (20 for needs input in `<pre>`, 10 collapsed in an expandable quote
+  for done), ANSI stripped and secrets scrubbed with the log scrubber's patterns plus bot
+  tokens.
+- Not sent, as in the app's notifications: an end someone caused on purpose
+  (Agent.ended_on_purpose), an exit right after a finished turn, and a finished turn or exit
+  of an agent another agent started (parent_agent_id): its parent handles that. Claude Code's
+  idle reminder does not change an idle agent's status, so it sends nothing.
 - One message per agent per state change. A change within a minute of the agent's last message
   edits that message instead of sending another.
 - Buttons on needs input: **Show more** (60 lines), one button per option when the prompt is a

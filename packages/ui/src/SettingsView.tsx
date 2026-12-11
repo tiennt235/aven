@@ -152,6 +152,22 @@ export function SettingsView({
       ),
     },
     {
+      id: "notifications",
+      title: "Notifications",
+      body: (
+        <>
+          <label className="setting setting-check">
+            <input type="checkbox" checked={settings.notifyChildFinished} onChange={(e) => setSetting("notifyChildFinished", e.target.checked)} />
+            <span>Notify when agent-opened sessions finish</span>
+          </label>
+          <p className="quiet">
+            Sessions another agent opened (workers, helpers) always notify when they need input or fail. Off: their finished turns stay
+            quiet, since the agent that opened them reads the result. Saved on this device.
+          </p>
+        </>
+      ),
+    },
+    {
       id: "instant-sessions",
       title: "Instant sessions",
       body: <InstantSettings homeDir={info?.homeDir ?? ""} hostname={info?.hostname ?? ""} pickDirectory={pickDirectory} />,

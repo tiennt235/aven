@@ -18,20 +18,33 @@ const (
 	noticeError = "error" // exited non-zero or failed
 )
 
-// noticeKind is the notice a change from prev to cur sends, or "".
-func noticeKind(prev, cur avenv1.AgentStatus) string {
+// noticeKind is the notice a's change from prev sends, or "". The same
+// rules as the app's notifications (packages/ui/src/notifications.ts):
+// an end someone caused on purpose (Agent.ended_on_purpose) is not news,
+// nor an exit right after a finished turn; agents an agent started
+// (parent_agent_id) announce only needs input and errors, their parent
+// handles the rest.
+func noticeKind(prev avenv1.AgentStatus, a *avenv1.Agent) string {
+	cur := a.GetStatus()
 	if prev == cur {
 		return ""
 	}
+	child := a.GetParentAgentId() != ""
 	switch cur {
 	case avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT:
 		return noticeInput
 	case avenv1.AgentStatus_AGENT_STATUS_ERROR:
+		if a.GetEndedOnPurpose() {
+			return ""
+		}
 		return noticeError
 	case avenv1.AgentStatus_AGENT_STATUS_DONE:
+		if a.GetEndedOnPurpose() || child || prev == avenv1.AgentStatus_AGENT_STATUS_IDLE {
+			return ""
+		}
 		return noticeDone
 	case avenv1.AgentStatus_AGENT_STATUS_IDLE:
-		if prev == avenv1.AgentStatus_AGENT_STATUS_WORKING || prev == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT {
+		if !child && (prev == avenv1.AgentStatus_AGENT_STATUS_WORKING || prev == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT) {
 			return noticeIdle
 		}
 	}
@@ -138,7 +151,7 @@ func (n *notifier) observe(ctx context.Context, a *avenv1.Agent) {
 	id := a.GetId()
 	prev := n.last[id]
 	n.last[id] = a.GetStatus()
-	kind := noticeKind(prev, a.GetStatus())
+	kind := noticeKind(prev, a)
 	p := n.pending[id]
 	switch {
 	case kind != "":
@@ -202,9 +215,13 @@ func (n *notifier) notify(ctx context.Context, a *avenv1.Agent, kind string) {
 	if kind == noticeIdle || kind == noticeDone {
 		lines = 10
 	}
-	tail, err := s.readTail(ctx, a.GetSessionId(), lines)
-	if err != nil {
-		tail = ""
+	tail := ""
+	// A finished turn quotes the CLI's reply when it is known; the screen
+	// only when not.
+	if !((kind == noticeIdle || kind == noticeDone) && a.GetLastMessage() != "") {
+		if tail, err = s.readTail(ctx, a.GetSessionId(), lines); err != nil {
+			tail = ""
+		}
 	}
 	body := formatNotice(a, worktreeLabel(w.worktrees[a.GetWorktreeId()]), kind, tail, c.notifOnly)
 	kb := n.buttons(ctx, d.chat, a, kind, tail, c.notifOnly)
@@ -239,18 +256,32 @@ func (n *notifier) notify(ctx context.Context, a *avenv1.Agent, kind string) {
 	n.mu.Unlock()
 }
 
-// formatNotice is a notice's HTML.
+// noticeVerbs: the state words, as the app's notifications say them.
+var noticeVerbs = map[string]string{noticeInput: "Needs input", noticeIdle: "Finished", noticeDone: "Finished", noticeError: "Failed"}
+
+// formatNotice is a notice's HTML: the state, the agent's title and
+// worktree, then its status detail (what it asks, the first sentence of
+// its reply, the error), and a quote of the reply or the screen.
 func formatNotice(a *avenv1.Agent, worktree, kind, tail string, notifOnly bool) string {
 	if a.GetInstant() || worktree == "" {
 		worktree = "instant session"
 	}
-	title := map[string]string{noticeInput: "Needs input", noticeIdle: "Finished its turn", noticeDone: "Done", noticeError: "Error"}[kind]
+	name := agentName(a)
+	if t := strings.TrimSpace(a.GetTitle()); t != "" {
+		name = t
+	}
 	var b strings.Builder
-	b.WriteString("<b>" + title + "</b> · " + esc(agentName(a)) + " · <code>" + esc(worktree) + "</code>")
-	if d := strings.TrimSpace(scrub(a.GetStatusDetail())); d != "" && kind != noticeIdle {
+	b.WriteString("<b>" + noticeVerbs[kind] + "</b> · " + esc(clip(scrub(name), 80)) + " · <code>" + esc(worktree) + "</code>")
+	d := strings.TrimSpace(scrub(a.GetStatusDetail()))
+	if d != "" {
 		b.WriteString("\n" + esc(clip(d, 300)))
 	}
-	if t := strings.TrimSpace(tail); t != "" {
+	if m := strings.TrimSpace(scrub(a.GetLastMessage())); m != "" && (kind == noticeIdle || kind == noticeDone) {
+		// The reply in full when it says more than its first sentence.
+		if m != d {
+			b.WriteString("\n<blockquote expandable>" + esc(clip(m, 2500)) + "</blockquote>")
+		}
+	} else if t := strings.TrimSpace(tail); t != "" {
 		switch kind {
 		case noticeIdle, noticeDone:
 			b.WriteString("\n<blockquote expandable>" + esc(clip(t, 2500)) + "</blockquote>")

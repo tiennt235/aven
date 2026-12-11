@@ -40,6 +40,9 @@ const tone: Partial<Record<NoticeKind, string>> = {
   "worker-question": "warn",
 };
 
+/** Kinds whose state word reads as a failure. */
+const failed = new Set<NoticeKind>(["agent-error", "worker-failed", "checks-failing", "transfer-failed", "assistant-error"]);
+
 /**
  * Bottom-row inbox: agent, PR and copy events since this window opened,
  * newest first, with an unread count. Up/Down/Home/End move through the
@@ -118,22 +121,39 @@ export function Inbox({
   );
 }
 
+/**
+ * One notice: what it is about (title, with a count when it fired more
+ * than once), what happened and where ("Finished · aven / fix-login ·
+ * devbox"), then what it did or wants in at most two lines.
+ */
 function NoticeRow({ n, unread, machine, route, onOpen }: { n: Notice; unread: boolean; machine: string | null; route: string | null; onOpen: () => void }) {
   const status = agentStatus[n.kind];
   const icon = kindIcon[n.kind];
   const place = [n.where, route ?? machine].filter(Boolean).join(" · ");
+  const count = n.count ?? 1;
   return (
     <button type="button" className={`notice ${unread ? "unread" : ""}`} onClick={onOpen}>
       <span className={`notice-mark ${tone[n.kind] ?? ""}`}>
         {status !== undefined ? <StatusMark status={status} decorative /> : icon ? <Icon icon={icon} size={ICON.sm} /> : null}
       </span>
       <span className="notice-body">
-        <span className="notice-title">
-          {n.title}
+        <span className="notice-head">
+          <span className="notice-title ellipsis" title={n.title}>
+            {n.title}
+          </span>
+          {count > 1 ? (
+            <span className="notice-count" title={`${count} notifications`}>
+              ×{count}
+              <span className="visually-hidden"> notifications</span>
+            </span>
+          ) : null}
           {unread ? <span className="visually-hidden"> (unread)</span> : null}
         </span>
-        <span className="notice-where mono ellipsis">{place}</span>
-        {n.detail ? <span className="notice-detail ellipsis">{n.detail}</span> : null}
+        <span className="notice-where ellipsis">
+          <span className={`notice-verb ${failed.has(n.kind) ? "bad" : ""}`}>{n.verb}</span>
+          {place ? <span className="mono"> · {place}</span> : null}
+        </span>
+        {n.detail ? <span className="notice-detail">{n.detail}</span> : null}
       </span>
       <span className="notice-age muted" title={new Date(n.atUnixMs).toLocaleString()}>
         {age(BigInt(n.atUnixMs))}

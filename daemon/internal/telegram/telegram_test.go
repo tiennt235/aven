@@ -219,7 +219,7 @@ func TestTopicsArePerProjectAndRecreated(t *testing.T) {
 	h.s.notes.mu.Unlock()
 	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
 	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_ERROR, "exit 1")
-	h.tg.wait("sendMessage", func(c call) bool { return strings.Contains(c.str("text"), "Error") && c.num("message_thread_id") == 12 })
+	h.tg.wait("sendMessage", func(c call) bool { return strings.Contains(c.str("text"), "<b>Failed</b>") && c.num("message_thread_id") == 12 })
 	if n := len(h.tg.callsOf("createForumTopic")); n != 2 {
 		t.Fatalf("%d topics made", n)
 	}
@@ -339,10 +339,10 @@ func TestNoticesSettleAndEdit(t *testing.T) {
 	if n := len(h.tg.callsOf("sendMessage")); n != 2 { // Paired, then this
 		t.Fatalf("%d messages", n)
 	}
-	// Finished its turn within a minute: the message is edited.
+	// Finished within a minute: the message is edited.
 	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
 	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
-	ed := h.tg.wait("editMessageText", textHas("Finished its turn"))
+	ed := h.tg.wait("editMessageText", textHas("<b>Finished</b>"))
 	if ed.num("message_id") != 102 || !strings.Contains(ed.str("text"), "<blockquote expandable>line 1\nline 2</blockquote>") {
 		t.Fatalf("edit %v", ed.p)
 	}
@@ -637,5 +637,47 @@ func TestAskSendsMentionsAsReferences(t *testing.T) {
 	reqs := h.asst.requests()
 	if len(reqs) != 1 || len(reqs[0].GetReferences()) != 2 || reqs[0].GetReferences()[0].GetId() != "1a2b3" || reqs[0].GetReferences()[1].GetPath() != "big.go" {
 		t.Fatalf("requests %v", reqs)
+	}
+}
+
+func TestNoticeKindDrops(t *testing.T) {
+	W, I, D, E, N := avenv1.AgentStatus_AGENT_STATUS_WORKING, avenv1.AgentStatus_AGENT_STATUS_IDLE, avenv1.AgentStatus_AGENT_STATUS_DONE,
+		avenv1.AgentStatus_AGENT_STATUS_ERROR, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT
+	cases := []struct {
+		name     string
+		prev     avenv1.AgentStatus
+		a        *avenv1.Agent
+		wantKind string
+	}{
+		{"turn finished", W, &avenv1.Agent{Status: I}, noticeIdle},
+		{"exit while working", W, &avenv1.Agent{Status: D}, noticeDone},
+		{"exit after a finished turn", I, &avenv1.Agent{Status: D}, ""},
+		{"stopped on purpose", W, &avenv1.Agent{Status: D, EndedOnPurpose: true}, ""},
+		{"closed on purpose", W, &avenv1.Agent{Status: E, EndedOnPurpose: true}, ""},
+		{"child finished", W, &avenv1.Agent{Status: I, ParentAgentId: "agt_p"}, ""},
+		{"child exited", W, &avenv1.Agent{Status: D, ParentAgentId: "agt_p"}, ""},
+		{"child needs input", W, &avenv1.Agent{Status: N, ParentAgentId: "agt_p"}, noticeInput},
+		{"child failed", W, &avenv1.Agent{Status: E, ParentAgentId: "agt_p"}, noticeError},
+	}
+	for _, c := range cases {
+		if got := noticeKind(c.prev, c.a); got != c.wantKind {
+			t.Errorf("%s: %q, want %q", c.name, got, c.wantKind)
+		}
+	}
+}
+
+func TestNoticeFormatTitleAndReply(t *testing.T) {
+	a := &avenv1.Agent{Kind: "claude-code", Title: "Fix the login redirect loop", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE,
+		StatusDetail: "Fixed the loop: the cookie path was wrong.", LastMessage: "Fixed the loop: the cookie path was wrong. Added a test."}
+	got := formatNotice(a, "auth-fix", noticeIdle, "screen text", false)
+	want := "<b>Finished</b> · Fix the login redirect loop · <code>auth-fix</code>\nFixed the loop: the cookie path was wrong.\n" +
+		"<blockquote expandable>Fixed the loop: the cookie path was wrong. Added a test.</blockquote>"
+	if got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+	// A reply that is all in its first sentence is not quoted again; no title: the kind.
+	a.Title, a.LastMessage = "", a.StatusDetail
+	if got = formatNotice(a, "auth-fix", noticeIdle, "screen text", false); got != "<b>Finished</b> · claude-code · <code>auth-fix</code>\nFixed the loop: the cookie path was wrong." {
+		t.Fatalf("got %s", got)
 	}
 }

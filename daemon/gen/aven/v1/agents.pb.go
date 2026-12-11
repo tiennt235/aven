@@ -316,7 +316,10 @@ type Agent struct {
 	WorktreeId string                 `protobuf:"bytes,3,opt,name=worktree_id,json=worktreeId,proto3" json:"worktree_id,omitempty"`
 	SessionId  string                 `protobuf:"bytes,4,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	Status     AgentStatus            `protobuf:"varint,5,opt,name=status,proto3,enum=aven.v1.AgentStatus" json:"status,omitempty"`
-	// Short human text, e.g. the permission being asked for.
+	// Short human text for the status, the body of its notifications:
+	// what it asks for (NEEDS_INPUT: "Allow Bash: pnpm test", a question),
+	// the first sentence of its last reply (IDLE after a turn), or the
+	// error (ERROR).
 	StatusDetail string `protobuf:"bytes,6,opt,name=status_detail,json=statusDetail,proto3" json:"status_detail,omitempty"`
 	// The first prompt given at start, if any.
 	Prompt          string `protobuf:"bytes,7,opt,name=prompt,proto3" json:"prompt,omitempty"`
@@ -355,8 +358,26 @@ type Agent struct {
 	// The agent that started this one through the `aven` CLI; empty when
 	// the user started it.
 	ParentAgentId string `protobuf:"bytes,21,opt,name=parent_agent_id,json=parentAgentId,proto3" json:"parent_agent_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The name it was started with: `aven agent start --name`, or the task
+	// title of an orchestration worker. Empty when none was given.
+	Name string `protobuf:"bytes,22,opt,name=name,proto3" json:"name,omitempty"`
+	// What the agent works on, for lists and notifications: its name when
+	// set, else the CLI's own session title (Claude Code: the transcript's
+	// custom-title, else its ai-title), else its first prompt cut to about
+	// 60 characters. Updated as a better source appears; empty until one
+	// does.
+	Title string `protobuf:"bytes,23,opt,name=title,proto3" json:"title,omitempty"`
+	// The CLI's last reply when its turn ended (Claude Code: the Stop hook's
+	// last_assistant_message, else the last assistant text in the
+	// transcript; Codex: the notify payload's last-assistant-message), cut
+	// to 2000 characters. status_detail then holds its first sentence.
+	LastMessage string `protobuf:"bytes,24,opt,name=last_message,json=lastMessage,proto3" json:"last_message,omitempty"`
+	// The run was ended on purpose: stop_agent (the app's Stop, `aven agent
+	// stop`, an orchestration stop) or its terminal forgotten while it ran.
+	// Clients do not announce such an end as "finished". Cleared on restart.
+	EndedOnPurpose bool `protobuf:"varint,25,opt,name=ended_on_purpose,json=endedOnPurpose,proto3" json:"ended_on_purpose,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Agent) Reset() {
@@ -534,6 +555,34 @@ func (x *Agent) GetParentAgentId() string {
 		return x.ParentAgentId
 	}
 	return ""
+}
+
+func (x *Agent) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Agent) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Agent) GetLastMessage() string {
+	if x != nil {
+		return x.LastMessage
+	}
+	return ""
+}
+
+func (x *Agent) GetEndedOnPurpose() bool {
+	if x != nil {
+		return x.EndedOnPurpose
+	}
+	return false
 }
 
 // Starts an agent that waits for its worktree's setup, or that did not
@@ -729,7 +778,10 @@ type StartAgentRequest struct {
 	// `aven agent start --keep`: the new agent's terminal stays open after
 	// it ends. Without it, an agent with a parent terminal gets
 	// Session.auto_close.
-	Keep          bool `protobuf:"varint,13,opt,name=keep,proto3" json:"keep,omitempty"`
+	Keep bool `protobuf:"varint,13,opt,name=keep,proto3" json:"keep,omitempty"`
+	// `aven agent start --name`, or an orchestration task title: becomes
+	// Agent.name and Agent.title.
+	Name          string `protobuf:"bytes,14,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -853,6 +905,13 @@ func (x *StartAgentRequest) GetKeep() bool {
 		return x.Keep
 	}
 	return false
+}
+
+func (x *StartAgentRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
 }
 
 type StopAgentRequest struct {
@@ -1180,7 +1239,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x15skip_permissions_flag\x18\x06 \x01(\tR\x13skipPermissionsFlag\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
-	"\x15ListAgentKindsRequest\"\xd9\x05\n" +
+	"\x15ListAgentKindsRequest\"\xd0\x06\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -1206,7 +1265,11 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x10ended_by_restart\x18\x13 \x01(\bR\x0eendedByRestart\x126\n" +
 	"\n" +
 	"setup_wait\x18\x14 \x01(\x0e2\x17.aven.v1.AgentSetupWaitR\tsetupWait\x12&\n" +
-	"\x0fparent_agent_id\x18\x15 \x01(\tR\rparentAgentId\"Y\n" +
+	"\x0fparent_agent_id\x18\x15 \x01(\tR\rparentAgentId\x12\x12\n" +
+	"\x04name\x18\x16 \x01(\tR\x04name\x12\x14\n" +
+	"\x05title\x18\x17 \x01(\tR\x05title\x12!\n" +
+	"\flast_message\x18\x18 \x01(\tR\vlastMessage\x12(\n" +
+	"\x10ended_on_purpose\x18\x19 \x01(\bR\x0eendedOnPurpose\"Y\n" +
 	"\x14StartAgentNowRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
@@ -1216,7 +1279,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x11ListAgentsRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x18\n" +
-	"\ainstant\x18\x02 \x01(\bR\ainstant\"\x8f\x03\n" +
+	"\ainstant\x18\x02 \x01(\bR\ainstant\"\xa3\x03\n" +
 	"\x11StartAgentRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x12\n" +
@@ -1232,7 +1295,8 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	" \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01\x12&\n" +
 	"\x0fparent_agent_id\x18\v \x01(\tR\rparentAgentId\x12*\n" +
 	"\x11parent_session_id\x18\f \x01(\tR\x0fparentSessionId\x12\x12\n" +
-	"\x04keep\x18\r \x01(\bR\x04keepB\x13\n" +
+	"\x04keep\x18\r \x01(\bR\x04keep\x12\x12\n" +
+	"\x04name\x18\x0e \x01(\tR\x04nameB\x13\n" +
 	"\x11_skip_permissions\"-\n" +
 	"\x10StopAgentRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"p\n" +

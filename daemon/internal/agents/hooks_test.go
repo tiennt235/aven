@@ -165,3 +165,54 @@ func TestReadStdinDoesNotBlock(t *testing.T) {
 		t.Fatalf("took %v", d)
 	}
 }
+
+// Over the wire: start_agent's name, and what report_agent_hook makes of a
+// permission request and a finished turn, come back in list_agents.
+func TestHandlersCarryNoticeFields(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	srv := rpc.NewTestServer(t)
+	f.svc.Register(srv)
+	c := rpc.StartTest(t, srv)
+
+	r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StartAgent{StartAgent: &avenv1.StartAgentRequest{
+		WorktreeId: "wt", Kind: KindClaudeCode, Name: "Fix the login redirect loop"}}})
+	a := r.GetAgent()
+	if a.GetName() != "Fix the login redirect loop" || a.GetTitle() != a.GetName() {
+		t.Fatalf("start_agent: %v", r)
+	}
+	hook := func(event, payload string) {
+		t.Helper()
+		r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReportAgentHook{ReportAgentHook: &avenv1.ReportAgentHookRequest{
+			AgentId: a.GetId(), Event: event, PayloadJson: []byte(payload)}}})
+		if r.GetError() != nil {
+			t.Fatalf("%s: %v", event, r.GetError())
+		}
+	}
+	list := func() *avenv1.Agent {
+		t.Helper()
+		r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListAgents{ListAgents: &avenv1.ListAgentsRequest{}}})
+		for _, x := range r.GetAgentList().GetAgents() {
+			if x.GetId() == a.GetId() {
+				return x
+			}
+		}
+		t.Fatalf("list_agents: %v", r)
+		return nil
+	}
+	hook("PermissionRequest", `{"tool_name":"WebFetch","tool_input":{"url":"https://example.com/a"}}`)
+	if got := list(); got.GetStatusDetail() != "Allow WebFetch: https://example.com/a" {
+		t.Fatalf("permission: %q", got.GetStatusDetail())
+	}
+	hook("PreToolUse", `{}`)
+	hook("Stop", `{"last_assistant_message":"Fetched it. The page says hello."}`)
+	got := list()
+	if got.GetStatus() != avenv1.AgentStatus_AGENT_STATUS_IDLE || got.GetStatusDetail() != "Fetched it. The page says hello." ||
+		got.GetLastMessage() != "Fetched it. The page says hello." || got.GetEndedOnPurpose() {
+		t.Fatalf("stop: %v", got)
+	}
+	c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: a.GetId()}}})
+	if got := f.waitStatus(t, a.GetId(), avenv1.AgentStatus_AGENT_STATUS_DONE); !got.GetEndedOnPurpose() {
+		t.Fatal("stop_agent: not ended on purpose")
+	}
+}

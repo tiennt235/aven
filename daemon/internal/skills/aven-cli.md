@@ -82,7 +82,7 @@ terminal close current` (or `aven agent stop current`); it prints
 
 ## Agents
 ```sh
-aven agent start --worktree fix-login --kind claude-code --prompt-file task.md
+aven agent start --worktree fix-login --kind claude-code --prompt-file task.md --name "Fix the login redirect"
 aven agent start --profile pr-reviewer --prompt "Review the diff on this branch"
 aven agent list [--worktree W] [--mine]
 aven agent status agt_123
@@ -91,7 +91,8 @@ aven agent stop current                        # stops you; your terminal closes
 ```
 Agents you start record you as their parent; the user sees who started
 what in Aven and can stop any of them. They run with the user's settings
-for permission prompts; `agent start` takes no CLI arguments. Starting one
+for permission prompts; `agent start` takes no CLI arguments. `--name`
+titles it in the user's lists and notifications. Starting one
 follows the same limits as a worker (free memory, cap, depth 2). One
 started in your own worktree opens beside your terminal, like `terminal
 open`.

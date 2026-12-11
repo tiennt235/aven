@@ -28,7 +28,7 @@ func TestClaudeHookEvents(t *testing.T) {
 		{"PostToolUseFailure", `{"tool_name":"Bash","error":"Exit code 1\nmore output","is_interrupt":false}`, W, "Bash failed: Exit code 1", 2},
 		// Sub-agent events leave status and detail alone.
 		{"SubagentStop", `{"agent_id":"a1","agent_type":"Explore","agent_transcript_path":"/t"}`, W, "Bash failed: Exit code 1", 1},
-		{"PermissionRequest", `{"tool_name":"Bash","tool_input":{"command":"ls"}}`, N, "Claude needs your permission to use Bash", 1},
+		{"PermissionRequest", `{"tool_name":"Bash","tool_input":{"command":"ls"}}`, N, "Allow Bash: ls", 1},
 		{"PreToolUse", `{"tool_name":"Bash"}`, W, "", 1},
 		{"Elicitation", `{"mcp_server_name":"github","message":"Pick a repo","mode":"form","elicitation_id":"e1"}`, N, "github: Pick a repo", 1},
 		{"ElicitationResult", `{"mcp_server_name":"github","action":"accept","elicitation_id":"e1"}`, W, "", 1},

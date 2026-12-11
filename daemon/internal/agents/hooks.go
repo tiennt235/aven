@@ -37,6 +37,12 @@ type hookPayload struct {
 	Message   string `json:"message"`   // Notification, Elicitation
 	Type      string `json:"type"`      // Codex: "agent-turn-complete"
 	ToolName  string `json:"tool_name"` // PermissionRequest, PostToolUseFailure
+	// PermissionRequest: the call asked for (command, file_path, url, ...).
+	ToolInput json.RawMessage `json:"tool_input"`
+	// Notification: "permission_prompt", "idle_prompt",
+	// "elicitation_dialog", "auth_success" (absent in older CLIs).
+	NotificationType string `json:"notification_type"`
+	Prompt           string `json:"prompt"` // UserPromptSubmit
 	// StopFailure: error is a code ("rate_limit", "overloaded",
 	// "authentication_failed", ...), error_details the API's message and
 	// last_assistant_message the text the CLI showed. PostToolUseFailure:
@@ -49,6 +55,9 @@ type hookPayload struct {
 	// "other". UNVERIFIED: which exits report "other" (taken to mean the
 	// CLI is quitting).
 	Reason string `json:"reason"`
+	// Codex notify (agent-turn-complete): its reply and the user's prompts.
+	CodexLastMessage   string   `json:"last-assistant-message"`
+	CodexInputMessages []string `json:"input-messages"`
 }
 
 // maxDetail bounds the status detail a hook sets, in runes.
@@ -61,18 +70,38 @@ const maxDetail = 300
 //   - SessionStart: IDLE once the CLI is up; resets the sub-agent count.
 //   - UserPromptSubmit, PreToolUse: WORKING (clears any detail).
 //   - PostToolUseFailure: still WORKING, the tool's error as detail.
-//   - Notification, PermissionRequest, Elicitation: NEEDS_INPUT.
+//   - Notification, PermissionRequest, Elicitation: NEEDS_INPUT, with what
+//     it asks as detail ("Allow Bash: pnpm test", the question). The idle
+//     reminder (idle_prompt) leaves an IDLE agent IDLE: its turn already
+//     ended, and that was the news. A Notification for a request already
+//     waiting keeps the request's detail.
 //   - ElicitationResult: back to WORKING when the elicitation was the wait.
-//   - Stop: IDLE.
+//   - Stop: IDLE, with the first sentence of the reply as detail
+//     (last_assistant_message, else the transcript's last assistant text).
 //   - StopFailure: ERROR with the failure text. The CLI is still running, so
 //     later hooks (the user's next prompt) bring it back, unlike other ERRORs.
 //   - SubagentStart / SubagentStop: running_subagents up / down.
 //   - SessionEnd: DONE, except for /clear and resume (the CLI goes on).
+//
+// UserPromptSubmit gives an untitled agent its prompt as title; events that
+// wait on the user or end a turn read the transcript's end for the CLI's
+// own session title (Agent.title).
 func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload []byte) error {
 	var p hookPayload
 	if len(payload) > 0 {
 		// A malformed payload still carries the event name; use that.
 		_ = json.Unmarshal(payload, &p)
+	}
+	// The transcript is read before the update, outside s.mu.
+	var facts transcriptFacts
+	switch event {
+	case "Stop", "Notification", "PermissionRequest", "Elicitation":
+		if cur, err := s.Get(ctx, agentID); err == nil {
+			path := firstNonEmpty(p.TranscriptPath, cur.TranscriptPath)
+			if cur.Name == "" || event == "Stop" && p.LastAssistantMessage == "" {
+				facts = readTranscript(path)
+			}
+		}
 	}
 	_, err := s.update(ctx, agentID, func(a *avenv1.Agent) {
 		if !s.live(a) {
@@ -81,6 +110,10 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 		// From here on hooks, not the startup quiet timer, drive status.
 		s.markHooked(agentID)
 		set := func(st avenv1.AgentStatus, detail string) { a.Status, a.StatusDetail = st, clip(detail) }
+		if a.Name == "" && facts.Title != "" {
+			a.Title = clip(facts.Title)
+		}
+		waiting := a.Status == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT && a.StatusDetail != "" && a.StatusDetail != startWaitDetail
 		switch event {
 		case "SessionStart":
 			if p.TranscriptPath != "" {
@@ -99,6 +132,9 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 			}
 		case "UserPromptSubmit", "PreToolUse":
 			set(avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+			if a.Title == "" {
+				a.Title = promptTitle(p.Prompt)
+			}
 		case "PostToolUseFailure":
 			detail := p.Error
 			if p.ToolName != "" {
@@ -106,13 +142,21 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 			}
 			set(avenv1.AgentStatus_AGENT_STATUS_WORKING, detail)
 		case "Notification":
-			set(avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, p.Message)
-		case "PermissionRequest":
-			detail := "Claude needs your permission"
-			if p.ToolName != "" {
-				detail += " to use " + p.ToolName
+			switch {
+			case isIdlePrompt(p.NotificationType, p.Message):
+				// The turn ended (IDLE) and was announced then; a reminder
+				// is not news. Anything else it does mark as waiting.
+				if a.Status != avenv1.AgentStatus_AGENT_STATUS_IDLE && !waiting {
+					set(avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, p.Message)
+				}
+			case waiting:
+				// The PermissionRequest or Elicitation already said what
+				// it asks; "Claude needs your permission to use Bash" says less.
+			default:
+				set(avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, p.Message)
 			}
-			set(avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, detail)
+		case "PermissionRequest":
+			set(avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, permissionDetail(p.ToolName, p.ToolInput, a.Cwd))
 		case "Elicitation":
 			detail := p.Message
 			if detail == "" {
@@ -128,7 +172,9 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 				set(avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
 			}
 		case "Stop":
-			set(avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
+			reply := firstNonEmpty(p.LastAssistantMessage, facts.LastReply)
+			set(avenv1.AgentStatus_AGENT_STATUS_IDLE, summarize(reply))
+			a.LastMessage = clipRunes(reply, maxLastMessage)
 		case "StopFailure":
 			detail := firstNonEmpty(p.LastAssistantMessage, p.ErrorDetails, p.Error, "the turn ended with an API error")
 			set(avenv1.AgentStatus_AGENT_STATUS_ERROR, detail)
@@ -140,12 +186,21 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 			}
 		case "SessionEnd":
 			if p.Reason != "clear" && p.Reason != "resume" {
-				set(avenv1.AgentStatus_AGENT_STATUS_DONE, "")
+				// A finished turn's summary stays as what it did.
+				detail := ""
+				if a.Status == avenv1.AgentStatus_AGENT_STATUS_IDLE {
+					detail = a.StatusDetail
+				}
+				set(avenv1.AgentStatus_AGENT_STATUS_DONE, detail)
 				a.RunningSubagents = 0
 			}
 		case codexNotifyEvent:
 			if p.Type == "agent-turn-complete" {
-				set(avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
+				set(avenv1.AgentStatus_AGENT_STATUS_IDLE, summarize(p.CodexLastMessage))
+				a.LastMessage = clipRunes(p.CodexLastMessage, maxLastMessage)
+				if a.Title == "" && len(p.CodexInputMessages) > 0 {
+					a.Title = promptTitle(p.CodexInputMessages[0])
+				}
 			}
 		}
 		// Still ERROR here means a StopFailure set it (now or before).

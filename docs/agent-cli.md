@@ -111,7 +111,7 @@ terminal has closed. User terminals and agent terminals keep none.
 |---|---|---|
 | `agent list` | `--worktree W` `--mine` | agents (`--mine`: started by the caller) |
 | `agent status` | `<agent>` | one agent |
-| `agent start` | `--worktree W` (default current) `--kind K` \| `--profile P` `--prompt T` \| `--prompt-file F` `--keep` | Agent (ids of agent and session); the same limits as a worker (depth, free memory, cap). Arguments, `skip_permissions`, `instant` and `cwd` are refused: what an agent runs unattended follows the machine's Settings › Agents and the user's profiles |
+| `agent start` | `--worktree W` (default current) `--kind K` \| `--profile P` `--prompt T` \| `--prompt-file F` `--keep` `--name N` (its title in lists and notifications) | Agent (ids of agent and session); the same limits as a worker (depth, free memory, cap). Arguments, `skip_permissions`, `instant` and `cwd` are refused: what an agent runs unattended follows the machine's Settings › Agents and the user's profiles |
 | `agent stop` | `<agent>` \| `current` | stops it and closes its tab; only the caller itself and agents it or its descendants started. `current` prints "Closing this terminal" |
 
 ### orchestration

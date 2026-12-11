@@ -37,6 +37,8 @@ export interface Settings {
   closeRunningTab: CloseRunningTab;
   /** The folder new instant sessions start in, on the host; "" is the home folder. */
   instantCwd: string;
+  /** Notifications: also announce sessions an agent opened finishing (off: only their questions and errors). */
+  notifyChildFinished: boolean;
 }
 
 export type CloseRunningTab = "ask" | "stop" | "keep";
@@ -98,6 +100,7 @@ const base: Settings = {
   terminalPasteImages: true,
   closeRunningTab: "ask",
   instantCwd: "",
+  notifyChildFinished: false,
 };
 
 const KEY = "aven.settings";

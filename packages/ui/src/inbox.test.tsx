@@ -55,7 +55,8 @@ describe("Notification inbox", () => {
     await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 2 unread"));
 
     fireEvent.click(bell());
-    expect(notices().map((n) => n.querySelector(".notice-title")?.textContent)).toEqual(["Checks failing on #7 (unread)", "Claude Code needs input (unread)"]);
+    expect(notices().map((n) => n.querySelector(".notice-head")?.textContent)).toEqual(["#7 Docs (unread)", "Claude Code (unread)"]);
+    expect(notices().map((n) => n.querySelector(".notice-verb")?.textContent)).toEqual(["Checks failing", "Needs input"]);
     expect(notices()[1]!.textContent).toContain("aven / fix-login");
     expect(notices()[1]!.textContent).toContain("Allow Bash(pnpm test)?");
 
@@ -74,6 +75,31 @@ describe("Notification inbox", () => {
     expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${working.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
     expect(within(sidebar()).queryByRole("dialog", { name: /^Notifications/ })).toBeNull();
+    expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread");
+  });
+
+  it("shows one row per agent with its latest state and a count; a stop on purpose is quiet", async () => {
+    const { d, working } = seeded();
+    start(d);
+    await loaded();
+    const title = { title: "Fix the login redirect loop" };
+    act(() => d.setAgentStatus(working.id, AgentStatus.NEEDS_INPUT, "Allow Bash: pnpm test --filter auth", title));
+    act(() => d.setAgentStatus(working.id, AgentStatus.WORKING, "", title));
+    act(() => d.setAgentStatus(working.id, AgentStatus.IDLE, "Fixed the loop: the cookie path was wrong.", title));
+    await waitFor(() => expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread"));
+    fireEvent.click(bell());
+    const [row] = notices();
+    expect(notices()).toHaveLength(1);
+    expect(row!.querySelector(".notice-title")?.textContent).toBe("Fix the login redirect loop");
+    expect(row!.querySelector(".notice-count")?.textContent).toBe("×2 notifications");
+    expect(row!.querySelector(".notice-where")?.textContent).toBe("Finished · aven / fix-login");
+    expect(row!.querySelector(".notice-detail")?.textContent).toBe("Fixed the loop: the cookie path was wrong.");
+    fireEvent.click(bell());
+
+    // Stopped on purpose: no "finished".
+    act(() => d.setAgentStatus(working.id, AgentStatus.WORKING, "", title));
+    act(() => d.setAgentStatus(working.id, AgentStatus.DONE, "stopped", { ...title, endedOnPurpose: true }));
+    await new Promise((r) => setTimeout(r, 20));
     expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread");
   });
 
@@ -114,9 +140,11 @@ describe("Notification inbox", () => {
     fireEvent.click(bell());
     const [copy, done] = notices();
     expect(copy!.textContent).toContain("Copy failed");
-    expect(copy!.textContent).toContain("notes.md · laptop → build-01");
+    expect(copy!.querySelector(".notice-title")?.textContent).toBe("notes.md");
+    expect(copy!.textContent).toContain("Copy failed · laptop → build-01");
     expect(copy!.textContent).toContain("disk full");
-    expect(done!.textContent).toContain("Claude Code finished");
+    expect(done!.querySelector(".notice-title")?.textContent).toBe("Claude Code");
+    expect(done!.textContent).toContain("Finished");
     expect(done!.textContent).toContain("api / ");
     expect(done!.textContent).toContain("· build-01");
   });

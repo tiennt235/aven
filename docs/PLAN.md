@@ -23,7 +23,7 @@ One workspace to run coding agents across machines:
 | Knowledge | Select from agent transcripts / terminal output / imported chats → AI draft note → review → commit + push to an Obsidian vault on GitHub |
 | Clients | Desktop (macOS, Windows, Linux) full; web and mobile as remote-control companions over Tailscale |
 
-Non-goals in v1: multi-user/team, GitLab, hosted relay, full IDE features (LSP, debugging), Windows remote hosts, any direct Anthropic/OpenAI API usage or API-key handling.
+Non-goals in v1: multi-user/team, GitLab, hosted relay, full IDE features (LSP, debugging), Windows remote hosts, any direct Anthropic/OpenAI API usage or API-key handling (one opt-in exception: live subscription usage, see docs/usage.md).
 
 ## 2. What similar products use (research summary)
 

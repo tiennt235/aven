@@ -216,6 +216,10 @@ message ClientFrame {
     GetProjectSetupRequest get_project_setup = 154;
     SetProjectSetupScriptRequest set_project_setup_script = 155;
     StartAgentNowRequest start_agent_now = 156;
+    // Subscription usage (usage.proto), continued.
+    GetUsageSettingsRequest get_usage_settings = 157;
+    SetUsageSettingsRequest set_usage_settings = 158;
+    RefreshUsageRequest refresh_usage = 159;
 
     // Agents driving Aven through the `aven` CLI (orchestration.proto).
     AgentCommandRequest agent_command = 160;
@@ -339,6 +343,7 @@ message ServerFrame {
 
     UsageList usage_list = 150;
     MachineStats machine_stats = 151;
+    UsageSettings usage_settings = 152;
 
     Dispatch dispatch = 160;
     DispatchList dispatch_list = 161;
@@ -498,6 +503,8 @@ message Event {
     // Someone acted on a terminal, agent or dispatch (orchestration.proto,
     // Interaction).
     Interaction interaction = 29;
+    // set_usage_settings changed this machine's usage settings.
+    UsageSettings usage_settings_changed = 30;
     // The Telegram bridge changed: settings, state, pairing or group.
     TelegramStatus telegram_updated = 40;
   }

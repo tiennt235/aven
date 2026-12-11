@@ -81,10 +81,10 @@ func (s *Service) RefreshCodex(ctx context.Context) {
 			continue
 		}
 		s.upsert(ctx, CLICodex, func(snap *avenv1.UsageSnapshot) bool {
-			if snap.ObservedAtUnixMs > at.UnixMilli() && snap.Source == SourceCodexSession {
+			if snap.ObservedAtUnixMs > at.UnixMilli() && (snap.Source == SourceCodexSession || snap.Source == SourceLive) {
 				return false // what we have is newer
 			}
-			changed := !windowsEqual(snap.Windows, windows)
+			changed := !windowsEqual(snap.Windows, windows) || snap.Source != SourceCodexSession
 			snap.Windows, snap.Source, snap.ObservedAtUnixMs = windows, SourceCodexSession, at.UnixMilli()
 			return changed
 		})

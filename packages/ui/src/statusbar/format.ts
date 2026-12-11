@@ -107,6 +107,31 @@ export function windowStale(w: UsageWindow, observedAtMs: number, now: number): 
   return w.windowMinutes > 0 && now - observedAtMs > w.windowMinutes * 60_000;
 }
 
+/** Numbers older than this are dimmed in the bar ("stale"), with their age in the tooltip. */
+export const STALE_AFTER_MS = 10 * 60_000;
+
+/** The snapshot's numbers were seen more than STALE_AFTER_MS ago (live numbers are refreshed every minute). */
+export function aged(observedAtMs: number, now: number): boolean {
+  return observedAtMs > 0 && now - observedAtMs > STALE_AFTER_MS;
+}
+
+/** Whom live usage asks, per CLI. */
+export const LIVE_VENDORS: Record<string, string> = { "claude-code": "Anthropic", codex: "OpenAI" };
+
+/** Where a snapshot's numbers come from, in words: "Live from Anthropic", "Reported by Claude Code in sessions Aven started". */
+export function sourceText(s: UsageSnapshot): string {
+  if (s.source === "live") return `Live from ${LIVE_VENDORS[s.cli] ?? "the vendor"}`;
+  if (s.source === "codex-session") return "Read from Codex session files";
+  if (s.source === "statusline") return "Reported by Claude Code in sessions Aven started";
+  return "Reported by the CLI";
+}
+
+/** "updated just now" for live numbers, "as of 37 min ago" for reported ones. */
+export function ageText(s: UsageSnapshot, now: number): string {
+  const at = Number(s.observedAtUnixMs);
+  return `${s.source === "live" ? "updated" : "as of"} ${ago(at, now)}`;
+}
+
 export const CLI_NAMES: Record<string, string> = { "claude-code": "Claude", codex: "Codex" };
 export const CLI_FULL_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
 

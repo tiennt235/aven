@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/usage.proto.
  */
 export const file_aven_v1_usage: GenFile = /*@__PURE__*/
-  fileDesc("ChNhdmVuL3YxL3VzYWdlLnByb3RvEgdhdmVuLnYxImIKC1VzYWdlV2luZG93EgoKAmlkGAEgASgJEhYKDndpbmRvd19taW51dGVzGAIgASgNEhQKDHVzZWRfcGVyY2VudBgDIAEoARIZChFyZXNldHNfYXRfdW5peF9tcxgEIAEoAyKBAgoNVXNhZ2VTbmFwc2hvdBILCgNjbGkYASABKAkSJQoHd2luZG93cxgCIAMoCzIULmF2ZW4udjEuVXNhZ2VXaW5kb3cSGwoTb2JzZXJ2ZWRfYXRfdW5peF9tcxgDIAEoAxIOCgZzb3VyY2UYBCABKAkSDQoFbW9kZWwYBSABKAkSEgoKc2Vzc2lvbl9pZBgGIAEoCRIUCgxsaW1pdF9zdGF0dXMYByABKAkSEgoKbGltaXRfdHlwZRgIIAEoCRIfChdsaW1pdF9yZXNldHNfYXRfdW5peF9tcxgJIAEoAxIhChlsaW1pdF9vYnNlcnZlZF9hdF91bml4X21zGAogASgDIjYKCVVzYWdlTGlzdBIpCglzbmFwc2hvdHMYASADKAsyFi5hdmVuLnYxLlVzYWdlU25hcHNob3QiEQoPR2V0VXNhZ2VSZXF1ZXN0IjoKElJlcG9ydFVzYWdlUmVxdWVzdBILCgNjbGkYASABKAkSFwoPc3RhdHVzbGluZV9qc29uGAIgASgMQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChNhdmVuL3YxL3VzYWdlLnByb3RvEgdhdmVuLnYxImIKC1VzYWdlV2luZG93EgoKAmlkGAEgASgJEhYKDndpbmRvd19taW51dGVzGAIgASgNEhQKDHVzZWRfcGVyY2VudBgDIAEoARIZChFyZXNldHNfYXRfdW5peF9tcxgEIAEoAyLAAgoNVXNhZ2VTbmFwc2hvdBILCgNjbGkYASABKAkSJQoHd2luZG93cxgCIAMoCzIULmF2ZW4udjEuVXNhZ2VXaW5kb3cSGwoTb2JzZXJ2ZWRfYXRfdW5peF9tcxgDIAEoAxIOCgZzb3VyY2UYBCABKAkSDQoFbW9kZWwYBSABKAkSEgoKc2Vzc2lvbl9pZBgGIAEoCRIUCgxsaW1pdF9zdGF0dXMYByABKAkSEgoKbGltaXRfdHlwZRgIIAEoCRIfChdsaW1pdF9yZXNldHNfYXRfdW5peF9tcxgJIAEoAxIhChlsaW1pdF9vYnNlcnZlZF9hdF91bml4X21zGAogASgDEhMKC2FjY291bnRfa2V5GAsgASgJEhQKDGxpdmVfZW5hYmxlZBgMIAEoCBISCgpsaXZlX2Vycm9yGA0gASgJIjYKCVVzYWdlTGlzdBIpCglzbmFwc2hvdHMYASADKAsyFi5hdmVuLnYxLlVzYWdlU25hcHNob3QiEQoPR2V0VXNhZ2VSZXF1ZXN0IjoKElJlcG9ydFVzYWdlUmVxdWVzdBILCgNjbGkYASABKAkSFwoPc3RhdHVzbGluZV9qc29uGAIgASgMIhkKF0dldFVzYWdlU2V0dGluZ3NSZXF1ZXN0ImsKF1NldFVzYWdlU2V0dGluZ3NSZXF1ZXN0EhgKC2xpdmVfY2xhdWRlGAEgASgISACIAQESFwoKbGl2ZV9jb2RleBgCIAEoCEgBiAEBQg4KDF9saXZlX2NsYXVkZUINCgtfbGl2ZV9jb2RleCI4Cg1Vc2FnZVNldHRpbmdzEhMKC2xpdmVfY2xhdWRlGAEgASgIEhIKCmxpdmVfY29kZXgYAiABKAgiFQoTUmVmcmVzaFVzYWdlUmVxdWVzdEI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * One rate-limit window, e.g. the 5-hour or the weekly limit.
@@ -80,7 +80,8 @@ export type UsageSnapshot = Message<"aven.v1.UsageSnapshot"> & {
   observedAtUnixMs: bigint;
 
   /**
-   * Where windows came from: "statusline", "codex-session".
+   * Where windows came from: "statusline", "codex-session", or "live"
+   * (the vendor's usage endpoint, opt-in).
    *
    * @generated from field: string source = 4;
    */
@@ -122,6 +123,31 @@ export type UsageSnapshot = Message<"aven.v1.UsageSnapshot"> & {
    * @generated from field: int64 limit_observed_at_unix_ms = 10;
    */
   limitObservedAtUnixMs: bigint;
+
+  /**
+   * Identifies the subscription account, so clients show one row per
+   * account when two machines report it: a hash of the CLI's account or
+   * organization id (never the id or email itself). Empty when unknown.
+   *
+   * @generated from field: string account_key = 11;
+   */
+  accountKey: string;
+
+  /**
+   * Live usage is turned on for this CLI on this machine.
+   *
+   * @generated from field: bool live_enabled = 12;
+   */
+  liveEnabled: boolean;
+
+  /**
+   * Why live usage failed last, in a few words ("Claude login expired:
+   * run claude once"); empty when it worked or is off. The windows are
+   * then the last ones known, from any source.
+   *
+   * @generated from field: string live_error = 13;
+   */
+  liveError: string;
 };
 
 /**
@@ -192,4 +218,85 @@ export type ReportUsageRequest = Message<"aven.v1.ReportUsageRequest"> & {
  */
 export const ReportUsageRequestSchema: GenMessage<ReportUsageRequest> = /*@__PURE__*/
   messageDesc(file_aven_v1_usage, 4);
+
+/**
+ * Per-machine usage settings, kept by that machine's daemon.
+ *
+ * @generated from message aven.v1.GetUsageSettingsRequest
+ */
+export type GetUsageSettingsRequest = Message<"aven.v1.GetUsageSettingsRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.GetUsageSettingsRequest.
+ * Use `create(GetUsageSettingsRequestSchema)` to create a new message.
+ */
+export const GetUsageSettingsRequestSchema: GenMessage<GetUsageSettingsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_usage, 5);
+
+/**
+ * @generated from message aven.v1.SetUsageSettingsRequest
+ */
+export type SetUsageSettingsRequest = Message<"aven.v1.SetUsageSettingsRequest"> & {
+  /**
+   * Unset leaves it as it is.
+   *
+   * @generated from field: optional bool live_claude = 1;
+   */
+  liveClaude?: boolean | undefined;
+
+  /**
+   * @generated from field: optional bool live_codex = 2;
+   */
+  liveCodex?: boolean | undefined;
+};
+
+/**
+ * Describes the message aven.v1.SetUsageSettingsRequest.
+ * Use `create(SetUsageSettingsRequestSchema)` to create a new message.
+ */
+export const SetUsageSettingsRequestSchema: GenMessage<SetUsageSettingsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_usage, 6);
+
+/**
+ * @generated from message aven.v1.UsageSettings
+ */
+export type UsageSettings = Message<"aven.v1.UsageSettings"> & {
+  /**
+   * Live usage from Anthropic for Claude Code's saved login. Default off.
+   *
+   * @generated from field: bool live_claude = 1;
+   */
+  liveClaude: boolean;
+
+  /**
+   * Live usage from OpenAI for Codex's saved ChatGPT login. Default off.
+   *
+   * @generated from field: bool live_codex = 2;
+   */
+  liveCodex: boolean;
+};
+
+/**
+ * Describes the message aven.v1.UsageSettings.
+ * Use `create(UsageSettingsSchema)` to create a new message.
+ */
+export const UsageSettingsSchema: GenMessage<UsageSettings> = /*@__PURE__*/
+  messageDesc(file_aven_v1_usage, 7);
+
+/**
+ * Asks the vendors for live usage now, for each CLI whose live usage is
+ * on (at most once every few seconds), then answers with usage_list.
+ *
+ * @generated from message aven.v1.RefreshUsageRequest
+ */
+export type RefreshUsageRequest = Message<"aven.v1.RefreshUsageRequest"> & {
+};
+
+/**
+ * Describes the message aven.v1.RefreshUsageRequest.
+ * Use `create(RefreshUsageRequestSchema)` to create a new message.
+ */
+export const RefreshUsageRequestSchema: GenMessage<RefreshUsageRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_usage, 8);
 

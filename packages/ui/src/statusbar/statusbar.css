@@ -91,3 +91,19 @@
 .sb-settings-sources dd { margin: 0; color: var(--muted-foreground); }
 .sb-settings-sources dd { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 @media (max-width: 720px) { .sb-settings-sources { grid-template-columns: minmax(0, 1fr); } }
+
+/* Stale (DESIGN.md, Status bar): numbers seen over 10 minutes ago dim to muted, their meter to subtle; the age is
+   in the tooltip and the accessible name. No icon: out of date adds the dotted underline on top of this. */
+.sb-value.aged, .sb-value.aged .sb-num { color: var(--muted-foreground); }
+.sb-value.aged .sb-bar-fill { background: var(--subtle-foreground); }
+
+/* Usage panel: the title with its refresh button; per account the source line, other machines, live errors. */
+.sb-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.sb-account + .sb-account { margin-top: 10px; }
+/* The age moves to the next line whole, never "as of 25 / min ago". */
+.sb-age { color: var(--muted-foreground); white-space: nowrap; }
+.sb-live-error { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 0; font-size: var(--text-xs); }
+.sb-live-error .icon { flex: none; margin-top: 1px; color: var(--warning); }
+.sb-live-hint { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
+.sb-settings-live .quiet { max-width: var(--help-w); margin: 0 0 6px; }
+.sb-settings-live .setting-check + .setting-check { margin-top: 4px; }

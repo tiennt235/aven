@@ -477,7 +477,12 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		return nil, err
 	}
 
-	use, err := usage.New(ctx, db, bus, usage.Options{})
+	use, err := usage.New(ctx, db, bus, usage.Options{
+		Log: log,
+		// Tests point live usage at fakes; empty means the vendors' endpoints.
+		ClaudeUsageURL: os.Getenv("AVEN_CLAUDE_USAGE_URL"),
+		CodexUsageURL:  os.Getenv("AVEN_CODEX_USAGE_URL"),
+	})
 	if err != nil {
 		return nil, err
 	}

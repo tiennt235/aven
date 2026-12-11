@@ -22,13 +22,14 @@ export function SettingsView({
   localClient,
   embeddedBrowser,
   onProfiles,
-  section,
   agentClis,
   pickDirectory,
   assistant,
   telegram,
   projectsFolder,
   agentPermissions,
+  liveUsage,
+  jumpTo,
   updates,
   updateView,
   daemonWaiting,
@@ -38,8 +39,6 @@ export function SettingsView({
   localClient: boolean;
   embeddedBrowser: boolean;
   onProfiles: () => void;
-  /** A section to jump to on open (a link from the assistant or the palette). */
-  section?: string | undefined;
   /** Settings › Agents: each machine's agent CLIs, installed or not. */
   agentClis?: ReactNode;
   /** Native folder picker (desktop) for "Use a local folder" and the instant sessions' start folder. */
@@ -52,6 +51,10 @@ export function SettingsView({
   projectsFolder?: ReactNode;
   /** Settings › Agents: skip permission prompts, per machine. */
   agentPermissions?: ReactNode;
+  /** Settings › Status bar: live usage, per machine. */
+  liveUsage?: ReactNode;
+  /** Scroll to this section on open and when it changes (a link from the assistant or the palette; seq: again on each request). */
+  jumpTo?: { section: string; seq: number } | undefined;
   /** The desktop shell's updater; web clients have none and show no Updates section. */
   updates?: UpdatesHost | undefined;
   updateView?: UpdateView | null;
@@ -178,7 +181,16 @@ export function SettingsView({
       title: "Instant sessions",
       body: <InstantSettings homeDir={info?.homeDir ?? ""} hostname={info?.hostname ?? ""} pickDirectory={pickDirectory} />,
     },
-    { id: "status-bar", title: "Status bar", body: <StatusBarSettings /> },
+    {
+      id: "status-bar",
+      title: "Status bar",
+      body: (
+        <>
+          <StatusBarSettings />
+          {liveUsage}
+        </>
+      ),
+    },
     {
       id: "knowledge",
       title: "Knowledge",
@@ -241,7 +253,7 @@ export function SettingsView({
     },
   ];
   const sections = all.filter((x): x is SettingsSection => x !== null);
-  return <SettingsPage sections={sections} initial={section} />;
+  return <SettingsPage sections={sections} jumpTo={jumpTo} />;
 }
 
 type SettingsSection = {
@@ -278,7 +290,7 @@ const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: re
  * The Settings page: every section in one scroll, with a section index beside it on wide windows
  * (sticky, marks where you are) and a sticky "Section" jump menu above it on narrow ones (DESIGN.md › Settings index).
  */
-function SettingsPage({ sections, initial }: { sections: SettingsSection[]; initial?: string | undefined }) {
+function SettingsPage({ sections, jumpTo }: { sections: SettingsSection[]; jumpTo?: { section: string; seq: number } | undefined }) {
   const root = useRef<HTMLDivElement>(null);
   const clicked = useRef<string | null>(null);
   const ids = sections.map((s) => s.id);
@@ -311,11 +323,12 @@ function SettingsPage({ sections, initial }: { sections: SettingsSection[]; init
     el.scrollIntoView?.({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
     el.focus({ preventScroll: true });
   };
-  // Opened for one section: go there once it is on the page.
+  // Opened for one section (a link from the assistant or the palette, the usage panel's Live usage settings):
+  // go there once it is on the page.
   useEffect(() => {
-    if (initial && ids.includes(initial)) jump(initial);
+    if (jumpTo && ids.includes(jumpTo.section)) jump(jumpTo.section);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initial]);
+  }, [jumpTo?.section, jumpTo?.seq]);
   const onLink = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
     e.preventDefault();
     jump(id);

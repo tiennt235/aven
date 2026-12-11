@@ -83,6 +83,7 @@ import {
   type CloneFailure,
   type CloneEventSchema,
   MachineStatsSchema,
+  UsageSettingsSchema,
   UsageSnapshotSchema,
   type MachineStats,
   type UsageSnapshot,
@@ -201,6 +202,8 @@ export class FakeDaemon {
   });
   /** Subscription usage per CLI (get_usage); set with setUsage. */
   readonly usage = new Map<string, UsageSnapshot>();
+  /** Live usage settings (get/set_usage_settings). */
+  readonly usageSettings = { liveClaude: false, liveCodex: false };
   /** What watch_machine_stats sends; null sends nothing. Set with setStats. */
   stats: MachineStats | null = create(MachineStatsSchema, {
     cpuPercent: 23,
@@ -1063,6 +1066,18 @@ export class FakeDaemon {
         return undefined;
       case "getUsage":
         return { case: "usageList", value: { snapshots: [...this.usage.values()] } };
+      case "refreshUsage":
+        return { case: "usageList", value: { snapshots: [...this.usage.values()] } };
+      case "getUsageSettings":
+        return { case: "usageSettings", value: create(UsageSettingsSchema, this.usageSettings) };
+      case "setUsageSettings": {
+        const r = x.value;
+        if (r.liveClaude !== undefined) this.usageSettings.liveClaude = r.liveClaude;
+        if (r.liveCodex !== undefined) this.usageSettings.liveCodex = r.liveCodex;
+        const out = create(UsageSettingsSchema, this.usageSettings);
+        this.emit({ case: "usageSettingsChanged", value: out });
+        return { case: "usageSettings", value: out };
+      }
       case "reportUsage":
         return ok;
       case "watchMachineStats": {

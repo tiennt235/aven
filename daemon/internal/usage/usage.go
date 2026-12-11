@@ -4,15 +4,20 @@
 // Codex's rate_limits from its session files. It serves report_usage and
 // get_usage and publishes usage_upserted events.
 //
-// Aven makes no API calls and reads no credentials for this: every number
-// is what the user's own CLI printed or wrote.
+// By default Aven makes no API calls and reads no credentials for this:
+// every number is what the user's own CLI printed or wrote. Live usage
+// (live.go) is the opt-in exception, per CLI and per machine.
 package usage
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math"
+	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,6 +54,23 @@ type Options struct {
 	CodexHome string
 	// Now overrides the clock (tests).
 	Now func() time.Time
+	// Log gets debug lines about live requests (never a credential).
+	Log *slog.Logger
+
+	// Live usage (live.go). Defaults: Claude Code's config directory
+	// ($CLAUDE_CONFIG_DIR or ~/.claude), its .claude.json, `security` on
+	// macOS (none elsewhere), http.DefaultClient's transport with a
+	// timeout, and the vendors' usage endpoints.
+	ClaudeConfigDir   string
+	ClaudeAccountFile string
+	// SecurityCommand is the macOS `security` tool; "" reads only the
+	// credentials file.
+	SecurityCommand string
+	HTTPClient      *http.Client
+	ClaudeUsageURL  string
+	CodexUsageURL   string
+
+	claudeConfigEnv string
 }
 
 // refreshEvery bounds how often an unchanged statusline report is
@@ -70,12 +92,28 @@ type Service struct {
 	// saved is when each CLI's snapshot was last persisted and published.
 	saved map[string]time.Time
 	codex codexCache
+	// settings is guarded by mu.
+	settings avenv1.UsageSettings
+
+	log    *slog.Logger
+	liveMu sync.Mutex
+	live   map[string]*liveState
+	liveWG sync.WaitGroup
+
+	acctMu   sync.Mutex
+	acctSize int64
+	acctMod  time.Time
+	acctKey  string
 }
 
 var migrations = []string{
 	`CREATE TABLE usage_snapshots (
 		cli TEXT PRIMARY KEY,
 		snapshot BLOB NOT NULL
+	)`,
+	`CREATE TABLE usage_settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
 	)`,
 }
 
@@ -87,10 +125,40 @@ func New(ctx context.Context, db *store.DB, bus Publisher, opts Options) (*Servi
 	if opts.CodexHome == "" {
 		opts.CodexHome = defaultCodexHome()
 	}
+	if opts.ClaudeConfigDir == "" {
+		opts.claudeConfigEnv = os.Getenv("CLAUDE_CONFIG_DIR")
+		opts.ClaudeConfigDir = claudeConfigDir()
+		if opts.ClaudeAccountFile == "" {
+			if opts.claudeConfigEnv != "" {
+				opts.ClaudeAccountFile = filepath.Join(opts.claudeConfigEnv, ".claude.json")
+			} else if home, err := os.UserHomeDir(); err == nil {
+				opts.ClaudeAccountFile = filepath.Join(home, ".claude.json")
+			}
+		}
+		if opts.SecurityCommand == "" {
+			opts.SecurityCommand = defaultSecurityCommand()
+		}
+	}
+	if opts.HTTPClient == nil {
+		opts.HTTPClient = &http.Client{Timeout: liveTimeout}
+	}
+	if opts.ClaudeUsageURL == "" {
+		opts.ClaudeUsageURL = claudeUsageURL
+	}
+	if opts.CodexUsageURL == "" {
+		opts.CodexUsageURL = codexUsageURL
+	}
+	log := opts.Log
+	if log == nil {
+		log = discardLogger()
+	}
 	if err := db.Migrate(ctx, "usage", migrations); err != nil {
 		return nil, err
 	}
-	s := &Service{db: db, bus: bus, opts: opts, now: opts.Now, snaps: map[string]*avenv1.UsageSnapshot{}, saved: map[string]time.Time{}}
+	s := &Service{db: db, bus: bus, opts: opts, now: opts.Now, snaps: map[string]*avenv1.UsageSnapshot{}, saved: map[string]time.Time{}, log: log, live: map[string]*liveState{}}
+	if err := s.loadSettings(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := db.QueryContext(ctx, `SELECT cli, snapshot FROM usage_snapshots`)
 	if err != nil {
 		return nil, fmt.Errorf("usage: load: %w", err)
@@ -121,19 +189,38 @@ func (s *Service) Register(srv *rpc.Server) {
 		return nil, s.Report(ctx, r.GetCli(), r.GetStatuslineJson())
 	})
 	srv.Unary("get_usage", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		// A client is watching: live usage may be due (its answer comes as usage_upserted).
+		s.pokeLive()
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_UsageList{UsageList: &avenv1.UsageList{Snapshots: s.List(ctx)}}}, nil
+	})
+	srv.Unary("refresh_usage", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		s.refreshLive(ctx)
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_UsageList{UsageList: &avenv1.UsageList{Snapshots: s.List(ctx)}}}, nil
+	})
+	srv.Unary("get_usage_settings", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_UsageSettings{UsageSettings: s.Settings()}}, nil
+	})
+	srv.Unary("set_usage_settings", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		st, err := s.SetSettings(ctx, f.GetSetUsageSettings())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_UsageSettings{UsageSettings: st}}, nil
 	})
 }
 
 // List returns every known snapshot, Claude Code first. Codex's session
-// files are checked first (cheap when nothing changed).
+// files are checked first (cheap when nothing changed). Each says whether
+// live usage is on for its CLI here.
 func (s *Service) List(ctx context.Context) []*avenv1.UsageSnapshot {
 	s.RefreshCodex(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]*avenv1.UsageSnapshot, 0, len(s.snaps))
 	for _, snap := range s.snaps {
-		out = append(out, proto.Clone(snap).(*avenv1.UsageSnapshot))
+		c := proto.Clone(snap).(*avenv1.UsageSnapshot)
+		c.LiveEnabled = s.liveOnLocked(c.Cli)
+		out = append(out, c)
 	}
 	slices.SortFunc(out, func(a, b *avenv1.UsageSnapshot) int { return strings.Compare(a.GetCli(), b.GetCli()) })
 	return out
@@ -190,11 +277,16 @@ func (s *Service) Report(ctx context.Context, cli string, payload []byte) error 
 	if model == "" {
 		model = in.Model.ID
 	}
+	acct := s.claudeAccount()
 	s.upsert(ctx, cli, func(snap *avenv1.UsageSnapshot) bool {
-		changed := !windowsEqual(snap.Windows, windows) || snap.Model != model || snap.SessionId != in.SessionID
+		changed := !windowsEqual(snap.Windows, windows) || snap.Model != model || snap.SessionId != in.SessionID || snap.Source != SourceStatusline
 		snap.Windows, snap.Model, snap.SessionId = windows, model, in.SessionID
 		snap.Source = SourceStatusline
 		snap.ObservedAtUnixMs = s.now().UnixMilli()
+		if acct != "" {
+			changed = changed || snap.AccountKey != acct
+			snap.AccountKey = acct
+		}
 		return changed
 	})
 	return nil
@@ -225,6 +317,7 @@ func (s *Service) upsert(ctx context.Context, cli string, edit func(*avenv1.Usag
 		snap = proto.Clone(snap).(*avenv1.UsageSnapshot)
 	}
 	changed := edit(snap)
+	snap.LiveEnabled = false // said per answer by List and below
 	s.snaps[cli] = snap
 	if !changed && s.now().Sub(s.saved[cli]) < refreshEvery {
 		s.mu.Unlock()
@@ -232,6 +325,7 @@ func (s *Service) upsert(ctx context.Context, cli string, edit func(*avenv1.Usag
 	}
 	s.saved[cli] = s.now()
 	out := proto.Clone(snap).(*avenv1.UsageSnapshot)
+	out.LiveEnabled = s.liveOnLocked(cli)
 	s.mu.Unlock()
 
 	if b, err := proto.Marshal(out); err == nil {
@@ -241,6 +335,16 @@ func (s *Service) upsert(ctx context.Context, cli string, edit func(*avenv1.Usag
 	if s.bus != nil {
 		s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_UsageUpserted{UsageUpserted: out}})
 	}
+}
+
+func (s *Service) liveOnLocked(cli string) bool {
+	switch cli {
+	case CLIClaude:
+		return s.settings.LiveClaude
+	case CLICodex:
+		return s.settings.LiveCodex
+	}
+	return false
 }
 
 // claudeWindowMinutes is the length of a Claude Code rate-limit window by

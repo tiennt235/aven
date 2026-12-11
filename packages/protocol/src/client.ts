@@ -135,7 +135,7 @@ import type {
   SessionOutput,
 } from "./gen/aven/v1/sessions_pb.js";
 
-import type { UsageSnapshot } from "./gen/aven/v1/usage_pb.js";
+import type { SetUsageSettingsRequestSchema, UsageSettings, UsageSnapshot } from "./gen/aven/v1/usage_pb.js";
 import type { TelegramPairing, TelegramStatus } from "./gen/aven/v1/telegram_pb.js";
 import type { MachineStats } from "./gen/aven/v1/stats_pb.js";
 
@@ -919,6 +919,24 @@ export class AvenClient {
   /** The latest usage each agent CLI reported on this machine. */
   async getUsage(): Promise<UsageSnapshot[]> {
     return (await this.request({ case: "getUsage", value: {} }, "usageList")).snapshots;
+  }
+
+  /**
+   * Asks the vendors for live usage now, on this machine, for each CLI whose live usage is on (the daemon keeps a
+   * few seconds between two such requests), then returns every snapshot.
+   */
+  async refreshUsage(): Promise<UsageSnapshot[]> {
+    return (await this.request({ case: "refreshUsage", value: {} }, "usageList")).snapshots;
+  }
+
+  /** This machine's usage settings: live usage per CLI (off by default). */
+  getUsageSettings(): Promise<UsageSettings> {
+    return this.request({ case: "getUsageSettings", value: {} }, "usageSettings");
+  }
+
+  /** Changes the fields given; others stay. */
+  setUsageSettings(req: Init<typeof SetUsageSettingsRequestSchema>): Promise<UsageSettings> {
+    return this.request({ case: "setUsageSettings", value: req }, "usageSettings");
   }
 
   /** Internal: what `avend statusline` sends with Claude Code's statusLine input. */

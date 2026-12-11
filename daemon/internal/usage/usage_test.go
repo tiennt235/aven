@@ -45,7 +45,7 @@ func (c *clock) now() time.Time { return c.t }
 
 func newService(t *testing.T, db *store.DB, b Publisher, c *clock) *Service {
 	t.Helper()
-	s, err := New(context.Background(), db, b, Options{CodexHome: t.TempDir(), Now: c.now})
+	s, err := New(context.Background(), db, b, Options{CodexHome: t.TempDir(), ClaudeConfigDir: t.TempDir(), Now: c.now})
 	if err != nil {
 		t.Fatal(err)
 	}

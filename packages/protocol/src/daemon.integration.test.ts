@@ -53,6 +53,8 @@ describe.skipIf(!existsSync(bin))("avend integration", () => {
   let sock: string;
   /** Stands in for github.com: avatars of owner "octo". */
   let fakeGitHub: HttpServer;
+  /** Headers the fake Anthropic usage endpoint received. */
+  const usageHeaders: import("node:http").IncomingHttpHeaders[] = [];
   const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
 
   beforeAll(async () => {
@@ -127,6 +129,13 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
         return;
       }
       if (req.url === "/octo.png?size=64") res.writeHead(200, { "content-type": "image/png" }).end(png);
+      // Live usage (AVEN_CLAUDE_USAGE_URL): a fake Anthropic usage endpoint; records the headers it got.
+      else if (req.url === "/api/oauth/usage") {
+        usageHeaders.push(req.headers);
+        res
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ five_hour: { utilization: 61, resets_at: "2099-01-01T00:00:00Z" }, seven_day: { utilization: 79, resets_at: null }, extra_usage: null }));
+      }
       else res.writeHead(404).end();
     });
     await new Promise<void>((r) => fakeGitHub.listen(0, "127.0.0.1", r));
@@ -144,6 +153,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
         AVEN_SKIP_SHELL_PATH: "1",
         AVEN_GITHUB_URL: `http://127.0.0.1:${(fakeGitHub.address() as AddressInfo).port}`,
         AVEN_TELEGRAM_API: `http://127.0.0.1:${(fakeGitHub.address() as AddressInfo).port}`,
+        AVEN_CLAUDE_USAGE_URL: `http://127.0.0.1:${(fakeGitHub.address() as AddressInfo).port}/api/oauth/usage`,
         AVEN_TELEGRAM_TOKEN_FILE: join(dir, "telegram-token"),
         // Vault commits (add_aven_views, export_graph_canvas) need an identity.
         GIT_AUTHOR_NAME: "Aven Test",
@@ -885,6 +895,36 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(frames[0]!.cpu).toBeGreaterThanOrEqual(0);
     expect(frames[0]!.mem > 0n).toBe(true);
     expect(frames[0]!.disks).toBeGreaterThan(0);
+  });
+
+  it.skipIf(win)("live usage: off by default, a per-machine setting, numbers from the fake endpoint, the token never sent back", async () => {
+    const changed: boolean[] = [];
+    const sub = client.watchEvents((e) => {
+      if (e.kind.case === "usageSettingsChanged") changed.push(e.kind.value.liveClaude);
+    });
+    expect(await client.getUsageSettings()).toMatchObject({ liveClaude: false, liveCodex: false });
+    // A fake login where Claude Code keeps it (CLAUDE_CONFIG_DIR); never the user's.
+    const token = "sk-ant-oat01-FAKE-integration-token";
+    mkdirSync(join(dir, "claude"), { recursive: true });
+    writeFileSync(join(dir, "claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt: Date.now() + 3_600_000 } }));
+    expect(await client.setUsageSettings({ liveClaude: true })).toMatchObject({ liveClaude: true, liveCodex: false });
+    const snaps = await client.refreshUsage();
+    const claude = snaps.find((s) => s.cli === "claude-code")!;
+    expect(claude).toMatchObject({ source: "live", liveEnabled: true, liveError: "" });
+    expect(claude.windows.map((w) => [w.id, w.usedPercent])).toEqual([
+      ["five_hour", 61],
+      ["seven_day", 79],
+    ]);
+    expect(usageHeaders.at(-1)).toMatchObject({ authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20" });
+    expect(JSON.stringify(snaps, (_k, v) => (typeof v === "bigint" ? String(v) : v))).not.toContain("FAKE-integration");
+    expect(await client.setUsageSettings({ liveClaude: false })).toMatchObject({ liveClaude: false });
+    for (let i = 0; i < 100 && changed.length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(changed).toEqual([true, false]);
+    // Off: refresh asks nothing.
+    const before = usageHeaders.length;
+    await client.refreshUsage();
+    expect(usageHeaders.length).toBe(before);
+    sub.cancel();
   });
 
   it.skipIf(win)("writes a pasted image as the terminal paste does: folder 0700, file 0600 in chunks", async () => {

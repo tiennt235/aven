@@ -8,8 +8,9 @@ import { getSettings, resetSettings } from "../settings.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { openFromSidebar, switchMachine } from "../test/nav.js";
 import { gb, level, levelWord, rate, ratePair, resets, windowLabel, windowStale } from "./format.js";
-import { USAGE_HINT } from "./StatusBar.js";
-import { statsAlert } from "./hooks.js";
+import { USAGE_HINT, liveOffHint } from "./StatusBar.js";
+import { sameAccount, statsAlert, usageAccounts } from "./hooks.js";
+import { LIVE_USAGE_HELP, liveUsageLabel } from "./LiveUsageSettings.js";
 import { StatusBar } from "./index.js";
 
 afterEach(() => resetSettings());
@@ -159,7 +160,7 @@ describe("status bar", () => {
     expect(five.querySelector(".sb-bar")).toBeTruthy();
     expect(codex.querySelector(".sb-value.warn")).toBeNull();
     act(() => codex.focus());
-    expect(screen.getByRole("tooltip").textContent).toMatch(/5h: 91% used, reset .* \(out of date\)\. 7d: 40% used\. From build-01\. As of 6 h ago\./);
+    expect(screen.getByRole("tooltip").textContent).toMatch(/5h: 91% used, reset .* \(out of date\)\. 7d: 40% used\. As of 6 h ago, from build-01\./);
 
     // The popover lists both windows per CLI and the machine.
     act(() => codex.blur());
@@ -276,7 +277,7 @@ describe("status bar", () => {
     expect(d.callsOf("cancel").length).toBeGreaterThan(0);
     expect(document.querySelector(".shell.has-statusbar")).not.toBeNull();
 
-    fireEvent.click(within(section).getByRole("checkbox", { name: /usage/ }));
+    fireEvent.click(within(section).getByRole("checkbox", { name: "Claude Code and Codex usage" }));
     expect(screen.queryByRole("contentinfo", { name: "Status bar" })).toBeNull();
     expect(document.querySelector(".shell.has-statusbar")).toBeNull();
   });
@@ -299,5 +300,151 @@ describe("status bar", () => {
     await waitFor(() => expect(within(bar()).getByRole("button", { name: /Claude/ }).textContent).toBe("Claude27%"));
     // One bar, for that window.
     expect(within(bar()).getByRole("button", { name: /Claude/ }).querySelectorAll(".sb-bar")).toHaveLength(1);
+  });
+});
+
+describe("live usage, stale numbers and accounts", () => {
+  // The Claude button once a snapshot arrived (before that, the "nothing reported yet" dash).
+  const claudeButton = async () => {
+    await waitFor(() => expect(within(bar()).getByRole("button", { name: /^Claude\s*5h/ })).toBeTruthy());
+    return within(bar()).getByRole("button", { name: /^Claude\s*5h/ });
+  };
+  const remoteOf = (d: FakeDaemon, name: string) => {
+    const remote = new FakeDaemon({ hostname: name });
+    const m = d.addMachine({ name, target: { case: "ssh", value: { host: name } } }, remote);
+    d.connectMachine(m.id);
+    return remote;
+  };
+
+  it("shows live numbers plainly and says where they come from", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const now = Date.now();
+    d.setUsage({ ...claude(now, 20_000), source: "live", liveEnabled: true, accountKey: "k1" });
+    start(d);
+    const btn = await claudeButton();
+    expect(btn.querySelector(".sb-value.aged")).toBeNull();
+    act(() => btn.focus());
+    expect(screen.getByRole("tooltip").textContent).toMatch(/\. Live from Anthropic, updated just now\.$/);
+    act(() => btn.blur());
+    fireEvent.click(btn);
+    const region = within(screen.getByRole("dialog", { name: "Claude Code usage" })).getByRole("region", { name: "Claude Code" });
+    expect(region.querySelector(".sb-source")!.textContent).toBe("Live from Anthropic · updated just now");
+    // Live is on: no hint to turn it on.
+    expect(region.textContent).not.toContain(liveOffHint("claude-code"));
+  });
+
+  it("dims numbers seen over 10 minutes ago and names their age and machine", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const now = Date.now();
+    d.setUsage(claude(now, 37 * 60_000));
+    start(d);
+    const btn = await claudeButton();
+    // Both windows dim; no out-of-date underline (they still hold), no extra icon.
+    expect(btn.querySelectorAll(".sb-value.aged")).toHaveLength(2);
+    expect(btn.querySelector(".sb-value.stale")).toBeNull();
+    expect(btn.textContent).toContain("as of 37 min ago");
+    act(() => btn.focus());
+    expect(screen.getByRole("tooltip").textContent).toMatch(/\. As of 37 min ago, from laptop\.$/);
+    act(() => btn.blur());
+    fireEvent.click(btn);
+    const panel = screen.getByRole("dialog", { name: "Claude Code usage" });
+    const region = within(panel).getByRole("region", { name: "Claude Code" });
+    expect(region.querySelector(".sb-source")!.textContent).toBe("Reported by Claude Code in sessions Aven started · as of 37 min ago");
+    // Live is off: a hint and a way to the setting.
+    expect(region.textContent).toContain(liveOffHint("claude-code"));
+    fireEvent.click(within(region).getByRole("button", { name: "Live usage settings" }));
+    expect(screen.queryByRole("dialog", { name: "Claude Code usage" })).toBeNull();
+    const section = await screen.findByRole("region", { name: "Status bar" });
+    expect(within(section).getByRole("checkbox", { name: liveUsageLabel("claude", "laptop") })).toBeTruthy();
+  });
+
+  it("keeps the last numbers and says why when live usage fails", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const now = Date.now();
+    d.setUsage({ ...claude(now, 12 * 60_000), source: "live", liveEnabled: true, liveError: "Claude login expired: run claude once" });
+    start(d);
+    const btn = await claudeButton();
+    expect(btn.querySelectorAll(".sb-value.aged")).toHaveLength(2);
+    act(() => btn.focus());
+    expect(screen.getByRole("tooltip").textContent).toMatch(/As of 12 min ago, from laptop\. Live usage unavailable: Claude login expired: run claude once\.$/);
+    act(() => btn.blur());
+    fireEvent.click(btn);
+    const region = within(screen.getByRole("dialog", { name: "Claude Code usage" })).getByRole("region", { name: "Claude Code" });
+    expect(region.querySelector(".sb-live-error")!.textContent).toBe("Live usage unavailable: Claude login expired: run claude once");
+    expect(region.querySelector(".sb-source")!.textContent).toBe("Live from Anthropic · updated 12 min ago");
+  });
+
+  it("shows one row per account, the newest, with the other machines as also on", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const now = Date.now();
+    d.setUsage({ ...claude(now, 40 * 60_000), accountKey: "acct-a" });
+    const remote = remoteOf(d, "build-01");
+    remote.usage.set("claude-code", create(UsageSnapshotSchema, { ...claude(now, 10_000), source: "live", liveEnabled: true, accountKey: "acct-a" }));
+    const other = remoteOf(d, "gpu-02");
+    // Another account (its own key): never merged.
+    other.usage.set("claude-code", create(UsageSnapshotSchema, { ...claude(now, 60_000), accountKey: "acct-b" }));
+    start(d);
+    const btn = await claudeButton();
+    await waitFor(() => {
+      act(() => btn.focus());
+      expect(screen.getByRole("tooltip").textContent).toContain("Live from Anthropic, updated just now");
+    });
+    act(() => btn.blur());
+    fireEvent.click(btn);
+    const region = within(screen.getByRole("dialog", { name: "Claude Code usage" })).getByRole("region", { name: "Claude Code" });
+    const rows = region.querySelectorAll(".sb-account");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain("build-01 · also on laptop");
+    expect(rows[1]!.textContent).toContain("gpu-02");
+    expect(rows[1]!.textContent).not.toContain("also on");
+  });
+
+  it("matches accounts by key, else by identical reset times", () => {
+    const now = Date.UTC(2026, 11, 11, 12);
+    const snap = (init: object) => create(UsageSnapshotSchema, { ...claude(now), ...init });
+    expect(sameAccount(snap({ accountKey: "a" }), snap({ accountKey: "b" }))).toBe(false);
+    expect(sameAccount(snap({ accountKey: "a" }), snap({ accountKey: "a" }))).toBe(true);
+    // No key on one side: the same reset minute.
+    expect(sameAccount(snap({ accountKey: "a" }), snap({}))).toBe(true);
+    const moved = snap({ windows: [{ id: "five_hour", windowMinutes: 300, usedPercent: 4, resetsAtUnixMs: BigInt(now + 3 * H) }] });
+    expect(sameAccount(snap({}), moved)).toBe(false);
+    expect(sameAccount(snap({ windows: [] }), snap({ windows: [] }))).toBe(false);
+    const list = [
+      { machine: "a", snapshot: snap({ observedAtUnixMs: BigInt(now - 1000) }) },
+      { machine: "b", snapshot: snap({ observedAtUnixMs: BigInt(now - 10) }) },
+      { machine: "c", snapshot: moved },
+    ];
+    const acc = usageAccounts(list, "claude-code");
+    expect(acc.map((a) => [a.entry.machine, a.also.map((o) => o.machine)])).toEqual([
+      ["b", ["a"]],
+      ["c", []],
+    ]);
+  });
+
+  it("refreshes every machine from the panel", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    d.setUsage(claude());
+    start(d);
+    const btn = await claudeButton();
+    fireEvent.click(btn);
+    const panel = screen.getByRole("dialog", { name: "Claude Code usage" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Refresh usage" }));
+    await waitFor(() => expect(d.callsOf("refreshUsage")).toHaveLength(1));
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Refresh usage" })).toBeTruthy());
+  });
+
+  it("turns live usage on per machine in Settings › Status bar", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    start(d);
+    await openFromSidebar("Settings");
+    const section = screen.getByRole("region", { name: "Status bar" });
+    expect(section.textContent).toContain(LIVE_USAGE_HELP);
+    const box = await within(section).findByRole("checkbox", { name: liveUsageLabel("claude", "laptop") });
+    await waitFor(() => expect((box as HTMLInputElement).disabled).toBe(false));
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(d.usageSettings.liveClaude).toBe(true));
+    expect(d.usageSettings.liveCodex).toBe(false);
+    expect((box as HTMLInputElement).checked).toBe(true);
   });
 });

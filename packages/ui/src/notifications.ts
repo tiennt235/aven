@@ -4,6 +4,7 @@ import {
   DispatchStatus,
   OrchestrationMessageType,
   ReviewDecision,
+  SessionState,
   TransferState,
   type Agent,
   type OrchestrationMessage,
@@ -112,12 +113,14 @@ function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus
       [kind, verb] = ["agent-done", "Finished"];
       break;
     case AgentStatus.DONE:
+      // First seen already ended (a re-listing after a failed or partial one): not a change seen live.
+      if (prevStatus === undefined) return null;
       // "stopped": stop_agent on a daemon from before ended_on_purpose.
       if (a.endedOnPurpose || a.statusDetail === "stopped" || prevStatus === AgentStatus.IDLE) return null;
       [kind, verb] = ["agent-done", "Finished"];
       break;
     case AgentStatus.ERROR:
-      if (a.endedOnPurpose) return null;
+      if (prevStatus === undefined || a.endedOnPurpose) return null;
       [kind, verb] = ["agent-error", "Failed"];
       break;
     default:
@@ -126,7 +129,6 @@ function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus
   const child = a.parentAgentId !== "" || !!state.sessions.get(a.sessionId)?.parentSessionId;
   if (kind === "agent-done" && child && !opts.notifyChildFinished) return null;
   if (opts.watching?.(a.sessionId)) return null;
-  const detail = a.statusDetail;
   return {
     id: `${machine}:agent:${a.id}:${a.status}:${a.updatedAtUnixMs}`,
     kind,
@@ -134,11 +136,25 @@ function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus
     title: agentTitle(a, state),
     verb,
     where: a.instant ? "instant" : where(state, a.worktreeId) || (a.cwd ? baseName(a.cwd) : ""),
-    detail: detail || (a.title ? "" : (a.prompt.split("\n")[0] ?? "")),
+    detail: agentDetail(a, state),
     atUnixMs: now,
     target: { kind: "session", machine, worktreeId: a.worktreeId, sessionId: a.sessionId },
     group: agentGroup(machine, a.id),
   };
+}
+
+/**
+ * What an agent's notice says under its title: its status text, else its
+ * first prompt when the title is not already that, else for an exit how
+ * the CLI ended, so a Finished row is never bare.
+ */
+function agentDetail(a: Agent, state: StoreState): string {
+  if (a.statusDetail) return a.statusDetail;
+  const prompt = a.title ? "" : (a.prompt.split("\n")[0]?.trim() ?? "");
+  if (prompt) return prompt;
+  if (a.status !== AgentStatus.DONE && a.status !== AgentStatus.ERROR) return "";
+  const s = state.sessions.get(a.sessionId);
+  return s && s.state === SessionState.EXITED ? `Exited with code ${s.exitCode}` : "Exited";
 }
 
 function prNotices(machine: string, state: StoreState, prev: WorktreePullRequest | undefined, next: WorktreePullRequest, now: number): Notice[] {

@@ -17,6 +17,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/store"
+	"github.com/tiennt235/aven/daemon/internal/vtscreen"
 )
 
 // Fake bot tokens are split so secret scanners do not report test data.
@@ -292,12 +293,15 @@ type aven struct {
 	worktrees []*avenv1.Worktree
 	agents    []*avenv1.Agent
 	tails     map[string]string
-	writes    []write
-	stopped   []string
-	resolved  []*avenv1.ResolveAssistantActionRequest
-	created   []*avenv1.CreateWorktreeRequest
-	started   []*avenv1.StartAgentRequest
-	origins   []rpc.Origin
+	// render: read_session_tail with screen renders the tail (80x24) like
+	// a current daemon; unset, it sends the raw tail like an older one.
+	render   bool
+	writes   []write
+	stopped  []string
+	resolved []*avenv1.ResolveAssistantActionRequest
+	created  []*avenv1.CreateWorktreeRequest
+	started  []*avenv1.StartAgentRequest
+	origins  []rpc.Origin
 }
 
 func (a *aven) register(srv *rpc.Server) {
@@ -323,7 +327,13 @@ func (a *aven) register(srv *rpc.Server) {
 	srv.Unary("read_session_tail", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{Data: []byte(a.tails[f.GetReadSessionTail().GetSessionId()])}}}, nil
+		req := f.GetReadSessionTail()
+		tail := a.tails[req.GetSessionId()]
+		if a.render && req.GetScreen() {
+			sc := vtscreen.Render([]byte(tail), 80, 24, int(req.GetScrollbackLines()), true)
+			return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{Rendered: true, Text: sc.Text, AltScreen: sc.AltScreen}}}, nil
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_SessionOutput{SessionOutput: &avenv1.SessionOutput{Data: []byte(tail)}}}, nil
 	})
 	srv.Unary("write_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		a.mu.Lock()

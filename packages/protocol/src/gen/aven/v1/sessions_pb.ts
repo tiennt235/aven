@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/sessions.proto.
  */
 export const file_aven_v1_sessions: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Nlc3Npb25zLnByb3RvEgdhdmVuLnYxIpACCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC3dvcmt0cmVlX2lkGAIgASgJEgsKA2N3ZBgDIAEoCRIMCgRhcmd2GAQgAygJEg0KBXRpdGxlGAUgASgJEgsKA3BpZBgGIAEoDRIkCgVzdGF0ZRgHIAEoDjIVLmF2ZW4udjEuU2Vzc2lvblN0YXRlEhEKCWV4aXRfY29kZRgIIAEoBRIMCgRjb2xzGAkgASgNEgwKBHJvd3MYCiABKA0SGgoSY3JlYXRlZF9hdF91bml4X21zGAsgASgDEhAKCGFnZW50X2lkGAwgASgJEg8KB2luc3RhbnQYDSABKAgSGQoRcGFyZW50X3Nlc3Npb25faWQYDiABKAkiMQoLU2Vzc2lvbkxpc3QSIgoIc2Vzc2lvbnMYASADKAsyEC5hdmVuLnYxLlNlc3Npb24iOwoTTGlzdFNlc3Npb25zUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIIo8BChRDcmVhdGVTZXNzaW9uUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRILCgNjd2QYAiABKAkSDAoEYXJndhgDIAMoCRILCgNlbnYYBCADKAkSDAoEY29scxgFIAEoDRIMCgRyb3dzGAYgASgNEg0KBXRpdGxlGAcgASgJEg8KB2luc3RhbnQYCCABKAgiPQoUQXR0YWNoU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAQiTQoNU2Vzc2lvbk91dHB1dBIMCgRkYXRhGAEgASgMEgsKA3NlcRgCIAEoBBIOCgZleGl0ZWQYAyABKAgSEQoJZXhpdF9jb2RlGAQgASgFIjcKE1dyaXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIkYKFFJlc2l6ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEY29scxgCIAEoDRIMCgRyb3dzGAMgASgNIjgKEktpbGxTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBmZvcmdldBgCIAEoCCI/ChZSZWFkU2Vzc2lvblRhaWxSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEQoJbWF4X2J5dGVzGAIgASgNKmIKDFNlc3Npb25TdGF0ZRIdChlTRVNTSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASGQoVU0VTU0lPTl9TVEFURV9SVU5OSU5HEAESGAoUU0VTU0lPTl9TVEFURV9FWElURUQQAkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
+  fileDesc("ChZhdmVuL3YxL3Nlc3Npb25zLnByb3RvEgdhdmVuLnYxIpACCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC3dvcmt0cmVlX2lkGAIgASgJEgsKA2N3ZBgDIAEoCRIMCgRhcmd2GAQgAygJEg0KBXRpdGxlGAUgASgJEgsKA3BpZBgGIAEoDRIkCgVzdGF0ZRgHIAEoDjIVLmF2ZW4udjEuU2Vzc2lvblN0YXRlEhEKCWV4aXRfY29kZRgIIAEoBRIMCgRjb2xzGAkgASgNEgwKBHJvd3MYCiABKA0SGgoSY3JlYXRlZF9hdF91bml4X21zGAsgASgDEhAKCGFnZW50X2lkGAwgASgJEg8KB2luc3RhbnQYDSABKAgSGQoRcGFyZW50X3Nlc3Npb25faWQYDiABKAkiMQoLU2Vzc2lvbkxpc3QSIgoIc2Vzc2lvbnMYASADKAsyEC5hdmVuLnYxLlNlc3Npb24iOwoTTGlzdFNlc3Npb25zUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIIo8BChRDcmVhdGVTZXNzaW9uUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRILCgNjd2QYAiABKAkSDAoEYXJndhgDIAMoCRILCgNlbnYYBCADKAkSDAoEY29scxgFIAEoDRIMCgRyb3dzGAYgASgNEg0KBXRpdGxlGAcgASgJEg8KB2luc3RhbnQYCCABKAgiPQoUQXR0YWNoU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAQigQEKDVNlc3Npb25PdXRwdXQSDAoEZGF0YRgBIAEoDBILCgNzZXEYAiABKAQSDgoGZXhpdGVkGAMgASgIEhEKCWV4aXRfY29kZRgEIAEoBRIQCghyZW5kZXJlZBgFIAEoCBIMCgR0ZXh0GAYgASgJEhIKCmFsdF9zY3JlZW4YByABKAgiNwoTV3JpdGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBGRhdGEYAiABKAwiRgoUUmVzaXplU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRjb2xzGAIgASgNEgwKBHJvd3MYAyABKA0iOAoSS2lsbFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGZm9yZ2V0GAIgASgIImkKFlJlYWRTZXNzaW9uVGFpbFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIRCgltYXhfYnl0ZXMYAiABKA0SDgoGc2NyZWVuGAMgASgIEhgKEHNjcm9sbGJhY2tfbGluZXMYBCABKA0qYgoMU2Vzc2lvblN0YXRlEh0KGVNFU1NJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIZChVTRVNTSU9OX1NUQVRFX1JVTk5JTkcQARIYChRTRVNTSU9OX1NUQVRFX0VYSVRFRBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
 
 /**
  * A PTY owned by the daemon. It outlives client connections.
@@ -266,6 +266,28 @@ export type SessionOutput = Message<"aven.v1.SessionOutput"> & {
    * @generated from field: int32 exit_code = 4;
    */
   exitCode: number;
+
+  /**
+   * Set only in the answer to a read_session_tail with screen = true:
+   * rendered is true and text holds the rendered screen (data is then
+   * empty). A daemon that predates screen leaves rendered false and sends
+   * data; callers fall back to stripping escapes from it.
+   *
+   * @generated from field: bool rendered = 5;
+   */
+  rendered: boolean;
+
+  /**
+   * @generated from field: string text = 6;
+   */
+  text: string;
+
+  /**
+   * The program is on the alternate screen (a full-screen program).
+   *
+   * @generated from field: bool alt_screen = 7;
+   */
+  altScreen: boolean;
 };
 
 /**
@@ -350,8 +372,15 @@ export const KillSessionRequestSchema: GenMessage<KillSessionRequest> = /*@__PUR
 
 /**
  * The newest output of a session, for readers that want a snapshot rather
- * than a stream (the assistant's get_agent_output). Answered with
- * session_output; data is at most max_bytes (default and cap 256 KiB).
+ * than a stream. Answered with session_output; data is at most max_bytes
+ * (default and cap 256 KiB).
+ *
+ * With screen = true the daemon instead replays the session's buffered
+ * output through a terminal emulator sized to the session and answers with
+ * the text a user sees (session_output.text, rendered = true): the visible
+ * screen (the alternate screen when a full-screen program is on it), and on
+ * the main screen up to scrollback_lines lines above it (cap 2,000).
+ * Trailing spaces and blank lines are trimmed. max_bytes is ignored.
  *
  * @generated from message aven.v1.ReadSessionTailRequest
  */
@@ -365,6 +394,16 @@ export type ReadSessionTailRequest = Message<"aven.v1.ReadSessionTailRequest"> &
    * @generated from field: uint32 max_bytes = 2;
    */
   maxBytes: number;
+
+  /**
+   * @generated from field: bool screen = 3;
+   */
+  screen: boolean;
+
+  /**
+   * @generated from field: uint32 scrollback_lines = 4;
+   */
+  scrollbackLines: number;
 };
 
 /**

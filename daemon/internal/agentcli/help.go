@@ -30,12 +30,14 @@ aven worktree remove <worktree> [--force] [--delete-branch]
 `,
 	"terminal": `aven terminal list [--worktree W]
 aven terminal open [--worktree current] [--cmd C] [--title T] [--cwd DIR]
-aven terminal read <terminal> [--lines 50]
+aven terminal read <terminal> [--lines 50] [--raw]
 aven terminal send <terminal> --text T [--no-enter]
 aven terminal wait <terminal> --for exit|quiet|regex [--pattern RE] [--quiet-ms 3000] [--timeout 600]
 aven terminal close <terminal>
   A terminal is a session id, an agent id (its terminal) or "current".
-  wait follows output from now on; exit status 2 on timeout.
+  read shows the screen as the user sees it (--raw: the raw output with
+  escape codes removed). wait follows output from now on (a regex also
+  matches text newly drawn on the screen); exit status 2 on timeout.
   open starts a shell (typing --cmd into it) and opens it beside your
   terminal in Aven: your first one to the right, later ones stacked below
   it. --cwd stays inside the worktree. At most 8 open per terminal.

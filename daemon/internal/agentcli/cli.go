@@ -418,6 +418,7 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 		})
 	case "read":
 		lines := fs.Int("lines", 50, "")
+		raw := fs.Bool("raw", false, "")
 		pos, err := parse(fs, args)
 		if err != nil {
 			return 1, err
@@ -430,13 +431,17 @@ func (r *runner) terminal(ctx context.Context, sub string, args []string) (int, 
 		if err != nil {
 			return 1, err
 		}
-		f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: &avenv1.ReadSessionTailRequest{SessionId: id}}})
+		// The rendered screen by default; --raw strips escapes from the
+		// raw output instead (and so does a daemon that cannot render).
+		req := &avenv1.ReadSessionTailRequest{SessionId: id, Screen: !*raw, ScrollbackLines: uint32(max(*lines, 0))}
+		f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: req}})
 		if err != nil {
 			return 1, err
 		}
 		o := f.GetSessionOutput()
-		text := LastLines(StripANSI(string(o.GetData())), *lines)
-		return 0, r.print(map[string]any{"sessionId": id, "text": text, "seq": o.GetSeq(), "exited": o.GetExited(), "exitCode": o.GetExitCode()},
+		text := ScreenText(o, *lines)
+		return 0, r.print(map[string]any{"sessionId": id, "text": text, "rendered": o.GetRendered(), "altScreen": o.GetAltScreen(),
+			"seq": o.GetSeq(), "exited": o.GetExited(), "exitCode": o.GetExitCode()},
 			func(w io.Writer) { fmt.Fprintln(w, text) })
 	case "send":
 		text := fs.String("text", "", "")
@@ -573,6 +578,13 @@ func (r *runner) worktreeOf(ctx context.Context, sel string) (*avenv1.Worktree, 
 	return orchestration.MatchWorktree(f.GetWorktreeList().GetWorktrees(), sel)
 }
 
+// terminal wait --for regex renders the screen at most every waitRender,
+// with waitScrollback lines above it.
+const (
+	waitRender     = 250 * time.Millisecond
+	waitScrollback = 200
+)
+
 // WaitResult is terminal wait's answer.
 type WaitResult struct {
 	Met      bool   `json:"met"`
@@ -582,10 +594,27 @@ type WaitResult struct {
 
 // wait follows the terminal's new output (attach_session from its current
 // end) until the condition holds or timeout passes.
+//
+// A regex is matched two ways: against the new output as written (escapes
+// stripped), and against the rendered screen, so text a full-screen
+// program draws with cursor moves matches too. The screen holds text from
+// before the wait, so a screen match counts only when the pattern matches
+// more often than it did (the fewest times seen since the wait started).
+// The screen is rendered at most every waitRender while output comes.
 func (r *runner) wait(ctx context.Context, id, forWhat string, re *regexp.Regexp, quiet, timeout time.Duration) (*WaitResult, error) {
-	f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: &avenv1.ReadSessionTailRequest{SessionId: id, MaxBytes: 1}}})
+	req := &avenv1.ReadSessionTailRequest{SessionId: id, MaxBytes: 1}
+	if re != nil {
+		req.Screen, req.ScrollbackLines = true, waitScrollback
+	}
+	f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: req}})
 	if err != nil {
 		return nil, err
+	}
+	// screenSeen: the fewest screen matches seen; -1 when the daemon does
+	// not render.
+	screenSeen := -1
+	if o := f.GetSessionOutput(); re != nil && o.GetRendered() {
+		screenSeen = len(re.FindAllStringIndex(o.GetText(), -1))
 	}
 	if o := f.GetSessionOutput(); o.GetExited() {
 		code := o.GetExitCode()
@@ -629,9 +658,26 @@ func (r *runner) wait(ctx context.Context, id, forWhat string, re *regexp.Regexp
 		defer qt.Stop()
 		quietC = qt.C
 	}
+	var renderC <-chan time.Time
 	var buf strings.Builder
 	for {
 		select {
+		case <-renderC:
+			renderC = nil
+			f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: &avenv1.ReadSessionTailRequest{
+				SessionId: id, Screen: true, ScrollbackLines: waitScrollback,
+			}}})
+			if err != nil {
+				if ctx.Err() != nil {
+					return &WaitResult{Reason: "timeout"}, nil
+				}
+				return nil, err
+			}
+			ms := re.FindAllString(f.GetSessionOutput().GetText(), -1)
+			if len(ms) > screenSeen {
+				return &WaitResult{Met: true, Reason: "matched " + strings.TrimSpace(ms[len(ms)-1])}, nil
+			}
+			screenSeen = len(ms)
 		case <-quietC:
 			return &WaitResult{Met: true, Reason: fmt.Sprintf("quiet for %s", quiet)}, nil
 		case fr := <-frames:
@@ -651,6 +697,9 @@ func (r *runner) wait(ctx context.Context, id, forWhat string, re *regexp.Regexp
 					text := StripANSI(buf.String())
 					if m := re.FindString(text); m != "" {
 						return &WaitResult{Met: true, Reason: "matched " + strings.TrimSpace(m)}, nil
+					}
+					if screenSeen >= 0 && renderC == nil {
+						renderC = time.After(waitRender)
 					}
 					if buf.Len() > 256<<10 {
 						s := buf.String()
@@ -1037,6 +1086,16 @@ func CleanText(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// ScreenText is the last n lines of a read_session_tail answer: the
+// rendered screen when the daemon rendered it, else the raw output with
+// escapes stripped.
+func ScreenText(o *avenv1.SessionOutput, n int) string {
+	if o.GetRendered() {
+		return LastLines(o.GetText(), n)
+	}
+	return LastLines(StripANSI(string(o.GetData())), n)
 }
 
 // LastLines returns the last n lines of s, without trailing blank lines.

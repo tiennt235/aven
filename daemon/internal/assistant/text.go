@@ -2,10 +2,22 @@ package assistant
 
 import (
 	"strings"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
 
 // PlainText is stripANSI for other packages (the Telegram bridge).
 func PlainText(s string) string { return stripANSI(s) }
+
+// SessionText is the text of a read_session_tail answer: the rendered
+// screen when the daemon rendered it (asked with screen = true), else the
+// raw output with escapes stripped (a daemon that predates rendering).
+func SessionText(o *avenv1.SessionOutput) string {
+	if o.GetRendered() {
+		return o.GetText()
+	}
+	return stripANSI(string(o.GetData()))
+}
 
 // stripANSI turns raw terminal output into plain text: escape sequences
 // are dropped (cursor moves to another row become line breaks, so

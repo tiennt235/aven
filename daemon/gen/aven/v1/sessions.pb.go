@@ -491,8 +491,16 @@ type SessionOutput struct {
 	// Sequence number of the last byte chunk included in data.
 	Seq uint64 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
 	// Set on the final frame when the process has exited.
-	Exited        bool  `protobuf:"varint,3,opt,name=exited,proto3" json:"exited,omitempty"`
-	ExitCode      int32 `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	Exited   bool  `protobuf:"varint,3,opt,name=exited,proto3" json:"exited,omitempty"`
+	ExitCode int32 `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	// Set only in the answer to a read_session_tail with screen = true:
+	// rendered is true and text holds the rendered screen (data is then
+	// empty). A daemon that predates screen leaves rendered false and sends
+	// data; callers fall back to stripping escapes from it.
+	Rendered bool   `protobuf:"varint,5,opt,name=rendered,proto3" json:"rendered,omitempty"`
+	Text     string `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
+	// The program is on the alternate screen (a full-screen program).
+	AltScreen     bool `protobuf:"varint,7,opt,name=alt_screen,json=altScreen,proto3" json:"alt_screen,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,6 +561,27 @@ func (x *SessionOutput) GetExitCode() int32 {
 		return x.ExitCode
 	}
 	return 0
+}
+
+func (x *SessionOutput) GetRendered() bool {
+	if x != nil {
+		return x.Rendered
+	}
+	return false
+}
+
+func (x *SessionOutput) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *SessionOutput) GetAltScreen() bool {
+	if x != nil {
+		return x.AltScreen
+	}
+	return false
 }
 
 type WriteSessionRequest struct {
@@ -721,14 +750,23 @@ func (x *KillSessionRequest) GetForget() bool {
 }
 
 // The newest output of a session, for readers that want a snapshot rather
-// than a stream (the assistant's get_agent_output). Answered with
-// session_output; data is at most max_bytes (default and cap 256 KiB).
+// than a stream. Answered with session_output; data is at most max_bytes
+// (default and cap 256 KiB).
+//
+// With screen = true the daemon instead replays the session's buffered
+// output through a terminal emulator sized to the session and answers with
+// the text a user sees (session_output.text, rendered = true): the visible
+// screen (the alternate screen when a full-screen program is on it), and on
+// the main screen up to scrollback_lines lines above it (cap 2,000).
+// Trailing spaces and blank lines are trimmed. max_bytes is ignored.
 type ReadSessionTailRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	MaxBytes      uint32                 `protobuf:"varint,2,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	SessionId       string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	MaxBytes        uint32                 `protobuf:"varint,2,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	Screen          bool                   `protobuf:"varint,3,opt,name=screen,proto3" json:"screen,omitempty"`
+	ScrollbackLines uint32                 `protobuf:"varint,4,opt,name=scrollback_lines,json=scrollbackLines,proto3" json:"scrollback_lines,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ReadSessionTailRequest) Reset() {
@@ -775,6 +813,20 @@ func (x *ReadSessionTailRequest) GetMaxBytes() uint32 {
 	return 0
 }
 
+func (x *ReadSessionTailRequest) GetScreen() bool {
+	if x != nil {
+		return x.Screen
+	}
+	return false
+}
+
+func (x *ReadSessionTailRequest) GetScrollbackLines() uint32 {
+	if x != nil {
+		return x.ScrollbackLines
+	}
+	return 0
+}
+
 var File_aven_v1_sessions_proto protoreflect.FileDescriptor
 
 const file_aven_v1_sessions_proto_rawDesc = "" +
@@ -816,12 +868,16 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\x14AttachSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +
-	"\tafter_seq\x18\x02 \x01(\x04R\bafterSeq\"j\n" +
+	"\tafter_seq\x18\x02 \x01(\x04R\bafterSeq\"\xb9\x01\n" +
 	"\rSessionOutput\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x16\n" +
 	"\x06exited\x18\x03 \x01(\bR\x06exited\x12\x1b\n" +
-	"\texit_code\x18\x04 \x01(\x05R\bexitCode\"H\n" +
+	"\texit_code\x18\x04 \x01(\x05R\bexitCode\x12\x1a\n" +
+	"\brendered\x18\x05 \x01(\bR\brendered\x12\x12\n" +
+	"\x04text\x18\x06 \x01(\tR\x04text\x12\x1d\n" +
+	"\n" +
+	"alt_screen\x18\a \x01(\bR\taltScreen\"H\n" +
 	"\x13WriteSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -834,11 +890,13 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\x12KillSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
-	"\x06forget\x18\x02 \x01(\bR\x06forget\"T\n" +
+	"\x06forget\x18\x02 \x01(\bR\x06forget\"\x97\x01\n" +
 	"\x16ReadSessionTailRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +
-	"\tmax_bytes\x18\x02 \x01(\rR\bmaxBytes*b\n" +
+	"\tmax_bytes\x18\x02 \x01(\rR\bmaxBytes\x12\x16\n" +
+	"\x06screen\x18\x03 \x01(\bR\x06screen\x12)\n" +
+	"\x10scrollback_lines\x18\x04 \x01(\rR\x0fscrollbackLines*b\n" +
 	"\fSessionState\x12\x1d\n" +
 	"\x19SESSION_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SESSION_STATE_RUNNING\x10\x01\x12\x18\n" +

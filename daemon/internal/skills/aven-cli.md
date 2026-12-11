@@ -28,15 +28,17 @@ uncommitted changes or with commits not in the project's base branch.
 ```sh
 aven terminal list [--worktree W]
 aven terminal open --cmd "pnpm dev" --title "dev server"   # a shell beside yours
-aven terminal read agt_123 --lines 80          # last lines, escape codes removed
+aven terminal read agt_123 --lines 80          # last lines of the screen, as the user sees it
 aven terminal send ses_456 --text "npm test"   # types the text, then Enter
 aven terminal wait ses_456 --for exit --timeout 600
 aven terminal wait agt_123 --for regex --pattern "All tests passed"
 aven terminal wait agt_123 --for quiet --quiet-ms 5000
 aven terminal close ses_456
 ```
-`wait` follows output produced after it starts; exit status 2 means it
-timed out.
+`read` shows the rendered screen, full-screen programs included (`--raw`:
+the raw bytes with escape codes removed). `wait` follows output produced
+after it starts (a regex also matches text newly drawn on the screen); exit
+status 2 means it timed out.
 
 `open` starts a shell in your worktree (`--worktree`, `--cwd` inside it)
 and types `--cmd` into it. Aven shows it beside your terminal without the

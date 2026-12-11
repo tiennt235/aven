@@ -504,6 +504,36 @@ func TestActionCardsRunAndDismiss(t *testing.T) {
 	}
 }
 
+// The notice quotes the screen as the user sees it: Claude Code moves the
+// cursor between words and redraws its prompt in place, which stripped
+// bytes turn into run-together words and stale lines.
+func TestNoticeQuotesTheRenderedScreen(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	a := newAgent("agt_ffffffff6666", "wt_auth", "ses_6")
+	h.aven.setAgent(a)
+	h.aven.mu.Lock()
+	h.aven.render = true
+	h.aven.tails["ses_6"] = "\x1b[2GRun\x1b[6Gthe\x1b[10Gtests?\r\n" +
+		"\x1b[2G\x1b[36m❯\x1b[39m\x1b[4G1.\x1b[7GYes\r\n\x1b[4G2.\x1b[7GNo\r\n" +
+		"\x1b[2Gold\x1b[6Gfooter\r\x1b[2K\x1b[2Gesc\x1b[6Gto\x1b[9Gcancel"
+	h.aven.mu.Unlock()
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "Bash: make test")
+	msg := h.tg.wait("sendMessage", textHas("Needs input"))
+	text := msg.str("text")
+	if !strings.Contains(text, "<pre>Run the tests?\n ❯ 1. Yes\n   2. No\n esc to cancel</pre>") {
+		t.Errorf("notice does not quote the screen:\n%s", text)
+	}
+	if strings.Contains(text, "footer") {
+		t.Errorf("notice quotes a line drawn over:\n%s", text)
+	}
+	for _, b := range []string{"1. Yes", "2. No"} {
+		if msg.button(b) == "" {
+			t.Errorf("no %q button: %v", b, msg.buttons())
+		}
+	}
+}
+
 func TestNotificationsOnly(t *testing.T) {
 	h := newHarness(t)
 	h.pair()

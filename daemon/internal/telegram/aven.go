@@ -47,14 +47,17 @@ func (s *Service) listWorktrees(ctx context.Context, projectID string) ([]*avenv
 	return f.GetWorktreeList().GetWorktrees(), nil
 }
 
-// readTail returns the session's last n lines as plain text, secrets
-// scrubbed.
+// readTail returns the session's last n lines as the user sees them (the
+// rendered screen; stripped raw output from a daemon that cannot render),
+// secrets scrubbed.
 func (s *Service) readTail(ctx context.Context, sessionID string, n int) (string, error) {
-	f, err := s.do(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: &avenv1.ReadSessionTailRequest{SessionId: sessionID, MaxBytes: 256 << 10}}})
+	f, err := s.do(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadSessionTail{ReadSessionTail: &avenv1.ReadSessionTailRequest{
+		SessionId: sessionID, MaxBytes: 256 << 10, Screen: true, ScrollbackLines: uint32(max(n, 0)),
+	}}})
 	if err != nil {
 		return "", err
 	}
-	return scrub(tailLines(assistant.PlainText(string(f.GetSessionOutput().GetData())), n)), nil
+	return scrub(tailLines(assistant.SessionText(f.GetSessionOutput()), n)), nil
 }
 
 func (s *Service) write(ctx context.Context, sessionID string, data []byte) error {

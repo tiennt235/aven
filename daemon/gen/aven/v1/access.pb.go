@@ -112,8 +112,13 @@ type RemoteAccess struct {
 	// Lets bind_address be an address that is not Tailscale's. Traffic there
 	// is unencrypted HTTP, so it is off unless the user turns it on.
 	AllowNonTailscale bool `protobuf:"varint,7,opt,name=allow_non_tailscale,json=allowNonTailscale,proto3" json:"allow_non_tailscale,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Tailnet peers whose replies leave this computer through another
+	// interface, so they reach the listener but never get an answer. Checked
+	// only while listening on a Tailscale address; empty when all is fine
+	// or the tailscale CLI is missing.
+	MisroutedPeers []*MisroutedPeer `protobuf:"bytes,8,rep,name=misrouted_peers,json=misroutedPeers,proto3" json:"misrouted_peers,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RemoteAccess) Reset() {
@@ -195,15 +200,129 @@ func (x *RemoteAccess) GetAllowNonTailscale() bool {
 	return false
 }
 
+func (x *RemoteAccess) GetMisroutedPeers() []*MisroutedPeer {
+	if x != nil {
+		return x.MisroutedPeers
+	}
+	return nil
+}
+
+// A tailnet peer this computer routes elsewhere: usually another VPN that
+// claims part of 100.64.0.0/10 (Cloudflare WARP routes 100.96.0.0/12)
+// and takes the replies to a peer whose Tailscale address falls in it.
+type MisroutedPeer struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The peer's machine name in the tailnet.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The peer's Tailscale address the route was looked up for (the
+	// listener's address family).
+	Address string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	// The interface the route to address uses, e.g. utun0.
+	Interface string `protobuf:"bytes,3,opt,name=interface,proto3" json:"interface,omitempty"`
+	// The VPN that interface belongs to when one of its addresses is in a
+	// known range ("Cloudflare WARP"); empty when unknown.
+	Vpn string `protobuf:"bytes,4,opt,name=vpn,proto3" json:"vpn,omitempty"`
+	// That VPN's range, e.g. 100.96.0.0/12; empty when vpn is.
+	VpnRange string `protobuf:"bytes,5,opt,name=vpn_range,json=vpnRange,proto3" json:"vpn_range,omitempty"`
+	// The peer's OS as Tailscale reports it (iOS, android, macOS, ...).
+	Os string `protobuf:"bytes,6,opt,name=os,proto3" json:"os,omitempty"`
+	// Set when address is a paired device's last address.
+	Paired        bool `protobuf:"varint,7,opt,name=paired,proto3" json:"paired,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MisroutedPeer) Reset() {
+	*x = MisroutedPeer{}
+	mi := &file_aven_v1_access_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MisroutedPeer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MisroutedPeer) ProtoMessage() {}
+
+func (x *MisroutedPeer) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_access_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MisroutedPeer.ProtoReflect.Descriptor instead.
+func (*MisroutedPeer) Descriptor() ([]byte, []int) {
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *MisroutedPeer) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MisroutedPeer) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *MisroutedPeer) GetInterface() string {
+	if x != nil {
+		return x.Interface
+	}
+	return ""
+}
+
+func (x *MisroutedPeer) GetVpn() string {
+	if x != nil {
+		return x.Vpn
+	}
+	return ""
+}
+
+func (x *MisroutedPeer) GetVpnRange() string {
+	if x != nil {
+		return x.VpnRange
+	}
+	return ""
+}
+
+func (x *MisroutedPeer) GetOs() string {
+	if x != nil {
+		return x.Os
+	}
+	return ""
+}
+
+func (x *MisroutedPeer) GetPaired() bool {
+	if x != nil {
+		return x.Paired
+	}
+	return false
+}
+
 type GetRemoteAccessRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Look the peers' routes up again instead of using the last check
+	// (at most 30 s old). Settings sets it when the page opens.
+	RecheckRoutes bool `protobuf:"varint,1,opt,name=recheck_routes,json=recheckRoutes,proto3" json:"recheck_routes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetRemoteAccessRequest) Reset() {
 	*x = GetRemoteAccessRequest{}
-	mi := &file_aven_v1_access_proto_msgTypes[2]
+	mi := &file_aven_v1_access_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -215,7 +334,7 @@ func (x *GetRemoteAccessRequest) String() string {
 func (*GetRemoteAccessRequest) ProtoMessage() {}
 
 func (x *GetRemoteAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_access_proto_msgTypes[2]
+	mi := &file_aven_v1_access_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -228,7 +347,14 @@ func (x *GetRemoteAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRemoteAccessRequest.ProtoReflect.Descriptor instead.
 func (*GetRemoteAccessRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_access_proto_rawDescGZIP(), []int{2}
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetRemoteAccessRequest) GetRecheckRoutes() bool {
+	if x != nil {
+		return x.RecheckRoutes
+	}
+	return false
 }
 
 type SetRemoteAccessRequest struct {
@@ -246,7 +372,7 @@ type SetRemoteAccessRequest struct {
 
 func (x *SetRemoteAccessRequest) Reset() {
 	*x = SetRemoteAccessRequest{}
-	mi := &file_aven_v1_access_proto_msgTypes[3]
+	mi := &file_aven_v1_access_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -258,7 +384,7 @@ func (x *SetRemoteAccessRequest) String() string {
 func (*SetRemoteAccessRequest) ProtoMessage() {}
 
 func (x *SetRemoteAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_access_proto_msgTypes[3]
+	mi := &file_aven_v1_access_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -271,7 +397,7 @@ func (x *SetRemoteAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRemoteAccessRequest.ProtoReflect.Descriptor instead.
 func (*SetRemoteAccessRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_access_proto_rawDescGZIP(), []int{3}
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SetRemoteAccessRequest) GetEnabled() bool {
@@ -316,7 +442,7 @@ type Pairing struct {
 
 func (x *Pairing) Reset() {
 	*x = Pairing{}
-	mi := &file_aven_v1_access_proto_msgTypes[4]
+	mi := &file_aven_v1_access_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -328,7 +454,7 @@ func (x *Pairing) String() string {
 func (*Pairing) ProtoMessage() {}
 
 func (x *Pairing) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_access_proto_msgTypes[4]
+	mi := &file_aven_v1_access_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -341,7 +467,7 @@ func (x *Pairing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pairing.ProtoReflect.Descriptor instead.
 func (*Pairing) Descriptor() ([]byte, []int) {
-	return file_aven_v1_access_proto_rawDescGZIP(), []int{4}
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Pairing) GetCode() string {
@@ -375,7 +501,7 @@ type CreatePairingRequest struct {
 
 func (x *CreatePairingRequest) Reset() {
 	*x = CreatePairingRequest{}
-	mi := &file_aven_v1_access_proto_msgTypes[5]
+	mi := &file_aven_v1_access_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -387,7 +513,7 @@ func (x *CreatePairingRequest) String() string {
 func (*CreatePairingRequest) ProtoMessage() {}
 
 func (x *CreatePairingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_access_proto_msgTypes[5]
+	mi := &file_aven_v1_access_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -400,7 +526,7 @@ func (x *CreatePairingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePairingRequest.ProtoReflect.Descriptor instead.
 func (*CreatePairingRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_access_proto_rawDescGZIP(), []int{5}
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreatePairingRequest) GetDeviceNameHint() string {
@@ -423,7 +549,7 @@ type Device struct {
 
 func (x *Device) Reset() {
 	*x = Device{}
-	mi := &file_aven_v1_access_proto_msgTypes[6]
+	mi := &file_aven_v1_access_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -435,7 +561,7 @@ func (x *Device) String() string {
 func (*Device) ProtoMessage() {}
 
 func (x *Device) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_access_proto_msgTypes[6]
+	mi := &file_aven_v1_access_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -448,7 +574,7 @@ func (x *Device) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Device.ProtoReflect.Descriptor instead.
 func (*Device) Descriptor() ([]byte, []int) {
-	return file_aven_v1_access_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Device) GetId() string {
@@ -495,7 +621,7 @@ type DeviceList struct {
 
 func (x *DeviceList) Reset() {
 	*x = DeviceList{}
-	mi := &file_aven_v1_access_proto_msgTypes[7]
+	mi := &file_aven_v1_access_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -507,7 +633,7 @@ func (x *DeviceList) String() string {
 func (*DeviceList) ProtoMessage() {}
 
 func (x *DeviceList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_access_proto_msgTypes[7]
+	mi := &file_aven_v1_access_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -520,7 +646,7 @@ func (x *DeviceList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceList.ProtoReflect.Descriptor instead.
 func (*DeviceList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_access_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeviceList) GetDevices() []*Device {
@@ -538,7 +664,7 @@ type ListDevicesRequest struct {
 
 func (x *ListDevicesRequest) Reset() {
 	*x = ListDevicesRequest{}
-	mi := &file_aven_v1_access_proto_msgTypes[8]
+	mi := &file_aven_v1_access_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -550,7 +676,7 @@ func (x *ListDevicesRequest) String() string {
 func (*ListDevicesRequest) ProtoMessage() {}
 
 func (x *ListDevicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_access_proto_msgTypes[8]
+	mi := &file_aven_v1_access_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -563,7 +689,7 @@ func (x *ListDevicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDevicesRequest.ProtoReflect.Descriptor instead.
 func (*ListDevicesRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_access_proto_rawDescGZIP(), []int{8}
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{9}
 }
 
 type RevokeDeviceRequest struct {
@@ -575,7 +701,7 @@ type RevokeDeviceRequest struct {
 
 func (x *RevokeDeviceRequest) Reset() {
 	*x = RevokeDeviceRequest{}
-	mi := &file_aven_v1_access_proto_msgTypes[9]
+	mi := &file_aven_v1_access_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -587,7 +713,7 @@ func (x *RevokeDeviceRequest) String() string {
 func (*RevokeDeviceRequest) ProtoMessage() {}
 
 func (x *RevokeDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_access_proto_msgTypes[9]
+	mi := &file_aven_v1_access_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -600,7 +726,7 @@ func (x *RevokeDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeDeviceRequest.ProtoReflect.Descriptor instead.
 func (*RevokeDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_access_proto_rawDescGZIP(), []int{9}
+	return file_aven_v1_access_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RevokeDeviceRequest) GetDeviceId() string {
@@ -619,7 +745,7 @@ const file_aven_v1_access_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\taddresses\x18\x02 \x03(\tR\taddresses\x12!\n" +
 	"\fis_tailscale\x18\x03 \x01(\bR\visTailscale\x12/\n" +
-	"\x13tailscale_addresses\x18\x04 \x03(\tR\x12tailscaleAddresses\"\xf4\x01\n" +
+	"\x13tailscale_addresses\x18\x04 \x03(\tR\x12tailscaleAddresses\"\xb5\x02\n" +
 	"\fRemoteAccess\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x12\n" +
@@ -629,8 +755,18 @@ const file_aven_v1_access_proto_rawDesc = "" +
 	"interfaces\x18\x05 \x03(\v2\x19.aven.v1.NetworkInterfaceR\n" +
 	"interfaces\x12\x14\n" +
 	"\x05error\x18\x06 \x01(\tR\x05error\x12.\n" +
-	"\x13allow_non_tailscale\x18\a \x01(\bR\x11allowNonTailscale\"\x18\n" +
-	"\x16GetRemoteAccessRequest\"\x99\x01\n" +
+	"\x13allow_non_tailscale\x18\a \x01(\bR\x11allowNonTailscale\x12?\n" +
+	"\x0fmisrouted_peers\x18\b \x03(\v2\x16.aven.v1.MisroutedPeerR\x0emisroutedPeers\"\xb2\x01\n" +
+	"\rMisroutedPeer\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x1c\n" +
+	"\tinterface\x18\x03 \x01(\tR\tinterface\x12\x10\n" +
+	"\x03vpn\x18\x04 \x01(\tR\x03vpn\x12\x1b\n" +
+	"\tvpn_range\x18\x05 \x01(\tR\bvpnRange\x12\x0e\n" +
+	"\x02os\x18\x06 \x01(\tR\x02os\x12\x16\n" +
+	"\x06paired\x18\a \x01(\bR\x06paired\"?\n" +
+	"\x16GetRemoteAccessRequest\x12%\n" +
+	"\x0erecheck_routes\x18\x01 \x01(\bR\rrecheckRoutes\"\x99\x01\n" +
 	"\x16SetRemoteAccessRequest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x12\n" +
@@ -667,27 +803,29 @@ func file_aven_v1_access_proto_rawDescGZIP() []byte {
 	return file_aven_v1_access_proto_rawDescData
 }
 
-var file_aven_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_aven_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_aven_v1_access_proto_goTypes = []any{
 	(*NetworkInterface)(nil),       // 0: aven.v1.NetworkInterface
 	(*RemoteAccess)(nil),           // 1: aven.v1.RemoteAccess
-	(*GetRemoteAccessRequest)(nil), // 2: aven.v1.GetRemoteAccessRequest
-	(*SetRemoteAccessRequest)(nil), // 3: aven.v1.SetRemoteAccessRequest
-	(*Pairing)(nil),                // 4: aven.v1.Pairing
-	(*CreatePairingRequest)(nil),   // 5: aven.v1.CreatePairingRequest
-	(*Device)(nil),                 // 6: aven.v1.Device
-	(*DeviceList)(nil),             // 7: aven.v1.DeviceList
-	(*ListDevicesRequest)(nil),     // 8: aven.v1.ListDevicesRequest
-	(*RevokeDeviceRequest)(nil),    // 9: aven.v1.RevokeDeviceRequest
+	(*MisroutedPeer)(nil),          // 2: aven.v1.MisroutedPeer
+	(*GetRemoteAccessRequest)(nil), // 3: aven.v1.GetRemoteAccessRequest
+	(*SetRemoteAccessRequest)(nil), // 4: aven.v1.SetRemoteAccessRequest
+	(*Pairing)(nil),                // 5: aven.v1.Pairing
+	(*CreatePairingRequest)(nil),   // 6: aven.v1.CreatePairingRequest
+	(*Device)(nil),                 // 7: aven.v1.Device
+	(*DeviceList)(nil),             // 8: aven.v1.DeviceList
+	(*ListDevicesRequest)(nil),     // 9: aven.v1.ListDevicesRequest
+	(*RevokeDeviceRequest)(nil),    // 10: aven.v1.RevokeDeviceRequest
 }
 var file_aven_v1_access_proto_depIdxs = []int32{
 	0, // 0: aven.v1.RemoteAccess.interfaces:type_name -> aven.v1.NetworkInterface
-	6, // 1: aven.v1.DeviceList.devices:type_name -> aven.v1.Device
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	2, // 1: aven.v1.RemoteAccess.misrouted_peers:type_name -> aven.v1.MisroutedPeer
+	7, // 2: aven.v1.DeviceList.devices:type_name -> aven.v1.Device
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_access_proto_init() }
@@ -701,7 +839,7 @@ func file_aven_v1_access_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_access_proto_rawDesc), len(file_aven_v1_access_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

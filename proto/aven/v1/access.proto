@@ -41,9 +41,40 @@ message RemoteAccess {
   // Lets bind_address be an address that is not Tailscale's. Traffic there
   // is unencrypted HTTP, so it is off unless the user turns it on.
   bool allow_non_tailscale = 7;
+  // Tailnet peers whose replies leave this computer through another
+  // interface, so they reach the listener but never get an answer. Checked
+  // only while listening on a Tailscale address; empty when all is fine
+  // or the tailscale CLI is missing.
+  repeated MisroutedPeer misrouted_peers = 8;
 }
 
-message GetRemoteAccessRequest {}
+// A tailnet peer this computer routes elsewhere: usually another VPN that
+// claims part of 100.64.0.0/10 (Cloudflare WARP routes 100.96.0.0/12)
+// and takes the replies to a peer whose Tailscale address falls in it.
+message MisroutedPeer {
+  // The peer's machine name in the tailnet.
+  string name = 1;
+  // The peer's Tailscale address the route was looked up for (the
+  // listener's address family).
+  string address = 2;
+  // The interface the route to address uses, e.g. utun0.
+  string interface = 3;
+  // The VPN that interface belongs to when one of its addresses is in a
+  // known range ("Cloudflare WARP"); empty when unknown.
+  string vpn = 4;
+  // That VPN's range, e.g. 100.96.0.0/12; empty when vpn is.
+  string vpn_range = 5;
+  // The peer's OS as Tailscale reports it (iOS, android, macOS, ...).
+  string os = 6;
+  // Set when address is a paired device's last address.
+  bool paired = 7;
+}
+
+message GetRemoteAccessRequest {
+  // Look the peers' routes up again instead of using the last check
+  // (at most 30 s old). Settings sets it when the page opens.
+  bool recheck_routes = 1;
+}
 
 message SetRemoteAccessRequest {
   bool enabled = 1;

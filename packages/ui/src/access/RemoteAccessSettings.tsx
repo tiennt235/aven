@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AvenClient, Device, NetworkInterface, Pairing, RemoteAccess } from "@aven/protocol";
+import type { AvenClient, Device, MisroutedPeer, NetworkInterface, Pairing, RemoteAccess } from "@aven/protocol";
 import { RotateCw, X } from "lucide-react";
 import { ICON } from "../icons.js";
 import { BrandMark } from "../kinds/kindIcons.js";
@@ -57,6 +57,41 @@ export function isTailscaleAddress(ifs: NetworkInterface[], addr: string): boole
   return ifs.some((i) => tailscaleAddresses(i).includes(addr));
 }
 
+/** "100.96–100.111" (unbreakable) for 100.96.0.0/12: the addresses an IPv4 range covers, as a person reads them. */
+export function rangeSpan(prefix: string): string {
+  const m = /^(\d+)\.(\d+)\.\d+\.\d+\/(\d+)$/.exec(prefix);
+  if (!m) return prefix;
+  const [a, b, bits] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (bits <= 8 || bits > 16) return prefix;
+  // Word joiners keep the span on one line in a narrow column.
+  return `${a}.${b}\u2060–\u2060${a}.${b + 2 ** (16 - bits) - 1}`;
+}
+
+const MAX_ROUTE_LINES = 3;
+
+/**
+ * The route warning's lines: one per tailnet peer whose replies this
+ * computer sends through another interface (at most three, then "and N
+ * more"), then what to do once. Empty when every route is Tailscale's.
+ */
+export function routeWarning(peers: MisroutedPeer[]): string[] {
+  if (peers.length === 0) return [];
+  const lines = peers
+    .slice(0, MAX_ROUTE_LINES)
+    .map((p) => `Replies to ${p.name} (${p.address}) go through ${p.interface}${p.vpn ? ` (${p.vpn})` : ""}, not Tailscale, so it can’t connect.`);
+  if (peers.length > MAX_ROUTE_LINES) lines.push(`And ${peers.length - MAX_ROUTE_LINES} more.`);
+  const who = peers.length === 1 ? peers[0]!.name : "those devices";
+  const addr = peers.length === 1 ? "a Tailscale address" : "Tailscale addresses";
+  const where = "(Tailscale admin console › Machines › Edit machine IPv4)";
+  const known = peers.find((p) => p.vpn && p.vpnRange);
+  lines.push(
+    known
+      ? `Give ${who} ${addr} outside ${rangeSpan(known.vpnRange)} ${where}, or exclude 100.64.0.0/10 from ${known.vpn}.`
+      : `Another VPN or route on this computer claims ${peers.length === 1 ? "that address" : "those addresses"}. Give ${who} ${addr} it does not cover ${where}, or exclude 100.64.0.0/10 from that VPN.`,
+  );
+  return lines;
+}
+
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -99,6 +134,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   const devicesHeading = useRef<HTMLHeadingElement>(null);
   const portId = useId();
   const warnId = useId();
+  const routeId = useId();
 
   const apply = useCallback((next: RemoteAccess) => {
     setRa(next);
@@ -115,7 +151,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   }, [client]);
 
   useEffect(() => {
-    client.getRemoteAccess().then(apply, (e) => setError(message(e)));
+    client.getRemoteAccess({ recheckRoutes: true }).then(apply, (e) => setError(message(e)));
     loadDevices();
     const sub = client.watchEvents((e) => {
       if (e.kind.case !== "devicePaired") return;
@@ -212,6 +248,9 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
   const unencrypted = listening && !isTailscaleAddress(ra.interfaces, ra.bindAddress);
   // Only while the device is still listed: revoked elsewhere, it goes too.
   const pairedNote = paired && devices.some((d) => d.id === paired.id) ? paired : null;
+  // Listening on Tailscale, but replies to some peers leave through another VPN.
+  const routeLines = listening && !unencrypted ? routeWarning(ra.misroutedPeers ?? []) : [];
+  const describedBy = [allowNonTs ? warnId : "", routeLines.length > 0 ? routeId : ""].filter(Boolean).join(" ") || undefined;
   const left = pairing ? Math.max(0, Math.ceil((Number(pairing.expiresAtUnixMs) - clock) / 1000)) : 0;
 
   return (
@@ -239,7 +278,7 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
               </span>
             ) : null}
           </span>
-          <select className="input" aria-label="Interface" aria-describedby={allowNonTs ? warnId : undefined} value={bind} onChange={(e) => setBind(e.target.value)} disabled={busy}>
+          <select className="input" aria-label="Interface" aria-describedby={describedBy} value={bind} onChange={(e) => setBind(e.target.value)} disabled={busy}>
             {choices.length === 0 ? <option value="">{allowNonTs ? "No network interfaces found" : "No Tailscale address found"}</option> : null}
             {bind && !choices.some((c) => c.address === bind) ? <option value={bind}>{bind} (not available now)</option> : null}
             {choices.map((c) => (
@@ -249,6 +288,13 @@ export function RemoteAccessSettings({ client, now = Date.now }: RemoteAccessSet
             ))}
           </select>
         </label>
+        {routeLines.length > 0 ? (
+          <div className="warn-text ra-route" id={routeId}>
+            {routeLines.map((l) => (
+              <p key={l}>{l}</p>
+            ))}
+          </div>
+        ) : null}
         <div className="setting">
           <label htmlFor={portId}>Port</label>
           <input id={portId} className="input narrow" aria-label="Port" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.trim())} disabled={busy} />

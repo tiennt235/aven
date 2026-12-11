@@ -58,6 +58,13 @@ type Options struct {
 	// tailscaleIP replaces running `tailscale ip` in tests. With
 	// interfaces set and this nil, there is no Tailscale CLI.
 	tailscaleIP func(ctx context.Context) ([]byte, error)
+	// tailscaleStatus and routeGet replace `tailscale status --json` and
+	// the OS's route lookup in tests. With interfaces set and
+	// tailscaleStatus nil, there is no Tailscale CLI.
+	tailscaleStatus func(ctx context.Context) ([]byte, error)
+	routeGet        func(ctx context.Context, ip netip.Addr) ([]byte, error)
+	// routeGOOS: whose route output routeGet gives; default runtime.GOOS.
+	routeGOOS string
 }
 
 var schema = []string{
@@ -94,6 +101,8 @@ type Service struct {
 	interfaces func() ([]rawInterface, error)
 	// tailscale: the addresses the local Tailscale reports.
 	tailscale *tailscaleIPs
+	// routes finds tailnet peers whose replies go through another VPN.
+	routes *routeCheck
 
 	stop     context.CancelFunc
 	loopDone chan struct{}
@@ -143,16 +152,27 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, srv *rpc.Server, op
 		log = slog.New(slog.DiscardHandler)
 	}
 	ifaces := opts.interfaces
-	tsIP := opts.tailscaleIP
+	tsIP, tsStatus := opts.tailscaleIP, opts.tailscaleStatus
+	noCLI := func(context.Context) ([]byte, error) { return nil, exec.ErrNotFound }
 	if ifaces == nil {
 		ifaces = systemInterfaces
-	} else if tsIP == nil {
-		tsIP = func(context.Context) ([]byte, error) { return nil, exec.ErrNotFound }
+	} else {
+		if tsIP == nil {
+			tsIP = noCLI
+		}
+		if tsStatus == nil {
+			tsStatus = noCLI
+		}
+	}
+	routes := newRouteCheck(tsStatus, opts.routeGet)
+	if opts.routeGOOS != "" {
+		routes.goos = opts.routeGOOS
 	}
 	s := &Service{
 		db: db, bus: bus, srv: srv, opts: opts, log: log,
 		interfaces: ifaces,
 		tailscale:  newTailscaleIPs(tsIP),
+		routes:     routes,
 		loopDone:   make(chan struct{}),
 		kick:       make(chan struct{}, 1),
 		pairings:   map[string]*pairing{},
@@ -356,8 +376,8 @@ func (s *Service) Register(srv *rpc.Server) {
 			return h(ctx, f)
 		}
 	}
-	srv.Unary("get_remote_access", local(func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		ra, err := s.RemoteAccess()
+	srv.Unary("get_remote_access", local(func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		ra, err := s.remoteAccess(ctx, f.GetGetRemoteAccess().GetRecheckRoutes())
 		return remoteAccessFrame(ra), err
 	}))
 	srv.Unary("set_remote_access", local(func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
@@ -392,12 +412,16 @@ func remoteAccessFrame(ra *avenv1.RemoteAccess) *avenv1.ServerFrame {
 
 // RemoteAccess returns the settings, live state and candidate interfaces.
 func (s *Service) RemoteAccess() (*avenv1.RemoteAccess, error) {
+	return s.remoteAccess(context.Background(), false)
+}
+
+// remoteAccess is RemoteAccess; recheck looks the peers' routes up again.
+func (s *Service) remoteAccess(ctx context.Context, recheck bool) (*avenv1.RemoteAccess, error) {
 	ifs, err := s.Interfaces()
 	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	ra := &avenv1.RemoteAccess{
 		Enabled: s.settings.enabled, BindAddress: s.settings.bind, Port: uint32(s.settings.port),
 		Interfaces: ifs, Error: s.lisErr, AllowNonTailscale: s.settings.allowNonTS,
@@ -405,7 +429,31 @@ func (s *Service) RemoteAccess() (*avenv1.RemoteAccess, error) {
 	if s.lis != nil {
 		ra.Urls = []string{s.lis.origin + "/"}
 	}
+	s.mu.Unlock()
+	if len(ra.Urls) > 0 && isTailscaleBind(ifs, ra.BindAddress) {
+		ra.MisroutedPeers = s.misroutedPeers(ctx, recheck, ra.BindAddress, ifs)
+	}
 	return ra, nil
+}
+
+// misroutedPeers runs the route check for a listener on bind, a
+// Tailscale address; paired devices' last addresses are checked too.
+func (s *Service) misroutedPeers(ctx context.Context, recheck bool, bind string, ifs []*avenv1.NetworkInterface) []*avenv1.MisroutedPeer {
+	b, err := netip.ParseAddr(bind)
+	if err != nil {
+		return nil
+	}
+	paired := map[netip.Addr]bool{}
+	if ds, err := s.Devices(ctx); err == nil {
+		for _, d := range ds {
+			if ap, err := netip.ParseAddrPort(d.GetLastAddress()); err == nil {
+				paired[ap.Addr().Unmap()] = true
+			} else if a, err := netip.ParseAddr(d.GetLastAddress()); err == nil {
+				paired[a.Unmap()] = true
+			}
+		}
+	}
+	return s.routes.get(recheck, b.Unmap(), ifs, paired)
 }
 
 // SetRemoteAccess validates and stores the settings and applies them now.

@@ -460,8 +460,10 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
   });
 
   it("takes a non-Tailscale address for remote access only with the opt-in", async () => {
-    const ra = await client.getRemoteAccess();
+    const ra = await client.getRemoteAccess({ recheckRoutes: true });
     expect(ra.allowNonTailscale).toBe(false);
+    // The route check runs only while listening on a Tailscale address.
+    expect(ra.misroutedPeers).toEqual([]);
     const lan = ra.interfaces.find((i) => !i.isTailscale && i.addresses.some((a) => !a.includes(":")));
     if (!lan) return; // this machine has no such address
     const bindAddress = lan.addresses.find((a) => !a.includes(":"))!;

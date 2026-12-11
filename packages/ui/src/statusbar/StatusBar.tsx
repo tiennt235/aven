@@ -36,7 +36,7 @@ export const CODEX_USAGE_HINT = "Shows after a Codex session runs on this machin
 
 /**
  * The 24px bar at the bottom of the main window (DESIGN.md, Status bar):
- * the selected machine's stats on the left, Claude Code and Codex usage on
+ * Claude Code and Codex usage on the left, the selected machine's stats on
  * the right. Each side opens a popover with the details. Hidden when both
  * are turned off in Settings › Status bar.
  */
@@ -68,12 +68,10 @@ export function StatusBar({
   const label = machine === HOST ? "" : machineLabel(machine);
   return (
     <footer className={`statusbar ${narrow ? "narrow" : ""}`} aria-label="Status bar" data-fab-avoid="">
+      {settings.statusBarUsage ? <UsageSection usage={usage} now={now} narrow={narrow} machine={machine} machineLabel={machineLabel} /> : <span />}
       {settings.statusBarStats && client ? (
         <StatsSection state={stats} label={label} narrow={narrow} entries={entries} machine={machine} machineLabel={machineLabel} alerts={alerts} />
-      ) : (
-        <span />
-      )}
-      {settings.statusBarUsage ? <UsageSection usage={usage} now={now} narrow={narrow} machine={machine} machineLabel={machineLabel} /> : null}
+      ) : null}
     </footer>
   );
 }
@@ -197,7 +195,7 @@ function StatsSection({
         label="Machine stats"
         tooltip={(state.kind === "unsupported" ? `${label || "This machine"}'s daemon is older than this app and does not report stats.` : `${label ? `${label}. ` : ""}Reading machine stats.`) + (alertTip ? ` ${alertTip}` : "")}
         panel={panel}
-        align="start"
+        align="end"
       >
         {label ? <span className="sb-machine">{label}</span> : null}
         {join([<span key="text" className="sb-muted">{text}</span>, ...(alertMark ? [alertMark] : [])])}
@@ -250,7 +248,7 @@ function StatsSection({
   }
   if (v.net) tips.push(`Network ${rate(v.net.rx)} in, ${rate(v.net.tx)} out`);
   return (
-    <Section label="Machine stats" tooltip={`${label ? `${label}. ` : ""}${tips.join(". ")}.${alertTip ? ` ${alertTip}` : ""}`} panel={panel} align="start">
+    <Section label="Machine stats" tooltip={`${label ? `${label}. ` : ""}${tips.join(". ")}.${alertTip ? ` ${alertTip}` : ""}`} panel={panel} align="end">
       {label ? <span className="sb-machine">{label}</span> : null}
       {join(alertMark && !narrow ? [...parts, alertMark] : parts)}
       {narrow ? alertMark : null}
@@ -378,7 +376,7 @@ function UsageSection({
     <div className="sb-usage-group">
       {/* Nothing from Claude Code yet: a quiet dash, not a blank, with where it comes from. */}
       {hasClaude ? null : (
-        <Section label="Claude Code usage" tooltip={USAGE_HINT} panel={panel} align="end" className="sb-usage">
+        <Section label="Claude Code usage" tooltip={USAGE_HINT} panel={panel} align="start" className="sb-usage">
           <Icon icon={Gauge} size={12} />
           <span className="sb-label">{CLI_NAMES["claude-code"] ?? "Claude"}</span>
           <span className="sb-muted" aria-hidden>
@@ -393,7 +391,7 @@ function UsageSection({
           label={`${CLI_FULL_NAMES[e.snapshot.cli] ?? e.snapshot.cli} usage`}
           tooltip={usageTooltip(e, now, machine, machineLabel)}
           panel={panel}
-          align="end"
+          align="start"
           className="sb-usage"
         >
           <CliUsage entry={e} now={now} narrow={narrow} />

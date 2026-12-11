@@ -130,6 +130,65 @@ describe("Store", () => {
     await expect(store.addProject("/src/x")).rejects.toThrow(/not implemented/);
   });
 
+  it("keeps a failing part's data, retries it with backoff, and is loaded only once every part listed", async () => {
+    const { d, p, agent } = seeded();
+    const store = new Store({ resyncDelayMs: 0, relistBackoffScale: 0.001 });
+    const logged: unknown[][] = [];
+    const info = console.info;
+    console.info = (...a: unknown[]) => void logged.push(a);
+    try {
+      store.setClient(new AvenClient(d.connect()));
+      await until(store, () => store.getState().loaded);
+      expect(store.getState().agents.has(agent.id)).toBe(true);
+
+      // A re-listing (the events stream dropped) whose list_agents fails: the agents stay, other parts apply.
+      d.failing.add("listAgents");
+      let added = "";
+      d.silently(() => (added = d.addWorktree({ projectId: p.id, path: "/w/new", branch: "new" }).id));
+      d.failEvents();
+      await until(store, () => store.getState().worktrees.has(added));
+      expect(store.getState().agents.has(agent.id)).toBe(true);
+      expect(store.getState().errors.agents).toMatch(/daemon busy/);
+
+      // Retried (1s, 2s, 5s, 10s scaled down), logged once for the streak.
+      const before = d.callsOf("listAgents").length;
+      await until(store, () => d.callsOf("listAgents").length >= before + 3);
+      expect(d.callsOf("listProjects")).toHaveLength(2); // only the failing part is retried
+      expect(logged.filter((a) => String(a[0]).includes("agents"))).toHaveLength(1);
+
+      d.failing.delete("listAgents");
+      await until(store, () => store.getState().errors.agents === undefined);
+      const settled = d.callsOf("listAgents").length;
+      await new Promise((r) => setTimeout(r, 30));
+      expect(d.callsOf("listAgents")).toHaveLength(settled); // no retries once it lists
+    } finally {
+      console.info = info;
+      store.dispose();
+    }
+  });
+
+  it("is not loaded while a part has never listed", async () => {
+    const { d, agent } = seeded();
+    d.failing.add("listAgents");
+    const store = new Store({ relistBackoffScale: 0.001 });
+    const info = console.info;
+    console.info = () => {};
+    try {
+      store.setClient(new AvenClient(d.connect()));
+      await until(store, () => store.getState().listed.has("projects"));
+      const s = store.getState();
+      expect(s.loaded).toBe(false);
+      expect(s.listed.has("agents")).toBe(false);
+      expect(s.projects.size).toBe(1);
+      d.failing.delete("listAgents");
+      await until(store, () => store.getState().loaded);
+      expect(store.getState().agents.has(agent.id)).toBe(true);
+    } finally {
+      console.info = info;
+      store.dispose();
+    }
+  });
+
   it("does not retry an unimplemented events stream", async () => {
     const d = new FakeDaemon({ unimplemented: ["watchEvents"] });
     const store = new Store({ resyncDelayMs: 0 });

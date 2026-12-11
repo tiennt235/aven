@@ -58,7 +58,6 @@ export function navigationItems(entries: MachineEntry[], machineLabel: (id: stri
   const on = (m: string) => (multi ? machineLabel(m) : undefined);
   const items: PaletteItem[] = destinations.map((d) => ({ id: `go:${d.id}`, group: "Go to", label: d.label, keywords: d.keywords, run: () => a.go(d.view) }));
   for (const { id: m, state } of entries) {
-    if (!state.loaded) continue;
     for (const p of state.projects.values()) {
       items.push({ id: `project:${m}/${p.id}`, group: "Projects", label: p.name, hint: on(m), keywords: [p.path], run: () => a.openProjects(m) });
     }

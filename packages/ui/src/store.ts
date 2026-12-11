@@ -88,8 +88,14 @@ export interface StoreState {
   messages: ReadonlyMap<string, OrchestrationMessage>;
   /** Who acted on which terminal, agent or dispatch (the project graph), oldest first, the newest 1,000. */
   interactions: readonly Interaction[];
-  /** True once the first full list finished (successfully or not). */
+  /**
+   * True once every part has listed at least once (a part the daemon does not
+   * implement counts). A part that fails is retried; until then it is missing
+   * from `listed` and has its error in `errors`.
+   */
   loaded: boolean;
+  /** The parts that have listed at least once; a reader of one part checks its own. */
+  listed: ReadonlySet<Section>;
   /** Last failure per section, cleared when that section loads again. */
   errors: Partial<Record<Section, string>>;
 }
@@ -132,6 +138,7 @@ const empty: StoreState = {
   messages: new Map(),
   interactions: [],
   loaded: false,
+  listed: new Set(),
   errors: {},
 };
 
@@ -140,6 +147,8 @@ export interface StoreOptions {
   resyncDelayMs?: number;
   /** This store talks to the host daemon itself: list remote machines too. */
   host?: boolean;
+  /** Multiplies the retry backoff of failed listings (tests shrink it). */
+  relistBackoffScale?: number;
 }
 
 /**
@@ -158,6 +167,12 @@ export class Store {
   private pending: Event[] | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly resyncDelayMs: number;
+  /** Retries of failed listings: the pending one, how many so far in this streak, and a scale for tests. */
+  private listTimer: ReturnType<typeof setTimeout> | null = null;
+  private listAttempt = 0;
+  private readonly relistScale: number;
+  /** Parts whose listing is failing; each streak is logged once. */
+  private failing = new Set<Part>();
   /** The daemon answered watchEvents with UNIMPLEMENTED; lists still work. */
   private eventsUnsupported = false;
   private urlSubs = new Set<(r: UrlOpenRequested) => void>();
@@ -165,6 +180,7 @@ export class Store {
 
   constructor(opts: StoreOptions = {}) {
     this.resyncDelayMs = opts.resyncDelayMs ?? 1000;
+    this.relistScale = opts.relistBackoffScale ?? 1;
     this.host = opts.host ?? false;
   }
 
@@ -553,76 +569,76 @@ export class Store {
     this.pending = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.listTimer) clearTimeout(this.listTimer);
+    this.listTimer = null;
     this.events?.cancel();
     this.events = null;
   }
 
+  /** Lists every part, then retries the ones that failed. */
   private async listAll(c: AvenClient, current: () => boolean): Promise<void> {
-    const byId = <T extends { id: string }>(xs: T[]) => new Map(xs.map((x) => [x.id, x]));
-    const results = await Promise.allSettled([
-      c.getInfo(),
-      c.listProjects(),
-      c.listWorktrees(),
-      c.listSessions(),
-      c.listAgents(),
-      c.listAgentKinds(),
-      // An older avend has no agent settings: it never skips prompts by itself.
-      c.getAgentSettings().catch((e: unknown) => (isUnimplemented(e) ? null : Promise.reject(e))),
-      c.getGitHubStatus(),
-      c.listPullRequests(),
-      this.host ? c.listMachines() : Promise.resolve([]),
-      this.host ? c.listTransfers() : Promise.resolve([]),
-      c.listPorts(),
-      this.host ? c.listPortForwards() : Promise.resolve(null),
-      c.listBrowsers(),
-      // An older avend has no orchestration: no workers to show.
-      orNone(() => c.listDispatches()),
-      orNone(() => c.listOrchestrationMessages()),
-      // An older avend keeps no interactions: the graph shows structure only.
-      orNone(() => c.listInteractions()),
-    ]);
+    this.listAttempt = 0;
+    const failed = await this.listParts(c, current, PARTS);
     if (!current()) return;
-    const [info, projects, worktrees, sessions, agents, kinds, agentSettings, github, prs, machines, transfers, ports, forwards, browsers, dispatches, messages, interactions] = results;
-    const next: Partial<StoreState> = { loaded: true };
+    this.scheduleRelist(c, current, failed);
+  }
+
+  /**
+   * Runs these parts' listings and applies the ones that answered. A part
+   * that failed keeps what it had (if anything); a part the daemon does not
+   * implement counts as listed, empty, with its error shown. Returns the
+   * parts to try again.
+   */
+  private async listParts(c: AvenClient, current: () => boolean, parts: readonly Part[]): Promise<Part[]> {
+    // Events that arrive during the lists are newer than what the lists return: hold them until after.
+    this.pending ??= [];
+    const results = await Promise.allSettled(parts.map((p) => LISTERS[p](c, this.host)));
+    if (!current()) return [];
+    const next: Partial<StoreState> = {};
     const errors = { ...this.state.errors };
-    const take = <T>(section: Section, r: PromiseSettledResult<T>, ok: (v: T) => void) => {
+    const listed = new Set(this.state.listed);
+    const failed: Part[] = [];
+    parts.forEach((part, i) => {
+      const r = results[i]!;
       if (r.status === "fulfilled") {
-        ok(r.value);
-        delete errors[section];
+        APPLY[part](r.value as never, next);
+        delete errors[part];
+        listed.add(part);
+        this.failing.delete(part);
       } else {
-        errors[section] = describeError(r.reason);
+        errors[part] = describeError(r.reason);
+        if (isUnimplemented(r.reason)) {
+          listed.add(part);
+          return;
+        }
+        if (isClosed(r.reason)) return; // a new client will come with the reconnect
+        failed.push(part);
+        if (!this.failing.has(part)) {
+          this.failing.add(part);
+          console.info(`aven: listing ${part} failed; retrying`, errors[part]);
+        }
       }
-    };
-    take("info", info, (v) => (next.info = v));
-    take("projects", projects, (v) => (next.projects = byId(v)));
-    take("worktrees", worktrees, (v) => (next.worktrees = byId(v)));
-    take("sessions", sessions, (v) => (next.sessions = byId(v)));
-    take("agents", agents, (v) => (next.agents = byId(v)));
-    take("agentKinds", kinds, (v) => (next.agentKinds = v));
-    take("agentSettings", agentSettings, (v) => (next.agentSettings = v));
-    take("github", github, (v) => (next.github = v));
-    take("prs", prs, (v) => (next.prs = new Map(v.map((p) => [p.worktreeId, p]))));
-    take("machines", machines, (v) => (next.machines = byId(v)));
-    take("transfers", transfers, (v) => (next.transfers = byId(v)));
-    take("ports", ports, (v) => (next.ports = v));
-    take("forwards", forwards, (v) => {
-      next.forwards = byId(v?.forwards ?? []);
-      next.autoForward = new Set(v?.autoForwardMachines ?? []);
     });
-    take("browsers", browsers, (v) => {
-      next.browsers = byId(v.browsers);
-      next.browserExecutable = v.executable;
-    });
-    take("dispatches", dispatches, (v) => (next.dispatches = byId(v)));
-    take("messages", messages, (v) => (next.messages = byId(v)));
-    take("interactions", interactions, (v) => (next.interactions = v.slice(-MAX_INTERACTIONS)));
     // A successful re-list means the event stream is back; keep its error only if it is still unsupported.
-    if (!this.eventsUnsupported) delete errors.events;
-    this.set({ ...next, errors });
-    // Events queued during the lists are newer than what the lists returned.
+    if (parts === PARTS && !this.eventsUnsupported) delete errors.events;
+    const loaded = this.state.loaded || PARTS.every((p) => listed.has(p));
+    this.set({ ...next, errors, listed, loaded });
     const queued = this.pending ?? [];
     this.pending = null;
     for (const e of queued) this.apply(e);
+    return failed;
+  }
+
+  /** Tries the failed parts again after a backoff (1s, 2s, 5s, then every 10s) until they all list. */
+  private scheduleRelist(c: AvenClient, current: () => boolean, failed: Part[]): void {
+    if (failed.length === 0) return;
+    const delay = RELIST_BACKOFF_MS[Math.min(this.listAttempt, RELIST_BACKOFF_MS.length - 1)]! * this.relistScale;
+    this.listAttempt++;
+    this.listTimer = setTimeout(() => {
+      this.listTimer = null;
+      if (!current()) return;
+      void this.listParts(c, current, failed).then((again) => current() && this.scheduleRelist(c, current, again));
+    }, delay);
   }
 
   /** Replaces the items of one section that match `mine` with a fresh list. */
@@ -726,6 +742,69 @@ export class Store {
 
 /** Interactions a store keeps (the daemon keeps 500 per project). */
 const MAX_INTERACTIONS = 1000;
+
+/** The parts of the state listed from the daemon (every section but the events stream). */
+type Part = Exclude<Section, "events">;
+
+const byId = <T extends { id: string }>(xs: T[]) => new Map(xs.map((x) => [x.id, x]));
+
+/** Each part's listing. */
+const LISTERS = {
+  info: (c: AvenClient) => c.getInfo(),
+  projects: (c: AvenClient) => c.listProjects(),
+  worktrees: (c: AvenClient) => c.listWorktrees(),
+  sessions: (c: AvenClient) => c.listSessions(),
+  agents: (c: AvenClient) => c.listAgents(),
+  agentKinds: (c: AvenClient) => c.listAgentKinds(),
+  // An older avend has no agent settings: it never skips prompts by itself.
+  agentSettings: (c: AvenClient) => c.getAgentSettings().catch((e: unknown) => (isUnimplemented(e) ? null : Promise.reject(e))),
+  github: (c: AvenClient) => c.getGitHubStatus(),
+  prs: (c: AvenClient) => c.listPullRequests(),
+  machines: (c: AvenClient, host: boolean) => (host ? c.listMachines() : Promise.resolve([])),
+  transfers: (c: AvenClient, host: boolean) => (host ? c.listTransfers() : Promise.resolve([])),
+  ports: (c: AvenClient) => c.listPorts(),
+  forwards: (c: AvenClient, host: boolean) => (host ? c.listPortForwards() : Promise.resolve(null)),
+  browsers: (c: AvenClient) => c.listBrowsers(),
+  // An older avend has no orchestration: no workers to show.
+  dispatches: (c: AvenClient) => orNone(() => c.listDispatches()),
+  messages: (c: AvenClient) => orNone(() => c.listOrchestrationMessages()),
+  // An older avend keeps no interactions: the graph shows structure only.
+  interactions: (c: AvenClient) => orNone(() => c.listInteractions()),
+} satisfies Record<Part, (c: AvenClient, host: boolean) => Promise<unknown>>;
+
+type Listed<P extends Part> = Awaited<ReturnType<(typeof LISTERS)[P]>>;
+
+/** How each part's listing lands in the state. */
+const APPLY: { [P in Part]: (v: Listed<P>, next: Partial<StoreState>) => void } = {
+  info: (v, n) => (n.info = v),
+  projects: (v, n) => (n.projects = byId(v)),
+  worktrees: (v, n) => (n.worktrees = byId(v)),
+  sessions: (v, n) => (n.sessions = byId(v)),
+  agents: (v, n) => (n.agents = byId(v)),
+  agentKinds: (v, n) => (n.agentKinds = v),
+  agentSettings: (v, n) => (n.agentSettings = v),
+  github: (v, n) => (n.github = v),
+  prs: (v, n) => (n.prs = new Map(v.map((p) => [p.worktreeId, p]))),
+  machines: (v, n) => (n.machines = byId(v)),
+  transfers: (v, n) => (n.transfers = byId(v)),
+  ports: (v, n) => (n.ports = v),
+  forwards: (v, n) => {
+    n.forwards = byId(v?.forwards ?? []);
+    n.autoForward = new Set(v?.autoForwardMachines ?? []);
+  },
+  browsers: (v, n) => {
+    n.browsers = byId(v.browsers);
+    n.browserExecutable = v.executable;
+  },
+  dispatches: (v, n) => (n.dispatches = byId(v)),
+  messages: (v, n) => (n.messages = byId(v)),
+  interactions: (v, n) => (n.interactions = v.slice(-MAX_INTERACTIONS)),
+};
+
+const PARTS = Object.keys(LISTERS) as Part[];
+
+/** Waits before each retry of a failed listing; the last repeats. */
+const RELIST_BACKOFF_MS = [1000, 2000, 5000, 10000];
 
 /** list(), or an empty list when the daemon (or a test double) has no such call. */
 async function orNone<T>(list: () => Promise<T[]>): Promise<T[]> {

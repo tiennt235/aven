@@ -91,7 +91,7 @@ function MachineProjects({ machine, state, onOpen }: { machine: string; state: S
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const roving = useRovingRows<HTMLTableSectionElement>();
   const projects = sortedProjects(state);
-  if (!state.loaded) return <LoadingState label="Loading projects…" />;
+  if (!state.listed.has("projects") && !state.errors.projects) return <LoadingState label="Loading projects…" />;
   if (state.errors.projects) return <ErrorState message={state.errors.projects} />;
   if (projects.length === 0) return <EmptyState title="No projects yet">Add a git repository below.</EmptyState>;
   const toggle = (id: string) => setOpen((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));

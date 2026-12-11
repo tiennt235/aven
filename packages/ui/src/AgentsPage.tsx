@@ -142,7 +142,7 @@ export function AgentClis({ entries, machineLabel }: { entries: MachineEntry[]; 
       {connected.map((e) => (
         <section key={e.id} className="provider-machine" aria-label={`Agent CLIs on ${machineLabel(e.id)}`}>
           <h4>{machineLabel(e.id)}</h4>
-          <KindList kinds={e.state.agentKinds} error={e.state.errors.agentKinds} loaded={e.state.loaded} />
+          <KindList kinds={e.state.agentKinds} error={e.state.errors.agentKinds} loaded={e.state.listed.has("agentKinds")} />
         </section>
       ))}
     </div>

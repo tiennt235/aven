@@ -14,7 +14,7 @@ import {
 import { baseName } from "./files.js";
 import { kindLabel } from "./kinds/kindLabel.js";
 import { worktreeLabel } from "./model.js";
-import type { StoreState } from "./store.js";
+import type { Section, StoreState } from "./store.js";
 
 export type NoticeKind =
   | "needs-input"
@@ -253,15 +253,19 @@ function messageNotice(machine: string, state: StoreState, m: OrchestrationMessa
   };
 }
 
+/** Both states hold a listing of this part: a change between them is news, not a first load. */
+const both = (prev: StoreState, next: StoreState, part: Section) => prev.listed.has(part) && next.listed.has(part);
+
 /**
- * The notices one machine's store change means. Nothing before the first
- * listing has loaded, so connecting (or a machine joining) is never news;
- * after that, a re-listing that finds the same state adds nothing.
+ * The notices one machine's store change means. Each part (agents, PRs,
+ * messages, transfers) is news only once it has listed: connecting, a
+ * machine joining, or a part whose listing failed and comes back later is
+ * never news; after that, a re-listing that finds the same state adds nothing.
  */
 export function deriveNotices(machine: string, prev: StoreState | undefined, next: StoreState, now = Date.now(), opts: NoticeOptions = {}): Notice[] {
-  if (!prev?.loaded || !next.loaded || prev === next) return [];
+  if (!prev || prev === next) return [];
   const out: Notice[] = [];
-  if (next.agents !== prev.agents) {
+  if (next.agents !== prev.agents && both(prev, next, "agents")) {
     for (const a of next.agents.values()) {
       const was = prev.agents.get(a.id)?.status;
       if (was === a.status) continue;
@@ -269,17 +273,17 @@ export function deriveNotices(machine: string, prev: StoreState | undefined, nex
       if (n) out.push(n);
     }
   }
-  if (next.prs !== prev.prs) {
+  if (next.prs !== prev.prs && both(prev, next, "prs")) {
     for (const p of next.prs.values()) out.push(...prNotices(machine, next, prev.prs.get(p.worktreeId), p, now));
   }
-  if (next.messages !== prev.messages) {
+  if (next.messages !== prev.messages && both(prev, next, "messages")) {
     for (const m of next.messages.values()) {
       if (prev.messages.has(m.id) || m.read) continue;
       const n = messageNotice(machine, next, m, now);
       if (n) out.push(n);
     }
   }
-  if (next.transfers !== prev.transfers) {
+  if (next.transfers !== prev.transfers && both(prev, next, "transfers")) {
     for (const t of next.transfers.values()) {
       const n = transferNotice(machine, prev.transfers.get(t.id), t, now);
       if (n) out.push(n);
@@ -295,7 +299,7 @@ const agentGroup = (machine: string, agentId: string) => `${machine}:agent:${age
  * or gone. Their "Needs input" row is answered and goes (see dropAnswered).
  */
 export function answeredAgents(machine: string, prev: StoreState | undefined, next: StoreState): string[] {
-  if (!prev?.loaded || !next.loaded || prev === next || prev.agents === next.agents) return [];
+  if (!prev || prev === next || prev.agents === next.agents || !both(prev, next, "agents")) return [];
   const out: string[] = [];
   for (const a of prev.agents.values()) {
     if (a.status !== AgentStatus.NEEDS_INPUT) continue;

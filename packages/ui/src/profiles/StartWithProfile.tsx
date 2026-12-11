@@ -124,9 +124,7 @@ export function StartWithProfile({ client, worktreeId = "", profile: initialProf
           <span className="quiet">Runs in a new worktree branched from the one picked.</span>
         ) : onMachine ? (
           <span className="quiet">
-            {machine && !machine.host
-              ? "Machine-wide, in no project. Listed on Home and on this page while it runs."
-              : "Machine-wide, in no project. Opens in the instant-session window."}
+            Machine-wide, in no project. Opens in the instant-session window.
           </span>
         ) : null}
       </div>

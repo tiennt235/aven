@@ -129,6 +129,29 @@ describe("Agents page", () => {
     await waitFor(() => expect(document.querySelector(`.instant-window .terminal-pane[data-session="${agent.sessionId}"]`)).toBeTruthy());
   });
 
+  it("starts a remote machine's agent machine-wide and opens it in the instant window, named by machine", async () => {
+    const { d, remote } = seeded();
+    start(d);
+    await openAgents();
+    const picker = screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
+    fireEvent.change(picker, { target: { value: [...picker.options].find((o) => o.textContent === "build-01")!.value } });
+    const roster = await screen.findByRole("complementary", { name: "Agents" });
+    fireEvent.click(await within(roster).findByRole("button", { name: /gpu-bench/ }));
+    fireEvent.click(await within(main()).findByRole("button", { name: "Start…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start gpu-bench" });
+    expect((within(dialog).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("build-01 · home folder");
+    expect(within(dialog).getByText(/Opens in the instant-session window/)).toBeTruthy();
+    const go = await within(dialog).findByRole("button", { name: "Start" });
+    await waitFor(() => expect((go as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(go);
+    await waitFor(() => expect(remote.callsOf("startAgent")).toEqual([expect.objectContaining({ profile: "gpu-bench", instant: true, cwd: "" })]));
+    const agent = [...remote.agents.values()].find((a) => a.profile === "gpu-bench")!;
+    await waitFor(() => expect(document.querySelector(".instant-window")?.hasAttribute("hidden")).toBe(false));
+    const tab = within(document.querySelector<HTMLElement>(".instant-window")!).getByRole("tab", { selected: true });
+    expect(tab.textContent).toMatch(/^build-01.*gpu-bench/);
+    expect(tab.closest("[data-session]")?.getAttribute("data-session")).toBe(agent.sessionId);
+  });
+
   it("teaches what an agent is when there are none, with Blank and the templates one click away", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);

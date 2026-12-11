@@ -117,9 +117,8 @@ export function AgentsPage({
             machine={{ name: label, host: id === HOST }}
             onStarted={(a) => {
               setStarting(null);
-              // A machine-wide agent opens in the instant window, which shows this computer's only; a remote
-              // one stays listed under its agent here.
-              if (a.sessionId && (a.worktreeId || id === HOST)) onOpen(id, a.worktreeId, a.sessionId);
+              // A machine-wide agent, here or on a remote, opens in the instant window.
+              if (a.sessionId) onOpen(id, a.worktreeId, a.sessionId);
             }}
           />
         </Modal>

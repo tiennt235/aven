@@ -24,6 +24,7 @@ import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
 import { KindIcon } from "../kinds/kindIcons.js";
 import { KindRow, newTabChoices, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
+import { HOST } from "../fleet.js";
 import { TerminalPane } from "../TerminalPane.js";
 import { useSettings } from "../settings.js";
 import { CloseRunningDialog } from "../CloseRunningDialog.js";
@@ -68,29 +69,61 @@ const NARROW = "(max-width: 640px)";
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 const shortcutLabel = isMac ? "⇧⌘`" : "Ctrl+Shift+`";
 
-export interface InstantSessionsProps {
-  /** The host daemon's state: instant sessions always run on this computer. */
+/** A connected remote machine whose instant (machine-wide) sessions the window also shows. */
+export interface InstantMachine {
+  id: string;
+  /** Its name, on its tabs. */
+  label: string;
   state: StoreState;
+}
+
+export interface InstantSessionsProps {
+  /** The host daemon's state: sessions started from the window run on this computer. */
+  state: StoreState;
+  /**
+   * Connected remote machines, in the order their tabs follow the host's: their instant sessions (a saved agent
+   * started machine-wide there) show here too, named by machine. Nothing is started on them from the window.
+   */
+  machines?: readonly InstantMachine[] | undefined;
   /** Desktop folder picker; without it (web) the folder is typed. */
   pickDirectory?: PickDirectory | undefined;
-  /** Bring this session's tab forward (e.g. picked in the agents dashboard); seq makes repeats count. */
-  reveal?: { sessionId: string; seq: number } | null | undefined;
+  /**
+   * Bring this session's tab forward (e.g. picked in the agents dashboard); seq makes repeats count. machine is
+   * the session's (HOST when left out).
+   */
+  reveal?: { machine?: string; sessionId: string; seq: number } | null | undefined;
   /** Opens the start menu (quick create, the palette); a new number each time. */
   startRequest?: number | undefined;
   /** The embedded browser's tabs (desktop); without it there are no browser tabs. */
   browser?: BrowserPanes | undefined;
 }
 
-/** One tab of the window: a daemon session or an embedded web page. */
-type Item = { kind: "session"; id: string; session: Session; at: number } | { kind: "web"; id: string; tab: WebTab; at: number };
+/** An instant session and the machine it runs on. */
+interface Entry {
+  machine: string;
+  session: Session;
+}
+/** One tab of the window: a daemon session or an embedded web page. id is the session's key (keyOf) or the tab's id. */
+type Item =
+  | { kind: "session"; id: string; machine: string; session: Session; at: number; rank: number }
+  | { kind: "web"; id: string; tab: WebTab; at: number; rank: number };
+
+/** A session's key in the window: its id on the host, machine/id on a remote (ids are per daemon). */
+export const keyOf = (machine: string, sessionId: string) => (machine === HOST ? sessionId : `${machine}/${sessionId}`);
+const noMachines: readonly InstantMachine[] = [];
 
 /**
  * The instant-session button and its floating window: a terminal, Claude
  * Code or Codex on the host, with no project or worktree. The sessions are
  * daemon sessions marked instant, so they outlive the window and a reload.
  */
-export function InstantSessions({ state, pickDirectory, reveal, startRequest, browser }: InstantSessionsProps) {
+export function InstantSessions({ state, machines = noMachines, pickDirectory, reveal, startRequest, browser }: InstantSessionsProps) {
   const client = state.client;
+  /** Each connected machine's state by id, the host's under HOST. */
+  const stateOf = (machine: string): StoreState | undefined => (machine === HOST ? state : machines.find((m) => m.id === machine)?.state);
+  const clientOf = (machine: string) => stateOf(machine)?.client ?? null;
+  const labelOf = (machine: string) => machines.find((m) => m.id === machine)?.label ?? machine;
+  const agentOf = (e: Entry | undefined) => (e?.session.agentId ? stateOf(e.machine)?.agents.get(e.session.agentId) : undefined);
   const [layout, setLayoutState] = useState<WindowLayout>(loadLayout);
   const setLayout = useCallback((fn: (l: WindowLayout) => WindowLayout) => {
     setLayoutState((l) => {
@@ -102,7 +135,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   /** Settings › Instant sessions: the folder new sessions start in. */
   const { instantCwd: cwd, closeRunningTab } = useSettings();
   /** Sessions learnt from our own calls and the startup list, before the store has them. */
-  const [extra, setExtra] = useState<ReadonlyMap<string, Session>>(new Map());
+  const [extra, setExtra] = useState<ReadonlyMap<string, Entry>>(new Map());
   /** Closed with "Keep running in background": not shown until the window reopens. */
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   /** Stopped from the window: forgotten once they exit. */
@@ -161,30 +194,49 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
     return at;
   };
 
-  // All instant sessions: the store's copy (kept live by events) wins.
-  const all = new Map(extra);
-  for (const s of state.sessions.values()) if (s.instant) all.set(s.id, s);
-  const sessions = [...all.values()]
-    .filter((s) => !stopping.has(s.id))
-    .sort((a, b) => Number(a.createdAtUnixMs - b.createdAtUnixMs) || a.id.localeCompare(b.id));
-  const visible = sessions.filter((s) => !hidden.has(s.id));
-  const background = sessions.filter((s) => hidden.has(s.id) && !isExited(s));
-  const running = sessions.filter((s) => s.state === SessionState.RUNNING).length;
+  // All instant sessions of every connected machine, keyed by keyOf: the store's copy (kept live by events) wins.
+  // The host's come first, then each machine's in the order given.
+  const rankOf = (machine: string) => (machine === HOST ? 0 : machines.findIndex((m) => m.id === machine) + 1);
+  const all = new Map([...extra].filter(([, e]) => rankOf(e.machine) >= 0));
+  for (const [machine, st] of [[HOST, state] as const, ...machines.map((m) => [m.id, m.state] as const)]) {
+    for (const s of st.sessions.values()) if (s.instant) all.set(keyOf(machine, s.id), { machine, session: s });
+  }
+  const sessions = [...all]
+    .filter(([key]) => !stopping.has(key))
+    .sort(([ka, a], [kb, b]) => rankOf(a.machine) - rankOf(b.machine) || Number(a.session.createdAtUnixMs - b.session.createdAtUnixMs) || ka.localeCompare(kb));
+  const visible = sessions.filter(([key]) => !hidden.has(key));
+  const background = sessions.filter(([key, e]) => hidden.has(key) && !isExited(e.session));
+  const running = sessions.filter(([, e]) => e.session.state === SessionState.RUNNING).length;
   const items: Item[] = [
-    ...visible.map((s): Item => ({ kind: "session", id: s.id, session: s, at: Number(s.createdAtUnixMs) })),
-    ...webTabs.map((t): Item => ({ kind: "web", id: t.id, tab: t, at: atOf(t.id) })),
-  ].sort((a, b) => a.at - b.at);
+    ...visible.map(([key, e]): Item => ({ kind: "session", id: key, machine: e.machine, session: e.session, at: Number(e.session.createdAtUnixMs), rank: rankOf(e.machine) })),
+    ...webTabs.map((t): Item => ({ kind: "web", id: t.id, tab: t, at: atOf(t.id), rank: 0 })),
+  ].sort((a, b) => a.rank - b.rank || a.at - b.at);
   const activeItem = items.find((i) => i.id === activeId) ?? items.at(-1);
-  const active = activeItem?.kind === "session" ? activeItem.session : undefined;
+  const activeEntry = activeItem?.kind === "session" ? { machine: activeItem.machine, session: activeItem.session } : undefined;
+  const active = activeEntry?.session;
   const activeWeb = activeItem?.kind === "web" ? activeItem.tab : undefined;
   const open = items.length > 0 && !layout.minimized;
 
-  // Forget extra entries once the store has them, so removals there are not shadowed.
+  // Forget extra entries once their machine's store has them, so removals there are not shadowed.
+  const inStore = (e: Entry) => Boolean(stateOf(e.machine)?.sessions.has(e.session.id));
   useEffect(() => {
-    if ([...extra.keys()].some((id) => state.sessions.has(id))) {
-      setExtra((m) => new Map([...m].filter(([id]) => !state.sessions.has(id))));
+    if ([...extra.values()].some(inStore)) setExtra((m) => new Map([...m].filter(([, e]) => !inStore(e))));
+  });
+
+  // A remote machine's instant sessions arrive with its first listing: like the host's after a reconnect, they
+  // join minimized rather than opening the window unasked. Later ones (a start, a reveal) show it as usual.
+  const listed = useRef(new Set<string>());
+  const hadItems = useRef(false);
+  useEffect(() => {
+    for (const m of machines) {
+      if (!m.state.loaded || listed.current.has(m.id)) continue;
+      listed.current.add(m.id);
+      const pending = reveal && (reveal.machine ?? HOST) === m.id;
+      if (!hadItems.current && !pending && [...m.state.sessions.values()].some((s) => s.instant)) setLayout((l) => ({ ...l, minimized: true }));
     }
-  }, [extra, state.sessions]);
+    for (const id of listed.current) if (!machines.some((m) => m.id === id)) listed.current.delete(id);
+    hadItems.current = items.length > 0;
+  });
 
   // On each (re)connect, list instant sessions from the daemon and restore
   // their tabs minimized: they kept running while no window showed them.
@@ -195,7 +247,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
       .listSessions({ instant: true })
       .then((list) => {
         if (!live || list.length === 0) return;
-        setExtra((m) => new Map([...m, ...list.map((s) => [s.id, s] as const)]));
+        setExtra((m) => new Map([...m, ...list.map((s) => [keyOf(HOST, s.id), { machine: HOST, session: s }] as const)]));
         setLayout((l) => ({ ...l, minimized: true }));
       })
       .catch(() => {
@@ -208,13 +260,12 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
 
   // Sessions being stopped are forgotten once they have exited.
   useEffect(() => {
-    if (!client) return;
-    for (const id of stopping) {
-      const s = all.get(id);
-      if (!s || isExited(s)) {
-        setStopping((st) => without(st, id));
-        setExtra((m) => without(m, id));
-        if (s) client.killSession(id, true).catch(() => {});
+    for (const key of stopping) {
+      const e = all.get(key);
+      if (!e || isExited(e.session)) {
+        setStopping((st) => without(st, key));
+        setExtra((m) => without(m, key));
+        if (e) clientOf(e.machine)?.killSession(e.session.id, true).catch(() => {});
       }
     }
   });
@@ -227,7 +278,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
   useEffect(() => {
     if (!reveal) return;
     showWindow();
-    setActiveId(reveal.sessionId);
+    setActiveId(keyOf(reveal.machine ?? HOST, reveal.sessionId));
   }, [reveal, showWindow]);
 
   // Quick create: the start menu, by the tabs when the window shows, else by the button.
@@ -285,8 +336,8 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
       }
       if (session) {
         const s = session;
-        setExtra((m) => new Map(m).set(s.id, s));
-        setActiveId(s.id);
+        setExtra((m) => new Map(m).set(keyOf(HOST, s.id), { machine: HOST, session: s }));
+        setActiveId(keyOf(HOST, s.id));
       }
       showWindow();
     } catch (e) {
@@ -308,8 +359,8 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
     for (const id of ids) if (webTabs.some((t) => t.id === id)) closeWeb(id);
     ids = ids.filter((id) => all.has(id));
     const live = ids.filter((id) => {
-      const s = all.get(id);
-      return s && !isExited(s);
+      const e = all.get(id);
+      return e && !isExited(e.session);
     });
     for (const id of ids) if (!live.includes(id)) forget(id);
     if (live.length === 0) return;
@@ -319,31 +370,34 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
     else setConfirm(live);
   };
   /** The tabs the dialog asks about: those still running. */
-  const asking = (confirm ?? []).flatMap((id) => {
-    const s = all.get(id);
-    return s && !isExited(s) ? [s] : [];
+  const asking = (confirm ?? []).flatMap((key) => {
+    const e = all.get(key);
+    return e && !isExited(e.session) ? [{ key, ...e }] : [];
   });
   /** After the dialog: the first asked tab if it is still shown, else the tab in front. */
   const focusStrip = (ids: readonly string[]) => {
     const tabs = win.current?.querySelector(".instant-tabs");
-    const own = ids.map((id) => tabs?.querySelector<HTMLElement>(`[data-session="${CSS.escape(id)}"] [role="tab"]`)).find(Boolean);
+    const own = ids.map((id) => tabs?.querySelector<HTMLElement>(`[data-key="${CSS.escape(id)}"] [role="tab"]`)).find(Boolean);
     (own ?? tabs?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
   };
   const closeWeb = (id: string) => {
     browser?.closeTab(INSTANT_PANE, id);
     openedAt.current.delete(id);
   };
-  const forget = (id: string) => {
-    setExtra((m) => without(m, id));
-    client?.killSession(id, true).catch(() => {});
+  const forget = (key: string) => {
+    const e = all.get(key);
+    setExtra((m) => without(m, key));
+    if (e) clientOf(e.machine)?.killSession(e.session.id, true).catch(() => {});
   };
-  const stop = (ids: string[]) => {
+  const stop = (keys: string[]) => {
     setConfirm(null);
-    for (const id of ids) {
-      const agentId = all.get(id)?.agentId;
-      setStopping((st) => new Set(st).add(id));
-      const call = agentId ? client?.stopAgent(agentId) : client?.killSession(id, false);
-      call?.catch((e) => setError(describeError(e)));
+    for (const key of keys) {
+      const e = all.get(key);
+      if (!e) continue;
+      const c = clientOf(e.machine);
+      setStopping((st) => new Set(st).add(key));
+      const call = e.session.agentId ? c?.stopAgent(e.session.agentId) : c?.killSession(e.session.id, false);
+      call?.catch((err) => setError(describeError(err)));
     }
   };
   const keep = (ids: string[]) => {
@@ -395,20 +449,21 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
     return () => window.removeEventListener("resize", fit);
   }, [setLayout]);
 
-  const home = state.info?.homeDir ?? "";
-  const activeAgent = active?.agentId ? state.agents.get(active.agentId) : undefined;
+  const activeAgent = agentOf(activeEntry);
+  const activeClient = activeEntry ? clientOf(activeEntry.machine) : null;
   const activeEnded = Boolean(activeAgent && agentEnded(activeAgent) && activeAgent.sessionId === active?.id);
-  /** Restart or resume the ended agent in front; its new session replaces the ended tab. */
-  const restart = async (agentId: string, resume: boolean) => {
-    if (!client) return;
+  /** Restart or resume the ended agent in front, on its machine; its new session replaces the ended tab. */
+  const restart = async (machine: string, agentId: string, resume: boolean) => {
+    const c = clientOf(machine);
+    if (!c) return;
     setBusy(true);
     setError(null);
     try {
-      const a = await client.restartAgent(agentId, resume, INITIAL_COLS, INITIAL_ROWS);
-      const s = (await client.listSessions({ instant: true })).find((x) => x.id === a.sessionId);
+      const a = await c.restartAgent(agentId, resume, INITIAL_COLS, INITIAL_ROWS);
+      const s = (await c.listSessions({ instant: true })).find((x) => x.id === a.sessionId);
       if (s) {
-        setExtra((m) => new Map(m).set(s.id, s));
-        setActiveId(s.id);
+        setExtra((m) => new Map(m).set(keyOf(machine, s.id), { machine, session: s }));
+        setActiveId(keyOf(machine, s.id));
       }
     } catch (e) {
       setError(describeError(e));
@@ -584,12 +639,23 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                   );
                 }
                 const s = item.session;
-                const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
+                const agent = agentOf(item);
+                const remote = item.machine !== HOST;
                 const label = instantLabel(s, agent);
+                const named = remote ? `${label} on ${labelOf(item.machine)}` : label;
+                const home = stateOf(item.machine)?.info?.homeDir ?? "";
                 const exited = isExited(s);
                 return (
-                  <div key={s.id} data-session={s.id} className={`tab ${s.id === activeItem?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
-                    <button type="button" role="tab" aria-selected={s.id === activeItem?.id} className="tab-label" onClick={() => setActiveId(s.id)} title={[`${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, bannerDetail(agent)].filter(Boolean).join("\n")}>
+                  <div key={item.id} data-key={item.id} data-session={s.id} className={`tab ${item.id === activeItem?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={item.id === activeItem?.id}
+                      className="tab-label"
+                      onClick={() => setActiveId(item.id)}
+                      title={[`${remote ? `${labelOf(item.machine)}: ` : ""}${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, bannerDetail(agent)].filter(Boolean).join("\n")}
+                    >
+                      {remote ? <span className="tab-machine">{labelOf(item.machine)}</span> : null}
                       {agent ? (
                         <>
                           <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
@@ -607,7 +673,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                       {agent ? <span className="tab-status">{agentStatusText(agent)}</span> : null}
                       {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
                     </button>
-                    <button type="button" className="tab-close" aria-label={`Close ${label}`} onClick={() => requestClose([s.id])}>
+                    <button type="button" className="tab-close" aria-label={`Close ${named}`} onClick={() => requestClose([item.id])}>
                       <Icon icon={X} />
                     </button>
                   </div>
@@ -655,10 +721,10 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
 
           {asking.length > 0 ? (
             <CloseRunningDialog
-              labels={asking.map((s) => instantLabel(s, s.agentId ? state.agents.get(s.agentId) : undefined))}
+              labels={asking.map((e) => instantLabel(e.session, agentOf(e)) + (e.machine === HOST ? "" : ` on ${labelOf(e.machine)}`))}
               reopenFrom="the instant button's menu (right-click it)"
-              onStop={() => stop(asking.map((s) => s.id))}
-              onKeep={() => keep(asking.map((s) => s.id))}
+              onStop={() => stop(asking.map((e) => e.key))}
+              onKeep={() => keep(asking.map((e) => e.key))}
               onCancel={() => setConfirm(null)}
               returnFocus={() => focusStrip(confirm ?? [])}
             />
@@ -672,13 +738,15 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             <div className={`agent-banner ${activeAgent.status === AgentStatus.ERROR ? "error" : ""} ${activeEnded ? "ended" : ""}`}>
               <span className={`dot small ${statusClass(activeAgent.status)}`} aria-hidden />
               <span className="grow">{bannerDetail(activeAgent)}</span>
-              {activeEnded ? <RestartActions agent={activeAgent} busy={busy || !client} onRestart={(resume) => void restart(activeAgent.id, resume)} /> : null}
+              {activeEnded && activeEntry ? (
+                <RestartActions agent={activeAgent} busy={busy || !activeClient} onRestart={(resume) => void restart(activeEntry.machine, activeAgent.id, resume)} />
+              ) : null}
             </div>
           ) : null}
 
           <div className="terminals" hidden={Boolean(activeWeb)}>
-            {visible.map((s) => (
-              <TerminalPane key={s.id} client={client} session={s} visible={!layout.minimized && !activeWeb && s.id === active?.id} onClose={() => requestClose([s.id])} />
+            {visible.map(([key, e]) => (
+              <TerminalPane key={key} client={clientOf(e.machine)} session={e.session} visible={!layout.minimized && !activeWeb && key === activeItem?.id} onClose={() => requestClose([key])} />
             ))}
           </div>
           {browser && activeWeb && !layout.minimized ? (
@@ -712,7 +780,7 @@ function InstantKindRow({
   onPick: (choice: Choice) => void;
   children?: ReactNode;
   error: string | null;
-  background: Session[];
+  background: readonly unknown[];
   onShowBackground: () => void;
   placement: "fab" | "tabs";
   /** Offer a browser tab (the desktop shell's embedded browser). */
@@ -794,7 +862,9 @@ function FabPlaceItems({
   );
 }
 
+/** A saved agent's name (one started machine-wide from the Start dialog), else the kind's ("Claude Code"). */
 function instantLabel(s: Session, agent: Parameters<typeof sessionLabel>[1]): string {
+  if (agent?.profile) return agent.profile;
   if (agent) return agent.kind === "claude-code" ? "Claude Code" : agent.kind === "codex" ? "Codex" : sessionLabel(s, agent);
   return sessionLabel(s, agent);
 }

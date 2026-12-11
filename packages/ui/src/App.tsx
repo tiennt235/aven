@@ -178,8 +178,8 @@ export function App({
   const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [knowledge, setKnowledge] = useState<KnowledgeOpen>({ seq: 0, machine: HOST });
-  /** A host session with no worktree to show in the instant-session window. */
-  const [instant, setInstant] = useState<{ sessionId: string; seq: number } | null>(null);
+  /** A session with no worktree (instant, machine-wide) to show in the instant-session window, on any machine. */
+  const [instant, setInstant] = useState<{ machine: string; sessionId: string; seq: number } | null>(null);
   /** Opens the knowledge view for a worktree, with a source when one was picked. */
   const openKnowledge = (r: KnowledgeRequest) => {
     setKnowledge((k) => ({ seq: k.seq + 1, machine: r.machine, source: terminalSource(r.text), sessionId: r.sessionId }));
@@ -225,14 +225,18 @@ export function App({
     toast({ text: `Added ${p.name} on ${machineLabel(m)}` });
   };
   // Home's Needs you list: the sidebar badge counts the same items (agents and PRs alike).
+  /** Connected remotes for the instant window, by name: their machine-wide sessions show there after the host's. */
+  const instantMachines = entries
+    .filter((e) => e.id !== HOST && e.state.client && hostState.machines.get(e.id)?.state === MachineState.CONNECTED)
+    .map((e) => ({ id: e.id, label: machineLabel(e.id), state: e.state }))
+    .sort((a, b) => a.label.localeCompare(b.label));
   const needs = needsYou(shownEntries(entries), machineLabel);
   const needsText = needs.length ? needsLabel(needs) : "";
 
   const { selectMachine } = nav;
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
-    if (machineId === HOST && !worktreeId) return setInstant((i) => ({ sessionId, seq: (i?.seq ?? 0) + 1 }));
-    // A remote machine's instant session has no window here: the instant window shows this computer's only.
-    if (!worktreeId) return;
+    // An instant (machine-wide) session, on this computer or a remote: the instant-session window shows it.
+    if (!worktreeId) return setInstant((i) => ({ machine: machineId, sessionId, seq: (i?.seq ?? 0) + 1 }));
     // A tab closed with "Keep running in background" comes back when the session is opened.
     showTab(sessionId);
     nav.openWorktree(machineId, worktreeId, sessionId);
@@ -1162,7 +1166,14 @@ export function App({
           narrow={nav.narrow}
           onOpenSettings={() => go({ kind: "settings", section: "status-bar", seq: Date.now() })}
         /> : null}
-      <InstantSessions state={hostState} pickDirectory={pickDirectory} reveal={instant} startRequest={instantStart} browser={browserHost ? panes : undefined} />
+      <InstantSessions
+        state={hostState}
+        machines={instantMachines}
+        pickDirectory={pickDirectory}
+        reveal={instant}
+        startRequest={instantStart}
+        browser={browserHost ? panes : undefined}
+      />
       {assistantOpen ? (
         <AssistantPanel
           store={assistant}

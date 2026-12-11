@@ -372,7 +372,14 @@ func (a *aven) register(srv *rpc.Server) {
 		if req.GetRun() {
 			st = avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE
 		}
-		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AssistantAction{AssistantAction: &avenv1.AssistantAction{Id: req.GetActionId(), Status: st}}}, nil
+		act := &avenv1.AssistantAction{Id: req.GetActionId(), Status: st}
+		if strings.HasPrefix(req.GetActionId(), "act_fetch") {
+			act.Tool = "web_fetch"
+			if req.GetAlwaysAllow() {
+				act.ResultJson = `{"summary":"Allowed. docs.example.com opens without asking from now on"}`
+			}
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AssistantAction{AssistantAction: act}}, nil
 	})
 }
 

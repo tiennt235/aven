@@ -204,8 +204,12 @@ message DeleteAssistantThreadRequest {
 // returns its current state and changes nothing.
 message ResolveAssistantActionRequest {
   string action_id = 1;
-  // true runs the stored parameters, false dismisses the card.
+  // true runs the stored parameters, false dismisses the card. A web_fetch
+  // card (a page the CLI asks to open): run allows it, false denies it.
   bool run = 2;
+  // web_fetch cards, with run: also allow the URL's host from now on
+  // (AssistantSettings.fetch_allowed_hosts). Ignored on other cards.
+  bool always_allow = 3;
 }
 
 // Stops the thread's live run (kills the CLI). Ok when nothing runs.
@@ -233,11 +237,30 @@ message AssistantSettings {
   // Read only: this daemon runs on a remote machine (a client paired with
   // it directly); its assistant sees that machine only.
   bool remote = 4;
+  // Claude Code's WebSearch tool, allowed without asking (default true).
+  // Codex runs without web tools.
+  bool web_search = 5;
+  // Claude Code's WebFetch tool: "ask" (default: every page waits for a
+  // web_fetch card's Allow) or "off" (no WebFetch tool). Empty from a
+  // daemon without web tools.
+  string web_fetch = 6;
+  // Hosts the user chose "Always allow" for: fetches there open without a
+  // card. Exact host names, lower case.
+  repeated string fetch_allowed_hosts = 7;
 }
 
 message SetAssistantSettingsRequest {
   string cli = 1;
   string model = 2;
+  // Unset keeps the stored value (clients that predate them).
+  optional bool web_search = 3;
+  optional string web_fetch = 4;
+  // Set: replaces the allowed hosts list.
+  AssistantHostList fetch_allowed_hosts = 5;
+}
+
+message AssistantHostList {
+  repeated string hosts = 1;
 }
 
 // Internal: `avend mcp` forwards a tool call of a live run. Local socket

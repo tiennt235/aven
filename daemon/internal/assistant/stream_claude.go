@@ -48,9 +48,10 @@ type claudeLine struct {
 	Message *struct {
 		ID      string `json:"id"`
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-			Name string `json:"name"`
+			Type  string          `json:"type"`
+			Text  string          `json:"text"`
+			Name  string          `json:"name"`
+			Input json.RawMessage `json:"input"`
 		} `json:"content"`
 	} `json:"message"`
 	RateLimitInfo *struct {
@@ -105,7 +106,11 @@ func (p *claudeParser) feed(line []byte) []streamEvent {
 					out = append(out, p.j.emit(c.Text, true)...)
 				}
 			case "tool_use":
-				out = append(out, streamEvent{tool: strings.TrimPrefix(c.Name, "mcp__aven__")})
+				ev := streamEvent{tool: strings.TrimPrefix(c.Name, "mcp__aven__")}
+				if c.Name == "WebSearch" {
+					ev.toolInput = c.Input
+				}
+				out = append(out, ev)
 			}
 		}
 		return out

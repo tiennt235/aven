@@ -301,7 +301,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
   }
 
   it.skipIf(win)("runs the assistant through the CLI and keeps threads and settings", async () => {
-    expect(await client.getAssistantSettings()).toMatchObject({ cli: "claude-code", model: "", machine: hostname(), remote: false });
+    expect(await client.getAssistantSettings()).toMatchObject({ cli: "claude-code", model: "", machine: hostname(), remote: false, webSearch: true, webFetch: "ask", fetchAllowedHosts: [] });
     const events: AssistantEvent[] = [];
     await client.assistantSend({ text: "which projects do I have?", context: { page: "projects" } }, (e) => events.push(e)).done;
     const first = events[0]!;
@@ -352,6 +352,16 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(await client.getAssistantSettings()).toMatchObject({ cli: "codex", model: "gpt-5" });
     await expect(client.setAssistantSettings({ cli: "gemini" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
     await client.setAssistantSettings({});
+    // Web settings: unset fields keep their value; the allowed sites list is replaced as a whole.
+    expect(await client.setAssistantSettings({ webSearch: false, webFetch: "off", fetchAllowedHosts: { hosts: ["Docs.Python.org", "pkg.go.dev"] } })).toMatchObject({
+      webSearch: false,
+      webFetch: "off",
+      fetchAllowedHosts: ["docs.python.org", "pkg.go.dev"],
+    });
+    expect(await client.setAssistantSettings({ fetchAllowedHosts: { hosts: ["pkg.go.dev"] } })).toMatchObject({ webSearch: false, webFetch: "off", fetchAllowedHosts: ["pkg.go.dev"] });
+    await expect(client.setAssistantSettings({ webFetch: "always" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    await expect(client.resolveAssistantAction("act_1", true, true)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+    await client.setAssistantSettings({ webSearch: true, webFetch: "ask", fetchAllowedHosts: { hosts: [] } });
 
     await client.deleteAssistantThread(threadId);
     expect(await client.listAssistantThreads()).toEqual([]);

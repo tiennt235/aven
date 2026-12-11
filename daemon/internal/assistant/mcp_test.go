@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
@@ -27,13 +29,33 @@ func serveMCP(t *testing.T, call func(ctx context.Context, tool string, args []b
 		}
 		resps = append(resps, r)
 	}
+	// Tool calls answer concurrently: put the responses in request order.
+	order := map[string]int{}
+	for i, l := range lines {
+		var req struct {
+			ID json.RawMessage `json:"id"`
+		}
+		if json.Unmarshal([]byte(l), &req) == nil && len(req.ID) > 0 {
+			order[string(req.ID)] = i
+		} else if !json.Valid([]byte(l)) {
+			order["null"] = i
+		}
+	}
+	key := func(r map[string]any) int {
+		b, _ := json.Marshal(r["id"])
+		return order[string(b)]
+	}
+	sort.SliceStable(resps, func(i, j int) bool { return key(resps[i]) < key(resps[j]) })
 	return resps
 }
 
 func TestMCPProtocol(t *testing.T) {
+	var mu sync.Mutex
 	var calls []string
 	call := func(_ context.Context, tool string, args []byte) (*avenv1.AssistantToolResult, error) {
+		mu.Lock()
 		calls = append(calls, tool+" "+string(args))
+		mu.Unlock()
 		if tool == "list_ports" {
 			return nil, errors.New("no live assistant run: tools only work during a run")
 		}
@@ -66,18 +88,19 @@ func TestMCPProtocol(t *testing.T) {
 		names = append(names, tool["name"].(string))
 		schema := tool["inputSchema"].(map[string]any)
 		// Themes belong to the user's device, not a machine: the theme tools take none.
-		theme := strings.HasSuffix(tool["name"].(string), "_theme")
+		theme := strings.HasSuffix(tool["name"].(string), "_theme") || tool["name"] == approveFetchTool
 		if schema["type"] != "object" || (schema["properties"].(map[string]any)["machine"] == nil) != theme {
 			t.Errorf("schema of %s: %v", tool["name"], schema)
 		}
 	}
 	want := "list_machines,list_projects,list_worktrees,list_agents,get_agent_output,list_sessions,get_pull_request,get_check_log,list_ports,list_profiles,search_notes,read_note," +
-		"create_worktree,start_agent,send_agent_input,stop_agent,restart_agent,create_pull_request,start_port_forward,open_in_app,get_theme,apply_theme,create_theme,save_agent_profile"
+		"create_worktree,start_agent,send_agent_input,stop_agent,restart_agent,create_pull_request,start_port_forward,open_in_app,get_theme,apply_theme,create_theme,save_agent_profile,approve_web_fetch"
 	if strings.Join(names, ",") != want {
 		t.Errorf("tools %v", names)
 	}
 	res := resps[2]["result"].(map[string]any)
 	// The unknown tool never reaches the daemon; missing arguments are {}.
+	sort.Strings(calls)
 	if strings.Join(calls, "|") != `list_agents {"status":"needs_input"}|list_ports {}` {
 		t.Errorf("calls %q", calls)
 	}

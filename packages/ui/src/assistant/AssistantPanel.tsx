@@ -177,7 +177,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
                 run={run}
                 cards={{
                   actionErrors: s.actionErrors,
-                  onResolve: (a, run) => void store.resolveAction(a, run),
+                  onResolve: (a, run, always) => void store.resolveAction(a, run, undefined, always),
                   ...(profiles
                     ? {
                         // Create only when the card said new: a profile saved meanwhile is not overwritten.

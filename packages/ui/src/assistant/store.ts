@@ -406,6 +406,21 @@ export class AssistantStore {
     this.set({ settings, notLoggedIn: cli === this.state.settings?.cli ? this.state.notLoggedIn : false });
   }
 
+  /** Saves the web settings (search on/off, page fetches ask/off, the allowed sites); the rest stays. */
+  async saveWebSettings(web: { webSearch?: boolean; webFetch?: "ask" | "off"; allowedHosts?: string[] }): Promise<void> {
+    const client = this.client;
+    const cur = this.state.settings;
+    if (!client || !cur) throw new Error("Not connected to the daemon");
+    const settings = await client.setAssistantSettings({
+      cli: cur.cli,
+      model: cur.model,
+      webSearch: web.webSearch,
+      webFetch: web.webFetch,
+      fetchAllowedHosts: web.allowedHosts ? { hosts: web.allowedHosts } : undefined,
+    });
+    this.set({ settings });
+  }
+
   // --- runs ---
 
   /** Sends text in the current thread (or a new one). False when a reply is already running there. */
@@ -472,7 +487,7 @@ export class AssistantStore {
    * running at once; the daemon's answer (or another window's event) sets
    * the rest. A second click while it runs does nothing.
    */
-  async resolveAction(a: AssistantAction, run: boolean, apply?: () => Promise<void>): Promise<void> {
+  async resolveAction(a: AssistantAction, run: boolean, apply?: () => Promise<void>, alwaysAllow = false): Promise<void> {
     const client = this.client;
     if (!client || a.status !== AssistantActionStatus.PENDING) return;
     const actionErrors = new Map(this.state.actionErrors);
@@ -503,7 +518,7 @@ export class AssistantStore {
       }
     }
     try {
-      const done = await client.resolveAssistantAction(a.id, run);
+      const done = await client.resolveAssistantAction(a.id, run, alwaysAllow);
       this.upsertAction(done);
       if (theme && run && done.status === AssistantActionStatus.DONE) {
         const err = await runThemeAction(done);

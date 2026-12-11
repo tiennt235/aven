@@ -886,8 +886,9 @@ export class AvenClient {
    * Runs (the stored parameters, as this client) or dismisses a proposed
    * action, and returns its state after. Not pending: returned as it is.
    */
-  resolveAssistantAction(actionId: string, run: boolean): Promise<AssistantAction> {
-    return this.request({ case: "resolveAssistantAction", value: { actionId, run } }, "assistantAction");
+  /** Run or dismiss a card; on a web_fetch card, allow or deny the page (alwaysAllow: and its host from now on). */
+  resolveAssistantAction(actionId: string, run: boolean, alwaysAllow = false): Promise<AssistantAction> {
+    return this.request({ case: "resolveAssistantAction", value: { actionId, run, alwaysAllow } }, "assistantAction");
   }
 
   getAssistantSettings(): Promise<AssistantSettings> {

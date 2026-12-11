@@ -1300,8 +1300,12 @@ func (x *DeleteAssistantThreadRequest) GetThreadId() string {
 type ResolveAssistantActionRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	ActionId string                 `protobuf:"bytes,1,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
-	// true runs the stored parameters, false dismisses the card.
-	Run           bool `protobuf:"varint,2,opt,name=run,proto3" json:"run,omitempty"`
+	// true runs the stored parameters, false dismisses the card. A web_fetch
+	// card (a page the CLI asks to open): run allows it, false denies it.
+	Run bool `protobuf:"varint,2,opt,name=run,proto3" json:"run,omitempty"`
+	// web_fetch cards, with run: also allow the URL's host from now on
+	// (AssistantSettings.fetch_allowed_hosts). Ignored on other cards.
+	AlwaysAllow   bool `protobuf:"varint,3,opt,name=always_allow,json=alwaysAllow,proto3" json:"always_allow,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1346,6 +1350,13 @@ func (x *ResolveAssistantActionRequest) GetActionId() string {
 func (x *ResolveAssistantActionRequest) GetRun() bool {
 	if x != nil {
 		return x.Run
+	}
+	return false
+}
+
+func (x *ResolveAssistantActionRequest) GetAlwaysAllow() bool {
+	if x != nil {
+		return x.AlwaysAllow
 	}
 	return false
 }
@@ -1489,9 +1500,19 @@ type AssistantSettings struct {
 	Machine string `protobuf:"bytes,3,opt,name=machine,proto3" json:"machine,omitempty"`
 	// Read only: this daemon runs on a remote machine (a client paired with
 	// it directly); its assistant sees that machine only.
-	Remote        bool `protobuf:"varint,4,opt,name=remote,proto3" json:"remote,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Remote bool `protobuf:"varint,4,opt,name=remote,proto3" json:"remote,omitempty"`
+	// Claude Code's WebSearch tool, allowed without asking (default true).
+	// Codex runs without web tools.
+	WebSearch bool `protobuf:"varint,5,opt,name=web_search,json=webSearch,proto3" json:"web_search,omitempty"`
+	// Claude Code's WebFetch tool: "ask" (default: every page waits for a
+	// web_fetch card's Allow) or "off" (no WebFetch tool). Empty from a
+	// daemon without web tools.
+	WebFetch string `protobuf:"bytes,6,opt,name=web_fetch,json=webFetch,proto3" json:"web_fetch,omitempty"`
+	// Hosts the user chose "Always allow" for: fetches there open without a
+	// card. Exact host names, lower case.
+	FetchAllowedHosts []string `protobuf:"bytes,7,rep,name=fetch_allowed_hosts,json=fetchAllowedHosts,proto3" json:"fetch_allowed_hosts,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AssistantSettings) Reset() {
@@ -1552,12 +1573,38 @@ func (x *AssistantSettings) GetRemote() bool {
 	return false
 }
 
+func (x *AssistantSettings) GetWebSearch() bool {
+	if x != nil {
+		return x.WebSearch
+	}
+	return false
+}
+
+func (x *AssistantSettings) GetWebFetch() string {
+	if x != nil {
+		return x.WebFetch
+	}
+	return ""
+}
+
+func (x *AssistantSettings) GetFetchAllowedHosts() []string {
+	if x != nil {
+		return x.FetchAllowedHosts
+	}
+	return nil
+}
+
 type SetAssistantSettingsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cli           string                 `protobuf:"bytes,1,opt,name=cli,proto3" json:"cli,omitempty"`
-	Model         string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Cli   string                 `protobuf:"bytes,1,opt,name=cli,proto3" json:"cli,omitempty"`
+	Model string                 `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	// Unset keeps the stored value (clients that predate them).
+	WebSearch *bool   `protobuf:"varint,3,opt,name=web_search,json=webSearch,proto3,oneof" json:"web_search,omitempty"`
+	WebFetch  *string `protobuf:"bytes,4,opt,name=web_fetch,json=webFetch,proto3,oneof" json:"web_fetch,omitempty"`
+	// Set: replaces the allowed hosts list.
+	FetchAllowedHosts *AssistantHostList `protobuf:"bytes,5,opt,name=fetch_allowed_hosts,json=fetchAllowedHosts,proto3" json:"fetch_allowed_hosts,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *SetAssistantSettingsRequest) Reset() {
@@ -1604,6 +1651,71 @@ func (x *SetAssistantSettingsRequest) GetModel() string {
 	return ""
 }
 
+func (x *SetAssistantSettingsRequest) GetWebSearch() bool {
+	if x != nil && x.WebSearch != nil {
+		return *x.WebSearch
+	}
+	return false
+}
+
+func (x *SetAssistantSettingsRequest) GetWebFetch() string {
+	if x != nil && x.WebFetch != nil {
+		return *x.WebFetch
+	}
+	return ""
+}
+
+func (x *SetAssistantSettingsRequest) GetFetchAllowedHosts() *AssistantHostList {
+	if x != nil {
+		return x.FetchAllowedHosts
+	}
+	return nil
+}
+
+type AssistantHostList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hosts         []string               `protobuf:"bytes,1,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssistantHostList) Reset() {
+	*x = AssistantHostList{}
+	mi := &file_aven_v1_assistant_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssistantHostList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssistantHostList) ProtoMessage() {}
+
+func (x *AssistantHostList) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_assistant_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssistantHostList.ProtoReflect.Descriptor instead.
+func (*AssistantHostList) Descriptor() ([]byte, []int) {
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *AssistantHostList) GetHosts() []string {
+	if x != nil {
+		return x.Hosts
+	}
+	return nil
+}
+
 // Internal: `avend mcp` forwards a tool call of a live run. Local socket
 // only; refused unless run_id is live and token is its run token.
 type AssistantToolCallRequest struct {
@@ -1618,7 +1730,7 @@ type AssistantToolCallRequest struct {
 
 func (x *AssistantToolCallRequest) Reset() {
 	*x = AssistantToolCallRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[21]
+	mi := &file_aven_v1_assistant_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1630,7 +1742,7 @@ func (x *AssistantToolCallRequest) String() string {
 func (*AssistantToolCallRequest) ProtoMessage() {}
 
 func (x *AssistantToolCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[21]
+	mi := &file_aven_v1_assistant_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1643,7 +1755,7 @@ func (x *AssistantToolCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantToolCallRequest.ProtoReflect.Descriptor instead.
 func (*AssistantToolCallRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{21}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AssistantToolCallRequest) GetRunId() string {
@@ -1685,7 +1797,7 @@ type AssistantToolResult struct {
 
 func (x *AssistantToolResult) Reset() {
 	*x = AssistantToolResult{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[22]
+	mi := &file_aven_v1_assistant_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1697,7 +1809,7 @@ func (x *AssistantToolResult) String() string {
 func (*AssistantToolResult) ProtoMessage() {}
 
 func (x *AssistantToolResult) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[22]
+	mi := &file_aven_v1_assistant_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1710,7 +1822,7 @@ func (x *AssistantToolResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantToolResult.ProtoReflect.Descriptor instead.
 func (*AssistantToolResult) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{22}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AssistantToolResult) GetText() string {
@@ -1830,23 +1942,37 @@ const file_aven_v1_assistant_proto_rawDesc = "" +
 	"\x19GetAssistantThreadRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\";\n" +
 	"\x1cDeleteAssistantThreadRequest\x12\x1b\n" +
-	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"N\n" +
+	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"q\n" +
 	"\x1dResolveAssistantActionRequest\x12\x1b\n" +
 	"\taction_id\x18\x01 \x01(\tR\bactionId\x12\x10\n" +
-	"\x03run\x18\x02 \x01(\bR\x03run\"6\n" +
+	"\x03run\x18\x02 \x01(\bR\x03run\x12!\n" +
+	"\falways_allow\x18\x03 \x01(\bR\valwaysAllow\"6\n" +
 	"\x17StopAssistantRunRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\":\n" +
 	"\x1bWatchAssistantThreadRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"\x1d\n" +
-	"\x1bGetAssistantSettingsRequest\"m\n" +
+	"\x1bGetAssistantSettingsRequest\"\xd9\x01\n" +
 	"\x11AssistantSettings\x12\x10\n" +
 	"\x03cli\x18\x01 \x01(\tR\x03cli\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x18\n" +
 	"\amachine\x18\x03 \x01(\tR\amachine\x12\x16\n" +
-	"\x06remote\x18\x04 \x01(\bR\x06remote\"E\n" +
+	"\x06remote\x18\x04 \x01(\bR\x06remote\x12\x1d\n" +
+	"\n" +
+	"web_search\x18\x05 \x01(\bR\twebSearch\x12\x1b\n" +
+	"\tweb_fetch\x18\x06 \x01(\tR\bwebFetch\x12.\n" +
+	"\x13fetch_allowed_hosts\x18\a \x03(\tR\x11fetchAllowedHosts\"\xf4\x01\n" +
 	"\x1bSetAssistantSettingsRequest\x12\x10\n" +
 	"\x03cli\x18\x01 \x01(\tR\x03cli\x12\x14\n" +
-	"\x05model\x18\x02 \x01(\tR\x05model\"\x82\x01\n" +
+	"\x05model\x18\x02 \x01(\tR\x05model\x12\"\n" +
+	"\n" +
+	"web_search\x18\x03 \x01(\bH\x00R\twebSearch\x88\x01\x01\x12 \n" +
+	"\tweb_fetch\x18\x04 \x01(\tH\x01R\bwebFetch\x88\x01\x01\x12J\n" +
+	"\x13fetch_allowed_hosts\x18\x05 \x01(\v2\x1a.aven.v1.AssistantHostListR\x11fetchAllowedHostsB\r\n" +
+	"\v_web_searchB\f\n" +
+	"\n" +
+	"_web_fetch\")\n" +
+	"\x11AssistantHostList\x12\x14\n" +
+	"\x05hosts\x18\x01 \x03(\tR\x05hosts\"\x82\x01\n" +
 	"\x18AssistantToolCallRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\x12\x12\n" +
@@ -1876,7 +2002,7 @@ func file_aven_v1_assistant_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_assistant_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_aven_v1_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_aven_v1_assistant_proto_goTypes = []any{
 	(AssistantActionStatus)(0),            // 0: aven.v1.AssistantActionStatus
 	(*AssistantContext)(nil),              // 1: aven.v1.AssistantContext
@@ -1900,8 +2026,9 @@ var file_aven_v1_assistant_proto_goTypes = []any{
 	(*GetAssistantSettingsRequest)(nil),   // 19: aven.v1.GetAssistantSettingsRequest
 	(*AssistantSettings)(nil),             // 20: aven.v1.AssistantSettings
 	(*SetAssistantSettingsRequest)(nil),   // 21: aven.v1.SetAssistantSettingsRequest
-	(*AssistantToolCallRequest)(nil),      // 22: aven.v1.AssistantToolCallRequest
-	(*AssistantToolResult)(nil),           // 23: aven.v1.AssistantToolResult
+	(*AssistantHostList)(nil),             // 22: aven.v1.AssistantHostList
+	(*AssistantToolCallRequest)(nil),      // 23: aven.v1.AssistantToolCallRequest
+	(*AssistantToolResult)(nil),           // 24: aven.v1.AssistantToolResult
 }
 var file_aven_v1_assistant_proto_depIdxs = []int32{
 	1,  // 0: aven.v1.AssistantSendRequest.context:type_name -> aven.v1.AssistantContext
@@ -1921,11 +2048,12 @@ var file_aven_v1_assistant_proto_depIdxs = []int32{
 	7,  // 14: aven.v1.AssistantThreadDetail.thread:type_name -> aven.v1.AssistantThread
 	9,  // 15: aven.v1.AssistantThreadDetail.messages:type_name -> aven.v1.AssistantMessage
 	11, // 16: aven.v1.AssistantThreadDetail.actions:type_name -> aven.v1.AssistantAction
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	22, // 17: aven.v1.SetAssistantSettingsRequest.fetch_allowed_hosts:type_name -> aven.v1.AssistantHostList
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_assistant_proto_init() }
@@ -1942,13 +2070,14 @@ func file_aven_v1_assistant_proto_init() {
 		(*AssistantEvent_Error)(nil),
 		(*AssistantEvent_Stopped)(nil),
 	}
+	file_aven_v1_assistant_proto_msgTypes[20].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_assistant_proto_rawDesc), len(file_aven_v1_assistant_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

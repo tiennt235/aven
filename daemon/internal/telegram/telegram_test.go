@@ -738,3 +738,54 @@ func TestFormatAgentList(t *testing.T) {
 		t.Fatalf("empty: %q", got)
 	}
 }
+
+// A page the assistant wants to open: Allow, Always allow <host> and
+// Dismiss; a blocked fetch says why, with no buttons.
+func TestFetchCard(t *testing.T) {
+	h := newHarness(t)
+	h.pair()
+	h.asst.setReply(func(req *avenv1.AssistantSendRequest, emit func(*avenv1.AssistantEvent) error) error {
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: &avenv1.AssistantAction{
+			Id: "act_fetch1", Tool: "web_fetch", Title: "Open docs.example.com/install?", Status: avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_PENDING,
+			ParamsJson: `{"url":"https://docs.example.com/install?os=linux&a=<b>","host":"docs.example.com","reason":"the install steps"}`,
+		}}})
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: &avenv1.AssistantAction{
+			Id: "act_fetch2", Tool: "web_fetch", Title: "Blocked: 169.254.169.254/latest", Status: avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_FAILED,
+			ParamsJson: `{"url":"http://169.254.169.254/latest","host":"169.254.169.254"}`, Error: "Blocked without asking: it points at a private or local address (169.254.169.254).",
+		}}})
+		_ = emit(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Done{Done: &avenv1.AssistantMessage{Text: "Waiting for you."}}})
+		return nil
+	})
+	h.tg.push(Update{Message: privateMsg(owner, "how do I install it?")})
+	card := h.tg.wait("sendMessage", textHas("<b>Open docs.example.com/install?</b>"))
+	for _, want := range []string{"https://docs.example.com/install?os=linux&amp;a=&lt;b&gt;", "Why: the install steps", "Nothing opens until you allow it"} {
+		if !strings.Contains(card.str("text"), want) {
+			t.Errorf("card lacks %q: %s", want, card.str("text"))
+		}
+	}
+	var labels []string
+	for _, row := range card.buttons() {
+		for _, b := range row {
+			labels = append(labels, b["text"].(string))
+		}
+	}
+	if strings.Join(labels, "|") != "Allow|Always allow docs.example.com|Dismiss" {
+		t.Errorf("buttons %v", labels)
+	}
+	blocked := h.tg.wait("sendMessage", textHas("<b>Blocked: 169.254.169.254/latest</b>"))
+	if len(blocked.buttons()) != 0 || !strings.Contains(blocked.str("text"), "private or local address") {
+		t.Errorf("blocked card %s %v", blocked.str("text"), blocked.buttons())
+	}
+	msg := &Message{MessageID: 7, Chat: Chat{ID: owner.ID}}
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "o", From: owner, Data: card.button("Always allow docs.example.com"), Message: msg}})
+	h.tg.wait("editMessageText", textHas("docs.example.com opens without asking from now on."))
+	res := h.aven.snap().resolved
+	if len(res) != 1 || res[0].GetActionId() != "act_fetch1" || !res[0].GetRun() || !res[0].GetAlwaysAllow() {
+		t.Fatalf("resolved %v", res)
+	}
+	h.tg.push(Update{CallbackQuery: &CallbackQuery{ID: "d", From: owner, Data: card.button("Dismiss"), Message: msg}})
+	h.tg.wait("editMessageText", textHas("Dismissed. The page was not opened."))
+	if res := h.aven.snap().resolved; len(res) != 2 || res[1].GetRun() || res[1].GetAlwaysAllow() {
+		t.Fatalf("dismiss %v", res)
+	}
+}

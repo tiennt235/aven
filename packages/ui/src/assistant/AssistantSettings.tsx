@@ -72,6 +72,7 @@ export function AssistantSettingsSection({ store, kinds }: { store: AssistantSto
         <Icon icon={Sparkles} size={ICON.sm} /> Ask Aven.
       </p>
       {error ? <p className="form-error">{error}</p> : saved ? <p className="quiet" role="status">{saved}</p> : null}
+      {settings.webFetch ? <WebSettings store={store} where={where} /> : null}
       {confirm ? (
         <div className="confirm slim" role="alertdialog" aria-label="Confirm clear">
           <p>Delete every assistant conversation on {where}? This cannot be undone.</p>
@@ -113,6 +114,65 @@ export function AssistantSettingsSection({ store, kinds }: { store: AssistantSto
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Settings › Assistant › Web, per machine like the rest of the section: Claude Code's WebSearch on or off,
+ * page fetches asked on a card or off, and the sites "Always allow" added, each removable. Hidden for a
+ * daemon that predates web tools (empty web_fetch).
+ */
+function WebSettings({ store, where }: { store: AssistantStore; where: string }) {
+  const settings = useSyncExternalStore(store.subscribe, store.getState).settings!;
+  const [error, setError] = useState("");
+  const save = (web: Parameters<AssistantStore["saveWebSettings"]>[0]) => {
+    setError("");
+    store.saveWebSettings(web).catch((e) => setError(describeError(e)));
+  };
+  const hosts = settings.fetchAllowedHosts;
+  const codex = settings.cli === "codex";
+  return (
+    <div className="asst-web-settings">
+      <h3>Web</h3>
+      <p className="quiet">
+        {codex
+          ? "Web search and page fetches are Claude Code tools; with Codex the assistant runs without them."
+          : `The assistant runs Claude Code's own web tools on ${where}. Search results and pages are treated as untrusted text.`}
+      </p>
+      <label className="setting setting-check">
+        <input type="checkbox" checked={settings.webSearch} onChange={(e) => save({ webSearch: e.target.checked })} />
+        <span>Web search</span>
+      </label>
+      <label className="setting">
+        <span>Open web pages</span>
+        <select value={settings.webFetch} onChange={(e) => save({ webFetch: e.target.value as "ask" | "off" })}>
+          <option value="ask">Ask every time</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <p className="quiet">
+        Ask: every page waits for Allow on a card in the thread or in Telegram, and no answer within 5 minutes counts as no. Local network
+        addresses and URLs carrying long codes are refused without asking. Off: the assistant cannot open pages.
+      </p>
+      <div className="setting asst-sites">
+        <span id="asst-sites-label">Allowed sites</span>
+        {hosts.length === 0 ? (
+          <p className="quiet">None. "Always allow" on a page card adds its site here.</p>
+        ) : (
+          <ul aria-labelledby="asst-sites-label">
+            {hosts.map((h) => (
+              <li key={h}>
+                <span className="mono">{h}</span>
+                <button type="button" className="btn ghost small-btn" aria-label={`Remove ${h}`} onClick={() => save({ allowedHosts: hosts.filter((x) => x !== h) })}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {error ? <p className="form-error">{error}</p> : null}
+    </div>
   );
 }
 

@@ -90,6 +90,22 @@ if (params.has("notices")) {
     if (prWt) daemon.setPr(prWt, { ...daemon.prs.get(prWt)!.pullRequest!, checksState: 3 /* SUCCESS */, checksPassed: 6, checksPending: 0 } as never);
   }, 2500);
 }
+// ?assistant=web: a thread with every web_fetch card state (pending with a long URL, allowed, timed out, blocked)
+// and two allowed sites in Settings › Assistant. Open Ask Aven to see it.
+if (params.get("assistant") === "web") {
+  const { AssistantActionStatus } = await import("@aven/protocol");
+  daemon.assistant.setSettings("claude-code", "", { fetchAllowedHosts: { hosts: ["docs.python.org", "pkg.go.dev"] } });
+  const th = daemon.assistant.addThread("How do I install uv on Linux?", [
+    { role: "user", text: "How do I install uv on Linux?" },
+    { role: "assistant", text: "The install page has the current steps. I asked to open it; the card below waits for you." },
+  ]);
+  const long = "https://docs.astral.sh/uv/getting-started/installation/?platform=linux&method=standalone-installer&shell=bash#installing-uv";
+  daemon.assistant.addAction(th.id, 2, { tool: "web_fetch", title: "Open docs.astral.sh/uv/getting-started/installation/?", paramsJson: JSON.stringify({ url: long, host: "docs.astral.sh", reason: "The current install command for Linux and how to update uv afterwards." }) });
+  daemon.assistant.addAction(th.id, 2, { tool: "web_fetch", title: "Open github.com/astral-sh/uv/releases?", status: AssistantActionStatus.DONE, resultJson: JSON.stringify({ summary: "Allowed. github.com opens without asking from now on", always: true }), paramsJson: JSON.stringify({ url: "https://github.com/astral-sh/uv/releases", host: "github.com", reason: "The latest release number." }) });
+  daemon.assistant.addAction(th.id, 2, { tool: "web_fetch", title: "Open pypi.org/project/uv/?", status: AssistantActionStatus.DISMISSED, error: "No answer within 5 minutes, so the page was not opened.", paramsJson: JSON.stringify({ url: "https://pypi.org/project/uv/", host: "pypi.org" }) });
+  daemon.assistant.addAction(th.id, 2, { tool: "web_fetch", title: "Blocked: 169.254.169.254/latest/meta-data/iam/", status: AssistantActionStatus.FAILED, error: "Blocked without asking: it points at a private or local address (169.254.169.254).", paramsJson: JSON.stringify({ url: "http://169.254.169.254/latest/meta-data/iam/", host: "169.254.169.254" }) });
+  localStorage.setItem("aven.assistant", JSON.stringify({ width: 420, threadId: th.id }));
+}
 // ?machine-update=waiting|waiting-error|failed|upgraded|restarted: build-01's avend is older than the host's in that state.
 const machineUpdate = params.get("machine-update");
 if (machineUpdate) {

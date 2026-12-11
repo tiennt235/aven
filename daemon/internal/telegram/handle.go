@@ -523,7 +523,7 @@ func (s *Service) onCallback(ctx context.Context, api *API, q *CallbackQuery) {
 				s.settle(ctx, api, q.Message, "Done: worktree <code>"+esc(worktreeLabel(wt))+"</code>, agent <code>"+shortID(a.GetId())+"</code>. I'll tell you when it needs you.")
 			}
 		}()
-	case "run", "dismiss_action":
+	case "run", "dismiss_action", "allow_fetch", "always_fetch":
 		s.resolveAction(ctx, api, q, cb)
 	default:
 		_ = api.AnswerCallbackQuery(ctx, q.ID, "This button no longer works.")

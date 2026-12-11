@@ -189,7 +189,7 @@ func TestAccessEnableStatusDisable(t *testing.T) {
 		t.Fatalf("enable: %q", out)
 	}
 	// The fixture has no web client: enable and status say so.
-	if code, _, errs := d.aven(ctx, true, "", "access", "enable", "--port", fmt.Sprint(d.port)); code != 0 || !strings.Contains(errs, "no web client") || !strings.Contains(errs, "~/.aven/web") {
+	if code, _, errs := d.aven(ctx, true, "", "access", "enable", "--port", fmt.Sprint(d.port)); code != 0 || !strings.Contains(errs, "no web client") || !strings.Contains(errs, "connect to this machine from the") {
 		t.Fatalf("enable without a web client: %d %q", code, errs)
 	}
 	if _, out, _ := d.aven(ctx, false, "", "access", "status"); !strings.Contains(out, "Web client:     missing") {
@@ -204,7 +204,8 @@ func TestAccessEnableStatusDisable(t *testing.T) {
 	}
 	resp.Body.Close()
 	code, out, errs := d.aven(ctx, false, "", "access", "disable", "--json")
-	if code != 0 || !strings.Contains(out, `"bindAddress": "127.0.0.1"`) {
+	var disabled struct{ BindAddress string }
+	if code != 0 || json.Unmarshal([]byte(out), &disabled) != nil || disabled.BindAddress != "127.0.0.1" {
 		t.Fatalf("disable: %d %q %q", code, out, errs)
 	}
 	if ra := d.status(); ra.Enabled || len(ra.Urls) != 0 {

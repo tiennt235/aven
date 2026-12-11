@@ -785,3 +785,35 @@ func TestActionsAreLogged(t *testing.T) {
 		}
 	}
 }
+
+// A remote serves ~/.aven/web/<version>, else ~/.aven/web, looking on
+// every request: an upload after the daemon started needs no restart.
+func TestWebFallback(t *testing.T) {
+	root := t.TempDir()
+	dir, fallback := filepath.Join(root, "web", "1.0.0"), filepath.Join(root, "web")
+	f := newFixture(t, Options{WebDir: dir, WebFallback: fallback})
+	origin := f.enable()
+	get := func() (int, string) {
+		resp, err := http.Get(origin + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	missing := func() bool { ra, _ := f.svc.RemoteAccess(); return ra.GetWebClientMissing() }
+	if code, _ := get(); code != http.StatusNotFound || !missing() {
+		t.Fatalf("no web client: %d, missing=%v", code, missing())
+	}
+	os.MkdirAll(fallback, 0o755)
+	os.WriteFile(filepath.Join(fallback, "index.html"), []byte("by hand"), 0o644)
+	if code, body := get(); code != 200 || body != "by hand" || missing() {
+		t.Fatalf("fallback: %d %q", code, body)
+	}
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "index.html"), []byte("uploaded"), 0o644)
+	if code, body := get(); code != 200 || body != "uploaded" {
+		t.Fatalf("versioned: %d %q", code, body)
+	}
+}

@@ -42,6 +42,9 @@ type Options struct {
 	// WebDir holds the built web client (apps/web). Empty or missing:
 	// the listener serves RPC and pairing only.
 	WebDir string
+	// WebFallback is served when WebDir has no index.html (each request
+	// looks): ~/.aven/web, where a web client can be put by hand.
+	WebFallback string
 	// AllowLoopback offers loopback addresses as bind addresses. For
 	// tests only; production never binds loopback.
 	AllowLoopback bool

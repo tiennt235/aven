@@ -32,9 +32,8 @@ import (
 const exitInterrupted = 130
 
 const webClientHint = `This daemon has no web client to serve, so a phone opening the URL gets an
-error page. Copy the app's web client to ~/.aven/web on this machine (see
-docs/remote-access.md), e.g. from a Mac with Aven:
-  rsync -a /Applications/Aven.app/Contents/Resources/web/ <this host>:.aven/web/`
+error page. The host uploads it with avend: connect to this machine from the
+Aven app again. See docs/remote-access.md, "Web client on a remote".`
 
 const tailscaleHint = `Install Tailscale on this machine and join your tailnet:
   curl -fsSL https://tailscale.com/install.sh | sh
@@ -267,7 +266,7 @@ func printRemoteAccess(w io.Writer, ra *avenv1.RemoteAccess) {
 		fmt.Fprintf(w, "Not listening:  %s\n", e)
 	}
 	if ra.GetWebClientMissing() {
-		fmt.Fprintln(w, "Web client:     missing (see docs/remote-access.md: copy it to ~/.aven/web)")
+		fmt.Fprintln(w, "Web client:     missing (reconnect from the Aven app; docs/remote-access.md)")
 	}
 	ts := tailscaleAddrs(ra)
 	if len(ts) == 0 {

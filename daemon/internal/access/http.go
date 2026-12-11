@@ -101,19 +101,27 @@ func websocketProtocols(r *http.Request) []string {
 	return out
 }
 
-// hasWebClient reports whether WebDir holds the web client.
-func (s *Service) hasWebClient() bool {
-	if s.opts.WebDir == "" {
-		return false
+// webDir is the directory holding the web client: WebDir, else
+// WebFallback; "" when neither has index.html.
+func (s *Service) webDir() string {
+	for _, d := range []string{s.opts.WebDir, s.opts.WebFallback} {
+		if d == "" {
+			continue
+		}
+		if fi, err := os.Stat(filepath.Join(d, "index.html")); err == nil && !fi.IsDir() {
+			return d
+		}
 	}
-	fi, err := os.Stat(filepath.Join(s.opts.WebDir, "index.html"))
-	return err == nil && !fi.IsDir()
+	return ""
 }
+
+// hasWebClient reports whether there is a web client to serve.
+func (s *Service) hasWebClient() bool { return s.webDir() != "" }
 
 // serveStatic serves the web client from WebDir. Unknown paths without a
 // file extension get index.html, so client-side routes (e.g. /pair) work.
 func (s *Service) serveStatic(w http.ResponseWriter, r *http.Request) {
-	dir := s.opts.WebDir
+	dir := s.webDir()
 	if dir == "" {
 		http.Error(w, "the web client is not installed on this daemon", http.StatusNotFound)
 		return

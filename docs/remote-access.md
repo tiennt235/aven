@@ -50,18 +50,12 @@ none runs, it says to connect to the machine from the Aven app once.
    `~/.aven/shims/aven access status` over SSH. In an Aven terminal on
    that machine `aven` is on `PATH`; in a plain SSH shell use the shim
    (`alias aven=~/.aven/shims/aven`), which runs the daemon's own build.
-2. **Give the daemon the web client.** The phone loads the web client
-   from the daemon it pairs with. The app's own daemon serves the copy in
-   the app bundle; a remote daemon looks in `~/.aven/web`, which Aven does
-   not fill in yet. Copy the app's (same version as the daemon):
-   ```sh
-   # from a Mac with Aven installed
-   rsync -a /Applications/Aven.app/Contents/Resources/web/ <host>:.aven/web/
-   # or from a checkout of this repository
-   pnpm --filter @aven/web build && rsync -a apps/web/dist/ <host>:.aven/web/
-   ```
-   No restart is needed. Until it is there, `status`, `enable` and `pair`
-   say the web client is missing.
+2. **The web client comes along.** The phone loads the web client from
+   the daemon it pairs with. When the host uploads avend to the machine it
+   also uploads the web client it serves itself (the app's
+   `resources/web`), as one gzip tar over the same SSH connection, to
+   `~/.aven/web/<version>/`; the remote daemon serves that directory. See
+   "Web client on a remote" below; nothing to do here.
 3. **Install Tailscale on the machine** and join the tailnet your phone
    is on:
    ```sh
@@ -79,6 +73,36 @@ none runs, it says to connect to the machine from the Aven app once.
 6. **Open the URL on the phone.** Add it to the home screen to use it as
    an app. It works while the Mac is off; it needs the remote machine and
    Tailscale on the phone.
+
+## Web client on a remote
+
+- On connect, after the avend upload, the host packs its web directory
+  into a gzip tar (sorted, no times or owners, so the same files give the
+  same bytes) and compares its sha256 with `~/.aven/web/<version>/.aven-web-sha256`
+  on the remote. A match skips the upload.
+- Otherwise it streams the tar over the SSH channel. The remote checks the
+  sha256 before unpacking (a mismatch is refused and changes nothing),
+  unpacks into a temp directory in `~/.aven/web` and renames it to
+  `<version>`, so a half-done upload never replaces a good one.
+- Then it removes older versions: directories in `~/.aven/web` that have
+  the marker file, except this host's version and the version the
+  remote's daemon runs (an older daemon kept for its running terminals
+  still serves its own).
+- A failed upload does not stop the connection; the host daemon logs it
+  ("remote web client not updated").
+- A host without a web client (a dev build where `apps/web` was not
+  built) uploads none.
+
+The remote daemon serves `~/.aven/web/<its version>/`, else files put in
+`~/.aven/web` itself, and looks on every request, so neither needs a
+restart. Troubleshooting: when `aven access status` says the web client is
+missing, neither has an `index.html`. Connect from the app again, check
+the host daemon's log for "remote web client not updated", or copy a web
+client of the same version by hand into `~/.aven/web`, which uploads and
+pruning never touch:
+```sh
+rsync -a /Applications/Aven.app/Contents/Resources/web/ <host>:.aven/web/
+```
 
 ## Containers: Tailscale userspace networking (Coder workspaces)
 

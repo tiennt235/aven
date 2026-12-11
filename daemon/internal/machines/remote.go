@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -107,6 +108,11 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, progress func(str
 	if err := s.ensureBinary(ctx, client, goos, goarch, bin, progress); err != nil {
 		return nil, err
 	}
+	// The web client for remote access: a failure leaves the remote
+	// without it (or with the version it has), not unreachable.
+	if err := s.ensureWebClient(ctx, client, progress); err != nil {
+		s.logger().Warn("remote web client not updated", "err", err)
+	}
 
 	progress("starting avend")
 	l, sess, info, err := startProxy(ctx, client, bin)
@@ -130,6 +136,12 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, progress func(str
 			if l, sess, info, err = startProxy(ctx, client, bin); err != nil {
 				return nil, err
 			}
+		}
+	}
+
+	if s.opts.WebDir != "" {
+		if err := pruneWebClients(ctx, client, s.opts.Version, info.GetVersion()); err != nil {
+			s.logger().Warn("prune remote web clients", "err", err)
 		}
 	}
 
@@ -217,6 +229,13 @@ func stopRemotePid(ctx context.Context, c *ssh.Client, pid uint32) error {
 	script := fmt.Sprintf(`kill -TERM %[1]d 2>/dev/null || exit 0; i=0; while kill -0 %[1]d 2>/dev/null; do i=$((i+1)); [ $i -gt 100 ] && exit 1; sleep 0.1; done`, pid)
 	_, err := run(ctx, c, script, nil)
 	return err
+}
+
+func (s *Service) logger() *slog.Logger {
+	if s.opts.Log == nil {
+		return slog.New(slog.DiscardHandler)
+	}
+	return s.opts.Log
 }
 
 func (s *Service) dialer() *sshx.Dialer {

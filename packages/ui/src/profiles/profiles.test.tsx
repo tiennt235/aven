@@ -22,7 +22,7 @@ import {
 } from "@aven/protocol";
 import type { CodeEditorProps } from "../editor/types.js";
 import { ProfilesPanel, type ProfilesClient } from "./ProfilesPanel.js";
-import { StartWithProfile, type StartWithProfileClient } from "./StartWithProfile.js";
+import { MACHINE_TARGET, machineTargetLabel, StartWithProfile, type StartWithProfileClient } from "./StartWithProfile.js";
 import { emptyDraft, emptyMcp, fromDraft, toDraft } from "./draft.js";
 
 // Monaco does not run in jsdom: a textarea stands in for the lazy editor.
@@ -653,17 +653,74 @@ describe("StartWithProfile", () => {
     const started = vi.fn();
     render(<StartWithProfile client={c} worktreeId="wt_feat" onStarted={started} />);
     const form = await screen.findByRole("form", { name: "Start a saved agent" });
-    const wt = within(form).getByRole("combobox", { name: "Worktree" }) as HTMLSelectElement;
-    await waitFor(() => expect(wt.options).toHaveLength(2));
-    // Main checkout first; the given worktree is preselected.
-    expect([...wt.options].map((o) => o.textContent)).toEqual(["aven / main", "aven / feat"]);
+    const wt = within(form).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement;
+    await waitFor(() => expect(wt.options).toHaveLength(3));
+    // The machine first, then the main checkout; the given worktree is preselected (opened from a worktree).
+    expect([...wt.options].map((o) => o.textContent)).toEqual(["This machine · home folder", "aven / main", "aven / feat"]);
     expect(wt.value).toBe("wt_feat");
 
     fireEvent.change(within(form).getByRole("combobox", { name: "Agent" }), { target: { value: "reviewer" } });
-    fireEvent.change(within(form).getByLabelText("Prompt"), { target: { value: "  look at auth  " } });
+    fireEvent.change(within(form).getByLabelText("Task for this run (optional)"), { target: { value: "  look at auth  " } });
     fireEvent.click(within(form).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(started).toHaveBeenCalledTimes(1));
     expect(c.started[0]).toMatchObject({ worktreeId: "wt_feat", profile: "reviewer", kind: "claude-code", prompt: "look at auth" });
+    expect(c.started[0]!.instant).toBeFalsy();
+  });
+
+  it("runs machine-wide by default: an instant agent in the home folder", async () => {
+    const c = new FakeProfiles("memory-cleanup");
+    const started = vi.fn();
+    render(<StartWithProfile client={c} profile="memory-cleanup" machine={{ name: "delulu", host: true }} onStarted={started} />);
+    const form = await screen.findByRole("form", { name: "Start a saved agent" });
+    const where = within(form).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement;
+    await waitFor(() => expect(where.options).toHaveLength(3));
+    expect(where.value).toBe(MACHINE_TARGET);
+    expect(where.selectedOptions[0]!.textContent).toBe("This computer (delulu) · home folder");
+    expect(within(form).getByText(/Opens in the instant-session window/)).toBeTruthy();
+    // Cmd/Ctrl+Enter in the task starts it.
+    const task = within(form).getByLabelText("Task for this run (optional)");
+    fireEvent.change(task, { target: { value: "free 2 GB" } });
+    fireEvent.keyDown(task, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(started).toHaveBeenCalledTimes(1));
+    expect(c.started[0]).toMatchObject({ instant: true, cwd: "", profile: "memory-cleanup", prompt: "free 2 GB" });
+    expect(c.started[0]!.worktreeId).toBeFalsy();
+  });
+
+  it("names a remote machine in its option", () => {
+    expect(machineTargetLabel({ name: "build-01", host: false })).toBe("build-01 · home folder");
+    expect(machineTargetLabel({ name: "This computer", host: true })).toBe("This computer · home folder");
+  });
+
+  it("shows the profile's starting prompt read-only and says the task goes after it", async () => {
+    const c = new FakeProfiles();
+    c.put(create(AgentProfileSchema, { name: "reviewer", kind: "claude-code", path: `${DIR}/reviewer.yaml`, initialPrompt: "Review the branch.\nBe brief." }));
+    render(<StartWithProfile client={c} />);
+    const form = await screen.findByRole("form", { name: "Start a saved agent" });
+    const box = await within(form).findByText("Starting prompt, sent first");
+    const details = box.closest("details")!;
+    expect(details.open).toBe(false);
+    expect(within(details).getByText("Review the branch.", { selector: ".starting-prompt-line" })).toBeTruthy();
+    expect(details.querySelector("pre")!.textContent).toBe("Review the branch.\nBe brief.");
+    const task = within(form).getByLabelText("Task for this run (optional)");
+    expect(document.getElementById(task.getAttribute("aria-describedby")!)!.textContent).toMatch(/^Sent after reviewer's starting prompt\. This run only/);
+  });
+
+  it("says nothing about a starting prompt when the profile has none", async () => {
+    render(<StartWithProfile client={new FakeProfiles("ci-fixer")} />);
+    const form = await screen.findByRole("form", { name: "Start a saved agent" });
+    await waitFor(() => expect((within(form).getByRole("combobox", { name: "Agent" }) as HTMLSelectElement).value).toBe("ci-fixer"));
+    expect(within(form).queryByText(/starting prompt/i)).toBeNull();
+    expect(within(form).getByText(/This run only, not saved/)).toBeTruthy();
+  });
+
+  it("does not offer the machine to a profile that makes its own worktree", async () => {
+    const c = new FakeProfiles();
+    c.put(create(AgentProfileSchema, { name: "brancher", kind: "claude-code", path: `${DIR}/brancher.yaml`, newWorktree: true }));
+    render(<StartWithProfile client={c} />);
+    const form = await screen.findByRole("form", { name: "Start a saved agent" });
+    const where = within(form).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement;
+    await waitFor(() => expect(where.value).toBe("wt_main"));
+    expect(where.options[0]!.disabled).toBe(true);
   });
 
   it("says so when there are no saved agents", async () => {

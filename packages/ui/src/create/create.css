@@ -64,3 +64,19 @@
   .agent-banner.setup-wait .grow { flex: 1 1 calc(100% - 24px); }
   .agent-banner.setup-wait .row { margin-left: 20px; flex-wrap: wrap; }
 }
+
+/* Start a saved agent: the profile's starting prompt, read-only, before this run's task. */
+.starting-prompt { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.starting-prompt > summary {
+  display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); cursor: pointer; list-style: none;
+}
+.starting-prompt > summary .caret { margin-top: 1px; }
+.starting-prompt[open] > summary .caret { transform: rotate(90deg); }
+.starting-prompt-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.starting-prompt > summary::-webkit-details-marker { display: none; }
+.starting-prompt-line { font-size: var(--text-xs); color: var(--foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.starting-prompt[open] .starting-prompt-line { display: none; }
+.starting-prompt-text {
+  margin: 0; padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 14px + var(--space-3)); max-height: 160px; overflow: auto;
+  font-family: var(--font-code); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere;
+}

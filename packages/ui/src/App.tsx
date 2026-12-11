@@ -231,6 +231,8 @@ export function App({
   const { selectMachine } = nav;
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
     if (machineId === HOST && !worktreeId) return setInstant((i) => ({ sessionId, seq: (i?.seq ?? 0) + 1 }));
+    // A remote machine's instant session has no window here: the instant window shows this computer's only.
+    if (!worktreeId) return;
     // A tab closed with "Keep running in background" comes back when the session is opened.
     showTab(sessionId);
     nav.openWorktree(machineId, worktreeId, sessionId);
@@ -870,6 +872,7 @@ export function App({
             worktree={worktree}
             project={state.projects.get(worktree.projectId)}
             layoutKey={`${machine}/${worktree.id}`}
+            machine={{ name: machineLabel(machine), host: machine === HOST }}
             graphKey={`${machine}/${worktree.projectId}`}
             onOpenElsewhere={(wt, id) => openSession(machine, wt, id)}
             activeSessionId={tabs[`${machine}/${worktree.id}`]}

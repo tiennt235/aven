@@ -388,6 +388,10 @@ export class Store {
     await this.need().disconnectMachine(id, false);
   }
 
+  async restartMachineDaemon(id: string): Promise<void> {
+    this.put("machines", await this.need().restartMachineDaemon(id));
+  }
+
   async removeMachine(id: string): Promise<void> {
     await this.need().removeMachine(id);
     this.drop("machines", id);

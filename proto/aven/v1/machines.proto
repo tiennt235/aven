@@ -23,6 +23,44 @@ message Machine {
   string arch = 9;
   string daemon_version = 10;
   int64 created_at_unix_ms = 11;
+  // Set while the machine's avend is older than the host's (waiting, or a
+  // restart that came back old) and for a while after an in-place update.
+  RemoteDaemonUpdate daemon_update = 12;
+}
+
+// How a connected machine's avend moves to the host's version. On connect
+// an older daemon is replaced when nothing runs in it, else asked to
+// upgrade in place (upgrade_daemon, terminals and agents kept); when it
+// cannot (it predates the call, or the hand-off failed) it keeps running
+// and the host counts its terminals and agents every 30 s, restarting it
+// on the new build once none runs.
+message RemoteDaemonUpdate {
+  RemoteDaemonUpdateState state = 1;
+  // The version the host uploaded, which the machine moves to.
+  string to_version = 2;
+  // The version the machine ran before (upgraded) or runs (waiting, failed).
+  string from_version = 3;
+  // Waiting: running in the old daemon, stopped by a restart.
+  uint32 terminals = 4;
+  uint32 agents = 5;
+  // Waiting: why it was not updated in place ("" when the daemon predates
+  // in-place updates). Failed: what went wrong.
+  string error = 6;
+  // Upgraded: the same process took over, so terminals and agents kept
+  // running; lost names what it could not carry over.
+  bool kept = 7;
+  repeated string lost = 8;
+  int64 at_unix_ms = 9;
+}
+
+enum RemoteDaemonUpdateState {
+  REMOTE_DAEMON_UPDATE_STATE_UNSPECIFIED = 0;
+  // Old daemon kept until its last terminal and agent end.
+  REMOTE_DAEMON_UPDATE_STATE_WAITING = 1;
+  // Updated in place on this connection.
+  REMOTE_DAEMON_UPDATE_STATE_UPGRADED = 2;
+  // A restart came back with the old version; not retried by itself.
+  REMOTE_DAEMON_UPDATE_STATE_FAILED = 3;
 }
 
 enum MachineKind {
@@ -133,6 +171,14 @@ message DisconnectMachineRequest {
   string machine_id = 1;
   // Also stop the remote avend (ends its terminals and agents).
   bool stop_remote_daemon = 2;
+}
+
+// Restarts a connected machine's avend on the host's version now, which
+// stops its terminals and agents. Only while its update waits or failed
+// (FAILED_PRECONDITION otherwise). Answered with machine; the machine
+// reconnects in the background.
+message RestartMachineDaemonRequest {
+  string machine_id = 1;
 }
 
 // Host entries from ~/.ssh/config, to offer when adding a machine.

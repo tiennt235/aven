@@ -23,6 +23,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sshx"
 	"github.com/tiennt235/aven/daemon/internal/store"
+	"golang.org/x/crypto/ssh"
 )
 
 // Options configures the service.
@@ -55,6 +56,12 @@ type Service struct {
 
 	// Coder workspace start: how often to poll and how long to wait.
 	coderPoll, coderStartTimeout time.Duration
+	// How often a waiting remote daemon's sessions are counted (update.go).
+	drainPoll time.Duration
+	// Tests: replace the remote daemon stop, and run before the recount
+	// that precedes an automatic restart.
+	stopPid       func(ctx context.Context, c *ssh.Client, pid uint32) error
+	beforeRestart func()
 
 	// base is cancelled by Close; supervisors run under it.
 	base     context.Context
@@ -72,6 +79,11 @@ type status struct {
 	info   *avenv1.GetInfoResponse // last remote get_info
 	remote *remote                 // nil unless connected
 	sup    *supervisor             // nil unless meant to be connected
+	// update: how the remote daemon moves to this host's version (nil:
+	// nothing to say); memo: what earlier connections learnt about it.
+	update     *avenv1.RemoteDaemonUpdate
+	memo       upgradeMemo
+	restarting bool // restartDaemon runs
 }
 
 // supervisor keeps one machine connected, reconnecting with backoff.
@@ -99,7 +111,7 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, opts Options) (*Ser
 	}
 	base, stop := context.WithCancel(context.Background())
 	s := &Service{db: db, bus: bus, opts: opts, sshDir: sshDir, base: base, stopBase: stop, state: map[string]*status{},
-		coderPoll: 3 * time.Second, coderStartTimeout: 10 * time.Minute}
+		coderPoll: 3 * time.Second, coderStartTimeout: 10 * time.Minute, drainPoll: defaultDrainPoll}
 	recs, err := s.records(ctx)
 	if err != nil {
 		return nil, err
@@ -136,6 +148,10 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Unary("disconnect_machine", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		req := f.GetDisconnectMachine()
 		m, err := s.Disconnect(ctx, req.GetMachineId(), req.GetStopRemoteDaemon())
+		return machineFrame(m), err
+	})
+	srv.Unary("restart_machine_daemon", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		m, err := s.RestartDaemon(ctx, f.GetRestartMachineDaemon().GetMachineId())
 		return machineFrame(m), err
 	})
 	srv.Unary("list_ssh_config_hosts", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
@@ -386,6 +402,9 @@ func (st *status) view() *avenv1.Machine {
 	if st.info != nil {
 		m.Os, m.Arch, m.DaemonVersion = st.info.GetOs(), st.info.GetArch(), st.info.GetVersion()
 	}
+	if st.update != nil {
+		m.DaemonUpdate = proto.Clone(st.update).(*avenv1.RemoteDaemonUpdate)
+	}
 	return m
 }
 
@@ -425,6 +444,44 @@ func (s *Service) startLocked(st *status) {
 	go s.supervise(ctx, st, sup)
 }
 
+// connected runs while rem is st's connection, until it drops or ctx ends:
+// it drains an old daemon that waits to update, and lets an in-place
+// update's notice go after a while.
+func (s *Service) connected(ctx context.Context, st *status, rem *remote) {
+	var tick <-chan time.Time
+	switch rem.update.GetState() {
+	case avenv1.RemoteDaemonUpdateState_REMOTE_DAEMON_UPDATE_STATE_WAITING:
+		t := time.NewTicker(s.drainPoll)
+		defer t.Stop()
+		tick = t.C
+	case avenv1.RemoteDaemonUpdateState_REMOTE_DAEMON_UPDATE_STATE_UPGRADED:
+		t := time.NewTimer(upgradedFor)
+		defer t.Stop()
+		tick = t.C
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-rem.link.done:
+			return
+		case <-tick:
+		}
+		if rem.update.GetState() == avenv1.RemoteDaemonUpdateState_REMOTE_DAEMON_UPDATE_STATE_UPGRADED {
+			s.mu.Lock()
+			if st.update == rem.update {
+				st.update = nil
+			}
+			m := st.view()
+			s.mu.Unlock()
+			s.publish(m)
+			tick = nil
+			continue
+		}
+		s.drain(ctx, st, rem)
+	}
+}
+
 // supervise connects st's machine and reconnects whenever the connection
 // drops, until ctx is cancelled or a failure needs the user to act.
 func (s *Service) supervise(ctx context.Context, st *status, sup *supervisor) {
@@ -444,7 +501,13 @@ func (s *Service) supervise(ctx context.Context, st *status, sup *supervisor) {
 	backoff := time.Second
 	for ctx.Err() == nil {
 		progress := func(d string) { s.setState(id, avenv1.MachineState_MACHINE_STATE_CONNECTING, d) }
-		rem, err := s.dialRemote(ctx, st.rec, progress)
+		s.mu.Lock()
+		memo := st.memo
+		s.mu.Unlock()
+		rem, err := s.dialRemote(ctx, st.rec, &memo, progress)
+		s.mu.Lock()
+		st.memo = memo
+		s.mu.Unlock()
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -466,23 +529,25 @@ func (s *Service) supervise(ctx context.Context, st *status, sup *supervisor) {
 
 		backoff = time.Second
 		s.mu.Lock()
-		st.remote, st.info = rem, rem.info
+		st.remote, st.info, st.update = rem, rem.info, rem.update
 		s.mu.Unlock()
 		s.setState(id, avenv1.MachineState_MACHINE_STATE_CONNECTED, "")
 		settled()
 
-		select {
-		case <-ctx.Done():
-		case <-rem.link.done:
-		}
+		s.connected(ctx, st, rem)
 		rem.close()
 		s.mu.Lock()
-		st.remote = nil
+		st.remote, st.update = nil, nil // the next connection says again
+		restarting := st.memo.restarted
 		s.mu.Unlock()
 		if ctx.Err() != nil {
 			return
 		}
-		s.setState(id, avenv1.MachineState_MACHINE_STATE_CONNECTING, "connection lost; reconnecting")
+		detail := "connection lost; reconnecting"
+		if restarting {
+			detail = "restarting avend"
+		}
+		s.setState(id, avenv1.MachineState_MACHINE_STATE_CONNECTING, detail)
 		select {
 		case <-ctx.Done():
 			return

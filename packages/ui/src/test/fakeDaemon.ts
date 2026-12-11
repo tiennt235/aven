@@ -31,6 +31,8 @@ import {
   WorktreeInfoSchema,
   MachineKind,
   MachineSchema,
+  RemoteDaemonUpdateSchema,
+  RemoteDaemonUpdateState,
   MachineState,
   PullRequestSchema,
   PullRequestState,
@@ -240,6 +242,8 @@ export class FakeDaemon {
 
   // --- remote machines (M3), host daemon only ---
   readonly machines = new Map<string, Machine>();
+  /** Machines whose avend restart_machine_daemon was asked for, in order. */
+  readonly restarts: string[] = [];
   /** The daemon running on each machine, reached by frames with `machine` set. */
   readonly remotes = new Map<string, FakeDaemon>();
   sshHosts: SshConfigHost[] = [];
@@ -622,10 +626,20 @@ export class FakeDaemon {
       stateDetail: detail,
       os: connected ? "linux" : m.os,
       arch: connected ? "amd64" : m.arch,
-      daemonVersion: connected ? "0.1.0-fake" : m.daemonVersion,
+      daemonVersion: connected ? m.daemonVersion || "0.1.0-fake" : m.daemonVersion,
+      daemonUpdate: connected ? m.daemonUpdate : undefined,
     });
     this.machines.set(id, next);
     if (!connected && remote) remote.dropForwarded("machine disconnected");
+    this.emit({ case: "machineUpserted", value: next });
+  }
+
+  /** Sets the machine's avend version and how it moves to the host's (undefined: nothing to say). */
+  setMachineUpdate(id: string, daemonVersion: string, update?: MessageInitShape<typeof RemoteDaemonUpdateSchema>): void {
+    const m = this.machines.get(id);
+    if (!m) return;
+    const next = create(MachineSchema, { ...m, daemonVersion, daemonUpdate: update ? create(RemoteDaemonUpdateSchema, update) : undefined });
+    this.machines.set(id, next);
     this.emit({ case: "machineUpserted", value: next });
   }
 
@@ -1318,6 +1332,17 @@ export class FakeDaemon {
         if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");
         this.connectMachine(x.value.machineId);
         return { case: "machine", value: this.machines.get(x.value.machineId)! };
+      }
+      case "restartMachineDaemon": {
+        const m = this.machines.get(x.value.machineId);
+        if (m?.state !== MachineState.CONNECTED) throw new Fail(ErrorCode.NOT_FOUND, "machine is not connected");
+        const u = m.daemonUpdate;
+        if (u?.state !== RemoteDaemonUpdateState.WAITING && u?.state !== RemoteDaemonUpdateState.FAILED) {
+          throw new Fail(ErrorCode.FAILED_PRECONDITION, `avend on ${m.name} already runs this version`);
+        }
+        this.restarts.push(m.id);
+        this.setMachineUpdate(m.id, u.toVersion);
+        return { case: "machine", value: this.machines.get(m.id)! };
       }
       case "disconnectMachine": {
         if (!this.machines.has(x.value.machineId)) throw new Fail(ErrorCode.NOT_FOUND, "machine not found");

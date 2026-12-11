@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/machines.proto.
  */
 export const file_aven_v1_machines: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL21hY2hpbmVzLnByb3RvEgdhdmVuLnYxIqUCCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIgoEa2luZBgDIAEoDjIULmF2ZW4udjEuTWFjaGluZUtpbmQSIQoDc3NoGAQgASgLMhIuYXZlbi52MS5Tc2hUYXJnZXRIABIlCgVjb2RlchgFIAEoCzIULmF2ZW4udjEuQ29kZXJUYXJnZXRIABIkCgVzdGF0ZRgGIAEoDjIVLmF2ZW4udjEuTWFjaGluZVN0YXRlEhQKDHN0YXRlX2RldGFpbBgHIAEoCRIKCgJvcxgIIAEoCRIMCgRhcmNoGAkgASgJEhYKDmRhZW1vbl92ZXJzaW9uGAogASgJEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgLIAEoA0IICgZ0YXJnZXQiTAoJU3NoVGFyZ2V0EgwKBGhvc3QYASABKAkSDAoEdXNlchgCIAEoCRIMCgRwb3J0GAMgASgNEhUKDWlkZW50aXR5X2ZpbGUYBCABKAkiRwoLQ29kZXJUYXJnZXQSFgoOZGVwbG95bWVudF91cmwYASABKAkSEQoJd29ya3NwYWNlGAIgASgJEg0KBWFnZW50GAMgASgJIl0KC0NvZGVyU3RhdHVzEhUKDWF1dGhlbnRpY2F0ZWQYASABKAgSFgoOZGVwbG95bWVudF91cmwYAiABKAkSEAoIdXNlcm5hbWUYAyABKAkSDQoFZXJyb3IYBCABKAkiFwoVR2V0Q29kZXJTdGF0dXNSZXF1ZXN0Ip4BCg5Db2RlcldvcmtzcGFjZRIKCgJpZBgBIAEoCRINCgVvd25lchgCIAEoCRIMCgRuYW1lGAMgASgJEhAKCHRlbXBsYXRlGAQgASgJEi0KBnN0YXR1cxgFIAEoDjIdLmF2ZW4udjEuQ29kZXJXb3Jrc3BhY2VTdGF0dXMSDgoGYWdlbnRzGAYgAygJEhIKCm1hY2hpbmVfaWQYByABKAkiQQoSQ29kZXJXb3Jrc3BhY2VMaXN0EisKCndvcmtzcGFjZXMYASADKAsyFy5hdmVuLnYxLkNvZGVyV29ya3NwYWNlIhwKGkxpc3RDb2RlcldvcmtzcGFjZXNSZXF1ZXN0Ii8KGlN0YXJ0Q29kZXJXb3Jrc3BhY2VSZXF1ZXN0EhEKCXdvcmtzcGFjZRgBIAEoCSIuChlTdG9wQ29kZXJXb3Jrc3BhY2VSZXF1ZXN0EhEKCXdvcmtzcGFjZRgBIAEoCSIxCgtNYWNoaW5lTGlzdBIiCghtYWNoaW5lcxgBIAMoCzIQLmF2ZW4udjEuTWFjaGluZSIVChNMaXN0TWFjaGluZXNSZXF1ZXN0IoYBChFBZGRNYWNoaW5lUmVxdWVzdBIMCgRuYW1lGAEgASgJEiEKA3NzaBgCIAEoCzISLmF2ZW4udjEuU3NoVGFyZ2V0SAASJQoFY29kZXIYAyABKAsyFC5hdmVuLnYxLkNvZGVyVGFyZ2V0SAASDwoHY29ubmVjdBgEIAEoCEIICgZ0YXJnZXQiKgoUUmVtb3ZlTWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCSIrChVDb25uZWN0TWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCSJKChhEaXNjb25uZWN0TWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCRIaChJzdG9wX3JlbW90ZV9kYWVtb24YAiABKAgiTAoNU3NoQ29uZmlnSG9zdBINCgVhbGlhcxgBIAEoCRIQCghob3N0bmFtZRgCIAEoCRIMCgR1c2VyGAMgASgJEgwKBHBvcnQYBCABKA0iOgoRU3NoQ29uZmlnSG9zdExpc3QSJQoFaG9zdHMYASADKAsyFi5hdmVuLnYxLlNzaENvbmZpZ0hvc3QiGwoZTGlzdFNzaENvbmZpZ0hvc3RzUmVxdWVzdCpZCgtNYWNoaW5lS2luZBIcChhNQUNISU5FX0tJTkRfVU5TUEVDSUZJRUQQABIUChBNQUNISU5FX0tJTkRfU1NIEAESFgoSTUFDSElORV9LSU5EX0NPREVSEAIqoQEKDE1hY2hpbmVTdGF0ZRIdChlNQUNISU5FX1NUQVRFX1VOU1BFQ0lGSUVEEAASHgoaTUFDSElORV9TVEFURV9ESVNDT05ORUNURUQQARIcChhNQUNISU5FX1NUQVRFX0NPTk5FQ1RJTkcQAhIbChdNQUNISU5FX1NUQVRFX0NPTk5FQ1RFRBADEhcKE01BQ0hJTkVfU1RBVEVfRVJST1IQBCqVAgoUQ29kZXJXb3Jrc3BhY2VTdGF0dXMSJgoiQ09ERVJfV09SS1NQQUNFX1NUQVRVU19VTlNQRUNJRklFRBAAEiMKH0NPREVSX1dPUktTUEFDRV9TVEFUVVNfU1RBUlRJTkcQARIiCh5DT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX1JVTk5JTkcQAhIjCh9DT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX1NUT1BQSU5HEAMSIgoeQ09ERVJfV09SS1NQQUNFX1NUQVRVU19TVE9QUEVEEAQSIQodQ09ERVJfV09SS1NQQUNFX1NUQVRVU19GQUlMRUQQBRIgChxDT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX09USEVSEAZCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
+  fileDesc("ChZhdmVuL3YxL21hY2hpbmVzLnByb3RvEgdhdmVuLnYxItkCCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIgoEa2luZBgDIAEoDjIULmF2ZW4udjEuTWFjaGluZUtpbmQSIQoDc3NoGAQgASgLMhIuYXZlbi52MS5Tc2hUYXJnZXRIABIlCgVjb2RlchgFIAEoCzIULmF2ZW4udjEuQ29kZXJUYXJnZXRIABIkCgVzdGF0ZRgGIAEoDjIVLmF2ZW4udjEuTWFjaGluZVN0YXRlEhQKDHN0YXRlX2RldGFpbBgHIAEoCRIKCgJvcxgIIAEoCRIMCgRhcmNoGAkgASgJEhYKDmRhZW1vbl92ZXJzaW9uGAogASgJEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgLIAEoAxIyCg1kYWVtb25fdXBkYXRlGAwgASgLMhsuYXZlbi52MS5SZW1vdGVEYWVtb25VcGRhdGVCCAoGdGFyZ2V0ItEBChJSZW1vdGVEYWVtb25VcGRhdGUSLwoFc3RhdGUYASABKA4yIC5hdmVuLnYxLlJlbW90ZURhZW1vblVwZGF0ZVN0YXRlEhIKCnRvX3ZlcnNpb24YAiABKAkSFAoMZnJvbV92ZXJzaW9uGAMgASgJEhEKCXRlcm1pbmFscxgEIAEoDRIOCgZhZ2VudHMYBSABKA0SDQoFZXJyb3IYBiABKAkSDAoEa2VwdBgHIAEoCBIMCgRsb3N0GAggAygJEhIKCmF0X3VuaXhfbXMYCSABKAMiTAoJU3NoVGFyZ2V0EgwKBGhvc3QYASABKAkSDAoEdXNlchgCIAEoCRIMCgRwb3J0GAMgASgNEhUKDWlkZW50aXR5X2ZpbGUYBCABKAkiRwoLQ29kZXJUYXJnZXQSFgoOZGVwbG95bWVudF91cmwYASABKAkSEQoJd29ya3NwYWNlGAIgASgJEg0KBWFnZW50GAMgASgJIl0KC0NvZGVyU3RhdHVzEhUKDWF1dGhlbnRpY2F0ZWQYASABKAgSFgoOZGVwbG95bWVudF91cmwYAiABKAkSEAoIdXNlcm5hbWUYAyABKAkSDQoFZXJyb3IYBCABKAkiFwoVR2V0Q29kZXJTdGF0dXNSZXF1ZXN0Ip4BCg5Db2RlcldvcmtzcGFjZRIKCgJpZBgBIAEoCRINCgVvd25lchgCIAEoCRIMCgRuYW1lGAMgASgJEhAKCHRlbXBsYXRlGAQgASgJEi0KBnN0YXR1cxgFIAEoDjIdLmF2ZW4udjEuQ29kZXJXb3Jrc3BhY2VTdGF0dXMSDgoGYWdlbnRzGAYgAygJEhIKCm1hY2hpbmVfaWQYByABKAkiQQoSQ29kZXJXb3Jrc3BhY2VMaXN0EisKCndvcmtzcGFjZXMYASADKAsyFy5hdmVuLnYxLkNvZGVyV29ya3NwYWNlIhwKGkxpc3RDb2RlcldvcmtzcGFjZXNSZXF1ZXN0Ii8KGlN0YXJ0Q29kZXJXb3Jrc3BhY2VSZXF1ZXN0EhEKCXdvcmtzcGFjZRgBIAEoCSIuChlTdG9wQ29kZXJXb3Jrc3BhY2VSZXF1ZXN0EhEKCXdvcmtzcGFjZRgBIAEoCSIxCgtNYWNoaW5lTGlzdBIiCghtYWNoaW5lcxgBIAMoCzIQLmF2ZW4udjEuTWFjaGluZSIVChNMaXN0TWFjaGluZXNSZXF1ZXN0IoYBChFBZGRNYWNoaW5lUmVxdWVzdBIMCgRuYW1lGAEgASgJEiEKA3NzaBgCIAEoCzISLmF2ZW4udjEuU3NoVGFyZ2V0SAASJQoFY29kZXIYAyABKAsyFC5hdmVuLnYxLkNvZGVyVGFyZ2V0SAASDwoHY29ubmVjdBgEIAEoCEIICgZ0YXJnZXQiKgoUUmVtb3ZlTWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCSIrChVDb25uZWN0TWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCSJKChhEaXNjb25uZWN0TWFjaGluZVJlcXVlc3QSEgoKbWFjaGluZV9pZBgBIAEoCRIaChJzdG9wX3JlbW90ZV9kYWVtb24YAiABKAgiMQobUmVzdGFydE1hY2hpbmVEYWVtb25SZXF1ZXN0EhIKCm1hY2hpbmVfaWQYASABKAkiTAoNU3NoQ29uZmlnSG9zdBINCgVhbGlhcxgBIAEoCRIQCghob3N0bmFtZRgCIAEoCRIMCgR1c2VyGAMgASgJEgwKBHBvcnQYBCABKA0iOgoRU3NoQ29uZmlnSG9zdExpc3QSJQoFaG9zdHMYASADKAsyFi5hdmVuLnYxLlNzaENvbmZpZ0hvc3QiGwoZTGlzdFNzaENvbmZpZ0hvc3RzUmVxdWVzdCq9AQoXUmVtb3RlRGFlbW9uVXBkYXRlU3RhdGUSKgomUkVNT1RFX0RBRU1PTl9VUERBVEVfU1RBVEVfVU5TUEVDSUZJRUQQABImCiJSRU1PVEVfREFFTU9OX1VQREFURV9TVEFURV9XQUlUSU5HEAESJwojUkVNT1RFX0RBRU1PTl9VUERBVEVfU1RBVEVfVVBHUkFERUQQAhIlCiFSRU1PVEVfREFFTU9OX1VQREFURV9TVEFURV9GQUlMRUQQAypZCgtNYWNoaW5lS2luZBIcChhNQUNISU5FX0tJTkRfVU5TUEVDSUZJRUQQABIUChBNQUNISU5FX0tJTkRfU1NIEAESFgoSTUFDSElORV9LSU5EX0NPREVSEAIqoQEKDE1hY2hpbmVTdGF0ZRIdChlNQUNISU5FX1NUQVRFX1VOU1BFQ0lGSUVEEAASHgoaTUFDSElORV9TVEFURV9ESVNDT05ORUNURUQQARIcChhNQUNISU5FX1NUQVRFX0NPTk5FQ1RJTkcQAhIbChdNQUNISU5FX1NUQVRFX0NPTk5FQ1RFRBADEhcKE01BQ0hJTkVfU1RBVEVfRVJST1IQBCqVAgoUQ29kZXJXb3Jrc3BhY2VTdGF0dXMSJgoiQ09ERVJfV09SS1NQQUNFX1NUQVRVU19VTlNQRUNJRklFRBAAEiMKH0NPREVSX1dPUktTUEFDRV9TVEFUVVNfU1RBUlRJTkcQARIiCh5DT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX1JVTk5JTkcQAhIjCh9DT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX1NUT1BQSU5HEAMSIgoeQ09ERVJfV09SS1NQQUNFX1NUQVRVU19TVE9QUEVEEAQSIQodQ09ERVJfV09SS1NQQUNFX1NUQVRVU19GQUlMRUQQBRIgChxDT0RFUl9XT1JLU1BBQ0VfU1RBVFVTX09USEVSEAZCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM");
 
 /**
  * A remote computer reached through the host daemon. Clients talk only to
@@ -85,6 +85,14 @@ export type Machine = Message<"aven.v1.Machine"> & {
    * @generated from field: int64 created_at_unix_ms = 11;
    */
   createdAtUnixMs: bigint;
+
+  /**
+   * Set while the machine's avend is older than the host's (waiting, or a
+   * restart that came back old) and for a while after an in-place update.
+   *
+   * @generated from field: aven.v1.RemoteDaemonUpdate daemon_update = 12;
+   */
+  daemonUpdate?: RemoteDaemonUpdate | undefined;
 };
 
 /**
@@ -93,6 +101,82 @@ export type Machine = Message<"aven.v1.Machine"> & {
  */
 export const MachineSchema: GenMessage<Machine> = /*@__PURE__*/
   messageDesc(file_aven_v1_machines, 0);
+
+/**
+ * How a connected machine's avend moves to the host's version. On connect
+ * an older daemon is replaced when nothing runs in it, else asked to
+ * upgrade in place (upgrade_daemon, terminals and agents kept); when it
+ * cannot (it predates the call, or the hand-off failed) it keeps running
+ * and the host counts its terminals and agents every 30 s, restarting it
+ * on the new build once none runs.
+ *
+ * @generated from message aven.v1.RemoteDaemonUpdate
+ */
+export type RemoteDaemonUpdate = Message<"aven.v1.RemoteDaemonUpdate"> & {
+  /**
+   * @generated from field: aven.v1.RemoteDaemonUpdateState state = 1;
+   */
+  state: RemoteDaemonUpdateState;
+
+  /**
+   * The version the host uploaded, which the machine moves to.
+   *
+   * @generated from field: string to_version = 2;
+   */
+  toVersion: string;
+
+  /**
+   * The version the machine ran before (upgraded) or runs (waiting, failed).
+   *
+   * @generated from field: string from_version = 3;
+   */
+  fromVersion: string;
+
+  /**
+   * Waiting: running in the old daemon, stopped by a restart.
+   *
+   * @generated from field: uint32 terminals = 4;
+   */
+  terminals: number;
+
+  /**
+   * @generated from field: uint32 agents = 5;
+   */
+  agents: number;
+
+  /**
+   * Waiting: why it was not updated in place ("" when the daemon predates
+   * in-place updates). Failed: what went wrong.
+   *
+   * @generated from field: string error = 6;
+   */
+  error: string;
+
+  /**
+   * Upgraded: the same process took over, so terminals and agents kept
+   * running; lost names what it could not carry over.
+   *
+   * @generated from field: bool kept = 7;
+   */
+  kept: boolean;
+
+  /**
+   * @generated from field: repeated string lost = 8;
+   */
+  lost: string[];
+
+  /**
+   * @generated from field: int64 at_unix_ms = 9;
+   */
+  atUnixMs: bigint;
+};
+
+/**
+ * Describes the message aven.v1.RemoteDaemonUpdate.
+ * Use `create(RemoteDaemonUpdateSchema)` to create a new message.
+ */
+export const RemoteDaemonUpdateSchema: GenMessage<RemoteDaemonUpdate> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 1);
 
 /**
  * @generated from message aven.v1.SshTarget
@@ -128,7 +212,7 @@ export type SshTarget = Message<"aven.v1.SshTarget"> & {
  * Use `create(SshTargetSchema)` to create a new message.
  */
 export const SshTargetSchema: GenMessage<SshTarget> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 1);
+  messageDesc(file_aven_v1_machines, 2);
 
 /**
  * A Coder workspace agent. Credentials come from the coder CLI's login
@@ -164,7 +248,7 @@ export type CoderTarget = Message<"aven.v1.CoderTarget"> & {
  * Use `create(CoderTargetSchema)` to create a new message.
  */
 export const CoderTargetSchema: GenMessage<CoderTarget> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 2);
+  messageDesc(file_aven_v1_machines, 3);
 
 /**
  * @generated from message aven.v1.CoderStatus
@@ -196,7 +280,7 @@ export type CoderStatus = Message<"aven.v1.CoderStatus"> & {
  * Use `create(CoderStatusSchema)` to create a new message.
  */
 export const CoderStatusSchema: GenMessage<CoderStatus> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 3);
+  messageDesc(file_aven_v1_machines, 4);
 
 /**
  * @generated from message aven.v1.GetCoderStatusRequest
@@ -209,7 +293,7 @@ export type GetCoderStatusRequest = Message<"aven.v1.GetCoderStatusRequest"> & {
  * Use `create(GetCoderStatusRequestSchema)` to create a new message.
  */
 export const GetCoderStatusRequestSchema: GenMessage<GetCoderStatusRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 4);
+  messageDesc(file_aven_v1_machines, 5);
 
 /**
  * @generated from message aven.v1.CoderWorkspace
@@ -258,7 +342,7 @@ export type CoderWorkspace = Message<"aven.v1.CoderWorkspace"> & {
  * Use `create(CoderWorkspaceSchema)` to create a new message.
  */
 export const CoderWorkspaceSchema: GenMessage<CoderWorkspace> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 5);
+  messageDesc(file_aven_v1_machines, 6);
 
 /**
  * @generated from message aven.v1.CoderWorkspaceList
@@ -275,7 +359,7 @@ export type CoderWorkspaceList = Message<"aven.v1.CoderWorkspaceList"> & {
  * Use `create(CoderWorkspaceListSchema)` to create a new message.
  */
 export const CoderWorkspaceListSchema: GenMessage<CoderWorkspaceList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 6);
+  messageDesc(file_aven_v1_machines, 7);
 
 /**
  * @generated from message aven.v1.ListCoderWorkspacesRequest
@@ -288,7 +372,7 @@ export type ListCoderWorkspacesRequest = Message<"aven.v1.ListCoderWorkspacesReq
  * Use `create(ListCoderWorkspacesRequestSchema)` to create a new message.
  */
 export const ListCoderWorkspacesRequestSchema: GenMessage<ListCoderWorkspacesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 7);
+  messageDesc(file_aven_v1_machines, 8);
 
 /**
  * @generated from message aven.v1.StartCoderWorkspaceRequest
@@ -307,7 +391,7 @@ export type StartCoderWorkspaceRequest = Message<"aven.v1.StartCoderWorkspaceReq
  * Use `create(StartCoderWorkspaceRequestSchema)` to create a new message.
  */
 export const StartCoderWorkspaceRequestSchema: GenMessage<StartCoderWorkspaceRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 8);
+  messageDesc(file_aven_v1_machines, 9);
 
 /**
  * @generated from message aven.v1.StopCoderWorkspaceRequest
@@ -324,7 +408,7 @@ export type StopCoderWorkspaceRequest = Message<"aven.v1.StopCoderWorkspaceReque
  * Use `create(StopCoderWorkspaceRequestSchema)` to create a new message.
  */
 export const StopCoderWorkspaceRequestSchema: GenMessage<StopCoderWorkspaceRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 9);
+  messageDesc(file_aven_v1_machines, 10);
 
 /**
  * @generated from message aven.v1.MachineList
@@ -341,7 +425,7 @@ export type MachineList = Message<"aven.v1.MachineList"> & {
  * Use `create(MachineListSchema)` to create a new message.
  */
 export const MachineListSchema: GenMessage<MachineList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 10);
+  messageDesc(file_aven_v1_machines, 11);
 
 /**
  * @generated from message aven.v1.ListMachinesRequest
@@ -354,7 +438,7 @@ export type ListMachinesRequest = Message<"aven.v1.ListMachinesRequest"> & {
  * Use `create(ListMachinesRequestSchema)` to create a new message.
  */
 export const ListMachinesRequestSchema: GenMessage<ListMachinesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 11);
+  messageDesc(file_aven_v1_machines, 12);
 
 /**
  * @generated from message aven.v1.AddMachineRequest
@@ -395,7 +479,7 @@ export type AddMachineRequest = Message<"aven.v1.AddMachineRequest"> & {
  * Use `create(AddMachineRequestSchema)` to create a new message.
  */
 export const AddMachineRequestSchema: GenMessage<AddMachineRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 12);
+  messageDesc(file_aven_v1_machines, 13);
 
 /**
  * @generated from message aven.v1.RemoveMachineRequest
@@ -412,7 +496,7 @@ export type RemoveMachineRequest = Message<"aven.v1.RemoveMachineRequest"> & {
  * Use `create(RemoveMachineRequestSchema)` to create a new message.
  */
 export const RemoveMachineRequestSchema: GenMessage<RemoveMachineRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 13);
+  messageDesc(file_aven_v1_machines, 14);
 
 /**
  * @generated from message aven.v1.ConnectMachineRequest
@@ -429,7 +513,7 @@ export type ConnectMachineRequest = Message<"aven.v1.ConnectMachineRequest"> & {
  * Use `create(ConnectMachineRequestSchema)` to create a new message.
  */
 export const ConnectMachineRequestSchema: GenMessage<ConnectMachineRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 14);
+  messageDesc(file_aven_v1_machines, 15);
 
 /**
  * @generated from message aven.v1.DisconnectMachineRequest
@@ -453,7 +537,29 @@ export type DisconnectMachineRequest = Message<"aven.v1.DisconnectMachineRequest
  * Use `create(DisconnectMachineRequestSchema)` to create a new message.
  */
 export const DisconnectMachineRequestSchema: GenMessage<DisconnectMachineRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 15);
+  messageDesc(file_aven_v1_machines, 16);
+
+/**
+ * Restarts a connected machine's avend on the host's version now, which
+ * stops its terminals and agents. Only while its update waits or failed
+ * (FAILED_PRECONDITION otherwise). Answered with machine; the machine
+ * reconnects in the background.
+ *
+ * @generated from message aven.v1.RestartMachineDaemonRequest
+ */
+export type RestartMachineDaemonRequest = Message<"aven.v1.RestartMachineDaemonRequest"> & {
+  /**
+   * @generated from field: string machine_id = 1;
+   */
+  machineId: string;
+};
+
+/**
+ * Describes the message aven.v1.RestartMachineDaemonRequest.
+ * Use `create(RestartMachineDaemonRequestSchema)` to create a new message.
+ */
+export const RestartMachineDaemonRequestSchema: GenMessage<RestartMachineDaemonRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_machines, 17);
 
 /**
  * Host entries from ~/.ssh/config, to offer when adding a machine.
@@ -487,7 +593,7 @@ export type SshConfigHost = Message<"aven.v1.SshConfigHost"> & {
  * Use `create(SshConfigHostSchema)` to create a new message.
  */
 export const SshConfigHostSchema: GenMessage<SshConfigHost> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 16);
+  messageDesc(file_aven_v1_machines, 18);
 
 /**
  * @generated from message aven.v1.SshConfigHostList
@@ -504,7 +610,7 @@ export type SshConfigHostList = Message<"aven.v1.SshConfigHostList"> & {
  * Use `create(SshConfigHostListSchema)` to create a new message.
  */
 export const SshConfigHostListSchema: GenMessage<SshConfigHostList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 17);
+  messageDesc(file_aven_v1_machines, 19);
 
 /**
  * @generated from message aven.v1.ListSshConfigHostsRequest
@@ -517,7 +623,44 @@ export type ListSshConfigHostsRequest = Message<"aven.v1.ListSshConfigHostsReque
  * Use `create(ListSshConfigHostsRequestSchema)` to create a new message.
  */
 export const ListSshConfigHostsRequestSchema: GenMessage<ListSshConfigHostsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_machines, 18);
+  messageDesc(file_aven_v1_machines, 20);
+
+/**
+ * @generated from enum aven.v1.RemoteDaemonUpdateState
+ */
+export enum RemoteDaemonUpdateState {
+  /**
+   * @generated from enum value: REMOTE_DAEMON_UPDATE_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Old daemon kept until its last terminal and agent end.
+   *
+   * @generated from enum value: REMOTE_DAEMON_UPDATE_STATE_WAITING = 1;
+   */
+  WAITING = 1,
+
+  /**
+   * Updated in place on this connection.
+   *
+   * @generated from enum value: REMOTE_DAEMON_UPDATE_STATE_UPGRADED = 2;
+   */
+  UPGRADED = 2,
+
+  /**
+   * A restart came back with the old version; not retried by itself.
+   *
+   * @generated from enum value: REMOTE_DAEMON_UPDATE_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+}
+
+/**
+ * Describes the enum aven.v1.RemoteDaemonUpdateState.
+ */
+export const RemoteDaemonUpdateStateSchema: GenEnum<RemoteDaemonUpdateState> = /*@__PURE__*/
+  enumDesc(file_aven_v1_machines, 0);
 
 /**
  * @generated from enum aven.v1.MachineKind
@@ -543,7 +686,7 @@ export enum MachineKind {
  * Describes the enum aven.v1.MachineKind.
  */
 export const MachineKindSchema: GenEnum<MachineKind> = /*@__PURE__*/
-  enumDesc(file_aven_v1_machines, 0);
+  enumDesc(file_aven_v1_machines, 1);
 
 /**
  * @generated from enum aven.v1.MachineState
@@ -579,7 +722,7 @@ export enum MachineState {
  * Describes the enum aven.v1.MachineState.
  */
 export const MachineStateSchema: GenEnum<MachineState> = /*@__PURE__*/
-  enumDesc(file_aven_v1_machines, 1);
+  enumDesc(file_aven_v1_machines, 2);
 
 /**
  * @generated from enum aven.v1.CoderWorkspaceStatus
@@ -627,5 +770,5 @@ export enum CoderWorkspaceStatus {
  * Describes the enum aven.v1.CoderWorkspaceStatus.
  */
 export const CoderWorkspaceStatusSchema: GenEnum<CoderWorkspaceStatus> = /*@__PURE__*/
-  enumDesc(file_aven_v1_machines, 2);
+  enumDesc(file_aven_v1_machines, 3);
 

@@ -17,7 +17,9 @@ import (
 func TestAutoCloseOnCleanExit(t *testing.T) {
 	dir := t.TempDir()
 	m, bus := newManager(t, fakeLocator{"wt_a": dir})
-	m.closeDelay = 50 * time.Millisecond
+	// Long enough that Wait below is called before the clean child is
+	// forgotten, even on a loaded runner (the creates that follow take time).
+	m.closeDelay = 400 * time.Millisecond
 	ctx := context.Background()
 	sub, cancel := context.WithCancel(ctx)
 	defer cancel()

@@ -11,8 +11,31 @@ import "./primitives.css";
  * title bar, else the dialog itself), Tab and Shift+Tab stay inside it, and
  * focus returns to where it was when it closes. Escape or a click on the
  * backdrop closes it.
+ *
+ * `alert` makes it an alertdialog (a question that interrupts, such as a
+ * confirm), described by the element `describedBy` names. `returnFocus`
+ * replaces the return to the opener: it runs after the dialog has gone,
+ * for callers whose opener may be gone too (a tab that closed).
  */
-export function Dialog({ title, onClose, children, wide, className = "" }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; className?: string }) {
+export function Dialog({
+  title,
+  onClose,
+  children,
+  wide,
+  className = "",
+  alert,
+  describedBy,
+  returnFocus,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+  className?: string;
+  alert?: boolean;
+  describedBy?: string;
+  returnFocus?: () => void;
+}) {
   const backdrop = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -21,6 +44,8 @@ export function Dialog({ title, onClose, children, wide, className = "" }: { tit
   // Where focus was when the dialog opened, read at first render: React's
   // autoFocus moves focus into the dialog before any effect runs.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const returnRef = useRef(returnFocus);
+  returnRef.current = returnFocus;
 
   // Initial focus, and focus restore on close.
   useLayoutEffect(() => {
@@ -32,6 +57,10 @@ export function Dialog({ title, onClose, children, wide, className = "" }: { tit
       target.focus();
     }
     return () => {
+      const back = returnRef.current;
+      // After the commit that removed the dialog, so the caller sees the new page; only when it
+      // has gone (StrictMode runs this cleanup once with the dialog still mounted).
+      if (back) return void setTimeout(() => !el.isConnected && back());
       if (opener && opener.isConnected && opener !== document.body) opener.focus();
     };
   }, [opener]);
@@ -69,9 +98,10 @@ export function Dialog({ title, onClose, children, wide, className = "" }: { tit
       <div
         ref={dialog}
         className={`modal ${wide ? "wide" : ""} ${className}`.trim()}
-        role="dialog"
+        role={alert ? "alertdialog" : "dialog"}
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={describedBy}
         tabIndex={-1}
         onKeyDown={trap}
       >

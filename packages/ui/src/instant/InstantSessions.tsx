@@ -25,6 +25,7 @@ import { KindRow, newTabChoices, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
 import { TerminalPane } from "../TerminalPane.js";
 import { useSettings } from "../settings.js";
+import { CloseRunningDialog } from "../CloseRunningDialog.js";
 import { tildify } from "./InstantSettings.js";
 import { isWebUrl } from "../urls.js";
 import {
@@ -98,7 +99,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
     });
   }, []);
   /** Settings › Instant sessions: the folder new sessions start in. */
-  const cwd = useSettings().instantCwd;
+  const { instantCwd: cwd, closeRunningTab } = useSettings();
   /** Sessions learnt from our own calls and the startup list, before the store has them. */
   const [extra, setExtra] = useState<ReadonlyMap<string, Session>>(new Map());
   /** Closed with "Keep running in background": not shown until the window reopens. */
@@ -310,7 +311,22 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
       return s && !isExited(s);
     });
     for (const id of ids) if (!live.includes(id)) forget(id);
-    if (live.length > 0) setConfirm(live);
+    if (live.length === 0) return;
+    // Settings › Terminal: ask (CloseRunningDialog), or stop, or keep, without asking.
+    if (closeRunningTab === "stop") stop(live);
+    else if (closeRunningTab === "keep") keep(live);
+    else setConfirm(live);
+  };
+  /** The tabs the dialog asks about: those still running. */
+  const asking = (confirm ?? []).flatMap((id) => {
+    const s = all.get(id);
+    return s && !isExited(s) ? [s] : [];
+  });
+  /** After the dialog: the first asked tab if it is still shown, else the tab in front. */
+  const focusStrip = (ids: readonly string[]) => {
+    const tabs = win.current?.querySelector(".instant-tabs");
+    const own = ids.map((id) => tabs?.querySelector<HTMLElement>(`[data-session="${CSS.escape(id)}"] [role="tab"]`)).find(Boolean);
+    (own ?? tabs?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
   };
   const closeWeb = (id: string) => {
     browser?.closeTab(INSTANT_PANE, id);
@@ -571,7 +587,7 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
                 const label = instantLabel(s, agent);
                 const exited = isExited(s);
                 return (
-                  <div key={s.id} className={`tab ${s.id === activeItem?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
+                  <div key={s.id} data-session={s.id} className={`tab ${s.id === activeItem?.id ? "active" : ""} ${exited ? "exited" : ""}`}>
                     <button type="button" role="tab" aria-selected={s.id === activeItem?.id} className="tab-label" onClick={() => setActiveId(s.id)} title={[`${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, bannerDetail(agent)].filter(Boolean).join("\n")}>
                       {agent ? (
                         <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
@@ -631,25 +647,15 @@ export function InstantSessions({ state, pickDirectory, reveal, startRequest, br
             ) : null}
           </div>
 
-          {confirm ? (
-            <div className="confirm instant-confirm" role="alertdialog" aria-label="Session still running">
-              <p>
-                {confirm.length === 1
-                  ? `${instantLabel(all.get(confirm[0]!)!, state.agents.get(all.get(confirm[0]!)?.agentId ?? ""))} is still running.`
-                  : `${confirm.length} sessions are still running.`}
-              </p>
-              <div className="row">
-                <button type="button" className="btn danger" onClick={() => stop(confirm)}>
-                  Stop it
-                </button>
-                <button type="button" className="btn" onClick={() => keep(confirm)}>
-                  Keep running in background
-                </button>
-                <button type="button" className="btn ghost" onClick={() => setConfirm(null)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
+          {asking.length > 0 ? (
+            <CloseRunningDialog
+              labels={asking.map((s) => instantLabel(s, s.agentId ? state.agents.get(s.agentId) : undefined))}
+              reopenFrom="the instant button's menu (right-click it)"
+              onStop={() => stop(asking.map((s) => s.id))}
+              onKeep={() => keep(asking.map((s) => s.id))}
+              onCancel={() => setConfirm(null)}
+              returnFocus={() => focusStrip(confirm ?? [])}
+            />
           ) : null}
           {error ? (
             <p className="form-error instant-error" role="alert">

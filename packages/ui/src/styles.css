@@ -645,6 +645,19 @@ textarea.input { resize: vertical; }
 .delete-worktree-form code { overflow-wrap: anywhere; }
 .delete-worktree-options { display: flex; flex-direction: column; gap: var(--space-2); }
 .delete-worktree-actions { justify-content: flex-end; }
+/* Closing a running tab (CloseRunningDialog.tsx): one dialog for every place a running tab closes. */
+.modal.close-running { width: min(480px, 100%); }
+.close-running .modal-body { display: grid; gap: var(--space-5); font-size: var(--text-sm); }
+.close-running-text { margin: 0; max-width: 60ch; }
+.close-running-list { margin: 0; padding-left: 18px; display: grid; gap: var(--space-1); }
+.close-running-remember { display: grid; gap: 2px; }
+.close-running-remember .quiet { margin: 0 0 0 22px; }
+.close-running-actions { justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 720px) {
+  /* Phones: one full-width button per line, Cancel last, at the thumb. */
+  .close-running-actions { flex-direction: column; align-items: stretch; }
+  .close-running-actions .btn { min-height: 36px; }
+}
 
 .tabs {
   display: flex; align-items: stretch; gap: 0; min-height: 32px; padding: 0 8px;
@@ -1244,6 +1257,8 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 .settings .setting .input.narrow { width: 88px; }
 .settings .facts { grid-template-columns: var(--setting-label-w) minmax(0, 1fr); }
 .settings .facts + .setting { margin-top: var(--space-5); }
+/* Settings › Terminal: what closing a running tab does, its own group after the section actions' help. */
+.settings .close-running-setting { margin-top: var(--space-6); }
 /* Settings › Terminal: the display-dependent default beside its field. */
 .settings .setting-default { color: var(--muted-foreground); font-size: var(--text-xs); }
 /* After a narrow number field, start where a select's hint starts, so the hints form one column. */

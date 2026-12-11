@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
 import { hiddenTabs } from "./hiddenTabs.js";
-import { setSetting } from "./settings.js";
+import { getSettings, setSetting } from "./settings.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, sidebar } from "./test/nav.js";
 
@@ -28,7 +28,7 @@ async function openWorktree(d: FakeDaemon) {
 }
 
 const tabs = () => screen.getByRole("tablist", { name: "Terminals" });
-const confirmDialog = () => screen.queryByRole("alertdialog", { name: "Session still running" });
+const confirmDialog = () => screen.queryByRole("alertdialog", { name: /still running$/ });
 
 describe("Worktree tab close", () => {
   it("gives every tab a × and closes an exited one without asking", async () => {
@@ -47,7 +47,11 @@ describe("Worktree tab close", () => {
     await openWorktree(d);
     fireEvent.click(within(tabs()).getByRole("button", { name: "Close Claude Code" }));
     const dialog = confirmDialog()!;
-    expect(dialog.textContent).toContain("Claude Code is still running.");
+    expect(screen.getByRole("alertdialog", { name: "Claude Code is still running" })).toBe(dialog);
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.textContent).toContain("Stop it ends the program.");
+    expect(within(dialog).getByRole("checkbox", { name: "Don't ask again" })).toHaveProperty("checked", false);
+    expect(dialog.textContent).toContain("You can change this in Settings › Terminal.");
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(d.callsOf("stopAgent")).toEqual([]);
 
@@ -121,21 +125,66 @@ describe("Worktree tab close", () => {
     const { d } = seeded();
     await openWorktree(d);
     fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
+    // Cancel ignores "Don't ask again".
+    fireEvent.click(within(confirmDialog()!).getByRole("checkbox", { name: "Don't ask again" }));
     fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Cancel" }));
     expect(confirmDialog()).toBeNull();
-    expect(document.activeElement).toBe(within(tabs()).getByRole("tab", { name: /zsh/ }));
+    await waitFor(() => expect(document.activeElement).toBe(within(tabs()).getByRole("tab", { name: /zsh/ })));
+    expect(getSettings().closeRunningTab).toBe("ask");
 
     fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
+    expect(document.activeElement).toBe(within(confirmDialog()!).getByRole("button", { name: "Cancel" }));
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(confirmDialog()).toBeNull();
-    expect(document.activeElement).toBe(within(tabs()).getByRole("tab", { name: /zsh/ }));
+    await waitFor(() => expect(document.activeElement).toBe(within(tabs()).getByRole("tab", { name: /zsh/ })));
     expect(d.callsOf("killSession")).toEqual([]);
     expect(within(tabs()).getByRole("tab", { name: /zsh/ })).toBeTruthy();
   });
 
-  it("stops without asking when the setting is off", async () => {
+  it("keeps Tab inside the dialog", async () => {
+    const { d } = seeded();
+    await openWorktree(d);
+    fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
+    const dialog = confirmDialog()!;
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    fireEvent.keyDown(cancel, { key: "Tab" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close dialog" }));
+  });
+
+  it("Don't ask again with Stop it: later closes stop without asking", async () => {
+    const { d, shell, agent } = seeded();
+    await openWorktree(d);
+    fireEvent.click(within(tabs()).getByRole("button", { name: "Close Claude Code" }));
+    fireEvent.click(within(confirmDialog()!).getByRole("checkbox", { name: "Don't ask again" }));
+    fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Stop it" }));
+    await waitFor(() => expect(d.callsOf("stopAgent")).toEqual([expect.objectContaining({ agentId: agent.id })]));
+    expect(getSettings().closeRunningTab).toBe("stop");
+    expect(JSON.parse(localStorage.getItem("aven.settings")!)).toMatchObject({ closeRunningTab: "stop" });
+
+    fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
+    expect(confirmDialog()).toBeNull();
+    await waitFor(() => expect(d.callsOf("killSession")).toContainEqual(expect.objectContaining({ sessionId: shell.id, forget: false })));
+  });
+
+  it("Don't ask again with Keep running: later closes hide without asking", async () => {
+    const { d, shell, agent } = seeded();
+    await openWorktree(d);
+    fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
+    fireEvent.click(within(confirmDialog()!).getByRole("checkbox", { name: "Don't ask again" }));
+    fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Keep running in background" }));
+    await waitFor(() => expect(hiddenTabs().has(shell.id)).toBe(true));
+    expect(getSettings().closeRunningTab).toBe("keep");
+
+    fireEvent.click(within(tabs()).getByRole("button", { name: "Close Claude Code" }));
+    expect(confirmDialog()).toBeNull();
+    await waitFor(() => expect(hiddenTabs().has(agent.sessionId)).toBe(true));
+    expect(d.callsOf("stopAgent")).toEqual([]);
+    expect(d.callsOf("killSession")).toEqual([]);
+  });
+
+  it("stops without asking when Settings › Terminal says Stop it", async () => {
     const { d, shell } = seeded();
-    setSetting("confirmCloseRunning", false);
+    setSetting("closeRunningTab", "stop");
     await openWorktree(d);
     fireEvent.click(within(tabs()).getByRole("button", { name: "Close zsh" }));
     expect(confirmDialog()).toBeNull();
@@ -148,7 +197,7 @@ describe("Worktree tab close", () => {
     await openWorktree(d);
     const zsh = within(tabs()).getByRole("tab", { name: /zsh/ });
     fireEvent(zsh, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
-    expect(confirmDialog()!.textContent).toContain("zsh is still running.");
+    expect(screen.getByRole("alertdialog", { name: "zsh is still running" })).toBeTruthy();
     fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Cancel" }));
 
     const make = within(tabs()).getByRole("tab", { name: /make/ });

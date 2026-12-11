@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { AgentStatus, SessionEndReason, type Agent, type Project, type Session, type Worktree } from "@aven/protocol";
 import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
+import { CloseRunningDialog } from "./CloseRunningDialog.js";
 import type { FileTab, FileTabs } from "./fileTabs.js";
 import type { FileControl } from "./FileViewer.js";
 import { baseName } from "./files.js";
@@ -176,8 +177,8 @@ export function WorktreeView({
     else fileActions?.activate(path); // the viewer shows why (conflict, error)
   };
   const confirmingFile = confirmFile ? files.find((t) => t.path === confirmFile) : undefined;
-  /** The running tab whose × asked "Stop it / Keep running / Cancel". */
-  const [confirm, setConfirm] = useState<string | null>(null);
+  /** The running tabs whose close asks "Stop it / Keep running in background / Cancel" (CloseRunningDialog). */
+  const [confirm, setConfirm] = useState<readonly string[] | null>(null);
   /** Stopped from a tab: shown as "stopping…", forgotten once they exit. */
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
   // Keep each group's tab in front visible when its strip overflows (many tabs, or the browser pane beside it).
@@ -230,16 +231,19 @@ export function WorktreeView({
     await action.run(() => store.killSession(id, true));
   };
   const labelOf = (s: Session) => sessionLabel(s, s.agentId ? state.agents.get(s.agentId) : undefined);
-  const focusTab = (id: string) => tabButton(sessionKey(id))?.focus();
-  /** × or middle-click: an exited tab closes; a running one asks first (Settings › Terminal), or stops. */
-  const requestClose = (s: Session) => {
-    if (isExited(s)) return void close(s.id);
-    if (stopping.has(s.id)) return;
-    if (settings.confirmCloseRunning) return setConfirm(s.id);
-    void stop(s);
+  /**
+   * × or middle-click (several ids: one question for all): exited tabs close; running ones ask
+   * first, or stop, or hide, as Settings › Terminal says (closeRunningTab).
+   */
+  const requestClose = (list: readonly Session[]) => {
+    for (const s of list) if (isExited(s)) void close(s.id);
+    const live = list.filter((s) => !isExited(s) && !stopping.has(s.id));
+    if (live.length === 0) return;
+    if (settings.closeRunningTab === "stop") return void stopAll(live);
+    if (settings.closeRunningTab === "keep") return keepAll(live);
+    setConfirm(live.map((s) => s.id));
   };
   const stop = async (s: Session) => {
-    setConfirm(null);
     setStopping((st) => new Set(st).add(s.id));
     const ok = await action.run(async () => {
       if (s.agentId) await store.stopAgent(s.agentId);
@@ -248,14 +252,20 @@ export function WorktreeView({
     });
     if (!ok) setStopping((st) => without(st, s.id));
   };
-  const keep = (s: Session) => {
+  const stopAll = async (list: readonly Session[]) => {
+    setConfirm(null);
+    await Promise.all(list.map(stop));
+  };
+  const keepAll = (list: readonly Session[]) => {
     setConfirm(null);
     // Its group shows the tab beside it (useLayout tells the app).
-    hideTab(s.id);
+    for (const s of list) hideTab(s.id);
   };
-  const cancel = (id: string) => {
-    setConfirm(null);
-    focusTab(id);
+  /** After the dialog: the first asked tab if it is still there, else the focused group's tab in front. */
+  const focusStrip = (ids: readonly string[]) => {
+    const root = rootEl.current;
+    const own = ids.map((id) => tabButton(sessionKey(id))).find(Boolean);
+    (own ?? root?.querySelector<HTMLElement>('.tab-group.focused .tab.active [role="tab"]') ?? root?.querySelector<HTMLElement>('.wt-tabs .tab.active [role="tab"]'))?.focus();
   };
   // Tabs being stopped go away once their session has exited.
   useEffect(() => {
@@ -267,11 +277,11 @@ export function WorktreeView({
       if (s) void store.killSession(id, true).catch(() => {});
     }
   }, [stopping, state.sessions, store]);
-  const confirming = confirm ? sessions.find((s) => s.id === confirm) : undefined;
-  // The session exited or went away while asking: nothing left to ask.
+  const confirming = confirm ? sessions.filter((s) => confirm.includes(s.id) && !isExited(s)) : [];
+  // The sessions exited or went away while asking: nothing left to ask.
   useEffect(() => {
-    if (confirm && (!confirming || isExited(confirming))) setConfirm(null);
-  }, [confirm, confirming]);
+    if (confirm && confirming.length === 0) setConfirm(null);
+  }, [confirm, confirming.length]);
 
   // --- Tab groups (layout/): strips, panes, the tab menu and the group shortcuts ---
 
@@ -409,7 +419,7 @@ export function WorktreeView({
         onAuxClick={(e) => {
           if (e.button !== 1) return;
           e.preventDefault();
-          requestClose(s);
+          requestClose([s]);
         }}
         // Middle button down would start autoscroll on some platforms.
         onMouseDown={(e) => e.button === 1 && e.preventDefault()}
@@ -446,9 +456,9 @@ export function WorktreeView({
           className="tab-close"
           aria-label={`Close ${sessionLabel(s, agent)}`}
           title="Close"
-          data-asking={confirm === s.id ? "" : undefined}
+          data-asking={confirm?.includes(s.id) ? "" : undefined}
           disabled={isStopping}
-          onClick={() => requestClose(s)}
+          onClick={() => requestClose([s])}
         >
           <Icon icon={X} />
         </button>
@@ -601,7 +611,6 @@ export function WorktreeView({
     // Only the agent's current session restarts it (an older one is replaced on restart).
     const ended = Boolean(agent && agentEnded(agent) && agent.sessionId === s?.id);
     const confirmingFileHere = confirmingFile && g.tabs.includes(fileKey(confirmingFile.path)) ? confirmingFile : undefined;
-    const confirmingHere = confirming && g.tabs.includes(sessionKey(confirming.id)) ? confirming : undefined;
     return (
       <>
         {confirmingFileHere ? (
@@ -617,10 +626,6 @@ export function WorktreeView({
               tabButton(fileKey(confirmingFileHere.path))?.focus();
             }}
           />
-        ) : null}
-
-        {confirmingHere ? (
-          <CloseConfirm label={labelOf(confirmingHere)} onStop={() => void stop(confirmingHere)} onKeep={() => keep(confirmingHere)} onCancel={() => cancel(confirmingHere.id)} />
         ) : null}
 
         {/* The worktree's own lines sit under the first group's strip. */}
@@ -749,6 +754,16 @@ export function WorktreeView({
       {panelOpen ? panel : null}
       </div>
       {tabMenu ? renderTabMenu(tabMenu) : null}
+      {confirming.length > 0 ? (
+        <CloseRunningDialog
+          labels={confirming.map(labelOf)}
+          reopenFrom={'Home, the palette or the strip\'s "N hidden" chip'}
+          onStop={() => void stopAll(confirming)}
+          onKeep={() => keepAll(confirming)}
+          onCancel={() => setConfirm(null)}
+          returnFocus={() => focusStrip(confirm ?? [])}
+        />
+      ) : null}
     </div>
   );
 }
@@ -896,33 +911,3 @@ function without<T>(set: ReadonlySet<T>, v: T): ReadonlySet<T> {
   return next;
 }
 
-/**
- * The instant window's question for a running tab, under the strip. Focus
- * starts on Cancel; Escape cancels (focus goes back to the tab).
- */
-function CloseConfirm({ label, onStop, onKeep, onCancel }: { label: string; onStop: () => void; onKeep: () => void; onCancel: () => void }) {
-  const cancelBtn = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancelBtn.current?.focus(), []);
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    e.stopPropagation();
-    onCancel();
-  };
-  return (
-    <div className="confirm wt-confirm" role="alertdialog" aria-label="Session still running" aria-describedby="wt-confirm-text" onKeyDown={onKey}>
-      <p id="wt-confirm-text">{label} is still running.</p>
-      <div className="row">
-        <button type="button" className="btn danger" onClick={onStop}>
-          Stop it
-        </button>
-        <button type="button" className="btn" onClick={onKeep}>
-          Keep running in background
-        </button>
-        <button type="button" className="btn ghost" ref={cancelBtn} onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}

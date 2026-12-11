@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { InstantSettings } from "./instant/InstantSettings.js";
 import { VaultSettings } from "./knowledge/index.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
-import { setSetting, useSettings } from "./settings.js";
+import { setSetting, useSettings, type CloseRunningTab } from "./settings.js";
 import { ShortcutMap } from "./ShortcutMap.js";
 import { StatusBarSettings } from "./statusbar/index.js";
 import { TerminalSettings } from "./TerminalSettings.js";
@@ -134,13 +134,18 @@ export function SettingsView({
       body: (
         <>
           <TerminalSettings />
-          <label className="setting setting-check">
-            <input type="checkbox" checked={settings.confirmCloseRunning} onChange={(e) => setSetting("confirmCloseRunning", e.target.checked)} />
-            <span>Ask before closing a running terminal</span>
+          <label className="setting close-running-setting">
+            <span>When you close a running tab</span>
+            <select className="machine-select" value={settings.closeRunningTab} onChange={(e) => setSetting("closeRunningTab", e.target.value as CloseRunningTab)}>
+              <option value="ask">Ask</option>
+              <option value="stop">Stop it</option>
+              <option value="keep">Keep running in background</option>
+            </select>
           </label>
           <p className="quiet">
-            Closing a worktree tab whose shell or agent still runs asks whether to stop it or keep it running in the background. Off: the ×
-            stops it. Saved on this device.
+            A worktree or instant-session tab whose shell or agent still runs. Ask: a dialog offers both choices. Stop it: the program ends. Keep
+            running in background: the tab hides and the session keeps running; reopen it from Home, the palette or the strip's "N hidden"
+            chip. Saved on this device.
           </p>
         </>
       ),

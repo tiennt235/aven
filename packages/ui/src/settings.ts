@@ -30,11 +30,16 @@ export interface Settings {
   terminalGpu: TerminalGpu;
   /** An image pasted or a file dropped into a terminal is uploaded to the session's machine and its path pasted. */
   terminalPasteImages: boolean;
-  /** × on a running worktree terminal tab asks first (Stop it / Keep running in background / Cancel). */
-  confirmCloseRunning: boolean;
+  /**
+   * Closing a tab whose shell or agent still runs (worktree tabs, instant sessions): "ask" shows
+   * CloseRunningDialog; "stop" stops it; "keep" hides the tab and the session keeps running.
+   */
+  closeRunningTab: CloseRunningTab;
   /** The folder new instant sessions start in, on the host; "" is the home folder. */
   instantCwd: string;
 }
+
+export type CloseRunningTab = "ask" | "stop" | "keep";
 
 export type TerminalGpu = "auto" | "on" | "off";
 
@@ -91,7 +96,7 @@ const base: Settings = {
   terminalLigatures: false,
   terminalGpu: "auto",
   terminalPasteImages: true,
-  confirmCloseRunning: true,
+  closeRunningTab: "ask",
   instantCwd: "",
 };
 
@@ -200,7 +205,14 @@ function loadStored(): Partial<Settings> {
     // instantClaudeSkipPermissions was a per-device setting for instant Claude Code only; skipping prompts is now each
     // machine's agent setting (get/set_agent_settings, default on). It is dropped here. A device that had turned it
     // off does not turn the machine setting off: that would change agents other clients start on that machine.
-    const { instantClaudeSkipPermissions: _gone, format, ...stored } = JSON.parse(raw) as Partial<Settings> & { instantClaudeSkipPermissions?: boolean; format?: number };
+    const {
+      instantClaudeSkipPermissions: _gone,
+      confirmCloseRunning,
+      format,
+      ...stored
+    } = JSON.parse(raw) as Partial<Settings> & { instantClaudeSkipPermissions?: boolean; confirmCloseRunning?: boolean; format?: number };
+    // "Ask before closing a running terminal" turned off became closeRunningTab "stop" (it stopped at once).
+    if (confirmCloseRunning === false && stored.closeRunningTab === undefined) stored.closeRunningTab = "stop";
     if (format === FORMAT) return stored;
     // Older saves wrote every key on each change, so a value equal to the default of its time is
     // taken as never set: it follows the display-aware default now. (Someone who did pick 13 on a

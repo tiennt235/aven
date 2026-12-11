@@ -1,7 +1,7 @@
 import { AvenClient, AvenError, ErrorCode, SessionState, type Transport } from "@aven/protocol";
 import type { DaemonCommand, DaemonNotice } from "../shared/bridge";
 import { connectDaemon, socketPath, type DaemonLink } from "./daemon";
-import { countRunning, decideDaemon, type AvendBuild } from "./daemonVersion";
+import { countRunning, decideDaemon, type AvendBuild, type DaemonDecision } from "./daemonVersion";
 
 /** Opens a short-lived connection of main's own to the host daemon. */
 export async function withDaemonClient<T>(fn: (c: AvenClient) => Promise<T>): Promise<T> {
@@ -65,7 +65,7 @@ export interface GuardDeps {
   /**
    * Asks the running daemon to replace itself with the bundled avend in
    * place (upgrade_daemon), keeping its terminals and agents. Unset: never
-   * tried (the banner asks to restart, as before the call existed).
+   * tried (the old daemon is left running until it is idle).
    */
   upgrade?: () => Promise<{ version: string }>;
   /** Default process.platform; Windows has no in-place upgrade. */
@@ -76,6 +76,8 @@ export interface GuardDeps {
   reconnectTimeoutMs?: number;
   /** Waits between probe attempts while a restart is checked; default setTimeout. */
   sleep?: (ms: number) => Promise<void>;
+  /** While waiting for an old daemon to go idle: how often its sessions are counted. Default 30 s. */
+  pollMs?: number;
 }
 
 export interface Probe {
@@ -113,8 +115,12 @@ const RESTART_PROBES = 5;
  * old build. On every connect: same version, nothing; older and idle,
  * restart it; older with terminals or agents running, upgrade it in place
  * (upgrade_daemon: same process, nothing stops) and say so quietly
- * ("upgraded"). Only when that is not possible (Windows, a daemon that
- * predates the call) or failed, ask to restart (DaemonNotice outdated).
+ * ("upgraded"). When that is not possible (Windows, a daemon that predates
+ * the call) or failed, nothing is interrupted: the old daemon keeps
+ * running ("waiting", shown in Settings → Updates only), its sessions are
+ * counted every pollMs, and once none runs it is restarted to the bundled
+ * build like an idle one. Only a daemon this app cannot talk to (protocol
+ * mismatch) asks for a restart (DaemonNotice outdated, the banner).
  *
  * One check or restart runs at a time. A connect that arrives meanwhile
  * (the new daemon's, after a restart) is not dropped: the check runs again
@@ -123,8 +129,6 @@ const RESTART_PROBES = 5;
  */
 export class DaemonGuard {
   private notice: DaemonNotice = { state: "none" };
-  /** The daemon (pid) the user said Later to: not asked again while it runs. */
-  private later: number | null = null;
   private pid = 0;
   private busy = false;
   /** A connect arrived while busy: check again when the current job ends. */
@@ -134,9 +138,11 @@ export class DaemonGuard {
   private watchdog: ReturnType<typeof setTimeout> | null = null;
   /** An in-place upgrade of this daemon (pid) was asked for; the reconnect tells how it went. */
   private upgrading: { pid: number; from: string } | null = null;
-  /** The daemon (pid) whose in-place upgrade failed or is not possible, and why: ask instead. */
+  /** The daemon (pid) whose in-place upgrade failed or is not possible, and why: wait for it to go idle instead. */
   private noUpgrade: { pid: number; error: string } | null = null;
   private clearUpgraded: ReturnType<typeof setTimeout> | null = null;
+  /** Counts the old daemon's sessions while waiting for it to go idle. */
+  private drain: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly d: GuardDeps) {}
 
@@ -150,14 +156,10 @@ export class DaemonGuard {
   }
 
   handle(c: DaemonCommand): void {
-    if (c.op === "later") {
-      if (this.notice.state === "outdated" && this.notice.protocolMismatch) return;
-      this.later = this.pid;
-      this.set({ state: "none" });
-      return;
-    }
-    if (c.op === "restart" && (this.notice.state === "outdated" || this.notice.state === "failed")) {
-      void this.exclusive(() => this.restart());
+    const s = this.notice.state;
+    if (c.op === "restart" && (s === "outdated" || s === "waiting" || s === "failed")) {
+      // Asked for: stops what runs in it.
+      void this.exclusive(() => this.restart(false));
     }
   }
 
@@ -198,11 +200,9 @@ export class DaemonGuard {
       if (decision.action === "keep") return this.set(this.notice.state === "upgraded" ? this.notice : { state: "none" });
       // Restarted, and still not the bundled build: say so instead of restarting in a loop.
       if (restarting) return this.set({ state: "failed", message: `the background service is still ${p.build.version}` });
-      if (decision.action === "restart") return await this.restart();
+      if (decision.action === "restart") return await this.restart(true);
       if (await this.upgrade(p)) return;
-      if (this.later === p.pid && !decision.notice.protocolMismatch) return this.set({ state: "none" });
-      const error = this.noUpgrade?.pid === p.pid ? this.noUpgrade.error : undefined;
-      this.set(error ? { ...decision.notice, upgradeError: error } : decision.notice);
+      this.set(this.busyNotice(decision, p.pid));
     } catch (e) {
       const msg = (e as Error).message;
       this.d.log?.(`daemon version check: ${msg}`);
@@ -213,7 +213,7 @@ export class DaemonGuard {
   /**
    * Asks the running daemon (with sessions) to upgrade in place. True when
    * it accepted: its connections drop and the reconnect's check reports.
-   * False when not tried or refused; then the banner asks.
+   * False when not tried or refused; then it waits (or asks, protocol mismatch).
    */
   private async upgrade(p: Probe): Promise<boolean> {
     if (!this.d.upgrade || (this.d.platform ?? process.platform) === "win32") return false;
@@ -259,16 +259,43 @@ export class DaemonGuard {
     }
   }
 
-  /** Stops the old daemon; the link then connects to a new one, whose connect re-checks. */
-  private async restart(): Promise<void> {
+  /** waiting (with the in-place upgrade's error, if any) or outdated. */
+  private busyNotice(decision: Extract<DaemonDecision, { action: "wait" | "ask" }>, pid: number): DaemonNotice {
+    if (decision.action === "ask") return decision.notice;
+    const error = this.noUpgrade?.pid === pid ? this.noUpgrade.error : undefined;
+    return error ? { ...decision.notice, upgradeError: error } : decision.notice;
+  }
+
+  /**
+   * Stops the old daemon; the link then connects to a new one, whose
+   * connect re-checks. ifIdle (the automatic restart): counts its sessions
+   * once more after the link dropped, right before the stop, and keeps it
+   * when one started since the check (this app, or another client).
+   */
+  private async restart(ifIdle: boolean): Promise<void> {
     const pid = this.pid;
+    let kept = null as DaemonNotice | null;
     this.set({ state: "restarting" });
     try {
-      await this.d.link.restartDaemon(() => (this.d.stop ?? stopProcess)(pid));
+      await this.d.link.restartDaemon(async () => {
+        if (ifIdle) {
+          const bundled = await this.build;
+          const p = await this.probe(1);
+          const d = bundled ? decideDaemon(bundled, p.build, countRunning(p.sessions, SessionState.RUNNING)) : ({ action: "keep" } as const);
+          if (d.action === "keep") kept = { state: "none" };
+          else if (d.action !== "restart") kept = this.busyNotice(d, p.pid);
+          if (kept) {
+            this.d.log?.(`avend ${p.build.version} not restarted: a session started meanwhile`);
+            return;
+          }
+        }
+        await (this.d.stop ?? stopProcess)(pid);
+      });
     } catch (e) {
       this.set({ state: "failed", message: (e as Error).message });
       return;
     }
+    if (kept) return this.set(kept);
     if (this.notice.state !== "restarting") return;
     // The new daemon's connect may have come while this ran (queued in exclusive) or comes later.
     this.watchdog = setTimeout(() => {
@@ -285,6 +312,18 @@ export class DaemonGuard {
       clearTimeout(this.watchdog);
       this.watchdog = null;
     }
+    if (n.state === "waiting" && !this.drain) {
+      // A check runs only when none does; a connect meanwhile re-checks anyway.
+      this.drain = setInterval(() => {
+        if (!this.busy) void this.exclusive(() => this.check());
+      }, this.d.pollMs ?? 30_000);
+      this.drain.unref?.();
+    } else if (n.state !== "waiting" && this.drain) {
+      clearInterval(this.drain);
+      this.drain = null;
+    }
+    // Every poll re-checks: tell the renderer only what changed.
+    if (n.state === "waiting" && JSON.stringify(n) === JSON.stringify(this.notice)) return;
     this.notice = n;
     this.d.onNotice(n);
   }

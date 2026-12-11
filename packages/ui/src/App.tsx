@@ -21,7 +21,7 @@ import { getSettings } from "./settings.js";
 import type { StoreState } from "./store.js";
 import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
-import { DaemonBanner, liveSessions, UpdateCard, UpdatePill, upgradeToast, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
+import { DaemonBanner, DaemonWaiting, liveSessions, UpdateCard, UpdatePill, upgradeToast, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
 import { Toasts, type Toast } from "./Toasts.js";
 import { TerminalEnvContext, type TerminalEnv } from "./terminalPaste.js";
 import { forwardNotice, hostReachable, isExternal, isOpenable, isWebUrl, reachFromHost } from "./urls.js";
@@ -1000,6 +1000,7 @@ export function App({
                 }
                 updates={updates}
                 updateView={updateView}
+                daemonWaiting={daemonHost ? <DaemonWaiting host={daemonHost} notice={daemonNotice} /> : undefined}
               />
             ) : view.kind === "knowledge" ? (
               <KnowledgeView

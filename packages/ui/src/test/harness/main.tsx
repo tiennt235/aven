@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AgentStatus } from "@aven/protocol";
 import { App } from "../../index.js";
-import type { UpdatesHost, UpdateState, UpdateView } from "../../updates/index.js";
+import type { DaemonHost, DaemonNotice, UpdatesHost, UpdateState, UpdateView } from "../../updates/index.js";
 import "../../styles.css";
 import { fakeConnection } from "../fakeDaemon.js";
 import { sampleDaemon } from "../sample.js";
@@ -95,6 +95,19 @@ if (updateParam) {
   }, 800);
 }
 
+// ?daemon=waiting|waiting-error|outdated|failed: the desktop's check of the background service in that state.
+const daemonParam = params.get("daemon");
+const daemonNotices: Record<string, DaemonNotice> = {
+  waiting: { state: "waiting", running: "v0.5.15", bundled: "v0.5.20", terminals: 1, agents: 0 },
+  "waiting-error": { state: "waiting", running: "v0.5.15", bundled: "v0.5.20", terminals: 2, agents: 1, upgradeError: "cannot pause the terminals" },
+  outdated: { state: "outdated", running: "v0.5.15", bundled: "v0.5.20", terminals: 2, agents: 1 },
+  failed: { state: "failed", message: "the background service is still v0.5.15" },
+};
+const daemonNotice = daemonParam ? daemonNotices[daemonParam] : undefined;
+const daemonHost: DaemonHost | undefined = daemonNotice
+  ? { send: (c) => console.log("daemon command", c), onNotice: (cb) => (cb(daemonNotice), () => {}), request: () => {} }
+  : undefined;
+
 Object.assign(window, { daemon, conn, cdp, opened, setUpdate });
 
 createRoot(document.getElementById("root")!).render(
@@ -109,6 +122,7 @@ createRoot(document.getElementById("root")!).render(
       cdpSocket={cdp.factory}
       localClient={!params.has("web")}
       updates={updates}
+      daemonHost={daemonHost}
     />
   </StrictMode>,
 );

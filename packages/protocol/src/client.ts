@@ -655,8 +655,9 @@ export class AvenClient {
 
   // --- remote access (host, local socket only) ---
 
-  getRemoteAccess(): Promise<RemoteAccess> {
-    return this.request({ case: "getRemoteAccess", value: {} }, "remoteAccess");
+  /** recheckRoutes looks the tailnet peers' routes up again (Settings does on open). */
+  getRemoteAccess(opts: { recheckRoutes?: boolean } = {}): Promise<RemoteAccess> {
+    return this.request({ case: "getRemoteAccess", value: { recheckRoutes: !!opts.recheckRoutes } }, "remoteAccess");
   }
 
   setRemoteAccess(req: Init<typeof SetRemoteAccessRequestSchema>): Promise<RemoteAccess> {

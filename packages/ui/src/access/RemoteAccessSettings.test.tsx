@@ -5,6 +5,7 @@ import jsQR from "jsqr";
 import {
   DeviceSchema,
   EventSchema,
+  MisroutedPeerSchema,
   NetworkInterfaceSchema,
   PairingSchema,
   RemoteAccessSchema,
@@ -13,7 +14,7 @@ import {
   type RemoteAccess,
   type SetRemoteAccessRequest,
 } from "@aven/protocol";
-import { RemoteAccessSettings, ago, bindChoices, formatCode, isTailscaleAddress, type RemoteAccessClient } from "./RemoteAccessSettings.js";
+import { RemoteAccessSettings, ago, bindChoices, formatCode, isTailscaleAddress, rangeSpan, routeWarning, type RemoteAccessClient } from "./RemoteAccessSettings.js";
 import { qrMatrix } from "./qr.js";
 
 const NOW = 1_800_000_000_000;
@@ -32,7 +33,11 @@ class FakeAccess implements RemoteAccessClient {
   listener: ((e: Event) => void) | null = null;
   pairings = 0;
 
-  getRemoteAccess = async () => this.ra;
+  gets: { recheckRoutes?: boolean }[] = [];
+  getRemoteAccess = async (opts: { recheckRoutes?: boolean } = {}) => {
+    this.gets.push(opts);
+    return this.ra;
+  };
   setRemoteAccess = async (req: Partial<SetRemoteAccessRequest>) => {
     this.sets.push(req);
     const ts = isTailscaleAddress(this.ra.interfaces, req.bindAddress ?? "");
@@ -348,5 +353,57 @@ describe("RemoteAccessSettings", () => {
   it("encodes long IPv6 pairing URLs that phones can read", () => {
     const url = "http://[fd7a:115c:a1e0:ab12:4843:cd96:6258:b240]:7420/pair#" + "x".repeat(43);
     expect(decode(qrMatrix(url))).toBe(url);
+  });
+
+  describe("route warning", () => {
+    const peer = (name: string, address: string, vpn = "Cloudflare WARP") =>
+      create(MisroutedPeerSchema, { name, address, interface: "utun0", vpn, vpnRange: vpn ? "100.96.0.0/12" : "", os: "iOS" });
+    const listening = (fake: FakeAccess, peers: ReturnType<typeof peer>[]) => {
+      fake.ra = create(RemoteAccessSchema, { ...fake.ra, enabled: true, bindAddress: "100.101.102.103", port: 7420, urls: ["http://100.101.102.103:7420/"], misroutedPeers: peers });
+    };
+
+    it("says which device another VPN takes, and what to change, under the Interface row", async () => {
+      const fake = new FakeAccess();
+      listening(fake, [peer("iPhone", "100.101.2.3")]);
+      render(<RemoteAccessSettings client={fake} now={() => NOW} />);
+      const line = await screen.findByText(/^Replies to iPhone/);
+      expect(line.textContent).toBe("Replies to iPhone (100.101.2.3) go through utun0 (Cloudflare WARP), not Tailscale, so it can’t connect.");
+      const block = line.parentElement!;
+      expect(block.className).toContain("warn-text");
+      expect(block.textContent).toContain(
+        "Give iPhone a Tailscale address outside 100.96\u2060–\u2060100.111 (Tailscale admin console › Machines › Edit machine IPv4), or exclude 100.64.0.0/10 from Cloudflare WARP.",
+      );
+      // The picker it concerns points at it; Settings asked for a fresh check.
+      expect(screen.getByLabelText("Interface").getAttribute("aria-describedby")).toBe(block.id);
+      expect(fake.gets).toEqual([{ recheckRoutes: true }]);
+    });
+
+    it("lists at most three devices, then how many more", () => {
+      const lines = routeWarning(["a", "b", "c", "d", "e"].map((n, i) => peer(n, `100.101.2.${i}`)));
+      expect(lines).toHaveLength(5);
+      expect(lines[3]).toBe("And 2 more.");
+      expect(lines[4]).toMatch(/^Give those devices Tailscale addresses outside 100\.96⁠–⁠100\.111/);
+    });
+
+    it("names no VPN it does not know", () => {
+      const [line, fix] = routeWarning([peer("laptop", "100.70.1.2", "")]);
+      expect(line).toBe("Replies to laptop (100.70.1.2) go through utun0, not Tailscale, so it can’t connect.");
+      expect(fix).toMatch(/^Another VPN or route on this computer claims that address\./);
+    });
+
+    it("shows nothing when every route is Tailscale's", async () => {
+      const fake = new FakeAccess();
+      listening(fake, []);
+      render(<RemoteAccessSettings client={fake} now={() => NOW} />);
+      await screen.findByText("http://100.101.102.103:7420/");
+      expect(screen.queryByText(/^Replies to/)).toBeNull();
+      expect(screen.getByLabelText("Interface").getAttribute("aria-describedby")).toBeNull();
+    });
+
+    it("spans an IPv4 range the way a person reads it", () => {
+      expect(rangeSpan("100.96.0.0/12")).toBe("100.96\u2060–\u2060100.111");
+      expect(rangeSpan("100.64.0.0/10")).toBe("100.64\u2060–\u2060100.127");
+      expect(rangeSpan("10.0.0.0/8")).toBe("10.0.0.0/8");
+    });
   });
 });

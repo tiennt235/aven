@@ -76,6 +76,15 @@ const browserHost = params.has("web") ? undefined : iframeBrowserHost();
 const clipPng = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (ch) => ch.charCodeAt(0));
 const clipboard = params.has("clipimage") ? { read: async () => clipPng, has: async () => true } : undefined;
 
+// ?routes=1|5: remote access on at the Tailscale address, with that many tailnet peers whose replies go through WARP.
+if (params.has("routes")) {
+  const n = Number(params.get("routes")) || 1;
+  const names = ["iPhone", "iPad", "Pixel 8", "work-laptop", "studio-mac"];
+  daemon.remoteAccess = { ...daemon.remoteAccess, enabled: true, bindAddress: "100.101.102.103", port: 7420, urls: ["http://100.101.102.103:7420/"],
+    interfaces: [...daemon.remoteAccess.interfaces, { $typeName: "aven.v1.NetworkInterface", name: "utun0", addresses: ["100.96.0.39"], isTailscale: false, tailscaleAddresses: [] }],
+    misroutedPeers: names.slice(0, n).map((name, i) => ({ $typeName: "aven.v1.MisroutedPeer", name, address: `100.101.2.${3 + i}`, interface: "utun0", vpn: "Cloudflare WARP", vpnRange: "100.96.0.0/12", os: "iOS", paired: i === 0 })) };
+}
+
 // ?mode=dark|light: the theme mode, as Settings › Appearance stores it in the web client.
 const mode = params.get("mode");
 if (mode === "dark" || mode === "light") localStorage.setItem("aven.theme", JSON.stringify({ themeId: "aven-green", mode, accent: null }));

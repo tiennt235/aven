@@ -20,7 +20,10 @@ type tool struct {
 	// props are the JSON Schema properties of the arguments object.
 	props    map[string]any
 	required []string
-	run      func(ctx context.Context, env *toolEnv, args json.RawMessage) (out any, summary string, err error)
+	// wait: the call waits for the user (a permission prompt), so it gets
+	// the fetch timeout instead of toolTimeout.
+	wait bool
+	run  func(ctx context.Context, env *toolEnv, args json.RawMessage) (out any, summary string, err error)
 }
 
 // ToolInfo is a tool as MCP's tools/list describes it.
@@ -34,7 +37,11 @@ type ToolInfo struct {
 func Tools() []ToolInfo {
 	out := make([]ToolInfo, 0, len(tools))
 	for _, t := range tools {
-		schema := map[string]any{"type": "object", "properties": t.props, "additionalProperties": false}
+		schema := map[string]any{"type": "object", "properties": t.props}
+		if !t.wait {
+			// The permission prompt's input is the CLI's to shape.
+			schema["additionalProperties"] = false
+		}
 		if len(t.required) > 0 {
 			schema["required"] = t.required
 		}
@@ -103,6 +110,7 @@ func init() {
 	tools = append(tools, actionTools()...)
 	tools = append(tools, themeTools()...)
 	tools = append(tools, profileTools()...)
+	tools = append(tools, fetchTools()...)
 }
 
 // ---- environment: calls into this daemon and remote ones ----

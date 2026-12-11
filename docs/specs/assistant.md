@@ -136,6 +136,26 @@ Terminal output, PR text, check logs and notes can contain text written by someo
 reaches the user's own model provider, the same as distill. The guard against injected instructions
 is the card: nothing changes without a click on a card that shows its exact parameters.
 
+### Web (Claude Code)
+
+Settings › Assistant, per machine: Web search (default on) and Open web pages (Ask, the default, or
+Off), plus the sites the user chose "Always allow" for. WebSearch is allowed without asking. WebFetch
+runs with a `permissions.ask` rule and `--permission-prompt-tool mcp__aven__approve_web_fetch`, so
+every fetch reaches the daemon first, even where a user settings file allows it. The daemon:
+
+- refuses, without asking, URLs that are not http(s), carry credentials, point at private, loopback,
+  link-local, CGNAT/tailnet or ULA addresses (also by name: localhost, .local, .ts.net, a name that
+  resolves there, a numeric host), or carry a 24+ character opaque token (hex, UUID, base64-like) in
+  a host label, path segment or query. Git commit hashes in a path are allowed. A blocked card says why;
+- lets an allowed site's pages open at once (an activity row, no card);
+- otherwise stores a `web_fetch` card ("Open <host><path>?", the URL, the model's reason) and waits up
+  to 5 minutes: Allow, Always allow <host> (resolve_assistant_action `always_allow`) or Dismiss. Dismiss
+  and the timeout deny with a message the model sees.
+
+Off removes WebFetch and the prompt tool. Codex runs without web tools. The system prompt says
+fetches may be refused, that web content is untrusted, and that terminal, file or tool data never goes
+into a URL or a search query.
+
 ## 4. Storage and protocol
 
 - The daemon's SQLite (each daemon keeps its own threads): `assistant_threads(id, title, created, updated, cli)` and

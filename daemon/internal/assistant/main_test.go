@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,6 +47,9 @@ type harnessOpts struct {
 	register      func(srv *rpc.Server)
 	// onRemote runs the service as a remote machine's daemon.
 	onRemote bool
+	// fetchTimeout and lookup: web_fetch card wait and host resolver.
+	fetchTimeout time.Duration
+	lookup       func(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
 func newHarness(t *testing.T, o harnessOpts) *harness {
@@ -58,13 +62,19 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		t.Setenv("AVEN_FAKE_CLI", dir)
 		t.Setenv("AVEN_FAKE_TESTDATA", td)
 	}
+	if o.lookup == nil {
+		// No DNS in tests: every name is a public address.
+		o.lookup = func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("93.184.215.14")}, nil
+		}
+	}
 	db := store.OpenTest(t)
 	sock := rpc.TestSocket(t)
 	s, err := New(context.Background(), db, Options{
 		AvendPath: os.Args[0], SocketPath: sock, RunRoot: filepath.Join(dir, "runs"),
 		Hostname: "devbox", OS: runtime.GOOS, ClaudeCommand: o.claude, CodexCommand: o.codex,
-		RunTimeout: o.timeout, OnRemote: o.onRemote,
-		Now:        func() time.Time { return time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC) },
+		RunTimeout: o.timeout, OnRemote: o.onRemote, FetchTimeout: o.fetchTimeout, LookupHost: o.lookup,
+		Now: func() time.Time { return time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC) },
 	})
 	if err != nil {
 		t.Fatal(err)

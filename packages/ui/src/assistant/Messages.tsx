@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronRight, CircleAlert, CircleCheck, CircleSlash, ExternalLink, Play, RotateCw, Save, X } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, CircleCheck, CircleSlash, ExternalLink, Globe, Play, RotateCw, Save, ShieldX, X } from "lucide-react";
 import { IconButton } from "../primitives/IconButton.js";
 import type { AssistantAction, AssistantMessage, AssistantToolCall } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
-import { actionParams, actionResult, actionState, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
+import { actionParams, actionResult, actionState, fetchCard, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
 import type { LiveRun, ShownRef } from "./store.js";
 import { RefChip } from "./Composer.js";
 import { chipRefs, messageSegments } from "./mentions.js";
@@ -112,7 +112,8 @@ export function ActionCard({
   onEditProfile,
   onOpenLink,
   onOpenUrl,
-}: { action: AssistantAction; error?: string; onResolve: (a: AssistantAction, run: boolean) => void } & ProfileCardHandlers & LinkProps) {
+}: { action: AssistantAction; error?: string; onResolve: (a: AssistantAction, run: boolean, alwaysAllow?: boolean) => void } & ProfileCardHandlers & LinkProps) {
+  if (a.tool === "web_fetch") return <FetchCard action={a} error={error} onResolve={onResolve} />;
   const state = actionState(a);
   const profile = isProfileAction(a) ? profileProposal(a) : null;
   const params = profile ? [] : actionParams(a);
@@ -210,6 +211,104 @@ export function ActionCard({
         <p className="asst-card-outcome muted">
           <Icon icon={CircleSlash} size={ICON.sm} />
           {profile ? "Dismissed. Nothing was saved." : "Dismissed. Nothing ran."}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="asst-card-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+const fetchStateLabel = { pending: "Waiting for you", running: "Opening", done: "Allowed", failed: "Blocked", dismissed: "Not opened" } as const;
+
+/** URLs longer than this show cut, with Show full URL. */
+const URL_SHOWN = 96;
+
+/**
+ * A web page the CLI asks to open (web_fetch): "Open <host><path>?", the full
+ * URL (cut past 96 characters, Show full URL expands it), why the model wants it,
+ * then Allow, Always allow <host> and Dismiss. Nothing opens until Allow; Dismiss
+ * and the daemon's timeout deny it. A URL the daemon blocked without asking is a
+ * failed card with the reason and no buttons.
+ */
+export function FetchCard({ action: a, error, onResolve }: { action: AssistantAction; error?: string; onResolve: (a: AssistantAction, run: boolean, alwaysAllow?: boolean) => void }) {
+  const state = actionState(a);
+  const f = fetchCard(a);
+  const [full, setFull] = useState(false);
+  const long = f.url.length > URL_SHOWN;
+  const titleId = `act-${a.id}-title`;
+  const urlId = `act-${a.id}-url`;
+  const busy = state === "running";
+  return (
+    <section className={`asst-card asst-fetch ${state}`} tabIndex={0} aria-labelledby={titleId} aria-describedby={`act-${a.id}-state`} data-action={a.id}>
+      <header className="asst-card-head">
+        <span className="asst-fetch-mark" aria-hidden>
+          <Icon icon={state === "failed" ? ShieldX : Globe} size={ICON.sm} />
+        </span>
+        <h3 id={titleId} className="asst-card-title">
+          {a.title || "Open a web page?"}
+        </h3>
+        <span id={`act-${a.id}-state`} className={`tag asst-card-state ${state}`}>
+          {busy ? <span className="spinner" aria-hidden /> : null}
+          {fetchStateLabel[state]}
+        </span>
+      </header>
+      <dl className="asst-params">
+        <div className="long">
+          <dt>URL</dt>
+          <dd className="mono asst-fetch-url">
+            <span id={urlId}>{long && !full ? `${f.url.slice(0, URL_SHOWN)}…` : f.url}</span>
+            {long ? (
+              <button type="button" className="link-btn asst-fetch-more" aria-expanded={full} aria-controls={urlId} onClick={() => setFull((x) => !x)}>
+                {full ? "Show less" : "Show full URL"}
+              </button>
+            ) : null}
+          </dd>
+        </div>
+        {f.reason ? (
+          <div>
+            <dt>Why</dt>
+            <dd>{f.reason}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {state === "pending" || busy ? (
+        <div className="asst-card-actions">
+          <button type="button" className="btn primary small-btn" disabled={busy} onClick={() => onResolve(a, true)}>
+            <Icon icon={Check} size={ICON.sm} />
+            Allow
+          </button>
+          {f.host ? (
+            <button type="button" className="btn small-btn" disabled={busy} onClick={() => onResolve(a, true, true)}>
+              Always allow <span className="mono">{f.host}</span>
+            </button>
+          ) : null}
+          <IconButton icon={X} iconSize={ICON.sm} label="Dismiss" disabled={busy} onClick={() => onResolve(a, false)} />
+          <span className="asst-card-note">{busy ? "Opening…" : "Nothing opens until you allow it."}</span>
+        </div>
+      ) : null}
+      {state === "done" ? (
+        <p className="asst-card-outcome good" role="status">
+          <Icon icon={CircleCheck} size={ICON.sm} />
+          {actionResult(a).summary}
+        </p>
+      ) : null}
+      {state === "failed" ? (
+        <div className="asst-card-result" role="alert">
+          <span className="asst-card-outcome bad">
+            <Icon icon={CircleAlert} size={ICON.sm} />
+            Blocked without asking you
+          </span>
+          <p className="asst-card-error">{f.blockedBecause || a.error || "No reason given."}</p>
+        </div>
+      ) : null}
+      {state === "dismissed" ? (
+        <p className="asst-card-outcome muted">
+          <Icon icon={CircleSlash} size={ICON.sm} />
+          {a.error || "Dismissed. The page was not opened."}
         </p>
       ) : null}
       {error ? (
@@ -428,7 +527,7 @@ export function UserBubble({ text, refs = [] }: { text: string; refs?: readonly 
 /** Cards in a message, with what Run and Dismiss do. */
 export interface CardProps extends ProfileCardHandlers {
   actionErrors: ReadonlyMap<string, string>;
-  onResolve: (a: AssistantAction, run: boolean) => void;
+  onResolve: (a: AssistantAction, run: boolean, alwaysAllow?: boolean) => void;
 }
 
 export function AssistantBubble({

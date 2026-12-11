@@ -144,3 +144,15 @@ func TestClaudeStreamRateLimit(t *testing.T) {
 		t.Fatal("cliOf")
 	}
 }
+
+func TestClaudeWebSearchToolUse(t *testing.T) {
+	p := &claudeParser{}
+	evs := p.feed([]byte(`{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","name":"WebSearch","input":{"query":"go 1.26 release notes"}}]}}`))
+	if len(evs) != 1 || evs[0].tool != "WebSearch" || string(evs[0].toolInput) != `{"query":"go 1.26 release notes"}` {
+		t.Fatalf("%+v", evs)
+	}
+	c := webSearchCall(evs[0].toolInput)
+	if c.Name != "web_search" || c.Summary != `Searched the web for "go 1.26 release notes"` || c.ArgumentsJson != `{"query":"go 1.26 release notes"}` {
+		t.Errorf("%v", c)
+	}
+}

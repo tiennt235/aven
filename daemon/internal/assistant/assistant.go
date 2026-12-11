@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -73,6 +74,12 @@ type Options struct {
 	Now func() time.Time
 	// Usage records rate-limit events of the CLI streams; nil ignores them.
 	Usage UsageRecorder
+	// FetchTimeout is how long a web_fetch card waits for the user before
+	// the fetch is denied (default 5 minutes).
+	FetchTimeout time.Duration
+	// LookupHost resolves fetch hosts for the private address check
+	// (tests); nil uses the system resolver.
+	LookupHost func(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
 // UsageRecorder is the part of *usage.Service the assistant uses.
@@ -98,6 +105,8 @@ type Service struct {
 	byThread map[string]*run // live run per thread
 	byID     map[string]*run // live run per run id
 	closed   bool
+	// fetches: web_fetch cards waiting for the user, by action id.
+	fetches map[string]chan fetchAnswer
 }
 
 var schema = []string{
@@ -157,6 +166,9 @@ func New(ctx context.Context, db *store.DB, opts Options) (*Service, error) {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.FetchTimeout == 0 {
+		opts.FetchTimeout = fetchTimeout
 	}
 	if opts.OnRemote {
 		opts.Remote = nil // other machines are not reachable from here
@@ -256,9 +268,10 @@ func settingsFrame(st *avenv1.AssistantSettings, err error) (*avenv1.ServerFrame
 // ---- settings ----
 
 // Settings returns this daemon's stored settings; the CLI defaults to
-// Claude Code. Machine and Remote say where the assistant runs.
+// Claude Code, web search to on and page fetches to ask. Machine and
+// Remote say where the assistant runs.
 func (s *Service) Settings(ctx context.Context) (*avenv1.AssistantSettings, error) {
-	st := s.where(&avenv1.AssistantSettings{Cli: CLIClaude})
+	st := s.where(&avenv1.AssistantSettings{Cli: CLIClaude, WebSearch: true, WebFetch: FetchAsk, FetchAllowedHosts: []string{}})
 	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM assistant_settings`)
 	if err != nil {
 		return nil, err
@@ -274,12 +287,33 @@ func (s *Service) Settings(ctx context.Context) (*avenv1.AssistantSettings, erro
 			st.Cli = v
 		case "model":
 			st.Model = v
+		case "web_search":
+			st.WebSearch = v != "off"
+		case "web_fetch":
+			if v == FetchOff {
+				st.WebFetch = FetchOff
+			}
+		case "fetch_allowed_hosts":
+			var hosts []string
+			if json.Unmarshal([]byte(v), &hosts) == nil && hosts != nil {
+				st.FetchAllowedHosts = hosts
+			}
 		}
 	}
 	return st, rows.Err()
 }
 
-// SetSettings stores cli (empty means Claude Code) and model.
+// Web page fetch modes (AssistantSettings.web_fetch).
+const (
+	FetchAsk = "ask"
+	FetchOff = "off"
+)
+
+// maxAllowedHosts bounds the "Always allow" list.
+const maxAllowedHosts = 200
+
+// SetSettings stores cli (empty means Claude Code) and model, and the web
+// settings the request sets.
 func (s *Service) SetSettings(ctx context.Context, req *avenv1.SetAssistantSettingsRequest) (*avenv1.AssistantSettings, error) {
 	cli := req.GetCli()
 	if cli == "" {
@@ -292,12 +326,42 @@ func (s *Service) SetSettings(ctx context.Context, req *avenv1.SetAssistantSetti
 	if strings.HasPrefix(model, "-") || strings.ContainsAny(model, " \t\n") || len(model) > 100 {
 		return nil, rpc.InvalidArgument("model %q is not a model name", model)
 	}
+	kv := map[string]string{"cli": cli, "model": model}
+	if req.WebSearch != nil {
+		kv["web_search"] = map[bool]string{true: "on", false: "off"}[req.GetWebSearch()]
+	}
+	if req.WebFetch != nil {
+		mode := req.GetWebFetch()
+		if mode != FetchAsk && mode != FetchOff {
+			return nil, rpc.InvalidArgument("web_fetch must be %q or %q, not %q", FetchAsk, FetchOff, mode)
+		}
+		kv["web_fetch"] = mode
+	}
+	if l := req.GetFetchAllowedHosts(); l != nil {
+		hosts := []string{}
+		seen := map[string]bool{}
+		for _, h := range l.GetHosts() {
+			n, ok := normalHost(h)
+			if !ok {
+				return nil, rpc.InvalidArgument("%q is not a host name", h)
+			}
+			if !seen[n] {
+				seen[n] = true
+				hosts = append(hosts, n)
+			}
+		}
+		if len(hosts) > maxAllowedHosts {
+			return nil, rpc.InvalidArgument("at most %d allowed sites", maxAllowedHosts)
+		}
+		b, _ := json.Marshal(hosts)
+		kv["fetch_allowed_hosts"] = string(b)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	for k, v := range map[string]string{"cli": cli, "model": model} {
+	for k, v := range kv {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO assistant_settings(key, value) VALUES(?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
 			return nil, err
@@ -306,7 +370,7 @@ func (s *Service) SetSettings(ctx context.Context, req *avenv1.SetAssistantSetti
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return s.where(&avenv1.AssistantSettings{Cli: cli, Model: model}), nil
+	return s.Settings(ctx)
 }
 
 // where fills in the machine the assistant runs on.

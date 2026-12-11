@@ -85,7 +85,7 @@ export class FakeAssistant {
   readonly threads = new Map<string, AssistantThread>();
   readonly messages = new Map<string, AssistantMessage[]>();
   readonly actions = new Map<string, AssistantAction>();
-  settings: AssistantSettings = create(AssistantSettingsSchema, { cli: "claude-code", model: "" });
+  settings: AssistantSettings = create(AssistantSettingsSchema, { cli: "claude-code", model: "", webSearch: true, webFetch: "ask", fetchAllowedHosts: [] });
   /** Live runs by thread id. */
   readonly runs = new Map<string, LiveAssistantRun>();
   private readonly state = new Map<string, RunState>();
@@ -154,9 +154,19 @@ export class FakeAssistant {
     this.publish({ case: "assistantThreadRemoved", value: id });
   }
 
-  setSettings(cli: string, model: string): AssistantSettings {
+  setSettings(cli: string, model: string, web: { webSearch?: boolean; webFetch?: string; fetchAllowedHosts?: { hosts: string[] } } = {}): AssistantSettings {
     if (cli && cli !== "claude-code" && cli !== "codex") throw new AssistantFail(ErrorCode.INVALID_ARGUMENT, `unknown assistant CLI "${cli}"`);
-    this.settings = create(AssistantSettingsSchema, { cli: cli || "claude-code", model: model.trim(), machine: this.settings.machine, remote: this.settings.remote });
+    if (web.webFetch !== undefined && web.webFetch !== "ask" && web.webFetch !== "off") throw new AssistantFail(ErrorCode.INVALID_ARGUMENT, `web_fetch must be "ask" or "off"`);
+    const s = this.settings;
+    this.settings = create(AssistantSettingsSchema, {
+      cli: cli || "claude-code",
+      model: model.trim(),
+      machine: s.machine,
+      remote: s.remote,
+      webSearch: web.webSearch ?? s.webSearch,
+      webFetch: web.webFetch ?? s.webFetch,
+      fetchAllowedHosts: web.fetchAllowedHosts ? [...new Set(web.fetchAllowedHosts.hosts.map((h) => h.toLowerCase()))] : s.fetchAllowedHosts,
+    });
     return this.settings;
   }
 
@@ -298,11 +308,21 @@ export class FakeAssistant {
    * outcome). reply gets the action afterwards; a held run replies when
    * finishAction ends it. Not pending: replies with the state as it is.
    */
-  resolve(id: string, run: boolean, reply: (a: AssistantAction) => void): void {
+  resolve(id: string, run: boolean, reply: (a: AssistantAction) => void, alwaysAllow = false): void {
     const a = this.actions.get(id);
     if (!a) throw new AssistantFail(ErrorCode.NOT_FOUND, `assistant action "${id}" not found`);
     if (a.status !== AssistantActionStatus.PENDING) return reply(a);
     if (!run) return reply(this.setAction(create(AssistantActionSchema, { ...a, status: AssistantActionStatus.DISMISSED })));
+    if (a.tool === "web_fetch") {
+      // A page the CLI asked to open: allowed at once; always adds its host.
+      const host = String((JSON.parse(a.paramsJson || "{}") as { host?: string }).host ?? "");
+      let summary = "Allowed";
+      if (alwaysAllow && host) {
+        if (!this.settings.fetchAllowedHosts.includes(host)) this.settings = create(AssistantSettingsSchema, { ...this.settings, fetchAllowedHosts: [...this.settings.fetchAllowedHosts, host] });
+        summary = `Allowed. ${host} opens without asking from now on`;
+      }
+      return reply(this.setAction(create(AssistantActionSchema, { ...a, status: AssistantActionStatus.DONE, resultJson: JSON.stringify({ summary, always: alwaysAllow || undefined }) })));
+    }
     const running = this.setAction(create(AssistantActionSchema, { ...a, status: AssistantActionStatus.RUNNING }));
     const out = this.outcome(running);
     if (!out) {

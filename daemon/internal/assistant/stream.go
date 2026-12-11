@@ -15,6 +15,8 @@ type streamEvent struct {
 	// tool is a tool the CLI called (logged; the UI's tool activity comes
 	// from the daemon side of `avend mcp`, which sees every call).
 	tool string
+	// toolInput is the tool's input (JSON), for the built-in web tools.
+	toolInput []byte
 	// result ends the turn.
 	result *streamResult
 	// limit is a rate-limit status line (Claude Code's rate_limit_event).

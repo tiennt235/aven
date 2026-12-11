@@ -243,6 +243,10 @@ var themeTools = map[string]bool{"apply_theme": true, "create_theme": true}
 // sendActionCard shows a proposed action with every parameter, and Run /
 // Dismiss unless notifications only.
 func (s *Service) sendActionCard(ctx context.Context, api *API, chat, thread int64, a *avenv1.AssistantAction) {
+	if a.GetTool() == "web_fetch" {
+		s.sendFetchCard(ctx, api, chat, thread, a)
+		return
+	}
 	c, _ := s.snapshot()
 	machine := a.GetMachineName()
 	if machine == "" {
@@ -294,24 +298,79 @@ func (s *Service) sendActionCard(ctx context.Context, api *API, chat, thread int
 	}
 }
 
-// resolveAction runs or dismisses a card as the Telegram origin.
+// sendFetchCard asks whether the assistant may open a web page: the host
+// and path, the full URL, why the model wants it, and Allow, Always allow
+// <host>, Dismiss. A blocked fetch (status failed) says why, with no
+// buttons.
+func (s *Service) sendFetchCard(ctx context.Context, api *API, chat, thread int64, a *avenv1.AssistantAction) {
+	c, _ := s.snapshot()
+	var p struct {
+		URL    string `json:"url"`
+		Host   string `json:"host"`
+		Reason string `json:"reason"`
+	}
+	_ = json.Unmarshal([]byte(a.GetParamsJson()), &p)
+	var b strings.Builder
+	b.WriteString("<b>" + esc(a.GetTitle()) + "</b>")
+	b.WriteString("\n" + pre(p.URL, 1500))
+	if p.Reason != "" {
+		b.WriteString("\nWhy: " + esc(clip(p.Reason, 500)))
+	}
+	var kb *Keyboard
+	switch {
+	case a.GetStatus() == avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_FAILED:
+		b.WriteString("\n<i>" + esc(a.GetError()) + "</i>")
+	case c.notifOnly:
+		b.WriteString("\n<i>Notifications only: answer it in Aven.</i>")
+	default:
+		b.WriteString("\n<i>Ask Aven wants to open this page. Nothing opens until you allow it.</i>")
+		row := []Button{{Text: "Allow", CallbackData: s.callback(ctx, chat, "allow_fetch", a.GetId())}}
+		if p.Host != "" {
+			row = append(row, Button{Text: "Always allow " + clip(p.Host, 40), CallbackData: s.callback(ctx, chat, "always_fetch", a.GetId())})
+		}
+		row = append(row, Button{Text: "Dismiss", CallbackData: s.callback(ctx, chat, "dismiss_action", a.GetId())})
+		kb = &Keyboard{InlineKeyboard: [][]Button{row}}
+	}
+	text := clip(b.String(), maxMessage-100)
+	m, err := api.SendMessage(ctx, htmlMessage(chat, thread, text, kb))
+	if err != nil {
+		s.log.Warn("telegram: send fetch card", "err", err)
+		return
+	}
+	if kb != nil {
+		s.rememberBody(ctx, m, text)
+	}
+}
+
+// resolveAction runs or dismisses a card as the Telegram origin; on a
+// web_fetch card, allows (once or always) or denies the page.
 func (s *Service) resolveAction(ctx context.Context, api *API, q *CallbackQuery, cb *storedCallback) {
 	var id string
 	_ = json.Unmarshal(cb.payload, &id)
-	run := cb.kind == "run"
+	run := cb.kind == "run" || cb.kind == "allow_fetch" || cb.kind == "always_fetch"
+	always := cb.kind == "always_fetch"
+	fetch := cb.kind == "allow_fetch" || cb.kind == "always_fetch"
 	_ = api.AnswerCallbackQuery(ctx, q.ID, "")
-	s.audit(q.From.ID, map[bool]string{true: "ran assistant action", false: "dismissed assistant action"}[run], "action", id)
-	if run {
+	verb := map[bool]string{true: "ran assistant action", false: "dismissed assistant action"}[run]
+	if fetch {
+		verb = map[bool]string{true: "always allowed a web page host", false: "allowed a web page"}[always]
+	}
+	s.audit(q.From.ID, verb, "action", id)
+	if run && !fetch {
 		s.settle(ctx, api, q.Message, "<i>Running…</i>")
 	}
 	go func() {
 		ctx := context.WithoutCancel(ctx)
-		f, err := s.do(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ResolveAssistantAction{ResolveAssistantAction: &avenv1.ResolveAssistantActionRequest{ActionId: id, Run: run}}})
+		f, err := s.do(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ResolveAssistantAction{ResolveAssistantAction: &avenv1.ResolveAssistantActionRequest{ActionId: id, Run: run, AlwaysAllow: always}}})
 		if err != nil {
 			s.settle(ctx, api, q.Message, "Failed: "+esc(err.Error()))
 			return
 		}
 		a := f.GetAssistantAction()
+		if a.GetTool() == "web_fetch" {
+			s.settle(ctx, api, q.Message, fetchOutcome(a))
+			return
+		}
 		var res string
 		switch a.GetStatus() {
 		case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE:
@@ -331,4 +390,26 @@ func (s *Service) resolveAction(ctx context.Context, api *API, q *CallbackQuery,
 		}
 		s.settle(ctx, api, q.Message, res)
 	}()
+}
+
+// fetchOutcome is a settled web_fetch card's last line.
+func fetchOutcome(a *avenv1.AssistantAction) string {
+	switch a.GetStatus() {
+	case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE:
+		var r struct {
+			Summary string `json:"summary"`
+		}
+		if json.Unmarshal([]byte(a.GetResultJson()), &r) == nil && r.Summary != "" {
+			return esc(r.Summary) + "."
+		}
+		return "Allowed."
+	case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DISMISSED:
+		if a.GetError() != "" {
+			return "Not opened: " + esc(a.GetError())
+		}
+		return "Dismissed. The page was not opened."
+	case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_FAILED:
+		return esc(a.GetError())
+	}
+	return "Waiting…"
 }

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -101,19 +102,43 @@ const (
 	errInvalidParams  = -32602
 )
 
-// Serve answers requests from r on w until r ends. Requests are handled
-// one at a time, in order.
+// Serve answers requests from r on w until r ends. tools/call requests run
+// concurrently (a permission prompt waits minutes for the user, and other
+// calls must not queue behind it); everything else is answered in order.
 func (m *MCPServer) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 	br := bufio.NewReaderSize(r, 64<<10)
 	enc := json.NewEncoder(w)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	var writeErr error
+	write := func(resp *rpcMessage) {
+		mu.Lock()
+		defer mu.Unlock()
+		if err := enc.Encode(resp); err != nil && writeErr == nil {
+			writeErr = err
+		}
+	}
+	defer wg.Wait()
 	for {
 		line, err := br.ReadBytes('\n')
 		if len(strings.TrimSpace(string(line))) > 0 {
-			if resp := m.handle(ctx, line); resp != nil {
-				if err := enc.Encode(resp); err != nil {
-					return err
-				}
+			if isToolCall(line) {
+				wg.Add(1)
+				go func(line []byte) {
+					defer wg.Done()
+					if resp := m.handle(ctx, line); resp != nil {
+						write(resp)
+					}
+				}(line)
+			} else if resp := m.handle(ctx, line); resp != nil {
+				write(resp)
 			}
+		}
+		mu.Lock()
+		werr := writeErr
+		mu.Unlock()
+		if werr != nil {
+			return werr
 		}
 		if err == io.EOF {
 			return nil
@@ -122,6 +147,13 @@ func (m *MCPServer) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 			return err
 		}
 	}
+}
+
+func isToolCall(line []byte) bool {
+	var p struct {
+		Method string `json:"method"`
+	}
+	return json.Unmarshal(line, &p) == nil && p.Method == "tools/call"
 }
 
 func (m *MCPServer) handle(ctx context.Context, line []byte) *rpcMessage {
@@ -197,7 +229,12 @@ func (m *MCPServer) handle(ctx context.Context, line []byte) *rpcMessage {
 
 // callTool sends one assistant_tool_call to the daemon at sock.
 func callTool(ctx context.Context, sock string, req *avenv1.AssistantToolCallRequest) (*avenv1.AssistantToolResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, toolTimeout+5*time.Second)
+	timeout := toolTimeout + 5*time.Second
+	if t := toolByName(req.GetTool()); t != nil && t.wait {
+		// A permission prompt waits for the user; the daemon bounds it.
+		timeout = fetchTimeout + toolTimeout + 5*time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	hc := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

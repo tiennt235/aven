@@ -185,6 +185,9 @@ func (s *Service) Resolve(ctx context.Context, req *avenv1.ResolveAssistantActio
 	if err != nil {
 		return nil, err
 	}
+	if a.Tool == "web_fetch" {
+		return s.resolveFetch(ctx, a, req.GetRun(), req.GetAlwaysAllow())
+	}
 	if !req.GetRun() {
 		ok, err := s.claim(ctx, a.Id, "dismissed")
 		if err != nil {

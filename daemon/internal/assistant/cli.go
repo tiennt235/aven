@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -158,10 +159,31 @@ func imageFiles(dir string, images []*avenv1.AssistantImage) ([]string, error) {
 	return paths, nil
 }
 
+// webTools are the built-in web tools a run gets (Ask Aven settings).
+type webTools struct {
+	// search: WebSearch, allowed without asking.
+	search bool
+	// fetch: WebFetch, every call asked through approve_web_fetch.
+	fetch bool
+}
+
+func webOf(st *avenv1.AssistantSettings) webTools {
+	return webTools{search: st.GetWebSearch(), fetch: st.GetWebFetch() != FetchOff}
+}
+
+// fetchAskSettings makes every WebFetch call a permission prompt, even
+// where a user or project settings file allows it: ask rules win over
+// allow rules from any source.
+const fetchAskSettings = `{"permissions":{"ask":["WebFetch"]}}`
+
 // claudeArgs is the Claude Code invocation (spec §2). The prompt goes on
-// stdin. Built-in tools are off; only the aven MCP server is loaded and
-// allowed. --no-session-persistence keeps runs out of ~/.claude transcripts.
-func claudeArgs(c claudeCaps, mcpConfig, system, model string, images bool) []string {
+// stdin. Built-in tools are off except the web tools the settings turn on;
+// only the aven MCP server is loaded and allowed. images reads the prompt
+// as stream-json input (claudeImageInput). WebSearch is allowed
+// without asking; WebFetch asks the aven server's approve_web_fetch
+// (--permission-prompt-tool), which asks the user.
+// --no-session-persistence keeps runs out of ~/.claude transcripts.
+func claudeArgs(c claudeCaps, mcpConfig, system, model string, images bool, web webTools) []string {
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence"}
 	if images {
 		args = append(args, "--input-format", "stream-json")
@@ -169,13 +191,32 @@ func claudeArgs(c claudeCaps, mcpConfig, system, model string, images bool) []st
 	if c.partial {
 		args = append(args, "--include-partial-messages")
 	}
+	allowed := []string{"mcp__aven__*"}
+	var on []string
+	if web.search {
+		on = append(on, "WebSearch")
+		allowed = append(allowed, "WebSearch")
+	}
+	if web.fetch {
+		on = append(on, "WebFetch")
+	}
 	args = append(args,
 		"--mcp-config", mcpConfig, "--strict-mcp-config",
-		"--allowedTools", "mcp__aven__*")
+		"--allowedTools", strings.Join(allowed, ","))
 	if c.tools {
-		args = append(args, "--tools", "")
+		args = append(args, "--tools", strings.Join(on, ","))
 	} else {
-		args = append(args, "--disallowedTools", strings.Join(builtinTools, ","))
+		var off []string
+		for _, t := range builtinTools {
+			if !slices.Contains(on, t) {
+				off = append(off, t)
+			}
+		}
+		args = append(args, "--disallowedTools", strings.Join(off, ","))
+	}
+	if web.fetch {
+		args = append(args, "--settings", fetchAskSettings,
+			"--permission-prompt-tool", "mcp__aven__"+approveFetchTool)
 	}
 	args = append(args, "--system-prompt", system)
 	if model != "" {
@@ -222,7 +263,11 @@ func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv
 	if err := os.WriteFile(tokenFile, []byte(r.token), 0o600); err != nil {
 		return "", err
 	}
-	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, remote: s.opts.OnRemote, now: s.opts.Now(), ctx: r.ctxInfo})
+	web := webOf(st)
+	if st.Cli == CLICodex {
+		web = webTools{} // codex exec runs without web tools here
+	}
+	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, remote: s.opts.OnRemote, now: s.opts.Now(), ctx: r.ctxInfo, web: web})
 	prompt := userPrompt(history, acts, text, r.attached)
 	mcp := s.mcpArgs(r, tokenFile)
 
@@ -248,7 +293,7 @@ func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv
 		if err := os.WriteFile(cfgPath, cfg, 0o600); err != nil {
 			return "", err
 		}
-		args = claudeArgs(s.claudeProbe(r.ctx, command), cfgPath, system, st.Model, len(r.images) > 0)
+		args = claudeArgs(s.claudeProbe(r.ctx, command), cfgPath, system, st.Model, len(r.images) > 0, web)
 		if len(r.images) > 0 {
 			prompt = claudeImageInput(prompt, r.images)
 		}
@@ -265,6 +310,9 @@ func (s *Service) runCLI(r *run, command string, args []string, dir, prompt stri
 	// Started from inside an agent session, the daemon's environment marks
 	// children as sub-agents of it; drop those markers.
 	cmd.Env = sessions.CleanEnv(os.Environ())
+	// A page fetch waits in approve_web_fetch for the user: let Claude Code
+	// wait for the MCP call longer than the daemon does.
+	cmd.Env = append(cmd.Env, fmt.Sprintf("MCP_TOOL_TIMEOUT=%d", (s.opts.FetchTimeout+time.Minute).Milliseconds()))
 	cmd.Stdin = strings.NewReader(prompt)
 	stderr := &tailBuffer{max: 4096}
 	cmd.Stderr = stderr
@@ -301,6 +349,9 @@ func (s *Service) runCLI(r *run, command string, args []string, dir, prompt stri
 				case ev.text != "":
 					answer.WriteString(ev.text)
 					r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_TextDelta{TextDelta: ev.text}})
+				case ev.tool == "WebSearch":
+					// Built-in, so `avend mcp` never sees it: record it here.
+					r.addTool(webSearchCall(ev.toolInput))
 				case ev.result != nil:
 					result = ev.result
 				case ev.limit != nil && s.opts.Usage != nil:

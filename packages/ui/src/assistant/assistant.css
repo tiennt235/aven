@@ -257,3 +257,33 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
 .asst-profile-replace { font-size: var(--text-xs); border-top: 1px solid var(--border); padding-top: 8px; }
 .asst-profile-replace p { margin: 0 0 4px; color: var(--muted-foreground); }
 .asst-profile-replace ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; overflow-wrap: anywhere; }
+
+/* web_fetch card: a page the CLI asks to open. The card shell and state colors are the
+   action card's; a 14px Globe (ShieldX when blocked) leads the title, and the URL is the
+   one full-width mono row, cut past 96 characters with Show full URL. */
+.asst-fetch-mark { flex: none; display: inline-grid; place-items: center; height: 18px; color: var(--muted-foreground); }
+.asst-fetch.failed .asst-fetch-mark { color: var(--danger); }
+.asst-fetch-url { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.asst-fetch-url > span { overflow-wrap: anywhere; }
+.asst-fetch-url .asst-fetch-more { font-family: var(--font-ui); font-size: var(--text-xs); line-height: 20px; color: var(--aven-accent); }
+.asst-fetch .asst-card-actions .mono { font-size: var(--text-xs); }
+.asst-fetch.failed .asst-card-error { color: var(--foreground); }
+
+/* Settings › Assistant › Web: a small heading, the toggles, then the allowed sites as rows
+   (host in mono, a ghost Remove at the row's trailing edge). */
+.settings .asst-web-settings h3 { margin: var(--space-7) 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; }
+.settings .asst-web-settings > p { margin: 0; }
+.settings .asst-web-settings .setting-check + .setting { margin-top: var(--space-4); }
+.settings .asst-web-settings .setting + .quiet { margin-top: var(--space-2); }
+.settings .asst-sites { align-items: flex-start; margin-top: var(--space-5); }
+.settings .asst-sites > span { line-height: var(--control-h); }
+.settings .asst-sites > .quiet { margin: 0; line-height: var(--control-h); }
+.settings .asst-sites ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); width: 320px; max-width: 100%; }
+.settings .asst-sites li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--control-h); padding-left: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.settings .asst-sites li .mono { min-width: 0; overflow-wrap: anywhere; }
+.settings .asst-web-settings + .row { margin-top: var(--space-6); }
+@media (max-width: 720px) {
+  .settings .asst-sites { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+  .settings .asst-sites ul { width: 100%; }
+  .settings .asst-sites li .btn { min-height: 36px; }
+}

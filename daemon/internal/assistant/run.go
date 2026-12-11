@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -372,7 +373,11 @@ func (s *Service) ToolCall(ctx context.Context, req *avenv1.AssistantToolCallReq
 		args = json.RawMessage("{}")
 	}
 	// The call ends with the run or the `avend mcp` request, whichever is first.
-	callCtx, cancel := context.WithTimeout(r.ctx, toolTimeout)
+	timeout := toolTimeout
+	if t.wait {
+		timeout = s.opts.FetchTimeout + toolTimeout
+	}
+	callCtx, cancel := context.WithTimeout(r.ctx, timeout)
 	defer cancel()
 	stop := context.AfterFunc(ctx, cancel)
 	defer stop()
@@ -388,6 +393,17 @@ func (s *Service) ToolCall(ctx context.Context, req *avenv1.AssistantToolCallReq
 			return nil, err
 		}
 		res.Text = capText(string(b), maxResultChars)
+	}
+	if d, ok := out.(*fetchDecision); ok {
+		// A permission prompt is not a tool the model called: its card, or
+		// for an allowed site an activity row, is the record.
+		if d.call != nil {
+			r.addTool(d.call)
+		}
+		if d.action != nil {
+			r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: d.action}})
+		}
+		return res, nil
 	}
 	call := &avenv1.AssistantToolCall{Name: t.name, ArgumentsJson: compactJSON(args), Summary: summary, IsError: res.IsError}
 	var proposed *avenv1.AssistantAction
@@ -408,6 +424,28 @@ func (s *Service) ToolCall(ctx context.Context, req *avenv1.AssistantToolCallReq
 }
 
 const toolTimeout = 30 * time.Second
+
+// addTool records a tool call in the turn's activity and streams it.
+func (r *run) addTool(call *avenv1.AssistantToolCall) {
+	r.toolsMu.Lock()
+	r.tools = append(r.tools, call)
+	r.toolsMu.Unlock()
+	r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Tool{Tool: call}})
+}
+
+// webSearchCall is the activity row of a WebSearch the CLI ran.
+func webSearchCall(input []byte) *avenv1.AssistantToolCall {
+	var in struct {
+		Query string `json:"query"`
+	}
+	_ = json.Unmarshal(input, &in)
+	call := &avenv1.AssistantToolCall{Name: "web_search", Summary: "Searched the web"}
+	if q := oneLine(in.Query, 200); q != "" {
+		call.ArgumentsJson = string(mustJSON(map[string]string{"query": q}))
+		call.Summary = "Searched the web for " + strconv.Quote(q)
+	}
+	return call
+}
 
 func toolErrorText(err error) string {
 	var e *rpc.Error

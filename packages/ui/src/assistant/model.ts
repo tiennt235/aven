@@ -271,6 +271,19 @@ const stateNames: Record<number, ActionState> = {
 };
 export const actionState = (a: AssistantAction): ActionState => stateNames[a.status] ?? "pending";
 
+/** A web_fetch card's page: the full URL, its host (what Always allow adds), why the model wants it, and a blocked card's reason. */
+export function fetchCard(a: AssistantAction): { url: string; host: string; reason: string; blockedBecause: string } {
+  let p: Record<string, unknown> = {};
+  try {
+    p = (JSON.parse(a.paramsJson || "{}") ?? {}) as Record<string, unknown>;
+  } catch {
+    // An unreadable card still shows its title.
+  }
+  // The daemon writes "Blocked without asking: <reason>."; the card says the first part itself.
+  const blockedBecause = a.error.replace(/^Blocked without asking: /, "").replace(/^./, (c) => c.toUpperCase());
+  return { url: s(p.url), host: s(p.host), reason: s(p.reason), blockedBecause };
+}
+
 /** One parameter row of a card. Long values (prompts, input text, PR bodies) show in full, scrollable. */
 export interface ActionParam {
   label: string;

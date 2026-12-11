@@ -570,6 +570,32 @@ describe("Settings › Assistant", () => {
     expect(d.assistant.threads.size).toBe(0);
   });
 
+  it("turns web search and page fetches on and off and removes an allowed site", async () => {
+    const { d } = seeded();
+    d.assistant.setSettings("claude-code", "", { fetchAllowedHosts: { hosts: ["docs.python.org", "pkg.go.dev"] } });
+    start(d);
+    await loaded();
+    await openFromSidebar("Settings");
+    const section = within(await screen.findByRole("region", { name: "Assistant" }));
+    const search = (await section.findByRole("checkbox", { name: "Web search" })) as HTMLInputElement;
+    expect(search.checked).toBe(true);
+    fireEvent.click(search);
+    await waitFor(() => expect(d.assistant.settings.webSearch).toBe(false));
+    const pages = section.getByRole("combobox", { name: "Open web pages" }) as HTMLSelectElement;
+    expect([...pages.options].map((o) => o.textContent)).toEqual(["Ask every time", "Off"]);
+    expect(pages.value).toBe("ask");
+    fireEvent.change(pages, { target: { value: "off" } });
+    await waitFor(() => expect(d.assistant.settings.webFetch).toBe("off"));
+    const sites = section.getByRole("list", { name: "Allowed sites" });
+    expect(within(sites).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["docs.python.orgRemove", "pkg.go.devRemove"]);
+    fireEvent.click(section.getByRole("button", { name: "Remove docs.python.org" }));
+    await waitFor(() => expect(d.assistant.settings.fetchAllowedHosts).toEqual(["pkg.go.dev"]));
+    // The model and CLI are untouched by the web settings.
+    expect(d.assistant.settings.cli).toBe("claude-code");
+    fireEvent.click(section.getByRole("button", { name: "Remove pkg.go.dev" }));
+    await section.findByText(/None\. "Always allow" on a page card adds its site here\./);
+  });
+
   it("lists Mod+J among the shortcuts", async () => {
     const { d } = seeded();
     start(d);

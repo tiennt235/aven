@@ -422,4 +422,88 @@ describe("agent profile cards", () => {
     expect(m.getByRole("heading", { level: 2, name: "go-reviewer" })).toBeTruthy();
     expect(m.getByRole("button", { name: /go-reviewer/ }).getAttribute("aria-current")).toBe("true");
   });
+
+});
+
+describe("web page cards (web_fetch)", () => {
+  const longURL = "https://docs.example.com/guides/install/linux/" + "section-".repeat(12) + "end?os=linux";
+  const fetchCard = {
+    tool: "web_fetch",
+    title: "Open docs.example.com/guides/install/linux/…?",
+    paramsJson: JSON.stringify({ url: longURL, host: "docs.example.com", reason: "the install steps for Linux" }),
+  };
+
+  it("shows the host and path, the full URL behind Show full URL and the reason; Allow opens it", async () => {
+    const { d } = seeded();
+    storedCard(d, fetchCard);
+    start(d);
+    await loaded();
+    await openPanel();
+    const c = within(await card(fetchCard.title));
+    expect(c.getByText("Waiting for you")).toBeTruthy();
+    expect(c.getByText("the install steps for Linux")).toBeTruthy();
+    expect(c.queryByText(longURL)).toBeNull();
+    const more = c.getByRole("button", { name: "Show full URL" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    expect(c.getByText(longURL)).toBeTruthy();
+    expect(c.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded")).toBe("true");
+    expect(c.getByText("Nothing opens until you allow it.")).toBeTruthy();
+    fireEvent.click(c.getByRole("button", { name: "Allow" }));
+    await c.findByText("Allowed", { selector: ".asst-card-state" });
+    expect(c.queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(resolves(d)).toMatchObject([{ run: true, alwaysAllow: false }]);
+  });
+
+  it("Always allow <host> allows it and adds the site; Dismiss denies", async () => {
+    const { d } = seeded();
+    const { th } = storedCard(d, fetchCard);
+    d.assistant.addAction(th.id, 2, { tool: "web_fetch", title: "Open other.example/page?", paramsJson: JSON.stringify({ url: "https://other.example/page", host: "other.example" }) });
+    start(d);
+    await loaded();
+    await openPanel();
+    const c = within(await card(fetchCard.title));
+    fireEvent.click(c.getByRole("button", { name: "Always allow docs.example.com" }));
+    await c.findByText("Allowed. docs.example.com opens without asking from now on");
+    expect(d.assistant.settings.fetchAllowedHosts).toEqual(["docs.example.com"]);
+
+    const other = within(await card("Open other.example/page?"));
+    expect(other.queryByText("Why")).toBeNull();
+    expect(other.queryByRole("button", { name: "Show full URL" })).toBeNull();
+    fireEvent.click(other.getByRole("button", { name: "Dismiss" }));
+    await other.findByText("Dismissed. The page was not opened.");
+    expect(other.getByText("Not opened")).toBeTruthy();
+    expect(resolves(d)).toMatchObject([
+      { run: true, alwaysAllow: true },
+      { run: false, alwaysAllow: false },
+    ]);
+  });
+
+  it("a blocked URL says why, with no buttons; a timed-out one says no answer came", async () => {
+    const { d } = seeded();
+    const { th } = storedCard(d, {
+      tool: "web_fetch",
+      title: "Blocked: 169.254.169.254/latest/meta-data/",
+      status: AssistantActionStatus.FAILED,
+      error: "Blocked without asking: it points at a private or local address (169.254.169.254).",
+      paramsJson: JSON.stringify({ url: "http://169.254.169.254/latest/meta-data/", host: "169.254.169.254" }),
+    });
+    d.assistant.addAction(th.id, 2, {
+      tool: "web_fetch",
+      title: "Open slow.example/?",
+      status: AssistantActionStatus.DISMISSED,
+      error: "No answer within 5 minutes, so the page was not opened.",
+      paramsJson: JSON.stringify({ url: "https://slow.example/", host: "slow.example" }),
+    });
+    start(d);
+    await loaded();
+    await openPanel();
+    const b = within(await card("Blocked: 169.254.169.254/latest/meta-data/"));
+    expect(b.getByText("Blocked", { selector: ".asst-card-state" })).toBeTruthy();
+    expect(b.getByRole("alert").textContent).toContain("Blocked without asking you");
+    expect(b.getByText("It points at a private or local address (169.254.169.254).")).toBeTruthy();
+    expect(b.queryAllByRole("button")).toEqual([]);
+    const t = within(await card("Open slow.example/?"));
+    expect(t.getByText("No answer within 5 minutes, so the page was not opened.")).toBeTruthy();
+  });
 });

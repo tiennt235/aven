@@ -1767,7 +1767,7 @@ export class FakeDaemon {
         return ok;
       case "resolveAssistantAction": {
         const id = f.id;
-        this.assistant.resolve(x.value.actionId, x.value.run, (value) => c.reply({ id, end: true, body: { case: "assistantAction", value } }));
+        this.assistant.resolve(x.value.actionId, x.value.run, (value) => c.reply({ id, end: true, body: { case: "assistantAction", value } }), x.value.alwaysAllow);
         return undefined;
       }
       case "listAssistantThreads":
@@ -1780,7 +1780,7 @@ export class FakeDaemon {
       case "getAssistantSettings":
         return { case: "assistantSettings", value: this.assistant.settings };
       case "setAssistantSettings":
-        return { case: "assistantSettings", value: this.assistant.setSettings(x.value.cli, x.value.model) };
+        return { case: "assistantSettings", value: this.assistant.setSettings(x.value.cli, x.value.model, x.value) };
       case "getCoderStatus":
         return { case: "coderStatus", value: this.coder };
       case "listCoderWorkspaces":

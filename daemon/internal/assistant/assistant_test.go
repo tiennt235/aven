@@ -69,7 +69,9 @@ func TestSendStreamsAndStores(t *testing.T) {
 			t.Errorf("missing %s in %v", want, args)
 		}
 	}
-	for flag, want := range map[string]string{"--output-format": "stream-json", "--allowedTools": "mcp__aven__*", "--tools": ""} {
+	// Web search on and page fetches asked: the defaults.
+	for flag, want := range map[string]string{"--output-format": "stream-json", "--allowedTools": "mcp__aven__*,WebSearch", "--tools": "WebSearch,WebFetch",
+		"--permission-prompt-tool": "mcp__aven__approve_web_fetch", "--settings": fetchAskSettings} {
 		if v, ok := flagValue(args, flag); !ok || v != want {
 			t.Errorf("%s = %q, want %q", flag, v, want)
 		}
@@ -148,7 +150,7 @@ func TestOldClaudeFallback(t *testing.T) {
 	}
 	args := readArgs(t, h.dir)
 	dis, _ := flagValue(args, "--disallowedTools")
-	if slices.Contains(args, "--tools") || slices.Contains(args, "--include-partial-messages") || !strings.Contains(dis, "Bash") || !strings.Contains(dis, "WebFetch") {
+	if slices.Contains(args, "--tools") || slices.Contains(args, "--include-partial-messages") || !strings.Contains(dis, "Bash") || strings.Contains(dis, "WebFetch") || strings.Contains(dis, "WebSearch") {
 		t.Errorf("args %v", args)
 	}
 }
@@ -164,13 +166,30 @@ func TestClaudeCaps(t *testing.T) {
 	if c != (claudeCaps{version: "1.0.30"}) {
 		t.Errorf("%+v", c)
 	}
-	newArgs := claudeArgs(claudeCaps{tools: true, partial: true}, "/r/mcp.json", "SYS", "", false)
-	oldArgs := claudeArgs(claudeCaps{}, "/r/mcp.json", "SYS", "sonnet", false)
-	if strings.Join(newArgs, " ") != "-p --output-format stream-json --verbose --no-session-persistence --include-partial-messages --mcp-config /r/mcp.json --strict-mcp-config --allowedTools mcp__aven__* --tools  --system-prompt SYS" {
-		t.Errorf("new: %q", newArgs)
+	base := "-p --output-format stream-json --verbose --no-session-persistence --include-partial-messages --mcp-config /r/mcp.json --strict-mcp-config"
+	ask := " --settings " + fetchAskSettings + " --permission-prompt-tool mcp__aven__approve_web_fetch"
+	for _, tc := range []struct {
+		name string
+		web  webTools
+		want string
+	}{
+		{"web off", webTools{}, base + " --allowedTools mcp__aven__* --tools  --system-prompt SYS"},
+		{"search only", webTools{search: true}, base + " --allowedTools mcp__aven__*,WebSearch --tools WebSearch --system-prompt SYS"},
+		{"fetch only", webTools{fetch: true}, base + " --allowedTools mcp__aven__* --tools WebFetch" + ask + " --system-prompt SYS"},
+		{"search and fetch", webTools{search: true, fetch: true}, base + " --allowedTools mcp__aven__*,WebSearch --tools WebSearch,WebFetch" + ask + " --system-prompt SYS"},
+	} {
+		if got := strings.Join(claudeArgs(claudeCaps{tools: true, partial: true}, "/r/mcp.json", "SYS", "", false, tc.web), " "); got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
 	}
+	// A CLI without --tools: every built-in tool but the enabled web ones is disallowed.
+	oldArgs := claudeArgs(claudeCaps{}, "/r/mcp.json", "SYS", "sonnet", false, webTools{})
 	if strings.Join(oldArgs, " ") != "-p --output-format stream-json --verbose --no-session-persistence --mcp-config /r/mcp.json --strict-mcp-config --allowedTools mcp__aven__* --disallowedTools "+strings.Join(builtinTools, ",")+" --system-prompt SYS --model sonnet" {
 		t.Errorf("old: %q", oldArgs)
+	}
+	oldWeb := strings.Join(claudeArgs(claudeCaps{}, "/r/mcp.json", "SYS", "", false, webTools{search: true, fetch: true}), " ")
+	if strings.Contains(oldWeb, "WebSearch,") || strings.Contains(oldWeb, ",WebFetch") || !strings.Contains(oldWeb, "--disallowedTools Agent,Bash,") || !strings.Contains(oldWeb, ask) {
+		t.Errorf("old with web: %q", oldWeb)
 	}
 }
 

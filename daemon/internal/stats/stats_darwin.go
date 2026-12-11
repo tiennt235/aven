@@ -9,6 +9,7 @@ import (
 	"time"
 	"unsafe"
 
+	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 )
 
@@ -49,7 +50,9 @@ func psCPU() (float64, bool) {
 
 // ifBytes sums ibytes and obytes of if_msghdr2 records, loopback skipped.
 func ifBytes() (rx, tx uint64, ok bool) {
-	b, err := unix.SysctlRaw("net.route", 0, 0, unix.NET_RT_IFLIST2, 0)
+	// By number: the MIB node for PF_ROUTE is named "net.routetable", so
+	// a lookup of "net.route" failed and network was always unavailable.
+	b, err := route.FetchRIB(0, unix.NET_RT_IFLIST2, 0)
 	if err != nil {
 		return 0, 0, false
 	}

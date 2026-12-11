@@ -46,7 +46,7 @@ describe("UpdateCard", () => {
   it("an in-place download runs unseen, and the card appears at ready", () => {
     const h = setup({ state: "available", version: "0.4.0", notes: "", manual: false });
     expect(card()).toBeNull();
-    h.set({ state: "downloading", version: "0.4.0", percent: 30 });
+    h.set({ state: "downloading", version: "0.4.0", percent: 30, transferred: 46500000, total: 155000000 });
     expect(card()).toBeNull();
     h.set({ state: "ready", version: "0.4.0" });
     const c = card()!;
@@ -63,7 +63,7 @@ describe("UpdateCard", () => {
   });
 
   it("an error on the way: Retry checks again and the download then shows progress; Later still hides it", () => {
-    const h = setup({ state: "downloading", version: "0.4.0", percent: 50 });
+    const h = setup({ state: "downloading", version: "0.4.0", percent: 50, transferred: 77500000, total: 155000000 });
     h.set({ state: "error", message: "net::ERR_CONNECTION_RESET" });
     const c = card()!;
     expect(within(c).getByText("Update to Aven 0.4.0 failed")).toBeTruthy();
@@ -74,7 +74,7 @@ describe("UpdateCard", () => {
     expect(h.sent).toEqual([{ op: "check" }]);
     h.set({ state: "checking" });
     h.set({ state: "available", version: "0.4.0", notes: "", manual: false });
-    h.set({ state: "downloading", version: "0.4.0", percent: 42 });
+    h.set({ state: "downloading", version: "0.4.0", percent: 42, transferred: 65100000, total: 155000000 });
     const bar = within(card()!).getByRole("progressbar", { name: "Downloading Aven 0.4.0" });
     expect(bar.getAttribute("aria-valuenow")).toBe("42");
     expect(within(card()!).getByText("42%")).toBeTruthy();
@@ -120,8 +120,16 @@ describe("cardStep", () => {
     expect(cardStep({ state: "idle" }, ctx)).toBeNull();
     expect(cardStep({ state: "none" }, ctx)).toBeNull();
     expect(cardStep({ state: "unsupported", message: "dev" }, ctx)).toBeNull();
-    expect(cardStep({ state: "downloading", version: "", percent: 5 }, { ...ctx, engaged: true })).toEqual({ step: "downloading", version: "0.4.0", percent: 5 });
+    expect(cardStep({ state: "downloading", version: "", percent: 5, transferred: 7750000, total: 155000000 }, { ...ctx, engaged: true })).toEqual({ step: "downloading", version: "0.4.0", percent: 5 });
     expect(cardStep({ state: "error", message: "x" }, { ...ctx, inFlight: true })).toEqual({ step: "error", version: "0.4.0", message: "x" });
+    // A download that failed or stalled part-way names its own version, and offers Retry.
+    expect(cardStep({ state: "error", message: "reset", version: "0.5.22" }, ctx)).toEqual({ step: "error", version: "0.5.22", message: "reset" });
+    expect(cardStep({ state: "stalled", version: "0.5.22", transferred: 1, total: 2, message: "No data received for 60 s." }, { ...ctx, inFlight: true })).toEqual({
+      step: "error",
+      version: "0.5.22",
+      message: "No data received for 60 s.",
+      stalled: true,
+    });
   });
   it("takes a short first line of the notes", () => {
     expect(noteLine("## Highlights\n- one")).toBe("Highlights");

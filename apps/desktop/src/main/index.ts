@@ -9,6 +9,7 @@ import { mainWindowNavigation } from "./navigation";
 import { DaemonGuard, upgradeWith } from "./daemonGuard";
 import { clipboardHasImage, clipboardImagePng } from "./clipboardImage";
 import { bundledAvend } from "./daemonVersion";
+import { LogFile, teeConsole, updaterLogger } from "./logFile";
 import { SettingsFile } from "./settings";
 import { ThemeFiles } from "./themes";
 import { placeWindow, WindowStateKeeper, type DisplayInfo } from "./windowState";
@@ -25,6 +26,11 @@ app.commandLine.appendSwitch("max-active-webgl-contexts", "32");
 // build at a localhost feed and installs as soon as the download is done.
 // Unset, packaged builds read GitHub Releases (electron-builder.yml publish).
 const testFeed = process.env.AVEN_UPDATE_TEST_FEED;
+
+// Everything main logs also goes to <logs>/main.log (macOS: ~/Library/Logs/Aven),
+// 2 files of 5 MB at most; Settings › Updates opens the folder.
+const logFile = new LogFile(app.getPath("logs"));
+teeConsole(logFile);
 const log = (scope: string) => (msg: string) => console.log(`[${scope}] ${msg}`);
 
 const guard = new DaemonGuard({
@@ -166,6 +172,10 @@ ipcMain.on(IPC.updateCommand, (_e, c: UpdateCommand) => updater?.handle(c));
 ipcMain.on(IPC.requestUpdate, (e) => {
   if (updater) e.sender.send(IPC.updateView, updater.view());
 });
+ipcMain.on(IPC.openLogs, () => {
+  log("app")(`opening the logs folder ${logFile.dir}`);
+  void shell.openPath(logFile.dir);
+});
 ipcMain.on(IPC.daemonCommand, (_e, c: DaemonCommand) => guard.handle(c));
 ipcMain.on(IPC.requestDaemon, (e) => e.sender.send(IPC.daemonNotice, guard.current()));
 // Themes: files in <userData>/themes (watched, so an agent can drop one in) and the choice.
@@ -213,11 +223,11 @@ function releaseFallback(u: typeof electronUpdater.autoUpdater): ReleaseFallback
 }
 
 function startUpdater(): void {
-  const { autoUpdater } = electronUpdater;
-  if (testFeed) {
-    autoUpdater.setFeedURL({ provider: "generic", url: testFeed });
-    autoUpdater.logger = console;
-  }
+  const { autoUpdater, CancellationToken } = electronUpdater;
+  // electron-updater's own lines (feed URLs, differential plan, Squirrel.Mac proxy) go to the log file too.
+  autoUpdater.logger = updaterLogger((level, msg) => (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(msg));
+  if (testFeed) autoUpdater.setFeedURL({ provider: "generic", url: testFeed });
+  log("updater")(`Aven ${app.getVersion()} on ${process.platform} ${process.arch}, packaged ${app.isPackaged}, log ${logFile.path}`);
   const settings = new SettingsFile(join(app.getPath("userData"), "settings.json"));
   updater = new Updater({
     updater: autoUpdater,
@@ -232,6 +242,9 @@ function startUpdater(): void {
     installWhenReady: Boolean(testFeed && process.env.AVEN_UPDATE_TEST_INSTALL),
     log: log("updater"),
     fallback: testFeed ? undefined : releaseFallback(autoUpdater),
+    newToken: () => new CancellationToken(),
+    // electron-updater keeps a stalled download's promise and returns it to the next downloadUpdate.
+    forgetDownload: () => void ((autoUpdater as unknown as { downloadPromise: unknown }).downloadPromise = null),
   });
   updater.start();
 }

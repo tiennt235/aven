@@ -41,7 +41,7 @@ export function UpdateCard({
 
   useEffect(() => {
     if (!s) return;
-    if (s.state === "available" || s.state === "downloading" || s.state === "ready") {
+    if (s.state === "available" || s.state === "downloading" || s.state === "ready" || s.state === "stalled") {
       const version = s.version || track.version;
       if (!track.inFlight || version !== track.version) setTrack({ version, inFlight: true });
     } else if (s.state === "none" || s.state === "idle" || s.state === "unsupported") {
@@ -161,7 +161,13 @@ function Body({ step, live, onOpenSettings }: { step: CardStep; live: { terminal
     case "error":
       return (
         <>
-          <p className="update-card-title">{step.version ? `Update to Aven ${step.version} failed` : "The update failed"}</p>
+          <p className="update-card-title">
+            {step.stalled
+              ? `Download of Aven ${step.version} stalled`
+              : step.version
+                ? `Update to Aven ${step.version} failed`
+                : "The update failed"}
+          </p>
           <p className="update-card-line update-card-error" title={step.message}>
             {step.message}
           </p>

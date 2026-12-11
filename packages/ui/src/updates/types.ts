@@ -8,11 +8,18 @@ export type UpdateState =
   | { state: "checking" }
   /** manual: this install cannot replace itself (Linux .deb); install opens the release page. */
   | { state: "available"; version: string; notes: string; manual: boolean }
-  | { state: "downloading"; version: string; percent: number }
+  /**
+   * transferred and total are bytes (total 0: unknown). partial: a
+   * differential download, whose total counts only the changed blocks.
+   */
+  | { state: "downloading"; version: string; percent: number; transferred: number; total: number; partial?: boolean }
+  /** No bytes for 60 s: cancelled; a check (Retry) starts it again. message says why. */
+  | { state: "stalled"; version: string; transferred: number; total: number; message: string }
   | { state: "ready"; version: string }
   /** pending: a newer release whose files are still being published (e.g. "v0.4.3"). */
   | { state: "none"; pending?: string }
-  | { state: "error"; message: string }
+  /** version: the download of that version failed mid-way (a check retries it). */
+  | { state: "error"; message: string; version?: string }
   | { state: "unsupported"; message: string };
 
 export type UpdateChannel = "prerelease" | "stable";
@@ -35,6 +42,8 @@ export interface UpdatesHost {
   send(c: UpdateCommand): void;
   onView(cb: (v: UpdateView) => void): () => void;
   request(): void;
+  /** Opens the folder with the app's log files (main.log), where the updater writes. */
+  openLogs?(): void;
 }
 
 export type DaemonNotice =

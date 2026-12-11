@@ -21,7 +21,6 @@
 .port-item { display: inline-flex; align-items: stretch; }
 .port-item > .port-chip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .port-item > .port-drop { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 1px 4px; }
-.ports-strip-actions { padding: 0 12px 12px; }
 
 /* Home: Forwarded ports, one roving line per forward (home/HomeForwards.tsx). */
 .fwd-offline { margin: 0 0 6px; }

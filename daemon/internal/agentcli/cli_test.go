@@ -51,6 +51,17 @@ func TestUsageAndErrors(t *testing.T) {
 	if code, _, errs := run(t, "terminal", "open", "pnpm", "dev"); code != 1 || !strings.Contains(errs, "--cmd") {
 		t.Fatalf("%d %q", code, errs)
 	}
+	// An empty selector is refused before reaching the daemon: it never
+	// means "current" (that would close the caller's own terminal).
+	for _, args := range [][]string{
+		{"terminal", "close", ""}, {"terminal", "send", " ", "--text", "x"}, {"terminal", "read", ""},
+		{"terminal", "wait", ""}, {"agent", "stop", ""},
+	} {
+		code, _, errs := run(t, args...)
+		if code != 1 || !strings.Contains(errs, "name a") || strings.Contains(errs, "cannot reach") {
+			t.Errorf("%q: %d %q", args, code, errs)
+		}
+	}
 	// No daemon: a JSON error on stderr with --json.
 	code, out, errs := run(t, "agent", "stop", "agt_1", "--json")
 	if code != 1 || out != "" || !strings.Contains(errs, `"error"`) || !strings.Contains(errs, "cannot reach the Aven daemon") {

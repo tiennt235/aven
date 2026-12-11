@@ -2,12 +2,12 @@ import { GitCompareArrows, PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
-import { EmptyState, ErrorState } from "./primitives/States.js";
+import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { AgentStatus, SessionEndReason, type Agent, type Project, type Session, type Worktree } from "@aven/protocol";
-import { hideTab, showTab, useHiddenTabs } from "./hiddenTabs.js";
+import { hideTab, mainAgentSession, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
 import { CloseRunningDialog } from "./CloseRunningDialog.js";
 import type { FileTab, FileTabs } from "./fileTabs.js";
@@ -126,6 +126,20 @@ export function WorktreeView({
   const sessions = all.filter((s) => !hidden.has(s.id));
   const hiddenHere = all.filter((s) => hidden.has(s.id));
   const files = fileTabs?.tabs ?? [];
+  // Opening a worktree whose main area would be empty shows its main agent, even one hidden with "Keep running in
+  // background"; the other hidden ones stay in "N hidden". Once per opening, after the first session list: closing the
+  // last tab while here leaves the area empty. Before paint, so the empty state does not flash.
+  const openedWith = useRef(false);
+  useLayoutEffect(() => {
+    if (openedWith.current || !state.loaded || state.errors.sessions) return;
+    openedWith.current = true;
+    if (sessions.length > 0 || files.length > 0) return;
+    const main = mainAgentSession(hiddenHere, state.agents);
+    if (main) {
+      showTab(main.id);
+      onActivate(main.id);
+    }
+  });
   const narrow = useMedia(DRAWER_QUERY);
   // A tab hidden in this window comes back in the focused group when shown, never beside its parent.
   const wasHidden = useRef(new Set<string>());
@@ -654,6 +668,8 @@ export function WorktreeView({
     <div className="terminals-empty">
       {state.errors.sessions ? (
         <ErrorState message={state.errors.sessions} className="centered" />
+      ) : !state.loaded ? (
+        <LoadingState label="Loading terminals…" className="centered" />
       ) : (
         <EmptyState className="centered">
           {hiddenHere.length > 0

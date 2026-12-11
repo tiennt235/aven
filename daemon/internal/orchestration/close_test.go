@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -182,6 +183,29 @@ func TestCloseSelf(t *testing.T) {
 
 	if _, err := f.cmd(t, shell, stopAgentCmd("current")); err == nil {
 		t.Fatal("agent stop current from a plain shell accepted")
+	}
+}
+
+// An empty selector is InvalidArgument, never the caller's own terminal.
+func TestEmptySelectorIsNotCurrent(t *testing.T) {
+	f := newFixture(t, Options{})
+	shell := &avenv1.AgentCaller{SessionId: "ses_shell"}
+	for name, cmd := range map[string]*avenv1.AgentCommandRequest{
+		"close":       closeTerm(""),
+		"close blank": closeTerm("  "),
+		"stop":        stopAgentCmd(""),
+		"send":        {Command: &avenv1.AgentCommandRequest_TerminalSend{TerminalSend: &avenv1.TerminalSend{Text: "x"}}},
+	} {
+		for _, who := range []*avenv1.AgentCaller{shell, coord} {
+			_, err := f.cmd(t, who, cmd)
+			var re *rpc.Error
+			if !errors.As(err, &re) || re.Code != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT || !strings.Contains(re.Message, "name a") {
+				t.Errorf("%s from %s: err = %v", name, who.GetSessionId(), err)
+			}
+		}
+	}
+	if f.closingHas("ses_shell") || f.killedHas("ses_shell") || len(f.terms.written("ses_shell")) != 0 || len(f.ag.stopped) != 0 {
+		t.Fatalf("an empty selector acted: closing %v killed %v stopped %v", f.terms.closing, f.terms.killed, f.ag.stopped)
 	}
 }
 

@@ -1,6 +1,6 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { FastForward, Square } from "lucide-react";
-import { ICON } from "./icons.js";
+import { Icon, ICON } from "./icons.js";
 import { KindIcon } from "./kinds/kindIcons.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
@@ -223,7 +223,6 @@ export function PortsStrip({
   worktree,
   onOpenUrl,
   onCopyUrl,
-  fallback = null,
 }: {
   hostStore: Store;
   hostState: StoreState;
@@ -233,8 +232,6 @@ export function PortsStrip({
   worktree: Worktree;
   onOpenUrl: OpenUrl;
   onCopyUrl: CopyUrl;
-  /** Shown when the worktree has no listening ports. */
-  fallback?: ReactNode;
 }) {
   const action = useAction();
   const [adding, setAdding] = useState(false);
@@ -278,11 +275,22 @@ export function PortsStrip({
     </div>
   );
   if (unique.length === 0) {
-    if (!addButton) return fallback;
+    // A narrow column: the icon button of the head would sit alone here, so the empty state carries it labelled.
     return (
       <>
-        {fallback}
-        <div className="ports-strip-actions">{addButton}</div>
+        <EmptyState
+          title="No ports"
+          action={
+            remote ? (
+              <button type="button" className="btn small-btn ports-empty-forward" disabled={!hostState.client} onClick={() => setAdding(true)}>
+                <Icon icon={FastForward} size={ICON.sm} />
+                Forward port…
+              </button>
+            ) : undefined
+          }
+        >
+          <p>Nothing in this worktree is listening. Start a dev server and its port shows here.</p>
+        </EmptyState>
         {dialogs}
       </>
     );

@@ -624,7 +624,6 @@ textarea.input { resize: vertical; }
 .port-row-actions { display: flex; align-items: center; gap: 0; }
 .port-row .port-drop { min-width: 0; padding: 0; border: 0; }
 .ports-list-error { margin: 0 12px 8px; }
-.ctx-ports .ports-strip-actions { padding: 0 12px 12px; }
 .ctx-scope {
   margin: 0; padding: 4px 12px; border-bottom: 1px solid var(--border); background: var(--surface);
   font-size: var(--text-xs); color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -633,6 +632,8 @@ textarea.input { resize: vertical; }
 .ctx-ports { display: flex; flex-direction: column; }
 /* Pinned to the panel's bottom even when the ports scroll, so the instant button keeps a fixed place above it. */
 .ctx-ports .ctx-foot { position: sticky; bottom: 0; margin-top: auto; justify-content: flex-start; background: var(--background); }
+/* Ports empty state on a remote: Forward port… labelled, its glyph from the list head's icon button. */
+.ports-empty-forward { display: inline-flex; align-items: center; gap: 6px; }
 .ctx-foot-link { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
 /* At 1024px and below: a sheet over the terminals from the right. */
 .ctx-panel.sheet {

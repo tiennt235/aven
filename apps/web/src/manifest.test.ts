@@ -39,3 +39,19 @@ describe("PWA assets", () => {
     expect(pngSize(join(pub, m![1]!))).toEqual([180, 180]);
   });
 });
+
+describe("favicons", () => {
+  it("favicon.ico holds 16, 32 and 48 px images", () => {
+    const b = readFileSync(join(pub, "favicon.ico"));
+    expect(b.readUInt16LE(2)).toBe(1);
+    const n = b.readUInt16LE(4);
+    expect(Array.from({ length: n }, (_, i) => b.readUInt8(6 + i * 16))).toEqual([16, 32, 48]);
+  });
+
+  it("links the SVG mark, the ico and a 32px PNG", () => {
+    const html = readFileSync(join(root, "index.html"), "utf8");
+    expect(html).toContain('href="/favicon.svg" type="image/svg+xml"');
+    expect(html).toContain('href="/favicon.ico"');
+    expect(pngSize(join(pub, "favicon-32.png"))).toEqual([32, 32]);
+  });
+});

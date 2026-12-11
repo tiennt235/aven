@@ -63,7 +63,7 @@ Settled with the maintainer during the 2026 redesign; change them only with the 
 
 ## Brand Commitments
 
-- Name: Aven. No logo work beyond the app icon.
+- Name: Aven. The mark is the owner's logo (brand/aven-logo.png, vector in brand/aven-mark.svg): app icons, favicons and a small mark beside the name in the app. No wordmark beyond the name in Inter.
 - No marketing surfaces inside the product: no upsell, no onboarding carousel, no promotional copy.
 
 ## Evidence on Hand

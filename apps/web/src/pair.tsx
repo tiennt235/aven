@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AvenMark } from "@aven/ui";
 
 export interface PairPageProps {
   /** The URL fragment (location.hash), which carries a pairing secret. */
@@ -73,6 +74,7 @@ export function PairPage({ hash, clearHash, done, fetch: doFetch = fetch, defaul
 
   return (
     <main className="pair">
+      <AvenMark size={40} />
       <h1>Pair with Aven</h1>
       {secret && busy ? (
         <p className="muted">Pairing…</p>

@@ -14,6 +14,7 @@ import { SettingsFile } from "./settings";
 import { ThemeFiles } from "./themes";
 import { placeWindow, WindowStateKeeper, type DisplayInfo } from "./windowState";
 import { displayVersion, installKind, RELEASES, RELEASES_API, Updater, updateFileName, type GitHubRelease, type ReleaseFallback } from "./updater";
+import windowIcon from "../../resources/icon.png?asset";
 
 let win: BrowserWindow | null = null;
 
@@ -83,6 +84,8 @@ function createWindow(): void {
     minWidth: 720,
     minHeight: 480,
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
+    // Linux and Windows show it in the task bar and window switcher (macOS takes the bundle's icon.icns).
+    ...(process.platform === "darwin" ? {} : { icon: windowIcon }),
     show: false,
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),

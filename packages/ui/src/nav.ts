@@ -238,7 +238,8 @@ export function navShortcut(
  */
 export const REGIONS = [".mobile-bar", ".sidebar", "main.main", ".ctx-panel", ".asst-panel", ".statusbar"] as const;
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// a[href], not [href]: SVG <use href> (the Aven mark) is not a control.
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Shown: laid out and not inside a hidden ancestor (jsdom has no layout, so only the hidden attribute counts there). */
 function shown(el: Element): boolean {

@@ -4,6 +4,10 @@ directories:
   output: release
 files:
   - out/**
+  # The window icon (Linux, Windows): out/main imports ../../resources/icon.png.
+  - resources/**
+asarUnpack:
+  - resources/**
 extraResources:
   # bin/host/avend runs locally: scripts/dist.mjs stages it per app arch in
   # daemon/bin/host-<arch>/ (one electron-builder run packages every arch,
@@ -28,8 +32,10 @@ publish:
   provider: github
   owner: tiennt235
   repo: aven
+# Icons: generated from brand/aven-mark.svg by apps/web/scripts/icons.mjs (brand/README.md).
 mac:
   target: [dmg, zip]
+  icon: build/icon.icns
   category: public.app-category.developer-tools
   # Default: ad-hoc signature (local and CI check builds). Apple Silicon
   # refuses an unsigned app as "damaged"; ad-hoc still gets the Gatekeeper
@@ -42,9 +48,11 @@ mac:
   hardenedRuntime: false
 linux:
   target: [AppImage, deb]
+  icon: build/icons
   category: Development
   executableName: aven
   maintainer: Aven contributors <88872039+tiennt235@users.noreply.github.com>
   synopsis: Coding agents across machines
 win:
   target: [nsis]
+  icon: build/icon.ico

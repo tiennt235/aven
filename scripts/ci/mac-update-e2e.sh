@@ -29,6 +29,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The updater checks once at start: launching before the feed listens fails the check with
+# ERR_CONNECTION_REFUSED and the app never updates. Wait until the feed serves its manifest.
+for _ in $(seq 1 60); do
+  curl -fsS "http://127.0.0.1:$port/latest-mac.yml" >/dev/null 2>&1 && break
+  kill -0 "$srv" 2>/dev/null || { echo "FAIL: the feed server exited"; cat "$g/feed.log"; exit 1; }
+  sleep 0.5
+done
+curl -fsS "http://127.0.0.1:$port/latest-mac.yml" >/dev/null || { echo "FAIL: the feed never answered on port $port"; cat "$g/feed.log"; exit 1; }
+
 AVEN_HOME="$home" AVEN_UPDATE_TEST_FEED="http://127.0.0.1:$port/" AVEN_UPDATE_TEST_INSTALL=1 \
   "$app/Contents/MacOS/Aven" >"$g/app.log" 2>&1 &
 

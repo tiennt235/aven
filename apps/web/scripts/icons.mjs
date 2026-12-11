@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Renders every product icon from the vector mark, brand/aven-mark.svg (a
-// reconstruction of the owner's logo, brand/aven-logo.png). The outputs are
+// Renders every product icon from the owner's logo, brand/aven-logo.png, at
+// 128px and up, and from the vector mark, brand/aven-mark.svg (a
+// reconstruction of it that stays crisp when small), below that. The outputs are
 // committed, so builds need no native renderer; rerun after editing the mark:
 //   pnpm --filter @aven/web icons
 // What each file is: brand/README.md.
@@ -12,7 +13,7 @@ const root = join(import.meta.dirname, "..", "..", "..");
 const at = (...p) => join(root, ...p);
 
 /** The field the owner's logo sits on. */
-export const FIELD = "#081a14";
+export const FIELD = "#081b15";
 
 const master = readFileSync(at("brand", "aven-mark.svg"), "utf8");
 
@@ -41,9 +42,20 @@ function body(svg, prefix) {
     .replace(/\n\s*/g, "");
 }
 const VIEWBOX = "-475 -475 950 950";
-/** The mark in a box of `size` at (x, y). */
-const mark = (x, y, size, svg = master, prefix = "m") =>
-  `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="${VIEWBOX}">${body(svg, prefix)}</svg>`;
+/**
+ * The owner's bitmap, cropped to the same box as the vector's viewBox: in the 2048px file the mark spans 553..1494
+ * (942px for the vector's 940 units), so the 950-unit box is 952px centred on 1023.5. Its field is FIELD, so the crop's
+ * square edge is invisible on the tiles.
+ */
+const LOGO = `data:image/png;base64,${readFileSync(at("brand", "aven-logo.png")).toString("base64")}`;
+const LOGO_BOX = "547.5 547.5 952 952";
+/** Icons this big (in output pixels) use the owner's bitmap; smaller ones, the vector. */
+const RASTER_FROM = 128;
+/** The mark in a box of `size` at (x, y); `px` is the box's size in output pixels. */
+const mark = (x, y, size, px = size, svg = master, prefix = "m") =>
+  px >= RASTER_FROM
+    ? `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="${LOGO_BOX}"><image width="2048" height="2048" href="${LOGO}"/></svg>`
+    : `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="${VIEWBOX}">${body(svg, prefix)}</svg>`;
 const doc = (size, content) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${content}</svg>`;
 
 /** Rounded tile on the field, the mark inside: Windows, Linux, the PWA's "any" icons. */
@@ -71,10 +83,10 @@ function macos(size) {
   const m = size <= 64 ? 700 : 620;
   return doc(
     size,
-    `<defs><filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity=".3"/></filter></defs>` +
+    `<defs><filter id="sh" x="-10%" y="-10%" width="120%" height="130%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity=".3"/></filter></defs>` +
       `<g transform="scale(${k})"><path d="${d}" fill="${FIELD}" filter="url(#sh)"/>` +
       `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="3"/>` +
-      `${mark(512 - m / 2, 512 - m / 2, m)}</g>`,
+      `${mark(512 - m / 2, 512 - m / 2, m, m * k)}</g>`,
   );
 }
 

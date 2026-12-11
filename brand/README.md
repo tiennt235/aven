@@ -5,7 +5,7 @@ The mark is the owner's logo. Nothing here is drawn by hand except
 
 | File | What it is |
 |---|---|
-| `aven-logo.png` | The owner's logo, 2048x2048 RGB, the mark centred on a `#081a14` field. The original; never edited. |
+| `aven-logo.png` | The owner's logo, 2048x2048 RGB, the mark centred on a `#081b15` field. The original; never edited. |
 | `aven-mark.svg` | Vector reconstruction of the mark, transparent background, viewBox `-475 -475 950 950` (the mark spans ±470). Two dark ribbons under two light ones, each pair 180° apart, drawn in a frame turned 45°. The source for every icon below. |
 | `aven-mark-on-light.svg` | The same drawing in the on-light tone (deeper greens) for light backgrounds. Generated. |
 | `aven-telegram-512.png` | The bot's profile photo (docs/telegram.md): the mark on the field inside Telegram's circle crop. Generated. |
@@ -42,7 +42,12 @@ Checked against the PNG at 512 and 32 px (resvg renders of both, cropped to
 the mark): mean absolute difference about 5.7 of 255 per channel at 512 px,
 mostly along anti-aliased edges and in the soft fold shading. Shapes, the
 ribbon order and the four-way overlaps match; the folds are flat gradients
-and white overlays where the original has finer shading. The vector is used
-at every size, the bitmap nowhere in the product.
+and white overlays where the original has finer shading. So icons of 128px
+and up are drawn from the owner's bitmap itself (cropped to the mark's box:
+it spans 553..1494 of the 2048px file), and only smaller icons, the favicon
+SVG and the in-app mark use the vector, where its crisp edges matter more
+than the fold shading. The tiles' field is the bitmap's own `#081b15`, so the
+crop's edge never shows; the macOS shadow filter runs in sRGB for the same
+reason (in linearRGB it lifted the field to `#0d1c16`).
 
 Rules for using the mark (sizes, clear space, tones, don'ts): DESIGN.md › Brand.

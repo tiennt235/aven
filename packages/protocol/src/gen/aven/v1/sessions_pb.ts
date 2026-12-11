@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/sessions.proto.
  */
 export const file_aven_v1_sessions: GenFile = /*@__PURE__*/
-  fileDesc("ChZhdmVuL3YxL3Nlc3Npb25zLnByb3RvEgdhdmVuLnYxIpACCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC3dvcmt0cmVlX2lkGAIgASgJEgsKA2N3ZBgDIAEoCRIMCgRhcmd2GAQgAygJEg0KBXRpdGxlGAUgASgJEgsKA3BpZBgGIAEoDRIkCgVzdGF0ZRgHIAEoDjIVLmF2ZW4udjEuU2Vzc2lvblN0YXRlEhEKCWV4aXRfY29kZRgIIAEoBRIMCgRjb2xzGAkgASgNEgwKBHJvd3MYCiABKA0SGgoSY3JlYXRlZF9hdF91bml4X21zGAsgASgDEhAKCGFnZW50X2lkGAwgASgJEg8KB2luc3RhbnQYDSABKAgSGQoRcGFyZW50X3Nlc3Npb25faWQYDiABKAkiMQoLU2Vzc2lvbkxpc3QSIgoIc2Vzc2lvbnMYASADKAsyEC5hdmVuLnYxLlNlc3Npb24iOwoTTGlzdFNlc3Npb25zUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIIo8BChRDcmVhdGVTZXNzaW9uUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRILCgNjd2QYAiABKAkSDAoEYXJndhgDIAMoCRILCgNlbnYYBCADKAkSDAoEY29scxgFIAEoDRIMCgRyb3dzGAYgASgNEg0KBXRpdGxlGAcgASgJEg8KB2luc3RhbnQYCCABKAgiPQoUQXR0YWNoU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAQigQEKDVNlc3Npb25PdXRwdXQSDAoEZGF0YRgBIAEoDBILCgNzZXEYAiABKAQSDgoGZXhpdGVkGAMgASgIEhEKCWV4aXRfY29kZRgEIAEoBRIQCghyZW5kZXJlZBgFIAEoCBIMCgR0ZXh0GAYgASgJEhIKCmFsdF9zY3JlZW4YByABKAgiNwoTV3JpdGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBGRhdGEYAiABKAwiRgoUUmVzaXplU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRjb2xzGAIgASgNEgwKBHJvd3MYAyABKA0iOAoSS2lsbFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGZm9yZ2V0GAIgASgIImkKFlJlYWRTZXNzaW9uVGFpbFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIRCgltYXhfYnl0ZXMYAiABKA0SDgoGc2NyZWVuGAMgASgIEhgKEHNjcm9sbGJhY2tfbGluZXMYBCABKA0qYgoMU2Vzc2lvblN0YXRlEh0KGVNFU1NJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIZChVTRVNTSU9OX1NUQVRFX1JVTk5JTkcQARIYChRTRVNTSU9OX1NUQVRFX0VYSVRFRBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChZhdmVuL3YxL3Nlc3Npb25zLnByb3RvEgdhdmVuLnYxItECCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC3dvcmt0cmVlX2lkGAIgASgJEgsKA2N3ZBgDIAEoCRIMCgRhcmd2GAQgAygJEg0KBXRpdGxlGAUgASgJEgsKA3BpZBgGIAEoDRIkCgVzdGF0ZRgHIAEoDjIVLmF2ZW4udjEuU2Vzc2lvblN0YXRlEhEKCWV4aXRfY29kZRgIIAEoBRIMCgRjb2xzGAkgASgNEgwKBHJvd3MYCiABKA0SGgoSY3JlYXRlZF9hdF91bml4X21zGAsgASgDEhAKCGFnZW50X2lkGAwgASgJEg8KB2luc3RhbnQYDSABKAgSGQoRcGFyZW50X3Nlc3Npb25faWQYDiABKAkSEgoKYXV0b19jbG9zZRgPIAEoCBIrCghlbmRlZF9ieRgQIAEoDjIZLmF2ZW4udjEuU2Vzc2lvbkVuZFJlYXNvbiIxCgtTZXNzaW9uTGlzdBIiCghzZXNzaW9ucxgBIAMoCzIQLmF2ZW4udjEuU2Vzc2lvbiI7ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEg8KB2luc3RhbnQYAiABKAgijwEKFENyZWF0ZVNlc3Npb25SZXF1ZXN0EhMKC3dvcmt0cmVlX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRIMCgRhcmd2GAMgAygJEgsKA2VudhgEIAMoCRIMCgRjb2xzGAUgASgNEgwKBHJvd3MYBiABKA0SDQoFdGl0bGUYByABKAkSDwoHaW5zdGFudBgIIAEoCCI9ChRBdHRhY2hTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCWFmdGVyX3NlcRgCIAEoBCKBAQoNU2Vzc2lvbk91dHB1dBIMCgRkYXRhGAEgASgMEgsKA3NlcRgCIAEoBBIOCgZleGl0ZWQYAyABKAgSEQoJZXhpdF9jb2RlGAQgASgFEhAKCHJlbmRlcmVkGAUgASgIEgwKBHRleHQYBiABKAkSEgoKYWx0X3NjcmVlbhgHIAEoCCI3ChNXcml0ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEZGF0YRgCIAEoDCJGChRSZXNpemVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBGNvbHMYAiABKA0SDAoEcm93cxgDIAEoDSI4ChJLaWxsU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZmb3JnZXQYAiABKAgiaQoWUmVhZFNlc3Npb25UYWlsUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCW1heF9ieXRlcxgCIAEoDRIOCgZzY3JlZW4YAyABKAgSGAoQc2Nyb2xsYmFja19saW5lcxgEIAEoDSp0ChBTZXNzaW9uRW5kUmVhc29uEiIKHlNFU1NJT05fRU5EX1JFQVNPTl9VTlNQRUNJRklFRBAAEh0KGVNFU1NJT05fRU5EX1JFQVNPTl9FWElURUQQARIdChlTRVNTSU9OX0VORF9SRUFTT05fQ0xPU0VEEAIqYgoMU2Vzc2lvblN0YXRlEh0KGVNFU1NJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIZChVTRVNTSU9OX1NUQVRFX1JVTk5JTkcQARIYChRTRVNTSU9OX1NUQVRFX0VYSVRFRBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
 
 /**
  * A PTY owned by the daemon. It outlives client connections.
@@ -99,6 +99,28 @@ export type Session = Message<"aven.v1.Session"> & {
    * @generated from field: string parent_session_id = 14;
    */
   parentSessionId: string;
+
+  /**
+   * Closes by itself: a session with a parent (above) opened without
+   * `--keep`. When it ends with exit code 0 the daemon forgets it shortly
+   * after the exit (session_removed), so its tab closes in every client.
+   * A non-zero exit of its own (a crash, a failure) keeps it, with its
+   * exit code, for the user to read.
+   *
+   * @generated from field: bool auto_close = 15;
+   */
+  autoClose: boolean;
+
+  /**
+   * Why an exited session ended. CLOSED: someone closed or stopped it on
+   * purpose (`aven terminal close`, `aven agent stop`, `aven orchestration
+   * stop`, the app's Stop), whatever exit code the signal produced; the
+   * daemon forgets such a session shortly after, with or without
+   * auto_close. EXITED: the process ended on its own.
+   *
+   * @generated from field: aven.v1.SessionEndReason ended_by = 16;
+   */
+  endedBy: SessionEndReason;
 };
 
 /**
@@ -414,6 +436,32 @@ export const ReadSessionTailRequestSchema: GenMessage<ReadSessionTailRequest> = 
   messageDesc(file_aven_v1_sessions, 9);
 
 /**
+ * @generated from enum aven.v1.SessionEndReason
+ */
+export enum SessionEndReason {
+  /**
+   * @generated from enum value: SESSION_END_REASON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SESSION_END_REASON_EXITED = 1;
+   */
+  EXITED = 1,
+
+  /**
+   * @generated from enum value: SESSION_END_REASON_CLOSED = 2;
+   */
+  CLOSED = 2,
+}
+
+/**
+ * Describes the enum aven.v1.SessionEndReason.
+ */
+export const SessionEndReasonSchema: GenEnum<SessionEndReason> = /*@__PURE__*/
+  enumDesc(file_aven_v1_sessions, 0);
+
+/**
  * @generated from enum aven.v1.SessionState
  */
 export enum SessionState {
@@ -437,5 +485,5 @@ export enum SessionState {
  * Describes the enum aven.v1.SessionState.
  */
 export const SessionStateSchema: GenEnum<SessionState> = /*@__PURE__*/
-  enumDesc(file_aven_v1_sessions, 0);
+  enumDesc(file_aven_v1_sessions, 1);
 

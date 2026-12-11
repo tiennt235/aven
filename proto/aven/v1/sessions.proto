@@ -28,6 +28,24 @@ message Session {
   // same worktree when this one was created, else empty. Clients place a
   // session with a parent beside it (DESIGN.md, Tab groups).
   string parent_session_id = 14;
+  // Closes by itself: a session with a parent (above) opened without
+  // `--keep`. When it ends with exit code 0 the daemon forgets it shortly
+  // after the exit (session_removed), so its tab closes in every client.
+  // A non-zero exit of its own (a crash, a failure) keeps it, with its
+  // exit code, for the user to read.
+  bool auto_close = 15;
+  // Why an exited session ended. CLOSED: someone closed or stopped it on
+  // purpose (`aven terminal close`, `aven agent stop`, `aven orchestration
+  // stop`, the app's Stop), whatever exit code the signal produced; the
+  // daemon forgets such a session shortly after, with or without
+  // auto_close. EXITED: the process ended on its own.
+  SessionEndReason ended_by = 16;
+}
+
+enum SessionEndReason {
+  SESSION_END_REASON_UNSPECIFIED = 0;
+  SESSION_END_REASON_EXITED = 1;
+  SESSION_END_REASON_CLOSED = 2;
 }
 
 enum SessionState {

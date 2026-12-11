@@ -726,8 +726,12 @@ type StartAgentRequest struct {
 	// caller's terminal, recorded as the new session's parent_session_id
 	// when it is live in the same worktree.
 	ParentSessionId string `protobuf:"bytes,12,opt,name=parent_session_id,json=parentSessionId,proto3" json:"parent_session_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// `aven agent start --keep`: the new agent's terminal stays open after
+	// it ends. Without it, an agent with a parent terminal gets
+	// Session.auto_close.
+	Keep          bool `protobuf:"varint,13,opt,name=keep,proto3" json:"keep,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartAgentRequest) Reset() {
@@ -842,6 +846,13 @@ func (x *StartAgentRequest) GetParentSessionId() string {
 		return x.ParentSessionId
 	}
 	return ""
+}
+
+func (x *StartAgentRequest) GetKeep() bool {
+	if x != nil {
+		return x.Keep
+	}
+	return false
 }
 
 type StopAgentRequest struct {
@@ -1205,7 +1216,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x11ListAgentsRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x18\n" +
-	"\ainstant\x18\x02 \x01(\bR\ainstant\"\xfb\x02\n" +
+	"\ainstant\x18\x02 \x01(\bR\ainstant\"\x8f\x03\n" +
 	"\x11StartAgentRequest\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x12\n" +
@@ -1220,7 +1231,8 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x10skip_permissions\x18\n" +
 	" \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01\x12&\n" +
 	"\x0fparent_agent_id\x18\v \x01(\tR\rparentAgentId\x12*\n" +
-	"\x11parent_session_id\x18\f \x01(\tR\x0fparentSessionIdB\x13\n" +
+	"\x11parent_session_id\x18\f \x01(\tR\x0fparentSessionId\x12\x12\n" +
+	"\x04keep\x18\r \x01(\bR\x04keepB\x13\n" +
 	"\x11_skip_permissions\"-\n" +
 	"\x10StopAgentRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"p\n" +

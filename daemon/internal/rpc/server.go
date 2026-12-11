@@ -67,6 +67,10 @@ func FailedPrecondition(format string, args ...any) *Error {
 	return Errorf(avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION, format, args...)
 }
 
+func PermissionDenied(format string, args ...any) *Error {
+	return Errorf(avenv1.ErrorCode_ERROR_CODE_PERMISSION_DENIED, format, args...)
+}
+
 func AlreadyExists(format string, args ...any) *Error {
 	return Errorf(avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS, format, args...)
 }

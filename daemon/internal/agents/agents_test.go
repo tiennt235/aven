@@ -28,7 +28,15 @@ type fakeTerms struct {
 	outs    map[string]chan sessions.Output
 	killed  []string
 	forgot  []string
+	closing []string
 	failErr error
+}
+
+func (f *fakeTerms) CloseWhenExited(id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closing = append(f.closing, id)
+	return nil
 }
 
 func newFakeTerms() *fakeTerms { return &fakeTerms{outs: map[string]chan sessions.Output{}} }
@@ -564,6 +572,13 @@ func TestStopIsDoneWhateverExitCode(t *testing.T) {
 	if len(f.svc.stopping) != 0 {
 		t.Fatalf("stop marks left behind: %v", f.svc.stopping)
 	}
+	// Stopped on purpose: its session closes (ended_by CLOSED); the crash's does not.
+	f.terms.mu.Lock()
+	closing := slices.Clone(f.terms.closing)
+	f.terms.mu.Unlock()
+	if !slices.Equal(closing, []string{stopped.SessionId}) {
+		t.Fatalf("closing = %v, want only %s", closing, stopped.SessionId)
+	}
 }
 
 func TestStartupWaitNeedsInput(t *testing.T) {
@@ -685,6 +700,28 @@ func TestHandlersInstantAgent(t *testing.T) {
 	} {
 		if r := start(req); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
 			t.Errorf("%s: %v", name, r)
+		}
+	}
+}
+
+// An agent started through the `aven` CLI with a parent terminal closes by
+// itself unless --keep (StartAgentRequest.keep); one without a parent, or
+// the user's, never does.
+func TestStartAutoClose(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	for _, c := range []struct {
+		parent string
+		keep   bool
+		want   bool
+	}{
+		{"ses_p", false, true},
+		{"ses_p", true, false},
+		{"", false, false},
+	} {
+		f.start(t, &avenv1.StartAgentRequest{Instant: true, Kind: KindClaudeCode, ParentSessionId: c.parent, Keep: c.keep})
+		if got := f.terms.last(); got.AutoClose != c.want || got.ParentSessionID != c.parent {
+			t.Errorf("parent %q keep %v: AutoClose %v, want %v", c.parent, c.keep, got.AutoClose, c.want)
 		}
 	}
 }

@@ -46,6 +46,8 @@ type Terminals interface {
 	Kill(id string) error
 	// Forget drops a session; restart_agent drops the ended one it replaces.
 	Forget(id string) error
+	// CloseWhenExited: stop_agent's session closes once it has exited.
+	CloseWhenExited(id string) error
 	Watch(ctx context.Context, id string, afterSeq uint64) (<-chan sessions.Output, error)
 }
 
@@ -433,6 +435,7 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 		return nil, rpc.InvalidArgument("%v", err)
 	}
 	l.parentSession = req.GetParentSessionId()
+	l.autoClose = l.parentSession != "" && !req.GetKeep()
 	// Stored with the agent: what it runs unattended is visible, and a
 	// later restart of it can start it the same way.
 	a.SkipPermissions = l.skip
@@ -567,6 +570,7 @@ func (s *Service) run(ctx context.Context, a *avenv1.Agent, k kindDef, l *launch
 		// Only the first start has a parent: a restart takes the ended
 		// tab's place.
 		ParentSessionID: l.parentSession,
+		AutoClose:       l.autoClose,
 	})
 	if err != nil {
 		s.update(context.WithoutCancel(ctx), a.Id, func(a *avenv1.Agent) {
@@ -664,6 +668,8 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 		return nil
 	}
 	s.setStopping(id, true)
+	// Stopped on purpose: its tab closes in every client (Session.ended_by).
+	_ = s.terms.CloseWhenExited(a.SessionId)
 	if err := s.terms.Kill(a.SessionId); err != nil && !errors.Is(err, sessions.ErrNotFound) {
 		s.setStopping(id, false)
 		return err

@@ -81,7 +81,8 @@ if (tgParam === "expiring") daemon.telegramPairingMs = 1000;
 const conn = fakeConnection(daemon);
 conn.connect();
 
-// avenSpawn(parentSessionId, title, kind?): what `aven terminal open` (or `aven agent start --kind`) from that terminal does.
+// avenSpawn(parentSessionId, title, kind?): what `aven terminal open` (or `aven agent start --kind`) from that terminal does
+// (it closes by itself after a clean exit). avenExit(id, code): its process ends on its own; avenClose(id): closed on purpose.
 Object.assign(globalThis, {
   avenSpawn: (parent: string, title: string, kind?: string) => {
     const p = daemon.sessions.get(parent);
@@ -90,8 +91,10 @@ Object.assign(globalThis, {
       const a = daemon.addAgent({ worktreeId: p.worktreeId, kind, status: AgentStatus.WORKING, parentAgentId: p.agentId }, `${title}\r\n`, parent);
       return a.sessionId;
     }
-    return daemon.addSession({ worktreeId: p.worktreeId, title, argv: ["/bin/zsh"], parentSessionId: parent }, `$ ${title}\r\n`).id;
+    return daemon.addSession({ worktreeId: p.worktreeId, title, argv: ["/bin/zsh"], parentSessionId: parent, autoClose: true }, `$ ${title}\r\n`).id;
   },
+  avenExit: (id: string, code: number) => daemon.exitSession(id, code),
+  avenClose: (id: string) => daemon.closeSession(id),
   avenSessions: (path: string) => [...daemon.sessions.values()].filter((s) => daemon.worktrees.get(s.worktreeId)?.path.endsWith(path)).map((s) => ({ id: s.id, title: s.title, agentId: s.agentId })),
 });
 

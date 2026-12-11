@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os/exec"
 	"strconv"
 	"sync"
 	"time"
@@ -54,6 +55,9 @@ type Options struct {
 
 	// interfaces replaces the system's interface list in tests.
 	interfaces func() ([]rawInterface, error)
+	// tailscaleIP replaces running `tailscale ip` in tests. With
+	// interfaces set and this nil, there is no Tailscale CLI.
+	tailscaleIP func(ctx context.Context) ([]byte, error)
 }
 
 var schema = []string{
@@ -88,6 +92,8 @@ type Service struct {
 
 	// interfaces lists candidate interfaces; tests replace it.
 	interfaces func() ([]rawInterface, error)
+	// tailscale: the addresses the local Tailscale reports.
+	tailscale *tailscaleIPs
 
 	stop     context.CancelFunc
 	loopDone chan struct{}
@@ -137,12 +143,16 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, srv *rpc.Server, op
 		log = slog.New(slog.DiscardHandler)
 	}
 	ifaces := opts.interfaces
+	tsIP := opts.tailscaleIP
 	if ifaces == nil {
 		ifaces = systemInterfaces
+	} else if tsIP == nil {
+		tsIP = func(context.Context) ([]byte, error) { return nil, exec.ErrNotFound }
 	}
 	s := &Service{
 		db: db, bus: bus, srv: srv, opts: opts, log: log,
 		interfaces: ifaces,
+		tailscale:  newTailscaleIPs(tsIP),
 		loopDone:   make(chan struct{}),
 		kick:       make(chan struct{}, 1),
 		pairings:   map[string]*pairing{},
@@ -170,7 +180,10 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, srv *rpc.Server, op
 
 // migrateAllow decides allow_non_tailscale for settings stored before it
 // existed: remote access already on at a non-Tailscale address keeps
-// working (allowed); everything else starts with it off.
+// working (allowed); everything else starts with it off. An address in the
+// ranges that daemon took for Tailscale's was picked as a Tailscale one,
+// so it gets no opt-in: if it is WARP's or a carrier's 100.64.0.0/10
+// address, the listener stays shut and the status says why.
 func (s *Service) migrateAllow(ctx context.Context) error {
 	st := s.settings
 	if st.enabled && st.bind != "" {
@@ -178,7 +191,7 @@ func (s *Service) migrateAllow(ctx context.Context) error {
 		if err != nil {
 			ifs = nil // decide by address range alone
 		}
-		s.settings.allowNonTS = !isTailscaleBind(ifs, st.bind)
+		s.settings.allowNonTS = !inTailscaleRanges(st.bind) && !isTailscaleBind(ifs, st.bind)
 	}
 	_, err := s.db.ExecContext(ctx, `UPDATE access_settings SET allow_non_tailscale = ? WHERE id = 1`, s.settings.allowNonTS)
 	if err == nil && s.settings.allowNonTS {
@@ -236,7 +249,7 @@ func (s *Service) Interfaces() ([]*avenv1.NetworkInterface, error) {
 	if err != nil {
 		return nil, err
 	}
-	return filterInterfaces(raw, s.opts.AllowLoopback), nil
+	return filterInterfaces(raw, s.opts.AllowLoopback, s.tailscale.get()), nil
 }
 
 // reconcile makes the listener match the settings and the interfaces.

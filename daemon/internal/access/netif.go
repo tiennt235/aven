@@ -3,21 +3,18 @@ package access
 import (
 	"net"
 	"net/netip"
+	"sort"
 	"strings"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
 
-// Tailscale's address ranges: CGNAT for IPv4, its ULA prefix for IPv6.
+// Address ranges. Tailscale's IPv6 prefix is its own; 100.64.0.0/10 is
+// CGNAT, which Cloudflare WARP, carrier NAT and other VPNs use too.
 var (
-	tailscale4 = netip.MustParsePrefix("100.64.0.0/10")
+	cgnat4     = netip.MustParsePrefix("100.64.0.0/10")
 	tailscale6 = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
 )
-
-func isTailscaleAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	return tailscale4.Contains(a) || tailscale6.Contains(a)
-}
 
 // rawInterface is what systemInterfaces reads, so filtering is testable.
 type rawInterface struct {
@@ -51,16 +48,16 @@ func systemInterfaces() ([]rawInterface, error) {
 
 // filterInterfaces keeps addresses a device could reach the daemon on:
 // up interfaces, no loopback (unless allowed, for tests), no link-local,
-// never unspecified. Tailscale is detected by address range, or by name
-// (tailscale*).
-func filterInterfaces(raw []rawInterface, allowLoopback bool) []*avenv1.NetworkInterface {
+// never unspecified; IPv4 before IPv6 (phones and typed URLs handle it
+// better). It marks each address that is Tailscale's (see
+// tailscaleAddrs); known holds the addresses the local Tailscale reports.
+func filterInterfaces(raw []rawInterface, allowLoopback bool, known map[netip.Addr]bool) []*avenv1.NetworkInterface {
 	var out []*avenv1.NetworkInterface
 	for _, ri := range raw {
 		if !ri.up || (ri.loopback && !allowLoopback) {
 			continue
 		}
-		ni := &avenv1.NetworkInterface{Name: ri.name}
-		tsAddr := false
+		var kept []netip.Addr
 		for _, a := range ri.addrs {
 			a = a.Unmap()
 			switch {
@@ -69,45 +66,82 @@ func filterInterfaces(raw []rawInterface, allowLoopback bool) []*avenv1.NetworkI
 			case a.IsLoopback() && !allowLoopback:
 				continue
 			}
-			if isTailscaleAddr(a) {
-				tsAddr = true
-			}
-			ni.Addresses = append(ni.Addresses, a.String())
+			kept = append(kept, a)
 		}
-		if len(ni.Addresses) == 0 {
+		if len(kept) == 0 {
 			continue
 		}
-		// A tailscale* interface counts even with a custom address range;
-		// on macOS Tailscale is a utun with a Tailscale address.
-		ni.IsTailscale = tsAddr || strings.HasPrefix(strings.ToLower(ri.name), "tailscale")
+		sort.SliceStable(kept, func(i, j int) bool { return kept[i].Is4() && !kept[j].Is4() })
+		ts := tailscaleAddrs(ri.name, kept, known)
+		ni := &avenv1.NetworkInterface{Name: ri.name}
+		for _, a := range kept {
+			ni.Addresses = append(ni.Addresses, a.String())
+			if ts[a] {
+				ni.TailscaleAddresses = append(ni.TailscaleAddresses, a.String())
+			}
+		}
+		ni.IsTailscale = len(ni.TailscaleAddresses) > 0
 		out = append(out, ni)
 	}
 	return out
 }
 
-// isTailscaleBind reports whether addr is a Tailscale address: in
-// Tailscale's ranges, or an address of an interface counted as Tailscale
-// (a tailscale* interface with a custom range).
+// tailscaleAddrs picks the Tailscale addresses among one interface's: an
+// address the local Tailscale reports; else one in fd7a:115c:a1e0::/48;
+// a 100.64.0.0/10 address only with evidence on the same interface (a
+// Tailscale address from the first two rules, or a tailscale* name),
+// since WARP and carrier NAT use that range too; and every address of a
+// tailscale* interface (Linux names it so; a custom range, as with
+// Headscale, then still counts). macOS gives Tailscale a utun, so there
+// the name says nothing.
+func tailscaleAddrs(name string, addrs []netip.Addr, known map[netip.Addr]bool) map[netip.Addr]bool {
+	named := strings.HasPrefix(strings.ToLower(name), "tailscale")
+	ts := map[netip.Addr]bool{}
+	evidence := named
+	for _, a := range addrs {
+		if named || known[a] || tailscale6.Contains(a) {
+			ts[a] = true
+			evidence = true
+		}
+	}
+	if evidence {
+		for _, a := range addrs {
+			if cgnat4.Contains(a) {
+				ts[a] = true
+			}
+		}
+	}
+	return ts
+}
+
+// isTailscaleBind reports whether addr is one of the interfaces'
+// Tailscale addresses. An address that is not listed is not: the
+// listener never opens off Tailscale without the opt-in.
 func isTailscaleBind(ifs []*avenv1.NetworkInterface, addr string) bool {
 	want, err := netip.ParseAddr(addr)
 	if err != nil {
 		return false
 	}
 	want = want.Unmap()
-	if isTailscaleAddr(want) {
-		return true
-	}
 	for _, ni := range ifs {
-		if !ni.GetIsTailscale() {
-			continue
-		}
-		for _, a := range ni.Addresses {
+		for _, a := range ni.GetTailscaleAddresses() {
 			if got, err := netip.ParseAddr(a); err == nil && got == want {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// inTailscaleRanges reports whether addr is in the ranges an older daemon
+// took for Tailscale's (100.64.0.0/10, fd7a:115c:a1e0::/48).
+func inTailscaleRanges(addr string) bool {
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	return cgnat4.Contains(a) || tailscale6.Contains(a)
 }
 
 // hasAddress reports whether addr is one of the interfaces' addresses.

@@ -96,6 +96,11 @@ export function claudeCodeScreen(dark = true, cols = 100): string {
     "",
     `${fg("text")}⏺${reset} Done. Bold is ${ESC}1mreal bold${reset} now; dim hints keep ${ESC}2m4.5:1 contrast${reset}.`,
     "",
+    // Prose as agents print it: the terminal's default foreground, then ANSI white (Claude Code's ANSI themes).
+    "The terminal reads the theme's colors once per change. On a 1x display the defaults",
+    `are 14px with line height 1.1, and ${ESC}1mregular text is Medium${reset} when the face has it.`,
+    `${ESC}37mANSI white body text: the same paragraph as a CLI that draws with color 7.${reset}`,
+    "",
     `${fg("claude")}✶ Compiling… ${reset}${fg("inactive")}(12s · ${fg("text")}↑ 1.2k tokens${fg("inactive")} · esc to interrupt)${reset}`,
     "",
     `${fg("border")}╭${"─".repeat(w)}╮${reset}`,

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { AvenClient, Session } from "@aven/protocol";
 import "../../styles.css";
-import { setSetting } from "../../settings.js";
+import { getSettings, setSetting } from "../../settings.js";
 import { getThemeState, setThemeChoice } from "../../theme/engine.js";
 import { TerminalPane } from "../../TerminalPane.js";
 import { FakeDaemon, fakeConnection } from "../fakeDaemon.js";
@@ -48,6 +48,8 @@ const harness = {
   write: (i: number, text: string) => daemon.appendOutput(sessions[i]!.id, text),
   /** A still Claude Code screen into session i, in Claude Code's dark or light theme. */
   claude: (i = 0, dark = getThemeState().applied.scheme !== "light") => daemon.appendOutput(sessions[i]!.id, claudeCodeScreen(dark)),
+  /** The effective settings (display defaults included), for render reports. */
+  settings: () => getSettings(),
   /** Flips light and dark. */
   theme: () => setThemeChoice({ mode: getThemeState().choice.mode === "light" ? "dark" : "light" }),
 };

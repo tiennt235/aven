@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { faceHasWeight, terminalFontStack } from "./fonts.js";
 
 /** User preferences, kept in localStorage on this client. */
 export interface Settings {
@@ -39,17 +40,50 @@ export type TerminalGpu = "auto" | "on" | "off";
 
 export type TerminalContrast = 1 | 4.5 | 7;
 
-export type TerminalFontWeight = "300" | "normal" | "500" | "600" | "bold";
+export type TerminalFontWeight = "300" | "normal" | "500" | "600" | "bold" | "800";
 
-/** macOS terminals traditionally use 13 px (Terminal.app, iTerm2); other systems render 14 px closer to the same physical size. */
+/** Below this devicePixelRatio a display is 1x (most external monitors): glyphs get few pixels and macOS has no subpixel AA. */
+export const LOW_DPI = 1.5;
+
+/** What the display-dependent defaults are computed from. */
+export interface DisplayInfo {
+  /** window.devicePixelRatio. */
+  dpr: number;
+  mac: boolean;
+  /** The terminal face draws a real Medium (500); else the weight step is skipped. */
+  medium: boolean;
+  /** The face draws heavier at 800 than at 700 (JetBrains Mono, SF Mono Heavy). */
+  heavy?: boolean;
+}
+
+/** The terminal settings whose default depends on the display. */
+export type DisplayDefaults = Pick<Settings, "terminalFontSize" | "terminalFontWeight" | "terminalFontWeightBold" | "terminalLineHeight">;
+
+/**
+ * Defaults for the display the window is on. macOS: 14px and line height 1.1 at every ratio
+ * (13px SF Mono read a size smaller than other terminals); elsewhere 14px, with line height 1.1
+ * on 1x displays. On 1x displays regular text is Medium (500) when the face has it: thin grey
+ * strokes lose the most there, with no subpixel AA on macOS. Bold then moves to 800 where the face
+ * has it, so it stays as far from regular as 700 is from 400; else bold is 700.
+ */
+export function displayDefaults(d: DisplayInfo): DisplayDefaults {
+  const low = d.dpr < LOW_DPI;
+  return {
+    terminalFontSize: 14,
+    terminalFontWeight: low && d.medium ? "500" : "normal",
+    terminalFontWeightBold: low && d.medium && d.heavy ? "800" : "bold",
+    terminalLineHeight: d.mac || low ? 1.1 : 1,
+  };
+}
+
 const isMacPlatform = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
-const defaults: Settings = {
+const base: Settings = {
   openUrlsIn: "system",
   statusBarStats: true,
   statusBarUsage: true,
   terminalFontFamily: "",
-  terminalFontSize: isMacPlatform ? 13 : 14,
+  terminalFontSize: 14,
   terminalFontWeight: "normal",
   terminalFontWeightBold: "bold",
   terminalLineHeight: 1,
@@ -61,24 +95,87 @@ const defaults: Settings = {
   instantCwd: "",
 };
 
-/** The defaults on this device (tests, and "Reset" in Settings › Terminal). */
-export function defaultSettings(): Settings {
-  return defaults;
-}
 const KEY = "aven.settings";
+/**
+ * Saved objects hold only what the user set, marked with this format number. Older saves wrote
+ * every key on each change, so a default and a choice look the same there (see loadStored).
+ */
+const FORMAT = 2;
 /** Where the instant window kept its folder before it moved into these settings (Settings › Instant sessions). */
 export const LEGACY_INSTANT_CWD_KEY = "aven.instant.cwd";
 const subs = new Set<() => void>();
-let current: Settings = load();
 
-function load(): Settings {
+function readDisplay(family: string): DisplayInfo {
+  const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  // Only 1x uses the answer; skip the canvas check elsewhere.
+  const low = dpr < LOW_DPI;
+  const stack = terminalFontStack(family);
+  return { dpr, mac: isMacPlatform, medium: low && faceHasWeight(stack, "500"), heavy: low && faceHasWeight(stack, "800", "700") };
+}
+
+/** Only the values the user set; everything else follows the defaults. */
+let stored: Partial<Settings> = load();
+let display: DisplayInfo = readDisplay(stored.terminalFontFamily ?? "");
+let defaults: Settings = { ...base, ...displayDefaults(display) };
+let current: Settings = { ...defaults, ...stored };
+
+/** The defaults on this device and display (tests, "Reset" and the "Default:" hints in Settings › Terminal). */
+export function defaultSettings(): Settings {
+  return defaults;
+}
+
+/** Whether the user set this key (otherwise it follows the default). */
+export function isUserSet(key: keyof Settings): boolean {
+  return key in stored;
+}
+
+function recompute(): void {
+  defaults = { ...base, ...displayDefaults(display) };
+  current = { ...defaults, ...stored };
+  subs.forEach((cb) => cb());
+}
+
+/**
+ * Reads the display again: the window moved to another monitor (devicePixelRatio changed),
+ * fonts finished loading, or the font family changed. User-set values are untouched.
+ */
+export function refreshDisplay(): void {
+  const next = readDisplay(stored.terminalFontFamily ?? "");
+  if (next.dpr === display.dpr && next.mac === display.mac && next.medium === display.medium && next.heavy === display.heavy) return;
+  display = next;
+  recompute();
+}
+
+/** Follows devicePixelRatio (the window moving between a Retina and a 1x display) and font loads. */
+function watchDisplay(): void {
+  if (typeof window === "undefined" || !window.matchMedia) return;
+  let query: MediaQueryList | undefined;
+  const arm = () => {
+    query?.removeEventListener?.("change", onChange);
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    query?.addEventListener?.("change", onChange);
+  };
+  const onChange = () => {
+    arm();
+    refreshDisplay();
+  };
+  arm();
+  // Listen only: asking for a font load here, before any terminal opens, would change when the
+  // terminal's own load (onFontsLoaded in TerminalPane) settles its first measure.
+  const fonts = typeof document === "undefined" ? undefined : document.fonts;
+  void fonts?.ready.then(refreshDisplay);
+  fonts?.addEventListener?.("loadingdone", refreshDisplay);
+}
+watchDisplay();
+
+function load(): Partial<Settings> {
   const loaded = loadStored();
   // Once: the instant window's own key becomes Settings.instantCwd.
   try {
     const legacy = globalThis.localStorage?.getItem(LEGACY_INSTANT_CWD_KEY);
     if (legacy != null) {
       const next = loaded.instantCwd ? loaded : { ...loaded, instantCwd: legacy };
-      globalThis.localStorage?.setItem(KEY, JSON.stringify(next));
+      save(next);
       globalThis.localStorage?.removeItem(LEGACY_INSTANT_CWD_KEY);
       return next;
     }
@@ -88,20 +185,34 @@ function load(): Settings {
   return loaded;
 }
 
-function loadStored(): Settings {
+function save(values: Partial<Settings>): void {
+  try {
+    globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...values, format: FORMAT }));
+  } catch {
+    // Private mode or no storage: keep it for this run.
+  }
+}
+
+function loadStored(): Partial<Settings> {
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
-    if (!raw) return defaults;
+    if (!raw) return {};
     // instantClaudeSkipPermissions was a per-device setting for instant Claude Code only; skipping prompts is now each
     // machine's agent setting (get/set_agent_settings, default on). It is dropped here. A device that had turned it
     // off does not turn the machine setting off: that would change agents other clients start on that machine.
-    const { instantClaudeSkipPermissions: _gone, ...stored } = JSON.parse(raw) as Partial<Settings> & { instantClaudeSkipPermissions?: boolean };
+    const { instantClaudeSkipPermissions: _gone, format, ...stored } = JSON.parse(raw) as Partial<Settings> & { instantClaudeSkipPermissions?: boolean; format?: number };
+    if (format === FORMAT) return stored;
+    // Older saves wrote every key on each change, so a value equal to the default of its time is
+    // taken as never set: it follows the display-aware default now. (Someone who did pick 13 on a
+    // Mac gets 14; one choice in Settings › Terminal sets it back.)
     // Settings saved before the contrast setting existed hold the old bold default (600) whether
-    // or not it was picked: every save writes all keys. They get the new default, Bold (700).
+    // or not it was picked. They get the new default, Bold (700).
     if (stored.terminalMinimumContrast === undefined && stored.terminalFontWeightBold === "600") delete stored.terminalFontWeightBold;
-    return { ...defaults, ...stored };
+    const old: Partial<Settings> = { terminalFontSize: isMacPlatform ? 13 : 14, terminalFontWeight: "normal", terminalFontWeightBold: "bold", terminalLineHeight: 1 };
+    for (const k of Object.keys(old) as (keyof typeof old)[]) if (stored[k] === old[k]) delete stored[k];
+    return stored;
   } catch {
-    return defaults;
+    return {};
   }
 }
 
@@ -110,19 +221,27 @@ export function getSettings(): Settings {
 }
 
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
-  current = { ...current, [key]: value };
-  try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(current));
-  } catch {
-    // Private mode or no storage: keep it for this run.
-  }
-  subs.forEach((cb) => cb());
+  stored = { ...stored, [key]: value };
+  save(stored);
+  if (key === "terminalFontFamily") display = readDisplay(String(value));
+  recompute();
+}
+
+/** Back to the default for these keys: they follow the display again (Settings › Terminal › Reset to defaults). */
+export function resetToDefaults(keys: readonly (keyof Settings)[]): void {
+  const next = { ...stored };
+  for (const k of keys) delete next[k];
+  stored = next;
+  save(stored);
+  display = readDisplay(stored.terminalFontFamily ?? "");
+  recompute();
 }
 
 /** Tests: back to the defaults. */
 export function resetSettings(): void {
-  current = defaults;
-  subs.forEach((cb) => cb());
+  stored = {};
+  display = readDisplay("");
+  recompute();
 }
 
 export function useSettings(): Settings {

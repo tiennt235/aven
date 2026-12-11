@@ -59,6 +59,13 @@ One JSON file per theme, `<name>.json`. The schema is
   `brightBlack` … `brightWhite`). Missing ANSI colors come from the base theme, or from the
   built-in set for the scheme.
 
+Terminal colors in a dark scheme: make `term-bg` a step above your `surface` (between it and
+`surface-elevated`, in the same hue) rather than darker than the page, `term-fg` near-white
+(`#e0e0e0` or brighter), ANSI `white` near-white and `brightWhite` `#ffffff`. Many CLIs draw body
+text in ANSI white, and xterm draws bold text of the first eight colors in their bright form; a
+grey `white` reads dim on 1x monitors, where macOS has no subpixel antialiasing. The built-in
+dark schemes follow this (Aven Green: `term-bg` `#1c221e`, `white` `#e4eae2`).
+
 Unknown keys and invalid colors are refused with the path of each problem
 (`dark.warning: "orange" is not a #rrggbb color`). A file that loads but misses AA contrast
 still applies; Appearance lists the pairs that fall short.

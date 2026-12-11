@@ -77,7 +77,7 @@ func (s *Service) serveRPC(w http.ResponseWriter, r *http.Request, origin string
 		return
 	}
 	if id == "" {
-		http.Error(w, "this device is not paired; open a pairing link from the Aven desktop app", http.StatusUnauthorized)
+		http.Error(w, "this device is not paired; open a pairing link from the Aven desktop app or `aven access pair`", http.StatusUnauthorized)
 		return
 	}
 	s.touchDevice(r.Context(), id, r.RemoteAddr)
@@ -99,6 +99,15 @@ func websocketProtocols(r *http.Request) []string {
 		}
 	}
 	return out
+}
+
+// hasWebClient reports whether WebDir holds the web client.
+func (s *Service) hasWebClient() bool {
+	if s.opts.WebDir == "" {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(s.opts.WebDir, "index.html"))
+	return err == nil && !fi.IsDir()
 }
 
 // serveStatic serves the web client from WebDir. Unknown paths without a

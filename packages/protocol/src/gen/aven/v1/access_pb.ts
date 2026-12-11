@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/access.proto.
  */
 export const file_aven_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FjY2Vzcy5wcm90bxIHYXZlbi52MSJmChBOZXR3b3JrSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSEQoJYWRkcmVzc2VzGAIgAygJEhQKDGlzX3RhaWxzY2FsZRgDIAEoCBIbChN0YWlsc2NhbGVfYWRkcmVzc2VzGAQgAygJIt0BCgxSZW1vdGVBY2Nlc3MSDwoHZW5hYmxlZBgBIAEoCBIUCgxiaW5kX2FkZHJlc3MYAiABKAkSDAoEcG9ydBgDIAEoDRIMCgR1cmxzGAQgAygJEi0KCmludGVyZmFjZXMYBSADKAsyGS5hdmVuLnYxLk5ldHdvcmtJbnRlcmZhY2USDQoFZXJyb3IYBiABKAkSGwoTYWxsb3dfbm9uX3RhaWxzY2FsZRgHIAEoCBIvCg9taXNyb3V0ZWRfcGVlcnMYCCADKAsyFi5hdmVuLnYxLk1pc3JvdXRlZFBlZXIifQoNTWlzcm91dGVkUGVlchIMCgRuYW1lGAEgASgJEg8KB2FkZHJlc3MYAiABKAkSEQoJaW50ZXJmYWNlGAMgASgJEgsKA3ZwbhgEIAEoCRIRCgl2cG5fcmFuZ2UYBSABKAkSCgoCb3MYBiABKAkSDgoGcGFpcmVkGAcgASgIIjAKFkdldFJlbW90ZUFjY2Vzc1JlcXVlc3QSFgoOcmVjaGVja19yb3V0ZXMYASABKAgiagoWU2V0UmVtb3RlQWNjZXNzUmVxdWVzdBIPCgdlbmFibGVkGAEgASgIEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIMCgRwb3J0GAMgASgNEhsKE2FsbG93X25vbl90YWlsc2NhbGUYBCABKAgiQAoHUGFpcmluZxIMCgRjb2RlGAEgASgJEgsKA3VybBgCIAEoCRIaChJleHBpcmVzX2F0X3VuaXhfbXMYAyABKAMiMAoUQ3JlYXRlUGFpcmluZ1JlcXVlc3QSGAoQZGV2aWNlX25hbWVfaGludBgBIAEoCSJuCgZEZXZpY2USCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIZChFwYWlyZWRfYXRfdW5peF9tcxgDIAEoAxIZChFsYXN0X3NlZW5fdW5peF9tcxgEIAEoAxIUCgxsYXN0X2FkZHJlc3MYBSABKAkiLgoKRGV2aWNlTGlzdBIgCgdkZXZpY2VzGAEgAygLMg8uYXZlbi52MS5EZXZpY2UiFAoSTGlzdERldmljZXNSZXF1ZXN0IigKE1Jldm9rZURldmljZVJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChRhdmVuL3YxL2FjY2Vzcy5wcm90bxIHYXZlbi52MSJ5ChBOZXR3b3JrSW50ZXJmYWNlEgwKBG5hbWUYASABKAkSEQoJYWRkcmVzc2VzGAIgAygJEhQKDGlzX3RhaWxzY2FsZRgDIAEoCBIbChN0YWlsc2NhbGVfYWRkcmVzc2VzGAQgAygJEhEKCXVzZXJzcGFjZRgFIAEoCCL5AQoMUmVtb3RlQWNjZXNzEg8KB2VuYWJsZWQYASABKAgSFAoMYmluZF9hZGRyZXNzGAIgASgJEgwKBHBvcnQYAyABKA0SDAoEdXJscxgEIAMoCRItCgppbnRlcmZhY2VzGAUgAygLMhkuYXZlbi52MS5OZXR3b3JrSW50ZXJmYWNlEg0KBWVycm9yGAYgASgJEhsKE2FsbG93X25vbl90YWlsc2NhbGUYByABKAgSLwoPbWlzcm91dGVkX3BlZXJzGAggAygLMhYuYXZlbi52MS5NaXNyb3V0ZWRQZWVyEhoKEndlYl9jbGllbnRfbWlzc2luZxgJIAEoCCJ9Cg1NaXNyb3V0ZWRQZWVyEgwKBG5hbWUYASABKAkSDwoHYWRkcmVzcxgCIAEoCRIRCglpbnRlcmZhY2UYAyABKAkSCwoDdnBuGAQgASgJEhEKCXZwbl9yYW5nZRgFIAEoCRIKCgJvcxgGIAEoCRIOCgZwYWlyZWQYByABKAgiMAoWR2V0UmVtb3RlQWNjZXNzUmVxdWVzdBIWCg5yZWNoZWNrX3JvdXRlcxgBIAEoCCKPAQoWU2V0UmVtb3RlQWNjZXNzUmVxdWVzdBIPCgdlbmFibGVkGAEgASgIEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIMCgRwb3J0GAMgASgNEhsKE2FsbG93X25vbl90YWlsc2NhbGUYBCABKAgSIwoFYWN0b3IYBSABKAsyFC5hdmVuLnYxLkFjY2Vzc0FjdG9yIloKC0FjY2Vzc0FjdG9yEgsKA3ZpYRgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEhAKCGFnZW50X2lkGAMgASgJEgsKA3R0eRgEIAEoCBILCgNwaWQYBSABKAUiQAoHUGFpcmluZxIMCgRjb2RlGAEgASgJEgsKA3VybBgCIAEoCRIaChJleHBpcmVzX2F0X3VuaXhfbXMYAyABKAMiVQoUQ3JlYXRlUGFpcmluZ1JlcXVlc3QSGAoQZGV2aWNlX25hbWVfaGludBgBIAEoCRIjCgVhY3RvchgCIAEoCzIULmF2ZW4udjEuQWNjZXNzQWN0b3IiJAoUQ2FuY2VsUGFpcmluZ1JlcXVlc3QSDAoEY29kZRgBIAEoCSJuCgZEZXZpY2USCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIZChFwYWlyZWRfYXRfdW5peF9tcxgDIAEoAxIZChFsYXN0X3NlZW5fdW5peF9tcxgEIAEoAxIUCgxsYXN0X2FkZHJlc3MYBSABKAkiLgoKRGV2aWNlTGlzdBIgCgdkZXZpY2VzGAEgAygLMg8uYXZlbi52MS5EZXZpY2UiFAoSTGlzdERldmljZXNSZXF1ZXN0Ik0KE1Jldm9rZURldmljZVJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEiMKBWFjdG9yGAIgASgLMhQuYXZlbi52MS5BY2Nlc3NBY3RvckI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * @generated from message aven.v1.NetworkInterface
@@ -46,6 +46,17 @@ export type NetworkInterface = Message<"aven.v1.NetworkInterface"> & {
    * @generated from field: repeated string tailscale_addresses = 4;
    */
   tailscaleAddresses: string[];
+
+  /**
+   * A Tailscale address that no interface holds: tailscaled runs with
+   * --tun=userspace-networking (containers such as Coder workspaces) and
+   * delivers connections to it on loopback. A listener for such an
+   * address binds 127.0.0.1 (::1 for IPv6) and serves as the address.
+   * Such an entry has only this one address.
+   *
+   * @generated from field: bool userspace = 5;
+   */
+  userspace: boolean;
 };
 
 /**
@@ -113,6 +124,15 @@ export type RemoteAccess = Message<"aven.v1.RemoteAccess"> & {
    * @generated from field: repeated aven.v1.MisroutedPeer misrouted_peers = 8;
    */
   misroutedPeers: MisroutedPeer[];
+
+  /**
+   * The daemon has no web client to serve (no index.html in its web
+   * directory, ~/.aven/web on a remote): a device opening the URL gets an
+   * error page. The app's own daemon always has one.
+   *
+   * @generated from field: bool web_client_missing = 9;
+   */
+  webClientMissing: boolean;
 };
 
 /**
@@ -237,6 +257,13 @@ export type SetRemoteAccessRequest = Message<"aven.v1.SetRemoteAccessRequest"> &
    * @generated from field: bool allow_non_tailscale = 4;
    */
   allowNonTailscale: boolean;
+
+  /**
+   * Who asked, for the daemon log; unset from the desktop app.
+   *
+   * @generated from field: aven.v1.AccessActor actor = 5;
+   */
+  actor?: AccessActor | undefined;
 };
 
 /**
@@ -245,6 +272,52 @@ export type SetRemoteAccessRequest = Message<"aven.v1.SetRemoteAccessRequest"> &
  */
 export const SetRemoteAccessRequestSchema: GenMessage<SetRemoteAccessRequest> = /*@__PURE__*/
   messageDesc(file_aven_v1_access, 4);
+
+/**
+ * Who changed remote access, logged by the daemon. The local socket is
+ * same-user only: a label for the log, not authentication.
+ *
+ * @generated from message aven.v1.AccessActor
+ */
+export type AccessActor = Message<"aven.v1.AccessActor"> & {
+  /**
+   * "cli" for `aven access`.
+   *
+   * @generated from field: string via = 1;
+   */
+  via: string;
+
+  /**
+   * AVEN_SESSION_ID / AVEN_AGENT_ID of the terminal the command ran in.
+   *
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string agent_id = 3;
+   */
+  agentId: string;
+
+  /**
+   * stdin was a terminal.
+   *
+   * @generated from field: bool tty = 4;
+   */
+  tty: boolean;
+
+  /**
+   * @generated from field: int32 pid = 5;
+   */
+  pid: number;
+};
+
+/**
+ * Describes the message aven.v1.AccessActor.
+ * Use `create(AccessActorSchema)` to create a new message.
+ */
+export const AccessActorSchema: GenMessage<AccessActor> = /*@__PURE__*/
+  messageDesc(file_aven_v1_access, 5);
 
 /**
  * A one-time pairing offer shown as a QR code and a short code.
@@ -277,7 +350,7 @@ export type Pairing = Message<"aven.v1.Pairing"> & {
  * Use `create(PairingSchema)` to create a new message.
  */
 export const PairingSchema: GenMessage<Pairing> = /*@__PURE__*/
-  messageDesc(file_aven_v1_access, 5);
+  messageDesc(file_aven_v1_access, 6);
 
 /**
  * @generated from message aven.v1.CreatePairingRequest
@@ -289,6 +362,11 @@ export type CreatePairingRequest = Message<"aven.v1.CreatePairingRequest"> & {
    * @generated from field: string device_name_hint = 1;
    */
   deviceNameHint: string;
+
+  /**
+   * @generated from field: aven.v1.AccessActor actor = 2;
+   */
+  actor?: AccessActor | undefined;
 };
 
 /**
@@ -296,7 +374,27 @@ export type CreatePairingRequest = Message<"aven.v1.CreatePairingRequest"> & {
  * Use `create(CreatePairingRequestSchema)` to create a new message.
  */
 export const CreatePairingRequestSchema: GenMessage<CreatePairingRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_access, 6);
+  messageDesc(file_aven_v1_access, 7);
+
+/**
+ * Withdraws an offer that was not used yet. Answered with ok, also when the
+ * offer is gone already.
+ *
+ * @generated from message aven.v1.CancelPairingRequest
+ */
+export type CancelPairingRequest = Message<"aven.v1.CancelPairingRequest"> & {
+  /**
+   * @generated from field: string code = 1;
+   */
+  code: string;
+};
+
+/**
+ * Describes the message aven.v1.CancelPairingRequest.
+ * Use `create(CancelPairingRequestSchema)` to create a new message.
+ */
+export const CancelPairingRequestSchema: GenMessage<CancelPairingRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_access, 8);
 
 /**
  * @generated from message aven.v1.Device
@@ -333,7 +431,7 @@ export type Device = Message<"aven.v1.Device"> & {
  * Use `create(DeviceSchema)` to create a new message.
  */
 export const DeviceSchema: GenMessage<Device> = /*@__PURE__*/
-  messageDesc(file_aven_v1_access, 7);
+  messageDesc(file_aven_v1_access, 9);
 
 /**
  * @generated from message aven.v1.DeviceList
@@ -350,7 +448,7 @@ export type DeviceList = Message<"aven.v1.DeviceList"> & {
  * Use `create(DeviceListSchema)` to create a new message.
  */
 export const DeviceListSchema: GenMessage<DeviceList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_access, 8);
+  messageDesc(file_aven_v1_access, 10);
 
 /**
  * @generated from message aven.v1.ListDevicesRequest
@@ -363,7 +461,7 @@ export type ListDevicesRequest = Message<"aven.v1.ListDevicesRequest"> & {
  * Use `create(ListDevicesRequestSchema)` to create a new message.
  */
 export const ListDevicesRequestSchema: GenMessage<ListDevicesRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_access, 9);
+  messageDesc(file_aven_v1_access, 11);
 
 /**
  * @generated from message aven.v1.RevokeDeviceRequest
@@ -373,6 +471,11 @@ export type RevokeDeviceRequest = Message<"aven.v1.RevokeDeviceRequest"> & {
    * @generated from field: string device_id = 1;
    */
   deviceId: string;
+
+  /**
+   * @generated from field: aven.v1.AccessActor actor = 2;
+   */
+  actor?: AccessActor | undefined;
 };
 
 /**
@@ -380,5 +483,5 @@ export type RevokeDeviceRequest = Message<"aven.v1.RevokeDeviceRequest"> & {
  * Use `create(RevokeDeviceRequestSchema)` to create a new message.
  */
 export const RevokeDeviceRequestSchema: GenMessage<RevokeDeviceRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_access, 10);
+  messageDesc(file_aven_v1_access, 12);
 

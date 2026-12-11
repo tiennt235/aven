@@ -13,6 +13,18 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
+// dialError: no daemon answers on the socket.
+type dialError struct {
+	sock string
+	err  error
+}
+
+func (e *dialError) Error() string {
+	return fmt.Sprintf("cannot reach the Aven daemon at %s: %v", e.sock, e.err)
+}
+
+func (e *dialError) Unwrap() error { return e.err }
+
 // client is one connection to the daemon's local socket.
 type client struct {
 	ws     *websocket.Conn
@@ -27,7 +39,7 @@ func dial(ctx context.Context, sock string) (*client, error) {
 	}}
 	ws, _, err := websocket.Dial(ctx, "ws://avend"+rpc.Path, &websocket.DialOptions{HTTPClient: hc})
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach the Aven daemon at %s: %w", sock, err)
+		return nil, &dialError{sock: sock, err: err}
 	}
 	ws.SetReadLimit(16 << 20)
 	return &client{ws: ws}, nil

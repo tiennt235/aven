@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"rsc.io/qr"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
@@ -81,5 +84,48 @@ func TestCleanTextAndPrintMessages(t *testing.T) {
 	}
 	if !strings.Contains(out, "  Done! second\n") || !strings.Contains(out, "  line1\n  line2\n") || !strings.Contains(out, "Report: /r.md") {
 		t.Fatalf("printed %q", out)
+	}
+}
+
+// The half-block drawing reads back as the code's modules, quiet zone
+// included, in both styles.
+func TestRenderQR(t *testing.T) {
+	const url = "http://100.101.102.103:7420/pair#xuV9NgBTXURQqOf19B83Tf0IzKu7X2xCB5-tkaw7OD4"
+	code, err := qr.Encode(url, qr.M)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, color := range []bool{false, true} {
+		s, err := renderQR(url, color)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+		size := code.Size + 4
+		if len(lines) != (size+1)/2 {
+			t.Fatalf("color=%v: %d lines for %d modules", color, len(lines), size)
+		}
+		cell := regexp.MustCompile(`\x1b\[(\d+);(\d+)m▀`)
+		for ly, line := range lines {
+			var cells [][2]bool // top, bottom dark
+			if color {
+				for _, m := range cell.FindAllStringSubmatch(line, -1) {
+					cells = append(cells, [2]bool{m[1] == "30", m[2] == "40"})
+				}
+			} else {
+				for _, r := range line {
+					cells = append(cells, [2]bool{r == '█' || r == '▀', r == '█' || r == '▄'})
+				}
+			}
+			if len(cells) != size {
+				t.Fatalf("color=%v line %d: %d cells, want %d", color, ly, len(cells), size)
+			}
+			for x, c := range cells {
+				y := ly*2 - 2
+				if c[0] != code.Black(x-2, y) || c[1] != code.Black(x-2, y+1) {
+					t.Fatalf("color=%v: module (%d,%d) drawn wrong", color, x-2, y)
+				}
+			}
+		}
 	}
 }

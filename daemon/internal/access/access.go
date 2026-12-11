@@ -53,6 +53,10 @@ type Options struct {
 	PairAttemptsPerMinute int
 	Log                   *slog.Logger
 
+	// Fake replaces the system's interfaces and `tailscale ip`, for
+	// tests in other packages. Production leaves it nil.
+	Fake *FakeNetwork
+
 	// interfaces replaces the system's interface list in tests.
 	interfaces func() ([]rawInterface, error)
 	// tailscaleIP replaces running `tailscale ip` in tests. With
@@ -150,6 +154,9 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, srv *rpc.Server, op
 	log := opts.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
+	}
+	if opts.Fake != nil && opts.interfaces == nil {
+		opts.interfaces, opts.tailscaleIP = opts.Fake.funcs()
 	}
 	ifaces := opts.interfaces
 	tsIP, tsStatus := opts.tailscaleIP, opts.tailscaleStatus
@@ -269,7 +276,9 @@ func (s *Service) Interfaces() ([]*avenv1.NetworkInterface, error) {
 	if err != nil {
 		return nil, err
 	}
-	return filterInterfaces(raw, s.opts.AllowLoopback, s.tailscale.get()), nil
+	known := s.tailscale.get()
+	ifs := filterInterfaces(raw, s.opts.AllowLoopback, known)
+	return append(ifs, userspaceInterfaces(raw, known)...), nil
 }
 
 // reconcile makes the listener match the settings and the interfaces.
@@ -288,8 +297,9 @@ func (s *Service) reconcile() {
 	if want.enabled {
 		addr = net.JoinHostPort(want.bind, strconv.Itoa(want.port))
 	}
-	if cur != nil && cur.addr == addr {
-		if ifs, err := s.Interfaces(); err == nil && hasAddress(ifs, want.bind) && (want.allowNonTS || isTailscaleBind(ifs, want.bind)) {
+	if cur != nil && cur.key == addr {
+		if ifs, err := s.Interfaces(); err == nil && hasAddress(ifs, want.bind) && (want.allowNonTS || isTailscaleBind(ifs, want.bind)) &&
+			cur.userspace == isUserspaceBind(ifs, want.bind) {
 			return // still fine
 		}
 	}
@@ -325,8 +335,18 @@ func (s *Service) reconcile() {
 		case !want.allowNonTS && !isTailscaleBind(ifs, want.bind):
 			// Plain HTTP off Tailscale: not without the user's opt-in.
 			errText = notTailscaleError(want.bind)
+		case isUserspaceBind(ifs, want.bind):
+			// tailscaled (userspace networking) delivers connections for
+			// its address to loopback: listen there, serve as the address.
+			next, err = s.listen(net.JoinHostPort(loopbackFor(want.bind), strconv.Itoa(want.port)), addr)
+			if next != nil {
+				next.userspace = true
+			}
+			if err != nil {
+				errText = err.Error()
+			}
 		default:
-			next, err = s.listen(addr)
+			next, err = s.listen(addr, addr)
 			if err != nil {
 				errText = err.Error()
 			}
@@ -342,9 +362,13 @@ func (s *Service) reconcile() {
 
 // listener is the HTTP server on one bind address.
 type listener struct {
-	addr   string // host:port
-	origin string // http://host:port
+	key    string // the wanted bind host:port
+	addr   string // host:port listened on (loopback when userspace)
+	origin string // http://key
 	hs     *http.Server
+	// userspace: listening on loopback for tailscaled's userspace
+	// networking, which delivers the Tailscale address's connections there.
+	userspace bool
 }
 
 func (l *listener) close() {
@@ -355,12 +379,18 @@ func (l *listener) close() {
 	}
 }
 
-func (s *Service) listen(addr string) (*listener, error) {
+// listen listens on addr and serves as key (the bind address and port the
+// settings ask for, which differs from addr for userspace networking).
+func (s *Service) listen(addr, key string) (*listener, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
-	l := &listener{addr: ln.Addr().String(), origin: "http://" + ln.Addr().String()}
+	origin := ln.Addr().String()
+	if addr != key {
+		origin = key
+	}
+	l := &listener{key: key, addr: ln.Addr().String(), origin: "http://" + origin}
 	l.hs = &http.Server{Handler: s.handler(l.origin), ReadHeaderTimeout: 10 * time.Second}
 	go l.hs.Serve(ln)
 	return l, nil
@@ -381,15 +411,24 @@ func (s *Service) Register(srv *rpc.Server) {
 		return remoteAccessFrame(ra), err
 	}))
 	srv.Unary("set_remote_access", local(func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		ra, err := s.SetRemoteAccess(ctx, f.GetSetRemoteAccess())
+		req := f.GetSetRemoteAccess()
+		ra, err := s.SetRemoteAccess(ctx, req)
+		s.logAction("remote access settings", req.GetActor(), err,
+			"enabled", req.GetEnabled(), "bind", req.GetBindAddress(), "port", req.GetPort(), "allow_non_tailscale", req.GetAllowNonTailscale())
 		return remoteAccessFrame(ra), err
 	}))
 	srv.Unary("create_pairing", local(func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		p, err := s.CreatePairing(f.GetCreatePairing().GetDeviceNameHint())
+		req := f.GetCreatePairing()
+		p, err := s.CreatePairing(req.GetDeviceNameHint())
+		s.logAction("pairing offer created", req.GetActor(), err, "name_hint", req.GetDeviceNameHint())
 		if err != nil {
 			return nil, err
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Pairing{Pairing: p}}, nil
+	}))
+	srv.Unary("cancel_pairing", local(func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		s.CancelPairing(f.GetCancelPairing().GetCode())
+		return nil, nil
 	}))
 	srv.Unary("list_devices", local(func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		ds, err := s.Devices(ctx)
@@ -399,8 +438,29 @@ func (s *Service) Register(srv *rpc.Server) {
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_DeviceList{DeviceList: &avenv1.DeviceList{Devices: ds}}}, nil
 	}))
 	srv.Unary("revoke_device", local(func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
-		return nil, s.RevokeDevice(ctx, f.GetRevokeDevice().GetDeviceId())
+		req := f.GetRevokeDevice()
+		err := s.RevokeDevice(ctx, req.GetDeviceId())
+		s.logAction("device revoked", req.GetActor(), err, "device", req.GetDeviceId())
+		return nil, err
 	}))
+}
+
+// logAction records who changed remote access: the desktop app (no
+// actor) or `aven access` with the terminal it ran in.
+func (s *Service) logAction(what string, a *avenv1.AccessActor, err error, attrs ...any) {
+	via := a.GetVia()
+	if via == "" {
+		via = "app"
+	}
+	attrs = append(attrs, "via", via)
+	if a != nil {
+		attrs = append(attrs, "session", a.GetSessionId(), "agent", a.GetAgentId(), "tty", a.GetTty(), "pid", a.GetPid())
+	}
+	if err != nil {
+		s.log.Warn(what+" refused", append(attrs, "err", err)...)
+		return
+	}
+	s.log.Info(what, attrs...)
 }
 
 func remoteAccessFrame(ra *avenv1.RemoteAccess) *avenv1.ServerFrame {
@@ -425,6 +485,7 @@ func (s *Service) remoteAccess(ctx context.Context, recheck bool) (*avenv1.Remot
 	ra := &avenv1.RemoteAccess{
 		Enabled: s.settings.enabled, BindAddress: s.settings.bind, Port: uint32(s.settings.port),
 		Interfaces: ifs, Error: s.lisErr, AllowNonTailscale: s.settings.allowNonTS,
+		WebClientMissing: !s.hasWebClient(),
 	}
 	if s.lis != nil {
 		ra.Urls = []string{s.lis.origin + "/"}

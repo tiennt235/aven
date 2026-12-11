@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -673,4 +674,114 @@ func TestDisableClosesDeviceConnections(t *testing.T) {
 	f.port = freePort(t)
 	connect(f.enable()) // the new listener's own device stays usable
 	closed(ws, "after a port change")
+}
+
+// tailscaled with --tun=userspace-networking: `tailscale ip` reports an
+// address no interface has; connections to it arrive on loopback.
+func TestUserspaceTailscale(t *testing.T) {
+	f := newFixture(t, Options{
+		PairAttemptsPerMinute: 1000,
+		tailscaleIP: func(context.Context) ([]byte, error) {
+			return []byte("fd7a:115c:a1e0::9\n100.100.7.8\n"), nil
+		},
+	})
+	f.setInterfaces([]rawInterface{{name: "eth0", up: true, addrs: addrs("10.0.0.5")}, {name: "lo", up: true, loopback: true, addrs: addrs("127.0.0.1")}})
+	ifs, err := f.svc.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var us []string
+	for _, ni := range ifs {
+		if ni.GetUserspace() {
+			if !ni.GetIsTailscale() || ni.GetName() != userspaceName || len(ni.GetAddresses()) != 1 {
+				t.Fatalf("userspace entry %v", ni)
+			}
+			us = append(us, ni.GetAddresses()[0])
+		}
+	}
+	if strings.Join(us, " ") != "100.100.7.8 fd7a:115c:a1e0::9" {
+		t.Fatalf("userspace addresses %v in %v", us, ifs)
+	}
+
+	ra := f.setAccess(true, "100.100.7.8").GetRemoteAccess()
+	want := fmt.Sprintf("http://100.100.7.8:%d/", f.port)
+	if ra.GetError() != "" || len(ra.GetUrls()) != 1 || ra.GetUrls()[0] != want {
+		t.Fatalf("enable: %v", ra)
+	}
+	// What tailscaled does: dial loopback, the page's origin being the
+	// Tailscale address.
+	p := f.pairing()
+	b, _ := json.Marshal(pairRequest{Code: p.GetCode()})
+	r, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/api/pair", f.port), bytes.NewReader(b))
+	r.Header.Set("Origin", strings.TrimSuffix(want, "/"))
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("pair over loopback: %v %v", resp, err)
+	}
+	resp.Body.Close()
+	// The listener stays across polls (it is not rebuilt every time).
+	lis := func() *listener { f.svc.mu.Lock(); defer f.svc.mu.Unlock(); return f.svc.lis }
+	l := lis()
+	f.svc.reconcile()
+	if lis() != l {
+		t.Fatal("userspace listener rebuilt on an unchanged poll")
+	}
+}
+
+func TestCancelPairing(t *testing.T) {
+	f := newFixture(t, Options{PairAttemptsPerMinute: 1000})
+	origin := f.enable()
+	p := f.pairing()
+	r := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CancelPairing{CancelPairing: &avenv1.CancelPairingRequest{Code: strings.ToLower(p.GetCode()[:4]) + "-" + p.GetCode()[4:]}}})
+	if r.GetOk() == nil {
+		t.Fatalf("cancel_pairing = %v", r)
+	}
+	if code, _ := pair(t, http.DefaultClient, origin, pairRequest{Code: p.GetCode()}); code != http.StatusUnauthorized {
+		t.Fatalf("cancelled code = %d", code)
+	}
+	// Cancelling again (or an unknown code) is fine.
+	if r := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CancelPairing{CancelPairing: &avenv1.CancelPairingRequest{Code: p.GetCode()}}}); r.GetOk() == nil {
+		t.Fatalf("cancel again = %v", r)
+	}
+}
+
+// syncBuffer is a log sink the service writes from its own goroutines.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func TestActionsAreLogged(t *testing.T) {
+	var buf syncBuffer
+	f := newFixture(t, Options{Log: slog.New(slog.NewTextHandler(&buf, nil))})
+	actor := &avenv1.AccessActor{Via: "cli", SessionId: "ses_1", AgentId: "agt_1", Tty: true, Pid: 42}
+	r := f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetRemoteAccess{SetRemoteAccess: &avenv1.SetRemoteAccessRequest{Enabled: true, BindAddress: "127.0.0.1", Port: f.port, Actor: actor}}})
+	if r.GetRemoteAccess() == nil {
+		t.Fatalf("enable: %v", r)
+	}
+	f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CreatePairing{CreatePairing: &avenv1.CreatePairingRequest{DeviceNameHint: "phone", Actor: actor}}})
+	f.local.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_RevokeDevice{RevokeDevice: &avenv1.RevokeDeviceRequest{DeviceId: "dev_nope"}}})
+	out := buf.String()
+	for _, want := range []string{
+		`msg="remote access settings" enabled=true bind=127.0.0.1`,
+		`via=cli session=ses_1 agent=agt_1 tty=true pid=42`,
+		`msg="pairing offer created" name_hint=phone via=cli`,
+		`msg="device revoked refused" device=dev_nope via=app`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log lacks %q:\n%s", want, out)
+		}
+	}
 }

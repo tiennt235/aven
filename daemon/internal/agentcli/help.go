@@ -13,6 +13,7 @@ Usage: aven <group> <command> [flags] [--json]
   agent          list | status | start | stop
   orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
   skills         list | get aven-cli | get orchestration
+  access         status | enable | disable | pair | devices | revoke   (remote access for phones)
 
 Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven-cli`" + ` for the guide.
 --json prints the answer as JSON on stdout; errors go to stderr with exit status 1.
@@ -56,6 +57,21 @@ aven orchestration list [--all]
 aven orchestration stop <dispatch>
   Messages arrive as a notice typed into your terminal when you are idle:
   "You have 1 orchestration message. Run ` + "`aven orchestration check`" + `."
+`,
+	"access": `aven access status
+aven access enable [--address A] [--port 7420] [--allow-non-tailscale]
+aven access disable
+aven access pair [--name N]
+aven access devices
+aven access revoke <device> [--yes]
+  Remote access for the web and phone companions on this machine, like
+  Settings › Remote access (docs/remote-access.md). enable picks this
+  machine's Tailscale IPv4 address unless --address; a non-Tailscale
+  address needs --allow-non-tailscale (plain HTTP, unencrypted).
+  pair prints a link, a code and a QR code, then waits until a device
+  pairs or the offer expires (exit status 2; Ctrl+C withdraws it).
+  A device is an id or a name. enable, pair and revoke need a terminal:
+  run them yourself, not through an agent.
 `,
 	"skills": `aven skills list
 aven skills get aven-cli|orchestration

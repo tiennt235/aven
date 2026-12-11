@@ -116,6 +116,12 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
   but anything else an agent prints reaches Telegram.
 - **Notifications only** switch: no reply-to-agent, no commands but `/help`, no option buttons,
   no Run on cards. Ask Aven still answers (read only).
+- **Send notifications** switch (`notifications_off`, default sending): off, the notifier
+  sends no agent notice and edits none it sent before; the bot keeps polling and answering.
+  With Notifications only as well the bot sends nothing of its own and answers only `/start`
+  and `/help`; that pair is allowed (it keeps the pairing and the poll loop) and Settings says
+  so under the switch. There is no `/notify` command: turning notices on or off is a
+  Telegram setting, and Telegram changes no settings.
 - Telegram is a client with a paired phone's restrictions or stricter: it can never change
   settings, remote access, Telegram itself, delete worktrees or projects. The bridge's calls:
   `list_agents`, `list_projects`, `list_worktrees`, `read_session_tail`, `write_session`,
@@ -127,7 +133,7 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
 
 ## 8. Storage
 
-SQLite: `telegram_settings` (key/value: enabled, notifications only, bot id and username,
+SQLite: `telegram_settings` (key/value: enabled, notifications only, notifications off, bot id and username,
 paired user, private chat, group, update offset), `telegram_topics`, `telegram_messages`
 (chat, message → agent, session, kind), `telegram_threads` (chat, topic → assistant thread),
 `telegram_callbacks` (short token → button action, so `callback_data` stays under 64 bytes).

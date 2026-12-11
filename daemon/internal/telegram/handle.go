@@ -112,8 +112,13 @@ func (s *Service) pair(ctx context.Context, api *API, m *Message) {
 		c.privateChat = m.Chat.ID
 	})
 	s.audit(u.ID, "paired", "name", u.Name(), "username", u.Username)
+	c, _ := s.snapshot()
+	news := "Agents that need you, finish or fail show up here."
+	if c.notifOff {
+		news = "Notifications are off: agents that need you, finish or fail are not sent here until you turn them on in Aven › Settings › Telegram."
+	}
 	_, _ = s.reply(ctx, api, m, "Paired with Aven on <b>"+esc(s.opts.Hostname)+"</b>.\n\n"+
-		"Agents that need you, finish or fail show up here. For a topic per project, add me to a group with Topics on, make me an admin, and send /bind there.\n\n/help lists what I can do.", nil)
+		news+" For a topic per project, add me to a group with Topics on, make me an admin, and send /bind there.\n\n/help lists what I can do.", nil)
 }
 
 func (s *Service) bind(ctx context.Context, api *API, m *Message) {
@@ -155,8 +160,13 @@ func (s *Service) command(ctx context.Context, api *API, m *Message, cmd, args s
 	switch cmd {
 	case "start", "help":
 		h := fmt.Sprintf(helpText, esc(s.opts.Hostname))
-		if c.notifOnly {
+		switch {
+		case c.notifOnly && c.notifOff:
+			h = "<b>Aven on " + esc(s.opts.Hostname) + "</b>\nNotifications only, and notifications are off: I send nothing. Turn them on in Aven › Settings › Telegram."
+		case c.notifOnly:
 			h = "<b>Aven on " + esc(s.opts.Hostname) + "</b>\nNotifications only: I tell you when agents need you, finish or fail. Replies, commands and actions are off (Aven › Settings › Telegram)."
+		case c.notifOff:
+			h += "\n\nNotifications are off: I don't tell you when agents need you, finish or fail (Aven › Settings › Telegram)."
 		}
 		_, _ = s.reply(ctx, api, m, h, nil)
 	case "agents":

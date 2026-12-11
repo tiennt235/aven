@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
@@ -79,8 +80,22 @@ func TestSettingsCallsAreLocalOnly(t *testing.T) {
 		t.Fatalf("cancel: %v", f)
 	}
 	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{Enabled: true, NotificationsOnly: true}}})
-	if !f.GetTelegramStatus().GetNotificationsOnly() {
+	if !f.GetTelegramStatus().GetNotificationsOnly() || f.GetTelegramStatus().GetNotificationsOff() {
 		t.Fatalf("settings: %v", f)
+	}
+	// Notifications off, then a request without the field (an older
+	// client) keeps them off.
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{Enabled: true, NotificationsOnly: true, NotificationsOff: proto.Bool(true)}}})
+	if !f.GetTelegramStatus().GetNotificationsOff() || !f.GetTelegramStatus().GetNotificationsOnly() {
+		t.Fatalf("notifications off: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{Enabled: true}}})
+	if !f.GetTelegramStatus().GetNotificationsOff() || f.GetTelegramStatus().GetNotificationsOnly() {
+		t.Fatalf("unset kept: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{Enabled: true, NotificationsOff: proto.Bool(false)}}})
+	if f.GetTelegramStatus().GetNotificationsOff() {
+		t.Fatalf("notifications on: %v", f)
 	}
 	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_UnpairTelegram{UnpairTelegram: &avenv1.UnpairTelegramRequest{UserId: 42}}})
 	if f.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
@@ -184,7 +199,7 @@ func TestConflictStopsPolling(t *testing.T) {
 		t.Fatalf("kept polling after 409: %d -> %d", polls, again)
 	}
 	// Saving the settings again starts it.
-	if _, err := h.s.SetSettings(context.Background(), true, false); err != nil {
+	if _, err := h.s.SetSettings(context.Background(), true, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
@@ -541,7 +556,7 @@ func TestNoticeQuotesTheRenderedScreen(t *testing.T) {
 func TestNotificationsOnly(t *testing.T) {
 	h := newHarness(t)
 	h.pair()
-	if _, err := h.s.SetSettings(context.Background(), true, true); err != nil {
+	if _, err := h.s.SetSettings(context.Background(), true, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
@@ -581,6 +596,64 @@ func TestNotificationsOnly(t *testing.T) {
 	if len(h.aven.writesSnapshot()) != 0 || len(h.aven.snap().stopped) != 0 {
 		t.Fatal("acted in notifications-only mode")
 	}
+}
+
+func TestNotificationsOff(t *testing.T) {
+	h := newHarness(t, func(o *Options) { o.Settle = 50 * time.Millisecond })
+	h.pair()
+	a := newAgent("agt_ffffffff6666", "wt_main", "ses_6")
+	h.aven.setAgent(a)
+	h.aven.tails["ses_6"] = "line\n"
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "q")
+	h.tg.wait("sendMessage", textHas("Needs input"))
+
+	off := true
+	st, err := h.s.SetSettings(context.Background(), true, false, &off)
+	if err != nil || !st.GetNotificationsOff() || st.GetState() != avenv1.TelegramState_TELEGRAM_STATE_RUNNING {
+		t.Fatalf("off: %v %v", st, err)
+	}
+	// Within the edit window: no edit of the earlier notice, no new one.
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+	h.agentState(a, avenv1.AgentStatus_AGENT_STATUS_ERROR, "boom")
+	h.tg.none("editMessageText", nil, "notices off")
+	h.tg.none("sendMessage", textHas("Failed"), "notices off")
+	// The bot still answers, and says notices are off.
+	h.tg.push(Update{Message: privateMsg(owner, "/help")})
+	h.tg.wait("sendMessage", textHas("Notifications are off"))
+	h.tg.push(Update{Message: privateMsg(owner, "/agents")})
+	h.tg.wait("sendMessage", textHas("f6666"))
+
+	// It survives a restart.
+	h.stop()
+	time.Sleep(50 * time.Millisecond)
+	h.start()
+	if !h.s.Status(context.Background()).GetNotificationsOff() {
+		t.Fatal("notifications_off lost on restart")
+	}
+	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
+
+	// With notifications only too, the bot says it sends nothing.
+	if _, err := h.s.SetSettings(context.Background(), true, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
+	h.tg.push(Update{Message: privateMsg(owner, "/help")})
+	h.tg.wait("sendMessage", textHas("I send nothing"))
+
+	// On again: notices are sent.
+	on := false
+	if _, err := h.s.SetSettings(context.Background(), true, false, &on); err != nil {
+		t.Fatal(err)
+	}
+	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
+	b := newAgent("agt_gggggggg7777", "wt_main", "ses_7")
+	h.aven.setAgent(b)
+	h.aven.tails["ses_7"] = "line\n"
+	h.agentState(b, avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+	h.agentState(b, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "again")
+	h.tg.wait("sendMessage", textHas("again"))
 }
 
 func TestInboundRateLimit(t *testing.T) {

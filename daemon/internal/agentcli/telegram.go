@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"golang.org/x/term"
+	"google.golang.org/protobuf/proto"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 )
@@ -121,6 +122,39 @@ func (r *runner) telegramCmd(ctx context.Context, sub string, args []string) (in
 		}
 		st = f.GetTelegramStatus()
 		return 0, r.print(st, func(w io.Writer) { printTelegram(w, st) })
+	case "notifications":
+		pos, err := parse(fs, args)
+		if err != nil {
+			return 1, err
+		}
+		v, err := one(pos, "on or off")
+		if err != nil {
+			return 1, err
+		}
+		if v != "on" && v != "off" {
+			return 1, &usageError{fmt.Sprintf("aven telegram notifications: want on or off, not %q", v)}
+		}
+		// Turning them on sends more to Telegram: a person's call, as enable.
+		if v == "on" {
+			if err := r.requireTTYTelegram("notifications on"); err != nil {
+				return 1, err
+			}
+		}
+		st, err := r.telegramStatus(ctx)
+		if err != nil {
+			return 1, err
+		}
+		if !st.GetTokenSet() {
+			return 1, errors.New("no bot set up: run `aven telegram setup` first")
+		}
+		f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{
+			Enabled: st.GetEnabled(), NotificationsOnly: st.GetNotificationsOnly(), NotificationsOff: proto.Bool(v == "off"), Actor: r.actor(),
+		}}})
+		if err != nil {
+			return 1, err
+		}
+		st = f.GetTelegramStatus()
+		return 0, r.print(st, func(w io.Writer) { printTelegram(w, st) })
 	}
 	return 1, &usageError{fmt.Sprintf("unknown command telegram %q", sub)}
 }
@@ -161,6 +195,14 @@ func printTelegram(w io.Writer, st *avenv1.TelegramStatus) {
 	fmt.Fprintf(w, "State:    %s, %s\n", telegramState(st), mode)
 	if e := st.GetError(); e != "" {
 		fmt.Fprintf(w, "Error:    %s\n", oneLine(e))
+	}
+	switch {
+	case !st.GetNotificationsOff():
+		fmt.Fprintln(w, "Notifications: on")
+	case st.GetNotificationsOnly():
+		fmt.Fprintln(w, "Notifications: off (with notifications only, the bot sends nothing)")
+	default:
+		fmt.Fprintln(w, "Notifications: off (the bot still answers)")
 	}
 	if u := st.GetUser(); u != nil {
 		name := oneLine(u.GetName())

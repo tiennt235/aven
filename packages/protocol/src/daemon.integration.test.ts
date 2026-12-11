@@ -567,7 +567,13 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(p.link).toBe(`https://t.me/box_bot?start=${p.code}`);
     await client.cancelTelegramPairing(p.code);
     const only = await client.setTelegramSettings({ enabled: true, notificationsOnly: true });
-    expect(only.notificationsOnly).toBe(true);
+    expect(only).toMatchObject({ notificationsOnly: true, notificationsOff: false });
+    // Notifications off keeps the bot running; a call without the field keeps them off.
+    const quiet = await client.setTelegramSettings({ enabled: true, notificationsOnly: false, notificationsOff: true });
+    expect(quiet).toMatchObject({ enabled: true, notificationsOnly: false, notificationsOff: true });
+    const kept = await client.setTelegramSettings({ enabled: true, notificationsOnly: false });
+    expect(kept.notificationsOff).toBe(true);
+    expect((await client.getTelegram()).notificationsOff).toBe(true);
     await expect(client.unpairTelegram(42n)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
     const gone = await client.setTelegramToken("");
     expect(gone).toMatchObject({ tokenSet: false, botUsername: "" });

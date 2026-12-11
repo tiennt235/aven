@@ -89,7 +89,9 @@ type Options struct {
 
 // config is what telegram_settings holds.
 type config struct {
-	enabled, notifOnly     bool
+	enabled, notifOnly bool
+	// notifOff: agent notices are not sent (the bot still answers).
+	notifOff               bool
 	botID                  int64
 	botUsername, botName   string
 	userID                 int64
@@ -258,6 +260,8 @@ func (s *Service) load(ctx context.Context) error {
 			c.enabled = v == "1"
 		case "notifications_only":
 			c.notifOnly = v == "1"
+		case "notifications_off":
+			c.notifOff = v == "1"
 		case "bot_id":
 			c.botID = n
 		case "bot_username":
@@ -303,7 +307,8 @@ func (s *Service) saveLocked() error {
 	c := s.cfg
 	kv := map[string]string{
 		"enabled": b01(c.enabled), "notifications_only": b01(c.notifOnly),
-		"bot_id": i64(c.botID), "bot_username": c.botUsername, "bot_name": c.botName,
+		"notifications_off": b01(c.notifOff),
+		"bot_id":            i64(c.botID), "bot_username": c.botUsername, "bot_name": c.botName,
 		"user_id": i64(c.userID), "user_name": c.userName, "user_username": c.userUsername,
 		"paired_at": i64(c.pairedAt), "private_chat": i64(c.privateChat),
 		"group_id": i64(c.groupID), "group_title": c.groupTitle, "group_forum": b01(c.groupForum),
@@ -349,7 +354,7 @@ func (s *Service) Status(ctx context.Context) *avenv1.TelegramStatus {
 	c := s.cfg
 	st := &avenv1.TelegramStatus{
 		TokenSet: s.token != "", BotUsername: c.botUsername, BotName: c.botName,
-		Enabled: c.enabled, NotificationsOnly: c.notifOnly, State: s.state, Error: s.errText,
+		Enabled: c.enabled, NotificationsOnly: c.notifOnly, NotificationsOff: c.notifOff, State: s.state, Error: s.errText,
 		PrivateChat: c.privateChat != 0, TokenStorage: c.tokenStorage,
 	}
 	s.mu.Unlock()
@@ -401,8 +406,17 @@ func (s *Service) Register(srv *rpc.Server) {
 	})
 	srv.UnaryLocal("set_telegram_settings", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		req := f.GetSetTelegramSettings()
-		st, err := s.SetSettings(ctx, req.GetEnabled(), req.GetNotificationsOnly())
-		s.logAction("telegram settings", req.GetActor(), err, "enabled", req.GetEnabled(), "notifications_only", req.GetNotificationsOnly())
+		var off *bool
+		if req.NotificationsOff != nil {
+			v := req.GetNotificationsOff()
+			off = &v
+		}
+		st, err := s.SetSettings(ctx, req.GetEnabled(), req.GetNotificationsOnly(), off)
+		attrs := []any{"enabled", req.GetEnabled(), "notifications_only", req.GetNotificationsOnly()}
+		if off != nil {
+			attrs = append(attrs, "notifications_off", *off)
+		}
+		s.logAction("telegram settings", req.GetActor(), err, attrs...)
 		if err != nil {
 			return nil, err
 		}
@@ -522,17 +536,31 @@ func (s *Service) forgetChats(ctx context.Context) {
 	}
 }
 
-// SetSettings turns the bridge on or off and sets notifications only.
-// Turning it on again also clears a 409 conflict.
-func (s *Service) SetSettings(ctx context.Context, enabled, notifOnly bool) (*avenv1.TelegramStatus, error) {
+// SetSettings turns the bridge on or off, sets notifications only and,
+// when notifOff is not nil, whether agent notices are sent. Turning it on
+// again also clears a 409 conflict; a change to notices alone leaves the
+// poll loop as it is.
+func (s *Service) SetSettings(ctx context.Context, enabled, notifOnly bool, notifOff *bool) (*avenv1.TelegramStatus, error) {
 	s.mu.Lock()
 	hasToken := s.token != ""
+	same := s.cfg.enabled == enabled && s.cfg.notifOnly == notifOnly
 	s.mu.Unlock()
 	if enabled && !hasToken {
 		return nil, rpc.FailedPrecondition("no bot token yet: paste the token from @BotFather first")
 	}
+	if same && notifOff != nil {
+		if err := s.update(func(c *config) { c.notifOff = *notifOff }); err != nil {
+			return nil, err
+		}
+		return s.Status(ctx), nil
+	}
 	s.stopPoll()
-	if err := s.update(func(c *config) { c.enabled, c.notifOnly = enabled, notifOnly }); err != nil {
+	if err := s.update(func(c *config) {
+		c.enabled, c.notifOnly = enabled, notifOnly
+		if notifOff != nil {
+			c.notifOff = *notifOff
+		}
+	}); err != nil {
 		return nil, err
 	}
 	if enabled {

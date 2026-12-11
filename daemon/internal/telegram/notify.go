@@ -51,6 +51,10 @@ type notifier struct {
 	sent    map[string]sentNote
 	// wg counts notices being sent (tests wait for them).
 	wg sync.WaitGroup
+	// seeded closes after the first seed: states from then on are news
+	// (tests wait for it before they change an agent).
+	seeded     chan struct{}
+	seededOnce sync.Once
 }
 
 type pendingNote struct {
@@ -65,19 +69,21 @@ type sentNote struct {
 }
 
 func newNotifier(s *Service) *notifier {
-	return &notifier{s: s, last: map[string]avenv1.AgentStatus{}, pending: map[string]*pendingNote{}, sent: map[string]sentNote{}}
+	return &notifier{s: s, last: map[string]avenv1.AgentStatus{}, pending: map[string]*pendingNote{}, sent: map[string]sentNote{}, seeded: make(chan struct{})}
 }
 
 // run follows the event bus until ctx ends, subscribing again when the
 // bus drops it (it fell behind).
 func (n *notifier) run(ctx context.Context) {
 	if n.s.opts.Events == nil {
+		n.seededOnce.Do(func() { close(n.seeded) })
 		<-ctx.Done()
 		return
 	}
 	for ctx.Err() == nil {
 		ch := n.s.opts.Events.Subscribe(ctx)
 		n.seed(ctx)
+		n.seededOnce.Do(func() { close(n.seeded) })
 		for e := range ch {
 			switch k := e.GetKind().(type) {
 			case *avenv1.Event_AgentUpserted:

@@ -60,9 +60,9 @@ export interface Notice {
   route?: [string, string];
   atUnixMs: number;
   target: NoticeTarget;
-  /** Notices of one subject (an agent, a PR, a dispatch): a newer one replaces the older unread one. */
+  /** Notices of one subject (an agent, a PR): a newer one replaces the older rows, read or not. */
   group?: string;
-  /** How many notices this row stands for (collapsed by group); 1 when absent. */
+  /** How many unread notices this row stands for (collapsed by group); 1 when absent. */
   count?: number;
 }
 
@@ -70,6 +70,8 @@ export interface Notice {
 export interface NoticeOptions {
   /** Announce agent-opened sessions (an agent started them) finishing; off: only their questions and errors. */
   notifyChildFinished?: boolean;
+  /** The owner is looking at this session's terminal (shown, window focused): its agent's changes are not news. */
+  watching?: (sessionId: string) => boolean;
 }
 
 /** "project / worktree" by the worktree's name; "" when the worktree is not known (never its id). */
@@ -93,7 +95,9 @@ export function agentTitle(a: Agent, state: StoreState): string {
  * reminder (idle_prompt) after the turn ended, an end someone caused on
  * purpose, an exit right after a finished turn, and (unless the setting is
  * on) an agent-opened session finishing: the agent that opened it handles
- * that. The daemon's Telegram notices follow the same rules (telegram/notify.go).
+ * that. The daemon's Telegram notices follow the same rules (telegram/notify.go),
+ * except one only this window knows: a change the owner watched happen in
+ * the agent's terminal is not news here.
  */
 function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus | undefined, a: Agent, now: number, opts: NoticeOptions): Notice | null {
   let kind: NoticeKind;
@@ -121,6 +125,7 @@ function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus
   }
   const child = a.parentAgentId !== "" || !!state.sessions.get(a.sessionId)?.parentSessionId;
   if (kind === "agent-done" && child && !opts.notifyChildFinished) return null;
+  if (opts.watching?.(a.sessionId)) return null;
   const detail = a.statusDetail;
   return {
     id: `${machine}:agent:${a.id}:${a.status}:${a.updatedAtUnixMs}`,
@@ -132,7 +137,7 @@ function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus
     detail: detail || (a.title ? "" : (a.prompt.split("\n")[0] ?? "")),
     atUnixMs: now,
     target: { kind: "session", machine, worktreeId: a.worktreeId, sessionId: a.sessionId },
-    group: `${machine}:agent:${a.id}`,
+    group: agentGroup(machine, a.id),
   };
 }
 
@@ -267,13 +272,39 @@ export function deriveNotices(machine: string, prev: StoreState | undefined, nex
   return out;
 }
 
+const agentGroup = (machine: string, agentId: string) => `${machine}:agent:${agentId}`;
+
+/**
+ * Agents that stopped waiting since prev: working again, finished, failed
+ * or gone. Their "Needs input" row is answered and goes (see dropAnswered).
+ */
+export function answeredAgents(machine: string, prev: StoreState | undefined, next: StoreState): string[] {
+  if (!prev?.loaded || !next.loaded || prev === next || prev.agents === next.agents) return [];
+  const out: string[] = [];
+  for (const a of prev.agents.values()) {
+    if (a.status !== AgentStatus.NEEDS_INPUT) continue;
+    const now = next.agents.get(a.id)?.status;
+    if (now !== AgentStatus.NEEDS_INPUT) out.push(agentGroup(machine, a.id));
+  }
+  return out;
+}
+
+/** Removes the "Needs input" rows of these agent groups (from answeredAgents). */
+export function dropAnswered(list: readonly Notice[], groups: readonly string[]): readonly Notice[] {
+  if (groups.length === 0) return list;
+  const g = new Set(groups);
+  const next = list.filter((n) => !(n.kind === "needs-input" && n.group && g.has(n.group)));
+  return next.length === list.length ? list : next;
+}
+
 /** The most notices kept in memory; older ones drop off. */
 export const MAX_NOTICES = 100;
 
 /**
  * Adds fresh notices newest first, skipping ids already there. A notice
- * with a group replaces the group's older unread row (its latest state
- * wins) and counts it; a read row stays as it was.
+ * with a group (an agent, a PR) replaces the group's older rows: one row
+ * per subject, its latest state. The count covers the unread rows it
+ * replaced; a read row drops without counting.
  */
 export function addNotices(list: readonly Notice[], fresh: readonly Notice[], unread: (n: Notice) => boolean = () => true): readonly Notice[] {
   if (fresh.length === 0) return list;
@@ -290,10 +321,10 @@ export function addNotices(list: readonly Notice[], fresh: readonly Notice[], un
         count += add[i]!.count ?? 1;
         add.splice(i, 1);
       } else {
-        const old = rest.find((x) => x.group === n.group && unread(x));
-        if (old) {
-          count += old.count ?? 1;
-          rest = rest.filter((x) => x !== old);
+        const old = rest.filter((x) => x.group === n.group);
+        if (old.length > 0) {
+          for (const x of old) if (unread(x)) count += x.count ?? 1;
+          rest = rest.filter((x) => x.group !== n.group);
         }
       }
     }

@@ -1,5 +1,6 @@
 /// <reference path="./ligatures.d.ts" />
 import { useContext, useEffect, useRef, useState } from "react";
+import { useShownSession } from "./watching.js";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITerminalAddon, type ITheme } from "@xterm/xterm";
@@ -11,7 +12,6 @@ import { markOpen } from "./attached.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { describeError } from "./errors.js";
 import { DRAG_TYPE } from "./fileEnv.js";
-import { parentPath } from "./files.js";
 import { isExited } from "./model.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
@@ -138,8 +138,6 @@ export function TerminalPane({
       if (!term.current) return;
       term.current.paste(pasteText(paths));
       term.current.focus();
-      const what = ok.length > 1 ? `${ok.length} files uploaded` : ok[0]!.name === undefined ? "Image uploaded" : isPastableImage(ok[0]!.blob.type) ? "Image uploaded" : "File uploaded";
-      notify(`${what} to ${where}: ${ok.length > 1 ? parentPath(paths[0]!) : paths[0]}`);
     } catch (err) {
       if (ac.signal.aborted) notify("Upload cancelled");
       else notify(`Could not upload ${label === "image" ? "the image" : label} to ${where}: ${describeError(err)}`, true);
@@ -443,6 +441,8 @@ export function TerminalPane({
   useEffect(() => {
     link.current?.setClient(client);
   }, [client]);
+
+  useShownSession(session.id, visible);
 
   useEffect(() => {
     if (!visible) return;

@@ -345,8 +345,13 @@ export class AvenClient {
     return this.subscribe({ case: "attachSession", value: { sessionId, afterSeq } }, "sessionOutput", onOutput);
   }
 
-  async writeSession(sessionId: string, data: Uint8Array): Promise<void> {
-    await this.request({ case: "writeSession", value: { sessionId, data } }, "ok");
+  /**
+   * Input for a terminal. With `submit`, data is text then Enter (a final
+   * "\r"): the daemon that owns the terminal writes the Enter on its own
+   * after a pause, so an agent TUI does not fold it into a paste.
+   */
+  async writeSession(sessionId: string, data: Uint8Array, opts: { submit?: boolean } = {}): Promise<void> {
+    await this.request({ case: "writeSession", value: { sessionId, data, submit: opts.submit ?? false } }, "ok");
   }
 
   async resizeSession(sessionId: string, cols: number, rows: number): Promise<void> {

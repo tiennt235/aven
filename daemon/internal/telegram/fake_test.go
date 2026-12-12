@@ -284,6 +284,7 @@ type write struct {
 	data    string
 	at      time.Time
 	remote  bool
+	submit  bool
 }
 
 // aven stands in for the daemon's handlers the bridge calls.
@@ -339,7 +340,7 @@ func (a *aven) register(srv *rpc.Server) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		req := f.GetWriteSession()
-		a.writes = append(a.writes, write{req.GetSessionId(), string(req.GetData()), time.Now(), !rpc.IsLocal(ctx)})
+		a.writes = append(a.writes, write{req.GetSessionId(), string(req.GetData()), time.Now(), !rpc.IsLocal(ctx), req.GetSubmit()})
 		return nil, nil
 	})
 	srv.Unary("stop_agent", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
@@ -459,7 +460,7 @@ func newHarness(t *testing.T, edit ...func(*Options)) *harness {
 	h.opts = Options{
 		APIBase: h.tg.srv.URL, Tokens: h.toks, Events: h.bus, Assistant: h.asst, Hostname: "devbox",
 		Log:    slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		Settle: 40 * time.Millisecond, EditEvery: 100 * time.Millisecond, EnterDelay: 30 * time.Millisecond,
+		Settle: 40 * time.Millisecond, EditEvery: 100 * time.Millisecond,
 		PollTimeout: time.Second, BackoffMax: 200 * time.Millisecond,
 	}
 	for _, e := range edit {

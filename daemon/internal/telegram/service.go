@@ -79,8 +79,6 @@ type Options struct {
 	EditWindow time.Duration // 1 minute
 	// EditEvery: the most often a streaming answer is edited.
 	EditEvery time.Duration // 1 s
-	// EnterDelay: typed text, then Enter after this.
-	EnterDelay time.Duration // 150 ms
 	// InboundPerMinute limits the paired user's updates.
 	InboundPerMinute int // 30
 	// BackoffMax bounds the wait between failed polls.
@@ -200,7 +198,6 @@ func New(ctx context.Context, db *store.DB, opts Options) (*Service, error) {
 	def(&opts.Settle, 1500*time.Millisecond)
 	def(&opts.EditWindow, time.Minute)
 	def(&opts.EditEvery, time.Second)
-	def(&opts.EnterDelay, 150*time.Millisecond)
 	def(&opts.BackoffMax, 60*time.Second)
 	if opts.InboundPerMinute == 0 {
 		opts.InboundPerMinute = 30

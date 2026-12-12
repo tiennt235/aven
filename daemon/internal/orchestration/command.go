@@ -369,7 +369,7 @@ func (s *Service) openTerminal(ctx context.Context, c *caller, r *avenv1.OpenTer
 	}
 	if cmd := r.GetCommand(); cmd != "" {
 		// The PTY holds the line until the shell reads it.
-		if err := s.terms.Write(sess.GetId(), []byte(cmd+"\r")); err != nil {
+		if err := s.terms.Submit(sess.GetId(), []byte(cmd)); err != nil {
 			return nil, err
 		}
 	}
@@ -481,21 +481,14 @@ func (s *Service) worktreeOfParty(ctx context.Context, r recipient) string {
 	return ""
 }
 
-// typeText writes text, then Enter after EnterDelay: agent TUIs treat a CR
-// that arrives with the text as part of a paste.
+// typeText writes text, and Enter when enter is set: Submit writes the
+// Enter on its own after a pause, since agent TUIs fold a CR that arrives
+// with the text into a paste.
 func (s *Service) typeText(sessionID, text string, enter bool) error {
-	if text != "" {
-		if err := s.terms.Write(sessionID, []byte(text)); err != nil {
-			return err
-		}
+	if enter {
+		return s.terms.Submit(sessionID, []byte(text))
 	}
-	if !enter {
-		return nil
-	}
-	if text != "" {
-		sleep(s.opts.EnterDelay)
-	}
-	return s.terms.Write(sessionID, []byte("\r"))
+	return s.terms.Write(sessionID, []byte(text))
 }
 
 // resolveProject: an id or name; empty is the caller's project.

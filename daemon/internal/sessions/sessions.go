@@ -5,6 +5,7 @@
 package sessions
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -132,6 +133,10 @@ type Manager struct {
 	// none do); logMax: the size at which a log rotates.
 	logDir string
 	logMax int64
+	// enterDelay is the pause Submit puts between text of n bytes and its
+	// Enter; after waits it. Tests shorten or fake them.
+	enterDelay func(n int) time.Duration
+	after      func(time.Duration) <-chan time.Time
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -150,6 +155,8 @@ func New(bus *events.Bus, loc Locator) *Manager {
 		scrollback: DefaultScrollback,
 		killGrace:  3 * time.Second,
 		closeDelay: time.Second,
+		enterDelay: EnterDelay,
+		after:      time.After,
 		sessions:   map[string]*session{},
 	}
 }
@@ -204,7 +211,14 @@ type session struct {
 	exitKnown bool
 	exitCode  int
 	// held is input taken from the queue but not yet written, in order.
+	// A nil entry (as in input) is Submit's pause before an Enter.
 	held [][]byte
+
+	// bracketed: the program turned bracketed paste on (DECSET 2004) and
+	// has not turned it off; modeTail is the end of the last output chunk,
+	// for a mode sequence split across reads.
+	bracketed bool
+	modeTail  []byte
 
 	// logged: the session keeps a log (CreateOptions.Log); log writes it
 	// until the session exits or is handed off.
@@ -530,6 +544,7 @@ func (s *session) appendOutput(data []byte) {
 	if s.log != nil {
 		s.log.Write(data)
 	}
+	s.trackModesLocked(data)
 	s.lastSeq++
 	s.chunks = append(s.chunks, chunk{seq: s.lastSeq, data: data})
 	s.size += len(data)
@@ -584,17 +599,19 @@ func (s *session) readLoop() {
 // keeping the rest in held).
 func (s *session) writeLoop() {
 	defer close(s.writeDone)
+	last := 0 // bytes in the last write, for Submit's pause
 	for {
 		if !s.park(s.parkedW) {
 			return
 		}
 		var b []byte
+		got := false
 		s.mu.Lock()
 		if len(s.held) > 0 {
-			b, s.held = s.held[0], s.held[1:]
+			b, s.held, got = s.held[0], s.held[1:], true
 		}
 		s.mu.Unlock()
-		if b == nil {
+		if !got {
 			select {
 			case b = <-s.input:
 			case <-s.wake:
@@ -612,6 +629,19 @@ func (s *session) writeLoop() {
 				continue
 			}
 		}
+		if b == nil {
+			// Submit's pause: the Enter that follows arrives on its own,
+			// after the program has taken the text in. A hand-off cuts it
+			// short (the Enter then follows the adopted text at once).
+			select {
+			case <-s.m.after(s.m.enterDelay(last)):
+			case <-s.wake:
+			case <-s.done:
+				return
+			}
+			continue
+		}
+		last = len(b)
 		if n, err := s.proc.Write(b); err != nil {
 			if !errors.Is(err, os.ErrDeadlineExceeded) {
 				return
@@ -698,6 +728,63 @@ func (m *Manager) ListFiltered(worktreeID string, instantOnly bool) []*avenv1.Se
 // Write queues input for the session's PTY. Writes are applied in call
 // order; Write fails if the process exited or too much input is pending.
 func (m *Manager) Write(id string, data []byte) error {
+	if len(data) == 0 {
+		// Checked as any write, nothing queued: nil is Submit's pause.
+		return m.enqueue(id)
+	}
+	return m.enqueue(id, slices.Clone(data))
+}
+
+// Submit types text into the session and presses Enter: the text is one
+// write, then, after a pause (EnterDelay), "\r" is a write of its own.
+// Agent TUIs (Claude Code, Codex, Gemini CLI) take a burst of input that
+// is long or spans lines as a paste and fold a CR arriving with it into
+// the paste; the message then sits in the prompt unsent. When the program
+// turned bracketed paste on and the text holds no escape, the text goes
+// inside paste markers, so its newlines are text and the paste's end is
+// unambiguous. Later input waits behind the Enter. Empty text: Enter alone.
+func (m *Manager) Submit(id string, text []byte) error {
+	if len(text) == 0 {
+		return m.enqueue(id, []byte("\r"))
+	}
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	wrap := s.bracketed && !bytes.ContainsRune(text, 0x1b)
+	s.mu.Unlock()
+	b := slices.Clone(text)
+	if wrap {
+		b = slices.Concat([]byte(pasteStart), text, []byte(pasteEnd))
+	}
+	// nil is the writeLoop's pause.
+	return m.enqueue(id, b, nil, []byte("\r"))
+}
+
+// Bracketed-paste markers (xterm), and the private modes that turn it on
+// and off.
+const (
+	pasteStart = "\x1b[200~"
+	pasteEnd   = "\x1b[201~"
+	pasteOn    = "\x1b[?2004h"
+	pasteOff   = "\x1b[?2004l"
+)
+
+// EnterDelay is the pause Submit puts between n bytes of text and Enter.
+// Claude Code gathers input that looks like a paste (bracketed, or a read
+// longer than a typed key) and keeps adding what arrives within ~100 ms
+// of the last chunk; Codex's paste-burst detection and Gemini CLI wait
+// less. 250 ms leaves margin over that, plus time for the program to read
+// a long text (Linux PTYs pass 4 KiB per read): 50 ms per further KiB, at
+// most 1 s.
+func EnterDelay(n int) time.Duration {
+	d := 250*time.Millisecond + time.Duration(n/1024)*50*time.Millisecond
+	return min(d, time.Second)
+}
+
+// enqueue queues items in order, all or none.
+func (m *Manager) enqueue(id string, items ...[]byte) error {
 	if err := m.checkOpen(); err != nil {
 		return err
 	}
@@ -724,12 +811,30 @@ func (m *Manager) Write(id string, data []byte) error {
 	if m.onActivity != nil && s.info.WorktreeId != "" {
 		m.onActivity(s.info.WorktreeId)
 	}
-	select {
-	case s.input <- slices.Clone(data):
-		return nil
-	default:
+	// Only enqueue sends on s.input, under s.mu: the room checked is
+	// there when the items go in.
+	if cap(s.input)-len(s.input) < len(items) {
 		return errors.New("session input queue is full")
 	}
+	for _, b := range items {
+		s.input <- b
+	}
+	return nil
+}
+
+// trackModesLocked follows the program turning bracketed paste on and
+// off; the last sequence in the output wins.
+func (s *session) trackModesLocked(data []byte) {
+	buf := data
+	if len(s.modeTail) > 0 {
+		buf = slices.Concat(s.modeTail, data)
+	}
+	on, off := bytes.LastIndex(buf, []byte(pasteOn)), bytes.LastIndex(buf, []byte(pasteOff))
+	if on >= 0 || off >= 0 {
+		s.bracketed = on > off
+	}
+	keep := min(len(buf), len(pasteOn)-1)
+	s.modeTail = append(s.modeTail[:0], buf[len(buf)-keep:]...)
 }
 
 // Resize changes the PTY size.
@@ -1074,19 +1179,33 @@ func (m *Manager) WriteUser(id string, data []byte) error {
 	if err := m.Write(id, data); err != nil {
 		return err
 	}
+	m.noteUser(id, data)
+	return nil
+}
+
+// SubmitUser is Submit for text a client sent: it also records it for
+// UserInput.
+func (m *Manager) SubmitUser(id string, text []byte) error {
+	if err := m.Submit(id, text); err != nil {
+		return err
+	}
+	m.noteUser(id, append(slices.Clone(text), '\r'))
+	return nil
+}
+
+func (m *Manager) noteUser(id string, data []byte) {
 	text := escapeRE.ReplaceAll(data, nil)
 	if len(text) == 0 {
-		return nil
+		return
 	}
 	s, err := m.get(id)
 	if err != nil {
-		return nil
+		return
 	}
 	s.mu.Lock()
 	s.userAt = time.Now()
 	s.draft = draftAfter(s.draft, text)
 	s.mu.Unlock()
-	return nil
 }
 
 var escapeRE = regexp.MustCompile(`\x1b(\[[0-9;?<=>!]*[ -/]*[@-~]|O.|\][^\x07\x1b]*(\x07|\x1b\\)|.)?`)

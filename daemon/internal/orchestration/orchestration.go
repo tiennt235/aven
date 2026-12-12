@@ -49,6 +49,8 @@ type Terminals interface {
 	Get(id string) (*avenv1.Session, error)
 	List(worktreeID string) []*avenv1.Session
 	Write(id string, data []byte) error
+	// Submit types text, then Enter as a write of its own after a pause.
+	Submit(id string, text []byte) error
 	Kill(id string) error
 	// CloseWhenExited forgets the session once it has exited, whatever
 	// its exit code.
@@ -76,9 +78,6 @@ type Options struct {
 	// FreeMemory reports the machine's available memory; nil reads the OS
 	// (stats.AvailableMemory). ok false skips the memory check.
 	FreeMemory func() (uint64, bool)
-	// EnterDelay is the pause between typed text and its Enter; default
-	// 150 ms.
-	EnterDelay time.Duration
 	// TypingQuiet: no notice is typed into a terminal the user typed into
 	// this recently (or that holds a draft); default 10 s.
 	TypingQuiet time.Duration
@@ -183,9 +182,6 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, proj Projects, ag A
 	if opts.SkillDirs == (skills.Dirs{}) {
 		home, _ := os.UserHomeDir()
 		opts.SkillDirs = skills.DirsFromEnv(home)
-	}
-	if opts.EnterDelay == 0 {
-		opts.EnterDelay = 150 * time.Millisecond
 	}
 	if opts.TypingQuiet == 0 {
 		opts.TypingQuiet = 10 * time.Second

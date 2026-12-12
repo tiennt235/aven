@@ -148,15 +148,16 @@ describe("pull requests", () => {
     fireEvent.click(await within(sidebar()).findByText("fix-login"));
     fireEvent.click(await within(panel()).findByRole("button", { name: "Send log to agent" }));
 
-    await waitFor(() => expect(d.callsOf("writeSession")).toHaveLength(2));
+    await waitFor(() => expect(d.callsOf("writeSession")).toHaveLength(1));
     expect(d.callsOf("getCheckLog")).toEqual([expect.objectContaining({ worktreeId: login.id, checkName: "ci / test" })]);
-    const [paste, enter] = d.callsOf("writeSession") as WriteSessionRequest[];
+    // One submit: the daemon writes the paste, then the Enter on its own.
+    const [paste] = d.callsOf("writeSession") as WriteSessionRequest[];
     const text = new TextDecoder().decode(paste!.data);
     expect(paste!.sessionId).toBe(idle.sessionId);
+    expect(paste!.submit).toBe(true);
     expect(text.startsWith("\x1b[200~The CI check \"ci / test\" failed")).toBe(true);
     expect(text).toContain("session_test.go:42: redirect loop");
-    expect(text.endsWith("\x1b[201~")).toBe(true);
-    expect(new TextDecoder().decode(enter!.data)).toBe("\r");
+    expect(text.endsWith("\x1b[201~\r")).toBe(true);
     // The agent's tab is opened.
     expect(await screen.findByText("Sent to Claude Code.")).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${idle.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
@@ -170,10 +171,10 @@ describe("pull requests", () => {
     fireEvent.click(await within(sidebar()).findByText("fix-login"));
     fireEvent.click(await within(panel()).findByRole("button", { name: "Send log to agent" }));
 
-    await waitFor(() => expect(d.callsOf("writeSession")).toHaveLength(2));
+    await waitFor(() => expect(d.callsOf("writeSession")).toHaveLength(1));
     const [paste] = d.callsOf("writeSession") as WriteSessionRequest[];
     expect(paste!.sessionId).toBe(idle.sessionId);
-    const text = new TextDecoder().decode(paste!.data);
+    const text = new TextDecoder().decode(paste!.data).replace(/\r$/, "");
     // One ESC opens the paste and one ends it; nothing between them is a control character.
     const inner = text.slice("\x1b[200~".length, -"\x1b[201~".length);
     expect(text.startsWith("\x1b[200~") && text.endsWith("\x1b[201~")).toBe(true);

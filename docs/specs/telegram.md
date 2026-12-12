@@ -87,7 +87,8 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
   numbered list (`1. Yes / 2. Yes, and don't ask again / 3. No`), which types that digit, and
   **Open in Aven** when remote access listens (its URL).
 - A Telegram reply to an agent's message types the text into its terminal: text, then Enter
-  after 150 ms. `message_id → agent, session` is kept in SQLite.
+  as a write of its own after a pause (`sessions.EnterDelay`, done by the daemon that owns the
+  terminal). `message_id → agent, session` is kept in SQLite.
 - Commands: `/agents`, `/worktrees [project]`, `/read <agent> [lines]`, `/stop <agent>` (asks
   with a button), `/new <project> <name> [prompt]` (a card: Run makes the worktree and starts
   Claude Code in it), `/clear` (new assistant thread here), `/help`. An agent is named by its

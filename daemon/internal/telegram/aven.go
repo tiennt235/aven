@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/assistant"
@@ -65,25 +64,21 @@ func (s *Service) write(ctx context.Context, sessionID string, data []byte) erro
 	return err
 }
 
-// typeText types text into the session, then Enter after EnterDelay: agent
-// TUIs treat a CR that arrives with the text as part of a paste.
+// typeText types text into the session, and Enter when enter is set. The
+// daemon that owns the terminal writes the Enter on its own after a pause
+// (sessions.Manager.Submit): agent TUIs fold a CR that arrives with the
+// text into a paste.
 func (s *Service) typeText(ctx context.Context, sessionID, text string, enter bool) error {
-	if text != "" {
-		if err := s.write(ctx, sessionID, []byte(text)); err != nil {
-			return err
-		}
-	}
 	if !enter {
-		return nil
-	}
-	if text != "" {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(s.opts.EnterDelay):
+		if text == "" {
+			return nil
 		}
+		return s.write(ctx, sessionID, []byte(text))
 	}
-	return s.write(ctx, sessionID, []byte("\r"))
+	_, err := s.do(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_WriteSession{WriteSession: &avenv1.WriteSessionRequest{
+		SessionId: sessionID, Data: []byte(text + "\r"), Submit: true,
+	}}})
+	return err
 }
 
 func (s *Service) stopAgent(ctx context.Context, id string) error {

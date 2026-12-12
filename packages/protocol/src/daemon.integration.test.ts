@@ -704,6 +704,18 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.killSession(plain.id);
   });
 
+  it.skipIf(win)("submits typed text: the text, then Enter", async () => {
+    const s = await client.createSession({ argv: ["/bin/sh", "-c", "echo ready; exec cat"] });
+    await outputUntil(s.id, "ready");
+    const enc = new TextEncoder();
+    // Without submit, the text stays on the line; with it, the daemon
+    // presses Enter (after a pause), so cat copies the line back.
+    await client.writeSession(s.id, enc.encode("draft "));
+    await client.writeSession(s.id, enc.encode("and more\r"), { submit: true });
+    await outputUntil(s.id, "draft and more\r\ndraft and more");
+    await client.killSession(s.id);
+  });
+
   it.skipIf(win)("starts an instant shell agent in cwd", async () => {
     const cwd = mkdtempSync(join(dir, "inst-"));
     const a = await client.startAgent({ kind: "shell", instant: true, cwd, argv: ["sh", "-c", "pwd; exec sleep 30"] });

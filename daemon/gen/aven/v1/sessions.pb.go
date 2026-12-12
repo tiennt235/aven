@@ -660,9 +660,15 @@ func (x *SessionOutput) GetAltScreen() bool {
 }
 
 type WriteSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Data      []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// submit: data is text followed by Enter (a final "\r"). The daemon that
+	// owns the terminal writes the text, pauses, then writes the Enter on its
+	// own, so an agent TUI does not fold it into a paste and leave the message
+	// unsent (sessions.Manager.Submit). A daemon from before this field writes
+	// data as one write: still the text, then Enter.
+	Submit        bool `protobuf:"varint,3,opt,name=submit,proto3" json:"submit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -709,6 +715,13 @@ func (x *WriteSessionRequest) GetData() []byte {
 		return x.Data
 	}
 	return nil
+}
+
+func (x *WriteSessionRequest) GetSubmit() bool {
+	if x != nil {
+		return x.Submit
+	}
+	return false
 }
 
 type ResizeSessionRequest struct {
@@ -1072,11 +1085,12 @@ const file_aven_v1_sessions_proto_rawDesc = "" +
 	"\brendered\x18\x05 \x01(\bR\brendered\x12\x12\n" +
 	"\x04text\x18\x06 \x01(\tR\x04text\x12\x1d\n" +
 	"\n" +
-	"alt_screen\x18\a \x01(\bR\taltScreen\"H\n" +
+	"alt_screen\x18\a \x01(\bR\taltScreen\"`\n" +
 	"\x13WriteSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"]\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x16\n" +
+	"\x06submit\x18\x03 \x01(\bR\x06submit\"]\n" +
 	"\x14ResizeSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +

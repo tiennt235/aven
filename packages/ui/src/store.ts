@@ -202,6 +202,11 @@ export class Store {
     if (client) void this.sync(client);
   }
 
+  /** Forgets the failures of earlier listings (a paused store whose machine went away). */
+  clearErrors(): void {
+    if (Object.keys(this.state.errors).length > 0) this.set({ errors: {} });
+  }
+
   /** Lists everything again and re-watches events. */
   resync(): void {
     const c = this.state.client;

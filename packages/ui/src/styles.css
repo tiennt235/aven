@@ -458,6 +458,8 @@ textarea.input { resize: vertical; }
 .btn > .icon { display: inline-block; vertical-align: -3px; margin-right: 4px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding-right: 4px; }
 .section-head h2 { margin: 0; }
+/* "Projects · build-01 ◦": the machine's connecting ring (the Machines grammar) after its name. */
+.section-conn .dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; vertical-align: 0; }
 .sidebar .quiet { padding: 0 8px; }
 .sidebar .inline-form { margin: 4px 4px 8px; }
 .tree { list-style: none; margin: 4px 0 0; padding: 0; }

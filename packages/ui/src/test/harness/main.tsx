@@ -313,6 +313,20 @@ if (params.has("remote-instant")) {
   );
 }
 if (params.has("files")) await (await import("./files.js")).seedFiles(daemon);
+// ?startup: the app just started and build-01 is still connecting (no last known state yet), with its worktree
+// view restored; ?startup=home: on Home. ?startup=failed: build-01's connection failed. ?startup=reconnect: build-01
+// is listed, then drops and reconnects (its last known state stays on screen).
+if (params.has("startup")) {
+  const { MachineState } = await import("@aven/protocol");
+  const m = [...daemon.machines.values()].find((x) => x.name === "build-01")!;
+  const mode = params.get("startup");
+  if (mode === "reconnect") setTimeout(() => daemon.setMachineState(m.id, MachineState.CONNECTING, "connection lost; reconnecting"), 1500);
+  else if (mode === "failed") daemon.setMachineState(m.id, MachineState.ERROR, "ssh: connect to host build-01 port 22: Connection refused; retrying in 4s");
+  else daemon.setMachineState(m.id, MachineState.CONNECTING, "starting avend");
+  const wt = [...daemon.remotes.get(m.id)!.worktrees.values()].find((w) => !w.isMain)!;
+  const view = params.get("startup") === "" ? { kind: "worktree", worktreeId: wt.id } : { kind: "home" };
+  localStorage.setItem("aven.nav.place", JSON.stringify({ machine: m.id, view, tabs: {}, lastWorktree: { [m.id]: wt.id } }));
+}
 
 Object.assign(window, { daemon, conn, cdp, opened, setUpdate });
 

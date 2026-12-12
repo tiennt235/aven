@@ -358,10 +358,13 @@ func actionFrame(a *avenv1.AssistantAction) (*avenv1.ClientFrame, string, error)
 		// Cleaned at proposal already; again for actions stored before that.
 		data, _ := pasteSafe(p.Text)
 		if p.Submit {
+			// The machine that owns the terminal writes the Enter on its
+			// own after a pause; a paste-sized text with its CR in one
+			// write leaves the message unsent in Claude Code.
 			data += "\r"
 		}
 		return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_WriteSession{WriteSession: &avenv1.WriteSessionRequest{
-			SessionId: p.SessionID, Data: []byte(data),
+			SessionId: p.SessionID, Data: []byte(data), Submit: p.Submit,
 		}}}, a.MachineId, nil
 	case "stop_agent":
 		var p stopParams

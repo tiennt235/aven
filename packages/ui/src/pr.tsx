@@ -297,12 +297,13 @@ function sentNote(what: string, p: PasteSafe): string {
 /**
  * Types text into an agent's terminal as one paste, then presses Enter.
  * Bracketed paste keeps the log's newlines from submitting early; Claude
- * Code and Codex both enable it.
+ * Code and Codex both enable it. As a submit, the daemon writes the Enter
+ * on its own after a pause: one that arrives with the paste joins it and
+ * the message is left unsent.
  */
 export async function sendToAgent(store: Store, agent: Agent, text: string): Promise<void> {
   const enc = new TextEncoder();
-  await store.writeSession(agent.sessionId, enc.encode(`\x1b[200~${text}\x1b[201~`));
-  await store.writeSession(agent.sessionId, enc.encode("\r"));
+  await store.writeSession(agent.sessionId, enc.encode(`\x1b[200~${text}\x1b[201~\r`), { submit: true });
 }
 
 function CheckRunRow({

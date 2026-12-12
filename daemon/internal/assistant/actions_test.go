@@ -384,9 +384,10 @@ func TestResolveAction(t *testing.T) {
 		t.Errorf("events %v", states)
 	}
 
-	// send_agent_input types the exact text and Enter.
+	// send_agent_input types the exact text and Enter, as a submit: the
+	// daemon that owns the terminal writes the Enter on its own.
 	h.resolve(input.ActionID, true)
-	if w := rec.ran()[1].GetWriteSession(); w.GetSessionId() != "ses_1" || string(w.GetData()) != "continue\r" {
+	if w := rec.ran()[1].GetWriteSession(); w.GetSessionId() != "ses_1" || string(w.GetData()) != "continue\r" || !w.GetSubmit() {
 		t.Errorf("write %v", w)
 	}
 
@@ -703,5 +704,31 @@ func TestSaveAgentProfileValidation(t *testing.T) {
 	d, _ := h.s.GetThread(t.Context(), r.threadID)
 	if len(d.Actions) != 0 || len(rec.ran()) != 0 {
 		t.Errorf("refused proposals left %v, ran %v", d.Actions, rec.ran())
+	}
+}
+
+// send_agent_input's frame: text then CR with submit set, so the owning
+// daemon splits off the Enter (and an older one still gets text then
+// Enter); without submit, the text alone.
+func TestSendAgentInputFrame(t *testing.T) {
+	long := strings.Repeat("x", 2500)
+	for _, c := range []struct {
+		params, data string
+		submit       bool
+	}{
+		{`{"session_id":"ses_1","text":"line 1\nline 2","submit":true}`, "line 1\nline 2\r", true},
+		{`{"session_id":"ses_1","text":"` + long + `","submit":true}`, long + "\r", true},
+		{`{"session_id":"ses_1","text":"yes","submit":true}`, "yes\r", true},
+		{`{"session_id":"ses_1","text":"draft","submit":false}`, "draft", false},
+		{`{"session_id":"ses_1","text":"a\r\nb\u001b[201~","submit":true}`, "a\nb\r", true},
+	} {
+		f, _, err := actionFrame(&avenv1.AssistantAction{Id: "act_1", Tool: "send_agent_input", ParamsJson: c.params})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := f.GetWriteSession()
+		if string(w.GetData()) != c.data || w.GetSubmit() != c.submit || w.GetSessionId() != "ses_1" {
+			t.Errorf("%s: data %q submit %v", c.params[:min(len(c.params), 60)], w.GetData(), w.GetSubmit())
+		}
 	}
 }

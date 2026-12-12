@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math"
@@ -108,6 +109,11 @@ func (m *Manager) Register(srv *rpc.Server) {
 	// Input and resizes run inline so they apply in the order the client sent them.
 	srv.UnaryInline("write_session", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		req := f.GetWriteSession()
+		if req.GetSubmit() {
+			// The Enter is data's final CR; Submit writes it on its own.
+			text := bytes.TrimSuffix(req.GetData(), []byte("\r"))
+			return nil, wireErr(m.SubmitUser(req.GetSessionId(), text), req.GetSessionId())
+		}
 		return nil, wireErr(m.WriteUser(req.GetSessionId(), req.GetData()), req.GetSessionId())
 	})
 

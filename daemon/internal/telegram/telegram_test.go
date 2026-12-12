@@ -366,16 +366,14 @@ func TestNoticesSettleAndEdit(t *testing.T) {
 	if n := len(h.tg.callsOf("sendMessage")); n != 2 {
 		t.Fatalf("sent a new message instead: %d", n)
 	}
-	// Reply to it: typed into the agent, Enter after the delay.
+	// Reply to it: typed into the agent as a submit, so the daemon that
+	// owns the terminal writes the Enter on its own after a pause.
 	h.tg.push(Update{Message: &Message{MessageID: 900, From: &owner, Chat: Chat{ID: owner.ID, Type: "private"}, Text: "run the tests",
 		ReplyToMessage: &Message{MessageID: 102, Chat: Chat{ID: owner.ID}}}})
 	h.tg.wait("sendMessage", textHas("Typed into the agent"))
 	ws := h.aven.writesSnapshot()
-	if len(ws) != 2 || ws[0].data != "run the tests" || ws[1].data != "\r" || ws[0].session != "ses_3" {
+	if len(ws) != 1 || ws[0].data != "run the tests\r" || !ws[0].submit || ws[0].session != "ses_3" {
 		t.Fatalf("writes %v", ws)
-	}
-	if d := ws[1].at.Sub(ws[0].at); d < 30*time.Millisecond {
-		t.Fatalf("Enter after %v", d)
 	}
 	if !ws[0].remote || !strings.Contains(h.logs.String(), "typed into agent") {
 		t.Fatal("not as Telegram, or not audited")

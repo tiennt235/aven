@@ -176,6 +176,17 @@ func (t *fakeTerms) Write(id string, data []byte) error {
 	t.writes[id] = append(t.writes[id], string(data))
 	return nil
 }
+
+// Submit records what the session writes: the text, then Enter on its own.
+func (t *fakeTerms) Submit(id string, text []byte) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(text) > 0 {
+		t.writes[id] = append(t.writes[id], string(text))
+	}
+	t.writes[id] = append(t.writes[id], "\r")
+	return nil
+}
 func (t *fakeTerms) Kill(id string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -251,7 +262,6 @@ func newFixture(t *testing.T, opts Options) *fixture {
 	f.terms.sessions["ses_coord"] = &avenv1.Session{Id: "ses_coord", WorktreeId: "wt_coord", AgentId: "agt_coord"}
 	f.terms.sessions["ses_shell"] = &avenv1.Session{Id: "ses_shell", WorktreeId: "wt_coord"}
 	opts.FreeMemory = func() (uint64, bool) { return f.free, true }
-	opts.EnterDelay = time.Millisecond
 	if opts.SelfCloseDelay == 0 {
 		opts.SelfCloseDelay = 20 * time.Millisecond
 	}
@@ -761,7 +771,7 @@ func TestOpenTerminal(t *testing.T) {
 	if s.GetWorktreeId() != "wt_coord" || s.GetParentSessionId() != "ses_coord" || s.GetTitle() != "dev server" {
 		t.Fatalf("session = %v", s)
 	}
-	if w := f.terms.written(s.GetId()); len(w) != 1 || w[0] != "pnpm dev\r" {
+	if w := f.terms.written(s.GetId()); len(w) != 2 || w[0] != "pnpm dev" || w[1] != "\r" {
 		t.Fatalf("typed %q", w)
 	}
 	// An opened terminal keeps a log (aven terminal log).

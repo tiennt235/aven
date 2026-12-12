@@ -46,8 +46,12 @@ type HandoffSession struct {
 	// PTY master and the daemon's slave copy; -1 when none.
 	PTYMaster int `json:"pty_master"`
 	PTYSlave  int `json:"pty_slave"`
-	// Input queued but not yet written, in order.
+	// Input queued but not yet written, in order. A null entry is a
+	// Submit's pause before its Enter.
 	Input [][]byte `json:"input,omitempty"`
+	// Bracketed: the program turned bracketed paste on (Submit wraps text
+	// in paste markers then).
+	Bracketed bool `json:"bracketed,omitempty"`
 	// When the user last typed and whether a draft may be pending
 	// (UserInput), so notices still wait for a half-typed line.
 	UserAtUnixMs int64 `json:"user_at_unix_ms,omitempty"`
@@ -198,7 +202,7 @@ func (m *Manager) Freeze(timeout time.Duration) ([]HandoffSession, error) {
 	}
 	for _, s := range all {
 		s.mu.Lock()
-		h := HandoffSession{LastSeq: s.lastSeq, PTYMaster: -1, PTYSlave: -1, Exited: s.exited, Draft: s.draft, Logged: s.logged}
+		h := HandoffSession{LastSeq: s.lastSeq, PTYMaster: -1, PTYSlave: -1, Exited: s.exited, Draft: s.draft, Logged: s.logged, Bracketed: s.bracketed}
 		if s.log != nil {
 			h.LogLine, h.LogCR = s.log.Pending()
 		}
@@ -369,6 +373,7 @@ func (m *Manager) Adopt(list []HandoffSession) (lost []string) {
 				s.log = m.openLog(info.Id, h.LogLine, h.LogCR)
 			}
 			s.held = h.Input
+			s.bracketed = h.Bracketed
 			s.exitKnown, s.exitCode = h.ExitKnown, h.ExitCode
 			info.State = avenv1.SessionState_SESSION_STATE_RUNNING
 		}

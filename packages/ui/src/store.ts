@@ -362,8 +362,8 @@ export class Store {
     await this.need().stopAgent(agentId);
   }
 
-  async writeSession(sessionId: string, data: Uint8Array): Promise<void> {
-    await this.need().writeSession(sessionId, data);
+  async writeSession(sessionId: string, data: Uint8Array, opts: { submit?: boolean } = {}): Promise<void> {
+    await this.need().writeSession(sessionId, data, opts);
   }
 
   // --- pull requests ---

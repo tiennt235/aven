@@ -109,6 +109,12 @@ message SessionOutput {
 message WriteSessionRequest {
   string session_id = 1;
   bytes data = 2;
+  // submit: data is text followed by Enter (a final "\r"). The daemon that
+  // owns the terminal writes the text, pauses, then writes the Enter on its
+  // own, so an agent TUI does not fold it into a paste and leave the message
+  // unsent (sessions.Manager.Submit). A daemon from before this field writes
+  // data as one write: still the text, then Enter.
+  bool submit = 3;
 }
 
 message ResizeSessionRequest {

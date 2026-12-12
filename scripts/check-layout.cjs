@@ -12,8 +12,8 @@
 // Also the instant window's new-tab menu (KindRow), with Codex not installed, at the default and the narrowest
 // window and as a phone sheet: it never scrolls sideways, keeps every icon inside it and stays inside the window.
 //
-// Terminals (terminal.html, two side by side): the last row sits on the host's bottom edge, 1px (the snap room) above
-// it, after window resizes and after one pane changes height as a divider drag would; the remainder of the height
+// Terminals (terminal.html, two side by side): the last row sits 8px above the host's bottom edge (plus 1px snap room),
+// after window resizes and after one pane changes height as a divider drag would; the remainder of the height
 // that rows do not fill goes above the first row, never as a band under the prompt.
 //
 // Exits 1 when a check fails.
@@ -212,7 +212,7 @@ app.whenReady().then(async () => {
       })`);
       for (const [i, x] of panes.entries()) {
         const detail = `${x.above.toFixed(1)}px above the first row, ${x.below.toFixed(1)}px below the last, cell ${x.cell.toFixed(1)}`;
-        expect(Math.abs(x.below - 1) < 0.5, `terminal ${i + 1}, ${label}: the last row on the bottom edge`, detail);
+        expect(Math.abs(x.below - 9) < 0.5, `terminal ${i + 1}, ${label}: the last row 8px above the bottom edge`, detail);
         expect(x.above >= 6 - 0.5 && x.above < 6 + x.cell, `terminal ${i + 1}, ${label}: the remainder above the first row`, detail);
       }
     };

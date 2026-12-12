@@ -72,8 +72,8 @@ export const SCROLLBAR_WIDTH = 14;
  * border-box` includes its padding, so it proposed up to a padding's worth
  * more rows than show and the last one sat under the status bar. This reads
  * clientWidth/clientHeight (padding, no border or scrollbar) and takes the
- * padding off. The host's 1px bottom padding is the room for the device-pixel
- * snap, which can move the grid down by less than a pixel; the CSS puts the
+ * padding off. The host's 9px bottom padding is an 8px gap above the status bar plus 1px
+ * of room for the device-pixel snap, which can move the grid down by less than a pixel; the CSS puts the
  * grid on the bottom edge, so what the rows leave over sits above them.
  */
 export function fitGrid(

@@ -739,7 +739,7 @@ textarea.input { resize: vertical; }
    row crispGrid trims at 2x), and that space goes above the first row, beside the tab strip's own gap, not as a band
    under the prompt. 1px under the grid for the device-pixel snap (fitGrid counts it as padding). `safe`: a grid taller
    than the host (before the first fit) overflows at the bottom, never up under the strip. */
-.terminal-host { flex: 1; min-height: 0; padding: 6px 0 1px 12px; display: flex; flex-direction: column; justify-content: safe flex-end; }
+.terminal-host { flex: 1; min-height: 0; padding: 6px 0 9px 12px; display: flex; flex-direction: column; justify-content: safe flex-end; }
 
 /* Tab groups (DESIGN.md, Tab groups; layout/SplitView.tsx): the main area splits into groups, each a strip and its panes.
    Splits are flex rows or columns sized by fraction; a 1px rule between children is the divider. */

@@ -4,7 +4,7 @@ import { ProjectIcon } from "../projectIcon/index.js";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { clockTime } from "../ConnectionBanner.js";
 import type { ConnectionStatus } from "../connection.js";
-import type { MachineEntry } from "../fleet.js";
+import { connectFailed, HOST, remoteLink, type MachineEntry, type RemoteLink } from "../fleet.js";
 import { useAddProject } from "../addProject/context.js";
 import { KindIcon } from "../kinds/kindIcons.js";
 import { ICON } from "../icons.js";
@@ -16,7 +16,7 @@ import { StatusMark } from "../primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import type { Store, StoreState } from "../store.js";
 import type { View } from "../view.js";
-import { agentName } from "./names.js";
+import { agentName, listNames } from "./names.js";
 import { SessionsTable } from "./SessionsTable.js";
 import "./home.css";
 
@@ -186,8 +186,14 @@ export function Home({
   const items = needsYou(shown, machineLabel);
   // Disconnected: what is on screen is the last known state, not "nothing".
   const lost = status.state !== "connected" && lostAt !== null ? lostAt : null;
+  const links = remoteLinks(entries, hostState, status);
+  // Remotes the host is connecting to: until they list, "nothing waiting" and "no agents" are not known.
+  const connecting = [...links].filter(([, l]) => l.link === "connecting").map(([id]) => machineLabel(id));
   // A connected machine whose agents or PRs have not listed yet (a failing listing is retried): "nothing waiting" is not known.
   const listing = shown.some((e) => e.state.client && !(e.state.listed.has("agents") && e.state.listed.has("prs")));
+  const retry = (id: string) => {
+    storeOf(HOST).connectMachine(id).catch(() => {}); // the machine's state says how it went
+  };
 
   const open = (n: NeedsItem) => {
     if (n.kind === "input" && n.sessionId) onOpenSession(n.machine, n.worktreeId, n.sessionId);
@@ -212,7 +218,7 @@ export function Home({
 
   return (
     <div className="page home">
-      <NeedsYou items={items} status={status} lostAt={lost} loaded={shown.length > 0} listing={listing} onOpen={open} onRestart={onRestartAgent} />
+      <NeedsYou items={items} status={status} lostAt={lost} loaded={shown.length > 0} listing={listing} connecting={connecting} onOpen={open} onRestart={onRestartAgent} />
 
       <div className="home-grid">
         <div className="home-main">
@@ -223,7 +229,7 @@ export function Home({
                 All projects
               </button>
             </div>
-            <HomeProjects entries={shown} status={status} machineLabel={machineLabel} onOpenWorktree={onOpenWorktree} />
+            <HomeProjects entries={shown} links={links} status={status} machineLabel={machineLabel} onOpenWorktree={onOpenWorktree} onRetry={retry} />
           </section>
         </div>
         <aside className="home-side" aria-label="Status">
@@ -242,7 +248,7 @@ export function Home({
           </section>
         </aside>
       </div>
-      <SessionsTable entries={shown} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onRestart={onRestartAgent} />
+      <SessionsTable entries={shown} connecting={connecting} machineLabel={machineLabel} storeOf={storeOf} onOpen={onOpenSession} onRestart={onRestartAgent} />
     </div>
   );
 }
@@ -253,6 +259,7 @@ function NeedsYou({
   lostAt,
   loaded,
   listing,
+  connecting,
   onOpen,
   onRestart,
 }: {
@@ -264,6 +271,8 @@ function NeedsYou({
   loaded: boolean;
   /** Some connected machine's agents or PRs are still listing. */
   listing: boolean;
+  /** Names of the remotes the host is connecting to: what waits there is not known yet. */
+  connecting: string[];
   onOpen: (n: NeedsItem) => void;
   onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
 }) {
@@ -295,6 +304,8 @@ function NeedsYou({
           <LoadingState label="Connecting…" />
         ) : listing && lostAt === null ? (
           <LoadingState label="Loading agents…" />
+        ) : connecting.length > 0 && lostAt === null ? (
+          <LoadingState label={`Connecting to ${listNames(connecting)}…`} />
         ) : (
           <EmptyState>{empty}</EmptyState>
         )
@@ -338,26 +349,41 @@ function NeedsYou({
  */
 function HomeProjects({
   entries,
+  links,
   status,
   machineLabel,
   onOpenWorktree,
+  onRetry,
 }: {
   entries: MachineEntry[];
+  links: Map<string, MachineLink>;
   status: ConnectionStatus;
   machineLabel: (id: string) => string;
   onOpenWorktree: (machineId: string, worktreeId: string) => void;
+  onRetry: (machineId: string) => void;
 }) {
   const addProject = useAddProject();
   const roving = useRovingRows<HTMLDivElement>();
+  // Remotes being connected that have no last known state: a group each, saying so. One whose connection failed
+  // and that has nothing to show gets none: the Machines card says so, without a red block on every Home.
+  const shownIds = new Set(entries.map((e) => e.id));
+  const placeholders = [...links].filter(([id, l]) => !shownIds.has(id) && l.link === "connecting");
   if (entries.length === 0) {
     return status.state === "connecting" ? <LoadingState label="Connecting…" /> : <EmptyState>Not connected to the Aven daemon.</EmptyState>;
   }
-  const multi = entries.length > 1;
+  const multi = entries.length + placeholders.length > 1;
+  const failure = (id: string) => {
+    const l = links.get(id);
+    return l?.link === "failed" ? <ErrorState message={connectFailed(machineLabel(id), l.detail)} onRetry={() => onRetry(id)} /> : null;
+  };
   return (
     <div className="home-projects-groups" {...roving}>
       {entries.map((e) => {
         const projects = sortedProjects(e.state);
-        const body = !e.state.listed.has("projects") && !e.state.errors.projects ? (
+        const link = links.get(e.id)?.link ?? "live";
+        const body = link === "connecting" && !e.state.listed.has("projects") ? (
+          <LoadingState className="group-loading" label="Connecting…" />
+        ) : !e.state.listed.has("projects") && !e.state.errors.projects ? (
           <LoadingState label="Loading projects…" />
         ) : e.state.errors.projects ? (
           <ErrorState message={e.state.errors.projects} />
@@ -383,18 +409,61 @@ function HomeProjects({
         );
         return multi ? (
           <section key={e.id} className="machine-group" aria-label={`Projects on ${machineLabel(e.id)}`}>
-            <h3>
-              {machineLabel(e.id)}
-              {e.state.client ? null : <span className="group-note"> · last known</span>}
-            </h3>
+            <GroupHead name={machineLabel(e.id)} link={link} stale={!e.state.client} />
+            {failure(e.id)}
             {body}
           </section>
         ) : (
-          <div key={e.id}>{body}</div>
+          <div key={e.id}>
+            {failure(e.id)}
+            {body}
+          </div>
         );
       })}
+      {placeholders.map(([id]) => (
+        <section key={id} className="machine-group" aria-label={`Projects on ${machineLabel(id)}`}>
+          <h3>{machineLabel(id)}</h3>
+          <LoadingState className="group-loading" label="Connecting…" />
+        </section>
+      ))}
     </div>
   );
+}
+
+/** A machine group's heading: its name, then "· connecting…" with the connecting ring, or "· last known". */
+function GroupHead({ name, link, stale }: { name: string; link: RemoteLink; stale: boolean }) {
+  return (
+    <h3>
+      {name}
+      {link === "connecting" ? (
+        <span className="group-note group-conn">
+          {" · "}
+          <span className="dot connecting" aria-hidden />
+          connecting…
+        </span>
+      ) : stale ? (
+        <span className="group-note"> · last known</span>
+      ) : null}
+    </h3>
+  );
+}
+
+/** A remote's connection, as Home shows it. */
+interface MachineLink {
+  link: RemoteLink;
+  /** Why the last attempt failed (the machine's state detail). */
+  detail: string;
+}
+
+/** Every remote machine's link (remoteLink), by id; the host is not in it (its link has the banner). */
+function remoteLinks(entries: MachineEntry[], hostState: StoreState, status: ConnectionStatus): Map<string, MachineLink> {
+  const out = new Map<string, MachineLink>();
+  const linked = status.state === "connected";
+  for (const m of [...hostState.machines.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+    const e = entries.find((x) => x.id === m.id);
+    out.set(m.id, { link: remoteLink(m, e?.state, linked), detail: m.stateDetail });
+  }
+  return out;
 }
 
 /** A project's line: opens its main checkout (the first worktree when it has none). */

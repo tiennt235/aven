@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AgentStatus, type Agent, type AgentKind } from "@aven/protocol";
 import { agentEnded } from "./agents/Restart.js";
 import { guardLeave } from "./leaveGuard.js";
-import { HOST, type MachineEntry } from "./fleet.js";
+import { HOST, type MachineEntry, type RemoteLink } from "./fleet.js";
 import { Modal } from "./Modal.js";
 import { worktreeLabel } from "./model.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
@@ -26,8 +26,11 @@ export function AgentsPage({
   newProfile,
   profileDraft,
   savedProfile,
+  linkOf,
 }: {
   entries: MachineEntry[];
+  /** A machine's connection (fleet.ts remoteLink): one that is connecting is not "not connected". */
+  linkOf?: (machineId: string) => RemoteLink;
   /** Aven's Edit…: an agent to open unsaved in the editor. */
   profileDraft?: ProfileDraftRequest | undefined;
   /** An agent saved from Aven's card: the list reloads and selects it. */
@@ -106,6 +109,8 @@ export function AgentsPage({
           onOpenInstance={(a: Agent) => onOpen(id, a.worktreeId, a.sessionId)}
           onStart={setStarting}
         />
+      ) : linkOf?.(id) === "connecting" ? (
+        <LoadingState label={`Connecting to ${label}…`} />
       ) : (
         <EmptyState title={`${label} is not connected`}>Connect it from Machines to see and edit its agents.</EmptyState>
       )}

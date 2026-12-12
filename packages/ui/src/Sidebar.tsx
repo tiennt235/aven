@@ -21,6 +21,7 @@ import { NewWorktreeModal } from "./create/NewWorktreeModal.js";
 import { workerStatus } from "./orchestration/Workers.js";
 import { visibleEntries, workerRunning, worktreeTree } from "./orchestration/nesting.js";
 import { describeError } from "./errors.js";
+import { connectFailed, remoteLink, type RemoteLink } from "./fleet.js";
 import { ProjectIcon } from "./projectIcon/index.js";
 import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
@@ -95,6 +96,14 @@ export function Sidebar({
   const { view, machine, collapsed } = nav;
   const dest = destinationOf(view);
   const machineName = machineLabel(machine);
+  const remote = machine ? hostState.machines.get(machine) : undefined;
+  const conn: TreeConn = {
+    link: machine ? remoteLink(remote, state, status.state === "connected") : "live",
+    detail: remote?.stateDetail ?? "",
+    retry: () => {
+      if (remote) hostStore.connectMachine(remote.id).catch(() => {}); // the machine's state says how it went
+    },
+  };
   const go = (d: Destination) => onView({ kind: d });
   // Opening a worktree marks its finished agents seen (the row's check clears).
   useMarkSeen(view.kind === "worktree" ? view.worktreeId : undefined, state?.agents);
@@ -140,13 +149,13 @@ export function Sidebar({
               nav={nav}
               active={dest === "projects"}
               onClick={() => go("projects")}
-              flyout={<ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />}
+              flyout={<ProjectTree nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />}
             />
           ) : null}
         </nav>
         {collapsed && state ? <RailProjects state={state} view={view} machineName={machineName} onView={onView} /> : null}
         {collapsed ? null : (
-          <ProjectsSection nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
+          <ProjectsSection nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
         )}
       </div>
       {onDropPath ? <DropTargets hostState={hostState} status={status} machineLabel={machineLabel} onDropPath={onDropPath} /> : null}
@@ -362,6 +371,7 @@ function ProjectsSection({
   nav,
   store,
   state,
+  conn,
   machineName,
   onView,
   onCopyPath,
@@ -370,6 +380,7 @@ function ProjectsSection({
   nav: Nav;
   store: Store | null;
   state: StoreState | null;
+  conn: TreeConn;
   machineName: string;
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
@@ -381,12 +392,30 @@ function ProjectsSection({
       <div className="section-head">
         <h2 className="ellipsis">
           Projects<span className="section-sub"> · {machineName}</span>
+          {/* The machine's connecting ring (its Machines mark) after its name: the word would not fit at 200px. */}
+          {conn.link === "connecting" ? (
+            <span className="section-conn" title={`${machineName} is connecting`}>
+              <span className="dot connecting" aria-hidden />
+              <span className="sr-only"> connecting</span>
+            </span>
+          ) : null}
         </h2>
         <IconButton icon={Plus} label="Add project" onClick={() => addProject(nav.machine)} />
       </div>
-      <ProjectTree nav={nav} store={store} state={state} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
+      <ProjectTree nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
     </section>
   );
+}
+
+/**
+ * The selected machine's connection, for the tree: the host's own store is always "live" here (the host link
+ * has its banner). A remote that is connecting shows its last known tree, or a quiet line when there is none;
+ * only a failed connection is an error, with its reason and Retry.
+ */
+interface TreeConn {
+  link: RemoteLink;
+  detail: string;
+  retry: () => void;
 }
 
 /** Projects and their worktrees on the selected machine, with PR, change and agent marks. */
@@ -433,6 +462,7 @@ function ProjectTree({
   nav,
   store,
   state,
+  conn,
   machineName,
   onView,
   onCopyPath,
@@ -441,6 +471,7 @@ function ProjectTree({
   nav: Nav;
   store: Store | null;
   state: StoreState | null;
+  conn: TreeConn;
   machineName: string;
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
@@ -448,14 +479,23 @@ function ProjectTree({
 }) {
   const list = useRef<HTMLUListElement>(null);
   const roving = useRoving(list, TREE_ROW);
-  if (!state || !store) return <EmptyState className="tree-state">Connect {machineName} to see its projects.</EmptyState>;
+  const failed =
+    conn.link === "failed" ? (
+      <ErrorState className="tree-state" message={connectFailed(machineName, conn.detail)} onRetry={conn.retry} />
+    ) : null;
+  const connecting = conn.link === "connecting" && !state?.listed.has("projects");
+  if (!state || !store || connecting) {
+    if (connecting) return <LoadingState className="tree-state" label={`Connecting to ${machineName}…`} />;
+    return failed ?? <EmptyState className="tree-state">Connect {machineName} to see its projects.</EmptyState>;
+  }
   const projects = sortedProjects(state);
   const connected = state.client !== null;
   return (
     <>
+      {failed}
       {state.errors.projects ? <ErrorState className="tree-state" message={state.errors.projects} /> : null}
       {state.errors.worktrees && projects.length > 0 ? <ErrorState className="tree-state" message={`Worktrees: ${state.errors.worktrees}`} /> : null}
-      {!state.listed.has("projects") && !state.errors.projects ? <LoadingState className="tree-state" label="Loading projects…" /> : null}
+      {!state.listed.has("projects") && !state.errors.projects && connected ? <LoadingState className="tree-state" label="Loading projects…" /> : null}
       {state.listed.has("projects") && projects.length === 0 && !state.errors.projects ? <EmptyState className="tree-state">No projects yet. Add one with + above.</EmptyState> : null}
       <ul className="tree" ref={list} onKeyDown={treeKeys} {...roving}>
         {projects.map((p) => (

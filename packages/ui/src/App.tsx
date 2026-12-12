@@ -28,7 +28,7 @@ import { Toasts, type Toast } from "./Toasts.js";
 import { TerminalEnvContext, type TerminalEnv } from "./terminalPaste.js";
 import { forwardNotice, hostReachable, isExternal, isOpenable, isWebUrl, reachFromHost } from "./urls.js";
 import type { Connection } from "./connection.js";
-import { Fleet, HOST } from "./fleet.js";
+import { Fleet, HOST, remoteLink } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv, type HostFiles } from "./fileEnv.js";
 import { DeleteWorktreeDialog, type PickDirectory } from "./forms.js";
 import { Home, needsLabel, needsYou, shownEntries } from "./home/Home.js";
@@ -53,7 +53,7 @@ import { DiffView } from "./changes/DiffView.js";
 import { InfoPanel } from "./changes/InfoPanel.js";
 import { changedPaths, useGitChanges } from "./changes/gitChanges.js";
 import { diffKey, type DiffSpec } from "./changes/model.js";
-import { EmptyState } from "./primitives/States.js";
+import { EmptyState, LoadingState } from "./primitives/States.js";
 import { ArrowLeft, Menu, Network } from "lucide-react";
 import { ConnectionBanner, useLostAt } from "./ConnectionBanner.js";
 import { connectThemeHost, localThemeHost, themeContext, type ThemeHost } from "./theme/engine.js";
@@ -344,7 +344,9 @@ export function App({
   // The selected worktree went away (removed here or elsewhere), or its machine
   // is not connected: back to its machine. A view restored at launch waits for
   // the host's machine list, and for a remote machine that is still connecting.
-  const machineSettling = !state && machine !== HOST && (!hostState.listed.has("machines") || remote?.state === MachineState.CONNECTING);
+  /** The selected remote's connection (fleet.ts remoteLink); "live" for the host. */
+  const remoteConn = machine === HOST ? "live" : remoteLink(remote, state, status.state === "connected");
+  const machineSettling = !state && machine !== HOST && (!hostState.listed.has("machines") || remoteConn === "connecting");
   useEffect(() => {
     if (view.kind === "worktree" && (state ? state.listed.has("worktrees") && !worktree : !machineSettling)) setView({ kind: "home" });
   }, [view, worktree, state, machineSettling]);
@@ -358,6 +360,7 @@ export function App({
     machines: "Machines",
   };
   const title = pageTitles[view.kind] ?? machineLabel(machine);
+  const showWorktree = view.kind === "worktree" && !!worktree && !!store && !!state;
   const project = worktree ? state?.projects.get(worktree.projectId) : undefined;
 
   const env: FileEnv = {
@@ -863,12 +866,18 @@ export function App({
         onDeleteWorktree={(w) => setDeleting({ machine, worktreeId: w.id })}
         update={updates ? <UpdatePill host={updates} view={updateView} collapsed={nav.collapsed} /> : null}
       />
-      <main className={`main ${view.kind === "worktree" ? "flush" : ""}`}>
+      {/* Flush only once the worktree is there: a restored worktree view whose machine is still connecting (or
+          whose lists are loading) is an ordinary padded page until then, never Home's content without its padding. */}
+      <main className={`main ${showWorktree ? "flush" : ""}`}>
         {/* macOS inset title bar: a strip to drag the window by; worktree views drag by their tab strip. */}
-        {view.kind === "worktree" ? null : <div className="page-drag" aria-hidden />}
-        <ConnectionBanner status={status} connection={connection} lostAt={lostAt} remote={view.kind === "machines" ? undefined : remote} onMachines={() => go({ kind: "machines" })} />
+        {showWorktree ? null : <div className="page-drag" aria-hidden />}
+        <ConnectionBanner status={status} connection={connection} lostAt={lostAt} remote={view.kind === "machines" ? undefined : remote}
+          onMachines={() => go({ kind: "machines" })}
+          onRetryRemote={remote ? () => void fleet.host.connectMachine(remote.id).catch(() => {}) : undefined}
+          remoteStale={!!state && state.listed.size > 0}
+        />
         {daemonHost ? <DaemonBanner host={daemonHost} notice={daemonNotice} /> : null}
-        {view.kind === "worktree" && worktree && store && state ? (
+        {showWorktree && worktree && store && state ? (
           <WorktreeView
             key={`${machine}/${worktree.id}`}
             store={store}
@@ -1045,6 +1054,7 @@ export function App({
             {view.kind === "agents" ? (
               <AgentsPage
                 entries={entries}
+                linkOf={(id) => (id === HOST ? "live" : remoteLink(hostState.machines.get(id), entries.find((e) => e.id === id)?.state, status.state === "connected"))}
                 machine={machine}
                 machineLabel={machineLabel}
                 newProfile={view.newProfile}
@@ -1123,6 +1133,11 @@ export function App({
                   />
                 ) : null}
               </MachinesPage>
+            ) : view.kind === "worktree" ? (
+              // The worktree view restored at launch, before its machine connects or its worktrees list.
+              <div className="page">
+                <LoadingState label={remoteConn === "connecting" ? `Connecting to ${machineLabel(machine)}… The worktree opens once it is connected.` : "Loading the worktree…"} />
+              </div>
             ) : (
               <Home
                 entries={entries}

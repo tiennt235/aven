@@ -6,7 +6,7 @@ import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { useOpenSessions } from "../attached.js";
 import type { MachineEntry } from "../fleet.js";
 import { age, statusLabel, worktreeLabel } from "../model.js";
-import { agentName, kindName } from "./names.js";
+import { agentName, kindName, listNames } from "./names.js";
 import { StatusMark } from "../primitives/StatusBadge.js";
 import { useRovingRows } from "../primitives/rovingRows.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
@@ -108,6 +108,7 @@ function stateText(r: SessionRow): string {
  */
 export function SessionsTable({
   entries,
+  connecting = [],
   machineLabel,
   storeOf,
   onOpen,
@@ -115,6 +116,8 @@ export function SessionsTable({
   onRestart,
 }: {
   entries: MachineEntry[];
+  /** Names of the remotes the host is connecting to: "No agents yet" is not known while any is. */
+  connecting?: string[];
   machineLabel: (machineId: string) => string;
   storeOf: (machineId: string) => Store;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
@@ -172,6 +175,8 @@ export function SessionsTable({
       {all.length === 0 ? (
         loading ? (
           <LoadingState label="Loading agents…" />
+        ) : connecting.length > 0 ? (
+          <LoadingState label={`Connecting to ${listNames(connecting)}…`} />
         ) : (
           <EmptyState>{entries.length === 0 ? "Not connected to the Aven daemon." : "No agents yet. Start one from a worktree's tab strip (+) or as an instant session."}</EmptyState>
         )

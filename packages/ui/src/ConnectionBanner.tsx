@@ -42,6 +42,8 @@ export function ConnectionBanner({
   remote,
   lostAt = null,
   onMachines,
+  onRetryRemote,
+  remoteStale = true,
 }: {
   status: ConnectionStatus;
   /** When the link was lost (useLostAt): the time the last known state dates from. */
@@ -50,6 +52,10 @@ export function ConnectionBanner({
   /** The selected remote machine, when one is selected. */
   remote?: Machine | undefined;
   onMachines: () => void;
+  /** Connects the selected remote again (its connection failed). */
+  onRetryRemote?: (() => void) | undefined;
+  /** The selected remote's last known state is on screen (it was listed in this window). */
+  remoteStale?: boolean;
 }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -89,8 +95,12 @@ export function ConnectionBanner({
     return (
       <div className="daemon-banner conn-banner bad" role="status">
         <span>
-          <strong>{remote.name} is not connected.</strong> {remote.stateDetail ? `${remote.stateDetail}. ` : ""}Showing its last known state.
+          <strong>{remote.name} is not connected.</strong> {remote.stateDetail ? `${remote.stateDetail}.` : ""}
+          {remoteStale ? " Showing its last known state." : ""}
         </span>
+        {remote.state === MachineState.ERROR && onRetryRemote ? (
+          <IconButton icon={RotateCw} iconSize={ICON.sm} label="Retry" onClick={onRetryRemote} />
+        ) : null}
         <button type="button" className="btn small-btn" onClick={onMachines}>
           Machines
         </button>

@@ -40,7 +40,11 @@ export function MachinesPage({
         <MachineList hostStore={hostStore} hostState={hostState} status={status} selected={machine} onSelect={onSelect} onAdded={onAdded} onDropPath={onDropPath} />
       </section>
       {remote ? <MachinePanel hostStore={hostStore} machine={remote} onRemoved={() => onSelect("")} /> : null}
-      {stale ? <p className="quiet">Showing the last known state; {remote.name} is not connected.</p> : null}
+      {stale ? (
+        <p className="quiet">
+          {remote.state === MachineState.CONNECTING ? `Showing the last known state while ${remote.name} connects.` : `Showing the last known state; ${remote.name} is not connected.`}
+        </p>
+      ) : null}
       {stale ? null : children}
       <section className="panel">
         <h2>Daemon</h2>

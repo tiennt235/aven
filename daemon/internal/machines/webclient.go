@@ -94,18 +94,120 @@ func (s *Service) ensureWebClient(ctx context.Context, c *ssh.Client, progress f
 	if s.opts.WebDir == "" {
 		return nil
 	}
-	bundle, err := webBundle(s.opts.WebDir)
+	w, err := s.webClientBundle()
 	if err != nil {
 		return nil
 	}
-	sum := sha256.Sum256(bundle)
-	want := hex.EncodeToString(sum[:])
-	check := fmt.Sprintf(`cat "%s/%s/%s" 2>/dev/null || true`, remoteWebDir, safeVersion(s.opts.Version), webMarker)
-	if got, err := run(ctx, c, check, nil); err == nil && strings.TrimSpace(string(got)) == want {
+	check := fmt.Sprintf(`cat "%s" 2>/dev/null || true`, s.remoteWebMarker())
+	if got, err := run(ctx, c, check, nil); err == nil && strings.TrimSpace(string(got)) == w.sum {
 		return nil
 	}
 	progress("uploading web client")
-	return uploadWebClient(ctx, c, safeVersion(s.opts.Version), bundle, want)
+	return uploadWebClient(ctx, c, safeVersion(s.opts.Version), w.bundle, w.sum)
+}
+
+// defaultWebDelay is how long after a connect the web client goes up: the
+// first listings go first, not queued behind megabytes on the same link.
+const defaultWebDelay = 5 * time.Second
+
+// syncWebClient runs after a connect: it uploads the host's web client
+// unless the remote has it (have: the marker the connect's probe read),
+// then prunes old versions (keeping this one and running, the version
+// the remote daemon runs). It stops when done closes (the connection went).
+func (s *Service) syncWebClient(c *ssh.Client, done <-chan struct{}, have, running string) {
+	if s.opts.WebDir == "" {
+		return
+	}
+	base := s.base
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithCancel(base)
+	defer cancel()
+	go func() {
+		select {
+		case <-done:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	w, err := s.webClientBundle()
+	if err != nil {
+		return
+	}
+	if have != w.sum {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(s.webDelay):
+		}
+		if err := uploadWebClient(ctx, c, safeVersion(s.opts.Version), w.bundle, w.sum); err != nil {
+			if ctx.Err() == nil {
+				s.logger().Warn("remote web client not updated", "err", err)
+			}
+			return
+		}
+	}
+	if err := pruneWebClients(ctx, c, s.opts.Version, running); err != nil && ctx.Err() == nil {
+		s.logger().Warn("prune remote web clients", "err", err)
+	}
+}
+
+// remoteWebMarker is the remote path of this version's web client marker.
+func (s *Service) remoteWebMarker() string {
+	return remoteWebDir + "/" + safeVersion(s.opts.Version) + "/" + webMarker
+}
+
+// webPack is the web client packed for upload, and what it was packed from.
+type webPack struct {
+	stamp  string // the files' names, sizes and times (webStamp)
+	bundle []byte
+	sum    string
+	err    error
+}
+
+// webClientBundle packs WebDir (webBundle) once per content: packing at
+// the best compression takes about a second for a few megabytes, too long
+// to repeat on every connect. Files that change on disk (a dev build) are
+// packed again.
+func (s *Service) webClientBundle() (*webPack, error) {
+	stamp, err := webStamp(s.opts.WebDir)
+	if err != nil {
+		return nil, err
+	}
+	s.webMu.Lock()
+	defer s.webMu.Unlock()
+	if s.web != nil && s.web.stamp == stamp {
+		return s.web, s.web.err
+	}
+	w := &webPack{stamp: stamp}
+	if w.bundle, w.err = webBundle(s.opts.WebDir); w.err == nil {
+		sum := sha256.Sum256(w.bundle)
+		w.sum = hex.EncodeToString(sum[:])
+	}
+	s.web = w
+	return w, w.err
+}
+
+// webStamp sums up dir's regular files by name, size and modification
+// time: cheap to read, and it changes whenever the bundle would.
+func webStamp(dir string) (string, error) {
+	h := sha256.New()
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() && !d.IsDir() {
+			return nil
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00%d\x00%t\n", p, fi.Size(), fi.ModTime().UnixNano(), d.IsDir())
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil)), err
 }
 
 // uploadWebClient sends bundle to the remote, which checks it against

@@ -69,6 +69,15 @@ type Service struct {
 
 	mu    sync.Mutex
 	state map[string]*status // by machine id; runtime state only
+
+	// Local avend builds by path, read and hashed once (remote.go).
+	buildsMu sync.Mutex
+	builds   map[string]*localBuild
+	// The web client bundle, packed once per content (webclient.go);
+	// webDelay: how long after a connect it is uploaded.
+	webMu    sync.Mutex
+	web      *webPack
+	webDelay time.Duration
 }
 
 // status is a machine's runtime state.
@@ -111,7 +120,11 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, opts Options) (*Ser
 	}
 	base, stop := context.WithCancel(context.Background())
 	s := &Service{db: db, bus: bus, opts: opts, sshDir: sshDir, base: base, stopBase: stop, state: map[string]*status{},
-		coderPoll: 3 * time.Second, coderStartTimeout: 10 * time.Minute, drainPoll: defaultDrainPoll}
+		coderPoll: 3 * time.Second, coderStartTimeout: 10 * time.Minute, drainPoll: defaultDrainPoll, webDelay: defaultWebDelay}
+	if opts.WebDir != "" {
+		// Packed now, while machines connect, not when the first one needs it.
+		go s.webClientBundle() //nolint:errcheck // a failure shows when it is needed
+	}
 	recs, err := s.records(ctx)
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package machines
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -85,9 +86,16 @@ func (r *remote) stopDaemon(ctx context.Context) error {
 //
 // memo carries what earlier connections learnt about updating the
 // remote's daemon; the returned remote's update says what is left.
-func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo, progress func(string)) (*remote, error) {
+func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo, progress func(string)) (rem *remote, err error) {
+	tl := newTimeline()
+	defer func() {
+		if err != nil {
+			s.logger().Info("remote connect failed", "machine", rec.name, "after", tl.total(), "phases", tl.String(), "err", err)
+		} else {
+			s.logger().Info("remote connected", "machine", rec.name, "total", tl.total(), "phases", tl.String())
+		}
+	}()
 	var client *ssh.Client
-	var err error
 	if rec.coder != nil {
 		client, err = s.dialCoder(ctx, rec.coder, progress)
 	} else {
@@ -98,6 +106,7 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo
 	if err != nil {
 		return nil, err
 	}
+	tl.mark("ssh")
 	ok := false
 	defer func() {
 		if !ok {
@@ -105,38 +114,31 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo
 		}
 	}()
 
-	goos, goarch, err := detectPlatform(ctx, client)
+	bin := s.remoteBinary()
+	pr, err := probeRemote(ctx, client, bin, s.remoteWebMarker())
 	if err != nil {
 		return nil, err
 	}
-	bin := s.remoteBinary()
-	if err := s.ensureBinary(ctx, client, goos, goarch, bin, progress); err != nil {
+	tl.mark("probe")
+	if err := s.ensureBinary(ctx, client, pr, bin, progress); err != nil {
 		return nil, err
 	}
-	// The web client for remote access: a failure leaves the remote
-	// without it (or with the version it has), not unreachable.
-	if err := s.ensureWebClient(ctx, client, progress); err != nil {
-		s.logger().Warn("remote web client not updated", "err", err)
-	}
+	tl.mark("binary")
 
 	progress("starting avend")
 	c, err := startProxyConn(ctx, client, bin)
 	if err != nil {
 		return nil, err
 	}
+	tl.mark("proxy")
 	// A daemon left running from an older host version: the proxy above
 	// (this version's binary) found its socket and talks to it (update.go).
 	c, update, err := s.settleVersion(ctx, client, bin, c, memo, progress)
 	if err != nil {
 		return nil, err
 	}
+	tl.mark("settle")
 	l, sess, info := c.l, c.sess, c.info
-
-	if s.opts.WebDir != "" {
-		if err := pruneWebClients(ctx, client, s.opts.Version, info.GetVersion()); err != nil {
-			s.logger().Warn("prune remote web clients", "err", err)
-		}
-	}
 
 	var once sync.Once
 	stop := func() {
@@ -145,6 +147,11 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo
 			client.Close()
 		})
 	}
+	// The web client for remote access, and pruning old ones, after the
+	// connect: the remote daemon looks for it on each request, and a
+	// failure leaves the remote without it (or with the version it has),
+	// not unreachable.
+	go s.syncWebClient(client, l.done, pr.webSum, info.GetVersion())
 	go keepalive(client, l.done)
 	// The SSH connection dying (keepalive failure, network drop) ends the
 	// link, which ends the stream and fails its calls.
@@ -155,6 +162,28 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo
 	ok = true
 	return &remote{client: client, link: l, info: info, update: update, stop: stop}, nil
 }
+
+// timeline times the phases of one connect, for the log line that says
+// where a slow connect spent its time.
+type timeline struct {
+	start, last time.Time
+	parts       []string
+}
+
+func newTimeline() *timeline {
+	now := time.Now()
+	return &timeline{start: now, last: now}
+}
+
+func (t *timeline) mark(phase string) {
+	now := time.Now()
+	t.parts = append(t.parts, phase+"="+now.Sub(t.last).Round(time.Millisecond).String())
+	t.last = now
+}
+
+func (t *timeline) total() time.Duration { return time.Since(t.start).Round(time.Millisecond) }
+
+func (t *timeline) String() string { return strings.Join(t.parts, " ") }
 
 // startProxy runs `<bin> proxy` on the remote (which starts the remote's
 // avend unless one runs) and speaks the protocol over it.
@@ -248,15 +277,52 @@ func safeVersion(v string) string {
 	return v
 }
 
-// detectPlatform maps `uname -sm` to GOOS/GOARCH.
-func detectPlatform(ctx context.Context, c *ssh.Client) (string, string, error) {
-	out, err := run(ctx, c, "uname -sm", nil)
+// probe is what a connect needs to know about the remote, found in one
+// round trip (each command over SSH costs at least one).
+type probe struct {
+	goos, goarch string
+	// binSum is the sha256 of this version's avend there ("" when none);
+	// webSum the marker of this version's web client ("" when none).
+	binSum, webSum string
+	// gzip: the remote can unpack a gzip upload.
+	gzip bool
+}
+
+// probeRemote finds the remote's platform, what it has of this version
+// (bin, and the web client marker at webMarkerPath), and whether it has
+// gzip.
+func probeRemote(ctx context.Context, c *ssh.Client, bin, webMarkerPath string) (probe, error) {
+	script := fmt.Sprintf(`uname -sm
+f="%s"; s=; if [ -f "$f" ]; then s=$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | cut -d" " -f1); fi; echo "${s:--}"
+w=$(cat "%s" 2>/dev/null); echo "${w:--}"
+if command -v gzip >/dev/null 2>&1; then echo gzip; else echo -; fi`, bin, webMarkerPath)
+	out, err := run(ctx, c, script, nil)
 	if err != nil {
-		return "", "", fmt.Errorf("detect remote platform: %w", err)
+		return probe{}, fmt.Errorf("probe remote: %w", err)
 	}
-	f := strings.Fields(string(out))
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	if len(lines) != 4 {
+		return probe{}, fmt.Errorf("probe remote: unexpected reply %q", string(out))
+	}
+	p := probe{gzip: strings.TrimSpace(lines[3]) == "gzip"}
+	if p.goos, p.goarch, err = parsePlatform(lines[0]); err != nil {
+		return probe{}, err
+	}
+	dash := func(v string) string {
+		if v = strings.TrimSpace(v); v == "-" {
+			return ""
+		}
+		return v
+	}
+	p.binSum, p.webSum = dash(lines[1]), dash(lines[2])
+	return p, nil
+}
+
+// parsePlatform maps `uname -sm` to GOOS/GOARCH.
+func parsePlatform(uname string) (string, string, error) {
+	f := strings.Fields(uname)
 	if len(f) != 2 {
-		return "", "", permanentError{fmt.Errorf("unsupported platform %q", strings.TrimSpace(string(out)))}
+		return "", "", permanentError{fmt.Errorf("unsupported platform %q", strings.TrimSpace(uname))}
 	}
 	osMap := map[string]string{"Linux": "linux", "Darwin": "darwin"}
 	archMap := map[string]string{"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
@@ -267,34 +333,90 @@ func detectPlatform(ctx context.Context, c *ssh.Client) (string, string, error) 
 	return goos, goarch, nil
 }
 
-// ensureBinary uploads the local build for goos/goarch to bin unless the
-// remote already has a file with the same sha256.
-func (s *Service) ensureBinary(ctx context.Context, c *ssh.Client, goos, goarch, bin string, progress func(string)) error {
-	local := filepath.Join(s.opts.BinaryDir, goos+"-"+goarch, "avend")
-	data, err := os.ReadFile(local)
-	if err != nil {
+// localBuild is this host's avend for one platform, read once: its bytes
+// and sha256.
+type localBuild struct {
+	size    int64
+	modTime time.Time
+	data    []byte
+	sum     string
+}
+
+// build returns the local avend for goos/goarch, cached while the file
+// is unchanged.
+func (s *Service) build(goos, goarch string) (*localBuild, error) {
+	path := filepath.Join(s.opts.BinaryDir, goos+"-"+goarch, "avend")
+	missing := func(err error) error {
 		return permanentError{fmt.Errorf("no avend build for %s-%s: %w", goos, goarch, err)}
 	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, missing(err)
+	}
+	s.buildsMu.Lock()
+	defer s.buildsMu.Unlock()
+	if b := s.builds[path]; b != nil && b.size == fi.Size() && b.modTime.Equal(fi.ModTime()) {
+		return b, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, missing(err)
+	}
 	sum := sha256.Sum256(data)
-	want := hex.EncodeToString(sum[:])
+	b := &localBuild{size: fi.Size(), modTime: fi.ModTime(), data: data, sum: hex.EncodeToString(sum[:])}
+	if s.builds == nil {
+		s.builds = map[string]*localBuild{}
+	}
+	s.builds[path] = b
+	return b, nil
+}
 
-	check := fmt.Sprintf(`f="%s"; if [ -f "$f" ]; then (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | cut -d" " -f1; fi`, bin)
-	if got, err := run(ctx, c, check, nil); err == nil && strings.TrimSpace(string(got)) == want {
+// gzipped streams the build gzip-compressed (a Go binary shrinks to about
+// 40%), compressing while the upload sends: it compresses much faster
+// than any link carries it.
+func (b *localBuild) gzipped() io.Reader {
+	pr, pw := io.Pipe()
+	go func() {
+		zw, _ := gzip.NewWriterLevel(pw, gzip.DefaultCompression)
+		_, err := zw.Write(b.data)
+		if err == nil {
+			err = zw.Close()
+		}
+		pw.CloseWithError(err)
+	}()
+	return pr
+}
+
+// ensureBinary uploads the local build for the remote's platform to bin
+// unless the remote already has a file with the same sha256 (pr.binSum).
+// The upload is gzip-compressed when the remote has gzip.
+func (s *Service) ensureBinary(ctx context.Context, c *ssh.Client, pr probe, bin string, progress func(string)) error {
+	b, err := s.build(pr.goos, pr.goarch)
+	if err != nil {
+		return err
+	}
+	if pr.binSum == b.sum {
 		return nil
 	}
 
 	progress("uploading avend")
 	// Write to a temp name and rename, so a half-written file is never
 	// run and a running avend keeps its own inode.
-	upload := fmt.Sprintf(`set -e; mkdir -p "%[1]s"; t="%[1]s/.upload.$$"; cat > "$t"; chmod 755 "$t"; mv -f "$t" "%[2]s"`, remoteBinDir, bin)
-	if _, err := run(ctx, c, upload, bytes.NewReader(data)); err != nil {
+	var data io.Reader = bytes.NewReader(b.data)
+	unpack := "cat"
+	if pr.gzip {
+		data, unpack = b.gzipped(), "gzip -dc"
+	}
+	upload := fmt.Sprintf(`set -e; mkdir -p "%[1]s"; t="%[1]s/.upload.$$"; %[3]s > "$t"; chmod 755 "$t"; mv -f "$t" "%[2]s"`, remoteBinDir, bin, unpack)
+	if _, err := run(ctx, c, upload, data); err != nil {
 		return fmt.Errorf("upload avend: %w", err)
 	}
+	check := fmt.Sprintf(`f="%s"; (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | cut -d" " -f1`, bin)
 	got, err := run(ctx, c, check, nil)
 	if err != nil {
 		return fmt.Errorf("verify avend upload: %w", err)
 	}
-	if strings.TrimSpace(string(got)) != want {
+	if strings.TrimSpace(string(got)) != b.sum {
 		return fmt.Errorf("verify avend upload: checksum mismatch")
 	}
 	return nil

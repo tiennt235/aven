@@ -97,11 +97,16 @@ machine, apart from the host's. A paired phone's Run keeps its limits.
 
 ## Web client on a remote
 
-- On connect, after the avend upload, the host packs its web directory
-  into a gzip tar (sorted, no times or owners, so the same files give the
-  same bytes) and compares its sha256 with `~/.aven/web/<version>/.aven-web-sha256`
-  on the remote. A match skips the upload.
-- Otherwise it streams the tar over the SSH channel. The remote checks the
+- The host packs its web directory into a gzip tar (sorted, no times or
+  owners, so the same files give the same bytes) once, when its daemon
+  starts, and again only when the files change. On connect, the same
+  round trip that checks the remote's platform and avend reads
+  `~/.aven/web/<version>/.aven-web-sha256` on the remote; a match with the
+  tar's sha256 skips the upload.
+- Otherwise, a few seconds after the machine is connected (so the first
+  listings are not queued behind it), it streams the tar over the SSH
+  channel. The remote daemon looks for the web client on each request, so
+  it serves it from then on. The remote checks the
   sha256 before unpacking (a mismatch is refused and changes nothing),
   unpacks into a temp directory in `~/.aven/web` and renames it to
   `<version>`, so a half-done upload never replaces a good one.

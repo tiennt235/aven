@@ -164,6 +164,7 @@ func TestEndToEndSSH(t *testing.T) {
 	hostWeb := filepath.Join(root, "web")
 	fakeWebClient(t, hostWeb, "e2e")
 	svc, bus := newService(t, Options{BinaryDir: binDir, Version: version, SSHDir: sshDir, WebDir: hostWeb})
+	svc.webDelay = 0
 	host := rpc.NewTestServer(t)
 	bus.Register(host)
 	svc.Register(host)
@@ -200,7 +201,8 @@ func TestEndToEndSSH(t *testing.T) {
 	if m.GetOs() != runtime.GOOS || m.GetArch() != runtime.GOARCH || m.GetDaemonVersion() != version {
 		t.Fatalf("machine info: %v", m)
 	}
-	if d := drainDetails(); !slices.Contains(d, "uploading avend") || !slices.Contains(d, "uploading web client") || !slices.Contains(d, "starting avend") {
+	// The web client goes up after the connect, not as one of its steps.
+	if d := drainDetails(); !slices.Contains(d, "uploading avend") || slices.Contains(d, "uploading web client") || !slices.Contains(d, "starting avend") {
 		t.Fatalf("progress details = %q", d)
 	}
 	if _, err := os.Stat(filepath.Join(remoteHome, ".aven", "bin", "avend-"+version)); err != nil {
@@ -215,10 +217,12 @@ func TestEndToEndSSH(t *testing.T) {
 	pid := int(info.GetPid())
 	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
 
-	// The remote daemon serves the web client uploaded with it.
-	if _, err := os.Stat(filepath.Join(remoteHome, ".aven", "web", version, "index.html")); err != nil {
-		t.Fatalf("web client not uploaded: %v", err)
-	}
+	// The remote daemon serves the web client uploaded after it.
+	webIndex := filepath.Join(remoteHome, ".aven", "web", version, "index.html")
+	waitFor(t, "the web client upload", func() bool {
+		_, err := os.Stat(webIndex)
+		return err == nil
+	})
 	ra := c.call(&avenv1.ClientFrame{Id: 12, Machine: m.Id, Call: &avenv1.ClientFrame_GetRemoteAccess{GetRemoteAccess: &avenv1.GetRemoteAccessRequest{}}})
 	if ra.GetRemoteAccess() == nil || ra.GetRemoteAccess().GetWebClientMissing() {
 		t.Fatalf("remote get_remote_access = %v", ra)
@@ -296,12 +300,19 @@ func TestEndToEndSSH(t *testing.T) {
 		t.Fatalf("remote daemon stopped on disconnect: %v", err)
 	}
 
-	// Reconnect: same daemon, same session, no upload.
+	// Reconnect: same daemon, same session, no upload. An upload would
+	// replace the web client's directory, and this file with it.
+	kept := filepath.Join(filepath.Dir(webIndex), "kept")
+	writeFile(t, kept, []byte("x"), 0o644)
 	drainDetails()
 	c.call(&avenv1.ClientFrame{Id: 7, Call: &avenv1.ClientFrame_ConnectMachine{ConnectMachine: &avenv1.ConnectMachineRequest{MachineId: m.Id}}})
 	m = c.connected(m.Id)
 	if d := drainDetails(); slices.Contains(d, "uploading avend") || slices.Contains(d, "uploading web client") {
 		t.Fatalf("re-uploaded an unchanged binary: %q", d)
+	}
+	time.Sleep(300 * time.Millisecond) // the web client check runs after the connect
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("web client uploaded again on reconnect: %v", err)
 	}
 	if info := c.call(getInfo(8, m.Id)).GetGetInfo(); int(info.GetPid()) != pid {
 		t.Fatalf("remote daemon restarted: pid %d, was %d", info.GetPid(), pid)

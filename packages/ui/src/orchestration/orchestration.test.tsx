@@ -42,7 +42,7 @@ const row = (name: string) => rows().find((r) => r.querySelector(".mono")?.textC
 const tree = () => rows().map((r) => `${r.querySelector(".mono")?.textContent}@${(r.closest("li") as HTMLElement).style.getPropertyValue("--depth")}`);
 
 describe("Workers in the sidebar", () => {
-  it("nests a coordinator's workers' worktrees under its worktree, with the task, Stop and a disclosure", async () => {
+  it("nests a coordinator's workers' worktrees under its worktree, with the task and Stop", async () => {
     const { d, running } = seeded();
     start(d);
     // One row per worker: its worktree, under the coordinator's, never again at top level.
@@ -52,27 +52,16 @@ describe("Workers in the sidebar", () => {
     expect(run.title.split("\n")[1]).toBe("Worker task: Add redirect tests");
     expect(row("login-copy").title).toContain("Worker task: Fix login copy (reported done)");
     expect(document.getElementById(run.getAttribute("aria-describedby")!)!.textContent).toContain("Worker task: Add redirect tests");
-    expect(row("fix-login").getAttribute("aria-expanded")).toBe("true");
-    expect(run.hasAttribute("aria-expanded")).toBe(false);
+    // No disclosure at worktree level: workers' worktrees always show.
+    expect(row("fix-login").hasAttribute("aria-expanded")).toBe(false);
+    expect(within(sidebar()).queryByRole("button", { name: /workers of fix-login/ })).toBeNull();
 
-    // Left from a worker's worktree goes up to its coordinator's; Left there folds, Right unfolds and goes in.
+    // Left from a worker's worktree goes up to its coordinator's; Right there goes back in.
     run.focus();
     fireEvent.keyDown(run, { key: "ArrowLeft" });
     expect(document.activeElement).toBe(row("fix-login"));
-    fireEvent.keyDown(row("fix-login"), { key: "ArrowLeft" });
-    await waitFor(() => expect(tree()).toEqual(["main@0", "fix-login@0"]));
-    expect(row("fix-login").getAttribute("aria-expanded")).toBe("false");
-    // Remembered per device.
-    expect(JSON.parse(localStorage.getItem("aven.nav")!).closedWorktrees).toEqual([expect.stringMatching(/\/wt/)]);
-    fireEvent.keyDown(row("fix-login"), { key: "ArrowRight" });
-    await waitFor(() => expect(tree()).toHaveLength(4));
     fireEvent.keyDown(row("fix-login"), { key: "ArrowRight" });
     expect(document.activeElement).toBe(row("redirect-tests"));
-    // The mouse's disclosure.
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Hide workers of fix-login" }));
-    await waitFor(() => expect(tree()).toHaveLength(2));
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Show workers of fix-login" }));
-    await waitFor(() => expect(tree()).toHaveLength(4));
 
     fireEvent.click(row("redirect-tests"));
     await waitFor(() => expect(main().textContent).toContain("redirect-tests"));

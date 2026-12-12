@@ -407,24 +407,20 @@ function treeKeys(e: KeyboardEvent<HTMLUListElement>) {
   const project = row.matches(".project");
   const expanded = row.getAttribute("aria-expanded");
   const open = expanded === "true";
-  /** A worktree row's disclosure (only rows with worktrees under them have one). */
-  const toggle = () => row.parentElement?.querySelector<HTMLElement>(".wt-disclosure")?.click();
   if (e.key === "ArrowRight") {
     if (project) {
       e.preventDefault();
       if (!open) row.click();
       else row.closest("li")?.querySelector<HTMLElement>(".nav-row.worktree")?.focus();
-    } else if (expanded !== null) {
-      e.preventDefault();
-      if (!open) toggle();
-      else rows.find((r) => r.dataset.parent === row.dataset.rk)?.focus();
+    } else {
+      // A coordinator's worktree: into its first worker's worktree.
+      const child = rows.find((r) => r.dataset.parent === row.dataset.rk);
+      if (child) (e.preventDefault(), child.focus());
     }
   } else if (e.key === "ArrowLeft") {
     e.preventDefault();
     if (project) {
       if (open) row.click();
-    } else if (open) {
-      toggle();
     } else if (row.dataset.parent) {
       rows.find((r) => r.dataset.rk === row.dataset.parent)?.focus();
     } else {
@@ -473,8 +469,6 @@ function ProjectTree({
             view={nav.view}
             open={!nav.isProjectClosed(nav.machine, p.id)}
             onToggle={() => nav.toggleProject(nav.machine, p.id)}
-            isWorktreeClosed={(id) => nav.isWorktreeClosed(nav.machine, id)}
-            onToggleWorktree={(id) => nav.toggleWorktree(nav.machine, id)}
             onView={onView}
             onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree}
             connected={connected}
@@ -494,8 +488,6 @@ function ProjectNode({
   view,
   open,
   onToggle,
-  isWorktreeClosed,
-  onToggleWorktree,
   onView,
   onCopyPath,
   onDeleteWorktree,
@@ -509,8 +501,6 @@ function ProjectNode({
   view: View;
   open: boolean;
   onToggle: () => void;
-  isWorktreeClosed: (worktreeId: string) => boolean;
-  onToggleWorktree: (worktreeId: string) => void;
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
   onDeleteWorktree?: ((w: Worktree) => void) | undefined;
@@ -519,7 +509,7 @@ function ProjectNode({
   const [creating, setCreating] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
   // Workers' worktrees sit under the worktree whose agent started them (orchestration/nesting.ts).
-  const entries = visibleEntries(worktreeTree(state, project.id), isWorktreeClosed);
+  const entries = visibleEntries(worktreeTree(state, project.id), () => false);
   const [menu, setMenu] = useState<{ x: number; y: number; w: Worktree; row: HTMLElement; dispatch?: Dispatch } | null>(null);
   const now = useActivityClock();
   const seen = useSeenAgents();
@@ -567,33 +557,15 @@ function ProjectNode({
             const task = d ? `Worker task: ${d.taskTitle}${workerRunning(d) ? "" : ` (${workerStatus(state, d).text})`}` : "";
             const facts = worktreeFacts(w, project.name, [...agentLines(mine, seen), activityFact(w, now)], task);
             const descId = `wt-desc-${w.id}`;
-            const hasKids = e.children > 0;
-            const kidsOpen = hasKids && !isWorktreeClosed(w.id);
             const parentRk = e.ancestors[0] ? `w:${e.ancestors[0]}` : undefined;
             return (
               <li key={w.id} className="wt-item" style={{ "--depth": e.depth } as CSSProperties}>
-                {hasKids ? (
-                  // The mouse's disclosure; the keyboard uses Left/Right on the row (aria-expanded).
-                  <button
-                    type="button"
-                    className="wt-disclosure"
-                    tabIndex={-1}
-                    aria-label={`${kidsOpen ? "Hide" : "Show"} workers of ${label}`}
-                    title={`${kidsOpen ? "Hide" : "Show"} workers' worktrees`}
-                    onClick={() => onToggleWorktree(w.id)}
-                  >
-                    <span className={`caret ${kidsOpen ? "open" : ""}`} aria-hidden>
-                      <Icon icon={ChevronRight} size={ICON.sm} />
-                    </span>
-                  </button>
-                ) : null}
                 <button
                   type="button"
                   className={`nav-row worktree ${active ? "active" : ""} ${e.depth > 0 ? "worker-wt" : ""}`}
                   data-rk={`w:${w.id}`}
                   data-parent={parentRk}
                   aria-current={active ? "page" : undefined}
-                  aria-expanded={hasKids ? kidsOpen : undefined}
                   aria-describedby={descId}
                   title={facts}
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}

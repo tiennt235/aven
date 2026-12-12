@@ -527,7 +527,7 @@ export function App({
       return nav.toggleSidebar();
     }
     if (!state) return;
-    const next = adjacentWorktree(state, worktree?.id, s.dir, (pid) => nav.isProjectClosed(machine, pid), (wid) => nav.isWorktreeClosed(machine, wid));
+    const next = adjacentWorktree(state, worktree?.id, s.dir, (pid) => nav.isProjectClosed(machine, pid));
     if (next) go({ kind: "worktree", worktreeId: next });
   };
   useEffect(() => {

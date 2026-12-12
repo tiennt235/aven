@@ -720,8 +720,8 @@ export class AvenClient {
     return this.request({ case: "setTelegramToken", value: { token } }, "telegramStatus");
   }
 
-  /** notificationsOff left out keeps the daemon's current value. */
-  setTelegramSettings(req: { enabled: boolean; notificationsOnly: boolean; notificationsOff?: boolean }): Promise<TelegramStatus> {
+  /** notificationsOff and repliesOff left out keep the daemon's current values. */
+  setTelegramSettings(req: { enabled: boolean; notificationsOnly: boolean; notificationsOff?: boolean; repliesOff?: boolean }): Promise<TelegramStatus> {
     return this.request({ case: "setTelegramSettings", value: req }, "telegramStatus");
   }
 

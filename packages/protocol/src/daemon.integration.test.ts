@@ -574,6 +574,13 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     const kept = await client.setTelegramSettings({ enabled: true, notificationsOnly: false });
     expect(kept.notificationsOff).toBe(true);
     expect((await client.getTelegram()).notificationsOff).toBe(true);
+    // Agent replies: on by default and independent of notifications; unset keeps the value.
+    expect(kept.repliesOff).toBe(false);
+    const noReplies = await client.setTelegramSettings({ enabled: true, notificationsOnly: false, repliesOff: true });
+    expect(noReplies).toMatchObject({ notificationsOff: true, repliesOff: true });
+    const keptReplies = await client.setTelegramSettings({ enabled: true, notificationsOnly: false, notificationsOff: false });
+    expect(keptReplies).toMatchObject({ notificationsOff: false, repliesOff: true });
+    expect((await client.getTelegram()).repliesOff).toBe(true);
     await expect(client.unpairTelegram(42n)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
     const gone = await client.setTelegramToken("");
     expect(gone).toMatchObject({ tokenSet: false, botUsername: "" });

@@ -18,7 +18,7 @@ Usage: aven <group> <command> [flags] [--json]
   orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
   skills         list | get aven-cli | get orchestration
   access         status | enable | disable | pair | devices | revoke   (remote access for phones)
-  telegram       status | setup | pair | unpair | enable | disable | notifications   (the Telegram bot)
+  telegram       status | setup | pair | unpair | enable | disable | notifications | replies   (the Telegram bot)
 
 Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven-cli`" + ` for the guide.
 --json prints the answer as JSON on stdout; errors go to stderr with exit status 1.
@@ -100,6 +100,7 @@ aven telegram unpair <user> [--yes]
 aven telegram enable [--notifications-only | --full]
 aven telegram disable
 aven telegram notifications on|off
+aven telegram replies on|off
   The Telegram bridge of this machine's daemon, like Settings › Telegram
   (docs/telegram.md). setup asks for the bot token from @BotFather (not
   echoed); use one bot per machine. pair prints a t.me link, the
@@ -107,9 +108,12 @@ aven telegram notifications on|off
   when the code expires; Ctrl+C withdraws it). A user is the paired
   user's id, @username or name. notifications off stops the agent
   notices (needs input, finished, failed) while the bot keeps answering;
-  on sends them again. setup, pair, unpair, enable and notifications on
-  need a terminal: run them yourself, not through an agent. Telegram bot
-  messages are not end-to-end encrypted.
+  on sends them again. replies off stops posting an agent's reply to the
+  chat that typed into it (Run on an Ask Aven card, a reply to an agent's
+  message); it is independent of notifications. setup, pair, unpair,
+  enable, notifications on and replies on need a terminal: run them
+  yourself, not through an agent. Telegram bot messages are not
+  end-to-end encrypted.
 `,
 	"skills": `aven skills list
 aven skills get aven-cli|orchestration

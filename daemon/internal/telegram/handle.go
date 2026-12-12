@@ -450,6 +450,7 @@ func (s *Service) replyToAgent(ctx context.Context, api *API, m *Message, am *ag
 		return
 	}
 	s.audit(m.From.ID, "typed into agent", "agent", am.agentID, "session", am.sessionID, "chars", len(text))
+	started := s.now()
 	go func() {
 		ctx := context.WithoutCancel(ctx)
 		if err := s.typeText(ctx, am.sessionID, text, true); err != nil {
@@ -457,7 +458,11 @@ func (s *Service) replyToAgent(ctx context.Context, api *API, m *Message, am *ag
 			return
 		}
 		s.record(ctx, avenv1.InteractionVerb_INTERACTION_VERB_TYPED, am.sessionID, am.agentID)
-		_, _ = s.reply(ctx, api, m, "Typed into the agent.", nil)
+		msg := "Typed into the agent."
+		if s.watchReply(am.agentID, am.sessionID, m, started) {
+			msg += " Its reply will follow here."
+		}
+		_, _ = s.reply(ctx, api, m, msg, nil)
 	}()
 }
 

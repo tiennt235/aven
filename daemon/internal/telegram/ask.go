@@ -359,6 +359,7 @@ func (s *Service) resolveAction(ctx context.Context, api *API, q *CallbackQuery,
 	if run && !fetch {
 		s.settle(ctx, api, q.Message, "<i>Running…</i>")
 	}
+	started := s.now()
 	go func() {
 		ctx := context.WithoutCancel(ctx)
 		f, err := s.do(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ResolveAssistantAction{ResolveAssistantAction: &avenv1.ResolveAssistantActionRequest{ActionId: id, Run: run, AlwaysAllow: always}}})
@@ -380,6 +381,12 @@ func (s *Service) resolveAction(ctx context.Context, api *API, q *CallbackQuery,
 			}
 			if json.Unmarshal([]byte(a.GetResultJson()), &r) == nil && strings.HasPrefix(r.URL, "https://") {
 				res += ` <a href="` + esc(r.URL) + `">Open</a>`
+			}
+			// Typed into an agent of this machine: its reply comes here.
+			if a.GetTool() == "send_agent_input" && a.GetMachineId() == "" {
+				if agentID, sessionID := inputTarget(a); s.watchReply(agentID, sessionID, q.Message, started) {
+					res += " <i>The agent's reply will follow here.</i>"
+				}
 			}
 		case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_FAILED:
 			res = "Failed: " + esc(a.GetError())

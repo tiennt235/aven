@@ -1694,6 +1694,7 @@ export class FakeDaemon {
             enabled: x.value.enabled,
             notificationsOnly: x.value.notificationsOnly,
             notificationsOff: x.value.notificationsOff ?? this.telegram.notificationsOff,
+            repliesOff: x.value.repliesOff ?? this.telegram.repliesOff,
             state: x.value.enabled ? TelegramState.RUNNING : TelegramState.OFF,
             error: "",
           }),

@@ -20,7 +20,7 @@ const TOKEN = "123456789:" + "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
 class FakeTelegram implements TelegramClient {
   st: TelegramStatus = create(TelegramStatusSchema, { state: TelegramState.OFF });
   tokens: string[] = [];
-  settings: { enabled: boolean; notificationsOnly: boolean; notificationsOff?: boolean }[] = [];
+  settings: { enabled: boolean; notificationsOnly: boolean; notificationsOff?: boolean; repliesOff?: boolean }[] = [];
   cancelled: string[] = [];
   unpaired: bigint[] = [];
   listener: ((e: Event) => void) | null = null;
@@ -32,7 +32,7 @@ class FakeTelegram implements TelegramClient {
     if (token.endsWith("x")) throw new Error("Telegram does not know this token. Copy it again from @BotFather.");
     return (this.st = create(TelegramStatusSchema, { tokenSet: true, botUsername: "box_bot", enabled: true, state: TelegramState.RUNNING }));
   };
-  setTelegramSettings = async (s: { enabled: boolean; notificationsOnly: boolean; notificationsOff?: boolean }) => {
+  setTelegramSettings = async (s: { enabled: boolean; notificationsOnly: boolean; notificationsOff?: boolean; repliesOff?: boolean }) => {
     this.settings.push(s);
     return (this.st = create(TelegramStatusSchema, { ...this.st, ...s, error: "", state: s.enabled ? TelegramState.RUNNING : TelegramState.OFF }));
   };
@@ -169,6 +169,24 @@ describe("TelegramSettings", () => {
     await waitFor(() => expect(document.getElementById(send.getAttribute("aria-describedby")!)?.textContent).toBe("Off with Notifications only: the bot sends nothing and answers only /help."));
     fireEvent.click(screen.getByLabelText("Send notifications"));
     await waitFor(() => expect(fake.settings.at(-1)).toEqual({ enabled: true, notificationsOnly: true, notificationsOff: false }));
+  });
+
+  it("turns agent replies off on their own, and says why none come with Notifications only", async () => {
+    const fake = new FakeTelegram();
+    await fake.setTelegramToken(TOKEN);
+    render(<TelegramSettings machines={host(fake)} now={() => NOW} />);
+    const replies = (await screen.findByLabelText("Send agent replies to the chat they came from")) as HTMLInputElement;
+    expect(replies.checked).toBe(true);
+    const help = () => document.getElementById(replies.getAttribute("aria-describedby")!)?.textContent;
+    expect(help()).toBe("When you type into an agent from Telegram, its answer is posted there once it finishes, even with notifications off.");
+    fireEvent.click(replies);
+    await waitFor(() => expect(fake.settings).toEqual([{ enabled: true, notificationsOnly: false, repliesOff: true }]));
+    await waitFor(() => expect((screen.getByLabelText("Send agent replies to the chat they came from") as HTMLInputElement).checked).toBe(false));
+    expect((screen.getByLabelText("Send notifications") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText("Notifications only"));
+    await waitFor(() => expect(help()).toBe("With Notifications only nothing is typed into agents from Telegram, so no reply comes back."));
+    fireEvent.click(screen.getByLabelText("Send agent replies to the chat they came from"));
+    await waitFor(() => expect(fake.settings.at(-1)).toEqual({ enabled: true, notificationsOnly: true, repliesOff: false }));
   });
 
   it("says when the bot is polled elsewhere and retries", async () => {

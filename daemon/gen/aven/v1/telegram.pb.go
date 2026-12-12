@@ -247,8 +247,13 @@ type TelegramStatus struct {
 	// as sending. With notifications_only too, the bot sends nothing of
 	// its own and answers only /start and /help.
 	NotificationsOff bool `protobuf:"varint,12,opt,name=notifications_off,json=notificationsOff,proto3" json:"notifications_off,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// An agent typed into from Telegram (Run on a send_agent_input card, a
+	// reply to an agent's message) does not get its reply posted back to
+	// that chat. Inverted so a daemon that predates it reads as sending.
+	// Independent of notifications_off.
+	RepliesOff    bool `protobuf:"varint,13,opt,name=replies_off,json=repliesOff,proto3" json:"replies_off,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TelegramStatus) Reset() {
@@ -365,6 +370,13 @@ func (x *TelegramStatus) GetNotificationsOff() bool {
 	return false
 }
 
+func (x *TelegramStatus) GetRepliesOff() bool {
+	if x != nil {
+		return x.RepliesOff
+	}
+	return false
+}
+
 type GetTelegramRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -464,8 +476,10 @@ type SetTelegramSettingsRequest struct {
 	// Unset keeps the current value, so a client that predates the switch
 	// does not turn notifications back on.
 	NotificationsOff *bool `protobuf:"varint,4,opt,name=notifications_off,json=notificationsOff,proto3,oneof" json:"notifications_off,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Unset keeps the current value, as notifications_off.
+	RepliesOff    *bool `protobuf:"varint,5,opt,name=replies_off,json=repliesOff,proto3,oneof" json:"replies_off,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SetTelegramSettingsRequest) Reset() {
@@ -522,6 +536,13 @@ func (x *SetTelegramSettingsRequest) GetActor() *AccessActor {
 func (x *SetTelegramSettingsRequest) GetNotificationsOff() bool {
 	if x != nil && x.NotificationsOff != nil {
 		return *x.NotificationsOff
+	}
+	return false
+}
+
+func (x *SetTelegramSettingsRequest) GetRepliesOff() bool {
+	if x != nil && x.RepliesOff != nil {
+		return *x.RepliesOff
 	}
 	return false
 }
@@ -754,7 +775,7 @@ const file_aven_v1_telegram_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x14\n" +
 	"\x05forum\x18\x03 \x01(\bR\x05forum\x12\x16\n" +
-	"\x06topics\x18\x04 \x01(\rR\x06topics\"\xc6\x03\n" +
+	"\x06topics\x18\x04 \x01(\rR\x06topics\"\xe7\x03\n" +
 	"\x0eTelegramStatus\x12\x1b\n" +
 	"\ttoken_set\x18\x01 \x01(\bR\btokenSet\x12!\n" +
 	"\fbot_username\x18\x02 \x01(\tR\vbotUsername\x12\x19\n" +
@@ -768,17 +789,22 @@ const file_aven_v1_telegram_proto_rawDesc = "" +
 	"\x05group\x18\n" +
 	" \x01(\v2\x16.aven.v1.TelegramGroupR\x05group\x12#\n" +
 	"\rtoken_storage\x18\v \x01(\tR\ftokenStorage\x12+\n" +
-	"\x11notifications_off\x18\f \x01(\bR\x10notificationsOff\"\x14\n" +
+	"\x11notifications_off\x18\f \x01(\bR\x10notificationsOff\x12\x1f\n" +
+	"\vreplies_off\x18\r \x01(\bR\n" +
+	"repliesOff\"\x14\n" +
 	"\x12GetTelegramRequest\"[\n" +
 	"\x17SetTelegramTokenRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12*\n" +
-	"\x05actor\x18\x02 \x01(\v2\x14.aven.v1.AccessActorR\x05actor\"\xd9\x01\n" +
+	"\x05actor\x18\x02 \x01(\v2\x14.aven.v1.AccessActorR\x05actor\"\x8f\x02\n" +
 	"\x1aSetTelegramSettingsRequest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
 	"\x12notifications_only\x18\x02 \x01(\bR\x11notificationsOnly\x12*\n" +
 	"\x05actor\x18\x03 \x01(\v2\x14.aven.v1.AccessActorR\x05actor\x120\n" +
-	"\x11notifications_off\x18\x04 \x01(\bH\x00R\x10notificationsOff\x88\x01\x01B\x14\n" +
-	"\x12_notifications_off\"\x89\x01\n" +
+	"\x11notifications_off\x18\x04 \x01(\bH\x00R\x10notificationsOff\x88\x01\x01\x12$\n" +
+	"\vreplies_off\x18\x05 \x01(\bH\x01R\n" +
+	"repliesOff\x88\x01\x01B\x14\n" +
+	"\x12_notifications_offB\x0e\n" +
+	"\f_replies_off\"\x89\x01\n" +
 	"\x0fTelegramPairing\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12+\n" +

@@ -75,6 +75,22 @@ project's topic gives Ask Aven that project as context.
   agent and presses Enter.
 - **Ask Aven:** send any other message. The answer streams in; an action it
   proposes comes as a card with **Run** and **Dismiss**.
+- **The agent's reply comes back:** after you type into an agent from
+  Telegram (Run on an Ask Aven "Send input" card, or a reply to an agent's
+  message), Aven posts the agent's answer as a reply to that card or
+  message, in the same chat and topic, once the agent settles: "Fix login
+  replied · auth-fix" (or needs input, finished, failed), then the CLI's
+  last message rendered from markdown, or its last 20 screen lines when the
+  CLI does not report one. Needs input carries the question and the option
+  buttons. A brief flap back to work sends nothing. If the agent still works
+  after 30 minutes, one message says so and points at `/read`; an agent
+  stopped or removed on purpose ends the wait silently. Typing into the same
+  agent again replaces the wait. While Aven waits, the ordinary notice for
+  that agent is not sent, so you get one message, not two. These replies
+  are sent even with notifications off; switch them with Settings ›
+  Telegram › Send agent replies to the chat they came from, or
+  `aven telegram replies off`. The waits live in the daemon's memory: a
+  daemon restart drops them (the ordinary notice then applies).
 - **Commands:** `/agents`, `/worktrees [project]`, `/read <agent> [lines]`,
   `/stop <agent>` (asks first), `/new <project> <name> [prompt]` (a card:
   Run makes the worktree and starts Claude Code), `/clear` (a new Ask Aven
@@ -82,20 +98,20 @@ project's topic gives Ask Aven that project as context.
 
 From Telegram, Aven does what a paired phone may do, never more: no
 settings, no remote access or Telegram changes, no deleting worktrees. So
-there is no `/notify` command: notifications are switched in Aven or with
-`aven telegram notifications`.
+there is no `/notify` command: notifications and agent replies are switched
+in Aven or with `aven telegram notifications` and `aven telegram replies`.
 Every change waits for a button press, at most 30 messages a minute are
 handled, and each action is written to the daemon's log.
 
 ## From a shell
 
 `aven telegram` works on the machine it runs on, through the local socket
-only; `setup`, `pair`, `unpair`, `enable` and `notifications on` need a
-terminal.
+only; `setup`, `pair`, `unpair`, `enable`, `notifications on` and
+`replies on` need a terminal.
 
 | Command | Result |
 |---|---|
-| `aven telegram status` | bot, state, notifications on or off, paired user, group (`--json` too) |
+| `aven telegram status` | bot, state, notifications and agent replies on or off, paired user, group (`--json` too) |
 | `aven telegram setup [--notifications-only]` | asks for the token, checks it, turns the bot on |
 | `aven telegram pair` | prints the link, the code and a QR code, waits until you pair (exit 2 when the code expires) |
 | `aven telegram unpair <user> [--yes]` | `<user>` is the Telegram user id or @username; forgets the group too |
@@ -103,6 +119,8 @@ terminal.
 | `aven telegram disable` | stops the bot; the token and pairing stay |
 | `aven telegram notifications off` | stops agent notifications; the bot keeps answering |
 | `aven telegram notifications on` | sends agent notifications again |
+| `aven telegram replies off` | stops posting an agent's reply to the chat that typed into it |
+| `aven telegram replies on` | posts them again (the default) |
 
 ## When something is wrong
 

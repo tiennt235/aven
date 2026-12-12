@@ -93,6 +93,7 @@ function MachineTelegram({ label, remote, client, now }: { label: string; remote
   const tokenId = useId();
   const tokenHelp = useId();
   const notifHelp = useId();
+  const repliesHelp = useId();
   const pairedAt = useRef<bigint | null>(null);
   const triggers = useRef<{ unpair: HTMLButtonElement | null; remove: HTMLButtonElement | null }>({ unpair: null, remove: null });
 
@@ -149,6 +150,11 @@ function MachineTelegram({ label, remote, client, now }: { label: string; remote
     run(async () => {
       if (!st) return;
       apply(await client.setTelegramSettings({ enabled: st.enabled, notificationsOnly: st.notificationsOnly, notificationsOff: !on }));
+    });
+  const setReplies = (on: boolean) =>
+    run(async () => {
+      if (!st) return;
+      apply(await client.setTelegramSettings({ enabled: st.enabled, notificationsOnly: st.notificationsOnly, repliesOff: !on }));
     });
   const pair = () =>
     run(async () => {
@@ -382,6 +388,17 @@ function MachineTelegram({ label, remote, client, now }: { label: string; remote
           ) : (
             "Agents that need input, finish or fail send a message. Off, the bot still answers replies, commands and questions."
           )}
+        </p>
+      </div>
+      <div>
+        <label className="setting setting-check">
+          <input type="checkbox" checked={!st.repliesOff} disabled={busy} aria-describedby={repliesHelp} onChange={(e) => void setReplies(e.target.checked)} />
+          <span>Send agent replies to the chat they came from</span>
+        </label>
+        <p className="quiet tg-check-help" id={repliesHelp}>
+          {st.notificationsOnly
+            ? "With Notifications only nothing is typed into agents from Telegram, so no reply comes back."
+            : "When you type into an agent from Telegram, its answer is posted there once it finishes, even with notifications off."}
         </p>
       </div>
       <div>

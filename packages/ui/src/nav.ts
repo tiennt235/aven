@@ -374,14 +374,6 @@ export function useNav() {
       closedProjects: p.closedProjects.includes(key) ? p.closedProjects.filter((k) => k !== key) : [...p.closedProjects, key],
     }));
   }, []);
-  const isWorktreeClosed = useCallback((m: string, worktreeId: string) => prefs.closedWorktrees.includes(`${m}/${worktreeId}`), [prefs]);
-  const toggleWorktree = useCallback((m: string, worktreeId: string) => {
-    const key = `${m}/${worktreeId}`;
-    setPrefs((p) => ({
-      ...p,
-      closedWorktrees: p.closedWorktrees.includes(key) ? p.closedWorktrees.filter((k) => k !== key) : [...p.closedWorktrees, key],
-    }));
-  }, []);
   const toggleSidebar = useCallback(() => setPrefs((p) => ({ ...p, collapsed: !p.collapsed })), []);
   /** Opened together with a view change (Home's "open PR"): the change does not close it. */
   const keepSheet = useRef(false);
@@ -425,8 +417,6 @@ export function useNav() {
     isProjectClosed,
     toggleProject,
     /** A worktree's workers' worktrees folded away in the tree (per device, like projects). */
-    isWorktreeClosed,
-    toggleWorktree,
     transfersOpen,
     setTransfersOpen,
     /** The context panel: a column beside the terminals, or a sheet over them (sheet true). */

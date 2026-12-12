@@ -481,12 +481,6 @@ textarea.input { resize: vertical; }
    the disclosure sits in the indent, in the column of the project row's caret one level up. */
 .wt-item { position: relative; --depth: 0; }
 .tree.nested .nav-row.worktree { padding-left: calc(24px + var(--depth) * 20px); }
-.wt-disclosure {
-  position: absolute; top: 0; left: calc(6px + var(--depth) * 20px); z-index: 1;
-  width: 18px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm);
-  display: grid; place-items: center; background: transparent; color: var(--muted-foreground); cursor: pointer;
-}
-.wt-disclosure:hover { color: var(--foreground); background: var(--surface-hover); }
 .dirty { display: grid; place-items: center; color: var(--warning); flex: none; }
 /* Worktree row (DESIGN.md, "Navigation (sidebar)"): lead mark, label, PR badge, last activity.
    The label ellipsizes first; the age never shrinks. */

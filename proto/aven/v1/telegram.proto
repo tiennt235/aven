@@ -67,6 +67,11 @@ message TelegramStatus {
   // as sending. With notifications_only too, the bot sends nothing of
   // its own and answers only /start and /help.
   bool notifications_off = 12;
+  // An agent typed into from Telegram (Run on a send_agent_input card, a
+  // reply to an agent's message) does not get its reply posted back to
+  // that chat. Inverted so a daemon that predates it reads as sending.
+  // Independent of notifications_off.
+  bool replies_off = 13;
 }
 
 message GetTelegramRequest {}
@@ -86,6 +91,8 @@ message SetTelegramSettingsRequest {
   // Unset keeps the current value, so a client that predates the switch
   // does not turn notifications back on.
   optional bool notifications_off = 4;
+  // Unset keeps the current value, as notifications_off.
+  optional bool replies_off = 5;
 }
 
 // A one-time code the user sends as /start <code> to the bot.

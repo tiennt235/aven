@@ -300,9 +300,12 @@ type aven struct {
 	writes   []write
 	stopped  []string
 	resolved []*avenv1.ResolveAssistantActionRequest
-	created  []*avenv1.CreateWorktreeRequest
-	started  []*avenv1.StartAgentRequest
-	origins  []rpc.Origin
+	// actions: the tool and params resolve_assistant_action returns for
+	// an action id (as the assistant's stored action has them).
+	actions map[string]*avenv1.AssistantAction
+	created []*avenv1.CreateWorktreeRequest
+	started []*avenv1.StartAgentRequest
+	origins []rpc.Origin
 }
 
 func (a *aven) register(srv *rpc.Server) {
@@ -374,6 +377,9 @@ func (a *aven) register(srv *rpc.Server) {
 			st = avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE
 		}
 		act := &avenv1.AssistantAction{Id: req.GetActionId(), Status: st}
+		if x := a.actions[req.GetActionId()]; x != nil {
+			act.Tool, act.ParamsJson, act.ResultJson, act.MachineId = x.GetTool(), x.GetParamsJson(), x.GetResultJson(), x.GetMachineId()
+		}
 		if strings.HasPrefix(req.GetActionId(), "act_fetch") {
 			act.Tool = "web_fetch"
 			if req.GetAlwaysAllow() {

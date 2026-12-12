@@ -97,6 +97,23 @@ func TestSettingsCallsAreLocalOnly(t *testing.T) {
 	if f.GetTelegramStatus().GetNotificationsOff() {
 		t.Fatalf("notifications on: %v", f)
 	}
+	// Agent replies: on by default, off on its own, kept by a request
+	// without the field.
+	if f.GetTelegramStatus().GetRepliesOff() {
+		t.Fatalf("replies off by default: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{Enabled: true, RepliesOff: proto.Bool(true)}}})
+	if !f.GetTelegramStatus().GetRepliesOff() || f.GetTelegramStatus().GetNotificationsOff() {
+		t.Fatalf("replies off: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{Enabled: true, NotificationsOff: proto.Bool(true)}}})
+	if !f.GetTelegramStatus().GetRepliesOff() || !f.GetTelegramStatus().GetNotificationsOff() {
+		t.Fatalf("replies unset kept: %v", f)
+	}
+	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{Enabled: true, NotificationsOff: proto.Bool(false), RepliesOff: proto.Bool(false)}}})
+	if f.GetTelegramStatus().GetRepliesOff() || f.GetTelegramStatus().GetNotificationsOff() {
+		t.Fatalf("replies on: %v", f)
+	}
 	f = c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_UnpairTelegram{UnpairTelegram: &avenv1.UnpairTelegramRequest{UserId: 42}}})
 	if f.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
 		t.Fatalf("unpair nobody: %v", f)
@@ -199,7 +216,7 @@ func TestConflictStopsPolling(t *testing.T) {
 		t.Fatalf("kept polling after 409: %d -> %d", polls, again)
 	}
 	// Saving the settings again starts it.
-	if _, err := h.s.SetSettings(context.Background(), true, false, nil); err != nil {
+	if _, err := h.s.SetSettings(context.Background(), true, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
@@ -554,7 +571,7 @@ func TestNoticeQuotesTheRenderedScreen(t *testing.T) {
 func TestNotificationsOnly(t *testing.T) {
 	h := newHarness(t)
 	h.pair()
-	if _, err := h.s.SetSettings(context.Background(), true, true, nil); err != nil {
+	if _, err := h.s.SetSettings(context.Background(), true, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
@@ -606,7 +623,7 @@ func TestNotificationsOff(t *testing.T) {
 	h.tg.wait("sendMessage", textHas("Needs input"))
 
 	off := true
-	st, err := h.s.SetSettings(context.Background(), true, false, &off)
+	st, err := h.s.SetSettings(context.Background(), true, false, &off, nil)
 	if err != nil || !st.GetNotificationsOff() || st.GetState() != avenv1.TelegramState_TELEGRAM_STATE_RUNNING {
 		t.Fatalf("off: %v %v", st, err)
 	}
@@ -633,7 +650,7 @@ func TestNotificationsOff(t *testing.T) {
 	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
 
 	// With notifications only too, the bot says it sends nothing.
-	if _, err := h.s.SetSettings(context.Background(), true, true, nil); err != nil {
+	if _, err := h.s.SetSettings(context.Background(), true, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)
@@ -642,7 +659,7 @@ func TestNotificationsOff(t *testing.T) {
 
 	// On again: notices are sent.
 	on := false
-	if _, err := h.s.SetSettings(context.Background(), true, false, &on); err != nil {
+	if _, err := h.s.SetSettings(context.Background(), true, false, &on, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.waitState(avenv1.TelegramState_TELEGRAM_STATE_RUNNING)

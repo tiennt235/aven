@@ -190,6 +190,24 @@ func TestTelegramCLI(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Notifications: on") {
 		t.Fatalf("notifications on: %d %q", code, out)
 	}
+	// Agent replies: on by default, off and on on their own.
+	if !strings.Contains(out, "Agent replies: on") {
+		t.Fatalf("replies default: %q", out)
+	}
+	code, out, _ = d.aven(ctx, false, "", "telegram", "replies", "off")
+	if code != 0 || !strings.Contains(out, "Agent replies: off") || !strings.Contains(out, "Notifications: on") {
+		t.Fatalf("replies off: %d %q", code, out)
+	}
+	if code, _, errs := d.aven(ctx, false, "", "telegram", "replies", "on"); code == 0 || !strings.Contains(errs, "needs an interactive terminal") {
+		t.Fatalf("replies on without a TTY: %d %q", code, errs)
+	}
+	if code, _, _ := d.aven(ctx, true, "", "telegram", "replies", "maybe"); code == 0 {
+		t.Fatal("replies maybe accepted")
+	}
+	code, out, _ = d.aven(ctx, true, "", "telegram", "replies", "on")
+	if code != 0 || !strings.Contains(out, "Agent replies: on") {
+		t.Fatalf("replies on: %d %q", code, out)
+	}
 	if code, _, errs := d.aven(ctx, true, "n\n", "telegram", "unpair", "@tien"); code == 0 || !strings.Contains(errs, "not unpaired") {
 		t.Fatalf("unpair declined: %d %q", code, errs)
 	}

@@ -123,6 +123,21 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
   and `/help`; that pair is allowed (it keeps the pairing and the poll loop) and Settings says
   so under the switch. There is no `/notify` command: turning notices on or off is a
   Telegram setting, and Telegram changes no settings.
+- **Send agent replies to the chat they came from** switch (`replies_off`, default sending):
+  when Run on a `send_agent_input` card resolves done (an agent of this machine) or a reply
+  to an agent's message is typed in, the notifier keeps a watch {agent, session, the card or
+  the owner's message, start time}; a newer watch for the agent replaces the older one. It
+  fires once the agent, seen working since the start (or changing status or last message
+  within 5 s of it, for replies too fast to show working), holds idle, needs input, done or
+  error for the notices' Settle time: a reply to that message with "<title> replied / needs
+  input / finished / failed · <worktree>", then `Agent.last_message` through
+  `markdownChunks` (split past the limit), else the last 20 screen lines in `<pre>`; needs
+  input adds the question and the notice's option buttons. All of it through `scrub()`.
+  After 30 minutes it sends "Still working after 30 min; stopped watching. /read <agent>
+  shows its screen." once. An end on purpose or the agent's removal drops the watch
+  silently. While a watch waits, the notice for that agent is skipped (one message, not
+  two). Replies are sent with notices off; they are not sent in Notifications only (nothing
+  is typed into agents there). Watches are in memory: a daemon restart drops them.
 - Telegram is a client with a paired phone's restrictions or stricter: it can never change
   settings, remote access, Telegram itself, delete worktrees or projects. The bridge's calls:
   `list_agents`, `list_projects`, `list_worktrees`, `read_session_tail`, `write_session`,
@@ -134,7 +149,7 @@ second), so each machine gets its own bot, e.g. `@yourname_devbox_bot`.
 
 ## 8. Storage
 
-SQLite: `telegram_settings` (key/value: enabled, notifications only, notifications off, bot id and username,
+SQLite: `telegram_settings` (key/value: enabled, notifications only, notifications off, replies off, bot id and username,
 paired user, private chat, group, update offset), `telegram_topics`, `telegram_messages`
 (chat, message → agent, session, kind), `telegram_threads` (chat, topic → assistant thread),
 `telegram_callbacks` (short token → button action, so `callback_data` stays under 64 bytes).

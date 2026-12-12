@@ -122,7 +122,7 @@ func (r *runner) telegramCmd(ctx context.Context, sub string, args []string) (in
 		}
 		st = f.GetTelegramStatus()
 		return 0, r.print(st, func(w io.Writer) { printTelegram(w, st) })
-	case "notifications":
+	case "notifications", "replies":
 		pos, err := parse(fs, args)
 		if err != nil {
 			return 1, err
@@ -132,11 +132,11 @@ func (r *runner) telegramCmd(ctx context.Context, sub string, args []string) (in
 			return 1, err
 		}
 		if v != "on" && v != "off" {
-			return 1, &usageError{fmt.Sprintf("aven telegram notifications: want on or off, not %q", v)}
+			return 1, &usageError{fmt.Sprintf("aven telegram %s: want on or off, not %q", sub, v)}
 		}
 		// Turning them on sends more to Telegram: a person's call, as enable.
 		if v == "on" {
-			if err := r.requireTTYTelegram("notifications on"); err != nil {
+			if err := r.requireTTYTelegram(sub + " on"); err != nil {
 				return 1, err
 			}
 		}
@@ -147,9 +147,13 @@ func (r *runner) telegramCmd(ctx context.Context, sub string, args []string) (in
 		if !st.GetTokenSet() {
 			return 1, errors.New("no bot set up: run `aven telegram setup` first")
 		}
-		f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: &avenv1.SetTelegramSettingsRequest{
-			Enabled: st.GetEnabled(), NotificationsOnly: st.GetNotificationsOnly(), NotificationsOff: proto.Bool(v == "off"), Actor: r.actor(),
-		}}})
+		req := &avenv1.SetTelegramSettingsRequest{Enabled: st.GetEnabled(), NotificationsOnly: st.GetNotificationsOnly(), Actor: r.actor()}
+		if sub == "replies" {
+			req.RepliesOff = proto.Bool(v == "off")
+		} else {
+			req.NotificationsOff = proto.Bool(v == "off")
+		}
+		f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetTelegramSettings{SetTelegramSettings: req}})
 		if err != nil {
 			return 1, err
 		}
@@ -203,6 +207,14 @@ func printTelegram(w io.Writer, st *avenv1.TelegramStatus) {
 		fmt.Fprintln(w, "Notifications: off (with notifications only, the bot sends nothing)")
 	default:
 		fmt.Fprintln(w, "Notifications: off (the bot still answers)")
+	}
+	switch {
+	case st.GetRepliesOff():
+		fmt.Fprintln(w, "Agent replies: off")
+	case st.GetNotificationsOnly():
+		fmt.Fprintln(w, "Agent replies: on (none while notifications only: nothing is typed into agents)")
+	default:
+		fmt.Fprintln(w, "Agent replies: on (an agent typed into from Telegram answers in that chat)")
 	}
 	if u := st.GetUser(); u != nil {
 		name := oneLine(u.GetName())

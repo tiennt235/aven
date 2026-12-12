@@ -415,7 +415,7 @@ func actionResult(a *avenv1.AssistantAction, resp *avenv1.ServerFrame) map[strin
 	case "send_agent_input":
 		var p inputParams
 		_ = unmarshalParams(a, &p)
-		return map[string]any{"summary": "Sent to agent " + p.Agent, "link": appLink("agent", p.AgentID, m)}
+		return map[string]any{"summary": "Sent to agent " + p.Agent, "agent_id": p.AgentID, "session_id": p.SessionID, "link": appLink("agent", p.AgentID, m)}
 	case "stop_agent":
 		var p stopParams
 		_ = unmarshalParams(a, &p)

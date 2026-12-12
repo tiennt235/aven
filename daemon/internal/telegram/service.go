@@ -79,6 +79,12 @@ type Options struct {
 	EditWindow time.Duration // 1 minute
 	// EditEvery: the most often a streaming answer is edited.
 	EditEvery time.Duration // 1 s
+	// ReplyTimeout: how long the bridge waits for an agent's reply to
+	// input typed from Telegram.
+	ReplyTimeout time.Duration // 30 minutes
+	// ReplyQuick: without working seen, a change this soon after the input
+	// counts as the reply (an agent that answers too fast to show working).
+	ReplyQuick time.Duration // 5 s
 	// InboundPerMinute limits the paired user's updates.
 	InboundPerMinute int // 30
 	// BackoffMax bounds the wait between failed polls.
@@ -89,7 +95,10 @@ type Options struct {
 type config struct {
 	enabled, notifOnly bool
 	// notifOff: agent notices are not sent (the bot still answers).
-	notifOff               bool
+	notifOff bool
+	// repliesOff: an agent typed into from Telegram does not get its
+	// reply posted back (independent of notifOff).
+	repliesOff             bool
 	botID                  int64
 	botUsername, botName   string
 	userID                 int64
@@ -199,6 +208,8 @@ func New(ctx context.Context, db *store.DB, opts Options) (*Service, error) {
 	def(&opts.EditWindow, time.Minute)
 	def(&opts.EditEvery, time.Second)
 	def(&opts.BackoffMax, 60*time.Second)
+	def(&opts.ReplyTimeout, 30*time.Minute)
+	def(&opts.ReplyQuick, 5*time.Second)
 	if opts.InboundPerMinute == 0 {
 		opts.InboundPerMinute = 30
 	}
@@ -259,6 +270,8 @@ func (s *Service) load(ctx context.Context) error {
 			c.notifOnly = v == "1"
 		case "notifications_off":
 			c.notifOff = v == "1"
+		case "replies_off":
+			c.repliesOff = v == "1"
 		case "bot_id":
 			c.botID = n
 		case "bot_username":
@@ -304,8 +317,8 @@ func (s *Service) saveLocked() error {
 	c := s.cfg
 	kv := map[string]string{
 		"enabled": b01(c.enabled), "notifications_only": b01(c.notifOnly),
-		"notifications_off": b01(c.notifOff),
-		"bot_id":            i64(c.botID), "bot_username": c.botUsername, "bot_name": c.botName,
+		"notifications_off": b01(c.notifOff), "replies_off": b01(c.repliesOff),
+		"bot_id": i64(c.botID), "bot_username": c.botUsername, "bot_name": c.botName,
 		"user_id": i64(c.userID), "user_name": c.userName, "user_username": c.userUsername,
 		"paired_at": i64(c.pairedAt), "private_chat": i64(c.privateChat),
 		"group_id": i64(c.groupID), "group_title": c.groupTitle, "group_forum": b01(c.groupForum),
@@ -351,7 +364,7 @@ func (s *Service) Status(ctx context.Context) *avenv1.TelegramStatus {
 	c := s.cfg
 	st := &avenv1.TelegramStatus{
 		TokenSet: s.token != "", BotUsername: c.botUsername, BotName: c.botName,
-		Enabled: c.enabled, NotificationsOnly: c.notifOnly, NotificationsOff: c.notifOff, State: s.state, Error: s.errText,
+		Enabled: c.enabled, NotificationsOnly: c.notifOnly, NotificationsOff: c.notifOff, RepliesOff: c.repliesOff, State: s.state, Error: s.errText,
 		PrivateChat: c.privateChat != 0, TokenStorage: c.tokenStorage,
 	}
 	s.mu.Unlock()
@@ -408,10 +421,18 @@ func (s *Service) Register(srv *rpc.Server) {
 			v := req.GetNotificationsOff()
 			off = &v
 		}
-		st, err := s.SetSettings(ctx, req.GetEnabled(), req.GetNotificationsOnly(), off)
+		var repliesOff *bool
+		if req.RepliesOff != nil {
+			v := req.GetRepliesOff()
+			repliesOff = &v
+		}
+		st, err := s.SetSettings(ctx, req.GetEnabled(), req.GetNotificationsOnly(), off, repliesOff)
 		attrs := []any{"enabled", req.GetEnabled(), "notifications_only", req.GetNotificationsOnly()}
 		if off != nil {
 			attrs = append(attrs, "notifications_off", *off)
+		}
+		if repliesOff != nil {
+			attrs = append(attrs, "replies_off", *repliesOff)
 		}
 		s.logAction("telegram settings", req.GetActor(), err, attrs...)
 		if err != nil {
@@ -534,10 +555,11 @@ func (s *Service) forgetChats(ctx context.Context) {
 }
 
 // SetSettings turns the bridge on or off, sets notifications only and,
-// when notifOff is not nil, whether agent notices are sent. Turning it on
-// again also clears a 409 conflict; a change to notices alone leaves the
-// poll loop as it is.
-func (s *Service) SetSettings(ctx context.Context, enabled, notifOnly bool, notifOff *bool) (*avenv1.TelegramStatus, error) {
+// when notifOff / repliesOff are not nil, whether agent notices and
+// agent replies are sent. Turning it on again also clears a 409
+// conflict; a change to notices or replies alone leaves the poll loop as
+// it is.
+func (s *Service) SetSettings(ctx context.Context, enabled, notifOnly bool, notifOff, repliesOff *bool) (*avenv1.TelegramStatus, error) {
 	s.mu.Lock()
 	hasToken := s.token != ""
 	same := s.cfg.enabled == enabled && s.cfg.notifOnly == notifOnly
@@ -545,8 +567,20 @@ func (s *Service) SetSettings(ctx context.Context, enabled, notifOnly bool, noti
 	if enabled && !hasToken {
 		return nil, rpc.FailedPrecondition("no bot token yet: paste the token from @BotFather first")
 	}
-	if same && notifOff != nil {
-		if err := s.update(func(c *config) { c.notifOff = *notifOff }); err != nil {
+	keep := func(c *config) {
+		if notifOff != nil {
+			c.notifOff = *notifOff
+		}
+		if repliesOff != nil {
+			c.repliesOff = *repliesOff
+		}
+	}
+	if repliesOff != nil && *repliesOff {
+		// Off: what waits for a reply goes too.
+		defer s.notes.dropWatches()
+	}
+	if same && (notifOff != nil || repliesOff != nil) {
+		if err := s.update(keep); err != nil {
 			return nil, err
 		}
 		return s.Status(ctx), nil
@@ -554,9 +588,7 @@ func (s *Service) SetSettings(ctx context.Context, enabled, notifOnly bool, noti
 	s.stopPoll()
 	if err := s.update(func(c *config) {
 		c.enabled, c.notifOnly = enabled, notifOnly
-		if notifOff != nil {
-			c.notifOff = *notifOff
-		}
+		keep(c)
 	}); err != nil {
 		return nil, err
 	}

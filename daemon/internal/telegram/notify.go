@@ -62,6 +62,13 @@ type notifier struct {
 	last    map[string]avenv1.AgentStatus
 	pending map[string]*pendingNote
 	sent    map[string]sentNote
+	// Agent replies (watch.go): the watch per agent, each agent's latest
+	// state, when it was last seen working and when its status or last
+	// message last changed.
+	watches   map[string]*replyWatch
+	latest    map[string]*avenv1.Agent
+	workingAt map[string]time.Time
+	changedAt map[string]time.Time
 	// wg counts notices being sent (tests wait for them).
 	wg sync.WaitGroup
 	// seeded closes after the first seed: states from then on are news
@@ -82,7 +89,8 @@ type sentNote struct {
 }
 
 func newNotifier(s *Service) *notifier {
-	return &notifier{s: s, last: map[string]avenv1.AgentStatus{}, pending: map[string]*pendingNote{}, sent: map[string]sentNote{}, seeded: make(chan struct{})}
+	return &notifier{s: s, last: map[string]avenv1.AgentStatus{}, pending: map[string]*pendingNote{}, sent: map[string]sentNote{}, seeded: make(chan struct{}),
+		watches: map[string]*replyWatch{}, latest: map[string]*avenv1.Agent{}, workingAt: map[string]time.Time{}, changedAt: map[string]time.Time{}}
 }
 
 // run follows the event bus until ctx ends, subscribing again when the
@@ -110,6 +118,9 @@ func (n *notifier) run(ctx context.Context) {
 	for _, p := range n.pending {
 		p.timer.Stop()
 	}
+	for _, w := range n.watches {
+		w.stop()
+	}
 	n.mu.Unlock()
 	n.wg.Wait()
 }
@@ -131,6 +142,9 @@ func (n *notifier) seed(ctx context.Context) {
 		if _, ok := n.last[a.GetId()]; !ok {
 			n.last[a.GetId()] = a.GetStatus()
 		}
+		if _, ok := n.latest[a.GetId()]; !ok {
+			n.latest[a.GetId()] = a
+		}
 	}
 }
 
@@ -143,6 +157,12 @@ func (n *notifier) forget(id string) {
 	}
 	delete(n.last, id)
 	delete(n.sent, id)
+	if w := n.watches[id]; w != nil {
+		n.dropWatch(w)
+	}
+	delete(n.latest, id)
+	delete(n.workingAt, id)
+	delete(n.changedAt, id)
 }
 
 func (n *notifier) observe(ctx context.Context, a *avenv1.Agent) {
@@ -151,7 +171,21 @@ func (n *notifier) observe(ctx context.Context, a *avenv1.Agent) {
 	id := a.GetId()
 	prev := n.last[id]
 	n.last[id] = a.GetStatus()
+	now := n.s.now()
+	if old := n.latest[id]; old == nil || old.GetStatus() != a.GetStatus() || old.GetLastMessage() != a.GetLastMessage() {
+		n.changedAt[id] = now
+	}
+	n.latest[id] = a
+	if a.GetStatus() == avenv1.AgentStatus_AGENT_STATUS_WORKING {
+		n.workingAt[id] = now
+	}
 	kind := noticeKind(prev, a)
+	if n.watches[id] != nil {
+		// The agent's reply goes to the chat that typed into it; the
+		// notice for the same change would say it twice.
+		n.watchObserve(ctx, a)
+		kind = ""
+	}
 	p := n.pending[id]
 	switch {
 	case kind != "":

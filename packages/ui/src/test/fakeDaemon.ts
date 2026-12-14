@@ -1,6 +1,10 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   AgentPermission,
+  AgentChatStateSchema,
+  ChatMessageSchema,
+  type AgentChatState,
+  type ChatMessage,
   SkillSource,
   AgentKindSchema,
   AgentSettingsSchema,
@@ -605,6 +609,24 @@ export class FakeDaemon {
     return snap;
   }
 
+  /** Agent chats (watch_agent_chat) by agent id: what the daemon would read from each transcript. */
+  readonly chats = new Map<string, { messages: ChatMessage[]; state: AgentChatState }>();
+
+  /**
+   * Sets an agent's chat and sends the change to every watch_agent_chat stream of it: the messages given (merged by
+   * index) and the state when given. `replace` starts a new transcript.
+   */
+  setChat(agentId: string, upd: { messages?: MessageInitShape<typeof ChatMessageSchema>[]; state?: MessageInitShape<typeof AgentChatStateSchema>; replace?: boolean }): void {
+    const cur = this.chats.get(agentId) ?? { messages: [], state: create(AgentChatStateSchema, { agentId }) };
+    const msgs = (upd.messages ?? []).map((m) => create(ChatMessageSchema, m));
+    const byIndex = new Map((upd.replace ? [] : cur.messages).map((m) => [m.index, m]));
+    for (const m of msgs) byIndex.set(m.index, m);
+    const next = { messages: [...byIndex.values()].sort((a, b) => a.index - b.index), state: upd.state ? create(AgentChatStateSchema, { agentId, ...upd.state }) : cur.state };
+    this.chats.set(agentId, next);
+    const frame = { messages: upd.replace ? next.messages : msgs, replace: upd.replace ?? false, total: next.messages.length, state: upd.state ? next.state : undefined };
+    this.forStreams("watchAgentChat", agentId, (c, id) => c.reply({ id, body: { case: "agentChat", value: frame } }));
+  }
+
   /** Replaces the machine's stats and sends them to every watch_machine_stats stream. */
   setStats(init: MessageInitShape<typeof MachineStatsSchema> | null): void {
     this.stats = init ? create(MachineStatsSchema, init) : null;
@@ -1087,6 +1109,22 @@ export class FakeDaemon {
       }
       case "reportUsage":
         return ok;
+      case "watchAgentChat": {
+        const a = this.agents.get(x.value.agentId);
+        if (!a) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
+        if (a.kind !== "claude-code" && a.kind !== "codex") throw new Fail(ErrorCode.FAILED_PRECONDITION, `${a.kind} agents have no chat view; use the terminal`);
+        const chat = this.chats.get(a.id) ?? { messages: [], state: create(AgentChatStateSchema, { agentId: a.id, kind: a.kind, status: a.status, sessionId: a.sessionId }) };
+        const limit = x.value.limit || 200;
+        const id = f.id;
+        c.streams.set(id, { owner: this, kind: "watchAgentChat", target: a.id });
+        setTimeout(() => c.streams.has(id) && c.reply({ id, body: { case: "agentChat", value: { messages: chat.messages.slice(-limit), total: chat.messages.length, state: chat.state } } }), 0);
+        return undefined;
+      }
+      case "readAgentChat": {
+        const chat = this.chats.get(x.value.agentId);
+        const before = chat?.messages.filter((m) => m.index < x.value.beforeIndex) ?? [];
+        return { case: "agentChat", value: { messages: before.slice(-(x.value.limit || 200)), total: chat?.messages.length ?? 0 } };
+      }
       case "watchMachineStats": {
         c.streams.set(f.id, { owner: this, kind: "watchMachineStats" });
         const stats = this.stats;

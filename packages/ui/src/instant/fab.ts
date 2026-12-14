@@ -52,10 +52,10 @@ export const FAB_AVOID = ".web-view-slot, [data-fab-avoid]:not(.ctx-panel)";
 /**
  * Bars it moves above or below: the page and worktree headers, the terminal tab strip and the details' tabs (top
  * corners), the sidebar's brand row and bottom tools (left corners), and in the bottom right the docked details'
- * footers: the Ports tab's link and the Changes tab's commit box (its message field and Commit button), so the
- * button stays in the window's corner yet never covers the panel's actions.
+ * footers: the Ports tab's link and the Changes tab's commit box (its message field and Commit button), and an agent
+ * chat's dock, so the button stays in the window's corner yet never covers the panel's actions or the composer.
  */
-export const FAB_AVOID_BARS = ".main-header, .wt-tabbar, .ctx-head, .ctx-foot, .chg-commit, .sidebar .brand, .sidebar-foot";
+export const FAB_AVOID_BARS = ".main-header, .wt-tabbar, .ctx-head, .ctx-foot, .chg-commit, .chat:not([hidden]) .chat-dock, .sidebar .brand, .sidebar-foot";
 
 /**
  * The button's top-left in the viewport: the place's corner of area, moved aside for every rect it would sit

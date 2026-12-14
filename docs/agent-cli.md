@@ -7,7 +7,8 @@ through messages, the way a coordinator drives workers through Orca's CLI.
 ## Entry points
 
 - `avend <group> …` with groups `worktree`, `terminal`, `agent`,
-  `orchestration`, `skills`, `access`, `telegram` (plus `avend cli <group> …`).
+  `orchestration`, `skills`, `access`, `telegram`, `daemon` (plus
+  `avend cli <group> …`).
 - `aven` on PATH in every Aven terminal: a shim in `<data>/shims` (next to
   `xdg-open` / `open`) that runs `AVEN_SOCKET=<socket> avend cli "$@"`. It is
   only a client: `aven` with no arguments prints help, never starts a daemon.
@@ -141,6 +142,83 @@ cannot run them.
 `telegram status|setup|pair|unpair|enable|disable`: the machine's Telegram
 bot (docs/telegram.md). Local only; `setup`, `pair`, `unpair` and `enable`
 need a terminal on stdin, so agents cannot run them.
+
+### daemon
+`daemon status|upgrade`: the machine's own avend. `status` needs nothing;
+`upgrade` needs a terminal on stdin, so agents cannot run it. See "Update
+a machine's daemon from a shell" below.
+
+## Update a machine's daemon from a shell
+
+The app updates a remote's daemon when it connects with a newer build
+(an in-place hand-off when terminals run there). To update one without
+waiting for the app, for example a Coder workspace, run on that machine:
+
+```
+$ aven daemon status
+Version:     v0.5.54 (protocol 1, linux/arm64)
+PID:         81234, up 3 h 12 min
+Binary:      /home/coder/.aven/bin/avend-v0.5.54
+Socket:      /home/coder/.aven/run/avend.sock
+Sessions:    4 live terminals (2 running an agent)
+Hand-off:    none since the daemon started
+
+$ aven daemon upgrade --release latest
+Downloading avend-linux-arm64 from v0.5.56 (17.6 MB)...
+Checked against SHA256SUMS.txt; avend linux-arm64 extracted.
+Installed /home/coder/.aven/bin/avend-v0.5.56
+Upgrade the Aven daemon on delulu from v0.5.54 to v0.5.56:
+  binary    /home/coder/.aven/bin/avend-v0.5.56
+  sessions  4 live terminals (2 running an agent)
+The daemon hands off in place: the same process execs the new build, so terminals are kept, with the shells and agents running in them. Clients (the app, phones, aven) reconnect by themselves.
+Continue? [y/N] y
+Handing off to v0.5.56 (4 live sessions carried over)
+Daemon v0.5.56 is up (pid 81234, same process).
+```
+
+Without an Aven terminal there is no `aven` on PATH: run the daemon's
+binary instead, `~/.aven/bin/avend-<version> daemon status` (any avend
+works as the client).
+
+- `aven daemon status [--json]`: version, protocol, OS/arch, pid, uptime
+  (since the last start or hand-off), the binary it runs as, the socket,
+  live terminals and the last hand-off with what it could not carry over.
+- `aven daemon upgrade --binary PATH [--yes]`: runs `PATH version --json`
+  and refuses a build the daemon would refuse: another OS or arch, an
+  older version, an older protocol, or one that reads no hand-off state.
+  It installs a copy as `<data>/bin/avend-<version>` (the app's name for
+  it; kept when the same bytes are there already), prints what it is
+  about to do and asks, then calls `upgrade_daemon` with that path. After
+  the reply every connection drops; it polls `get_info` on fresh
+  connections for up to 15 s and prints the build that answers. A daemon
+  that does not come back, or comes back as the old build (the hand-off
+  failed, with the reason from `last_handoff.lost`), is an error that
+  names the log, `<data>/logs/avend.log`.
+- `aven daemon upgrade --release vX.Y.Z|latest [--yes]`: the same with a
+  binary from Aven's GitHub release (`latest`: the newest published one,
+  pre-releases included). It reads the public API without a token and
+  prefers the release's standalone `avend-linux-<arch>` asset (added to
+  release.yml for the Linux targets); older releases, and macOS, take it
+  from the smallest `Aven-<v>-mac-<arch>.zip`, at
+  `Aven.app/Contents/Resources/bin/<os>-<arch>/avend`. The asset must
+  match the release's `SHA256SUMS.txt`. Downloads go to a temporary
+  directory under `<data>/tmp` (not /tmp, which can be small), removed
+  afterwards.
+
+Safeguards:
+- `upgrade` refuses without a terminal on stdin, `--yes` included, like
+  `aven access enable`: an agent's tool call has none, so no agent
+  upgrades the daemon unnoticed.
+- `upgrade_daemon` is local only: paired devices (phones, the web
+  client) cannot call it, and the router does not forward it.
+- Linux and macOS only: on a Windows host the command refuses (the app
+  updates its daemon there).
+- A daemon from before in-place upgrades answers UNIMPLEMENTED; the
+  command says so and leaves it running. Moving it to the new build then
+  means a restart, which ends its terminals: the app does that once
+  nothing runs there.
+- Any refusal by the daemon (a binary it will not take, terminals that
+  would not pause) leaves the old build serving; the message is printed.
 
 ## Wire protocol
 

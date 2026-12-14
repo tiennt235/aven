@@ -399,6 +399,10 @@ message GetInfoResponse {
   // Set when this process took over from an older build by upgrade_daemon
   // (same pid); unset after an ordinary start.
   DaemonHandoff last_handoff = 9;
+  // The avend binary this daemon runs as (after a hand-off, the binary
+  // upgrade_daemon named, not the private copy it execs). Empty from a
+  // daemon that predates the field.
+  string binary_path = 10;
 }
 
 // Replaces the running daemon with a newer avend binary in place, keeping

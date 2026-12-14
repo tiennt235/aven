@@ -134,6 +134,7 @@ jobs:
               apps/desktop/release/*.deb
               apps/desktop/release/*.blockmap
               apps/desktop/release/latest-linux*.yml
+              apps/desktop/release/avend-linux-*
     env:
       # Never pick an identity from the keychain by itself: dist.mjs names
       # the macOS one when CSC_LINK is set.
@@ -177,6 +178,16 @@ jobs:
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
         run: node scripts/dist.mjs --arch ${{ matrix.arch }}
+      - name: Standalone daemon binaries (Linux)
+        # `aven daemon upgrade --release` on a remote fetches these instead
+        # of a whole app package; dist.mjs built every target already.
+        # SHA256SUMS.txt (release job) covers them.
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          for arch in amd64 arm64; do
+            cp daemon/bin/linux-$arch/avend apps/desktop/release/avend-linux-$arch
+          done
       - name: Check the macOS signature
         timeout-minutes: 5
         # An app with no valid signature opens as "damaged" on Apple Silicon;

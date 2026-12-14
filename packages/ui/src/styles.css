@@ -408,7 +408,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .btn.ghost:hover:not(:disabled) { color: var(--foreground); border-color: var(--border); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 /* Hover feedback on every control and row: one fast color step. */
-.btn, .icon-btn, .menu-item, .nav-row, .machine, .tab-label, .tab-close, .tab-new {
+.btn, .icon-btn, .menu-item, .nav-row, .machine, .tab-label, .tab-close, .tab-view, .tab-new {
   transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 .icon-btn {
@@ -686,6 +686,10 @@ textarea.input { resize: vertical; }
 .skips-prompts { display: inline-grid; place-items: center; vertical-align: -2px; color: var(--muted-foreground); }
 .tab-close { display: grid; place-items: center; width: 28px; height: 28px; margin-right: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
 .tab-close:hover { color: var(--foreground); }
+/* An agent tab's chat / terminal switch: on the selected tab only, beside its close button. */
+.tab-view { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0; }
+.tab-view:hover { color: var(--foreground); background: var(--surface-hover); }
+.tab-view[data-on] { color: var(--aven-accent); }
 .tab-new { display: grid; place-items: center; min-width: 28px; border: 0; background: transparent; color: var(--muted-foreground); padding: 0 12px; cursor: pointer; }
 .tab-new:hover:not(:disabled) { color: var(--foreground); }
 .tab-error { align-self: center; margin-left: 8px; white-space: nowrap; }
@@ -708,9 +712,15 @@ textarea.input { resize: vertical; }
 .wt-tabs .tab-close { opacity: 0; }
 .wt-tabs .tab:hover .tab-close, .wt-tabs .tab:focus-within .tab-close, .wt-tabs .tab.active .tab-close, .wt-tabs .tab-close[data-asking] { opacity: 1; }
 .wt-tabs .tab-close:disabled { cursor: default; opacity: 0.45; }
-.wt-tabs .tab-close:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.wt-tabs .tab-close:focus-visible, .wt-tabs .tab-view:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .wt-tabs .tab-label { padding-right: 4px; }
 @media (hover: none), (max-width: 720px) { .wt-tabs .tab-close { opacity: 1; } }
+/* Phones: the switch keeps 8px from Close (a mis-tap there asks to stop the agent), and the selected agent tab drops
+   its status word so the tab fits the strip with its status mark in view (the chat's dock says the state). */
+@media (max-width: 720px) {
+  .wt-tabs .tab-view { width: 36px; height: 36px; margin-right: 8px; }
+  .wt-tabs .tab.active:has(.tab-view) .tab-status { display: none; }
+}
 .tab-hidden {
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-pill);
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: var(--text-2xs); cursor: pointer; white-space: nowrap;

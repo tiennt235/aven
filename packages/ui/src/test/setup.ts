@@ -1,6 +1,7 @@
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { resetHiddenTabs } from "../hiddenTabs.js";
+import { resetAgentViews } from "../chat/viewMode.js";
 import { resetSettings } from "../settings.js";
 
 // jsdom has no matchMedia; xterm.js and the theme listener need it.
@@ -34,6 +35,7 @@ configure({ asyncUtilTimeout: 5000 });
 afterEach(() => {
   cleanup();
   resetHiddenTabs();
+  resetAgentViews();
   resetSettings();
   globalThis.localStorage?.clear(); // nav preferences (aven.nav) start fresh in every test
 });

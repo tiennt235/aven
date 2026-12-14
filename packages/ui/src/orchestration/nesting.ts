@@ -1,13 +1,13 @@
-import { DispatchStatus, type Dispatch, type Session, type Worktree } from "@aven/protocol";
+import { DispatchStatus, type Dispatch, type Worktree } from "@aven/protocol";
 import { worktreeOrder } from "../model.js";
 import type { StoreState } from "../store.js";
 
 /**
  * Workers belong to the worktree that started them (DESIGN.md, "Worker
  * worktrees" and "Beside the agent that asked"): a worktree a dispatch made
- * is drawn under its coordinator's worktree in the sidebar, and the worker's
- * terminal opens as a tab in the coordinator's worktree, beside the
- * coordinator's tab. All from Dispatch and Session fields the store already has.
+ * is drawn under its coordinator's worktree in the sidebar. Its terminal stays
+ * in its own worktree's view: tabs open beside an agent only within one
+ * worktree. All from Dispatch fields the store already has.
  */
 
 /** The worktree of a dispatch's coordinator (its agent's, else its session's). */
@@ -78,37 +78,6 @@ export function worktreeTree(state: StoreState, projectId: string): TreeEntry[] 
 export function visibleEntries(entries: readonly TreeEntry[], isClosed: (worktreeId: string) => boolean, keep?: string): TreeEntry[] {
   return entries.filter((e) => e.worktree.id === keep || !e.ancestors.some(isClosed));
 }
-
-/** A worker's terminal shown in its coordinator's worktree. */
-export interface Guest {
-  session: Session;
-  dispatch: Dispatch;
-  /** The worker's own worktree. */
-  worktree: Worktree;
-  /** The coordinator's session: the tab it opens beside. */
-  parentSessionId: string;
-}
-
-/**
- * The workers' terminals to show in worktree W as tabs: for each dispatch
- * whose coordinator is in W and whose worker runs in another worktree that
- * still exists, the worker agent's current session. Keyed by session id.
- */
-export function guestSessions(state: StoreState, worktreeId: string): Map<string, Guest> {
-  const out = new Map<string, Guest>();
-  for (const d of state.dispatches.values()) {
-    if (d.worktreeId === worktreeId || coordinatorHome(state, d) !== worktreeId) continue;
-    const wt = state.worktrees.get(d.worktreeId);
-    const sessionId = state.agents.get(d.workerAgentId)?.sessionId;
-    const s = sessionId ? state.sessions.get(sessionId) : undefined;
-    if (!wt || !s || s.worktreeId !== d.worktreeId) continue;
-    out.set(s.id, { session: s, dispatch: d, worktree: wt, parentSessionId: s.parentSessionId || d.coordinatorSessionId });
-  }
-  return out;
-}
-
-/** The hidden-tab id of a guest tab closed in worktree W: hiding it there leaves its own worktree's tab alone. */
-export const guestHideId = (worktreeId: string, sessionId: string) => `${worktreeId}>${sessionId}`;
 
 /** Whether the dispatch's worker still runs (Stop applies). */
 export const workerRunning = (d: Dispatch) => d.status === DispatchStatus.RUNNING;

@@ -102,6 +102,10 @@ export function restoreView(v: unknown): View | null {
     case "agents":
       // A saved Runs, Profiles or Providers tab (before the Agents page had one view) lands on Agents.
       return { kind: "agents" };
+    case "bot": {
+      const b = v as { machine?: unknown; agentId?: unknown };
+      return typeof b.machine === "string" && typeof b.agentId === "string" && b.agentId ? { kind: "bot", machine: b.machine, agentId: b.agentId } : null;
+    }
     case "knowledge":
       return typeof o.worktreeId === "string" && o.worktreeId ? { kind: "knowledge", worktreeId: o.worktreeId } : { kind: "knowledge" };
     case "worktree":
@@ -311,12 +315,12 @@ export function useNav() {
   /** The machine whose projects the sidebar and pages show. */
   const [machine, setMachine] = useState<string>(place.machine);
   const [view, setRawView] = useState<View>(place.view);
-  // Leaving the Agents page asks its editor first (unsaved edits wait on Discard).
+  // Leaving Settings asks its template editor first (unsaved edits wait on Discard).
   const viewRef = useRef(view);
   viewRef.current = view;
-  const onAgents = () => viewRef.current.kind === "agents";
+  const onTemplates = () => viewRef.current.kind === "settings";
   const setView = useCallback((next: View) => {
-    if (onAgents() && next.kind !== "agents") guardLeave(() => setRawView(next));
+    if (onTemplates() && next.kind !== "settings") guardLeave(() => setRawView(next));
     else setRawView(next);
   }, []);
   /** Narrow screens: the sidebar is a drawer (styles.css, max-width 720px). */
@@ -351,7 +355,7 @@ export function useNav() {
       if (sessionId) setTabs((t) => ({ ...t, [`${machineId}/${worktreeId}`]: sessionId }));
       setRawView({ kind: "worktree", worktreeId });
     };
-    if (onAgents()) guardLeave(open);
+    if (onTemplates()) guardLeave(open);
     else open();
   }, []);
 
@@ -361,8 +365,8 @@ export function useNav() {
       setMachine(id);
       setRawView(next);
     };
-    // Another machine's agents (or another page) drop the open editor: ask first.
-    if (onAgents()) guardLeave(select);
+    // Another machine (or another page) drops the open template editor: ask first.
+    if (onTemplates()) guardLeave(select);
     else select();
   }, []);
 

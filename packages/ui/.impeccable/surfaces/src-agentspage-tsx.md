@@ -2,31 +2,31 @@
 version: 1
 slug: "src-agentspage-tsx"
 primary_target: "src/AgentsPage.tsx"
-related_targets: []
+related_targets: ["src/bots/BotView.tsx","src/Sidebar.tsx"]
 ---
 
-# Agents page (Operate)
+# Agents page: running bots (Operate)
 
-Scope: packages/ui/src/AgentsPage.tsx and packages/ui/src/agents-page/*. Mode: Operate. One developer, many machines; defines reusable agents (bots) per machine, starts them in a worktree, sees which instances run or wait.
+Scope: packages/ui/src/AgentsPage.tsx (the Agents destination), the bot rows under Agents in the sidebar (Sidebar.tsx), and the bot view (bots/BotView.tsx). Mode: Operate. One developer runs a few long-lived machine-wide agents ("bots"), each started from a template, on this computer and remotes; they come back to see which bot needs them and talk to it.
 
-Decision substitution: dispatched worker, no live user, so no one could lock a card; the structure was chosen in-thread from the dealt structures and recorded here.
+Decision substitution: dispatched worker, no live user; the roll ran degraded (telemetry off, no challengers) and the structure was locked in-thread from the dealt hand, recorded here.
 
 ## FORM
 
-seed: seed:4f2ded2921edc3ce (surface roll over 5 grounded candidates, ranked: 1 master-detail roster plus sectioned editor with an index; 2 card grid then a separate editor page; 3 table plus side drawer; 4 step-by-step wizard; 5 one long form)
-dealt: 3 (lead), 1, 4
-locked: 1, master-detail roster plus sectioned editor. Why not the lead (3): nine sections, a YAML editor and a command preview do not fit a drawer beside a table, and the table's columns would repeat what Home's Agents table already shows for runs. Why not 4: an agent is edited many times after it is made; a wizard serves only the first time.
+seed: seed:707cd02906e9e045 (surface roll over 5 grounded candidates, ranked: 1 rows grouped by machine like Home's tables; 2 master-detail, bot list beside its chat; 3 conversation cards with each bot's last reply; 4 every template as a roster row, running ones lit; 5 sortable table)
+dealt: 3 (lead), 2, 4
+locked: 3, conversation cards. Why not 2: the sidebar already lists the bots and opens one into the main area, so a second list beside the chat repeats it. Why not 4: the owner asked for running bots with "+ New"; templates live in Settings.
 
 ## Direction contract
 
-THESIS: An agent is a quiet roster entry that you open like a settings file. Refuses the card-grid "bot gallery" and the tabbed form; one list and one scrolling editor with a section index, like Settings.
+THESIS: Agents is a wall of open conversations, not a process table: each bot is a card that says who it is and what it last said. Refuses the runs table (Home has one) and the template gallery.
 
-OWN-WORLD: Aven's tokens unchanged. Rows 44px (name over description) with the project monogram tile (FNV tint) for identity; provider as KindIcon + name; state marks only for running instances. Editor = one elevated panel, sections separated by 1px rules, sticky index on the left of the editor at >=1100px (current section marked), a sticky "Section" select below 1100px.
+OWN-WORLD: Aven tokens unchanged. Card = Surface-elevated, 1px border, lg radius, 16px pad; head row: 20px monogram tile (ProjectIcon, the template's tint), name 13px/500, machine chip for remotes, StatusMark + state word right; body: the last reply, 2 lines, muted 13px; foot: age (tabular, muted 12px) and the menu. Needs input: `--attention-bg` card with attention border.
 
-STORY: See every agent on this machine, which are running or waiting; open one, change who it is, what it knows and what it may do; save; start it in a worktree.
+STORY: See every running bot on every machine, which one waits for you and what it said; open one to chat, or start another from a template.
 
-FIRST VIEWPORT: Left 260px roster (Agents count, New, 44px two-line rows); the machine picker sits in the page toolbar above. Right: the editor head (monogram 32px, name, provider, Start, Save, Delete), then Identity. On a wide window the agent waiting for an answer (else the first) opens by itself.
+FIRST VIEWPORT: Page header "Agents" with "+ New" (primary, right). Under it the cards in a responsive grid (min 300px), grouped by machine with a quiet small-caps machine label when more than one machine has bots; waiting cards first. Empty: one line and New.
 
-MEMORABLE: the Permission picker as four radio rows with one-line consequences; the unsafe end carries the warning shield like Settings.
+MEMORABLE: the last reply quoted on each card, so the page reads like an inbox of conversations.
 
-CONSTRAINTS: no new tokens, sizes from the six-step scale, no modals except Start (existing dialog pattern), phone: roster then editor full width with back.
+CONSTRAINTS: no new tokens; New is a menu above everything (portal, scrolls when long) listing every template of the picked machine, running ones marked; phone: one column, 44px targets; bot view head carries Chat/Terminal segmented toggle and Stop.

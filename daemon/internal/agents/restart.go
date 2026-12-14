@@ -81,6 +81,16 @@ func (s *Service) Restart(ctx context.Context, req *avenv1.RestartAgentRequest) 
 		cwd = old.Cwd
 	}
 
+	// A bot (a profile run machine-wide) comes back only while no other
+	// bot of its profile runs.
+	if old.Instant && old.Profile != "" {
+		s.botMu.Lock()
+		defer s.botMu.Unlock()
+		if err := s.botFree(ctx, old.Profile, id); err != nil {
+			return nil, err
+		}
+	}
+
 	// Claim the agent: of two restarts at once, one starts it.
 	claimed := false
 	a, err := s.update(ctx, id, func(a *avenv1.Agent) {

@@ -362,7 +362,7 @@ describe("agent profile cards", () => {
     expect(d.profiles.get("go-reviewer")?.kind).toBe("codex");
   });
 
-  it("a replacing card lists what changes; Edit in Agents opens the editor prefilled and unsaved", async () => {
+  it("a replacing card lists what changes; Edit template opens the editor prefilled and unsaved", async () => {
     const { d } = seeded();
     d.addProfile({ name: "pr-reviewer", kind: "claude-code", model: "opus", systemPrompt: "Review the diff." });
     storedCard(d, {
@@ -377,8 +377,8 @@ describe("agent profile cards", () => {
     const c = within(await card("Replace agent profile pr-reviewer"));
     expect(c.getByText(/Replaces the saved profile/).textContent).toBe("Replaces the saved profile pr-reviewer:");
     expect(c.getByRole("list", { name: "Changes" }).textContent).toBe("Model: opus → sonnet");
-    fireEvent.click(c.getByRole("button", { name: "Edit in Agents" }));
-    const form = within(await within(main()).findByRole("form", { name: "Agent settings" }));
+    fireEvent.click(c.getByRole("button", { name: "Edit template" }));
+    const form = within(await within(main()).findByRole("form", { name: "Template settings" }));
     await waitFor(() => expect((form.getByDisplayValue("sonnet") as HTMLInputElement).value).toBe("sonnet"));
     expect(within(main()).getByText(/Aven's proposed changes, not saved yet/)).toBeTruthy();
     // Nothing saved, and the card still waits.
@@ -387,19 +387,19 @@ describe("agent profile cards", () => {
     expect(c.getByText("Waiting for you")).toBeTruthy();
   });
 
-  it("Edit in Agents on a new profile opens a new agent prefilled; Dismiss saves nothing", async () => {
+  it("Edit template on a new profile opens a new template prefilled; Dismiss saves nothing", async () => {
     const { d } = seeded();
     storedCard(d, newCard);
     start(d);
     await loaded();
     await openPanel();
     const c = within(await card("Create agent profile go-reviewer"));
-    fireEvent.click(c.getByRole("button", { name: "Edit in Agents" }));
+    fireEvent.click(c.getByRole("button", { name: "Edit template" }));
     const m = within(main());
     await m.findByRole("heading", { level: 2, name: "go-reviewer" });
     expect(m.getByDisplayValue("go-reviewer")).toBeTruthy();
     expect(m.getByText("· Not saved yet")).toBeTruthy();
-    expect(m.getByText("Aven's proposed agent, not saved yet.")).toBeTruthy();
+    expect(m.getByText("Aven's proposed template, not saved yet.")).toBeTruthy();
     fireEvent.click(c.getByRole("button", { name: "Dismiss" }));
     await c.findByText("Dismissed. Nothing was saved.");
     expect(d.callsOf("saveAgentProfile")).toHaveLength(0);
@@ -414,7 +414,7 @@ describe("agent profile cards", () => {
     await loaded();
     await openPanel();
     const c = within(await card("Create agent profile go-reviewer"));
-    fireEvent.click(c.getByRole("button", { name: "Edit in Agents" }));
+    fireEvent.click(c.getByRole("button", { name: "Edit template" }));
     const m = within(main());
     await m.findByText("· Not saved yet");
     fireEvent.click(c.getByRole("button", { name: "Save" }));

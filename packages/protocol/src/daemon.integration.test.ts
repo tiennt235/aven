@@ -746,7 +746,21 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect([a.instant, a.worktreeId, a.profile]).toEqual([true, "", "machine-wide"]);
     expect(a.cwd).toBe((await client.getInfo()).homeDir);
     expect((await client.listAgents({ instant: true })).map((x) => x.id)).toContain(a.id);
+    // A bot: one runs per template on the machine.
+    await expect(client.startAgent({ profile: "machine-wide", kind: "claude-code", instant: true, cwd: "" })).rejects.toMatchObject({
+      code: ErrorCode.ALREADY_EXISTS,
+      message: expect.stringContaining(`template machine-wide already runs on this machine as agent ${a.id}`),
+    });
     await client.stopAgent(a.id);
+    // Once it ended, the template starts again.
+    for (let i = 0; i < 100; i++) {
+      const st = (await client.listAgents({ instant: true })).find((x) => x.id === a.id)?.status;
+      if (st === AgentStatus.DONE || st === AgentStatus.ERROR) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const again = await client.startAgent({ profile: "machine-wide", kind: "claude-code", instant: true, cwd: "" });
+    expect(again.id).not.toBe(a.id);
+    await client.stopAgent(again.id);
     await client.deleteAgentProfile("machine-wide");
   });
   it.skipIf(win)("starts Claude Code skipping permission prompts as the machine setting says", async () => {

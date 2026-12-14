@@ -163,7 +163,7 @@ export function ActionCard({
             Save
           </button>
           <button type="button" className="btn small-btn" disabled={state === "running" || !profile.profile || !onEditProfile} onClick={() => onEditProfile?.(a, profile)}>
-            Edit in Agents
+            Edit template
           </button>
           <IconButton icon={X} iconSize={ICON.sm} label="Dismiss" disabled={state === "running"} onClick={() => onResolve(a, false)} />
           <span className="asst-card-note">{state === "running" ? "Saving…" : "Nothing is saved until you click Save."}</span>
@@ -320,7 +320,7 @@ export function FetchCard({ action: a, error, onResolve }: { action: AssistantAc
   );
 }
 
-/** What a save_agent_profile card's Save and Edit in Agents do. */
+/** What a save_agent_profile card's Save and Edit template do. */
 export interface ProfileCardHandlers {
   /** Save the proposed profile on the action's machine, then mark the card done. */
   onSaveProfile?: (a: AssistantAction, p: ProfileProposal) => void;

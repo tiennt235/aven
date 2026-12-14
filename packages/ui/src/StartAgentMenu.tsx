@@ -107,7 +107,7 @@ export function StartAgentMenu({
                     onStartWithProfile();
                   }}
                 >
-                  <span className="grow">Start a saved agent…</span>
+                  <span className="grow">Start from a template…</span>
                 </MenuItem>
               </>
             ) : null}

@@ -137,6 +137,9 @@ type Service struct {
 	pending map[string]*pendingStart
 
 	spoolMu sync.Mutex // one ReplaySpool at a time
+	// botMu: one machine-wide agent (a bot) per profile; held from the
+	// check to the row's insert or claim, so two starts cannot both pass.
+	botMu sync.Mutex
 	now     func() time.Time
 	// shuttingDown: the daemon is stopping (Shutdown), so sessions that end
 	// now end with it and are not the agents' own exits.
@@ -429,6 +432,14 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	}
 	if !s.kinds.installed(ctx, k.id) {
 		return nil, rpc.InvalidArgument("%s is not installed (%q not found on PATH)", k.name, k.command)
+	}
+	// A profile started machine-wide is a bot: one runs per profile at a time.
+	if req.GetInstant() && prof != nil {
+		s.botMu.Lock()
+		defer s.botMu.Unlock()
+		if err := s.botFree(ctx, prof.GetName(), ""); err != nil {
+			return nil, err
+		}
 	}
 
 	now := s.now().UnixMilli()
@@ -901,6 +912,35 @@ func (s *Service) finish(ctx context.Context, id, sessionID, detail string, st a
 
 // live reports whether a's CLI may still be running: its status is not
 // final, or it is an ERROR a StopFailure hook set.
+// botFree returns an ALREADY_EXISTS error naming the running bot of
+// profile (a live machine-wide agent started from it), other than except.
+// The caller holds botMu.
+func (s *Service) botFree(ctx context.Context, profile, except string) error {
+	var id string
+	rows, err := s.db.QueryContext(ctx, `SELECT `+agentCols+` FROM agents WHERE instant = 1 AND profile = ? AND id != ?`, profile, except)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		a, err := scanAgent(rows)
+		if err != nil {
+			return err
+		}
+		if s.live(a) {
+			id = a.Id
+			break
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if id != "" {
+		return rpc.AlreadyExists("template %s already runs on this machine as agent %s; open it, or stop it before starting another", profile, id)
+	}
+	return nil
+}
+
 func (s *Service) live(a *avenv1.Agent) bool {
 	return !isFinal(a.Status) || a.Status == avenv1.AgentStatus_AGENT_STATUS_ERROR && s.hookFailed(a.Id)
 }

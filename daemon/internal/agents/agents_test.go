@@ -744,3 +744,55 @@ func TestStartAutoClose(t *testing.T) {
 		}
 	}
 }
+
+// A profile started machine-wide is a bot: a second start of the same
+// profile on the machine, or a restart of an ended one, is refused with
+// ALREADY_EXISTS naming the running one, while it runs. Worktree starts of
+// the profile and other profiles are not limited; once the bot ends, the
+// profile starts again.
+func TestHandlersOneBotPerProfile(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	for _, name := range []string{"helper", "other"} {
+		if _, err := f.svc.SaveProfile(&avenv1.AgentProfile{Name: name, Kind: KindClaudeCode}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := rpc.NewTestServer(t)
+	f.svc.Register(srv)
+	c := rpc.StartTest(t, srv)
+	start := func(req *avenv1.StartAgentRequest) *avenv1.ServerFrame {
+		return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StartAgent{StartAgent: req}})
+	}
+
+	first := start(&avenv1.StartAgentRequest{Profile: "helper", Instant: true}).GetAgent()
+	if first == nil || first.SessionId == "" {
+		t.Fatal("first bot did not start")
+	}
+	r := start(&avenv1.StartAgentRequest{Profile: "helper", Instant: true})
+	if r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS || !strings.Contains(r.GetError().GetMessage(), first.Id) {
+		t.Fatalf("second bot: %v", r)
+	}
+	if a := start(&avenv1.StartAgentRequest{Profile: "other", Instant: true}).GetAgent(); a == nil {
+		t.Fatal("another profile's bot was refused")
+	}
+	if a := start(&avenv1.StartAgentRequest{Profile: "helper", WorktreeId: "wt"}).GetAgent(); a == nil {
+		t.Fatal("the profile in a worktree was refused")
+	}
+
+	// Ended: the profile starts again; the old bot cannot come back beside the new one.
+	f.terms.exit(first.SessionId, 0)
+	f.waitStatus(t, first.Id, avenv1.AgentStatus_AGENT_STATUS_DONE)
+	second := start(&avenv1.StartAgentRequest{Profile: "helper", Instant: true}).GetAgent()
+	if second == nil {
+		t.Fatal("bot did not start after the first ended")
+	}
+	if r := restartCall(c, first.Id, false); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS {
+		t.Fatalf("restart beside a running bot: %v", r)
+	}
+	f.terms.exit(second.SessionId, 0)
+	f.waitStatus(t, second.Id, avenv1.AgentStatus_AGENT_STATUS_DONE)
+	if r := restartCall(c, first.Id, false); r.GetAgent() == nil {
+		t.Fatalf("restart with no bot running: %v", r)
+	}
+}

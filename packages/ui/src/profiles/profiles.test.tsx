@@ -219,13 +219,13 @@ const EMPTY = /^None on this machine yet\.$/;
 
 /** Opens New and picks an item by its accessible name. */
 async function newFrom(item: string | RegExp) {
-  fireEvent.click(await screen.findByRole("button", { name: "New agent" }));
-  fireEvent.click(within(screen.getByRole("menu", { name: "New agent" })).getByRole("menuitem", { name: item }));
+  fireEvent.click(await screen.findByRole("button", { name: "New template" }));
+  fireEvent.click(within(screen.getByRole("menu", { name: "New template" })).getByRole("menuitem", { name: item }));
 }
 
 /** The editor's form (its sections); Save is in the editor's head, outside it. */
-const editor = () => screen.getByRole("form", { name: "Agent settings" });
-const saveButton = () => within(screen.getByRole("region", { name: "Agent" })).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+const editor = () => screen.getByRole("form", { name: "Template settings" });
+const saveButton = () => within(screen.getByRole("region", { name: "Template" })).getByRole("button", { name: "Save" }) as HTMLButtonElement;
 const pickKind = (name: RegExp) => fireEvent.click(within(screen.getByRole("radiogroup", { name: "Provider" })).getByRole("radio", { name }));
 const kinds = [
   create(AgentKindSchema, { id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.4", skipPermissionsFlag: "--dangerously-skip-permissions", permissions: [AgentPermission.ASK, AgentPermission.ACCEPT_EDITS, AgentPermission.AUTO, AgentPermission.FULL] }),
@@ -238,10 +238,10 @@ describe("ProfilesPanel", () => {
     const c = new FakeProfiles("reviewer", "ci-fixer");
     c.files.set(`${DIR}/broken.yaml`, "kind: [\n");
     render(<ProfilesPanel client={c} />);
-    const list = await screen.findByRole("complementary", { name: "Agents" });
+    const list = await screen.findByRole("complementary", { name: "Templates" });
     await within(list).findByText("ci-fixer");
-    expect(within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New agent", "CFci-fixerClaude Code", "REreviewerClaude Code"]);
-    expect(within(screen.getByRole("status", { name: "Agents that failed to load" })).getByText(/^broken\.yaml: yaml:/)).toBeTruthy();
+    expect(within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["New template", "CFci-fixerClaude Code", "REreviewerClaude Code"]);
+    expect(within(screen.getByRole("status", { name: "Templates that failed to load" })).getByText(/^broken\.yaml: yaml:/)).toBeTruthy();
   });
 
   it("creates an agent from the sections, previews it and deletes it", async () => {
@@ -290,7 +290,7 @@ describe("ProfilesPanel", () => {
     expect(within(preview).getByRole("list", { name: "Warnings" }).textContent).toContain("mcp_servers are ignored");
     expect(within(preview).getByText("/data/agents/agt_preview/mcp.json")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete template" }));
     expect(screen.getByRole("alert").textContent).toContain("Its file and its memory go");
     fireEvent.click(screen.getByRole("button", { name: "Delete gem" }));
     await screen.findByText(EMPTY);
@@ -323,7 +323,7 @@ describe("ProfilesPanel", () => {
     expect(yaml.value).toBe("name: reviewer\nkind: claude-code\n");
     fireEvent.change(yaml, { target: { value: "kind: [\n" } });
     fireEvent.click(screen.getByRole("button", { name: "Save YAML" }));
-    await screen.findByRole("status", { name: "Agents that failed to load" });
+    await screen.findByRole("status", { name: "Templates that failed to load" });
     expect(c.files.get(`${DIR}/reviewer.yaml`)).toBe("kind: [\n");
   });
 
@@ -331,8 +331,8 @@ describe("ProfilesPanel", () => {
     const c = new FakeProfiles();
     render(<ProfilesPanel client={c} />);
     await screen.findByText(EMPTY);
-    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
-    const menu = screen.getByRole("menu", { name: "New agent" });
+    fireEvent.click(screen.getByRole("button", { name: "New template" }));
+    const menu = screen.getByRole("menu", { name: "New template" });
     expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
       "Blank",
       "reviewerReviews the branch without editing",
@@ -365,9 +365,17 @@ describe("ProfilesPanel", () => {
       systemPrompt: "You are a code reviewer.",
       initialPrompt: "Review the changes on this branch.",
     });
-    // Templates stay templates: the menu still offers them.
-    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem")).toHaveLength(3);
+    // Examples stay examples: the menu still offers them, after a copy of the saved template.
+    fireEvent.click(screen.getByRole("button", { name: "New template" }));
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
+      "Blank",
+      "my-reviewerReviews the branch without editing",
+      "reviewerReviews the branch without editing",
+      "ci-fixerFixes a failing CI job",
+    ]);
+    // A copy starts under a free name with the same settings.
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /^my-reviewer/ }));
+    expect(field(editor(), "Name").value).toBe("my-reviewer-2");
   });
 
   it("switching templates starts the editor over, and Blank clears it", async () => {
@@ -388,7 +396,7 @@ describe("ProfilesPanel", () => {
 
   it("reaches the New menu from the keyboard", async () => {
     render(<ProfilesPanel client={new FakeProfiles()} />);
-    const button = await screen.findByRole("button", { name: "New agent" });
+    const button = await screen.findByRole("button", { name: "New template" });
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
@@ -408,9 +416,9 @@ describe("ProfilesPanel", () => {
     const c = new FakeProfiles();
     c.templates = new AvenError(ErrorCode.UNIMPLEMENTED, "unknown call");
     render(<ProfilesPanel client={c} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New template" }));
     const menu = screen.getByRole("menu");
-    await within(menu).findByText(/Templates did not load: unknown call/);
+    await within(menu).findByText(/Examples did not load: unknown call/);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Blank" }));
     expect(field(editor(), "Name").value).toBe("");
   });
@@ -418,8 +426,10 @@ describe("ProfilesPanel", () => {
   it("will not let a new agent take an existing name", async () => {
     const c = new FakeProfiles("reviewer");
     render(<ProfilesPanel client={c} />);
-    await within(await screen.findByRole("complementary", { name: "Agents" })).findByText("reviewer");
-    await newFrom(/^reviewer/);
+    await within(await screen.findByRole("complementary", { name: "Templates" })).findByText("reviewer");
+    // The example named like the saved one (the second "reviewer" item; the first is the saved one's copy).
+    fireEvent.click(await screen.findByRole("button", { name: "New template" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "New template" })).getAllByRole("menuitem", { name: /^reviewer/ }).at(-1)!);
     const form = editor();
     const name = field(form, "Name");
     const error = within(form).getByRole("alert");
@@ -477,7 +487,7 @@ describe("ProfilesPanel", () => {
   });
 });
 
-describe("Agent sections", () => {
+describe("Template sections", () => {
   async function openReviewer(c: FakeProfiles, props: Partial<Parameters<typeof ProfilesPanel>[0]> = {}) {
     render(<ProfilesPanel client={c} kinds={kinds} {...props} />);
     fireEvent.click(await screen.findByRole("button", { name: /reviewer/ }));
@@ -626,18 +636,18 @@ describe("Agent sections", () => {
   it("returns focus to Delete when the delete confirm is cancelled", async () => {
     const c = new FakeProfiles("reviewer");
     await openReviewer(c);
-    fireEvent.click(screen.getByRole("button", { name: "Delete agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete template" }));
     const cancel = screen.getByRole("button", { name: "Cancel" });
     expect(document.activeElement).toBe(cancel);
     fireEvent.click(cancel);
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete agent" })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete template" })));
     expect(c.profiles.size).toBe(1);
   });
 
   it("jumps to a section from the index", async () => {
     const c = new FakeProfiles("reviewer");
     await openReviewer(c);
-    const index = screen.getByRole("navigation", { name: "Agent sections" });
+    const index = screen.getByRole("navigation", { name: "Template sections" });
     expect(within(index).getAllByRole("link").map((a) => a.textContent)).toEqual(["Identity", "Provider", "Soul", "Prompt", "Skills", "MCP servers", "Memory", "Permission", "Advanced"]);
     fireEvent.click(within(index).getByRole("link", { name: "Memory" }));
     expect(document.activeElement?.id).toBe("agent-section-memory");
@@ -652,14 +662,14 @@ describe("StartWithProfile", () => {
     const c = new FakeProfiles("reviewer", "ci-fixer");
     const started = vi.fn();
     render(<StartWithProfile client={c} worktreeId="wt_feat" onStarted={started} />);
-    const form = await screen.findByRole("form", { name: "Start a saved agent" });
+    const form = await screen.findByRole("form", { name: "Start from a template" });
     const wt = within(form).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement;
     await waitFor(() => expect(wt.options).toHaveLength(3));
     // The machine first, then the main checkout; the given worktree is preselected (opened from a worktree).
     expect([...wt.options].map((o) => o.textContent)).toEqual(["This machine · home folder", "aven / main", "aven / feat"]);
     expect(wt.value).toBe("wt_feat");
 
-    fireEvent.change(within(form).getByRole("combobox", { name: "Agent" }), { target: { value: "reviewer" } });
+    fireEvent.change(within(form).getByRole("combobox", { name: "Template" }), { target: { value: "reviewer" } });
     fireEvent.change(within(form).getByLabelText("Task for this run (optional)"), { target: { value: "  look at auth  " } });
     fireEvent.click(within(form).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(started).toHaveBeenCalledTimes(1));
@@ -671,12 +681,12 @@ describe("StartWithProfile", () => {
     const c = new FakeProfiles("memory-cleanup");
     const started = vi.fn();
     render(<StartWithProfile client={c} profile="memory-cleanup" machine={{ name: "delulu", host: true }} onStarted={started} />);
-    const form = await screen.findByRole("form", { name: "Start a saved agent" });
+    const form = await screen.findByRole("form", { name: "Start from a template" });
     const where = within(form).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement;
     await waitFor(() => expect(where.options).toHaveLength(3));
     expect(where.value).toBe(MACHINE_TARGET);
     expect(where.selectedOptions[0]!.textContent).toBe("This computer (delulu) · home folder");
-    expect(within(form).getByText(/Opens in the instant-session window/)).toBeTruthy();
+    expect(within(form).getByText(/a bot, listed under Agents/)).toBeTruthy();
     // Cmd/Ctrl+Enter in the task starts it.
     const task = within(form).getByLabelText("Task for this run (optional)");
     fireEvent.change(task, { target: { value: "free 2 GB" } });
@@ -695,7 +705,7 @@ describe("StartWithProfile", () => {
     const c = new FakeProfiles();
     c.put(create(AgentProfileSchema, { name: "reviewer", kind: "claude-code", path: `${DIR}/reviewer.yaml`, initialPrompt: "Review the branch.\nBe brief." }));
     render(<StartWithProfile client={c} />);
-    const form = await screen.findByRole("form", { name: "Start a saved agent" });
+    const form = await screen.findByRole("form", { name: "Start from a template" });
     const box = await within(form).findByText("Starting prompt, sent first");
     const details = box.closest("details")!;
     expect(details.open).toBe(false);
@@ -707,8 +717,8 @@ describe("StartWithProfile", () => {
 
   it("says nothing about a starting prompt when the profile has none", async () => {
     render(<StartWithProfile client={new FakeProfiles("ci-fixer")} />);
-    const form = await screen.findByRole("form", { name: "Start a saved agent" });
-    await waitFor(() => expect((within(form).getByRole("combobox", { name: "Agent" }) as HTMLSelectElement).value).toBe("ci-fixer"));
+    const form = await screen.findByRole("form", { name: "Start from a template" });
+    await waitFor(() => expect((within(form).getByRole("combobox", { name: "Template" }) as HTMLSelectElement).value).toBe("ci-fixer"));
     expect(within(form).queryByText(/starting prompt/i)).toBeNull();
     expect(within(form).getByText(/This run only, not saved/)).toBeTruthy();
   });
@@ -717,7 +727,7 @@ describe("StartWithProfile", () => {
     const c = new FakeProfiles();
     c.put(create(AgentProfileSchema, { name: "brancher", kind: "claude-code", path: `${DIR}/brancher.yaml`, newWorktree: true }));
     render(<StartWithProfile client={c} />);
-    const form = await screen.findByRole("form", { name: "Start a saved agent" });
+    const form = await screen.findByRole("form", { name: "Start from a template" });
     const where = within(form).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement;
     await waitFor(() => expect(where.value).toBe("wt_main"));
     expect(where.options[0]!.disabled).toBe(true);
@@ -725,6 +735,6 @@ describe("StartWithProfile", () => {
 
   it("says so when there are no saved agents", async () => {
     render(<StartWithProfile client={new FakeProfiles()} />);
-    await screen.findByText(/No agents yet/);
+    await screen.findByText(/No templates yet/);
   });
 });

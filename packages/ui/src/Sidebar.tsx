@@ -13,7 +13,7 @@ import {
   Server,
   Settings,
 } from "lucide-react";
-import { MachineState, TransferState, type Agent, type Dispatch, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
+import { AgentStatus, MachineState, TransferState, type Agent, type Dispatch, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
 import { AvenMark } from "./brand/AvenMark.js";
 import { DRAG_TYPE, getDragPayload, type DragPayload } from "./fileEnv.js";
@@ -21,12 +21,12 @@ import { NewWorktreeModal } from "./create/NewWorktreeModal.js";
 import { workerStatus } from "./orchestration/Workers.js";
 import { visibleEntries, workerRunning, worktreeTree } from "./orchestration/nesting.js";
 import { describeError } from "./errors.js";
-import { connectFailed, remoteLink, type RemoteLink } from "./fleet.js";
+import { connectFailed, HOST, remoteLink, type RemoteLink } from "./fleet.js";
 import { ProjectIcon } from "./projectIcon/index.js";
 import { useAddProject } from "./addProject/context.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
-import { worktreeBranch, worktreeLabel } from "./model.js";
+import { agentStatusText, worktreeBranch, worktreeLabel } from "./model.js";
 import { activityAge, activityFact, agentLines, useActivityClock, useMarkSeen, useSeenAgents, worktreeLead, type WorktreeLead } from "./worktreeActivity.js";
 import { projectWorktrees, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, sortedProjects, type Nav } from "./nav.js";
 import { moveFocus, useRoving } from "./primitives/focus.js";
@@ -37,6 +37,8 @@ import { IconButton } from "./primitives/IconButton.js";
 import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { Popover } from "./primitives/Popover.js";
 import { StatusMark } from "./primitives/StatusBadge.js";
+import { botName, type BotEntry } from "./bots/bots.js";
+import "./bots/bots.css";
 import { useTooltip } from "./primitives/Tooltip.js";
 import type { Store, StoreState } from "./store.js";
 import { TransfersPanel } from "./TransfersPanel.js";
@@ -67,6 +69,8 @@ export function Sidebar({
   update,
   onCopyPath,
   onDeleteWorktree,
+  bots = [],
+  onStopBot,
 }: {
   nav: Nav;
   hostStore: Store;
@@ -92,6 +96,10 @@ export function Sidebar({
   onCopyPath?: (path: string) => void;
   /** A worktree row's "Delete worktree…" (not for a main checkout): the confirm dialog. */
   onDeleteWorktree?: ((w: Worktree) => void) | undefined;
+  /** Running bots of every machine, listed under Agents (runningBots). */
+  bots?: BotEntry[];
+  /** A bot row's Stop; rejects with why not. */
+  onStopBot?: ((machine: string, agentId: string) => Promise<void>) | undefined;
 }) {
   const { view, machine, collapsed } = nav;
   const dest = destinationOf(view);
@@ -140,10 +148,11 @@ export function Sidebar({
           <DestItem
             icon={Bot}
             label="Agents"
-            active={view.kind === "agents"}
+            active={view.kind === "agents" || (collapsed && view.kind === "bot")}
             collapsed={collapsed}
             onClick={() => onView({ kind: "agents" })}
           />
+          {collapsed || bots.length === 0 ? null : <BotRows bots={bots} view={view} machineLabel={machineLabel} onView={onView} onStop={onStopBot} />}
           {collapsed ? (
             <ProjectsItem
               nav={nav}
@@ -890,6 +899,107 @@ export function worktreeFacts(w: Worktree, projectName: string, extra: readonly 
  * The start of a worktree row: the most urgent agent state (a spinner while
  * one works), else the branch or main-checkout glyph.
  */
+/**
+ * The running bots under Agents, like worktrees under a project: lead mark (spinner while it works, the state
+ * mark when it needs you or failed, else its template's monogram), name, the machine for a remote, last activity.
+ * A click opens the bot; the row menu (right click, Shift+F10) has Open and Stop.
+ */
+function BotRows({
+  bots,
+  view,
+  machineLabel,
+  onView,
+  onStop,
+}: {
+  bots: BotEntry[];
+  view: View;
+  machineLabel: (id: string) => string;
+  onView: (v: View) => void;
+  onStop?: ((machine: string, agentId: string) => Promise<void>) | undefined;
+}) {
+  const now = useActivityClock();
+  const [menu, setMenu] = useState<{ x: number; y: number; bot: BotEntry; row: HTMLElement } | null>(null);
+  const [error, setError] = useState("");
+  return (
+    <>
+      <ul className="tree nested bot-rows" aria-label="Running agents">
+        {bots.map((b) => {
+          const a = b.agent;
+          const name = botName(a);
+          const active = view.kind === "bot" && view.machine === b.machine && view.agentId === a.id;
+          const where = b.machine === HOST ? "" : machineLabel(b.machine);
+          const state = agentStatusText(a);
+          const age = activityAge(a.updatedAtUnixMs, now);
+          const working = a.status === AgentStatus.WORKING || a.status === AgentStatus.STARTING;
+          const loud = a.status === AgentStatus.NEEDS_INPUT || a.status === AgentStatus.ERROR;
+          return (
+            <li key={`${b.machine}/${a.id}`}>
+              <button
+                type="button"
+                className={`nav-row bot-row ${active ? "active" : ""}`}
+                aria-current={active ? "page" : undefined}
+                aria-label={`${name}${where ? ` on ${where}` : ""}: ${state}`}
+                title={`${name}${where ? ` on ${where}` : ""}: ${state}`}
+                onClick={() => onView({ kind: "bot", machine: b.machine, agentId: a.id })}
+                onContextMenu={(ev) => {
+                  ev.preventDefault();
+                  setMenu({ ...menuPoint(ev), bot: b, row: ev.currentTarget });
+                }}
+                onKeyDown={(ev) => {
+                  if (!((ev.shiftKey && ev.key === "F10") || ev.key === "ContextMenu")) return;
+                  ev.preventDefault();
+                  const r = ev.currentTarget.getBoundingClientRect();
+                  setMenu({ x: r.left + 24, y: r.bottom, bot: b, row: ev.currentTarget });
+                }}
+              >
+                <span className="branch-glyph wt-lead">
+                  {working ? (
+                    <span className="wt-spinner" aria-hidden />
+                  ) : loud ? (
+                    <StatusMark status={a.status} small decorative />
+                  ) : (
+                    <ProjectIcon name={name} size={14} />
+                  )}
+                </span>
+                <span className="grow ellipsis">{name}</span>
+                {where ? <span className="bot-machine">{where}</span> : null}
+                {age ? (
+                  <span className="wt-age" aria-hidden>
+                    {age}
+                  </span>
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+        {error ? (
+          <li className="form-error indent" role="alert">
+            {error}
+          </li>
+        ) : null}
+      </ul>
+      {menu ? (
+        <ContextMenu x={menu.x} y={menu.y} label={`Agent ${botName(menu.bot.agent)}`} onClose={() => (setMenu(null), menu.row.focus())}>
+          <MenuItem onClick={() => (setMenu(null), onView({ kind: "bot", machine: menu.bot.machine, agentId: menu.bot.agent.id }))}>Open</MenuItem>
+          <MenuItem
+            className="danger"
+            disabled={!onStop}
+            onClick={() => {
+              const { machine: m, agent } = menu.bot;
+              setMenu(null);
+              setError("");
+              menu.row.focus();
+              onStop?.(m, agent.id).catch((err: unknown) => setError(`Could not stop ${botName(agent)}: ${describeError(err)}`));
+            }}
+          >
+            Stop
+          </MenuItem>
+        </ContextMenu>
+      ) : null}
+    </>
+  );
+}
+
 function WorktreeLeadMark({ lead, isMain }: { lead: WorktreeLead | null; isMain: boolean }) {
   if (!lead) {
     return (

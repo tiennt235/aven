@@ -1,0 +1,118 @@
+/* Agents (running bots), the New menu and a bot's view. Shared tokens and classes from styles.css. */
+
+/* --- Agents page --- */
+.bots-page { max-width: 1080px; }
+.bots-head { display: flex; align-items: center; gap: 16px; margin: -8px 0 20px; }
+.bots-head p { margin: 0; flex: 1; min-width: 0; }
+.bots-head .bots-new { flex: none; }
+.bots-new { display: inline-flex; align-items: center; gap: 6px; }
+.bots-group + .bots-group { margin-top: 24px; }
+.bots-group-label {
+  margin: 0 0 8px; font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground);
+}
+.bots-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.bots-grid > li { display: flex; min-width: 0; }
+
+.bot-card {
+  position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0;
+  background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+.bot-card:hover { border-color: var(--border-strong); }
+.bot-card.waiting { background: var(--attention-bg); border-color: color-mix(in srgb, var(--attention) 45%, var(--border)); }
+.bot-card-open {
+  display: flex; flex-direction: column; gap: 8px; flex: 1; padding: 14px 16px 6px; border: 0; background: transparent;
+  color: var(--foreground); font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.bot-card-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.bot-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bot-card-head > .project-icon { flex: none; }
+.bot-card-name { font-size: var(--text-sm); font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-card-state {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto; flex: none;
+  font-size: var(--text-xs); color: var(--muted-foreground);
+}
+.bot-card.waiting .bot-card-state { color: var(--attention); font-weight: 500; }
+.bot-card-last {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: var(--text-sm); line-height: 1.45; color: var(--muted-foreground); min-height: calc(2 * 1.45em);
+}
+.bot-card-last.empty { font-style: italic; }
+.bot-card-foot { display: flex; align-items: center; gap: 8px; padding: 0 8px 6px 16px; min-height: 32px; }
+.bot-card-age { flex: 1; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+/* A remote's name beside a bot's: the instant window's machine chip. */
+.bot-machine {
+  flex: none; padding: 1px 5px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-elevated);
+  color: var(--muted-foreground); font-size: var(--text-2xs); font-weight: 400; line-height: 1.3; max-width: 120px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+}
+
+.bots-empty { max-width: 560px; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-elevated); }
+.bots-empty h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+.bots-empty p { margin: 6px 0 12px; font-size: var(--text-sm); color: var(--muted-foreground); max-width: 60ch; }
+
+/* --- New: a portal menu, above every panel; scrolls when the templates outgrow the window --- */
+.menu.bots-new-menu {
+  z-index: 70; right: auto; width: min(360px, calc(100vw - 16px));
+  max-height: min(520px, calc(100dvh - 96px)); overflow-y: auto; overscroll-behavior: contain;
+}
+.bots-new-menu .menu-item { align-items: center; }
+.bots-radio { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--control-border); }
+.bots-radio.on { border: 4px solid var(--aven-accent); }
+.bots-template { min-height: 44px; }
+.bots-template > .project-icon { flex: none; }
+.bots-template-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.bots-template-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bots-template-desc { font-size: var(--text-xs); color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bots-template-state { display: inline-flex; align-items: center; gap: 5px; flex: none; font-size: var(--text-xs); color: var(--muted-foreground); }
+.bots-template-state.running { color: var(--foreground); font-weight: 500; }
+
+/* --- A bot's view: fills the main area (flush), head over chat or terminal --- */
+.bot-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.bot-head {
+  display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex: none;
+  border-bottom: 1px solid var(--border); background: var(--surface-elevated);
+}
+.bot-head > .project-icon { flex: none; }
+.bot-back { margin-left: -6px; }
+.bot-head-text { min-width: 0; flex: 1; }
+.bot-head-text h1 {
+  display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-md); font-weight: 600; line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bot-head-text p {
+  display: flex; align-items: center; gap: 5px; margin: 0; font-size: var(--text-xs); color: var(--muted-foreground);
+  overflow: hidden; white-space: nowrap;
+}
+.bot-head-text p.attention-text { color: var(--attention); font-weight: 500; }
+.bot-head-detail { overflow: hidden; text-overflow: ellipsis; }
+.bot-head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.bot-switch label { gap: 5px; }
+.bot-stop { display: inline-flex; align-items: center; gap: 6px; }
+.bot-error { margin: 8px 16px 0; }
+.bot-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bot-body > .state-block { padding: 24px; }
+
+@media (max-width: 720px) {
+  /* The phone bar already names the page and holds the drawer: no lone back row. */
+  .main-header:has(+ .bots-page) { display: none; }
+  .bots-head { margin-top: 0; }
+  .bots-new { min-height: 44px; }
+  .bots-new-menu .menu-item { min-height: 44px; }
+  .bot-card-more { width: 44px; height: 44px; }
+  .bots-grid { grid-template-columns: minmax(0, 1fr); }
+  .bot-card-open { min-height: 44px; }
+  .bot-head { flex-wrap: wrap; padding: 8px 12px; row-gap: 6px; }
+  /* With the Chat/Terminal switch, the actions take their own row under the name. */
+  .bot-head:has(.bot-switch) .bot-head-actions { width: 100%; justify-content: space-between; }
+  .bot-switch label { min-height: 44px; }
+  .bot-stop { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-card { transition: none; }
+}
+
+/* --- Sidebar: running bots under Agents (nested like worktrees) --- */
+.bot-rows { margin: 0 0 4px; }
+.nav-row.bot-row { gap: 8px; }

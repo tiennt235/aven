@@ -662,12 +662,12 @@ describe("instant sessions", () => {
   });
 });
 
-/** The host with one instant terminal, and "delulu" connected, running a saved agent machine-wide (instant). */
+/** The host with one instant terminal, and "delulu" connected, running Claude Code machine-wide (instant; a template run there would be a bot, listed under Agents instead). */
 function withRemote() {
   const d = seeded();
   const remote = new FakeDaemon({ hostname: "delulu" });
   remote.setKinds([{ id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2.1.0" }]);
-  const agent = remote.addAgent({ worktreeId: "", kind: "claude-code", instant: true, cwd: "/home/ops", profile: "memory-cleanup", status: AgentStatus.WORKING }, "freeing memory\r\n");
+  const agent = remote.addAgent({ worktreeId: "", kind: "claude-code", instant: true, cwd: "/home/ops", status: AgentStatus.WORKING }, "freeing memory\r\n");
   // The two daemons number their sessions alike: the same id on this computer.
   const own = d.addSession({ worktreeId: "", instant: true, cwd: "/home/dev", title: "zsh", id: agent.sessionId, createdAtUnixMs: BigInt(Date.now() + 60_000) });
   const m = d.addMachine({ name: "delulu", target: { case: "ssh", value: { host: "delulu" } } }, remote);
@@ -684,8 +684,8 @@ describe("remote machines' instant sessions", () => {
     // They joined minimized like the host's, rather than opening the window unasked.
     expect(win()!.hidden).toBe(true);
     expect(tabNames()[0]).toContain("zsh");
-    expect(tabNames()[1]).toMatch(/^delulu.*memory-cleanup/);
-    expect(within(win()!).getByRole("button", { name: "Close memory-cleanup on delulu", hidden: true })).toBeTruthy();
+    expect(tabNames()[1]).toMatch(/^delulu.*Claude Code/);
+    expect(within(win()!).getByRole("button", { name: "Close Claude Code on delulu", hidden: true })).toBeTruthy();
     // The host's tab comes first though it started later, and the shared session id keeps two terminals.
     expect(agent.sessionId).toBe(own.id);
     expect(win()!.querySelectorAll(".terminal-pane")).toHaveLength(2);
@@ -721,9 +721,9 @@ describe("remote machines' instant sessions", () => {
     await waitFor(() => expect(win()!.hidden).toBe(false));
 
     // Keep running in background: the tab goes, the button's menu offers it back.
-    fireEvent.click(within(win()!).getByRole("button", { name: "Close memory-cleanup on delulu" }));
+    fireEvent.click(within(win()!).getByRole("button", { name: "Close Claude Code on delulu" }));
     let dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("memory-cleanup on delulu is still running");
+    expect(dialog.textContent).toContain("Claude Code on delulu is still running");
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep running in background" }));
     await waitFor(() => expect(tabNames()).toHaveLength(1));
     expect(within(await openMenu()).getByRole("menuitem", { name: "Show 1 session running in background" })).toBeTruthy();
@@ -731,7 +731,7 @@ describe("remote machines' instant sessions", () => {
     await waitFor(() => expect(tabNames()).toHaveLength(2));
 
     // Stop it: stop_agent goes to delulu, not to this computer; the tab goes once the session exits.
-    fireEvent.click(within(win()!).getByRole("button", { name: "Close memory-cleanup on delulu" }));
+    fireEvent.click(within(win()!).getByRole("button", { name: "Close Claude Code on delulu" }));
     dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Stop it" }));
     await waitFor(() => expect(remote.callsOf("stopAgent")).toHaveLength(1));

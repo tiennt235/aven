@@ -86,6 +86,7 @@ type daemon struct {
 	cmd    *exec.Cmd
 	sock   string
 	exited chan struct{}
+	log    *syncBuf
 }
 
 // startAvend runs bin as a daemon in a fresh home; it is killed (with its
@@ -102,6 +103,7 @@ func startAvend(t *testing.T, bin string, env ...string) *daemon {
 		"--worktree-root", filepath.Join(dir, "wt"), "--web-dir", dir)
 	d.cmd.Env = append(os.Environ(), append([]string{"AVEN_HOME=" + filepath.Join(dir, "home"), "HOME=" + dir, "AVEN_SKIP_SHELL_PATH=1"}, env...)...)
 	log := &syncBuf{}
+	d.log = log
 	d.cmd.Stdout, d.cmd.Stderr = log, log
 	if err := d.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -156,13 +158,18 @@ func (c *client) start(t *testing.T, f *avenv1.ClientFrame) uint64 {
 	t.Helper()
 	c.nextID++
 	f.Id = c.nextID
-	b, _ := proto.Marshal(f)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := c.ws.Write(ctx, websocket.MessageBinary, b); err != nil {
+	if err := c.send(f); err != nil {
 		t.Fatal(err)
 	}
 	return f.Id
+}
+
+// send writes f as it is (its id set).
+func (c *client) send(f *avenv1.ClientFrame) error {
+	b, _ := proto.Marshal(f)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return c.ws.Write(ctx, websocket.MessageBinary, b)
 }
 
 // next returns the next frame for call id; err when the connection drops.

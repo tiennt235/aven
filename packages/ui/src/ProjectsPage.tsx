@@ -5,7 +5,6 @@ import type { MachineEntry } from "./fleet.js";
 import { useAddProject } from "./addProject/context.js";
 import { useOpenProjectSetup } from "./create/ProjectSetup.js";
 import { IconButton } from "./primitives/IconButton.js";
-import { loadGraphPrefs, saveGraphPrefs } from "./graph/viewMode.js";
 import { ProjectIcon } from "./projectIcon/index.js";
 import { Icon, ICON } from "./icons.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
@@ -49,12 +48,15 @@ export function ProjectsPage({
   machine,
   machineLabel,
   onOpen,
+  onGraph,
 }: {
   entries: MachineEntry[];
   /** The machine Add project adds to by default (the sidebar's). */
   machine: string;
   machineLabel: (id: string) => string;
   onOpen: (machineId: string, worktreeId: string) => void;
+  /** A project's graph. */
+  onGraph: (machineId: string, projectId: string) => void;
 }) {
   const connected = entries.filter((e) => e.state.client);
   const addProject = useAddProject();
@@ -72,7 +74,7 @@ export function ProjectsPage({
       {connected.map((e) => (
         <section key={e.id} className="panel projects-panel" aria-label={multi ? `Projects on ${machineLabel(e.id)}` : "Projects"}>
           {multi ? <h2>{machineLabel(e.id)}</h2> : null}
-          <MachineProjects machine={e.id} state={e.state} onOpen={onOpen} />
+          <MachineProjects machine={e.id} state={e.state} onOpen={onOpen} onGraph={onGraph} />
         </section>
       ))}
       <section className="panel add-project-cta" aria-label="Add project">
@@ -87,7 +89,7 @@ export function ProjectsPage({
   );
 }
 
-function MachineProjects({ machine, state, onOpen }: { machine: string; state: StoreState; onOpen: (m: string, wt: string) => void }) {
+function MachineProjects({ machine, state, onOpen, onGraph }: { machine: string; state: StoreState; onOpen: (m: string, wt: string) => void; onGraph: (m: string, p: string) => void }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const roving = useRovingRows<HTMLTableSectionElement>();
   const projects = sortedProjects(state);
@@ -112,7 +114,7 @@ function MachineProjects({ machine, state, onOpen }: { machine: string; state: S
         </thead>
         <tbody {...roving}>
           {projects.map((p) => (
-            <ProjectRows key={p.id} machine={machine} state={state} project={p} open={open.has(p.id)} onToggle={() => toggle(p.id)} onOpen={onOpen} />
+            <ProjectRows key={p.id} machine={machine} state={state} project={p} open={open.has(p.id)} onToggle={() => toggle(p.id)} onOpen={onOpen} onGraph={onGraph} />
           ))}
         </tbody>
       </table>
@@ -127,6 +129,7 @@ function ProjectRows({
   open,
   onToggle,
   onOpen,
+  onGraph,
 }: {
   machine: string;
   state: StoreState;
@@ -134,6 +137,7 @@ function ProjectRows({
   open: boolean;
   onToggle: () => void;
   onOpen: (m: string, wt: string) => void;
+  onGraph: (m: string, p: string) => void;
 }) {
   const openSetup = useOpenProjectSetup();
   const wts = projectWorktrees(state, p.id);
@@ -187,12 +191,8 @@ function ProjectRows({
           {wts[0] ? (
             <IconButton
               icon={Waypoints}
-              label={`${p.name} graph: its terminals and agents`}
-              onClick={() => {
-                const key = `${machine}/${p.id}`;
-                saveGraphPrefs(key, { ...loadGraphPrefs(key), mode: "graph" });
-                onOpen(machine, wts[0]!.id);
-              }}
+              label={`${p.name} graph: its worktrees, agents and workers`}
+              onClick={() => onGraph(machine, p.id)}
             />
           ) : null}
           <IconButton icon={Settings2} label={`${p.name} settings (setup script)`} onClick={() => openSetup(machine, p.id)} />

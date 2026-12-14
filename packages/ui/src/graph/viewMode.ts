@@ -1,22 +1,20 @@
 import { useCallback, useState } from "react";
 
 /**
- * Terminals or Graph, and the graph's scope, per project per device
- * (localStorage `aven.graphView`: {"<machine>/<project id>": prefs}, the
- * last 50).
+ * The project graph's view choices, per project per device (localStorage
+ * `aven.graphView`: {"<machine>/<project id>": prefs}, the last 50): the List
+ * view instead of the drawing, and the worktree cards closed to their header.
  */
-export type WorktreeMode = "terminals" | "graph";
-export type GraphScope = "project" | "worktree";
 export interface GraphPrefs {
-  mode: WorktreeMode;
-  scope: GraphScope;
-  /** The List view instead of the drawing. */
-  list: boolean;
+  /** Unset until chosen: phones then open on the list, wider windows on the drawing. */
+  list?: boolean;
+  /** Worktree ids whose cards show their header only. */
+  closed: string[];
 }
 
 const KEY = "aven.graphView";
 const KEEP = 50;
-export const defaultPrefs: GraphPrefs = { mode: "terminals", scope: "project", list: false };
+export const defaultPrefs: GraphPrefs = { closed: [] };
 
 function readAll(): Record<string, Partial<GraphPrefs>> {
   try {
@@ -30,9 +28,8 @@ function readAll(): Record<string, Partial<GraphPrefs>> {
 export function loadGraphPrefs(key: string): GraphPrefs {
   const v = readAll()[key] ?? {};
   return {
-    mode: v.mode === "graph" ? "graph" : "terminals",
-    scope: v.scope === "worktree" ? "worktree" : "project",
-    list: v.list === true,
+    ...(typeof v.list === "boolean" ? { list: v.list } : {}),
+    closed: Array.isArray(v.closed) ? v.closed.filter((x): x is string => typeof x === "string").slice(-500) : [],
   };
 }
 

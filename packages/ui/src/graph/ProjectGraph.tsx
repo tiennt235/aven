@@ -1,4 +1,4 @@
-import { ArrowUpRight, ListTree, Maximize, Minus, Plus, ScanText, Sparkles, Square, UserRound, X } from "lucide-react";
+import { ChevronRight, ListTree, Maximize, Minus, Plus } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -8,20 +8,20 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
-import { AgentStatus, SessionState, type Project, type Worktree } from "@aven/protocol";
+import { AgentStatus, type Project } from "@aven/protocol";
 import { IconButton } from "../primitives/IconButton.js";
 import { StatusMark } from "../primitives/StatusBadge.js";
 import { Icon, ICON } from "../icons.js";
-import { BrandMark, KindIcon } from "../kinds/kindIcons.js";
-import { age, sessionLabel, worktreeLabel, worktreeOrder } from "../model.js";
-import type { Store, StoreState } from "../store.js";
-import { useAction } from "../useAction.js";
-import { buildGraph, isSource, relationWords, stateWords, type Graph, type GraphEdge, type GraphNode } from "./model.js";
-import { edgeEntries, edgeMid, edgePath, layout, type Rect } from "./layout.js";
-import { MorphLayer, MORPH_MS, type MorphPair } from "./morph.js";
-import type { GraphPrefs } from "./viewMode.js";
+import { KindIcon } from "../kinds/kindIcons.js";
+import { age, worktreeBranch, worktreeLabel } from "../model.js";
+import type { StoreState } from "../store.js";
+import { useSeenAgents, worktreeLead } from "../worktreeActivity.js";
+import { WorktreeLeadMark } from "../WorktreeLeadMark.js";
+import { stateWords, type GraphNode } from "./model.js";
+import { CARD_HEAD, GAP_X, GAP_X_NARROW, ITEM_H, ITEM_H_NARROW, cardHeight, cardLayout, linkBranch, linkPath, type Point, type Rect } from "./layout.js";
+import { cardCounts, buildWorktreeGraph, type Card, type Link, type LinkMessage } from "./worktreeGraph.js";
+import { useGraphPrefs } from "./viewMode.js";
 import "./graph.css";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -30,11 +30,15 @@ const MAX_K = 2;
 const FIT_PAD = 32;
 /** Fit to view (the button, 0) shrinks to this at most; the opening view is always at 100%. */
 const FIT_MIN_K = 0.5;
-/** How long an interaction's pulse and highlight last. */
+/** The opening view shrinks to fit only this far; below it, it opens at 100% from the top left. */
+const OPEN_MIN_K = 0.85;
+/** A message's dot travels this long; the link and the message stay marked this long. */
 const PULSE_MS = 900;
 const HIGHLIGHT_MS = 1200;
-/** A node closed on purpose stays muted this long, then leaves. */
-const LEAVE_MS = 2400;
+/** Messages written along a link: the newest ones. */
+const SHOWN_MESSAGES = 2;
+/** A new card grows in this long. */
+const GROW_MS = 300;
 
 interface View {
   x: number;
@@ -43,95 +47,77 @@ interface View {
 }
 
 export interface ProjectGraphProps {
-  store: Store;
   state: StoreState;
-  project: Project | undefined;
-  /** The worktree the view belongs to (the scope filter's "this worktree"). */
-  worktree: Worktree;
-  prefs: GraphPrefs;
-  onPrefs: (patch: Partial<GraphPrefs>) => void;
-  /** Pane rects (by session id, relative to the graph's root) to morph from; set on a switch from Terminals. */
-  morphFrom?: ReadonlyMap<string, Rect>;
-  /** Open a node's terminal: back to Terminals with its tab in front. */
-  onOpen: (node: GraphNode) => void;
-  /** The Terminals | Graph switch: the bar's end on a desktop, its second row's start on a phone. */
-  switcher: ReactNode;
-  /** The worktree details toggle, at the bar's end. */
-  panelToggle: ReactNode;
+  project: Project;
+  /** Where the view choices are kept: `<machine>/<project id>`. */
+  prefsKey: string;
   narrow: boolean;
+  /** A worktree's card was chosen: its view. */
+  onOpenWorktree: (worktreeId: string) => void;
+  /** An agent or terminal was chosen: its terminal, in its worktree. */
+  onOpenSession: (worktreeId: string, sessionId: string) => void;
 }
+
+/** One thing that takes focus in the drawing: a card's header or one of its rows. */
+type Stop = { card: string; node?: string };
+const stopKey = (s: Stop) => (s.node ? `${s.card}|${s.node}` : s.card);
 
 /**
  * The project graph (DESIGN.md, Project graph): the project's worktrees as
- * bands, its terminals and agents as nodes placed by who opened whom, the
- * sources that act on them on the left, typed edges, a pulse per live
- * interaction, and the focused node's details beside it.
+ * cards, each listing its agents and terminals (open or closed per card),
+ * and between them the workers coordinators started, with each worker's task,
+ * state and latest messages along its link; a dot travels a link when a
+ * message is sent. The same from anywhere in the project.
  */
-export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, morphFrom, onOpen, switcher, panelToggle, narrow }: ProjectGraphProps) {
+export function ProjectGraph({ state, project, prefsKey, narrow, onOpenWorktree, onOpenSession }: ProjectGraphProps) {
   const reduced = useMediaQuery(REDUCED);
-  const wts = useMemo(() => [...state.worktrees.values()].filter((w) => w.projectId === worktree.projectId).sort(worktreeOrder), [state.worktrees, worktree.projectId]);
-  const graph = useMemo(
-    () =>
-      buildGraph({
-        worktrees: wts,
-        sessions: state.sessions.values(),
-        agents: state.agents.values(),
-        dispatches: state.dispatches.values(),
-        messages: state.messages.values(),
-        interactions: state.interactions,
-        only: prefs.scope === "worktree" ? worktree.id : undefined,
-      }),
-    [wts, state.sessions, state.agents, state.dispatches, state.messages, state.interactions, prefs.scope, worktree.id],
-  );
-  const leaving = useLeaving(graph, prefs.scope);
-  const shown = useMemo(() => [...graph.nodes, ...leaving.map((l) => l.node)], [graph.nodes, leaving]);
+  const [prefs, setPrefs] = useGraphPrefs(prefsKey);
+  // Phones open on the list (the drawing needs panning to see who waits on whom) until the user picks.
+  const listOn = prefs.list ?? narrow;
+  const itemH = narrow ? ITEM_H_NARROW : ITEM_H;
+  const seen = useSeenAgents();
+  const graph = useMemo(() => buildWorktreeGraph(state, project.id), [state, project.id]);
+  const closed = useMemo(() => new Set(prefs.closed), [prefs.closed]);
+  const isOpen = useCallback((c: Card) => !closed.has(c.worktree.id), [closed]);
+  const toggle = (wt: string) => setPrefs({ closed: closed.has(wt) ? prefs.closed.filter((x) => x !== wt) : [...prefs.closed, wt] });
   const placed = useMemo(
-    () => layout(shown, graph.edges, wts.map((w) => w.id)),
-    [shown, graph.edges, wts],
+    () =>
+      cardLayout(
+        graph.cards.map((c) => ({ id: c.worktree.id, depth: c.depth, ...(c.parent ? { parent: c.parent } : {}), h: cardHeight(c.items.length, isOpen(c), itemH) })),
+        narrow ? GAP_X_NARROW : GAP_X,
+      ),
+    [graph.cards, isOpen, narrow, itemH],
   );
-  const byId = useMemo(() => new Map(shown.map((n) => [n.id, n])), [shown]);
-  const entries = useMemo(() => edgeEntries(graph.edges, placed.nodes), [graph.edges, placed.nodes]);
-  const nameOf = useCallback((id: string) => byId.get(id)?.title ?? "", [byId]);
-  const wtName = (id?: string) => {
-    const w = id ? state.worktrees.get(id) : undefined;
-    return w ? worktreeLabel(w, project?.name) : "";
+  const cardOf = useMemo(() => new Map(graph.cards.map((c) => [c.worktree.id, c])), [graph.cards]);
+  const name = (wt: string) => {
+    const w = state.worktrees.get(wt);
+    return w ? worktreeLabel(w, project.name) : "";
   };
 
-  // --- selection, focus and the details ---
-  const [selected, setSelected] = useState<string | undefined>(undefined);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const firstPick = useMemo(() => {
-    const content = graph.nodes.filter((n) => !isSource(n.id));
-    return (content.find((n) => n.state === "needs-input") ?? content.find((n) => !n.parent) ?? content[0])?.id;
-  }, [graph.nodes]);
-  const sel = selected && byId.has(selected) ? selected : narrow ? undefined : firstPick;
-  const focusFirst = firstPick;
-  const [focusId, setFocusId] = useState<string | undefined>(undefined);
-  const tabStop = focusId && byId.has(focusId) ? focusId : (sel ?? shown[0]?.id);
+  /** Where a link leaves (the coordinator's row while its card is open, else the card's header) and arrives. */
+  const ends = (l: Link): { a: Point; b: Point } | null => {
+    const from = placed.cards.get(l.from);
+    const to = placed.cards.get(l.to);
+    const fc = cardOf.get(l.from);
+    if (!from || !to || !fc) return null;
+    let ay = from.y + CARD_HEAD / 2;
+    const i = l.fromNode && isOpen(fc) ? fc.items.findIndex((it) => it.node.id === l.fromNode) : -1;
+    if (i >= 0) ay = from.y + CARD_HEAD + i * itemH + itemH / 2;
+    return { a: { x: from.x + from.w, y: ay }, b: { x: to.x, y: to.y + CARD_HEAD / 2 } };
+  };
 
   // --- pan and zoom ---
   const canvas = useRef<HTMLDivElement>(null);
-  const root = useRef<HTMLElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const viewRef = useRef(view);
   viewRef.current = view;
   const userMoved = useRef(false);
-  const fitView = useCallback((): View | null => {
-    const el = canvas.current;
-    if (!el) return null;
-    const cw = el.clientWidth;
-    const ch = el.clientHeight;
-    const b = placed.bounds;
-    if (cw === 0 || ch === 0 || b.w === 0) return null;
-    const k = clamp(Math.min(1, (cw - 2 * FIT_PAD) / b.w, (ch - 2 * FIT_PAD) / b.h), FIT_MIN_K, MAX_K);
-    const x = Math.max(FIT_PAD, (cw - b.w * k) / 2) - b.x * k;
-    const y = Math.max(FIT_PAD, (ch - b.h * k) / 2) - b.y * k;
-    return { x, y, k };
-  }, [placed.bounds]);
+  const waiting = graph.cards.filter((c) => c.agents.some((a) => a.status === AgentStatus.NEEDS_INPUT));
+  const firstNeed = waiting[0]?.worktree.id;
   /**
    * The opening view, at 100% so text keeps the type scale: the graph centred
-   * when it fits, else from its top left; on a phone, framed on the node that
-   * needs you (else the first) with its band, from the top.
+   * when it fits, else from its top left; on a phone, the card that needs you
+   * (else the first) at the left edge.
    */
   const homeView = useCallback((): View | null => {
     const el = canvas.current;
@@ -140,34 +126,36 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
     const ch = el.clientHeight;
     const b = placed.bounds;
     if (cw === 0 || ch === 0 || b.w === 0) return null;
-    if (narrow && focusFirst) {
-      const r = placed.nodes.get(focusFirst);
-      const band = placed.bands.find((x) => x.worktreeId === byId.get(focusFirst)?.worktreeId);
-      if (r) {
-        const left = band ? band.x : r.x;
-        let x = 12 - left;
-        if (r.x + r.w + x > cw - 12) x = cw - 12 - (r.x + r.w);
-        return { k: 1, x, y: 12 - (band ? band.y : r.y) };
-      }
+    if (narrow) {
+      const r = placed.cards.get(firstNeed ?? graph.cards[0]?.worktree.id ?? "");
+      if (r) return { k: 1, x: 16 - r.x, y: 16 - Math.max(0, r.y - 8) };
     }
-    const x = b.w <= cw - 2 * FIT_PAD ? (cw - b.w) / 2 - b.x : FIT_PAD - b.x;
-    const y = b.h <= ch - 2 * FIT_PAD ? Math.min((ch - b.h) / 2, 96) - b.y : FIT_PAD - b.y;
-    return { k: 1, x, y };
-  }, [placed, narrow, focusFirst, byId]);
+    // A graph a little too big opens shrunk to fit (down to 85%), so nothing is cut at the edge; a bigger one at 100%.
+    const fitK = Math.min(1, (cw - 2 * FIT_PAD) / b.w, (ch - 2 * FIT_PAD) / b.h);
+    const k = fitK >= OPEN_MIN_K ? fitK : 1;
+    const x = b.w * k <= cw - 2 * FIT_PAD ? (cw - b.w * k) / 2 : FIT_PAD;
+    const y = b.h * k <= ch - 2 * FIT_PAD ? Math.min((ch - b.h * k) / 2, 72) : FIT_PAD;
+    return { k, x, y };
+  }, [placed, narrow, firstNeed, graph.cards]);
   const home = useCallback(() => {
     const v = homeView();
     if (v) setView((o) => (Math.abs(o.x - v.x) < 0.5 && Math.abs(o.y - v.y) < 0.5 && Math.abs(o.k - v.k) < 1e-3 ? o : v));
-    userMoved.current = false;
   }, [homeView]);
   const fit = useCallback(() => {
+    const el = canvas.current;
+    if (!el) return;
     userMoved.current = true;
-    const v = fitView();
-    if (v) setView(v);
-  }, [fitView]);
-  // Until the user moves it, the view keeps the whole graph in frame.
+    const b = placed.bounds;
+    const cw = el.clientWidth;
+    const ch = el.clientHeight;
+    if (cw === 0 || ch === 0 || b.w === 0) return;
+    const k = clamp(Math.min(1, (cw - 2 * FIT_PAD) / b.w, (ch - 2 * FIT_PAD) / b.h), FIT_MIN_K, MAX_K);
+    setView({ k, x: Math.max(FIT_PAD, (cw - b.w * k) / 2), y: Math.max(FIT_PAD, (ch - b.h * k) / 2) });
+  }, [placed.bounds]);
+  // Until the user moves it, the view keeps to its opening frame (also when the window or the graph changes size).
   useLayoutEffect(() => {
     if (!userMoved.current) home();
-  }, [home]);
+  }, [home, listOn]);
   useEffect(() => {
     const el = canvas.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -176,7 +164,7 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [home]);
+  }, [home, listOn]);
   const zoomAt = useCallback((factor: number, cx?: number, cy?: number) => {
     const el = canvas.current;
     const v = viewRef.current;
@@ -202,16 +190,16 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomAt, panBy]);
+  }, [zoomAt, panBy, listOn]);
   // Drag the background to pan; two fingers pinch.
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pointers = useRef(new Map<number, Point>());
   const pinch = useRef<{ d: number } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest(".pg-node, .pg-legend, button")) return;
+    if ((e.target as HTMLElement).closest(".pg-card, .pg-legend, button")) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const [a, b] = [...pointers.current.values()] as [Point, Point];
       pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y) };
     }
   };
@@ -221,7 +209,7 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
     const next = { x: e.clientX, y: e.clientY };
     pointers.current.set(e.pointerId, next);
     if (pointers.current.size === 2 && pinch.current) {
-      const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const [a, b] = [...pointers.current.values()] as [Point, Point];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const r = e.currentTarget.getBoundingClientRect();
       if (pinch.current.d > 0) zoomAt(d / pinch.current.d, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
@@ -235,101 +223,109 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
     if (pointers.current.size < 2) pinch.current = null;
   };
 
-  // --- the switch's morph, pane → node ---
-  const [morph, setMorph] = useState<MorphPair[] | null>(null);
-  const [entering, setEntering] = useState(Boolean(morphFrom && morphFrom.size > 0 && !reduced && !prefs.list));
+  // --- live: a dot along a link per new message; new cards grow in ---
+  const pulses = usePulses(graph.pulses, reduced);
+  const pulseLinks = new Set(pulses.map((p) => p.link));
+  const freshMessages = new Set(pulses.map((p) => p.id));
+  const cardEls = useRef(new Map<string, HTMLDivElement>());
+  /** Each card's coordinator card when last drawn ("" for none), to tell a new worker from a card that only moved. */
+  const knownCards = useRef<Map<string, string> | null>(null);
+  /** Links drawn before: a new one fades in as its card lands. */
+  const knownLinks = useRef<Set<string> | null>(null);
+  const newLinks = knownLinks.current ? new Set(graph.links.filter((l) => !knownLinks.current!.has(l.id)).map((l) => l.id)) : new Set<string>();
   useLayoutEffect(() => {
-    if (!morphFrom || morphFrom.size === 0 || reduced || prefs.list) {
-      setEntering(false);
-      return;
-    }
-    // Where each node lands once the view is fitted (the transform is not on screen yet).
-    const v = homeView() ?? viewRef.current;
-    const base = root.current?.getBoundingClientRect();
-    const cb = canvas.current?.getBoundingClientRect();
-    const ox = base && cb ? cb.left - base.left : 0;
-    const oy = base && cb ? cb.top - base.top : 0;
-    const pairs: MorphPair[] = [];
-    for (const [id, from] of morphFrom) {
-      const n = shown.find((x) => x.sessionId === id);
-      const r = n && placed.nodes.get(n.id);
-      const sess = state.sessions.get(id);
-      // The tab's label, as on the way back: one name for the pane in both directions.
-      const label = sess ? sessionLabel(sess, sess.agentId ? state.agents.get(sess.agentId) : undefined) : n?.title;
-      if (n && r) pairs.push({ key: id, from, to: { x: ox + v.x + r.x * v.k, y: oy + v.y + r.y * v.k, w: r.w * v.k, h: r.h * v.k }, label: label ?? n.title });
-    }
-    setMorph(pairs);
-    // One run per switch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // --- live: pulses along edges, new nodes growing from their parent ---
-  const pulses = usePulses(graph, reduced);
-  const known = useRef<Set<string> | null>(null);
-  const nodeEls = useRef(new Map<string, HTMLButtonElement>());
-  useLayoutEffect(() => {
-    const prev = known.current;
-    known.current = new Set(graph.nodes.map((n) => n.id));
+    knownLinks.current = new Set([...(knownLinks.current ?? []), ...graph.links.map((l) => l.id)]);
+    const prev = knownCards.current;
+    knownCards.current = new Map(graph.cards.map((c) => [c.worktree.id, c.parent ?? ""]));
     if (!prev || reduced) return;
-    for (const n of graph.nodes) {
-      if (prev.has(n.id)) continue;
-      const el = nodeEls.current.get(n.id);
-      const r = placed.nodes.get(n.id);
-      const p = placed.nodes.get(n.parent ?? n.openedBy.node);
+    for (const c of graph.cards) {
+      const id = c.worktree.id;
+      const before = prev.get(id);
+      // New, or a worktree that just became a worker's (its dispatch arrived after it): it grows out of its coordinator's card.
+      const grows = before === undefined || (before === "" && c.parent);
+      if (!grows) continue;
+      const el = cardEls.current.get(id);
+      const r = placed.cards.get(id);
+      const p = c.parent ? placed.cards.get(c.parent) : undefined;
       if (!el || !r || typeof el.animate !== "function") continue;
-      const dx = p ? p.x + p.w / 2 - (r.x + r.w / 2) : 0;
-      const dy = p ? p.y + p.h / 2 - (r.y + r.h / 2) : 0;
-      el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(0.6)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: MORPH_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      const dx = p ? p.x + p.w - r.x - r.w / 2 : 0;
+      const dy = p ? p.y - r.y : 0;
+      // The grow is the move: no slide from where it was drawn before.
+      el.style.transition = "none";
+      el.getBoundingClientRect();
+      const anim = el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(0.85)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: GROW_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      anim.onfinish = anim.oncancel = () => {
+        el.style.transition = "";
+      };
     }
-  }, [graph.nodes, placed.nodes, reduced]);
+  }, [graph.cards, graph.links, placed.cards, reduced]);
 
-  // --- keyboard ---
-  const focusNode = (id: string | undefined) => {
-    if (!id) return;
-    setFocusId(id);
-    nodeEls.current.get(id)?.focus({ preventScroll: true });
-    keepInView(id);
-  };
-  const keepInView = (id: string, bottomInset = 0) => {
-    const r = placed.nodes.get(id);
+  // --- keyboard: one Tab stop for the cards, arrows like the sidebar's tree ---
+  const stops = useMemo(() => graph.cards.flatMap((c) => [{ card: c.worktree.id } as Stop, ...(isOpen(c) ? c.items.map((i) => ({ card: c.worktree.id, node: i.node.id })) : [])]), [graph.cards, isOpen]);
+  const [focusKey, setFocusKey] = useState<string | undefined>(undefined);
+  const firstStop = stops.find((s) => s.card === firstNeed && !s.node) ?? stops[0];
+  const tabStop = focusKey && stops.some((s) => stopKey(s) === focusKey) ? focusKey : firstStop && stopKey(firstStop);
+  const stopEls = useRef(new Map<string, HTMLButtonElement>());
+  const keepInView = (k: string) => {
+    const s = stops.find((x) => stopKey(x) === k);
+    const r = s && placed.cards.get(s.card);
     const el = canvas.current;
-    if (!r || !el) return;
+    if (!s || !r || !el) return;
+    const c = cardOf.get(s.card)!;
+    const i = s.node ? c.items.findIndex((it) => it.node.id === s.node) : -1;
+    const top = i >= 0 ? r.y + CARD_HEAD + i * itemH : r.y;
+    const h = i >= 0 ? itemH : CARD_HEAD;
     const v = viewRef.current;
     const sx = r.x * v.k + v.x;
-    const sy = r.y * v.k + v.y;
+    const sy = top * v.k + v.y;
     let dx = 0;
     let dy = 0;
     if (sx < 16) dx = 16 - sx;
     else if (sx + r.w * v.k > el.clientWidth - 16) dx = el.clientWidth - 16 - (sx + r.w * v.k);
     if (sy < 16) dy = 16 - sy;
-    else if (sy + r.h * v.k > el.clientHeight - bottomInset - 16) dy = el.clientHeight - bottomInset - 16 - (sy + r.h * v.k);
+    else if (sy + h * v.k > el.clientHeight - 16) dy = el.clientHeight - 16 - (sy + h * v.k);
     if (dx || dy) panBy(dx, dy);
   };
-  const choose = (id: string) => {
-    setSelected(id);
-    setFocusId(id);
-    if (narrow) {
-      setSheetOpen(true);
-      // The sheet takes the canvas's lower part: the node moves above it.
-      keepInView(id, Math.round((canvas.current?.clientHeight ?? 0) * 0.62));
+  const focusStop = (k: string | undefined) => {
+    if (!k) return;
+    setFocusKey(k);
+    stopEls.current.get(k)?.focus({ preventScroll: true });
+    keepInView(k);
+  };
+  const workersOf = (wt: string) => graph.cards.filter((c) => c.parent === wt);
+  const onStopKey = (e: ReactKeyboardEvent<HTMLButtonElement>, s: Stop) => {
+    const i = stops.findIndex((x) => stopKey(x) === stopKey(s));
+    const c = cardOf.get(s.card)!;
+    const open = isOpen(c) && c.items.length > 0;
+    const go = (k: string | undefined) => (e.preventDefault(), focusStop(k));
+    switch (e.key) {
+      case "ArrowDown":
+        return go(stops[i + 1] && stopKey(stops[i + 1]!));
+      case "ArrowUp":
+        return go(stops[i - 1] && stopKey(stops[i - 1]!));
+      case "Home":
+        return go(stops[0] && stopKey(stops[0]));
+      case "End":
+        return go(stops.at(-1) && stopKey(stops.at(-1)!));
+      case "ArrowRight":
+        if (s.node) return;
+        e.preventDefault();
+        if (!open && c.items.length > 0) return toggle(c.worktree.id);
+        return focusStop(workersOf(c.worktree.id)[0]?.worktree.id);
+      case "ArrowLeft":
+        e.preventDefault();
+        if (s.node) return focusStop(s.card);
+        if (open) return toggle(c.worktree.id);
+        return focusStop(c.parent);
     }
   };
-  const open = (n: GraphNode) => {
-    if (n.sessionId) onOpen(n);
-  };
-  const onNodeKey = (e: ReactKeyboardEvent<HTMLButtonElement>, n: GraphNode) => {
-    const next = step(n.id, e.key, placed.nodes, graph.edges);
-    if (next !== null) {
-      e.preventDefault();
-      focusNode(next);
-      return;
+  // Closing a card with a row focused: focus its header.
+  useEffect(() => {
+    if (focusKey && !stops.some((s) => stopKey(s) === focusKey) && canvas.current?.contains(document.activeElement)) {
+      const card = focusKey.split("|")[0]!;
+      if (stops.some((s) => s.card === card && !s.node)) focusStop(card);
     }
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      if (sel === n.id && e.key === "Enter") open(n);
-      else choose(n.id);
-    }
-  };
+  });
   const onCanvasKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "+" || e.key === "=") (e.preventDefault(), zoomAt(1.2));
@@ -340,65 +336,42 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
       const pan: Record<string, [number, number]> = { ArrowLeft: [d, 0], ArrowRight: [-d, 0], ArrowUp: [0, d], ArrowDown: [0, -d] };
       const p = pan[e.key];
       if (p) (e.preventDefault(), panBy(p[0], p[1]));
-    } else if (e.key === "Escape" && narrow && sheetOpen) {
-      e.preventDefault();
-      setSheetOpen(false);
-      if (sel) nodeEls.current.get(sel)?.focus({ preventScroll: true });
     }
   };
 
-  const selNode = sel ? byId.get(sel) : undefined;
-  const live = graph.nodes.filter((n) => n.state === "working" || n.state === "needs-input" || n.state === "running" || n.state === "starting" || n.state === "idle").length;
-  const waiting = graph.nodes.filter((n) => n.state === "needs-input").length;
-  const contentCount = graph.nodes.filter((n) => !isSource(n.id)).length;
-  const summary = `${project?.name ?? "Project"}: ${contentCount} ${contentCount === 1 ? "terminal or agent" : "terminals and agents"} in ${graph.worktrees.length} ${graph.worktrees.length === 1 ? "worktree" : "worktrees"}${waiting ? `, ${waiting} ${waiting === 1 ? "needs" : "need"} input` : ""}.`;
-  const highlight = new Set(sel ? graph.edges.filter((e) => e.from === sel || e.to === sel).map((e) => e.id) : []);
-  const pulseEdges = new Set(pulses.map((p) => p.edge));
-  /** Nodes an interaction just reached: a brief ring (the whole cue under reduced motion). */
-  const hit = new Set(
-    pulses.map((p) => {
-      const e = graph.edges.find((x) => x.id === p.edge);
-      return e ? (p.reverse ? e.from : e.to) : "";
-    }),
-  );
-
-  const relations = (n: GraphNode) => [
-    ...graph.edges.filter((e) => e.to === n.id).map((e) => relationWords(e, nameOf, "to")),
-    ...graph.edges.filter((e) => e.from === n.id).map((e) => relationWords(e, nameOf, "from")),
-  ];
-  const nodeName = (n: GraphNode) =>
-    [n.title, n.kindName, isSource(n.id) ? "" : stateWords(n), n.worktreeId ? `in ${wtName(n.worktreeId)}` : "", ...relations(n)].filter(Boolean).join(", ");
+  const live = graph.cards.reduce((n, c) => n + c.items.filter((i) => !i.node.ended).length, 0);
+  const workerCount = graph.links.filter((l) => l.running).length;
+  const summary = `${project.name}: ${graph.cards.length} ${graph.cards.length === 1 ? "worktree" : "worktrees"}, ${live} open${workerCount ? `, ${workerCount} ${workerCount === 1 ? "worker" : "workers"} at work` : ""}${waiting.length ? `, ${waiting.length} ${waiting.length === 1 ? "needs" : "need"} input` : ""}.`;
+  const itemName = (n: GraphNode, c: Card) => [n.title, n.kindName, stateWords(n), `in ${name(c.worktree.id)}`, n.lastMessage].filter(Boolean).join(", ");
+  const cardName = (c: Card) => {
+    const lead = worktreeLead(c.agents, seen);
+    const up = graph.links.find((l) => l.to === c.worktree.id);
+    const down = graph.links.filter((l) => l.from === c.worktree.id).length;
+    return [
+      name(c.worktree.id),
+      lead?.label,
+      cardCounts(c),
+      up ? `worker of ${name(up.from)}: ${up.dispatch.taskTitle}, ${up.stateText}` : "",
+      down ? `${down} ${down === 1 ? "worker" : "workers"}` : "",
+      c.items.length ? (isOpen(c) ? "open" : "closed, Right arrow opens it") : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+  };
 
   return (
-    <section className={`pg ${narrow ? "narrow" : ""} ${entering ? "entering" : ""}`} ref={root} aria-label="Project graph" onKeyDown={onCanvasKey}>
-      <h2 className="visually-hidden">Graph of {project?.name ?? "the project"}</h2>
+    <section className={`pg ${narrow ? "narrow" : ""}`} aria-label="Project graph">
       <div className="pg-bar">
-        <span className="pg-scope ellipsis" title={summary}>
-          <strong>{prefs.scope === "worktree" ? wtName(worktree.id) : (project?.name ?? "Project")}</strong>
-          <span className="pg-scope-counts">
-            {" · "}
-            {prefs.scope === "project" ? `${graph.worktrees.length} ${graph.worktrees.length === 1 ? "worktree" : "worktrees"} · ` : ""}
-            {live} live
-          </span>
-          {waiting ? <span className="pg-waiting"> · {waiting} {waiting === 1 ? "needs" : "need"} input</span> : null}
+        <h1 className="pg-title ellipsis" title={summary}>
+          <span className="visually-hidden">Graph of </span>
+          {project.name}
+        </h1>
+        <span className="pg-scope-counts ellipsis" aria-hidden>
+          {graph.cards.length} {graph.cards.length === 1 ? "worktree" : "worktrees"} · {live} open
+          {waiting.length ? <span className="pg-waiting"> · {waiting.length} {waiting.length === 1 ? "needs" : "need"} input</span> : null}
         </span>
-        <span className="segmented pg-scope-switch" role="radiogroup" aria-label="Show">
-          {(
-            [
-              ["project", "Project"],
-              ["worktree", narrow ? "Here" : "This worktree"],
-            ] as const
-          ).map(([v, label]) => (
-            <label key={v} className={prefs.scope === v ? "on" : ""} title={v === "worktree" ? "Only this worktree" : "Every worktree of the project"}>
-              <input type="radio" name={`pg-scope-${worktree.id}`} checked={prefs.scope === v} onChange={() => onPrefs({ scope: v })} />
-              {label}
-            </label>
-          ))}
-        </span>
-        {narrow ? <span className="pg-bar-break" aria-hidden /> : null}
-        {narrow ? switcher : null}
         <span className="grow" />
-        {prefs.list ? null : (
+        {listOn ? null : (
           <span className="pg-zoom" role="group" aria-label="Zoom">
             {narrow ? null : (
               <>
@@ -412,23 +385,21 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
             <IconButton icon={Maximize} label="Fit to view" shortcut="0" onClick={fit} />
           </span>
         )}
-        <IconButton icon={ListTree} label={prefs.list ? "Show the drawing" : "Show as a list"} aria-pressed={prefs.list} onClick={() => onPrefs({ list: !prefs.list })} />
-        {narrow ? null : <span className="pg-bar-rule" aria-hidden />}
-        {narrow ? null : switcher}
-        {panelToggle}
+        <IconButton icon={ListTree} label="List view" aria-pressed={listOn} onClick={() => setPrefs({ list: !listOn })} />
       </div>
 
       <div className="pg-body">
-        {prefs.list ? (
-          <GraphList graph={graph} byId={byId} selected={sel} onSelect={choose} onOpen={open} wtName={wtName} nameOf={nameOf} />
+        {listOn ? (
+          <GraphList graph={graph} leadOf={(c) => worktreeLead(c.agents, seen)} isOpen={isOpen} toggle={toggle} name={name} itemName={itemName} cardName={cardName} onOpenWorktree={onOpenWorktree} onOpenSession={onOpenSession} />
         ) : (
           <div
-            className={`pg-canvas ${entering ? "entering" : ""}`}
+            className="pg-canvas"
             ref={canvas}
             tabIndex={0}
             role="group"
             aria-roledescription="graph"
-            aria-label={`${summary} Arrow keys move between nodes; the list view has the same in text.`}
+            aria-label={`${summary} Arrow keys pan; Tab moves into the worktrees; the list view has the same in text.`}
+            onKeyDown={onCanvasKey}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -443,24 +414,11 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
               }
             }}
             onDoubleClick={(e) => {
-              if (!(e.target as HTMLElement).closest(".pg-node")) fit();
+              if (!(e.target as HTMLElement).closest(".pg-card")) fit();
             }}
           >
             <div className="pg-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
-              {placed.bands.map((b) => (
-                <div key={b.worktreeId} className={`pg-band ${b.worktreeId === worktree.id ? "current" : ""}`} style={{ left: b.x, top: b.y, width: b.w, height: b.h }} aria-hidden>
-                  <span className="pg-band-label">
-                    {wtName(b.worktreeId)}
-                    {b.worktreeId === worktree.id && prefs.scope === "project" ? <span className="pg-band-here"> · this worktree</span> : null}
-                  </span>
-                </div>
-              ))}
-              {placed.nodes.size > 0 && graph.nodes.some((n) => isSource(n.id)) ? (
-                <span className="pg-col-label" aria-hidden>
-                  Acting on this project
-                </span>
-              ) : null}
-              <svg className="pg-edges" width={placed.bounds.w + 400} height={placed.bounds.h + 200} aria-hidden>
+              <svg className="pg-edges" width={placed.bounds.w + 64} height={placed.bounds.h + 64} aria-hidden>
                 <defs>
                   <marker id="pg-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M1,1 L7,4 L1,7" className="pg-arrow" />
@@ -468,21 +426,17 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
                   <marker id="pg-arrow-on" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M1,1 L7,4 L1,7" className="pg-arrow on" />
                   </marker>
-                  <marker id="pg-cross" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="8" markerHeight="8" orient="auto">
-                    <path d="M1.5,1.5 L6.5,6.5 M6.5,1.5 L1.5,6.5" className="pg-arrow" />
-                  </marker>
                 </defs>
-                {graph.edges.map((e) => {
-                  const a = placed.nodes.get(e.from);
-                  const b = placed.nodes.get(e.to);
-                  if (!a || !b) return null;
-                  const on = highlight.has(e.id) || pulseEdges.has(e.id);
+                {graph.links.map((l) => {
+                  const e = ends(l);
+                  if (!e) return null;
+                  const on = pulseLinks.has(l.id);
                   return (
                     <path
-                      key={e.id}
-                      d={edgePath(a, b, entries.get(e.id))}
-                      className={`pg-edge ${e.type} ${e.muted ? "muted" : ""} ${on ? "on" : ""} ${pulseEdges.has(e.id) ? "pulsing" : ""}`}
-                      markerEnd={e.type === "closed" ? "url(#pg-cross)" : on ? "url(#pg-arrow-on)" : "url(#pg-arrow)"}
+                      key={l.id}
+                      d={linkPath(e.a, e.b)}
+                      className={`pg-edge coordinates ${l.running ? "" : "muted"} ${on ? "on" : ""} ${newLinks.has(l.id) ? "arriving" : ""}`}
+                      markerEnd={on ? "url(#pg-arrow-on)" : "url(#pg-arrow)"}
                     />
                   );
                 })}
@@ -490,97 +444,48 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
               {reduced
                 ? null
                 : pulses.map((p) => {
-                    const e = graph.edges.find((x) => x.id === p.edge);
-                    const a = e && placed.nodes.get(e.from);
-                    const b = e && placed.nodes.get(e.to);
-                    if (!a || !b) return null;
-                    return <span key={p.key} className={`pg-pulse-dot ${p.reverse ? "reverse" : ""}`} style={{ offsetPath: `path("${edgePath(a, b, entries.get(p.edge))}")` }} aria-hidden />;
+                    const l = graph.links.find((x) => x.id === p.link);
+                    const e = l && ends(l);
+                    if (!e) return null;
+                    return <span key={p.key} className={`pg-pulse-dot ${p.reverse ? "reverse" : ""}`} style={{ offsetPath: `path("${linkPath(e.a, e.b)}")` }} aria-hidden />;
                   })}
-              {graph.edges.map((e) => {
-                if (!e.label) return null;
-                const a = placed.nodes.get(e.from);
-                const b = placed.nodes.get(e.to);
-                if (!a || !b) return null;
-                const m = edgeMid(a, b, entries.get(e.id));
-                return (
-                  <span key={`l:${e.id}`} className={`pg-edge-label ${e.muted ? "muted" : ""}`} style={{ left: m.x, top: m.y }} aria-hidden>
-                    {e.label}
-                  </span>
-                );
+              {graph.links.map((l) => {
+                const e = ends(l);
+                if (!e) return null;
+                return <LinkWords key={`w:${l.id}`} link={l} at={linkBranch(e.a, e.b)} fresh={freshMessages} arriving={newLinks.has(l.id)} />;
               })}
-              {shown.map((n) => {
-                const r = placed.nodes.get(n.id);
+              {graph.cards.map((c) => {
+                const r = placed.cards.get(c.worktree.id);
                 if (!r) return null;
-                const leavingNow = leaving.some((l) => l.node.id === n.id);
                 return (
-                  <button
-                    key={n.id}
-                    ref={(el) => {
-                      if (el) nodeEls.current.set(n.id, el);
-                      else nodeEls.current.delete(n.id);
-                    }}
-                    type="button"
-                    className={`pg-node ${n.kind} state-${n.state} ${n.ended ? "ended" : ""} ${sel === n.id ? "selected" : ""} ${leavingNow ? "leaving" : ""} ${hit.has(n.id) ? "hit" : ""}`}
-                    style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
-                    data-node={n.id}
-                    data-node-session={n.sessionId}
-                    tabIndex={tabStop === n.id ? 0 : -1}
-                    aria-label={nodeName(n)}
-                    aria-pressed={sel === n.id}
-                    onFocus={() => setFocusId(n.id)}
-                    onClick={() => choose(n.id)}
-                    onDoubleClick={() => open(n)}
-                    onKeyDown={(e) => onNodeKey(e, n)}
-                  >
-                    <NodeMark node={n} />
-                    <span className="pg-node-text">
-                      <span className="pg-node-title">{n.title}</span>
-                      <span className="pg-node-state">
-                        <StateMark node={n} />
-                        <span className="pg-node-words">{isSource(n.id) ? n.kindName : stateWords(n)}</span>
-                      </span>
-                    </span>
-                    {n.lastMessage ? <span className="pg-peek">{n.lastMessage}</span> : null}
-                  </button>
+                  <CardView
+                    key={c.worktree.id}
+                    itemH={itemH}
+                    card={c}
+                    rect={r}
+                    open={isOpen(c)}
+                    label={name(c.worktree.id)}
+                    lead={worktreeLead(c.agents, seen)}
+                    accessibleName={cardName(c)}
+                    itemName={(n) => itemName(n, c)}
+                    hit={graph.links.some((l) => pulseLinks.has(l.id) && (pulses.find((p) => p.link === l.id)?.reverse ? l.from : l.to) === c.worktree.id)}
+                    tabStop={tabStop}
+                    cardRef={(el) => void (el ? cardEls.current.set(c.worktree.id, el) : cardEls.current.delete(c.worktree.id))}
+                    stopRef={(k, el) => void (el ? stopEls.current.set(k, el) : stopEls.current.delete(k))}
+                    onFocusStop={setFocusKey}
+                    onKey={onStopKey}
+                    onToggle={() => toggle(c.worktree.id)}
+                    onOpenWorktree={() => onOpenWorktree(c.worktree.id)}
+                    onOpenItem={(n) => n.sessionId && onOpenSession(c.worktree.id, n.sessionId)}
+                  />
                 );
               })}
             </div>
-            {contentCount === 0 ? (
-              <p className="pg-empty">
-                {prefs.scope === "worktree" ? "Nothing runs in this worktree. Open a shell with + in Terminals, or show the whole project." : "Nothing runs in this project yet. Open a shell or start an agent in Terminals."}
-              </p>
-            ) : null}
-            <Legend edges={graph.edges} narrow={narrow} />
+            {graph.cards.length === 0 ? <p className="pg-empty">This project has no worktrees on this machine.</p> : null}
+            {graph.links.length > 0 ? <Legend narrow={narrow} /> : null}
           </div>
         )}
-        {selNode && (!narrow || sheetOpen) ? (
-          <Details
-            key={selNode.id}
-            store={store}
-            state={state}
-            node={selNode}
-            graph={graph}
-            nameOf={nameOf}
-            wtName={wtName}
-            sheet={narrow}
-            onClose={() => {
-              setSheetOpen(false);
-              nodeEls.current.get(selNode.id)?.focus();
-            }}
-            onOpen={() => open(selNode)}
-          />
-        ) : null}
-        {narrow && sheetOpen ? <div className="pg-scrim" aria-hidden onClick={() => setSheetOpen(false)} /> : null}
       </div>
-      {morph ? (
-        <MorphLayer
-          pairs={morph}
-          onDone={() => {
-            setMorph(null);
-            setEntering(false);
-          }}
-        />
-      ) : null}
       <div className="visually-hidden" role="status" aria-live="polite">
         {pulses.at(-1)?.text ?? ""}
       </div>
@@ -588,23 +493,136 @@ export function ProjectGraph({ store, state, project, worktree, prefs, onPrefs, 
   );
 }
 
-/** The kind's mark: the agent CLI's product mark, a terminal glyph, or the source's. */
-function NodeMark({ node }: { node: GraphNode }) {
-  let mark: ReactNode;
-  if (node.kind === "you") mark = <Icon icon={UserRound} size={ICON.md} />;
-  else if (node.kind === "telegram") mark = <BrandMark brand="telegram" size={ICON.md} />;
-  else if (node.kind === "assistant") mark = <Icon icon={Sparkles} size={ICON.md} />;
-  else mark = <KindIcon kind={node.mark} size={ICON.md} />;
+/** A worktree: its header (the lead mark, name, counts) opens its view; its rows open their terminals there. */
+function CardView({
+  itemH,
+  card,
+  rect,
+  open,
+  label,
+  lead,
+  accessibleName,
+  itemName,
+  hit,
+  tabStop,
+  cardRef,
+  stopRef,
+  onFocusStop,
+  onKey,
+  onToggle,
+  onOpenWorktree,
+  onOpenItem,
+}: {
+  itemH: number;
+  card: Card;
+  rect: Rect;
+  open: boolean;
+  label: string;
+  lead: ReturnType<typeof worktreeLead>;
+  accessibleName: string;
+  itemName: (n: GraphNode) => string;
+  hit: boolean;
+  tabStop: string | undefined;
+  cardRef: (el: HTMLDivElement | null) => void;
+  stopRef: (key: string, el: HTMLButtonElement | null) => void;
+  onFocusStop: (key: string) => void;
+  onKey: (e: ReactKeyboardEvent<HTMLButtonElement>, s: Stop) => void;
+  onToggle: () => void;
+  onOpenWorktree: () => void;
+  onOpenItem: (n: GraphNode) => void;
+}) {
+  const wt = card.worktree.id;
+  const needs = card.agents.some((a) => a.status === AgentStatus.NEEDS_INPUT);
+  const showItems = open && card.items.length > 0;
   return (
-    <span className="pg-node-mark" aria-hidden>
-      {mark}
-    </span>
+    <div
+      ref={cardRef}
+      className={`pg-card ${needs ? "needs" : ""} ${hit ? "hit" : ""} ${card.depth > 0 ? "worker" : ""}`}
+      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+      role="group"
+      aria-label={label}
+    >
+      <div className="pg-card-head">
+        <button
+          type="button"
+          ref={(el) => stopRef(wt, el)}
+          className="pg-card-open"
+          tabIndex={tabStop === wt ? 0 : -1}
+          aria-label={accessibleName}
+          title={`${worktreeBranch(card.worktree)}\nOpen ${label}`}
+          onFocus={() => onFocusStop(wt)}
+          onClick={onOpenWorktree}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") return;
+            onKey(e, { card: wt });
+          }}
+        >
+          <WorktreeLeadMark lead={lead} isMain={card.worktree.isMain} />
+          <span className="pg-card-text">
+            <span className="pg-card-name mono ellipsis">{label}</span>
+            <span className="pg-card-counts ellipsis">{cardCounts(card)}</span>
+          </span>
+        </button>
+        {card.items.length > 0 ? (
+          <IconButton
+            icon={ChevronRight}
+            iconSize={ICON.sm}
+            className={`pg-card-caret ${open ? "open" : ""}`}
+            label={open ? `Hide what runs in ${label}` : `Show what runs in ${label}`}
+            aria-expanded={open}
+            tabIndex={-1}
+            onClick={onToggle}
+          />
+        ) : null}
+      </div>
+      {showItems ? (
+        <ul className="pg-items" role="list">
+          {card.items.map(({ node: n, depth }) => {
+            const k = `${wt}|${n.id}`;
+            return (
+              <li key={n.id}>
+                <button
+                  type="button"
+                  ref={(el) => stopRef(k, el)}
+                  className={`pg-item state-${n.state} ${n.ended ? "ended" : ""}`}
+                  style={{ paddingLeft: 10 + depth * 16, height: itemH }}
+                  tabIndex={tabStop === k ? 0 : -1}
+                  aria-label={itemName(n)}
+                  title={[n.title, n.lastMessage].filter(Boolean).join("\n")}
+                  aria-disabled={!n.sessionId || undefined}
+                  onFocus={() => onFocusStop(k)}
+                  onClick={() => onOpenItem(n)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") return;
+                    onKey(e, { card: wt, node: n.id });
+                  }}
+                >
+                  {depth > 0 ? <span className="pg-item-elbow" style={{ left: depth * 16 + 2 }} aria-hidden /> : null}
+                  <span className="pg-item-mark" aria-hidden>
+                    <KindIcon kind={n.mark} size={ICON.sm} />
+                  </span>
+                  <span className="pg-item-title ellipsis">{n.title}</span>
+                  <span className="pg-item-state">
+                    <ItemMark node={n} />
+                    <span className="pg-item-words">{shownWords(n)}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 
-/** The state mark, the app's own (DESIGN.md Agent status); terminals show one only when they failed. Cross-fades on change (keyed by state). */
-function StateMark({ node }: { node: GraphNode }) {
-  if (isSource(node.id)) return null;
+/** A row's state in words, except a terminal that runs: that is the usual case, and repeating it drowns the states that matter. */
+function shownWords(n: GraphNode): string {
+  return n.kind === "terminal" && n.state === "running" ? "" : stateWords(n);
+}
+
+/** The app's own status mark (DESIGN.md Agent status); terminals show one only when they failed. Cross-fades on change (keyed by status). */
+function ItemMark({ node }: { node: GraphNode }) {
   const status = node.status ?? (node.failed ? AgentStatus.ERROR : undefined);
   if (status === undefined) return null;
   return (
@@ -614,17 +632,40 @@ function StateMark({ node }: { node: GraphNode }) {
   );
 }
 
-function Legend({ edges, narrow }: { edges: readonly GraphEdge[]; narrow: boolean }) {
+/** A worker's task and state above its link's branch, its latest messages under it. */
+function LinkWords({ link, at, fresh, arriving }: { link: Link; at: { x: number; y: number; w: number }; fresh: ReadonlySet<string>; arriving: boolean }) {
+  const shown = link.messages.slice(0, SHOWN_MESSAGES);
+  // A question nothing answered since: the coordinator owes a reply.
+  const open = link.messages[0]?.kind === "question" ? link.messages[0].id : undefined;
+  return (
+    <div className={`pg-link ${link.running ? "" : "ended"} ${arriving ? "arriving" : ""}`} style={{ left: at.x, top: at.y, width: at.w }} aria-hidden>
+      <span className="pg-link-task">
+        <span className="ellipsis">{link.dispatch.taskTitle}</span>
+        {link.running ? null : <span className={`pg-link-state ${link.failed ? "failed" : ""}`}>· {link.stateText}</span>}
+      </span>
+      {shown.length > 0 ? (
+        <ol className="pg-link-msgs">
+          {shown.map((m) => (
+            <MessageLine key={m.id} m={m} open={m.id === open} fresh={fresh.has(m.id)} />
+          ))}
+        </ol>
+      ) : null}
+    </div>
+  );
+}
+
+function MessageLine({ m, open, fresh }: { m: LinkMessage; open: boolean; fresh: boolean }) {
+  return (
+    <li className={`pg-msg ${m.kind} ${open ? "open" : ""} ${fresh ? "fresh" : ""}`} title={`${m.fromWorker ? "Worker" : "Coordinator"} ${m.verb}${m.subject ? `: ${m.subject}` : ""} · ${new Date(m.at).toLocaleString()}`}>
+      <span className="pg-msg-verb">{m.verb}</span>
+      <span className="pg-msg-subject ellipsis">{m.subject}</span>
+      <time className="pg-msg-age">{age(BigInt(m.at))}</time>
+    </li>
+  );
+}
+
+function Legend({ narrow }: { narrow: boolean }) {
   const [open, setOpen] = useState(!narrow);
-  const items: [GraphEdge["type"], string][] = [
-    ["coordinates", "coordinates"],
-    ["opened", "opened"],
-    ["typed", "typed into"],
-    ["messaged", "messaged"],
-    ["read", "read screen"],
-    ["closed", "closed or stopped"],
-  ];
-  const present = new Set(edges.map((e) => e.type));
   return (
     <div className={`pg-legend ${open ? "open" : ""}`}>
       {narrow ? (
@@ -633,15 +674,19 @@ function Legend({ edges, narrow }: { edges: readonly GraphEdge[]; narrow: boolea
         </button>
       ) : null}
       {open ? (
-        <ul aria-label="Edge types">
-          {items.map(([t, label]) => (
-            <li key={t} className={present.has(t) ? "" : "absent"}>
-              <svg width="32" height="10" aria-hidden>
-                <path d="M2,5 L30,5" className={`pg-edge ${t}`} markerEnd={t === "closed" ? "url(#pg-cross)" : t === "typed" ? "url(#pg-arrow)" : undefined} />
-              </svg>
-              {label}
-            </li>
-          ))}
+        <ul aria-label="Key">
+          <li>
+            <svg width="32" height="10" aria-hidden>
+              <path d="M2,5 L30,5" className="pg-edge coordinates" markerEnd="url(#pg-arrow)" />
+            </svg>
+            worker at work
+          </li>
+          <li>
+            <svg width="32" height="10" aria-hidden>
+              <path d="M2,5 L30,5" className="pg-edge coordinates muted" markerEnd="url(#pg-arrow)" />
+            </svg>
+            worker finished
+          </li>
           <li>
             <svg width="10" height="10" aria-hidden>
               <circle cx="5" cy="5" r="4" className="pg-pulse" />
@@ -654,190 +699,64 @@ function Legend({ edges, narrow }: { edges: readonly GraphEdge[]; narrow: boolea
   );
 }
 
-/** The selected node: who it is, what it last said, its actions and what happened to it. */
-function Details({
-  store,
-  state,
-  node,
-  graph,
-  nameOf,
-  wtName,
-  sheet,
-  onClose,
-  onOpen,
-}: {
-  store: Store;
-  state: StoreState;
-  node: GraphNode;
-  graph: Graph;
-  nameOf: (id: string) => string;
-  wtName: (id?: string) => string;
-  sheet: boolean;
-  onClose: () => void;
-  onOpen: () => void;
-}) {
-  const action = useAction();
-  const [screen, setScreen] = useState<string | null>(null);
-  const [confirmStop, setConfirmStop] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (sheet) heading.current?.focus();
-  }, [sheet]);
-  const session = node.sessionId ? state.sessions.get(node.sessionId) : undefined;
-  const running = Boolean(session && session.state !== SessionState.EXITED) || node.state === "starting";
-  const exitCode = session && session.state === SessionState.EXITED ? session.exitCode : undefined;
-  const opener =
-    node.openedBy.how === "coordinates"
-      ? `Worker of ${nameOf(node.openedBy.node)}`
-      : isSource(node.openedBy.node)
-        ? node.openedBy.node === "src:you"
-          ? "Started by you"
-          : `Started from ${nameOf(node.openedBy.node)}`
-        : `Opened by ${nameOf(node.openedBy.node)}`;
-  const activity = (graph.activity.get(node.id) ?? []).slice(0, 8);
-  const readScreen = async () => {
-    const c = state.client;
-    if (!c || !node.sessionId) return;
-    const out = await action.run(() => c.readSessionTail(node.sessionId!, 0, { screen: true, scrollbackLines: 0 }));
-    if (out) setScreen((out.rendered ? out.text : stripEscapes(new TextDecoder().decode(out.data))).replace(/\s+$/, "") || "(The screen is empty.)");
-  };
-  const stop = async () => {
-    setConfirmStop(false);
-    await action.run(async () => {
-      if (node.agentId) await store.stopAgent(node.agentId);
-      else if (node.sessionId) await store.killSession(node.sessionId, false);
-      return true;
-    });
-  };
-  const src = isSource(node.id);
-  return (
-    <aside className={`pg-details ${sheet ? "sheet" : ""}`} aria-label={`${node.title} details`} role={sheet ? "dialog" : undefined} aria-modal={sheet || undefined}>
-      <div className="pg-details-head">
-        <NodeMark node={node} />
-        <h3 ref={heading} tabIndex={-1} className="ellipsis" title={node.title}>
-          {node.title}
-        </h3>
-        {sheet ? <IconButton icon={X} label="Close details" onClick={onClose} /> : null}
-      </div>
-      <p className="pg-details-meta">
-        {src ? (
-          node.kindName
-        ) : (
-          <>
-            <span className={`pg-details-state state-${node.state}`}>
-              <StateMark node={node} />
-              {stateWords(node, exitCode)}
-            </span>
-            {" · "}
-            {node.kindName}
-            {node.worktreeId ? (
-              <>
-                {" · "}
-                <code>{wtName(node.worktreeId)}</code>
-              </>
-            ) : null}
-          </>
-        )}
-      </p>
-      {!src ? (
-        <p className="pg-details-opener">
-          {opener}
-          {node.dispatch && node.dispatch.summary ? <span className="muted"> · {node.dispatch.summary}</span> : null}
-        </p>
-      ) : null}
-      {node.lastMessage ? <p className={`pg-details-last ${node.state === "needs-input" ? "attention" : ""} ${node.failed ? "failed" : ""}`}>{node.lastMessage}</p> : null}
-      {!src && node.sessionId ? (
-        <div className="pg-details-actions">
-          <button type="button" className="btn" onClick={onOpen}>
-            <Icon icon={ArrowUpRight} size={ICON.sm} /> Open terminal
-          </button>
-          <button type="button" className="btn" onClick={() => void readScreen()} disabled={!state.client || action.busy}>
-            <Icon icon={ScanText} size={ICON.sm} /> Read screen
-          </button>
-          {running ? (
-            <IconButton icon={Square} label={`Stop ${node.title}`} onClick={() => setConfirmStop(true)} disabled={!state.client || action.busy} aria-expanded={confirmStop} />
-          ) : null}
-        </div>
-      ) : null}
-      {confirmStop ? (
-        <div className="confirm slim pg-confirm" role="alertdialog" aria-label="Stop" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setConfirmStop(false))}>
-          <p>Stop {node.title}? {node.agentId ? "The agent ends; its terminal closes." : "The terminal closes."}</p>
-          <div className="row">
-            <button type="button" className="btn danger" onClick={() => void stop()}>
-              Stop it
-            </button>
-            <button type="button" className="btn ghost" autoFocus onClick={() => setConfirmStop(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {action.error ? <p className="form-error">{action.error}</p> : null}
-      {screen !== null ? (
-        <pre className="pg-screen" tabIndex={0} aria-label={`Screen of ${node.title}`}>
-          {screen}
-        </pre>
-      ) : null}
-      <h4 className="pg-details-sub">Activity</h4>
-      {activity.length > 0 ? (
-        <ul className="pg-activity">
-          {activity.map((a) => (
-            <li key={a.id}>
-              <span className="grow">{a.text}</span>
-              <time className="muted" dateTime={new Date(a.at).toISOString()} title={new Date(a.at).toLocaleString()}>
-                {age(BigInt(a.at))}
-              </time>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="quiet">No interactions recorded since the daemon started.</p>
-      )}
-    </aside>
-  );
-}
-
-/** The list alternative: an aria tree, one group per worktree, each node with its relations in words. */
+/** The list alternative: an aria tree, the worktrees in sidebar order with what runs in each. */
 function GraphList({
   graph,
-  byId,
-  selected,
-  onSelect,
-  onOpen,
-  wtName,
-  nameOf,
+  leadOf,
+  isOpen,
+  toggle,
+  name,
+  itemName,
+  cardName,
+  onOpenWorktree,
+  onOpenSession,
 }: {
-  graph: Graph;
-  byId: ReadonlyMap<string, GraphNode>;
-  selected?: string;
-  onSelect: (id: string) => void;
-  onOpen: (n: GraphNode) => void;
-  wtName: (id?: string) => string;
-  nameOf: (id: string) => string;
+  graph: ReturnType<typeof buildWorktreeGraph>;
+  leadOf: (c: Card) => ReturnType<typeof worktreeLead>;
+  isOpen: (c: Card) => boolean;
+  toggle: (wt: string) => void;
+  name: (wt: string) => string;
+  itemName: (n: GraphNode, c: Card) => string;
+  cardName: (c: Card) => string;
+  onOpenWorktree: (wt: string) => void;
+  onOpenSession: (wt: string, sessionId: string) => void;
 }) {
-  const groups: { id: string; label: string; nodes: GraphNode[] }[] = [];
-  const sources = graph.nodes.filter((n) => isSource(n.id));
-  if (sources.length) groups.push({ id: "", label: "Acting on this project", nodes: sources });
-  for (const w of graph.worktrees) groups.push({ id: w.id, label: wtName(w.id), nodes: graph.nodes.filter((n) => n.worktreeId === w.id) });
-  const order = groups.flatMap((g) => g.nodes.map((n) => n.id));
-  const [active, setActive] = useState<string | undefined>(selected ?? order[0]);
+  const rows = graph.cards.flatMap((c) => [{ card: c } as { card: Card; node?: GraphNode; depth?: number }, ...(isOpen(c) ? c.items.map((i) => ({ card: c, node: i.node, depth: i.depth })) : [])]);
+  const key = (r: { card: Card; node?: GraphNode }) => (r.node ? `${r.card.worktree.id}|${r.node.id}` : r.card.worktree.id);
+  const level = (r: { card: Card; node?: GraphNode; depth?: number }) => r.card.depth + 1 + (r.node ? 1 + (r.depth ?? 0) : 0);
+  // The tree is flat in the DOM (aria-level): each row's place among its siblings, for screen readers.
+  const pos = new Map<string, { n: number; of: number }>();
+  {
+    const parentAt: string[] = [];
+    const groups = new Map<string, string[]>();
+    for (const r of rows) {
+      const l = level(r);
+      parentAt[l] = key(r);
+      parentAt.length = l + 1;
+      const g = `${l}|${parentAt[l - 1] ?? ""}`;
+      groups.set(g, [...(groups.get(g) ?? []), key(r)]);
+    }
+    for (const list of groups.values()) list.forEach((k, i) => pos.set(k, { n: i + 1, of: list.length }));
+  }
+  const [active, setActive] = useState<string | undefined>(undefined);
+  const current = active && rows.some((r) => key(r) === active) ? active : rows[0] && key(rows[0]);
   const refs = useRef(new Map<string, HTMLLIElement>());
-  const move = (id: string | undefined) => {
-    if (!id) return;
-    setActive(id);
-    refs.current.get(id)?.focus();
+  const move = (k: string | undefined) => {
+    if (!k) return;
+    setActive(k);
+    refs.current.get(k)?.focus();
   };
-  const onKey = (e: ReactKeyboardEvent<HTMLLIElement>, n: GraphNode) => {
-    const i = order.indexOf(n.id);
+  const onKey = (e: ReactKeyboardEvent<HTMLLIElement>, i: number) => {
+    const r = rows[i]!;
+    const open = isOpen(r.card) && r.card.items.length > 0;
     const keys: Record<string, () => void> = {
-      ArrowDown: () => move(order[Math.min(order.length - 1, i + 1)]),
-      ArrowUp: () => move(order[Math.max(0, i - 1)]),
-      Home: () => move(order[0]),
-      End: () => move(order.at(-1)),
-      ArrowLeft: () => move(n.parent ?? (isSource(n.openedBy.node) ? n.openedBy.node : undefined)),
-      ArrowRight: () => move(graph.edges.find((x) => x.from === n.id)?.to),
-      Enter: () => (selected === n.id ? onOpen(n) : onSelect(n.id)),
-      " ": () => onSelect(n.id),
+      ArrowDown: () => move(rows[i + 1] && key(rows[i + 1]!)),
+      ArrowUp: () => move(rows[i - 1] && key(rows[i - 1]!)),
+      Home: () => move(rows[0] && key(rows[0])),
+      End: () => move(rows.at(-1) && key(rows.at(-1)!)),
+      ArrowRight: () => (!r.node && r.card.items.length > 0 ? (open ? move(rows[i + 1] && key(rows[i + 1]!)) : toggle(r.card.worktree.id)) : undefined),
+      ArrowLeft: () => (r.node ? move(r.card.worktree.id) : open ? toggle(r.card.worktree.id) : move(r.card.parent)),
+      Enter: () => (r.node ? r.node.sessionId && onOpenSession(r.card.worktree.id, r.node.sessionId) : onOpenWorktree(r.card.worktree.id)),
     };
     const fn = keys[e.key];
     if (fn) {
@@ -847,102 +766,72 @@ function GraphList({
   };
   return (
     <div className="pg-list">
-      <ul role="tree" aria-label="Terminals, agents and sources of the project">
-        {groups.map((g) => (
-          <li key={g.id} role="treeitem" aria-expanded aria-selected={false} className="pg-list-group">
-            <span className={`pg-list-group-label ${g.id ? "" : "sources"}`}>{g.label}</span>
-            <ul role="group">
-              {g.nodes.map((n) => {
-                const rel = [
-                  ...graph.edges.filter((e) => e.to === n.id).map((e) => relationWords(e, nameOf, "to")),
-                  ...graph.edges.filter((e) => e.from === n.id).map((e) => relationWords(e, nameOf, "from")),
-                ];
-                return (
-                  <li
-                    key={n.id}
-                    ref={(el) => {
-                      if (el) refs.current.set(n.id, el);
-                      else refs.current.delete(n.id);
-                    }}
-                    role="treeitem"
-                    aria-selected={selected === n.id}
-                    tabIndex={active === n.id ? 0 : -1}
-                    className={`pg-list-row ${selected === n.id ? "selected" : ""} ${n.ended ? "ended" : ""}`}
-                    onClick={() => (setActive(n.id), onSelect(n.id))}
-                    onDoubleClick={() => onOpen(n)}
-                    onKeyDown={(e) => onKey(e, n)}
-                    aria-description={rel.join("; ")}
-                  >
-                    <NodeMark node={n} />
-                    <span className="pg-list-title">{n.title}</span>
-                    {isSource(n.id) ? (
-                      <span className="pg-list-state" />
-                    ) : (
-                      <span className={`pg-list-state state-${n.state}`}>
-                        <StateMark node={n} />
-                        {stateWords(n)}
-                      </span>
-                    )}
-                    <span className="pg-list-rel muted ellipsis">{rel.join(" · ")}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </li>
-        ))}
+      <ul role="tree" aria-label="Worktrees of the project, with what runs in them">
+        {rows.map((r, i) => {
+          const k = key(r);
+          const c = r.card;
+          const up = !r.node ? graph.links.find((l) => l.to === c.worktree.id) : undefined;
+          const last = up?.messages[0];
+          return (
+            <li
+              key={k}
+              ref={(el) => void (el ? refs.current.set(k, el) : refs.current.delete(k))}
+              role="treeitem"
+              aria-level={level(r)}
+              aria-setsize={pos.get(k)?.of}
+              aria-posinset={pos.get(k)?.n}
+              aria-expanded={!r.node && c.items.length > 0 ? isOpen(c) : undefined}
+              aria-selected={current === k}
+              aria-label={r.node ? itemName(r.node, c) : cardName(c)}
+              tabIndex={current === k ? 0 : -1}
+              className={`pg-list-row ${r.node ? "item" : "wt"} ${r.node?.ended ? "ended" : ""}`}
+              style={{ paddingLeft: 8 + c.depth * 20 + (r.node ? 22 + (r.depth ?? 0) * 16 : 0) }}
+              onClick={() => (setActive(k), r.node ? r.node.sessionId && onOpenSession(c.worktree.id, r.node.sessionId) : onOpenWorktree(c.worktree.id))}
+              onKeyDown={(e) => onKey(e, i)}
+            >
+              {r.node ? (
+                <>
+                  <span className="pg-item-mark" aria-hidden>
+                    <KindIcon kind={r.node.mark} size={ICON.sm} />
+                  </span>
+                  <span className="pg-list-title ellipsis">{r.node.title}</span>
+                  <span className={`pg-list-state state-${r.node.state}`}>
+                    <ItemMark node={r.node} />
+                    {shownWords(r.node)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {c.items.length > 0 ? (
+                    <span className={`caret ${isOpen(c) ? "open" : ""}`} aria-hidden>
+                      <Icon icon={ChevronRight} size={ICON.sm} />
+                    </span>
+                  ) : (
+                    <span className="caret" aria-hidden />
+                  )}
+                  <WorktreeLeadMark lead={leadOf(c)} isMain={c.worktree.isMain} />
+                  <span className="pg-list-title mono ellipsis">{name(c.worktree.id)}</span>
+                  <span className="pg-list-rel muted ellipsis">
+                    {up ? `Worker of ${name(up.from)}: ${up.dispatch.taskTitle} · ${last?.kind === "done" ? "" : `${up.stateText}${last ? " · " : ""}`}${last ? `${last.verb}: ${last.subject}` : ""}` : cardCounts(c)}
+                  </span>
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      {byId.size === 0 ? <p className="quiet">Nothing runs in this project yet.</p> : null}
+      {rows.length === 0 ? <p className="quiet">This project has no worktrees on this machine.</p> : null}
     </div>
   );
 }
 
-/** Arrow keys along the graph: Right and Left follow edges first, then the nearest node that side; Up and Down stay in the column. */
-export function step(from: string, key: string, rects: ReadonlyMap<string, Rect>, edges: readonly GraphEdge[]): string | null {
-  const r = rects.get(from);
-  if (!r) return null;
-  const all = [...rects.entries()].filter(([id]) => id !== from);
-  const cx = (x: Rect) => x.x + x.w / 2;
-  const cy = (x: Rect) => x.y + x.h / 2;
-  const linked = new Set(edges.filter((e) => e.from === from || e.to === from).map((e) => (e.from === from ? e.to : e.from)));
-  const best = (cands: [string, Rect][], cost: (x: Rect) => number) => {
-    let out: string | null = null;
-    let c = Infinity;
-    for (const [id, x] of cands) {
-      const v = cost(x);
-      if (v < c) (c = v), (out = id);
-    }
-    return out;
-  };
-  switch (key) {
-    case "ArrowRight":
-    case "ArrowLeft": {
-      const right = key === "ArrowRight";
-      const side = all.filter(([, x]) => (right ? cx(x) > cx(r) + 8 : cx(x) < cx(r) - 8));
-      const cost = (x: Rect) => Math.abs(cx(x) - cx(r)) + 2 * Math.abs(cy(x) - cy(r));
-      return best(side.filter(([id]) => linked.has(id)), cost) ?? best(side, cost);
-    }
-    case "ArrowUp":
-    case "ArrowDown": {
-      const down = key === "ArrowDown";
-      const side = all.filter(([, x]) => (down ? cy(x) > cy(r) + 8 : cy(x) < cy(r) - 8));
-      const same = side.filter(([, x]) => Math.abs(cx(x) - cx(r)) < 8);
-      const cost = (x: Rect) => Math.abs(cy(x) - cy(r)) + 3 * Math.abs(cx(x) - cx(r));
-      return best(same, cost) ?? best(side, cost);
-    }
-    case "Home":
-      return best(all.concat([[from, r]]), (x) => x.y * 10000 + x.x);
-    case "End":
-      return best(all.concat([[from, r]]), (x) => -(x.y * 10000 + x.x));
-  }
-  return null;
-}
-
-/** Interactions that arrived since the graph opened, each pulsing along its edge for a moment. */
-function usePulses(graph: Graph, reduced: boolean) {
+/** Messages sent since the graph opened, each travelling its link for a moment. */
+function usePulses(all: ReadonlyMap<string, { link: string; reverse: boolean; text: string }>, reduced: boolean) {
   const seen = useRef<Set<string> | null>(null);
-  const [pulses, setPulses] = useState<{ key: string; edge: string; reverse: boolean; text: string }[]>([]);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const [pulses, setPulses] = useState<{ key: string; id: string; link: string; reverse: boolean; text: string }[]>([]);
   useEffect(() => {
-    const ids = [...graph.pulses.keys()];
+    const ids = [...all.keys()];
     if (!seen.current) {
       seen.current = new Set(ids);
       return;
@@ -950,44 +839,20 @@ function usePulses(graph: Graph, reduced: boolean) {
     const fresh = ids.filter((id) => !seen.current!.has(id));
     if (fresh.length === 0) return;
     for (const id of fresh) seen.current.add(id);
-    const add = fresh.map((id) => {
-      const p = graph.pulses.get(id)!;
-      const text = [...graph.activity.values()].flat().find((a) => a.id === id)?.text ?? "";
-      return { key: `${id}:${Date.now()}`, edge: p.edge, reverse: p.reverse, text };
-    });
+    const add = fresh.map((id) => ({ key: `${id}:${Date.now()}`, id, ...all.get(id)! }));
     setPulses((ps) => [...ps, ...add]);
-    const t = setTimeout(() => setPulses((ps) => ps.filter((p) => !add.includes(p))), reduced ? HIGHLIGHT_MS : Math.max(PULSE_MS, HIGHLIGHT_MS));
-    return () => clearTimeout(t);
-  }, [graph.pulses, graph.activity, reduced]);
-  return pulses;
-}
-
-/** Nodes that left the graph after someone closed or stopped them on purpose: kept muted for a moment, then gone. */
-function useLeaving(graph: Graph, scope: string) {
-  const last = useRef(new Map<string, GraphNode>());
-  const lastScope = useRef(scope);
-  const [leaving, setLeaving] = useState<{ node: GraphNode; until: number }[]>([]);
+    // Its own timer: the graph rebuilds on every store change, which must not cancel the pulse's end.
+    const t = setTimeout(() => {
+      timers.current.delete(t);
+      setPulses((ps) => ps.filter((p) => !add.includes(p)));
+    }, reduced ? HIGHLIGHT_MS : Math.max(PULSE_MS, HIGHLIGHT_MS));
+    timers.current.add(t);
+  }, [all, reduced]);
   useEffect(() => {
-    const now = new Map(graph.nodes.map((n) => [n.id, n]));
-    // A filter change is not an ending: nothing lingers.
-    if (lastScope.current !== scope) {
-      lastScope.current = scope;
-      last.current = now;
-      setLeaving([]);
-      return;
-    }
-    const gone = [...last.current.values()].filter((n) => !now.has(n.id) && !isSource(n.id) && n.ended);
-    last.current = now;
-    if (gone.length === 0) return;
-    const until = Date.now() + LEAVE_MS;
-    setLeaving((l) => [...l.filter((x) => !now.has(x.node.id)), ...gone.map((node) => ({ node, until }))]);
-    const t = setTimeout(() => setLeaving((l) => l.filter((x) => x.until > Date.now())), LEAVE_MS + 20);
-    return () => clearTimeout(t);
-  }, [graph.nodes, scope]);
-  return useMemo(() => {
-    const now = new Set(graph.nodes.map((n) => n.id));
-    return leaving.filter((l) => !now.has(l.node.id));
-  }, [leaving, graph.nodes]);
+    const set = timers.current;
+    return () => set.forEach(clearTimeout);
+  }, []);
+  return pulses;
 }
 
 function useMediaQuery(q: string): boolean {
@@ -1003,12 +868,7 @@ function useMediaQuery(q: string): boolean {
   return v;
 }
 
-/** A daemon without screen reads sends raw output: drop its escape sequences and carriage returns. */
-function stripEscapes(s: string): string {
-  // eslint-disable-next-line no-control-regex
-  return s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][A-Za-z0-9]|\r/g, "");
-}
-
 function clamp(v: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, v));
 }
+

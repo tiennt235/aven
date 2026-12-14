@@ -101,6 +101,7 @@ const pageNames: Record<View["kind"], string> = {
   settings: "Settings",
   worktree: "worktree",
   bot: "Agents",
+  graph: "Project graph",
 };
 
 /** The context of the current route. */
@@ -146,6 +147,18 @@ export function routeContext(view: View, machine: string, state: StoreState | nu
         mark: { type: "knowledge" },
         context: { ...base, projectId: w.projectId, worktreeId: w.id },
         has: { worktree: label },
+      };
+    }
+  }
+  if (view.kind === "graph" && state) {
+    const p = state.projects.get(view.projectId);
+    if (p) {
+      return {
+        key: `${machine}/graph/${p.id}`,
+        label: `${p.name} graph${onMachine}`,
+        mark: { type: "page" },
+        context: { ...base, projectId: p.id },
+        has: { machine: machine ? machineName : undefined },
       };
     }
   }

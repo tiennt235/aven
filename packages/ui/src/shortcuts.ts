@@ -52,7 +52,7 @@ export const shortcuts: Shortcut[] = [
   {
     group: "Panels and windows",
     keys: ["Mod+Shift+G"],
-    action: "In a worktree: switch between Terminals and the project graph (remembered per project on this device).",
+    action: "From a worktree, open its project's graph; from the graph, go back to that project's last worktree.",
     note: "From a focused terminal too.",
   },
   {

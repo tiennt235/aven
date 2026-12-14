@@ -118,14 +118,15 @@ if (chatParam !== null) {
   if (sid && desk) (await import("../../chat/viewMode.js")).setAgentView(sid, "chat");
 }
 // ?graph: a project run by a coordinator with three workers (graph/), opened in its main checkout;
-// ?graph=graph opens it in the Graph view; ?graph=live (or graph=graph,live) also plays an interaction every 2.5 s.
+// ?graph=graph opens the project graph instead; ?graph=graph,list its list view; ?graph=live (or graph=graph,live) also plays an interaction every 2.5 s.
 const graphParam = params.get("graph");
 if (graphParam !== null) {
   const { addGraphSample } = await import("../graphSample.js");
   const g = addGraphSample(daemon);
   const flags = graphParam.split(",");
-  localStorage.setItem("aven.nav.place", JSON.stringify({ machine: "", view: { kind: "worktree", worktreeId: g.main.id }, tabs: { [`/${g.main.id}`]: g.coord.sessionId }, lastWorktree: {} }));
-  localStorage.setItem("aven.graphView", JSON.stringify({ [`/${g.project.id}`]: { mode: flags.includes("graph") ? "graph" : "terminals", scope: "project", list: flags.includes("list") } }));
+  const view = flags.includes("graph") ? { kind: "graph", projectId: g.project.id } : { kind: "worktree", worktreeId: g.main.id };
+  localStorage.setItem("aven.nav.place", JSON.stringify({ machine: "", view, tabs: { [`/${g.main.id}`]: g.coord.sessionId }, lastWorktree: { "": g.main.id } }));
+  localStorage.setItem("aven.graphView", JSON.stringify({ [`/${g.project.id}`]: { list: flags.includes("list"), closed: [] } }));
   if (flags.includes("live")) setInterval(g.tick, 2500);
   // For captures: the sample and the fake daemon behind it.
   Object.assign(window, { graphSample: g, graphDaemon: daemon });

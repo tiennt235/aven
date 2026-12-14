@@ -91,7 +91,7 @@ function stringMap(v: unknown): Record<string, string> {
 
 /** A remembered view, without one-shot requests (Profiles' New menu); null when it is not one. */
 export function restoreView(v: unknown): View | null {
-  const o = v as { kind?: unknown; worktreeId?: unknown; tab?: unknown } | null;
+  const o = v as { kind?: unknown; worktreeId?: unknown; projectId?: unknown; tab?: unknown } | null;
   if (!o || typeof o !== "object") return null;
   switch (o.kind) {
     case "home":
@@ -110,6 +110,8 @@ export function restoreView(v: unknown): View | null {
       return typeof o.worktreeId === "string" && o.worktreeId ? { kind: "knowledge", worktreeId: o.worktreeId } : { kind: "knowledge" };
     case "worktree":
       return typeof o.worktreeId === "string" && o.worktreeId ? { kind: "worktree", worktreeId: o.worktreeId } : null;
+    case "graph":
+      return typeof o.projectId === "string" && o.projectId ? { kind: "graph", projectId: o.projectId } : null;
     default:
       return null;
   }
@@ -209,6 +211,7 @@ export type NavShortcut =
   | { kind: "find-file" }
   | { kind: "find-text" }
   | { kind: "assistant" }
+  | { kind: "graph" }
   | { kind: "region"; dir: 1 | -1 };
 
 export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
@@ -217,7 +220,8 @@ export const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform
  * The navigation shortcut a key press means, if any: Cmd/Ctrl+1..4 for the
  * destinations, Alt+Up/Down for the previous or next worktree, Cmd/Ctrl+B
  * for the sidebar, Cmd/Ctrl+K for the command palette, Cmd/Ctrl+P and
- * Cmd/Ctrl+Shift+F for the Files tab's search. On Linux and Windows
+ * Cmd/Ctrl+Shift+F for the Files tab's search, Cmd/Ctrl+Shift+G between a
+ * worktree and its project's graph. On Linux and Windows
  * Ctrl+B, Ctrl+K and Ctrl+P stay with a focused terminal (readline, tmux), so
  * inTerminal turns them off there. F6 and Shift+F6 move focus to the next or
  * previous region (focusRegion), from a terminal too: the terminal keeps Tab.
@@ -239,6 +243,8 @@ export function navShortcut(
     if (e.code === "KeyP" && (mac || !inTerminal)) return { kind: "find-file" };
   }
   if (mod && e.shiftKey && !e.altKey && e.code === "KeyF") return { kind: "find-text" };
+  // Cmd/Ctrl+Shift+G: the open worktree's project graph and back, from a focused terminal too.
+  if (mod && e.shiftKey && !e.altKey && e.code === "KeyG") return { kind: "graph" };
   // Cmd/Ctrl+Alt+B: the context panel (VS Code's secondary side bar key).
   // Ctrl+Alt is AltGr on Windows layouts, so a focused terminal keeps it there.
   if (mod && e.altKey && !e.shiftKey && e.code === "KeyB" && (mac || !inTerminal)) return { kind: "toggle-panel" };

@@ -78,7 +78,7 @@ export function useLayout({
 
   // New tabs are placed for good, and gone ones forgotten, once there are tabs to place.
   useEffect(() => {
-    if (!sameLayout(layout, st.layout) && hasTabs(layout)) setSt((s) => (s.key === storeKey ? { ...s, layout } : s));
+    if (!sameLayout(layout, st.layout) && hasTabs(layout) && !placeRef.current?.measuring) setSt((s) => (s.key === storeKey ? { ...s, layout } : s));
   });
   useEffect(() => {
     if (st.key === storeKey && hasTabs(st.layout)) saveLayout(storeKey, st.layout);

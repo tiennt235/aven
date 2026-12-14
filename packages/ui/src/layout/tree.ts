@@ -173,6 +173,8 @@ export interface Placement {
   /** The tab that asked for this one, when it should open beside it. */
   parentOf: (key: TabKey) => TabKey | undefined;
   space?: Space;
+  /** The room is not measured yet: the layout is shown but not kept, so the first one kept has had the room check. */
+  measuring?: boolean;
 }
 
 /**
@@ -200,10 +202,11 @@ export function normalize(l: Layout, existing: readonly TabKey[], place?: Placem
     next = mapGroup(next, next.focused, (g) => ({ ...g, tabs: [...g.tabs, ...missing], active: g.active ?? missing.at(-1)! }));
     return collapse(next);
   }
-  // One at a time, oldest first, so a parent has its place before its children look for it.
+  // One at a time, oldest first, but a parent always before its children (a resumed agent's session is newer
+  // than the terminals it opened before): each child lands where it would have opened live.
   next = collapse(next);
   let plain: TabKey | undefined;
-  for (const k of missing) {
+  for (const k of parentsFirst(missing, place.parentOf)) {
     const parent = place.parentOf(k);
     if (parent !== undefined && groupOf(next, parent)) {
       const siblings = existing.filter((s) => s !== k && place.parentOf(s) === parent);
@@ -215,6 +218,21 @@ export function normalize(l: Layout, existing: readonly TabKey[], place?: Placem
   }
   if (plain) next = mapGroup(next, next.focused, (g) => ({ ...g, active: g.active ?? plain }));
   return collapse(next);
+}
+
+/** `keys` in order, except that a key's parent (when also in `keys`) comes before it. */
+function parentsFirst(keys: readonly TabKey[], parentOf: (k: TabKey) => TabKey | undefined): TabKey[] {
+  const pending = new Set(keys);
+  const out: TabKey[] = [];
+  const visit = (k: TabKey, path: Set<TabKey>) => {
+    if (!pending.has(k) || path.has(k)) return;
+    path.add(k);
+    const parent = parentOf(k);
+    if (parent !== undefined) visit(parent, path);
+    if (pending.delete(k)) out.push(k);
+  };
+  for (const k of keys) visit(k, new Set());
+  return out;
 }
 
 /** The tab in front after the group's tabs became `tabs`: the same one, else its neighbour. */

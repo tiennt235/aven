@@ -221,6 +221,32 @@ describe("normalize with placement", () => {
     expect(focusedTab(l)).toBe("plain");
   });
 
+  it("a fresh device: a parent newer than its children (a resumed agent) still goes first, as live", () => {
+    // Creation order puts the children first; each still lands where placeChild put it when it opened.
+    const live = grow(single(["P"]), [
+      ["C1", "P"],
+      ["G1", "C1"],
+      ["C2", "P"],
+    ]);
+    const fresh = normalize(single(), ["C1", "G1", "C2", "plain", "P"], place);
+    expect(shape(fresh)).toBe("[P,plain | ([C1 | G1] / C2)]");
+    expect(shape(fresh).replace(",plain", "")).toBe(shape(live));
+  });
+
+  it("a fresh device with no room: the children are tabs, as live", () => {
+    const fresh = normalize(single(), ["C1", "C2", "P"], { ...place, space: { w: 300, h: 900 } });
+    expect(shape(fresh)).toBe("P,C1,C2");
+  });
+
+  it("a parent loop never hangs or drops a tab", () => {
+    const loop = new Map([
+      ["A", "B"],
+      ["B", "A"],
+    ]);
+    const l = normalize(single(), ["A", "B"], { parentOf: (k) => loop.get(k), space: BIG });
+    expect(groups(l).flatMap((g) => g.tabs).sort()).toEqual(["A", "B"]);
+  });
+
   it("a session with a place in the saved layout keeps it", () => {
     const saved = single(["P", "C1"]);
     const l = normalize(saved, ["P", "C1", "C2"], place);

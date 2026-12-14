@@ -53,6 +53,28 @@ describe("Agent-opened tabs beside their parent", () => {
   });
 });
 
+// A fresh device (no saved layout) builds the first layout from every session at once: each child still lands
+// beside its opener, as it did live, even when the opener's session is newer (an agent resumed after it opened them).
+describe("A fresh device", () => {
+  it("places terminals an agent opened beside it, not as tabs of its group, and announces nothing", async () => {
+    const d = new FakeDaemon();
+    const p = d.addProject({ path: "/src/aven" });
+    const wt = d.addWorktree({ projectId: p.id, path: "/w/fix-login", branch: "fix-login" });
+    const ago = (min: number) => BigInt(Date.now() - min * 60_000);
+    const agent = d.addSession({ worktreeId: wt.id, title: "agent", createdAtUnixMs: ago(1) });
+    d.addSession({ worktreeId: wt.id, title: "dev", parentSessionId: agent.id, createdAtUnixMs: ago(40) });
+    d.addSession({ worktreeId: wt.id, title: "test", parentSessionId: agent.id, createdAtUnixMs: ago(39) });
+    const conn = fakeConnection(d);
+    conn.connect();
+    render(<App connection={conn} />);
+    fireEvent.click(await within(sidebar()).findByText("fix-login"));
+    await waitFor(() => expect(tabNames()).toEqual([["agent"], ["dev"], ["test"]]));
+    expect(document.querySelectorAll(".split-column [data-group]")).toHaveLength(2);
+    expect(document.querySelectorAll(".tab-new-mark")).toHaveLength(0);
+    expect(document.querySelector(".worktree-view > [role=status]")!.textContent).toBe("");
+  });
+});
+
 // Splits beside an agent stay inside one worktree: a worker started in its own worktree shows there only; one started
 // in the coordinator's worktree (`--worktree current`, `aven agent start`) opens beside it like any child.
 describe("Workers and splits", () => {

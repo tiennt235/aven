@@ -197,7 +197,7 @@ export function WorktreeView({
       if (kind === "session") onActivate(id);
       else fileActions?.activate(id);
     },
-    place: { parentOf: (k) => parentKeys.get(k), space: narrow ? undefined : space },
+    place: { parentOf: (k) => parentKeys.get(k), space: narrow ? undefined : space, measuring: !narrow && !space && typeof ResizeObserver !== "undefined" },
   });
   // Tabs an agent opened beside it while this worktree was open: marked new until they are in front of the focused group, and announced.
   const { unseen, announcement } = useArrivals(layoutKey ?? worktree.id, layout, parentKeys, wasHidden.current, (k) => labelOfKeyRef.current(k), narrow);

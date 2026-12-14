@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -23,7 +24,15 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/sshx"
 )
 
-const keepaliveInterval = 15 * time.Second
+// keepaliveInterval is how often the SSH connection is checked; a
+// variable so tests can shorten it.
+var keepaliveInterval = 15 * time.Second
+
+// probeTimeout bounds the probe on a live connection whose shell stalls
+// (one small script that answers in well under a second). It does not
+// end a dead tunnel: closing the session waits for the remote to answer.
+// The keepalive started after the dial ends that.
+const probeTimeout = 30 * time.Second
 
 // permanentError is a connect failure that retrying will not fix until
 // the user acts (unknown host key, unsupported platform, ...).
@@ -107,15 +116,28 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo
 		return nil, err
 	}
 	tl.mark("ssh")
+	// Watch the connection from here, not only once the link is up: a
+	// tunnel that dies mid-connect (sleep, network change) would otherwise
+	// leave the probe, upload or proxy start waiting on it forever.
+	// keepalive closes the client, which fails whatever is waiting.
+	alive := make(chan struct{})
+	var lost atomic.Bool
+	go keepalive(client, alive, func() { lost.Store(true) })
 	ok := false
 	defer func() {
 		if !ok {
+			close(alive)
 			client.Close()
+			if lost.Load() {
+				err = fmt.Errorf("connection lost while connecting (no answer to keepalive): %w", err)
+			}
 		}
 	}()
 
 	bin := s.remoteBinary()
-	pr, err := probeRemote(ctx, client, bin, s.remoteWebMarker())
+	probeCtx, cancelProbe := context.WithTimeout(ctx, probeTimeout)
+	pr, err := probeRemote(probeCtx, client, bin, s.remoteWebMarker())
+	cancelProbe()
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +174,11 @@ func (s *Service) dialRemote(ctx context.Context, rec *record, memo *upgradeMemo
 	// failure leaves the remote without it (or with the version it has),
 	// not unreachable.
 	go s.syncWebClient(client, l.done, pr.webSum, info.GetVersion())
-	go keepalive(client, l.done)
+	// The keepalive started after the dial now lasts as long as the link.
+	go func() {
+		<-l.done
+		close(alive)
+	}()
 	// The SSH connection dying (keepalive failure, network drop) ends the
 	// link, which ends the stream and fails its calls.
 	go func() {
@@ -449,8 +475,9 @@ func shell(script string) string {
 	return "sh -c '" + script + "'"
 }
 
-// keepalive closes c when the server stops answering keepalive requests.
-func keepalive(c *ssh.Client, done <-chan struct{}) {
+// keepalive closes c when the server stops answering keepalive requests,
+// calling dead (if set) first so whoever fails next can tell why.
+func keepalive(c *ssh.Client, done <-chan struct{}, dead func()) {
 	t := time.NewTicker(keepaliveInterval)
 	defer t.Stop()
 	for {
@@ -467,14 +494,25 @@ func keepalive(c *ssh.Client, done <-chan struct{}) {
 		select {
 		case err := <-reply:
 			if err != nil {
-				c.Close()
+				select {
+				case <-done: // closed on purpose, not a dead link
+				default:
+					die(c, dead)
+				}
 				return
 			}
 		case <-time.After(keepaliveInterval):
-			c.Close()
+			die(c, dead)
 			return
 		case <-done:
 			return
 		}
 	}
+}
+
+func die(c *ssh.Client, dead func()) {
+	if dead != nil {
+		dead()
+	}
+	c.Close()
 }

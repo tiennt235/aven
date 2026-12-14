@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestMigrateIsIncremental(t *testing.T) {
@@ -67,6 +68,11 @@ func TestTransactionsWaitForWriters(t *testing.T) {
 					t.Error(err)
 					return
 				}
+				// Busy, like terminals reporting activity, not a tight
+				// loop: four writers back to back starve each other past
+				// busy_timeout on slow runners (Windows CI), which says
+				// nothing about the migrations under test.
+				time.Sleep(time.Millisecond)
 			}
 		}()
 	}

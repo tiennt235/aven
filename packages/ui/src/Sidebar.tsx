@@ -4,14 +4,13 @@ import {
   Bot,
   ChevronRight,
   FolderTree,
-  GitBranch,
-  GitCommitVertical,
   House,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Server,
   Settings,
+  Waypoints,
 } from "lucide-react";
 import { AgentStatus, MachineState, TransferState, type Agent, type Dispatch, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
 import type { ConnectionStatus } from "./connection.js";
@@ -39,6 +38,7 @@ import { Popover } from "./primitives/Popover.js";
 import { StatusMark } from "./primitives/StatusBadge.js";
 import { botName, type BotEntry } from "./bots/bots.js";
 import "./bots/bots.css";
+import { WorktreeLeadMark } from "./WorktreeLeadMark.js";
 import { useTooltip } from "./primitives/Tooltip.js";
 import type { Store, StoreState } from "./store.js";
 import { TransfersPanel } from "./TransfersPanel.js";
@@ -562,6 +562,7 @@ function ProjectNode({
   const [menu, setMenu] = useState<{ x: number; y: number; w: Worktree; row: HTMLElement; dispatch?: Dispatch } | null>(null);
   const now = useActivityClock();
   const seen = useSeenAgents();
+  const graphOpen = view.kind === "graph" && view.projectId === project.id;
 
   return (
     <li>
@@ -573,6 +574,14 @@ function ProjectNode({
           <ProjectIcon name={project.name} originUrl={project.originUrl} />
           <span className="grow ellipsis">{project.name}</span>
         </button>
+        <IconButton
+          icon={Waypoints}
+          label={`${project.name} graph`}
+          description="its worktrees, agents and workers"
+          className={graphOpen ? "current" : undefined}
+          aria-current={graphOpen ? "page" : undefined}
+          onClick={() => onView({ kind: "graph", projectId: project.id })}
+        />
         <IconButton
           icon={Plus}
           label={`New worktree in ${project.name}`}
@@ -997,24 +1006,5 @@ function BotRows({
         </ContextMenu>
       ) : null}
     </>
-  );
-}
-
-function WorktreeLeadMark({ lead, isMain }: { lead: WorktreeLead | null; isMain: boolean }) {
-  if (!lead) {
-    return (
-      <span className="branch-glyph" aria-hidden>
-        <Icon icon={isMain ? GitCommitVertical : GitBranch} size={ICON.sm} />
-      </span>
-    );
-  }
-  return (
-    <span className="branch-glyph wt-lead" title={lead.label}>
-      {lead.state === "working" ? (
-        <span className="wt-spinner" role="img" aria-label={lead.label} />
-      ) : (
-        <StatusMark status={lead.status} small label={lead.label} title={lead.label} />
-      )}
-    </span>
   );
 }

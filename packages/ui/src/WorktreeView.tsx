@@ -33,10 +33,6 @@ import { DRAWER_QUERY, isMac, useMedia } from "./nav.js";
 import { formatKeys } from "./shortcuts.js";
 import { SplitView, type PaneSpec } from "./layout/SplitView.js";
 import { useLayout } from "./layout/useLayout.js";
-import { ProjectGraph } from "./graph/ProjectGraph.js";
-import { MorphLayer, nodeSessions, paneSessions, type MorphPair } from "./graph/morph.js";
-import type { Rect } from "./graph/layout.js";
-import { useGraphPrefs, type WorktreeMode } from "./graph/viewMode.js";
 import { groupShortcut } from "./layout/keys.js";
 import {
   activate,
@@ -86,7 +82,6 @@ export function WorktreeView({
   fileActions,
   renderFile,
   layoutKey,
-  graphKey,
   onOpenElsewhere,
   machine,
 }: {
@@ -123,9 +118,7 @@ export function WorktreeView({
   renderFile?: (tab: FileTab, visible: boolean, control: (c: FileControl | null) => void) => ReactNode;
   /** Where the tab-group layout is kept: `<machine>/<worktree id>`. */
   layoutKey?: string;
-  /** Where Terminals | Graph is kept: `<machine>/<project id>` (per project per device). */
-  graphKey?: string;
-  /** The graph's Open terminal for a session in another worktree of the project. */
+  /** Open a session in another worktree of the project (a saved agent started there). */
   onOpenElsewhere?: (worktreeId: string, sessionId: string) => void;
   /** The name of the machine this worktree is on and whether it is this computer (the saved-agent dialog's machine option). */
   machine?: { name: string; host: boolean };
@@ -165,14 +158,6 @@ export function WorktreeView({
     const a = s?.agentId ? state.agents.get(s.agentId) : undefined;
     return Boolean(s && a && chatSupported(a.kind) && agentView(s.id, narrow) === "chat");
   };
-  const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
-  // Terminals | Graph, per project per device (DESIGN.md, Project graph).
-  const [graphPrefs, setGraphPrefs] = useGraphPrefs(graphKey ?? `${worktree.projectId}`);
-  const graphOn = graphPrefs.mode === "graph";
-  /** Pane rects the graph morphs its nodes from, on a switch to Graph. */
-  const [morphIn, setMorphIn] = useState<ReadonlyMap<string, Rect> | undefined>(undefined);
-  /** Node rects the panes grow back from, on a switch to Terminals; pairs once the panes are measured. */
-  const [morphBack, setMorphBack] = useState<{ from: ReadonlyMap<string, Rect>; pairs: MorphPair[] | null } | null>(null);
   // A tab hidden in this window goes back where it spawned when shown: beside its parent when that is shown here
   // (placeChild, oldest first, so Show all restores [P | (C1 / C2 / C3)]), else in the focused group. It is not new:
   // no New mark, no announcement.
@@ -268,70 +253,6 @@ export function WorktreeView({
     [...(rootEl.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].find((el) => el.dataset.tab === k)?.querySelector<HTMLElement>('[role="tab"]') ?? null;
 
   const mac = isMac();
-  const setMode = (mode: WorktreeMode, sessionId?: string) => {
-    if (mode === graphPrefs.mode) {
-      if (sessionId) onActivate(sessionId);
-      return;
-    }
-    if (mode === "graph") {
-      setMorphIn(reducedMotion ? undefined : paneSessions(mainEl.current));
-      setMorphBack(null);
-      setGraphPrefs({ mode });
-      return;
-    }
-    const from = reducedMotion ? null : nodeSessions(mainEl.current);
-    setGraphPrefs({ mode });
-    setMorphIn(undefined);
-    if (sessionId) onActivate(sessionId);
-    setMorphBack(from && from.size > 0 ? { from, pairs: null } : null);
-    if (sessionId) pendingFocus.current = sessionKey(sessionId);
-    else if (front) pendingFocus.current = front;
-  };
-  // Back to Terminals: measure the panes once they are in place, then the frames travel there from the nodes.
-  useLayoutEffect(() => {
-    if (!morphBack || morphBack.pairs) return;
-    const to = paneSessions(mainEl.current);
-    const pairs: MorphPair[] = [];
-    for (const [id, from] of morphBack.from) {
-      const t = to.get(id);
-      const s = sessions.find((x) => x.id === id);
-      if (t && s) pairs.push({ key: id, from, to: t, label: labelOf(s) });
-    }
-    setMorphBack(pairs.length > 0 ? { ...morphBack, pairs } : null);
-  });
-  // Mod+Shift+G switches, from anywhere in the window (a focused terminal too).
-  const modeKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  modeKey.current = (e) => {
-    if (!(e.shiftKey && (mac ? e.metaKey : e.ctrlKey) && !e.altKey && e.code === "KeyG")) return;
-    if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"], .menu')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (graphOn) setMode("terminals");
-    else {
-      setMode("graph");
-      requestAnimationFrame(() => rootEl.current?.querySelector<HTMLElement>(".pg-canvas, .pg-list [tabindex='0']")?.focus());
-    }
-  };
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => modeKey.current(e);
-    window.addEventListener("keydown", on, true);
-    return () => window.removeEventListener("keydown", on, true);
-  }, []);
-  const viewSwitch = (
-    <span className="segmented wt-view-switch" role="radiogroup" aria-label="View" aria-keyshortcuts={mac ? "Meta+Shift+G" : "Control+Shift+G"} title={`Terminals or graph · ${formatKeys("Mod+Shift+G", mac)}`}>
-      {(
-        [
-          ["terminals", "Terminals"],
-          ["graph", "Graph"],
-        ] as const
-      ).map(([v, label]) => (
-        <label key={v} className={graphPrefs.mode === v ? "on" : ""}>
-          <input type="radio" name={`wt-view-${worktree.id}`} checked={graphPrefs.mode === v} onChange={() => setMode(v)} />
-          {label}
-        </label>
-      ))}
-    </span>
-  );
   const panelToggle = onTogglePanel ? (
     <IconButton
       icon={PanelRight}
@@ -508,7 +429,7 @@ export function WorktreeView({
     const el = document.activeElement;
     if (el?.closest('[role="dialog"], [role="alertdialog"], .menu')) return;
     const s = groupShortcut(e, mac, Boolean(el?.closest(".xterm")), Boolean(el?.closest(".monaco-editor")));
-    if (!s || (narrow && s.kind !== "focus") || graphOn) return;
+    if (!s || (narrow && s.kind !== "focus")) return;
     const g = focusedGroup(layout);
     if (s.kind === "focus") {
       const n = neighbor(layout, g.id, s.dir);
@@ -756,7 +677,6 @@ export function WorktreeView({
         ) : null}
         {g.id === corner ? (
           <div className="wt-strip-actions">
-            {viewSwitch}
             {panelToggle}
           </div>
         ) : null}
@@ -909,7 +829,7 @@ export function WorktreeView({
 
       <div className="wt-split">
       <div className={`wt-body ${browserOpen && browser ? "with-browser" : ""}`}>
-        <div className={`wt-main ${graphOn ? "graph-on" : ""}`} ref={mainEl}>
+        <div className="wt-main" ref={mainEl}>
           <SplitView
             layout={layout}
             update={update}
@@ -923,39 +843,6 @@ export function WorktreeView({
             groupNew={(g) => g.tabs.some((k) => unseen.has(k))}
             onMoved={focusPane}
           />
-          {graphOn ? (
-            <ProjectGraph
-              store={store}
-              state={state}
-              project={project}
-              worktree={worktree}
-              prefs={graphPrefs}
-              onPrefs={setGraphPrefs}
-              morphFrom={morphIn}
-              narrow={narrow}
-              onOpen={(n) => {
-                if (!n.sessionId) return;
-                if (n.worktreeId === worktree.id || !n.worktreeId || !onOpenElsewhere) {
-                  if (hidden.has(n.sessionId)) showTab(n.sessionId);
-                  setMode("terminals", n.sessionId);
-                } else {
-                  setGraphPrefs({ mode: "terminals" });
-                  onOpenElsewhere(n.worktreeId, n.sessionId);
-                }
-              }}
-              switcher={viewSwitch}
-              panelToggle={panelToggle}
-            />
-          ) : null}
-          {morphBack ? (
-            morphBack.pairs ? (
-              <MorphLayer pairs={morphBack.pairs} backdrop onDone={() => setMorphBack(null)} />
-            ) : (
-              <div className="morph-layer" aria-hidden>
-                <div className="morph-backdrop" />
-              </div>
-            )
-          ) : null}
         </div>
         {browserOpen ? browser : null}
       </div>

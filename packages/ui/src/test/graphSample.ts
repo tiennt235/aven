@@ -24,7 +24,8 @@ export interface GraphSample {
  * ?graph and the graph's tests): three workers in their own worktrees, each
  * with a terminal it opened, a dev server and a test watcher beside the
  * coordinator, a Telegram reply, Ask Aven reading a failed worker's screen,
- * one worker waiting for input and one failed.
+ * one worker waiting for input and one failed, a worker of a worker that
+ * reported done, and a worktree with nothing running.
  */
 export function addGraphSample(d: FakeDaemon): GraphSample {
   const min = 60_000;
@@ -76,6 +77,13 @@ export function addGraphSample(d: FakeDaemon): GraphSample {
     `${dim("$")} pnpm playwright test\r\n${red("1 failed")}\r\n`);
   d.exitSession(pw.id, 1);
 
+  const backfill = wt("session-backfill");
+  const w4a = d.addAgent({ worktreeId: backfill.id, kind: "codex", prompt: "Backfill old sessions", status: AgentStatus.IDLE, parentAgentId: w2.a.id, startedAtUnixMs: at(20) },
+    `● Reading 0042_sessions.sql\r\n● Writing scripts/backfill.ts\r\n`);
+  const w4 = d.addDispatch({ coordinatorAgentId: w2.a.id, coordinatorSessionId: w2.a.sessionId, workerAgentId: w4a.id, worktreeId: backfill.id, taskTitle: "Backfill old sessions", depth: 2, status: DispatchStatus.DONE, summary: "Backfill script ready", createdAtUnixMs: at(20), updatedAtUnixMs: at(10) });
+  d.addMessage({ dispatchId: w4.id, type: OrchestrationMessageType.WORKER_DONE, subject: "Backfill script ready, 3 tests", body: "", fromAgentId: w4a.id, fromSessionId: w4a.sessionId, toAgentId: w2.a.id, toSessionId: w2.a.sessionId, createdAtUnixMs: at(2) });
+  d.addWorktree({ projectId: project.id, path: "/home/dev/aven/workspaces/shop-api/docs-typos", branch: "docs-typos" });
+
   const msg = (from: Agent, to: Agent, type: OrchestrationMessageType, subject: string, dispatchId: string, ago: number) =>
     d.addMessage({ dispatchId, type, subject, body: subject, fromAgentId: from.id, fromSessionId: from.sessionId, toAgentId: to.id, toSessionId: to.sessionId, createdAtUnixMs: at(ago) });
   msg(w1.a, coord, OrchestrationMessageType.QUESTION, "Run the full auth suite?", w1.disp.id, 9);
@@ -87,13 +95,13 @@ export function addGraphSample(d: FakeDaemon): GraphSample {
   it({ source: InteractionSource.ASSISTANT, verb: InteractionVerb.READ_SCREEN, targetAgentId: w3.a.id, targetSessionId: w3.a.sessionId, targetWorktreeId: e2e.id, projectId: project.id }, 3);
 
   // What plays on a timer: the same kinds of events, live.
+  const live = (from: Agent, to: Agent, type: OrchestrationMessageType, subject: string, dispatchId: string) => () =>
+    void d.addMessage({ dispatchId, type, subject, body: subject, fromAgentId: from.id, fromSessionId: from.sessionId, toAgentId: to.id, toSessionId: to.sessionId });
   const plays: (() => void)[] = [
-    () => d.addMessage({ dispatchId: w1.disp.id, type: OrchestrationMessageType.QUESTION, subject: "Run the full auth suite?", body: "", fromAgentId: w1.a.id, fromSessionId: w1.a.sessionId, toAgentId: coord.id, toSessionId: coord.sessionId }) &&
-      d.addInteraction({ source: InteractionSource.AGENT, verb: InteractionVerb.MESSAGED, messageType: OrchestrationMessageType.QUESTION, callerAgentId: w1.a.id, callerSessionId: w1.a.sessionId, targetAgentId: coord.id, targetSessionId: coord.sessionId, targetDispatchId: w1.disp.id, preview: "Run the full auth suite?", projectId: project.id }),
+    live(w1.a, coord, OrchestrationMessageType.QUESTION, "Keep the old /login route?", w1.disp.id),
+    live(coord, w1.a, OrchestrationMessageType.REPLY, "Keep it, redirect to /auth", w1.disp.id),
+    live(w2.a, coord, OrchestrationMessageType.MESSAGE, "Migration ran on shop_dev", w2.disp.id),
     () => d.addInteraction({ source: InteractionSource.TELEGRAM, verb: InteractionVerb.TYPED, targetAgentId: w1.a.id, targetSessionId: w1.a.sessionId, projectId: project.id }),
-    () => d.addInteraction({ source: InteractionSource.AGENT, verb: InteractionVerb.TYPED, callerAgentId: coord.id, callerSessionId: coord.sessionId, targetSessionId: tests.id, projectId: project.id }),
-    () => d.addInteraction({ source: InteractionSource.ASSISTANT, verb: InteractionVerb.READ_SCREEN, targetAgentId: w3.a.id, targetSessionId: w3.a.sessionId, projectId: project.id }),
-    () => d.addInteraction({ source: InteractionSource.AGENT, verb: InteractionVerb.MESSAGED, messageType: OrchestrationMessageType.MESSAGE, callerAgentId: w2.a.id, callerSessionId: w2.a.sessionId, targetAgentId: coord.id, targetSessionId: coord.sessionId, targetDispatchId: w2.disp.id, preview: "Migration ran on shop_dev", projectId: project.id }),
   ];
   let n = 0;
   return { project, main, coord, workers: [w1.a, w2.a, w3.a], dev, tests, tick: () => plays[n++ % plays.length]!() };

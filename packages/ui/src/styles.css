@@ -469,6 +469,10 @@ textarea.input { resize: vertical; }
 .project-row { display: flex; align-items: center; gap: 2px; padding-right: 4px; }
 .project-row .icon-btn { visibility: hidden; }
 .project-row:hover .icon-btn, .project-row .icon-btn:focus-visible { visibility: visible; }
+/* Touch has no hover: the row's buttons stay. The open project graph keeps its button shown, in the active look. */
+@media (hover: none), (max-width: 720px) { .project-row .icon-btn { visibility: visible; } }
+@media (pointer: coarse) { .project-row .icon-btn { width: 40px; height: 40px; } }
+.project-row .icon-btn.current { visibility: visible; color: var(--aven-accent); background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border); }
 .nav-row.project { font-weight: 500; }
 .caret { width: 14px; display: grid; place-items: center; color: var(--muted-foreground); transition: transform var(--duration-control) var(--ease-out); }
 .caret.open { transform: rotate(90deg); }

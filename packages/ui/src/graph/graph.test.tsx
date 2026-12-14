@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { InteractionSource, InteractionVerb } from "@aven/protocol";
+import { AgentStatus, AvenClient, OrchestrationMessageType } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { addGraphSample } from "../test/graphSample.js";
-import { main, sidebar } from "../test/nav.js";
-import { layout } from "./layout.js";
+import { main, openPage, sidebar } from "../test/nav.js";
+import { restoreView } from "../nav.js";
+import { CARD_HEAD, cardHeight, cardLayout, linkPath } from "./layout.js";
 import { buildGraph } from "./model.js";
-import { step } from "./ProjectGraph.js";
 import { loadGraphPrefs } from "./viewMode.js";
+import { buildWorktreeGraph } from "./worktreeGraph.js";
+import { Store } from "../store.js";
 
 function sample() {
   const d = new FakeDaemon({ hostname: "laptop" });
@@ -64,28 +66,75 @@ describe("project graph model", () => {
     expect(graph.edges.every((e) => graph.nodes.some((n) => n.id === e.from) && graph.nodes.some((n) => n.id === e.to))).toBe(true);
   });
 
-  it("lays out deterministically, left to right by who opened whom, one band per worktree", () => {
-    const { d, g, graphOf } = sample();
-    const graph = graphOf();
-    const order = [...d.worktrees.values()].filter((w) => w.projectId === g.project.id).map((w) => w.id);
-    const a = layout(graph.nodes, graph.edges, order);
-    const b = layout([...graph.nodes].reverse(), graph.edges, order);
-    for (const [id, r] of a.nodes) expect(b.nodes.get(id)).toEqual(r);
-    const at = (title: string) => a.nodes.get(graph.nodes.find((n) => n.title === title)!.id)!;
-    expect(at("You").x).toBeLessThan(at("Plan the auth refactor across three workers").x);
-    expect(at("Plan the auth refactor across three workers").x).toBeLessThan(at("Add OAuth callback").x);
-    expect(at("Add OAuth callback").x).toBeLessThan(at("oauth mock server").x);
-    expect(a.bands.map((x) => x.worktreeId)).toEqual(order);
-    // No two nodes overlap.
-    const rects = [...a.nodes.values()];
-    for (const r of rects) for (const s of rects) if (r !== s) expect(r.x + r.w <= s.x || s.x + s.w <= r.x || r.y + r.h <= s.y || s.y + s.h <= r.y).toBe(true);
-    // Arrow keys: Right follows an edge, Left goes back, Down stays in the column.
-    const coord = graph.nodes.find((n) => n.title === "Plan the auth refactor across three workers")!.id;
-    expect(step(coord, "ArrowLeft", a.nodes, graph.edges)).toBe("src:you");
-    const right = step(coord, "ArrowRight", a.nodes, graph.edges)!;
-    expect(graph.edges.some((e) => e.from === coord && e.to === right)).toBe(true);
-    const dev = graph.nodes.find((n) => n.title === "pnpm dev")!.id;
-    expect(a.nodes.get(step(dev, "ArrowDown", a.nodes, graph.edges)!)!.x).toBe(a.nodes.get(dev)!.x);
+});
+
+async function loaded(d: FakeDaemon) {
+  const store = new Store();
+  store.setClient(new AvenClient(d.connect()));
+  await waitFor(() => expect(store.getState().loaded && store.getState().listed.has("dispatches")).toBe(true));
+  return store;
+}
+
+describe("worktree graph model", () => {
+  it("makes a card per worktree in sidebar order, nests what a worktree opened, and links workers across worktrees", async () => {
+    const { d, g } = sample();
+    const graph = buildWorktreeGraph((await loaded(d)).getState(), g.project.id);
+    const names = graph.cards.map((c) => `${c.worktree.branch || "main"}@${c.depth}`);
+    expect(names).toEqual(["main@0", "feat-oauth@1", "session-migrate@1", "session-backfill@2", "fix-e2e@1", "docs-typos@0"]);
+    // In main: the coordinator, and the dev server and watcher it opened, one level in. The workers are not in main.
+    const main = graph.cards[0]!;
+    expect(main.items.map((i) => `${i.node.title}:${i.depth}`)).toEqual(["Plan the auth refactor across three workers:0", "pnpm dev:1", "vitest --watch:1"]);
+    expect(graph.cards.find((c) => c.worktree.branch === "docs-typos")!.items).toEqual([]);
+    // One link per worker in another worktree, leaving from the coordinator's row, newest message first.
+    expect(graph.links.map((l) => l.dispatch.taskTitle)).toEqual(["Add OAuth callback", "Migrate session table", "Fix flaky e2e", "Backfill old sessions"]);
+    const oauth = graph.links[0]!;
+    expect(oauth.fromNode).toBe(`a:${g.coord.id}`);
+    expect(oauth.messages.map((m) => `${m.verb}:${m.fromWorker}`)).toEqual(["replied:false", "asks:true"]);
+    expect(graph.links[2]!.failed).toBe(true);
+    expect(graph.links[3]!.stateText).toBe("reported done");
+    expect(graph.pulses.get(oauth.messages[1]!.id)).toMatchObject({ link: oauth.id, reverse: true });
+  });
+
+  it("keeps a worker started in its coordinator's worktree inside that card, with no link", async () => {
+    const d = new FakeDaemon();
+    const p = d.addProject({ path: "/src/aven" });
+    const main = [...d.worktrees.values()][0]!;
+    const coord = d.addAgent({ worktreeId: main.id, kind: "claude-code", prompt: "Coordinate" });
+    const w = d.addAgent({ worktreeId: main.id, kind: "claude-code", prompt: "Help", parentAgentId: coord.id }, "", coord.sessionId);
+    d.addDispatch({ coordinatorAgentId: coord.id, coordinatorSessionId: coord.sessionId, workerAgentId: w.id, worktreeId: main.id, taskTitle: "Help here" });
+    const graph = buildWorktreeGraph((await loaded(d)).getState(), p.id);
+    expect(graph.cards).toHaveLength(1);
+    expect(graph.cards[0]!.items.map((i) => `${i.node.title}:${i.depth}`)).toEqual(["Coordinate:0", "Help here:1"]);
+    expect(graph.links).toEqual([]);
+  });
+});
+
+describe("card layout", () => {
+  const boxes = [
+    { id: "main", depth: 0, h: cardHeight(3, true) },
+    { id: "a", depth: 1, parent: "main", h: cardHeight(2, true) },
+    { id: "b", depth: 1, parent: "main", h: cardHeight(1, false) },
+    { id: "b1", depth: 2, parent: "b", h: CARD_HEAD },
+    { id: "lone", depth: 0, h: CARD_HEAD },
+  ];
+
+  it("puts a first worker on its coordinator's row, later ones below, never overlapping, the same every time", () => {
+    const a = cardLayout(boxes);
+    const b = cardLayout(boxes.map((x) => ({ ...x })));
+    expect([...a.cards.entries()]).toEqual([...b.cards.entries()]);
+    const r = (id: string) => a.cards.get(id)!;
+    expect(r("a").y).toBe(r("main").y);
+    expect(r("a").x).toBeGreaterThan(r("main").x + r("main").w);
+    expect(r("b").y).toBeGreaterThanOrEqual(r("a").y + r("a").h);
+    expect(r("b1").y).toBe(r("b").y);
+    expect(r("lone").y).toBeGreaterThanOrEqual(Math.max(r("main").y + r("main").h, r("b").y + r("b").h));
+    const rects = [...a.cards.values()];
+    for (const x of rects) for (const y of rects) if (x !== y) expect(x.x + x.w <= y.x || y.x + y.w <= x.x || x.y + x.h <= y.y || y.y + y.h <= x.y).toBe(true);
+  });
+
+  it("draws a link straight when level, else down one trunk near its source", () => {
+    expect(linkPath({ x: 0, y: 10 }, { x: 200, y: 10 })).toBe("M0,10 H200");
+    expect(linkPath({ x: 0, y: 10 }, { x: 200, y: 110 })).toMatch(/^M0,10 H12 Q20,10 20,18 V102 Q20,110 28,110 H200$/);
   });
 });
 
@@ -98,79 +147,107 @@ describe("project graph view", () => {
     const conn = fakeConnection(s.d);
     conn.connect();
     render(<App connection={conn} />);
-    const project = await within(sidebar()).findByText("shop-api");
-    const row = project.closest("li")!;
-    fireEvent.click(within(row).getAllByText("main")[0]!);
-    await screen.findAllByRole("tablist", { name: /^Terminals/ });
-    fireEvent.click(within(main()).getAllByRole("radio", { name: "Graph" })[0]!);
+    await within(sidebar()).findByText("shop-api");
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "shop-api graph" }));
     const graph = await screen.findByRole("region", { name: "Project graph" });
+    await within(graph).findByRole("button", { name: /^feat-oauth/ });
     return { ...s, graph };
   }
+  const card = (graph: HTMLElement, name: string) => within(graph).getByRole("group", { name });
 
-  it("switches with the segmented control and Mod+Shift+G, remembered per project", async () => {
-    const { g, graph } = await openGraph();
-    expect(within(graph).getByRole("radio", { name: "Graph" })).toHaveProperty("checked", true);
-    expect(loadGraphPrefs(`/${g.project.id}`).mode).toBe("graph");
-    // The terminals stay mounted underneath (no restart), hidden.
-    expect(document.querySelector(".wt-main.graph-on")).toBeTruthy();
-    fireEvent.keyDown(window, { key: "G", code: "KeyG", shiftKey: true, ctrlKey: true });
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Project graph" })).toBeNull());
-    expect(loadGraphPrefs(`/${g.project.id}`).mode).toBe("terminals");
-    fireEvent.keyDown(window, { key: "G", code: "KeyG", shiftKey: true, ctrlKey: true });
-    expect(await screen.findByRole("region", { name: "Project graph" })).toBeTruthy();
-  });
-
-  it("names nodes with their state and relations; selecting one shows its details and actions", async () => {
+  it("opens from the project row in the sidebar, marked current there; worktrees have no Graph switch", async () => {
     const { graph } = await openGraph();
-    const worker = within(graph).getByRole("button", { name: /^Add OAuth callback, Claude Code, needs input/ });
-    expect(worker.getAttribute("aria-label")).toContain("worker of Plan the auth refactor across three workers");
-    // The one needing input is picked first.
-    const details = within(graph).getByRole("complementary", { name: "Add OAuth callback details" });
-    expect(within(details).getByText("Allow Bash(pnpm test --filter auth)?")).toBeTruthy();
-    expect(within(details).getByRole("button", { name: /Open terminal/ })).toBeTruthy();
-    expect(within(details).getByRole("button", { name: /Read screen/ })).toBeTruthy();
-    expect(within(details).getByText("Telegram typed into Add OAuth callback")).toBeTruthy();
-    fireEvent.click(within(graph).getByRole("button", { name: /^pnpm dev/ }));
-    expect(within(graph).getByRole("complementary", { name: "pnpm dev details" })).toBeTruthy();
-    // Stop asks first.
-    fireEvent.click(within(graph).getByRole("button", { name: /Stop/ }));
-    expect(within(graph).getByRole("alertdialog", { name: "Stop" })).toBeTruthy();
-    fireEvent.click(within(graph).getByRole("button", { name: "Cancel" }));
-    // Arrow keys move along edges; one node is in the Tab order.
-    const coord = within(graph).getByRole("button", { name: /^Plan the auth refactor across three workers/ });
-    coord.focus();
-    fireEvent.keyDown(coord, { key: "ArrowLeft" });
-    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^You/);
-    expect(graph.querySelectorAll(".pg-node[tabindex='0']").length).toBe(1);
-    // The legend names every edge type.
-    expect(within(graph).getByRole("list", { name: "Edge types" }).textContent).toContain("coordinates");
-  });
-
-  it("Open terminal goes back to Terminals with that tab in front", async () => {
-    const { d, g, graph } = await openGraph();
-    fireEvent.click(within(graph).getByRole("button", { name: /^pnpm dev/ }));
-    fireEvent.click(within(graph).getByRole("button", { name: /Open terminal/ }));
+    const btn = within(sidebar()).getByRole("button", { name: "shop-api graph" });
+    expect(btn.getAttribute("aria-current")).toBe("page");
+    expect(within(graph).getByRole("heading", { level: 1 }).textContent).toBe("Graph of shop-api");
+    fireEvent.click(within(graph).getByRole("button", { name: /^session-migrate/ }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Project graph" })).toBeNull());
     await screen.findAllByRole("tablist", { name: /^Terminals/ });
-    await waitFor(() => expect(within(main()).getAllByRole("tab", { selected: true }).map((t) => t.textContent).join()).toContain("pnpm dev"));
-    expect(d.sessions.get(g.dev.id)).toBeTruthy();
+    expect(within(main()).queryByRole("radio", { name: "Graph" })).toBeNull();
+    expect(btn.getAttribute("aria-current")).toBeNull();
   });
 
-  it("has a list alternative as a tree, and a live interaction is announced", async () => {
+  it("shows each worktree's agents and terminals; a row opens its terminal in its worktree", async () => {
     const { d, g, graph } = await openGraph();
-    fireEvent.click(within(graph).getByRole("button", { name: "Show as a list" }));
-    const tree = within(graph).getByRole("tree", { name: "Terminals, agents and sources of the project" });
-    expect(within(tree).getAllByRole("treeitem").some((t) => t.textContent?.includes("Fix flaky e2e"))).toBe(true);
-    act(() => {
-      d.addInteraction({ source: InteractionSource.TELEGRAM, verb: InteractionVerb.TYPED, targetAgentId: g.workers[0]!.id, targetSessionId: g.workers[0]!.sessionId, projectId: g.project.id });
-    });
-    await waitFor(() => expect(within(graph).getByRole("status").textContent).toBe("Telegram typed into Add OAuth callback"));
+    const oauth = card(graph, "feat-oauth");
+    const row = within(oauth).getByRole("button", { name: /^oauth mock server, Terminal, running, in feat-oauth/ });
+    expect(within(oauth).getByRole("button", { name: /^feat-oauth, Claude Code: needs input, 1 agent · 1 terminal, worker of main: Add OAuth callback/ })).toBeTruthy();
+    fireEvent.click(row);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Project graph" })).toBeNull());
+    await waitFor(() => expect(within(main()).getAllByRole("tab", { selected: true }).map((t) => t.textContent).join()).toContain("oauth mock server"));
+    expect(d.worktrees.get(g.workers[0]!.worktreeId)).toBeTruthy();
   });
 
-  it("filters to this worktree", async () => {
-    const { graph } = await openGraph();
-    fireEvent.click(within(graph).getByRole("radio", { name: "This worktree" }));
-    await waitFor(() => expect(within(graph).queryByRole("button", { name: /^Add OAuth callback/ })).toBeNull());
-    expect(within(graph).getByRole("button", { name: /^pnpm dev/ })).toBeTruthy();
+  it("closes and opens a card, remembered per project, from the caret and the keyboard", async () => {
+    const { g, graph } = await openGraph();
+    const head = within(graph).getByRole("button", { name: /^main,/ });
+    fireEvent.click(within(card(graph, "main")).getByRole("button", { name: "Hide what runs in main" }));
+    await waitFor(() => expect(within(card(graph, "main")).queryByRole("button", { name: /^pnpm dev/ })).toBeNull());
+    expect(loadGraphPrefs(`/${g.project.id}`).closed).toEqual([g.main.id]);
+    head.focus();
+    fireEvent.keyDown(head, { key: "ArrowRight" });
+    await within(card(graph, "main")).findByRole("button", { name: /^pnpm dev/ });
+    expect(loadGraphPrefs(`/${g.project.id}`).closed).toEqual([]);
+    // Open: Right goes to its first worker's card; Left there goes back; Down walks the rows.
+    fireEvent.keyDown(head, { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^feat-oauth/);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^main/);
+    fireEvent.keyDown(head, { key: "ArrowDown" });
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Plan the auth refactor/);
+    expect(graph.querySelectorAll(".pg-card [tabindex='0']").length).toBe(1);
+  });
+
+  it("writes the task and latest messages along each link; a new message is announced", async () => {
+    const { d, g, graph } = await openGraph();
+    const words = [...graph.querySelectorAll(".pg-link")].map((l) => l.textContent);
+    expect(words[0]).toContain("Add OAuth callback");
+    expect(words[0]).toContain("repliedYes, then report back");
+    expect(words[2]).toContain("Fix flaky e2e· failed");
+    act(() => {
+      d.addMessage({ dispatchId: [...d.dispatches.values()][0]!.id, type: OrchestrationMessageType.QUESTION, subject: "Keep the old route?", body: "", fromAgentId: g.workers[0]!.id, toAgentId: g.coord.id });
+    });
+    await waitFor(() => expect(within(graph).getByRole("status").textContent).toBe("Add OAuth callback: worker asks: Keep the old route?"));
+    // Unanswered: the coordinator owes a reply.
+    expect(graph.querySelector(".pg-msg.open")?.textContent).toContain("Keep the old route?");
+  });
+
+  it("switches with Mod+Shift+G between a worktree and its project's graph, and has a list alternative", async () => {
+    const { d, g, graph } = await openGraph();
+    fireEvent.click(within(graph).getByRole("button", { name: "List view" }));
+    expect(loadGraphPrefs(`/${g.project.id}`).list).toBe(true);
+    const tree = within(graph).getByRole("tree", { name: "Worktrees of the project, with what runs in them" });
+    const items = within(tree).getAllByRole("treeitem");
+    const backfill = items.find((t) => t.getAttribute("aria-label")?.startsWith("session-backfill, 1 agent, worker of session-migrate"))!;
+    expect([backfill.getAttribute("aria-level"), backfill.getAttribute("aria-posinset"), backfill.getAttribute("aria-setsize")]).toEqual(["3", "2", "2"]);
+    // Right on an open worktree goes to its first row.
+    items[0]!.focus();
+    fireEvent.keyDown(items[0]!, { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Plan the auth refactor/);
+    fireEvent.keyDown(window, { key: "G", code: "KeyG", shiftKey: true, ctrlKey: true });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Project graph" })).toBeNull());
+    await screen.findAllByRole("tablist", { name: /^Terminals/ });
+    fireEvent.keyDown(window, { key: "G", code: "KeyG", shiftKey: true, ctrlKey: true });
+    expect(await screen.findByRole("region", { name: "Project graph" })).toBeTruthy();
+    act(() => d.setAgentStatus(g.workers[1]!.id, AgentStatus.NEEDS_INPUT, "Run it?"));
+    await waitFor(() => expect(within(main()).getByText(/2 need input/)).toBeTruthy());
+  });
+
+  it("opens from the Projects page and comes back after a reload", async () => {
+    const s = sample();
+    const conn = fakeConnection(s.d);
+    conn.connect();
+    const view = render(<App connection={conn} />);
+    await within(sidebar()).findByText("shop-api");
+    openPage("Projects");
+    fireEvent.click(await screen.findByRole("button", { name: "shop-api graph: its worktrees, agents and workers" }));
+    await screen.findByRole("region", { name: "Project graph" });
+    view.unmount();
+    const again = fakeConnection(s.d);
+    again.connect();
+    render(<App connection={again} />);
+    expect(await screen.findByRole("region", { name: "Project graph" })).toBeTruthy();
+    expect(restoreView({ kind: "graph", projectId: "" })).toBeNull();
   });
 });

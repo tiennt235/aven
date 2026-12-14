@@ -19,6 +19,7 @@ Usage: aven <group> <command> [flags] [--json]
   skills         list | get aven-cli | get orchestration
   access         status | enable | disable | pair | devices | revoke   (remote access for phones)
   telegram       status | setup | pair | unpair | enable | disable | notifications | replies   (the Telegram bot)
+  daemon         status | upgrade   (this machine's avend)
 
 Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven-cli`" + ` for the guide.
 --json prints the answer as JSON on stdout; errors go to stderr with exit status 1.
@@ -114,6 +115,20 @@ aven telegram replies on|off
   enable, notifications on and replies on need a terminal: run them
   yourself, not through an agent. Telegram bot messages are not
   end-to-end encrypted.
+`,
+	"daemon": `aven daemon status
+aven daemon upgrade --binary PATH [--yes]
+aven daemon upgrade --release vX.Y.Z|latest [--yes]
+  This machine's Aven daemon (docs/agent-cli.md, "Update a machine's
+  daemon from a shell"). status: version, protocol, pid, uptime, binary,
+  live terminals and the last hand-off. upgrade checks the new avend
+  (same or newer version and protocol, this OS and arch, able to take
+  over), installs it as <data>/bin/avend-<version>, and asks the daemon
+  to hand off to it in place: terminals and agents keep running. Then it
+  waits up to 15 s for the new build to answer. --release downloads it
+  from Aven's GitHub release and checks it against SHA256SUMS.txt.
+  --yes skips the confirmation. upgrade needs a terminal: run it
+  yourself, not through an agent. Linux and macOS only.
 `,
 	"skills": `aven skills list
 aven skills get aven-cli|orchestration

@@ -4117,7 +4117,11 @@ type GetInfoResponse struct {
 	Pid             uint32                 `protobuf:"varint,8,opt,name=pid,proto3" json:"pid,omitempty"`
 	// Set when this process took over from an older build by upgrade_daemon
 	// (same pid); unset after an ordinary start.
-	LastHandoff   *DaemonHandoff `protobuf:"bytes,9,opt,name=last_handoff,json=lastHandoff,proto3" json:"last_handoff,omitempty"`
+	LastHandoff *DaemonHandoff `protobuf:"bytes,9,opt,name=last_handoff,json=lastHandoff,proto3" json:"last_handoff,omitempty"`
+	// The avend binary this daemon runs as (after a hand-off, the binary
+	// upgrade_daemon named, not the private copy it execs). Empty from a
+	// daemon that predates the field.
+	BinaryPath    string `protobuf:"bytes,10,opt,name=binary_path,json=binaryPath,proto3" json:"binary_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4213,6 +4217,13 @@ func (x *GetInfoResponse) GetLastHandoff() *DaemonHandoff {
 		return x.LastHandoff
 	}
 	return nil
+}
+
+func (x *GetInfoResponse) GetBinaryPath() string {
+	if x != nil {
+		return x.BinaryPath
+	}
+	return ""
 }
 
 // Replaces the running daemon with a newer avend binary in place, keeping
@@ -5425,7 +5436,7 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\amessage\x18\x02 \x01(\tR\amessage\",\n" +
 	"\rCancelRequest\x12\x1b\n" +
 	"\ttarget_id\x18\x01 \x01(\x04R\btargetId\"\x10\n" +
-	"\x0eGetInfoRequest\"\xab\x02\n" +
+	"\x0eGetInfoRequest\"\xcc\x02\n" +
 	"\x0fGetInfoResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12)\n" +
 	"\x10protocol_version\x18\x02 \x01(\rR\x0fprotocolVersion\x12\x1a\n" +
@@ -5435,7 +5446,10 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x12started_at_unix_ms\x18\x06 \x01(\x03R\x0fstartedAtUnixMs\x12\x19\n" +
 	"\bhome_dir\x18\a \x01(\tR\ahomeDir\x12\x10\n" +
 	"\x03pid\x18\b \x01(\rR\x03pid\x129\n" +
-	"\flast_handoff\x18\t \x01(\v2\x16.aven.v1.DaemonHandoffR\vlastHandoff\"7\n" +
+	"\flast_handoff\x18\t \x01(\v2\x16.aven.v1.DaemonHandoffR\vlastHandoff\x12\x1f\n" +
+	"\vbinary_path\x18\n" +
+	" \x01(\tR\n" +
+	"binaryPath\"7\n" +
 	"\x14UpgradeDaemonRequest\x12\x1f\n" +
 	"\vbinary_path\x18\x01 \x01(\tR\n" +
 	"binaryPath\"v\n" +

@@ -46,6 +46,12 @@ type Env struct {
 	// ReadSecret asks for a secret without echo (telegram setup's token);
 	// nil reads the terminal on stdin.
 	ReadSecret func(prompt string) (string, error)
+	// DataDir is Aven's data directory (~/.aven): daemon upgrade installs
+	// binaries in its bin/ and downloads into it. Empty: paths.DataDir.
+	DataDir string
+	// ReleaseAPI is the GitHub API URL of Aven's repository (daemon
+	// upgrade --release); empty: the public repository.
+	ReleaseAPI string
 }
 
 // EnvFromOS reads AVEN_SOCKET (else the default socket), AVEN_SESSION_ID
@@ -68,7 +74,7 @@ func isTerminal(f *os.File) bool {
 }
 
 // Groups are the command groups; avend routes these names here.
-var Groups = []string{"worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram"}
+var Groups = []string{"worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram", "daemon"}
 
 // exitTimeout is the exit status of a wait that timed out.
 const exitTimeout = 2
@@ -181,6 +187,8 @@ func (r *runner) run(ctx context.Context, args []string) (int, error) {
 		return r.access(ctx, sub, rest)
 	case "telegram":
 		return r.telegram(ctx, sub, rest)
+	case "daemon":
+		return r.daemon(ctx, sub, rest)
 	}
 	return 1, &usageError{fmt.Sprintf("unknown command %q", group)}
 }

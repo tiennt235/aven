@@ -16,6 +16,8 @@ import { isExited } from "./model.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
 import { clampFontSize, clampLineHeight, crispGrid, fitGrid, SCROLLBAR_WIDTH } from "./terminalGrid.js";
+import { TerminalKeyBar, useCoarsePointer, useKeyboardViewport } from "./TerminalKeyBar.js";
+import { ctrlChar, keyBytes, type BarKey } from "./terminalKeys.js";
 import { TerminalLink } from "./terminalLink.js";
 import { attachLinks, useLinkMenu } from "./TerminalLinkMenu.js";
 import { redrawTerminals, registerTerminal } from "./terminalRedraw.js";
@@ -98,6 +100,15 @@ export function TerminalPane({
   const renderers = useRef<(s: Settings) => void>(() => {});
   const remeasure = useRef<() => void>(() => {});
   const [message, setMessage] = useState<string | null>(null);
+  // The key bar (TerminalKeyBar.tsx): on a touch screen while the terminal has focus. Ctrl is one-shot.
+  const coarse = useCoarsePointer();
+  const [typing, setTyping] = useState(false);
+  const [ctrl, setCtrlState] = useState(false);
+  const ctrlRef = useRef(false);
+  const setCtrl = (on: boolean) => {
+    ctrlRef.current = on;
+    setCtrlState(on);
+  };
   const [streamExit, setStreamExit] = useState<number | null>(null);
   const settings = useSettings();
   // Links in the output: a click opens the link menu (TerminalLinkMenu.tsx).
@@ -290,7 +301,15 @@ export function TerminalPane({
       return true;
     });
     const enc = new TextEncoder();
-    t.onData((d) => l.write(enc.encode(d)));
+    t.onData((d) => {
+      // The key bar's Ctrl applies to the next key typed on the on-screen keyboard.
+      if (ctrlRef.current) {
+        ctrlRef.current = false;
+        setCtrlState(false);
+        d = ctrlChar(d) ?? d;
+      }
+      l.write(enc.encode(d));
+    });
     t.onBinary((d) => l.write(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
     t.onResize(({ cols, rows }) => l.resize(cols, rows));
 
@@ -454,6 +473,31 @@ export function TerminalPane({
     redrawTerminals();
   }, [visible]);
 
+  // Focus inside the terminal (xterm's textarea) is what opens a phone's keyboard.
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const on = () => setTyping(true);
+    const off = (e: FocusEvent) => setTyping(!!e.relatedTarget && el.contains(e.relatedTarget as Node));
+    // The terminal may have taken focus already (focus on show runs first).
+    setTyping(el.contains(document.activeElement));
+    el.addEventListener("focusin", on);
+    el.addEventListener("focusout", off);
+    return () => {
+      el.removeEventListener("focusin", on);
+      el.removeEventListener("focusout", off);
+    };
+  }, []);
+
+  const onBarKey = (k: BarKey) => {
+    const t = term.current;
+    if (!t) return;
+    const withCtrl = ctrlRef.current;
+    setCtrl(false);
+    // As typed input: it goes through onData to the session and scrolls to the bottom.
+    t.input(keyBytes(k, { appCursor: t.modes.applicationCursorKeysMode, ctrl: withCtrl }), true);
+  };
+
   const act = (fn: () => void) => () => {
     setMenu(null);
     fn();
@@ -479,6 +523,8 @@ export function TerminalPane({
   const isFileDrag = (dt: DataTransfer) => dt.types.includes("Files") && !dt.types.includes(DRAG_TYPE);
 
   const exitCode = streamExit ?? (isExited(session) ? session.exitCode : null);
+  const keyBar = coarse && typing && visible && exitCode === null;
+  useKeyboardViewport(keyBar);
 
   return (
     <div
@@ -573,6 +619,7 @@ export function TerminalPane({
           <IconButton icon={X} label="Cancel" onClick={upload.cancel} />
         </div>
       ) : null}
+      {keyBar ? <TerminalKeyBar ctrl={ctrl} onCtrl={setCtrl} onKey={onBarKey} /> : null}
       {exitCode !== null ? (
         <div className="exit-bar">
           <span className="mono">[exited {exitCode}]</span>

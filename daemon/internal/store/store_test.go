@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -64,14 +65,15 @@ func TestTransactionsWaitForWriters(t *testing.T) {
 					return
 				default:
 				}
-				if _, err := db.Exec(`INSERT INTO w(n) VALUES(1)`); err != nil {
+				// The writers only make the database busy; what is under
+				// test is Migrate below. On Windows CI they can starve
+				// each other past busy_timeout (SQLITE_BUSY on a plain
+				// INSERT), which says nothing about the migrations, so a
+				// busy writer just tries again. Any other error fails.
+				if _, err := db.Exec(`INSERT INTO w(n) VALUES(1)`); err != nil && !strings.Contains(err.Error(), "SQLITE_BUSY") {
 					t.Error(err)
 					return
 				}
-				// Busy, like terminals reporting activity, not a tight
-				// loop: four writers back to back starve each other past
-				// busy_timeout on slow runners (Windows CI), which says
-				// nothing about the migrations under test.
 				time.Sleep(time.Millisecond)
 			}
 		}()

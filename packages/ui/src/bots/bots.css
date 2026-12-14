@@ -100,14 +100,14 @@
   .bots-head { margin-top: 0; }
   .bots-new { min-height: 44px; }
   .bots-new-menu .menu-item { min-height: 44px; }
-  .bot-card-more { width: 44px; height: 44px; }
+  .bot-card-foot .icon-btn.bot-card-more { width: 44px; height: 44px; }
   .bots-grid { grid-template-columns: minmax(0, 1fr); }
   .bot-card-open { min-height: 44px; }
   .bot-head { flex-wrap: wrap; padding: 8px 12px; row-gap: 6px; }
   /* With the Chat/Terminal switch, the actions take their own row under the name. */
   .bot-head:has(.bot-switch) .bot-head-actions { width: 100%; justify-content: space-between; }
   .bot-switch label { min-height: 44px; }
-  .bot-stop { min-height: 44px; }
+  .bot-head .btn.bot-stop { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bot-card { transition: none; }

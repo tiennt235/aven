@@ -100,7 +100,7 @@ export function useQuickCreate(ctx: QuickCreateContext): { actions: CreateAction
       reason: ctx.hostConnected ? undefined : "This computer's daemon is not connected",
       run: ctx.startInstant,
     },
-    { id: "new-profile", label: "New agent…", icon: BotPlus, run: ctx.newProfile },
+    { id: "new-profile", label: "New agent template…", icon: BotPlus, run: ctx.newProfile },
     {
       id: "add-project",
       label: "Add project…",

@@ -137,7 +137,7 @@ export function ProfilesPanel({ client, openNew, draft, saved, machineLabel = "t
   const onDirty = useCallback((d: boolean) => void (unsaved.current = d), []);
   // next: the selection after Discard; after: a navigation away (another page or machine) to run then.
   const [pending, setPending] = useState<{ next: (s: Selection) => Selection; what: string; after?: () => void } | null>(null);
-  const editingName = selectedName ?? (sel && "template" in sel ? "the new agent" : "this agent");
+  const editingName = selectedName ?? (sel && "template" in sel ? "the new template" : "this template");
   const nameRef = useRef(editingName);
   nameRef.current = editingName;
   const go = (next: (s: Selection) => Selection) => {
@@ -176,12 +176,12 @@ export function ProfilesPanel({ client, openNew, draft, saved, machineLabel = "t
 
   return (
     <div className={`agents-layout${editing ? " editing" : ""}`}>
-      <aside className="agents-roster" aria-label="Agents">
+      <aside className="agents-roster" aria-label="Templates">
         <div className="agents-roster-head">
           <h2>
-            Agents{list && list.profiles.length > 0 ? <span className="agents-count">{list.profiles.length}</span> : null}
+            Templates{list && list.profiles.length > 0 ? <span className="agents-count">{list.profiles.length}</span> : null}
           </h2>
-          <NewAgentMenu key={openNew ?? 0} open={Boolean(openNew)} templates={templates} error={templatesError} onPick={startNew} />
+          <NewAgentMenu key={openNew ?? 0} open={Boolean(openNew)} saved={list?.profiles ?? []} templates={templates} error={templatesError} onPick={startNew} />
         </div>
         {load.error ? <ErrorState message={load.error} onRetry={() => void reload()} /> : null}
         {list === null && !load.error ? <LoadingState /> : null}
@@ -194,7 +194,7 @@ export function ProfilesPanel({ client, openNew, draft, saved, machineLabel = "t
           ))}
         </ul>
         {list && list.errors.length > 0 ? (
-          <div className="profile-errors" role="status" aria-label="Agents that failed to load">
+          <div className="profile-errors" role="status" aria-label="Templates that failed to load">
             <p className="warn-text small">Not loaded:</p>
             <ul>
               {list.errors.map((e) => (
@@ -206,7 +206,7 @@ export function ProfilesPanel({ client, openNew, draft, saved, machineLabel = "t
           </div>
         ) : null}
       </aside>
-      <section className="agents-main" aria-label="Agent">
+      <section className="agents-main" aria-label="Template">
         {pending ? <DiscardBar what={pending.what} onDiscard={discard} onCancel={() => setPending(null)} /> : null}
         {sel && "template" in sel ? (
           <AgentEditor
@@ -239,7 +239,7 @@ export function ProfilesPanel({ client, openNew, draft, saved, machineLabel = "t
             }}
           />
         ) : list && list.profiles.length > 0 ? (
-          <EmptyState>Pick an agent to edit it, or create one with New.</EmptyState>
+          <EmptyState>Pick a template to edit it, or create one with New.</EmptyState>
         ) : list ? (
           <FirstAgent templates={templates} onPick={startNew} />
         ) : null}
@@ -252,15 +252,15 @@ export function ProfilesPanel({ client, openNew, draft, saved, machineLabel = "t
 function FirstAgent({ templates, onPick }: { templates: AgentProfile[] | null; onPick: (t: AgentProfile | null) => void }) {
   return (
     <div className="agents-first">
-      <h2>No agents yet</h2>
+      <h2>No templates yet</h2>
       <p>
-        An agent is one of your CLIs set up for a job: who it is, what it is told, the skills and MCP servers it gets, what it remembers between
-        sessions and how much it may do without asking. Start it in any worktree, as often as you like.
+        A template is one of your CLIs set up for a job: who it is, what it is told, the skills and MCP servers it gets, what it remembers between
+        sessions and how much it may do without asking. Run it machine-wide from Agents (one at a time), or in any worktree.
       </p>
       <ul className="agents-first-options">
         <li>
           <button type="button" className="agents-first-option" onClick={() => onPick(null)}>
-            <span className="agents-first-name">Blank agent</span>
+            <span className="agents-first-name">Blank template</span>
             <span className="agents-first-desc">Every section empty; pick the provider first.</span>
           </button>
         </li>
@@ -311,10 +311,22 @@ function RosterRow({ profile: p, kinds, active, running, onClick }: { profile: A
 }
 
 /**
- * "New": Blank, then each template with its description. Picking one
- * opens an unsaved editor; nothing is written until Save.
+ * "New": Blank, a copy of each saved template, then the built-in examples, each with its description. Picking one
+ * opens an unsaved editor; nothing is written until Save. The list scrolls when it outgrows the window.
  */
-function NewAgentMenu({ open, templates, error, onPick }: { open: boolean; templates: AgentProfile[] | null; error: string; onPick: (template: AgentProfile | null) => void }) {
+function NewAgentMenu({
+  open,
+  saved,
+  templates,
+  error,
+  onPick,
+}: {
+  open: boolean;
+  saved: AgentProfile[];
+  templates: AgentProfile[] | null;
+  error: string;
+  onPick: (template: AgentProfile | null) => void;
+}) {
   return (
     <MenuButton
       label={
@@ -323,8 +335,8 @@ function NewAgentMenu({ open, templates, error, onPick }: { open: boolean; templ
           New
         </>
       }
-      buttonLabel="New agent"
-      menuLabel="New agent"
+      buttonLabel="New template"
+      menuLabel="New template"
       buttonClassName="btn small-btn"
       menuClassName="profiles-new-menu"
       defaultOpen={open}
@@ -339,9 +351,22 @@ function NewAgentMenu({ open, templates, error, onPick }: { open: boolean; templ
             <MenuItem onClick={() => pick(null)}>
               <span className="grow">Blank</span>
             </MenuItem>
+            {saved.length > 0 ? (
+              <>
+                <MenuSeparator />
+                <div className="menu-label">Copy a template</div>
+                {saved.map((t) => (
+                  <MenuItem key={`copy-${t.name}`} className="profile-template" onClick={() => pick(copyOf(t, saved))}>
+                    <span className="mono">{t.name}</span>
+                    {t.description ? <span className="muted small">{t.description}</span> : null}
+                  </MenuItem>
+                ))}
+              </>
+            ) : null}
             <MenuSeparator />
-            {templates === null && !error ? <p className="quiet menu-note">Loading templates…</p> : null}
-            {error ? <p className="quiet menu-note">Templates did not load: {error}</p> : null}
+            <div className="menu-label">Examples</div>
+            {templates === null && !error ? <p className="quiet menu-note">Loading examples…</p> : null}
+            {error ? <p className="quiet menu-note">Examples did not load: {error}</p> : null}
             {templates?.map((t) => (
               <MenuItem key={t.name} className="profile-template" onClick={() => pick(t)}>
                 <span className="mono">{t.name}</span>
@@ -353,6 +378,14 @@ function NewAgentMenu({ open, templates, error, onPick }: { open: boolean; templ
       }}
     </MenuButton>
   );
+}
+
+/** A saved template as the start of a new one: the same settings under a free name ("reviewer-2"). */
+export function copyOf(t: AgentProfile, saved: AgentProfile[]): AgentProfile {
+  const taken = new Set(saved.map((p) => p.name));
+  let n = 2;
+  while (taken.has(`${t.name}-${n}`)) n++;
+  return { ...t, name: `${t.name}-${n}`, path: "", memoryPath: "" };
 }
 
 /** Asks before unsaved edits go: Discard changes or Cancel (focused; Escape cancels). */
@@ -520,13 +553,13 @@ function AgentEditor({
     el?.scrollIntoView?.({ block: "start" });
     el?.focus({ preventScroll: true });
   };
-  const title = profile ? profile.name : draft.name.trim() || "New agent";
+  const title = profile ? profile.name : draft.name.trim() || "New template";
   const formId = `agent-form-${profile?.name ?? "new"}`;
 
   return (
     <div className="agent-editor">
       <header className="agent-head">
-        <IconButton icon={ArrowLeft} label="All agents" className="agent-back" onClick={onBack} />
+        <IconButton icon={ArrowLeft} label="All templates" className="agent-back" onClick={onBack} />
         <ProjectIcon name={draft.name.trim() || "new agent"} size={32} />
         <div className="agent-head-text">
           <h2>{title}</h2>
@@ -548,7 +581,7 @@ function AgentEditor({
             Save
           </button>
           {profile ? (
-            confirmDelete ? null : <IconButton ref={trash} icon={Trash2} label="Delete agent" onClick={() => setConfirmDelete(true)} />
+            confirmDelete ? null : <IconButton ref={trash} icon={Trash2} label="Delete template" onClick={() => setConfirmDelete(true)} />
           ) : null}
         </div>
       </header>
@@ -567,13 +600,13 @@ function AgentEditor({
       ) : null}
       {draftFromAssistant && (dirty || !profile) ? (
         <p className="profile-draft-note" role="status">
-          {profile ? "Aven's proposed changes, not saved yet. Save replaces the agent; picking another agent drops them." : "Aven's proposed agent, not saved yet."}
+          {profile ? "Aven's proposed changes, not saved yet. Save replaces the template; picking another template drops them." : "Aven's proposed template, not saved yet."}
         </p>
       ) : null}
       {running.length > 0 ? <RunningList running={running} onOpen={onOpenInstance} /> : null}
 
       <div className="agent-body">
-        <nav className="agent-index" aria-label="Agent sections">
+        <nav className="agent-index" aria-label="Template sections">
           <ul>
             {SECTIONS.map(([id, label]) => (
               <li key={id}>
@@ -594,7 +627,7 @@ function AgentEditor({
             ))}
           </select>
         </label>
-        <form id={formId} className="agent-form" onSubmit={submit} aria-label="Agent settings">
+        <form id={formId} className="agent-form" onSubmit={submit} aria-label="Template settings">
           <IdentitySection draft={draft} set={set} saved={!!profile} taken={taken} />
           <ProviderSection draft={draft} set={set} kinds={kinds} machineLabel={machineLabel} />
           <SoulSection draft={draft} set={set} />
@@ -643,7 +676,7 @@ function RunningList({ running, onOpen }: { running: Instance[]; onOpen: ((a: Ag
           <li key={a.id} className={a.status === AgentStatus.NEEDS_INPUT ? "waiting" : undefined}>
             <StatusMark status={a.status} small decorative />
             <span className="agent-running-state">{statusLabel(a.status)}</span>
-            <span className="agent-running-place mono">{place}</span>
+            <span className={`agent-running-place${a.instant ? "" : " mono"}`}>{place}</span>
             {onOpen && a.sessionId ? <IconButton icon={ArrowUpRight} iconSize={ICON.sm} label={`Open terminal: ${place}`} onClick={() => onOpen(a)} /> : null}
           </li>
         ))}
@@ -723,7 +756,7 @@ function PreviewPane({ client, name, stale }: { client: ProfilesClient; name: st
         <input className="input" aria-label="Preview prompt" placeholder="prompt (optional)" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         <IconButton type="submit" icon={Eye} label="Preview" disabled={busy} />
       </form>
-      {stale ? <p className="muted small">Preview shows the saved agent; save to include your changes.</p> : null}
+      {stale ? <p className="muted small">Preview shows the saved template; save to include your changes.</p> : null}
       {error ? (
         <p className="form-error" role="alert">
           {error}

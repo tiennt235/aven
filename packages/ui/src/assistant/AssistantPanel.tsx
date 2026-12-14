@@ -27,7 +27,7 @@ export interface AssistantPanelProps {
   onProviders: () => void;
   /** The @ picker's items; without it "@" is plain text. */
   mentions?: MentionSource;
-  /** save_agent_profile cards: Save on the machine (machineId "" is the host) and Edit in Agents on the Agents page. */
+  /** save_agent_profile cards: Save on the machine (machineId "" is the host) and Edit template in Agents › Settings. */
   profiles?: {
     save: (machineId: string, profile: AgentProfile, create: boolean) => Promise<void>;
     edit: (machineId: string, profile: AgentProfile, replace: boolean) => void;

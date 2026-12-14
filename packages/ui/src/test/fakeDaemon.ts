@@ -1338,6 +1338,9 @@ export class FakeDaemon {
         const { instant, worktreeId } = x.value;
         if (instant ? worktreeId : !worktreeId) throw new Fail(ErrorCode.INVALID_ARGUMENT, instant ? "an instant agent cannot have a worktree" : "worktree_id is required (or set instant)");
         const cwd = instant ? x.value.cwd || this.homeDir : "";
+        // As avend: one bot (a profile run machine-wide) per profile while it runs.
+        const bot = instant && prof ? [...this.agents.values()].find((o) => o.instant && o.profile === prof.name && o.status !== AgentStatus.DONE && o.status !== AgentStatus.ERROR) : undefined;
+        if (bot) throw new Fail(ErrorCode.ALREADY_EXISTS, `template ${prof!.name} already runs on this machine as agent ${bot.id}; open it, or stop it before starting another`);
         // As avend decides it: the request, else the profile, else the machine setting.
         const flag = kind.skipPermissionsFlag;
         const skipPermissions =

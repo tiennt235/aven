@@ -89,13 +89,13 @@ export function StartWithProfile({ client, worktreeId = "", profile: initialProf
   };
 
   if (profiles !== null && profiles.length === 0) {
-    return <p className="muted">No agents yet. Create one on the Agents page.</p>;
+    return <p className="muted">No templates yet. Create one in Agents › Settings.</p>;
   }
   return (
-    <form className="create-form start-with-profile" onSubmit={submit} aria-label="Start a saved agent">
+    <form className="create-form start-with-profile" onSubmit={submit} aria-label="Start from a template">
       <div className="create-field">
         <label className="create-label" htmlFor={`${ids}-agent`}>
-          Agent
+          Template
         </label>
         <select id={`${ids}-agent`} className="input" value={profile} disabled={!profiles} onChange={(e) => setProfile(e.target.value)}>
           {profiles?.map((p) => (
@@ -124,7 +124,7 @@ export function StartWithProfile({ client, worktreeId = "", profile: initialProf
           <span className="quiet">Runs in a new worktree branched from the one picked.</span>
         ) : onMachine ? (
           <span className="quiet">
-            Machine-wide, in no project. Opens in the instant-session window.
+            Machine-wide, in no project: a bot, listed under Agents. One runs per template.
           </span>
         ) : null}
       </div>

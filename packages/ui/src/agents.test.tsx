@@ -52,40 +52,36 @@ function start(d: FakeDaemon) {
   render(<App connection={conn} />);
 }
 
-async function openAgents() {
+/** Agents › Settings: the tab's panel (the template editor), and its roster once listed. */
+const tpl = () => screen.getByRole("tabpanel", { name: "Settings" });
+async function openTemplates() {
   await within(sidebar()).findByRole("button", { name: /^Home/ });
-  openPage("Agents");
-  return screen.findByRole("complementary", { name: "Agents" });
+  await openFromSidebar("Agents");
+  fireEvent.click(await within(main()).findByRole("tab", { name: "Settings" }));
+  return screen.findByRole("complementary", { name: "Templates" });
 }
 
 const rows = () => [...main().querySelectorAll<HTMLButtonElement>(".agent-row")];
 
-describe("Agents page", () => {
-  it("lists the machine's agents, with no tabs and no past runs", async () => {
+describe("Agents › Settings (templates)", () => {
+  it("lists the machine's templates, with no tabs and no past runs", async () => {
     const { d } = seeded();
     start(d);
-    const roster = await openAgents();
+    const roster = await openTemplates();
     await waitFor(() => expect(rows().map((r) => r.querySelector(".agent-row-name")?.textContent)).toEqual(["docs", "reviewer"]));
     expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
-    expect(within(main()).queryByRole("tablist")).toBeNull();
+    expect(within(tpl()).queryByRole("tablist")).toBeNull();
+    expect(tpl().textContent).toContain("Templates are YAML files in ~/.aven/profiles on laptop.");
     expect(roster.querySelector(".agents-count")?.textContent).toBe("2");
     expect(rows()[0]!.textContent).toContain("Keeps the docs current");
     // A run that came from no saved agent is not listed here.
     expect(within(main()).queryByText("write docs")).toBeNull();
   });
 
-  it("opens from the sidebar's Agents row", async () => {
-    const { d } = seeded();
-    start(d);
-    await openFromSidebar("Agents");
-    expect(within(sidebar()).getByRole("button", { name: "Agents" }).getAttribute("aria-current")).toBe("page");
-    await within(await screen.findByRole("complementary", { name: "Agents" })).findByText("reviewer");
-  });
-
   it("shows an agent's running instances on its row and in the editor, each linked to its terminal", async () => {
     const { d, waiting } = seeded();
     start(d);
-    const roster = await openAgents();
+    const roster = await openTemplates();
     const reviewer = await within(roster).findByRole("button", { name: /reviewer/ });
     expect(within(reviewer).getByRole("img", { name: "2 running, 1 needs input" })).toBeTruthy();
     expect(reviewer.querySelector(".agent-row-running.waiting")).toBeTruthy();
@@ -104,17 +100,17 @@ describe("Agents page", () => {
   it("drops an instance from the row once it ends", async () => {
     const { d, waiting } = seeded();
     start(d);
-    const roster = await openAgents();
+    const roster = await openTemplates();
     const reviewer = await within(roster).findByRole("button", { name: /reviewer/ });
     await within(reviewer).findByRole("img", { name: "2 running, 1 needs input" });
     act(() => d.setAgentStatus(waiting.id, AgentStatus.DONE));
     await within(reviewer).findByRole("img", { name: "1 running" });
   });
 
-  it("starts an agent machine-wide from its editor by default and opens it in the instant window", async () => {
+  it("starts a template machine-wide from its editor by default and opens the bot in the main area", async () => {
     const { d } = seeded();
     start(d);
-    const roster = await openAgents();
+    const roster = await openTemplates();
     fireEvent.click(await within(roster).findByRole("button", { name: /docs/ }));
     fireEvent.click(await within(main()).findByRole("button", { name: "Start…" }));
     const dialog = await screen.findByRole("dialog", { name: "Start docs" });
@@ -126,49 +122,49 @@ describe("Agents page", () => {
     await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ profile: "docs", instant: true, cwd: "" })]));
     expect((d.callsOf("startAgent")[0] as { worktreeId?: string }).worktreeId).toBeFalsy();
     const agent = [...d.agents.values()].find((a) => a.profile === "docs")!;
-    await waitFor(() => expect(document.querySelector(`.instant-window .terminal-pane[data-session="${agent.sessionId}"]`)).toBeTruthy());
+    await waitFor(() => expect(document.querySelector(`.bot-view .terminal-pane[data-session="${agent.sessionId}"]`)).toBeTruthy());
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("docs");
+    expect(document.querySelector(`.instant-window .terminal-pane[data-session="${agent.sessionId}"]`)).toBeNull();
   });
 
-  it("starts a remote machine's agent machine-wide and opens it in the instant window, named by machine", async () => {
+  it("starts a remote machine's template machine-wide and opens the bot, named by machine", async () => {
     const { d, remote } = seeded();
     start(d);
-    await openAgents();
-    const picker = screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
+    await openTemplates();
+    const picker = within(tpl()).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
     fireEvent.change(picker, { target: { value: [...picker.options].find((o) => o.textContent === "build-01")!.value } });
-    const roster = await screen.findByRole("complementary", { name: "Agents" });
+    const roster = await screen.findByRole("complementary", { name: "Templates" });
     fireEvent.click(await within(roster).findByRole("button", { name: /gpu-bench/ }));
     fireEvent.click(await within(main()).findByRole("button", { name: "Start…" }));
     const dialog = await screen.findByRole("dialog", { name: "Start gpu-bench" });
     expect((within(dialog).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("build-01 · home folder");
-    expect(within(dialog).getByText(/Opens in the instant-session window/)).toBeTruthy();
+    expect(within(dialog).getByText(/a bot, listed under Agents/)).toBeTruthy();
     const go = await within(dialog).findByRole("button", { name: "Start" });
     await waitFor(() => expect((go as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(go);
     await waitFor(() => expect(remote.callsOf("startAgent")).toEqual([expect.objectContaining({ profile: "gpu-bench", instant: true, cwd: "" })]));
     const agent = [...remote.agents.values()].find((a) => a.profile === "gpu-bench")!;
-    await waitFor(() => expect(document.querySelector(".instant-window")?.hasAttribute("hidden")).toBe(false));
-    const tab = within(document.querySelector<HTMLElement>(".instant-window")!).getByRole("tab", { selected: true });
-    expect(tab.textContent).toMatch(/^build-01.*gpu-bench/);
-    expect(tab.closest("[data-session]")?.getAttribute("data-session")).toBe(agent.sessionId);
+    await waitFor(() => expect(document.querySelector(`.bot-view .terminal-pane[data-session="${agent.sessionId}"]`)).toBeTruthy());
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("gpu-benchbuild-01");
   });
 
-  it("teaches what an agent is when there are none, with Blank and the templates one click away", async () => {
+  it("teaches what a template is when there are none, with Blank and the examples one click away", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    const roster = await openAgents();
+    const roster = await openTemplates();
     await within(roster).findByText("None on laptop yet.");
-    expect(await within(main()).findByRole("heading", { name: "No agents yet" })).toBeTruthy();
-    fireEvent.click(within(main()).getByRole("button", { name: /^Blank agent/ }));
-    expect(await within(main()).findByRole("heading", { level: 2, name: "New agent" })).toBeTruthy();
+    expect(await within(main()).findByRole("heading", { name: "No templates yet" })).toBeTruthy();
+    fireEvent.click(within(main()).getByRole("button", { name: /^Blank template/ }));
+    expect(await within(main()).findByRole("heading", { level: 2, name: "New template" })).toBeTruthy();
   });
 });
 
 describe("Machines", () => {
-  it("edits the picked machine's agents", async () => {
+  it("edits the picked machine's templates", async () => {
     const { d, remote } = seeded();
     start(d);
-    await openAgents();
-    const picker = screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
+    await openTemplates();
+    const picker = within(tpl()).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
     // mac-mini never connected: it has no store, so nothing to pick.
     expect([...picker.options].map((o) => o.textContent)).toEqual(["laptop", "build-01"]);
     expect(picker.selectedOptions[0]?.textContent).toBe("laptop");
@@ -176,7 +172,7 @@ describe("Machines", () => {
 
     const build = [...picker.options].find((o) => o.textContent === "build-01")!;
     fireEvent.change(picker, { target: { value: build.value } });
-    const list = await screen.findByRole("complementary", { name: "Agents" });
+    const list = await screen.findByRole("complementary", { name: "Templates" });
     await within(list).findByText("gpu-bench");
     expect(within(list).queryByText("reviewer")).toBeNull();
     expect(remote.callsOf("listAgentProfiles").length).toBeGreaterThan(0);
@@ -185,38 +181,42 @@ describe("Machines", () => {
   it("asks before unsaved edits go when the machine changes or the page is left", async () => {
     const { d } = seeded();
     start(d);
-    const roster = await openAgents();
+    const roster = await openTemplates();
     fireEvent.click(await within(roster).findByRole("button", { name: /reviewer/ }));
-    const model = (await within(main()).findByLabelText(/^Model/)) as HTMLInputElement;
+    const model = (await within(tpl()).findByLabelText(/^Model/)) as HTMLInputElement;
     fireEvent.change(model, { target: { value: "sonnet" } });
 
     // Another machine: held on the bar; the picker stays on laptop until Discard.
-    const picker = screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
+    const picker = within(tpl()).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
     const build = [...picker.options].find((o) => o.textContent === "build-01")!;
     fireEvent.change(picker, { target: { value: build.value } });
     const bar = await screen.findByRole("alert");
     expect(bar.textContent).toContain("Discard unsaved changes to reviewer?");
     expect(picker.selectedOptions[0]?.textContent).toBe("laptop");
     fireEvent.click(within(bar).getByRole("button", { name: "Cancel" }));
-    expect((within(main()).getByLabelText(/^Model/) as HTMLInputElement).value).toBe("sonnet");
+    expect((within(tpl()).getByLabelText(/^Model/) as HTMLInputElement).value).toBe("sonnet");
 
     // Another page: the sidebar's Home waits too.
     fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
     fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Cancel" }));
+    // So does the page's Running tab.
+    fireEvent.click(within(main()).getByRole("tab", { name: /^Running/ }));
+    expect(within(main()).getByRole("tab", { name: "Settings" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Cancel" }));
 
     fireEvent.change(picker, { target: { value: build.value } });
     fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Discard changes" }));
-    await within(await screen.findByRole("complementary", { name: "Agents" })).findByText("gpu-bench");
+    await within(await screen.findByRole("complementary", { name: "Templates" })).findByText("gpu-bench");
     expect(d.callsOf("saveAgentProfile")).toHaveLength(0);
   });
 
   it("lets navigation through when nothing is unsaved", async () => {
     const { d } = seeded();
     start(d);
-    const roster = await openAgents();
+    const roster = await openTemplates();
     fireEvent.click(await within(roster).findByRole("button", { name: /reviewer/ }));
-    await within(main()).findByLabelText(/^Model/);
+    await within(tpl()).findByLabelText(/^Model/);
     fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     await waitFor(() => expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Home"));
     expect(screen.queryByText(/Discard unsaved changes/)).toBeNull();
@@ -228,14 +228,14 @@ describe("Machines", () => {
     const m = d.addMachine({ name: "old-box", target: { case: "ssh", value: { host: "old-box" } } }, off);
     d.connectMachine(m.id);
     start(d);
-    await openAgents();
-    const picker = screen.getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
+    await openTemplates();
+    const picker = within(tpl()).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement;
     await waitFor(() => expect([...picker.options].some((o) => o.textContent === "old-box")).toBe(true));
     d.disconnectMachine(m.id);
     await waitFor(() => expect([...picker.options].some((o) => o.textContent === "old-box (not connected)")).toBe(true));
     fireEvent.change(picker, { target: { value: m.id } });
     await screen.findByText("old-box is not connected");
-    expect(screen.queryByRole("complementary", { name: "Agents" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Templates" })).toBeNull();
   });
 });
 
@@ -277,7 +277,7 @@ describe("Settings › Agents: agent CLIs", () => {
   it("shows the installed CLIs in the agent editor's Provider section", async () => {
     const { d } = seeded();
     start(d);
-    const roster = await openAgents();
+    const roster = await openTemplates();
     fireEvent.click(await within(roster).findByRole("button", { name: /reviewer/ }));
     const provider = await screen.findByRole("radiogroup", { name: "Provider" });
     const gemini = within(provider).getByRole("radio", { name: /Gemini CLI/ });

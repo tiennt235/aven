@@ -19,6 +19,7 @@ import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
 import { agentStatusText, bannerDetail, isExited, sessionLabel, statusClass } from "../model.js";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
+import { isBotSession } from "../bots/bots.js";
 import { useOverlay } from "../overlay.js";
 import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
 import { KindIcon } from "../kinds/kindIcons.js";
@@ -199,7 +200,8 @@ export function InstantSessions({ state, machines = noMachines, pickDirectory, r
   const rankOf = (machine: string) => (machine === HOST ? 0 : machines.findIndex((m) => m.id === machine) + 1);
   const all = new Map([...extra].filter(([, e]) => rankOf(e.machine) >= 0));
   for (const [machine, st] of [[HOST, state] as const, ...machines.map((m) => [m.id, m.state] as const)]) {
-    for (const s of st.sessions.values()) if (s.instant) all.set(keyOf(machine, s.id), { machine, session: s });
+    // A bot's session (a template run machine-wide) belongs to its view under Agents.
+    for (const s of st.sessions.values()) if (s.instant && !isBotSession(st, s)) all.set(keyOf(machine, s.id), { machine, session: s });
   }
   const sessions = [...all]
     .filter(([key]) => !stopping.has(key))
@@ -232,7 +234,7 @@ export function InstantSessions({ state, machines = noMachines, pickDirectory, r
       if (!m.state.loaded || listed.current.has(m.id)) continue;
       listed.current.add(m.id);
       const pending = reveal && (reveal.machine ?? HOST) === m.id;
-      if (!hadItems.current && !pending && [...m.state.sessions.values()].some((s) => s.instant)) setLayout((l) => ({ ...l, minimized: true }));
+      if (!hadItems.current && !pending && [...m.state.sessions.values()].some((s) => s.instant && !isBotSession(m.state, s))) setLayout((l) => ({ ...l, minimized: true }));
     }
     for (const id of listed.current) if (!machines.some((m) => m.id === id)) listed.current.delete(id);
     hadItems.current = items.length > 0;

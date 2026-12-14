@@ -1,185 +1,187 @@
-import { useEffect, useMemo, useState } from "react";
-import { AgentStatus, type Agent, type AgentKind } from "@aven/protocol";
-import { agentEnded } from "./agents/Restart.js";
-import { guardLeave } from "./leaveGuard.js";
-import { HOST, type MachineEntry, type RemoteLink } from "./fleet.js";
-import { Modal } from "./Modal.js";
-import { worktreeLabel } from "./model.js";
-import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
-import { ProfilesPanel, type Instance } from "./profiles/ProfilesPanel.js";
-import { StartWithProfile } from "./profiles/StartWithProfile.js";
-import { KindIcon } from "./kinds/kindIcons.js";
-import { ICON } from "./icons.js";
-import type { ProfileDraftRequest } from "./view.js";
+import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { AgentStatus, type Agent } from "@aven/protocol";
+import { MoreHorizontal } from "lucide-react";
+import { HOST, type MachineEntry } from "./fleet.js";
+import { agentStatusText } from "./model.js";
+import { ContextMenu, MenuItem, menuPoint } from "./primitives/Menu.js";
+import { IconButton } from "./primitives/IconButton.js";
+import { StatusMark } from "./primitives/StatusBadge.js";
+import { ProjectIcon } from "./projectIcon/ProjectIcon.js";
+import { ErrorState } from "./primitives/States.js";
+import { Tabs, panelProps } from "./primitives/Tabs.js";
+import type { AgentsTab } from "./view.js";
+import { activityAge, useActivityClock } from "./worktreeActivity.js";
+import { runningBots, botName, type BotEntry } from "./bots/bots.js";
+import { NewBotMenu, type BotPick } from "./bots/NewBotMenu.js";
+import "./bots/bots.css";
 
 /**
- * The Agents destination: the agents (saved agent definitions, "bots") of one
- * machine, each with its soul, prompt, skills, MCP servers, memory and
- * permission, and the instances of each that run there. Past runs and their
- * Resume conversation live on Home, in the worktree and in the palette.
+ * The Agents destination, two page tabs: Running, the running bots (templates started machine-wide) of every
+ * connected machine as cards that say who each is and what it last said, waiting ones first, with + New to start
+ * one from a template; Settings, the template editor (templates, given by the caller) with its machine picker.
  */
 export function AgentsPage({
-  entries,
-  machine,
-  machineLabel,
-  onOpen,
-  newProfile,
-  profileDraft,
-  savedProfile,
-  linkOf,
+  tab,
+  onTab,
+  templates,
+  ...running
 }: {
-  entries: MachineEntry[];
-  /** A machine's connection (fleet.ts remoteLink): one that is connecting is not "not connected". */
-  linkOf?: (machineId: string) => RemoteLink;
-  /** Aven's Edit…: an agent to open unsaved in the editor. */
-  profileDraft?: ProfileDraftRequest | undefined;
-  /** An agent saved from Aven's card: the list reloads and selects it. */
-  savedProfile?: { name: string; seq: number } | undefined;
-  /** The machine the sidebar shows: where the page starts. */
-  machine: string;
-  machineLabel: (machineId: string) => string;
-  /** Open the New agent menu (quick create); a new number each time. */
-  newProfile?: number | undefined;
-  onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
-}) {
-  const [picked, setPicked] = useState(machine);
-  // Switching machine in the sidebar moves the picker with it.
-  // A draft from Aven also brings the picker back to its machine (the sidebar's).
-  useEffect(() => setPicked(machine), [machine, profileDraft?.seq]);
-  const [starting, setStarting] = useState<string | null>(null);
-  // The sidebar's machine is listed even before it ever connected.
-  const ids = [...new Set([...entries.map((e) => e.id), machine])];
-  const id = ids.includes(picked) ? picked : machine;
-  const state = entries.find((e) => e.id === id)?.state;
-  const client = state?.client;
-  const label = machineLabel(id);
-
-  // Running agents by the saved agent they started from.
-  const instances = useMemo(() => {
-    const m = new Map<string, Instance[]>();
-    if (!state) return m;
-    for (const a of state.agents.values()) {
-      if (!a.profile || agentEnded(a)) continue;
-      const wt = a.worktreeId ? state.worktrees.get(a.worktreeId) : undefined;
-      const project = wt ? state.projects.get(wt.projectId) : undefined;
-      const place = a.instant || !wt ? "instant" : `${project?.name ?? "project"} / ${worktreeLabel(wt, project?.name)}`;
-      m.set(a.profile, [...(m.get(a.profile) ?? []), { agent: a, place }]);
-    }
-    // The ones waiting for an answer first, as on Home.
-    const waits = (i: Instance) => (i.agent.status === AgentStatus.NEEDS_INPUT ? 0 : 1);
-    for (const list of m.values()) list.sort((x, y) => waits(x) - waits(y));
-    return m;
-  }, [state]);
-  const projectPaths = useMemo(() => (state ? [...state.projects.values()].map((p) => p.path).filter(Boolean) : []), [state]);
-
+  tab: AgentsTab;
+  onTab: (tab: AgentsTab) => void;
+  /** The Settings tab: the template editor. */
+  templates: ReactNode;
+} & RunningProps) {
+  const count = runningBots(running.entries).length;
   return (
-    <div className="agents-page">
-      <div className="agents-toolbar">
-        {ids.length > 1 ? (
-          <label className="agents-picker">
-            <span className="profile-label">Machine</span>
-            <select className="machine-select" value={id} onChange={(e) => {
-                const next = e.target.value;
-                guardLeave(() => setPicked(next));
-              }}>
-              {ids.map((m) => (
-                <option key={m} value={m}>
-                  {`${machineLabel(m)}${entries.find((e) => e.id === m)?.state.client ? "" : " (not connected)"}`}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        <p className="muted small">
-          Agents are YAML files in <code>~/.aven/profiles</code> on {label}.
-        </p>
+    <div className={`page bots-page${tab === "settings" ? " templates-tab" : ""}`}>
+      <Tabs
+        className="page-tabs bots-tabs"
+        label="Agents"
+        idPrefix="agents-view"
+        value={tab}
+        onChange={onTab}
+        items={[
+          {
+            id: "running",
+            label: (
+              <>
+                Running
+                {count > 0 ? (
+                  <>
+                    <span className="badge count bots-tab-count" aria-hidden="true">
+                      {count}
+                    </span>
+                    <span className="sr-only">, {count} running</span>
+                  </>
+                ) : null}
+              </>
+            ),
+          },
+          { id: "settings", label: "Settings" },
+        ]}
+      />
+      <div className="bots-panel" {...panelProps("agents-view", tab)}>
+        {tab === "running" ? <Running {...running} onEditTemplates={() => onTab("settings")} /> : templates}
       </div>
-      {client && state ? (
-        <ProfilesPanel
-          key={id}
-          client={client}
-          openNew={newProfile}
-          draft={id === machine ? profileDraft : undefined}
-          saved={id === machine ? savedProfile : undefined}
-          machineLabel={label}
-          kinds={state.agentKinds}
-          skipByDefault={state.agentSettings ? state.agentSettings.skipPermissions : null}
-          instances={instances}
-          projectPaths={projectPaths}
-          onOpenInstance={(a: Agent) => onOpen(id, a.worktreeId, a.sessionId)}
-          onStart={setStarting}
-        />
-      ) : linkOf?.(id) === "connecting" ? (
-        <LoadingState label={`Connecting to ${label}…`} />
-      ) : (
-        <EmptyState title={`${label} is not connected`}>Connect it from Machines to see and edit its agents.</EmptyState>
-      )}
-      {starting && client ? (
-        <Modal title={`Start ${starting}`} onClose={() => setStarting(null)}>
-          <StartWithProfile
-            client={client}
-            profile={starting}
-            machine={{ name: label, host: id === HOST }}
-            onStarted={(a) => {
-              setStarting(null);
-              // A machine-wide agent, here or on a remote, opens in the instant window.
-              if (a.sessionId) onOpen(id, a.worktreeId, a.sessionId);
-            }}
-          />
-        </Modal>
+    </div>
+  );
+}
+
+interface RunningProps {
+  entries: readonly MachineEntry[];
+  machineLabel: (machineId: string) => string;
+  onOpen: (machine: string, agentId: string) => void;
+  /** Stop a bot; resolves when the daemon took it, rejects with why not. */
+  onStop: (machine: string, agentId: string) => Promise<void>;
+  onPicked: (p: BotPick) => void;
+}
+
+/** The Running tab: the bots as cards, + New, and each machine's listing error. */
+function Running({ entries, machineLabel, onOpen, onStop, onPicked, onEditTemplates }: RunningProps & { onEditTemplates: () => void }) {
+  const bots = runningBots(entries);
+  const machines = [...new Set(bots.map((b) => b.machine))];
+  // Grouped by machine with a label once bots run on more than one; a remote's bots carry its name anyway.
+  const grouped = machines.length > 1;
+  const [stopError, setStopError] = useState("");
+  const stop = (b: BotEntry) => {
+    setStopError("");
+    onStop(b.machine, b.agent.id).catch((e: unknown) => setStopError(`Could not stop ${botName(b.agent)}: ${e instanceof Error ? e.message : String(e)}`));
+  };
+  return (
+    <>
+      <div className="bots-head">
+        <p className="muted small">
+          Agents run machine-wide from a template, one per template on each machine.
+        </p>
+        <NewBotMenu entries={entries} machineLabel={machineLabel} onPicked={onPicked} onEditTemplates={onEditTemplates} />
+      </div>
+      {entries
+        .filter((e) => e.state.errors.agents)
+        .map((e) => (
+          <ErrorState key={e.id || "host"} message={`${machineLabel(e.id)}: ${e.state.errors.agents}`} />
+        ))}
+      {stopError ? (
+        <p className="form-error" role="alert">
+          {stopError}
+        </p>
       ) : null}
-    </div>
+      {bots.length === 0 ? (
+        <div className="bots-empty">
+          <h2>No agents running</h2>
+          <p>Start one from a template with New. It keeps running when you close the app, and opens as a chat.</p>
+          <button type="button" className="btn ghost small-btn" onClick={onEditTemplates}>
+            Edit templates
+          </button>
+        </div>
+      ) : (
+        machines.map((m) => (
+          <section key={m || "host"} className="bots-group" aria-label={`Agents on ${machineLabel(m)}`}>
+            {grouped ? <h2 className="bots-group-label">{machineLabel(m)}</h2> : null}
+            <ul className="bots-grid">
+              {bots
+                .filter((b) => b.machine === m)
+                .map((b) => (
+                  <li key={b.agent.id}>
+                    <BotCard bot={b} machineName={m === HOST || grouped ? "" : machineLabel(m)} onOpen={() => onOpen(b.machine, b.agent.id)} onStop={() => stop(b)} />
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </>
   );
 }
 
-/**
- * Each connected machine's agent CLIs, installed with the version or why not (Settings › Agents; it was the
- * Agents page's Providers tab).
- */
-export function AgentClis({ entries, machineLabel }: { entries: MachineEntry[]; machineLabel: (id: string) => string }) {
-  const connected = entries.filter((e) => e.state.client);
-  if (connected.length === 0) return <p className="quiet">Agent CLIs are listed once a machine's daemon is connected.</p>;
+/** One bot: monogram, name, machine (remote, ungrouped), state; its last reply; age and a menu. The whole card opens it. */
+function BotCard({ bot, machineName, onOpen, onStop }: { bot: BotEntry; machineName: string; onOpen: () => void; onStop: () => void }) {
+  const a = bot.agent;
+  const now = useActivityClock();
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const waiting = a.status === AgentStatus.NEEDS_INPUT;
+  const name = botName(a);
+  const last = lastLine(a);
+  const age = activityAge(a.updatedAtUnixMs, now);
+  const openMenu = (e: ReactMouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMenu(menuPoint(e));
+  };
   return (
-    <div className="providers">
-      <h3>Agent CLIs</h3>
-      <p className="quiet">What each machine can run, found on its PATH. Aven does not install CLIs.</p>
-      {connected.map((e) => (
-        <section key={e.id} className="provider-machine" aria-label={`Agent CLIs on ${machineLabel(e.id)}`}>
-          <h4>{machineLabel(e.id)}</h4>
-          <KindList kinds={e.state.agentKinds} error={e.state.errors.agentKinds} loaded={e.state.listed.has("agentKinds")} />
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function KindList({ kinds, error, loaded }: { kinds: AgentKind[] | null; error?: string | undefined; loaded: boolean }) {
-  if (error) return <ErrorState message={error} />;
-  if (!kinds) return loaded ? <EmptyState>The daemon did not list its agent CLIs.</EmptyState> : <LoadingState />;
-  if (kinds.length === 0) return <EmptyState>The daemon knows no agent CLIs.</EmptyState>;
-  return (
-    <ul className="provider-list">
-      {kinds.map((k) => (
-        <li key={k.id} className={`provider-row ${k.installed ? "installed" : "missing"}`}>
-          <span className="provider-name">
-            <KindIcon kind={k.id} size={ICON.sm} />
-            {k.displayName || k.id}
+    <article className={`bot-card${waiting ? " waiting" : ""}`} onContextMenu={openMenu}>
+      <button type="button" className="bot-card-open" onClick={onOpen} aria-label={`Open ${name}${machineName ? ` on ${machineName}` : ""}: ${agentStatusText(a)}`}>
+        <span className="bot-card-head">
+          <ProjectIcon name={name} size={20} />
+          <span className="bot-card-name">{name}</span>
+          {machineName ? <span className="bot-machine">{machineName}</span> : null}
+          <span className="bot-card-state">
+            <StatusMark status={a.status} small decorative />
+            {agentStatusText(a)}
           </span>
-          <code className="provider-command">{k.command}</code>
-          {k.installed ? (
-            <span className="provider-state">
-              <span className="tag ok">installed</span>
-              <span className="mono ellipsis">{k.version || <span className="muted">version unknown</span>}</span>
-            </span>
-          ) : (
-            <span className="provider-state">
-              <span className="tag">not installed</span>
-              {/* The daemon's words when it refuses to start this kind (agents.go). */}
-              <span className="muted ellipsis">“{k.command}” not found on PATH</span>
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
+        </span>
+        <span className={`bot-card-last${last ? "" : " empty"}`}>{last || (a.statusDetail ? a.statusDetail : "No reply yet.")}</span>
+      </button>
+      <span className="bot-card-foot">
+        <span className="bot-card-age">{age ? `Active ${age === "now" ? "now" : `${age} ago`}` : ""}</span>
+        <IconButton icon={MoreHorizontal} label={`More for ${name}`} className="bot-card-more" onClick={openMenu} />
+      </span>
+      {menu ? (
+        <ContextMenu x={menu.x} y={menu.y} label={name} onClose={() => setMenu(null)}>
+          <MenuItem onClick={() => (setMenu(null), onOpen())}>Open</MenuItem>
+          <MenuItem className="danger" onClick={() => (setMenu(null), onStop())}>
+            Stop
+          </MenuItem>
+        </ContextMenu>
+      ) : null}
+    </article>
   );
+}
+
+/** The bot's last reply on one line of text (markdown marks dropped); "" before its first. */
+export function lastLine(a: Pick<Agent, "lastMessage">): string {
+  return a.lastMessage
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[#>*_`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }

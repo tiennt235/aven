@@ -3,7 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { machineUpgradedText } from "./machines.js";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus, MachineState, type AgentProfile, type Project, type UrlOpenRequested } from "@aven/protocol";
-import { AgentClis, AgentsPage } from "./AgentsPage.js";
+import { AgentsPage } from "./AgentsPage.js";
+import { AgentClis } from "./agents/AgentClis.js";
+import { AgentTemplates } from "./profiles/AgentTemplates.js";
+import { BotView } from "./bots/BotView.js";
+import { isBot, runningBots } from "./bots/bots.js";
 import { Inbox } from "./Inbox.js";
 import type { NoticeTarget } from "./notifications.js";
 import { useNotifications } from "./useNotifications.js";
@@ -234,9 +238,48 @@ export function App({
   const needsText = needs.length ? needsLabel(needs) : "";
 
   const { selectMachine } = nav;
+  /** A bot (a template run machine-wide) opens in the main area, in its chat. */
+  const openBot = (machineId: string, agentId: string) => go({ kind: "bot", machine: machineId, agentId });
+  /** Stop a bot on its machine. */
+  const stopBot = (machineId: string, agentId: string) => fleet.store(machineId).stopAgent(agentId);
+  /**
+   * A machine-wide session just started elsewhere (a Start dialog) may not be in its machine's store yet: whether
+   * it is a bot (its own view) or an instant session (the instant window) is decided once its agent arrives.
+   */
+  const [pendingOpen, setPendingOpen] = useState<{ machine: string; sessionId: string; at: number } | null>(null);
+  /** "bot" with its agent id, "instant", or null while the store does not know the session yet. */
+  const machineWide = (machineId: string, sessionId: string): { bot: string } | "instant" | null => {
+    const st = entries.find((e) => e.id === machineId)?.state;
+    const agent = st ? [...st.agents.values()].find((a) => a.sessionId === sessionId) : undefined;
+    if (agent) return isBot(agent) ? { bot: agent.id } : "instant";
+    const s = st?.sessions.get(sessionId);
+    return s && !s.agentId ? "instant" : null;
+  };
+  const openMachineWide = (machineId: string, sessionId: string, kind: { bot: string } | "instant") => {
+    if (kind === "instant") setInstant((i) => ({ machine: machineId, sessionId, seq: (i?.seq ?? 0) + 1 }));
+    else openBot(machineId, kind.bot);
+  };
+  useEffect(() => {
+    if (!pendingOpen) return;
+    const kind = machineWide(pendingOpen.machine, pendingOpen.sessionId);
+    const late = Date.now() - pendingOpen.at > 3000;
+    if (kind || late) {
+      setPendingOpen(null);
+      openMachineWide(pendingOpen.machine, pendingOpen.sessionId, kind ?? "instant");
+      return;
+    }
+    const t = setTimeout(() => setPendingOpen((p) => (p ? { ...p } : p)), 3100 - (Date.now() - pendingOpen.at));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingOpen, entries]);
   const openSession = (machineId: string, worktreeId: string, sessionId: string) => {
-    // An instant (machine-wide) session, on this computer or a remote: the instant-session window shows it.
-    if (!worktreeId) return setInstant((i) => ({ machine: machineId, sessionId, seq: (i?.seq ?? 0) + 1 }));
+    if (!worktreeId) {
+      // An instant (machine-wide) session, on this computer or a remote: the instant-session window shows it;
+      // a bot's opens its view under Agents.
+      const kind = machineWide(machineId, sessionId);
+      if (kind) return openMachineWide(machineId, sessionId, kind);
+      return setPendingOpen({ machine: machineId, sessionId, at: Date.now() });
+    }
     // A tab closed with "Keep running in background" comes back when the session is opened.
     showTab(sessionId);
     nav.openWorktree(machineId, worktreeId, sessionId);
@@ -354,6 +397,7 @@ export function App({
   const pageTitles: Partial<Record<View["kind"], string>> = {
     home: "Home",
     agents: "Agents",
+    bot: "Agents",
     settings: "Settings",
     knowledge: "Knowledge",
     projects: "Projects",
@@ -446,7 +490,7 @@ export function App({
     hostConnected: Boolean(hostState.client),
     openWorktree: (id, sessionId) => (sessionId && showTab(sessionId), nav.openWorktree(machine, id, sessionId)),
     startInstant: () => setInstantStart((n) => n + 1),
-    newProfile: () => go({ kind: "agents", newProfile: Date.now() }),
+    newProfile: () => go({ kind: "agents", tab: "settings", templates: { newProfile: Date.now() } }),
     addProject: () => openAddProject(machine),
     onError: (text) => toast({ text, bad: true }),
   });
@@ -767,9 +811,9 @@ export function App({
           home: { kind: "home" },
           projects: { kind: "projects" },
           agents: { kind: "agents" },
-          // The Providers tab became Settings › Agents (Agent CLIs); Profiles became the Agents page.
+          // The Providers tab became Settings › Agents (Agent CLIs); Profiles is the Agents page's Settings tab.
           providers: { kind: "settings", section: "agents" },
-          profiles: { kind: "agents" },
+          profiles: { kind: "agents", tab: "settings" },
           knowledge: { kind: "knowledge" },
           machines: { kind: "machines" },
           settings: { kind: "settings" },
@@ -791,12 +835,12 @@ export function App({
       if (!client) throw new Error(`${machineLabel(m)} is not connected`);
       await client.saveAgentProfile(profile, { create });
       // The Agents page of that machine, if open, shows what was saved.
-      if (view.kind === "agents" && m === machine) setView({ kind: "agents", savedProfile: { name: profile.name, seq: Date.now() } });
+      if (view.kind === "agents" && view.tab === "settings" && m === machine) setView({ ...view, templates: { savedProfile: { name: profile.name, seq: Date.now() } } });
     },
     edit: (machineId: string, profile: AgentProfile, replace: boolean) => {
       const m = machineId && fleet.has(machineId) ? machineId : HOST;
       if (nav.narrow) assistant.close();
-      nav.selectMachine(m, { kind: "agents", profileDraft: { profile, replace, seq: Date.now() } });
+      nav.selectMachine(m, { kind: "agents", tab: "settings", templates: { profileDraft: { profile, replace, seq: Date.now() } } });
     },
   };
 
@@ -864,11 +908,13 @@ export function App({
         inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
         onCopyPath={copyUrl}
         onDeleteWorktree={(w) => setDeleting({ machine, worktreeId: w.id })}
+        bots={runningBots(shownEntries(entries))}
+        onStopBot={stopBot}
         update={updates ? <UpdatePill host={updates} view={updateView} collapsed={nav.collapsed} /> : null}
       />
       {/* Flush only once the worktree is there: a restored worktree view whose machine is still connecting (or
           whose lists are loading) is an ordinary padded page until then, never Home's content without its padding. */}
-      <main className={`main ${showWorktree ? "flush" : ""}`}>
+      <main className={`main ${showWorktree || view.kind === "bot" ? "flush" : ""}`}>
         {/* macOS inset title bar: a strip to drag the window by; worktree views drag by their tab strip. */}
         {showWorktree ? null : <div className="page-drag" aria-hidden />}
         <ConnectionBanner status={status} connection={connection} lostAt={lostAt} remote={view.kind === "machines" ? undefined : remote}
@@ -877,7 +923,18 @@ export function App({
           remoteStale={!!state && state.listed.size > 0}
         />
         {daemonHost ? <DaemonBanner host={daemonHost} notice={daemonNotice} /> : null}
-        {showWorktree && worktree && store && state ? (
+        {view.kind === "bot" ? (
+          <BotView
+            key={`${view.machine}/${view.agentId}`}
+            machine={view.machine}
+            machineLabel={machineLabel(view.machine)}
+            store={fleet.has(view.machine) ? fleet.store(view.machine) : null}
+            state={entries.find((e) => e.id === view.machine)?.state ?? null}
+            agentId={view.agentId}
+            onBack={() => go({ kind: "agents" })}
+            onRestart={(id, resume) => restartAgent(view.machine, id, resume)}
+          />
+        ) : showWorktree && worktree && store && state ? (
           <WorktreeView
             key={`${machine}/${worktree.id}`}
             store={store}
@@ -1053,21 +1110,33 @@ export function App({
             </header>
             {view.kind === "agents" ? (
               <AgentsPage
+                tab={view.tab ?? "running"}
+                onTab={(tab) => go({ kind: "agents", tab })}
                 entries={entries}
-                linkOf={(id) => (id === HOST ? "live" : remoteLink(hostState.machines.get(id), entries.find((e) => e.id === id)?.state, status.state === "connected"))}
-                machine={machine}
                 machineLabel={machineLabel}
-                newProfile={view.newProfile}
-                profileDraft={view.profileDraft}
-                savedProfile={view.savedProfile}
-                onOpen={openSession}
+                onOpen={openBot}
+                onStop={stopBot}
+                onPicked={(p) => openBot(p.machine, p.agent.id)}
+                templates={
+                  <AgentTemplates
+                    entries={entries}
+                    linkOf={(id) => (id === HOST ? "live" : remoteLink(hostState.machines.get(id), entries.find((e) => e.id === id)?.state, status.state === "connected"))}
+                    machine={machine}
+                    machineLabel={machineLabel}
+                    newProfile={view.templates?.newProfile}
+                    profileDraft={view.templates?.profileDraft}
+                    savedProfile={view.templates?.savedProfile}
+                    onOpen={openSession}
+                    onOpenBot={openBot}
+                  />
+                }
               />
             ) : view.kind === "settings" ? (
               <SettingsView
                 hostState={hostState}
                 localClient={localClient}
                 embeddedBrowser={Boolean(browserHost)}
-                onProfiles={() => setView({ kind: "agents" })}
+                onProfiles={() => go({ kind: "agents", tab: "settings" })}
                 agentClis={<AgentClis entries={entries} machineLabel={machineLabel} />}
                 pickDirectory={pickDirectory}
                 assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}

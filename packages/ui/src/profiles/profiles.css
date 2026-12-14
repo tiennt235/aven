@@ -3,7 +3,8 @@
 
 /* --- roster --- */
 /* Sticky, and scrolls by itself once the rows outgrow the window. */
-.agents-roster { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: calc(100dvh - 12px - 25px - 16px); }
+/* z-index: the New menu opens out of the roster over the editor, whose sticky head (z 2) would otherwise paint over it. */
+.agents-roster { position: sticky; top: 12px; z-index: 3; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: calc(100dvh - 12px - 25px - 16px); }
 .agents-list { overflow-y: auto; min-height: 0; flex: 0 1 auto; }
 .agents-roster-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 .agents-roster-head h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--text-sm); font-weight: 600; }
@@ -30,7 +31,7 @@
 }
 .agent-row-running.waiting { color: var(--attention); background: var(--attention-bg); border-color: color-mix(in srgb, var(--attention) 45%, var(--border)); }
 /* The New button sits at the roster's right edge: the menu opens rightwards, over the editor. */
-.profiles-new-menu { right: auto; left: 0; width: 300px; }
+.profiles-new-menu { right: auto; left: 0; width: 300px; max-height: min(480px, calc(100dvh - 120px)); overflow-y: auto; overscroll-behavior: contain; }
 .profile-template { flex-direction: column; align-items: flex-start; gap: 2px; }
 .profile-errors { margin-top: 4px; }
 .profile-errors p { margin: 0; }
@@ -120,7 +121,7 @@ ul.form-error { margin: 0; padding-left: 16px; }
 /* Provider: one row per CLI with its state on this machine. */
 .provider-options, .permission-options { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
 .provider-option {
-  display: grid; grid-template-columns: 16px 18px 120px minmax(0, 80px) minmax(0, 1fr); gap: 10px; align-items: center;
+  display: grid; grid-template-columns: 16px 18px minmax(0, 120px) minmax(0, 80px) minmax(max-content, 1fr); gap: 10px; align-items: center;
   min-height: 36px; padding: 4px 12px; font-size: var(--text-sm); cursor: pointer;
 }
 .provider-option + .provider-option, .permission-option + .permission-option { border-top: 1px solid var(--border); }
@@ -238,7 +239,6 @@ details[open] > summary .caret, [aria-expanded="true"] > .caret { transform: rot
   .agents-roster { position: static; max-height: none; }
   .agents-layout.editing .agents-roster { display: none; }
   /* The phone bar names the page: no second back arrow; one agent open hides the toolbar too. */
-  .main-header:has(+ .agents-page) { display: none; }
   .agents-page:has(.agents-layout.editing) .agents-toolbar { display: none; }
   .agent-section-select { position: static; margin: 0 -16px; padding: 8px 16px; }
   .agents-layout:not(.editing) .agents-main:not(:has(.agents-first)) { display: none; }
@@ -257,3 +257,4 @@ details[open] > summary .caret, [aria-expanded="true"] > .caret { transform: rot
 @media (prefers-reduced-motion: reduce) {
   .caret, .switch span, .switch span::after, .agent-row { transition: none; }
 }
+

@@ -100,6 +100,7 @@ const pageNames: Record<View["kind"], string> = {
   machines: "Machines",
   settings: "Settings",
   worktree: "worktree",
+  bot: "Agents",
 };
 
 /** The context of the current route. */
@@ -121,6 +122,19 @@ export function routeContext(view: View, machine: string, state: StoreState | nu
         has: { agent: agent ? agent.profile || kindLabel(agent.kind, state.agentKinds) : undefined, pr: Boolean(pr), failing: pr ? pr.checksFailed > 0 : false, worktree: label, machine: machine ? machineName : undefined },
       };
     }
+  }
+  if (view.kind === "bot") {
+    // A bot can run on any machine, not only the selected one: the context names it by id there.
+    const m = view.machine;
+    const agent = m === machine ? state?.agents.get(view.agentId) : undefined;
+    const name = agent?.profile || "Agent";
+    return {
+      key: `${m}/bot/${view.agentId}`,
+      label: name,
+      mark: agent ? { type: "agent", kind: agent.kind } : { type: "page" },
+      context: { ...base, machineId: m === HOST ? "" : m, page: "agents", agentId: view.agentId },
+      has: { agent: name, machine: m && m === machine ? machineName : undefined },
+    };
   }
   if (view.kind === "knowledge" && view.worktreeId && state) {
     const w = state.worktrees.get(view.worktreeId);

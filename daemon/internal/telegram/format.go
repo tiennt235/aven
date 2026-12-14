@@ -3,9 +3,10 @@ package telegram
 import (
 	"html"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/tiennt235/aven/daemon/internal/chat"
 )
 
 // maxMessage is Telegram's limit on a message's text (after entities are
@@ -82,46 +83,13 @@ type option struct {
 	Label string
 }
 
-var optionRE = regexp.MustCompile(`^\s*(?:[❯>›→▶]\s*)?(\d)[.)]\s+(.+?)\s*$`)
-
-// parseOptions finds the numbered choices of a prompt such as Claude Code's
-// permission prompt ("❯ 1. Yes", "  2. Yes, and don't ask again …", "  3.
-// No …") in the last lines of a terminal: the last run of lines numbered
-// 1, 2, 3… (at least two). None when the lines do not look like that.
+// parseOptions is chat.ParseOptions with labels cut for a button.
 func parseOptions(text string) []option {
-	lines := strings.Split(text, "\n")
-	var best []option
-	var cur []option
-	flush := func() {
-		if len(cur) >= 2 {
-			best = cur
-		}
-		cur = nil
+	var out []option
+	for _, o := range chat.ParseOptions(text) {
+		out = append(out, option{Num: o.Num, Label: clip(o.Label, 40)})
 	}
-	for _, l := range lines {
-		m := optionRE.FindStringSubmatch(l)
-		if m == nil {
-			// Wrapped option text continues on an indented line.
-			if len(cur) > 0 && strings.HasPrefix(l, "   ") && strings.TrimSpace(l) != "" {
-				continue
-			}
-			flush()
-			continue
-		}
-		n, _ := strconv.Atoi(m[1])
-		if n != len(cur)+1 {
-			flush()
-			if n != 1 {
-				continue
-			}
-		}
-		cur = append(cur, option{Num: n, Label: clip(m[2], 40)})
-	}
-	flush()
-	if len(best) > 9 {
-		return nil
-	}
-	return best
+	return out
 }
 
 // ---- markdown to Telegram HTML

@@ -1,0 +1,251 @@
+// Package chat shows an agent's session as a conversation: it reads the
+// agent CLI's own transcript (Claude Code's session JSONL, Codex's rollout
+// file) on the machine running the agent and streams its messages with
+// the agent's state (watch_agent_chat). Input goes the other way through
+// write_session, into the same terminal.
+package chat
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"slices"
+	"sync"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+const (
+	kindClaude = "claude-code"
+	kindCodex  = "codex"
+
+	// maxText bounds a user or assistant message, in bytes.
+	maxText = 64 << 10
+	// maxToolText bounds a tool's input and output, in bytes.
+	maxToolText = 8 << 10
+	// bigLine: a line longer than this is decoded only when it can hold a
+	// message (attachments and file snapshots run to megabytes).
+	bigLine = 1 << 20
+)
+
+// Reader turns one transcript file into chat messages. It reads the file
+// incrementally: each Update reads only the bytes added since the last
+// one, and a last line not terminated yet is read again once it is. A
+// file that shrank or was replaced is read again from the start (gen
+// changes). Unknown record types and lines that do not parse are skipped.
+// Safe for concurrent use.
+type Reader struct {
+	kind, path string
+
+	mu  sync.Mutex
+	fi  os.FileInfo // the file read so far, for os.SameFile
+	off int64       // bytes consumed: complete lines only
+	gen uint64      // bumped when the file is read again from the start
+	rev uint64      // bumped on every change; revs[i] is msgs[i]'s
+	msgs []*avenv1.ChatMessage
+	revs []uint64
+
+	// Claude Code: message.id of the assistant message whose text the last
+	// message holds (blocks of one reply are merged); tool_use id → index.
+	lastID string
+	tools  map[string]int
+}
+
+// NewReader reads kind's ("claude-code" or "codex") transcript at path.
+func NewReader(kind, path string) *Reader {
+	return &Reader{kind: kind, path: path, tools: map[string]int{}}
+}
+
+// Update reads what was appended since the last call. It reports whether
+// messages were added or changed.
+func (r *Reader) Update() (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f, err := os.Open(r.path)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	changed := false
+	if r.fi != nil && (!os.SameFile(r.fi, fi) || fi.Size() < r.off) {
+		r.resetLocked()
+		changed = true
+	}
+	r.fi = fi
+	if fi.Size() == r.off {
+		return changed, nil
+	}
+	before := r.rev
+	br := bufio.NewReaderSize(io.NewSectionReader(f, r.off, fi.Size()-r.off), 256<<10)
+	for {
+		line, err := br.ReadBytes('\n')
+		if errors.Is(err, io.EOF) {
+			break // a partial last line: read again when it is complete
+		}
+		if err != nil {
+			return changed || r.rev != before, err
+		}
+		r.off += int64(len(line))
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		if r.kind == kindCodex {
+			r.codexLine(line)
+		} else {
+			r.claudeLine(line)
+		}
+	}
+	return changed || r.rev != before, nil
+}
+
+func (r *Reader) resetLocked() {
+	r.off, r.msgs, r.revs, r.lastID = 0, nil, nil, ""
+	r.tools = map[string]int{}
+	r.gen++
+	r.rev++
+}
+
+// Gen changes when the file is read again from the start; messages seen
+// under an older gen are gone.
+func (r *Reader) Gen() uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.gen
+}
+
+// Len is the number of messages.
+func (r *Reader) Len() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.msgs)
+}
+
+// Since returns copies of the messages added or changed after rev (all of
+// them for rev 0, at most the newest limit when limit > 0), oldest first,
+// with the current rev and gen.
+func (r *Reader) Since(rev uint64, limit int) (msgs []*avenv1.ChatMessage, now, gen uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	start := 0
+	if rev == 0 && limit > 0 && len(r.msgs) > limit {
+		start = len(r.msgs) - limit
+	}
+	for i := start; i < len(r.msgs); i++ {
+		if r.revs[i] > rev {
+			msgs = append(msgs, proto.Clone(r.msgs[i]).(*avenv1.ChatMessage))
+		}
+	}
+	return msgs, r.rev, r.gen
+}
+
+// Before returns copies of at most limit messages before index.
+func (r *Reader) Before(index, limit int) []*avenv1.ChatMessage {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	index = min(index, len(r.msgs))
+	start := max(0, index-limit)
+	out := make([]*avenv1.ChatMessage, 0, index-start)
+	for _, m := range r.msgs[start:index] {
+		out = append(out, proto.Clone(m).(*avenv1.ChatMessage))
+	}
+	return out
+}
+
+// Running is the summary of the last tool call still waiting for its
+// result, if the last message is one.
+func (r *Reader) Running() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := len(r.msgs) - 1; i >= 0; i-- {
+		m := r.msgs[i]
+		if m.Role != avenv1.ChatRole_CHAT_ROLE_TOOL {
+			return ""
+		}
+		if !m.Tool.GetDone() {
+			return m.Tool.GetSummary()
+		}
+	}
+	return ""
+}
+
+// add appends a message and returns its index.
+func (r *Reader) add(m *avenv1.ChatMessage) int {
+	m.Index = uint32(len(r.msgs))
+	r.rev++
+	r.msgs = append(r.msgs, m)
+	r.revs = append(r.revs, r.rev)
+	return int(m.Index)
+}
+
+// touch marks message i changed.
+func (r *Reader) touch(i int) {
+	r.rev++
+	r.revs[i] = r.rev
+}
+
+func (r *Reader) addText(role avenv1.ChatRole, text string, at int64) int {
+	text = clipText(trimBlank(text), maxText)
+	if text == "" {
+		return -1
+	}
+	return r.add(&avenv1.ChatMessage{Role: role, Text: text, AtUnixMs: at})
+}
+
+func (r *Reader) addTool(id string, t *avenv1.ChatTool, at int64) {
+	t.Input = clipText(t.Input, maxToolText)
+	i := r.add(&avenv1.ChatMessage{Role: avenv1.ChatRole_CHAT_ROLE_TOOL, Tool: t, AtUnixMs: at})
+	if id != "" {
+		r.tools[id] = i
+	}
+}
+
+// result sets the output of the tool call with the given id.
+func (r *Reader) result(id, output string, failed bool) {
+	i, ok := r.tools[id]
+	if !ok {
+		return
+	}
+	delete(r.tools, id)
+	t := r.msgs[i].Tool
+	t.Output, t.Done, t.Failed = clipText(trimBlank(output), maxToolText), true, failed
+	r.touch(i)
+}
+
+// clipText cuts s to at most n bytes at a rune boundary, marking the cut.
+func clipText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	cut := n
+	for cut > 0 && !runeStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "\n… (cut)"
+}
+
+func runeStart(b byte) bool { return b&0xC0 != 0x80 }
+
+// trimBlank drops blank lines and trailing space at both ends, keeping
+// the first line's indentation.
+func trimBlank(s string) string {
+	lines := bytes.Split([]byte(s), []byte("\n"))
+	lo, hi := 0, len(lines)
+	for lo < hi && len(bytes.TrimSpace(lines[lo])) == 0 {
+		lo++
+	}
+	for hi > lo && len(bytes.TrimSpace(lines[hi-1])) == 0 {
+		hi--
+	}
+	out := slices.Clone(lines[lo:hi])
+	for i := range out {
+		out[i] = bytes.TrimRight(out[i], " \t\r")
+	}
+	return string(bytes.Join(out, []byte("\n")))
+}

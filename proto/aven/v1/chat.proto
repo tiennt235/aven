@@ -1,0 +1,111 @@
+syntax = "proto3";
+
+package aven.v1;
+
+import "aven/v1/agents.proto";
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// Agent chat: an agent's session shown as a conversation. The daemon on
+// the machine running the agent reads the CLI's own transcript (Claude
+// Code: the session JSONL its hooks name; Codex: the rollout file in
+// ~/.codex/sessions), never the screen, and streams it with the agent's
+// state. It is the same session as the terminal: input goes in through
+// write_session (submit), so the CLI records it and every client sees it.
+// Agents of other kinds answer FAILED_PRECONDITION.
+
+enum ChatRole {
+  CHAT_ROLE_UNSPECIFIED = 0;
+  CHAT_ROLE_USER = 1;
+  CHAT_ROLE_ASSISTANT = 2;
+  // One tool call; text is empty, tool says what it did.
+  CHAT_ROLE_TOOL = 3;
+}
+
+message ChatTool {
+  // The CLI's tool name: "Bash", "Edit", "exec_command", "apply_patch".
+  string name = 1;
+  // One line: "Edited remote.go", "Ran go test ./...".
+  string summary = 2;
+  // The call in full (the command, the edit, the patch), cut to 8 KB.
+  string input = 3;
+  // Its result, cut to 8 KB; empty until it arrives.
+  string output = 4;
+  // The result arrived.
+  bool done = 5;
+  // The result is an error (Claude Code is_error, a non-zero exit).
+  bool failed = 6;
+}
+
+message ChatMessage {
+  // Position in the transcript's conversation, from 0. A message keeps its
+  // index; a later frame with the same index replaces it (a tool's result
+  // arrived, or more text of the same reply).
+  uint32 index = 1;
+  ChatRole role = 2;
+  // Markdown as the CLI wrote it (user and assistant).
+  string text = 3;
+  ChatTool tool = 4;
+  int64 at_unix_ms = 5;
+}
+
+// A numbered choice the agent shows while it needs input (a permission
+// prompt, a question). Typing number into the terminal picks it.
+message ChatOption {
+  uint32 number = 1;
+  string label = 2;
+}
+
+message AgentChatState {
+  string agent_id = 1;
+  string kind = 2;
+  AgentStatus status = 3;
+  string status_detail = 4;
+  // The terminal session input goes to (write_session); empty when the
+  // agent has none (not started, ended).
+  string session_id = 5;
+  // WORKING: what it does now, the last tool call still running, else
+  // empty.
+  string step = 6;
+  // NEEDS_INPUT: the numbered choices on its screen, if any.
+  repeated ChatOption options = 7;
+  // Text typed into the terminal and not sent yet (from what clients
+  // typed: after the last Enter, Ctrl-C or Ctrl-U). Sending from the chat
+  // then would append to it.
+  bool draft = 8;
+  // The transcript file was found. False while the CLI starts, or when it
+  // keeps none.
+  bool transcript_found = 9;
+  // Sub-agents running (Agent.running_subagents).
+  uint32 running_subagents = 10;
+}
+
+// Streams an agent's conversation: the first frame holds the newest
+// `limit` messages (default 200) and the state; later frames hold the
+// messages added or changed since, and the state when it changed. Ends
+// when the client cancels or the agent is removed. Clients load older
+// messages with read_agent_chat.
+message WatchAgentChatRequest {
+  string agent_id = 1;
+  uint32 limit = 2;
+}
+
+// Older messages: those before before_index, at most limit (default 200).
+message ReadAgentChatRequest {
+  string agent_id = 1;
+  uint32 before_index = 2;
+  uint32 limit = 3;
+}
+
+message AgentChat {
+  // New or changed messages, by index, oldest first.
+  repeated ChatMessage messages = 1;
+  // Drop the messages held so far: the agent moved to another transcript
+  // (Claude Code /clear, a restart).
+  bool replace = 2;
+  // Messages in the transcript; those below messages[0].index are not sent
+  // (read_agent_chat).
+  uint32 total = 3;
+  // Set on the first frame and when the state changed.
+  AgentChatState state = 4;
+}

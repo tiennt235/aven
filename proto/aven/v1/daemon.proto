@@ -5,6 +5,7 @@ package aven.v1;
 import "aven/v1/access.proto";
 import "aven/v1/agents.proto";
 import "aven/v1/assistant.proto";
+import "aven/v1/chat.proto";
 import "aven/v1/files.proto";
 import "aven/v1/github.proto";
 import "aven/v1/knowledge.proto";
@@ -90,6 +91,11 @@ message ClientFrame {
     SetAgentSettingsRequest set_agent_settings = 46;
     // Answered with agent.
     RestartAgentRequest restart_agent = 47;
+    // Agent chat (chat.proto); routed by machine. Stream of agent_chat
+    // frames.
+    WatchAgentChatRequest watch_agent_chat = 48;
+    // Answered with agent_chat (messages only).
+    ReadAgentChatRequest read_agent_chat = 49;
 
     // GitHub pull request tracking (github.proto)
     GetGitHubStatusRequest get_github_status = 50;
@@ -281,6 +287,7 @@ message ServerFrame {
     Agent agent = 41;
     AgentList agent_list = 42;
     AgentSettings agent_settings = 43;
+    AgentChat agent_chat = 44;
 
     GitHubStatus github_status = 50;
     WorktreePullRequestList worktree_pull_request_list = 51;

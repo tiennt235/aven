@@ -22,6 +22,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/access"
 	"github.com/tiennt235/aven/daemon/internal/agentcli"
 	"github.com/tiennt235/aven/daemon/internal/agents"
+	"github.com/tiennt235/aven/daemon/internal/chat"
 	"github.com/tiennt235/aven/daemon/internal/assistant"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/files"
@@ -563,6 +564,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	proj.Register(srv)
 	terms.Register(srv)
 	ag.Register(srv)
+	chat.New(ag, terms, bus, chat.Options{}).Register(srv)
 	orch.Register(srv)
 	inter.Register(srv)
 	gh.Register(srv)

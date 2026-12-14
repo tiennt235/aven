@@ -1,4 +1,4 @@
-import { GitCompareArrows, PanelRight, SquareTerminal, X } from "lucide-react";
+import { GitCompareArrows, MessageSquare, PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
@@ -25,6 +25,9 @@ import { NoSetupHint, SetupWaitBanners } from "./create/SetupBanners.js";
 import { NewTabButton } from "./kinds/NewTabButton.js";
 import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
+import { ChatView } from "./chat/ChatView.js";
+import { chatSupported } from "./chat/model.js";
+import { agentView, setAgentView, useAgentViews } from "./chat/viewMode.js";
 import { useAction } from "./useAction.js";
 import { DRAWER_QUERY, isMac, useMedia } from "./nav.js";
 import { formatKeys } from "./shortcuts.js";
@@ -156,6 +159,12 @@ export function WorktreeView({
     }
   });
   const narrow = useMedia(DRAWER_QUERY);
+  useAgentViews();
+  /** Whether an agent tab shows its chat (a Claude Code or Codex agent; the default on phones). */
+  const chatOn = (s: Session | undefined) => {
+    const a = s?.agentId ? state.agents.get(s.agentId) : undefined;
+    return Boolean(s && a && chatSupported(a.kind) && agentView(s.id, narrow) === "chat");
+  };
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
   // Terminals | Graph, per project per device (DESIGN.md, Project graph).
   const [graphPrefs, setGraphPrefs] = useGraphPrefs(graphKey ?? `${worktree.projectId}`);
@@ -236,7 +245,10 @@ export function WorktreeView({
   const pendingFocus = useRef<TabKey | null>(null);
   const focusKey = (k: TabKey) => {
     const pane = [...(rootEl.current?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])].find((el) => el.dataset.pane === k);
-    const target = pane?.querySelector<HTMLElement>("textarea") ?? tabButton(k);
+    // An agent tab showing its chat: its composer (not on touch screens, where focus opens the keyboard).
+    const chat = pane?.querySelector<HTMLElement>(".chat:not([hidden])");
+    const coarse = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const target = chat ? (coarse ? tabButton(k) : chat.querySelector<HTMLElement>("textarea") ?? tabButton(k)) : (pane?.querySelector<HTMLElement>("textarea") ?? tabButton(k));
     target?.focus();
   };
   useEffect(() => {
@@ -573,6 +585,21 @@ export function WorktreeView({
           {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
           {unseen.has(k) ? <span className="tab-new-mark" aria-hidden /> : null}
         </button>
+        {selected && agent && chatSupported(agent.kind) ? (
+          <button
+            type="button"
+            className="tab-view"
+            data-on={chatOn(s) ? "" : undefined}
+            aria-label={chatOn(s) ? `Show ${labelOf(s)} as a terminal` : `Show ${labelOf(s)} as a chat`}
+            title={chatOn(s) ? "Show terminal" : "Show as chat"}
+            onClick={() => {
+              setAgentView(s.id, chatOn(s) ? "terminal" : "chat");
+              focusPane(k);
+            }}
+          >
+            <Icon icon={chatOn(s) ? SquareTerminal : MessageSquare} />
+          </button>
+        ) : null}
         <button
           type="button"
           className="tab-close"
@@ -769,7 +796,7 @@ export function WorktreeView({
           </>
         ) : null}
 
-        {agent && (bannerDetail(agent) || ended) ? (
+        {agent && (ended || (bannerDetail(agent) && !chatOn(s))) ? (
           <div className={`agent-banner ${agent.status === AgentStatus.ERROR ? "error" : ""} ${ended ? "ended" : ""}`}>
             <StatusBadge status={agent.status} />
             <span className="grow">{bannerDetail(agent)}</span>
@@ -799,17 +826,26 @@ export function WorktreeView({
   const panes: PaneSpec[] = [
     ...sessions.map((s) => ({
       key: sessionKey(s.id),
-      render: (visible: boolean, focused: boolean) => (
-        <TerminalPane
-          client={state.client}
-          session={s}
-          visible={visible}
-          focusOnShow={focused}
-          onClose={() => close(s.id)}
-          onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined}
-          onAskAven={onAskAven ? (text) => onAskAven(text, s.id) : undefined}
-        />
-      ),
+      render: (visible: boolean, focused: boolean) => {
+        const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
+        const chat = chatOn(s);
+        return (
+          <>
+            <TerminalPane
+              client={state.client}
+              session={s}
+              visible={visible && !chat}
+              focusOnShow={focused}
+              onClose={() => close(s.id)}
+              onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined}
+              onAskAven={onAskAven ? (text) => onAskAven(text, s.id) : undefined}
+            />
+            {agent && chatSupported(agent.kind) ? (
+              <ChatView client={state.client} agent={agent} visible={visible && chat} focusOnShow={focused} agentLabel={labelOf(s)} />
+            ) : null}
+          </>
+        );
+      },
     })),
     ...(renderFile
       ? files.map((t) => ({

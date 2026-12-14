@@ -61,6 +61,8 @@ export interface DisplayInfo {
   medium: boolean;
   /** The face draws heavier at 800 than at 700 (JetBrains Mono, SF Mono Heavy). */
   heavy?: boolean;
+  /** A phone: a touch screen whose short side is at most 500px. */
+  phone?: boolean;
 }
 
 /** The terminal settings whose default depends on the display. */
@@ -71,16 +73,26 @@ export type DisplayDefaults = Pick<Settings, "terminalFontSize" | "terminalFontW
  * (13px SF Mono read a size smaller than other terminals); elsewhere 14px, with line height 1.1
  * on 1x displays. On 1x displays regular text is Medium (500) when the face has it: thin grey
  * strokes lose the most there, with no subpixel AA on macOS. Bold then moves to 800 where the face
- * has it, so it stays as far from regular as 700 is from 400; else bold is 700.
+ * has it, so it stays as far from regular as 700 is from 400; else bold is 700. Phones: 15px, read
+ * at arm's length on a small screen (about 41 columns on a 390px iPhone).
  */
 export function displayDefaults(d: DisplayInfo): DisplayDefaults {
   const low = d.dpr < LOW_DPI;
   return {
-    terminalFontSize: 14,
+    terminalFontSize: d.phone ? PHONE_FONT_SIZE : 14,
     terminalFontWeight: low && d.medium ? "500" : "normal",
     terminalFontWeightBold: low && d.medium && d.heavy ? "800" : "bold",
     terminalLineHeight: d.mac || low ? 1.1 : 1,
   };
+}
+
+/** The terminal's default font size on a phone. */
+export const PHONE_FONT_SIZE = 15;
+
+/** A touch screen whose short side is at most 500px. */
+function isPhone(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0) > 0 && Math.min(window.screen.width, window.screen.height) <= 500;
 }
 
 const isMacPlatform = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
@@ -118,7 +130,7 @@ function readDisplay(family: string): DisplayInfo {
   // Only 1x uses the answer; skip the canvas check elsewhere.
   const low = dpr < LOW_DPI;
   const stack = terminalFontStack(family);
-  return { dpr, mac: isMacPlatform, medium: low && faceHasWeight(stack, "500"), heavy: low && faceHasWeight(stack, "800", "700") };
+  return { dpr, mac: isMacPlatform, medium: low && faceHasWeight(stack, "500"), heavy: low && faceHasWeight(stack, "800", "700"), phone: isPhone() };
 }
 
 /** Only the values the user set; everything else follows the defaults. */
@@ -149,7 +161,7 @@ function recompute(): void {
  */
 export function refreshDisplay(): void {
   const next = readDisplay(stored.terminalFontFamily ?? "");
-  if (next.dpr === display.dpr && next.mac === display.mac && next.medium === display.medium && next.heavy === display.heavy) return;
+  if (next.dpr === display.dpr && next.mac === display.mac && next.medium === display.medium && next.heavy === display.heavy && next.phone === display.phone) return;
   display = next;
   recompute();
 }

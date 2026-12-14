@@ -816,6 +816,31 @@ textarea.input { resize: vertical; }
   /* Right padding keeps "Close" clear of the instant-session button (instant.css). */
   padding: 6px 84px 6px 12px; border-top: 1px solid var(--border); background: var(--surface); font-size: var(--text-xs); color: var(--muted-foreground);
 }
+/* The key bar (TerminalKeyBar.tsx): one row of the keys a phone keyboard lacks, in the exit bar's band, while
+   a terminal has focus on a touch screen. Keys share the row's width (40px tall, at least 26px wide: twelve fit
+   a 360px screen; a narrower one scrolls the row), groups split by 6px. Ctrl on is the selected fill, as a
+   pressed segment. */
+.term-keybar {
+  flex: none; display: flex; gap: 3px; padding: 4px 6px; overflow-x: auto; scrollbar-width: none;
+  border-top: 1px solid var(--border); background: var(--surface); touch-action: pan-x;
+  -webkit-user-select: none; user-select: none;
+}
+.term-key {
+  flex: 1 1 0; display: grid; place-items: center; height: 40px; padding: 0; min-width: 26px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-elevated);
+  color: var(--foreground); font: 500 var(--text-2xs) / 1 var(--font-code); letter-spacing: -0.02em;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.term-key.group { margin-left: 6px; }
+.term-key .icon { width: 16px; height: 16px; }
+.term-key:active { background: var(--surface-hover); }
+.term-key[aria-pressed="true"] { background: var(--selected); border-color: var(--aven-accent); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--aven-accent); }
+/* The keyboard is open (useKeyboardViewport): the app fits the visible part above it, so the terminal refits and
+   the bar sits on the keyboard. */
+html[data-term-keyboard] #root { position: fixed; left: 0; right: 0; top: var(--kb-top, 0px); height: var(--kb-h, 100%); }
+/* and the status bar steps aside, so nothing sits between the key bar and the keyboard. */
+html[data-term-keyboard] .shell.has-statusbar { grid-template-rows: minmax(0, 1fr) 0; }
+html[data-term-keyboard] .shell.has-statusbar > .statusbar { display: none; }
 /* Pasting an image or file: progress under the terminal, in the exit bar's band. */
 .paste-bar .paste-progress { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .paste-bar .paste-name { display: inline-block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }

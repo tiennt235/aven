@@ -163,11 +163,31 @@ func serve(args []string) error {
 		handoff.Cleanup(filepath.Dir(o.socket), started)
 	}
 
+	retries := 0
 	for {
 		next, err := serveOnce(o, log, resume)
 		if next == nil {
+			if err != nil {
+				// Timestamped in the log; main also prints it to stderr.
+				log.Error("avend stopped", "err", err)
+			}
 			return err
 		}
+		if err != nil {
+			// Start-up failed after taking terminals over: they are in
+			// next. Try again (carryOver).
+			if retries == len(startRetries) {
+				log.Error("avend stopped; the terminals it took over end with it", "err", err)
+				return err
+			}
+			wait := startRetries[retries]
+			retries++
+			log.Error("start-up failed; keeping the terminals and trying again", "err", err, "attempt", retries, "in", wait)
+			time.Sleep(wait)
+			resume = next
+			continue
+		}
+		retries = 0
 		// The service has stopped for a hand-off: become the new build.
 		err = execHandoff(o, next, origEnv, log)
 		// Only on failure. The terminals are still ours: serve them again
@@ -273,6 +293,11 @@ func parseServe(args []string) (serveOptions, string, error) {
 // when it stopped for a hand-off (upgrade_daemon): the sessions are
 // detached and the caller execs the new build. resume, when set, is the
 // state of the build this process replaced.
+//
+// When it fails to start after taking terminals over (resume set), it
+// returns the error and a state that carries them (terminals, agents,
+// setups, the listener) to the next attempt: the caller retries instead
+// of exiting, which would end every shell.
 func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handoff.State, error) {
 	socket, dbPath, worktreeRoot, binaryDir, webDir := &o.socket, &o.dbPath, &o.worktreeRoot, &o.binaryDir, &o.webDir
 	self := o.self
@@ -303,9 +328,30 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	// What fail hands to the next attempt, set as each is created.
+	var (
+		ln      net.Listener
+		proj    *projects.Service
+		terms   *sessions.Manager
+		ag      *agents.Service
+		adopted bool
+		lost    []string
+	)
+	// fail names the start-up step that failed and, in a process that
+	// took terminals over, carries them to the next attempt (see above).
+	// Call it before returning: the deferred Closes below would end the
+	// sessions.
+	fail := func(step string, err error) (*handoff.State, error) {
+		err = fmt.Errorf("%s: %w", step, err)
+		if resume == nil {
+			return nil, err
+		}
+		next := carryOver(resume, ln, proj, terms, ag, adopted, lost, log)
+		return next, err
+	}
+
 	// The local socket: a hand-off passes its listener on, so clients
 	// queue on it while the new build starts instead of failing to connect.
-	var ln net.Listener
 	if resume != nil && resume.Listener >= 0 {
 		if ln, err = handoff.Listener(resume.Listener); err != nil {
 			log.Error("hand-off listener unusable; listening again", "err", err)
@@ -315,9 +361,9 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	}
 	if ln == nil && !rpc.IsPipe(*socket) {
 		if ln, err = rpc.ListenUnix(*socket); errors.Is(err, rpc.ErrAlreadyRunning) {
-			return nil, fmt.Errorf("%w: %s", err, *socket)
+			return fail("listening", fmt.Errorf("%w: %s", err, *socket))
 		} else if err != nil {
-			return nil, err
+			return fail("listening", err)
 		}
 	}
 	if ln != nil {
@@ -326,7 +372,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 
 	db, err := store.Open(*dbPath)
 	if err != nil {
-		return nil, err
+		return fail("opening the database", err)
 	}
 	defer db.Close()
 
@@ -334,7 +380,6 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	// Setup scripts run as ordinary terminal sessions, so users can watch
 	// them in the worktree's terminal tabs. terms is assigned just below;
 	// RunSetup only runs on create_worktree calls, after serving starts.
-	var terms *sessions.Manager
 	runSetup := func(ctx context.Context, wt *avenv1.Worktree, cmd projects.SetupCommand) (string, <-chan int, error) {
 		sess, err := terms.Create(context.WithoutCancel(ctx), sessions.CreateOptions{
 			WorktreeID: wt.GetId(),
@@ -355,9 +400,10 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		}()
 		return sess.GetId(), done, nil
 	}
-	proj, err := projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup, HomeDir: home})
+	proj, err = projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup, HomeDir: home})
 	if err != nil {
-		return nil, err
+		proj = nil
+		return fail("starting projects", err)
 	}
 	defer proj.Close()
 	go proj.RunActivity(ctx)
@@ -365,11 +411,11 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	terms.SetLogDir(filepath.Join(dataDir, "logs", "sessions"))
 	terms.OnActivity(func(id string) { proj.TouchWorktree(id, projects.ActivityTerminal) })
 	defer terms.Close() // does nothing after a hand-off
-	var lost []string
 	var agentsResume *agents.HandoffState
 	if resume != nil {
 		lost = append(lost, resume.Lost...)
 		lost = append(lost, terms.Adopt(resume.Sessions)...)
+		adopted = true
 		lost = append(lost, proj.ResumeSetups(resume.Setups, func(sessionID string) <-chan int {
 			if _, err := terms.Get(sessionID); err != nil {
 				return nil
@@ -390,14 +436,18 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		}
 	}
 	go terms.RunLogCleanup(ctx)
-	ag, err := agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj, Setups: proj, Resume: agentsResume})
+	ag, err = agents.New(ctx, db, bus, terms, agents.Options{AvendPath: self, SocketPath: *socket, Worktrees: proj, Setups: proj, Resume: agentsResume})
 	if err != nil {
-		return nil, err
+		ag = nil
+		return fail("starting agents", err)
 	}
 	if resume != nil {
 		lost = append(lost, ag.Lost()...)
 		info.LastHandoff = &avenv1.DaemonHandoff{FromVersion: resume.FromVersion, AtUnixMs: resume.AtUnixMs, Lost: lost}
 		log.Info("took over from the previous build", "from", resume.FromVersion, "sessions", len(resume.Sessions), "lost", lost)
+		if err := testFailAfterTakeover(); err != nil {
+			return fail("taking over", err)
+		}
 	}
 	// Runs before terms.Close: agents whose sessions the shutdown ends stay
 	// resumable ("ended by restart") instead of exiting with SIGHUP's code.
@@ -434,7 +484,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 
 	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{Remote: o.remote, Log: log, Interactions: inter})
 	if err != nil {
-		return nil, err
+		return fail("starting orchestration", err)
 	}
 	go orch.Run(ctx)
 
@@ -445,7 +495,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	web, webFallback := resolveWebDir(*webDir, *binaryDir, dataDir, o.remote, version.Version)
 	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version, WebDir: web, Log: log})
 	if err != nil {
-		return nil, err
+		return fail("starting machines", err)
 	}
 	defer mach.Close()
 
@@ -474,7 +524,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 
 	know, err := knowledge.New(ctx, db, bus, proj, knowledge.Options{VaultRoot: filepath.Join(dataDir, "vaults")})
 	if err != nil {
-		return nil, err
+		return fail("starting knowledge", err)
 	}
 
 	use, err := usage.New(ctx, db, bus, usage.Options{
@@ -484,7 +534,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		CodexUsageURL:  os.Getenv("AVEN_CODEX_USAGE_URL"),
 	})
 	if err != nil {
-		return nil, err
+		return fail("starting usage", err)
 	}
 	// Sampled only while a client watches.
 	mstats := stats.New(stats.Options{Home: home, Roots: func(ctx context.Context) []string {
@@ -502,7 +552,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		Interactions: inter,
 	})
 	if err != nil {
-		return nil, err
+		return fail("starting the assistant", err)
 	}
 	// Runs outlive their streams; stop them (and their CLIs) on exit.
 	defer asst.Close()
@@ -527,7 +577,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	// Remote access for the web and mobile companions over the user's VPN.
 	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: web, WebFallback: webFallback, Log: log})
 	if err != nil {
-		return nil, err
+		return fail("starting remote access", err)
 	}
 	defer acc.Close()
 	acc.Register(srv)
@@ -545,7 +595,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	}
 	tg, err := telegram.New(ctx, db, tgOpts)
 	if err != nil {
-		return nil, err
+		return fail("starting telegram", err)
 	}
 	tg.Register(srv)
 	go tg.Run(ctx)

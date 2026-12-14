@@ -26,7 +26,14 @@ func Open(path string) (*DB, error) {
 		}
 		dsn = "file:" + path
 	}
-	dsn += "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	// _txlock=immediate: BeginTx takes the write lock at BEGIN, where
+	// busy_timeout waits for it. A deferred transaction that reads and then
+	// writes fails at once with SQLITE_BUSY when another connection wrote
+	// meanwhile (SQLite cannot wait there without risking a deadlock):
+	// Migrate did, racing the first writes of a daemon that took over busy
+	// terminals (upgrade_daemon), and the daemon exited. Every transaction
+	// here writes.
+	dsn += "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err

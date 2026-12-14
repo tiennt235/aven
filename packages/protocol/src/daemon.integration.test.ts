@@ -12,6 +12,7 @@ import { AvenClient, AvenError, type Transport } from "./client.js";
 import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AgentSkillTarget, InteractionSource, InteractionVerb, type Interaction } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
+import { ChatRole, type AgentChat } from "./gen/aven/v1/chat_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 import { AgentPermission, SkillSource } from "./gen/aven/v1/profiles_pb.js";
 import { SessionEndReason, SessionState } from "./gen/aven/v1/sessions_pb.js";
@@ -778,6 +779,46 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await outputUntil(a.sessionId, ":end");
     const got = (await client.listAgents({ instant: true })).find((x) => x.id === a.id);
     expect([got?.status, got?.statusDetail, got?.runningSubagents]).toEqual([AgentStatus.ERROR, "API Error: Rate limit reached", 2]);
+    await client.stopAgent(a.id);
+  });
+
+  it.skipIf(win)("streams an agent's chat from its transcript, with its state", async () => {
+    const cwd = mkdtempSync(join(dir, "chat-"));
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd });
+    const hook = (event: string, payload: object) =>
+      execFileSync(bin, ["hook", event], { input: JSON.stringify(payload), env: { ...process.env, AVEN_AGENT_ID: a.id, AVEN_SOCKET: sock } });
+    const transcript = join(cwd, "session.jsonl");
+    const rec = (o: object) => JSON.stringify(o) + "\n";
+    writeFileSync(transcript, rec({ type: "user", message: { role: "user", content: "Run the tests" }, timestamp: "2026-12-14T08:00:00Z" }));
+    hook("SessionStart", { session_id: "s1", transcript_path: transcript });
+    const frames: AgentChat[] = [];
+    const sub = client.watchAgentChat(a.id, (c) => frames.push(c));
+    const until = async (ok: () => boolean) => {
+      for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
+      expect(ok()).toBe(true);
+    };
+    const messages = () => frames.flatMap((f) => f.messages);
+    await until(() => messages().length === 1);
+    expect(frames[0]!.state).toMatchObject({ agentId: a.id, kind: "claude-code", sessionId: a.sessionId, transcriptFound: true });
+    expect(messages()[0]).toMatchObject({ index: 0, role: ChatRole.USER, text: "Run the tests" });
+    // A tool call, then the permission prompt it waits on.
+    writeFileSync(
+      transcript,
+      rec({ type: "assistant", message: { id: "m1", role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "pnpm test" } }] } }),
+      { flag: "a" },
+    );
+    hook("PermissionRequest", { tool_name: "Bash", tool_input: { command: "pnpm test" } });
+    await until(() => frames.some((f) => f.state?.status === AgentStatus.NEEDS_INPUT));
+    expect(frames.findLast((f) => f.state)!.state!.statusDetail).toBe("Allow Bash: pnpm test");
+    await until(() => messages().some((m) => m.tool?.summary === "Ran pnpm test"));
+    // Paging back reads the same transcript.
+    const page = await client.readAgentChat(a.id, 2, 1);
+    expect([page.total, page.messages.map((m) => m.index)]).toEqual([2, [1]]);
+    sub.cancel();
+    // Shell agents have no chat.
+    const sh = await client.startAgent({ kind: "shell", instant: true, cwd, argv: ["sh", "-c", "exec sleep 30"] });
+    await expect(client.readAgentChat(sh.id, 0)).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
+    await client.stopAgent(sh.id);
     await client.stopAgent(a.id);
   });
 

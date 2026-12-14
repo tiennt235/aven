@@ -1,0 +1,359 @@
+package chat
+
+import (
+	"context"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
+)
+
+// Agents is the part of the agents service chat reads.
+type Agents interface {
+	Get(ctx context.Context, id string) (*avenv1.Agent, error)
+}
+
+// Terminals is the part of the sessions manager chat reads.
+type Terminals interface {
+	Screen(id string, scrollback int) (sessions.Screen, error)
+	UserInput(id string) (at time.Time, draft bool, err error)
+}
+
+// Options tune the service; zero values take the defaults.
+type Options struct {
+	// Poll is how often a watch checks its transcript's size (a stat) and
+	// the terminal's draft. Default 300ms.
+	Poll time.Duration
+	// ScreenEvery is how often the screen is read for a prompt's options
+	// while the agent needs input. Default 1s.
+	ScreenEvery time.Duration
+	// CodexRoot is Codex's sessions folder. Default $CODEX_HOME/sessions,
+	// else ~/.codex/sessions.
+	CodexRoot string
+}
+
+const (
+	defaultLimit = 200
+	maxLimit     = 2000
+	// locateEvery bounds how often a Codex agent's rollout is looked for
+	// while it is not found.
+	locateEvery = 2 * time.Second
+)
+
+// Service serves watch_agent_chat and read_agent_chat. Watches of one
+// transcript share one Reader, so a phone and the Mac read it once.
+type Service struct {
+	agents Agents
+	terms  Terminals
+	bus    *events.Bus
+	opts   Options
+
+	mu      sync.Mutex
+	readers map[string]*shared
+}
+
+type shared struct {
+	r    *Reader
+	refs int
+}
+
+// New returns the service; bus gives agent changes.
+func New(agents Agents, terms Terminals, bus *events.Bus, opts Options) *Service {
+	if opts.Poll <= 0 {
+		opts.Poll = 300 * time.Millisecond
+	}
+	if opts.ScreenEvery <= 0 {
+		opts.ScreenEvery = time.Second
+	}
+	if opts.CodexRoot == "" {
+		opts.CodexRoot = codexSessions()
+	}
+	return &Service{agents: agents, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}}
+}
+
+// Register serves the chat calls on srv. Paired devices may use them: they
+// read an agent's output and lead to input, as a paired device's terminal
+// does.
+func (s *Service) Register(srv *rpc.Server) {
+	srv.Stream("watch_agent_chat", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+		req := f.GetWatchAgentChat()
+		return s.Watch(ctx, req.GetAgentId(), int(req.GetLimit()), func(c *avenv1.AgentChat) error {
+			return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentChat{AgentChat: c}})
+		})
+	})
+	srv.Unary("read_agent_chat", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetReadAgentChat()
+		c, err := s.Read(ctx, req.GetAgentId(), int(req.GetBeforeIndex()), int(req.GetLimit()))
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentChat{AgentChat: c}}, nil
+	})
+}
+
+// Supported reports whether kind's transcripts can be shown as a chat.
+func Supported(kind string) bool { return kind == kindClaude || kind == kindCodex }
+
+func (s *Service) agent(ctx context.Context, id string) (*avenv1.Agent, error) {
+	if id == "" {
+		return nil, rpc.InvalidArgument("agent_id is required")
+	}
+	a, err := s.agents.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !Supported(a.GetKind()) {
+		return nil, rpc.FailedPrecondition("%s agents have no chat view; use the terminal", a.GetKind())
+	}
+	return a, nil
+}
+
+// acquire returns the shared reader of path, released with release.
+func (s *Service) acquire(kind, path string) *Reader {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sh := s.readers[path]
+	if sh == nil {
+		sh = &shared{r: NewReader(kind, path)}
+		s.readers[path] = sh
+	}
+	sh.refs++
+	return sh.r
+}
+
+func (s *Service) release(path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sh := s.readers[path]; sh != nil {
+		if sh.refs--; sh.refs <= 0 {
+			delete(s.readers, path)
+		}
+	}
+}
+
+// Read answers read_agent_chat: messages before beforeIndex.
+func (s *Service) Read(ctx context.Context, agentID string, beforeIndex, limit int) (*avenv1.AgentChat, error) {
+	a, err := s.agent(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	limit = min(limit, maxLimit)
+	path := s.transcript(a, "")
+	if path == "" {
+		return &avenv1.AgentChat{}, nil
+	}
+	r := s.acquire(a.GetKind(), path)
+	defer s.release(path)
+	if _, err := r.Update(); err != nil {
+		return nil, rpc.NotFound("transcript of agent %s cannot be read: %v", agentID, err)
+	}
+	return &avenv1.AgentChat{Messages: r.Before(beforeIndex, limit), Total: uint32(r.Len())}, nil
+}
+
+// transcript is the agent's transcript path: Claude Code names it in its
+// hooks; a Codex rollout is looked for (known: the one found before).
+func (s *Service) transcript(a *avenv1.Agent, known string) string {
+	if a.GetKind() == kindCodex {
+		if known != "" {
+			return known
+		}
+		return locateCodex(s.opts.CodexRoot, a)
+	}
+	if p := a.GetTranscriptPath(); p != "" {
+		return filepath.Clean(p)
+	}
+	return ""
+}
+
+// watch is one watch_agent_chat stream.
+type watch struct {
+	s     *Service
+	a     *avenv1.Agent
+	limit int
+	send  func(*avenv1.AgentChat) error
+
+	path     string
+	r        *Reader
+	rev, gen uint64
+	located  time.Time // last Codex lookup
+	started  int64     // a.StartedAtUnixMs the path was found for
+
+	state      *avenv1.AgentChatState
+	options    []*avenv1.ChatOption
+	screenAt   time.Time
+	optionsFor string // status detail the options were read for
+}
+
+// Watch streams agentID's chat to send until ctx is done or the agent is
+// removed.
+func (s *Service) Watch(ctx context.Context, agentID string, limit int, send func(*avenv1.AgentChat) error) error {
+	a, err := s.agent(ctx, agentID)
+	if err != nil {
+		return err
+	}
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	w := &watch{s: s, a: a, limit: min(limit, maxLimit), send: send}
+	defer w.close()
+	evs := s.bus.Subscribe(ctx)
+	if err := w.step(true); err != nil {
+		return err
+	}
+	tick := time.NewTicker(s.opts.Poll)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case e, ok := <-evs:
+			if !ok {
+				// Fell behind the bus: read the agent and subscribe again.
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				a, err := s.agents.Get(ctx, agentID)
+				if err != nil {
+					return err
+				}
+				w.a = a
+				evs = s.bus.Subscribe(ctx)
+				break
+			}
+			switch k := e.GetKind().(type) {
+			case *avenv1.Event_AgentUpserted:
+				if k.AgentUpserted.GetId() != agentID {
+					continue
+				}
+				w.a = k.AgentUpserted
+			case *avenv1.Event_AgentRemoved:
+				if k.AgentRemoved == agentID {
+					return nil
+				}
+				continue
+			default:
+				continue
+			}
+		case <-tick.C:
+		}
+		if err := w.step(false); err != nil {
+			return err
+		}
+	}
+}
+
+func (w *watch) close() {
+	if w.r != nil {
+		w.s.release(w.path)
+	}
+}
+
+// step sends what changed since the last frame (everything on the first).
+func (w *watch) step(first bool) error {
+	out := &avenv1.AgentChat{}
+	if w.follow() {
+		out.Replace = !first
+	}
+	if w.r != nil {
+		if _, err := w.r.Update(); err == nil {
+			if w.r.Gen() != w.gen {
+				out.Replace = out.Replace || !first
+				w.rev, w.gen = 0, w.r.Gen()
+			}
+			out.Messages, w.rev, w.gen = w.r.Since(w.rev, w.limit)
+			out.Total = uint32(w.r.Len())
+		}
+	}
+	st := w.stateNow()
+	if first || !proto.Equal(st, w.state) {
+		out.State = st
+		w.state = st
+	}
+	if !first && !out.Replace && len(out.Messages) == 0 && out.State == nil {
+		return nil
+	}
+	if out.Replace {
+		out.State = w.state
+	}
+	if out.Total == 0 && w.r != nil {
+		out.Total = uint32(w.r.Len())
+	}
+	return w.send(out)
+}
+
+// follow points the watch at the agent's current transcript and reports
+// whether it moved from one it had.
+func (w *watch) follow() bool {
+	known := w.path
+	if w.a.GetStartedAtUnixMs() != w.started {
+		known = "" // restarted: a Codex restart writes a new rollout
+	}
+	if w.a.GetKind() == kindCodex && known == "" {
+		if time.Since(w.located) < locateEvery && w.path == "" {
+			return false
+		}
+		w.located = time.Now()
+	}
+	p := w.s.transcript(w.a, known)
+	if p == "" || p == w.path {
+		if p != "" {
+			w.started = w.a.GetStartedAtUnixMs()
+		}
+		return false
+	}
+	moved := w.r != nil
+	if w.r != nil {
+		w.s.release(w.path)
+	}
+	w.path, w.started = p, w.a.GetStartedAtUnixMs()
+	w.r = w.s.acquire(w.a.GetKind(), p)
+	w.rev, w.gen = 0, w.r.Gen()
+	return moved
+}
+
+// stateNow is the agent's state as the chat shows it.
+func (w *watch) stateNow() *avenv1.AgentChatState {
+	a := w.a
+	st := &avenv1.AgentChatState{
+		AgentId: a.GetId(), Kind: a.GetKind(), Status: a.GetStatus(), StatusDetail: a.GetStatusDetail(),
+		SessionId: a.GetSessionId(), TranscriptFound: w.r != nil, RunningSubagents: a.GetRunningSubagents(),
+	}
+	live := a.GetSessionId() != "" && a.GetStatus() != avenv1.AgentStatus_AGENT_STATUS_DONE && a.GetStatus() != avenv1.AgentStatus_AGENT_STATUS_ERROR
+	if !live {
+		st.SessionId = ""
+	}
+	if a.GetStatus() == avenv1.AgentStatus_AGENT_STATUS_WORKING && w.r != nil {
+		st.Step = w.r.Running()
+	}
+	if live && w.s.terms != nil {
+		if _, draft, err := w.s.terms.UserInput(a.GetSessionId()); err == nil {
+			st.Draft = draft
+		}
+	}
+	if a.GetStatus() == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT && live && w.s.terms != nil {
+		// The prompt may draw after the hook: read the screen again for a
+		// while, not on every tick (a render costs up to ~50ms).
+		if a.GetStatusDetail() != w.optionsFor || time.Since(w.screenAt) >= w.s.opts.ScreenEvery {
+			w.screenAt, w.optionsFor = time.Now(), a.GetStatusDetail()
+			w.options = nil
+			if sc, err := w.s.terms.Screen(a.GetSessionId(), 0); err == nil {
+				for _, o := range ParseOptions(lastLines(sc.Text, 15)) {
+					w.options = append(w.options, &avenv1.ChatOption{Number: uint32(o.Num), Label: o.Label})
+				}
+			}
+		}
+		st.Options = w.options
+	} else {
+		w.options, w.optionsFor = nil, ""
+	}
+	return st
+}

@@ -53,6 +53,7 @@ import type {
   ListAgentsRequestSchema,
   StartAgentRequestSchema,
 } from "./gen/aven/v1/agents_pb.js";
+import type { AgentChat } from "./gen/aven/v1/chat_pb.js";
 import {
   ClientFrameSchema,
   ErrorCode,
@@ -454,6 +455,21 @@ export class AvenClient {
 
   async stopAgent(agentId: string): Promise<void> {
     await this.request({ case: "stopAgent", value: { agentId } }, "ok");
+  }
+
+  /**
+   * An agent's conversation, read from its CLI's transcript on its machine
+   * (Claude Code, Codex): the first frame holds the newest `limit` messages
+   * and the state, later frames what changed. Merge messages by index; on
+   * `replace` drop what you hold first. Other kinds fail FAILED_PRECONDITION.
+   */
+  watchAgentChat(agentId: string, onChat: (c: AgentChat) => void, limit = 0): Subscription {
+    return this.subscribe({ case: "watchAgentChat", value: { agentId, limit } }, "agentChat", onChat);
+  }
+
+  /** Older messages of an agent's conversation: up to `limit` before `beforeIndex`. */
+  async readAgentChat(agentId: string, beforeIndex: number, limit = 0): Promise<AgentChat> {
+    return this.request({ case: "readAgentChat", value: { agentId, beforeIndex, limit } }, "agentChat");
   }
 
   // --- GitHub pull requests ---

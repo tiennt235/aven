@@ -53,7 +53,7 @@ export function NewBotMenu({
   entries: readonly MachineEntry[];
   machineLabel: (id: string) => string;
   onPicked: (p: BotPick) => void;
-  /** Settings › Agent templates. */
+  /** The Agents page's Settings tab. */
   onEditTemplates: () => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);

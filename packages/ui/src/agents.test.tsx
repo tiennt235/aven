@@ -52,23 +52,24 @@ function start(d: FakeDaemon) {
   render(<App connection={conn} />);
 }
 
-/** Settings › Agent templates: the section, and its roster once listed. */
-const tpl = () => screen.getByRole("region", { name: "Agent templates" });
+/** Agents › Settings: the tab's panel (the template editor), and its roster once listed. */
+const tpl = () => screen.getByRole("tabpanel", { name: "Settings" });
 async function openTemplates() {
   await within(sidebar()).findByRole("button", { name: /^Home/ });
-  await openFromSidebar("Settings");
+  await openFromSidebar("Agents");
+  fireEvent.click(await within(main()).findByRole("tab", { name: "Settings" }));
   return screen.findByRole("complementary", { name: "Templates" });
 }
 
 const rows = () => [...main().querySelectorAll<HTMLButtonElement>(".agent-row")];
 
-describe("Settings › Agent templates", () => {
+describe("Agents › Settings (templates)", () => {
   it("lists the machine's templates, with no tabs and no past runs", async () => {
     const { d } = seeded();
     start(d);
     const roster = await openTemplates();
     await waitFor(() => expect(rows().map((r) => r.querySelector(".agent-row-name")?.textContent)).toEqual(["docs", "reviewer"]));
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Settings");
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
     expect(within(tpl()).queryByRole("tablist")).toBeNull();
     expect(tpl().textContent).toContain("Templates are YAML files in ~/.aven/profiles on laptop.");
     expect(roster.querySelector(".agents-count")?.textContent).toBe("2");
@@ -197,7 +198,11 @@ describe("Machines", () => {
 
     // Another page: the sidebar's Home waits too.
     fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Settings");
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Cancel" }));
+    // So does the page's Running tab.
+    fireEvent.click(within(main()).getByRole("tab", { name: /^Running/ }));
+    expect(within(main()).getByRole("tab", { name: "Settings" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Cancel" }));
 
     fireEvent.change(picker, { target: { value: build.value } });

@@ -1,7 +1,10 @@
 /* Agents (running bots), the New menu and a bot's view. Shared tokens and classes from styles.css. */
 
 /* --- Agents page --- */
-.bots-page { max-width: 1080px; }
+/* The tab strip spans the page on both tabs; the cards keep a readable width, the template editor takes the rest. */
+.page.bots-page { max-width: none; }
+.bots-page:not(.templates-tab) .bots-panel { max-width: 1080px; }
+.bots-tab-count { margin-left: 6px; }
 .bots-head { display: flex; align-items: center; gap: 16px; margin: -8px 0 20px; }
 .bots-head p { margin: 0; flex: 1; min-width: 0; }
 .bots-head .bots-new { flex: none; }

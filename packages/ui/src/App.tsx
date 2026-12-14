@@ -490,7 +490,7 @@ export function App({
     hostConnected: Boolean(hostState.client),
     openWorktree: (id, sessionId) => (sessionId && showTab(sessionId), nav.openWorktree(machine, id, sessionId)),
     startInstant: () => setInstantStart((n) => n + 1),
-    newProfile: () => go({ kind: "settings", section: "agent-templates", seq: Date.now(), templates: { newProfile: Date.now() } }),
+    newProfile: () => go({ kind: "agents", tab: "settings", templates: { newProfile: Date.now() } }),
     addProject: () => openAddProject(machine),
     onError: (text) => toast({ text, bad: true }),
   });
@@ -811,9 +811,9 @@ export function App({
           home: { kind: "home" },
           projects: { kind: "projects" },
           agents: { kind: "agents" },
-          // The Providers tab became Settings › Agents (Agent CLIs); Profiles became Settings › Agent templates.
+          // The Providers tab became Settings › Agents (Agent CLIs); Profiles is the Agents page's Settings tab.
           providers: { kind: "settings", section: "agents" },
-          profiles: { kind: "settings", section: "agent-templates", seq: Date.now() },
+          profiles: { kind: "agents", tab: "settings" },
           knowledge: { kind: "knowledge" },
           machines: { kind: "machines" },
           settings: { kind: "settings" },
@@ -835,12 +835,12 @@ export function App({
       if (!client) throw new Error(`${machineLabel(m)} is not connected`);
       await client.saveAgentProfile(profile, { create });
       // The Agents page of that machine, if open, shows what was saved.
-      if (view.kind === "settings" && m === machine) setView({ ...view, templates: { savedProfile: { name: profile.name, seq: Date.now() } } });
+      if (view.kind === "agents" && view.tab === "settings" && m === machine) setView({ ...view, templates: { savedProfile: { name: profile.name, seq: Date.now() } } });
     },
     edit: (machineId: string, profile: AgentProfile, replace: boolean) => {
       const m = machineId && fleet.has(machineId) ? machineId : HOST;
       if (nav.narrow) assistant.close();
-      nav.selectMachine(m, { kind: "settings", section: "agent-templates", seq: Date.now(), templates: { profileDraft: { profile, replace, seq: Date.now() } } });
+      nav.selectMachine(m, { kind: "agents", tab: "settings", templates: { profileDraft: { profile, replace, seq: Date.now() } } });
     },
   };
 
@@ -1110,18 +1110,13 @@ export function App({
             </header>
             {view.kind === "agents" ? (
               <AgentsPage
+                tab={view.tab ?? "running"}
+                onTab={(tab) => go({ kind: "agents", tab })}
                 entries={entries}
                 machineLabel={machineLabel}
                 onOpen={openBot}
                 onStop={stopBot}
                 onPicked={(p) => openBot(p.machine, p.agent.id)}
-                onEditTemplates={() => go({ kind: "settings", section: "agent-templates", seq: Date.now() })}
-              />
-            ) : view.kind === "settings" ? (
-              <SettingsView
-                hostState={hostState}
-                localClient={localClient}
-                embeddedBrowser={Boolean(browserHost)}
                 templates={
                   <AgentTemplates
                     entries={entries}
@@ -1135,6 +1130,13 @@ export function App({
                     onOpenBot={openBot}
                   />
                 }
+              />
+            ) : view.kind === "settings" ? (
+              <SettingsView
+                hostState={hostState}
+                localClient={localClient}
+                embeddedBrowser={Boolean(browserHost)}
+                onProfiles={() => go({ kind: "agents", tab: "settings" })}
                 agentClis={<AgentClis entries={entries} machineLabel={machineLabel} />}
                 pickDirectory={pickDirectory}
                 assistant={<AssistantSettingsSection store={assistant} kinds={hostState.agentKinds} />}

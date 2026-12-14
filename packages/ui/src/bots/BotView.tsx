@@ -12,7 +12,8 @@ import { Icon, ICON } from "../icons.js";
 import { describeError } from "../errors.js";
 import { HOST } from "../fleet.js";
 import type { Store, StoreState } from "../store.js";
-import { BotChat, botChatAvailable } from "./BotChat.js";
+import { ChatView } from "../chat/ChatView.js";
+import { chatSupported } from "../chat/model.js";
 import { botName } from "./bots.js";
 import "./bots.css";
 
@@ -43,7 +44,7 @@ export function BotView({
 }) {
   const agent = state?.agents.get(agentId);
   const session = agent?.sessionId ? state?.sessions.get(agent.sessionId) : undefined;
-  const chatOk = agent ? botChatAvailable(agent) : false;
+  const chatOk = agent ? chatSupported(agent.kind) : false;
   const [view, setView] = useState(() => shownAs.get(agentId) ?? "chat");
   const show = (v: "chat" | "terminal") => {
     shownAs.set(agentId, v);
@@ -132,10 +133,10 @@ export function BotView({
         </p>
       ) : null}
       <div className="bot-body">
-        {session ? (
+        {session || (chat && ended) ? (
           <>
-            <TerminalPane key={session.id} client={state.client} session={session} visible={!chat} onClose={onBack} />
-            {chatOk ? <BotChat client={state.client} agent={agent} visible={chat} focusOnShow label={name} /> : null}
+            {session ? <TerminalPane key={session.id} client={state.client} session={session} visible={!chat} onClose={onBack} /> : null}
+            {chatOk ? <ChatView client={state.client} agent={agent} visible={chat} focusOnShow agentLabel={name} /> : null}
           </>
         ) : ended ? (
           <EmptyState title={`${name} has stopped`}>Restart it, or resume its conversation, from the buttons above.</EmptyState>

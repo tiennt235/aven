@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { AgentPermission, AgentStatus, ChecksState, WorktreeActivityKind, WorktreeSchema, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema, UsageSnapshotSchema, MachineStatsSchema } from "@aven/protocol";
+import { AgentPermission, AgentStatus, ChatRole, ChecksState, WorktreeActivityKind, WorktreeSchema, CoderStatusSchema, DeviceSchema, TranscriptMessageSchema, TranscriptSummarySchema, CoderWorkspaceStatus, PortForwardState, MachineState, Mergeable, PullRequestState, ReviewDecision, SshConfigHostSchema, UsageSnapshotSchema, MachineStatsSchema } from "@aven/protocol";
 import { FakeDaemon } from "./fakeDaemon.js";
 
 const esc = "\x1b[";
@@ -273,7 +273,7 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   build.addProfile({ name: "janitor", kind: "claude-code", description: "Frees disk: old builds, caches, docker images" });
   // Bots: templates running machine-wide (Agents).
   d.addProfile({ name: "fleet-helper", kind: "claude-code", description: "Answers questions about the machines and their agents" });
-  d.addAgent(
+  const helper = d.addAgent(
     {
       worktreeId: "", instant: true, kind: "claude-code", profile: "fleet-helper", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(docker system prune)?",
       lastMessage: "build-01 is at 91% disk. Most of it is **old Docker images** (38 GB). Prune the dangling ones?",
@@ -281,6 +281,16 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
     },
     "\x1b[1mfleet-helper\x1b[0m ready\r\n",
   );
+  d.setChat(helper.id, {
+    messages: [
+      { index: 0, role: ChatRole.USER, text: "Why is build-01 slow today?", atUnixMs: BigInt(Date.now() - 300_000) },
+      { index: 1, role: ChatRole.TOOL, tool: { name: "Bash", summary: "Ran ssh build-01 df -h", input: "ssh build-01 df -h", output: "/dev/nvme0n1  200G  182G  18G  91% /", done: true } },
+      { index: 2, role: ChatRole.TOOL, tool: { name: "Bash", summary: "Ran ssh build-01 docker system df", input: "ssh build-01 docker system df", output: "Images  142  38.2GB reclaimable", done: true } },
+      { index: 3, role: ChatRole.ASSISTANT, text: "build-01 is at 91% disk. Most of it is **old Docker images** (38 GB). Prune the dangling ones?", atUnixMs: BigInt(Date.now() - 60_000) },
+    ],
+    state: { agentId: helper.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow Bash(docker system prune)?", sessionId: helper.sessionId, transcriptFound: true,
+      options: [{ number: 1, label: "Yes" }, { number: 2, label: "Yes, and don't ask again for docker commands" }, { number: 3, label: "No, tell Claude what to do differently" }] },
+  });
   d.addAgent(
     {
       worktreeId: "", instant: true, kind: "codex", profile: "docs", status: AgentStatus.IDLE,

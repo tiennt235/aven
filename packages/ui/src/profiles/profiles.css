@@ -259,8 +259,3 @@ details[open] > summary .caret, [aria-expanded="true"] > .caret { transform: rot
   .caret, .switch span, .switch span::after, .agent-row { transition: none; }
 }
 
-/* In Settings › Agent templates the section is already a panel: the editor sits flat in it (no card in a card). */
-.agent-templates .agent-editor { background: transparent; border: 0; border-radius: 0; }
-.agent-templates .agent-head { padding-left: 0; padding-right: 0; border-radius: 0; }
-.agent-templates .agent-body { padding-left: 0; padding-right: 0; }
-.agent-templates .agent-running, .agent-templates .agent-confirm, .agent-templates .profile-draft-note { margin-left: 0; margin-right: 0; }

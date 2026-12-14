@@ -89,7 +89,7 @@ export function StartWithProfile({ client, worktreeId = "", profile: initialProf
   };
 
   if (profiles !== null && profiles.length === 0) {
-    return <p className="muted">No templates yet. Create one in Settings › Agent templates.</p>;
+    return <p className="muted">No templates yet. Create one in Agents › Settings.</p>;
   }
   return (
     <form className="create-form start-with-profile" onSubmit={submit} aria-label="Start from a template">

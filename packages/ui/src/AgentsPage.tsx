@@ -1,4 +1,4 @@
-import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { AgentStatus, type Agent } from "@aven/protocol";
 import { MoreHorizontal } from "lucide-react";
 import { HOST, type MachineEntry } from "./fleet.js";
@@ -8,32 +8,73 @@ import { IconButton } from "./primitives/IconButton.js";
 import { StatusMark } from "./primitives/StatusBadge.js";
 import { ProjectIcon } from "./projectIcon/ProjectIcon.js";
 import { ErrorState } from "./primitives/States.js";
+import { Tabs, panelProps } from "./primitives/Tabs.js";
+import type { AgentsTab } from "./view.js";
 import { activityAge, useActivityClock } from "./worktreeActivity.js";
 import { runningBots, botName, type BotEntry } from "./bots/bots.js";
 import { NewBotMenu, type BotPick } from "./bots/NewBotMenu.js";
 import "./bots/bots.css";
 
 /**
- * The Agents destination: the running bots (templates started machine-wide) of every connected machine, as
- * cards that say who each is and what it last said, waiting ones first; + New starts one from a template.
- * The templates themselves are edited in Settings › Agent templates.
+ * The Agents destination, two page tabs: Running, the running bots (templates started machine-wide) of every
+ * connected machine as cards that say who each is and what it last said, waiting ones first, with + New to start
+ * one from a template; Settings, the template editor (templates, given by the caller) with its machine picker.
  */
 export function AgentsPage({
-  entries,
-  machineLabel,
-  onOpen,
-  onStop,
-  onPicked,
-  onEditTemplates,
+  tab,
+  onTab,
+  templates,
+  ...running
 }: {
+  tab: AgentsTab;
+  onTab: (tab: AgentsTab) => void;
+  /** The Settings tab: the template editor. */
+  templates: ReactNode;
+} & RunningProps) {
+  const count = runningBots(running.entries).length;
+  return (
+    <div className={`page bots-page${tab === "settings" ? " templates-tab" : ""}`}>
+      <Tabs
+        className="page-tabs bots-tabs"
+        label="Agents"
+        idPrefix="agents-view"
+        value={tab}
+        onChange={onTab}
+        items={[
+          {
+            id: "running",
+            label: (
+              <>
+                Running
+                {count > 0 ? (
+                  <span className="badge count bots-tab-count" aria-label={`, ${count} running`}>
+                    {count}
+                  </span>
+                ) : null}
+              </>
+            ),
+          },
+          { id: "settings", label: "Settings" },
+        ]}
+      />
+      <div className="bots-panel" {...panelProps("agents-view", tab)}>
+        {tab === "running" ? <Running {...running} onEditTemplates={() => onTab("settings")} /> : templates}
+      </div>
+    </div>
+  );
+}
+
+interface RunningProps {
   entries: readonly MachineEntry[];
   machineLabel: (machineId: string) => string;
   onOpen: (machine: string, agentId: string) => void;
   /** Stop a bot; resolves when the daemon took it, rejects with why not. */
   onStop: (machine: string, agentId: string) => Promise<void>;
   onPicked: (p: BotPick) => void;
-  onEditTemplates: () => void;
-}) {
+}
+
+/** The Running tab: the bots as cards, + New, and each machine's listing error. */
+function Running({ entries, machineLabel, onOpen, onStop, onPicked, onEditTemplates }: RunningProps & { onEditTemplates: () => void }) {
   const bots = runningBots(entries);
   const machines = [...new Set(bots.map((b) => b.machine))];
   // Grouped by machine with a label once bots run on more than one; a remote's bots carry its name anyway.
@@ -44,7 +85,7 @@ export function AgentsPage({
     onStop(b.machine, b.agent.id).catch((e: unknown) => setStopError(`Could not stop ${botName(b.agent)}: ${e instanceof Error ? e.message : String(e)}`));
   };
   return (
-    <div className="page bots-page">
+    <>
       <div className="bots-head">
         <p className="muted small">
           Agents run machine-wide from a template, one per template on each machine.
@@ -85,7 +126,7 @@ export function AgentsPage({
           </section>
         ))
       )}
-    </div>
+    </>
   );
 }
 

@@ -7,7 +7,7 @@ export interface ProfileDraftRequest {
   seq: number;
 }
 
-/** What Settings › Agent templates should open with (each field carries its own new number or seq per request). */
+/** What the Agents page's Settings tab (the template editor) should open with (each field carries its own new number or seq per request). */
 export interface TemplatesRequest {
   /** Quick create: open the New template menu (a new number each time). */
   newProfile?: number;
@@ -17,21 +17,26 @@ export interface TemplatesRequest {
   savedProfile?: { name: string; seq: number };
 }
 
+export type AgentsTab = "running" | "settings";
+
 /** What the main area shows. */
 export type View =
   /** The workspace overview of the selected machine. */
   | { kind: "home" }
   /** The selected machine's projects. */
   | { kind: "projects" }
-  /** The running bots (templates started machine-wide) of every machine, with + New. */
-  | { kind: "agents" }
+  /**
+   * The Agents page: tab "running" (default) lists the running bots (templates started machine-wide) of every
+   * machine with + New; tab "settings" is the template editor, opened with templates when asked.
+   */
+  | { kind: "agents"; tab?: AgentsTab; templates?: TemplatesRequest }
   /** One bot, in its chat or terminal: the agent's machine and id (any machine, not only the selected one). */
   | { kind: "bot"; machine: string; agentId: string }
   | { kind: "knowledge"; worktreeId?: string }
   /** The machines the host knows, and the selected one's daemon facts. */
   | { kind: "machines" }
   /** section: scroll to that Settings section (its id, e.g. "agents"; a new seq each time, so asking again jumps again). */
-  | { kind: "settings"; section?: string; seq?: number; templates?: TemplatesRequest }
+  | { kind: "settings"; section?: string; seq?: number }
   | { kind: "worktree"; worktreeId: string };
 
 /** The four sidebar destinations, in Cmd/Ctrl+1..4 order. */

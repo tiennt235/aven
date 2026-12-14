@@ -7,7 +7,7 @@ related_targets: ["src/profiles/ProfilesPanel.tsx"]
 
 # Agent templates (Operate)
 
-Scope: packages/ui/src/profiles/AgentTemplates.tsx and profiles/*, in Settings › Agent templates (moved from the Agents page on 2026-12-14; Agents now lists running bots). Mode: Operate. Templates are YAML in ~/.aven/profiles per machine; user-facing name "template".
+Scope: packages/ui/src/profiles/AgentTemplates.tsx and profiles/*, in Agents › Settings (moved from the Agents page on 2026-12-14; Agents now lists running bots). Mode: Operate. Templates are YAML in ~/.aven/profiles per machine; user-facing name "template".
 
 Decision substitution: dispatched worker, no live user, so no one could lock a card; the structure was chosen in-thread from the dealt structures and recorded here.
 

@@ -21,7 +21,7 @@ export function SettingsView({
   hostState,
   localClient,
   embeddedBrowser,
-  templates,
+  onProfiles,
   agentClis,
   pickDirectory,
   assistant,
@@ -38,8 +38,7 @@ export function SettingsView({
   /** This client talks to the host daemon over its local socket (desktop), not through remote access. */
   localClient: boolean;
   embeddedBrowser: boolean;
-  /** Settings › Agent templates: the template editor with its machine picker. */
-  templates?: ReactNode;
+  onProfiles: () => void;
   /** Settings › Agents: each machine's agent CLIs, installed or not. */
   agentClis?: ReactNode;
   /** Native folder picker (desktop) for "Use a local folder" and the instant sessions' start folder. */
@@ -206,26 +205,18 @@ export function SettingsView({
       title: "Agents",
       body: (
         <>
+          <p className="quiet">
+            Agent templates (CLI, soul, prompt, skills, MCP servers, memory, permission) are kept as YAML in ~/.aven/profiles on each machine
+            and edited on the Agents page. Start one machine-wide from Agents, or in a worktree from its Start agent menu.
+          </p>
+          <button type="button" className="btn" onClick={onProfiles}>
+            Edit agent templates
+          </button>
           {agentPermissions}
           {agentClis}
         </>
       ),
     },
-    templates
-      ? {
-          id: "agent-templates",
-          title: "Agent templates",
-          body: (
-            <>
-              <p className="quiet">
-                A template is an agent setup (CLI, soul, prompt, skills, MCP servers, memory, permission), kept on each machine. Start one
-                machine-wide from Agents (one runs per template), or in a worktree from its Start agent menu.
-              </p>
-              {templates}
-            </>
-          ),
-        }
-      : null,
     assistant ? { id: "assistant", title: "Assistant", body: assistant } : null,
     { id: "keyboard-shortcuts", title: "Keyboard shortcuts", body: <ShortcutMap /> },
     {

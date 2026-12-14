@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
-import { AgentSchema, AgentStatus } from "@aven/protocol";
+import { AgentSchema, AgentStatus, ChatRole } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, openFromSidebar, sidebar } from "../test/nav.js";
@@ -94,6 +94,25 @@ describe("Agents: running bots", () => {
     // Back to the list.
     fireEvent.click(within(main()).getByRole("button", { name: "All agents" }));
     await within(main()).findByRole("heading", { level: 1, name: "Agents" });
+  });
+
+  it("shows a bot as a chat by default, with Terminal and back", async () => {
+    const { d, helper } = seeded();
+    d.setChat(helper.id, { messages: [{ index: 0, role: ChatRole.ASSISTANT, text: "Disk is at 91% on build-01." }] });
+    start(d);
+    await waitFor(() => expect(botRows()).toBeTruthy());
+    fireEvent.click(within(botRows()!).getByRole("button", { name: /^helper/ }));
+    const chat = await within(main()).findByRole("region", { name: "Chat with helper" });
+    await within(chat).findByText("Disk is at 91% on build-01.");
+    const showAs = within(main()).getByRole("radiogroup", { name: "Show as" });
+    expect((within(showAs).getByRole("radio", { name: "Chat" }) as HTMLInputElement).checked).toBe(true);
+    const pane = () => document.querySelector<HTMLElement>(`.bot-view .terminal-pane[data-session="${helper.sessionId}"]`)!;
+    await waitFor(() => expect(pane()).toBeTruthy());
+
+    fireEvent.click(within(showAs).getByRole("radio", { name: "Terminal" }));
+    await waitFor(() => expect(chat.hidden).toBe(true));
+    fireEvent.click(within(showAs).getByRole("radio", { name: "Chat" }));
+    await waitFor(() => expect(chat.hidden).toBe(false));
   });
 
   it("New lists every template of the machine; a running one opens its bot, another starts machine-wide once", async () => {
@@ -189,7 +208,7 @@ describe("Agents: running bots", () => {
     expect(await within(main()).findByRole("heading", { name: "No agents running" })).toBeTruthy();
     expect(botRows()).toBeNull();
     fireEvent.click(within(main()).getByRole("button", { name: "Edit templates" }));
-    await within(main()).findByRole("heading", { level: 1, name: "Settings" });
+    expect(await within(main()).findByRole("tab", { name: "Settings", selected: true })).toBeTruthy();
     expect(await screen.findByRole("complementary", { name: "Templates" })).toBeTruthy();
   });
 });

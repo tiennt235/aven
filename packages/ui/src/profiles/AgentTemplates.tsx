@@ -11,7 +11,7 @@ import { StartWithProfile } from "./StartWithProfile.js";
 import type { ProfileDraftRequest } from "../view.js";
 
 /**
- * Settings › Agent templates: the templates (saved agent profiles, YAML in ~/.aven/profiles) of one machine,
+ * The Agents page's Settings tab: the templates (saved agent profiles, YAML in ~/.aven/profiles) of one machine,
  * each with its soul, prompt, skills, MCP servers, memory and permission, and the instances of each that run
  * there. Agents (the sidebar) lists the bots started from them; past runs live on Home.
  */

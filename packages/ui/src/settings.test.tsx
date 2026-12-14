@@ -168,9 +168,10 @@ describe("Settings", () => {
     expect(skips[0]).toHaveProperty("checked", false);
     expect(skips[0]!.closest("label")!.className).not.toMatch(/\bon\b/);
 
-    // The templates are their own section, after Agents.
-    const list = await within(screen.getByRole("region", { name: "Agent templates" })).findByRole("complementary", { name: "Templates" });
-    await within(list).findByText("reviewer");
+    // The templates are edited on the Agents page's Settings tab; Settings links there.
+    fireEvent.click(agents.getByRole("button", { name: "Edit agent templates" }));
+    expect(await screen.findByRole("tab", { name: "Settings", selected: true })).toBeTruthy();
+    await within(await screen.findByRole("complementary", { name: "Templates" })).findByText("reviewer");
   });
 
   it("says where subscription usage comes from and starts Claude Code from there", async () => {
@@ -208,16 +209,20 @@ describe("Settings", () => {
   });
 });
 
-describe("Settings › Agent templates", () => {
-  const section = () => screen.getByRole("region", { name: "Agent templates" });
+describe("Agents › Settings (templates)", () => {
+  const section = () => screen.getByRole("tabpanel", { name: "Settings" });
+  const openTemplates = async () => {
+    await openFromSidebar("Agents");
+    fireEvent.click(await within(main()).findByRole("tab", { name: "Settings" }));
+  };
   it("lists each machine's own templates", async () => {
     const { d, remote } = seeded();
     start(d);
-    await openFromSidebar("Settings");
+    await openTemplates();
     await within(await screen.findByRole("complementary", { name: "Templates" })).findByText("ci-fixer");
 
     await switchMachine("build-01");
-    await openFromSidebar("Settings");
+    await openTemplates();
     await waitFor(() => expect((within(section()).getByRole("combobox", { name: "Machine" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("build-01"));
     const list = await screen.findByRole("complementary", { name: "Templates" });
     await within(list).findByText("gpu-bench");
@@ -228,7 +233,7 @@ describe("Settings › Agent templates", () => {
   it("starts a template from the daemon's examples and saves it only on Save", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
-    await openFromSidebar("Settings");
+    await openTemplates();
     await screen.findByText("None on laptop yet.");
     fireEvent.click(screen.getByRole("button", { name: "New template" }));
     fireEvent.click(await within(screen.getByRole("menu", { name: "New template" })).findByRole("menuitem", { name: /^ci-fixer/ }));

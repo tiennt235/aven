@@ -288,7 +288,7 @@ describe("Quick create", () => {
     expect(form.queryByText("Skips permission prompts · change in Settings")).toBeNull();
   });
 
-  it("opens Settings › Agent templates with the New menu, and the instant-session menu", async () => {
+  it("opens Agents › Settings with the New template menu, and the instant-session menu", async () => {
     const { d } = seeded();
     start(d);
     await ready();

@@ -290,14 +290,14 @@ describe("hidden tabs shown again", () => {
   });
 });
 
-// A worker that a coordinator agent in this worktree started runs in its own worktree; WorktreeView lists its
-// session here too, with the coordinator's session as its parent (orchestration/nesting.ts guestSessions).
-describe("workers' tabs from other worktrees", () => {
+// Workers a coordinator started in its own worktree (`--worktree current`) carry its session as their parent, like
+// `aven terminal open`; workers in other worktrees never reach this layout.
+describe("workers in the coordinator's worktree", () => {
   const coordinator = "s:coord";
   const fromHere = new Map([
     ["s:dev", coordinator], // `aven terminal open` here
-    ["s:w-logo", coordinator], // worker in tab-logo
-    ["s:w-quiet", coordinator], // worker in quiet-notices
+    ["s:w-logo", coordinator], // worker started with --worktree current
+    ["s:w-quiet", coordinator], // another
   ]);
   const here: Placement = { parentOf: (k) => fromHere.get(k), space: BIG };
 
@@ -309,12 +309,12 @@ describe("workers' tabs from other worktrees", () => {
     expect(shape(l)).toBe("[s:coord,s:shell | (s:w-logo / s:dev / s:w-quiet)]");
   });
 
-  it("keeps its place across a reload and goes with its worktree", () => {
+  it("keeps its place across a reload and goes when its session does", () => {
     const l = normalize(single([coordinator]), [coordinator, "s:w-logo", "s:w-quiet"], here);
     // Stored and read back (useLayout keeps JSON per device): unchanged while the workers' sessions are listed.
     const back = JSON.parse(JSON.stringify(l)) as Layout;
     expect(shape(normalize(back, [coordinator, "s:w-logo", "s:w-quiet"], here))).toBe("[s:coord | (s:w-logo / s:w-quiet)]");
-    // tab-logo removed: its worker's session is no longer listed here, and its group goes.
+    // w-logo's session gone: its group goes.
     expect(shape(normalize(back, [coordinator, "s:w-quiet"], here))).toBe("[s:coord | s:w-quiet]");
   });
 

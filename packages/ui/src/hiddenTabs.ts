@@ -15,9 +15,17 @@ let current: ReadonlySet<string> = load();
 
 function load(): ReadonlySet<string> {
   try {
-    const raw = globalThis.localStorage?.getItem(KEY);
+    return parseHidden(globalThis.localStorage?.getItem(KEY));
+  } catch {
+    return new Set();
+  }
+}
+
+/** The stored list. "<worktree>><session>" entries hid a worker's tab shown in its coordinator's worktree; those tabs are gone. */
+export function parseHidden(raw: string | null | undefined): ReadonlySet<string> {
+  try {
     const ids = raw ? (JSON.parse(raw) as unknown) : [];
-    return new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []);
+    return new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string" && !x.includes(">")) : []);
   } catch {
     return new Set();
   }

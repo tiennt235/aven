@@ -99,7 +99,7 @@ export function BotView({
           <p className={agent.status === AgentStatus.NEEDS_INPUT ? "attention-text" : undefined}>
             <StatusMark status={agent.status} small decorative />
             {agentStatusText(agent)}
-            {agent.statusDetail && agent.status !== AgentStatus.WORKING ? <span className="bot-head-detail"> · {agent.statusDetail}</span> : null}
+            {agent.statusDetail && agent.status !== AgentStatus.WORKING && !(chat && agent.status === AgentStatus.NEEDS_INPUT) ? <span className="bot-head-detail"> · {agent.statusDetail}</span> : null}
           </p>
         </div>
         <div className="bot-head-actions">

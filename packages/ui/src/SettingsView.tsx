@@ -206,7 +206,7 @@ export function SettingsView({
       body: (
         <>
           <p className="quiet">
-            Agent templates (CLI, soul, prompt, skills, MCP servers, memory, permission) are kept as YAML in ~/.aven/profiles on each machine
+            Agent templates (CLI, soul, prompt, skills, MCP servers, memory, permission) are kept as YAML in <code>~/.aven/profiles</code> on each machine
             and edited on the Agents page. Start one machine-wide from Agents, or in a worktree from its Start agent menu.
           </p>
           <button type="button" className="btn" onClick={onProfiles}>

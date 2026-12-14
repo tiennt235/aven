@@ -47,9 +47,12 @@ export function AgentsPage({
               <>
                 Running
                 {count > 0 ? (
-                  <span className="badge count bots-tab-count" aria-label={`, ${count} running`}>
-                    {count}
-                  </span>
+                  <>
+                    <span className="badge count bots-tab-count" aria-hidden="true">
+                      {count}
+                    </span>
+                    <span className="sr-only">, {count} running</span>
+                  </>
                 ) : null}
               </>
             ),

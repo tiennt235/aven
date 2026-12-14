@@ -239,7 +239,6 @@ details[open] > summary .caret, [aria-expanded="true"] > .caret { transform: rot
   .agents-roster { position: static; max-height: none; }
   .agents-layout.editing .agents-roster { display: none; }
   /* The phone bar names the page: no second back arrow; one agent open hides the toolbar too. */
-  .main-header:has(+ .agents-page) { display: none; }
   .agents-page:has(.agents-layout.editing) .agents-toolbar { display: none; }
   .agent-section-select { position: static; margin: 0 -16px; padding: 8px 16px; }
   .agents-layout:not(.editing) .agents-main:not(:has(.agents-first)) { display: none; }

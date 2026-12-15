@@ -16,7 +16,7 @@ import { baseName } from "./files.js";
 import { fileIcon } from "./filetree/fileIcons.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
-import { agentStatusText, bannerDetail, byCreated, isExited, sessionLabel, worktreeLabel } from "./model.js";
+import { agentStatusText, bannerDetail, tooltipDetail, byCreated, isExited, sessionLabel, worktreeLabel } from "./model.js";
 import { StartAgentForm } from "./create/QuickCreate.js";
 import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
 import { KindIcon } from "./kinds/kindIcons.js";
@@ -482,7 +482,7 @@ export function WorktreeView({
           className="tab-label"
           onClick={() => select(k)}
           aria-description={unseen.has(k) ? openedBy(k) : undefined}
-          title={[s.argv.join(" ") || s.title, bannerDetail(agent), unseen.has(k) ? openedBy(k) : ""].filter(Boolean).join("\n")}
+          title={[s.argv.join(" ") || s.title, tooltipDetail(agent), unseen.has(k) ? openedBy(k) : ""].filter(Boolean).join("\n")}
         >
           {agent ? (
             <>

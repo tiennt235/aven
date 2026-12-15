@@ -219,6 +219,14 @@ describe("App", () => {
     act(() => d.setAgentStatus(agent.id, AgentStatus.WORKING, "Bash failed: Exit code 1", { runningSubagents: 2 }));
     await waitFor(() => expect(tab.querySelector(".tab-status")?.textContent).toBe("working · 2 sub-agents"));
     expect(document.querySelector(".agent-banner")).toBeNull();
+    // Idle or waiting, the detail is the agent's last message or question, which the terminal shows:
+    // no banner over it, only the tab's tooltip.
+    act(() => d.setAgentStatus(agent.id, AgentStatus.IDLE, "PR #156 has merged."));
+    await waitFor(() => expect(tab.getAttribute("title")).toContain("PR #156 has merged."));
+    expect(document.querySelector(".agent-banner")).toBeNull();
+    act(() => d.setAgentStatus(agent.id, AgentStatus.NEEDS_INPUT, "Allow Bash(rm -rf build)?"));
+    await waitFor(() => expect(tab.getAttribute("title")).toContain("Allow Bash(rm -rf build)?"));
+    expect(document.querySelector(".agent-banner")).toBeNull();
     act(() => d.setAgentStatus(agent.id, AgentStatus.ERROR, "API Error: Rate limit reached", { runningSubagents: 1 }));
     await waitFor(() => expect(tab.querySelector(".tab-status")?.textContent).toBe("error · 1 sub-agent"));
     const banner = document.querySelector(".agent-banner")!;

@@ -17,7 +17,7 @@ import type { BrowserPanes, PaneState, WebTab } from "../browserHost.js";
 import { WebTabView } from "../BrowserPane.js";
 import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
-import { agentStatusText, bannerDetail, isExited, sessionLabel, statusClass } from "../model.js";
+import { agentStatusText, bannerDetail, tooltipDetail, isExited, sessionLabel, statusClass } from "../model.js";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { isBotSession } from "../bots/bots.js";
 import { useOverlay } from "../overlay.js";
@@ -655,7 +655,7 @@ export function InstantSessions({ state, machines = noMachines, pickDirectory, r
                       aria-selected={item.id === activeItem?.id}
                       className="tab-label"
                       onClick={() => setActiveId(item.id)}
-                      title={[`${remote ? `${labelOf(item.machine)}: ` : ""}${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, bannerDetail(agent)].filter(Boolean).join("\n")}
+                      title={[`${remote ? `${labelOf(item.machine)}: ` : ""}${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, tooltipDetail(agent)].filter(Boolean).join("\n")}
                     >
                       {remote ? <span className="tab-machine">{labelOf(item.machine)}</span> : null}
                       {agent ? (

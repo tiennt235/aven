@@ -204,7 +204,9 @@ describe("instant sessions", () => {
 
     act(() => d.setAgentStatus(agent!.id, AgentStatus.NEEDS_INPUT, "Claude needs your permission to use Bash"));
     await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain("needs input"));
-    expect(w.getByText("Claude needs your permission to use Bash")).toBeTruthy();
+    // The question is in the terminal itself: no banner over it, the tab's tooltip carries it.
+    expect(w.queryByText("Claude needs your permission to use Bash")).toBeNull();
+    expect(w.getByRole("tab", { selected: true }).getAttribute("title")).toContain("Claude needs your permission to use Bash");
   });
 
   it("minimizes into the button with a count of running sessions", async () => {

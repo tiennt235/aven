@@ -23,6 +23,8 @@ Usage: aven <group> <command> [flags] [--json]
 
 Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven-cli`" + ` for the guide.
 --json prints the answer as JSON on stdout; errors go to stderr with exit status 1.
+Outside an Aven terminal aven acts as you: it may message agents (orchestration
+send --to <agent|terminal|dispatch>, reply, check, list) and read, nothing more.
 `
 
 var groupHelp = map[string]string{

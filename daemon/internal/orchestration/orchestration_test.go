@@ -140,6 +140,29 @@ type fakeTerms struct {
 	n       int
 	// logged: sessions created with CreateOptions.Log.
 	logged []string
+	// legacy: sessions without a token (handed over from a daemon before
+	// tokens). Every other session's token is tokenOf(id).
+	legacy map[string]bool
+}
+
+func tokenOf(sessionID string) string { return "tok-" + sessionID }
+
+func (t *fakeTerms) Authenticate(id, token string) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, ok := t.sessions[id]; !ok {
+		return false, rpc.NotFound("session %q not found", id)
+	}
+	if t.legacy[id] {
+		if token != "" {
+			return true, sessions.ErrBadToken
+		}
+		return true, nil
+	}
+	if token != tokenOf(id) {
+		return false, sessions.ErrBadToken
+	}
+	return false, nil
 }
 
 // Create records a running session; like sessions.Manager it keeps the
@@ -255,7 +278,7 @@ func newFixture(t *testing.T, opts Options) *fixture {
 			unmerged: map[string]bool{},
 		},
 		ag:    &fakeAgents{bus: bus, agents: map[string]*avenv1.Agent{}, profiles: map[string]bool{"reviewer": true}},
-		terms: &fakeTerms{sessions: map[string]*avenv1.Session{}, writes: map[string][]string{}, typedAt: map[string]time.Time{}, drafts: map[string]bool{}},
+		terms: &fakeTerms{sessions: map[string]*avenv1.Session{}, writes: map[string][]string{}, typedAt: map[string]time.Time{}, drafts: map[string]bool{}, legacy: map[string]bool{}},
 		free:  8 << 30,
 	}
 	f.ag.add(&avenv1.Agent{Id: "agt_coord", Kind: "claude-code", WorktreeId: "wt_coord", SessionId: "ses_coord", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE})
@@ -288,8 +311,30 @@ func newFixture(t *testing.T, opts Options) *fixture {
 
 var coord = &avenv1.AgentCaller{SessionId: "ses_coord", AgentId: "agt_coord"}
 
+// coordFromTerminal is coord as the CLI in its terminal sends it, for calls
+// that do not go through fixture.cmd.
+var coordFromTerminal = &avenv1.AgentCaller{SessionId: "ses_coord", AgentId: "agt_coord", SessionToken: tokenOf("ses_coord")}
+
+// cmd runs req as who from its terminal: like the CLI there, it sends the
+// terminal's token (the agent's terminal's, for an agent alone). Tests of
+// a missing or wrong token call Service.Command themselves.
 func (f *fixture) cmd(t *testing.T, who *avenv1.AgentCaller, req *avenv1.AgentCommandRequest) (*avenv1.ServerFrame, error) {
 	t.Helper()
+	who = proto.Clone(who).(*avenv1.AgentCaller)
+	if !who.GetUser() && who.GetSessionToken() == "" {
+		sid := who.GetSessionId()
+		if sid == "" && who.GetAgentId() != "" {
+			if a, err := f.ag.Get(context.Background(), who.GetAgentId()); err == nil {
+				sid = a.GetSessionId()
+			}
+		}
+		f.terms.mu.Lock()
+		legacy := f.terms.legacy[sid]
+		f.terms.mu.Unlock()
+		if sid != "" && !legacy {
+			who.SessionToken = tokenOf(sid)
+		}
+	}
 	req.Caller = who
 	return f.s.Command(context.Background(), req)
 }
@@ -389,7 +434,7 @@ func TestWorkerDoneNotifiesIdleCoordinator(t *testing.T) {
 		t.Fatalf("message = %v", m)
 	}
 	eventually(t, "notice typed", func() bool { return len(f.terms.written("ses_coord")) == 2 })
-	if w := f.terms.written("ses_coord"); w[0] != NoticeText(1) || w[1] != "\r" {
+	if w := f.terms.written("ses_coord"); w[0] != NoticeText(1, 0) || w[1] != "\r" {
 		t.Fatalf("typed %q", w)
 	}
 	list, _ := f.s.ListDispatches(context.Background(), "agt_coord")
@@ -433,7 +478,7 @@ func TestNoticeWaitsForIdleOncePerBatch(t *testing.T) {
 	}
 	f.ag.set("agt_coord", avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
 	eventually(t, "notice on idle", func() bool { return len(f.terms.written("ses_coord")) == 2 })
-	if w := f.terms.written("ses_coord"); w[0] != NoticeText(2) {
+	if w := f.terms.written("ses_coord"); w[0] != NoticeText(2, 0) {
 		t.Fatalf("typed %q", w)
 	}
 	// Idle again without new messages: no second notice.
@@ -681,7 +726,7 @@ func TestHandlers(t *testing.T) {
 	c := rpc.StartTest(t, srv)
 
 	r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AgentCommand{AgentCommand: &avenv1.AgentCommandRequest{
-		Caller:  coord,
+		Caller:  coordFromTerminal,
 		Command: &avenv1.AgentCommandRequest_WorkerStart{WorkerStart: &avenv1.WorkerStart{TaskTitle: "Over RPC", Spec: "s"}},
 	}}})
 	d := r.GetDispatch()

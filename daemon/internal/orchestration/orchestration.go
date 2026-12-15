@@ -58,6 +58,10 @@ type Terminals interface {
 	// UserInput: when the user last typed into the session, and whether
 	// the input line may hold a draft.
 	UserInput(id string) (at time.Time, draft bool, err error)
+	// Authenticate checks a terminal's AVEN_SESSION_TOKEN; legacy: the
+	// terminal predates tokens and only an empty one passes
+	// (sessions.Manager.Authenticate).
+	Authenticate(id, token string) (legacy bool, err error)
 }
 
 // Defaults of the per-machine settings.
@@ -165,6 +169,10 @@ var migrations = []string{
 		target TEXT NOT NULL,
 		error TEXT NOT NULL
 	)`,
+	// The user as a party (AgentCaller.user): `aven` outside a terminal.
+	`ALTER TABLE orchestration_messages ADD COLUMN from_user INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE orchestration_messages ADD COLUMN to_user INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE agent_actions ADD COLUMN caller_user INTEGER NOT NULL DEFAULT 0`,
 }
 
 // New migrates the schema and returns the service. Call Run to deliver
@@ -399,9 +407,9 @@ func (s *Service) logAction(ctx context.Context, c *caller, command, target stri
 	if err != nil {
 		msg = err.Error()
 	}
-	s.opts.Log.Info("agent command", "agent", c.agentID, "session", c.sessionID, "command", command, "target", target, "err", msg)
-	_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO agent_actions(at, caller_agent_id, caller_session_id, command, target, error) VALUES(?, ?, ?, ?, ?, ?)`,
-		s.opts.Now().UnixMilli(), c.agentID, c.sessionID, command, target, msg)
+	s.opts.Log.Info("agent command", "agent", c.agentID, "session", c.sessionID, "user", c.user, "command", command, "target", target, "err", msg)
+	_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO agent_actions(at, caller_agent_id, caller_session_id, caller_user, command, target, error) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+		s.opts.Now().UnixMilli(), c.agentID, c.sessionID, c.user, command, target, msg)
 }
 
 var errNoRows = sql.ErrNoRows

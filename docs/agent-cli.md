@@ -13,16 +13,92 @@ through messages, the way a coordinator drives workers through Orca's CLI.
   `xdg-open` / `open`) that runs `AVEN_SOCKET=<socket> avend cli "$@"`. It is
   only a client: `aven` with no arguments prints help, never starts a daemon.
 - The client talks to the daemon at `AVEN_SOCKET` (else the default socket)
-  over the local socket only. Caller identity is `AVEN_SESSION_ID` (every
-  Aven terminal) and `AVEN_AGENT_ID` (agent terminals). The socket is
-  same-user only, so identity is a label for policy and history, not
-  authentication: anything the CLI does, the user's own UI can do too.
-  The daemon checks the label against its own state where it can: an
-  `AVEN_AGENT_ID` that is not the agent of the `AVEN_SESSION_ID` terminal
-  is refused. Senders shown in the Inbox and by `check` are these labels.
+  over the local socket only. Inside an Aven terminal the caller is that
+  terminal (`AVEN_SESSION_ID`, with `AVEN_SESSION_TOKEN`) and its agent
+  (`AVEN_AGENT_ID`); outside one it is the user. See Caller identity below.
 - Output: short human text by default; `--json` prints the response object
   (protobuf JSON, camelCase fields) on stdout. Errors go to stderr with exit
   status 1 (`{"error":{"code":"...","message":"..."}}` with `--json`).
+
+## Caller identity
+
+Every Aven terminal gets three variables: `AVEN_SESSION_ID`, `AVEN_AGENT_ID`
+(agent terminals only) and `AVEN_SESSION_TOKEN`, 32 random bytes made when
+the terminal starts. `aven` sends all three with every command that goes
+through `agent_command`; the daemon believes a terminal or agent identity
+only with that terminal's token:
+
+- The token must be the one of the `AVEN_SESSION_ID` terminal (or, for an
+  `AVEN_AGENT_ID` alone, of that agent's terminal), and `AVEN_AGENT_ID`
+  must be the agent running in it.
+- A claim with a missing or wrong token is refused ("not believed to be
+  terminal ses_…: AVEN_SESSION_TOKEN is missing or does not match it"). It
+  is never taken for the user: a process that sets `AVEN_AGENT_ID` to
+  someone else's gets an error, not a quieter identity.
+- A terminal's token ends with it: once Aven forgets the terminal, its
+  variables identify nobody.
+- With neither `AVEN_SESSION_ID` nor `AVEN_AGENT_ID` set, `aven` is the
+  user (below).
+
+The token lives in the daemon's memory and in the terminal's environment.
+It is never logged, never in a `Session` a client sees, and never sent
+over remote access. An in-place upgrade (`upgrade_daemon`) carries it in
+the hand-off state file (0600, read once and removed, like the scrollback
+in it), so agents keep their identity across upgrades.
+
+Terminals started by a daemon from before tokens have no
+`AVEN_SESSION_TOKEN`, and a running process's environment cannot be
+changed. When such a terminal is handed over to this version, the daemon
+marks it legacy in memory and believes its `AVEN_SESSION_ID` /
+`AVEN_AGENT_ID` without a token, as before. That gap closes as those
+terminals end; every terminal started since has a token.
+
+What the token is not: the socket is same-user only, and any process of
+that user can read another's environment (`/proc/<pid>/environ` on Linux,
+`ps eww` on macOS) or talk to the socket directly with the calls the app
+uses. The token keeps an agent from acting as another terminal or agent by
+setting variables (a mistake, or a prompt injection telling it to), and
+makes the identity in the Inbox, the project graph and `agent_actions`
+mean what it says. It is not a sandbox against a hostile program running
+as the user.
+
+## Outside an Aven terminal: the user
+
+In a plain terminal, a script, a cron job or a CI hook on the same machine,
+`aven` (or `avend cli`) acts as the user: the human who owns Aven, not an
+agent. It needs the daemon's socket: the default one, or `AVEN_SOCKET`.
+The `aven` shim is in `<data>/shims` (`~/.aven/shims/aven`); outside Aven
+terminals it is not on PATH, so call it by path or run `avend cli`.
+
+| Command | As the user |
+|---|---|
+| `orchestration send --to <agent\|terminal\|dispatch>` `--subject S` `--body B` `[--type message\|question]` | to any agent or terminal on the machine, as the user may type into any of them in the app; a dispatch means its worker. `--to` is required. Not limited by "Let agents start worktrees and agents" |
+| `orchestration reply --id <msg> --body B` | to an agent's reply to one of the user's messages |
+| `orchestration check [--wait] [--all]` | replies to the user's messages |
+| `orchestration list [--all]` | every dispatch on the machine |
+| `worktree list`, `terminal list`, `terminal read`, `terminal log`, `terminal wait`, `agent list`, `agent status`, `skills` | as in a terminal (`current` has no meaning outside one) |
+| everything else: `worker-start`, `ask`, `worker-done`, `orchestration stop`, `agent start` / `stop`, `terminal send` / `open` / `close`, `worktree create` / `remove` | refused: "run this inside an Aven terminal, or use the app" |
+
+The agent's notice says who wrote: `You have 1 orchestration message from
+the user. Run \`aven orchestration check\`.` (or `…, 1 from the user` among
+others), and its `check` prints `message from the user`. An agent answers
+with `aven orchestration reply --id <msg>`; the reply goes to the user: the
+app shows it in Notifications ("Replied to you", opening the agent's
+terminal) and `aven orchestration check` outside a terminal prints it. The
+project graph draws the user's messages and the replies on the You node.
+Messages from the user carry `from_user`, replies to the user `to_user`
+(`OrchestrationMessage`), and the interaction `INTERACTION_SOURCE_USER`.
+
+The user caller is accepted over the local socket only; paired devices and
+Telegram keep their own calls. Examples:
+
+```sh
+# Hand a finding to the agent working on the updater
+~/.aven/shims/aven orchestration send --to agt_123 --subject "Updater never retries" \
+  --body "$(cat ~/notes/updater-no-retry.md)"
+# A cron job waits up to 10 minutes for the answer
+~/.aven/shims/aven orchestration check --wait --timeout 600 --json
+```
 
 ## Commands
 
@@ -226,7 +302,7 @@ One new call carries every action that changes something, so policy,
 limits and the action log live in one place (`daemon/internal/orchestration`):
 
 ```
-agent_command(AgentCommandRequest{caller{session_id, agent_id}, oneof command{
+agent_command(AgentCommandRequest{caller{session_id, agent_id, session_token, user}, oneof command{
   create_worktree, remove_worktree, start_agent, stop_agent,
   terminal_send, kill_session, open_terminal, worker_start, send_message,
   check_messages, list_dispatches, stop_dispatch }})
@@ -254,7 +330,8 @@ Dispatch { id "dsp_…", coordinatorAgentId, coordinatorSessionId, workerAgentId
   reportPath, depth, createdAtUnixMs, updatedAtUnixMs }
 OrchestrationMessage { id "msg_…", dispatchId, type MESSAGE|QUESTION|REPLY|
   WORKER_DONE|ESCALATION|SYSTEM, fromAgentId, fromSessionId, toAgentId,
-  toSessionId, subject, body, replyTo, reportPath, read, createdAtUnixMs }
+  toSessionId, subject, body, replyTo, reportPath, read, createdAtUnixMs,
+  fromUser, toUser }
 ```
 `Agent.parent_agent_id` records which agent started an agent.
 `Session.parent_session_id` records which terminal asked for a session
@@ -361,7 +438,8 @@ recipient gets a notice in its terminal:
 
 - Agent terminal (claude-code, codex, gemini, … that Aven started): when
   the agent is IDLE, avend types `You have N orchestration message(s). Run
-  \`aven orchestration check\`.` and Enter, which starts the agent's next
+  \`aven orchestration check\`.` (with `from the user` when the user sent
+  them, above) and Enter, which starts the agent's next
   turn. While it works or waits on a permission prompt, the notice waits;
   it goes out on its next IDLE. One notice per batch: a new notice only
   after a new message arrived since the last one.
@@ -419,7 +497,7 @@ agent, status, Stop) under its row.
   worktree, nor one where a terminal is open or an agent runs, even with
   --force.
 - Every agent command is logged (slog and the `agent_actions` table: time,
-  caller, command, target, result).
+  caller, command, target, result; `caller_user` marks the user's).
 - Remote coordinators drive their own machine only; cross-machine dispatch
   is not in this version.
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AgentStatus, AvenClient, OrchestrationMessageType } from "@aven/protocol";
+import { AgentStatus, AvenClient, InteractionSource, InteractionVerb, OrchestrationMessageType } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { addGraphSample } from "../test/graphSample.js";
@@ -29,6 +29,30 @@ function sample() {
 }
 
 describe("project graph model", () => {
+  it("draws the user's messages from outside Aven as You, and replies to you", () => {
+    const { d, g, graphOf } = sample();
+    const sent = d.addMessage({ type: OrchestrationMessageType.MESSAGE, subject: "Updater never retries", body: "See the note", fromUser: true, toAgentId: g.coord.id, toSessionId: g.coord.sessionId });
+    d.addInteraction({ source: InteractionSource.USER, verb: InteractionVerb.MESSAGED, messageId: sent.id, messageType: OrchestrationMessageType.MESSAGE, targetAgentId: g.coord.id, targetSessionId: g.coord.sessionId, projectId: g.project.id, preview: "Updater never retries" });
+    d.addMessage({ type: OrchestrationMessageType.REPLY, subject: "Re: Updater never retries", body: "On it", fromAgentId: g.coord.id, fromSessionId: g.coord.sessionId, toUser: true });
+    const graph = graphOf();
+    const coord = graph.nodes.find((n) => n.agentId === g.coord.id)!;
+    // You started the coordinator: the messages ride that edge, both ways.
+    const edge = graph.edges.find((e) => e.from === "src:you" && e.to === coord.id)!;
+    expect(edge).toBeTruthy();
+    const acts = graph.activity.get("src:you")!;
+    expect(acts.filter((a) => a.edge === edge.id).map((a) => a.reverse)).toEqual(expect.arrayContaining([true, false]));
+    const texts = acts.map((a) => a.text);
+    expect(texts).toContain(`${coord.title} replied to you: Re: Updater never retries`);
+    expect(texts).toContain(`You messaged ${coord.title}: Updater never retries`);
+    // Once in the activity, though the interaction names it too.
+    expect(texts.filter((t) => t.startsWith("You messaged"))).toHaveLength(1);
+    // A worker you did not start: an edge of its own.
+    const w = g.workers[0]!;
+    d.addMessage({ type: OrchestrationMessageType.MESSAGE, subject: "Also the docs", body: "", fromUser: true, toAgentId: w.id, toSessionId: w.sessionId });
+    const worker = graphOf().edges.find((e) => e.type === "messaged" && e.from === "src:you");
+    expect(worker?.to).toBe(`a:${w.id}`);
+  });
+
   it("places who opened whom: sources, the coordinator, its workers and their terminals", () => {
     const { g, graphOf } = sample();
     const graph = graphOf();

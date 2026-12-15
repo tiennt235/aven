@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { ArrowDownUp, Bell, CheckCheck, CircleCheck, CircleX, GitPullRequest, MessageCircleQuestion, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, Bell, CheckCheck, CircleCheck, CircleX, GitPullRequest, MessageCircleQuestion, MessageCircleReply, Sparkles, type LucideIcon } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus } from "@aven/protocol";
 import { Icon, ICON } from "./icons.js";
@@ -28,6 +28,7 @@ const kindIcon: Partial<Record<NoticeKind, LucideIcon>> = {
   "assistant-error": Sparkles,
   "assistant-action": Sparkles,
   "worker-question": MessageCircleQuestion,
+  "agent-reply": MessageCircleReply,
 };
 /** Tone of a notice's leading icon; agents use their status mark. */
 const tone: Partial<Record<NoticeKind, string>> = {

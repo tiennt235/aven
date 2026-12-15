@@ -312,6 +312,23 @@ describe("worker message notices", () => {
   });
 });
 
+describe("the user's messages (aven outside a terminal)", () => {
+  const coord = agent(AgentStatus.IDLE, { title: "Plan the refactor" });
+  const before = state({ agents: [coord] });
+
+  it("shows an agent's reply to the user as from that agent, opening its terminal", () => {
+    const reply = create(OrchestrationMessageSchema, { id: "m2", type: OrchestrationMessageType.REPLY, subject: "Re: Updater", body: "On it.\nMore later.", fromAgentId: "a1", fromSessionId: "s1", toUser: true });
+    const [n] = deriveNotices("", before, state({ agents: [coord], messages: [reply] }));
+    expect(n).toMatchObject({ kind: "agent-reply", title: "Plan the refactor", verb: "Replied to you", where: "aven / fix-login", detail: "On it." });
+    expect(n?.target).toEqual({ kind: "session", machine: "", worktreeId: "w1", sessionId: "s1" });
+  });
+
+  it("makes no notice of what the user sent, even a question", () => {
+    const sent = create(OrchestrationMessageSchema, { id: "m1", type: OrchestrationMessageType.QUESTION, subject: "Which branch?", fromUser: true, toAgentId: "a1", toSessionId: "s1" });
+    expect(deriveNotices("", before, state({ agents: [coord], messages: [sent] }))).toEqual([]);
+  });
+});
+
 describe("addNotices", () => {
   const n = (id: string, at = 1, group?: string): Notice => ({
     id,

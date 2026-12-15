@@ -30,7 +30,8 @@ export type NoticeKind =
   | "assistant-action"
   | "worker-done"
   | "worker-question"
-  | "worker-failed";
+  | "worker-failed"
+  | "agent-reply";
 
 /** What opening a notice shows. */
 export type NoticeTarget =
@@ -211,6 +212,9 @@ function transferNotice(machine: string, prev: Transfer | undefined, t: Transfer
  * coordinator's terminal, where the agent reads it with `aven orchestration check`.
  */
 function messageNotice(machine: string, state: StoreState, m: OrchestrationMessage, now: number): Notice | null {
+  // The user wrote it (`aven` outside a terminal): not news to them.
+  if (m.fromUser) return null;
+  if (m.toUser) return replyNotice(machine, state, m, now);
   const d = state.dispatches.get(m.dispatchId);
   let kind: NoticeKind;
   let verb: string;
@@ -250,6 +254,32 @@ function messageNotice(machine: string, state: StoreState, m: OrchestrationMessa
     detail,
     atUnixMs: now,
     target: sessionId ? { kind: "session", machine, worktreeId, sessionId } : { kind: "worktree", machine, worktreeId: d?.worktreeId ?? worktreeId },
+  };
+}
+
+/**
+ * An agent's reply to a message the user sent with `aven orchestration send`
+ * outside an Aven terminal. Opening it shows the agent's terminal; the
+ * terminal tab is where to answer, or `aven orchestration reply` again.
+ */
+function replyNotice(machine: string, state: StoreState, m: OrchestrationMessage, now: number): Notice {
+  const a = m.fromAgentId ? state.agents.get(m.fromAgentId) : undefined;
+  const s = state.sessions.get(a?.sessionId || m.fromSessionId);
+  const sessionId = a?.sessionId || m.fromSessionId;
+  const worktreeId = a?.worktreeId ?? s?.worktreeId ?? "";
+  const body = m.body.trim().split("\n")[0] ?? "";
+  const subject = m.subject.trim();
+  return {
+    id: `${machine}:msg:${m.id}`,
+    kind: "agent-reply",
+    machine,
+    title: a ? agentTitle(a, state) : s?.title || "A terminal",
+    verb: "Replied to you",
+    where: a?.instant || s?.instant ? "instant" : where(state, worktreeId),
+    // The reply's first line; its subject only when it is not "Re: <yours>".
+    detail: body || (subject.startsWith("Re:") ? "" : subject),
+    atUnixMs: now,
+    target: sessionId ? { kind: "session", machine, worktreeId, sessionId } : { kind: "worktree", machine, worktreeId },
   };
 }
 

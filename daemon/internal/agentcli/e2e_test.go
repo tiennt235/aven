@@ -65,6 +65,16 @@ case "$prompt" in
   aven terminal open --cmd 'echo opened-$((40+2))' --title "dev" --json > "$AVEN_E2E_OUT/open.json" 2> "$AVEN_E2E_OUT/open.err"
   read -r line
   ;;
+*LISTENER*)
+  # Waits for the user's message, reads it and replies to it.
+  hook Stop
+  read -r line
+  printf '%s\n' "$line" > "$AVEN_E2E_OUT/user-notice.txt"
+  aven orchestration check --json > "$AVEN_E2E_OUT/user-check.json" 2> "$AVEN_E2E_OUT/user-check.err"
+  id=$(sed -n 's/.*"id": *"\(msg_[^"]*\)".*/\1/p' "$AVEN_E2E_OUT/user-check.json" | head -n 1)
+  aven orchestration reply --id "$id" --body "On it." > "$AVEN_E2E_OUT/user-reply.txt" 2>&1
+  read -r line
+  ;;
 esac
 `
 
@@ -106,6 +116,7 @@ type e2e struct {
 	ag     *agents.Service
 	orch   *orchestration.Service
 	client *rpc.TestClient
+	sock   string
 	p      *avenv1.Project
 	wt     *avenv1.Worktree
 }
@@ -189,7 +200,7 @@ func newE2E(t *testing.T, orchOpts orchestration.Options) *e2e {
 	if err != nil || len(wts) != 1 {
 		t.Fatalf("worktrees = %v %v", wts, err)
 	}
-	return &e2e{ctx: ctx, out: out, terms: terms, proj: proj, ag: ag, orch: orch, client: client, p: p, wt: wts[0]}
+	return &e2e{ctx: ctx, out: out, terms: terms, proj: proj, ag: ag, orch: orch, client: client, sock: sock, p: p, wt: wts[0]}
 }
 
 func TestEndToEndWorkerStartAndDone(t *testing.T) {
@@ -238,7 +249,7 @@ func TestEndToEndWorkerStartAndDone(t *testing.T) {
 
 	// The worker reports; the coordinator's terminal gets the notice.
 	notice := waitFile(t, filepath.Join(out, "notice.txt"), 20*time.Second)
-	if got := strings.TrimSpace(string(notice)); got != orchestration.NoticeText(1) {
+	if got := strings.TrimSpace(string(notice)); got != orchestration.NoticeText(1, 0) {
 		done, _ := os.ReadFile(filepath.Join(out, "done.txt"))
 		t.Fatalf("notice = %q (worker-done said %q)", got, done)
 	}
@@ -408,4 +419,91 @@ sleep 30
 	if got, _ := e.terms.Get(fail.GetId()); got.GetExitCode() != 3 {
 		t.Fatalf("failed child exit code = %d", got.GetExitCode())
 	}
+}
+
+// aven runs the CLI in this process with env (no AVEN_* from the test's
+// own environment) and returns its exit status, stdout and stderr.
+func (e *e2e) aven(env agentcli.Env, args ...string) (int, string, string) {
+	var stdout, stderr bytes.Buffer
+	env.Socket, env.Stdout, env.Stderr = e.sock, &stdout, &stderr
+	code := agentcli.Run(e.ctx, args, env)
+	return code, stdout.String(), stderr.String()
+}
+
+// The user, from a plain terminal (no AVEN_SESSION_ID): messages an agent,
+// which gets a notice saying it is from the user and replies; the user's
+// check reads the reply. What changes things stays refused, and an
+// identity claimed without its terminal's token is not believed.
+func TestEndToEndUserCaller(t *testing.T) {
+	e := newE2E(t, orchestration.Options{})
+	r := e.client.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StartAgent{StartAgent: &avenv1.StartAgentRequest{
+		WorktreeId: e.wt.GetId(), Kind: "claude-code", Prompt: "LISTENER: wait for the user", SkipPermissions: new(bool),
+	}}})
+	a := r.GetAgent()
+	if a == nil {
+		t.Fatalf("start agent = %v", r)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		got, _ := e.ag.Get(e.ctx, a.GetId())
+		if got.GetStatus() == avenv1.AgentStatus_AGENT_STATUS_IDLE {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("agent never idle: %v", got)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	userEnv := agentcli.Env{}
+	if code, out, errOut := e.aven(userEnv, "orchestration", "send", "--to", a.GetId(), "--subject", "Updater", "--body", "The updater never retries."); code != 0 || !strings.HasPrefix(out, "Sent msg_") {
+		t.Fatalf("send: %d %q %q", code, out, errOut)
+	}
+	notice := strings.TrimSpace(string(waitFile(t, filepath.Join(e.out, "user-notice.txt"), 20*time.Second)))
+	if notice != orchestration.NoticeText(1, 1) {
+		t.Fatalf("notice = %q", notice)
+	}
+	var got avenv1.OrchestrationMessageList
+	if err := protoJSON(waitFile(t, filepath.Join(e.out, "user-check.json"), 10*time.Second), &got); err != nil || len(got.GetMessages()) != 1 || !got.GetMessages()[0].GetFromUser() {
+		errOut, _ := os.ReadFile(filepath.Join(e.out, "user-check.err"))
+		t.Fatalf("agent's check = %v %v (%s)", &got, err, errOut)
+	}
+	if b := waitFile(t, filepath.Join(e.out, "user-reply.txt"), 10*time.Second); !strings.HasPrefix(string(b), "Sent msg_") {
+		t.Fatalf("reply: %s", b)
+	}
+	code, out, errOut := e.aven(userEnv, "orchestration", "check")
+	if code != 0 || !strings.Contains(out, "reply from "+a.GetId()) || !strings.Contains(out, "On it.") {
+		t.Fatalf("user check: %d %q %q", code, out, errOut)
+	}
+	if _, out, _ := e.aven(userEnv, "orchestration", "check"); strings.TrimSpace(out) != "No messages." {
+		t.Fatalf("second check: %q", out)
+	}
+	// Reads work outside a terminal.
+	if code, out, errOut := e.aven(userEnv, "agent", "status", a.GetId()); code != 0 || !strings.Contains(out, a.GetId()) {
+		t.Fatalf("agent status: %d %q %q", code, out, errOut)
+	}
+	if code, _, errOut := e.aven(userEnv, "terminal", "read", a.GetId(), "--lines", "5"); code != 0 {
+		t.Fatalf("terminal read: %d %q", code, errOut)
+	}
+	// Refused for the user.
+	for _, args := range [][]string{
+		{"orchestration", "worker-start", "--task-title", "x", "--spec", "y"},
+		{"terminal", "send", a.GetId(), "--text", "hello"},
+		{"agent", "stop", a.GetId()},
+	} {
+		code, _, errOut := e.aven(userEnv, args...)
+		if code == 0 || !strings.Contains(errOut, "run this inside an Aven terminal, or use the app") {
+			t.Errorf("%v as the user: %d %q", args, code, errOut)
+		}
+	}
+	// Claiming the agent's terminal without its token, or with a made-up one.
+	for _, env := range []agentcli.Env{
+		{SessionID: a.GetSessionId(), AgentID: a.GetId()},
+		{AgentID: a.GetId(), SessionToken: "made-up"},
+	} {
+		code, _, errOut := e.aven(env, "orchestration", "check")
+		if code == 0 || !strings.Contains(errOut, "AVEN_SESSION_TOKEN") {
+			t.Errorf("claim %+v: %d %q", env, code, errOut)
+		}
+	}
+	_ = e.client.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: a.GetId()}}})
 }

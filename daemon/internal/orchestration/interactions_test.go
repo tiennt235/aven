@@ -133,7 +133,7 @@ func TestInteractionsOverRPC(t *testing.T) {
 	f.bus.Register(srv)
 	c := rpc.StartTest(t, srv)
 	c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AgentCommand{AgentCommand: &avenv1.AgentCommandRequest{
-		Caller:  coord,
+		Caller:  coordFromTerminal,
 		Command: &avenv1.AgentCommandRequest_TerminalSend{TerminalSend: &avenv1.TerminalSend{SessionId: "ses_shell", Text: "ls", Enter: true}},
 	}}})
 	resp := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListInteractions{ListInteractions: &avenv1.ListInteractionsRequest{ProjectId: "prj_1"}}})

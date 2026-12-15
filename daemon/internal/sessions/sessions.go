@@ -224,6 +224,12 @@ type session struct {
 	// until the session exits or is handed off.
 	logged bool
 	log    *termlog.Writer
+
+	// token is AVEN_SESSION_TOKEN in the session's environment (Authenticate).
+	// Empty for a session handed over from a daemon that issued none: its
+	// environment cannot change, so it stays a legacy session until it ends.
+	// Never logged, published or sent to a client.
+	token string
 }
 
 func newSession(m *Manager, p process, info *avenv1.Session) *session {
@@ -282,7 +288,11 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		title = filepath.Base(argv[0])
 	}
 	id := ids.New("ses")
-	env := sessionEnv(os.Environ(), id, opts.Env)
+	token, err := newToken()
+	if err != nil {
+		return nil, err
+	}
+	env := sessionEnv(os.Environ(), id, token, opts.Env)
 
 	p, err := startProcess(argv, cwd, env, cols, rows)
 	if err != nil {
@@ -314,6 +324,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*avenv1.Sessi
 		AutoClose:       opts.AutoClose && parent != "",
 	})
 	s.log, s.logged = lw, lw != nil
+	s.token = token
 	snap := s.snapshot()
 	// Insert and publish under m.mu, so a Forget of this id publishes its
 	// session_removed after this upsert.

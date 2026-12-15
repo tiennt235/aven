@@ -203,6 +203,9 @@ const (
 	InteractionSource_INTERACTION_SOURCE_TELEGRAM InteractionSource = 2
 	// Ask Aven: an action the user ran from a card, or a screen it read.
 	InteractionSource_INTERACTION_SOURCE_ASSISTANT InteractionSource = 3
+	// The user, through the `aven` CLI outside an Aven terminal
+	// (AgentCaller.user); caller_* are empty.
+	InteractionSource_INTERACTION_SOURCE_USER InteractionSource = 4
 )
 
 // Enum value maps for InteractionSource.
@@ -212,12 +215,14 @@ var (
 		1: "INTERACTION_SOURCE_AGENT",
 		2: "INTERACTION_SOURCE_TELEGRAM",
 		3: "INTERACTION_SOURCE_ASSISTANT",
+		4: "INTERACTION_SOURCE_USER",
 	}
 	InteractionSource_value = map[string]int32{
 		"INTERACTION_SOURCE_UNSPECIFIED": 0,
 		"INTERACTION_SOURCE_AGENT":       1,
 		"INTERACTION_SOURCE_TELEGRAM":    2,
 		"INTERACTION_SOURCE_ASSISTANT":   3,
+		"INTERACTION_SOURCE_USER":        4,
 	}
 )
 
@@ -315,13 +320,24 @@ func (InteractionVerb) EnumDescriptor() ([]byte, []int) {
 	return file_aven_v1_orchestration_proto_rawDescGZIP(), []int{4}
 }
 
-// Who runs the command: AVEN_SESSION_ID and AVEN_AGENT_ID of the terminal
-// it runs in. The local socket is same-user only, so this is a label for
-// policy and history, not authentication.
+// Who runs the command: AVEN_SESSION_ID, AVEN_AGENT_ID and
+// AVEN_SESSION_TOKEN of the terminal it runs in, or the user (the CLI run
+// outside an Aven terminal: a plain terminal, a script, cron). The daemon
+// believes a terminal or agent identity only with that terminal's token;
+// see docs/agent-cli.md, Caller identity.
 type AgentCaller struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	AgentId       string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	AgentId   string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	// AVEN_SESSION_TOKEN: random per terminal, known only to the daemon and
+	// the terminal's environment. Required with session_id or agent_id,
+	// except for terminals that predate tokens (handed over from an older
+	// daemon), which never had one.
+	SessionToken string `protobuf:"bytes,3,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
+	// The user, not a terminal: session_id, agent_id and session_token are
+	// empty. Local socket only. May message agents, reply, check and list;
+	// starting, stopping or typing into things needs a terminal or the app.
+	User          bool `protobuf:"varint,4,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -368,6 +384,20 @@ func (x *AgentCaller) GetAgentId() string {
 		return x.AgentId
 	}
 	return ""
+}
+
+func (x *AgentCaller) GetSessionToken() string {
+	if x != nil {
+		return x.SessionToken
+	}
+	return ""
+}
+
+func (x *AgentCaller) GetUser() bool {
+	if x != nil {
+		return x.User
+	}
+	return false
 }
 
 type AgentCommandRequest struct {
@@ -1268,8 +1298,14 @@ type OrchestrationMessage struct {
 	ReportPath      string `protobuf:"bytes,11,opt,name=report_path,json=reportPath,proto3" json:"report_path,omitempty"`
 	Read            bool   `protobuf:"varint,12,opt,name=read,proto3" json:"read,omitempty"`
 	CreatedAtUnixMs int64  `protobuf:"varint,13,opt,name=created_at_unix_ms,json=createdAtUnixMs,proto3" json:"created_at_unix_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// From the user (`aven` run outside an Aven terminal); from_agent_id
+	// and from_session_id are empty then.
+	FromUser bool `protobuf:"varint,14,opt,name=from_user,json=fromUser,proto3" json:"from_user,omitempty"`
+	// To the user: a reply to one of the user's messages. The app shows it
+	// in its inbox; `aven orchestration check` outside a terminal reads it.
+	ToUser        bool `protobuf:"varint,15,opt,name=to_user,json=toUser,proto3" json:"to_user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrchestrationMessage) Reset() {
@@ -1391,6 +1427,20 @@ func (x *OrchestrationMessage) GetCreatedAtUnixMs() int64 {
 		return x.CreatedAtUnixMs
 	}
 	return 0
+}
+
+func (x *OrchestrationMessage) GetFromUser() bool {
+	if x != nil {
+		return x.FromUser
+	}
+	return false
+}
+
+func (x *OrchestrationMessage) GetToUser() bool {
+	if x != nil {
+		return x.ToUser
+	}
+	return false
 }
 
 type OrchestrationMessageList struct {
@@ -2336,11 +2386,13 @@ var File_aven_v1_orchestration_proto protoreflect.FileDescriptor
 
 const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\n" +
-	"\x1baven/v1/orchestration.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"G\n" +
+	"\x1baven/v1/orchestration.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\"\x80\x01\n" +
 	"\vAgentCaller\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x19\n" +
-	"\bagent_id\x18\x02 \x01(\tR\aagentId\"\xfc\x06\n" +
+	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12#\n" +
+	"\rsession_token\x18\x03 \x01(\tR\fsessionToken\x12\x12\n" +
+	"\x04user\x18\x04 \x01(\bR\x04user\"\xfc\x06\n" +
 	"\x13AgentCommandRequest\x12,\n" +
 	"\x06caller\x18\x01 \x01(\v2\x14.aven.v1.AgentCallerR\x06caller\x12I\n" +
 	"\x0fcreate_worktree\x18\n" +
@@ -2417,7 +2469,7 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\x03all\x18\x02 \x01(\bR\x03all\"6\n" +
 	"\x13StopDispatchRequest\x12\x1f\n" +
 	"\vdispatch_id\x18\x01 \x01(\tR\n" +
-	"dispatchId\"\xb9\x03\n" +
+	"dispatchId\"\xef\x03\n" +
 	"\x14OrchestrationMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vdispatch_id\x18\x02 \x01(\tR\n" +
@@ -2434,7 +2486,9 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\vreport_path\x18\v \x01(\tR\n" +
 	"reportPath\x12\x12\n" +
 	"\x04read\x18\f \x01(\bR\x04read\x12+\n" +
-	"\x12created_at_unix_ms\x18\r \x01(\x03R\x0fcreatedAtUnixMs\"U\n" +
+	"\x12created_at_unix_ms\x18\r \x01(\x03R\x0fcreatedAtUnixMs\x12\x1b\n" +
+	"\tfrom_user\x18\x0e \x01(\bR\bfromUser\x12\x17\n" +
+	"\ato_user\x18\x0f \x01(\bR\x06toUser\"U\n" +
 	"\x18OrchestrationMessageList\x129\n" +
 	"\bmessages\x18\x01 \x03(\v2\x1d.aven.v1.OrchestrationMessageR\bmessages\"\xe3\x01\n" +
 	"\x18SendOrchestrationMessage\x125\n" +
@@ -2525,12 +2579,13 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\x10AgentSkillTarget\x12\"\n" +
 	"\x1eAGENT_SKILL_TARGET_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eAGENT_SKILL_TARGET_CLAUDE_CODE\x10\x01\x12\x1c\n" +
-	"\x18AGENT_SKILL_TARGET_CODEX\x10\x02*\x98\x01\n" +
+	"\x18AGENT_SKILL_TARGET_CODEX\x10\x02*\xb5\x01\n" +
 	"\x11InteractionSource\x12\"\n" +
 	"\x1eINTERACTION_SOURCE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18INTERACTION_SOURCE_AGENT\x10\x01\x12\x1f\n" +
 	"\x1bINTERACTION_SOURCE_TELEGRAM\x10\x02\x12 \n" +
-	"\x1cINTERACTION_SOURCE_ASSISTANT\x10\x03*\xe8\x01\n" +
+	"\x1cINTERACTION_SOURCE_ASSISTANT\x10\x03\x12\x1b\n" +
+	"\x17INTERACTION_SOURCE_USER\x10\x04*\xe8\x01\n" +
 	"\x0fInteractionVerb\x12 \n" +
 	"\x1cINTERACTION_VERB_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17INTERACTION_VERB_OPENED\x10\x01\x12\x1a\n" +

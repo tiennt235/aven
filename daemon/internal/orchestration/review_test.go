@@ -270,6 +270,9 @@ func TestRemoveWorktreeLeavesLiveWorkAlone(t *testing.T) {
 	if err := rm(coord, "agent"); err == nil || !strings.Contains(err.Error(), "agt_there") {
 		t.Fatalf("live agent: %v", err)
 	}
+	if err := rm(coord, "closed"); err != nil {
+		t.Fatal(err)
+	}
 	// A worker in a worktree of its own cannot remove its coordinator's.
 	_, worker := f.startWorker(t, coord, "Task")
 	f.terms.mu.Lock()
@@ -278,9 +281,6 @@ func TestRemoveWorktreeLeavesLiveWorkAlone(t *testing.T) {
 	f.ag.set("agt_coord", avenv1.AgentStatus_AGENT_STATUS_DONE, "")
 	if err := rm(worker, "coord"); err == nil || !strings.Contains(err.Error(), "coordinator's worktree") {
 		t.Fatalf("coordinator's worktree: %v", err)
-	}
-	if err := rm(coord, "closed"); err != nil {
-		t.Fatal(err)
 	}
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixture } from "../test/fixtures.js";
 import { fileType, isProgram, previewOf, sizeLimit, sniff, typeByName, MAX_AV_BYTES, MAX_MEDIA_BYTES } from "./kind.js";
-import { MAX_VIEW_BYTES } from "../files.js";
+import { looksBinary, MAX_VIEW_BYTES } from "../files.js";
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -48,6 +48,18 @@ describe("file types", () => {
     expect(fileType("locked", fixture("locked.docx").subarray(0, 600)).label).toBe("Microsoft Office 97-2003 file");
     expect(fileType("blob", new Uint8Array([0, 1, 2, 3, 250]))).toMatchObject({ view: "binary", label: "Binary data" });
     expect(sniff(text("hello"))).toBeNull();
+  });
+
+  it("a text file's first 8 KB that end inside a character are still text", () => {
+    // "thế" is 74 68 e1 ba bf: cut after e1, the head ends mid-character.
+    const bytes = new TextEncoder().encode("# Notes\n" + "Dữ liệu được kiểm tra thế nào. ".repeat(600));
+    let cut = 8192;
+    while ((bytes[cut]! & 0xc0) !== 0x80) cut--;
+    const head = bytes.subarray(0, cut);
+    expect(fileType("NOTES", head).view).toBe("text");
+    expect(looksBinary(head, true)).toBe(false);
+    // Invalid UTF-8 inside the head is still binary.
+    expect(looksBinary(new Uint8Array([0x61, 0xff, 0x62]), true)).toBe(true);
   });
 
   it("caps text at MAX_VIEW_BYTES, images, PDFs and office files at 50 MB, audio and video at 100 MB", () => {

@@ -106,7 +106,7 @@ export function FileViewer({
       if (!type || type.view === "text") {
         const head = size > 0 ? await readHead(client, path) : new Uint8Array();
         type = named ?? fileType(path, head);
-        if (type.view === "text" && looksBinary(head)) type = fileType("", head);
+        if (type.view === "text" && looksBinary(head, head.length < size)) type = fileType("", head);
       }
       if (type.view === "binary") return setContent({ kind: "notice", type, reason: "binary" });
       const limit = sizeLimit(type);

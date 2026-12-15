@@ -8,6 +8,10 @@ import {
   completeRelease,
   FIRST_CHECK_MS,
   installKind,
+  isNetworkError,
+  NETWORK_RETRY_MS,
+  WAKE_CHECK_MS,
+  WAKE_MIN_AGE_MS,
   macBundle,
   missingUpdateFile,
   notesText,
@@ -548,3 +552,151 @@ describe("displayVersion", () => {
     expect(displayVersion({ packaged: false, appVersion: "45.6.1", envVersion: "", packageVersion: "0.3.0" })).toBe("0.3.0 (dev)");
   });
 });
+
+describe("Updater after a network error", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** An Updater whose clock the test moves, as on a laptop that sleeps. */
+  function clocked(settings = memSettings()) {
+    const u = new FakeUpdater();
+    const views: UpdateView[] = [];
+    const logs: string[] = [];
+    let t = 1_000_000;
+    const up = new Updater({
+      updater: u,
+      install: { kind: "inPlace" },
+      currentVersion: "1.0.0",
+      settings,
+      openExternal: () => {},
+      onView: (v) => views.push(v),
+      now: () => t,
+      log: (m) => logs.push(m),
+      newToken: () => new FakeToken(),
+    });
+    return { u, up, views, logs, last: () => views.at(-1)!, advance: (ms: number) => void (t += ms) };
+  }
+  const offline = (u: FakeUpdater, code = "ERR_NETWORK_CHANGED") => failWith(u, new Error(`net::${code}`));
+  const upToDate = (u: FakeUpdater) => async () => {
+    u.emit("checking-for-update");
+    u.emit("update-not-available");
+  };
+
+  it("tells network failures from feed failures", () => {
+    for (const m of ["net::ERR_NETWORK_CHANGED", "net::ERR_INTERNET_DISCONNECTED", "net::ERR_NAME_NOT_RESOLVED", "net::ERR_CONNECTION_RESET", "net::ERR_TIMED_OUT", "getaddrinfo ENOTFOUND github.com", "connect ETIMEDOUT 1.2.3.4:443", "socket hang up"]) {
+      expect(isNetworkError(new Error(m)), m).toBe(true);
+    }
+    for (const m of ["HttpError: 404", "Cannot find latest-mac.yml in the latest release artifacts", "sha512 checksum mismatch", "ERR_UPDATER_INVALID_SIGNATURE"]) {
+      expect(isNetworkError(new Error(m)), m).toBe(false);
+    }
+  });
+
+  it("checks again after 30 s, 2 min and 10 min, then leaves it to the periodic check", async () => {
+    const { u, up, logs } = clocked();
+    u.result = offline(u);
+    await up.check();
+    expect(u.checks).toBe(1);
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[0]! - 1);
+    expect(u.checks).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(u.checks).toBe(2);
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[1]!);
+    expect(u.checks).toBe(3);
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[2]!);
+    expect(u.checks).toBe(4);
+    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS - 1);
+    expect(u.checks).toBe(4);
+    expect(logs).toContain("network error; checking again in 30 s");
+    expect(logs).toContain("network still failing; next try at the periodic check");
+    up.stop();
+  });
+
+  it("finds the update on the retry once the network is back, and starts over next time", async () => {
+    const { u, up, last } = clocked();
+    u.result = offline(u, "ERR_INTERNET_DISCONNECTED");
+    await up.check();
+    expect(last().status.state).toBe("error");
+    u.result = async () => {
+      u.emit("checking-for-update");
+      u.emit("update-available", { version: "1.1.0" });
+    };
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[0]!);
+    expect(u.checks).toBe(2);
+    expect(last().status).toMatchObject({ state: "available", version: "1.1.0" });
+    expect(u.downloads).toHaveLength(1);
+    up.stop();
+  });
+
+  it("starts the backoff over after a check that got an answer", async () => {
+    const { u, up } = clocked();
+    u.result = offline(u);
+    await up.check();
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[0]! + NETWORK_RETRY_MS[1]!);
+    expect(u.checks).toBe(3);
+    u.result = upToDate(u);
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[2]!);
+    expect(u.checks).toBe(4);
+    u.result = offline(u);
+    await up.check();
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[0]!);
+    expect(u.checks).toBe(6);
+    up.stop();
+  });
+
+  it("does not retry early for an error that is not the network's", async () => {
+    const { u, up } = clocked();
+    u.result = failWith(u, new Error("HttpError: 500 Internal Server Error"));
+    await up.check();
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[2]! * 2);
+    expect(u.checks).toBe(1);
+  });
+
+  it("does not retry with Check automatically off", async () => {
+    const { u, up } = clocked(memSettings({ autoUpdate: false }));
+    u.result = offline(u);
+    await up.check();
+    await vi.advanceTimersByTimeAsync(NETWORK_RETRY_MS[2]! * 2);
+    expect(u.checks).toBe(1);
+  });
+
+  it("counts only a check that got an answer as Last checked", async () => {
+    const { u, up, last, advance } = clocked();
+    u.result = upToDate(u);
+    await up.check();
+    expect(last().lastChecked).toBe(1_000_000);
+    advance(5000);
+    u.result = offline(u);
+    await up.check();
+    expect(last().status.state).toBe("error");
+    expect(last().lastChecked).toBe(1_000_000);
+    up.stop();
+  });
+
+  it("checks soon after a wake when the last check failed, or the last good one is old", async () => {
+    const { u, up, advance, logs } = clocked();
+    u.result = upToDate(u);
+    await up.check();
+    // A wake soon after a good check: nothing to do.
+    up.wake("resumed");
+    await vi.advanceTimersByTimeAsync(WAKE_CHECK_MS);
+    expect(u.checks).toBe(1);
+    // Hours asleep: check once the network has had a moment.
+    advance(WAKE_MIN_AGE_MS);
+    up.wake("resumed");
+    await vi.advanceTimersByTimeAsync(WAKE_CHECK_MS - 1);
+    expect(u.checks).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(u.checks).toBe(2);
+    expect(logs).toContain("resumed: checking in 20 s");
+    // A failed check: the next unlock checks again, whatever its age.
+    u.result = failWith(u, new Error("HttpError: 500"));
+    await up.check();
+    u.result = upToDate(u);
+    up.wake("unlocked");
+    up.wake("unlocked");
+    await vi.advanceTimersByTimeAsync(WAKE_CHECK_MS);
+    expect(u.checks).toBe(4);
+    up.stop();
+  });
+});
+

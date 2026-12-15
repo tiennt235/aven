@@ -815,8 +815,13 @@ export function App({
         return nav.openWorktree(m, l.id);
       case "agent": {
         const a = st?.agents.get(l.id);
-        if (a) return openSession(m, a.worktreeId, a.sessionId);
-        return toast({ text: `That agent is gone from ${machineLabel(m)}`, bad: true });
+        if (!a) return toast({ text: `That agent is gone from ${machineLabel(m)}`, bad: true });
+        // Ended and its terminal closed (e.g. a shell command that exited): say so, rather than open nothing.
+        if (!st?.sessions.has(a.sessionId) && (a.status === AgentStatus.DONE || a.status === AgentStatus.ERROR)) {
+          toast({ text: `That agent has ended${a.statusDetail ? ` (${a.statusDetail})` : ""} and its terminal is closed`, bad: a.status === AgentStatus.ERROR });
+          return a.worktreeId ? nav.openWorktree(m, a.worktreeId) : undefined;
+        }
+        return openSession(m, a.worktreeId, a.sessionId);
       }
       case "note":
         return go({ kind: "knowledge" });

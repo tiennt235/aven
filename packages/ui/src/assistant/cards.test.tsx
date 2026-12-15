@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AgentPermission, AssistantActionStatus } from "@aven/protocol";
+import { AgentPermission, AgentStatus, AssistantActionStatus } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, sidebar } from "../test/nav.js";
@@ -100,6 +100,33 @@ describe("assistant action cards", () => {
     expect(done.getByText("Done")).toBeTruthy();
     expect(done.queryByRole("button", { name: "Run" })).toBeNull();
     fireEvent.click(done.getByRole("button", { name: "Open worktree" }));
+    await waitFor(() => expect(within(main()).getAllByText("fix-login").length).toBeGreaterThan(0));
+  });
+
+  it("Open agent on an agent whose command ended says so, instead of doing nothing", async () => {
+    const { d, wt } = seeded();
+    const a = d.addAgent({ worktreeId: wt.id, kind: "shell" });
+    d.assistant.script = () => [
+      { action: { tool: "start_agent", title: "Start agent shell bash on fix-login", machineName: "laptop (host)", paramsJson: JSON.stringify({ worktree_id: wt.id, worktree: "fix-login", kind: "shell", argv: ["bash", "-c", "exit 2"] }) } },
+      { text: "I proposed running it." },
+    ];
+    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: `Started agent ${a.id}`, link: `aven://agent/${a.id}` }) });
+    start(d);
+    await loaded();
+    await openPanel();
+    ask("run it");
+    await thePanel().findByText("I proposed running it.");
+    fireEvent.click(within(await card("Start agent shell bash on fix-login")).getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(resolves(d)).toHaveLength(1));
+    // The command exits with code 2 and its terminal is closed.
+    act(() => {
+      d.exitSession(a.sessionId, 2);
+      d.forgetSession(a.sessionId);
+      d.setAgentStatus(a.id, AgentStatus.ERROR, "exited with code 2");
+    });
+    await thePanel().findByText(`Started agent ${a.id}`);
+    fireEvent.click(within(await card("Start agent shell bash on fix-login")).getByRole("button", { name: "Open agent" }));
+    await screen.findByText("That agent has ended (exited with code 2) and its terminal is closed");
     await waitFor(() => expect(within(main()).getAllByText("fix-login").length).toBeGreaterThan(0));
   });
 

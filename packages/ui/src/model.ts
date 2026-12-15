@@ -37,11 +37,19 @@ export function agentStatusText(a: Pick<Agent, "status" | "runningSubagents">): 
 }
 
 /**
- * Whether the agent's status detail gets a banner over its terminal: when it
- * waits on the user or has failed. While it works the detail is the last
- * tool error, which the agent usually handles itself; the dashboard row shows it.
+ * Whether the agent's status detail gets a banner over its terminal: only when
+ * it failed. Idle or waiting, the detail is the agent's last message or its
+ * question, which the terminal right below already shows; while it works it is
+ * the last tool error, which the agent usually handles itself. The tab's
+ * tooltip, the dashboard row and the notices still carry it. An ended agent
+ * keeps its banner for Restart and Resume (WorktreeView, InstantSessions).
  */
 export function bannerDetail(a: Pick<Agent, "status" | "statusDetail"> | undefined): string {
+  return a?.status === AgentStatus.ERROR ? a.statusDetail : "";
+}
+
+/** The status detail for a tab's tooltip: the last message, question or error, not a tool error while it works. */
+export function tooltipDetail(a: Pick<Agent, "status" | "statusDetail"> | undefined): string {
   return !a || a.status === AgentStatus.WORKING ? "" : a.statusDetail;
 }
 

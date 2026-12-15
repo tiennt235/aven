@@ -593,7 +593,11 @@ func proposeStartAgent(ctx context.Context, e *toolEnv, args json.RawMessage) (*
 		p.Kind, who = k.Id, kindName(k)
 	}
 	if cmd := strings.TrimSpace(a.Command); cmd != "" {
-		p.Argv = strings.Fields(cmd)
+		argv, err := shellWords(cmd)
+		if err != nil {
+			return nil, rpc.InvalidArgument("command: %v", err)
+		}
+		p.Argv = argv
 	}
 	if p.Kind == "shell" {
 		if len(p.Argv) == 0 && p.Profile == "" {

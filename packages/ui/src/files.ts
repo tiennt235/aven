@@ -186,11 +186,12 @@ export function isMarkdown(path: string): boolean {
 }
 
 /** NUL bytes or invalid UTF-8 in the first 8 KiB mean binary. */
-export function looksBinary(data: Uint8Array): boolean {
+export function looksBinary(data: Uint8Array, prefix = false): boolean {
   const head = data.subarray(0, 8192);
   if (head.includes(0)) return true;
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(head.length < data.length ? trimPartial(head) : head);
+    // A prefix of the file (or of data) can end inside a character: drop that cut sequence.
+    new TextDecoder("utf-8", { fatal: true }).decode(prefix || head.length < data.length ? trimPartial(head) : head);
     return false;
   } catch {
     return true;

@@ -200,7 +200,8 @@ const TEXT: FileType = { view: "text", mime: "", label: "Text" };
 export function fileType(path: string, head: Uint8Array): FileType {
   const named = typeByName(path);
   if (named) return named;
-  if (!looksBinary(head)) return TEXT;
+  // head is the file's first bytes: it may end inside a character.
+  if (!looksBinary(head, true)) return TEXT;
   return sniff(head) ?? bin("Binary data", "unknown");
 }
 

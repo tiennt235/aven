@@ -156,6 +156,20 @@ describe("file viewer", () => {
     expect(article.innerHTML).not.toContain("javascript:");
   });
 
+  it("opens a markdown file whose first 8 KiB end inside a character", async () => {
+    const { d } = seeded();
+    // 15 KB of Vietnamese: byte 8192 falls inside a multi-byte character, as in the owner's profile file.
+    let body = "# Governance profile\n\n" + "Dữ liệu được kiểm tra thế nào. ".repeat(500);
+    const enc = new TextEncoder();
+    while ((enc.encode(body)[8192]! & 0xc0) !== 0x80) body = " " + body;
+    d.fs.put(`${REPO}/profile.studio-profile.md`, body);
+    start(d);
+    await openFiles();
+    await openFile("profile.studio-profile.md");
+    await waitFor(() => expect(document.querySelector("main")?.textContent).toContain("Governance profile"));
+    expect(screen.queryByText("No preview for this type.")).toBeNull();
+  });
+
   it("reads in 1 MiB chunks, and refuses binary and large files", async () => {
     const { d } = seeded();
     d.fs.put(`${REPO}/big.log`, "x".repeat(2.5 * 1024 * 1024));

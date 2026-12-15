@@ -63,6 +63,10 @@ type HandoffSession struct {
 	Logged  bool   `json:"logged,omitempty"`
 	LogLine []byte `json:"log_line,omitempty"`
 	LogCR   bool   `json:"log_cr,omitempty"`
+	// Token is the session's AVEN_SESSION_TOKEN (Authenticate); empty for a
+	// session that has none (a daemon before tokens handed it over). The
+	// state file is 0600 and read once, like the scrollback it holds.
+	Token string `json:"token,omitempty"`
 }
 
 // HandoffChunk is one buffered output chunk.
@@ -202,7 +206,7 @@ func (m *Manager) Freeze(timeout time.Duration) ([]HandoffSession, error) {
 	}
 	for _, s := range all {
 		s.mu.Lock()
-		h := HandoffSession{LastSeq: s.lastSeq, PTYMaster: -1, PTYSlave: -1, Exited: s.exited, Draft: s.draft, Logged: s.logged, Bracketed: s.bracketed}
+		h := HandoffSession{LastSeq: s.lastSeq, PTYMaster: -1, PTYSlave: -1, Exited: s.exited, Draft: s.draft, Logged: s.logged, Bracketed: s.bracketed, Token: s.token}
 		if s.log != nil {
 			h.LogLine, h.LogCR = s.log.Pending()
 		}
@@ -341,6 +345,7 @@ func (m *Manager) Adopt(list []HandoffSession) (lost []string) {
 		}
 		s.draft = h.Draft
 		s.logged = h.Logged
+		s.token = h.Token
 		for _, c := range h.Chunks {
 			s.chunks = append(s.chunks, chunk{seq: c.Seq, data: c.Data})
 			s.size += len(c.Data)

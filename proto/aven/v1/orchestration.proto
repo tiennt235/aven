@@ -12,12 +12,23 @@ option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
 // action that changes something is one agent_command, so the daemon checks
 // policy and limits and logs the action in one place.
 
-// Who runs the command: AVEN_SESSION_ID and AVEN_AGENT_ID of the terminal
-// it runs in. The local socket is same-user only, so this is a label for
-// policy and history, not authentication.
+// Who runs the command: AVEN_SESSION_ID, AVEN_AGENT_ID and
+// AVEN_SESSION_TOKEN of the terminal it runs in, or the user (the CLI run
+// outside an Aven terminal: a plain terminal, a script, cron). The daemon
+// believes a terminal or agent identity only with that terminal's token;
+// see docs/agent-cli.md, Caller identity.
 message AgentCaller {
   string session_id = 1;
   string agent_id = 2;
+  // AVEN_SESSION_TOKEN: random per terminal, known only to the daemon and
+  // the terminal's environment. Required with session_id or agent_id,
+  // except for terminals that predate tokens (handed over from an older
+  // daemon), which never had one.
+  string session_token = 3;
+  // The user, not a terminal: session_id, agent_id and session_token are
+  // empty. Local socket only. May message agents, reply, check and list;
+  // starting, stopping or typing into things needs a terminal or the app.
+  bool user = 4;
 }
 
 message AgentCommandRequest {
@@ -177,6 +188,12 @@ message OrchestrationMessage {
   string report_path = 11;
   bool read = 12;
   int64 created_at_unix_ms = 13;
+  // From the user (`aven` run outside an Aven terminal); from_agent_id
+  // and from_session_id are empty then.
+  bool from_user = 14;
+  // To the user: a reply to one of the user's messages. The app shows it
+  // in its inbox; `aven orchestration check` outside a terminal reads it.
+  bool to_user = 15;
 }
 
 message OrchestrationMessageList {
@@ -289,6 +306,9 @@ enum InteractionSource {
   INTERACTION_SOURCE_TELEGRAM = 2;
   // Ask Aven: an action the user ran from a card, or a screen it read.
   INTERACTION_SOURCE_ASSISTANT = 3;
+  // The user, through the `aven` CLI outside an Aven terminal
+  // (AgentCaller.user); caller_* are empty.
+  INTERACTION_SOURCE_USER = 4;
 }
 
 enum InteractionVerb {

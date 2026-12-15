@@ -355,16 +355,21 @@ export function buildGraph(input: GraphInput): Graph {
 
   // Messages: kept by the daemon across restarts, so they are the record of "messaged".
   const msgs = [...input.messages].sort((a, b) => Number(a.createdAtUnixMs - b.createdAtUnixMs));
+  // The user's messages (`aven` outside a terminal) come from and go to You.
+  const you = sourceId("you");
+  const known = (id: string) => id === you || everyone.has(id);
   for (const m of msgs) {
     if (m.type === OrchestrationMessageType.SYSTEM) continue;
-    const from = nodeOf(m.fromSessionId, m.fromAgentId);
-    const to = nodeOf(m.toSessionId, m.toAgentId);
-    if (!from || !to || from === to || !everyone.has(from) || !everyone.has(to)) continue;
+    const from = m.fromUser ? you : nodeOf(m.fromSessionId, m.fromAgentId);
+    const to = m.toUser ? you : nodeOf(m.toSessionId, m.toAgentId);
+    if (!from || !to || from === to || !known(from) || !known(to)) continue;
     if (!nodes.has(from) && !nodes.has(to)) continue;
     const at = Number(m.createdAtUnixMs);
     // Both ends drawn: an edge; one outside the filter: only the activity of the one inside.
-    const r = nodes.has(from) && nodes.has(to) ? relate("messaged", from, to, at) : { edge: undefined, reverse: false };
-    const text = `${name(from)} ${messageVerb[m.type] ?? "messaged"} ${name(to)}${m.subject ? `: ${m.subject}` : ""}`;
+    const both = shown(from) && shown(to);
+    if (both && (from === you || to === you)) sources.add("you");
+    const r = both ? relate("messaged", from, to, at) : { edge: undefined, reverse: false };
+    const text = `${name(from)} ${messageVerb[m.type] ?? "messaged"} ${to === you ? "you" : name(to)}${m.subject ? `: ${m.subject}` : ""}`;
     const a: Activity = { id: m.id, at, text, edge: r.edge, reverse: r.reverse };
     log(from, a);
     log(to, a);
@@ -430,7 +435,7 @@ export function buildGraph(input: GraphInput): Graph {
       id: sourceId(k),
       kind: k,
       title: SOURCE_NAME[k],
-      kindName: k === "you" ? "You, in the app" : k === "telegram" ? "Your phone" : "Aven assistant",
+      kindName: k === "you" ? "You, in the app or the aven command" : k === "telegram" ? "Your phone" : "Aven assistant",
       mark: k,
       state: "source",
       lastMessage: activity.get(sourceId(k))?.[0]?.text ?? "",
@@ -458,13 +463,15 @@ export function buildGraph(input: GraphInput): Graph {
 
 const edgeVerb: Partial<Record<EdgeType, string>> = { typed: "typed into", read: "read screen", opened: "opened", closed: "closed" };
 
-/** Telegram and Ask Aven are sources of their own; "agent": a terminal through the CLI. */
-function sourceOf(it: Interaction): Exclude<SourceKind, "you"> | "agent" {
+/** Telegram, Ask Aven and the user's CLI outside a terminal (You) are sources; "agent": a terminal through the CLI. */
+function sourceOf(it: Interaction): SourceKind | "agent" {
   switch (it.source) {
     case InteractionSource.TELEGRAM:
       return "telegram";
     case InteractionSource.ASSISTANT:
       return "assistant";
+    case InteractionSource.USER:
+      return "you";
   }
   return "agent";
 }

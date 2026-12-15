@@ -21,6 +21,25 @@ import { CloneFailureKind, SetupSource, WorktreeActivityKind, WorktreeSetupState
 const win = process.platform === "win32";
 const bin = join(import.meta.dirname, "../../../daemon/bin/host", win ? "avend.exe" : "avend");
 
+/** Starts a terminal in worktreeId that prints its AVEN_SESSION_TOKEN, then sleeps; returns it with the token, as the CLI inside it would send. */
+async function tokenSession(client: AvenClient, worktreeId: string): Promise<{ id: string; token: string }> {
+  const s = await client.createSession({ worktreeId, argv: ["/bin/sh", "-c", 'printf "token=%s\\n" "$AVEN_SESSION_TOKEN"; exec sleep 30'] });
+  for (let i = 0; i < 250; i++) {
+    const out = new TextDecoder().decode((await client.readSessionTail(s.id)).data);
+    const m = /token=([A-Za-z0-9_-]+)/.exec(out);
+    if (m) return { id: s.id, token: m[1]! };
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error(`terminal ${s.id} printed no token`);
+}
+
+/** The environment for `avend cli` as sock's user outside any Aven terminal, plus extra: none of the AVEN_* of the terminal the tests run in. */
+function cliEnv(sock: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!k.startsWith("AVEN_")) env[k] = v;
+  return { ...env, AVEN_SOCKET: sock, ...extra };
+}
+
 // Unix socket, or on Windows a named pipe (avend serves either from --socket).
 function open(endpoint: string): Promise<WebSocket> {
   return new Promise((res, rej) => {
@@ -1189,7 +1208,8 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
     const project = await client.addProject({ path: repo });
     const wt = (await client.listWorktrees(project.id))[0]!;
-    const parent = await client.createSession({ worktreeId: wt.id, argv: ["sleep", "30"] });
+    const { id: parentId, token } = await tokenSession(client, wt.id);
+    const parent = (await client.listSessions(wt.id)).find((s) => s.id === parentId)!;
     expect(parent.parentSessionId).toBe("");
 
     const seen: string[] = [];
@@ -1197,7 +1217,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
       if (e.kind.case === "sessionUpserted" && e.kind.value.parentSessionId) seen.push(e.kind.value.parentSessionId);
     });
     const out = execFileSync(bin, ["cli", "terminal", "open", "--title", "dev", "--json"], {
-      env: { ...process.env, AVEN_SOCKET: sock, AVEN_SESSION_ID: parent.id },
+      env: cliEnv(sock, { AVEN_SESSION_ID: parent.id, AVEN_SESSION_TOKEN: token }),
       encoding: "utf8",
     });
     const opened = JSON.parse(out) as { id: string; parentSessionId: string; worktreeId: string; title: string; autoClose?: boolean };
@@ -1221,13 +1241,19 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(endedBy).toBe(SessionEndReason.CLOSED);
     expect(removed).toBe(true);
 
+    // Without its token, AVEN_SESSION_ID is not believed (not taken for the user either).
+    expect(() =>
+      execFileSync(bin, ["cli", "terminal", "open", "--json"], { env: cliEnv(sock, { AVEN_SESSION_ID: parent.id }), encoding: "utf8", stdio: "pipe" }),
+    ).toThrow(/AVEN_SESSION_TOKEN/);
+
     // A caller that is not a live terminal of this worktree is no parent.
     await client.killSession(parent.id);
     for (let i = 0; i < 250 && (await client.listSessions(wt.id)).some((s) => s.id === parent.id && s.state === SessionState.RUNNING); i++) await new Promise((r) => setTimeout(r, 20));
-    const orphan = JSON.parse(
-      execFileSync(bin, ["cli", "terminal", "open", "--json"], { env: { ...process.env, AVEN_SOCKET: sock, AVEN_SESSION_ID: parent.id }, encoding: "utf8" }),
-    ) as { parentSessionId?: string };
-    expect(orphan.parentSessionId ?? "").toBe("");
+    // Closed on purpose, it is forgotten, and its token with it: an agent cannot outlive its terminal's identity.
+    for (let i = 0; i < 250 && (await client.listSessions(wt.id)).some((s) => s.id === parent.id); i++) await new Promise((r) => setTimeout(r, 20));
+    expect(() =>
+      execFileSync(bin, ["cli", "terminal", "open", "--json"], { env: cliEnv(sock, { AVEN_SESSION_ID: parent.id, AVEN_SESSION_TOKEN: token }), encoding: "utf8", stdio: "pipe" }),
+    ).toThrow(/AVEN_SESSION_TOKEN/);
     for (const s of await client.listSessions(wt.id)) await client.killSession(s.id, true).catch(() => {});
     await client.removeProject(project.id);
   });
@@ -1239,7 +1265,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
     const project = await client.addProject({ path: repo });
     const wt = (await client.listWorktrees(project.id))[0]!;
-    const caller = await client.createSession({ worktreeId: wt.id, argv: ["sleep", "30"] });
+    const caller = await tokenSession(client, wt.id);
     const target = await client.createSession({ worktreeId: wt.id, argv: ["/bin/sh", "-c", "exec cat"] });
 
     const live: Interaction[] = [];
@@ -1249,7 +1275,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     // Give the watch a moment to subscribe before the command runs.
     await new Promise((r) => setTimeout(r, 100));
     execFileSync(bin, ["cli", "terminal", "send", target.id, "--text", "secret words"], {
-      env: { ...process.env, AVEN_SOCKET: sock, AVEN_SESSION_ID: caller.id },
+      env: cliEnv(sock, { AVEN_SESSION_ID: caller.id, AVEN_SESSION_TOKEN: caller.token }),
       encoding: "utf8",
     });
     for (let i = 0; i < 250 && live.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
@@ -1294,6 +1320,37 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(after.targets[0]?.installed).toBe(true);
     expect(readFileSync(join(dir, "claude", "skills", "aven-cli", "SKILL.md"), "utf8")).toContain("aven skills get aven-cli");
     expect((await client.installAgentSkill(AgentSkillTarget.CLAUDE_CODE, true)).targets[0]?.installed).toBe(false);
+  });
+
+  it.skipIf(win)("lets the user message a terminal from outside Aven, and lists the message as the user's", async () => {
+    const repo = join(dir, "user-repo");
+    mkdirSync(repo, { recursive: true });
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
+    const project = await client.addProject({ path: repo });
+    const wt = (await client.listWorktrees(project.id))[0]!;
+    const target = await tokenSession(client, wt.id);
+
+    // No AVEN_SESSION_ID: the CLI acts as the user.
+    const sent = JSON.parse(execFileSync(bin, ["cli", "orchestration", "send", "--to", target.id, "--body", "From a plain terminal", "--json"], { env: cliEnv(sock), encoding: "utf8" })) as {
+      id: string;
+      fromUser?: boolean;
+    };
+    expect(sent.fromUser).toBe(true);
+    const listed = (await client.listOrchestrationMessages()).find((m) => m.id === sent.id);
+    expect(listed).toMatchObject({ fromUser: true, toUser: false, fromAgentId: "", fromSessionId: "", toSessionId: target.id, body: "From a plain terminal" });
+    const interactions = await client.listInteractions(project.id);
+    expect(interactions.find((i) => i.messageId === sent.id)).toMatchObject({ source: InteractionSource.USER, verb: InteractionVerb.MESSAGED, callerSessionId: "", targetSessionId: target.id });
+
+    // The terminal reads it with its token; the user may not type into it.
+    const checked = JSON.parse(
+      execFileSync(bin, ["cli", "orchestration", "check", "--json"], { env: cliEnv(sock, { AVEN_SESSION_ID: target.id, AVEN_SESSION_TOKEN: target.token }), encoding: "utf8" }),
+    ) as { messages: { id: string; fromUser?: boolean }[] };
+    expect(checked.messages).toEqual([expect.objectContaining({ id: sent.id, fromUser: true })]);
+    expect(() => execFileSync(bin, ["cli", "terminal", "send", target.id, "--text", "x"], { env: cliEnv(sock), encoding: "utf8", stdio: "pipe" })).toThrow(/inside an Aven terminal, or use the app/);
+
+    for (const s of await client.listSessions(wt.id)) await client.killSession(s.id, true).catch(() => {});
+    await client.removeProject(project.id);
   });
 });
 

@@ -88,8 +88,16 @@ func (c *client) call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.Serve
 	return c.next(ctx, id)
 }
 
-// command sends one agent_command as the caller.
+// command sends one agent_command as the caller: the terminal it runs in,
+// with its token, or the user outside an Aven terminal.
 func (c *client) command(ctx context.Context, env Env, req *avenv1.AgentCommandRequest) (*avenv1.ServerFrame, error) {
-	req.Caller = &avenv1.AgentCaller{SessionId: env.SessionID, AgentId: env.AgentID}
+	req.Caller = callerOf(env)
 	return c.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_AgentCommand{AgentCommand: req}})
+}
+
+func callerOf(env Env) *avenv1.AgentCaller {
+	if env.SessionID == "" && env.AgentID == "" {
+		return &avenv1.AgentCaller{User: true}
+	}
+	return &avenv1.AgentCaller{SessionId: env.SessionID, AgentId: env.AgentID, SessionToken: env.SessionToken}
 }

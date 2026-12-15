@@ -19,6 +19,7 @@ func TestSessionEnvDropsParentMarkers(t *testing.T) {
 		"ORCA_AGENT_HOOK_TOKEN=secret",
 		"AVEN_AGENT_ID=agt_parent",
 		"AVEN_SESSION_ID=ses_parent",
+		"AVEN_SESSION_TOKEN=parent-token",
 		"TERM=screen",
 		"TERM_PROGRAM=Orca",
 		// User configuration stays.
@@ -28,7 +29,7 @@ func TestSessionEnvDropsParentMarkers(t *testing.T) {
 		"AVEN_HOME=/home/u/.aven",
 		"ORCADIA=keep", // prefix match is ORCA_, not ORCA
 	}
-	env := sessionEnv(base, "ses_new", []string{"AVEN_AGENT_ID=agt_mine", "FOO=bar"})
+	env := sessionEnv(base, "ses_new", "new-token", []string{"AVEN_AGENT_ID=agt_mine", "FOO=bar", "AVEN_SESSION_TOKEN=from-extra"})
 
 	got := map[string][]string{}
 	for _, kv := range env {
@@ -48,6 +49,7 @@ func TestSessionEnvDropsParentMarkers(t *testing.T) {
 		"AVEN_HOME":               "/home/u/.aven",
 		"ORCADIA":                 "keep",
 		"AVEN_SESSION_ID":         "ses_new",
+		"AVEN_SESSION_TOKEN":      "new-token",
 		"AVEN_AGENT_ID":           "agt_mine",
 		"FOO":                     "bar",
 		"COLORTERM":               "truecolor",

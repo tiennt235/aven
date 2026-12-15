@@ -14,13 +14,13 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
-const messageCols = `id, dispatch_id, type, from_agent_id, from_session_id, to_agent_id, to_session_id, subject, body, reply_to, report_path, read, created_at`
+const messageCols = `id, dispatch_id, type, from_agent_id, from_session_id, to_agent_id, to_session_id, subject, body, reply_to, report_path, read, created_at, from_user, to_user`
 
 func scanMessage(r interface{ Scan(...any) error }) (*avenv1.OrchestrationMessage, error) {
 	m := &avenv1.OrchestrationMessage{}
 	var t int32
 	err := r.Scan(&m.Id, &m.DispatchId, &t, &m.FromAgentId, &m.FromSessionId, &m.ToAgentId, &m.ToSessionId,
-		&m.Subject, &m.Body, &m.ReplyTo, &m.ReportPath, &m.Read, &m.CreatedAtUnixMs)
+		&m.Subject, &m.Body, &m.ReplyTo, &m.ReportPath, &m.Read, &m.CreatedAtUnixMs, &m.FromUser, &m.ToUser)
 	m.Type = avenv1.OrchestrationMessageType(t)
 	return m, err
 }
@@ -43,11 +43,15 @@ func (s *Service) queryMessages(ctx context.Context, q string, args ...any) ([]*
 }
 
 // toParty is the WHERE clause for messages addressed to party: an agent
-// id, or a session id with no agent.
-const toParty = `(to_agent_id = ? OR (to_agent_id = '' AND to_session_id = ?))`
+// id, or a session id with no agent. Never the user's (to_user, with both
+// empty).
+const toParty = `(to_user = 0 AND (to_agent_id = ? OR (to_agent_id = '' AND to_session_id = ?)))`
 
-// recipient is one end of a message.
-type recipient struct{ agentID, sessionID string }
+// recipient is one end of a message: an agent, a terminal, or the user.
+type recipient struct {
+	agentID, sessionID string
+	user               bool
+}
 
 func (r recipient) party() string {
 	if r.agentID != "" {
@@ -58,6 +62,9 @@ func (r recipient) party() string {
 
 // is: the caller is this party.
 func (r recipient) is(c *caller) bool {
+	if r.user || c.user {
+		return r.user && c.user
+	}
 	if r.agentID != "" {
 		return r.agentID == c.agentID
 	}
@@ -66,7 +73,7 @@ func (r recipient) is(c *caller) bool {
 
 // addressedTo: m was sent to the caller.
 func addressedTo(m *avenv1.OrchestrationMessage, c *caller) bool {
-	return recipient{agentID: m.GetToAgentId(), sessionID: m.GetToSessionId()}.is(c)
+	return recipient{agentID: m.GetToAgentId(), sessionID: m.GetToSessionId(), user: m.GetToUser()}.is(c)
 }
 
 type relationKind int
@@ -106,6 +113,9 @@ func (s *Service) relation(ctx context.Context, c *caller, to recipient) (relati
 
 // matches: r and o are the same party.
 func (r recipient) matches(o recipient) bool {
+	if r.user || o.user {
+		return r.user && o.user
+	}
 	if r.agentID != "" || o.agentID != "" {
 		return r.agentID == o.agentID
 	}
@@ -140,11 +150,16 @@ func (s *Service) Send(ctx context.Context, c *caller, r *avenv1.SendOrchestrati
 		return nil, rpc.InvalidArgument("system messages come from Aven only")
 	}
 	m := &avenv1.OrchestrationMessage{
-		Id: ids.New("msg"), Type: t, FromAgentId: c.agentID, FromSessionId: c.sessionID,
+		Id: ids.New("msg"), Type: t, FromAgentId: c.agentID, FromSessionId: c.sessionID, FromUser: c.user,
 		Subject: strings.TrimSpace(r.GetSubject()), Body: r.GetBody(), ReplyTo: r.GetReplyTo(), ReportPath: r.GetReportPath(),
 	}
 	var to recipient
 	switch {
+	case c.user && t != avenv1.OrchestrationMessageType_ORCHESTRATION_MESSAGE_TYPE_REPLY:
+		var err error
+		if to, err = s.userRecipient(ctx, t, r.GetTo()); err != nil {
+			return nil, err
+		}
 	case t == avenv1.OrchestrationMessageType_ORCHESTRATION_MESSAGE_TYPE_REPLY:
 		if r.GetReplyTo() == "" {
 			return nil, rpc.InvalidArgument("a reply needs the id of the message it answers (--id)")
@@ -156,7 +171,11 @@ func (s *Service) Send(ctx context.Context, c *caller, r *avenv1.SendOrchestrati
 		if !addressedTo(orig, c) {
 			return nil, rpc.InvalidArgument("message %s was not sent to the caller; reply only to its own messages", orig.GetId())
 		}
-		to, m.DispatchId = recipient{agentID: orig.GetFromAgentId(), sessionID: orig.GetFromSessionId()}, orig.GetDispatchId()
+		to, m.DispatchId = recipient{agentID: orig.GetFromAgentId(), sessionID: orig.GetFromSessionId(), user: orig.GetFromUser()}, orig.GetDispatchId()
+		if c.user {
+			// The user is no side of a dispatch (Dispatch.coordinator_*).
+			m.DispatchId = ""
+		}
 		if m.Subject == "" {
 			m.Subject = "Re: " + orig.GetSubject()
 		}
@@ -211,7 +230,7 @@ func (s *Service) Send(ctx context.Context, c *caller, r *avenv1.SendOrchestrati
 		}
 		m.DispatchId = dispatchID
 	}
-	m.ToAgentId, m.ToSessionId = to.agentID, to.sessionID
+	m.ToAgentId, m.ToSessionId, m.ToUser = to.agentID, to.sessionID, to.user
 
 	if t == avenv1.OrchestrationMessageType_ORCHESTRATION_MESSAGE_TYPE_WORKER_DONE {
 		if m.DispatchId == "" {
@@ -247,6 +266,38 @@ func (s *Service) Send(ctx context.Context, c *caller, r *avenv1.SendOrchestrati
 	return m, nil
 }
 
+// userRecipient is whom a message from the user goes to: any agent or
+// terminal on this machine, as the user may type into any of them in the
+// app; a dispatch means its worker. The user is no side of a dispatch, so
+// worker-done, escalations and messages without --to are refused.
+func (s *Service) userRecipient(ctx context.Context, t avenv1.OrchestrationMessageType, sel string) (recipient, error) {
+	switch t {
+	case avenv1.OrchestrationMessageType_ORCHESTRATION_MESSAGE_TYPE_MESSAGE, avenv1.OrchestrationMessageType_ORCHESTRATION_MESSAGE_TYPE_QUESTION:
+	default:
+		return recipient{}, rpc.InvalidArgument("outside an Aven terminal, send a message or a question; worker-done and escalations are for workers")
+	}
+	switch {
+	case strings.TrimSpace(sel) == "":
+		return recipient{}, rpc.InvalidArgument("--to is required outside an Aven terminal: an agent id, a terminal id or a dispatch id")
+	case strings.HasPrefix(sel, "dsp_"):
+		d, err := s.dispatch(ctx, sel)
+		if err != nil {
+			return recipient{}, err
+		}
+		return recipient{agentID: d.GetWorkerAgentId()}, nil
+	case strings.HasPrefix(sel, "agt_"):
+		if _, err := s.ag.Get(ctx, sel); err != nil {
+			return recipient{}, err
+		}
+		return recipient{agentID: sel}, nil
+	}
+	sess, err := s.terms.Get(sel)
+	if err != nil {
+		return recipient{}, rpc.NotFound("no dispatch, agent or terminal %q", sel)
+	}
+	return recipient{agentID: sess.GetAgentId(), sessionID: sess.GetId()}, nil
+}
+
 func statusWord(st avenv1.DispatchStatus) string {
 	return strings.ToLower(strings.TrimPrefix(st.String(), "DISPATCH_STATUS_"))
 }
@@ -261,14 +312,17 @@ func (s *Service) message(ctx context.Context, id string) (*avenv1.Orchestration
 
 func (s *Service) insertMessage(ctx context.Context, m *avenv1.OrchestrationMessage) error {
 	m.CreatedAtUnixMs = s.opts.Now().UnixMilli()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO orchestration_messages(`+messageCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO orchestration_messages(`+messageCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.Id, m.DispatchId, m.Type, m.FromAgentId, m.FromSessionId, m.ToAgentId, m.ToSessionId,
-		m.Subject, m.Body, m.ReplyTo, m.ReportPath, m.Read, m.CreatedAtUnixMs)
+		m.Subject, m.Body, m.ReplyTo, m.ReportPath, m.Read, m.CreatedAtUnixMs, m.FromUser, m.ToUser)
 	if err != nil {
 		return err
 	}
 	s.publishMessage(m)
-	go s.notify(recipient{agentID: m.ToAgentId, sessionID: m.ToSessionId})
+	if !m.ToUser {
+		// The user's are in the app's inbox (a notification).
+		go s.notify(recipient{agentID: m.ToAgentId, sessionID: m.ToSessionId})
+	}
 	return nil
 }
 
@@ -279,11 +333,14 @@ func (s *Service) publishMessage(m *avenv1.OrchestrationMessage) {
 // Check returns the caller's messages, oldest first, and marks them read
 // unless peek.
 func (s *Service) Check(ctx context.Context, c *caller, r *avenv1.CheckOrchestrationMessages) ([]*avenv1.OrchestrationMessage, error) {
-	q := `WHERE ` + toParty
+	q, args := `WHERE `+toParty, []any{c.party(), c.sessionID}
+	if c.user {
+		q, args = `WHERE to_user = 1`, nil
+	}
 	if !r.GetAll() {
 		q += ` AND read = 0`
 	}
-	list, err := s.queryMessages(ctx, q+` ORDER BY rowid`, c.party(), c.sessionID)
+	list, err := s.queryMessages(ctx, q+` ORDER BY rowid`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -331,12 +388,21 @@ func (s *Service) MarkRead(ctx context.Context, ids []string) error {
 	return nil
 }
 
-// NoticeText is what the recipient's terminal gets.
-func NoticeText(n int) string {
-	if n == 1 {
-		return "You have 1 orchestration message. Run `aven orchestration check`."
+// NoticeText is what the recipient's terminal gets for n unread messages,
+// fromUser of them from the user (`aven` outside a terminal).
+func NoticeText(n, fromUser int) string {
+	what := "1 orchestration message"
+	if n != 1 {
+		what = fmt.Sprintf("%d orchestration messages", n)
 	}
-	return fmt.Sprintf("You have %d orchestration messages. Run `aven orchestration check`.", n)
+	switch {
+	case fromUser <= 0:
+	case fromUser >= n:
+		what += " from the user"
+	default:
+		what += fmt.Sprintf(", %d from the user", fromUser)
+	}
+	return "You have " + what + ". Run `aven orchestration check`."
 }
 
 // notify tells to about its unread messages, once per batch, by typing
@@ -355,9 +421,9 @@ func (s *Service) notify(to recipient) {
 		return
 	}
 	var newest int64
-	var unread int
-	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(rowid), 0), COUNT(*) FROM orchestration_messages WHERE read = 0 AND `+toParty,
-		party, to.sessionID).Scan(&newest, &unread)
+	var unread, fromUser int
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(rowid), 0), COUNT(*), COALESCE(SUM(from_user), 0) FROM orchestration_messages WHERE read = 0 AND `+toParty,
+		party, to.sessionID).Scan(&newest, &unread, &fromUser)
 	if err != nil || unread == 0 || newest <= s.noticed[party] {
 		return
 	}
@@ -389,7 +455,7 @@ func (s *Service) notify(to recipient) {
 		}
 	}
 	s.noticed[party] = newest
-	if err := s.typeText(a.GetSessionId(), NoticeText(unread), true); err != nil {
+	if err := s.typeText(a.GetSessionId(), NoticeText(unread, fromUser), true); err != nil {
 		delete(s.noticed, party)
 	}
 }

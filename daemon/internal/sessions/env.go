@@ -32,10 +32,11 @@ var (
 		"TERM_PROGRAM_VERSION": true,
 		// An Aven session or agent the daemon was started from; sessions
 		// and agents set their own.
-		"AVEN_SESSION_ID": true,
-		"AVEN_AGENT_ID":   true,
-		"AVEN_SOCKET":     true,
-		"AVEN_HOOK_SPOOL": true,
+		"AVEN_SESSION_ID":    true,
+		"AVEN_SESSION_TOKEN": true,
+		"AVEN_AGENT_ID":      true,
+		"AVEN_SOCKET":        true,
+		"AVEN_HOOK_SPOOL":    true,
 	}
 	// Every variable with one of these prefixes is a parent marker.
 	parentSessionPrefixes = []string{
@@ -55,11 +56,15 @@ func isParentSessionVar(key string) bool {
 	return false
 }
 
+// TokenEnv names a terminal's session token in its environment.
+const TokenEnv = "AVEN_SESSION_TOKEN"
+
 // sessionEnv builds a session's environment: base (the daemon's) without
 // parent-session markers, then Aven's terminal variables, then extra
-// (CreateOptions.Env), which wins over everything before it.
-func sessionEnv(base []string, id string, extra []string) []string {
-	env := make([]string, 0, len(base)+3+len(extra))
+// (CreateOptions.Env), which wins over everything before it except the
+// session token, which comes last and is never taken from extra.
+func sessionEnv(base []string, id, token string, extra []string) []string {
+	env := make([]string, 0, len(base)+4+len(extra))
 	for _, kv := range base {
 		key, _, _ := strings.Cut(kv, "=")
 		if !isParentSessionVar(key) {
@@ -71,7 +76,12 @@ func sessionEnv(base []string, id string, extra []string) []string {
 		"COLORTERM=truecolor",
 		"AVEN_SESSION_ID="+id,
 	)
-	return append(env, extra...)
+	for _, kv := range extra {
+		if key, _, _ := strings.Cut(kv, "="); key != TokenEnv {
+			env = append(env, kv)
+		}
+	}
+	return append(env, TokenEnv+"="+token)
 }
 
 // CleanEnv returns base without the parent agent-session markers (see

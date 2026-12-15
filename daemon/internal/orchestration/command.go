@@ -20,10 +20,14 @@ type caller struct {
 	agentID   string
 	// worktreeID of the caller's terminal; empty for instant terminals.
 	worktreeID string
+	// user: the person, through `aven` run outside an Aven terminal. No
+	// session, agent or worktree.
+	user bool
 }
 
 // party is the address messages to this caller use: its agent when it is
-// one (stable across restarts), else its session.
+// one (stable across restarts), else its session. Empty for the user,
+// whose messages are marked to_user instead.
 func (c *caller) party() string {
 	if c.agentID != "" {
 		return c.agentID
@@ -31,23 +35,61 @@ func (c *caller) party() string {
 	return c.sessionID
 }
 
+// errUserNeedsTerminal: what the user caller may not do from outside a
+// terminal (docs/agent-cli.md, Outside an Aven terminal).
+var errUserNeedsTerminal = rpc.PermissionDenied("outside an Aven terminal aven may only send, reply, check and list orchestration messages and read; run this inside an Aven terminal, or use the app")
+
+// resolveCaller checks who the CLI says runs the command. A terminal or
+// agent identity is believed only with that terminal's AVEN_SESSION_TOKEN;
+// a wrong or missing token is refused, never taken for the user. Terminals
+// handed over from a daemon before tokens have none (legacy): for them the
+// claim is believed as before, until they end.
 func (s *Service) resolveCaller(ctx context.Context, in *avenv1.AgentCaller) (*caller, error) {
-	c := &caller{sessionID: in.GetSessionId(), agentID: in.GetAgentId()}
-	if c.sessionID == "" && c.agentID == "" {
-		return nil, rpc.InvalidArgument("run aven inside an Aven terminal (AVEN_SESSION_ID is not set)")
-	}
-	if c.sessionID != "" {
-		if sess, err := s.terms.Get(c.sessionID); err == nil {
-			c.worktreeID = sess.GetWorktreeId()
-			switch {
-			case c.agentID == "":
-				c.agentID = sess.GetAgentId()
-			case sess.GetAgentId() != c.agentID:
-				// The terminal says who runs in it; a caller claiming
-				// another agent there is not believed.
-				return nil, rpc.InvalidArgument("AVEN_AGENT_ID %s does not match the agent of terminal %s", c.agentID, c.sessionID)
-			}
+	sid, aid, token := in.GetSessionId(), in.GetAgentId(), in.GetSessionToken()
+	if in.GetUser() {
+		if sid != "" || aid != "" || token != "" {
+			return nil, rpc.InvalidArgument("a user caller names no terminal, agent or token")
 		}
+		// Paired devices have the app's own calls; the user caller is
+		// the CLI on this machine.
+		if !rpc.IsLocal(ctx) {
+			return nil, rpc.PermissionDenied("the user caller is local only")
+		}
+		return &caller{user: true}, nil
+	}
+	if sid == "" && aid == "" {
+		return nil, rpc.InvalidArgument("run aven inside an Aven terminal (AVEN_SESSION_ID is not set), or update aven: outside a terminal it acts as the user")
+	}
+	c := &caller{sessionID: sid, agentID: aid}
+	if c.sessionID == "" {
+		// An agent claim alone: its terminal holds the token.
+		a, err := s.ag.Get(ctx, c.agentID)
+		if err != nil {
+			return nil, err
+		}
+		if a.GetSessionId() == "" {
+			return nil, rpc.PermissionDenied("agent %s has no terminal to vouch for it", c.agentID)
+		}
+		c.sessionID = a.GetSessionId()
+	}
+	if _, err := s.terms.Authenticate(c.sessionID, token); err != nil {
+		if errors.Is(err, sessions.ErrBadToken) || errors.Is(err, sessions.ErrNotFound) || isNotFound(err) {
+			return nil, rpc.PermissionDenied("not believed to be terminal %s: AVEN_SESSION_TOKEN is missing or does not match it. Run aven from that terminal, or unset AVEN_SESSION_ID and AVEN_AGENT_ID to act as the user", c.sessionID)
+		}
+		return nil, err
+	}
+	sess, err := s.terms.Get(c.sessionID)
+	if err != nil {
+		return nil, err
+	}
+	c.worktreeID = sess.GetWorktreeId()
+	switch {
+	case c.agentID == "":
+		c.agentID = sess.GetAgentId()
+	case sess.GetAgentId() != c.agentID:
+		// The terminal says who runs in it; a caller claiming another
+		// agent there is not believed.
+		return nil, rpc.InvalidArgument("AVEN_AGENT_ID %s does not match the agent of terminal %s", c.agentID, c.sessionID)
 	}
 	if c.agentID != "" {
 		a, err := s.ag.Get(ctx, c.agentID)
@@ -55,11 +97,13 @@ func (s *Service) resolveCaller(ctx context.Context, in *avenv1.AgentCaller) (*c
 			return nil, err
 		}
 		c.worktreeID = a.GetWorktreeId()
-		if c.sessionID == "" {
-			c.sessionID = a.GetSessionId()
-		}
 	}
 	return c, nil
+}
+
+func isNotFound(err error) bool {
+	var re *rpc.Error
+	return errors.As(err, &re) && re.Code == avenv1.ErrorCode_ERROR_CODE_NOT_FOUND
 }
 
 // Command runs one agent command.
@@ -83,6 +127,9 @@ func (s *Service) Command(ctx context.Context, req *avenv1.AgentCommandRequest) 
 func (s *Service) interaction(ctx context.Context, c *caller, req *avenv1.AgentCommandRequest, f *avenv1.ServerFrame) *avenv1.Interaction {
 	it := &avenv1.Interaction{
 		Source: avenv1.InteractionSource_INTERACTION_SOURCE_AGENT, CallerSessionId: c.sessionID, CallerAgentId: c.agentID, CallerWorktreeId: c.worktreeID,
+	}
+	if c.user {
+		it.Source = avenv1.InteractionSource_INTERACTION_SOURCE_USER
 	}
 	switch cmd := req.GetCommand().(type) {
 	case *avenv1.AgentCommandRequest_OpenTerminal:
@@ -197,6 +244,9 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_DispatchList{DispatchList: &avenv1.DispatchList{Dispatches: list}}}, nil
 	case nil:
 		return nil, rpc.InvalidArgument("agent_command needs a command")
+	}
+	if c.user {
+		return nil, errUserNeedsTerminal
 	}
 
 	// Everything below changes something: the machine's switch decides.

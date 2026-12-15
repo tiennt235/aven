@@ -24,6 +24,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/orchestration"
 	"github.com/tiennt235/aven/daemon/internal/paths"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/skills"
 )
 
@@ -32,8 +33,11 @@ type Env struct {
 	Socket    string
 	SessionID string
 	AgentID   string
-	Stdout    io.Writer
-	Stderr    io.Writer
+	// SessionToken is AVEN_SESSION_TOKEN, which vouches for SessionID and
+	// AgentID. With neither of those set the CLI acts as the user.
+	SessionToken string
+	Stdout       io.Writer
+	Stderr       io.Writer
 	// ReadFile reads --spec-file / --prompt-file; nil uses os.ReadFile.
 	ReadFile func(string) ([]byte, error)
 	// Stdin answers revoke's confirmation.
@@ -54,15 +58,15 @@ type Env struct {
 	ReleaseAPI string
 }
 
-// EnvFromOS reads AVEN_SOCKET (else the default socket), AVEN_SESSION_ID
-// and AVEN_AGENT_ID.
+// EnvFromOS reads AVEN_SOCKET (else the default socket), AVEN_SESSION_ID,
+// AVEN_AGENT_ID and AVEN_SESSION_TOKEN.
 func EnvFromOS() Env {
 	sock := os.Getenv("AVEN_SOCKET")
 	if sock == "" {
 		sock, _ = paths.SocketPath()
 	}
 	return Env{
-		Socket: sock, SessionID: os.Getenv("AVEN_SESSION_ID"), AgentID: os.Getenv("AVEN_AGENT_ID"),
+		Socket: sock, SessionID: os.Getenv("AVEN_SESSION_ID"), AgentID: os.Getenv("AVEN_AGENT_ID"), SessionToken: os.Getenv(sessions.TokenEnv),
 		Stdout: os.Stdout, Stderr: os.Stderr, Stdin: os.Stdin,
 		StdinTTY:  func() bool { return isTerminal(os.Stdin) },
 		StdoutTTY: isTerminal(os.Stdout),
@@ -381,7 +385,7 @@ func (r *runner) sessionOf(ctx context.Context, sel string) (string, error) {
 		return "", &usageError{emptyHint("terminal")}
 	case sel == "current":
 		if r.env.SessionID == "" {
-			return "", errors.New("not in an Aven terminal (AVEN_SESSION_ID is not set): name the terminal")
+			return "", errors.New("not in an Aven terminal (AVEN_SESSION_ID is not set): name the terminal, e.g. an agent id from aven agent list")
 		}
 		return r.env.SessionID, nil
 	case strings.HasPrefix(sel, "agt_"):
@@ -1082,6 +1086,9 @@ func printMessages(w io.Writer, list []*avenv1.OrchestrationMessage) {
 		from := m.GetFromAgentId()
 		if from == "" {
 			from = m.GetFromSessionId()
+		}
+		if m.GetFromUser() {
+			from = "the user"
 		}
 		fmt.Fprintf(w, "%s %s from %s", CleanText(m.GetId()), messageType(m.GetType()), orDash(CleanText(from)))
 		if m.GetDispatchId() != "" {

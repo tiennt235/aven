@@ -27,6 +27,7 @@ const RESET_KEYS = [
   "terminalLigatures",
   "terminalGpu",
   "terminalPasteImages",
+  "terminalProgramCopy",
 ] as const;
 
 /** Settings › Terminal: font, size, weights, line height, ligatures, renderer. Saved on this device; open terminals follow. */
@@ -155,6 +156,10 @@ export function TerminalSettings() {
       <label className="setting setting-check">
         <input type="checkbox" checked={s.terminalPasteImages} onChange={(e) => setSetting("terminalPasteImages", e.target.checked)} />
         <span>Paste images as file paths (uploads pasted images and dropped files to the terminal's machine)</span>
+      </label>
+      <label className="setting setting-check">
+        <input type="checkbox" checked={s.terminalProgramCopy} onChange={(e) => setSetting("terminalProgramCopy", e.target.checked)} />
+        <span>Let programs copy to the clipboard (Claude Code's mouse selection, vim or tmux over SSH; they can never read it)</span>
       </label>
       {gpuProblem ? (
         <div className="term-renderer">

@@ -15,6 +15,7 @@ import { DRAG_TYPE } from "./fileEnv.js";
 import { isExited } from "./model.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { defaultSettings, getSettings, useSettings, type Settings } from "./settings.js";
+import { osc52Text, writeClipboard } from "./terminalClipboard.js";
 import { clampFontSize, clampLineHeight, crispGrid, fitGrid, SCROLLBAR_WIDTH } from "./terminalGrid.js";
 import { TerminalKeyBar, useCoarsePointer, useKeyboardViewport } from "./TerminalKeyBar.js";
 import { ctrlChar, keyBytes, type BarKey } from "./terminalKeys.js";
@@ -186,6 +187,9 @@ export function TerminalPane({
         rescaleOverlappingGlyphs: true,
         // A notch more than one line per wheel step, like Orca and VS Code's terminal.
         scrollSensitivity: 1.15,
+        // A program that takes the mouse (Claude Code, vim, tmux) gets plain drags; Option+drag on a Mac
+        // (Shift+drag elsewhere) still selects the terminal's text, as in Terminal.app and iTerm.
+        macOptionClickForcesSelection: true,
         theme: readTheme(),
       });
       t.open(el);
@@ -199,6 +203,15 @@ export function TerminalPane({
     // so their redraws do not drift by a column.
     t.loadAddon(new Unicode11Addon());
     t.unicode.activeVersion = "11";
+    // OSC 52 (terminalClipboard.ts): a program copies to the clipboard, only while this terminal has
+    // the user's focus, so a program in a background tab cannot replace what the user copied.
+    t.parser.registerOscHandler(52, (data) => {
+      if (!getSettings().terminalProgramCopy) return true;
+      if (!document.hasFocus() || !el.contains(document.activeElement)) return true;
+      const text = osc52Text(data);
+      if (text !== null) void writeClipboard(text);
+      return true;
+    });
 
     // Renderer: WebGL when allowed (GPU setting auto or on), else the
     // DOM renderer. Ligatures go first: the WebGL atlas picks up their

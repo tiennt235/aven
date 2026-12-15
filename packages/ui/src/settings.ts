@@ -30,6 +30,8 @@ export interface Settings {
   terminalGpu: TerminalGpu;
   /** An image pasted or a file dropped into a terminal is uploaded to the session's machine and its path pasted. */
   terminalPasteImages: boolean;
+  /** Programs may put text on the clipboard with OSC 52 (Claude Code's mouse selection, vim or tmux over SSH); never read it. */
+  terminalProgramCopy: boolean;
   /**
    * Closing a tab whose shell or agent still runs (worktree tabs, instant sessions): "ask" shows
    * CloseRunningDialog; "stop" stops it; "keep" hides the tab and the session keeps running.
@@ -110,6 +112,7 @@ const base: Settings = {
   terminalLigatures: false,
   terminalGpu: "auto",
   terminalPasteImages: true,
+  terminalProgramCopy: true,
   closeRunningTab: "ask",
   instantCwd: "",
   notifyChildFinished: false,

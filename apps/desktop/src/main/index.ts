@@ -285,6 +285,9 @@ app.whenReady().then(() => {
   const redraw = () => win?.webContents.send(IPC.redrawTerminals);
   powerMonitor.on("resume", redraw);
   powerMonitor.on("unlock-screen", redraw);
+  // A check due while asleep fires as the Mac wakes, often before the network is back.
+  powerMonitor.on("resume", () => updater?.wake("resumed"));
+  powerMonitor.on("unlock-screen", () => updater?.wake("unlocked"));
   screen.on("display-added", redraw);
   screen.on("display-removed", redraw);
   screen.on("display-metrics-changed", redraw);

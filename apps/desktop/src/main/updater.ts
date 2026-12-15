@@ -13,6 +13,26 @@ export const STALL_MS = 60_000;
 export const STALL_POLL_MS = 5_000;
 /** How often a running download writes its progress to the log. */
 export const PROGRESS_LOG_MS = 10_000;
+/**
+ * After a check fails on the network (the Mac woke before Wi-Fi was up, a
+ * network change), it is tried again after each of these delays, then left
+ * to the next periodic check.
+ */
+export const NETWORK_RETRY_MS = [30_000, 2 * 60_000, 10 * 60_000];
+/** After a wake or unlock: let the network come up first. */
+export const WAKE_CHECK_MS = 20_000;
+/** A wake checks only when the last good check is at least this old (or the last one failed). */
+export const WAKE_MIN_AGE_MS = 60 * 60 * 1000;
+
+/**
+ * A failure of the network, not of the feed: worth trying again soon.
+ * Chromium's net:: codes (electron-updater uses Electron's net module) and
+ * Node's socket errors.
+ */
+export function isNetworkError(err: unknown): boolean {
+  const m = String((err as Error)?.message ?? err);
+  return /net::ERR_(NETWORK_CHANGED|INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|ADDRESS_UNREACHABLE|NETWORK_IO_SUSPENDED|NETWORK_ACCESS_DENIED|TIMED_OUT|CONNECTION_(RESET|REFUSED|CLOSED|ABORTED|FAILED|TIMED_OUT)|PROXY_CONNECTION_FAILED|SSL_PROTOCOL_ERROR)|\b(ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ENETDOWN)\b|socket hang up/.test(m);
+}
 export const RELEASES = "https://github.com/tiennt235/aven/releases";
 /** Published releases, newest first (public repo: no token). */
 export const RELEASES_API = "https://api.github.com/repos/tiennt235/aven/releases?per_page=30";
@@ -251,7 +271,14 @@ export class Updater {
   private first: ReturnType<typeof setTimeout> | null = null;
   private every: ReturnType<typeof setInterval> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
+  private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   private checking = false;
+  /** Network failures in a row; picks the next delay in NETWORK_RETRY_MS. */
+  private netFailures = 0;
+  /** Set by fail() during a check: the check did not get an answer. */
+  private checkFailed: Error | null = null;
+  /** The last check failed (any reason): a wake checks again. */
+  private lastFailed = false;
   /** Set by a check that found a release with no update file. */
   private pending: string | null = null;
   /** During the fallback check: errors are logged, not shown. */
@@ -306,7 +333,25 @@ export class Updater {
     if (this.first) clearTimeout(this.first);
     if (this.every) clearInterval(this.every);
     if (this.retry) clearTimeout(this.retry);
-    this.first = this.every = this.retry = null;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.first = this.every = this.retry = this.wakeTimer = null;
+  }
+
+  /**
+   * The computer woke or was unlocked. The periodic timer may fire before the
+   * network is back (or not for hours), so check once the network has had a
+   * moment, when the last good check is old or the last one failed.
+   */
+  wake(reason: string): void {
+    if (this.status.state === "unsupported" || !this.d.settings.get().autoUpdate) return;
+    const age = this.lastChecked === null ? Infinity : this.now() - this.lastChecked;
+    if (!this.lastFailed && age < WAKE_MIN_AGE_MS) return;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.d.log?.(`${reason}: checking in ${Math.round(WAKE_CHECK_MS / 1000)} s`);
+    this.wakeTimer = setTimeout(() => {
+      this.wakeTimer = null;
+      void this.check();
+    }, WAKE_CHECK_MS);
   }
 
   handle(c: UpdateCommand): void {
@@ -329,6 +374,7 @@ export class Updater {
     if (this.status.state === "ready" || this.dl) return;
     this.checking = true;
     this.pending = null;
+    this.checkFailed = null;
     if (this.retry) clearTimeout(this.retry);
     this.retry = null;
     this.set({ state: "checking" });
@@ -341,7 +387,16 @@ export class Updater {
       if (this.pending) await this.whilePublishing(this.pending);
     } finally {
       this.checking = false;
-      this.lastChecked = this.now();
+      const err = this.checkFailed;
+      this.checkFailed = null;
+      this.lastFailed = err !== null;
+      // "Last checked" is the last check that got an answer, so a stuck updater shows.
+      if (!err) {
+        this.lastChecked = this.now();
+        this.netFailures = 0;
+      } else if (isNetworkError(err)) {
+        this.retryAfterNetwork();
+      }
       // checkForUpdates can resolve without an event (e.g. updater inactive).
       if (this.status.state === "checking") this.status = { state: "none" };
       this.emit();
@@ -382,6 +437,19 @@ export class Updater {
     if (!this.d.settings.get().autoUpdate) return;
     this.first = setTimeout(() => void this.check(), this.d.firstCheckMs ?? FIRST_CHECK_MS);
     this.every = setInterval(() => void this.check(), CHECK_EVERY_MS);
+  }
+
+  /** A check failed on the network: try again soon, a few times, before leaving it to the periodic check. */
+  private retryAfterNetwork(): void {
+    if (!this.d.settings.get().autoUpdate || this.retry) return;
+    const delay = NETWORK_RETRY_MS[this.netFailures];
+    this.netFailures++;
+    if (delay === undefined) {
+      this.d.log?.("network still failing; next try at the periodic check");
+      return;
+    }
+    this.d.log?.(`network error; checking again in ${delay >= 60_000 ? `${delay / 60_000} min` : `${delay / 1000} s`}`);
+    this.retry = setTimeout(() => void this.check(), delay);
   }
 
   /** The newest release has no update file yet: try the one before it, and again later. */
@@ -522,6 +590,7 @@ export class Updater {
       this.pending = tag;
       return;
     }
+    if (this.checking && !this.dl) this.checkFailed = err;
     const dl = this.dl;
     if (dl) {
       // Mid-download: the version stays, so Retry and the card can name it.

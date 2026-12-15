@@ -97,7 +97,7 @@ export interface UpdateView {
   channel: UpdateChannel;
   /** Check on launch and every 4 hours. */
   auto: boolean;
-  /** Unix ms of the last finished check, null before the first. */
+  /** Unix ms of the last check that got an answer (a failed one does not count), null before the first. */
   lastChecked: number | null;
 }
 

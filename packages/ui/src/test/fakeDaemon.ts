@@ -1173,10 +1173,18 @@ export class FakeDaemon {
       case "cloneProject":
         this.clone(c, f.id, x.value);
         return undefined;
-      case "removeProject":
+      case "removeProject": {
+        if (!this.projects.has(x.value.projectId)) throw new Fail(ErrorCode.NOT_FOUND, `project "${x.value.projectId}" not found`);
+        // Like the daemon: the worktree records go too; nothing on disk is touched.
+        for (const w of [...this.worktrees.values()]) {
+          if (w.projectId !== x.value.projectId) continue;
+          this.worktrees.delete(w.id);
+          this.emit({ case: "worktreeRemoved", value: w.id });
+        }
         this.projects.delete(x.value.projectId);
         this.emit({ case: "projectRemoved", value: x.value.projectId });
         return ok;
+      }
       case "getProjectSetup":
         return { case: "projectSetup", value: this.projectSetup(x.value.projectId) };
       case "setProjectSetupScript": {

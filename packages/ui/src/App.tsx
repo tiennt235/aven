@@ -34,7 +34,7 @@ import { forwardNotice, hostReachable, isExternal, isOpenable, isWebUrl, reachFr
 import type { Connection } from "./connection.js";
 import { Fleet, HOST, remoteLink } from "./fleet.js";
 import { transferInto, type DragPayload, type FileEnv, type HostFiles } from "./fileEnv.js";
-import { DeleteWorktreeDialog, type PickDirectory } from "./forms.js";
+import { DeleteWorktreeDialog, RemoveProjectDialog, type PickDirectory } from "./forms.js";
 import { Home, needsLabel, needsYou, shownEntries } from "./home/Home.js";
 import { MachinesPage } from "./MachinesPage.js";
 import { ProjectsPage } from "./ProjectsPage.js";
@@ -175,6 +175,8 @@ export function App({
   const [revealRequest, setRevealRequest] = useState<{ path: string; seq: number } | null>(null);
   /** The worktree whose Delete worktree dialog is open (sidebar row menu, palette). */
   const [deleting, setDeleting] = useState<{ machine: string; worktreeId: string } | null>(null);
+  /** The project whose Remove from Aven dialog is open (sidebar project row menu). */
+  const [removingProject, setRemovingProject] = useState<{ machine: string; projectId: string } | null>(null);
   /** Cmd/Ctrl+P or Cmd/Ctrl+Shift+F: the Files tab's search box should take focus. */
   const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null);
   const searchHandled = useCallback(() => setSearchRequest(null), []);
@@ -929,6 +931,7 @@ export function App({
         inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
         onCopyPath={copyUrl}
         onDeleteWorktree={(w) => setDeleting({ machine, worktreeId: w.id })}
+        onRemoveProject={(p) => setRemovingProject({ machine, projectId: p.id })}
         bots={runningBots(shownEntries(entries))}
         onStopBot={stopBot}
         update={updates ? <UpdatePill host={updates} view={updateView} collapsed={nav.collapsed} /> : null}
@@ -1340,6 +1343,33 @@ export function App({
                 setDeleting(null);
                 if (view.kind === "worktree" && view.worktreeId === w.id && machine === deleting.machine) setView({ kind: "home" });
                 toast({ text: `Deleted worktree ${name}` });
+              }}
+            />
+          );
+        })()
+      ) : null}
+      {removingProject && fleet.has(removingProject.machine) ? (
+        (() => {
+          const on = removingProject.machine;
+          const st = fleet.store(on);
+          const p = st.getState().projects.get(removingProject.projectId);
+          if (!p) return null;
+          return (
+            <RemoveProjectDialog
+              store={st}
+              project={p}
+              onCancel={() => setRemovingProject(null)}
+              onError={(e) => {
+                setRemovingProject(null);
+                toast({ text: `Could not remove ${p.name} from Aven: ${describeError(e)}`, bad: true });
+              }}
+              onRemoved={(worktreeIds) => {
+                setRemovingProject(null);
+                if (machine === on) {
+                  const off = (view.kind === "worktree" && worktreeIds.includes(view.worktreeId)) || (view.kind === "graph" && view.projectId === p.id);
+                  if (off) setView({ kind: "home" });
+                }
+                toast({ text: `Removed ${p.name} from Aven; its folder stays on disk` });
               }}
             />
           );

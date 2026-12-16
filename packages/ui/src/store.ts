@@ -247,6 +247,16 @@ export class Store {
     return this.added(await this.need().createProject({ name, parentDir }));
   }
 
+  /**
+   * Forgets a project and its worktree records (remove_project); its folders
+   * and files stay on disk. Drops them here without waiting for the events.
+   */
+  async removeProject(projectId: string): Promise<void> {
+    await this.need().removeProject(projectId);
+    for (const w of [...this.state.worktrees.values()]) if (w.projectId === projectId) this.drop("worktrees", w.id);
+    this.drop("projects", projectId);
+  }
+
   private async added(p: Project): Promise<Project> {
     this.put("projects", p);
     await this.reload("worktrees", (c) => c.listWorktrees(p.id), (w) => w.projectId === p.id).catch(() => {});

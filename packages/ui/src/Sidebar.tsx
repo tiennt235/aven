@@ -23,6 +23,7 @@ import { describeError } from "./errors.js";
 import { connectFailed, HOST, remoteLink, type RemoteLink } from "./fleet.js";
 import { ProjectIcon } from "./projectIcon/index.js";
 import { useAddProject } from "./addProject/context.js";
+import { useOpenProjectSetup } from "./create/ProjectSetup.js";
 import { Icon, ICON } from "./icons.js";
 import { machineDot, machineStateText } from "./machines.js";
 import { agentStatusText, worktreeBranch, worktreeLabel } from "./model.js";
@@ -69,6 +70,7 @@ export function Sidebar({
   update,
   onCopyPath,
   onDeleteWorktree,
+  onRemoveProject,
   bots = [],
   onStopBot,
 }: {
@@ -96,6 +98,8 @@ export function Sidebar({
   onCopyPath?: (path: string) => void;
   /** A worktree row's "Delete worktree…" (not for a main checkout): the confirm dialog. */
   onDeleteWorktree?: ((w: Worktree) => void) | undefined;
+  /** A project row's "Remove from Aven…": the confirm dialog (the folder stays on disk). */
+  onRemoveProject?: ((p: Project) => void) | undefined;
   /** Running bots of every machine, listed under Agents (runningBots). */
   bots?: BotEntry[];
   /** A bot row's Stop; rejects with why not. */
@@ -158,13 +162,13 @@ export function Sidebar({
               nav={nav}
               active={dest === "projects"}
               onClick={() => go("projects")}
-              flyout={<ProjectTree nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />}
+              flyout={<ProjectTree nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} onRemoveProject={onRemoveProject} />}
             />
           ) : null}
         </nav>
         {collapsed && state ? <RailProjects state={state} view={view} machineName={machineName} onView={onView} /> : null}
         {collapsed ? null : (
-          <ProjectsSection nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
+          <ProjectsSection nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} onRemoveProject={onRemoveProject} />
         )}
       </div>
       {onDropPath ? <DropTargets hostState={hostState} status={status} machineLabel={machineLabel} onDropPath={onDropPath} /> : null}
@@ -385,6 +389,7 @@ function ProjectsSection({
   onView,
   onCopyPath,
   onDeleteWorktree,
+  onRemoveProject,
 }: {
   nav: Nav;
   store: Store | null;
@@ -394,6 +399,7 @@ function ProjectsSection({
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
   onDeleteWorktree?: ((w: Worktree) => void) | undefined;
+  onRemoveProject?: ((p: Project) => void) | undefined;
 }) {
   const addProject = useAddProject();
   return (
@@ -411,7 +417,7 @@ function ProjectsSection({
         </h2>
         <IconButton icon={Plus} label="Add project" onClick={() => addProject(nav.machine)} />
       </div>
-      <ProjectTree nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} />
+      <ProjectTree nav={nav} store={store} state={state} conn={conn} machineName={machineName} onView={onView} onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree} onRemoveProject={onRemoveProject} />
     </section>
   );
 }
@@ -476,6 +482,7 @@ function ProjectTree({
   onView,
   onCopyPath,
   onDeleteWorktree,
+  onRemoveProject,
 }: {
   nav: Nav;
   store: Store | null;
@@ -485,6 +492,7 @@ function ProjectTree({
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
   onDeleteWorktree?: ((w: Worktree) => void) | undefined;
+  onRemoveProject?: ((p: Project) => void) | undefined;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const roving = useRoving(list, TREE_ROW);
@@ -519,7 +527,10 @@ function ProjectTree({
             open={!nav.isProjectClosed(nav.machine, p.id)}
             onToggle={() => nav.toggleProject(nav.machine, p.id)}
             onView={onView}
-            onCopyPath={onCopyPath} onDeleteWorktree={onDeleteWorktree}
+            machine={nav.machine}
+            onCopyPath={onCopyPath}
+            onDeleteWorktree={onDeleteWorktree}
+            onRemoveProject={onRemoveProject}
             connected={connected}
           />
         ))}
@@ -538,8 +549,10 @@ function ProjectNode({
   open,
   onToggle,
   onView,
+  machine,
   onCopyPath,
   onDeleteWorktree,
+  onRemoveProject,
   connected,
 }: {
   store: Store;
@@ -553,9 +566,14 @@ function ProjectNode({
   onView: (v: View) => void;
   onCopyPath?: ((path: string) => void) | undefined;
   onDeleteWorktree?: ((w: Worktree) => void) | undefined;
+  onRemoveProject?: ((p: Project) => void) | undefined;
+  /** The machine the tree is for (the project's setup script). */
+  machine: string;
   connected: boolean;
 }) {
   const [creating, setCreating] = useState(false);
+  const [projectMenu, setProjectMenu] = useState<{ x: number; y: number; row: HTMLElement } | null>(null);
+  const openSetup = useOpenProjectSetup();
   const [stopError, setStopError] = useState<string | null>(null);
   // Workers' worktrees sit under the worktree whose agent started them (orchestration/nesting.ts).
   const entries = visibleEntries(worktreeTree(state, project.id), () => false);
@@ -567,7 +585,24 @@ function ProjectNode({
   return (
     <li>
       <div className="project-row">
-        <button type="button" className="nav-row project" data-rk={`p:${project.id}`} aria-expanded={open} title={project.path} onClick={onToggle}>
+        <button
+          type="button"
+          className="nav-row project"
+          data-rk={`p:${project.id}`}
+          aria-expanded={open}
+          title={project.path}
+          onClick={onToggle}
+          onContextMenu={(ev) => {
+            ev.preventDefault();
+            setProjectMenu({ ...menuPoint(ev), row: ev.currentTarget });
+          }}
+          onKeyDown={(ev) => {
+            if (!((ev.shiftKey && ev.key === "F10") || ev.key === "ContextMenu")) return;
+            ev.preventDefault();
+            const r = ev.currentTarget.getBoundingClientRect();
+            setProjectMenu({ x: r.left + 24, y: r.bottom, row: ev.currentTarget });
+          }}
+        >
           <span className={`caret ${open ? "open" : ""}`} aria-hidden>
             <Icon icon={ChevronRight} size={ICON.sm} />
           </span>
@@ -661,6 +696,26 @@ function ProjectNode({
           ) : null}
           {entries.length === 0 ? <li className="quiet indent">No worktrees listed.</li> : null}
         </ul>
+      ) : null}
+      {projectMenu ? (
+        <ContextMenu x={projectMenu.x} y={projectMenu.y} label={`Project ${project.name}`} onClose={() => (setProjectMenu(null), projectMenu.row.focus())}>
+          <MenuItem disabled={!connected} onClick={() => (setProjectMenu(null), setCreating(true))}>
+            New worktree…
+          </MenuItem>
+          <MenuItem onClick={() => (setProjectMenu(null), onView({ kind: "graph", projectId: project.id }))}>Open graph</MenuItem>
+          <MenuItem onClick={() => (setProjectMenu(null), openSetup(machine, project.id))}>Setup script…</MenuItem>
+          <MenuItem disabled={!onCopyPath} onClick={() => (setProjectMenu(null), onCopyPath?.(project.path), projectMenu.row.focus())}>
+            Copy path
+          </MenuItem>
+          {onRemoveProject ? (
+            <>
+              <MenuSeparator />
+              <MenuItem className="danger" disabled={!connected} title="Aven forgets the project; its folder and files stay on disk" onClick={() => (setProjectMenu(null), onRemoveProject(project))}>
+                Remove from Aven…
+              </MenuItem>
+            </>
+          ) : null}
+        </ContextMenu>
       ) : null}
       {menu ? (
         <ContextMenu x={menu.x} y={menu.y} label={`Worktree ${worktreeLabel(menu.w, project.name)}`} onClose={() => (setMenu(null), menu.row.focus())}>

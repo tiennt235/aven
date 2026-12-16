@@ -22,6 +22,7 @@ import { ctrlChar, keyBytes, type BarKey } from "./terminalKeys.js";
 import { TerminalLink } from "./terminalLink.js";
 import { attachLinks, useLinkMenu } from "./TerminalLinkMenu.js";
 import { atlasChanged, redrawTerminals, registerTerminal } from "./terminalRedraw.js";
+import { plainGlyphs } from "./terminalGlyphs.js";
 import {
   browserClipboardHasImage,
   formatBytes,
@@ -290,11 +291,13 @@ export function TerminalPane({
     };
     renderers.current(start);
 
+    const glyphs = plainGlyphs();
     const l = new TerminalLink(session.id, {
       // Chunks go straight to xterm: it parses them as they come (UTF-8 and
       // escape sequences may span chunks, synchronized output DEC 2026
       // included) and paints at most once per animation frame.
-      output: (d) => t.write(d),
+      // Claude Code's ⏺ would draw as the color emoji: a plain ● instead (terminalGlyphs.ts).
+      output: (d) => t.write(glyphs(d)),
       exited: (code) => setStreamExit(code),
       status: setMessage,
     });

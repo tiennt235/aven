@@ -44,7 +44,7 @@ describe("startup while a remote machine connects", () => {
     expect(within(main()).queryByRole("region", { name: "Needs you" })).toBeNull();
 
     act(() => host.setMachineState(m.id, MachineState.CONNECTED));
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("perf"));
+    await waitFor(() => expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toBe("perf"));
     expect(main().classList.contains("flush")).toBe(true);
   });
 

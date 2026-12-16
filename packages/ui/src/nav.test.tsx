@@ -27,7 +27,7 @@ const press = (init: KeyboardEventInit) => fireEvent.keyDown(window, init);
 const destinations = () => within(sidebar()).getByRole("navigation", { name: "Main" });
 const h1 = () => within(main()).queryByRole("heading", { level: 1 })?.textContent;
 /** The worktree shown: its header's title. */
-const shownWorktree = () => document.querySelector(".worktree-view > h1")?.textContent;
+const shownWorktree = () => document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent;
 /** The open worktree's facts: its sidebar row's tooltip (label, branch, path · sha). */
 const shownFacts = () => document.querySelector('.sidebar [aria-current="page"]')?.getAttribute("title") ?? "";
 

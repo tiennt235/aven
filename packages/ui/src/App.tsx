@@ -2,7 +2,7 @@ import { TelegramSettings } from "./telegram/TelegramSettings.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { machineUpgradedText } from "./machines.js";
 import { IconButton } from "./primitives/IconButton.js";
-import { AgentStatus, MachineState, type AgentProfile, type Project, type UrlOpenRequested } from "@aven/protocol";
+import { AgentStatus, MachineState, type AgentProfile, type Project, type UrlOpenRequested, type Worktree } from "@aven/protocol";
 import { AgentsPage } from "./AgentsPage.js";
 import { AgentClis } from "./agents/AgentClis.js";
 import { AgentTemplates } from "./profiles/AgentTemplates.js";
@@ -24,7 +24,8 @@ import { PortsPanel, PortsStrip } from "./PortsPanel.js";
 import { ForwardPortDialog } from "./forwards.js";
 import { ForwardsCard } from "./home/HomeForwards.js";
 import { getSettings } from "./settings.js";
-import type { StoreState } from "./store.js";
+import type { Store, StoreState } from "./store.js";
+import { nextKept, noKept, type Kept } from "./keptViews.js";
 import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
 import { DaemonBanner, DaemonWaiting, liveSessions, UpdateCard, UpdatePill, upgradeToast, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
@@ -880,6 +881,204 @@ export function App({
     copyText: (text) => (copyText ?? ((t: string) => navigator.clipboard.writeText(t)))(text),
   };
 
+  // Worktree views stay mounted after the user leaves them (keptViews.ts): the most recent few, hidden, so coming
+  // back shows the terminals as they were, with no replay from the daemon. Only the shown one is active.
+  const currentKey = showWorktree && worktree ? `${machine}/${worktree.id}` : null;
+  const splitKey = (key: string): [string, string] => {
+    const i = key.lastIndexOf("/");
+    return [key.slice(0, i), key.slice(i + 1)];
+  };
+  const keptRef = useRef<Kept>(noKept);
+  keptRef.current = nextKept(keptRef.current, currentKey, (key) => {
+    const [m, id] = splitKey(key);
+    return fleet.has(m) && !!entries.find((e) => e.id === m)?.state.worktrees.has(id);
+  });
+  /** The last git change count each kept worktree saw while shown: its diff tabs refetch only when it is shown again. */
+  const gitSeqs = useRef(new Map<string, number>());
+  if (currentKey) gitSeqs.current.set(currentKey, git.seq);
+  for (const k of gitSeqs.current.keys()) if (!keptRef.current.order.includes(k)) gitSeqs.current.delete(k);
+
+  /**
+   * One worktree view. Hidden ones (active false) keep their terminals and editors but have no panel, browser
+   * pane, shortcuts or focus, and their tab changes are remembered without opening the worktree.
+   */
+  const renderWorktree = (key: string, m: string, wtStore: Store, st: StoreState, wt: Worktree, active: boolean) => {
+    const shown = active && worktree && store && state ? { worktree, store, state } : null;
+    return (
+      <WorktreeView
+        key={key}
+        active={active}
+        store={wtStore}
+        state={st}
+        worktree={wt}
+        project={st.projects.get(wt.projectId)}
+        layoutKey={key}
+        machine={{ name: machineLabel(m), host: m === HOST }}
+        onOpenElsewhere={(other, id) => openSession(m, other, id)}
+        activeSessionId={tabs[key]}
+        onActivate={(id) => {
+          updateFileTabs(key, (t) => activateFile(t, null));
+          if (active) openSession(m, wt.id, id);
+          else nav.rememberTab(m, wt.id, id);
+        }}
+        fileTabs={fileTabs[key] ?? noFileTabs}
+        fileActions={{
+          activate: (p) => updateFileTabs(key, (t) => activateFile(t, p)),
+          pin: (p) => updateFileTabs(key, (t) => pinFile(t, p)),
+          close: (p) => updateFileTabs(key, (t) => closeFile(t, p)),
+        }}
+        renderFile={(tab, visible, control) =>
+          tab.diff ? (
+            <DiffView
+              key={tab.path}
+              client={st.client}
+              worktreeId={wt.id}
+              worktreePath={wt.path}
+              spec={tab.diff}
+              seq={active ? git.seq : (gitSeqs.current.get(key) ?? 0)}
+              onOpenFile={tab.diff.status === "D" ? undefined : () => updateFileTabs(key, (t) => openFile(t, joinPath(wt.path, tab.diff!.path), { preview: false, focus: true }))}
+              onReveal={() => {
+                const p = joinPath(wt.path, tab.diff!.path);
+                showFiles(tab.diff!.status === "D" ? parentPath(p) : p);
+              }}
+            />
+          ) : (
+            <FileViewer
+              key={tab.path}
+              env={env}
+              machine={m}
+              path={tab.path}
+              reveal={tab.reveal}
+              autoFocus={tab.focus && visible}
+              control={control}
+              onDirty={(d) => updateFileTabs(key, (t) => setDirty(t, tab.path, d))}
+            />
+          )
+        }
+        {...(shown ? shownProps(shown.worktree, shown.store, shown.state) : {})}
+      />
+    );
+  };
+  /** The shown worktree's panel, browser pane and terminal actions. */
+  const shownProps = (worktree: Worktree, store: Store, state: StoreState) => ({
+    panelOpen: nav.panel.open && !assistantColumn,
+    panelSheet: nav.panel.sheet,
+    onTogglePanel: togglePanel,
+    panel: (
+      <WorktreePanel
+        tab={nav.panel.tab}
+        onTab={nav.setPanelTab}
+        width={nav.panel.width}
+        onWidth={nav.setPanelWidth}
+        sheet={nav.panel.sheet}
+        onClose={() => nav.setPanelOpen(false)}
+        portsCount={new Set((state.ports ?? []).filter((p) => p.worktreeId === worktree.id).map((p) => p.port)).size}
+        changesCount={git.data ? changedPaths(git.data) : null}
+        scope={{ worktree: worktreeLabel(worktree, project?.name), project: project?.name ?? "project", machine: machineLabel(machine) }}
+        files={
+          <PanelFiles
+            key={`${machine}/${worktree.id}`}
+            env={env}
+            machine={machine}
+            worktree={worktree}
+            activePath={fileTabs[`${machine}/${worktree.id}`]?.active ?? null}
+            onOpen={(p, how) => {
+              updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, p, how));
+              // A sheet covers the file: get it out of the way.
+              if (nav.panel.sheet) nav.setPanelOpen(false);
+            }}
+            reveal={revealRequest}
+            onMoved={(from, to) => updateFileTabs(`${machine}/${worktree.id}`, (t) => movePath(t, from, to))}
+            onCopy={(text, what) => copy(text, what)}
+            request={searchRequest}
+            onRequestHandled={searchHandled}
+          />
+        }
+        changes={
+          <ChangesPanel
+            git={git}
+            actions={gitActionsFor}
+            draftKey={`${machine}/${worktree.id}`}
+            activeKey={fileTabs[`${machine}/${worktree.id}`]?.active ?? null}
+            onOpen={(spec, preview) => {
+              openDiff(spec, preview);
+              if (nav.panel.sheet) nav.setPanelOpen(false);
+            }}
+          />
+        }
+        pr={
+          <PrPanel
+            store={store}
+            state={state}
+            worktree={worktree}
+            onActivate={(id) => openSession(machine, worktree.id, id)}
+            fallback={
+              <EmptyState>
+                {worktree.branch ? (
+                  <>
+                    No pull request for <code>{worktree.branch}</code>. Pull requests show here once the branch has one on GitHub.
+                  </>
+                ) : (
+                  "No pull request: HEAD is detached, so there is no branch to track."
+                )}
+              </EmptyState>
+            }
+          />
+        }
+        ports={
+          <PortsStrip
+            hostStore={fleet.host}
+            hostState={hostState}
+            state={state}
+            machine={machine}
+            machineName={machineLabel(machine)}
+            worktree={worktree}
+            onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
+            onCopyUrl={copyUrl}
+          />
+        }
+        portsFoot={
+          <button type="button" className="btn ghost small-btn ctx-foot-link" title={`All ports on ${machineLabel(machine)}, on the Machines page`} onClick={() => nav.selectMachine(machine, { kind: "machines" })}>
+            <Icon icon={Network} size={ICON.sm} />
+            <span className="ellipsis">All ports on {machineLabel(machine)}</span>
+          </button>
+        }
+        info={
+          <InfoPanel
+            client={state.client}
+            worktree={worktree}
+            projectName={project?.name ?? "—"}
+            machineName={machineLabel(machine)}
+            git={git}
+            onChanges={() => nav.setPanelTab("changes")}
+            onCopy={(text, what) => copy(text, what)}
+          />
+        }
+      />
+    ),
+    browserOpen: pane?.open ?? false,
+    onBrowserTab: () => void panes.openTab(paneKey, ""),
+    onDistill: (text: string, sessionId: string) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine, sessionId }),
+    onAskAven: askAboutSelection,
+    browser: (
+      pane ? (
+        <BrowserPane
+          panes={panes}
+          paneKey={paneKey}
+          pane={pane}
+          machine={machine}
+          machineLabel={machineLabel(machine)}
+          worktree={worktree}
+          store={store}
+          state={state}
+          hostStore={fleet.host}
+          cdpSocket={cdpSocket}
+        />
+      ) : null
+    ),
+  });
+
+
   return (
     <AddProjectContext.Provider value={openAddProject}>
     <AvatarClientContext.Provider value={hostState.client}>
@@ -947,6 +1146,12 @@ export function App({
           remoteStale={!!state && state.listed.size > 0}
         />
         {daemonHost ? <DaemonBanner host={daemonHost} notice={daemonNotice} /> : null}
+        {keptRef.current.order.map((key) => {
+          const [m, id] = splitKey(key);
+          const st = entries.find((e) => e.id === m)?.state;
+          const wt = st?.worktrees.get(id);
+          return st && wt && fleet.has(m) ? renderWorktree(key, m, fleet.store(m), st, wt, key === currentKey) : null;
+        })}
         {view.kind === "bot" ? (
           <BotView
             key={`${view.machine}/${view.agentId}`}
@@ -968,172 +1173,7 @@ export function App({
             onOpenWorktree={(id) => go({ kind: "worktree", worktreeId: id })}
             onOpenSession={(wt, id) => openSession(machine, wt, id)}
           />
-        ) : showWorktree && worktree && store && state ? (
-          <WorktreeView
-            key={`${machine}/${worktree.id}`}
-            store={store}
-            state={state}
-            worktree={worktree}
-            project={state.projects.get(worktree.projectId)}
-            layoutKey={`${machine}/${worktree.id}`}
-            machine={{ name: machineLabel(machine), host: machine === HOST }}
-            onOpenElsewhere={(wt, id) => openSession(machine, wt, id)}
-            activeSessionId={tabs[`${machine}/${worktree.id}`]}
-            onActivate={(id) => {
-              updateFileTabs(`${machine}/${worktree.id}`, (t) => activateFile(t, null));
-              openSession(machine, worktree.id, id);
-            }}
-            fileTabs={fileTabs[`${machine}/${worktree.id}`] ?? noFileTabs}
-            fileActions={{
-              activate: (p) => updateFileTabs(`${machine}/${worktree.id}`, (t) => activateFile(t, p)),
-              pin: (p) => updateFileTabs(`${machine}/${worktree.id}`, (t) => pinFile(t, p)),
-              close: (p) => updateFileTabs(`${machine}/${worktree.id}`, (t) => closeFile(t, p)),
-            }}
-            renderFile={(tab, visible, control) =>
-              tab.diff ? (
-                <DiffView
-                  key={tab.path}
-                  client={state.client}
-                  worktreeId={worktree.id}
-                  worktreePath={worktree.path}
-                  spec={tab.diff}
-                  seq={git.seq}
-                  onOpenFile={tab.diff.status === "D" ? undefined : () => updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, joinPath(worktree.path, tab.diff!.path), { preview: false, focus: true }))}
-                  onReveal={() => {
-                    const p = joinPath(worktree.path, tab.diff!.path);
-                    showFiles(tab.diff!.status === "D" ? parentPath(p) : p);
-                  }}
-                />
-              ) : (
-              <FileViewer
-                key={tab.path}
-                env={env}
-                machine={machine}
-                path={tab.path}
-                reveal={tab.reveal}
-                autoFocus={tab.focus && visible}
-                control={control}
-                onDirty={(d) => updateFileTabs(`${machine}/${worktree.id}`, (t) => setDirty(t, tab.path, d))}
-              />
-              )
-            }
-            panelOpen={nav.panel.open && !assistantColumn}
-            panelSheet={nav.panel.sheet}
-            onTogglePanel={togglePanel}
-            panel={
-              <WorktreePanel
-                tab={nav.panel.tab}
-                onTab={nav.setPanelTab}
-                width={nav.panel.width}
-                onWidth={nav.setPanelWidth}
-                sheet={nav.panel.sheet}
-                onClose={() => nav.setPanelOpen(false)}
-                portsCount={new Set((state.ports ?? []).filter((p) => p.worktreeId === worktree.id).map((p) => p.port)).size}
-                changesCount={git.data ? changedPaths(git.data) : null}
-                scope={{ worktree: worktreeLabel(worktree, project?.name), project: project?.name ?? "project", machine: machineLabel(machine) }}
-                files={
-                  <PanelFiles
-                    key={`${machine}/${worktree.id}`}
-                    env={env}
-                    machine={machine}
-                    worktree={worktree}
-                    activePath={fileTabs[`${machine}/${worktree.id}`]?.active ?? null}
-                    onOpen={(p, how) => {
-                      updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, p, how));
-                      // A sheet covers the file: get it out of the way.
-                      if (nav.panel.sheet) nav.setPanelOpen(false);
-                    }}
-                    reveal={revealRequest}
-                    onMoved={(from, to) => updateFileTabs(`${machine}/${worktree.id}`, (t) => movePath(t, from, to))}
-                    onCopy={(text, what) => copy(text, what)}
-                    request={searchRequest}
-                    onRequestHandled={searchHandled}
-                  />
-                }
-                changes={
-                  <ChangesPanel
-                    git={git}
-                    actions={gitActionsFor}
-                    draftKey={`${machine}/${worktree.id}`}
-                    activeKey={fileTabs[`${machine}/${worktree.id}`]?.active ?? null}
-                    onOpen={(spec, preview) => {
-                      openDiff(spec, preview);
-                      if (nav.panel.sheet) nav.setPanelOpen(false);
-                    }}
-                  />
-                }
-                pr={
-                  <PrPanel
-                    store={store}
-                    state={state}
-                    worktree={worktree}
-                    onActivate={(id) => openSession(machine, worktree.id, id)}
-                    fallback={
-                      <EmptyState>
-                        {worktree.branch ? (
-                          <>
-                            No pull request for <code>{worktree.branch}</code>. Pull requests show here once the branch has one on GitHub.
-                          </>
-                        ) : (
-                          "No pull request: HEAD is detached, so there is no branch to track."
-                        )}
-                      </EmptyState>
-                    }
-                  />
-                }
-                ports={
-                  <PortsStrip
-                    hostStore={fleet.host}
-                    hostState={hostState}
-                    state={state}
-                    machine={machine}
-                    machineName={machineLabel(machine)}
-                    worktree={worktree}
-                    onOpenUrl={(url, wt) => openUrl(machine, url, wt)}
-                    onCopyUrl={copyUrl}
-                  />
-                }
-                portsFoot={
-                  <button type="button" className="btn ghost small-btn ctx-foot-link" title={`All ports on ${machineLabel(machine)}, on the Machines page`} onClick={() => nav.selectMachine(machine, { kind: "machines" })}>
-                    <Icon icon={Network} size={ICON.sm} />
-                    <span className="ellipsis">All ports on {machineLabel(machine)}</span>
-                  </button>
-                }
-                info={
-                  <InfoPanel
-                    client={state.client}
-                    worktree={worktree}
-                    projectName={project?.name ?? "—"}
-                    machineName={machineLabel(machine)}
-                    git={git}
-                    onChanges={() => nav.setPanelTab("changes")}
-                    onCopy={(text, what) => copy(text, what)}
-                  />
-                }
-              />
-            }
-            browserOpen={pane?.open ?? false}
-            onBrowserTab={() => void panes.openTab(paneKey, "")}
-            onDistill={(text, sessionId) => openKnowledge({ kind: "terminal", text, worktreeId: worktree.id, machine, sessionId })}
-            onAskAven={askAboutSelection}
-            browser={
-              pane ? (
-                <BrowserPane
-                  panes={panes}
-                  paneKey={paneKey}
-                  pane={pane}
-                  machine={machine}
-                  machineLabel={machineLabel(machine)}
-                  worktree={worktree}
-                  store={store}
-                  state={state}
-                  hostStore={fleet.host}
-                  cdpSocket={cdpSocket}
-                />
-              ) : null
-            }
-          />
-        ) : (
+        ) : showWorktree ? null : (
           <>
             <header className="main-header">
               {view.kind === "projects" || view.kind === "agents" || view.kind === "knowledge" ? (

@@ -99,7 +99,7 @@ describe("Add project dialog", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect([...host.projects.values()].map((p) => p.path)).toEqual(["/home/dev/src/aven"]);
     // The new project's main checkout opens.
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("main"));
+    await waitFor(() => expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toBe("main"));
   });
 
   it("works from the keyboard: filter, arrows, Enter, Backspace, hidden toggle", async () => {
@@ -224,7 +224,7 @@ describe("Add project dialog", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(host.callsOf("createProject")).toEqual([expect.objectContaining({ name: "my-app", parentDir: "~/aven/projects" })]);
     expect([...host.projects.values()].map((p) => p.path)).toEqual(["/home/dev/aven/projects/my-app"]);
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("main"));
+    await waitFor(() => expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toBe("main"));
     // In the sidebar with its monogram.
     const row = within(sidebar()).getByText("my-app").closest("button")!;
     expect(row.querySelector("svg.project-icon text")?.textContent).toBe("MA");

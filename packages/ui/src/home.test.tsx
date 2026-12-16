@@ -63,7 +63,7 @@ describe("Home", () => {
     expect(items.map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual(["1", "2", "3"]);
 
     fireEvent.keyDown(window, { key: "1", code: "Digit1" });
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toBe("fix-login"));
     const tab = within(screen.getByRole("tablist", { name: "Terminals" })).getByRole("tab", { selected: true });
     expect(tab.closest(".tab")).toBeTruthy();
     expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
@@ -98,7 +98,7 @@ describe("Home", () => {
     expect(within(projects).queryByRole("region", { name: /^Projects on/ })).toBeNull();
     // It opens the main checkout.
     fireEvent.click(row);
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("main"));
+    await waitFor(() => expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toBe("main"));
   });
 
   it("groups by machine with a second machine connected", async () => {
@@ -166,8 +166,8 @@ describe("Home", () => {
     await screen.findByRole("tablist", { name: "Terminals" });
     fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
     await waitFor(() => expect(sessionRows()).toHaveLength(3));
-    // Leaving the worktree unmounts its terminals: nothing is open here now.
-    expect(within(sessions()).getByRole("row", { name: label }).textContent).toContain("detached");
+    // Leaving the worktree keeps its view mounted, hidden (keptViews.ts): its terminal is still open here.
+    expect(within(sessions()).getByRole("row", { name: label }).textContent).toContain("open here");
   });
 
   it("shows machine status and knowledge waiting", async () => {
@@ -277,7 +277,7 @@ describe("Projects page", () => {
     expect(wt.closest("tr")!.textContent).toContain("Fix the login redirect loop");
     expect(wt.closest("tr")!.textContent).toContain("changes requested");
     fireEvent.click(wt);
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("fix-login"));
+    await waitFor(() => expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toBe("fix-login"));
   });
 
   it("adds a project", async () => {

@@ -365,6 +365,12 @@ export function useNav() {
     else open();
   }, []);
 
+  /** A worktree's active tab changed while it is not shown (a kept, hidden view): remember it, go nowhere. */
+  const rememberTab = useCallback((machineId: string, worktreeId: string, sessionId: string) => {
+    const key = `${machineId}/${worktreeId}`;
+    setTabs((t) => (t[key] === sessionId ? t : { ...t, [key]: sessionId }));
+  }, []);
+
   /** Shows machine id's Home, or next (the Machines page keeps itself). */
   const selectMachine = useCallback((id: string, next: View = { kind: "home" }) => {
     const select = () => {
@@ -417,6 +423,7 @@ export function useNav() {
     tabs,
     lastWorktree,
     openWorktree,
+    rememberTab,
     selectMachine,
     narrow,
     collapsed: prefs.collapsed && !narrow,

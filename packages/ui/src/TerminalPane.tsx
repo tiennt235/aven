@@ -106,6 +106,10 @@ export function TerminalPane({
    */
   const claim = useRef<() => void>(() => {});
   const renderers = useRef<(s: Settings) => void>(() => {});
+  /** Shown or hidden: a pane hidden for GL_PARK_MS gives back its WebGL context and takes a new one when shown. */
+  const glShown = useRef<(shown: boolean) => void>(() => {});
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const remeasure = useRef<() => void>(() => {});
   const [message, setMessage] = useState<string | null>(null);
   // The key bar (TerminalKeyBar.tsx): on a touch screen while the terminal has focus. Ctrl is one-shot.
@@ -227,7 +231,22 @@ export function TerminalPane({
     let lig: ITerminalAddon | null = null;
     let ligWanted = false;
     let renderer: "webgl" | "dom" = "dom";
+    /**
+     * Chromium keeps about 16 WebGL contexts per page and drops the oldest past that, and with kept worktree
+     * views (keptViews.ts) there can be many more terminals than that. So a hidden terminal parks: after
+     * GL_PARK_MS hidden it disposes its WebGL addon (which frees the context) and loads a new one when shown;
+     * xterm keeps the buffer, so nothing is replayed. parked holds the loadGl argument to use then.
+     */
+    let parked: boolean | null = null;
+    let parkTimer: ReturnType<typeof setTimeout> | undefined;
+    /** The loadGl argument of the WebGL addon in use. */
+    let glAllow = false;
     const loadGl = (allowSoftware: boolean) => {
+      if (!visibleRef.current) {
+        // Hidden from the start (a background tab, a kept view): the context waits until it is shown.
+        parked = allowSoftware;
+        return;
+      }
       const reason = webglUnavailable(allowSoftware);
       if (reason) {
         logOnce(`WebGL renderer unavailable, using the DOM renderer: ${reason}`);
@@ -241,6 +260,8 @@ export function TerminalPane({
           a.dispose();
           if (gl === a) gl = null;
           renderer = "dom";
+          // Lost while hidden (most likely Chromium's context limit dropping the oldest): try again when shown.
+          if (!visibleRef.current) parked = allowSoftware;
           measure();
         });
         t.loadAddon(a);
@@ -248,6 +269,7 @@ export function TerminalPane({
         a.onRemoveTextureAtlasCanvas(() => atlasChanged());
         a.onChangeTextureAtlas(() => atlasChanged());
         gl = a;
+        glAllow = allowSoftware;
         renderer = "webgl";
         logOnce(`WebGL renderer on ${webglGpu() || "an unknown GPU"}`);
       } catch (e) {
@@ -262,6 +284,7 @@ export function TerminalPane({
       applied = key;
       gl?.dispose();
       gl = null;
+      parked = null;
       renderer = "dom";
       lig?.dispose();
       lig = null;
@@ -290,6 +313,29 @@ export function TerminalPane({
         });
     };
     renderers.current(start);
+    glShown.current = (shown) => {
+      clearTimeout(parkTimer);
+      parkTimer = undefined;
+      if (shown) {
+        if (parked === null || gl) return;
+        const allow = parked;
+        parked = null;
+        loadGl(allow);
+        measure();
+        // The visible effect fits and redraws next.
+        return;
+      }
+      if (!gl) return;
+      parkTimer = setTimeout(() => {
+        parkTimer = undefined;
+        if (!gl || visibleRef.current) return;
+        parked = glAllow;
+        gl.dispose();
+        gl = null;
+        renderer = "dom";
+        measure();
+      }, GL_PARK_MS);
+    };
 
     const glyphs = plainGlyphs();
     const l = new TerminalLink(session.id, {
@@ -470,6 +516,8 @@ export function TerminalPane({
       window.removeEventListener("focus", reclaim);
       document.removeEventListener("visibilitychange", reclaim);
       claim.current = () => {};
+      clearTimeout(parkTimer);
+      glShown.current = () => {};
       l.dispose();
       ligWanted = false;
       t.dispose();
@@ -504,6 +552,7 @@ export function TerminalPane({
 
   useEffect(() => {
     link.current?.setShown(visible);
+    glShown.current(visible);
     if (!visible) return;
     fit.current();
     claim.current();
@@ -670,6 +719,9 @@ export function TerminalPane({
     </div>
   );
 }
+
+/** How long a hidden terminal keeps its WebGL context: switching tabs or worktrees and back within it costs nothing. */
+export const GL_PARK_MS = 15_000;
 
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 const shortcut = isMac ? "⇧⌘D" : "Ctrl+Shift+D";

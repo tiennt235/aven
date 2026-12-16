@@ -228,7 +228,7 @@ describe("URLs from agents", () => {
     // The agent's worktree opens with the URL in a new embedded tab.
     await screen.findByRole("region", { name: "Browser" });
     expect(bh.of("create")).toEqual([[expect.any(String), url]]);
-    expect(document.querySelector(".worktree-view > h1")?.textContent).toContain(remoteWt.branch || "main");
+    expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toContain(remoteWt.branch || "main");
   });
 
   it("opens straight in the Aven browser when the setting says so, and leaves host URLs alone", async () => {

@@ -46,7 +46,7 @@ describe("project icons", () => {
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["aven", "my-tools", "notes"]);
     expect(buttons[2]!.querySelector("svg.project-icon")?.getAttribute("width")).toBe("20");
     fireEvent.click(buttons[0]!);
-    await waitFor(() => expect(document.querySelector(".worktree-view > h1")?.textContent).toBe("main"));
+    await waitFor(() => expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toBe("main"));
     expect(buttons[0]!.getAttribute("aria-current")).toBe("true");
     expect(aven.name).toBe("aven");
   });

@@ -84,6 +84,7 @@ export function WorktreeView({
   layoutKey,
   onOpenElsewhere,
   machine,
+  active: shownView = true,
 }: {
   store: Store;
   state: StoreState;
@@ -122,6 +123,12 @@ export function WorktreeView({
   onOpenElsewhere?: (worktreeId: string, sessionId: string) => void;
   /** The name of the machine this worktree is on and whether it is this computer (the saved-agent dialog's machine option). */
   machine?: { name: string; host: boolean };
+  /**
+   * The worktree is shown. A kept view (App keeps the last few mounted, keptViews.ts) is hidden with active
+   * false: its terminals keep their buffers and streams but are not visible, and it has no shortcuts, focus
+   * moves, menus or dialogs.
+   */
+  active?: boolean;
 }) {
   const [withProfile, setWithProfile] = useState(false);
   const labelOfKeyRef = useRef<(k: TabKey) => string>(() => "");
@@ -142,7 +149,7 @@ export function WorktreeView({
   // last tab while here leaves the area empty. Before paint, so the empty state does not flash.
   const openedWith = useRef(false);
   useLayoutEffect(() => {
-    if (openedWith.current || !state.listed.has("sessions") || !state.listed.has("agents")) return;
+    if (!shownView || openedWith.current || !state.listed.has("sessions") || !state.listed.has("agents")) return;
     openedWith.current = true;
     if (sessions.length > 0 || files.length > 0) return;
     const main = mainAgentSession(hiddenHere, state.agents);
@@ -238,11 +245,12 @@ export function WorktreeView({
   };
   useEffect(() => {
     const k = pendingFocus.current;
-    if (!k) return;
+    if (!k || !shownView) return;
     pendingFocus.current = null;
     focusKey(k);
   });
   const departure = useDepartures(all, closedHere.current, (s) => labelOf(s), rootEl, () => {
+    if (!shownView) return;
     const k = focusedGroup(layout).active;
     if (k) focusKey(k);
   });
@@ -426,6 +434,7 @@ export function WorktreeView({
   // Cmd/Ctrl+\ (split right), +Shift (down), +Alt+arrows (focus a group), +Alt+Shift+arrows (move the tab).
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
+    if (!shownView) return;
     const el = document.activeElement;
     if (el?.closest('[role="dialog"], [role="alertdialog"], .menu')) return;
     const s = groupShortcut(e, mac, Boolean(el?.closest(".xterm")), Boolean(el?.closest(".monaco-editor")));
@@ -754,14 +763,14 @@ export function WorktreeView({
             <TerminalPane
               client={state.client}
               session={s}
-              visible={visible && !chat}
+              visible={shownView && visible && !chat}
               focusOnShow={focused}
               onClose={() => close(s.id)}
               onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined}
               onAskAven={onAskAven ? (text) => onAskAven(text, s.id) : undefined}
             />
             {agent && chatSupported(agent.kind) ? (
-              <ChatView client={state.client} agent={agent} visible={visible && chat} focusOnShow={focused} agentLabel={labelOf(s)} />
+              <ChatView client={state.client} agent={agent} visible={shownView && visible && chat} focusOnShow={shownView && focused} agentLabel={labelOf(s)} />
             ) : null}
           </>
         );
@@ -770,21 +779,24 @@ export function WorktreeView({
     ...(renderFile
       ? files.map((t) => ({
           key: fileKey(t.path),
-          render: (visible: boolean) => (
+          render: (shown: boolean) => {
+            const visible = shownView && shown;
+            return (
             <div className="file-tab-pane" data-pane={fileKey(t.path)} hidden={!visible}>
               {renderFile(t, visible, control(t.path))}
             </div>
-          ),
+            );
+          },
         }))
       : []),
   ];
 
   return (
-    <div className="worktree-view" ref={rootEl}>
+    <div className="worktree-view" ref={rootEl} hidden={!shownView} data-worktree={worktree.id}>
       {/* No header row: the sidebar row's tooltip has the branch, path, sha and state; the strip ends in the actions. */}
       <h1 className="visually-hidden">{worktreeLabel(worktree, project?.name)}</h1>
 
-      {withPrompt ? (
+      {withPrompt && shownView ? (
         <Modal title={`Start agent in ${worktreeLabel(worktree, project?.name)}`} onClose={() => setWithPrompt(false)}>
           <StartAgentForm
             store={store}
@@ -803,7 +815,7 @@ export function WorktreeView({
           ) : null}
         </Modal>
       ) : null}
-      {withProfile && state.client ? (
+      {withProfile && shownView && state.client ? (
         <Modal title="Start from a template" onClose={() => setWithProfile(false)}>
           <StartWithProfile
             client={state.client}
@@ -849,8 +861,8 @@ export function WorktreeView({
       {panelOpen && panelSheet && onTogglePanel ? <div className="ctx-scrim" aria-hidden onClick={onTogglePanel} /> : null}
       {panelOpen ? panel : null}
       </div>
-      {tabMenu ? renderTabMenu(tabMenu) : null}
-      {confirming.length > 0 ? (
+      {tabMenu && shownView ? renderTabMenu(tabMenu) : null}
+      {confirming.length > 0 && shownView ? (
         <CloseRunningDialog
           labels={confirming.map(labelOf)}
           reopenFrom={'Home, the palette or the strip\'s "N hidden" chip'}
@@ -900,7 +912,8 @@ function useSize(ref: RefObject<HTMLElement | null>): Space | undefined {
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(([e]) => {
       const r = e?.contentRect;
-      if (r) setSize((s) => (s && s.w === Math.round(r.width) && s.h === Math.round(r.height) ? s : { w: Math.round(r.width), h: Math.round(r.height) }));
+      // Hidden (a kept worktree view, keptViews.ts): keep the last size, so tabs that arrive meanwhile are placed for it.
+      if (r && r.width > 0 && r.height > 0) setSize((s) => (s && s.w === Math.round(r.width) && s.h === Math.round(r.height) ? s : { w: Math.round(r.width), h: Math.round(r.height) }));
     });
     ro.observe(el);
     return () => ro.disconnect();

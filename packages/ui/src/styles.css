@@ -570,6 +570,8 @@ textarea.input { resize: vertical; }
 
 /* --- worktree view --- */
 .worktree-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* A kept worktree view (keptViews.ts) the user left: mounted, not shown. */
+.worktree-view[hidden] { display: none; }
 /* No header row (DESIGN.md, "Worktree view"): the h1 is visually hidden, the
    sidebar row's tooltip carries branch, path, sha and state, and the tab
    strip ends in the worktree's actions. */

@@ -864,6 +864,10 @@ html[data-term-keyboard] .shell.has-statusbar > .statusbar { display: none; }
 
 /* --- menu --- */
 .menu-root { position: relative; }
+/* macOS Electron decides where a drag region is from CSS alone: a floating layer drawn over the sidebar
+   or a title bar lets the click through to the window drag unless it says no-drag (and drag regions
+   there do not follow scrolling). Every floating layer opts out. */
+.menu, .modal-backdrop, .toasts { -webkit-app-region: no-drag; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: 340px;
   background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 4px;

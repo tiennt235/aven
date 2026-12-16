@@ -21,6 +21,8 @@ export class TerminalLink {
   private lastSeq = 0n;
   private size: { cols: number; rows: number } | null = null;
   private sentSize = "";
+  /** Whether the pane is on screen: only a shown pane sends its size after a reconnect. */
+  private shown = true;
   private resizeTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
@@ -41,6 +43,20 @@ export class TerminalLink {
 
   write(data: Uint8Array): void {
     this.client?.writeSession(this.sessionId, data).catch((e: unknown) => this.report(e));
+  }
+
+  /** The pane was shown or hidden. */
+  setShown(shown: boolean): void {
+    this.shown = shown;
+  }
+
+  /**
+   * Sends this size even if it was sent before: another device sharing the
+   * PTY may have changed it since. For the pane the user is using.
+   */
+  claim(cols: number, rows: number): void {
+    this.sentSize = "";
+    this.resize(cols, rows);
   }
 
   /** Debounced: only the last size of a burst reaches the daemon. */
@@ -78,7 +94,7 @@ export class TerminalLink {
     });
     // The daemon keeps the PTY size from before; send ours again after a reconnect.
     this.sentSize = "";
-    if (this.size) this.sendSize();
+    if (this.size && this.shown) this.sendSize();
   }
 
   private sendSize(): void {

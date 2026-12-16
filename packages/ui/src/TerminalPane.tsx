@@ -21,7 +21,7 @@ import { TerminalKeyBar, useCoarsePointer, useKeyboardViewport } from "./Termina
 import { ctrlChar, keyBytes, type BarKey } from "./terminalKeys.js";
 import { TerminalLink } from "./terminalLink.js";
 import { attachLinks, useLinkMenu } from "./TerminalLinkMenu.js";
-import { redrawTerminals, registerTerminal } from "./terminalRedraw.js";
+import { atlasChanged, redrawTerminals, registerTerminal } from "./terminalRedraw.js";
 import {
   browserClipboardHasImage,
   formatBytes,
@@ -98,6 +98,12 @@ export function TerminalPane({
   const link = useRef<TerminalLink | null>(null);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<() => void>(() => {});
+  /**
+   * Sends this pane's size to the session: only while it is shown, so a hidden tab, a terminal under the
+   * chat view or another device's background tab never shrinks the PTY to xterm's 80x24. Several devices
+   * share one PTY; the one in use claims it again when shown, focused, or its window comes back.
+   */
+  const claim = useRef<() => void>(() => {});
   const renderers = useRef<(s: Settings) => void>(() => {});
   const remeasure = useRef<() => void>(() => {});
   const [message, setMessage] = useState<string | null>(null);
@@ -237,6 +243,9 @@ export function TerminalPane({
           measure();
         });
         t.loadAddon(a);
+        // The shared atlas reorganized (pages merged when full, or replaced): cells of every terminal may point at moved glyphs.
+        a.onRemoveTextureAtlasCanvas(() => atlasChanged());
+        a.onChangeTextureAtlas(() => atlasChanged());
         gl = a;
         renderer = "webgl";
         logOnce(`WebGL renderer on ${webglGpu() || "an unknown GPU"}`);
@@ -391,7 +400,17 @@ export function TerminalPane({
     ro?.observe(el);
     fit.current();
     measure();
-    l.resize(t.cols, t.rows);
+    claim.current = () => {
+      if (el.clientWidth === 0 || el.clientHeight === 0) return;
+      l.claim(t.cols, t.rows);
+    };
+    claim.current();
+    const reclaim = () => {
+      if (document.visibilityState === "visible" && !el.closest("[hidden]")) claim.current();
+    };
+    el.addEventListener("focusin", reclaim);
+    window.addEventListener("focus", reclaim);
+    document.addEventListener("visibilitychange", reclaim);
 
     // xterm measures the cell size once, with whatever font was ready then.
     // Make it measure again (setting the same fontFamily is a no-op, so
@@ -444,6 +463,10 @@ export function TerminalPane({
       dprQuery?.removeEventListener?.("change", onDpr);
       unfonts();
       ro?.disconnect();
+      el.removeEventListener("focusin", reclaim);
+      window.removeEventListener("focus", reclaim);
+      document.removeEventListener("visibilitychange", reclaim);
+      claim.current = () => {};
       l.dispose();
       ligWanted = false;
       t.dispose();
@@ -477,8 +500,10 @@ export function TerminalPane({
   useShownSession(session.id, visible);
 
   useEffect(() => {
+    link.current?.setShown(visible);
     if (!visible) return;
     fit.current();
+    claim.current();
     if (focusOnShowRef.current) term.current?.focus();
     // A shown tab repaints all its rows: cells drawn before it was hidden
     // may point at atlas glyphs another terminal has since replaced, and

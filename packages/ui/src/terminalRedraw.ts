@@ -48,16 +48,56 @@ export function redrawTerminals(): void {
   });
 }
 
+/** True while redrawTerminalsNow clears atlases: the atlas events that fires are its own. */
+let clearing = false;
+let lastAtlasRedraw = -Infinity;
+const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
 /** The same, at once. */
 export function redrawTerminalsNow(): void {
-  for (const t of live) {
-    try {
-      t.clearTextureAtlas();
-      t.refresh(0, Math.max(0, t.rows - 1));
-    } catch {
-      // A terminal being disposed; the others still repaint.
+  clearing = true;
+  try {
+    for (const t of live) {
+      try {
+        t.clearTextureAtlas();
+        t.refresh(0, Math.max(0, t.rows - 1));
+      } catch {
+        // A terminal being disposed; the others still repaint.
+      }
     }
+  } finally {
+    clearing = false;
   }
+}
+
+/**
+ * A renderer's shared atlas dropped a page or was replaced while the window is
+ * in use: when it fills, xterm merges its pages, and every other terminal keeps
+ * cells pointing at glyphs that moved (Claude Code's spinner adds glyphs all
+ * the time; its input box lines went missing until selected). Repaint them all,
+ * at most twice a second; the events the repaint's own clear fires are ignored.
+ */
+let trailing: ReturnType<typeof setTimeout> | null = null;
+export function atlasChanged(): void {
+  if (clearing) return;
+  const wait = lastAtlasRedraw + 500 - now();
+  if (wait > 0) {
+    // Inside the limit: one more repaint when it ends, so the last change is never left stale.
+    trailing ??= setTimeout(() => {
+      trailing = null;
+      atlasChanged();
+    }, wait);
+    return;
+  }
+  lastAtlasRedraw = now();
+  redrawTerminals();
+}
+
+/** For tests: forget the rate limit. */
+export function resetAtlasRedrawForTests(): void {
+  lastAtlasRedraw = -Infinity;
+  if (trailing) clearTimeout(trailing);
+  trailing = null;
 }
 
 /**

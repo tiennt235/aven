@@ -84,6 +84,30 @@ describe("TerminalLink", () => {
     link.dispose();
   });
 
+  it("claim re-sends a size another device changed; a hidden pane does not resend after a reconnect", async () => {
+    const { d, s } = setup();
+    const { sink } = recorder();
+    const link = new TerminalLink(s.id, sink, 10);
+    link.setClient(new AvenClient(d.connect()));
+    link.resize(120, 40);
+    await tick(30);
+    // The same size again is skipped (no change on this device) ...
+    link.resize(120, 40);
+    await tick(30);
+    expect(d.callsOf("resizeSession")).toHaveLength(1);
+    // ... but a claim (this pane shown or focused) sends it: a phone may have shrunk the PTY meanwhile.
+    link.claim(120, 40);
+    await tick(30);
+    expect(d.callsOf("resizeSession")).toHaveLength(2);
+
+    // Hidden, a reconnect keeps quiet: the device in use owns the size.
+    link.setShown(false);
+    link.setClient(new AvenClient(d.connect()));
+    await tick(30);
+    expect(d.callsOf("resizeSession")).toHaveLength(2);
+    link.dispose();
+  });
+
   it("reports exit, and a missing session as a quiet message", async () => {
     const { d, s } = setup();
     const { rec, sink } = recorder();

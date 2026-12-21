@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/chat.proto.
  */
 export const file_aven_v1_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiTgoOQ2hhdENvbW1hbmRSdW4SDAoEbmFtZRgBIAEoCRIMCgRhcmdzGAIgASgJEg4KBm91dHB1dBgDIAEoCRIQCghtYXJrZG93bhgEIAEoCSJbCglDaGF0SW1hZ2USDAoEcGFydBgBIAEoDRISCgptZWRpYV90eXBlGAIgASgJEg0KBWJ5dGVzGAMgASgEEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDSKKAQoIQ2hhdFRvb2wSDAoEbmFtZRgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEg0KBWlucHV0GAMgASgJEg4KBm91dHB1dBgEIAEoCRIMCgRkb25lGAUgASgIEg4KBmZhaWxlZBgGIAEoCBINCgVzdGVwcxgHIAEoDRITCgtkdXJhdGlvbl9tcxgIIAEoBCL7AQoLQ2hhdE1lc3NhZ2USDQoFaW5kZXgYASABKA0SHwoEcm9sZRgCIAEoDjIRLmF2ZW4udjEuQ2hhdFJvbGUSDAoEdGV4dBgDIAEoCRIfCgR0b29sGAQgASgLMhEuYXZlbi52MS5DaGF0VG9vbBISCgphdF91bml4X21zGAUgASgDEiIKBmltYWdlcxgGIAMoCzISLmF2ZW4udjEuQ2hhdEltYWdlEisKCmNvbXBhY3Rpb24YByABKAsyFy5hdmVuLnYxLkNoYXRDb21wYWN0aW9uEigKB2NvbW1hbmQYCCABKAsyFy5hdmVuLnYxLkNoYXRDb21tYW5kUnVuIlsKDkNoYXRDb21wYWN0aW9uEg8KB3RyaWdnZXIYASABKAkSEgoKcHJlX3Rva2VucxgCIAEoBBITCgtwb3N0X3Rva2VucxgDIAEoBBIPCgdzdW1tYXJ5GAQgASgJIjkKCkNoYXRPcHRpb24SDgoGbnVtYmVyGAEgASgNEg0KBWxhYmVsGAIgASgJEgwKBGtleXMYAyABKAwiowMKDkFnZW50Q2hhdFN0YXRlEhAKCGFnZW50X2lkGAEgASgJEgwKBGtpbmQYAiABKAkSJAoGc3RhdHVzGAMgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAQgASgJEhIKCnNlc3Npb25faWQYBSABKAkSDAoEc3RlcBgGIAEoCRIkCgdvcHRpb25zGAcgAygLMhMuYXZlbi52MS5DaGF0T3B0aW9uEg0KBWRyYWZ0GAggASgIEhgKEHRyYW5zY3JpcHRfZm91bmQYCSABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYCiABKA0SDQoFbW9kZWwYCyABKAkSDgoGZWZmb3J0GAwgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgNIAEoCRIkChxza2lwX3Blcm1pc3Npb25zX3VuYXZhaWxhYmxlGA4gASgIEhYKDmNvbnRleHRfdG9rZW5zGA8gASgEEhYKDmNvbnRleHRfd2luZG93GBAgASgEEhoKEmF1dG9jb21wYWN0X2J1ZmZlchgRIAEoBCIrChdMaXN0Q2hhdENvbW1hbmRzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJ6Cg9DaGF0Q29tbWFuZEluZm8SDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkSJgoEa2luZBgEIAEoDjIYLmF2ZW4udjEuQ2hhdENvbW1hbmRLaW5kEgwKBGFyZ3MYBSABKAkiOgoMQ2hhdENvbW1hbmRzEioKCGNvbW1hbmRzGAEgAygLMhguYXZlbi52MS5DaGF0Q29tbWFuZEluZm8iRQoUUmVhZENoYXRJbWFnZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFaW5kZXgYAiABKA0SDAoEcGFydBgDIAEoDSIxCg1DaGF0SW1hZ2VEYXRhEhIKCm1lZGlhX3R5cGUYASABKAkSDAoEZGF0YRgCIAEoDCI4ChZBdHRhY2hDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBGRhdGEYAiABKAwiMgoOQ2hhdEF0dGFjaG1lbnQSDAoEcGF0aBgBIAEoCRISCgptZWRpYV90eXBlGAIgASgJIksKFFNlbmRBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBHRleHQYAiABKAkSEwoLYXR0YWNobWVudHMYAyADKAkiYwoXU2V0QWdlbnRDaGF0TW9kZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgEIAEoCSI4ChVXYXRjaEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbGltaXQYAiABKA0iTQoUUmVhZEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSFAoMYmVmb3JlX2luZGV4GAIgASgNEg0KBWxpbWl0GAMgASgNInsKCUFnZW50Q2hhdBImCghtZXNzYWdlcxgBIAMoCzIULmF2ZW4udjEuQ2hhdE1lc3NhZ2USDwoHcmVwbGFjZRgCIAEoCBINCgV0b3RhbBgDIAEoDRImCgVzdGF0ZRgEIAEoCzIXLmF2ZW4udjEuQWdlbnRDaGF0U3RhdGUqkwEKCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESFwoTQ0hBVF9ST0xFX0FTU0lTVEFOVBACEhIKDkNIQVRfUk9MRV9UT09MEAMSFAoQQ0hBVF9ST0xFX1NZU1RFTRAEEhUKEUNIQVRfUk9MRV9DT01NQU5EEAUqrAEKD0NoYXRDb21tYW5kS2luZBIhCh1DSEFUX0NPTU1BTkRfS0lORF9VTlNQRUNJRklFRBAAEhwKGENIQVRfQ09NTUFORF9LSU5EX1BST01QVBABEhwKGENIQVRfQ09NTUFORF9LSU5EX09VVFBVVBACEhsKF0NIQVRfQ09NTUFORF9LSU5EX1BBTkVMEAMSHQoZQ0hBVF9DT01NQU5EX0tJTkRfU0VTU0lPThAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents]);
+  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiTgoOQ2hhdENvbW1hbmRSdW4SDAoEbmFtZRgBIAEoCRIMCgRhcmdzGAIgASgJEg4KBm91dHB1dBgDIAEoCRIQCghtYXJrZG93bhgEIAEoCSJbCglDaGF0SW1hZ2USDAoEcGFydBgBIAEoDRISCgptZWRpYV90eXBlGAIgASgJEg0KBWJ5dGVzGAMgASgEEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDSKKAQoIQ2hhdFRvb2wSDAoEbmFtZRgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEg0KBWlucHV0GAMgASgJEg4KBm91dHB1dBgEIAEoCRIMCgRkb25lGAUgASgIEg4KBmZhaWxlZBgGIAEoCBINCgVzdGVwcxgHIAEoDRITCgtkdXJhdGlvbl9tcxgIIAEoBCL7AQoLQ2hhdE1lc3NhZ2USDQoFaW5kZXgYASABKA0SHwoEcm9sZRgCIAEoDjIRLmF2ZW4udjEuQ2hhdFJvbGUSDAoEdGV4dBgDIAEoCRIfCgR0b29sGAQgASgLMhEuYXZlbi52MS5DaGF0VG9vbBISCgphdF91bml4X21zGAUgASgDEiIKBmltYWdlcxgGIAMoCzISLmF2ZW4udjEuQ2hhdEltYWdlEisKCmNvbXBhY3Rpb24YByABKAsyFy5hdmVuLnYxLkNoYXRDb21wYWN0aW9uEigKB2NvbW1hbmQYCCABKAsyFy5hdmVuLnYxLkNoYXRDb21tYW5kUnVuIlsKDkNoYXRDb21wYWN0aW9uEg8KB3RyaWdnZXIYASABKAkSEgoKcHJlX3Rva2VucxgCIAEoBBITCgtwb3N0X3Rva2VucxgDIAEoBBIPCgdzdW1tYXJ5GAQgASgJIjkKCkNoYXRPcHRpb24SDgoGbnVtYmVyGAEgASgNEg0KBWxhYmVsGAIgASgJEgwKBGtleXMYAyABKAwiowMKDkFnZW50Q2hhdFN0YXRlEhAKCGFnZW50X2lkGAEgASgJEgwKBGtpbmQYAiABKAkSJAoGc3RhdHVzGAMgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAQgASgJEhIKCnNlc3Npb25faWQYBSABKAkSDAoEc3RlcBgGIAEoCRIkCgdvcHRpb25zGAcgAygLMhMuYXZlbi52MS5DaGF0T3B0aW9uEg0KBWRyYWZ0GAggASgIEhgKEHRyYW5zY3JpcHRfZm91bmQYCSABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYCiABKA0SDQoFbW9kZWwYCyABKAkSDgoGZWZmb3J0GAwgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgNIAEoCRIkChxza2lwX3Blcm1pc3Npb25zX3VuYXZhaWxhYmxlGA4gASgIEhYKDmNvbnRleHRfdG9rZW5zGA8gASgEEhYKDmNvbnRleHRfd2luZG93GBAgASgEEhoKEmF1dG9jb21wYWN0X2J1ZmZlchgRIAEoBCIrChdMaXN0Q2hhdENvbW1hbmRzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSKMAQoPQ2hhdENvbW1hbmRJbmZvEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSDgoGc291cmNlGAMgASgJEiYKBGtpbmQYBCABKA4yGC5hdmVuLnYxLkNoYXRDb21tYW5kS2luZBIMCgRhcmdzGAUgASgJEhAKCHNuYXBzaG90GAYgASgIIjoKDENoYXRDb21tYW5kcxIqCghjb21tYW5kcxgBIAMoCzIYLmF2ZW4udjEuQ2hhdENvbW1hbmRJbmZvIkUKFFJlYWRDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWluZGV4GAIgASgNEgwKBHBhcnQYAyABKA0iMQoNQ2hhdEltYWdlRGF0YRISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiOAoWQXR0YWNoQ2hhdEltYWdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIjIKDkNoYXRBdHRhY2htZW50EgwKBHBhdGgYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCSJLChRTZW5kQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhMKC2F0dGFjaG1lbnRzGAMgAygJImMKF1NldEFnZW50Q2hhdE1vZGVSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBW1vZGVsGAIgASgJEg4KBmVmZm9ydBgDIAEoCRIXCg9wZXJtaXNzaW9uX21vZGUYBCABKAkiOAoVV2F0Y2hBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWxpbWl0GAIgASgNIk0KFFJlYWRBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhQKDGJlZm9yZV9pbmRleBgCIAEoDRINCgVsaW1pdBgDIAEoDSKfAQoJQWdlbnRDaGF0EiYKCG1lc3NhZ2VzGAEgAygLMhQuYXZlbi52MS5DaGF0TWVzc2FnZRIPCgdyZXBsYWNlGAIgASgIEg0KBXRvdGFsGAMgASgNEiYKBXN0YXRlGAQgASgLMhcuYXZlbi52MS5BZ2VudENoYXRTdGF0ZRIiCgZwYW5lbHMYBSADKAsyEi5hdmVuLnYxLkNoYXRQYW5lbCI9ChhSdW5BZ2VudENoYXRQYW5lbFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDwoHY29tbWFuZBgCIAEoCSJLCglDaGF0UGFuZWwSDwoHY29tbWFuZBgBIAEoCRIMCgR0ZXh0GAIgASgJEgsKA2N1dBgDIAEoCBISCgphdF91bml4X21zGAQgASgDKpMBCghDaGF0Um9sZRIZChVDSEFUX1JPTEVfVU5TUEVDSUZJRUQQABISCg5DSEFUX1JPTEVfVVNFUhABEhcKE0NIQVRfUk9MRV9BU1NJU1RBTlQQAhISCg5DSEFUX1JPTEVfVE9PTBADEhQKEENIQVRfUk9MRV9TWVNURU0QBBIVChFDSEFUX1JPTEVfQ09NTUFORBAFKqwBCg9DaGF0Q29tbWFuZEtpbmQSIQodQ0hBVF9DT01NQU5EX0tJTkRfVU5TUEVDSUZJRUQQABIcChhDSEFUX0NPTU1BTkRfS0lORF9QUk9NUFQQARIcChhDSEFUX0NPTU1BTkRfS0lORF9PVVRQVVQQAhIbChdDSEFUX0NPTU1BTkRfS0lORF9QQU5FTBADEh0KGUNIQVRfQ09NTUFORF9LSU5EX1NFU1NJT04QBEI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw", [file_aven_v1_agents]);
 
 /**
  * A slash command the CLI ran itself (not sent to the model) and its
@@ -523,6 +523,15 @@ export type ChatCommandInfo = Message<"aven.v1.ChatCommandInfo"> & {
    * @generated from field: string args = 5;
    */
   args: string;
+
+  /**
+   * A read-only panel the chat can show as text: run_agent_chat_panel
+   * opens it, copies it from the screen and closes it (Claude Code /usage,
+   * /cost, /status, /stats, /help).
+   *
+   * @generated from field: bool snapshot = 6;
+   */
+  snapshot: boolean;
 };
 
 /**
@@ -818,6 +827,15 @@ export type AgentChat = Message<"aven.v1.AgentChat"> & {
    * @generated from field: aven.v1.AgentChatState state = 4;
    */
   state?: AgentChatState | undefined;
+
+  /**
+   * The panels copied from the terminal (run_agent_chat_panel) the daemon
+   * keeps for the agent, oldest first: all of them, on the first frame,
+   * with replace, and whenever one is added. Empty: unchanged.
+   *
+   * @generated from field: repeated aven.v1.ChatPanel panels = 5;
+   */
+  panels: ChatPanel[];
 };
 
 /**
@@ -826,6 +844,84 @@ export type AgentChat = Message<"aven.v1.AgentChat"> & {
  */
 export const AgentChatSchema: GenMessage<AgentChat> = /*@__PURE__*/
   messageDesc(file_aven_v1_chat, 18);
+
+/**
+ * Opens a read-only panel in a Claude Code agent's terminal and copies it:
+ * the daemon types the command, waits for the panel to draw (and finish
+ * loading), copies it from the screen (paging down through one taller than
+ * the terminal), presses Esc and waits for the prompt. Only commands the
+ * list marks snapshot ("/usage", "/cost", "/status", "/stats", "/help");
+ * INVALID_ARGUMENT for others. FAILED_PRECONDITION while the agent works
+ * or needs input, when the terminal holds unsent text, or when the panel
+ * does not show. Answered with chat_panel. The daemon keeps the last
+ * panels per agent in memory and sends them with watch_agent_chat.
+ *
+ * @generated from message aven.v1.RunAgentChatPanelRequest
+ */
+export type RunAgentChatPanelRequest = Message<"aven.v1.RunAgentChatPanelRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * "/usage".
+   *
+   * @generated from field: string command = 2;
+   */
+  command: string;
+};
+
+/**
+ * Describes the message aven.v1.RunAgentChatPanelRequest.
+ * Use `create(RunAgentChatPanelRequestSchema)` to create a new message.
+ */
+export const RunAgentChatPanelRequestSchema: GenMessage<RunAgentChatPanelRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 19);
+
+/**
+ * A panel copied from the terminal's screen.
+ *
+ * @generated from message aven.v1.ChatPanel
+ */
+export type ChatPanel = Message<"aven.v1.ChatPanel"> & {
+  /**
+   * "/usage".
+   *
+   * @generated from field: string command = 1;
+   */
+  command: string;
+
+  /**
+   * The panel's text from its tab header (when it has tabs) down to its
+   * key hints, which are left out; common indent and scroll marks removed.
+   *
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * Part of the panel could not be copied (taller than the terminal, and
+   * paging did not reach its end).
+   *
+   * @generated from field: bool cut = 3;
+   */
+  cut: boolean;
+
+  /**
+   * When it was copied.
+   *
+   * @generated from field: int64 at_unix_ms = 4;
+   */
+  atUnixMs: bigint;
+};
+
+/**
+ * Describes the message aven.v1.ChatPanel.
+ * Use `create(ChatPanelSchema)` to create a new message.
+ */
+export const ChatPanelSchema: GenMessage<ChatPanel> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 20);
 
 /**
  * @generated from enum aven.v1.ChatRole

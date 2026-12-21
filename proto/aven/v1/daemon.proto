@@ -273,6 +273,8 @@ message ClientFrame {
     SetAgentChatModeRequest set_agent_chat_mode = 199;
     // Answered with chat_commands.
     ListChatCommandsRequest list_chat_commands = 210;
+    // Answered with chat_panel.
+    RunAgentChatPanelRequest run_agent_chat_panel = 211;
   }
 }
 
@@ -386,6 +388,7 @@ message ServerFrame {
     TelegramPairing telegram_pairing = 191;
 
     ChatCommands chat_commands = 210;
+    ChatPanel chat_panel = 211;
   }
 }
 

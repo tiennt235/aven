@@ -1,0 +1,40 @@
+
+⚠ 1 MCP server needs authentication · run /mcp
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Approximate · sessions on this computer only                                                                         ↑
+
+  Last 24h · shares overlap
+
+  68%  Start fresh when you switch tasks · run /clear
+  63%  Check which models your subagents use · share covers whole sessions, not
+       only subagents
+  28%  Review sessions active over many hours · whole sessions with requests in 8
+       or more separate hours
+  18%  Run fewer sessions at once · up to 5 at once
+  15%  Make /impeccable use less
+
+  Skills                  % of usage
+  /impeccable                    15%
+
+  Subagents               % of usage
+  general-purpose                 4%
+  impeccable-finish-reviewer      1%
+
+  MCP servers             % of usage
+  claude-artifacts                2%
+  ms365                           1%
+
+  Session
+  Estimated cost:         $0.3415
+  Total duration (API):   1s
+  Total duration (wall):  4m 21s
+  Total code changes:     0 lines added, 0 lines removed
+  Usage by model:
+  claude-haiku-5-5:       1.2k input, 162 output, 0 cache read, 0 cache write ($0.0002)
+  claude-opus-5-5:        2 input, 225 output, 19.6k cache read, 41.6k cache write ($0.3413)
+  Prompt cache (main):    1 request · 32% of input tokens from cache · no misses · warm (1h TTL, last activity 2m 54s
+                          ago)
+
+  ←/→ to switch · f to fix 2 of 5 · d to show day · w to show week · esc to close

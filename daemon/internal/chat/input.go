@@ -153,6 +153,10 @@ func (s *Service) Send(ctx context.Context, agentID, text string, attachments []
 		}
 	}
 	text = strings.TrimRight(text, "\r\n")
+	// Text typed while a panel is open goes to the panel and is lost.
+	if err := s.closePanel(ctx, a, sid); err != nil {
+		return err
+	}
 	if err := s.terms.SubmitPastes(sid, attachments, []byte(text)); err != nil {
 		return rpc.FailedPrecondition("typing into the terminal: %v", err)
 	}
@@ -172,7 +176,7 @@ var (
 // transcript's own values change from base.
 type override struct {
 	model, effort, perm string
-	base               [3]string
+	base                [3]string
 }
 
 // SetMode answers set_agent_chat_mode for Claude Code: /model and /effort
@@ -207,6 +211,9 @@ func (s *Service) SetMode(ctx context.Context, agentID, model, effort, perm stri
 	}
 	if _, draft, err := s.terms.UserInput(sid); err == nil && draft {
 		return rpc.FailedPrecondition("the terminal holds unsent text; send or clear it first")
+	}
+	if err := s.closePanel(ctx, a, sid); err != nil {
+		return err
 	}
 	var base [3]string
 	if path := s.transcript(a, ""); path != "" {

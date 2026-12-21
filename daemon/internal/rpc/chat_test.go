@@ -54,12 +54,19 @@ type chatTerms struct {
 	typed []string
 	// onWrite changes the screen as a key is pressed.
 	onWrite func(data string) string
+	// onSubmit changes the screen as a command is entered.
+	onSubmit func(text string) string
+	// onRead, when set, gives the screen each read.
+	onRead func() string
 }
 
 func (f *chatTerms) SubmitUser(_ string, text []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.typed = append(f.typed, "submit:"+string(text))
+	if f.onSubmit != nil {
+		f.screen = f.onSubmit(string(text))
+	}
 	if string(text) == "/model sonnet" {
 		f.screen += "\n  ⎿  Set model to Sonnet 5.5 and saved as your default for new sessions\n"
 	}
@@ -83,6 +90,9 @@ func (f *chatTerms) SubmitPastes(_ string, pastes []string, text []byte) error {
 		f.typed = append(f.typed, "paste:"+p)
 	}
 	f.typed = append(f.typed, "submit:"+string(text))
+	if f.onSubmit != nil {
+		f.screen = f.onSubmit(string(text))
+	}
 	return nil
 }
 
@@ -97,6 +107,9 @@ func (f *chatTerms) took() []string {
 func (f *chatTerms) Screen(string, int) (sessions.Screen, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.onRead != nil {
+		return sessions.Screen{Text: f.onRead()}, nil
+	}
 	return sessions.Screen{Text: f.screen}, nil
 }
 
@@ -514,8 +527,16 @@ func TestChatCommandsAndContext(t *testing.T) {
 	list := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListChatCommands{ListChatCommands: &avenv1.ListChatCommandsRequest{AgentId: "agt_1"}}}).GetChatCommands()
 	kinds := map[string]avenv1.ChatCommandKind{}
 	sources := map[string]string{}
+	var snapshots []string
 	for _, cmd := range list.GetCommands() {
 		kinds[cmd.Name], sources[cmd.Name] = cmd.Kind, cmd.Source
+		if cmd.Snapshot {
+			snapshots = append(snapshots, cmd.Name)
+		}
+	}
+	// The read-only panels the chat copies (run_agent_chat_panel).
+	if got := strings.Join(snapshots, ","); got != "cost,help,stats,status,usage" {
+		t.Errorf("snapshot panels: %s", got)
 	}
 	if kinds["status"] != avenv1.ChatCommandKind_CHAT_COMMAND_KIND_PANEL || kinds["context"] != avenv1.ChatCommandKind_CHAT_COMMAND_KIND_OUTPUT || sources["ship-it"] != "project" {
 		t.Fatalf("commands: %v", list)

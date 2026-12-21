@@ -1,0 +1,30 @@
+
+⚠ 1 MCP server needs authentication · run /mcp
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Version:           2.1.353
+  Session name:      /doctor setup health check
+  Session ID:        1297106f-c230-4777-90c0-558eb7e63982
+  Session kind:      interactive
+  Peer address:      uds:/run/user/1000/cc-socks/1234.sock
+  cwd:               /home/user/proj
+  Login method:      Claude Team account
+  Organization:      Example Org
+  Email:             user@example.com
+
+  Model:             opus (claude-opus-5-5)
+  MCP servers:       8 connected, 37 need auth · /mcp
+  Setting sources:   User settings, Enterprise managed settings (remote)
+                     Your organization may apply global configuration to Claude Code. These
+                     settings are centrally managed by your IT administrator.
+  Auto mode server:  Enabled
+
+  ←/→ to switch · esc to close
+
+
+
+
+
+
+

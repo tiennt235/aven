@@ -173,11 +173,14 @@ const leadStatus: Record<LeadState, AgentStatus> = {
 /**
  * The most urgent state among a worktree's agents (needs input, error,
  * working, done and not yet seen), or null to show the branch glyph.
+ * errors: false leaves failed agents out (the sidebar row: a red mark there
+ * said little the user could act on; the row's tooltip and the agent's tab
+ * banner still carry the error).
  */
-export function worktreeLead(agents: readonly Agent[], seenMap: Readonly<Record<string, string>>): WorktreeLead | null {
+export function worktreeLead(agents: readonly Agent[], seenMap: Readonly<Record<string, string>>, { errors = true }: { errors?: boolean } = {}): WorktreeLead | null {
   const shown = agents.flatMap((a) => {
     const s = leadOf(a, seenMap);
-    return s ? [{ a, s }] : [];
+    return s && (errors || s !== "error") ? [{ a, s }] : [];
   });
   if (shown.length === 0) return null;
   shown.sort((x, y) => rank.indexOf(x.s) - rank.indexOf(y.s));

@@ -437,3 +437,43 @@ func TestSetAgentChatMode(t *testing.T) {
 		t.Fatalf("refused calls typed %v", got)
 	}
 }
+
+// The chat state says when Claude Code's Shift+Tab cycle has no
+// bypassPermissions ("Skip permissions"): the agent was started without
+// the skip flag or the allow flag. Codex never says it.
+func TestAgentChatSkipPermissionsAvailable(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.jsonl")
+	rec := `{"type":"api-request","querySource":"repl_main_thread","params":{"model":"claude-opus-5-5"}}` + "\n" +
+		`{"type":"permission-mode","permissionMode":"default"}` + "\n"
+	if err := os.WriteFile(path, []byte(rec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.New()
+	claude := func(id string, skip bool, argv ...string) *avenv1.Agent {
+		return &avenv1.Agent{Id: id, Kind: "claude-code", SessionId: "ses_" + id, Status: avenv1.AgentStatus_AGENT_STATUS_IDLE, TranscriptPath: path, SkipPermissions: skip, Argv: argv}
+	}
+	ag := &chatAgents{m: map[string]*avenv1.Agent{
+		"plain": claude("plain", false),
+		"skip":  claude("skip", true),
+		"allow": claude("allow", false, "--allow-dangerously-skip-permissions"),
+		"mode":  claude("mode", false, "--permission-mode", "bypassPermissions"),
+		"codex": {Id: "codex", Kind: "codex", SessionId: "ses_cx", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE},
+	}}
+	terms := &chatTerms{screen: "  ⏸ manual mode on"}
+	srv := rpc.NewTestServer(t)
+	chat.New(ag, terms, bus, chat.Options{Poll: 20 * time.Millisecond, ModeStep: 5 * time.Millisecond}).Register(srv)
+	c := rpc.StartTest(t, srv)
+	for id, want := range map[string]bool{"plain": true, "skip": false, "allow": false, "mode": false, "codex": false} {
+		w := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAgentChat{WatchAgentChat: &avenv1.WatchAgentChatRequest{AgentId: id}}})
+		if got := nextChat(t, c, w).State.GetSkipPermissionsUnavailable(); got != want {
+			t.Errorf("%s: skip_permissions_unavailable = %v, want %v", id, got, want)
+		}
+		c.Cancel(w)
+	}
+	// Asked anyway, the refusal names it as the chat does.
+	r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetAgentChatMode{SetAgentChatMode: &avenv1.SetAgentChatModeRequest{AgentId: "plain", PermissionMode: "bypassPermissions"}}})
+	if !strings.Contains(r.GetError().GetMessage(), "Skip permissions is not in") {
+		t.Fatalf("refusal: %v", r)
+	}
+}

@@ -92,7 +92,7 @@ describe("Workers and splits", () => {
     x.d.addDispatch({ coordinatorAgentId: x.coord.id, coordinatorSessionId: x.coord.sessionId, workerAgentId: a.id, worktreeId: wt.id, taskTitle: title });
     return a;
   }
-  const names = () => strips().map((st) => within(st).queryAllByRole("tab").map((t) => (t.textContent ?? "").replace(t.querySelector(".tab-status")?.textContent ?? "", "")));
+  const names = () => strips().map((st) => within(st).queryAllByRole("tab").map((t) => t.querySelector(".tab-title")?.textContent ?? ""));
   const open = async (name: string) => fireEvent.click(await within(sidebar()).findByText(name));
   const start = (d: FakeDaemon) => {
     const conn = fakeConnection(d);

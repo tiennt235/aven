@@ -81,6 +81,16 @@ func (r *Reader) codexLine(line []byte, off int64) {
 		return
 	}
 	raw := l.Payload
+	if l.Type == "compacted" {
+		// {"message": summary, "replacement_history": [...]}: the history
+		// it replaced is not shown again.
+		var c struct {
+			Message string `json:"message"`
+		}
+		_ = json.Unmarshal(raw, &c)
+		r.addCompaction(&avenv1.ChatCompaction{Summary: clipText(trimBlank(c.Message), maxText)}, unixMs(parseTime(l.Timestamp)))
+		return
+	}
 	if l.Type == "turn_context" {
 		var tc codexTurn
 		if json.Unmarshal(raw, &tc) == nil && tc.Model != "" {

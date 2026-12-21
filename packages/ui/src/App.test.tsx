@@ -217,22 +217,35 @@ describe("App", () => {
     // Running sub-agents follow the status; a tool error while it works
     // gets no banner, a failed turn does.
     act(() => d.setAgentStatus(agent.id, AgentStatus.WORKING, "Bash failed: Exit code 1", { runningSubagents: 2 }));
-    await waitFor(() => expect(tab.querySelector(".tab-status")?.textContent).toBe("working · 2 sub-agents"));
+    // The tab shows no status word for it; its accessible name and tooltip carry it.
+    await waitFor(() => expect(tab.querySelector(".visually-hidden")?.textContent).toContain("working · 2 sub-agents"));
+    expect(tab.querySelector(".tab-status")).toBeNull();
+    expect(tab.getAttribute("title")).toContain("working · 2 sub-agents");
     expect(document.querySelector(".agent-banner")).toBeNull();
     // Idle or waiting, the detail is the agent's last message or question, which the terminal shows:
     // no banner over it, only the tab's tooltip.
     act(() => d.setAgentStatus(agent.id, AgentStatus.IDLE, "PR #156 has merged."));
     await waitFor(() => expect(tab.getAttribute("title")).toContain("PR #156 has merged."));
     expect(document.querySelector(".agent-banner")).toBeNull();
+    expect(tab.querySelector(".tab-status")).toBeNull();
     act(() => d.setAgentStatus(agent.id, AgentStatus.NEEDS_INPUT, "Allow Bash(rm -rf build)?"));
     await waitFor(() => expect(tab.getAttribute("title")).toContain("Allow Bash(rm -rf build)?"));
+    // Needs input is the one status the tab shows: it asks something of the user.
+    expect(tab.querySelector(".tab-status")?.textContent).toBe("needs input");
     expect(document.querySelector(".agent-banner")).toBeNull();
     act(() => d.setAgentStatus(agent.id, AgentStatus.ERROR, "API Error: Rate limit reached", { runningSubagents: 1 }));
-    await waitFor(() => expect(tab.querySelector(".tab-status")?.textContent).toBe("error · 1 sub-agent"));
+    await waitFor(() => expect(tab.querySelector(".visually-hidden")?.textContent).toContain("error · 1 sub-agent"));
+    expect(tab.querySelector(".tab-status")).toBeNull();
     const banner = document.querySelector(".agent-banner")!;
     expect(banner.classList.contains("error")).toBe(true);
     expect(banner.textContent).toContain("API Error: Rate limit reached");
     expect(tab.getAttribute("title")).toContain("API Error: Rate limit reached");
+
+    // The tab is named by the session's title once the agent has one, else by its kind.
+    expect(tab.querySelector(".tab-title")?.textContent).toBe("Claude Code");
+    act(() => d.setAgentStatus(agent.id, AgentStatus.IDLE, "", { title: "Fix the login bug" }));
+    await waitFor(() => expect(tab.querySelector(".tab-title")?.textContent).toBe("Fix the login bug"));
+    expect(screen.getByRole("button", { name: "Close Fix the login bug" })).toBeTruthy();
   });
 
   it("opens a shell with + and closes it after it exits", async () => {
@@ -295,9 +308,12 @@ describe("App", () => {
     await waitFor(() => expect(d.callsOf("startAgent")).toEqual([expect.objectContaining({ worktreeId: wt.id, kind: "claude-code", prompt: "", argv: [] })]));
     const tab = await screen.findByRole("tab", { name: /Claude Code/ });
     expect(tab.getAttribute("aria-selected")).toBe("true");
-    expect(within(tab).getByRole("img", { name: "skips prompts" })).toBeTruthy();
-    // The product's mark after the status dot, before the name.
-    expect(tab.querySelector('.dot + .tab-glyph > .brand-mark[data-brand="claude"]')).toBeTruthy();
+    // The product's mark before the name; no status dot, no shield: the name and tooltip say it skips prompts.
+    expect(tab.querySelector(".dot")).toBeNull();
+    expect(tab.querySelector("svg.lucide-shield-off")).toBeNull();
+    expect(tab.querySelector('.tab-glyph:first-child > .brand-mark[data-brand="claude"]')).toBeTruthy();
+    expect(tab.textContent).toContain("skips permission prompts");
+    expect(tab.getAttribute("title")).toContain("Skips permission prompts");
 
     // Escape closes the row and gives focus back to the +.
     fireEvent.click(plus);

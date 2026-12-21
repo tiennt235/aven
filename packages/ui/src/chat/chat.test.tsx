@@ -504,6 +504,54 @@ describe("Agent chat view", () => {
     fireEvent.keyDown(within(pop).getByRole("button", { name: "High" }), { key: "Escape" });
     await waitFor(() => expect(c.queryByRole("dialog", { name: "Model and effort" })).toBeNull());
   });
+
+  it("offers Skip permissions, marks it current, and says why it is off when the agent was not started with it", async () => {
+    const { d, a } = seeded();
+    const st = { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true, model: "claude-opus-5-5", effort: "medium" };
+    d.setChat(a.id, { state: { ...st, permissionMode: "bypassPermissions" } });
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const c = within(chat()!);
+    const btn = await c.findByRole("button", { name: "Model Opus 5.5, effort Medium, permissions Skip permissions. Change" });
+    fireEvent.click(btn);
+    const pop = c.getByRole("dialog", { name: "Model and effort" });
+    const skip = within(pop).getByRole("button", { name: /Skip permissions/ });
+    expect(skip.getAttribute("aria-pressed")).toBe("true");
+    expect(within(within(pop).getByRole("group", { name: "Permissions" })).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    // From Ask it can be picked.
+    d.setChat(a.id, { state: { ...st, permissionMode: "default" } });
+    await waitFor(() => expect(skip.getAttribute("aria-pressed")).toBe("false"));
+    fireEvent.click(skip);
+    await waitFor(() => expect(d.callsOf("setAgentChatMode")).toEqual([expect.objectContaining({ permissionMode: "bypassPermissions" })]));
+    // Not in this agent's Shift+Tab cycle: disabled, with the reason.
+    d.setChat(a.id, { state: { ...st, permissionMode: "default", skipPermissionsUnavailable: true } });
+    await waitFor(() => expect((skip as HTMLButtonElement).disabled).toBe(true));
+    expect(within(pop).getByText(/offers it only when started with --dangerously-skip-permissions/).id).toBe(skip.getAttribute("aria-describedby"));
+  });
+
+  it("shows a compaction as a divider with the sizes and the summary behind Show summary, never as the user's words", async () => {
+    const { d, a } = seeded();
+    d.setChat(a.id, {
+      messages: [
+        { index: 4, role: ChatRole.SYSTEM, text: "Conversation compacted", compaction: { trigger: "auto", preTokens: 369499n, postTokens: 22520n, summary: "1. Primary Request:\n   - Fix the flaky test." } },
+      ],
+      state: { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true },
+    });
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const c = within(chat()!);
+    const divider = await c.findByRole("group", { name: "Conversation compacted · 369k → 23k tokens" });
+    expect(divider.closest(".chat-msg.user")).toBeNull();
+    expect(chat()!.querySelectorAll(".chat-bubble")).toHaveLength(1); // only "Fix the flaky test"
+    expect(divider.textContent).not.toContain("Fix the flaky test.");
+    const show = within(divider).getByRole("button", { name: "Show summary" });
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(show);
+    expect(within(divider).getByRole("button", { name: "Hide summary" }).getAttribute("aria-expanded")).toBe("true");
+    expect(divider.querySelector(".chat-compact-summary")!.textContent).toContain("Fix the flaky test.");
+  });
 });
 
 describe("chat model", () => {

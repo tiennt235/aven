@@ -72,6 +72,24 @@ message ChatMessage {
   int64 at_unix_ms = 5;
   // Images of a user message, or of a tool's result.
   repeated ChatImage images = 6;
+  // Set on a SYSTEM message that marks where the CLI compacted the
+  // conversation (Claude Code compact_boundary, Codex compacted). Shown as
+  // a divider, never as the user's message; text is "Conversation
+  // compacted".
+  ChatCompaction compaction = 7;
+}
+
+// A compaction: the CLI replaced the conversation so far with a summary.
+message ChatCompaction {
+  // "auto" or "manual" (/compact); empty when the CLI does not say.
+  string trigger = 1;
+  // Context size before and after, in tokens; 0 when unknown.
+  uint64 pre_tokens = 2;
+  uint64 post_tokens = 3;
+  // The summary the CLI wrote, without its instructions to the model; cut
+  // to 64 KB. Empty until it arrives (Claude Code writes it in the next
+  // record).
+  string summary = 4;
 }
 
 // A choice the agent shows while it needs input (a permission prompt, a
@@ -119,6 +137,12 @@ message AgentChatState {
   // Claude Code's permission mode: default, acceptEdits, auto, plan or
   // bypassPermissions. Empty when unknown and for Codex.
   string permission_mode = 13;
+  // Claude Code: bypassPermissions ("Skip permissions") is not in its
+  // Shift+Tab cycle, because the agent was started without
+  // --dangerously-skip-permissions or --allow-dangerously-skip-permissions
+  // (as far as the daemon knows: a profile's extra_args are not checked).
+  // False for older daemons: offer it, set_agent_chat_mode says if not.
+  bool skip_permissions_unavailable = 14;
 }
 
 // The bytes of a message's image (ChatImage). NOT_FOUND when the message

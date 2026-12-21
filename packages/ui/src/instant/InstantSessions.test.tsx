@@ -197,13 +197,18 @@ describe("instant sessions", () => {
     const [agent] = [...d.agents.values()];
     expect(agent!.instant).toBe(true);
     await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain("Claude Code"));
-    // The tab marks an agent that runs without asking.
-    expect(within(w.getByRole("tab", { selected: true })).getByRole("img", { name: "skips prompts" })).toBeTruthy();
-    expect(w.getByRole("tab", { selected: true }).querySelector('.dot + .tab-glyph > .brand-mark[data-brand="claude"]')).toBeTruthy();
-    expect(w.getByRole("tab", { selected: true }).textContent).toContain("starting");
+    // No status dot, shield or status word on the tab: its name and tooltip carry them.
+    const tab = w.getByRole("tab", { selected: true });
+    expect(tab.querySelector(".dot")).toBeNull();
+    expect(tab.querySelector("svg.lucide-shield-off")).toBeNull();
+    expect(tab.querySelector('.tab-glyph > .brand-mark[data-brand="claude"]')).toBeTruthy();
+    expect(tab.querySelector(".tab-status")).toBeNull();
+    expect(tab.getAttribute("aria-label") ?? tab.textContent).toContain("starting, skips permission prompts");
+    expect(tab.getAttribute("title")).toContain("Skips permission prompts");
 
     act(() => d.setAgentStatus(agent!.id, AgentStatus.NEEDS_INPUT, "Claude needs your permission to use Bash"));
-    await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain("needs input"));
+    // Needs input is the one status the tab shows.
+    await waitFor(() => expect(w.getByRole("tab", { selected: true }).querySelector(".tab-status")?.textContent).toBe("needs input"));
     // The question is in the terminal itself: no banner over it, the tab's tooltip carries it.
     expect(w.queryByText("Claude needs your permission to use Bash")).toBeNull();
     expect(w.getByRole("tab", { selected: true }).getAttribute("title")).toContain("Claude needs your permission to use Bash");
@@ -937,7 +942,7 @@ describe("instant new-tab row", () => {
     const w = within(await screen.findByRole("dialog", { name: "Instant sessions" }));
     await waitFor(() => expect(w.getByRole("tab", { selected: true }).textContent).toContain("Claude Code"));
     expect([...d.agents.values()][0]!.skipPermissions).toBe(false);
-    expect(within(w.getByRole("tab", { selected: true })).queryByRole("img", { name: "skips prompts" })).toBeNull();
+    expect(w.getByRole("tab", { selected: true }).textContent).not.toContain("skips permission prompts");
   });
 
   it("shows a start error under the row", async () => {

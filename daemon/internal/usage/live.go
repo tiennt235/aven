@@ -488,7 +488,7 @@ func (s *Service) liveOn(cli string) bool {
 // only while some client asks for usage.
 func (s *Service) pokeLive() {
 	for _, cli := range []string{CLIClaude, CLICodex} {
-		if !s.liveOn(cli) {
+		if !s.liveOn(cli) || !s.installed(context.Background(), cli) {
 			continue
 		}
 		s.liveMu.Lock()
@@ -515,7 +515,7 @@ func (s *Service) pokeLive() {
 func (s *Service) refreshLive(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, cli := range []string{CLIClaude, CLICodex} {
-		if !s.liveOn(cli) {
+		if !s.liveOn(cli) || !s.installed(ctx, cli) {
 			continue
 		}
 		s.liveMu.Lock()

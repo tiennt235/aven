@@ -232,7 +232,7 @@ export const PERMISSION_MODES = [
 ] as const;
 
 export function permissionLabel(mode: string): string {
-  if (mode === "bypassPermissions") return "Bypass";
+  if (mode === "bypassPermissions") return "Skip permissions";
   return PERMISSION_MODES.find((p) => p.id === mode)?.label ?? mode;
 }
 

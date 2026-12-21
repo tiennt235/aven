@@ -22,6 +22,12 @@ the first two, so their numbers can be old. The app says so:
   text and meter, no icon), and the tooltip says "As of 37 min ago, from
   laptop". A window whose reset time passed, or that was seen longer ago than
   it lasts, is also "out of date" (dotted underline).
+- The daemon lists usage only for CLIs installed on its machine (the Agent CLIs
+  check): a past Codex install leaves its session files behind, and their
+  numbers say nothing about now. It also drops a window whose reset time
+  passed, or seen longer ago than it lasts, and a snapshot left with nothing
+  to say. The bar leaves out a CLI whose every window is out of date (Claude
+  Code goes back to its dash).
 - The usage panel gives each account's source: "Live from Anthropic · updated
   just now" or "Reported by Claude Code in sessions Aven started · as of 37 min
   ago", and, while live usage is off, a hint and a button to its setting.

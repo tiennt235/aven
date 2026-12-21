@@ -9,6 +9,8 @@ import { describeError } from "../errors.js";
 import { useMedia } from "../nav.js";
 import { LoadingState, ErrorState } from "../primitives/States.js";
 import { useAgentChat } from "./useAgentChat.js";
+import { CompactionDivider } from "./CompactionDivider.js";
+import { SKIP_MODE, SkipPermissionsRow } from "./SkipPermissionsRow.js";
 import {
   askParts,
   blocks,
@@ -29,7 +31,6 @@ import {
   optionLabel,
   outputHead,
   PERMISSION_MODES,
-  permissionLabel,
   runningText,
   settlePending,
   stepCounts,
@@ -256,6 +257,7 @@ export function ChatView({
 type OpenImage = (index: number, part: number, name: string) => void;
 
 function MessageRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenClient | null; agentId: string; onOpen: OpenImage }) {
+  if (m.compaction) return <CompactionDivider c={m.compaction} />;
   if (m.role === ChatRole.SYSTEM) {
     return (
       <p className="chat-system">
@@ -970,7 +972,7 @@ function ModeButton({ client, agentId, state: st }: { client: AvenClient | null;
                 value={st.permissionMode}
                 disabled={disabled}
                 onPick={(v) => void set("permissionMode", v)}
-                extra={st.permissionMode === "bypassPermissions" ? `Now ${permissionLabel(st.permissionMode)}: it skips permission prompts.` : ""}
+                extra={<SkipPermissionsRow st={st} disabled={disabled} onPick={() => void set("permissionMode", SKIP_MODE)} />}
               />
             </>
           ) : null}
@@ -995,14 +997,14 @@ function Segment({
   value,
   disabled,
   onPick,
-  extra = "",
+  extra,
 }: {
   title: string;
   options: { id: string; label: string; full: string }[];
   value: string;
   disabled: boolean;
   onPick: (id: string) => void;
-  extra?: string;
+  extra?: ReactNode;
 }) {
   return (
     <div className="chat-mode-sec">
@@ -1016,7 +1018,7 @@ function Segment({
           </button>
         ))}
       </div>
-      {extra ? <span className="chat-mode-note">{extra}</span> : null}
+      {extra}
     </div>
   );
 }

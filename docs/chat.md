@@ -139,7 +139,12 @@ and Telegram are clients of the same terminal.
   `/effort <level>` into the terminal, and presses Shift+Tab (`ESC[Z`) while
   reading the status line until it shows the wanted permission mode;
   FAILED_PRECONDITION when the mode is not in that CLI's cycle (plan or auto
-  may be off). A change shows at once and holds until the transcript records
+  may be off). bypassPermissions is "Skip permissions": in Claude Code's
+  cycle only when it was started with `--dangerously-skip-permissions` (Aven's
+  default) or `--allow-dangerously-skip-permissions`; `AgentChatState.
+  skip_permissions_unavailable` says when it is not, from the agent's skip
+  flag and argv (a profile's `extra_args` are not checked), and the picker
+  shows it disabled with that reason. A change shows at once and holds until the transcript records
   its own values. Refused while the agent works or needs input.
 
 ## Daemon calls (proto/aven/v1/chat.proto)
@@ -189,3 +194,13 @@ terminal already does.
 - Claude Code user records with `promptSource: "system"` or an `origin.kind`
   (task notifications) are `CHAT_ROLE_SYSTEM`: "Background command "Watch
   CI" completed (exit code 0)".
+- A compaction is one `CHAT_ROLE_SYSTEM` message with `compaction` set
+  (trigger, tokens before and after, summary), shown as a divider
+  ("Conversation compacted · 369k → 23k tokens") with the summary behind
+  "Show summary". Claude Code writes a `system` record with subtype
+  `compact_boundary` and `compactMetadata` (trigger, preTokens, postTokens),
+  then the summary as a `user` record with `isCompactSummary` (checked with
+  2.1.335); the summary loses its opening line, system-reminder blocks and
+  the instructions to the model after it. Codex: a `compacted` rollout item
+  with `message` (UNVERIFIED: from Codex's sources, no rollout with one on
+  hand).

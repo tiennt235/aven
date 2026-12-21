@@ -109,8 +109,14 @@ export function basename(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
+/** Who an agent is, for "Message Claude Code": its profile, else its kind's name. */
+export function agentName(agent: Pick<Agent, "profile" | "kind">): string {
+  return agent.profile || kindLabel(agent.kind);
+}
+
+/** A tab's name: an agent's session title (its name, the CLI's title, its first prompt), else agentName. */
 export function sessionLabel(s: Session, agent: Agent | undefined): string {
-  if (agent) return agent.profile || kindLabel(agent.kind);
+  if (agent) return agent.title.trim() || agentName(agent);
   return s.title || basename(s.argv[0] ?? "") || "shell";
 }
 

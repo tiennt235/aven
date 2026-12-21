@@ -446,3 +446,42 @@ func TestClaudeSubagentSteps(t *testing.T) {
 		t.Fatalf("sub-agent: %v", tl)
 	}
 }
+
+// A compaction (Claude Code: compact_boundary, then the summary as a user
+// record) is one divider carrying its sizes and summary, never a user
+// message. The fixture lines are from a real transcript, trimmed.
+func TestClaudeCompaction(t *testing.T) {
+	fixture, err := os.ReadFile("testdata/claude-compact.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := writeLines(t,
+		`{"type":"user","message":{"role":"user","content":"Fix it"},"timestamp":"2026-12-08T06:00:00Z"}`,
+		strings.TrimSpace(string(fixture)),
+		`{"type":"user","message":{"role":"user","content":"Go on"},"timestamp":"2026-12-08T06:10:00Z"}`,
+	)
+	msgs, _, _ := readAll(t, kindClaude, path).Since(0, 0)
+	equal(t, lines(msgs), []string{"user: Fix it", "system: Conversation compacted", "user: Go on"})
+	c := msgs[1].Compaction
+	if c == nil || c.Trigger != "auto" || c.PreTokens != 248334 || c.PostTokens != 19283 {
+		t.Fatalf("compaction: %v", c)
+	}
+	want := "1. Primary Request and Intent:\n   - Fix the flaky test in remote.go.\n\n2. Pending Tasks:\n   - Open the PR."
+	if c.Summary != want {
+		t.Fatalf("summary:\n%q\nwant:\n%q", c.Summary, want)
+	}
+}
+
+// Codex records a compaction as a "compacted" item with its summary.
+func TestCodexCompaction(t *testing.T) {
+	path := writeLines(t,
+		`{"timestamp":"2026-12-14T08:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix it"}]}}`,
+		`{"timestamp":"2026-12-14T08:00:02Z","type":"compacted","payload":{"message":"The user asked to fix the test.","replacement_history":[]}}`,
+		`{"timestamp":"2026-12-14T08:00:02Z","type":"event_msg","payload":{"type":"context_compacted"}}`,
+	)
+	msgs, _, _ := readAll(t, kindCodex, path).Since(0, 0)
+	equal(t, lines(msgs), []string{"user: Fix it", "system: Conversation compacted"})
+	if c := msgs[1].Compaction; c == nil || c.Summary != "The user asked to fix the test." {
+		t.Fatalf("compaction: %v", msgs[1].Compaction)
+	}
+}

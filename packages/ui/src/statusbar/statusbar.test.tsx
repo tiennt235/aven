@@ -137,6 +137,23 @@ describe("status bar", () => {
     expect(within(bar()).queryByRole("button", { name: /Codex/ })).toBeNull();
   });
 
+  it("leaves out a CLI whose every window has reset since it was seen", async () => {
+    const d = new FakeDaemon({ hostname: "laptop" });
+    const now = Date.now();
+    d.usage.set("codex", create(UsageSnapshotSchema, {
+      cli: "codex",
+      source: "codex-session",
+      observedAtUnixMs: BigInt(now - 9 * 24 * H),
+      windows: [
+        { id: "five_hour", windowMinutes: 300, usedPercent: 91, resetsAtUnixMs: BigInt(now - 9 * 24 * H + H) },
+        { id: "seven_day", windowMinutes: 10080, usedPercent: 2, resetsAtUnixMs: BigInt(now - 2 * 24 * H) },
+      ],
+    }));
+    start(d);
+    await within(bar()).findByRole("button", { name: /nothing reported yet/ });
+    expect(within(bar()).queryByRole("button", { name: /Codex/ })).toBeNull();
+  });
+
   it("shows usage that is out of date muted, and names the machine it came from", async () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     const remote = new FakeDaemon({ hostname: "build-01" });

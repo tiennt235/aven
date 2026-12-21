@@ -9,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
@@ -345,6 +347,20 @@ func (s *Service) cyclePermission(ctx context.Context, sid, want string) error {
 	return rpc.FailedPrecondition("%s is not in this Claude Code's Shift+Tab cycle; it stays in %s", modeName(want), modeName(start))
 }
 
+// allowSkipFlag makes bypassPermissions available in Claude Code's
+// Shift+Tab cycle without starting in it.
+const allowSkipFlag = "--allow-dangerously-skip-permissions"
+
+// skipAvailable reports whether Claude Code agent a has bypassPermissions
+// in its Shift+Tab cycle: it was started with the skip flag (or
+// --permission-mode bypassPermissions) or the allow flag, or it is in
+// that mode now. A profile's extra_args are not in a.Argv; they are not
+// checked.
+func skipAvailable(a *avenv1.Agent, perm string) bool {
+	return a.GetSkipPermissions() || perm == "bypassPermissions" ||
+		agents.SkipsPermissions(agents.ClaudeSkipPermissionsFlag, a.GetArgv()) || slices.Contains(a.GetArgv(), allowSkipFlag)
+}
+
 // ScreenMode reads Claude Code's permission mode from its status line
 // ("⏵⏵ accept edits on (shift+tab to cycle)", "⏸ manual mode on",
 // "⏸ plan mode on"); none of them is the default mode.
@@ -374,7 +390,7 @@ func modeName(m string) string {
 	case "plan":
 		return "Plan"
 	case "bypassPermissions":
-		return "Bypass"
+		return "Skip permissions"
 	}
 	return fmt.Sprintf("%q", m)
 }

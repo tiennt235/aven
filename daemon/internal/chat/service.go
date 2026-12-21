@@ -408,6 +408,7 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 		m, e, p := w.r.Mode()
 		st.Model, st.Effort, st.PermissionMode = w.s.mode(a.GetId(), m, e, p)
 	}
+	st.SkipPermissionsUnavailable = a.GetKind() == kindClaude && !skipAvailable(a, st.PermissionMode)
 	if live && w.s.terms != nil {
 		if _, draft, err := w.s.terms.UserInput(a.GetSessionId()); err == nil {
 			st.Draft = draft

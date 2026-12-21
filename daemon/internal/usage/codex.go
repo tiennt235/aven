@@ -57,6 +57,9 @@ func defaultCodexHome() string {
 // RefreshCodex reads the newest Codex rate_limits when the newest session
 // file changed since the last read, and records them.
 func (s *Service) RefreshCodex(ctx context.Context) {
+	if !s.installed(ctx, CLICodex) {
+		return // a past install's session files say nothing about now
+	}
 	c := &s.codex
 	c.mu.Lock()
 	defer c.mu.Unlock()

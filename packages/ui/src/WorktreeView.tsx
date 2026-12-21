@@ -1,7 +1,7 @@
 import { GitCompareArrows, PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
-import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
+import { StatusBadge } from "./primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "./primitives/States.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon, ICON } from "./icons.js";
@@ -16,9 +16,9 @@ import { baseName } from "./files.js";
 import { fileIcon } from "./filetree/fileIcons.js";
 import { Modal } from "./Modal.js";
 import { StartWithProfile } from "./profiles/StartWithProfile.js";
-import { agentStatusText, bannerDetail, tooltipDetail, byCreated, isExited, sessionLabel, worktreeLabel } from "./model.js";
+import { agentName, bannerDetail, tooltipDetail, byCreated, isExited, sessionLabel, worktreeLabel } from "./model.js";
 import { StartAgentForm } from "./create/QuickCreate.js";
-import { SkipsPromptsMark } from "./agents/SkipsPrompts.js";
+import { AgentTabLabel, agentTabFacts } from "./agents/AgentTabLabel.js";
 import { KindIcon } from "./kinds/kindIcons.js";
 import { RestartActions, agentEnded } from "./agents/Restart.js";
 import { NoSetupHint, SetupWaitBanners } from "./create/SetupBanners.js";
@@ -508,27 +508,19 @@ export function WorktreeView({
           className="tab-label"
           onClick={() => select(k)}
           aria-description={unseen.has(k) ? openedBy(k) : undefined}
-          title={[s.argv.join(" ") || s.title, tooltipDetail(agent), unseen.has(k) ? openedBy(k) : ""].filter(Boolean).join("\n")}
+          title={[s.argv.join(" ") || s.title, ...(agent ? agentTabFacts(agent) : []), tooltipDetail(agent), unseen.has(k) ? openedBy(k) : ""].filter(Boolean).join("\n")}
         >
           {agent ? (
-            <>
-              <StatusMark status={agent.status} small decorative />
-              <span className="tab-glyph" aria-hidden>
-                <KindIcon kind={agent.kind} size={ICON.sm} />
-              </span>
-            </>
+            <AgentTabLabel agent={agent} label={labelOf(s)} />
           ) : (
-            <span className="tab-glyph" aria-hidden>
-              <Icon icon={SquareTerminal} size={ICON.sm} />
-            </span>
+            <>
+              <span className="tab-glyph" aria-hidden>
+                <Icon icon={SquareTerminal} size={ICON.sm} />
+              </span>
+              <span className="tab-title">{labelOf(s)}</span>
+            </>
           )}
-          <span>{labelOf(s)}</span>
-          <SkipsPromptsMark agent={agent} />
-          {isStopping ? (
-            <span className="tab-status">stopping…</span>
-          ) : agent ? (
-            <span className="tab-status">{agentStatusText(agent)}</span>
-          ) : null}
+          {isStopping ? <span className="tab-status">stopping…</span> : null}
           {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
           {unseen.has(k) ? <span className="tab-new-mark" aria-hidden /> : null}
         </button>
@@ -605,7 +597,9 @@ export function WorktreeView({
     return (
       <>
         {agent ? (
-          <StatusMark status={agent.status} small decorative />
+          <span className="tab-glyph">
+            <KindIcon kind={agent.kind} size={ICON.sm} />
+          </span>
         ) : (
           <span className="tab-glyph">
             <Icon icon={t ? (t.diff ? GitCompareArrows : fileIcon(fileName(t))) : SquareTerminal} size={ICON.sm} />
@@ -782,7 +776,7 @@ export function WorktreeView({
               onAskAven={onAskAven ? (text) => onAskAven(text, s.id) : undefined}
             />
             {agent && switchable ? (
-              <ChatView client={state.client} agent={agent} visible={shownView && visible && chat} focusOnShow={shownView && focused} agentLabel={labelOf(s)} />
+              <ChatView client={state.client} agent={agent} visible={shownView && visible && chat} focusOnShow={shownView && focused} agentLabel={agentName(agent)} />
             ) : null}
           </>
         );

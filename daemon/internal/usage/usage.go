@@ -54,6 +54,11 @@ type Options struct {
 	CodexHome string
 	// Now overrides the clock (tests).
 	Now func() time.Time
+	// Installed reports whether a CLI (an agent kind id) is installed on
+	// this machine. Usage of a CLI that is not is neither listed nor
+	// published (a past install leaves its session files behind). Nil: all
+	// are.
+	Installed func(ctx context.Context, cli string) bool
 	// Log gets debug lines about live requests (never a credential).
 	Log *slog.Logger
 
@@ -209,16 +214,35 @@ func (s *Service) Register(srv *rpc.Server) {
 	})
 }
 
-// List returns every known snapshot, Claude Code first. Codex's session
-// files are checked first (cheap when nothing changed). Each says whether
-// live usage is on for its CLI here.
+// List returns the snapshots of the CLIs installed here, Claude Code
+// first, without windows that no longer hold (fresh); a snapshot left with
+// nothing to say is left out. Codex's session files are checked first
+// (cheap when nothing changed). Each says whether live usage is on for its
+// CLI here.
 func (s *Service) List(ctx context.Context) []*avenv1.UsageSnapshot {
 	s.RefreshCodex(ctx)
 	s.mu.Lock()
+	clis := make([]string, 0, len(s.snaps))
+	for cli := range s.snaps {
+		clis = append(clis, cli)
+	}
+	s.mu.Unlock()
+	installed := map[string]bool{}
+	for _, cli := range clis {
+		installed[cli] = s.installed(ctx, cli)
+	}
+	now := s.now()
+	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]*avenv1.UsageSnapshot, 0, len(s.snaps))
-	for _, snap := range s.snaps {
-		c := proto.Clone(snap).(*avenv1.UsageSnapshot)
+	for cli, snap := range s.snaps {
+		if !installed[cli] {
+			continue
+		}
+		c := fresh(proto.Clone(snap).(*avenv1.UsageSnapshot), now)
+		if len(c.Windows) == 0 && c.LimitStatus == "" && c.LiveError == "" {
+			continue
+		}
 		c.LiveEnabled = s.liveOnLocked(c.Cli)
 		out = append(out, c)
 	}
@@ -335,6 +359,28 @@ func (s *Service) upsert(ctx context.Context, cli string, edit func(*avenv1.Usag
 	if s.bus != nil {
 		s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_UsageUpserted{UsageUpserted: out}})
 	}
+}
+
+// installed reports whether cli is installed here (Options.Installed).
+func (s *Service) installed(ctx context.Context, cli string) bool {
+	return s.opts.Installed == nil || s.opts.Installed(ctx, cli)
+}
+
+// fresh drops what no longer holds from snap and returns it: a window
+// whose reset time has passed, or one seen longer ago than it lasts (its
+// numbers have reset since), and a limit event past its reset time.
+func fresh(snap *avenv1.UsageSnapshot, now time.Time) *avenv1.UsageSnapshot {
+	ms := now.UnixMilli()
+	snap.Windows = slices.DeleteFunc(snap.Windows, func(w *avenv1.UsageWindow) bool {
+		if w.ResetsAtUnixMs > 0 {
+			return w.ResetsAtUnixMs <= ms
+		}
+		return w.WindowMinutes > 0 && snap.ObservedAtUnixMs > 0 && ms-snap.ObservedAtUnixMs > int64(w.WindowMinutes)*60_000
+	})
+	if snap.LimitResetsAtUnixMs > 0 && snap.LimitResetsAtUnixMs <= ms {
+		snap.LimitStatus, snap.LimitType, snap.LimitResetsAtUnixMs, snap.LimitObservedAtUnixMs = "", "", 0, 0
+	}
+	return snap
 }
 
 func (s *Service) liveOnLocked(cli string) bool {

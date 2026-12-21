@@ -88,6 +88,7 @@ import {
   type CloneEventSchema,
   MachineStatsSchema,
   UsageSettingsSchema,
+  ChatCommandInfoSchema,
   UsageSnapshotSchema,
   type MachineStats,
   type UsageSnapshot,
@@ -618,6 +619,8 @@ export class FakeDaemon {
   attachSeq = 0;
   /** When set, sendAgentChat and setAgentChatMode fail with it. */
   chatFail = "";
+  /** The slash commands list_chat_commands answers, for every agent. */
+  chatCommands: MessageInitShape<typeof ChatCommandInfoSchema>[] = [];
 
   /**
    * Sets an agent's chat and sends the change to every watch_agent_chat stream of it: the messages given (merged by
@@ -1142,6 +1145,9 @@ export class FakeDaemon {
         if (!a) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
         return { case: "chatAttachment", value: { path: `/home/u/.aven/attachments/${a.sessionId}/${++this.attachSeq}.png`, mediaType: "image/png" } };
       }
+      case "listChatCommands":
+        if (!this.agents.has(x.value.agentId)) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
+        return { case: "chatCommands", value: { commands: this.chatCommands.map((c) => create(ChatCommandInfoSchema, c)) } };
       case "sendAgentChat":
       case "setAgentChatMode":
         if (this.chatFail) throw new Fail(ErrorCode.FAILED_PRECONDITION, this.chatFail);

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,9 +17,11 @@ import (
 // record per content block sharing message.id; a tool's result comes in a
 // later user record as a tool_result block naming the tool_use id.
 type claudeRecord struct {
-	Type        string    `json:"type"`
-	Subtype     string    `json:"subtype"`
-	IsMeta      bool      `json:"isMeta"`
+	Type       string `json:"type"`
+	Subtype    string `json:"subtype"`
+	UUID       string `json:"uuid"`
+	ParentUUID string `json:"parentUuid"`
+	IsMeta     bool   `json:"isMeta"`
 	// The summary a compaction wrote, recorded as a user record after its
 	// compact_boundary.
 	IsCompactSummary bool `json:"isCompactSummary"`
@@ -32,7 +35,15 @@ type claudeRecord struct {
 	Message     *struct {
 		ID      string          `json:"id"`
 		Content json.RawMessage `json:"content"`
+		Usage   *claudeUsage    `json:"usage"`
 	} `json:"message"`
+	// system records: local_command's text (<command-name>…, or
+	// <local-command-stdout>…) and the command it ran.
+	Content    json.RawMessage `json:"content"`
+	CommandRun *struct {
+		Command string `json:"command"`
+		Args    string `json:"args"`
+	} `json:"commandRun"`
 	// "typed", "queued", "suggestion_accepted" for what the user sent;
 	// "system" for what Claude Code sends itself (task notifications).
 	PromptSource string `json:"promptSource"`
@@ -51,6 +62,22 @@ type claudeRecord struct {
 			Effort string `json:"effort"`
 		} `json:"output_config"`
 	} `json:"params"`
+}
+
+// claudeUsage is an assistant reply's token counts; together they are
+// the context the next request starts from.
+type claudeUsage struct {
+	Input       uint64 `json:"input_tokens"`
+	CacheRead   uint64 `json:"cache_read_input_tokens"`
+	CacheCreate uint64 `json:"cache_creation_input_tokens"`
+	Output      uint64 `json:"output_tokens"`
+}
+
+func (u *claudeUsage) total() uint64 {
+	if u == nil {
+		return 0
+	}
+	return u.Input + u.CacheRead + u.CacheCreate + u.Output
 }
 
 // system reports whether a user record is Claude Code's own (a task
@@ -87,6 +114,7 @@ var (
 	markRequest   = []byte(`"type":"api-request"`)
 	markMode      = []byte(`"type":"permission-mode"`)
 	markCompact   = []byte(`"subtype":"compact_boundary"`)
+	markSystem    = []byte(`"subtype":"local_command"`)
 )
 
 // mainThread is the querySource of the conversation's own requests (not a
@@ -107,7 +135,7 @@ var (
 func (r *Reader) claudeLine(line []byte, off int64) {
 	// A big line is read only when it can be a message (cheap check: the
 	// writer emits compact JSON).
-	if len(line) > bigLine && !bytes.Contains(line, markUser) && !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markCompact) {
+	if len(line) > bigLine && !bytes.Contains(line, markUser) && !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markCompact) && !bytes.Contains(line, markSystem) {
 		return
 	}
 	var rec claudeRecord
@@ -137,6 +165,12 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 			}
 			r.addCompaction(c, unixMs(rec.Timestamp))
 		}
+		if rec.Subtype == "local_command" && !rec.IsSidechain {
+			var text string
+			if json.Unmarshal(rec.Content, &text) == nil {
+				r.localCommand(&rec, text, unixMs(rec.Timestamp))
+			}
+		}
 		return
 	}
 	if rec.Message == nil || rec.IsSidechain || rec.Type != "user" && rec.Type != "assistant" {
@@ -163,6 +197,9 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 		}
 		r.claudeUser(&rec, text, blocks, at, imgLoc{off: off, n: len(line)})
 		return
+	}
+	if t := rec.Message.Usage.total(); t > 0 {
+		r.ctxUsed = t
 	}
 	for _, b := range blocks {
 		switch b.Type {
@@ -226,19 +263,27 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 			nth += len(ri)
 		}
 	}
-	if rec.IsMeta || len(parts) == 0 && len(imgs) == 0 {
+	if rec.IsMeta {
+		// The markdown version of a command's output (/context), written
+		// right after it.
+		if text != "" && r.cmdUUID != "" && rec.ParentUUID == r.cmdUUID {
+			r.commandMarkdown(text)
+		}
+		return
+	}
+	if len(parts) == 0 && len(imgs) == 0 {
 		return
 	}
 	msg := strings.TrimSpace(strings.Join(parts, "\n"))
 	role := avenv1.ChatRole_CHAT_ROLE_USER
-	// A slash command: "/model opus"; a ! shell command: "!ls".
-	if m := commandNameRE.FindStringSubmatch(msg); m != nil {
-		cmd := strings.TrimSpace(m[1])
-		if a := commandArgsRE.FindStringSubmatch(msg); a != nil && strings.TrimSpace(a[1]) != "" {
-			cmd += " " + strings.TrimSpace(a[1])
-		}
-		msg, role = cmd, avenv1.ChatRole_CHAT_ROLE_SYSTEM
-	} else if m := bashInputRE.FindStringSubmatch(msg); m != nil {
+	// A slash command ("/model opus") or its output, as older Claude Code
+	// versions (and some commands in 2.1.353) write them: user records.
+	if strings.Contains(msg, "<command-name>") || strings.HasPrefix(msg, "<local-command-stdout>") || strings.HasPrefix(msg, "<local-command-stderr>") {
+		r.localCommand(rec, msg, at)
+		return
+	}
+	// A ! shell command: "!ls".
+	if m := bashInputRE.FindStringSubmatch(msg); m != nil {
 		msg = "!" + strings.TrimSpace(m[1])
 	}
 	for _, n := range claudeNoise {
@@ -261,6 +306,106 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 	for k, img := range imgs {
 		r.addImage(i, img, locs[k])
 	}
+}
+
+var (
+	stdoutRE = regexp.MustCompile(`(?s)<local-command-(?:stdout|stderr)>(.*?)(?:</local-command-(?:stdout|stderr)>|$)`)
+	// ANSI escapes: CSI sequences (colours, cursor) and OSC strings (links).
+	ansiRE = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|\x1b[()][0-9A-Za-z]|\x1b[=>]")
+	// /context's figures: "**Tokens:** 42.9k / 400k (11%)" (markdown),
+	// "42.9k/400k tokens (11%)" (its terminal output), and the buffer.
+	ctxTokensRE = regexp.MustCompile(`([\d.]+[kKmM]?)\s*/\s*([\d.]+[kKmM]?)(?:\s*tokens)?\s*\(\d+%\)`)
+	ctxBufferRE = regexp.MustCompile(`(?i)autocompact buffer\W+([\d.]+[kKmM]?)`)
+)
+
+// localCommand reads a slash command the CLI ran itself: its name and
+// arguments start a COMMAND message; its output, the record after, fills
+// that message in.
+func (r *Reader) localCommand(rec *claudeRecord, text string, at int64) {
+	if m := commandNameRE.FindStringSubmatch(text); m != nil {
+		name := strings.TrimSpace(m[1])
+		if !strings.HasPrefix(name, "/") {
+			name = "/" + name
+		}
+		args := ""
+		if a := commandArgsRE.FindStringSubmatch(text); a != nil {
+			args = strings.TrimSpace(a[1])
+		}
+		line := name
+		if args != "" {
+			line += " " + args
+		}
+		r.lastID = ""
+		r.cmd = r.add(&avenv1.ChatMessage{Role: avenv1.ChatRole_CHAT_ROLE_COMMAND, Text: line, AtUnixMs: at, Command: &avenv1.ChatCommandRun{Name: name, Args: args}})
+		r.cmdUUID = ""
+		return
+	}
+	m := stdoutRE.FindStringSubmatch(text)
+	if m == nil {
+		return
+	}
+	out := clipText(trimBlank(ansiRE.ReplaceAllString(m[1], "")), maxToolText)
+	i := r.cmd
+	if i < 0 || i != len(r.msgs)-1 || r.msgs[i].Command.GetOutput() != "" {
+		// Output with no command before it: name it from commandRun.
+		name := ""
+		if rec.CommandRun != nil && rec.CommandRun.Command != "" {
+			name = "/" + rec.CommandRun.Command
+		}
+		if name == "" && out == "" {
+			return
+		}
+		i = r.add(&avenv1.ChatMessage{Role: avenv1.ChatRole_CHAT_ROLE_COMMAND, Text: name, AtUnixMs: at, Command: &avenv1.ChatCommandRun{Name: name}})
+		r.cmd = i
+	}
+	r.msgs[i].Command.Output = out
+	r.touch(i)
+	r.cmdUUID = rec.UUID
+	r.contextFigures(out)
+}
+
+// commandMarkdown sets the last command's markdown output.
+func (r *Reader) commandMarkdown(text string) {
+	i := r.cmd
+	if i < 0 || i >= len(r.msgs) {
+		return
+	}
+	r.msgs[i].Command.Markdown = clipText(trimBlank(text), maxText)
+	r.touch(i)
+	r.contextFigures(text)
+}
+
+// contextFigures takes /context's numbers from its output: the tokens in
+// use, the window and the autocompact buffer.
+func (r *Reader) contextFigures(text string) {
+	if !strings.Contains(text, "Context") && !strings.Contains(text, "context") {
+		return
+	}
+	if m := ctxTokensRE.FindStringSubmatch(text); m != nil {
+		if used, win := tokenCount(m[1]), tokenCount(m[2]); win > 0 {
+			r.ctxUsed, r.ctxWindow = used, win
+		}
+	}
+	if m := ctxBufferRE.FindStringSubmatch(text); m != nil {
+		r.ctxBuffer = tokenCount(m[1])
+	}
+}
+
+// tokenCount reads "42.9k", "400k", "1m", "768".
+func tokenCount(s string) uint64 {
+	s = strings.ToLower(strings.TrimSpace(s))
+	mul := 1.0
+	switch {
+	case strings.HasSuffix(s, "k"):
+		mul, s = 1e3, strings.TrimSuffix(s, "k")
+	case strings.HasSuffix(s, "m"):
+		mul, s = 1e6, strings.TrimSuffix(s, "m")
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || f < 0 {
+		return 0
+	}
+	return uint64(f*mul + 0.5)
 }
 
 // systemText is the one line a notice of Claude Code's own shows as: a

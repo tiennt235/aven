@@ -1,12 +1,13 @@
-// ?chat=working|ask|question|draft|compact in the harness: the fix-login Claude Code agent with a realistic conversation
+// ?chat=working|ask|question|draft|compact|commands in the harness: the fix-login Claude Code agent with a realistic conversation
 // (synthetic), in the given state. The tab opens as a chat on every device.
-import { AgentStatus, ChatRole } from "@aven/protocol";
+import { AgentStatus, ChatCommandKind, ChatRole } from "@aven/protocol";
 import type { FakeDaemon } from "./fakeDaemon.js";
 
 interface Msg {
   index: number;
   role: ChatRole;
   text?: string;
+  command?: { name: string; args: string; output: string; markdown: string };
   atUnixMs?: bigint;
   images?: { part: number; mediaType: string; bytes: bigint; width: number; height: number }[];
   tool?: { name: string; summary: string; input?: string; output?: string; done?: boolean; failed?: boolean; steps?: number; durationMs?: bigint };
@@ -85,7 +86,29 @@ async function sampleImage(w: number, h: number, phone: boolean): Promise<Uint8A
 export async function addChatSample(d: FakeDaemon, mode: string): Promise<string | undefined> {
   const a = [...d.agents.values()].find((x) => x.kind === "claude-code" && x.prompt === "Fix the login redirect loop");
   if (!a) return undefined;
-  const base = { kind: "claude-code", sessionId: a.sessionId, transcriptFound: true, model: "claude-opus-5-5", effort: "medium", permissionMode: "default" };
+  // The "@" picker lists the agent's folder (the daemon sets Agent.cwd from its session).
+  a.cwd ||= d.worktrees.get(a.worktreeId)?.path ?? "";
+  const base = {
+    kind: "claude-code",
+    sessionId: a.sessionId,
+    transcriptFound: true,
+    model: "claude-opus-5-5",
+    effort: "medium",
+    permissionMode: "default",
+    contextTokens: 164_200n,
+    contextWindow: 400_000n,
+    autocompactBuffer: 33_000n,
+  };
+  d.chatCommands = SAMPLE_COMMANDS;
+  d.setUsage({
+    cli: "claude-code",
+    source: "statusline",
+    observedAtUnixMs: BigInt(Date.now()),
+    windows: [
+      { id: "five_hour", windowMinutes: 300, usedPercent: 47, resetsAtUnixMs: BigInt(Date.now() + 2 * 3600_000 + 10 * 60_000) },
+      { id: "seven_day", windowMinutes: 10080, usedPercent: 26, resetsAtUnixMs: BigInt(Date.now() + 3 * 86400_000) },
+    ],
+  });
   if (typeof OffscreenCanvas === "function") {
     d.chatImages.set(`${a.id}/2/0`, await sampleImage(1280, 800, false));
     d.chatImages.set(`${a.id}/11/0`, await sampleImage(1170, 2532, true));
@@ -122,6 +145,16 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
     const all = [...msgs.slice(0, 11), c, ...msgs.slice(11)].map((x, i) => ({ ...x, index: i }));
     d.setChat(a.id, { messages: all, state: { ...base, permissionMode: "bypassPermissions", status: AgentStatus.IDLE } });
     d.setAgentStatus(a.id, AgentStatus.IDLE, "Fixed: one redirect after login.", { title: "Fix the login redirect loop" });
+  } else if (mode === "commands") {
+    // ?chat=commands: idle after a /model and a /context, the context well used.
+    const head = msgs.slice(0, 10);
+    const n = head.length;
+    head.push(
+      { index: n, role: ChatRole.COMMAND, text: "/model", atUnixMs: at(9), command: { name: "/model", args: "", output: "Kept model as `Opus 5.5`", markdown: "" } } as Msg,
+      { index: n + 1, role: ChatRole.COMMAND, text: "/context", atUnixMs: at(9.5), command: { name: "/context", args: "", output: "Context usage", markdown: CONTEXT_MD } } as Msg,
+    );
+    d.setChat(a.id, { messages: head, state: { ...base, status: AgentStatus.IDLE, contextTokens: 301_400n } });
+    d.setAgentStatus(a.id, AgentStatus.IDLE, "Fixed: one redirect after login, and the 13 auth tests pass.");
   } else if (mode === "draft") {
     msgs.pop();
     d.setChat(a.id, { messages: msgs.slice(0, 10), state: { ...base, status: AgentStatus.IDLE, draft: true } });
@@ -132,3 +165,50 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
   }
   return a.sessionId;
 }
+
+const C = ChatCommandKind;
+/** Part of Claude Code 2.1.353's own list, and two skills, as list_chat_commands answers. */
+const SAMPLE_COMMANDS = [
+  { name: "add-dir", description: "Add a working directory", source: "built-in", kind: C.OUTPUT, args: "<path>" },
+  { name: "clear", description: "Start a new session with empty context; loops carry over, and the old one stays in /resume", source: "built-in", kind: C.SESSION, args: "" },
+  { name: "code-review", description: "Review the current diff or a PR for bugs", source: "built-in", kind: C.PROMPT, args: "[target]" },
+  { name: "compact", description: "Free up context by summarizing the conversation so far", source: "built-in", kind: C.SESSION, args: "[instructions]" },
+  { name: "config", description: "Open settings", source: "built-in", kind: C.PANEL, args: "" },
+  { name: "context", description: "Show what fills the context", source: "built-in", kind: C.OUTPUT, args: "[all]" },
+  { name: "cost", description: "Show session cost, plan usage, and activity stats", source: "built-in", kind: C.PANEL, args: "" },
+  { name: "diff", description: "Toggle the diff panel showing uncommitted changes", source: "built-in", kind: C.OUTPUT, args: "" },
+  { name: "effort", description: "Set the model's effort level", source: "built-in", kind: C.PANEL, args: "[level]" },
+  { name: "init", description: "Initialize a new CLAUDE.md file with codebase documentation", source: "built-in", kind: C.PROMPT, args: "" },
+  { name: "mcp", description: "Manage MCP servers", source: "built-in", kind: C.PANEL, args: "" },
+  { name: "model", description: "Switch model", source: "built-in", kind: C.PANEL, args: "[model]" },
+  { name: "status", description: "Show version, account, model, MCP servers, and setup warnings", source: "built-in", kind: C.PANEL, args: "" },
+  { name: "usage", description: "Show session cost, plan usage, and activity stats", source: "built-in", kind: C.PANEL, args: "" },
+  { name: "deploy-staging", description: "Deploy the branch to staging and post the URL", source: "project", kind: C.PROMPT, args: "<env>" },
+  { name: "langfuse", description: "Interact with Langfuse and access its documentation: tracing, monitoring, datasets", source: "skill", kind: C.PROMPT, args: "" },
+  { name: "frontend-design:frontend-design", description: "Guidance for distinctive, intentional visual design", source: "plugin", kind: C.PROMPT, args: "" },
+];
+
+const CONTEXT_MD = `## Context Usage
+
+**Model:** claude-opus-5-5  
+**Tokens:** 301.4k / 400k (75%)
+
+### Estimated usage by category
+
+| Category | Tokens | Percentage |
+|----------|--------|------------|
+| System prompt | 3k | 0.7% |
+| System tools | 12.6k | 3.2% |
+| MCP tools | 8k | 2.0% |
+| Memory files | 768 | 0.2% |
+| Skills | 7.7k | 1.9% |
+| Messages | 269.3k | 67.3% |
+| Free space | 65.6k | 16.4% |
+| Autocompact buffer | 33k | 8.3% |
+
+### MCP Tools
+
+| Tool | Server | Tokens |
+|------|--------|--------|
+| mcp__github__create_pull_request | github | 1.4k |
+`;

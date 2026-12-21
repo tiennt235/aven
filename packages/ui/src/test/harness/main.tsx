@@ -106,7 +106,7 @@ if (params.get("assistant") === "web") {
   daemon.assistant.addAction(th.id, 2, { tool: "web_fetch", title: "Blocked: 169.254.169.254/latest/meta-data/iam/", status: AssistantActionStatus.FAILED, error: "Blocked without asking: it points at a private or local address (169.254.169.254).", paramsJson: JSON.stringify({ url: "http://169.254.169.254/latest/meta-data/iam/", host: "169.254.169.254" }) });
   localStorage.setItem("aven.assistant", JSON.stringify({ width: 420, threadId: th.id }));
 }
-// ?chat=working|ask|question|draft: the fix-login Claude Code agent as a chat (chatSample.ts), its tab open; ?chat=...,term shows
+// ?chat=working|ask|question|draft|commands: the fix-login Claude Code agent as a chat (chatSample.ts), its tab open; ?chat=...,term shows
 // it switched to the terminal (the pane's Chat | Terminal switch).
 const chatParam = params.get("chat");
 if (chatParam !== null) {

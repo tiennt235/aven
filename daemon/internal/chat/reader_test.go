@@ -25,6 +25,12 @@ func line(m *avenv1.ChatMessage) string {
 		return "assistant: " + m.Text
 	case avenv1.ChatRole_CHAT_ROLE_SYSTEM:
 		return "system: " + m.Text
+	case avenv1.ChatRole_CHAT_ROLE_COMMAND:
+		s := "command: " + m.Text
+		if o := m.Command.GetOutput(); o != "" {
+			s += " = " + o
+		}
+		return s
 	}
 	s := "tool: " + m.Tool.GetSummary()
 	if m.Tool.GetDone() {
@@ -67,7 +73,7 @@ func TestClaudeFixture(t *testing.T) {
 	r := readAll(t, kindClaude, "testdata/claude.jsonl")
 	msgs, _, _ := r.Since(0, 0)
 	equal(t, lines(msgs), []string{
-		"system: /model opus",
+		"command: /model opus = Set model to opus",
 		"user: Fix the **flaky** test in `remote.go`\n\n- keep the API\n- add a test",
 		"assistant: Looking at the test first.",
 		"tool: Ran go test ./internal/machines/ -run Remote… [done] [failed]",
@@ -483,5 +489,123 @@ func TestCodexCompaction(t *testing.T) {
 	equal(t, lines(msgs), []string{"user: Fix it", "system: Conversation compacted"})
 	if c := msgs[1].Compaction; c == nil || c.Summary != "The user asked to fix the test." {
 		t.Fatalf("compaction: %v", msgs[1].Compaction)
+	}
+}
+
+// Slash commands as Claude Code 2.1.353 writes them (lines from a real
+// session): system local_command records for /context and /model, user
+// records for /autocompact. Each is one COMMAND message with its output,
+// colour codes removed; /context's markdown (an isMeta user record) is
+// its markdown, not a bubble, and gives the context figures.
+func TestClaudeLocalCommands(t *testing.T) {
+	r := readAll(t, kindClaude, filepath.Join("testdata", "claude-commands.jsonl"))
+	msgs, _, _ := r.Since(0, 0)
+	if len(msgs) != 3 {
+		t.Fatalf("messages: %v", lines(msgs))
+	}
+	ctx := msgs[0].Command
+	if msgs[0].Role != avenv1.ChatRole_CHAT_ROLE_COMMAND || ctx.GetName() != "/context" || msgs[0].Text != "/context" {
+		t.Fatalf("context: %v %v", msgs[0].Role, ctx)
+	}
+	if strings.Contains(ctx.GetOutput(), "\x1b") || !strings.Contains(ctx.GetOutput(), "42.9k/400k tokens (11%)") {
+		t.Fatalf("context output: %q", ctx.GetOutput())
+	}
+	if !strings.HasPrefix(ctx.GetMarkdown(), "## Context Usage") || !strings.Contains(ctx.GetMarkdown(), "| Category | Tokens | Percentage |") {
+		t.Fatalf("context markdown: %q", ctx.GetMarkdown())
+	}
+	equal(t, lines(msgs[1:]), []string{
+		"command: /model = Kept model as `Opus 5.5`",
+		"command: /autocompact = Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)",
+	})
+	used, window, buffer := r.Context()
+	if used != 42900 || window != 400000 || buffer != 33000 {
+		t.Fatalf("context figures: %d / %d, buffer %d", used, window, buffer)
+	}
+}
+
+// The context in use is the last main-thread reply's tokens (input,
+// cache read, cache write, output); a sub-agent's reply does not count.
+func TestClaudeContextUsage(t *testing.T) {
+	path := writeLines(t,
+		`{"type":"assistant","isSidechain":false,"message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Hi"}],"usage":{"input_tokens":6,"cache_creation_input_tokens":1200,"cache_read_input_tokens":40000,"output_tokens":300}},"timestamp":"2026-12-21T10:00:00Z"}`,
+		`{"type":"assistant","isSidechain":true,"message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"sub"}],"usage":{"input_tokens":5,"cache_read_input_tokens":900000,"output_tokens":1}},"timestamp":"2026-12-21T10:00:01Z"}`,
+	)
+	r := readAll(t, kindClaude, path)
+	if used, window, _ := r.Context(); used != 41506 || window != 0 {
+		t.Fatalf("context: %d / %d", used, window)
+	}
+	s := New(nil, nil, nil, Options{ContextWindow: func(session string) uint64 { return 1_000_000 }})
+	if used, window, buffer := s.context(r, path, "claude-opus-5-5"); used != 41506 || window != claudeAutoCompact || buffer != defaultBuffer {
+		t.Fatalf("service context: %d / %d, buffer %d", used, window, buffer)
+	}
+	s = New(nil, nil, nil, Options{})
+	if _, window, _ := s.context(r, path, "claude-sonnet-5-5"); window != defaultWindow {
+		t.Fatalf("default window %d", window)
+	}
+}
+
+// The "/" menu: Claude Code's built-ins, then custom commands (project
+// before user, subfolders as "dir:name") and skills, described by their
+// frontmatter.
+func TestCommands(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	write := func(p, s string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(cwd, ".claude", "commands", "deploy.md"), "---\ndescription: Deploy to staging\nargument-hint: <env>\n---\nDeploy $ARGUMENTS")
+	write(filepath.Join(home, ".claude", "commands", "deploy.md"), "---\ndescription: user copy\n---\n")
+	write(filepath.Join(home, ".claude", "commands", "git", "tidy.md"), "# Tidy the branch\nSquash fixups.")
+	write(filepath.Join(home, ".claude", "skills", "langfuse", "SKILL.md"), "---\nname: langfuse\ndescription: >-\n  Interact with Langfuse\n  and its docs.\n---\nbody")
+	write(filepath.Join(home, ".claude", "plugins", "cache", "fd", "skills", "frontend-design", "SKILL.md"), "---\nname: frontend-design\ndescription: Design guidance\n---\n")
+	write(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), `{"version":2,"plugins":{"frontend-design@official":[{"installPath":"`+filepath.ToSlash(filepath.Join(home, ".claude", "plugins", "cache", "fd"))+`"}]}}`)
+	got := map[string]*avenv1.ChatCommandInfo{}
+	for _, c := range Commands(kindClaude, home, cwd) {
+		got[c.Name] = c
+	}
+	check := func(name, desc, source string, kind avenv1.ChatCommandKind) {
+		t.Helper()
+		c := got[name]
+		if c == nil || c.Description != desc || c.Source != source || c.Kind != kind {
+			t.Fatalf("%s: %v", name, c)
+		}
+	}
+	check("context", "Show what fills the context", "built-in", kOutput)
+	check("usage", "Show session cost, plan usage, and activity stats", "built-in", kPanel)
+	check("resume", "Resume a previous session", "built-in", kPanel)
+	check("deploy", "Deploy to staging", "project", kPrompt)
+	check("git:tidy", "Tidy the branch", "user", kPrompt)
+	check("langfuse", "Interact with Langfuse and its docs.", "skill", kPrompt)
+	check("frontend-design:frontend-design", "Design guidance", "plugin", kPrompt)
+	if got["deploy"].Args != "<env>" {
+		t.Fatalf("args %q", got["deploy"].Args)
+	}
+	codex := Commands(kindCodex, home, cwd)
+	if codex[0].Name != "model" || slicesIndex(codex, "deploy") >= 0 {
+		t.Fatalf("codex: %v", codex[0])
+	}
+}
+
+func slicesIndex(cs []*avenv1.ChatCommandInfo, name string) int {
+	for i, c := range cs {
+		if c.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// Codex's token_count events give its context in use and window.
+func TestCodexContext(t *testing.T) {
+	path := writeLines(t,
+		`{"timestamp":"2026-12-21T10:00:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":90000,"total_tokens":95000},"last_token_usage":{"input_tokens":30000,"cached_input_tokens":20000,"output_tokens":500,"total_tokens":30500},"model_context_window":272000},"rate_limits":null}}`,
+	)
+	if used, window, _ := readAll(t, kindCodex, path).Context(); used != 30500 || window != 272000 {
+		t.Fatalf("codex context: %d / %d", used, window)
 	}
 }

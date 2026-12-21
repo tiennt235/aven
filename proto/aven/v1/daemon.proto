@@ -271,6 +271,8 @@ message ClientFrame {
     AttachChatImageRequest attach_chat_image = 197;
     SendAgentChatRequest send_agent_chat = 198;
     SetAgentChatModeRequest set_agent_chat_mode = 199;
+    // Answered with chat_commands.
+    ListChatCommandsRequest list_chat_commands = 210;
   }
 }
 
@@ -382,6 +384,8 @@ message ServerFrame {
 
     TelegramStatus telegram_status = 190;
     TelegramPairing telegram_pairing = 191;
+
+    ChatCommands chat_commands = 210;
   }
 }
 

@@ -58,11 +58,17 @@ type Reader struct {
 	imgs map[int][]imgLoc
 	// The model, effort and permission mode the transcript last named.
 	model, effort, perm string
+	// Claude Code: the last slash command's message (-1: none) and the
+	// uuid of the record holding its output; the context in use, and the
+	// window and buffer /context last showed.
+	cmd                           int
+	cmdUUID                       string
+	ctxUsed, ctxWindow, ctxBuffer uint64
 }
 
 // NewReader reads kind's ("claude-code" or "codex") transcript at path.
 func NewReader(kind, path string) *Reader {
-	return &Reader{kind: kind, path: path, tools: map[string]int{}, imgs: map[int][]imgLoc{}}
+	return &Reader{kind: kind, path: path, tools: map[string]int{}, imgs: map[int][]imgLoc{}, cmd: -1}
 }
 
 // Update reads what was appended since the last call. It reports whether
@@ -117,6 +123,8 @@ func (r *Reader) resetLocked() {
 	r.tools = map[string]int{}
 	r.imgs = map[int][]imgLoc{}
 	r.model, r.effort, r.perm = "", "", ""
+	r.cmd, r.cmdUUID = -1, ""
+	r.ctxUsed, r.ctxWindow, r.ctxBuffer = 0, 0, 0
 	r.gen++
 	r.rev++
 }
@@ -191,6 +199,15 @@ func (r *Reader) Mode() (model, effort, perm string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.model, r.effort, r.perm
+}
+
+// Context is the context in use (the last reply's tokens, or /context's
+// figure when it came later), and the window and autocompact buffer
+// /context showed; 0 when unknown.
+func (r *Reader) Context() (used, window, buffer uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ctxUsed, r.ctxWindow, r.ctxBuffer
 }
 
 func (r *Reader) setMode(model, effort, perm string) {

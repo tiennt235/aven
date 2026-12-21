@@ -5,7 +5,9 @@
    as panels and the window change. Never part of a window drag region (macOS's inset title bar makes the sidebar
    and the tab strip drag the window), and touch drags it rather than scrolling. */
 .instant-fab-root {
-  position: fixed; z-index: 45; -webkit-app-region: no-drag;
+  /* Its own size: with the phone rule's right/bottom and the inline left/top, the box would stretch over the
+     composer's Send and context ring and take their taps. */
+  position: fixed; z-index: 45; -webkit-app-region: no-drag; width: max-content; height: max-content;
   transition: left var(--duration-panel) var(--ease-out), top var(--duration-panel) var(--ease-out),
     opacity var(--duration-panel) var(--ease-out), visibility 0s;
 }

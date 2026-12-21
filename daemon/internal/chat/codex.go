@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"encoding/json"
 	"regexp"
 	"strings"
@@ -96,6 +97,10 @@ func (r *Reader) codexLine(line []byte, off int64) {
 		if json.Unmarshal(raw, &tc) == nil && tc.Model != "" {
 			r.setMode(tc.Model, tc.Effort, "")
 		}
+		return
+	}
+	if l.Type == "event_msg" {
+		r.codexTokens(raw)
 		return
 	}
 	if len(raw) == 0 {
@@ -225,4 +230,29 @@ func toAny(ss []string) []any {
 func parseTime(s string) time.Time {
 	t, _ := time.Parse(time.RFC3339Nano, s)
 	return t
+}
+
+// codexTokens reads a token_count event's context figures: the last
+// request's total tokens and the model's window. UNVERIFIED against a
+// live Codex: written from codex-rs protocol.rs (TokenUsageInfo).
+func (r *Reader) codexTokens(raw json.RawMessage) {
+	if !bytes.Contains(raw, []byte(`"token_count"`)) {
+		return
+	}
+	var ev struct {
+		Type string `json:"type"`
+		Info *struct {
+			Last struct {
+				Total uint64 `json:"total_tokens"`
+			} `json:"last_token_usage"`
+			Window uint64 `json:"model_context_window"`
+		} `json:"info"`
+	}
+	if json.Unmarshal(raw, &ev) != nil || ev.Type != "token_count" || ev.Info == nil || ev.Info.Last.Total == 0 {
+		return
+	}
+	r.ctxUsed = ev.Info.Last.Total
+	if ev.Info.Window > 0 {
+		r.ctxWindow = ev.Info.Window
+	}
 }

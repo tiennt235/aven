@@ -70,6 +70,13 @@ func TestReportStoresPublishesAndPersists(t *testing.T) {
 	if len(s.List(ctx)) != 0 || b.count() != 0 {
 		t.Fatal("a report without rate_limits made a snapshot")
 	}
+	// Its context window is kept for the session (the chat's context ring).
+	if err := s.Report(ctx, CLIClaude, []byte(`{"session_id":"s2","context_window":{"context_window_size":1000000,"current_usage":null}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ContextWindow("s2"); got != 1_000_000 || s.ContextWindow("s1") != 0 {
+		t.Fatalf("context window %d", got)
+	}
 	if err := s.Report(ctx, CLIClaude, []byte(statusline)); err != nil {
 		t.Fatal(err)
 	}

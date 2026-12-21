@@ -567,7 +567,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	proj.Register(srv)
 	terms.Register(srv)
 	ag.Register(srv)
-	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(dataDir, "attachments")})
+	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(dataDir, "attachments"), ContextWindow: use.ContextWindow})
 	chatSvc.Register(srv)
 	go chatSvc.RunCleanup(ctx, log)
 	orch.Register(srv)

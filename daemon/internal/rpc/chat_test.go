@@ -477,3 +477,57 @@ func TestAgentChatSkipPermissionsAvailable(t *testing.T) {
 		t.Fatalf("refusal: %v", r)
 	}
 }
+
+// list_chat_commands answers the agent's CLI's slash commands: Claude
+// Code's built-ins with their kind, then the custom commands and skills
+// of its working folder and the user's home. The chat state carries the
+// context in use from the transcript and the window the statusLine
+// reported for the session. Other kinds are refused.
+func TestChatCommandsAndContext(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(cwd, ".claude", "commands"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cwd, ".claude", "commands", "ship-it.md"), []byte("---\ndescription: Ship the branch\n---\nShip it."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "sess-9.jsonl")
+	usage := `{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Hi"}],"usage":{"input_tokens":10,"cache_read_input_tokens":100000,"cache_creation_input_tokens":0,"output_tokens":990}},"timestamp":"2026-12-21T08:00:00Z"}` + "\n"
+	if err := os.WriteFile(path, []byte(chatUser+usage), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.New()
+	ag := &chatAgents{m: map[string]*avenv1.Agent{
+		"agt_1":  {Id: "agt_1", Kind: "claude-code", SessionId: "ses_1", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE, TranscriptPath: path, Cwd: cwd},
+		"agt_sh": {Id: "agt_sh", Kind: "shell", SessionId: "ses_2"},
+	}}
+	srv := rpc.NewTestServer(t)
+	windows := func(session string) uint64 {
+		if session == "sess-9" {
+			return 1_000_000
+		}
+		return 0
+	}
+	chat.New(ag, &chatTerms{}, bus, chat.Options{Poll: 20 * time.Millisecond, Home: home, ContextWindow: windows}).Register(srv)
+	c := rpc.StartDeviceTest(t, srv, rpc.Origin{Remote: true, DeviceID: "dev_1", Address: "100.64.0.2"})
+
+	list := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListChatCommands{ListChatCommands: &avenv1.ListChatCommandsRequest{AgentId: "agt_1"}}}).GetChatCommands()
+	kinds := map[string]avenv1.ChatCommandKind{}
+	sources := map[string]string{}
+	for _, cmd := range list.GetCommands() {
+		kinds[cmd.Name], sources[cmd.Name] = cmd.Kind, cmd.Source
+	}
+	if kinds["status"] != avenv1.ChatCommandKind_CHAT_COMMAND_KIND_PANEL || kinds["context"] != avenv1.ChatCommandKind_CHAT_COMMAND_KIND_OUTPUT || sources["ship-it"] != "project" {
+		t.Fatalf("commands: %v", list)
+	}
+	if r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListChatCommands{ListChatCommands: &avenv1.ListChatCommandsRequest{AgentId: "agt_sh"}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION {
+		t.Fatalf("shell agent: %v", r)
+	}
+
+	id := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAgentChat{WatchAgentChat: &avenv1.WatchAgentChatRequest{AgentId: "agt_1"}}})
+	st := nextChat(t, c, id).State
+	if st.GetContextTokens() != 101_000 || st.GetContextWindow() != 400_000 || st.GetAutocompactBuffer() != 33_000 {
+		t.Fatalf("context: %d / %d, buffer %d", st.GetContextTokens(), st.GetContextWindow(), st.GetAutocompactBuffer())
+	}
+	c.Cancel(id)
+}

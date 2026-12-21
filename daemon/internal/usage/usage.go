@@ -109,6 +109,34 @@ type Service struct {
 	acctSize int64
 	acctMod  time.Time
 	acctKey  string
+
+	// ctxWindows is the context window size Claude Code's statusLine
+	// last reported per session id (the chat's context ring); guarded by
+	// mu, at most maxContextSessions.
+	ctxWindows map[string]uint64
+}
+
+// maxContextSessions bounds ctxWindows; past it the map starts over.
+const maxContextSessions = 256
+
+// ContextWindow is the context window Claude Code's statusLine reported
+// for session (context_window.context_window_size), 0 when none did.
+func (s *Service) ContextWindow(session string) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ctxWindows[session]
+}
+
+func (s *Service) noteContextWindow(session string, size uint64) {
+	if session == "" || size == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctxWindows == nil || len(s.ctxWindows) >= maxContextSessions && s.ctxWindows[session] == 0 {
+		s.ctxWindows = map[string]uint64{}
+	}
+	s.ctxWindows[session] = size
 }
 
 var migrations = []string{
@@ -263,10 +291,14 @@ type statuslineInput struct {
 		UsedPercentage *float64        `json:"used_percentage"`
 		ResetsAt       json.RawMessage `json:"resets_at"`
 	} `json:"rate_limits"`
+	// Checked with Claude Code 2.1.353: 1000000 for Opus 5.5.
+	ContextWindow struct {
+		Size uint64 `json:"context_window_size"`
+	} `json:"context_window"`
 }
 
-// Report applies one statusLine input. Input without rate_limits changes
-// nothing.
+// Report applies one statusLine input: its context window is kept for
+// the session; input without rate_limits changes no snapshot.
 func (s *Service) Report(ctx context.Context, cli string, payload []byte) error {
 	if cli == "" {
 		cli = CLIClaude
@@ -281,6 +313,7 @@ func (s *Service) Report(ctx context.Context, cli string, payload []byte) error 
 	if err := json.Unmarshal(payload, &in); err != nil {
 		return rpc.InvalidArgument("report_usage: %v", err)
 	}
+	s.noteContextWindow(in.SessionID, in.ContextWindow.Size)
 	var windows []*avenv1.UsageWindow
 	for id, w := range in.RateLimits {
 		if w.UsedPercentage == nil {

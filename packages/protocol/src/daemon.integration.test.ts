@@ -12,7 +12,7 @@ import { AvenClient, AvenError, type Transport } from "./client.js";
 import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AgentSkillTarget, InteractionSource, InteractionVerb, type Interaction } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
-import { ChatRole, type AgentChat } from "./gen/aven/v1/chat_pb.js";
+import { ChatCommandKind, ChatRole, type AgentChat } from "./gen/aven/v1/chat_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 import { AgentPermission, SkillSource } from "./gen/aven/v1/profiles_pb.js";
 import { SessionEndReason, SessionState } from "./gen/aven/v1/sessions_pb.js";
@@ -847,7 +847,22 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     // Paging back reads the same transcript.
     const page = await client.readAgentChat(a.id, 2, 1);
     expect([page.total, page.messages.map((m) => m.index)]).toEqual([2, [1]]);
+    // A slash command the CLI ran (Claude Code 2.1.353's local_command records) is one command message.
+    writeFileSync(
+      transcript,
+      rec({ type: "system", subtype: "local_command", content: "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args></command-args>", uuid: "c1" }) +
+        rec({ type: "system", subtype: "local_command", content: "<local-command-stdout>Kept model as `Opus 5.5`</local-command-stdout>", uuid: "c2" }),
+      { flag: "a" },
+    );
+    await until(() => messages().some((m) => m.role === ChatRole.COMMAND && m.command?.output === "Kept model as `Opus 5.5`"));
+    expect(messages().findLast((m) => m.role === ChatRole.COMMAND)!.command).toMatchObject({ name: "/model", args: "" });
     sub.cancel();
+    // The "/" menu: built-ins with their kind, and the project's own commands.
+    mkdirSync(join(cwd, ".claude", "commands"), { recursive: true });
+    writeFileSync(join(cwd, ".claude", "commands", "ship-it.md"), "---\ndescription: Ship the branch\n---\nShip it.");
+    const cmds = (await client.listChatCommands(a.id)).commands;
+    expect(cmds.find((c) => c.name === "usage")).toMatchObject({ kind: ChatCommandKind.PANEL, source: "built-in" });
+    expect(cmds.find((c) => c.name === "ship-it")).toMatchObject({ description: "Ship the branch", source: "project", kind: ChatCommandKind.PROMPT });
     // Shell agents have no chat.
     const sh = await client.startAgent({ kind: "shell", instant: true, cwd, argv: ["sh", "-c", "exec sleep 30"] });
     await expect(client.readAgentChat(sh.id, 0)).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });

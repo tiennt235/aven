@@ -12,7 +12,53 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/chat.proto.
  */
 export const file_aven_v1_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiWwoJQ2hhdEltYWdlEgwKBHBhcnQYASABKA0SEgoKbWVkaWFfdHlwZRgCIAEoCRINCgVieXRlcxgDIAEoBBINCgV3aWR0aBgEIAEoDRIOCgZoZWlnaHQYBSABKA0iigEKCENoYXRUb29sEgwKBG5hbWUYASABKAkSDwoHc3VtbWFyeRgCIAEoCRINCgVpbnB1dBgDIAEoCRIOCgZvdXRwdXQYBCABKAkSDAoEZG9uZRgFIAEoCBIOCgZmYWlsZWQYBiABKAgSDQoFc3RlcHMYByABKA0SEwoLZHVyYXRpb25fbXMYCCABKAQi0QEKC0NoYXRNZXNzYWdlEg0KBWluZGV4GAEgASgNEh8KBHJvbGUYAiABKA4yES5hdmVuLnYxLkNoYXRSb2xlEgwKBHRleHQYAyABKAkSHwoEdG9vbBgEIAEoCzIRLmF2ZW4udjEuQ2hhdFRvb2wSEgoKYXRfdW5peF9tcxgFIAEoAxIiCgZpbWFnZXMYBiADKAsyEi5hdmVuLnYxLkNoYXRJbWFnZRIrCgpjb21wYWN0aW9uGAcgASgLMhcuYXZlbi52MS5DaGF0Q29tcGFjdGlvbiJbCg5DaGF0Q29tcGFjdGlvbhIPCgd0cmlnZ2VyGAEgASgJEhIKCnByZV90b2tlbnMYAiABKAQSEwoLcG9zdF90b2tlbnMYAyABKAQSDwoHc3VtbWFyeRgEIAEoCSI5CgpDaGF0T3B0aW9uEg4KBm51bWJlchgBIAEoDRINCgVsYWJlbBgCIAEoCRIMCgRrZXlzGAMgASgMItcCCg5BZ2VudENoYXRTdGF0ZRIQCghhZ2VudF9pZBgBIAEoCRIMCgRraW5kGAIgASgJEiQKBnN0YXR1cxgDIAEoDjIULmF2ZW4udjEuQWdlbnRTdGF0dXMSFQoNc3RhdHVzX2RldGFpbBgEIAEoCRISCgpzZXNzaW9uX2lkGAUgASgJEgwKBHN0ZXAYBiABKAkSJAoHb3B0aW9ucxgHIAMoCzITLmF2ZW4udjEuQ2hhdE9wdGlvbhINCgVkcmFmdBgIIAEoCBIYChB0cmFuc2NyaXB0X2ZvdW5kGAkgASgIEhkKEXJ1bm5pbmdfc3ViYWdlbnRzGAogASgNEg0KBW1vZGVsGAsgASgJEg4KBmVmZm9ydBgMIAEoCRIXCg9wZXJtaXNzaW9uX21vZGUYDSABKAkSJAocc2tpcF9wZXJtaXNzaW9uc191bmF2YWlsYWJsZRgOIAEoCCJFChRSZWFkQ2hhdEltYWdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRINCgVpbmRleBgCIAEoDRIMCgRwYXJ0GAMgASgNIjEKDUNoYXRJbWFnZURhdGESEgoKbWVkaWFfdHlwZRgBIAEoCRIMCgRkYXRhGAIgASgMIjgKFkF0dGFjaENoYXRJbWFnZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEZGF0YRgCIAEoDCIyCg5DaGF0QXR0YWNobWVudBIMCgRwYXRoGAEgASgJEhIKCm1lZGlhX3R5cGUYAiABKAkiSwoUU2VuZEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEdGV4dBgCIAEoCRITCgthdHRhY2htZW50cxgDIAMoCSJjChdTZXRBZ2VudENoYXRNb2RlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRINCgVtb2RlbBgCIAEoCRIOCgZlZmZvcnQYAyABKAkSFwoPcGVybWlzc2lvbl9tb2RlGAQgASgJIjgKFVdhdGNoQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRINCgVsaW1pdBgCIAEoDSJNChRSZWFkQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIUCgxiZWZvcmVfaW5kZXgYAiABKA0SDQoFbGltaXQYAyABKA0iewoJQWdlbnRDaGF0EiYKCG1lc3NhZ2VzGAEgAygLMhQuYXZlbi52MS5DaGF0TWVzc2FnZRIPCgdyZXBsYWNlGAIgASgIEg0KBXRvdGFsGAMgASgNEiYKBXN0YXRlGAQgASgLMhcuYXZlbi52MS5BZ2VudENoYXRTdGF0ZSp8CghDaGF0Um9sZRIZChVDSEFUX1JPTEVfVU5TUEVDSUZJRUQQABISCg5DSEFUX1JPTEVfVVNFUhABEhcKE0NIQVRfUk9MRV9BU1NJU1RBTlQQAhISCg5DSEFUX1JPTEVfVE9PTBADEhQKEENIQVRfUk9MRV9TWVNURU0QBEI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw", [file_aven_v1_agents]);
+  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiTgoOQ2hhdENvbW1hbmRSdW4SDAoEbmFtZRgBIAEoCRIMCgRhcmdzGAIgASgJEg4KBm91dHB1dBgDIAEoCRIQCghtYXJrZG93bhgEIAEoCSJbCglDaGF0SW1hZ2USDAoEcGFydBgBIAEoDRISCgptZWRpYV90eXBlGAIgASgJEg0KBWJ5dGVzGAMgASgEEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDSKKAQoIQ2hhdFRvb2wSDAoEbmFtZRgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEg0KBWlucHV0GAMgASgJEg4KBm91dHB1dBgEIAEoCRIMCgRkb25lGAUgASgIEg4KBmZhaWxlZBgGIAEoCBINCgVzdGVwcxgHIAEoDRITCgtkdXJhdGlvbl9tcxgIIAEoBCL7AQoLQ2hhdE1lc3NhZ2USDQoFaW5kZXgYASABKA0SHwoEcm9sZRgCIAEoDjIRLmF2ZW4udjEuQ2hhdFJvbGUSDAoEdGV4dBgDIAEoCRIfCgR0b29sGAQgASgLMhEuYXZlbi52MS5DaGF0VG9vbBISCgphdF91bml4X21zGAUgASgDEiIKBmltYWdlcxgGIAMoCzISLmF2ZW4udjEuQ2hhdEltYWdlEisKCmNvbXBhY3Rpb24YByABKAsyFy5hdmVuLnYxLkNoYXRDb21wYWN0aW9uEigKB2NvbW1hbmQYCCABKAsyFy5hdmVuLnYxLkNoYXRDb21tYW5kUnVuIlsKDkNoYXRDb21wYWN0aW9uEg8KB3RyaWdnZXIYASABKAkSEgoKcHJlX3Rva2VucxgCIAEoBBITCgtwb3N0X3Rva2VucxgDIAEoBBIPCgdzdW1tYXJ5GAQgASgJIjkKCkNoYXRPcHRpb24SDgoGbnVtYmVyGAEgASgNEg0KBWxhYmVsGAIgASgJEgwKBGtleXMYAyABKAwiowMKDkFnZW50Q2hhdFN0YXRlEhAKCGFnZW50X2lkGAEgASgJEgwKBGtpbmQYAiABKAkSJAoGc3RhdHVzGAMgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAQgASgJEhIKCnNlc3Npb25faWQYBSABKAkSDAoEc3RlcBgGIAEoCRIkCgdvcHRpb25zGAcgAygLMhMuYXZlbi52MS5DaGF0T3B0aW9uEg0KBWRyYWZ0GAggASgIEhgKEHRyYW5zY3JpcHRfZm91bmQYCSABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYCiABKA0SDQoFbW9kZWwYCyABKAkSDgoGZWZmb3J0GAwgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgNIAEoCRIkChxza2lwX3Blcm1pc3Npb25zX3VuYXZhaWxhYmxlGA4gASgIEhYKDmNvbnRleHRfdG9rZW5zGA8gASgEEhYKDmNvbnRleHRfd2luZG93GBAgASgEEhoKEmF1dG9jb21wYWN0X2J1ZmZlchgRIAEoBCIrChdMaXN0Q2hhdENvbW1hbmRzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJ6Cg9DaGF0Q29tbWFuZEluZm8SDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkSJgoEa2luZBgEIAEoDjIYLmF2ZW4udjEuQ2hhdENvbW1hbmRLaW5kEgwKBGFyZ3MYBSABKAkiOgoMQ2hhdENvbW1hbmRzEioKCGNvbW1hbmRzGAEgAygLMhguYXZlbi52MS5DaGF0Q29tbWFuZEluZm8iRQoUUmVhZENoYXRJbWFnZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFaW5kZXgYAiABKA0SDAoEcGFydBgDIAEoDSIxCg1DaGF0SW1hZ2VEYXRhEhIKCm1lZGlhX3R5cGUYASABKAkSDAoEZGF0YRgCIAEoDCI4ChZBdHRhY2hDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBGRhdGEYAiABKAwiMgoOQ2hhdEF0dGFjaG1lbnQSDAoEcGF0aBgBIAEoCRISCgptZWRpYV90eXBlGAIgASgJIksKFFNlbmRBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBHRleHQYAiABKAkSEwoLYXR0YWNobWVudHMYAyADKAkiYwoXU2V0QWdlbnRDaGF0TW9kZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgEIAEoCSI4ChVXYXRjaEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbGltaXQYAiABKA0iTQoUUmVhZEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSFAoMYmVmb3JlX2luZGV4GAIgASgNEg0KBWxpbWl0GAMgASgNInsKCUFnZW50Q2hhdBImCghtZXNzYWdlcxgBIAMoCzIULmF2ZW4udjEuQ2hhdE1lc3NhZ2USDwoHcmVwbGFjZRgCIAEoCBINCgV0b3RhbBgDIAEoDRImCgVzdGF0ZRgEIAEoCzIXLmF2ZW4udjEuQWdlbnRDaGF0U3RhdGUqkwEKCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESFwoTQ0hBVF9ST0xFX0FTU0lTVEFOVBACEhIKDkNIQVRfUk9MRV9UT09MEAMSFAoQQ0hBVF9ST0xFX1NZU1RFTRAEEhUKEUNIQVRfUk9MRV9DT01NQU5EEAUqrAEKD0NoYXRDb21tYW5kS2luZBIhCh1DSEFUX0NPTU1BTkRfS0lORF9VTlNQRUNJRklFRBAAEhwKGENIQVRfQ09NTUFORF9LSU5EX1BST01QVBABEhwKGENIQVRfQ09NTUFORF9LSU5EX09VVFBVVBACEhsKF0NIQVRfQ09NTUFORF9LSU5EX1BBTkVMEAMSHQoZQ0hBVF9DT01NQU5EX0tJTkRfU0VTU0lPThAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents]);
+
+/**
+ * A slash command the CLI ran itself (not sent to the model) and its
+ * output, from Claude Code's local_command records (system records, or
+ * user records holding <command-name> and <local-command-stdout>).
+ *
+ * @generated from message aven.v1.ChatCommandRun
+ */
+export type ChatCommandRun = Message<"aven.v1.ChatCommandRun"> & {
+  /**
+   * "/context", "/model".
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * What followed the name; empty when none.
+   *
+   * @generated from field: string args = 2;
+   */
+  args: string;
+
+  /**
+   * What the command printed, terminal colour codes removed; empty when it
+   * printed nothing (yet).
+   *
+   * @generated from field: string output = 3;
+   */
+  output: string;
+
+  /**
+   * A markdown version of the output when the CLI wrote one (Claude Code's
+   * /context: "## Context Usage" with tables); preferred over output.
+   *
+   * @generated from field: string markdown = 4;
+   */
+  markdown: string;
+};
+
+/**
+ * Describes the message aven.v1.ChatCommandRun.
+ * Use `create(ChatCommandRunSchema)` to create a new message.
+ */
+export const ChatCommandRunSchema: GenMessage<ChatCommandRun> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 0);
 
 /**
  * An image in a message (a user's pasted screenshot, a tool's image result:
@@ -61,7 +107,7 @@ export type ChatImage = Message<"aven.v1.ChatImage"> & {
  * Use `create(ChatImageSchema)` to create a new message.
  */
 export const ChatImageSchema: GenMessage<ChatImage> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 0);
+  messageDesc(file_aven_v1_chat, 1);
 
 /**
  * @generated from message aven.v1.ChatTool
@@ -128,7 +174,7 @@ export type ChatTool = Message<"aven.v1.ChatTool"> & {
  * Use `create(ChatToolSchema)` to create a new message.
  */
 export const ChatToolSchema: GenMessage<ChatTool> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 1);
+  messageDesc(file_aven_v1_chat, 2);
 
 /**
  * @generated from message aven.v1.ChatMessage
@@ -181,6 +227,13 @@ export type ChatMessage = Message<"aven.v1.ChatMessage"> & {
    * @generated from field: aven.v1.ChatCompaction compaction = 7;
    */
   compaction?: ChatCompaction | undefined;
+
+  /**
+   * CHAT_ROLE_COMMAND: the command and its output.
+   *
+   * @generated from field: aven.v1.ChatCommandRun command = 8;
+   */
+  command?: ChatCommandRun | undefined;
 };
 
 /**
@@ -188,7 +241,7 @@ export type ChatMessage = Message<"aven.v1.ChatMessage"> & {
  * Use `create(ChatMessageSchema)` to create a new message.
  */
 export const ChatMessageSchema: GenMessage<ChatMessage> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 2);
+  messageDesc(file_aven_v1_chat, 3);
 
 /**
  * A compaction: the CLI replaced the conversation so far with a summary.
@@ -230,7 +283,7 @@ export type ChatCompaction = Message<"aven.v1.ChatCompaction"> & {
  * Use `create(ChatCompactionSchema)` to create a new message.
  */
 export const ChatCompactionSchema: GenMessage<ChatCompaction> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 3);
+  messageDesc(file_aven_v1_chat, 4);
 
 /**
  * A choice the agent shows while it needs input (a permission prompt, a
@@ -267,7 +320,7 @@ export type ChatOption = Message<"aven.v1.ChatOption"> & {
  * Use `create(ChatOptionSchema)` to create a new message.
  */
 export const ChatOptionSchema: GenMessage<ChatOption> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 4);
+  messageDesc(file_aven_v1_chat, 5);
 
 /**
  * @generated from message aven.v1.AgentChatState
@@ -375,6 +428,33 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
    * @generated from field: bool skip_permissions_unavailable = 14;
    */
   skipPermissionsUnavailable: boolean;
+
+  /**
+   * Tokens in the context now: the last main-thread reply's input, cache
+   * read, cache write and output tokens (Claude Code message.usage). 0 when
+   * unknown (no reply yet, Codex).
+   *
+   * @generated from field: uint64 context_tokens = 15;
+   */
+  contextTokens: bigint;
+
+  /**
+   * The context size the agent auto-compacts at, in tokens: Claude Code's
+   * own figure from the last /context, else the window its statusLine
+   * reported for the session (capped at its 400k auto-compact window),
+   * else 200k. 0 when context_tokens is 0.
+   *
+   * @generated from field: uint64 context_window = 16;
+   */
+  contextWindow: bigint;
+
+  /**
+   * Tokens Claude Code keeps free before it auto-compacts (/context
+   * "Autocompact buffer"; 33k when not seen).
+   *
+   * @generated from field: uint64 autocompact_buffer = 17;
+   */
+  autocompactBuffer: bigint;
 };
 
 /**
@@ -382,7 +462,92 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
  * Use `create(AgentChatStateSchema)` to create a new message.
  */
 export const AgentChatStateSchema: GenMessage<AgentChatState> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 5);
+  messageDesc(file_aven_v1_chat, 6);
+
+/**
+ * The slash commands an agent's CLI offers, for the composer's "/" menu.
+ * Answered with chat_commands. Claude Code: its built-in commands (a table
+ * kept against the CLI's own list), custom commands (~/.claude/commands,
+ * <cwd>/.claude/commands, their frontmatter description) and skills
+ * (~/.claude/skills, <cwd>/.claude/skills, installed plugins' skills).
+ * Codex: its built-ins and ~/.codex/prompts.
+ *
+ * @generated from message aven.v1.ListChatCommandsRequest
+ */
+export type ListChatCommandsRequest = Message<"aven.v1.ListChatCommandsRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+};
+
+/**
+ * Describes the message aven.v1.ListChatCommandsRequest.
+ * Use `create(ListChatCommandsRequestSchema)` to create a new message.
+ */
+export const ListChatCommandsRequestSchema: GenMessage<ListChatCommandsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 7);
+
+/**
+ * @generated from message aven.v1.ChatCommandInfo
+ */
+export type ChatCommandInfo = Message<"aven.v1.ChatCommandInfo"> & {
+  /**
+   * Without the slash: "context", "frontend-design:frontend-design".
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 2;
+   */
+  description: string;
+
+  /**
+   * "built-in", "user", "project", "skill", "plugin", "prompt" (Codex).
+   *
+   * @generated from field: string source = 3;
+   */
+  source: string;
+
+  /**
+   * @generated from field: aven.v1.ChatCommandKind kind = 4;
+   */
+  kind: ChatCommandKind;
+
+  /**
+   * Its arguments as the CLI documents them ("[model]", "<name>"); empty
+   * when it takes none.
+   *
+   * @generated from field: string args = 5;
+   */
+  args: string;
+};
+
+/**
+ * Describes the message aven.v1.ChatCommandInfo.
+ * Use `create(ChatCommandInfoSchema)` to create a new message.
+ */
+export const ChatCommandInfoSchema: GenMessage<ChatCommandInfo> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 8);
+
+/**
+ * @generated from message aven.v1.ChatCommands
+ */
+export type ChatCommands = Message<"aven.v1.ChatCommands"> & {
+  /**
+   * @generated from field: repeated aven.v1.ChatCommandInfo commands = 1;
+   */
+  commands: ChatCommandInfo[];
+};
+
+/**
+ * Describes the message aven.v1.ChatCommands.
+ * Use `create(ChatCommandsSchema)` to create a new message.
+ */
+export const ChatCommandsSchema: GenMessage<ChatCommands> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 9);
 
 /**
  * The bytes of a message's image (ChatImage). NOT_FOUND when the message
@@ -412,7 +577,7 @@ export type ReadChatImageRequest = Message<"aven.v1.ReadChatImageRequest"> & {
  * Use `create(ReadChatImageRequestSchema)` to create a new message.
  */
 export const ReadChatImageRequestSchema: GenMessage<ReadChatImageRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 6);
+  messageDesc(file_aven_v1_chat, 10);
 
 /**
  * @generated from message aven.v1.ChatImageData
@@ -434,7 +599,7 @@ export type ChatImageData = Message<"aven.v1.ChatImageData"> & {
  * Use `create(ChatImageDataSchema)` to create a new message.
  */
 export const ChatImageDataSchema: GenMessage<ChatImageData> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 7);
+  messageDesc(file_aven_v1_chat, 11);
 
 /**
  * Saves an image for the agent to read: the daemon on the agent's machine
@@ -462,7 +627,7 @@ export type AttachChatImageRequest = Message<"aven.v1.AttachChatImageRequest"> &
  * Use `create(AttachChatImageRequestSchema)` to create a new message.
  */
 export const AttachChatImageRequestSchema: GenMessage<AttachChatImageRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 8);
+  messageDesc(file_aven_v1_chat, 12);
 
 /**
  * @generated from message aven.v1.ChatAttachment
@@ -486,7 +651,7 @@ export type ChatAttachment = Message<"aven.v1.ChatAttachment"> & {
  * Use `create(ChatAttachmentSchema)` to create a new message.
  */
 export const ChatAttachmentSchema: GenMessage<ChatAttachment> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 9);
+  messageDesc(file_aven_v1_chat, 13);
 
 /**
  * Sends a message with images: each attachment's path is pasted into the
@@ -519,7 +684,7 @@ export type SendAgentChatRequest = Message<"aven.v1.SendAgentChatRequest"> & {
  * Use `create(SendAgentChatRequestSchema)` to create a new message.
  */
 export const SendAgentChatRequestSchema: GenMessage<SendAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 10);
+  messageDesc(file_aven_v1_chat, 14);
 
 /**
  * Changes the agent's model, effort or permission mode by driving its CLI:
@@ -561,7 +726,7 @@ export type SetAgentChatModeRequest = Message<"aven.v1.SetAgentChatModeRequest">
  * Use `create(SetAgentChatModeRequestSchema)` to create a new message.
  */
 export const SetAgentChatModeRequestSchema: GenMessage<SetAgentChatModeRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 11);
+  messageDesc(file_aven_v1_chat, 15);
 
 /**
  * Streams an agent's conversation: the first frame holds the newest
@@ -589,7 +754,7 @@ export type WatchAgentChatRequest = Message<"aven.v1.WatchAgentChatRequest"> & {
  * Use `create(WatchAgentChatRequestSchema)` to create a new message.
  */
 export const WatchAgentChatRequestSchema: GenMessage<WatchAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 12);
+  messageDesc(file_aven_v1_chat, 16);
 
 /**
  * Older messages: those before before_index, at most limit (default 200).
@@ -618,7 +783,7 @@ export type ReadAgentChatRequest = Message<"aven.v1.ReadAgentChatRequest"> & {
  * Use `create(ReadAgentChatRequestSchema)` to create a new message.
  */
 export const ReadAgentChatRequestSchema: GenMessage<ReadAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 13);
+  messageDesc(file_aven_v1_chat, 17);
 
 /**
  * @generated from message aven.v1.AgentChat
@@ -660,7 +825,7 @@ export type AgentChat = Message<"aven.v1.AgentChat"> & {
  * Use `create(AgentChatSchema)` to create a new message.
  */
 export const AgentChatSchema: GenMessage<AgentChat> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 14);
+  messageDesc(file_aven_v1_chat, 18);
 
 /**
  * @generated from enum aven.v1.ChatRole
@@ -696,6 +861,16 @@ export enum ChatRole {
    * @generated from enum value: CHAT_ROLE_SYSTEM = 4;
    */
   SYSTEM = 4,
+
+  /**
+   * A slash command run inside the CLI and what it printed
+   * (ChatMessage.command): Claude Code's local commands ("/context",
+   * "/model sonnet"). text holds the command line, for clients that do not
+   * know this role.
+   *
+   * @generated from enum value: CHAT_ROLE_COMMAND = 5;
+   */
+  COMMAND = 5,
 }
 
 /**
@@ -703,4 +878,54 @@ export enum ChatRole {
  */
 export const ChatRoleSchema: GenEnum<ChatRole> = /*@__PURE__*/
   enumDesc(file_aven_v1_chat, 0);
+
+/**
+ * How a command behaves once typed, so the chat can follow it.
+ *
+ * @generated from enum aven.v1.ChatCommandKind
+ */
+export enum ChatCommandKind {
+  /**
+   * @generated from enum value: CHAT_COMMAND_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Becomes a prompt the agent answers (skills, custom commands, /init,
+   * /compact, /review).
+   *
+   * @generated from enum value: CHAT_COMMAND_KIND_PROMPT = 1;
+   */
+  PROMPT = 1,
+
+  /**
+   * Runs in the CLI and prints a result the transcript keeps
+   * (CHAT_ROLE_COMMAND): /context, /diff, /fast.
+   *
+   * @generated from enum value: CHAT_COMMAND_KIND_OUTPUT = 2;
+   */
+  OUTPUT = 2,
+
+  /**
+   * Opens an interactive panel on the terminal's screen that waits for
+   * keys and records nothing (/usage, /status, /config): the terminal
+   * shows it.
+   *
+   * @generated from enum value: CHAT_COMMAND_KIND_PANEL = 3;
+   */
+  PANEL = 3,
+
+  /**
+   * Ends or leaves the session (/exit, /clear, /resume).
+   *
+   * @generated from enum value: CHAT_COMMAND_KIND_SESSION = 4;
+   */
+  SESSION = 4,
+}
+
+/**
+ * Describes the enum aven.v1.ChatCommandKind.
+ */
+export const ChatCommandKindSchema: GenEnum<ChatCommandKind> = /*@__PURE__*/
+  enumDesc(file_aven_v1_chat, 1);
 

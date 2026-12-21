@@ -24,6 +24,27 @@ enum ChatRole {
   // a background task finished, an automatic continuation) or a slash
   // command: shown as one quiet line, never as the user's message.
   CHAT_ROLE_SYSTEM = 4;
+  // A slash command run inside the CLI and what it printed
+  // (ChatMessage.command): Claude Code's local commands ("/context",
+  // "/model sonnet"). text holds the command line, for clients that do not
+  // know this role.
+  CHAT_ROLE_COMMAND = 5;
+}
+
+// A slash command the CLI ran itself (not sent to the model) and its
+// output, from Claude Code's local_command records (system records, or
+// user records holding <command-name> and <local-command-stdout>).
+message ChatCommandRun {
+  // "/context", "/model".
+  string name = 1;
+  // What followed the name; empty when none.
+  string args = 2;
+  // What the command printed, terminal colour codes removed; empty when it
+  // printed nothing (yet).
+  string output = 3;
+  // A markdown version of the output when the CLI wrote one (Claude Code's
+  // /context: "## Context Usage" with tables); preferred over output.
+  string markdown = 4;
 }
 
 // An image in a message (a user's pasted screenshot, a tool's image result:
@@ -77,6 +98,8 @@ message ChatMessage {
   // a divider, never as the user's message; text is "Conversation
   // compacted".
   ChatCompaction compaction = 7;
+  // CHAT_ROLE_COMMAND: the command and its output.
+  ChatCommandRun command = 8;
 }
 
 // A compaction: the CLI replaced the conversation so far with a summary.
@@ -143,6 +166,61 @@ message AgentChatState {
   // (as far as the daemon knows: a profile's extra_args are not checked).
   // False for older daemons: offer it, set_agent_chat_mode says if not.
   bool skip_permissions_unavailable = 14;
+  // Tokens in the context now: the last main-thread reply's input, cache
+  // read, cache write and output tokens (Claude Code message.usage). 0 when
+  // unknown (no reply yet, Codex).
+  uint64 context_tokens = 15;
+  // The context size the agent auto-compacts at, in tokens: Claude Code's
+  // own figure from the last /context, else the window its statusLine
+  // reported for the session (capped at its 400k auto-compact window),
+  // else 200k. 0 when context_tokens is 0.
+  uint64 context_window = 16;
+  // Tokens Claude Code keeps free before it auto-compacts (/context
+  // "Autocompact buffer"; 33k when not seen).
+  uint64 autocompact_buffer = 17;
+}
+
+// The slash commands an agent's CLI offers, for the composer's "/" menu.
+// Answered with chat_commands. Claude Code: its built-in commands (a table
+// kept against the CLI's own list), custom commands (~/.claude/commands,
+// <cwd>/.claude/commands, their frontmatter description) and skills
+// (~/.claude/skills, <cwd>/.claude/skills, installed plugins' skills).
+// Codex: its built-ins and ~/.codex/prompts.
+message ListChatCommandsRequest {
+  string agent_id = 1;
+}
+
+// How a command behaves once typed, so the chat can follow it.
+enum ChatCommandKind {
+  CHAT_COMMAND_KIND_UNSPECIFIED = 0;
+  // Becomes a prompt the agent answers (skills, custom commands, /init,
+  // /compact, /review).
+  CHAT_COMMAND_KIND_PROMPT = 1;
+  // Runs in the CLI and prints a result the transcript keeps
+  // (CHAT_ROLE_COMMAND): /context, /diff, /fast.
+  CHAT_COMMAND_KIND_OUTPUT = 2;
+  // Opens an interactive panel on the terminal's screen that waits for
+  // keys and records nothing (/usage, /status, /config): the terminal
+  // shows it.
+  CHAT_COMMAND_KIND_PANEL = 3;
+  // Ends or leaves the session (/exit, /clear, /resume).
+  CHAT_COMMAND_KIND_SESSION = 4;
+}
+
+message ChatCommandInfo {
+  // Without the slash: "context", "frontend-design:frontend-design".
+  string name = 1;
+  string description = 2;
+  // "built-in", "user", "project", "skill", "plugin", "prompt" (Codex).
+  string source = 3;
+  ChatCommandKind kind = 4;
+  // Its arguments as the CLI documents them ("[model]", "<name>"); empty
+  // when it takes none.
+  string args = 5;
+}
+
+message ChatCommands {
+  repeated ChatCommandInfo commands = 1;
 }
 
 // The bytes of a message's image (ChatImage). NOT_FOUND when the message

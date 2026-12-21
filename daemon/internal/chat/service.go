@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,6 +51,12 @@ type Options struct {
 	// ModeStep is the pause between keys when the model, effort or
 	// permission mode is set, before the screen is read. Default 400ms.
 	ModeStep time.Duration
+	// Home is the user's home folder, for custom commands and skills
+	// (list_chat_commands). Default os.UserHomeDir.
+	Home string
+	// ContextWindow gives the context window Claude Code's statusLine
+	// reported for one of its sessions (by session id), 0 when none did.
+	ContextWindow func(claudeSession string) uint64
 }
 
 const (
@@ -165,6 +172,7 @@ func (s *Service) Register(srv *rpc.Server) {
 		req := f.GetSetAgentChatMode()
 		return nil, s.SetMode(ctx, req.GetAgentId(), req.GetModel(), req.GetEffort(), req.GetPermissionMode())
 	})
+	s.registerCommands(srv)
 }
 
 // Supported reports whether kind's transcripts can be shown as a chat.
@@ -407,6 +415,7 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 	if w.r != nil {
 		m, e, p := w.r.Mode()
 		st.Model, st.Effort, st.PermissionMode = w.s.mode(a.GetId(), m, e, p)
+		st.ContextTokens, st.ContextWindow, st.AutocompactBuffer = w.s.context(w.r, w.path, st.Model)
 	}
 	st.SkipPermissionsUnavailable = a.GetKind() == kindClaude && !skipAvailable(a, st.PermissionMode)
 	if live && w.s.terms != nil {
@@ -431,4 +440,43 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 		w.options, w.optionsFor = nil, ""
 	}
 	return st
+}
+
+const (
+	// claudeAutoCompact is the window Claude Code 2.1.353 auto-compacts at
+	// on a model with a larger one ("Auto-compact window: auto (400k
+	// tokens)" for Opus 5.5, whose statusLine reports 1,000,000).
+	claudeAutoCompact = 400_000
+	// defaultWindow when nothing names one.
+	defaultWindow = 200_000
+	// defaultBuffer is the autocompact buffer /context showed (33k).
+	defaultBuffer = 33_000
+)
+
+// context is the context in use, the size the agent compacts at and the
+// buffer it keeps: Claude Code's own /context figures when the transcript
+// has them, else the statusLine's window for the session, else a guess
+// from the model ("[1m]" ids are the 1M window).
+func (s *Service) context(r *Reader, path, model string) (used, window, buffer uint64) {
+	used, window, buffer = r.Context()
+	if used == 0 {
+		return 0, 0, 0
+	}
+	if r.kind == kindCodex {
+		return used, window, 0
+	}
+	if window == 0 && s.opts.ContextWindow != nil {
+		session := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		window = min(s.opts.ContextWindow(session), claudeAutoCompact)
+	}
+	if window == 0 {
+		window = defaultWindow
+		if strings.Contains(model, "[1m]") {
+			window = claudeAutoCompact
+		}
+	}
+	if buffer == 0 {
+		buffer = defaultBuffer
+	}
+	return used, window, buffer
 }

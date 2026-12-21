@@ -33,6 +33,11 @@ const (
 	// a background task finished, an automatic continuation) or a slash
 	// command: shown as one quiet line, never as the user's message.
 	ChatRole_CHAT_ROLE_SYSTEM ChatRole = 4
+	// A slash command run inside the CLI and what it printed
+	// (ChatMessage.command): Claude Code's local commands ("/context",
+	// "/model sonnet"). text holds the command line, for clients that do not
+	// know this role.
+	ChatRole_CHAT_ROLE_COMMAND ChatRole = 5
 )
 
 // Enum value maps for ChatRole.
@@ -43,6 +48,7 @@ var (
 		2: "CHAT_ROLE_ASSISTANT",
 		3: "CHAT_ROLE_TOOL",
 		4: "CHAT_ROLE_SYSTEM",
+		5: "CHAT_ROLE_COMMAND",
 	}
 	ChatRole_value = map[string]int32{
 		"CHAT_ROLE_UNSPECIFIED": 0,
@@ -50,6 +56,7 @@ var (
 		"CHAT_ROLE_ASSISTANT":   2,
 		"CHAT_ROLE_TOOL":        3,
 		"CHAT_ROLE_SYSTEM":      4,
+		"CHAT_ROLE_COMMAND":     5,
 	}
 )
 
@@ -80,6 +87,147 @@ func (ChatRole) EnumDescriptor() ([]byte, []int) {
 	return file_aven_v1_chat_proto_rawDescGZIP(), []int{0}
 }
 
+// How a command behaves once typed, so the chat can follow it.
+type ChatCommandKind int32
+
+const (
+	ChatCommandKind_CHAT_COMMAND_KIND_UNSPECIFIED ChatCommandKind = 0
+	// Becomes a prompt the agent answers (skills, custom commands, /init,
+	// /compact, /review).
+	ChatCommandKind_CHAT_COMMAND_KIND_PROMPT ChatCommandKind = 1
+	// Runs in the CLI and prints a result the transcript keeps
+	// (CHAT_ROLE_COMMAND): /context, /diff, /fast.
+	ChatCommandKind_CHAT_COMMAND_KIND_OUTPUT ChatCommandKind = 2
+	// Opens an interactive panel on the terminal's screen that waits for
+	// keys and records nothing (/usage, /status, /config): the terminal
+	// shows it.
+	ChatCommandKind_CHAT_COMMAND_KIND_PANEL ChatCommandKind = 3
+	// Ends or leaves the session (/exit, /clear, /resume).
+	ChatCommandKind_CHAT_COMMAND_KIND_SESSION ChatCommandKind = 4
+)
+
+// Enum value maps for ChatCommandKind.
+var (
+	ChatCommandKind_name = map[int32]string{
+		0: "CHAT_COMMAND_KIND_UNSPECIFIED",
+		1: "CHAT_COMMAND_KIND_PROMPT",
+		2: "CHAT_COMMAND_KIND_OUTPUT",
+		3: "CHAT_COMMAND_KIND_PANEL",
+		4: "CHAT_COMMAND_KIND_SESSION",
+	}
+	ChatCommandKind_value = map[string]int32{
+		"CHAT_COMMAND_KIND_UNSPECIFIED": 0,
+		"CHAT_COMMAND_KIND_PROMPT":      1,
+		"CHAT_COMMAND_KIND_OUTPUT":      2,
+		"CHAT_COMMAND_KIND_PANEL":       3,
+		"CHAT_COMMAND_KIND_SESSION":     4,
+	}
+)
+
+func (x ChatCommandKind) Enum() *ChatCommandKind {
+	p := new(ChatCommandKind)
+	*p = x
+	return p
+}
+
+func (x ChatCommandKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChatCommandKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_aven_v1_chat_proto_enumTypes[1].Descriptor()
+}
+
+func (ChatCommandKind) Type() protoreflect.EnumType {
+	return &file_aven_v1_chat_proto_enumTypes[1]
+}
+
+func (x ChatCommandKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChatCommandKind.Descriptor instead.
+func (ChatCommandKind) EnumDescriptor() ([]byte, []int) {
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{1}
+}
+
+// A slash command the CLI ran itself (not sent to the model) and its
+// output, from Claude Code's local_command records (system records, or
+// user records holding <command-name> and <local-command-stdout>).
+type ChatCommandRun struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "/context", "/model".
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// What followed the name; empty when none.
+	Args string `protobuf:"bytes,2,opt,name=args,proto3" json:"args,omitempty"`
+	// What the command printed, terminal colour codes removed; empty when it
+	// printed nothing (yet).
+	Output string `protobuf:"bytes,3,opt,name=output,proto3" json:"output,omitempty"`
+	// A markdown version of the output when the CLI wrote one (Claude Code's
+	// /context: "## Context Usage" with tables); preferred over output.
+	Markdown      string `protobuf:"bytes,4,opt,name=markdown,proto3" json:"markdown,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatCommandRun) Reset() {
+	*x = ChatCommandRun{}
+	mi := &file_aven_v1_chat_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatCommandRun) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatCommandRun) ProtoMessage() {}
+
+func (x *ChatCommandRun) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_chat_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatCommandRun.ProtoReflect.Descriptor instead.
+func (*ChatCommandRun) Descriptor() ([]byte, []int) {
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ChatCommandRun) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ChatCommandRun) GetArgs() string {
+	if x != nil {
+		return x.Args
+	}
+	return ""
+}
+
+func (x *ChatCommandRun) GetOutput() string {
+	if x != nil {
+		return x.Output
+	}
+	return ""
+}
+
+func (x *ChatCommandRun) GetMarkdown() string {
+	if x != nil {
+		return x.Markdown
+	}
+	return ""
+}
+
 // An image in a message (a user's pasted screenshot, a tool's image result:
 // Claude Code Read of a .png, Codex view_image). Its bytes stay in the
 // transcript; read_chat_image fetches them on demand.
@@ -100,7 +248,7 @@ type ChatImage struct {
 
 func (x *ChatImage) Reset() {
 	*x = ChatImage{}
-	mi := &file_aven_v1_chat_proto_msgTypes[0]
+	mi := &file_aven_v1_chat_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -112,7 +260,7 @@ func (x *ChatImage) String() string {
 func (*ChatImage) ProtoMessage() {}
 
 func (x *ChatImage) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[0]
+	mi := &file_aven_v1_chat_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -125,7 +273,7 @@ func (x *ChatImage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatImage.ProtoReflect.Descriptor instead.
 func (*ChatImage) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{0}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ChatImage) GetPart() uint32 {
@@ -187,7 +335,7 @@ type ChatTool struct {
 
 func (x *ChatTool) Reset() {
 	*x = ChatTool{}
-	mi := &file_aven_v1_chat_proto_msgTypes[1]
+	mi := &file_aven_v1_chat_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -199,7 +347,7 @@ func (x *ChatTool) String() string {
 func (*ChatTool) ProtoMessage() {}
 
 func (x *ChatTool) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[1]
+	mi := &file_aven_v1_chat_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -212,7 +360,7 @@ func (x *ChatTool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatTool.ProtoReflect.Descriptor instead.
 func (*ChatTool) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{1}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ChatTool) GetName() string {
@@ -288,14 +436,16 @@ type ChatMessage struct {
 	// conversation (Claude Code compact_boundary, Codex compacted). Shown as
 	// a divider, never as the user's message; text is "Conversation
 	// compacted".
-	Compaction    *ChatCompaction `protobuf:"bytes,7,opt,name=compaction,proto3" json:"compaction,omitempty"`
+	Compaction *ChatCompaction `protobuf:"bytes,7,opt,name=compaction,proto3" json:"compaction,omitempty"`
+	// CHAT_ROLE_COMMAND: the command and its output.
+	Command       *ChatCommandRun `protobuf:"bytes,8,opt,name=command,proto3" json:"command,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChatMessage) Reset() {
 	*x = ChatMessage{}
-	mi := &file_aven_v1_chat_proto_msgTypes[2]
+	mi := &file_aven_v1_chat_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -307,7 +457,7 @@ func (x *ChatMessage) String() string {
 func (*ChatMessage) ProtoMessage() {}
 
 func (x *ChatMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[2]
+	mi := &file_aven_v1_chat_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -320,7 +470,7 @@ func (x *ChatMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatMessage.ProtoReflect.Descriptor instead.
 func (*ChatMessage) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{2}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ChatMessage) GetIndex() uint32 {
@@ -372,6 +522,13 @@ func (x *ChatMessage) GetCompaction() *ChatCompaction {
 	return nil
 }
 
+func (x *ChatMessage) GetCommand() *ChatCommandRun {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
 // A compaction: the CLI replaced the conversation so far with a summary.
 type ChatCompaction struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -390,7 +547,7 @@ type ChatCompaction struct {
 
 func (x *ChatCompaction) Reset() {
 	*x = ChatCompaction{}
-	mi := &file_aven_v1_chat_proto_msgTypes[3]
+	mi := &file_aven_v1_chat_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -402,7 +559,7 @@ func (x *ChatCompaction) String() string {
 func (*ChatCompaction) ProtoMessage() {}
 
 func (x *ChatCompaction) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[3]
+	mi := &file_aven_v1_chat_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -415,7 +572,7 @@ func (x *ChatCompaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatCompaction.ProtoReflect.Descriptor instead.
 func (*ChatCompaction) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{3}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ChatCompaction) GetTrigger() string {
@@ -464,7 +621,7 @@ type ChatOption struct {
 
 func (x *ChatOption) Reset() {
 	*x = ChatOption{}
-	mi := &file_aven_v1_chat_proto_msgTypes[4]
+	mi := &file_aven_v1_chat_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -476,7 +633,7 @@ func (x *ChatOption) String() string {
 func (*ChatOption) ProtoMessage() {}
 
 func (x *ChatOption) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[4]
+	mi := &file_aven_v1_chat_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -489,7 +646,7 @@ func (x *ChatOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatOption.ProtoReflect.Descriptor instead.
 func (*ChatOption) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{4}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ChatOption) GetNumber() uint32 {
@@ -552,13 +709,25 @@ type AgentChatState struct {
 	// (as far as the daemon knows: a profile's extra_args are not checked).
 	// False for older daemons: offer it, set_agent_chat_mode says if not.
 	SkipPermissionsUnavailable bool `protobuf:"varint,14,opt,name=skip_permissions_unavailable,json=skipPermissionsUnavailable,proto3" json:"skip_permissions_unavailable,omitempty"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	// Tokens in the context now: the last main-thread reply's input, cache
+	// read, cache write and output tokens (Claude Code message.usage). 0 when
+	// unknown (no reply yet, Codex).
+	ContextTokens uint64 `protobuf:"varint,15,opt,name=context_tokens,json=contextTokens,proto3" json:"context_tokens,omitempty"`
+	// The context size the agent auto-compacts at, in tokens: Claude Code's
+	// own figure from the last /context, else the window its statusLine
+	// reported for the session (capped at its 400k auto-compact window),
+	// else 200k. 0 when context_tokens is 0.
+	ContextWindow uint64 `protobuf:"varint,16,opt,name=context_window,json=contextWindow,proto3" json:"context_window,omitempty"`
+	// Tokens Claude Code keeps free before it auto-compacts (/context
+	// "Autocompact buffer"; 33k when not seen).
+	AutocompactBuffer uint64 `protobuf:"varint,17,opt,name=autocompact_buffer,json=autocompactBuffer,proto3" json:"autocompact_buffer,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AgentChatState) Reset() {
 	*x = AgentChatState{}
-	mi := &file_aven_v1_chat_proto_msgTypes[5]
+	mi := &file_aven_v1_chat_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -570,7 +739,7 @@ func (x *AgentChatState) String() string {
 func (*AgentChatState) ProtoMessage() {}
 
 func (x *AgentChatState) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[5]
+	mi := &file_aven_v1_chat_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -583,7 +752,7 @@ func (x *AgentChatState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentChatState.ProtoReflect.Descriptor instead.
 func (*AgentChatState) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{5}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *AgentChatState) GetAgentId() string {
@@ -684,6 +853,201 @@ func (x *AgentChatState) GetSkipPermissionsUnavailable() bool {
 	return false
 }
 
+func (x *AgentChatState) GetContextTokens() uint64 {
+	if x != nil {
+		return x.ContextTokens
+	}
+	return 0
+}
+
+func (x *AgentChatState) GetContextWindow() uint64 {
+	if x != nil {
+		return x.ContextWindow
+	}
+	return 0
+}
+
+func (x *AgentChatState) GetAutocompactBuffer() uint64 {
+	if x != nil {
+		return x.AutocompactBuffer
+	}
+	return 0
+}
+
+// The slash commands an agent's CLI offers, for the composer's "/" menu.
+// Answered with chat_commands. Claude Code: its built-in commands (a table
+// kept against the CLI's own list), custom commands (~/.claude/commands,
+// <cwd>/.claude/commands, their frontmatter description) and skills
+// (~/.claude/skills, <cwd>/.claude/skills, installed plugins' skills).
+// Codex: its built-ins and ~/.codex/prompts.
+type ListChatCommandsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListChatCommandsRequest) Reset() {
+	*x = ListChatCommandsRequest{}
+	mi := &file_aven_v1_chat_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListChatCommandsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListChatCommandsRequest) ProtoMessage() {}
+
+func (x *ListChatCommandsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_chat_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListChatCommandsRequest.ProtoReflect.Descriptor instead.
+func (*ListChatCommandsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListChatCommandsRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+type ChatCommandInfo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Without the slash: "context", "frontend-design:frontend-design".
+	Name        string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	// "built-in", "user", "project", "skill", "plugin", "prompt" (Codex).
+	Source string          `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Kind   ChatCommandKind `protobuf:"varint,4,opt,name=kind,proto3,enum=aven.v1.ChatCommandKind" json:"kind,omitempty"`
+	// Its arguments as the CLI documents them ("[model]", "<name>"); empty
+	// when it takes none.
+	Args          string `protobuf:"bytes,5,opt,name=args,proto3" json:"args,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatCommandInfo) Reset() {
+	*x = ChatCommandInfo{}
+	mi := &file_aven_v1_chat_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatCommandInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatCommandInfo) ProtoMessage() {}
+
+func (x *ChatCommandInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_chat_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatCommandInfo.ProtoReflect.Descriptor instead.
+func (*ChatCommandInfo) Descriptor() ([]byte, []int) {
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ChatCommandInfo) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ChatCommandInfo) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *ChatCommandInfo) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *ChatCommandInfo) GetKind() ChatCommandKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ChatCommandKind_CHAT_COMMAND_KIND_UNSPECIFIED
+}
+
+func (x *ChatCommandInfo) GetArgs() string {
+	if x != nil {
+		return x.Args
+	}
+	return ""
+}
+
+type ChatCommands struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Commands      []*ChatCommandInfo     `protobuf:"bytes,1,rep,name=commands,proto3" json:"commands,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatCommands) Reset() {
+	*x = ChatCommands{}
+	mi := &file_aven_v1_chat_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatCommands) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatCommands) ProtoMessage() {}
+
+func (x *ChatCommands) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_chat_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatCommands.ProtoReflect.Descriptor instead.
+func (*ChatCommands) Descriptor() ([]byte, []int) {
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ChatCommands) GetCommands() []*ChatCommandInfo {
+	if x != nil {
+		return x.Commands
+	}
+	return nil
+}
+
 // The bytes of a message's image (ChatImage). NOT_FOUND when the message
 // or part is gone (the transcript was replaced).
 type ReadChatImageRequest struct {
@@ -697,7 +1061,7 @@ type ReadChatImageRequest struct {
 
 func (x *ReadChatImageRequest) Reset() {
 	*x = ReadChatImageRequest{}
-	mi := &file_aven_v1_chat_proto_msgTypes[6]
+	mi := &file_aven_v1_chat_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -709,7 +1073,7 @@ func (x *ReadChatImageRequest) String() string {
 func (*ReadChatImageRequest) ProtoMessage() {}
 
 func (x *ReadChatImageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[6]
+	mi := &file_aven_v1_chat_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -722,7 +1086,7 @@ func (x *ReadChatImageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadChatImageRequest.ProtoReflect.Descriptor instead.
 func (*ReadChatImageRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ReadChatImageRequest) GetAgentId() string {
@@ -756,7 +1120,7 @@ type ChatImageData struct {
 
 func (x *ChatImageData) Reset() {
 	*x = ChatImageData{}
-	mi := &file_aven_v1_chat_proto_msgTypes[7]
+	mi := &file_aven_v1_chat_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -768,7 +1132,7 @@ func (x *ChatImageData) String() string {
 func (*ChatImageData) ProtoMessage() {}
 
 func (x *ChatImageData) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[7]
+	mi := &file_aven_v1_chat_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -781,7 +1145,7 @@ func (x *ChatImageData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatImageData.ProtoReflect.Descriptor instead.
 func (*ChatImageData) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ChatImageData) GetMediaType() string {
@@ -813,7 +1177,7 @@ type AttachChatImageRequest struct {
 
 func (x *AttachChatImageRequest) Reset() {
 	*x = AttachChatImageRequest{}
-	mi := &file_aven_v1_chat_proto_msgTypes[8]
+	mi := &file_aven_v1_chat_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -825,7 +1189,7 @@ func (x *AttachChatImageRequest) String() string {
 func (*AttachChatImageRequest) ProtoMessage() {}
 
 func (x *AttachChatImageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[8]
+	mi := &file_aven_v1_chat_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -838,7 +1202,7 @@ func (x *AttachChatImageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachChatImageRequest.ProtoReflect.Descriptor instead.
 func (*AttachChatImageRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{8}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AttachChatImageRequest) GetAgentId() string {
@@ -866,7 +1230,7 @@ type ChatAttachment struct {
 
 func (x *ChatAttachment) Reset() {
 	*x = ChatAttachment{}
-	mi := &file_aven_v1_chat_proto_msgTypes[9]
+	mi := &file_aven_v1_chat_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -878,7 +1242,7 @@ func (x *ChatAttachment) String() string {
 func (*ChatAttachment) ProtoMessage() {}
 
 func (x *ChatAttachment) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[9]
+	mi := &file_aven_v1_chat_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,7 +1255,7 @@ func (x *ChatAttachment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatAttachment.ProtoReflect.Descriptor instead.
 func (*ChatAttachment) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{9}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ChatAttachment) GetPath() string {
@@ -924,7 +1288,7 @@ type SendAgentChatRequest struct {
 
 func (x *SendAgentChatRequest) Reset() {
 	*x = SendAgentChatRequest{}
-	mi := &file_aven_v1_chat_proto_msgTypes[10]
+	mi := &file_aven_v1_chat_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -936,7 +1300,7 @@ func (x *SendAgentChatRequest) String() string {
 func (*SendAgentChatRequest) ProtoMessage() {}
 
 func (x *SendAgentChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[10]
+	mi := &file_aven_v1_chat_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -949,7 +1313,7 @@ func (x *SendAgentChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendAgentChatRequest.ProtoReflect.Descriptor instead.
 func (*SendAgentChatRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{10}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SendAgentChatRequest) GetAgentId() string {
@@ -993,7 +1357,7 @@ type SetAgentChatModeRequest struct {
 
 func (x *SetAgentChatModeRequest) Reset() {
 	*x = SetAgentChatModeRequest{}
-	mi := &file_aven_v1_chat_proto_msgTypes[11]
+	mi := &file_aven_v1_chat_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1005,7 +1369,7 @@ func (x *SetAgentChatModeRequest) String() string {
 func (*SetAgentChatModeRequest) ProtoMessage() {}
 
 func (x *SetAgentChatModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[11]
+	mi := &file_aven_v1_chat_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1018,7 +1382,7 @@ func (x *SetAgentChatModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAgentChatModeRequest.ProtoReflect.Descriptor instead.
 func (*SetAgentChatModeRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SetAgentChatModeRequest) GetAgentId() string {
@@ -1064,7 +1428,7 @@ type WatchAgentChatRequest struct {
 
 func (x *WatchAgentChatRequest) Reset() {
 	*x = WatchAgentChatRequest{}
-	mi := &file_aven_v1_chat_proto_msgTypes[12]
+	mi := &file_aven_v1_chat_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1076,7 +1440,7 @@ func (x *WatchAgentChatRequest) String() string {
 func (*WatchAgentChatRequest) ProtoMessage() {}
 
 func (x *WatchAgentChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[12]
+	mi := &file_aven_v1_chat_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1089,7 +1453,7 @@ func (x *WatchAgentChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchAgentChatRequest.ProtoReflect.Descriptor instead.
 func (*WatchAgentChatRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{12}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *WatchAgentChatRequest) GetAgentId() string {
@@ -1118,7 +1482,7 @@ type ReadAgentChatRequest struct {
 
 func (x *ReadAgentChatRequest) Reset() {
 	*x = ReadAgentChatRequest{}
-	mi := &file_aven_v1_chat_proto_msgTypes[13]
+	mi := &file_aven_v1_chat_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1130,7 +1494,7 @@ func (x *ReadAgentChatRequest) String() string {
 func (*ReadAgentChatRequest) ProtoMessage() {}
 
 func (x *ReadAgentChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[13]
+	mi := &file_aven_v1_chat_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1143,7 +1507,7 @@ func (x *ReadAgentChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadAgentChatRequest.ProtoReflect.Descriptor instead.
 func (*ReadAgentChatRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{13}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReadAgentChatRequest) GetAgentId() string {
@@ -1185,7 +1549,7 @@ type AgentChat struct {
 
 func (x *AgentChat) Reset() {
 	*x = AgentChat{}
-	mi := &file_aven_v1_chat_proto_msgTypes[14]
+	mi := &file_aven_v1_chat_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1197,7 +1561,7 @@ func (x *AgentChat) String() string {
 func (*AgentChat) ProtoMessage() {}
 
 func (x *AgentChat) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_chat_proto_msgTypes[14]
+	mi := &file_aven_v1_chat_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1210,7 +1574,7 @@ func (x *AgentChat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentChat.ProtoReflect.Descriptor instead.
 func (*AgentChat) Descriptor() ([]byte, []int) {
-	return file_aven_v1_chat_proto_rawDescGZIP(), []int{14}
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AgentChat) GetMessages() []*ChatMessage {
@@ -1245,7 +1609,12 @@ var File_aven_v1_chat_proto protoreflect.FileDescriptor
 
 const file_aven_v1_chat_proto_rawDesc = "" +
 	"\n" +
-	"\x12aven/v1/chat.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\"\x82\x01\n" +
+	"\x12aven/v1/chat.proto\x12\aaven.v1\x1a\x14aven/v1/agents.proto\"l\n" +
+	"\x0eChatCommandRun\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04args\x18\x02 \x01(\tR\x04args\x12\x16\n" +
+	"\x06output\x18\x03 \x01(\tR\x06output\x12\x1a\n" +
+	"\bmarkdown\x18\x04 \x01(\tR\bmarkdown\"\x82\x01\n" +
 	"\tChatImage\x12\x12\n" +
 	"\x04part\x18\x01 \x01(\rR\x04part\x12\x1d\n" +
 	"\n" +
@@ -1262,7 +1631,7 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"\x06failed\x18\x06 \x01(\bR\x06failed\x12\x14\n" +
 	"\x05steps\x18\a \x01(\rR\x05steps\x12\x1f\n" +
 	"\vduration_ms\x18\b \x01(\x04R\n" +
-	"durationMs\"\x88\x02\n" +
+	"durationMs\"\xbb\x02\n" +
 	"\vChatMessage\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12%\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x11.aven.v1.ChatRoleR\x04role\x12\x12\n" +
@@ -1273,7 +1642,8 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"\x06images\x18\x06 \x03(\v2\x12.aven.v1.ChatImageR\x06images\x127\n" +
 	"\n" +
 	"compaction\x18\a \x01(\v2\x17.aven.v1.ChatCompactionR\n" +
-	"compaction\"\x84\x01\n" +
+	"compaction\x121\n" +
+	"\acommand\x18\b \x01(\v2\x17.aven.v1.ChatCommandRunR\acommand\"\x84\x01\n" +
 	"\x0eChatCompaction\x12\x18\n" +
 	"\atrigger\x18\x01 \x01(\tR\atrigger\x12\x1d\n" +
 	"\n" +
@@ -1285,7 +1655,7 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"ChatOption\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
-	"\x04keys\x18\x03 \x01(\fR\x04keys\"\xfb\x03\n" +
+	"\x04keys\x18\x03 \x01(\fR\x04keys\"\xf8\x04\n" +
 	"\x0eAgentChatState\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12,\n" +
@@ -1302,7 +1672,20 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"\x05model\x18\v \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\f \x01(\tR\x06effort\x12'\n" +
 	"\x0fpermission_mode\x18\r \x01(\tR\x0epermissionMode\x12@\n" +
-	"\x1cskip_permissions_unavailable\x18\x0e \x01(\bR\x1askipPermissionsUnavailable\"[\n" +
+	"\x1cskip_permissions_unavailable\x18\x0e \x01(\bR\x1askipPermissionsUnavailable\x12%\n" +
+	"\x0econtext_tokens\x18\x0f \x01(\x04R\rcontextTokens\x12%\n" +
+	"\x0econtext_window\x18\x10 \x01(\x04R\rcontextWindow\x12-\n" +
+	"\x12autocompact_buffer\x18\x11 \x01(\x04R\x11autocompactBuffer\"4\n" +
+	"\x17ListChatCommandsRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\xa1\x01\n" +
+	"\x0fChatCommandInfo\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12,\n" +
+	"\x04kind\x18\x04 \x01(\x0e2\x18.aven.v1.ChatCommandKindR\x04kind\x12\x12\n" +
+	"\x04args\x18\x05 \x01(\tR\x04args\"D\n" +
+	"\fChatCommands\x124\n" +
+	"\bcommands\x18\x01 \x03(\v2\x18.aven.v1.ChatCommandInfoR\bcommands\"[\n" +
 	"\x14ReadChatImageRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x14\n" +
 	"\x05index\x18\x02 \x01(\rR\x05index\x12\x12\n" +
@@ -1338,13 +1721,20 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"\bmessages\x18\x01 \x03(\v2\x14.aven.v1.ChatMessageR\bmessages\x12\x18\n" +
 	"\areplace\x18\x02 \x01(\bR\areplace\x12\x14\n" +
 	"\x05total\x18\x03 \x01(\rR\x05total\x12-\n" +
-	"\x05state\x18\x04 \x01(\v2\x17.aven.v1.AgentChatStateR\x05state*|\n" +
+	"\x05state\x18\x04 \x01(\v2\x17.aven.v1.AgentChatStateR\x05state*\x93\x01\n" +
 	"\bChatRole\x12\x19\n" +
 	"\x15CHAT_ROLE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eCHAT_ROLE_USER\x10\x01\x12\x17\n" +
 	"\x13CHAT_ROLE_ASSISTANT\x10\x02\x12\x12\n" +
 	"\x0eCHAT_ROLE_TOOL\x10\x03\x12\x14\n" +
-	"\x10CHAT_ROLE_SYSTEM\x10\x04B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
+	"\x10CHAT_ROLE_SYSTEM\x10\x04\x12\x15\n" +
+	"\x11CHAT_ROLE_COMMAND\x10\x05*\xac\x01\n" +
+	"\x0fChatCommandKind\x12!\n" +
+	"\x1dCHAT_COMMAND_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18CHAT_COMMAND_KIND_PROMPT\x10\x01\x12\x1c\n" +
+	"\x18CHAT_COMMAND_KIND_OUTPUT\x10\x02\x12\x1b\n" +
+	"\x17CHAT_COMMAND_KIND_PANEL\x10\x03\x12\x1d\n" +
+	"\x19CHAT_COMMAND_KIND_SESSION\x10\x04B5Z3github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1b\x06proto3"
 
 var (
 	file_aven_v1_chat_proto_rawDescOnce sync.Once
@@ -1358,41 +1748,49 @@ func file_aven_v1_chat_proto_rawDescGZIP() []byte {
 	return file_aven_v1_chat_proto_rawDescData
 }
 
-var file_aven_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_aven_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_aven_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_aven_v1_chat_proto_goTypes = []any{
 	(ChatRole)(0),                   // 0: aven.v1.ChatRole
-	(*ChatImage)(nil),               // 1: aven.v1.ChatImage
-	(*ChatTool)(nil),                // 2: aven.v1.ChatTool
-	(*ChatMessage)(nil),             // 3: aven.v1.ChatMessage
-	(*ChatCompaction)(nil),          // 4: aven.v1.ChatCompaction
-	(*ChatOption)(nil),              // 5: aven.v1.ChatOption
-	(*AgentChatState)(nil),          // 6: aven.v1.AgentChatState
-	(*ReadChatImageRequest)(nil),    // 7: aven.v1.ReadChatImageRequest
-	(*ChatImageData)(nil),           // 8: aven.v1.ChatImageData
-	(*AttachChatImageRequest)(nil),  // 9: aven.v1.AttachChatImageRequest
-	(*ChatAttachment)(nil),          // 10: aven.v1.ChatAttachment
-	(*SendAgentChatRequest)(nil),    // 11: aven.v1.SendAgentChatRequest
-	(*SetAgentChatModeRequest)(nil), // 12: aven.v1.SetAgentChatModeRequest
-	(*WatchAgentChatRequest)(nil),   // 13: aven.v1.WatchAgentChatRequest
-	(*ReadAgentChatRequest)(nil),    // 14: aven.v1.ReadAgentChatRequest
-	(*AgentChat)(nil),               // 15: aven.v1.AgentChat
-	(AgentStatus)(0),                // 16: aven.v1.AgentStatus
+	(ChatCommandKind)(0),            // 1: aven.v1.ChatCommandKind
+	(*ChatCommandRun)(nil),          // 2: aven.v1.ChatCommandRun
+	(*ChatImage)(nil),               // 3: aven.v1.ChatImage
+	(*ChatTool)(nil),                // 4: aven.v1.ChatTool
+	(*ChatMessage)(nil),             // 5: aven.v1.ChatMessage
+	(*ChatCompaction)(nil),          // 6: aven.v1.ChatCompaction
+	(*ChatOption)(nil),              // 7: aven.v1.ChatOption
+	(*AgentChatState)(nil),          // 8: aven.v1.AgentChatState
+	(*ListChatCommandsRequest)(nil), // 9: aven.v1.ListChatCommandsRequest
+	(*ChatCommandInfo)(nil),         // 10: aven.v1.ChatCommandInfo
+	(*ChatCommands)(nil),            // 11: aven.v1.ChatCommands
+	(*ReadChatImageRequest)(nil),    // 12: aven.v1.ReadChatImageRequest
+	(*ChatImageData)(nil),           // 13: aven.v1.ChatImageData
+	(*AttachChatImageRequest)(nil),  // 14: aven.v1.AttachChatImageRequest
+	(*ChatAttachment)(nil),          // 15: aven.v1.ChatAttachment
+	(*SendAgentChatRequest)(nil),    // 16: aven.v1.SendAgentChatRequest
+	(*SetAgentChatModeRequest)(nil), // 17: aven.v1.SetAgentChatModeRequest
+	(*WatchAgentChatRequest)(nil),   // 18: aven.v1.WatchAgentChatRequest
+	(*ReadAgentChatRequest)(nil),    // 19: aven.v1.ReadAgentChatRequest
+	(*AgentChat)(nil),               // 20: aven.v1.AgentChat
+	(AgentStatus)(0),                // 21: aven.v1.AgentStatus
 }
 var file_aven_v1_chat_proto_depIdxs = []int32{
 	0,  // 0: aven.v1.ChatMessage.role:type_name -> aven.v1.ChatRole
-	2,  // 1: aven.v1.ChatMessage.tool:type_name -> aven.v1.ChatTool
-	1,  // 2: aven.v1.ChatMessage.images:type_name -> aven.v1.ChatImage
-	4,  // 3: aven.v1.ChatMessage.compaction:type_name -> aven.v1.ChatCompaction
-	16, // 4: aven.v1.AgentChatState.status:type_name -> aven.v1.AgentStatus
-	5,  // 5: aven.v1.AgentChatState.options:type_name -> aven.v1.ChatOption
-	3,  // 6: aven.v1.AgentChat.messages:type_name -> aven.v1.ChatMessage
-	6,  // 7: aven.v1.AgentChat.state:type_name -> aven.v1.AgentChatState
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	4,  // 1: aven.v1.ChatMessage.tool:type_name -> aven.v1.ChatTool
+	3,  // 2: aven.v1.ChatMessage.images:type_name -> aven.v1.ChatImage
+	6,  // 3: aven.v1.ChatMessage.compaction:type_name -> aven.v1.ChatCompaction
+	2,  // 4: aven.v1.ChatMessage.command:type_name -> aven.v1.ChatCommandRun
+	21, // 5: aven.v1.AgentChatState.status:type_name -> aven.v1.AgentStatus
+	7,  // 6: aven.v1.AgentChatState.options:type_name -> aven.v1.ChatOption
+	1,  // 7: aven.v1.ChatCommandInfo.kind:type_name -> aven.v1.ChatCommandKind
+	10, // 8: aven.v1.ChatCommands.commands:type_name -> aven.v1.ChatCommandInfo
+	5,  // 9: aven.v1.AgentChat.messages:type_name -> aven.v1.ChatMessage
+	8,  // 10: aven.v1.AgentChat.state:type_name -> aven.v1.AgentChatState
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_chat_proto_init() }
@@ -1406,8 +1804,8 @@ func file_aven_v1_chat_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_chat_proto_rawDesc), len(file_aven_v1_chat_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   15,
+			NumEnums:      2,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

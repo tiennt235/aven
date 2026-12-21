@@ -390,7 +390,9 @@ function UsageSection({
   refresh: () => Promise<void>;
   onOpenSettings?: () => void;
 }) {
-  const latest = latestPerCli(usage).filter((e) => e.snapshot.windows.length > 0);
+  // A CLI whose every window has reset since it was seen has no number that holds: it leaves the bar (Claude Code
+  // goes back to its dash). The daemon also drops such windows, and usage of CLIs not installed on the machine.
+  const latest = latestPerCli(usage).filter((e) => e.snapshot.windows.some((w) => !windowStale(w, Number(e.snapshot.observedAtUnixMs), now)));
   const panel = (close: () => void) => (
     <UsagePanel
       usage={usage}

@@ -820,7 +820,8 @@ function ProjectNode({
             const d = e.dispatch;
             const mine = [...agents.values()].filter((a) => a.worktreeId === w.id);
             const active = view.kind === "worktree" && view.worktreeId === w.id;
-            const lead = worktreeLead(mine, seen);
+            // No error mark on the row: the tooltip's agent lines and the agent's tab banner say it.
+            const lead = worktreeLead(mine, seen, { errors: false });
             const age = activityAge(w.lastActivityUnixMs, now);
             const label = worktreeLabel(w, project.name);
             // A worker's worktree names its task right after its name (tooltip and description).

@@ -17,12 +17,11 @@ import type { BrowserPanes, PaneState, WebTab } from "../browserHost.js";
 import { WebTabView } from "../BrowserPane.js";
 import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
-import { agentStatusText, bannerDetail, tooltipDetail, isExited, sessionLabel, statusClass } from "../model.js";
+import { bannerDetail, tooltipDetail, isExited, sessionLabel, statusClass } from "../model.js";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { isBotSession } from "../bots/bots.js";
 import { useOverlay } from "../overlay.js";
-import { SkipsPromptsMark } from "../agents/SkipsPrompts.js";
-import { KindIcon } from "../kinds/kindIcons.js";
+import { AgentTabLabel, agentTabFacts } from "../agents/AgentTabLabel.js";
 import { KindRow, newTabChoices, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
 import { HOST } from "../fleet.js";
@@ -655,24 +654,19 @@ export function InstantSessions({ state, machines = noMachines, pickDirectory, r
                       aria-selected={item.id === activeItem?.id}
                       className="tab-label"
                       onClick={() => setActiveId(item.id)}
-                      title={[`${remote ? `${labelOf(item.machine)}: ` : ""}${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, tooltipDetail(agent)].filter(Boolean).join("\n")}
+                      title={[`${remote ? `${labelOf(item.machine)}: ` : ""}${tildify(s.cwd, home)} · ${s.argv.join(" ")}`, ...(agent ? agentTabFacts(agent) : []), tooltipDetail(agent)].filter(Boolean).join("\n")}
                     >
                       {remote ? <span className="tab-machine">{labelOf(item.machine)}</span> : null}
                       {agent ? (
-                        <>
-                          <span className={`dot small ${statusClass(agent.status)}`} aria-hidden />
-                          <span className="tab-glyph" aria-hidden>
-                            <KindIcon kind={agent.kind} size={ICON.sm} />
-                          </span>
-                        </>
+                        <AgentTabLabel agent={agent} label={label} />
                       ) : (
-                        <span className="tab-glyph" aria-hidden>
-                          <Icon icon={SquareTerminal} size={ICON.sm} />
-                        </span>
+                        <>
+                          <span className="tab-glyph" aria-hidden>
+                            <Icon icon={SquareTerminal} size={ICON.sm} />
+                          </span>
+                          <span className="tab-title">{label}</span>
+                        </>
                       )}
-                      <span>{label}</span>
-                      <SkipsPromptsMark agent={agent} />
-                      {agent ? <span className="tab-status">{agentStatusText(agent)}</span> : null}
                       {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
                     </button>
                     <button type="button" className="tab-close" aria-label={`Close ${named}`} onClick={() => requestClose([item.id])}>
@@ -864,8 +858,9 @@ function FabPlaceItems({
   );
 }
 
-/** A saved agent's name (one started machine-wide from the Start dialog), else the kind's ("Claude Code"). */
+/** The session's title, else a saved agent's name (one started machine-wide from the Start dialog), else the kind's ("Claude Code"). */
 function instantLabel(s: Session, agent: Parameters<typeof sessionLabel>[1]): string {
+  if (agent?.title.trim()) return agent.title.trim();
   if (agent?.profile) return agent.profile;
   if (agent) return agent.kind === "claude-code" ? "Claude Code" : agent.kind === "codex" ? "Codex" : sessionLabel(s, agent);
   return sessionLabel(s, agent);

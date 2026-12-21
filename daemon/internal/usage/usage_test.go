@@ -198,7 +198,9 @@ func TestCodexSessionFile(t *testing.T) {
 	os.WriteFile(filepath.Join(day, "rollout-2026-12-09T09-00-00-b.jsonl"), []byte(`{"timestamp":"2026-12-09T09:00:00Z","type":"session_meta","payload":{}}`+"\n"), 0o644)
 
 	b := &bus{}
-	s, err := New(context.Background(), store.OpenTest(t), b, Options{CodexHome: home})
+	// An hour after the sample's numbers, before its windows reset.
+	c := &clock{t: time.Date(2026, 12, 9, 4, 0, 0, 0, time.UTC)}
+	s, err := New(context.Background(), store.OpenTest(t), b, Options{CodexHome: home, Now: c.now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +236,8 @@ func TestCodexFlatRateLimits(t *testing.T) {
 // fakeDaemon serves usage on a temp socket.
 func fakeDaemon(t *testing.T) (string, *Service) {
 	t.Helper()
-	s := newService(t, store.OpenTest(t), nil, &clock{t: time.Now()})
+	// Before the fixture's windows reset: they still hold.
+	s := newService(t, store.OpenTest(t), nil, &clock{t: time.UnixMilli(1_796_800_000_000)})
 	srv := rpc.NewTestServer(t)
 	s.Register(srv)
 	sock := rpc.TestSocket(t)
@@ -350,5 +353,67 @@ func TestUserStatusLinePrecedence(t *testing.T) {
 	os.WriteFile(filepath.Join(proj, ".claude", "settings.local.json"), []byte(`{"statusLine":{"type":"command","command":"/opt/avend statusline --socket x"}}`), 0o644)
 	if sl := UserStatusLine(proj); sl.Command != "project-cmd" {
 		t.Fatalf("own statusline not skipped: %+v", sl)
+	}
+}
+
+// Usage shows only for a CLI installed here: Codex's session files outlive
+// an uninstall. Windows past their reset, or seen longer ago than they
+// last, are dropped; a snapshot left with nothing is not listed.
+func TestUsageOnlyInstalledAndFresh(t *testing.T) {
+	home := t.TempDir()
+	day := filepath.Join(home, "sessions", "2026", "12", "08")
+	if err := os.MkdirAll(day, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sample, err := os.ReadFile("testdata/codex-rollout.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(day, "rollout-2026-12-08T10-00-00-a.jsonl"), sample, 0o644)
+
+	installed := map[string]bool{CLIClaude: true}
+	b := &bus{}
+	// The sample's numbers are from 2026-12-09 03:00:07; its 5-hour window resets at 13:00.
+	c := &clock{t: time.Date(2026, 12, 9, 4, 0, 0, 0, time.UTC)}
+	s, err := New(context.Background(), store.OpenTest(t), b, Options{
+		CodexHome: home, ClaudeConfigDir: t.TempDir(), Now: c.now,
+		Installed: func(_ context.Context, cli string) bool { return installed[cli] },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if list := s.List(ctx); len(list) != 0 || b.count() != 0 {
+		t.Fatalf("codex not installed: list %v, %d events", list, b.count())
+	}
+	installed[CLICodex] = true
+	if list := s.List(ctx); len(list) != 1 || len(list[0].Windows) != 2 {
+		t.Fatalf("codex installed: %v", list)
+	}
+
+	// Past the 5-hour reset: only the weekly window is left.
+	c.t = time.Date(2026, 12, 9, 13, 0, 1, 0, time.UTC)
+	if list := s.List(ctx); len(list) != 1 || len(list[0].Windows) != 1 || list[0].Windows[0].Id != "seven_day" {
+		t.Fatalf("after the 5-hour reset: %v", list)
+	}
+	// Past the weekly one too: nothing to show.
+	c.t = c.t.Add(8 * 24 * time.Hour)
+	if list := s.List(ctx); len(list) != 0 {
+		t.Fatalf("after both resets: %v", list)
+	}
+
+	// A window with no reset time is stale once seen longer ago than it lasts.
+	snap := fresh(&avenv1.UsageSnapshot{ObservedAtUnixMs: 0 + 1000, Windows: []*avenv1.UsageWindow{{Id: "five_hour", WindowMinutes: 300}, {Id: "x"}}}, time.UnixMilli(1000+301*60_000))
+	if len(snap.Windows) != 1 || snap.Windows[0].Id != "x" {
+		t.Fatalf("fresh = %v", snap.Windows)
+	}
+	// The same rule holds for Claude Code: uninstalled, its reports are not listed.
+	installed[CLIClaude] = false
+	c.t = time.UnixMilli(1_796_800_000_000)
+	_ = s.Report(ctx, CLIClaude, []byte(statusline))
+	for _, snap := range s.List(ctx) {
+		if snap.Cli == CLIClaude {
+			t.Fatalf("claude not installed: %v", snap)
+		}
 	}
 }

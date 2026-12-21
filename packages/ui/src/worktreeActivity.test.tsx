@@ -54,6 +54,9 @@ describe("worktreeLead", () => {
       label: "2 agents: 1 needs input, 1 working",
     });
     expect(worktreeLead([agent(AgentStatus.DONE), agent(AgentStatus.ERROR)], {})).toMatchObject({ state: "error", label: "2 agents: 1 error, 1 done" });
+    // The sidebar row leaves errors out: the next state shows, else the branch glyph.
+    expect(worktreeLead([agent(AgentStatus.DONE), agent(AgentStatus.ERROR)], {}, { errors: false })).toMatchObject({ state: "done", label: "Claude Code: done" });
+    expect(worktreeLead([agent(AgentStatus.ERROR)], {}, { errors: false })).toBeNull();
   });
 
   it("names an agent by its title when it has one", () => {
@@ -104,6 +107,13 @@ describe("sidebar worktree row", () => {
     // Working: a spinner with the same naming.
     d.setAgentStatus(ag.id, AgentStatus.WORKING);
     await waitFor(() => expect(row.querySelector(".wt-spinner")?.getAttribute("aria-label")).toBe("Claude Code: working"));
+
+    // Failed: no error mark on the row; the tooltip still says it, with the error.
+    d.setAgentStatus(ag.id, AgentStatus.ERROR, "API Error: Rate limit reached");
+    await waitFor(() => expect(row.getAttribute("title")).toContain("Claude Code: error · API Error: Rate limit reached"));
+    expect(within(row).queryByRole("img")).toBeNull();
+    expect(row.querySelector(".wt-spinner")).toBeNull();
+    expect(row.querySelector(".branch-glyph svg")).toBeTruthy();
 
     // Done: a check until the worktree is opened, then the branch glyph.
     d.setAgentStatus(ag.id, AgentStatus.DONE);

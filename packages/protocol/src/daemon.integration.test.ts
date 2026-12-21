@@ -1065,11 +1065,14 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     });
     // Before the first reply there are no rate_limits.
     expect(await client.getUsage()).toEqual([]);
+    // Reset times ahead of now: a window past its reset is not listed.
+    const fiveAt = Math.floor(Date.now() / 1000) + 3600;
+    const weekAt = fiveAt + 3 * 86400;
     const input = JSON.stringify({
       session_id: "s1",
       model: { id: "claude-opus-5-5", display_name: "Opus 5.5" },
       workspace: { project_dir: dir },
-      rate_limits: { five_hour: { used_percentage: 4, resets_at: 1796821200 }, seven_day: { used_percentage: 27, resets_at: 1796986800 } },
+      rate_limits: { five_hour: { used_percentage: 4, resets_at: fiveAt }, seven_day: { used_percentage: 27, resets_at: weekAt } },
     });
     // What Claude Code runs; no statusLine of the user's (empty config dir), so it prints nothing.
     const out = execFileSync(bin, ["statusline", "--socket", sock], { input, env: { ...process.env, CLAUDE_CONFIG_DIR: join(dir, "claude") } });
@@ -1077,8 +1080,8 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     const [snap] = await client.getUsage();
     expect(snap).toMatchObject({ cli: "claude-code", source: "statusline", model: "Opus 5.5", sessionId: "s1" });
     expect(snap!.windows.map((w) => [w.id, w.usedPercent, w.windowMinutes, w.resetsAtUnixMs])).toEqual([
-      ["five_hour", 4, 300, 1796821200000n],
-      ["seven_day", 27, 10080, 1796986800000n],
+      ["five_hour", 4, 300, BigInt(fiveAt) * 1000n],
+      ["seven_day", 27, 10080, BigInt(weekAt) * 1000n],
     ]);
     // The direct call works too, and bad input is refused.
     await expect(client.reportUsage("claude-code", new TextEncoder().encode("{"))).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });

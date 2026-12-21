@@ -1,4 +1,4 @@
-// ?chat=working|ask|question|draft in the harness: the fix-login Claude Code agent with a realistic conversation
+// ?chat=working|ask|question|draft|compact in the harness: the fix-login Claude Code agent with a realistic conversation
 // (synthetic), in the given state. The tab opens as a chat on every device.
 import { AgentStatus, ChatRole } from "@aven/protocol";
 import type { FakeDaemon } from "./fakeDaemon.js";
@@ -10,7 +10,20 @@ interface Msg {
   atUnixMs?: bigint;
   images?: { part: number; mediaType: string; bytes: bigint; width: number; height: number }[];
   tool?: { name: string; summary: string; input?: string; output?: string; done?: boolean; failed?: boolean; steps?: number; durationMs?: bigint };
+  compaction?: { trigger: string; preTokens: bigint; postTokens: bigint; summary: string };
 }
+
+const compactSummary = [
+  "1. Primary Request and Intent:",
+  "   - Users are sent back to /login right after signing in. Find out why and fix it.",
+  "",
+  "2. Key Technical Concepts:",
+  "   - `refreshToken()` in `src/auth/session.ts` runs before `setSessionCookie()`.",
+  "   - The session cookie's path was `/auth`, so `/` never saw it.",
+  "",
+  "3. Pending Tasks:",
+  "   - Update the redirect test that expects two redirects.",
+].join("\n");
 
 const t0 = Date.UTC(2026, 11, 14, 7, 12);
 const at = (min: number) => BigInt(t0 + min * 60_000);
@@ -102,6 +115,13 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
       state: { ...base, status: AgentStatus.NEEDS_INPUT, statusDetail: q, options: [{ number: 1, label: "Redirect /auth to /" }, { number: 2, label: "Keep both paths for a week" }, { number: 3, label: "Type something." }] },
     });
     d.setAgentStatus(a.id, AgentStatus.NEEDS_INPUT, q);
+  } else if (mode === "compact") {
+    // Idle after an automatic compaction, in Skip permissions (Aven's default).
+    msgs.pop();
+    const c: Msg = { index: 0, role: ChatRole.SYSTEM, text: "Conversation compacted", atUnixMs: at(2.6), compaction: { trigger: "auto", preTokens: 369_499n, postTokens: 22_520n, summary: compactSummary } };
+    const all = [...msgs.slice(0, 11), c, ...msgs.slice(11)].map((x, i) => ({ ...x, index: i }));
+    d.setChat(a.id, { messages: all, state: { ...base, permissionMode: "bypassPermissions", status: AgentStatus.IDLE } });
+    d.setAgentStatus(a.id, AgentStatus.IDLE, "Fixed: one redirect after login.", { title: "Fix the login redirect loop" });
   } else if (mode === "draft") {
     msgs.pop();
     d.setChat(a.id, { messages: msgs.slice(0, 10), state: { ...base, status: AgentStatus.IDLE, draft: true } });

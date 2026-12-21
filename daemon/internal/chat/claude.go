@@ -17,7 +17,16 @@ import (
 // later user record as a tool_result block naming the tool_use id.
 type claudeRecord struct {
 	Type        string    `json:"type"`
+	Subtype     string    `json:"subtype"`
 	IsMeta      bool      `json:"isMeta"`
+	// The summary a compaction wrote, recorded as a user record after its
+	// compact_boundary.
+	IsCompactSummary bool `json:"isCompactSummary"`
+	CompactMetadata  *struct {
+		Trigger    string `json:"trigger"`
+		PreTokens  uint64 `json:"preTokens"`
+		PostTokens uint64 `json:"postTokens"`
+	} `json:"compactMetadata"`
 	IsSidechain bool      `json:"isSidechain"`
 	Timestamp   time.Time `json:"timestamp"`
 	Message     *struct {
@@ -77,6 +86,7 @@ var (
 	markAssistant = []byte(`"type":"assistant"`)
 	markRequest   = []byte(`"type":"api-request"`)
 	markMode      = []byte(`"type":"permission-mode"`)
+	markCompact   = []byte(`"subtype":"compact_boundary"`)
 )
 
 // mainThread is the querySource of the conversation's own requests (not a
@@ -97,7 +107,7 @@ var (
 func (r *Reader) claudeLine(line []byte, off int64) {
 	// A big line is read only when it can be a message (cheap check: the
 	// writer emits compact JSON).
-	if len(line) > bigLine && !bytes.Contains(line, markUser) && !bytes.Contains(line, markAssistant) {
+	if len(line) > bigLine && !bytes.Contains(line, markUser) && !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markCompact) {
 		return
 	}
 	var rec claudeRecord
@@ -119,6 +129,15 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 			r.setMode(r.model, r.effort, rec.PermissionMode)
 		}
 		return
+	case "system":
+		if rec.Subtype == "compact_boundary" && !rec.IsSidechain {
+			c := &avenv1.ChatCompaction{}
+			if m := rec.CompactMetadata; m != nil {
+				c.Trigger, c.PreTokens, c.PostTokens = m.Trigger, m.PreTokens, m.PostTokens
+			}
+			r.addCompaction(c, unixMs(rec.Timestamp))
+		}
+		return
 	}
 	if rec.Message == nil || rec.IsSidechain || rec.Type != "user" && rec.Type != "assistant" {
 		return
@@ -130,6 +149,13 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 		if json.Unmarshal(rec.Message.Content, &blocks) != nil {
 			return
 		}
+	}
+	if rec.Type == "user" && rec.IsCompactSummary {
+		if text == "" {
+			text = blockText(rec.Message.Content)
+		}
+		r.compactSummary(text, at)
+		return
 	}
 	if rec.Type == "user" {
 		if rec.PermissionMode != "" && !rec.IsMeta {

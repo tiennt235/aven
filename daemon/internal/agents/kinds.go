@@ -102,6 +102,12 @@ func (c *kindCache) list(ctx context.Context) []*avenv1.AgentKind {
 	return kinds
 }
 
+// KindInstalled reports whether kind id's CLI is installed on this
+// machine (the Agent CLIs check, cached for a minute).
+func (s *Service) KindInstalled(ctx context.Context, id string) bool {
+	return s.kinds.installed(ctx, id)
+}
+
 func (c *kindCache) installed(ctx context.Context, id string) bool {
 	for _, k := range c.list(ctx) {
 		if k.Id == id {

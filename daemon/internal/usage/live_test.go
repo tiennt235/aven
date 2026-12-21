@@ -63,7 +63,7 @@ type liveEnv struct {
 
 func newLiveEnv(t *testing.T, mutate func(*Options)) *liveEnv {
 	t.Helper()
-	e := &liveEnv{b: &bus{}, c: &clock{t: time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)}, dir: t.TempDir(), codex: t.TempDir(), logs: &bytes.Buffer{}}
+	e := &liveEnv{b: &bus{}, c: &clock{t: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)}, dir: t.TempDir(), codex: t.TempDir(), logs: &bytes.Buffer{}}
 	e.status.Store(200)
 	e.body.Store(claudeAnswer)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -478,7 +478,8 @@ func TestUsageSettingsPersistAndPublish(t *testing.T) {
 	if _, err := s.SetSettings(context.Background(), &avenv1.SetUsageSettingsRequest{LiveCodex: proto.Bool(false)}); err != nil {
 		t.Fatal(err)
 	}
-	if list := s.List(context.Background()); list[0].LiveError != "" || list[0].LiveEnabled {
+	// Then the snapshot has nothing left to say: it is not listed.
+	if list := s.List(context.Background()); len(list) != 0 {
 		t.Fatalf("after off = %v", list)
 	}
 }

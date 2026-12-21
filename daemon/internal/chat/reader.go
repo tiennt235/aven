@@ -11,7 +11,9 @@ import (
 	"errors"
 	"io"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
@@ -232,6 +234,57 @@ func (r *Reader) addText(role avenv1.ChatRole, text string, at int64) int {
 	}
 	return r.add(&avenv1.ChatMessage{Role: role, Text: text, AtUnixMs: at})
 }
+
+// addCompaction adds the divider for a compaction.
+func (r *Reader) addCompaction(c *avenv1.ChatCompaction, at int64) {
+	r.lastID = ""
+	r.add(&avenv1.ChatMessage{Role: avenv1.ChatRole_CHAT_ROLE_SYSTEM, Text: compactedText, Compaction: c, AtUnixMs: at})
+}
+
+const compactedText = "Conversation compacted"
+
+// compactSummary sets the summary of the last compaction, when the last
+// message is its divider and it has none yet; else it adds a divider for
+// it (a summary without its boundary record).
+func (r *Reader) compactSummary(text string, at int64) {
+	text = clipText(trimBlank(compactSummaryText(text)), maxText)
+	if n := len(r.msgs); n > 0 {
+		if c := r.msgs[n-1].Compaction; c != nil && c.Summary == "" {
+			c.Summary = text
+			r.touch(n - 1)
+			return
+		}
+	}
+	r.addCompaction(&avenv1.ChatCompaction{Summary: text}, at)
+}
+
+// compactSummaryText is the summary of a compaction without what the CLI
+// tells the model around it: Claude Code's opening line, its
+// system-reminder blocks and the instructions after the summary.
+func compactSummaryText(s string) string {
+	s = reminderRE.ReplaceAllString(s, "")
+	s = strings.TrimSpace(s)
+	if i := strings.Index(s, "\n"); i >= 0 && strings.HasPrefix(s, "This session is being continued from a previous conversation") {
+		s = s[i+1:]
+	}
+	for _, tail := range compactTails {
+		if i := strings.Index(s, tail); i >= 0 {
+			s = s[:i]
+		}
+	}
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "Summary:")
+	return s
+}
+
+var (
+	reminderRE   = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
+	compactTails = []string{
+		"\nIf you need specific details from before compaction",
+		"\nContinue the conversation from where it left off",
+		"\nPlease continue the conversation from where we left it off",
+	}
+)
 
 func (r *Reader) addTool(id string, t *avenv1.ChatTool, at int64) {
 	t.Input = clipText(t.Input, maxToolText)

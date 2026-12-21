@@ -531,6 +531,9 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 
 	use, err := usage.New(ctx, db, bus, usage.Options{
 		Log: log,
+		// Usage shows only for CLIs installed here: a past install leaves
+		// its session files and login behind.
+		Installed: ag.KindInstalled,
 		// Tests point live usage at fakes; empty means the vendors' endpoints.
 		ClaudeUsageURL: os.Getenv("AVEN_CLAUDE_USAGE_URL"),
 		CodexUsageURL:  os.Getenv("AVEN_CODEX_USAGE_URL"),

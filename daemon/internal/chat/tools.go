@@ -282,7 +282,10 @@ func shortURL(u string) string {
 }
 
 // oneLine is s's first line, at most summaryRunes runes, "…" when cut.
-func oneLine(s string) string {
+func oneLine(s string) string { return oneLineN(s, summaryRunes) }
+
+// oneLineN is s's first line, at most n runes, "…" when cut.
+func oneLineN(s string, summaryRunes int) string {
 	s = strings.TrimSpace(s)
 	cut := false
 	if i := strings.IndexByte(s, '\n'); i >= 0 {

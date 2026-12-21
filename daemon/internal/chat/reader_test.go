@@ -1,7 +1,11 @@
 package chat
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +23,8 @@ func line(m *avenv1.ChatMessage) string {
 		return "user: " + m.Text
 	case avenv1.ChatRole_CHAT_ROLE_ASSISTANT:
 		return "assistant: " + m.Text
+	case avenv1.ChatRole_CHAT_ROLE_SYSTEM:
+		return "system: " + m.Text
 	}
 	s := "tool: " + m.Tool.GetSummary()
 	if m.Tool.GetDone() {
@@ -61,7 +67,7 @@ func TestClaudeFixture(t *testing.T) {
 	r := readAll(t, kindClaude, "testdata/claude.jsonl")
 	msgs, _, _ := r.Since(0, 0)
 	equal(t, lines(msgs), []string{
-		"user: /model opus",
+		"system: /model opus",
 		"user: Fix the **flaky** test in `remote.go`\n\n- keep the API\n- add a test",
 		"assistant: Looking at the test first.",
 		"tool: Ran go test ./internal/machines/ -run Remote… [done] [failed]",
@@ -250,7 +256,7 @@ func TestLocateCodex(t *testing.T) {
 		_ = os.Chtimes(p, now, now)
 		return p
 	}
-	write("rollout-old.jsonl", "/work/aven", start.Add(-time.Hour))  // before the agent
+	write("rollout-old.jsonl", "/work/aven", start.Add(-time.Hour))     // before the agent
 	write("rollout-other.jsonl", "/work/other", start.Add(time.Second)) // another folder
 	want := write("rollout-mine.jsonl", "/work/aven", start.Add(2*time.Second))
 	write("rollout-later.jsonl", "/work/aven", start.Add(time.Minute)) // a later agent's
@@ -271,5 +277,131 @@ func TestParseOptions(t *testing.T) {
 	}
 	if ParseOptions("1. only one\nplain") != nil {
 		t.Fatal("a single numbered line is not a prompt")
+	}
+}
+
+// pngBase64 is a w×h PNG, base64.
+func pngBase64(t *testing.T, w, h int) (string, []byte) {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(b.Bytes()), b.Bytes()
+}
+
+func writeLines(t *testing.T, lines ...string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// Images stay in the transcript: a user's pasted image and a tool's image
+// result become references with their size, and Image reads the bytes
+// again from the line that holds them.
+func TestClaudeImages(t *testing.T) {
+	a, aBytes := pngBase64(t, 3, 2)
+	b, bBytes := pngBase64(t, 5, 4)
+	path := writeLines(t,
+		`{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/w/shot.png"}}]},"timestamp":"2026-12-14T08:00:00Z"}`,
+		`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":[{"type":"image","source":{"type":"base64","data":"`+a+`","media_type":"image/png"}}]}]},"timestamp":"2026-12-14T08:00:01Z"}`,
+		`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Image #1] this is broken"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"`+b+`"}}]},"promptSource":"typed","origin":{"kind":"human"},"timestamp":"2026-12-14T08:00:02Z"}`,
+	)
+	r := readAll(t, kindClaude, path)
+	msgs, _, _ := r.Since(0, 0)
+	equal(t, lines(msgs), []string{"tool: Read shot.png [done]", "user: [Image #1] this is broken"})
+	if im := msgs[0].Images; len(im) != 1 || im[0].Width != 3 || im[0].Height != 2 || im[0].MediaType != "image/png" || im[0].Bytes != uint64(len(aBytes)) {
+		t.Fatalf("tool image: %v", im)
+	}
+	if im := msgs[1].Images; len(im) != 1 || im[0].Width != 5 || im[0].Part != 0 {
+		t.Fatalf("user image: %v", im)
+	}
+	if msgs[0].Tool.Output != "" {
+		t.Fatalf("tool output: %q", msgs[0].Tool.Output)
+	}
+	got, mt, err := r.Image(1, 0)
+	if err != nil || mt != "image/png" || !bytes.Equal(got, bBytes) {
+		t.Fatalf("Image(1, 0): %v %q %d bytes", err, mt, len(got))
+	}
+	if got, _, err := r.Image(0, 0); err != nil || !bytes.Equal(got, aBytes) {
+		t.Fatalf("Image(0, 0): %v", err)
+	}
+	if _, _, err := r.Image(1, 1); err != errNoImage {
+		t.Fatalf("missing part: %v", err)
+	}
+	if _, _, err := r.Image(7, 0); err != errNoImage {
+		t.Fatalf("missing message: %v", err)
+	}
+}
+
+// A task notification is Claude Code's own "user" record (promptSource
+// system, origin task-notification): one quiet system line with its
+// summary, not the user's message. The line is as Claude Code 2.1.335
+// wrote it.
+func TestClaudeSystemEntries(t *testing.T) {
+	path := writeLines(t,
+		`{"parentUuid":"e5188e6f-e185-4e85-a111-f34ca5ee3cc3","isSidechain":false,"promptId":"e203bbc1-8966-471e-94f0-aef6d2c6a3a2","type":"user","message":{"role":"user","content":"<task-notification>\n<task-id>bpmsb3l6f</task-id>\n<tool-use-id>toolu_013NvZYfFjbJ2yFHP21mzmey</tool-use-id>\n<output-file>/tmp/claude-1000/-home-coder-orca-workspaces-aven-general/b636dbe2/tasks/bpmsb3l6f.output</output-file>\n<status>completed</status>\n<summary>Background command \"Watch CI run for the Windows merge\" completed (exit code 0)</summary>\n</task-notification>"},"uuid":"765aabd0-ab15-492c-8cb0-d9e02da12fdd","timestamp":"2026-12-07T11:10:51.344Z","permissionMode":"bypassPermissions","origin":{"kind":"task-notification","producer":"session-task","runId":"0mxd5rq9f-f196d423"},"promptSource":"system","sentAtMs":1796641851135,"rowSource":"recorded","turnOrigin":"task_notification","userType":"external","entrypoint":"cli","version":"2.1.335"}`,
+		`{"type":"user","message":{"role":"user","content":"<task-notification>\n<status>failed</status>\n</task-notification>"},"origin":{"kind":"task-notification"},"timestamp":"2026-12-07T11:11:00Z"}`,
+		`{"type":"user","message":{"role":"user","content":"Thanks"},"promptSource":"typed","origin":{"kind":"human"},"timestamp":"2026-12-07T11:12:00Z"}`,
+	)
+	msgs, _, _ := readAll(t, kindClaude, path).Since(0, 0)
+	equal(t, lines(msgs), []string{
+		`system: Background command "Watch CI run for the Windows merge" completed (exit code 0)`,
+		"system: Background task failed",
+		"user: Thanks",
+	})
+}
+
+// The model and effort come from the main thread's api-request records
+// (not a sub-agent's), the permission mode from permission-mode records
+// and user records.
+func TestClaudeMode(t *testing.T) {
+	path := writeLines(t,
+		`{"type":"permission-mode","permissionMode":"default","sessionId":"s"}`,
+		`{"type":"api-request","querySource":"repl_main_thread","params":{"model":"claude-opus-5-5","max_tokens":128000,"output_config":{"effort":"medium"}}}`,
+		`{"type":"api-request","querySource":"agent:custom","params":{"model":"claude-haiku-5-5"}}`,
+		`{"type":"user","message":{"role":"user","content":"go"},"permissionMode":"acceptEdits","timestamp":"2026-12-07T11:12:00Z"}`,
+	)
+	r := readAll(t, kindClaude, path)
+	if m, e, p := r.Mode(); m != "claude-opus-5-5" || e != "medium" || p != "acceptEdits" {
+		t.Fatalf("mode: %q %q %q", m, e, p)
+	}
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(`{"type":"api-request","querySource":"repl_main_thread","params":{"model":"claude-sonnet-5-5","output_config":{"effort":"high"}}}` + "\n")
+	f.Close()
+	if changed, _ := r.Update(); !changed {
+		t.Fatal("a new mode is a change")
+	}
+	if m, e, _ := r.Mode(); m != "claude-sonnet-5-5" || e != "high" {
+		t.Fatalf("mode after: %q %q", m, e)
+	}
+}
+
+// Codex: a user message's input_image, view_image's image (a user message
+// after the call) as the tool's, and turn_context's model and effort.
+func TestCodexImagesAndMode(t *testing.T) {
+	a, aBytes := pngBase64(t, 2, 2)
+	b, _ := pngBase64(t, 6, 1)
+	path := writeLines(t,
+		`{"timestamp":"2026-12-14T08:00:00Z","type":"turn_context","payload":{"cwd":"/w","model":"gpt-5-codex","effort":"high","summary":"auto"}}`,
+		`{"timestamp":"2026-12-14T08:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"look"},{"type":"input_image","image_url":"data:image/png;base64,`+a+`"}]}}`,
+		`{"timestamp":"2026-12-14T08:00:02Z","type":"response_item","payload":{"type":"function_call","name":"view_image","arguments":"{\"path\":\"/w/x.png\"}","call_id":"c1"}}`,
+		`{"timestamp":"2026-12-14T08:00:03Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"attached"}}`,
+		`{"timestamp":"2026-12-14T08:00:03Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,`+b+`"}]}}`,
+	)
+	r := readAll(t, kindCodex, path)
+	msgs, _, _ := r.Since(0, 0)
+	equal(t, lines(msgs), []string{"user: look", "tool: Viewed x.png [done]"})
+	if len(msgs[0].Images) != 1 || len(msgs[1].Images) != 1 || msgs[1].Images[0].Width != 6 {
+		t.Fatalf("images: %v / %v", msgs[0].Images, msgs[1].Images)
+	}
+	if got, _, err := r.Image(0, 0); err != nil || !bytes.Equal(got, aBytes) {
+		t.Fatalf("Image: %v", err)
+	}
+	if m, e, p := r.Mode(); m != "gpt-5-codex" || e != "high" || p != "" {
+		t.Fatalf("mode: %q %q %q", m, e, p)
 	}
 }

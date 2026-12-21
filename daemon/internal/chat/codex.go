@@ -20,13 +20,10 @@ type codexLine struct {
 }
 
 type codexItem struct {
-	Type      string `json:"type"`
-	Role      string `json:"role"`
-	Timestamp string `json:"timestamp"`
-	Content   []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"content"`
+	Type      string          `json:"type"`
+	Role      string          `json:"role"`
+	Timestamp string          `json:"timestamp"`
+	Content   []codexContent  `json:"content"`
 	Name      string          `json:"name"`
 	Arguments string          `json:"arguments"`
 	Input     string          `json:"input"`
@@ -37,20 +34,66 @@ type codexItem struct {
 	} `json:"action"`
 }
 
+// codexContent is a message's content item: input_text, output_text or
+// input_image (a data URL).
+type codexContent struct {
+	Type     string `json:"type"`
+	Text     string `json:"text"`
+	ImageURL string `json:"image_url"`
+}
+
+func (c codexContent) image() (rawImage, bool) {
+	if c.Type != "input_image" {
+		return rawImage{}, false
+	}
+	return dataURL(c.ImageURL)
+}
+
+// codexTurn is a turn_context payload: the model and reasoning effort of
+// the turn.
+type codexTurn struct {
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
+}
+
+// codexOutputItems are a tool output's content items when it is a list
+// (view_image answers with an input_image).
+func codexOutputItems(raw json.RawMessage) []codexContent {
+	var items []codexContent
+	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &items) != nil {
+		var o struct {
+			Content []codexContent `json:"content"`
+		}
+		if len(raw) > 0 && raw[0] == '{' && json.Unmarshal(raw, &o) == nil {
+			return o.Content
+		}
+		return nil
+	}
+	return items
+}
+
 // codexNoise are user messages Codex injects (environment, AGENTS.md).
 var codexNoise = []string{"<environment_context>", "<user_instructions>", "# AGENTS.md instructions", "<INSTRUCTIONS>", "<turn_aborted>"}
 
-func (r *Reader) codexLine(line []byte) {
+func (r *Reader) codexLine(line []byte, off int64) {
 	var l codexLine
 	if json.Unmarshal(line, &l) != nil {
 		return
 	}
 	raw := l.Payload
+	if l.Type == "turn_context" {
+		var tc codexTurn
+		if json.Unmarshal(raw, &tc) == nil && tc.Model != "" {
+			r.setMode(tc.Model, tc.Effort, "")
+		}
+		return
+	}
 	if len(raw) == 0 {
 		raw = line // legacy bare item
 	} else if l.Type != "response_item" {
 		return
 	}
+	loc := imgLoc{off: off, n: len(line)}
 	var it codexItem
 	if json.Unmarshal(raw, &it) != nil {
 		return
@@ -63,8 +106,11 @@ func (r *Reader) codexLine(line []byte) {
 	switch it.Type {
 	case "message":
 		var parts []string
+		var imgs []rawImage
 		for _, c := range it.Content {
-			if c.Text != "" {
+			if img, ok := c.image(); ok {
+				imgs = append(imgs, img)
+			} else if c.Text != "" {
 				parts = append(parts, c.Text)
 			}
 		}
@@ -76,7 +122,24 @@ func (r *Reader) codexLine(line []byte) {
 					return
 				}
 			}
-			r.addText(avenv1.ChatRole_CHAT_ROLE_USER, text, at)
+			i := -1
+			if strings.TrimSpace(text) == "" && len(imgs) > 0 {
+				// view_image puts the image in a user message after its
+				// call: it is the tool's result.
+				if n := len(r.msgs); n > 0 && r.msgs[n-1].GetTool().GetName() == "view_image" {
+					i = n - 1
+				}
+			}
+			if i < 0 {
+				i = r.addText(avenv1.ChatRole_CHAT_ROLE_USER, text, at)
+				if i < 0 && len(imgs) > 0 {
+					i = r.add(&avenv1.ChatMessage{Role: avenv1.ChatRole_CHAT_ROLE_USER, AtUnixMs: at})
+				}
+			}
+			for k, img := range imgs {
+				loc.nth = k
+				r.addImage(i, img, loc)
+			}
 		case "assistant":
 			r.addText(avenv1.ChatRole_CHAT_ROLE_ASSISTANT, text, at)
 		}
@@ -93,8 +156,26 @@ func (r *Reader) codexLine(line []byte) {
 	case "custom_tool_call":
 		r.addTool(it.CallID, codexTool(it.Name, map[string]any{"input": it.Input}, it.Input), at)
 	case "function_call_output", "custom_tool_call_output", "local_shell_call_output":
+		items := codexOutputItems(it.Output)
 		out, failed := codexOutput(it.Output)
-		r.result(it.CallID, out, failed)
+		if items != nil {
+			var texts []string
+			for _, c := range items {
+				if c.Text != "" {
+					texts = append(texts, c.Text)
+				}
+			}
+			out = strings.Join(texts, "\n")
+		}
+		i := r.result(it.CallID, out, failed)
+		nth := 0
+		for _, c := range items {
+			if img, ok := c.image(); ok {
+				loc.nth = nth
+				r.addImage(i, img, loc)
+				nth++
+			}
+		}
 	}
 }
 

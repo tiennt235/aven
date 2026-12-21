@@ -24,6 +24,28 @@ type claudeRecord struct {
 		ID      string          `json:"id"`
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+	// "typed", "queued", "suggestion_accepted" for what the user sent;
+	// "system" for what Claude Code sends itself (task notifications).
+	PromptSource string `json:"promptSource"`
+	// kind "human" for the user; "task-notification", "auto-continuation"…
+	Origin *struct {
+		Kind string `json:"kind"`
+	} `json:"origin"`
+	PermissionMode string `json:"permissionMode"`
+	// api-request records: the request's parameters.
+	QuerySource string `json:"querySource"`
+	Params      *struct {
+		Model        string `json:"model"`
+		OutputConfig *struct {
+			Effort string `json:"effort"`
+		} `json:"output_config"`
+	} `json:"params"`
+}
+
+// system reports whether a user record is Claude Code's own (a task
+// notification), not something the user sent.
+func (rec *claudeRecord) system() bool {
+	return rec.PromptSource == "system" || rec.Origin != nil && rec.Origin.Kind != "" && rec.Origin.Kind != "human"
 }
 
 type claudeBlock struct {
@@ -35,12 +57,29 @@ type claudeBlock struct {
 	ToolUseID string          `json:"tool_use_id"`
 	Content   json.RawMessage `json:"content"`
 	IsError   bool            `json:"is_error"`
+	Source    *struct {
+		MediaType string `json:"media_type"`
+		Data      string `json:"data"`
+	} `json:"source"`
+}
+
+func (b claudeBlock) image() (rawImage, bool) {
+	if b.Source == nil || b.Source.Data == "" {
+		return rawImage{}, false
+	}
+	return rawImage{mediaType: b.Source.MediaType, b64: b.Source.Data}, true
 }
 
 var (
 	markUser      = []byte(`"type":"user"`)
 	markAssistant = []byte(`"type":"assistant"`)
+	markRequest   = []byte(`"type":"api-request"`)
+	markMode      = []byte(`"type":"permission-mode"`)
 )
+
+// mainThread is the querySource of the conversation's own requests (not a
+// sub-agent's, a title's or a compaction's).
+const mainThread = "repl_main_thread"
 
 // claudeNoise are user "messages" Claude Code writes itself.
 var claudeNoise = []string{"<local-command-", "<system-reminder>", "Caveat: The messages below", "<bash-stdout>", "<bash-stderr>"}
@@ -49,19 +88,37 @@ var (
 	commandNameRE = regexp.MustCompile(`<command-name>([^<]*)</command-name>`)
 	commandArgsRE = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
 	bashInputRE   = regexp.MustCompile(`(?s)<bash-input>(.*?)</bash-input>`)
+	summaryRE     = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
+	statusRE      = regexp.MustCompile(`(?s)<status>(.*?)</status>`)
 )
 
-func (r *Reader) claudeLine(line []byte) {
+func (r *Reader) claudeLine(line []byte, off int64) {
 	// A big line is read only when it can be a message (cheap check: the
 	// writer emits compact JSON).
 	if len(line) > bigLine && !bytes.Contains(line, markUser) && !bytes.Contains(line, markAssistant) {
 		return
 	}
 	var rec claudeRecord
-	if json.Unmarshal(line, &rec) != nil || rec.Message == nil || rec.IsSidechain {
+	if json.Unmarshal(line, &rec) != nil {
 		return
 	}
-	if rec.Type != "user" && rec.Type != "assistant" {
+	switch rec.Type {
+	case "api-request":
+		if p := rec.Params; p != nil && (rec.QuerySource == "" || rec.QuerySource == mainThread) && p.Model != "" {
+			effort := ""
+			if p.OutputConfig != nil {
+				effort = p.OutputConfig.Effort
+			}
+			r.setMode(p.Model, effort, r.perm)
+		}
+		return
+	case "permission-mode":
+		if rec.PermissionMode != "" {
+			r.setMode(r.model, r.effort, rec.PermissionMode)
+		}
+		return
+	}
+	if rec.Message == nil || rec.IsSidechain || rec.Type != "user" && rec.Type != "assistant" {
 		return
 	}
 	at := unixMs(rec.Timestamp)
@@ -73,7 +130,10 @@ func (r *Reader) claudeLine(line []byte) {
 		}
 	}
 	if rec.Type == "user" {
-		r.claudeUser(rec.IsMeta, text, blocks, at)
+		if rec.PermissionMode != "" && !rec.IsMeta {
+			r.setMode(r.model, r.effort, rec.PermissionMode)
+		}
+		r.claudeUser(&rec, text, blocks, at, imgLoc{off: off, n: len(line)})
 		return
 	}
 	for _, b := range blocks {
@@ -97,32 +157,50 @@ func (r *Reader) claudeLine(line []byte) {
 	}
 }
 
-func (r *Reader) claudeUser(meta bool, text string, blocks []claudeBlock, at int64) {
+// claudeUser reads a user record: tool results, the user's words and
+// images, or a notice of Claude Code's own. line locates the record for
+// its images; they are numbered as lineImages walks them.
+func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock, at int64, line imgLoc) {
 	parts := []string{}
 	if text != "" {
 		parts = append(parts, text)
 	}
+	nth := 0
+	var imgs []rawImage
+	var locs []imgLoc
 	for _, b := range blocks {
 		switch b.Type {
 		case "text":
 			parts = append(parts, b.Text)
 		case "image":
-			parts = append(parts, "[image]")
+			if img, ok := b.image(); ok {
+				imgs = append(imgs, img)
+				locs = append(locs, imgLoc{off: line.off, n: line.n, nth: nth})
+				nth++
+			}
 		case "tool_result":
-			r.result(b.ToolUseID, blockText(b.Content), b.IsError)
+			ri := resultImages(b.Content)
+			i := r.result(b.ToolUseID, blockText(b.Content), b.IsError)
+			for k, img := range ri {
+				if i >= 0 {
+					r.addImage(i, img, imgLoc{off: line.off, n: line.n, nth: nth + k})
+				}
+			}
+			nth += len(ri)
 		}
 	}
-	if meta || len(parts) == 0 {
+	if rec.IsMeta || len(parts) == 0 && len(imgs) == 0 {
 		return
 	}
 	msg := strings.TrimSpace(strings.Join(parts, "\n"))
+	role := avenv1.ChatRole_CHAT_ROLE_USER
 	// A slash command: "/model opus"; a ! shell command: "!ls".
 	if m := commandNameRE.FindStringSubmatch(msg); m != nil {
 		cmd := strings.TrimSpace(m[1])
 		if a := commandArgsRE.FindStringSubmatch(msg); a != nil && strings.TrimSpace(a[1]) != "" {
 			cmd += " " + strings.TrimSpace(a[1])
 		}
-		msg = cmd
+		msg, role = cmd, avenv1.ChatRole_CHAT_ROLE_SYSTEM
 	} else if m := bashInputRE.FindStringSubmatch(msg); m != nil {
 		msg = "!" + strings.TrimSpace(m[1])
 	}
@@ -131,9 +209,40 @@ func (r *Reader) claudeUser(meta bool, text string, blocks []claudeBlock, at int
 			return
 		}
 	}
+	if rec.system() {
+		msg, role = systemText(msg), avenv1.ChatRole_CHAT_ROLE_SYSTEM
+		imgs = nil
+		if msg == "" {
+			return
+		}
+	}
 	r.lastID = ""
-	r.addText(avenv1.ChatRole_CHAT_ROLE_USER, msg, at)
+	i := r.addText(role, msg, at)
+	if i < 0 && len(imgs) > 0 {
+		i = r.add(&avenv1.ChatMessage{Role: role, AtUnixMs: at})
+	}
+	for k, img := range imgs {
+		r.addImage(i, img, locs[k])
+	}
 }
+
+// systemText is the one line a notice of Claude Code's own shows as: a
+// task notification's summary ("Background command "Watch CI" completed
+// (exit code 0)"), else its text without tags.
+func systemText(msg string) string {
+	if strings.Contains(msg, "<task-notification>") {
+		if m := summaryRE.FindStringSubmatch(msg); m != nil && strings.TrimSpace(m[1]) != "" {
+			return oneLineN(m[1], 200)
+		}
+		if m := statusRE.FindStringSubmatch(msg); m != nil {
+			return "Background task " + strings.TrimSpace(m[1])
+		}
+		return "Background task finished"
+	}
+	return oneLineN(tagRE.ReplaceAllString(msg, ""), 200)
+}
+
+var tagRE = regexp.MustCompile(`</?[a-z][a-z0-9-]*>`)
 
 // blockText is a tool_result's content: a string, or text blocks.
 func blockText(raw json.RawMessage) string {
@@ -153,8 +262,6 @@ func blockText(raw json.RawMessage) string {
 		switch b.Type {
 		case "text":
 			parts = append(parts, b.Text)
-		case "image":
-			parts = append(parts, "[image]")
 		}
 	}
 	return strings.Join(parts, "\n")

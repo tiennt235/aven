@@ -263,6 +263,14 @@ message ClientFrame {
     CreateTelegramPairingRequest create_telegram_pairing = 193;
     CancelTelegramPairingRequest cancel_telegram_pairing = 194;
     UnpairTelegramRequest unpair_telegram = 195;
+
+    // Agent chat images and settings (chat.proto); routed by machine.
+    // Answered with chat_image_data.
+    ReadChatImageRequest read_chat_image = 196;
+    // Answered with chat_attachment.
+    AttachChatImageRequest attach_chat_image = 197;
+    SendAgentChatRequest send_agent_chat = 198;
+    SetAgentChatModeRequest set_agent_chat_mode = 199;
   }
 }
 
@@ -295,6 +303,8 @@ message ServerFrame {
     AgentList agent_list = 42;
     AgentSettings agent_settings = 43;
     AgentChat agent_chat = 44;
+    ChatImageData chat_image_data = 45;
+    ChatAttachment chat_attachment = 46;
 
     GitHubStatus github_status = 50;
     WorktreePullRequestList worktree_pull_request_list = 51;

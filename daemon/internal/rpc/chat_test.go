@@ -1,9 +1,14 @@
 package rpc_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -43,6 +48,49 @@ type chatTerms struct {
 	mu     sync.Mutex
 	screen string
 	draft  bool
+	// What the chat typed: "submit:<text>", "write:<bytes>",
+	// "paste:<path>" per image then "submit:<text>".
+	typed []string
+	// onWrite changes the screen as a key is pressed.
+	onWrite func(data string) string
+}
+
+func (f *chatTerms) SubmitUser(_ string, text []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.typed = append(f.typed, "submit:"+string(text))
+	if string(text) == "/model sonnet" {
+		f.screen += "\n  ⎿  Set model to Sonnet 5.5 and saved as your default for new sessions\n"
+	}
+	return nil
+}
+
+func (f *chatTerms) WriteUser(_ string, data []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.typed = append(f.typed, "write:"+string(data))
+	if f.onWrite != nil {
+		f.screen = f.onWrite(string(data))
+	}
+	return nil
+}
+
+func (f *chatTerms) SubmitPastes(_ string, pastes []string, text []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range pastes {
+		f.typed = append(f.typed, "paste:"+p)
+	}
+	f.typed = append(f.typed, "submit:"+string(text))
+	return nil
+}
+
+func (f *chatTerms) took() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := f.typed
+	f.typed = nil
+	return out
 }
 
 func (f *chatTerms) Screen(string, int) (sessions.Screen, error) {
@@ -215,5 +263,175 @@ func TestWatchAgentChatBeforeTranscript(t *testing.T) {
 	// Removing the agent ends the stream.
 	bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentRemoved{AgentRemoved: "agt_1"}})
 	for f := c.Next(id); !f.End; f = c.Next(id) {
+	}
+}
+
+func pngBytes(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// Images: a transcript's image streams as a reference and read_chat_image
+// fetches its bytes; attach_chat_image saves an image (0600, checked by its
+// first bytes) under the session's folder and send_agent_chat pastes its
+// path before the text. Paths from elsewhere are refused.
+func TestChatImages(t *testing.T) {
+	dir := t.TempDir()
+	img := pngBytes(t, 4, 3)
+	path := filepath.Join(dir, "s.jsonl")
+	line := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Image #1] look"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + base64.StdEncoding.EncodeToString(img) + `"}}]},"timestamp":"2026-12-14T08:00:00Z"}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.New()
+	ag := &chatAgents{m: map[string]*avenv1.Agent{
+		"agt_1":   {Id: "agt_1", Kind: "claude-code", SessionId: "ses_1", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE, TranscriptPath: path},
+		"agt_end": {Id: "agt_end", Kind: "claude-code", SessionId: "ses_2", Status: avenv1.AgentStatus_AGENT_STATUS_DONE, TranscriptPath: path},
+	}}
+	terms := &chatTerms{}
+	attach := filepath.Join(dir, "attachments")
+	srv := rpc.NewTestServer(t)
+	chat.New(ag, terms, bus, chat.Options{Poll: 20 * time.Millisecond, AttachDir: attach}).Register(srv)
+	c := rpc.StartDeviceTest(t, srv, rpc.Origin{Remote: true, DeviceID: "dev_1", Address: "100.64.0.2"})
+
+	id := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAgentChat{WatchAgentChat: &avenv1.WatchAgentChatRequest{AgentId: "agt_1"}}})
+	first := nextChat(t, c, id)
+	c.Cancel(id)
+	if im := first.Messages[0].Images; len(im) != 1 || im[0].Width != 4 || im[0].Height != 3 || im[0].Bytes != uint64(len(img)) {
+		t.Fatalf("image reference: %v", first.Messages[0])
+	}
+	got := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadChatImage{ReadChatImage: &avenv1.ReadChatImageRequest{AgentId: "agt_1", Index: 0, Part: 0}}}).GetChatImageData()
+	if got.GetMediaType() != "image/png" || !bytes.Equal(got.GetData(), img) {
+		t.Fatalf("read_chat_image: %q, %d bytes", got.GetMediaType(), len(got.GetData()))
+	}
+	if r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ReadChatImage{ReadChatImage: &avenv1.ReadChatImageRequest{AgentId: "agt_1", Index: 0, Part: 1}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_NOT_FOUND {
+		t.Fatalf("missing part: %v", r)
+	}
+
+	at := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AttachChatImage{AttachChatImage: &avenv1.AttachChatImageRequest{AgentId: "agt_1", Data: img}}}).GetChatAttachment()
+	if filepath.Dir(at.GetPath()) != filepath.Join(attach, "ses_1") || filepath.Ext(at.GetPath()) != ".png" || at.GetMediaType() != "image/png" {
+		t.Fatalf("attachment: %v", at)
+	}
+	fi, err := os.Stat(at.GetPath())
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("attachment file: %v %v", fi, err)
+	}
+	if r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AttachChatImage{AttachChatImage: &avenv1.AttachChatImageRequest{AgentId: "agt_1", Data: []byte("#!/bin/sh\nrm -rf /")}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("not an image: %v", r)
+	}
+	if r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AttachChatImage{AttachChatImage: &avenv1.AttachChatImageRequest{AgentId: "agt_end", Data: img}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION {
+		t.Fatalf("ended agent: %v", r)
+	}
+
+	send := func(paths ...string) *avenv1.ServerFrame {
+		return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SendAgentChat{SendAgentChat: &avenv1.SendAgentChatRequest{AgentId: "agt_1", Text: "what is wrong?", Attachments: paths}}})
+	}
+	if r := send(at.GetPath()); r.GetError() != nil {
+		t.Fatalf("send: %v", r.GetError())
+	}
+	if got := strings.Join(terms.took(), " | "); got != "paste:"+at.GetPath()+" | submit:what is wrong?" {
+		t.Fatalf("typed: %s", got)
+	}
+	if r := send("/etc/passwd"); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("a path from elsewhere: %v", r)
+	}
+	if r := send(filepath.Join(attach, "ses_1", "..", "..", "s.jsonl")); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("a path out of the folder: %v", r)
+	}
+	if len(terms.took()) != 0 {
+		t.Fatal("a refused send typed something")
+	}
+}
+
+// set_agent_chat_mode types /model and /effort and presses Shift+Tab until
+// the screen shows the permission mode; the state shows the new values
+// until the transcript records its own. Refused while the agent works,
+// for Codex, and for a mode outside the cycle.
+func TestSetAgentChatMode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.jsonl")
+	rec := `{"type":"api-request","querySource":"repl_main_thread","params":{"model":"claude-opus-5-5","output_config":{"effort":"medium"}}}` + "\n" +
+		`{"type":"permission-mode","permissionMode":"default"}` + "\n"
+	if err := os.WriteFile(path, []byte(rec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bus := events.New()
+	ag := &chatAgents{m: map[string]*avenv1.Agent{
+		"agt_1":  {Id: "agt_1", Kind: "claude-code", SessionId: "ses_1", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE, TranscriptPath: path},
+		"agt_w":  {Id: "agt_w", Kind: "claude-code", SessionId: "ses_2", Status: avenv1.AgentStatus_AGENT_STATUS_WORKING, TranscriptPath: path},
+		"agt_cx": {Id: "agt_cx", Kind: "codex", SessionId: "ses_3", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE},
+	}}
+	// Claude Code 2.1.353's cycle: manual → accept edits → auto → manual.
+	cycle := []string{"  ⏸ manual mode on · ← for agents", "  ⏵⏵ accept edits on (shift+tab to cycle)", "  ⏵⏵ auto mode on (shift+tab to cycle)"}
+	at := 0
+	terms := &chatTerms{screen: cycle[0]}
+	terms.onWrite = func(data string) string {
+		if data == "\x1b[Z" {
+			at = (at + 1) % len(cycle)
+		}
+		return cycle[at]
+	}
+	srv := rpc.NewTestServer(t)
+	chat.New(ag, terms, bus, chat.Options{Poll: 20 * time.Millisecond, ModeStep: 5 * time.Millisecond}).Register(srv)
+	c := rpc.StartTest(t, srv)
+	set := func(agent, model, effort, perm string) *avenv1.ServerFrame {
+		return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetAgentChatMode{SetAgentChatMode: &avenv1.SetAgentChatModeRequest{AgentId: agent, Model: model, Effort: effort, PermissionMode: perm}}})
+	}
+
+	id := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAgentChat{WatchAgentChat: &avenv1.WatchAgentChatRequest{AgentId: "agt_1"}}})
+	st := nextChat(t, c, id).State
+	if st.GetModel() != "claude-opus-5-5" || st.GetEffort() != "medium" || st.GetPermissionMode() != "default" {
+		t.Fatalf("first state: %v", st)
+	}
+	if r := set("agt_1", "sonnet", "high", "auto"); r.GetError() != nil {
+		t.Fatalf("set: %v", r.GetError())
+	}
+	if got := strings.Join(terms.took(), " | "); got != "submit:/model sonnet | submit:/effort high | write:\x1b[Z | write:\x1b[Z" {
+		t.Fatalf("typed: %q", got)
+	}
+	for st.GetModel() != "Sonnet 5.5" {
+		if s := nextChat(t, c, id).State; s != nil {
+			st = s
+		}
+	}
+	if st.GetEffort() != "high" || st.GetPermissionMode() != "auto" {
+		t.Fatalf("state after set: %v", st)
+	}
+	// The transcript's next request wins.
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(`{"type":"api-request","querySource":"repl_main_thread","params":{"model":"claude-sonnet-5-5","output_config":{"effort":"high"}}}` + "\n" + `{"type":"permission-mode","permissionMode":"auto"}` + "\n")
+	f.Close()
+	for st.GetModel() != "claude-sonnet-5-5" {
+		if s := nextChat(t, c, id).State; s != nil {
+			st = s
+		}
+	}
+	c.Cancel(id)
+
+	// Plan is not in this cycle: a full turn, then a refusal.
+	if r := set("agt_1", "", "", "plan"); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION || !strings.Contains(r.GetError().GetMessage(), "Shift+Tab") {
+		t.Fatalf("plan: %v", r)
+	}
+	if at != 2 {
+		t.Fatalf("after a full cycle the mode is %q", cycle[at])
+	}
+	terms.took()
+	for _, bad := range []*avenv1.ServerFrame{set("agt_w", "", "high", ""), set("agt_cx", "", "high", "")} {
+		if bad.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION {
+			t.Fatalf("refused: %v", bad)
+		}
+	}
+	if r := set("agt_1", "opus; rm -rf /", "", ""); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("bad model: %v", r)
+	}
+	if r := set("agt_1", "", "extreme", ""); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {
+		t.Fatalf("bad effort: %v", r)
+	}
+	if got := terms.took(); len(got) != 0 {
+		t.Fatalf("refused calls typed %v", got)
 	}
 }

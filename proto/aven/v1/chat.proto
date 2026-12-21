@@ -20,6 +20,25 @@ enum ChatRole {
   CHAT_ROLE_ASSISTANT = 2;
   // One tool call; text is empty, tool says what it did.
   CHAT_ROLE_TOOL = 3;
+  // A notice the CLI recorded as a user turn but no one typed (Claude Code:
+  // a background task finished, an automatic continuation) or a slash
+  // command: shown as one quiet line, never as the user's message.
+  CHAT_ROLE_SYSTEM = 4;
+}
+
+// An image in a message (a user's pasted screenshot, a tool's image result:
+// Claude Code Read of a .png, Codex view_image). Its bytes stay in the
+// transcript; read_chat_image fetches them on demand.
+message ChatImage {
+  // Its place among the message's images, from 0.
+  uint32 part = 1;
+  // "image/png", "image/jpeg", "image/gif", "image/webp".
+  string media_type = 2;
+  // Decoded size.
+  uint64 bytes = 3;
+  // Pixel size when the header says it; 0 when unknown.
+  uint32 width = 4;
+  uint32 height = 5;
 }
 
 message ChatTool {
@@ -47,6 +66,8 @@ message ChatMessage {
   string text = 3;
   ChatTool tool = 4;
   int64 at_unix_ms = 5;
+  // Images of a user message, or of a tool's result.
+  repeated ChatImage images = 6;
 }
 
 // A numbered choice the agent shows while it needs input (a permission
@@ -78,6 +99,71 @@ message AgentChatState {
   bool transcript_found = 9;
   // Sub-agents running (Agent.running_subagents).
   uint32 running_subagents = 10;
+  // The model of the last request, as the CLI names it ("claude-opus-5-5",
+  // "gpt-5-codex"): Claude Code's api-request records, Codex's
+  // turn_context. Empty when the transcript does not say.
+  string model = 11;
+  // Its effort: low, medium, high, xhigh or max (Claude Code
+  // output_config.effort; Codex reasoning effort). Empty when unknown.
+  string effort = 12;
+  // Claude Code's permission mode: default, acceptEdits, auto, plan or
+  // bypassPermissions. Empty when unknown and for Codex.
+  string permission_mode = 13;
+}
+
+// The bytes of a message's image (ChatImage). NOT_FOUND when the message
+// or part is gone (the transcript was replaced).
+message ReadChatImageRequest {
+  string agent_id = 1;
+  uint32 index = 2;
+  uint32 part = 3;
+}
+
+message ChatImageData {
+  string media_type = 1;
+  bytes data = 2;
+}
+
+// Saves an image for the agent to read: the daemon on the agent's machine
+// writes it to ~/.aven/attachments/<session>/<random>.<ext> (mode 0600)
+// after checking its first bytes are a PNG, JPEG, GIF or WebP; at most
+// 8 MB. Answered with chat_attachment. Clients downscale first (long edge
+// 2000px).
+message AttachChatImageRequest {
+  string agent_id = 1;
+  bytes data = 2;
+}
+
+message ChatAttachment {
+  // Absolute path on the agent's machine.
+  string path = 1;
+  string media_type = 2;
+}
+
+// Sends a message with images: each attachment's path is pasted into the
+// agent's terminal (bracketed paste, which Claude Code and Codex turn into
+// an image), each followed by a pause, then the text and Enter, as
+// write_session submit does. Paths must come from attach_chat_image for
+// the agent's current session. Answered with an empty frame.
+message SendAgentChatRequest {
+  string agent_id = 1;
+  string text = 2;
+  repeated string attachments = 3;
+}
+
+// Changes the agent's model, effort or permission mode by driving its CLI:
+// Claude Code gets "/model <model>" and "/effort <effort>" typed in, and
+// Shift+Tab pressed until its status line shows the permission mode (read
+// from the screen; FAILED_PRECONDITION when the mode is not in its cycle).
+// Empty fields stay as they are. Refused while the agent works or needs
+// input, and for Codex (read-only). Applies from the next message; Claude
+// Code also saves model and effort as its default for new sessions.
+message SetAgentChatModeRequest {
+  string agent_id = 1;
+  // "opus", "sonnet", "haiku" or a full model id.
+  string model = 2;
+  string effort = 3;
+  string permission_mode = 4;
 }
 
 // Streams an agent's conversation: the first frame holds the newest

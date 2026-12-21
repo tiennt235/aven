@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -238,5 +239,57 @@ func TestEnterDelay(t *testing.T) {
 		if d := EnterDelay(c.n); d != c.want {
 			t.Errorf("EnterDelay(%d) = %v, want %v", c.n, d, c.want)
 		}
+	}
+}
+
+// SubmitPastes: each image path is its own bracketed paste and a pause,
+// then the text (bracketed when the program asked for it) and, after a
+// pause, Enter.
+func TestPasteItems(t *testing.T) {
+	show := func(items [][]byte) string {
+		var parts []string
+		for _, b := range items {
+			if b == nil {
+				parts = append(parts, "<pause>")
+			} else {
+				parts = append(parts, fmt.Sprintf("%q", b))
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	got := show(pasteItems([]string{"/home/u/.aven/attachments/ses_1/a.png", "/home/u/.aven/attachments/ses_1/b.jpg"}, []byte("what is wrong here"), true))
+	want := `"\x1b[200~/home/u/.aven/attachments/ses_1/a.png\x1b[201~" <pause> "\x1b[200~/home/u/.aven/attachments/ses_1/b.jpg\x1b[201~" <pause> "\x1b[200~what is wrong here\x1b[201~" <pause> "\r"`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if got := show(pasteItems([]string{"/a.png"}, nil, false)); got != `"\x1b[200~/a.png\x1b[201~" <pause> "\r"` {
+		t.Fatalf("image only: %s", got)
+	}
+	if got := show(pasteItems([]string{"/a.png"}, []byte("hi"), false)); got != `"\x1b[200~/a.png\x1b[201~" <pause> "hi" <pause> "\r"` {
+		t.Fatalf("program without bracketed paste: %s", got)
+	}
+}
+
+// The writes reach the program in that order, the pauses as Submit's.
+func TestSubmitPastesWrites(t *testing.T) {
+	m, _ := newManager(t, nil)
+	clock := newFakeClock(m)
+	s, p := recSession(t, m)
+	if err := m.SubmitPastes(s.info.Id, []string{"/x/a.png"}, []byte("look")); err != nil {
+		t.Fatal(err)
+	}
+	if w := nextWrite(t, p); w != "\x1b[200~/x/a.png\x1b[201~" {
+		t.Fatalf("paste %q", w)
+	}
+	nextWait(t, clock)
+	noWrite(t, p)
+	clock.fire <- time.Now()
+	if w := nextWrite(t, p); w != "look" {
+		t.Fatalf("text %q", w)
+	}
+	nextWait(t, clock)
+	clock.fire <- time.Now()
+	if w := nextWrite(t, p); w != "\r" {
+		t.Fatalf("enter %q", w)
 	}
 }

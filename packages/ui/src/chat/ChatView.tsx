@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Paperclip, Plus, X } from "lucide-react";
-import { AgentStatus, ChatRole, type Agent, type AgentChatState, type AvenClient, type ChatImage, type ChatMessage } from "@aven/protocol";
+import { AgentStatus, ChatRole, type Agent, type AgentChatState, type ChatOption, type AvenClient, type ChatImage, type ChatMessage } from "@aven/protocol";
 import { createPortal } from "react-dom";
 import { Icon, ICON } from "../icons.js";
 import { ReplyMarkdown } from "../assistant/Messages.js";
@@ -245,7 +245,7 @@ export function ChatView({
         focusOnShow={Boolean(focusOnShow && visible)}
         onSend={send}
         onStop={() => void type(ESC)}
-        onOption={(n) => void type(encode(String(n)))}
+        onOption={(o) => void type(o.keys.length > 0 ? o.keys : encode(String(o.number)))}
         onTerminal={() => setAgentView(agent.sessionId, "terminal", agent.worktreeId)}
       />
       {viewing && client ? <ImageViewer client={client} agentId={agent.id} {...viewing} onClose={() => setViewing(null)} /> : null}
@@ -587,7 +587,8 @@ function Dock({
   focusOnShow: boolean;
   onSend: (text: string, images: Attachment[], answer?: number) => Promise<boolean>;
   onStop: () => void;
-  onOption: (n: number) => void;
+  /** Picks a prompt's choice: types its keys (arrows and Enter for a menu), or its number. */
+  onOption: (o: ChatOption) => void;
   onTerminal: () => void;
 }) {
   const [text, setText] = useState("");
@@ -800,7 +801,7 @@ function Dock({
               </svg>
             </button>
           ) : (
-            <button type="submit" className={`chat-send ${confirmDraft ? "confirm" : ""}`} disabled={!open || blocked || !hasInput} aria-label={confirmDraft ? "Send anyway" : "Send"} title={confirmDraft ? undefined : "Send"}>
+            <button type="submit" className={`chat-send ${confirmDraft ? "chat-send-anyway" : ""}`} disabled={!open || blocked || !hasInput} aria-label={confirmDraft ? "Send anyway" : "Send"} title={confirmDraft ? undefined : "Send"}>
               {confirmDraft ? "Send anyway" : <Icon icon={ArrowUp} size={ICON.md} />}
             </button>
           )}
@@ -822,7 +823,7 @@ function homePath(label: string): string {
   return label.replace(/(^|[\s(])\/(?:home|Users)\/[^/\s]+(?=\/|\s|$)/g, "$1~");
 }
 
-function AskPanel({ state: st, agentLabel, open, onOption }: { state: AgentChatState; agentLabel: string; open: boolean; onOption: (n: number) => void }) {
+function AskPanel({ state: st, agentLabel, open, onOption }: { state: AgentChatState; agentLabel: string; open: boolean; onOption: (o: ChatOption) => void }) {
   const ask = askParts(st.statusDetail);
   return (
     <div className="chat-ask" role="group" aria-label={`${agentLabel} needs your input`}>
@@ -853,7 +854,7 @@ function AskPanel({ state: st, agentLabel, open, onOption }: { state: AgentChatS
               className={`btn chat-option ${i === 0 ? "primary" : ""}`}
               aria-label={`${o.number}. ${homePath(optionLabel(o.label))}`}
               disabled={!open}
-              onClick={() => onOption(o.number)}
+              onClick={() => onOption(o)}
             >
               <span className="chat-option-n" aria-hidden>
                 {o.number}

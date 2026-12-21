@@ -421,7 +421,7 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 			w.options = nil
 			if sc, err := w.s.terms.Screen(a.GetSessionId(), 0); err == nil {
 				for _, o := range ParseOptions(lastLines(sc.Text, 15)) {
-					w.options = append(w.options, &avenv1.ChatOption{Number: uint32(o.Num), Label: o.Label})
+					w.options = append(w.options, &avenv1.ChatOption{Number: uint32(o.Num), Label: o.Label, Keys: o.Keys})
 				}
 			}
 		}

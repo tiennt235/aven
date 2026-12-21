@@ -81,13 +81,14 @@ func pre(text string, budget int) string {
 type option struct {
 	Num   int
 	Label string
+	Keys  []byte
 }
 
 // parseOptions is chat.ParseOptions with labels cut for a button.
 func parseOptions(text string) []option {
 	var out []option
 	for _, o := range chat.ParseOptions(text) {
-		out = append(out, option{Num: o.Num, Label: clip(o.Label, 40)})
+		out = append(out, option{Num: o.Num, Label: clip(o.Label, 40), Keys: o.Keys})
 	}
 	return out
 }

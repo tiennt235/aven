@@ -127,6 +127,31 @@ describe("Agent chat view", () => {
     expect(c.getAllByText("Also add a test")).toHaveLength(1);
   });
 
+  it("a menu without numbers (Claude Code's trust prompt): a choice types its keys, arrows then Enter", async () => {
+    phone();
+    const { d, a } = seeded();
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const enc = new TextEncoder();
+    d.setChat(a.id, {
+      state: {
+        kind: "claude-code",
+        status: AgentStatus.NEEDS_INPUT,
+        sessionId: a.sessionId,
+        statusDetail: "Waiting for input in the terminal",
+        options: [
+          { number: 1, label: "No, exit", keys: enc.encode("\r") },
+          { number: 2, label: "Yes, I trust this folder", keys: enc.encode("\x1b[B\r") },
+        ],
+      },
+    });
+    const ask = await within(chat()!).findByRole("group", { name: /needs your input/ });
+    fireEvent.click(within(ask).getByRole("button", { name: "2. Yes, I trust this folder" }));
+    await waitFor(() => expect(d.callsOf("writeSession")).toHaveLength(1));
+    expect(written(d)).toEqual([["\x1b[B\r", false]]);
+  });
+
   it("shows a question's choices as buttons; a choice types its number; answered elsewhere, they go", async () => {
     phone();
     const { d, a } = seeded();

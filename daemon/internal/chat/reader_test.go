@@ -278,6 +278,35 @@ func TestParseOptions(t *testing.T) {
 	if ParseOptions("1. only one\nplain") != nil {
 		t.Fatal("a single numbered line is not a prompt")
 	}
+	if string(got[1].Keys) != "2" {
+		t.Fatalf("numbered keys: %q", got[1].Keys)
+	}
+}
+
+// Claude Code's first-run trust prompt, as its screen shows it: no
+// numbers, a cursor, and a hint under it.
+func TestParseOptionsCursorMenu(t *testing.T) {
+	screen := " Trust this folder?\n /tmp/x/alpha\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel\n"
+	got := ParseOptions(screen)
+	if len(got) != 2 || got[0].Label != "No, exit" || got[1].Label != "Yes, I trust this folder" || got[1].Num != 2 {
+		t.Fatalf("options: %+v", got)
+	}
+	if string(got[0].Keys) != "\r" || string(got[1].Keys) != "\x1b[B\r" {
+		t.Fatalf("keys: %q %q", got[0].Keys, got[1].Keys)
+	}
+	// The cursor on the second item: the first is one Up away.
+	up := ParseOptions("   No, exit\n ❯ Yes, I trust this folder\n enter to confirm\n")
+	if len(up) != 2 || string(up[0].Keys) != "\x1b[A\r" || string(up[1].Keys) != "\r" {
+		t.Fatalf("cursor second: %+v", up)
+	}
+	// Claude Code's input line has a cursor too, but no menu under it.
+	if got := ParseOptions("────\n❯ Try \"refactor <filepath>\"\n────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n"); got != nil {
+		t.Fatalf("input line read as a menu: %+v", got)
+	}
+	// No confirm hint: not a menu.
+	if got := ParseOptions(" ❯ one\n   two\n"); got != nil {
+		t.Fatalf("menu without a hint: %+v", got)
+	}
 }
 
 // pngBase64 is a w×h PNG, base64.

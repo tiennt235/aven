@@ -195,7 +195,7 @@
 .chat-send:disabled { opacity: 0.45; cursor: default; }
 .chat-send.stop { background: var(--foreground); color: var(--background); }
 .chat-send.stop:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 85%, var(--background)); }
-.chat-send.confirm { padding: 0 12px; }
+.chat-send.chat-send-anyway { padding: 0 12px; }
 
 /* Model, effort and permissions: a Pop panel over the composer. */
 .chat-mode-pop {

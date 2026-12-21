@@ -1255,7 +1255,11 @@ func (m *Manager) noteUser(id string, data []byte) {
 	s.mu.Unlock()
 }
 
-var escapeRE = regexp.MustCompile(`\x1b(\[[0-9;?<=>!]*[ -/]*[@-~]|O.|\][^\x07\x1b]*(\x07|\x1b\\)|.)?`)
+// escapeRE matches what a terminal sends that is not typing: CSI and SS3
+// keys, OSC replies, and DCS, APC, PM and SOS strings, such as xterm.js's
+// answer to Claude Code's version query (ESC [>0q gets ESC P >|xterm.js(…)
+// ESC \), whose body would otherwise count as typed text.
+var escapeRE = regexp.MustCompile(`\x1b(\[[0-9;?<=>!]*[ -/]*[@-~]|O.|\][^\x07\x1b]*(\x07|\x1b\\)|[P_^X][^\x1b]*(\x1b\\)?|.)?`)
 
 // draftAfter: whether the input line holds text after text was typed on
 // top of a line that did (was).

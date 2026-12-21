@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/chat.proto.
  */
 export const file_aven_v1_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiWwoJQ2hhdEltYWdlEgwKBHBhcnQYASABKA0SEgoKbWVkaWFfdHlwZRgCIAEoCRINCgVieXRlcxgDIAEoBBINCgV3aWR0aBgEIAEoDRIOCgZoZWlnaHQYBSABKA0iigEKCENoYXRUb29sEgwKBG5hbWUYASABKAkSDwoHc3VtbWFyeRgCIAEoCRINCgVpbnB1dBgDIAEoCRIOCgZvdXRwdXQYBCABKAkSDAoEZG9uZRgFIAEoCBIOCgZmYWlsZWQYBiABKAgSDQoFc3RlcHMYByABKA0SEwoLZHVyYXRpb25fbXMYCCABKAQipAEKC0NoYXRNZXNzYWdlEg0KBWluZGV4GAEgASgNEh8KBHJvbGUYAiABKA4yES5hdmVuLnYxLkNoYXRSb2xlEgwKBHRleHQYAyABKAkSHwoEdG9vbBgEIAEoCzIRLmF2ZW4udjEuQ2hhdFRvb2wSEgoKYXRfdW5peF9tcxgFIAEoAxIiCgZpbWFnZXMYBiADKAsyEi5hdmVuLnYxLkNoYXRJbWFnZSIrCgpDaGF0T3B0aW9uEg4KBm51bWJlchgBIAEoDRINCgVsYWJlbBgCIAEoCSKxAgoOQWdlbnRDaGF0U3RhdGUSEAoIYWdlbnRfaWQYASABKAkSDAoEa2luZBgCIAEoCRIkCgZzdGF0dXMYAyABKA4yFC5hdmVuLnYxLkFnZW50U3RhdHVzEhUKDXN0YXR1c19kZXRhaWwYBCABKAkSEgoKc2Vzc2lvbl9pZBgFIAEoCRIMCgRzdGVwGAYgASgJEiQKB29wdGlvbnMYByADKAsyEy5hdmVuLnYxLkNoYXRPcHRpb24SDQoFZHJhZnQYCCABKAgSGAoQdHJhbnNjcmlwdF9mb3VuZBgJIAEoCBIZChFydW5uaW5nX3N1YmFnZW50cxgKIAEoDRINCgVtb2RlbBgLIAEoCRIOCgZlZmZvcnQYDCABKAkSFwoPcGVybWlzc2lvbl9tb2RlGA0gASgJIkUKFFJlYWRDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWluZGV4GAIgASgNEgwKBHBhcnQYAyABKA0iMQoNQ2hhdEltYWdlRGF0YRISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiOAoWQXR0YWNoQ2hhdEltYWdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIjIKDkNoYXRBdHRhY2htZW50EgwKBHBhdGgYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCSJLChRTZW5kQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhMKC2F0dGFjaG1lbnRzGAMgAygJImMKF1NldEFnZW50Q2hhdE1vZGVSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBW1vZGVsGAIgASgJEg4KBmVmZm9ydBgDIAEoCRIXCg9wZXJtaXNzaW9uX21vZGUYBCABKAkiOAoVV2F0Y2hBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWxpbWl0GAIgASgNIk0KFFJlYWRBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhQKDGJlZm9yZV9pbmRleBgCIAEoDRINCgVsaW1pdBgDIAEoDSJ7CglBZ2VudENoYXQSJgoIbWVzc2FnZXMYASADKAsyFC5hdmVuLnYxLkNoYXRNZXNzYWdlEg8KB3JlcGxhY2UYAiABKAgSDQoFdG90YWwYAyABKA0SJgoFc3RhdGUYBCABKAsyFy5hdmVuLnYxLkFnZW50Q2hhdFN0YXRlKnwKCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESFwoTQ0hBVF9ST0xFX0FTU0lTVEFOVBACEhIKDkNIQVRfUk9MRV9UT09MEAMSFAoQQ0hBVF9ST0xFX1NZU1RFTRAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents]);
+  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiWwoJQ2hhdEltYWdlEgwKBHBhcnQYASABKA0SEgoKbWVkaWFfdHlwZRgCIAEoCRINCgVieXRlcxgDIAEoBBINCgV3aWR0aBgEIAEoDRIOCgZoZWlnaHQYBSABKA0iigEKCENoYXRUb29sEgwKBG5hbWUYASABKAkSDwoHc3VtbWFyeRgCIAEoCRINCgVpbnB1dBgDIAEoCRIOCgZvdXRwdXQYBCABKAkSDAoEZG9uZRgFIAEoCBIOCgZmYWlsZWQYBiABKAgSDQoFc3RlcHMYByABKA0SEwoLZHVyYXRpb25fbXMYCCABKAQipAEKC0NoYXRNZXNzYWdlEg0KBWluZGV4GAEgASgNEh8KBHJvbGUYAiABKA4yES5hdmVuLnYxLkNoYXRSb2xlEgwKBHRleHQYAyABKAkSHwoEdG9vbBgEIAEoCzIRLmF2ZW4udjEuQ2hhdFRvb2wSEgoKYXRfdW5peF9tcxgFIAEoAxIiCgZpbWFnZXMYBiADKAsyEi5hdmVuLnYxLkNoYXRJbWFnZSI5CgpDaGF0T3B0aW9uEg4KBm51bWJlchgBIAEoDRINCgVsYWJlbBgCIAEoCRIMCgRrZXlzGAMgASgMIrECCg5BZ2VudENoYXRTdGF0ZRIQCghhZ2VudF9pZBgBIAEoCRIMCgRraW5kGAIgASgJEiQKBnN0YXR1cxgDIAEoDjIULmF2ZW4udjEuQWdlbnRTdGF0dXMSFQoNc3RhdHVzX2RldGFpbBgEIAEoCRISCgpzZXNzaW9uX2lkGAUgASgJEgwKBHN0ZXAYBiABKAkSJAoHb3B0aW9ucxgHIAMoCzITLmF2ZW4udjEuQ2hhdE9wdGlvbhINCgVkcmFmdBgIIAEoCBIYChB0cmFuc2NyaXB0X2ZvdW5kGAkgASgIEhkKEXJ1bm5pbmdfc3ViYWdlbnRzGAogASgNEg0KBW1vZGVsGAsgASgJEg4KBmVmZm9ydBgMIAEoCRIXCg9wZXJtaXNzaW9uX21vZGUYDSABKAkiRQoUUmVhZENoYXRJbWFnZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFaW5kZXgYAiABKA0SDAoEcGFydBgDIAEoDSIxCg1DaGF0SW1hZ2VEYXRhEhIKCm1lZGlhX3R5cGUYASABKAkSDAoEZGF0YRgCIAEoDCI4ChZBdHRhY2hDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBGRhdGEYAiABKAwiMgoOQ2hhdEF0dGFjaG1lbnQSDAoEcGF0aBgBIAEoCRISCgptZWRpYV90eXBlGAIgASgJIksKFFNlbmRBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBHRleHQYAiABKAkSEwoLYXR0YWNobWVudHMYAyADKAkiYwoXU2V0QWdlbnRDaGF0TW9kZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgEIAEoCSI4ChVXYXRjaEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbGltaXQYAiABKA0iTQoUUmVhZEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSFAoMYmVmb3JlX2luZGV4GAIgASgNEg0KBWxpbWl0GAMgASgNInsKCUFnZW50Q2hhdBImCghtZXNzYWdlcxgBIAMoCzIULmF2ZW4udjEuQ2hhdE1lc3NhZ2USDwoHcmVwbGFjZRgCIAEoCBINCgV0b3RhbBgDIAEoDRImCgVzdGF0ZRgEIAEoCzIXLmF2ZW4udjEuQWdlbnRDaGF0U3RhdGUqfAoIQ2hhdFJvbGUSGQoVQ0hBVF9ST0xFX1VOU1BFQ0lGSUVEEAASEgoOQ0hBVF9ST0xFX1VTRVIQARIXChNDSEFUX1JPTEVfQVNTSVNUQU5UEAISEgoOQ0hBVF9ST0xFX1RPT0wQAxIUChBDSEFUX1JPTEVfU1lTVEVNEARCNVozZ2l0aHViLmNvbS90aWVubnQyMzUvYXZlbi9kYWVtb24vZ2VuL2F2ZW4vdjE7YXZlbnYxYgZwcm90bzM", [file_aven_v1_agents]);
 
 /**
  * An image in a message (a user's pasted screenshot, a tool's image result:
@@ -181,13 +181,16 @@ export const ChatMessageSchema: GenMessage<ChatMessage> = /*@__PURE__*/
   messageDesc(file_aven_v1_chat, 2);
 
 /**
- * A numbered choice the agent shows while it needs input (a permission
- * prompt, a question). Typing number into the terminal picks it.
+ * A choice the agent shows while it needs input (a permission prompt, a
+ * question, a select menu such as Claude Code's "Trust this folder?").
  *
  * @generated from message aven.v1.ChatOption
  */
 export type ChatOption = Message<"aven.v1.ChatOption"> & {
   /**
+   * Its place in the list, 1 first; typing it picks a numbered prompt's
+   * option.
+   *
    * @generated from field: uint32 number = 1;
    */
   number: number;
@@ -196,6 +199,15 @@ export type ChatOption = Message<"aven.v1.ChatOption"> & {
    * @generated from field: string label = 2;
    */
   label: string;
+
+  /**
+   * What to type into the terminal to pick it: the number for a numbered
+   * prompt, arrow keys from the cursor then Enter for a menu without
+   * numbers. Empty from older daemons: type the number.
+   *
+   * @generated from field: bytes keys = 3;
+   */
+  keys: Uint8Array;
 };
 
 /**
@@ -246,7 +258,7 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
   step: string;
 
   /**
-   * NEEDS_INPUT: the numbered choices on its screen, if any.
+   * NEEDS_INPUT: the choices on its screen, if any.
    *
    * @generated from field: repeated aven.v1.ChatOption options = 7;
    */

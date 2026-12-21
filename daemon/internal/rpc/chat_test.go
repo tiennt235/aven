@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -136,7 +137,7 @@ func TestWatchAgentChat(t *testing.T) {
 	}
 	bus := events.New()
 	ag := &chatAgents{m: map[string]*avenv1.Agent{
-		"agt_1": {Id: "agt_1", Kind: "claude-code", SessionId: "ses_1", Status: avenv1.AgentStatus_AGENT_STATUS_WORKING, TranscriptPath: path},
+		"agt_1":  {Id: "agt_1", Kind: "claude-code", SessionId: "ses_1", Status: avenv1.AgentStatus_AGENT_STATUS_WORKING, TranscriptPath: path},
 		"agt_sh": {Id: "agt_sh", Kind: "shell", SessionId: "ses_2"},
 	}}
 	terms := &chatTerms{}
@@ -317,7 +318,8 @@ func TestChatImages(t *testing.T) {
 		t.Fatalf("attachment: %v", at)
 	}
 	fi, err := os.Stat(at.GetPath())
-	if err != nil || fi.Mode().Perm() != 0o600 {
+	// Windows has no Unix permission bits; Stat reports 0666 there.
+	if err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("attachment file: %v %v", fi, err)
 	}
 	if r := c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AttachChatImage{AttachChatImage: &avenv1.AttachChatImageRequest{AgentId: "agt_1", Data: []byte("#!/bin/sh\nrm -rf /")}}}); r.GetError().GetCode() != avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT {

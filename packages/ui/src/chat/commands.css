@@ -20,10 +20,14 @@
 .chat-menu-src { flex: none; font-size: var(--text-2xs); color: var(--muted-foreground); }
 .chat-menu-note { padding: 8px; font-size: var(--text-xs); color: var(--muted-foreground); }
 
-/* A slash command the CLI ran: its line, then its output in a quiet block under a rule. */
+/* A slash command the CLI ran: its line, then its output on the steps card's faint surface (as a compaction's
+   summary; no side bar). */
 .chat-cmd { display: flex; flex-direction: column; gap: 6px; align-self: stretch; min-width: 0; }
 .chat-cmd-line code { font-family: var(--font-code); font-size: var(--text-xs); color: var(--muted-foreground); }
-.chat-cmd-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding-left: 12px; border-left: 2px solid var(--border); }
+.chat-cmd-body {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; align-self: flex-start; min-width: 0; max-width: 100%;
+  box-sizing: border-box; padding: 8px 14px; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface) 45%, var(--term-bg));
+}
 .chat-cmd-out {
   margin: 0; max-width: 100%; box-sizing: border-box; overflow-x: auto; white-space: pre; font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.5;
   color: var(--foreground);
@@ -46,8 +50,8 @@
 }
 .chat-ring-btn:hover, .chat-ring-btn[aria-expanded="true"] { background: var(--surface-hover); }
 .chat-ring-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.chat-ring-track { fill: none; stroke: var(--border-strong); stroke-width: 2.5; }
-.chat-ring-arc { fill: none; stroke: var(--muted-foreground); stroke-width: 2.5; stroke-linecap: round; }
+.chat-ring-track { fill: none; stroke: var(--border-strong); stroke-width: 3; }
+.chat-ring-arc { fill: none; stroke: var(--muted-foreground); stroke-width: 3; }
 .chat-ring-btn.lv-warn .chat-ring-arc { stroke: var(--warning); }
 .chat-ring-btn.lv-high .chat-ring-arc { stroke: var(--danger); }
 .chat-ring-pop {

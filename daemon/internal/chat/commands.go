@@ -100,7 +100,7 @@ var claudeBuiltins = []builtin{
 	{"remote-control", "Control this session from your phone or claude.ai/code", kPanel, ""},
 	{"remote-env", "Choose the default environment for cloud agents", kPanel, ""},
 	{"rename", "Rename the current conversation", kOutput, "[name]"},
-	{"resume", "Resume a previous session", kSession, "[session]"},
+	{"resume", "Resume a previous session", kPanel, "[session]"}, // no argument: a session picker
 	{"rewind", "Restore earlier code, conversation, or both", kPanel, ""},
 	{"sandbox", "Configure the sandbox", kPanel, ""},
 	{"schedule", "Create and manage scheduled tasks that run in the cloud", kPrompt, ""},
@@ -136,7 +136,7 @@ var codexBuiltins = []builtin{
 	{"permissions", "Choose what Codex is allowed to do", kPanel, ""},
 	{"review", "Review my current changes and find issues", kPrompt, ""},
 	{"new", "Start a new chat during a conversation", kSession, ""},
-	{"resume", "Resume a saved chat", kSession, ""},
+	{"resume", "Resume a saved chat", kPanel, ""},
 	{"fork", "Fork the current chat", kSession, ""},
 	{"init", "Create an AGENTS.md file with instructions for Codex", kPrompt, ""},
 	{"compact", "Summarize conversation to prevent hitting the context limit", kSession, ""},

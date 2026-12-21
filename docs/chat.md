@@ -91,8 +91,9 @@ and Telegram are clients of the same terminal.
   choice that takes words ("No, and tell Claude what to do differently")
   first.
 - Notices Claude Code wrote as user turns (a background task finished, an
-  automatic continuation, a slash command) are one quiet centred line,
-  never the user's bubble.
+  automatic continuation) are one quiet centred line, never the user's
+  bubble. A slash command the CLI ran is a command row: the command line,
+  then its output on a faint panel (see "Slash commands").
 - Scrolling follows the output only while the reader is at the end; scrolled
   up, a "Jump to latest" (or "New messages") pill shows.
 
@@ -112,6 +113,59 @@ and Telegram are clients of the same terminal.
   Haiku), Effort (Low to Max) and Permissions (Ask, Edits, Auto, Plan).
   Disabled while the agent works or a prompt is open; applies from the next
   message. Codex shows its model and reasoning effort read-only.
+- **"/" menu**: "/" at the start of the text lists the agent's slash commands
+  above the composer (`list_chat_commands`, asked once per chat): name,
+  description, and where it comes from ("skill", "plugin", "project",
+  "user", "claude.ai", Codex "prompt"; nothing for built-ins). Filtered as
+  you type like the CLI: a name that starts with the text first, then a word
+  of the name ("review" finds `/security-review`), then the description.
+  Up/Down move, Enter or Tab picks, Esc closes it until the word changes,
+  a click picks; rows are 44px on phones. A pick leaves "/name " in the
+  text and Enter sends it, with or without arguments.
+- **"@" picker**: "@" anywhere opens the agent folder's files and folders
+  (`find_files` under `Agent.cwd`, the same search as "Go to file…"), a
+  folder whose name starts with the text first. A pick inserts `@path `
+  (`@"a b/c.md" ` when it has spaces), which Claude Code and Codex read as
+  a file reference.
+- **Context ring** beside Send: an arc for the share of the context window
+  in use (`AgentChatState.context_tokens` of `context_window`), grey, then
+  warning from 70%, danger within 10 points of the auto-compact point
+  (window less `autocompact_buffer`) or from 90%. Accessible name "Context
+  41% used". Hover (desktop, 250 ms) or a click or tap opens a popover:
+  tokens used of the window, free, where it auto-compacts, the model, and
+  the plan's 5-hour and weekly use with reset times (`get_usage`, the
+  status bar's figures, for this agent's CLI). "Compact now" asks first,
+  then sends `/compact`; "Open /usage in the terminal" sends `/usage` and
+  shows the terminal. Both are disabled while the agent works, a prompt is
+  open or the terminal holds a draft. Before the first reply it says
+  "Context use shows after the agent's next reply."
+
+## Slash commands
+
+Claude Code runs slash commands itself; what they leave in the transcript
+differs, so the chat handles them by kind (`ChatCommandInfo.kind`, from the
+daemon's built-in table checked against Claude Code 2.1.353's own "/" list;
+custom commands and skills are prompts):
+
+| Kind | Commands (examples) | Transcript | In the chat |
+|---|---|---|---|
+| Prompt | skills, custom commands, `/init`, `/code-review`, `/goal` | the command line, then a turn | sent; a command row, then the agent's reply |
+| Output | `/context`, `/add-dir`, `/diff`, `/copy`, `/rename`, `/recap` | a `local_command` record and its stdout | sent; a command row with the output (`/context`: its markdown tables, details folded) |
+| Panel | `/status`, `/config`, `/mcp`, `/permissions`, `/hooks`, `/memory`, `/help`, `/login`, `/plugin`, `/resume` without a session | nothing: an interactive panel on the terminal screen waits for keys | sent, then the pane switches to the terminal, and the chat says "/status opened in the terminal · Esc there closes it" with Show terminal and Dismiss |
+| Session | `/clear`, `/compact`, `/exit`, `/branch`, `/fork` | `/clear` starts a new transcript (the SessionStart hook moves the agent to it, the chat follows with `replace`); `/compact` writes a compaction | sent; `/compact` shows as the compaction divider |
+
+Aven answers three itself instead of typing them (Claude Code agents):
+
+- `/model` and `/effort` without arguments open the model and effort
+  popover (the CLI's picker would wait for keys). With an argument
+  (`/model sonnet`) they are sent.
+- `/usage` and `/cost` open the context ring's popover, which shows the
+  same plan figures; its "Open /usage in the terminal" sends the command.
+
+A panel command given arguments that it takes (`/autocompact 300k`) is
+sent without switching. A slash command does not show a "Sent" bubble:
+its command row appears once the CLI records it; only a failure to type it
+shows ("Not sent").
 
 ## Images
 
@@ -161,6 +215,7 @@ and Telegram are clients of the same terminal.
 | `attach_chat_image{agent_id, data}` | `chat_attachment`: the saved file's absolute path on the agent's machine |
 | `send_agent_chat{agent_id, text, attachments}` | empty; pastes the attachments' paths, then the text and Enter |
 | `set_agent_chat_mode{agent_id, model, effort, permission_mode}` | empty; drives the CLI (Claude Code only) |
+| `list_chat_commands{agent_id}` | `chat_commands`: the CLI's slash commands (name, description, source, kind, args) for the "/" menu. Claude Code: built-ins, custom commands (`<cwd>/.claude/commands`, then `~/.claude/commands`, subfolders as `dir:name`, frontmatter `description`, else the first line), skills (`<cwd>/.claude/skills`, `~/.claude/skills`, claude.ai synced skills, installed plugins' skills as `plugin:skill`). Codex: built-ins and `~/.codex/prompts` |
 
 Messages have an index; a later frame with the same index replaces the
 message (a tool's result arrived, another text block of the same reply).
@@ -169,7 +224,13 @@ a restart): drop what you hold. The state carries the status and its
 detail, the terminal session, the running step (the last tool call
 without a result), the prompt's options, `draft` (text typed into the
 terminal and not sent, from the input clients sent) and the sub-agent
-count, and the model, effort and permission mode. Agents of other kinds answer FAILED_PRECONDITION. The calls are
+count, the model, effort and permission mode, and the context figures:
+`context_tokens` (the last main-thread reply's input, cache read, cache
+write and output tokens, or the last `/context` figure), `context_window`
+(`/context`'s window, else the window the statusLine reported for the
+session capped at Claude Code's 400k auto-compact window, else 200k; Codex:
+`token_count` events, unverified live) and `autocompact_buffer` (33k unless
+`/context` said otherwise). Agents of other kinds answer FAILED_PRECONDITION. The calls are
 routed by `ClientFrame.machine` like every other call, so a remote
 machine's daemon reads its own transcripts. Paired devices may use them:
 they read an agent's output and lead to input, which a paired device's
@@ -188,9 +249,18 @@ terminal already does.
 - Tool calls become one line each ("Edited remote.go", "Ran go test ./...",
   "Ran a sub-agent: Find callers", "Used create_pull_request (github)"),
   with the call and its result (8 KB each) for the expanded view.
-- Skipped: thinking, sub-agent sidechains, meta records, slash-command
-  output and the context Codex injects (environment, AGENTS.md). Slash
-  commands show as "/model opus", `!` commands as "!ls", as system lines.
+- Skipped: thinking, sub-agent sidechains, meta records and the context
+  Codex injects (environment, AGENTS.md). `!` commands show as "!ls", a
+  system line.
+- A slash command the CLI ran is one `CHAT_ROLE_COMMAND` message
+  (`command`: name, args, output, markdown), from either shape Claude Code
+  writes (both seen across 2.1.346 to 2.1.353): `system` records with
+  subtype `local_command` (the `<command-name>` text, then
+  `<local-command-stdout>`, named by `commandRun` when alone), or `user`
+  records holding the same tags. Colour codes are removed; output is cut
+  to 8 KB. The `isMeta` user record after `/context` (its markdown) is the
+  command's `markdown`, not a bubble, and gives the context figures. A
+  skill's body (an `isMeta` record) is not shown.
 - Claude Code user records with `promptSource: "system"` or an `origin.kind`
   (task notifications) are `CHAT_ROLE_SYSTEM`: "Background command "Watch
   CI" completed (exit code 0)".

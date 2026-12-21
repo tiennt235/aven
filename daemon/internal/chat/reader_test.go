@@ -577,6 +577,7 @@ func TestCommands(t *testing.T) {
 	}
 	check("context", "Show what fills the context", "built-in", kOutput)
 	check("usage", "Show session cost, plan usage, and activity stats", "built-in", kPanel)
+	check("resume", "Resume a previous session", "built-in", kPanel)
 	check("deploy", "Deploy to staging", "project", kPrompt)
 	check("git:tidy", "Tidy the branch", "user", kPrompt)
 	check("langfuse", "Interact with Langfuse and its docs.", "skill", kPrompt)

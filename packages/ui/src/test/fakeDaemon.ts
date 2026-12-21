@@ -1195,6 +1195,37 @@ export class FakeDaemon {
         this.emit({ case: "projectUpserted", value: next });
         return { case: "projectSetup", value: this.projectSetup(p.id) };
       }
+      case "reorderProjects": {
+        const ids = x.value.projectIds;
+        if (new Set(ids).size !== ids.length) throw new Fail(ErrorCode.INVALID_ARGUMENT, "a project is listed twice");
+        for (const id of ids) if (!this.projects.has(id)) throw new Fail(ErrorCode.NOT_FOUND, `project "${id}" not found`);
+        ids.forEach((id, i) => {
+          const p = this.projects.get(id)!;
+          if (p.sortOrder === BigInt(i + 1)) return;
+          const next = create(ProjectSchema, { ...p, sortOrder: BigInt(i + 1) });
+          this.projects.set(id, next);
+          this.emit({ case: "projectUpserted", value: next });
+        });
+        return ok;
+      }
+      case "reorderWorktrees": {
+        const { projectId, worktreeIds: ids } = x.value;
+        if (!this.projects.has(projectId)) throw new Fail(ErrorCode.NOT_FOUND, `project "${projectId}" not found`);
+        if (new Set(ids).size !== ids.length) throw new Fail(ErrorCode.INVALID_ARGUMENT, "a worktree is listed twice");
+        for (const id of ids) {
+          const w = this.worktrees.get(id);
+          if (!w) throw new Fail(ErrorCode.NOT_FOUND, `worktree "${id}" not found`);
+          if (w.projectId !== projectId) throw new Fail(ErrorCode.INVALID_ARGUMENT, `worktree "${id}" is not in project "${projectId}"`);
+        }
+        ids.forEach((id, i) => {
+          const w = this.worktrees.get(id)!;
+          if (w.sortOrder === BigInt(i + 1)) return;
+          const next = create(WorktreeSchema, { ...w, sortOrder: BigInt(i + 1) });
+          this.worktrees.set(id, next);
+          this.emit({ case: "worktreeUpserted", value: next });
+        });
+        return ok;
+      }
       case "listWorktrees": {
         const pid = x.value.projectId;
         return { case: "worktreeList", value: { worktrees: [...this.worktrees.values()].filter((w) => !pid || w.projectId === pid) } };

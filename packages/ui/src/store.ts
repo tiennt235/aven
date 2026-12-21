@@ -251,6 +251,31 @@ export class Store {
    * Forgets a project and its worktree records (remove_project); its folders
    * and files stay on disk. Drops them here without waiting for the events.
    */
+  /**
+   * Sets the sidebar order of the projects (ids first to last). Shown at once; the daemon keeps it for every
+   * client, and a refusal puts the old order back and rejects.
+   */
+  async reorderProjects(ids: string[]): Promise<void> {
+    const undo = this.placeAll("projects", ids);
+    try {
+      await this.need().reorderProjects(ids);
+    } catch (e) {
+      this.set({ projects: undo });
+      throw e;
+    }
+  }
+
+  /** Sets the sidebar order of one project's worktrees, like reorderProjects. */
+  async reorderWorktrees(projectId: string, ids: string[]): Promise<void> {
+    const undo = this.placeAll("worktrees", ids);
+    try {
+      await this.need().reorderWorktrees(projectId, ids);
+    } catch (e) {
+      this.set({ worktrees: undo });
+      throw e;
+    }
+  }
+
   async removeProject(projectId: string): Promise<void> {
     await this.need().removeProject(projectId);
     for (const w of [...this.state.worktrees.values()]) if (w.projectId === projectId) this.drop("worktrees", w.id);
@@ -729,6 +754,18 @@ export class Store {
     const m = new Map(this.state[key] as ReadonlyMap<string, Item<K>>);
     m.set(v.id, v);
     this.set({ [key]: m });
+  }
+
+  /** Gives ids[i] sortOrder i+1 in one update; returns the map before. */
+  private placeAll<K extends "projects" | "worktrees">(key: K, ids: string[]): StoreState[K] {
+    const before = this.state[key];
+    const m = new Map(before as ReadonlyMap<string, Item<K>>);
+    ids.forEach((id, i) => {
+      const v = m.get(id);
+      if (v) m.set(id, { ...v, sortOrder: BigInt(i + 1) } as Item<K>);
+    });
+    this.set({ [key]: m });
+    return before;
   }
 
   private drop(key: Keyed, id: string): void {

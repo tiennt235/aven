@@ -935,6 +935,33 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.removeProject(project.id);
   });
 
+  it.skipIf(win)("keeps the sidebar order of projects and worktrees", async () => {
+    const repos = ["order-a", "order-b"].map((n) => {
+      const repo = join(dir, n);
+      execFileSync("git", ["init", "-q", "-b", "main", repo]);
+      execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
+      return repo;
+    });
+    const [a, b] = [await client.addProject({ path: repos[0]! }), await client.addProject({ path: repos[1]! })];
+    expect(a.sortOrder).toBe(0n);
+    await client.reorderProjects([b.id, a.id]);
+    const listed = await client.listProjects();
+    expect(listed.find((p) => p.id === b.id)?.sortOrder).toBe(1n);
+    expect(listed.find((p) => p.id === a.id)?.sortOrder).toBe(2n);
+
+    const w1 = await client.createWorktree({ projectId: a.id, name: "first" });
+    const w2 = await client.createWorktree({ projectId: a.id, name: "second" });
+    const other = await client.createWorktree({ projectId: b.id, name: "other" });
+    await client.reorderWorktrees(a.id, [w2.id, w1.id]);
+    const wts = await client.listWorktrees(a.id);
+    expect(wts.find((w) => w.id === w2.id)?.sortOrder).toBe(1n);
+    expect(wts.find((w) => w.id === w1.id)?.sortOrder).toBe(2n);
+    await expect(client.reorderWorktrees(a.id, [other.id])).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    await client.removeProject(a.id);
+    await client.removeProject(b.id);
+  });
+
   it.skipIf(win)("restarts and resumes a Claude Code agent as a new session of the same agent", async () => {
     const cwd = mkdtempSync(join(dir, "restart-"));
     // PRINT-ARGV in argv (not the prompt): a restart runs the same argv again.

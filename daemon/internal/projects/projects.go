@@ -109,6 +109,10 @@ var schema = []string{
 	// without the HEAD commit time, which comes from git on each list.
 	`ALTER TABLE worktrees ADD COLUMN last_activity INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE worktrees ADD COLUMN last_activity_kind INTEGER NOT NULL DEFAULT 0`,
+	// Project.sort_order and Worktree.sort_order: the user's sidebar order
+	// (reorder_projects, reorder_worktrees); 0 when never placed.
+	`ALTER TABLE projects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE worktrees ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`,
 }
 
 // New migrates the projects schema and returns the service.
@@ -228,6 +232,12 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ProjectSetup{ProjectSetup: st}}, nil
 	})
+	srv.Unary("reorder_projects", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.ReorderProjects(ctx, f.GetReorderProjects())
+	})
+	srv.Unary("reorder_worktrees", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return nil, s.ReorderWorktrees(ctx, f.GetReorderWorktrees())
+	})
 	srv.Unary("get_project_settings", func(ctx context.Context, _ *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		st, err := s.ProjectSettings(ctx)
 		if err != nil {
@@ -266,7 +276,7 @@ func (s *Service) WorktreePath(ctx context.Context, worktreeID string) (string, 
 
 // ListProjects returns all projects, oldest first.
 func (s *Service) ListProjects(ctx context.Context) ([]*avenv1.Project, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, default_base_branch, created_at, setup_script FROM projects ORDER BY created_at, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path, default_base_branch, created_at, setup_script, sort_order FROM projects ORDER BY created_at, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +284,7 @@ func (s *Service) ListProjects(ctx context.Context) ([]*avenv1.Project, error) {
 	var list []*avenv1.Project
 	for rows.Next() {
 		p := &avenv1.Project{}
-		if err := rows.Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs, &p.SetupScript); err != nil {
+		if err := rows.Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs, &p.SetupScript, &p.SortOrder); err != nil {
 			return nil, err
 		}
 		list = append(list, p)
@@ -300,8 +310,8 @@ func originURL(ctx context.Context, path string) string {
 
 func (s *Service) project(ctx context.Context, id string) (*avenv1.Project, error) {
 	p := &avenv1.Project{}
-	err := s.db.QueryRowContext(ctx, `SELECT id, name, path, default_base_branch, created_at, setup_script FROM projects WHERE id = ?`, id).
-		Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs, &p.SetupScript)
+	err := s.db.QueryRowContext(ctx, `SELECT id, name, path, default_base_branch, created_at, setup_script, sort_order FROM projects WHERE id = ?`, id).
+		Scan(&p.Id, &p.Name, &p.Path, &p.DefaultBaseBranch, &p.CreatedAtUnixMs, &p.SetupScript, &p.SortOrder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, rpc.NotFound("project %q not found", id)
 	}
@@ -567,7 +577,7 @@ func (s *Service) withID(ctx context.Context, projectID string, e gitWorktree) (
 	if err != nil {
 		return nil, err
 	}
-	err = s.db.QueryRowContext(ctx, `SELECT id, created_at FROM worktrees WHERE path = ?`, wt.Path).Scan(&wt.Id, &wt.CreatedAtUnixMs)
+	err = s.db.QueryRowContext(ctx, `SELECT id, created_at, sort_order FROM worktrees WHERE path = ?`, wt.Path).Scan(&wt.Id, &wt.CreatedAtUnixMs, &wt.SortOrder)
 	return wt, err
 }
 

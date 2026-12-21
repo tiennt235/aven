@@ -62,8 +62,21 @@ export function byCreated<T extends { createdAtUnixMs: bigint }>(a: T, b: T): nu
   return Number(a.createdAtUnixMs - b.createdAtUnixMs);
 }
 
-/** Main checkout first, then by creation time. */
+/**
+ * The user's sidebar order (sortOrder, set by dragging or Move up/down): placed items first, by place;
+ * 0 means never placed, and those follow in the default order (the tie-breaker).
+ */
+export function bySortOrder<T extends { sortOrder: bigint }>(a: T, b: T): number {
+  if (a.sortOrder === b.sortOrder) return 0;
+  if (a.sortOrder === 0n) return 1;
+  if (b.sortOrder === 0n) return -1;
+  return a.sortOrder < b.sortOrder ? -1 : 1;
+}
+
+/** The user's order (bySortOrder), then main checkout first, then by creation time. */
 export function worktreeOrder(a: Worktree, b: Worktree): number {
+  const placed = bySortOrder(a, b);
+  if (placed !== 0) return placed;
   if (a.isMain !== b.isMain) return a.isMain ? -1 : 1;
   return byCreated(a, b);
 }

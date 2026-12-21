@@ -33,6 +33,11 @@ export const shortcuts: Shortcut[] = [
   },
   {
     group: "Navigation",
+    keys: ["Alt+Shift+Up", "Alt+Shift+Down"],
+    action: "On a focused project or worktree row of the sidebar: move it up or down among its siblings (Reordering).",
+  },
+  {
+    group: "Navigation",
     keys: ["F6", "Shift+F6"],
     action: "Move focus to the next or previous region: sidebar, page or terminals, worktree details, assistant, status bar.",
     note: "From a focused terminal too: it keeps Tab and Shift+Tab for its programs, so F6 is the way out.",

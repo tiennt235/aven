@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   ArrowDownUp,
   Bot,
@@ -45,6 +45,8 @@ import type { Store, StoreState } from "./store.js";
 import { TransfersPanel } from "./TransfersPanel.js";
 import { destinationOf, type Destination, type View } from "./view.js";
 import { ResizeHandle } from "./primitives/ResizeHandle.js";
+import { carried, projectDrop, stepId, stepWorktree, worktreeDrop, type Drop } from "./sidebarOrder.js";
+import { useTreeDrag, type DragItem, type TreeDragState } from "./treeDrag.js";
 
 /**
  * The sidebar: Home with the count of agents that need you, Machines and
@@ -496,6 +498,39 @@ function ProjectTree({
 }) {
   const list = useRef<HTMLUListElement>(null);
   const roving = useRoving(list, TREE_ROW);
+  const [orderError, setOrderError] = useState("");
+  const [moved, setMoved] = useState("");
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  /** Sends a new order; the rows move at once and move back if the daemon refuses. */
+  const reorder = (item: DragItem, order: string[]) => {
+    if (!store) return;
+    setOrderError("");
+    setMoved(`Moved ${item.label} to position ${order.indexOf(item.id) + 1} of ${order.length}.`);
+    const done = item.kind === "project" ? store.reorderProjects(order) : store.reorderWorktrees(item.projectId, order);
+    done.catch((err: unknown) => {
+      setMoved("");
+      setOrderError(`Could not save the order: ${describeError(err)}`);
+    });
+  };
+  const resolve = (item: DragItem, _x: number, y: number): Drop | null => {
+    const s = stateRef.current;
+    if (!s || !list.current) return null;
+    if (item.kind === "project") {
+      for (const li of list.current.querySelectorAll<HTMLElement>(":scope > li[data-project]")) {
+        const r = li.getBoundingClientRect();
+        if (y >= r.top && y < r.bottom) return projectDrop(sortedProjects(s).map((p) => p.id), item.id, li.dataset.project!, y < r.top + r.height / 2);
+      }
+      return null;
+    }
+    for (const li of list.current.querySelectorAll<HTMLElement>(`li[data-wt][data-project="${CSS.escape(item.projectId)}"]`)) {
+      const r = li.getBoundingClientRect();
+      if (y >= r.top && y < r.bottom) return worktreeDrop(worktreeTree(s, item.projectId), item.id, li.dataset.wt!, y < r.top + r.height / 2);
+    }
+    return null;
+  };
+  const { drag, press } = useTreeDrag({ list, resolve, commit: (item, d) => reorder(item, d.order) });
   const failed =
     conn.link === "failed" ? (
       <ErrorState className="tree-state" message={connectFailed(machineName, conn.detail)} onRetry={conn.retry} />
@@ -507,6 +542,11 @@ function ProjectTree({
   }
   const projects = sortedProjects(state);
   const connected = state.client !== null;
+  const projectIds = projects.map((p) => p.id);
+  const moveProject = (p: Project, dir: -1 | 1) => {
+    const order = stepId(projectIds, p.id, dir);
+    if (order) reorder({ kind: "project", id: p.id, projectId: p.id, label: p.name }, order);
+  };
   return (
     <>
       {failed}
@@ -514,8 +554,16 @@ function ProjectTree({
       {state.errors.worktrees && projects.length > 0 ? <ErrorState className="tree-state" message={`Worktrees: ${state.errors.worktrees}`} /> : null}
       {!state.listed.has("projects") && !state.errors.projects && connected ? <LoadingState className="tree-state" label="Loading projects…" /> : null}
       {state.listed.has("projects") && projects.length === 0 && !state.errors.projects ? <EmptyState className="tree-state">No projects yet. Add one with + above.</EmptyState> : null}
-      <ul className="tree" ref={list} onKeyDown={treeKeys} {...roving}>
-        {projects.map((p) => (
+      {orderError ? (
+        <p className="form-error tree-state" role="alert">
+          {orderError}
+        </p>
+      ) : null}
+      <span className="sr-only" role="status">
+        {moved}
+      </span>
+      <ul className={`tree ${drag ? "tree-dragging" : ""}`} ref={list} onKeyDown={treeKeys} {...roving}>
+        {projects.map((p, i) => (
           <ProjectNode
             key={p.id}
             store={store}
@@ -532,9 +580,19 @@ function ProjectTree({
             onDeleteWorktree={onDeleteWorktree}
             onRemoveProject={onRemoveProject}
             connected={connected}
+            drag={drag}
+            press={connected ? press : undefined}
+            canMove={{ up: connected && i > 0, down: connected && i < projects.length - 1 }}
+            onMove={(dir) => moveProject(p, dir)}
+            onMoveWorktree={(item, order) => reorder(item, order)}
           />
         ))}
       </ul>
+      {drag ? (
+        <div className="tab-ghost tree-ghost" style={{ left: drag.x + 12, top: drag.y + 10 }} aria-hidden>
+          {drag.item.label}
+        </div>
+      ) : null}
     </>
   );
 }
@@ -554,6 +612,11 @@ function ProjectNode({
   onDeleteWorktree,
   onRemoveProject,
   connected,
+  drag,
+  press,
+  canMove,
+  onMove,
+  onMoveWorktree,
 }: {
   store: Store;
   state: StoreState;
@@ -570,33 +633,64 @@ function ProjectNode({
   /** The machine the tree is for (the project's setup script). */
   machine: string;
   connected: boolean;
+  /** The row drag in progress anywhere in the tree (treeDrag.ts). */
+  drag: TreeDragState | null;
+  /** A row's onPointerDown that may start a drag; unset while reordering is off (not connected). */
+  press?: ((item: DragItem) => (e: ReactPointerEvent<HTMLElement>) => void) | undefined;
+  /** Whether Move up and Move down apply to the project. */
+  canMove: { up: boolean; down: boolean };
+  onMove: (dir: -1 | 1) => void;
+  /** A worktree moved with its menu or keys: the project's new worktree order. */
+  onMoveWorktree: (item: DragItem, order: string[]) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [projectMenu, setProjectMenu] = useState<{ x: number; y: number; row: HTMLElement } | null>(null);
   const openSetup = useOpenProjectSetup();
   const [stopError, setStopError] = useState<string | null>(null);
   // Workers' worktrees sit under the worktree whose agent started them (orchestration/nesting.ts).
-  const entries = visibleEntries(worktreeTree(state, project.id), () => false);
+  const tree = worktreeTree(state, project.id);
+  const entries = visibleEntries(tree, () => false);
+  const projectItem: DragItem = { kind: "project", id: project.id, projectId: project.id, label: project.name };
+  const wtItem = (w: Worktree): DragItem => ({ kind: "worktree", id: w.id, projectId: project.id, label: worktreeLabel(w, project.name) });
+  const stepWt = (w: Worktree, dir: -1 | 1) => (connected ? stepWorktree(tree, w.id, dir) : null);
+  const moveWt = (w: Worktree, dir: -1 | 1) => {
+    const order = stepWt(w, dir);
+    if (order) onMoveWorktree(wtItem(w), order);
+  };
+  /** Alt+Shift+Up/Down on a row: Move up / Move down (Alt+Up/Down alone switches worktrees). */
+  const moveKey = (ev: KeyboardEvent<HTMLElement>, move: (dir: -1 | 1) => void) => {
+    if (!ev.altKey || !ev.shiftKey || ev.ctrlKey || ev.metaKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown")) return false;
+    ev.preventDefault();
+    ev.stopPropagation();
+    move(ev.key === "ArrowUp" ? -1 : 1);
+    return true;
+  };
+  const moving = drag?.item.kind === "project" && drag.item.id === project.id;
+  const carriedIds = drag?.item.kind === "worktree" && drag.item.projectId === project.id ? carried(tree, drag.item.id) : null;
+  const lineAt = (id: string) => (drag?.drop && drag.drop.line === id ? `drop-${drag.drop.edge}` : "");
   const [menu, setMenu] = useState<{ x: number; y: number; w: Worktree; row: HTMLElement; dispatch?: Dispatch } | null>(null);
   const now = useActivityClock();
   const seen = useSeenAgents();
   const graphOpen = view.kind === "graph" && view.projectId === project.id;
 
   return (
-    <li>
+    <li data-project={project.id} className={`project-item ${moving ? "dragging" : ""} ${drag?.item.kind === "project" ? lineAt(project.id) : ""}`}>
       <div className="project-row">
         <button
           type="button"
           className="nav-row project"
           data-rk={`p:${project.id}`}
           aria-expanded={open}
+          aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
           title={project.path}
           onClick={onToggle}
+          onPointerDown={press?.(projectItem)}
           onContextMenu={(ev) => {
             ev.preventDefault();
             setProjectMenu({ ...menuPoint(ev), row: ev.currentTarget });
           }}
           onKeyDown={(ev) => {
+            if (moveKey(ev, (dir) => (dir < 0 ? canMove.up : canMove.down) && onMove(dir))) return;
             if (!((ev.shiftKey && ev.key === "F10") || ev.key === "ContextMenu")) return;
             ev.preventDefault();
             const r = ev.currentTarget.getBoundingClientRect();
@@ -652,7 +746,13 @@ function ProjectNode({
             const descId = `wt-desc-${w.id}`;
             const parentRk = e.ancestors[0] ? `w:${e.ancestors[0]}` : undefined;
             return (
-              <li key={w.id} className="wt-item" style={{ "--depth": e.depth } as CSSProperties}>
+              <li
+                key={w.id}
+                className={`wt-item ${carriedIds?.has(w.id) ? "dragging" : ""} ${drag?.item.kind === "worktree" ? lineAt(w.id) : ""}`}
+                data-wt={w.id}
+                data-project={project.id}
+                style={{ "--depth": e.depth } as CSSProperties}
+              >
                 <button
                   type="button"
                   className={`nav-row worktree ${active ? "active" : ""} ${e.depth > 0 ? "worker-wt" : ""}`}
@@ -660,13 +760,16 @@ function ProjectNode({
                   data-parent={parentRk}
                   aria-current={active ? "page" : undefined}
                   aria-describedby={descId}
+                  aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
                   title={facts}
                   onClick={() => onView({ kind: "worktree", worktreeId: w.id })}
+                  onPointerDown={press?.(wtItem(w))}
                   onContextMenu={(ev) => {
                     ev.preventDefault();
                     setMenu({ ...menuPoint(ev), w, row: ev.currentTarget, ...(d ? { dispatch: d } : {}) });
                   }}
                   onKeyDown={(ev) => {
+                    if (moveKey(ev, (dir) => moveWt(w, dir))) return;
                     if (!((ev.shiftKey && ev.key === "F10") || ev.key === "ContextMenu")) return;
                     ev.preventDefault();
                     const r = ev.currentTarget.getBoundingClientRect();
@@ -707,6 +810,13 @@ function ProjectNode({
           <MenuItem disabled={!onCopyPath} onClick={() => (setProjectMenu(null), onCopyPath?.(project.path), projectMenu.row.focus())}>
             Copy path
           </MenuItem>
+          <MenuSeparator />
+          <MenuItem disabled={!canMove.up} onClick={() => (setProjectMenu(null), onMove(-1), projectMenu.row.focus())}>
+            Move up
+          </MenuItem>
+          <MenuItem disabled={!canMove.down} onClick={() => (setProjectMenu(null), onMove(1), projectMenu.row.focus())}>
+            Move down
+          </MenuItem>
           {onRemoveProject ? (
             <>
               <MenuSeparator />
@@ -744,6 +854,13 @@ function ProjectNode({
               Copy commit SHA
             </MenuItem>
           ) : null}
+          <MenuSeparator />
+          <MenuItem disabled={!stepWt(menu.w, -1)} onClick={() => (setMenu(null), moveWt(menu.w, -1), menu.row.focus())}>
+            Move up
+          </MenuItem>
+          <MenuItem disabled={!stepWt(menu.w, 1)} onClick={() => (setMenu(null), moveWt(menu.w, 1), menu.row.focus())}>
+            Move down
+          </MenuItem>
           {!menu.w.isMain && onDeleteWorktree ? (
             <>
               <MenuSeparator />

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentStatus, type Agent, type Project, type Worktree } from "@aven/protocol";
 import { guardLeave } from "./leaveGuard.js";
 import { HOST } from "./fleet.js";
-import { worktreeOrder } from "./model.js";
+import { bySortOrder, worktreeOrder } from "./model.js";
 import { visibleEntries, worktreeTree } from "./orchestration/nesting.js";
 import type { StoreState } from "./store.js";
 import { destinations, type Destination, type View } from "./view.js";
@@ -141,12 +141,12 @@ function saveNavPlace(p: NavPlace): void {
   }
 }
 
-/** Projects in sidebar order. */
+/** Projects in sidebar order: the user's order (bySortOrder), then by name. */
 export function sortedProjects(state: StoreState): Project[] {
-  return [...state.projects.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...state.projects.values()].sort((a, b) => bySortOrder(a, b) || a.name.localeCompare(b.name));
 }
 
-/** A project's worktrees in sidebar order: main checkout first, then by creation. */
+/** A project's worktrees in sidebar order (worktreeOrder). */
 export function projectWorktrees(state: StoreState, projectId: string): Worktree[] {
   return [...state.worktrees.values()].filter((w) => w.projectId === projectId).sort(worktreeOrder);
 }

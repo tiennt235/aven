@@ -405,3 +405,15 @@ func TestCodexImagesAndMode(t *testing.T) {
 		t.Fatalf("mode: %q %q %q", m, e, p)
 	}
 }
+
+// A sub-agent's result carries its own step count and run time.
+func TestClaudeSubagentSteps(t *testing.T) {
+	path := writeLines(t,
+		`{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Task","input":{"description":"Find callers","prompt":"find"}}]}}`,
+		`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":[{"type":"text","text":"Found 3."}]}]},"toolUseResult":{"status":"completed","agentType":"Explore","totalDurationMs":20765,"totalTokens":49773,"totalToolUseCount":4}}`,
+	)
+	msgs, _, _ := readAll(t, kindClaude, path).Since(0, 0)
+	if tl := msgs[0].Tool; tl.Steps != 4 || tl.DurationMs != 20765 || tl.Output != "Found 3." {
+		t.Fatalf("sub-agent: %v", tl)
+	}
+}

@@ -32,6 +32,8 @@ type claudeRecord struct {
 		Kind string `json:"kind"`
 	} `json:"origin"`
 	PermissionMode string `json:"permissionMode"`
+	// A sub-agent's result: its tool calls and run time.
+	ToolUseResult json.RawMessage `json:"toolUseResult"`
 	// api-request records: the request's parameters.
 	QuerySource string `json:"querySource"`
 	Params      *struct {
@@ -181,6 +183,15 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 		case "tool_result":
 			ri := resultImages(b.Content)
 			i := r.result(b.ToolUseID, blockText(b.Content), b.IsError)
+			if i >= 0 && len(rec.ToolUseResult) > 0 && rec.ToolUseResult[0] == '{' {
+				var sub struct {
+					Steps uint32 `json:"totalToolUseCount"`
+					MS    uint64 `json:"totalDurationMs"`
+				}
+				if json.Unmarshal(rec.ToolUseResult, &sub) == nil && sub.Steps > 0 {
+					r.msgs[i].Tool.Steps, r.msgs[i].Tool.DurationMs = sub.Steps, sub.MS
+				}
+			}
 			for k, img := range ri {
 				if i >= 0 {
 					r.addImage(i, img, imgLoc{off: line.off, n: line.n, nth: nth + k})

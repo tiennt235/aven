@@ -176,7 +176,11 @@ type ChatTool struct {
 	// The result arrived.
 	Done bool `protobuf:"varint,5,opt,name=done,proto3" json:"done,omitempty"`
 	// The result is an error (Claude Code is_error, a non-zero exit).
-	Failed        bool `protobuf:"varint,6,opt,name=failed,proto3" json:"failed,omitempty"`
+	Failed bool `protobuf:"varint,6,opt,name=failed,proto3" json:"failed,omitempty"`
+	// A sub-agent's own tool calls and run time, once it finished (Claude
+	// Code Task/Agent: toolUseResult totalToolUseCount, totalDurationMs).
+	Steps         uint32 `protobuf:"varint,7,opt,name=steps,proto3" json:"steps,omitempty"`
+	DurationMs    uint64 `protobuf:"varint,8,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -251,6 +255,20 @@ func (x *ChatTool) GetFailed() bool {
 		return x.Failed
 	}
 	return false
+}
+
+func (x *ChatTool) GetSteps() uint32 {
+	if x != nil {
+		return x.Steps
+	}
+	return 0
+}
+
+func (x *ChatTool) GetDurationMs() uint64 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
 }
 
 type ChatMessage struct {
@@ -1122,14 +1140,17 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"media_type\x18\x02 \x01(\tR\tmediaType\x12\x14\n" +
 	"\x05bytes\x18\x03 \x01(\x04R\x05bytes\x12\x14\n" +
 	"\x05width\x18\x04 \x01(\rR\x05width\x12\x16\n" +
-	"\x06height\x18\x05 \x01(\rR\x06height\"\x92\x01\n" +
+	"\x06height\x18\x05 \x01(\rR\x06height\"\xc9\x01\n" +
 	"\bChatTool\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\asummary\x18\x02 \x01(\tR\asummary\x12\x14\n" +
 	"\x05input\x18\x03 \x01(\tR\x05input\x12\x16\n" +
 	"\x06output\x18\x04 \x01(\tR\x06output\x12\x12\n" +
 	"\x04done\x18\x05 \x01(\bR\x04done\x12\x16\n" +
-	"\x06failed\x18\x06 \x01(\bR\x06failed\"\xcf\x01\n" +
+	"\x06failed\x18\x06 \x01(\bR\x06failed\x12\x14\n" +
+	"\x05steps\x18\a \x01(\rR\x05steps\x12\x1f\n" +
+	"\vduration_ms\x18\b \x01(\x04R\n" +
+	"durationMs\"\xcf\x01\n" +
 	"\vChatMessage\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12%\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x11.aven.v1.ChatRoleR\x04role\x12\x12\n" +

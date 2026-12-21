@@ -68,6 +68,11 @@ and Telegram are clients of the same terminal.
 
 ## What the chat shows
 
+- **Menus without numbers** (Claude Code's "Trust this folder?"): a cursor
+  line, its siblings at the same column and an "enter to confirm" hint
+  under them read as a menu. Number keys do nothing there, so each option
+  carries the keys that pick it (`ChatOption.keys`: arrows from the cursor,
+  then Enter); the chat and Telegram type those.
 - The user's messages are bubbles on the right; the agent's prose runs full
   width in a 760px column. Thinking is not shown.
 - Consecutive tool calls are one card: "Worked for 1m 12s · 6 steps" with

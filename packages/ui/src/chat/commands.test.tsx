@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import { AgentStatus, ChatCommandKind, ChatRole, ChatCommandInfoSchema, FoundFileSchema } from "@aven/protocol";
 import { App } from "../App.js";
@@ -9,7 +9,8 @@ import { markdownHead } from "./CommandRow.js";
 import { commandAction, contextUse, fileQuery, fileRows, filterCommands, insertFile, slashQuery, tokens } from "./composer.js";
 import { reloadAgentViews } from "./viewMode.js";
 
-const cmd = (name: string, kind: ChatCommandKind, description = "", source = "built-in", args = "") => create(ChatCommandInfoSchema, { name, kind, description, source, args });
+const cmd = (name: string, kind: ChatCommandKind, description = "", source = "built-in", args = "", snapshot = false) =>
+  create(ChatCommandInfoSchema, { name, kind, description, source, args, snapshot });
 const COMMANDS = [
   cmd("compact", ChatCommandKind.SESSION, "Free up context by summarizing the conversation so far", "built-in", "[instructions]"),
   cmd("config", ChatCommandKind.PANEL, "Open settings"),
@@ -17,11 +18,29 @@ const COMMANDS = [
   cmd("effort", ChatCommandKind.PANEL, "Set the model's effort level", "built-in", "[level]"),
   cmd("model", ChatCommandKind.PANEL, "Switch model", "built-in", "[model]"),
   cmd("security-review", ChatCommandKind.PROMPT, "Complete a security review of the pending changes"),
-  cmd("status", ChatCommandKind.PANEL, "Show version, account, model, MCP servers, and setup warnings"),
-  cmd("usage", ChatCommandKind.PANEL, "Show session cost, plan usage, and activity stats"),
+  cmd("status", ChatCommandKind.PANEL, "Show version, account, model, MCP servers, and setup warnings", "built-in", "", true),
+  cmd("usage", ChatCommandKind.PANEL, "Show session cost, plan usage, and activity stats", "built-in", "", true),
+  cmd("cost", ChatCommandKind.PANEL, "Show the session's cost and plan usage", "built-in", "", true),
   cmd("frontend-design:frontend-design", ChatCommandKind.PROMPT, "Design guidance", "plugin"),
   cmd("langfuse", ChatCommandKind.PROMPT, "Interact with Langfuse", "skill"),
 ];
+
+/** Claude Code 2.1.353's /usage panel as the daemon copies it (run_agent_chat_panel). */
+const USAGE = [
+  "Settings  Status   Config   Usage   Stats",
+  "",
+  "Current session",
+  "█┃▌                                                5% used",
+  "Resets 7am (Asia/Ho_Chi_Minh) · 6m of 5h",
+  "",
+  "Current week (all models)",
+  "███████████████████▌   ┃                           39% used",
+  "Resets Dec 25, 6pm (Asia/Ho_Chi_Minh) · day 4 of 7",
+  "",
+  "Session",
+  "Estimated cost:         $76.95",
+  "Total duration (API):   2h 4m",
+].join("\n");
 
 describe("composer logic", () => {
   it("asks for a command only while the caret is in the first word after /", () => {
@@ -44,9 +63,11 @@ describe("composer logic", () => {
     expect(commandAction("/model", COMMANDS, "claude-code").action).toBe("mode");
     expect(commandAction("/effort", COMMANDS, "claude-code").action).toBe("mode");
     expect(commandAction("/model sonnet", COMMANDS, "claude-code").action).toBe("send");
-    expect(commandAction("/usage", COMMANDS, "claude-code").action).toBe("usage");
-    expect(commandAction("/cost", COMMANDS, "claude-code").action).toBe("usage");
-    expect(commandAction("/status", COMMANDS, "claude-code")).toEqual({ action: "terminal", name: "status", args: "" });
+    // Read-only panels are copied into the chat; panels that wait for choices go to the terminal.
+    expect(commandAction("/usage", COMMANDS, "claude-code")).toEqual({ action: "snapshot", name: "usage", args: "" });
+    expect(commandAction("/cost", COMMANDS, "claude-code").action).toBe("snapshot");
+    expect(commandAction("/status", COMMANDS, "claude-code").action).toBe("snapshot");
+    expect(commandAction("/config", COMMANDS, "claude-code")).toEqual({ action: "terminal", name: "config", args: "" });
     expect(commandAction("/context", COMMANDS, "claude-code").action).toBe("send");
     expect(commandAction("/langfuse look at traces", COMMANDS, "claude-code").action).toBe("send");
     expect(commandAction("/model", COMMANDS, "codex").action).toBe("terminal");
@@ -115,7 +136,11 @@ async function open(d: FakeDaemon) {
   return c;
 }
 
-const written = (d: FakeDaemon) => (d.callsOf("writeSession") as { data: Uint8Array; submit: boolean }[]).map((c) => new TextDecoder().decode(c.data));
+/** What the chat typed into the terminal: keys (write_session) and messages (send_agent_chat, text then Enter). */
+const written = (d: FakeDaemon) =>
+  d.calls
+    .filter((c) => c.call === "writeSession" || c.call === "sendAgentChat")
+    .map((c) => (c.call === "writeSession" ? new TextDecoder().decode((c.value as { data: Uint8Array }).data) : (c.value as { text: string }).text + "\r"));
 
 /** Types text with the caret at its end. */
 function type(box: HTMLElement, value: string) {
@@ -200,21 +225,21 @@ describe("Chat composer menus and commands", () => {
     const { d, a } = seeded();
     const c = await open(d);
     const box = c.getByRole("textbox", { name: /Message/ });
-    type(box, "/status");
+    type(box, "/config");
     fireEvent.keyDown(box, { key: "Escape" });
     fireEvent.keyDown(box, { key: "Enter" });
-    await waitFor(() => expect(written(d)).toEqual(["/status\r"]));
+    await waitFor(() => expect(written(d)).toEqual(["/config\r"]));
     await waitFor(() => expect(main().querySelector(`.terminal-pane[data-session="${a.sessionId}"]`)?.hasAttribute("hidden")).toBe(false));
     expect(main().querySelector<HTMLElement>(".chat")!.hidden).toBe(true);
     const note = main().querySelector(".chat .chat-dock [role=status]")!;
-    expect(note.textContent).toMatch(/\/status opened in the terminal · Esc there closes it\./);
+    expect(note.textContent).toMatch(/\/config opened in the terminal · Esc there closes it\./);
+    expect(d.callsOf("runAgentChatPanel")).toEqual([]);
     // No "Sent" bubble for a command: the transcript shows it, or nothing does (a panel).
     expect(main().querySelector(".chat-msg.pending")).toBeNull();
   });
 
-  it("/model opens Aven's model popover and /usage the context popover, typing nothing", async () => {
-    const { d } = seeded({ contextTokens: 164_000n, contextWindow: 400_000n, autocompactBuffer: 33_000n });
-    d.setUsage({ cli: "claude-code", source: "statusline", observedAtUnixMs: BigInt(Date.now()), windows: [{ id: "five_hour", windowMinutes: 300, usedPercent: 47 }, { id: "seven_day", windowMinutes: 10080, usedPercent: 26 }] });
+  it("/model opens Aven's model popover, typing nothing", async () => {
+    const { d } = seeded();
     const c = await open(d);
     const box = c.getByRole("textbox", { name: /Message/ });
     type(box, "/model");
@@ -222,14 +247,90 @@ describe("Chat composer menus and commands", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(await c.findByRole("dialog", { name: "Model and effort" })).toBeTruthy();
     expect((box as HTMLTextAreaElement).value).toBe("");
-    fireEvent.mouseDown(document.body);
+    expect(written(d)).toEqual([]);
+  });
+
+  it("/usage shows Claude Code's panel in the chat as a command row, not the popover, and keeps it", async () => {
+    const { d, a } = seeded();
+    d.panelTexts["/usage"] = USAGE;
+    let release = () => {};
+    d.panelGate = new Promise<void>((r) => (release = r));
+    const c = await open(d);
+    const box = c.getByRole("textbox", { name: /Message/ });
     type(box, "/usage");
     fireEvent.keyDown(box, { key: "Escape" });
     fireEvent.keyDown(box, { key: "Enter" });
-    const pop = await c.findByRole("dialog", { name: "Context and usage" });
-    await waitFor(() => expect(pop.textContent).toMatch(/5h47%/));
-    expect(pop.textContent).toMatch(/7d26%/);
+    // A row says it is being read; nothing is typed by the chat itself (the daemon drives the terminal).
+    const reading = await c.findByRole("group", { name: "Command /usage" });
+    expect(reading.textContent).toMatch(/Reading it from the terminal…/);
+    expect(d.callsOf("runAgentChatPanel")).toEqual([expect.objectContaining({ agentId: a.id, command: "/usage" })]);
     expect(written(d)).toEqual([]);
+    expect((box as HTMLTextAreaElement).value).toBe("");
+    release();
+    const out = await c.findByLabelText("/usage output");
+    // The code font block keeps the bars and their columns as the terminal drew them.
+    expect(out.tagName).toBe("PRE");
+    expect(out.textContent).toBe(USAGE.split("\n").slice(0, 10).join("\n"));
+    expect(out.textContent).toMatch(/███▌ {3}┃ {27}39% used/);
+    const row = out.closest<HTMLElement>(".chat-cmd")!;
+    expect(row.textContent).toMatch(/From the terminal · \d/);
+    fireEvent.click(within(row).getByRole("button", { name: /more lines · Show all/ }));
+    expect(out.textContent).toBe(USAGE);
+    expect(c.queryByRole("dialog", { name: "Context and usage" })).toBeNull();
+    expect(c.queryByText(/Reading it from the terminal/)).toBeNull();
+    expect(c.getAllByRole("group", { name: "Command /usage" })).toHaveLength(1);
+    expect(main().querySelector(".chat-msg.pending")).toBeNull();
+
+    // A view opened again (another tab, a reload) gets it from the daemon with the conversation.
+    cleanup();
+    const again = await open(d);
+    expect((await again.findByLabelText("/usage output")).textContent).toMatch(/39% used/);
+  });
+
+  it("says when a panel could not be read, with the terminal one tap away", async () => {
+    const { d, a } = seeded();
+    d.panelFail = "a panel is open in the terminal; close it there (Esc)";
+    const c = await open(d);
+    const box = c.getByRole("textbox", { name: /Message/ });
+    type(box, "/status");
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    const alert = await c.findByRole("alert");
+    expect(alert.textContent).toMatch(/Not shown: a panel is open in the terminal; close it there \(Esc\)/);
+    fireEvent.click(within(alert).getByRole("button", { name: "Show terminal" }));
+    await waitFor(() => expect(main().querySelector(`.terminal-pane[data-session="${a.sessionId}"]`)?.hasAttribute("hidden")).toBe(false));
+  });
+
+  it("the ring's Open /usage copies the panel into the chat", async () => {
+    const { d } = seeded({ contextTokens: 164_000n, contextWindow: 400_000n, autocompactBuffer: 33_000n });
+    d.panelTexts["/usage"] = USAGE;
+    const c = await open(d);
+    fireEvent.click(c.getByRole("button", { name: "Context 41% used" }));
+    const pop = c.getByRole("dialog", { name: "Context and usage" });
+    fireEvent.click(within(pop).getByRole("button", { name: "Open /usage" }));
+    expect((await c.findByLabelText("/usage output")).textContent).toMatch(/39% used/);
+    expect(d.callsOf("runAgentChatPanel")).toEqual([expect.objectContaining({ command: "/usage" })]);
+    expect(written(d)).toEqual([]);
+    expect(c.queryByRole("dialog", { name: "Context and usage" })).toBeNull();
+  });
+
+  it("a message not recorded after 15s says it may be waiting in the terminal", async () => {
+    const { d, a } = seeded();
+    const c = await open(d);
+    const box = c.getByRole("textbox", { name: /Message/ });
+    type(box, "run the tests");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await c.findByText(/waiting for the agent to record it/)).toBeTruthy();
+    const t0 = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(t0 + 16_000);
+    try {
+      d.setChat(a.id, { state: { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true, model: "claude-opus-5-5" } });
+      const hint = await c.findByText(/Not recorded yet · it may be waiting in the terminal/);
+      fireEvent.click(within(hint.parentElement!).getByRole("button", { name: "Show terminal" }));
+      await waitFor(() => expect(main().querySelector(`.terminal-pane[data-session="${a.sessionId}"]`)?.hasAttribute("hidden")).toBe(false));
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("shows the context ring next to Send, its popover's figures, and Compact now after a confirm", async () => {

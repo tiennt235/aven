@@ -24,6 +24,7 @@ import {
   timer,
   typedOption,
   withoutImageMarks,
+  withPanels,
 } from "./model.js";
 
 const realMatchMedia = window.matchMedia;
@@ -74,8 +75,15 @@ async function openWorktree() {
 }
 
 /** What was typed into terminals: [text, submit] per write_session. */
+/** What the chat typed into the terminal: keys (write_session) and messages (send_agent_chat, text then Enter). */
 const written = (d: FakeDaemon) =>
-  (d.callsOf("writeSession") as { data: Uint8Array; submit: boolean }[]).map((c) => [new TextDecoder().decode(c.data), c.submit]);
+  d.calls
+    .filter((c) => c.call === "writeSession" || (c.call === "sendAgentChat" && (c.value as { attachments: string[] }).attachments.length === 0))
+    .map((c) =>
+      c.call === "writeSession"
+        ? [new TextDecoder().decode((c.value as { data: Uint8Array }).data), (c.value as { submit: boolean }).submit]
+        : [(c.value as { text: string }).text + "\r", true],
+    );
 
 const chat = () => main().querySelector<HTMLElement>(".chat:not([hidden])");
 
@@ -111,15 +119,16 @@ describe("Agent chat view", () => {
     fireEvent.click(stop);
     await waitFor(() => expect(written(d)).toEqual([["\x1b", false]]));
 
-    // On a touch keyboard Return is a new line; Send sends text and Enter as one submit.
+    // On a touch keyboard Return is a new line; Send sends text and Enter through the daemon (send_agent_chat), which
+    // closes a panel open in the terminal first.
     const box = c.getByRole("textbox", { name: /Message/ });
     fireEvent.change(box, { target: { value: "Also add a test" } });
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(d.callsOf("writeSession")).toHaveLength(1);
+    expect(written(d)).toHaveLength(1);
     fireEvent.click(c.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(d.callsOf("writeSession")).toHaveLength(2));
+    await waitFor(() => expect(written(d)).toHaveLength(2));
     expect(written(d)[1]).toEqual(["Also add a test\r", true]);
-    expect((d.callsOf("writeSession")[1] as { sessionId: string }).sessionId).toBe(a.sessionId);
+    expect(d.callsOf("sendAgentChat")).toEqual([expect.objectContaining({ agentId: a.id, text: "Also add a test", attachments: [] })]);
     // Shown as sent until the transcript records it.
     expect(c.getByText(/waiting for the agent to record it/)).toBeTruthy();
     d.setChat(a.id, { messages: [{ index: 4, role: ChatRole.USER, text: "Also add a test", atUnixMs: BigInt(Date.now()) }] });
@@ -225,9 +234,9 @@ describe("Agent chat view", () => {
     fireEvent.change(c.getByRole("textbox", { name: /Message/ }), { target: { value: "next" } });
     fireEvent.click(c.getByRole("button", { name: "Send" }));
     expect(c.getByRole("alert").textContent).toMatch(/already holds text/);
-    expect(d.callsOf("writeSession")).toHaveLength(0);
+    expect(written(d)).toHaveLength(0);
     fireEvent.click(c.getByRole("button", { name: "Send anyway" }));
-    await waitFor(() => expect(d.callsOf("writeSession")).toHaveLength(1));
+    await waitFor(() => expect(written(d)).toHaveLength(1));
     // The note's way out: the terminal, to see or clear the text.
     fireEvent.click(c.getByRole("button", { name: "Show terminal" }));
     await waitFor(() => expect(chat()).toBeNull());
@@ -561,6 +570,24 @@ describe("chat model", () => {
     expect(c.messages.map((m) => [m.index, m.text])).toEqual([[0, undefined], [1, "new"]]);
     c = applyFrame(c, { messages: [{ index: 0, text: "other" }], total: 1, replace: true } as never);
     expect(c.messages).toHaveLength(1);
+  });
+  it("keeps the agent's panels across frames and a new transcript, and places them by time among the blocks", () => {
+    const panel = (command: string, at: number) => ({ command, text: command, cut: false, atUnixMs: BigInt(at) });
+    let c = applyFrame(emptyChat, { messages: [{ index: 0, atUnixMs: 1000n }], total: 1, replace: false, panels: [panel("/usage", 1500)] } as never);
+    c = applyFrame(c, { messages: [{ index: 1, atUnixMs: 2000n }], total: 2, replace: false, panels: [] } as never);
+    expect(c.panels.map((p) => p.command)).toEqual(["/usage"]);
+    c = applyFrame(c, { messages: [{ index: 0, atUnixMs: 3000n }], total: 1, replace: true, panels: [] } as never);
+    expect(c.panels).toHaveLength(1);
+    const bs = blocks([{ index: 0, atUnixMs: 1000n }, { index: 1, atUnixMs: 0n }, { index: 2, atUnixMs: 2000n }] as never);
+    const rows = withPanels(bs, [panel("/status", 500), panel("/usage", 1500), panel("/help", 9000)] as never);
+    expect(rows.map((r) => (r.kind === "panel" ? r.panel.command : `#${(r.block as { message: { index: number } }).message.index}`))).toEqual([
+      "/status",
+      "#0",
+      "#1",
+      "/usage",
+      "#2",
+      "/help",
+    ]);
   });
   it("words a running step in the present and drops key hints from choices", () => {
     expect(runningText("Ran go test ./...")).toBe("Running go test ./...");

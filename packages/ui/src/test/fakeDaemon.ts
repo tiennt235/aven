@@ -89,6 +89,8 @@ import {
   MachineStatsSchema,
   UsageSettingsSchema,
   ChatCommandInfoSchema,
+  ChatPanelSchema,
+  type ChatPanel,
   UsageSnapshotSchema,
   type MachineStats,
   type UsageSnapshot,
@@ -621,6 +623,14 @@ export class FakeDaemon {
   chatFail = "";
   /** The slash commands list_chat_commands answers, for every agent. */
   chatCommands: MessageInitShape<typeof ChatCommandInfoSchema>[] = [];
+  /** run_agent_chat_panel: the text each command's panel copies ("/usage" → text); a missing one gets a stand-in. */
+  panelTexts: Record<string, string> = {};
+  /** When set, run_agent_chat_panel fails with it. */
+  panelFail = "";
+  /** When set, run_agent_chat_panel answers once it resolves (to see the "Reading…" row). */
+  panelGate: Promise<void> | null = null;
+  /** Panels copied per agent, sent with watch_agent_chat. */
+  readonly chatPanels = new Map<string, ChatPanel[]>();
 
   /**
    * Sets an agent's chat and sends the change to every watch_agent_chat stream of it: the messages given (merged by
@@ -1127,7 +1137,8 @@ export class FakeDaemon {
         const limit = x.value.limit || 200;
         const id = f.id;
         c.streams.set(id, { owner: this, kind: "watchAgentChat", target: a.id });
-        setTimeout(() => c.streams.has(id) && c.reply({ id, body: { case: "agentChat", value: { messages: chat.messages.slice(-limit), total: chat.messages.length, state: chat.state } } }), 0);
+        const panels = this.chatPanels.get(a.id) ?? [];
+        setTimeout(() => c.streams.has(id) && c.reply({ id, body: { case: "agentChat", value: { messages: chat.messages.slice(-limit), total: chat.messages.length, state: chat.state, panels } } }), 0);
         return undefined;
       }
       case "readAgentChat": {
@@ -1148,6 +1159,22 @@ export class FakeDaemon {
       case "listChatCommands":
         if (!this.agents.has(x.value.agentId)) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
         return { case: "chatCommands", value: { commands: this.chatCommands.map((c) => create(ChatCommandInfoSchema, c)) } };
+      case "runAgentChatPanel": {
+        const agentId = x.value.agentId;
+        if (!this.agents.has(agentId)) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
+        const command = x.value.command;
+        const id = f.id;
+        void (async () => {
+          if (this.panelGate) await this.panelGate;
+          if (this.panelFail) return c.reply({ id, end: true, body: { case: "error", value: { code: ErrorCode.FAILED_PRECONDITION, message: this.panelFail } } });
+          const p = create(ChatPanelSchema, { command, text: this.panelTexts[command] ?? `${command} panel`, atUnixMs: BigInt(Date.now()) });
+          const all = [...(this.chatPanels.get(agentId) ?? []), p];
+          this.chatPanels.set(agentId, all);
+          this.forStreams("watchAgentChat", agentId, (cc, sid) => cc.reply({ id: sid, body: { case: "agentChat", value: { messages: [], total: this.chats.get(agentId)?.messages.length ?? 0, panels: all } } }));
+          c.reply({ id, end: true, body: { case: "chatPanel", value: p } });
+        })();
+        return undefined;
+      }
       case "sendAgentChat":
       case "setAgentChatMode":
         if (this.chatFail) throw new Fail(ErrorCode.FAILED_PRECONDITION, this.chatFail);

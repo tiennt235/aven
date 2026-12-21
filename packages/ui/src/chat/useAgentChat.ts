@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AvenError, ErrorCode, type AvenClient } from "@aven/protocol";
+import { AvenError, ErrorCode, type AvenClient, type ChatPanel } from "@aven/protocol";
 import { describeError } from "../errors.js";
-import { applyFrame, emptyChat, prependOlder, type ChatData } from "./model.js";
+import { applyFrame, emptyChat, mergePanels, prependOlder, type ChatData } from "./model.js";
 
 /** Retry delays after a stream fails (not for a refusal such as an unsupported kind). */
 const RETRY_MS = [1000, 2000, 5000];
@@ -71,5 +71,8 @@ export function useAgentChat(client: AvenClient | null, agentId: string, active:
     }
   }, [client, agentId, loadingOlder]);
 
-  return { data, error, ready, hasOlder: first > 0, loadOlder, loadingOlder };
+  /** A panel copied from the terminal, shown at once (the stream brings it too). */
+  const addPanel = useCallback((p: ChatPanel) => setData((d) => ({ ...d, panels: mergePanels(d.panels, [p]) })), []);
+
+  return { data, error, ready, hasOlder: first > 0, loadOlder, loadingOlder, addPanel };
 }

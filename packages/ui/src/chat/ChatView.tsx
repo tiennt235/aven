@@ -272,7 +272,7 @@ function MessageRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: Av
         {m.images.length ? (
           <div className="chat-user-images">
             {m.images.map((img) => (
-              <Thumb key={img.part} client={client} agentId={agentId} index={m.index} img={img} name={`Image ${img.part + 1} you sent`} onOpen={onOpen} />
+              <Thumb key={img.part} client={client} agentId={agentId} index={m.index} img={img} name={m.images.length > 1 ? `Your image ${img.part + 1}` : "Your image"} onOpen={onOpen} />
             ))}
           </div>
         ) : null}
@@ -395,10 +395,14 @@ function StepRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenC
           ) : null}
           {diff ? (
             <DiffBlock diff={diff} label={`${t.summary}: changes`} />
-          ) : shellCmd && !t.input.includes("\n") ? null : (
+          ) : (shellCmd || pathOnly(t.input)) && !t.input.includes("\n") ? null : (
             <Call name={t.name} input={t.input} sub={sub} />
           )}
-          {t.output ? <Output name={t.name} text={t.output} failed={t.failed} shell={shellCmd} /> : running ? <span className="chat-row-hint">Running…</span> : null}
+          {t.output && !(diff && !t.failed) ? (
+            <Output name={t.name} text={t.output} failed={t.failed} shell={shellCmd} sub={sub} />
+          ) : running ? (
+            <span className="chat-row-hint">Running…</span>
+          ) : null}
         </div>
       ) : null}
     </li>
@@ -407,6 +411,11 @@ function StepRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenC
 
 const SHELL_TOOLS = /^(Bash|BashOutput|shell|exec_command|local_shell|container\.exec)$/;
 
+/** A call that is only the file path the row already names (Read, a view_image): nothing more to show. */
+function pathOnly(input: string): boolean {
+  return /^(\/|~\/|[A-Za-z]:\\)\S*$/.test(input.trim());
+}
+
 /** The call in full for tools that are not an edit: the command, the pattern, a sub-agent's prompt. */
 function Call({ name, input, sub }: { name: string; input: string; sub: boolean }) {
   const [all, setAll] = useState(false);
@@ -414,9 +423,15 @@ function Call({ name, input, sub }: { name: string; input: string; sub: boolean 
   const { head, more } = outputHead(input, sub ? 4 : 10);
   return (
     <div className="chat-code-wrap">
-      <pre className="chat-code" tabIndex={0} aria-label={`${name} call`}>
-        {all ? input : head}
-      </pre>
+      {sub ? (
+        <p className="chat-prose" aria-label={`${name} call`}>
+          {all ? input : head}
+        </p>
+      ) : (
+        <pre className="chat-code" tabIndex={0} aria-label={`${name} call`}>
+          {all ? input : head}
+        </pre>
+      )}
       {more && !all ? (
         <button type="button" className="link-btn chat-more" onClick={() => setAll(true)}>
           {more} more lines · Show all
@@ -426,15 +441,22 @@ function Call({ name, input, sub }: { name: string; input: string; sub: boolean 
   );
 }
 
-/** A result: a command's output cut to 10 lines with "Show all"; errors in the danger color. */
-function Output({ name, text, failed, shell }: { name: string; text: string; failed: boolean; shell: boolean }) {
+/** A result: a command's output cut to 10 lines with "Show all". The row's "failed" note is the one red mark. */
+function Output({ name, text, failed, shell, sub = false }: { name: string; text: string; failed: boolean; shell: boolean; sub?: boolean }) {
   const [all, setAll] = useState(false);
   const { head, more } = outputHead(text, 10);
+  const label = `${name} ${failed ? "error" : "result"}`;
   return (
     <div className="chat-code-wrap">
-      <pre className={`chat-code out ${shell ? "cmd" : ""} ${failed ? "bad" : ""}`} tabIndex={0} aria-label={`${name} ${failed ? "error" : "result"}`}>
-        {all ? text : head}
-      </pre>
+      {sub ? (
+        <p className="chat-prose" aria-label={label}>
+          {all ? text : head}
+        </p>
+      ) : (
+        <pre className={`chat-code out ${shell ? "cmd" : ""}`} tabIndex={0} aria-label={label}>
+          {all ? text : head}
+        </pre>
+      )}
       {more && !all ? (
         <button type="button" className="link-btn chat-more" onClick={() => setAll(true)}>
           {more} more lines · Show all
@@ -792,6 +814,14 @@ function Dock({
  * A question or permission prompt, docked above the composer: "reviewer wants to run rm -rf node_modules/.cache"
  * or "reviewer asks" over the question, then the choices in the CLI's own words, the first one primary.
  */
+/** The menu's bare free-text choice ("Type something."): the composer is that path, so it gets no button. */
+const FREE_TEXT = /^(type something|something else)\.?$/i;
+
+/** A home directory in a choice's words as "~", so "…for rm commands in ~/aven/fix-login" fits a phone's row. */
+function homePath(label: string): string {
+  return label.replace(/(^|[\s(])\/(?:home|Users)\/[^/\s]+(?=\/|\s|$)/g, "$1~");
+}
+
 function AskPanel({ state: st, agentLabel, open, onOption }: { state: AgentChatState; agentLabel: string; open: boolean; onOption: (n: number) => void }) {
   const ask = askParts(st.statusDetail);
   return (
@@ -804,26 +834,31 @@ function AskPanel({ state: st, agentLabel, open, onOption }: { state: AgentChatS
           {ask.arg ? <span className="chat-ask-arg">{ask.arg}</span> : null}
         </p>
       ) : (
-        <>
-          <p className="chat-ask-kicker">{agentLabel} asks</p>
-          <p className="chat-ask-q strong">{st.statusDetail || `${agentLabel} is waiting for you.`}</p>
-        </>
+        <p className="chat-ask-q">
+          {st.statusDetail ? (
+            <>
+              <span className="chat-ask-asks">{agentLabel} asks:</span> <strong>{st.statusDetail}</strong>
+            </>
+          ) : (
+            `${agentLabel} is waiting for you.`
+          )}
+        </p>
       )}
       {st.options.length > 0 ? (
         <div className="chat-options">
-          {st.options.map((o, i) => (
+          {st.options.filter((o) => !FREE_TEXT.test(o.label)).map((o, i) => (
             <button
               key={o.number}
               type="button"
               className={`btn chat-option ${i === 0 ? "primary" : ""}`}
-              aria-label={`${o.number}. ${optionLabel(o.label)}`}
+              aria-label={`${o.number}. ${homePath(optionLabel(o.label))}`}
               disabled={!open}
               onClick={() => onOption(o.number)}
             >
               <span className="chat-option-n" aria-hidden>
                 {o.number}
               </span>
-              <span className="chat-option-label">{optionLabel(o.label)}</span>
+              <span className="chat-option-label">{homePath(optionLabel(o.label))}</span>
             </button>
           ))}
         </div>

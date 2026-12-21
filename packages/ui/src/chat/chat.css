@@ -94,7 +94,7 @@
   font-family: var(--font-code); font-size: var(--text-xs); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground);
 }
-.chat-code.bad { color: var(--danger); }
+.chat-prose { margin: 0; max-width: 68ch; font-size: var(--text-sm); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A command's output reads as the terminal printed it: lines kept whole, scrolling sideways. */
 .chat-code.out.cmd { white-space: pre; overflow-wrap: normal; }
 .chat-code:focus-visible, .chat-diff:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -141,7 +141,7 @@
 .chat-ask-q { margin: 0; font-size: var(--text-sm); line-height: 1.45; overflow-wrap: anywhere; }
 .chat-ask-q.strong, .chat-ask-who { font-weight: 600; }
 .chat-ask-arg { font-family: var(--font-code); font-size: var(--text-xs); }
-.chat-ask-kicker { margin: 0; font-size: var(--text-sm); font-weight: 500; color: var(--muted-foreground); }
+.chat-ask-asks { color: var(--muted-foreground); }
 .chat-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .chat .chat-option { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 12px; text-align: left; white-space: normal; font-size: var(--text-sm); }
 .chat-option-n { flex: none; font-variant-numeric: tabular-nums; opacity: 0.8; }
@@ -259,6 +259,7 @@
   .chat .chat-option.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--aven-accent) 18%, var(--surface-elevated)); }
   /* Long output lines scroll sideways instead of wrapping into a column of fragments. */
   .chat-code.out { white-space: pre; overflow-wrap: normal; }
+  .chat .chat-more { min-height: 36px; }
   .chat-compose {
     grid-template-columns: auto 1fr auto; grid-template-areas: "files files files" "attach input send" "mode mode mode";
     align-items: end; gap: 6px 8px; padding: 0; border: 0; background: transparent;

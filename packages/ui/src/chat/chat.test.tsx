@@ -155,8 +155,21 @@ describe("Agent chat view", () => {
       state: { kind: "claude-code", status: AgentStatus.NEEDS_INPUT, sessionId: a.sessionId, statusDetail: "Which way?", options: [{ number: 1, label: "Redirect" }, { number: 2, label: "Keep both" }] },
     });
     const q = await within(chat()!).findByRole("group", { name: /needs your input/ });
-    expect(within(q).getByText("Claude Code asks")).toBeTruthy();
+    expect(q.querySelector(".chat-ask-q")!.textContent).toBe("Claude Code asks: Which way?");
     expect((within(chat()!).getByRole("textbox", { name: /Message/ }) as HTMLTextAreaElement).disabled).toBe(true);
+  });
+
+  it("leaves the bare free-text choice to the composer and shortens home paths in choices", async () => {
+    const { d, a } = seeded();
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    d.setChat(a.id, {
+      state: { kind: "claude-code", status: AgentStatus.NEEDS_INPUT, sessionId: a.sessionId, statusDetail: "Allow Bash: rm x", options: [{ number: 1, label: "Yes" }, { number: 2, label: "Yes, and don't ask again for rm commands in /home/dev/aven/fix-login" }, { number: 3, label: "Type something." }] },
+    });
+    const ask = await within(chat()!).findByRole("group", { name: /needs your input/ });
+    expect(within(ask).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["1. Yes", "2. Yes, and don't ask again for rm commands in ~/aven/fix-login"]);
+    expect((within(chat()!).getByRole("textbox", { name: /Message/ }) as HTMLTextAreaElement).placeholder).toBe("Or type another answer…");
   });
 
   it("types the words after the choice that takes them", async () => {
@@ -359,7 +372,7 @@ describe("Agent chat view", () => {
     const c = within(chat()!);
     // The bubble drops Claude Code's "[Image #1]" mark: the image shows beside it.
     expect(await c.findByText("this is broken")).toBeTruthy();
-    const thumb = c.getByRole("button", { name: "Open Image 1 you sent full size" });
+    const thumb = c.getByRole("button", { name: "Open Your image full size" });
     await waitFor(() => expect(thumb.querySelector("img")?.getAttribute("src")).toMatch(/^blob:/));
     const row = c.getByRole("button", { name: /Read shot.png/ });
     expect(row.textContent).toMatch(/image, 640×400$/);
@@ -368,12 +381,14 @@ describe("Agent chat view", () => {
     expect(d.callsOf("readChatImage")).toHaveLength(2);
 
     fireEvent.click(thumb);
-    const viewer = await screen.findByRole("dialog", { name: "Image 1 you sent" });
-    await waitFor(() => expect(within(viewer).getByRole("img", { name: "Image 1 you sent" })).toBeTruthy());
+    const viewer = await screen.findByRole("dialog", { name: "Your image" });
+    await waitFor(() => expect(within(viewer).getByRole("img", { name: "Your image" })).toBeTruthy());
     expect(within(viewer).getByRole("link", { name: "Save" }).getAttribute("download")).toBe("image-0-1.png");
+    // The Read row's call is only its path: not repeated under the thumbnail.
+    expect(c.queryByLabelText("Read call")).toBeNull();
     expect(within(viewer).getByRole("link", { name: "Open original" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Image 1 you sent" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Your image" })).toBeNull());
     // Fetched once per image.
     expect(d.callsOf("readChatImage")).toHaveLength(2);
   });

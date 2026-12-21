@@ -1,9 +1,25 @@
 # Agent chat view
 
-Status: 2026-12-14. An agent session shown as a conversation instead of a
+Status: 2026-12-21. An agent session shown as a conversation instead of a
 terminal, for Claude Code and Codex agents. Built for the phone (the web
-client over Tailscale), where driving a TUI is hard; on desktop it is an
-option on the agent tab.
+client over Tailscale), where driving a TUI is hard, and the default view of
+those agents on every device since.
+
+## Chat or terminal
+
+- An agent tab opens as the chat on desktop and phone. A **Chat | Terminal**
+  switch at the top-right of the agent's pane (one per visible pane in a
+  split) flips it; plain shells and other kinds have no chat and no switch.
+- The choice is per session and per device: a tab switched to the terminal
+  stays the terminal across reloads (localStorage `aven.agentViews`, only
+  terminal choices are kept). A worktree view drops the entries of its
+  sessions that are gone; past 200 entries the oldest go.
+- Both views stay mounted: the terminal keeps its stream while the chat
+  shows. Hidden, it sends no size, so it never takes the PTY; shown again it
+  claims the PTY at its own size, as any shown terminal does.
+- Focus follows the switch: the chat's composer (not on touch screens,
+  where focus opens the keyboard) or the terminal. A chat shown counts as
+  watching the agent, like its terminal, so notices skip it.
 
 ## Same session, not a copy
 

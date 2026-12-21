@@ -37,6 +37,7 @@ import {
   type Pending,
 } from "./model.js";
 import { setAgentView } from "./viewMode.js";
+import { useShownSession } from "../watching.js";
 import "./chat.css";
 
 /** Within this many pixels of the end counts as reading the latest. */
@@ -62,6 +63,8 @@ export function ChatView({
   agentLabel: string;
 }) {
   const { data, error, ready, hasOlder, loadOlder, loadingOlder } = useAgentChat(client, agent.id, visible);
+  // The owner watching the chat sees the agent's changes: notices skip it, as for its terminal (watching.ts).
+  useShownSession(agent.sessionId, visible);
   const [pending, setPending] = useState<Pending[]>([]);
   const st = data.state;
   const shown = useMemo(() => blocks(data.messages), [data.messages]);
@@ -180,7 +183,7 @@ export function ChatView({
         onSend={send}
         onStop={() => void type(ESC)}
         onOption={(n) => void type(encode(String(n)))}
-        onTerminal={() => setAgentView(agent.sessionId, "terminal")}
+        onTerminal={() => setAgentView(agent.sessionId, "terminal", agent.worktreeId)}
       />
     </section>
   );
@@ -309,9 +312,11 @@ function Dock({
   const asking = st?.status === AgentStatus.NEEDS_INPUT;
   // A menu in the terminal: Enter there confirms the highlighted choice, so typed text waits until it is answered.
   const choosing = asking && (st?.options.length ?? 0) > 0;
+  // Shown, the composer takes focus; a chat not shown before gets its state a moment later, enabling it.
+  const loaded = Boolean(st);
   useEffect(() => {
     if (focusOnShow && !touch) input.current?.focus();
-  }, [focusOnShow, touch]);
+  }, [focusOnShow, touch, loaded]);
   useEffect(() => {
     if (!st?.draft) setConfirmDraft(false);
   }, [st?.draft]);

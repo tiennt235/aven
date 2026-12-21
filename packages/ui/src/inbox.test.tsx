@@ -73,7 +73,7 @@ describe("Notification inbox", () => {
     // Enter clicks the focused button: the agent's terminal in its worktree.
     fireEvent.click(document.activeElement!);
     expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
-    expect(document.querySelector(`.terminal-pane[data-session="${working.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
+    expect(document.querySelector(`.chat[data-pane-chat="${working.id}"]`)?.hasAttribute("hidden")).toBe(false);
     expect(within(sidebar()).queryByRole("dialog", { name: /^Notifications/ })).toBeNull();
     expect(bell().getAttribute("aria-label")).toBe("Notifications, 1 unread");
   });
@@ -144,7 +144,7 @@ describe("Notification inbox", () => {
       fireEvent.click(bell());
       fireEvent.click(notices()[0]!);
       expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
-      await waitFor(() => expect(document.querySelector(`.terminal-pane[data-session="${working.sessionId}"]`)?.hasAttribute("hidden")).toBe(false));
+      await waitFor(() => expect(document.querySelector(`.chat[data-pane-chat="${working.id}"]`)?.hasAttribute("hidden")).toBe(false));
       act(() => d.setAgentStatus(working.id, AgentStatus.WORKING, ""));
       act(() => d.setAgentStatus(working.id, AgentStatus.NEEDS_INPUT, "Allow Bash: ls"));
       act(() => d.setAgentStatus(working.id, AgentStatus.IDLE, "Done."));

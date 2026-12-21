@@ -245,7 +245,7 @@ describe("machines UI", () => {
 
     fireEvent.click(within(row).getByRole("button", { name: /^Open / }));
     expect(await screen.findByRole("heading", { name: "perf" })).toBeTruthy();
-    expect(document.querySelector(`.terminal-pane[data-session="${remote.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
+    expect(document.querySelector(`.chat[data-pane-chat="${remote.id}"]`)?.hasAttribute("hidden")).toBe(false);
     // The terminal attached through the host to the remote daemon.
     await waitFor(() => expect(build.callsOf("attachSession")).toEqual([expect.objectContaining({ sessionId: remote.sessionId })]));
     expect(host.callsOf("attachSession")).toHaveLength(0);

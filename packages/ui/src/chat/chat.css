@@ -4,6 +4,13 @@
 .chat { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--background); }
 .chat[hidden] { display: none; }
 
+/* Chat | Terminal (ViewSwitch.tsx): the segmented control with an icon per option. In a worktree pane it floats
+   at the pane's top-right corner, clear of the scrollbar, over the chat or the terminal. */
+.view-switch label { gap: 5px; }
+.pane-view-switch { position: absolute; top: 8px; right: 16px; z-index: 3; box-shadow: var(--shadow-pop); }
+/* Scrolled to the top, the first message starts below the switch. */
+.pane-view-switch ~ .chat .chat-log { padding-top: 48px; }
+
 .chat-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 /* Bottom-anchored: a short conversation sits on the dock, as a reply thread does. */
 .chat-log {
@@ -98,6 +105,9 @@
 
 /* Phones: thumb-sized targets, 16px input (iOS zooms below it), the safe area under the dock. */
 @media (max-width: 720px) {
+  .pane-view-switch { top: 6px; right: 12px; }
+  .pane-view-switch label { min-height: 36px; }
+  .pane-view-switch ~ .chat .chat-log { padding-top: 56px; }
   .chat-log { padding: 12px 12px 8px; }
   .chat-msg .asst-md, .chat-bubble { font-size: var(--text-md); }
   .chat-bubble { max-width: 88%; }

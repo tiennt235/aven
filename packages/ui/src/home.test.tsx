@@ -66,7 +66,7 @@ describe("Home", () => {
     await waitFor(() => expect(document.querySelector(".worktree-view:not([hidden]) > h1")?.textContent).toBe("fix-login"));
     const tab = within(screen.getByRole("tablist", { name: "Terminals" })).getByRole("tab", { selected: true });
     expect(tab.closest(".tab")).toBeTruthy();
-    expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
+    expect(document.querySelector(`.chat[data-pane-chat="${waiting.id}"]`)?.hasAttribute("hidden")).toBe(false);
 
     // Back Home: 2 opens the PR in the worktree's context panel.
     fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));

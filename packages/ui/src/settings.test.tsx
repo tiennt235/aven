@@ -245,7 +245,7 @@ describe("Agents › Settings (templates)", () => {
     expect(d.callsOf("saveAgentProfile")).toMatchObject([{ create: true }]);
   });
 
-  it("starts an agent with a profile from the worktree menu and shows its terminal", async () => {
+  it("starts an agent with a profile from the worktree menu and shows its tab", async () => {
     const { d, wt } = seeded();
     start(d);
     fireEvent.click(await within(sidebar()).findByText("main"));
@@ -264,9 +264,9 @@ describe("Agents › Settings (templates)", () => {
     const req = d.callsOf("startAgent")[0] as StartAgentRequest;
     expect(req).toMatchObject({ worktreeId: wt.id, profile: "reviewer", prompt: "Review the last commit" });
     const agent = [...d.agents.values()].find((a) => a.prompt === "Review the last commit")!;
-    // The new agent's terminal tab is the selected one.
+    // The new agent's tab is the selected one, showing its chat.
     await waitFor(() => {
-      expect(document.querySelector(`.terminal-pane[data-session="${agent.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
+      expect(document.querySelector(`.chat[data-pane-chat="${agent.id}"]`)?.hasAttribute("hidden")).toBe(false);
     });
     // Its tab is named after the profile.
     expect(screen.getByRole("tab", { name: /reviewer/, selected: true })).toBeTruthy();

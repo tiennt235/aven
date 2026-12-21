@@ -61,7 +61,7 @@ export function showSession(sessionId: string): () => void {
   };
 }
 
-/** TerminalPane: this session counts as shown while its pane is visible. */
+/** TerminalPane and ChatView: this session counts as shown while its pane is visible. */
 export function useShownSession(sessionId: string, visible: boolean): void {
   useEffect(() => (visible ? showSession(sessionId) : undefined), [sessionId, visible]);
 }

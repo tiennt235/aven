@@ -1,4 +1,4 @@
-import { GitCompareArrows, MessageSquare, PanelRight, SquareTerminal, X } from "lucide-react";
+import { GitCompareArrows, PanelRight, SquareTerminal, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { StatusBadge, StatusMark } from "./primitives/StatusBadge.js";
@@ -27,7 +27,8 @@ import type { Store, StoreState } from "./store.js";
 import { TerminalPane } from "./TerminalPane.js";
 import { ChatView } from "./chat/ChatView.js";
 import { chatSupported } from "./chat/model.js";
-import { agentView, setAgentView, useAgentViews } from "./chat/viewMode.js";
+import { agentView, pruneAgentViews, setAgentView, useAgentViews, type AgentView } from "./chat/viewMode.js";
+import { ViewSwitch } from "./chat/ViewSwitch.js";
 import { useAction } from "./useAction.js";
 import { DRAWER_QUERY, isMac, useMedia } from "./nav.js";
 import { formatKeys } from "./shortcuts.js";
@@ -160,11 +161,17 @@ export function WorktreeView({
   });
   const narrow = useMedia(DRAWER_QUERY);
   useAgentViews();
-  /** Whether an agent tab shows its chat (a Claude Code or Codex agent; the default on phones). */
+  /** Whether an agent tab shows its chat (a Claude Code or Codex agent: the default on every device). */
   const chatOn = (s: Session | undefined) => {
     const a = s?.agentId ? state.agents.get(s.agentId) : undefined;
-    return Boolean(s && a && chatSupported(a.kind) && agentView(s.id, narrow) === "chat");
+    return Boolean(s && a && chatSupported(a.kind) && agentView(s.id) === "chat");
   };
+  // Sessions that went away take their Chat | Terminal choice with them.
+  const liveIds = all.map((s) => s.id).join(" ");
+  const sessionsListed = state.listed.has("sessions");
+  useEffect(() => {
+    if (sessionsListed) pruneAgentViews(worktree.id, new Set(liveIds.split(" ").filter(Boolean)));
+  }, [sessionsListed, liveIds, worktree.id]);
   // A tab hidden in this window goes back where it spawned when shown: beside its parent when that is shown here
   // (placeChild, oldest first, so Show all restores [P | (C1 / C2 / C3)]), else in the focused group. It is not new:
   // no New mark, no announcement.
@@ -237,8 +244,9 @@ export function WorktreeView({
   const pendingFocus = useRef<TabKey | null>(null);
   const focusKey = (k: TabKey) => {
     const pane = [...(rootEl.current?.querySelectorAll<HTMLElement>("[data-pane]") ?? [])].find((el) => el.dataset.pane === k);
-    // An agent tab showing its chat: its composer (not on touch screens, where focus opens the keyboard).
-    const chat = pane?.querySelector<HTMLElement>(".chat:not([hidden])");
+    // An agent tab showing its chat (beside its terminal, in the same pane host): its composer (not on touch
+    // screens, where focus opens the keyboard).
+    const chat = pane?.parentElement?.querySelector<HTMLElement>(":scope > .chat:not([hidden])");
     const coarse = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
     const target = chat ? (coarse ? tabButton(k) : chat.querySelector<HTMLElement>("textarea") ?? tabButton(k)) : (pane?.querySelector<HTMLElement>("textarea") ?? tabButton(k));
     target?.focus();
@@ -256,6 +264,15 @@ export function WorktreeView({
   });
   const focusPane = (k: TabKey | null | undefined) => {
     if (k) pendingFocus.current = k;
+  };
+  /**
+   * The pane's Chat | Terminal switch: the shown side takes focus (the composer, not on touch screens where focus
+   * opens the keyboard; the terminal). The terminal stays attached either way, and hidden it sends no size.
+   */
+  const switchView = (s: Session, v: AgentView) => {
+    setAgentView(s.id, v, worktree.id);
+    const coarse = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
+    if (v === "terminal" || !coarse) focusPane(sessionKey(s.id));
   };
   const tabButton = (k: TabKey) =>
     [...(rootEl.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].find((el) => el.dataset.tab === k)?.querySelector<HTMLElement>('[role="tab"]') ?? null;
@@ -515,21 +532,6 @@ export function WorktreeView({
           {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
           {unseen.has(k) ? <span className="tab-new-mark" aria-hidden /> : null}
         </button>
-        {selected && agent && chatSupported(agent.kind) ? (
-          <button
-            type="button"
-            className="tab-view"
-            data-on={chatOn(s) ? "" : undefined}
-            aria-label={chatOn(s) ? `Show ${labelOf(s)} as a terminal` : `Show ${labelOf(s)} as a chat`}
-            title={chatOn(s) ? "Show terminal" : "Show as chat"}
-            onClick={() => {
-              setAgentView(s.id, chatOn(s) ? "terminal" : "chat");
-              focusPane(k);
-            }}
-          >
-            <Icon icon={chatOn(s) ? SquareTerminal : MessageSquare} />
-          </button>
-        ) : null}
         <button
           type="button"
           className="tab-close"
@@ -758,8 +760,18 @@ export function WorktreeView({
       render: (visible: boolean, focused: boolean) => {
         const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
         const chat = chatOn(s);
+        const switchable = Boolean(agent && chatSupported(agent.kind));
         return (
           <>
+            {switchable && shownView && visible ? (
+              <ViewSwitch
+                className="pane-view-switch"
+                name={s.id}
+                label={`Show ${labelOf(s)} as`}
+                value={chat ? "chat" : "terminal"}
+                onChange={(v) => switchView(s, v)}
+              />
+            ) : null}
             <TerminalPane
               client={state.client}
               session={s}
@@ -769,7 +781,7 @@ export function WorktreeView({
               onDistill={onDistill ? (text) => onDistill(text, s.id) : undefined}
               onAskAven={onAskAven ? (text) => onAskAven(text, s.id) : undefined}
             />
-            {agent && chatSupported(agent.kind) ? (
+            {agent && switchable ? (
               <ChatView client={state.client} agent={agent} visible={shownView && visible && chat} focusOnShow={shownView && focused} agentLabel={labelOf(s)} />
             ) : null}
           </>

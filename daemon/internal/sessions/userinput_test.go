@@ -26,6 +26,15 @@ func TestUserInputTracksDrafts(t *testing.T) {
 	if at, _, _ := m.UserInput(s.Id); !at.IsZero() {
 		t.Fatal("escape sequences counted as typing")
 	}
+	// The terminal's own replies to an agent's queries are not typing
+	// either: xterm.js answers Claude Code's version query (ESC [>0q) with a
+	// DCS string, its primary device attributes with CSI, a colour with OSC.
+	if err := m.WriteUser(s.Id, []byte("\x1bP>|xterm.js(6.1.0)\x1b\\\x1b[?1;2c\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b_Gi=1;OK\x1b\\")); err != nil {
+		t.Fatal(err)
+	}
+	if at, _, _ := m.UserInput(s.Id); !at.IsZero() {
+		t.Fatal("a terminal reply counted as typing")
+	}
 	for _, c := range []struct {
 		in    string
 		draft bool

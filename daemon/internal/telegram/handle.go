@@ -559,6 +559,8 @@ type optionPayload struct {
 	Agent string `json:"agent"`
 	Num   int    `json:"num"`
 	Label string `json:"label"`
+	// Keys picks it (chat.Option.Keys); empty in older callbacks: the number.
+	Keys []byte `json:"keys,omitempty"`
 }
 
 // pressOption types a prompt's choice when the agent still waits.
@@ -579,7 +581,11 @@ func (s *Service) pressOption(ctx context.Context, api *API, q *CallbackQuery, p
 		return
 	}
 	s.audit(q.From.ID, "chose option", "agent", p.Agent, "option", p.Num)
-	if err := s.write(ctx, a.GetSessionId(), []byte(strconv.Itoa(p.Num))); err != nil {
+	keys := p.Keys
+	if len(keys) == 0 {
+		keys = []byte(strconv.Itoa(p.Num))
+	}
+	if err := s.write(ctx, a.GetSessionId(), keys); err != nil {
 		_ = api.AnswerCallbackQuery(ctx, q.ID, clip("Could not type: "+err.Error(), 180))
 		return
 	}

@@ -341,7 +341,7 @@ func (n *notifier) buttons(ctx context.Context, chat int64, a *avenv1.Agent, kin
 		for _, o := range parseOptions(tailLines(tail, 15)) {
 			row = append(row, Button{
 				Text:         strconv.Itoa(o.Num) + ". " + clip(o.Label, 28),
-				CallbackData: s.callback(ctx, chat, "option", optionPayload{Agent: a.GetId(), Num: o.Num, Label: o.Label}),
+				CallbackData: s.callback(ctx, chat, "option", optionPayload{Agent: a.GetId(), Num: o.Num, Label: o.Label, Keys: o.Keys}),
 			})
 		}
 		// Long labels: one option a row.

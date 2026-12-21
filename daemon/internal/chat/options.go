@@ -6,10 +6,13 @@ import (
 	"strings"
 )
 
-// Option is one choice of a numbered prompt on an agent's screen.
+// Option is one choice of a prompt on an agent's screen.
 type Option struct {
 	Num   int
 	Label string
+	// Keys typed into the terminal pick it: the number for a numbered
+	// prompt, arrow keys from the cursor then Enter for a cursor menu.
+	Keys []byte
 }
 
 var optionRE = regexp.MustCompile(`^\s*(?:[❯>›→▶]\s*)?(\d)[.)]\s+(.+?)\s*$`)
@@ -50,7 +53,81 @@ func ParseOptions(text string) []Option {
 	if len(best) > 9 {
 		return nil
 	}
+	for i := range best {
+		best[i].Keys = []byte(strconv.Itoa(best[i].Num))
+	}
+	if best == nil {
+		return parseMenu(text)
+	}
 	return best
+}
+
+var (
+	cursorRE = regexp.MustCompile(`^(\s*[❯>›]\s+)(\S.*?)\s*$`)
+	// The hint under a select menu, such as Claude Code's "enter to
+	// confirm · esc to cancel".
+	confirmRE = regexp.MustCompile(`(?i)\benter to (confirm|select)`)
+)
+
+// parseMenu finds an unnumbered select menu, such as Claude Code's "Trust
+// this folder?" ("❯ No, exit" / "  Yes, I trust this folder"), followed
+// within three lines by an "enter to confirm" hint: the run of lines at
+// the cursor line's text column, one of them the cursor's. Number keys do
+// nothing there, so each option's Keys move the cursor and press Enter.
+func parseMenu(text string) []Option {
+	lines := strings.Split(text, "\n")
+	for c := len(lines) - 1; c >= 0; c-- {
+		m := cursorRE.FindStringSubmatch(lines[c])
+		if m == nil {
+			continue
+		}
+		col := len([]rune(m[1]))
+		item := func(l string) (string, bool) {
+			r := []rune(l)
+			if len(r) <= col || strings.TrimSpace(string(r[:col])) != "" || r[col] == ' ' {
+				return "", false
+			}
+			return strings.TrimSpace(string(r[col:])), true
+		}
+		first, last := c, c
+		for first > 0 {
+			if _, ok := item(lines[first-1]); !ok {
+				break
+			}
+			first--
+		}
+		for last < len(lines)-1 {
+			if _, ok := item(lines[last+1]); !ok {
+				break
+			}
+			last++
+		}
+		n := last - first + 1
+		if n < 2 || n > 9 {
+			return nil
+		}
+		hint := false
+		for j := last + 1; j < len(lines) && j <= last+3; j++ {
+			hint = hint || confirmRE.MatchString(lines[j])
+		}
+		if !hint {
+			return nil
+		}
+		out := make([]Option, 0, n)
+		for i := first; i <= last; i++ {
+			label := m[2]
+			if i != c {
+				label, _ = item(lines[i])
+			}
+			move, arrow := i-c, "\x1b[B"
+			if move < 0 {
+				move, arrow = -move, "\x1b[A"
+			}
+			out = append(out, Option{Num: i - first + 1, Label: label, Keys: []byte(strings.Repeat(arrow, move) + "\r")})
+		}
+		return out
+	}
+	return nil
 }
 
 // lastLines is the last n lines of s, without trailing blank lines.

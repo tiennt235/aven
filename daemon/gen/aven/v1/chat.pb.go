@@ -360,12 +360,18 @@ func (x *ChatMessage) GetImages() []*ChatImage {
 	return nil
 }
 
-// A numbered choice the agent shows while it needs input (a permission
-// prompt, a question). Typing number into the terminal picks it.
+// A choice the agent shows while it needs input (a permission prompt, a
+// question, a select menu such as Claude Code's "Trust this folder?").
 type ChatOption struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Number        uint32                 `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
-	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its place in the list, 1 first; typing it picks a numbered prompt's
+	// option.
+	Number uint32 `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	Label  string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	// What to type into the terminal to pick it: the number for a numbered
+	// prompt, arrow keys from the cursor then Enter for a menu without
+	// numbers. Empty from older daemons: type the number.
+	Keys          []byte `protobuf:"bytes,3,opt,name=keys,proto3" json:"keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -414,6 +420,13 @@ func (x *ChatOption) GetLabel() string {
 	return ""
 }
 
+func (x *ChatOption) GetKeys() []byte {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
 type AgentChatState struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	AgentId      string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
@@ -426,7 +439,7 @@ type AgentChatState struct {
 	// WORKING: what it does now, the last tool call still running, else
 	// empty.
 	Step string `protobuf:"bytes,6,opt,name=step,proto3" json:"step,omitempty"`
-	// NEEDS_INPUT: the numbered choices on its screen, if any.
+	// NEEDS_INPUT: the choices on its screen, if any.
 	Options []*ChatOption `protobuf:"bytes,7,rep,name=options,proto3" json:"options,omitempty"`
 	// Text typed into the terminal and not sent yet (from what clients
 	// typed: after the last Enter, Ctrl-C or Ctrl-U). Sending from the chat
@@ -1158,11 +1171,12 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"\x04tool\x18\x04 \x01(\v2\x11.aven.v1.ChatToolR\x04tool\x12\x1c\n" +
 	"\n" +
 	"at_unix_ms\x18\x05 \x01(\x03R\batUnixMs\x12*\n" +
-	"\x06images\x18\x06 \x03(\v2\x12.aven.v1.ChatImageR\x06images\":\n" +
+	"\x06images\x18\x06 \x03(\v2\x12.aven.v1.ChatImageR\x06images\"N\n" +
 	"\n" +
 	"ChatOption\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x14\n" +
-	"\x05label\x18\x02 \x01(\tR\x05label\"\xb9\x03\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
+	"\x04keys\x18\x03 \x01(\fR\x04keys\"\xb9\x03\n" +
 	"\x0eAgentChatState\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12,\n" +

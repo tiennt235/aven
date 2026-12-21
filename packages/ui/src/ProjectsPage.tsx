@@ -5,7 +5,7 @@ import type { MachineEntry } from "./fleet.js";
 import { useAddProject } from "./addProject/context.js";
 import { useOpenProjectSetup } from "./create/ProjectSetup.js";
 import { IconButton } from "./primitives/IconButton.js";
-import { ProjectIcon } from "./projectIcon/index.js";
+import { iconOf, ProjectIcon } from "./projectIcon/index.js";
 import { Icon, ICON } from "./icons.js";
 import { statusLabel, worktreeBranch, worktreeLabel } from "./model.js";
 import { projectWorktrees, sortedProjects } from "./nav.js";
@@ -159,7 +159,7 @@ function ProjectRows({
             <span className={`caret ${open ? "open" : ""}`} aria-hidden>
               <Icon icon={ChevronRight} size={ICON.sm} />
             </span>
-            <ProjectIcon name={p.name} originUrl={p.originUrl} />
+            <ProjectIcon {...iconOf(p)} />
             {p.name}
           </button>
         </td>
@@ -195,7 +195,7 @@ function ProjectRows({
               onClick={() => onGraph(machine, p.id)}
             />
           ) : null}
-          <IconButton icon={Settings2} label={`${p.name} settings (setup script)`} onClick={() => openSetup(machine, p.id)} />
+          <IconButton icon={Settings2} label={`${p.name} settings`} onClick={() => openSetup(machine, p.id, "general")} />
         </td>
       </tr>
       {open

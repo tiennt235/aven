@@ -111,7 +111,8 @@ export function restoreView(v: unknown): View | null {
     case "worktree":
       return typeof o.worktreeId === "string" && o.worktreeId ? { kind: "worktree", worktreeId: o.worktreeId } : null;
     case "graph":
-      return typeof o.projectId === "string" && o.projectId ? { kind: "graph", projectId: o.projectId } : null;
+    case "project":
+      return typeof o.projectId === "string" && o.projectId ? { kind: o.kind, projectId: o.projectId } : null;
     default:
       return null;
   }

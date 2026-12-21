@@ -21,7 +21,8 @@ import { workerStatus } from "./orchestration/Workers.js";
 import { visibleEntries, workerRunning, worktreeTree } from "./orchestration/nesting.js";
 import { describeError } from "./errors.js";
 import { connectFailed, HOST, remoteLink, type RemoteLink } from "./fleet.js";
-import { ProjectIcon } from "./projectIcon/index.js";
+import { githubRepoUrl, iconOf, ProjectIcon } from "./projectIcon/index.js";
+import { useOpenUrl } from "./openUrl.js";
 import { useAddProject } from "./addProject/context.js";
 import { useOpenProjectSetup } from "./create/ProjectSetup.js";
 import { Icon, ICON } from "./icons.js";
@@ -269,8 +270,7 @@ function RailProjects({ state, view, machineName, onView }: { state: StoreState;
         return (
           <li key={p.id}>
             <RailProject
-              name={p.name}
-              originUrl={p.originUrl}
+              project={p}
               active={current === p.id}
               disabled={!main}
               onClick={() => main && onView({ kind: "worktree", worktreeId: main.id })}
@@ -282,7 +282,8 @@ function RailProjects({ state, view, machineName, onView }: { state: StoreState;
   );
 }
 
-function RailProject({ name, originUrl, active, disabled, onClick }: { name: string; originUrl: string; active: boolean; disabled: boolean; onClick: () => void }) {
+function RailProject({ project, active, disabled, onClick }: { project: Project; active: boolean; disabled: boolean; onClick: () => void }) {
+  const name = project.name;
   const { anchorProps, tooltip } = useTooltip<HTMLButtonElement>(name, false);
   return (
     <>
@@ -295,7 +296,7 @@ function RailProject({ name, originUrl, active, disabled, onClick }: { name: str
         disabled={disabled}
         onClick={onClick}
       >
-        <ProjectIcon name={name} originUrl={originUrl} size={ICON.lg} />
+        <ProjectIcon {...iconOf(project)} size={ICON.lg} />
       </button>
       {tooltip}
     </>
@@ -597,6 +598,64 @@ function ProjectTree({
   );
 }
 
+/**
+ * The project row while renaming (Rename… in its menu): the icon and a name field in the row's place. Enter or
+ * leaving the field saves a changed name, Escape puts the old one back; onDone gets the error, if any.
+ */
+function ProjectRename({ store, project, onDone, onError }: { store: Store; project: Project; onDone: () => void; onError: (error: string | null) => void }) {
+  const [value, setValue] = useState(project.name);
+  const busy = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  /** viaEnter: a refused save takes focus back for another try; leaving the field never pulls focus back. */
+  const finish = async (save: boolean, viaEnter = false) => {
+    if (busy.current) return;
+    const name = value.trim();
+    if (!save || !name || name === project.name) return (onError(null), onDone());
+    busy.current = true;
+    try {
+      await store.updateProject(project.id, { name });
+      onError(null);
+      onDone();
+    } catch (e) {
+      // The field stays open with what was typed; Escape gives up.
+      busy.current = false;
+      onError(`Could not rename ${project.name}: ${describeError(e)}`);
+      if (viaEnter) input.current?.focus();
+    }
+  };
+  return (
+    <form
+      className="nav-row project renaming"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void finish(true, true);
+      }}
+    >
+      <span className="caret" aria-hidden />
+      <ProjectIcon {...iconOf(project)} />
+      <input
+        ref={input}
+        className="input rename-input"
+        aria-label={`New name for ${project.name}`}
+        value={value}
+        maxLength={100}
+        spellCheck={false}
+        autoFocus
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => void finish(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            void finish(false);
+          }
+        }}
+      />
+    </form>
+  );
+}
+
 function ProjectNode({
   store,
   state,
@@ -646,6 +705,12 @@ function ProjectNode({
   const [creating, setCreating] = useState(false);
   const [projectMenu, setProjectMenu] = useState<{ x: number; y: number; row: HTMLElement } | null>(null);
   const openSetup = useOpenProjectSetup();
+  const openUrl = useOpenUrl();
+  const github = githubRepoUrl(project.originUrl);
+  /** Rename…: the row turns into a name field until Enter, Escape or leaving it. */
+  const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const rowRef = useRef<HTMLButtonElement>(null);
   const [stopError, setStopError] = useState<string | null>(null);
   // Workers' worktrees sit under the worktree whose agent started them (orchestration/nesting.ts).
   const tree = worktreeTree(state, project.id);
@@ -676,7 +741,19 @@ function ProjectNode({
   return (
     <li data-project={project.id} className={`project-item ${moving ? "dragging" : ""} ${drag?.item.kind === "project" ? lineAt(project.id) : ""}`}>
       <div className="project-row">
+        {renaming ? (
+          <ProjectRename
+            store={store}
+            project={project}
+            onError={setRenameError}
+            onDone={() => {
+              setRenaming(false);
+              requestAnimationFrame(() => rowRef.current?.focus());
+            }}
+          />
+        ) : (
         <button
+          ref={rowRef}
           type="button"
           className="nav-row project"
           data-rk={`p:${project.id}`}
@@ -700,9 +777,10 @@ function ProjectNode({
           <span className={`caret ${open ? "open" : ""}`} aria-hidden>
             <Icon icon={ChevronRight} size={ICON.sm} />
           </span>
-          <ProjectIcon name={project.name} originUrl={project.originUrl} />
+          <ProjectIcon {...iconOf(project)} />
           <span className="grow ellipsis">{project.name}</span>
         </button>
+        )}
         <IconButton
           icon={Waypoints}
           label={`${project.name} graph`}
@@ -718,6 +796,11 @@ function ProjectNode({
           onClick={() => setCreating(true)}
         />
       </div>
+      {renameError ? (
+        <p className="form-error indent" role="alert">
+          {renameError}
+        </p>
+      ) : null}
       {creating ? (
         <NewWorktreeModal
           store={store}
@@ -806,7 +889,11 @@ function ProjectNode({
             New worktree…
           </MenuItem>
           <MenuItem onClick={() => (setProjectMenu(null), onView({ kind: "graph", projectId: project.id }))}>Open graph</MenuItem>
-          <MenuItem onClick={() => (setProjectMenu(null), openSetup(machine, project.id))}>Setup script…</MenuItem>
+          <MenuItem disabled={!connected} onClick={() => (setProjectMenu(null), setRenameError(null), setRenaming(true))}>
+            Rename…
+          </MenuItem>
+          <MenuItem onClick={() => (setProjectMenu(null), openSetup(machine, project.id, "general"))}>Project settings…</MenuItem>
+          {github ? <MenuItem onClick={() => (setProjectMenu(null), openUrl(github))}>Open on GitHub</MenuItem> : null}
           <MenuItem disabled={!onCopyPath} onClick={() => (setProjectMenu(null), onCopyPath?.(project.path), projectMenu.row.focus())}>
             Copy path
           </MenuItem>

@@ -370,7 +370,7 @@ export function OpenUrlButton({ onClick, label = "Open" }: { onClick: () => void
  * clipboard took it, or stays Copy in danger named "Not copied" when it refused, beside the app's toast (the
  * terminal link menu's Copy works the same way).
  */
-export function CopyUrlButton({ url, onCopyUrl }: { url: string; onCopyUrl: CopyUrl }) {
+export function CopyUrlButton({ url, onCopyUrl, label = "Copy URL" }: { url: string; onCopyUrl: CopyUrl; label?: string }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   useEffect(() => {
     if (!copied) return;
@@ -382,7 +382,7 @@ export function CopyUrlButton({ url, onCopyUrl }: { url: string; onCopyUrl: Copy
       <IconButton
         icon={copied === "yes" ? Check : Copy}
         iconSize={ICON.sm}
-        label={copied === "yes" ? "Copied" : copied === "failed" ? "Not copied" : "Copy URL"}
+        label={copied === "yes" ? "Copied" : copied === "failed" ? "Not copied" : label}
         className={copied === "yes" ? "copied" : copied === "failed" ? "copy-failed" : ""}
         onClick={() =>
           // A copy that throws at once (no clipboard) is a failure too.
@@ -393,7 +393,7 @@ export function CopyUrlButton({ url, onCopyUrl }: { url: string; onCopyUrl: Copy
         }
       />
       <span className="sr-only" role="status">
-        {copied === "yes" ? "Copied" : copied === "failed" ? "Could not copy the URL" : ""}
+        {copied === "yes" ? "Copied" : copied === "failed" ? `Could not copy the ${label === "Copy URL" ? "URL" : label.replace(/^Copy /, "")}` : ""}
       </span>
     </>
   );

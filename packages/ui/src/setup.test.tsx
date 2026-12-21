@@ -102,8 +102,9 @@ describe("Setup script", () => {
     d.setupMarkers.set(p.id, ["go.mod"]);
     start(d);
     openPage("Projects");
-    fireEvent.click(await within(main()).findByRole("button", { name: "aven settings (setup script)" }));
-    let dialog = screen.getByRole("dialog", { name: "aven settings" });
+    fireEvent.click(await within(main()).findByRole("button", { name: "aven settings" }));
+    await within(main()).findByRole("heading", { name: "aven settings", level: 1 });
+    let dialog = within(main()).getByRole("region", { name: "Setup script" });
     expect(await within(dialog).findByText("None")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create setup script" }));
     const editor = within(dialog).getByRole("textbox", { name: "Setup script" }) as HTMLTextAreaElement;
@@ -118,12 +119,12 @@ describe("Setup script", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove script" }));
     expect(await within(dialog).findByRole("button", { name: "Create setup script" })).toBeTruthy();
     expect(d.projects.get(p.id)?.setupScript).toBe("");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }));
 
     // A committed script: read-only, with a note.
     d.repoSetup.set(p.id, "#!/bin/sh\nnpm ci\n");
-    fireEvent.click(within(main()).getByRole("button", { name: "aven settings (setup script)" }));
-    dialog = screen.getByRole("dialog", { name: "aven settings" });
+    openPage("Projects");
+    fireEvent.click(await within(main()).findByRole("button", { name: "aven settings" }));
+    dialog = await within(main()).findByRole("region", { name: "Setup script" });
     expect(await within(dialog).findByText("From .aven/setup.sh in the repo")).toBeTruthy();
     expect(within(dialog).getByLabelText(".aven/setup.sh").textContent).toBe("#!/bin/sh\nnpm ci\n");
     expect(within(dialog).queryByRole("textbox")).toBeNull();

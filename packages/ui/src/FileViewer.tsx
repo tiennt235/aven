@@ -346,7 +346,7 @@ export function FileViewer({
 }
 
 /** Finder, Explorer or the file manager, by platform. */
-function revealLabel(): string {
+export function revealLabel(): string {
   if (isMac()) return "Show in Finder";
   if (typeof navigator !== "undefined" && /Win/i.test(navigator.platform)) return "Show in Explorer";
   return "Show in folder";

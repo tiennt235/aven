@@ -39,7 +39,9 @@ export type View =
   | { kind: "settings"; section?: string; seq?: number }
   | { kind: "worktree"; worktreeId: string }
   /** One project's graph: its worktrees, what runs in them and the workers between them (graph/). */
-  | { kind: "graph"; projectId: string };
+  | { kind: "graph"; projectId: string }
+  /** One project's settings (projectSettings/): section scrolls to it ("general", "repository", "worktrees", "danger"; a new seq each time). */
+  | { kind: "project"; projectId: string; section?: string; seq?: number };
 
 /** The four sidebar destinations, in Cmd/Ctrl+1..4 order. */
 export const destinations = ["home", "projects", "agents", "knowledge"] as const;
@@ -57,6 +59,7 @@ export function destinationOf(v: View): Destination | null {
       return "agents";
     case "worktree":
     case "graph":
+    case "project":
       return "projects";
     default:
       return null;

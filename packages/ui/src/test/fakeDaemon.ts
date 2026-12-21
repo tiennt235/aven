@@ -187,6 +187,8 @@ export interface FakeDaemonOptions {
  */
 export class FakeDaemon {
   readonly projects = new Map<string, Project>();
+  /** list_branches per project id; default ["main"]. */
+  readonly branches = new Map<string, string[]>();
   readonly worktrees = new Map<string, Worktree>();
   readonly sessions = new Map<string, Session>();
   readonly agents = new Map<string, Agent>();
@@ -1187,6 +1189,32 @@ export class FakeDaemon {
       }
       case "getProjectSetup":
         return { case: "projectSetup", value: this.projectSetup(x.value.projectId) };
+      case "updateProject": {
+        const r = x.value;
+        const p = this.projects.get(r.projectId);
+        if (!p) throw new Fail(ErrorCode.NOT_FOUND, `project "${r.projectId}" not found`);
+        const name = r.name?.trim();
+        if (r.name !== undefined && !name) throw new Fail(ErrorCode.INVALID_ARGUMENT, "project name is empty");
+        if (name && name.length > 100) throw new Fail(ErrorCode.INVALID_ARGUMENT, "project name is longer than 100 characters");
+        const branches = this.branches.get(p.id) ?? ["main"];
+        if (r.defaultBaseBranch !== undefined && !branches.includes(r.defaultBaseBranch)) {
+          throw new Fail(ErrorCode.INVALID_ARGUMENT, `"${r.defaultBaseBranch}" is not a branch of ${p.path}`);
+        }
+        const next = create(ProjectSchema, {
+          ...p,
+          ...(name !== undefined ? { name } : {}),
+          ...(r.defaultBaseBranch !== undefined ? { defaultBaseBranch: r.defaultBaseBranch } : {}),
+          ...(r.logo !== undefined ? { logo: r.logo } : {}),
+          ...(r.iconColor !== undefined ? { iconColor: r.iconColor } : {}),
+        });
+        this.projects.set(p.id, next);
+        this.emit({ case: "projectUpserted", value: next });
+        return { case: "project", value: next };
+      }
+      case "listBranches": {
+        if (!this.projects.has(x.value.projectId)) throw new Fail(ErrorCode.NOT_FOUND, `project "${x.value.projectId}" not found`);
+        return { case: "branchList", value: { branches: this.branches.get(x.value.projectId) ?? ["main"] } };
+      }
       case "setProjectSetupScript": {
         const p = this.projects.get(x.value.projectId);
         if (!p) throw new Fail(ErrorCode.NOT_FOUND, `project "${x.value.projectId}" not found`);

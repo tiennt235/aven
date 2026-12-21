@@ -302,6 +302,14 @@ if (updateParam) {
 }
 
 // ?daemon=waiting|waiting-error|outdated|failed: the desktop's check of the background service in that state.
+// ?project=<name>: open on that project's settings page (?project=aven&section=worktrees).
+if (params.get("project")) {
+  const p = [...daemon.projects.values()].find((x) => x.name === params.get("project"));
+  if (p) {
+    const view = { kind: "project", projectId: p.id };
+    localStorage.setItem("aven.nav.place", JSON.stringify({ machine: "", view, tabs: {}, lastWorktree: {} }));
+  }
+}
 const daemonParam = params.get("daemon");
 const daemonNotices: Record<string, DaemonNotice> = {
   waiting: { state: "waiting", running: "v0.5.15", bundled: "v0.5.20", terminals: 1, agents: 0 },

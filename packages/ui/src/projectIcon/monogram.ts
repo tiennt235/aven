@@ -10,6 +10,19 @@
  * git@github.com:owner/repo.git form.
  */
 export function githubOwner(url: string | undefined | null): string | null {
+  return githubRepo(url)?.owner ?? null;
+}
+
+/**
+ * The github.com web page of a remote URL ("https://github.com/owner/repo"), or null for any other host or a URL
+ * without a repository. Same forms as githubOwner; a trailing ".git" or "/" is dropped.
+ */
+export function githubRepoUrl(url: string | undefined | null): string | null {
+  const r = githubRepo(url);
+  return r?.repo ? `https://github.com/${r.owner}/${r.repo}` : null;
+}
+
+function githubRepo(url: string | undefined | null): { owner: string; repo: string } | null {
   const s = (url ?? "").trim();
   if (!s) return null;
   let host: string;
@@ -32,8 +45,10 @@ export function githubOwner(url: string | undefined | null): string | null {
     path = scp[2]!;
   }
   if (!/^(?:www\.|ssh\.)?github\.com$/i.test(host)) return null;
-  const m = /^\/?([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})\/[^/]+/.exec(path);
-  return m ? m[1]! : null;
+  const m = /^\/?([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})\/([^/]+)/.exec(path);
+  if (!m) return null;
+  const repo = m[2]!.replace(/\.git$/i, "");
+  return { owner: m[1]!, repo: /^[A-Za-z0-9._-]+$/.test(repo) && repo !== "." && repo !== ".." ? repo : "" };
 }
 
 /**
@@ -73,6 +88,11 @@ export const MONOGRAM_COLORS: readonly MonogramColor[] = [
   { name: "rose", light: { bg: "#f1dbe1", fg: "#6e3043" }, dark: { bg: "#46282f", fg: "#ecc2cd" } },
   { name: "steel", light: { bg: "#dde4e6", fg: "#3a4d55" }, dark: { bg: "#2d383c", fg: "#c5d3d8" } },
 ];
+
+/** A palette entry by its name ("teal"), or undefined. */
+export function monogramColorNamed(color: string | undefined | null): MonogramColor | undefined {
+  return color ? MONOGRAM_COLORS.find((c) => c.name === color) : undefined;
+}
 
 /** The palette entry for a name: FNV-1a of the lowercased name, so it is stable across runs and machines. */
 export function monogramColor(name: string): MonogramColor {

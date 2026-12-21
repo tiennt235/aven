@@ -1,0 +1,52 @@
+/* Project settings (projectSettings/ProjectSettingsPage.tsx, DESIGN.md › Project settings): the Settings form
+   pattern for one project. Only what the shared Settings rules do not cover lives here. */
+
+/* The page title leads with the project's icon, as the sidebar row does (App's main header). */
+.main-header h1 > .project-icon { display: inline-block; vertical-align: -3px; margin-right: var(--space-4); }
+
+/* Help and errors under a field row start in the control column, so they read with the control they explain. */
+.project-settings-page .ps-under { margin: var(--space-2) 0 0 calc(var(--setting-label-w) + 12px); }
+.project-settings-page .ps-under + .setting,
+.project-settings-page .ps-under + .ps-under + .setting { margin-top: var(--space-5); }
+
+/* Read-only rows (Path, Origin, GitHub): label column, the value in the code font, its icon buttons after it. */
+.project-settings-page .ps-fact { min-height: var(--control-h); }
+.project-settings-page .ps-value {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-code); font-size: var(--text-xs); color: var(--foreground);
+}
+.project-settings-page a.ps-value { color: var(--aven-accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.project-settings-page a.ps-value:hover { text-decoration-thickness: 2px; }
+.project-settings-page .ps-actions { display: inline-flex; flex: none; align-items: center; gap: var(--space-2); }
+.project-settings-page .ps-name .ps-actions { gap: var(--space-4); }
+
+/* Logo: a radio group of 32px tiles, each the 24px icon it gives; the checked one carries a full accent ring. */
+.project-settings-page .ps-logo { align-items: flex-start; }
+.project-settings-page .ps-logo > span:first-child { line-height: var(--control-h); }
+.ps-logo-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); min-width: 0; }
+.logo-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.logo-tile {
+  position: relative; display: grid; place-items: center; width: var(--control-h); height: var(--control-h);
+  border-radius: var(--radius-md); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+/* Automatic and the chosen image stand apart from the tints. */
+.logo-tile.lead + .logo-tile:not(.lead) { margin-left: var(--space-4); }
+.logo-tile > input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.logo-tile:hover { background: var(--surface-hover); }
+.logo-tile:has(input:checked) { background: var(--selected); box-shadow: inset 0 0 0 2px var(--aven-accent); }
+.logo-tile:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.logo-tile:has(input:disabled) { cursor: progress; }
+.logo-picker[aria-busy="true"] .logo-tile { opacity: 0.6; }
+.ps-choose { display: inline-flex; align-items: center; gap: var(--space-3); }
+
+@media (max-width: 720px) {
+  .project-settings-page .ps-under { margin-left: 0; }
+  /* Nine tiles fit a 390px phone on one line without the lead gap. */
+  .logo-tile.lead + .logo-tile:not(.lead) { margin-left: 0; }
+  .project-settings-page .ps-fact { flex-direction: row !important; flex-wrap: wrap; align-items: center !important; }
+  .project-settings-page .ps-fact > span:first-child { width: 100% !important; }
+  .project-settings-page .ps-value { flex: 1 1 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-tile { transition: none; }
+}

@@ -1,2 +1,2 @@
-export { AvatarClientContext, ProjectIcon } from "./ProjectIcon.js";
-export { githubOwner, monogram, monogramColor, MONOGRAM_COLORS } from "./monogram.js";
+export { AvatarClientContext, iconOf, logoUrl, ProjectIcon } from "./ProjectIcon.js";
+export { githubOwner, githubRepoUrl, monogram, monogramColor, monogramColorNamed, MONOGRAM_COLORS } from "./monogram.js";

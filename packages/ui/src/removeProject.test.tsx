@@ -80,7 +80,7 @@ describe("Remove from Aven (sidebar project menu)", () => {
     fireEvent.keyDown(row, { key: "F10", shiftKey: true });
     let menu = screen.getByRole("menu", { name: "Project aven" });
     const items = within(menu).getAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["New worktree…", "Open graph", "Setup script…", "Copy path", "Move up", "Move down", "Remove from Aven…"]);
+    expect(items.map((i) => i.textContent)).toEqual(["New worktree…", "Open graph", "Rename…", "Project settings…", "Copy path", "Move up", "Move down", "Remove from Aven…"]);
     expect(document.activeElement).toBe(items[0]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
     expect(document.activeElement).toBe(items.at(-1));

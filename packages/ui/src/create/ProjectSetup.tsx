@@ -8,12 +8,15 @@ import { useAction } from "../useAction.js";
 import { SETUP_ENV, suggestSetupScript } from "./setupScript.js";
 import "./create.css";
 
-/** Opens a project's settings (its Setup script section), on a machine ("" = host). */
-export type OpenProjectSetup = (machineId: string, projectId: string) => void;
+/**
+ * Opens a project's settings page on a machine ("" = host), at a section ("general", "repository", "worktrees",
+ * "danger"); without one, at Worktrees (the Setup script).
+ */
+export type OpenProjectSetup = (machineId: string, projectId: string, section?: string) => void;
 
 export const ProjectSetupContext = createContext<OpenProjectSetup>(() => {});
 
-/** Every entry point (Projects page, the worktree's "No setup script" line) opens the same dialog. */
+/** Every entry point (Projects page, the sidebar, the worktree's "No setup script" line) opens the same page. */
 export function useOpenProjectSetup(): OpenProjectSetup {
   return useContext(ProjectSetupContext);
 }
@@ -117,10 +120,8 @@ export function ProjectSetupSection({
   };
 
   return (
-    <section className="setup-section" aria-labelledby="setup-script-h">
-      <h3 id="setup-script-h" className={embedded ? "visually-hidden" : undefined}>
-        Setup script
-      </h3>
+    // Embedded, the dialog or panel around it already names it: no region or heading of its own.
+    <Section embedded={embedded}>
       <p className="quiet">Runs in a terminal of each new worktree. Agents started there wait until it succeeds.</p>
       <dl className="setup-facts">
         <dt>In effect</dt>
@@ -220,6 +221,16 @@ export function ProjectSetupSection({
           {action.error}
         </p>
       ) : null}
+    </Section>
+  );
+}
+
+function Section({ embedded, children }: { embedded: boolean; children: React.ReactNode }) {
+  if (embedded) return <div className="setup-section">{children}</div>;
+  return (
+    <section className="setup-section" aria-labelledby="setup-script-h">
+      <h3 id="setup-script-h">Setup script</h3>
+      {children}
     </section>
   );
 }

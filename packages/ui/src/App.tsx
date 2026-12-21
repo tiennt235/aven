@@ -51,7 +51,7 @@ import { WorktreeView } from "./WorktreeView.js";
 import { showTab } from "./hiddenTabs.js";
 import { PanelFiles, WorktreePanel, type SearchRequest } from "./WorktreePanel.js";
 import { activateFile, closeFile, movePath, noFileTabs, openFile, pinFile, setDirty, type FileTabs } from "./fileTabs.js";
-import { FileViewer } from "./FileViewer.js";
+import { FileViewer, revealLabel } from "./FileViewer.js";
 import { joinPath, parentPath } from "./files.js";
 import { PrPanel } from "./pr.js";
 import { ChangesPanel, gitActions } from "./changes/ChangesPanel.js";
@@ -70,8 +70,10 @@ import { Icon, ICON } from "./icons.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
 import { LiveUsageSettings } from "./statusbar/LiveUsageSettings.js";
 import { AgentOrchestrationSettings } from "./orchestration/OrchestrationSettings.js";
-import { ProjectSetupContext, ProjectSetupDialog, type OpenProjectSetup } from "./create/ProjectSetup.js";
-import { AvatarClientContext } from "./projectIcon/index.js";
+import { ProjectSetupContext, type OpenProjectSetup } from "./create/ProjectSetup.js";
+import { ProjectSettingsPage } from "./projectSettings/ProjectSettingsPage.js";
+import { OpenUrlContext } from "./openUrl.js";
+import { AvatarClientContext, iconOf, ProjectIcon } from "./projectIcon/index.js";
 import { AddProjectContext, AddProjectDialog, ProjectsFolderSettings, type AddProjectMachine, type AddProjectTab, type OpenAddProject } from "./addProject/index.js";
 import { StatusBar, useStatusBarVisible } from "./statusbar/index.js";
 
@@ -205,11 +207,13 @@ export function App({
 
   // --- Add project: one dialog for every entry point ---
   const [adding, setAdding] = useState<{ machine: string; tab: AddProjectTab } | null>(null);
-  // Project settings (Setup script), opened from Projects, the New worktree dialog and a new worktree's hint.
-  const [projectSetup, setProjectSetup] = useState<{ machine: string; projectId: string } | null>(null);
-  const openProjectSetup: OpenProjectSetup = (m, projectId) => setProjectSetup({ machine: m, projectId });
-  const setupStore = projectSetup && fleet.has(projectSetup.machine) ? fleet.store(projectSetup.machine) : null;
-  const setupProject = projectSetup ? entries.find((e) => e.id === projectSetup.machine)?.state.projects.get(projectSetup.projectId) : undefined;
+  // Project settings: the page, opened from the sidebar's project menu, Projects and setup-script links.
+  const settingsSeq = useRef(0);
+  const openProjectSetup: OpenProjectSetup = (m, projectId, section = "worktrees") => {
+    const v: View = { kind: "project", projectId, section, seq: ++settingsSeq.current };
+    if (m === machine) go(v);
+    else nav.selectMachine(m, v);
+  };
   const openAddProject: OpenAddProject = (m = machine, tab = "folder") => {
     nav.setDrawerOpen(false);
     setAdding({ machine: m, tab });
@@ -401,6 +405,10 @@ export function App({
   useEffect(() => {
     if (view.kind === "graph" && (state ? state.listed.has("projects") && !graphProject : !machineSettling)) setView({ kind: "home" });
   }, [view, graphProject, state, machineSettling]);
+  const settingsProject = view.kind === "project" ? state?.projects.get(view.projectId) : undefined;
+  useEffect(() => {
+    if (view.kind === "project" && (state ? state.listed.has("projects") && !settingsProject : !machineSettling)) setView({ kind: "home" });
+  }, [view, settingsProject, state, machineSettling]);
 
   const pageTitles: Partial<Record<View["kind"], string>> = {
     home: "Home",
@@ -411,7 +419,7 @@ export function App({
     projects: "Projects",
     machines: "Machines",
   };
-  const title = pageTitles[view.kind] ?? machineLabel(machine);
+  const title = settingsProject ? `${settingsProject.name} settings` : view.kind === "project" ? "Project settings" : (pageTitles[view.kind] ?? machineLabel(machine));
   const showWorktree = view.kind === "worktree" && !!worktree && !!store && !!state;
   const showGraph = view.kind === "graph" && !!graphProject && !!state;
   const project = worktree ? state?.projects.get(worktree.projectId) : undefined;
@@ -1083,6 +1091,7 @@ export function App({
     <AddProjectContext.Provider value={openAddProject}>
     <AvatarClientContext.Provider value={hostState.client}>
     <ProjectSetupContext.Provider value={openProjectSetup}>
+    <OpenUrlContext.Provider value={openSystem}>
     <TerminalEnvContext.Provider value={terminalEnv}>
     <div
       className={`shell ${nav.drawerOpen ? "nav-open" : ""} ${nav.collapsed ? "rail" : ""} ${assistantColumn ? "asst-open" : ""} ${statusBar ? "has-statusbar" : ""}`}
@@ -1179,7 +1188,10 @@ export function App({
               {view.kind === "projects" || view.kind === "agents" || view.kind === "knowledge" ? (
                 <IconButton icon={ArrowLeft} label="Back to Home" className="back-home" onClick={() => go({ kind: "home" })} />
               ) : null}
-              <h1>{title}</h1>
+              <h1>
+                {settingsProject ? <ProjectIcon {...iconOf(settingsProject)} size={ICON.lg} /> : null}
+                {title}
+              </h1>
             </header>
             {view.kind === "agents" ? (
               <AgentsPage
@@ -1276,10 +1288,34 @@ export function App({
                   />
                 ) : null}
               </MachinesPage>
-            ) : view.kind === "worktree" || view.kind === "graph" ? (
+            ) : view.kind === "project" && settingsProject && store ? (
+              <ProjectSettingsPage
+                key={`${machine}/${settingsProject.id}`}
+                store={store}
+                project={settingsProject}
+                machineName={hostState.machines.size > 0 ? machineLabel(machine) : undefined}
+                homeDir={state?.info?.homeDir ?? ""}
+                jumpTo={view.section ? { section: view.section, seq: view.seq ?? 0 } : undefined}
+                onRemove={() => setRemovingProject({ machine, projectId: settingsProject.id })}
+                onOpenUrl={openSystem}
+                onCopy={(text) => copy(text)}
+                onReveal={machine === HOST && hostFiles ? (p) => hostFiles.reveal(p) : undefined}
+                revealLabel={revealLabel()}
+              />
+            ) : view.kind === "worktree" || view.kind === "graph" || view.kind === "project" ? (
               // The worktree view or a project graph restored at launch, before its machine connects or its lists load.
               <div className="page">
-                <LoadingState label={remoteConn === "connecting" ? `Connecting to ${machineLabel(machine)}… The ${view.kind === "graph" ? "project graph" : "worktree"} opens once it is connected.` : view.kind === "graph" ? "Loading the project graph…" : "Loading the worktree…"} />
+                <LoadingState
+                  label={
+                    remoteConn === "connecting"
+                      ? `Connecting to ${machineLabel(machine)}… The ${view.kind === "graph" ? "project graph" : view.kind === "project" ? "project settings" : "worktree"} open${view.kind === "project" ? "" : "s"} once it is connected.`
+                      : view.kind === "graph"
+                        ? "Loading the project graph…"
+                        : view.kind === "project"
+                          ? "Loading the project…"
+                          : "Loading the worktree…"
+                  }
+                />
               </div>
             ) : (
               <Home
@@ -1406,7 +1442,7 @@ export function App({
               onRemoved={(worktreeIds) => {
                 setRemovingProject(null);
                 if (machine === on) {
-                  const off = (view.kind === "worktree" && worktreeIds.includes(view.worktreeId)) || (view.kind === "graph" && view.projectId === p.id);
+                  const off = (view.kind === "worktree" && worktreeIds.includes(view.worktreeId)) || ((view.kind === "graph" || view.kind === "project") && view.projectId === p.id);
                   if (off) setView({ kind: "home" });
                 }
                 toast({ text: `Removed ${p.name} from Aven; its folder stays on disk` });
@@ -1415,10 +1451,10 @@ export function App({
           );
         })()
       ) : null}
-      {setupStore && setupProject ? <ProjectSetupDialog store={setupStore} project={setupProject} onClose={() => setProjectSetup(null)} /> : null}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
     </TerminalEnvContext.Provider>
+    </OpenUrlContext.Provider>
     </ProjectSetupContext.Provider>
     </AvatarClientContext.Provider>
     </AddProjectContext.Provider>

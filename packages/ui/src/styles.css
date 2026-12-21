@@ -1401,10 +1401,10 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 .settings-index ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .settings-index a {
   display: block; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); line-height: 20px;
-  font-size: var(--text-sm); color: var(--muted-foreground); text-decoration: none; box-shadow: inset 2px 0 0 transparent;
+  font-size: var(--text-sm); color: var(--muted-foreground); text-decoration: none;
 }
 .settings-index a:hover { color: var(--foreground); background: var(--surface-hover); }
-.settings-index a[aria-current] { color: var(--foreground); font-weight: 500; background: var(--selected); box-shadow: inset 2px 0 0 var(--aven-accent); }
+.settings-index a[aria-current] { color: var(--foreground); font-weight: 500; background: var(--selected); }
 /* Sticks flush under the phone bar: pulled up over the .main top padding (16px at this width) it covers. */
 .settings-jump {
   position: sticky; top: -16px; z-index: 2; margin: -16px 0 var(--space-5); padding: calc(16px + var(--space-4)) 0 var(--space-4);
@@ -1524,3 +1524,6 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 @media (max-width: 720px) {
   .tree-row, .name-result, .text-file, .text-line { min-height: 36px; }
 }
+/* Sidebar project row while renaming (Rename… in its menu): the name becomes a field in place. */
+.nav-row.project.renaming { cursor: default; padding-top: 2px; padding-bottom: 2px; }
+.nav-row.project.renaming .rename-input { flex: 1; min-width: 0; height: 22px; padding: 0 6px; font-size: var(--text-sm); font-weight: 500; }

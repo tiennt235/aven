@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AvenClient } from "@aven/protocol";
 import { resetAvatars } from "./avatars.js";
 import { AvatarClientContext, ProjectIcon } from "./ProjectIcon.js";
-import { githubOwner, monogram, monogramColor, MONOGRAM_COLORS } from "./monogram.js";
+import { githubOwner, githubRepoUrl, monogram, monogramColor, MONOGRAM_COLORS } from "./monogram.js";
 
 function lum(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -13,6 +13,24 @@ const contrast = (a: string, b: string) => {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x! + 0.05) / (y! + 0.05);
 };
+
+describe("githubRepoUrl", () => {
+  it.each([
+    ["https://github.com/tiennt235/aven.git", "https://github.com/tiennt235/aven"],
+    ["https://github.com/tiennt235/aven", "https://github.com/tiennt235/aven"],
+    ["http://www.github.com/Acme-Org/repo/", "https://github.com/Acme-Org/repo"],
+    ["https://user:tok@github.com/acme/repo.git", "https://github.com/acme/repo"],
+    ["git@github.com:tiennt235/aven.git", "https://github.com/tiennt235/aven"],
+    ["ssh://git@github.com/acme/repo.git", "https://github.com/acme/repo"],
+    ["ssh://git@ssh.github.com:443/acme/my.repo.git", "https://github.com/acme/my.repo"],
+    ["git://github.com/acme/repo.git", "https://github.com/acme/repo"],
+  ])("%s → %s", (url, web) => expect(githubRepoUrl(url)).toBe(web));
+
+  it.each(["", "git@gitlab.com:acme/repo.git", "https://bitbucket.org/acme/repo", "https://github.com/acme", "/home/dev/repo", "https://github.com.evil.io/acme/repo"])(
+    "%s → null",
+    (url) => expect(githubRepoUrl(url)).toBeNull(),
+  );
+});
 
 describe("githubOwner", () => {
   it.each([

@@ -251,6 +251,10 @@ message ClientFrame {
     // Sidebar order (projects.proto). Answered with ok.
     ReorderProjectsRequest reorder_projects = 174;
     ReorderWorktreesRequest reorder_worktrees = 175;
+    // Projects (projects.proto), continued; routed by machine. update_project
+    // answers project, list_branches answers branch_list.
+    UpdateProjectRequest update_project = 176;
+    ListBranchesRequest list_branches = 177;
 
     // Telegram bridge (telegram.proto); every daemon, local socket only.
     GetTelegramRequest get_telegram = 190;
@@ -364,6 +368,7 @@ message ServerFrame {
     OrchestrationSettings orchestration_settings = 164;
     AgentSkills agent_skills = 165;
     InteractionList interaction_list = 166;
+    BranchList branch_list = 167;
 
     TelegramStatus telegram_status = 190;
     TelegramPairing telegram_pairing = 191;

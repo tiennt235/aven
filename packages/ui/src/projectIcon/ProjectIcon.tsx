@@ -1,21 +1,57 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
 import type { AvenClient } from "@aven/protocol";
 import { cachedAvatar, loadAvatar } from "./avatars.js";
-import { githubOwner, monogram, monogramColor } from "./monogram.js";
+import type { Project } from "@aven/protocol";
+import { githubOwner, monogram, monogramColor, monogramColorNamed } from "./monogram.js";
 import "./projectIcon.css";
 
 /** The host daemon's client, which fetches GitHub avatars for every machine's projects. */
 export const AvatarClientContext = createContext<AvenClient | null>(null);
 
+/** Logo bytes as a data: URL, made once per array (the store keeps the same array until the project changes). */
+const logoUrls = new WeakMap<Uint8Array, string>();
+export function logoUrl(logo: Uint8Array): string {
+  let url = logoUrls.get(logo);
+  if (!url) {
+    let s = "";
+    for (let i = 0; i < logo.length; i += 0x8000) s += String.fromCharCode(...logo.subarray(i, i + 0x8000));
+    url = `data:image/png;base64,${btoa(s)}`;
+    logoUrls.set(logo, url);
+  }
+  return url;
+}
+
+/** The ProjectIcon props of a project: its name, origin, chosen logo and color. */
+export function iconOf(p: Pick<Project, "name" | "originUrl" | "logo" | "iconColor">): { name: string; originUrl: string; logo: Uint8Array; color: string } {
+  return { name: p.name, originUrl: p.originUrl, logo: p.logo, color: p.iconColor };
+}
+
 /**
- * A project's icon, left of its name: the GitHub owner's avatar when the
- * origin is on github.com and the host daemon could fetch it, else a
- * two-letter monogram. A rounded square, decorative (the name beside it
- * carries the meaning). Sizes: 16 in rows and tables, 20 in the rail.
+ * A project's icon, left of its name: the logo the user chose, else the
+ * monogram in the color the user picked, else the GitHub owner's avatar when
+ * the origin is on github.com and the host daemon could fetch it, else a
+ * two-letter monogram in a color from the name. A rounded square, decorative
+ * (the name beside it carries the meaning). Sizes: 16 in rows and tables, 20
+ * in the rail.
  */
-export function ProjectIcon({ name, originUrl, size = 16 }: { name: string; originUrl?: string | undefined; size?: number }) {
+export function ProjectIcon({
+  name,
+  originUrl,
+  logo,
+  color,
+  size = 16,
+}: {
+  name: string;
+  originUrl?: string | undefined;
+  /** A PNG the user chose (Project.logo); wins over everything. */
+  logo?: Uint8Array | undefined;
+  /** A monogram color name the user picked (Project.icon_color); wins over the avatar. */
+  color?: string | undefined;
+  size?: number;
+}) {
   const client = useContext(AvatarClientContext);
-  const owner = githubOwner(originUrl);
+  const picked = monogramColorNamed(color);
+  const owner = logo?.length || picked ? null : githubOwner(originUrl);
   const [src, setSrc] = useState<string | null | undefined>(() => (owner ? cachedAvatar(owner) : null));
 
   useEffect(() => {
@@ -33,10 +69,13 @@ export function ProjectIcon({ name, originUrl, size = 16 }: { name: string; orig
   }, [owner, client]);
 
   const style = { "--project-icon-size": `${size}px` } as CSSProperties;
-  if (src) {
+  if (logo?.length) {
+    return <img className="project-icon avatar logo" src={logoUrl(logo)} alt="" aria-hidden="true" width={size} height={size} style={style} draggable={false} />;
+  }
+  if (src && owner) {
     return <img className="project-icon avatar" src={src} alt="" aria-hidden="true" width={size} height={size} style={style} draggable={false} />;
   }
-  const c = monogramColor(name);
+  const c = picked ?? monogramColor(name);
   const vars = {
     ...style,
     "--pi-bg": c.light.bg,

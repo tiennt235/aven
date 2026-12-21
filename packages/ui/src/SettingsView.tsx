@@ -256,7 +256,7 @@ export function SettingsView({
   return <SettingsPage sections={sections} jumpTo={jumpTo} />;
 }
 
-type SettingsSection = {
+export type SettingsSection = {
   id: string;
   title: string;
   body: ReactNode;
@@ -290,7 +290,18 @@ const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: re
  * The Settings page: every section in one scroll, with a section index beside it on wide windows
  * (sticky, marks where you are) and a sticky "Section" jump menu above it on narrow ones (DESIGN.md › Settings index).
  */
-function SettingsPage({ sections, jumpTo }: { sections: SettingsSection[]; jumpTo?: { section: string; seq: number } | undefined }) {
+export function SettingsPage({
+  sections,
+  jumpTo,
+  label = "Settings sections",
+  className = "",
+}: {
+  sections: SettingsSection[];
+  jumpTo?: { section: string; seq: number } | undefined;
+  /** The index's name. */
+  label?: string;
+  className?: string;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const clicked = useRef<string | null>(null);
   const ids = sections.map((s) => s.id);
@@ -334,9 +345,9 @@ function SettingsPage({ sections, jumpTo }: { sections: SettingsSection[]; jumpT
     jump(id);
   };
   return (
-    <div className="page settings" ref={root}>
+    <div className={`page settings ${className}`} ref={root}>
       <div className="settings-layout">
-        <nav className="settings-index" aria-label="Settings sections">
+        <nav className="settings-index" aria-label={label}>
           <ul>
             {sections.map((s) => (
               <li key={s.id}>

@@ -345,6 +345,21 @@ export class Store {
     return r;
   }
 
+  /**
+   * Changes a project's name, default base branch, logo or icon color (only the fields given). An empty logo or
+   * iconColor goes back to automatic. The new project replaces the old one in the store at once.
+   */
+  async updateProject(projectId: string, fields: { name?: string; defaultBaseBranch?: string; logo?: Uint8Array; iconColor?: string }): Promise<Project> {
+    const p = await this.need().updateProject({ projectId, ...fields });
+    this.put("projects", p);
+    return p;
+  }
+
+  /** The local branches of a project's main checkout, sorted. */
+  listBranches(projectId: string): Promise<string[]> {
+    return this.need().listBranches(projectId);
+  }
+
   /** Starts an agent held back by its worktree's setup (running or failed) at once. */
   async startAgentNow(agentId: string): Promise<Agent> {
     const a = await this.need().startAgentNow(agentId);

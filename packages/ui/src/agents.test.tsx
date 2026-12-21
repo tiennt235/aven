@@ -94,7 +94,7 @@ describe("Agents › Settings (templates)", () => {
     expect(items.map((li) => li.querySelector(".agent-running-place")?.textContent)).toEqual(["aven / fix-login", expect.stringMatching(/^aven \//)]);
     fireEvent.click(within(running).getByRole("button", { name: "Open terminal: aven / fix-login" }));
     expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
-    expect(document.querySelector(`.terminal-pane[data-session="${waiting.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
+    expect(document.querySelector(`.chat[data-pane-chat="${waiting.id}"]`)?.hasAttribute("hidden")).toBe(false);
   });
 
   it("drops an instance from the row once it ends", async () => {

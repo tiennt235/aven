@@ -160,7 +160,7 @@ describe("pull requests", () => {
     expect(text.endsWith("\x1b[201~\r")).toBe(true);
     // The agent's tab is opened.
     expect(await screen.findByText("Sent to Claude Code.")).toBeTruthy();
-    expect(document.querySelector(`.terminal-pane[data-session="${idle.sessionId}"]`)?.hasAttribute("hidden")).toBe(false);
+    expect(document.querySelector(`.chat[data-pane-chat="${idle.id}"]`)?.hasAttribute("hidden")).toBe(false);
   });
 
   it("pastes a hostile log as one paste and says what it removed", async () => {

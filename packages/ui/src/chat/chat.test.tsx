@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, ChatRole } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, sidebar } from "../test/nav.js";
+import { reloadAgentViews, setAgentView } from "./viewMode.js";
 import { applyFrame, blocks, emptyChat, optionLabel, runningText, settlePending } from "./model.js";
 
 const realMatchMedia = window.matchMedia;
@@ -132,25 +133,88 @@ describe("Agent chat view", () => {
     await waitFor(() => expect(chat()).toBeNull());
   });
 
-  it("on desktop the terminal stays the default; the tab's switch shows the chat and back", async () => {
-    const { d } = seeded();
+  it("is the default on desktop too; the pane's Chat | Terminal switch flips it, moves focus and is kept across a reload", async () => {
+    const { d, a } = seeded();
     start(d);
-    const tabs = await openWorktree();
-    expect(chat()).toBeNull();
-    fireEvent.click(await within(tabs).findByRole("button", { name: /as a chat/ }));
+    await openWorktree();
     await waitFor(() => expect(chat()).toBeTruthy());
     expect(main().querySelector(".agent-banner")).toBeNull();
-    fireEvent.click(within(tabs).getByRole("button", { name: /as a terminal/ }));
+    const showAs = within(main()).getByRole("radiogroup", { name: "Show Claude Code as" });
+    expect(within(showAs).getByRole("radio", { name: "Chat" })).toHaveProperty("checked", true);
+    // One way to switch: the tab carries no toggle of its own.
+    expect(main().querySelector(".wt-tabs .tab-view")).toBeNull();
+
+    fireEvent.click(within(showAs).getByRole("radio", { name: "Terminal" }));
     await waitFor(() => expect(chat()).toBeNull());
+    const pane = main().querySelector<HTMLElement>(`.terminal-pane[data-session="${a.sessionId}"]`)!;
+    expect(pane.hidden).toBe(false);
+    await waitFor(() => expect(pane.contains(document.activeElement)).toBe(true));
+    expect(JSON.parse(localStorage.getItem("aven.agentViews")!)).toEqual({ [a.sessionId]: { v: "terminal", wt: a.worktreeId } });
+
+    // A reload: the tab comes back as the terminal.
+    cleanup();
+    reloadAgentViews();
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(main().querySelector(`.terminal-pane[data-session="${a.sessionId}"]`)?.hasAttribute("hidden")).toBe(false));
+    expect(chat()).toBeNull();
+    fireEvent.click(within(main()).getByRole("radio", { name: "Chat" }));
+    await waitFor(() => expect(chat()).toBeTruthy());
+    await waitFor(() => expect(document.activeElement).toBe(within(chat()!).getByRole("textbox", { name: "Message Claude Code" })));
+    // Chat is the default: nothing left to keep.
+    expect(JSON.parse(localStorage.getItem("aven.agentViews")!)).toEqual({});
   });
 
-  it("offers no chat for other kinds", async () => {
-    phone();
+  it("forgets the choice of a session that went away", async () => {
+    const { d, a } = seeded();
+    setAgentView(a.sessionId, "terminal", a.worktreeId);
+    setAgentView("ses_gone", "terminal", a.worktreeId);
+    setAgentView("ses_elsewhere", "terminal", "wt_other");
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(Object.keys(JSON.parse(localStorage.getItem("aven.agentViews")!)).sort()).toEqual([a.sessionId, "ses_elsewhere"].sort()));
+  });
+
+  it("switching never resizes the PTY: the hidden terminal sends no size, shown it claims the same one", async () => {
+    // jsdom has no layout: a hidden element has no size, a shown one 800x600, as in a browser.
+    const size = (v: number) =>
+      function (this: HTMLElement) {
+        return this.closest("[hidden]") ? 0 : v;
+      };
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: size(800) });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: size(600) });
+    try {
+      const { d, a } = seeded();
+      const resizes = () => (d.callsOf("resizeSession") as { sessionId: string; cols: number; rows: number }[]).filter((c) => c.sessionId === a.sessionId);
+      start(d);
+      await openWorktree();
+      await waitFor(() => expect(chat()).toBeTruthy());
+      await new Promise((r) => setTimeout(r, 200));
+      expect(resizes()).toEqual([]);
+
+      fireEvent.click(within(main()).getByRole("radio", { name: "Terminal" }));
+      await waitFor(() => expect(resizes()).toHaveLength(1));
+      const first = resizes()[0]!;
+      fireEvent.click(within(main()).getByRole("radio", { name: "Chat" }));
+      await new Promise((r) => setTimeout(r, 200));
+      expect(resizes()).toHaveLength(1);
+      fireEvent.click(within(main()).getByRole("radio", { name: "Terminal" }));
+      await new Promise((r) => setTimeout(r, 200));
+      // Shown again it claims the PTY (another device may have sized it since), at the same size.
+      for (const r of resizes()) expect([r.cols, r.rows]).toEqual([first.cols, first.rows]);
+      expect(resizes().length).toBeLessThanOrEqual(2);
+    } finally {
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    }
+  });
+
+  it("offers no chat and no switch for other kinds", async () => {
     const { d } = seeded("shell");
     start(d);
     const tabs = await openWorktree();
     await within(tabs).findByRole("tab");
-    expect(within(tabs).queryByRole("button", { name: /as a chat/ })).toBeNull();
+    expect(within(main()).queryByRole("radiogroup")).toBeNull();
     expect(chat()).toBeNull();
   });
 });

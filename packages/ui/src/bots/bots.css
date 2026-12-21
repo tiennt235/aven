@@ -91,7 +91,6 @@
 .bot-head-text p.attention-text { color: var(--attention); font-weight: 500; }
 .bot-head-detail { overflow: hidden; text-overflow: ellipsis; }
 .bot-head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
-.bot-switch label { gap: 5px; }
 .bot-stop { display: inline-flex; align-items: center; gap: 6px; }
 .bot-error { margin: 8px 16px 0; }
 .bot-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }

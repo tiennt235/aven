@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, MessageSquare, Square, SquareTerminal } from "lucide-react";
+import { ArrowLeft, Square } from "lucide-react";
 import { AgentStatus, type Agent } from "@aven/protocol";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { TerminalPane } from "../TerminalPane.js";
@@ -14,6 +14,7 @@ import { HOST } from "../fleet.js";
 import type { Store, StoreState } from "../store.js";
 import { ChatView } from "../chat/ChatView.js";
 import { chatSupported } from "../chat/model.js";
+import { ViewSwitch } from "../chat/ViewSwitch.js";
 import { botName } from "./bots.js";
 import "./bots.css";
 
@@ -104,18 +105,7 @@ export function BotView({
         </div>
         <div className="bot-head-actions">
           {chatOk ? (
-            <span className="segmented bot-switch" role="radiogroup" aria-label="Show as">
-              <label className={chat ? "on" : ""}>
-                <input type="radio" name={`bot-view-${agent.id}`} checked={chat} onChange={() => show("chat")} />
-                <Icon icon={MessageSquare} size={ICON.sm} />
-                Chat
-              </label>
-              <label className={chat ? "" : "on"}>
-                <input type="radio" name={`bot-view-${agent.id}`} checked={!chat} onChange={() => show("terminal")} />
-                <Icon icon={SquareTerminal} size={ICON.sm} />
-                Terminal
-              </label>
-            </span>
+            <ViewSwitch className="bot-switch" name={agent.id} value={chat ? "chat" : "terminal"} onChange={show} />
           ) : null}
           {ended ? (
             <RestartActions agent={agent} name={name} busy={busy} onRestart={(resume) => void restart(resume)} />

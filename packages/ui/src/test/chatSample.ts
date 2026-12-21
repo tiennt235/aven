@@ -1,5 +1,5 @@
 // ?chat=working|ask|draft|long in the harness: the fix-login Claude Code agent with a realistic conversation
-// (synthetic), in the given state. On a phone-sized window the tab opens as a chat; on desktop use the tab's switch.
+// (synthetic), in the given state. The tab opens as a chat on every device.
 import { AgentStatus, ChatRole } from "@aven/protocol";
 import type { FakeDaemon } from "./fakeDaemon.js";
 

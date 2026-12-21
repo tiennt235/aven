@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"time"
@@ -10,6 +11,8 @@ import (
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/files"
+	"github.com/tiennt235/aven/daemon/internal/paths"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
 )
@@ -23,6 +26,11 @@ type Agents interface {
 type Terminals interface {
 	Screen(id string, scrollback int) (sessions.Screen, error)
 	UserInput(id string) (at time.Time, draft bool, err error)
+	// Input from the chat: a command typed and entered, a key, image paths
+	// pasted before a message.
+	SubmitUser(id string, text []byte) error
+	WriteUser(id string, data []byte) error
+	SubmitPastes(id string, pastes []string, text []byte) error
 }
 
 // Options tune the service; zero values take the defaults.
@@ -36,6 +44,12 @@ type Options struct {
 	// CodexRoot is Codex's sessions folder. Default $CODEX_HOME/sessions,
 	// else ~/.codex/sessions.
 	CodexRoot string
+	// AttachDir holds images attached from the chat, a folder per session.
+	// Default ~/.aven/attachments (AVEN_HOME/attachments).
+	AttachDir string
+	// ModeStep is the pause between keys when the model, effort or
+	// permission mode is set, before the screen is read. Default 400ms.
+	ModeStep time.Duration
 }
 
 const (
@@ -54,8 +68,9 @@ type Service struct {
 	bus    *events.Bus
 	opts   Options
 
-	mu      sync.Mutex
-	readers map[string]*shared
+	mu        sync.Mutex
+	readers   map[string]*shared
+	overrides map[string]override
 }
 
 type shared struct {
@@ -74,7 +89,38 @@ func New(agents Agents, terms Terminals, bus *events.Bus, opts Options) *Service
 	if opts.CodexRoot == "" {
 		opts.CodexRoot = codexSessions()
 	}
-	return &Service{agents: agents, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}}
+	if opts.AttachDir == "" {
+		if d, err := paths.DataDir(); err == nil {
+			opts.AttachDir = filepath.Join(d, "attachments")
+		}
+	}
+	if opts.ModeStep <= 0 {
+		opts.ModeStep = 400 * time.Millisecond
+	}
+	return &Service{agents: agents, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}, overrides: map[string]override{}}
+}
+
+// RunCleanup deletes attachment folders untouched for AttachMaxAge, now
+// and then daily, until ctx ends.
+func (s *Service) RunCleanup(ctx context.Context, log *slog.Logger) {
+	clean := func() {
+		if n, err := files.CleanPasteDir(s.opts.AttachDir, AttachMaxAge, time.Now()); err != nil {
+			log.Warn("chat attachments cleanup", "dir", s.opts.AttachDir, "err", err)
+		} else if n > 0 {
+			log.Info("chat attachments cleanup", "dir", s.opts.AttachDir, "removed", n)
+		}
+	}
+	clean()
+	t := time.NewTicker(24 * time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			clean()
+		}
+	}
 }
 
 // Register serves the chat calls on srv. Paired devices may use them: they
@@ -94,6 +140,30 @@ func (s *Service) Register(srv *rpc.Server) {
 			return nil, err
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentChat{AgentChat: c}}, nil
+	})
+	srv.Unary("read_chat_image", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetReadChatImage()
+		img, err := s.ReadImage(ctx, req.GetAgentId(), int(req.GetIndex()), int(req.GetPart()))
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ChatImageData{ChatImageData: img}}, nil
+	})
+	srv.Unary("attach_chat_image", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetAttachChatImage()
+		at, err := s.Attach(ctx, req.GetAgentId(), req.GetData())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ChatAttachment{ChatAttachment: at}}, nil
+	})
+	srv.Unary("send_agent_chat", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetSendAgentChat()
+		return nil, s.Send(ctx, req.GetAgentId(), req.GetText(), req.GetAttachments())
+	})
+	srv.Unary("set_agent_chat_mode", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		req := f.GetSetAgentChatMode()
+		return nil, s.SetMode(ctx, req.GetAgentId(), req.GetModel(), req.GetEffort(), req.GetPermissionMode())
 	})
 }
 
@@ -333,6 +403,10 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 	}
 	if a.GetStatus() == avenv1.AgentStatus_AGENT_STATUS_WORKING && w.r != nil {
 		st.Step = w.r.Running()
+	}
+	if w.r != nil {
+		m, e, p := w.r.Mode()
+		st.Model, st.Effort, st.PermissionMode = w.s.mode(a.GetId(), m, e, p)
 	}
 	if live && w.s.terms != nil {
 		if _, draft, err := w.s.terms.UserInput(a.GetSessionId()); err == nil {

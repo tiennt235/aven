@@ -40,11 +40,11 @@ const (
 type Reader struct {
 	kind, path string
 
-	mu  sync.Mutex
-	fi  os.FileInfo // the file read so far, for os.SameFile
-	off int64       // bytes consumed: complete lines only
-	gen uint64      // bumped when the file is read again from the start
-	rev uint64      // bumped on every change; revs[i] is msgs[i]'s
+	mu   sync.Mutex
+	fi   os.FileInfo // the file read so far, for os.SameFile
+	off  int64       // bytes consumed: complete lines only
+	gen  uint64      // bumped when the file is read again from the start
+	rev  uint64      // bumped on every change; revs[i] is msgs[i]'s
 	msgs []*avenv1.ChatMessage
 	revs []uint64
 
@@ -52,11 +52,15 @@ type Reader struct {
 	// message holds (blocks of one reply are merged); tool_use id → index.
 	lastID string
 	tools  map[string]int
+	// Where each message's images are (message index → by part).
+	imgs map[int][]imgLoc
+	// The model, effort and permission mode the transcript last named.
+	model, effort, perm string
 }
 
 // NewReader reads kind's ("claude-code" or "codex") transcript at path.
 func NewReader(kind, path string) *Reader {
-	return &Reader{kind: kind, path: path, tools: map[string]int{}}
+	return &Reader{kind: kind, path: path, tools: map[string]int{}, imgs: map[int][]imgLoc{}}
 }
 
 // Update reads what was appended since the last call. It reports whether
@@ -92,14 +96,15 @@ func (r *Reader) Update() (bool, error) {
 		if err != nil {
 			return changed || r.rev != before, err
 		}
+		off := r.off
 		r.off += int64(len(line))
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
 		if r.kind == kindCodex {
-			r.codexLine(line)
+			r.codexLine(line, off)
 		} else {
-			r.claudeLine(line)
+			r.claudeLine(line, off)
 		}
 	}
 	return changed || r.rev != before, nil
@@ -108,6 +113,8 @@ func (r *Reader) Update() (bool, error) {
 func (r *Reader) resetLocked() {
 	r.off, r.msgs, r.revs, r.lastID = 0, nil, nil, ""
 	r.tools = map[string]int{}
+	r.imgs = map[int][]imgLoc{}
+	r.model, r.effort, r.perm = "", "", ""
 	r.gen++
 	r.rev++
 }
@@ -175,6 +182,34 @@ func (r *Reader) Running() string {
 	return ""
 }
 
+// Mode is the model, effort and permission mode the transcript last named
+// (Claude Code: its main thread's api-request records and permission-mode
+// records; Codex: turn_context). Empty when it named none.
+func (r *Reader) Mode() (model, effort, perm string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.model, r.effort, r.perm
+}
+
+func (r *Reader) setMode(model, effort, perm string) {
+	if model == r.model && effort == r.effort && perm == r.perm {
+		return
+	}
+	r.model, r.effort, r.perm = model, effort, perm
+	r.rev++
+}
+
+// addImage adds img to message i, its bytes at loc.
+func (r *Reader) addImage(i int, img rawImage, loc imgLoc) {
+	if i < 0 || i >= len(r.msgs) {
+		return
+	}
+	m := r.msgs[i]
+	m.Images = append(m.Images, imageRef(len(m.Images), img))
+	r.imgs[i] = append(r.imgs[i], loc)
+	r.touch(i)
+}
+
 // add appends a message and returns its index.
 func (r *Reader) add(m *avenv1.ChatMessage) int {
 	m.Index = uint32(len(r.msgs))
@@ -206,16 +241,18 @@ func (r *Reader) addTool(id string, t *avenv1.ChatTool, at int64) {
 	}
 }
 
-// result sets the output of the tool call with the given id.
-func (r *Reader) result(id, output string, failed bool) {
+// result sets the output of the tool call with the given id and returns
+// its message's index, -1 when there is none.
+func (r *Reader) result(id, output string, failed bool) int {
 	i, ok := r.tools[id]
 	if !ok {
-		return
+		return -1
 	}
 	delete(r.tools, id)
 	t := r.msgs[i].Tool
 	t.Output, t.Done, t.Failed = clipText(trimBlank(output), maxToolText), true, failed
 	r.touch(i)
+	return i
 }
 
 // clipText cuts s to at most n bytes at a rune boundary, marking the cut.

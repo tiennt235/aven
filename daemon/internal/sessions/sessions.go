@@ -773,6 +773,42 @@ func (m *Manager) Submit(id string, text []byte) error {
 	return m.enqueue(id, b, nil, []byte("\r"))
 }
 
+// SubmitPastes pastes each of pastes (image paths) into the program, each
+// as its own bracketed paste followed by Submit's pause, then submits text
+// as Submit does (with no text, Enter alone after the last pause). The
+// paths are always bracketed: Claude Code and Codex take a pasted path to
+// an image file as an image ("[Image #1]") only from a paste.
+func (m *Manager) SubmitPastes(id string, pastes []string, text []byte) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	wrap := s.bracketed && !bytes.ContainsRune(text, 0x1b)
+	s.mu.Unlock()
+	if err := m.enqueue(id, pasteItems(pastes, text, wrap)...); err != nil {
+		return err
+	}
+	m.noteUser(id, append(slices.Clone(text), '\r'))
+	return nil
+}
+
+// pasteItems are SubmitPastes' writes; nil is the writeLoop's pause.
+func pasteItems(pastes []string, text []byte, wrapText bool) [][]byte {
+	var items [][]byte
+	for _, p := range pastes {
+		items = append(items, []byte(pasteStart+p+pasteEnd), nil)
+	}
+	if len(text) > 0 {
+		b := slices.Clone(text)
+		if wrapText {
+			b = slices.Concat([]byte(pasteStart), text, []byte(pasteEnd))
+		}
+		items = append(items, b, nil)
+	}
+	return append(items, []byte("\r"))
+}
+
 // Bracketed-paste markers (xterm), and the private modes that turn it on
 // and off.
 const (

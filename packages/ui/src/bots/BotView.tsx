@@ -14,7 +14,7 @@ import { HOST } from "../fleet.js";
 import type { Store, StoreState } from "../store.js";
 import { ChatView } from "../chat/ChatView.js";
 import { chatSupported } from "../chat/model.js";
-import { ViewSwitch } from "../chat/ViewSwitch.js";
+import { ViewToggle } from "../chat/ViewToggle.js";
 import { botName } from "./bots.js";
 import "./bots.css";
 
@@ -105,7 +105,7 @@ export function BotView({
         </div>
         <div className="bot-head-actions">
           {chatOk ? (
-            <ViewSwitch className="bot-switch" name={agent.id} value={chat ? "chat" : "terminal"} onChange={show} />
+            <ViewToggle className="bot-switch" name={name} value={chat ? "chat" : "terminal"} onChange={show} />
           ) : null}
           {ended ? (
             <RestartActions agent={agent} name={name} busy={busy} onRestart={(resume) => void restart(resume)} />

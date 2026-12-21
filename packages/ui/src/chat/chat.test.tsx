@@ -1,13 +1,38 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, ChatRole } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, sidebar } from "../test/nav.js";
 import { reloadAgentViews, setAgentView } from "./viewMode.js";
-import { applyFrame, blocks, emptyChat, optionLabel, runningText, settlePending } from "./model.js";
+import {
+  applyFrame,
+  askParts,
+  blocks,
+  duration,
+  emptyChat,
+  modeAria,
+  modelLabel,
+  modeText,
+  optionLabel,
+  runningText,
+  settlePending,
+  stepCounts,
+  stepDiff,
+  stepParts,
+  stepsTook,
+  timer,
+  typedOption,
+  withoutImageMarks,
+} from "./model.js";
 
 const realMatchMedia = window.matchMedia;
+// jsdom has no object URLs.
+beforeEach(() => {
+  let n = 0;
+  URL.createObjectURL = () => `blob:test/${++n}`;
+  URL.revokeObjectURL = () => undefined;
+});
 afterEach(() => {
   window.matchMedia = realMatchMedia;
 });
@@ -66,14 +91,24 @@ describe("Agent chat view", () => {
     // Markdown rendered, raw HTML dropped.
     await waitFor(() => expect(chat()!.querySelector(".markdown-body li")?.textContent).toBe("first"));
     expect(chat()!.querySelector("img[onerror]")).toBeNull();
-    // A step is one line; its call and result open on demand.
+    // Steps fold into one card on a phone; a failed step stays in view, open on its error.
+    // The step running now is the status line's, not a row of the card.
+    const card = c.getByRole("button", { name: /Working · 1 step/ });
+    expect(card.getAttribute("aria-expanded")).toBe("false");
     const bash = c.getByRole("button", { name: /Ran go test/ });
     expect(bash.textContent).toMatch(/failed/);
-    fireEvent.click(bash);
-    expect(c.getByLabelText("Bash result").textContent).toBe("FAIL");
-    expect(c.getByRole("status").textContent).toMatch(/Editing remote.go…/);
+    expect(c.getByLabelText("Bash error").textContent).toBe("FAIL");
+    fireEvent.click(card);
+    expect(card.getAttribute("aria-expanded")).toBe("true");
+    expect(c.queryByRole("button", { name: /Editing remote.go/ })).toBeNull();
+    // The status line: the step and a timer.
+    expect(c.getByRole("status").textContent).toMatch(/^Editing remote.go · \d+:\d\d$/);
 
-    fireEvent.click(c.getByRole("button", { name: "Stop" }));
+    // While it works and nothing is typed, Send is Stop (Esc).
+    const stop = c.getByRole("button", { name: "Stop" });
+    expect(stop.getAttribute("title")).toBe("Stop (Esc)");
+    expect(chat()!.textContent).not.toMatch(/Esc stops/);
+    fireEvent.click(stop);
     await waitFor(() => expect(written(d)).toEqual([["\x1b", false]]));
 
     // On a touch keyboard Return is a new line; Send sends text and Enter as one submit.
@@ -102,15 +137,55 @@ describe("Agent chat view", () => {
       state: { kind: "claude-code", status: AgentStatus.NEEDS_INPUT, sessionId: a.sessionId, statusDetail: "Allow Bash: rm -rf build", options: [{ number: 1, label: "Yes" }, { number: 2, label: "No, and tell Claude what to do differently (esc)" }] },
     });
     const ask = await within(chat()!).findByRole("group", { name: /needs your input/ });
-    expect(within(ask).getByText("Allow Bash: rm -rf build")).toBeTruthy();
-    // A tap is not a key: the "(esc)" hint goes. While the terminal shows a menu, typed text waits (Enter would pick).
+    // The CLI's prompt in words: who wants to run what.
+    expect(ask.querySelector(".chat-ask-q")!.textContent).toBe("Claude Code wants to run rm -rf build");
+    // A tap is not a key: the "(esc)" hint goes.
     expect(within(ask).getByRole("button", { name: "2. No, and tell Claude what to do differently" })).toBeTruthy();
-    expect((within(chat()!).getByRole("textbox", { name: /Message/ }) as HTMLTextAreaElement).disabled).toBe(true);
+    // Typing answers through the choice that takes words.
+    const box = within(chat()!).getByRole("textbox", { name: /Message/ }) as HTMLTextAreaElement;
+    expect(box.disabled).toBe(false);
+    expect(box.placeholder).toBe("Or type another answer…");
     fireEvent.click(within(ask).getByRole("button", { name: /^2/ }));
     await waitFor(() => expect(d.callsOf("writeSession")).toHaveLength(1));
     expect(written(d)).toEqual([["2", false]]);
     d.setChat(a.id, { state: { kind: "claude-code", status: AgentStatus.WORKING, sessionId: a.sessionId } });
     await waitFor(() => expect(within(chat()!).queryByRole("group", { name: /needs your input/ })).toBeNull());
+    // A menu with no such choice: typed text waits (Enter in the terminal would pick the highlighted one).
+    d.setChat(a.id, {
+      state: { kind: "claude-code", status: AgentStatus.NEEDS_INPUT, sessionId: a.sessionId, statusDetail: "Which way?", options: [{ number: 1, label: "Redirect" }, { number: 2, label: "Keep both" }] },
+    });
+    const q = await within(chat()!).findByRole("group", { name: /needs your input/ });
+    expect(q.querySelector(".chat-ask-q")!.textContent).toBe("Claude Code asks: Which way?");
+    expect((within(chat()!).getByRole("textbox", { name: /Message/ }) as HTMLTextAreaElement).disabled).toBe(true);
+  });
+
+  it("leaves the bare free-text choice to the composer and shortens home paths in choices", async () => {
+    const { d, a } = seeded();
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    d.setChat(a.id, {
+      state: { kind: "claude-code", status: AgentStatus.NEEDS_INPUT, sessionId: a.sessionId, statusDetail: "Allow Bash: rm x", options: [{ number: 1, label: "Yes" }, { number: 2, label: "Yes, and don't ask again for rm commands in /home/dev/aven/fix-login" }, { number: 3, label: "Type something." }] },
+    });
+    const ask = await within(chat()!).findByRole("group", { name: /needs your input/ });
+    expect(within(ask).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["1. Yes", "2. Yes, and don't ask again for rm commands in ~/aven/fix-login"]);
+    expect((within(chat()!).getByRole("textbox", { name: /Message/ }) as HTMLTextAreaElement).placeholder).toBe("Or type another answer…");
+  });
+
+  it("types the words after the choice that takes them", async () => {
+    const { d, a } = seeded();
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    d.setChat(a.id, {
+      state: { kind: "claude-code", status: AgentStatus.NEEDS_INPUT, sessionId: a.sessionId, statusDetail: "Allow Bash: rm -rf build", options: [{ number: 1, label: "Yes" }, { number: 2, label: "No, and tell Claude what to do differently (esc)" }] },
+    });
+    const c = within(chat()!);
+    await c.findByRole("group", { name: /needs your input/ });
+    const box = c.getByRole("textbox", { name: /Message/ });
+    fireEvent.change(box, { target: { value: "delete only build/tmp" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(written(d)).toEqual([["2", false], ["delete only build/tmp\r", true]]), { timeout: 2000 });
   });
 
   it("asks once before sending when the terminal holds unsent text", async () => {
@@ -133,18 +208,19 @@ describe("Agent chat view", () => {
     await waitFor(() => expect(chat()).toBeNull());
   });
 
-  it("is the default on desktop too; the pane's Chat | Terminal switch flips it, moves focus and is kept across a reload", async () => {
+  it("is the default on desktop too; the strip's Terminal / Chat toggle flips it, moves focus and is kept across a reload", async () => {
     const { d, a } = seeded();
     start(d);
     await openWorktree();
     await waitFor(() => expect(chat()).toBeTruthy());
     expect(main().querySelector(".agent-banner")).toBeNull();
-    const showAs = within(main()).getByRole("radiogroup", { name: "Show Claude Code as" });
-    expect(within(showAs).getByRole("radio", { name: "Chat" })).toHaveProperty("checked", true);
-    // One way to switch: the tab carries no toggle of its own.
-    expect(main().querySelector(".wt-tabs .tab-view")).toBeNull();
+    // One button at the strip's end, naming the other view; nothing floats over the pane.
+    const toggle = within(main()).getByRole("button", { name: "Show Claude Code as a terminal" });
+    expect(toggle.textContent).toBe("Terminal");
+    expect(toggle.closest(".wt-strip-actions")).toBeTruthy();
+    expect(main().querySelector(".pane-view-switch")).toBeNull();
 
-    fireEvent.click(within(showAs).getByRole("radio", { name: "Terminal" }));
+    fireEvent.click(toggle);
     await waitFor(() => expect(chat()).toBeNull());
     const pane = main().querySelector<HTMLElement>(`.terminal-pane[data-session="${a.sessionId}"]`)!;
     expect(pane.hidden).toBe(false);
@@ -158,7 +234,9 @@ describe("Agent chat view", () => {
     await openWorktree();
     await waitFor(() => expect(main().querySelector(`.terminal-pane[data-session="${a.sessionId}"]`)?.hasAttribute("hidden")).toBe(false));
     expect(chat()).toBeNull();
-    fireEvent.click(within(main()).getByRole("radio", { name: "Chat" }));
+    const back = within(main()).getByRole("button", { name: "Show Claude Code as a chat" });
+    expect(back.textContent).toBe("Chat");
+    fireEvent.click(back);
     await waitFor(() => expect(chat()).toBeTruthy());
     await waitFor(() => expect(document.activeElement).toBe(within(chat()!).getByRole("textbox", { name: "Message Claude Code" })));
     // Chat is the default: nothing left to keep.
@@ -192,13 +270,14 @@ describe("Agent chat view", () => {
       await new Promise((r) => setTimeout(r, 200));
       expect(resizes()).toEqual([]);
 
-      fireEvent.click(within(main()).getByRole("radio", { name: "Terminal" }));
+      const flip = (to: string) => fireEvent.click(within(main()).getByRole("button", { name: `Show Claude Code as a ${to}` }));
+      flip("terminal");
       await waitFor(() => expect(resizes()).toHaveLength(1));
       const first = resizes()[0]!;
-      fireEvent.click(within(main()).getByRole("radio", { name: "Chat" }));
+      flip("chat");
       await new Promise((r) => setTimeout(r, 200));
       expect(resizes()).toHaveLength(1);
-      fireEvent.click(within(main()).getByRole("radio", { name: "Terminal" }));
+      flip("terminal");
       await new Promise((r) => setTimeout(r, 200));
       // Shown again it claims the PTY (another device may have sized it since), at the same size.
       for (const r of resizes()) expect([r.cols, r.rows]).toEqual([first.cols, first.rows]);
@@ -214,8 +293,191 @@ describe("Agent chat view", () => {
     start(d);
     const tabs = await openWorktree();
     await within(tabs).findByRole("tab");
-    expect(within(main()).queryByRole("radiogroup")).toBeNull();
+    expect(within(main()).queryByRole("button", { name: /as a (chat|terminal)/ })).toBeNull();
     expect(chat()).toBeNull();
+  });
+
+  it("on a phone the toggle is the icon alone, named for what it shows", async () => {
+    phone();
+    const { d } = seeded();
+    start(d);
+    await openWorktree();
+    const toggle = await within(main()).findByRole("button", { name: "Show Claude Code as a terminal" });
+    expect(toggle.querySelector(".view-toggle-text")).toBeTruthy();
+    expect(toggle.querySelector("svg")).toBeTruthy();
+  });
+
+  it("groups steps in a card with counts, a diff for an edit and output cut to ten lines", async () => {
+    const { d, a } = seeded();
+    const at = (s: number) => BigInt(Date.UTC(2026, 11, 21, 8, 0, s));
+    const out = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+    d.setChat(a.id, {
+      replace: true,
+      messages: [
+        { index: 0, role: ChatRole.USER, text: "Fix login", atUnixMs: at(0) },
+        { index: 1, role: ChatRole.TOOL, atUnixMs: at(1), tool: { name: "Read", summary: "Read session.ts", input: "/w/src/session.ts", done: true } },
+        { index: 2, role: ChatRole.TOOL, atUnixMs: at(5), tool: { name: "Edit", summary: "Edited session.ts", input: "/w/src/session.ts\n- const a = 1;\n- const b = 2;\n+ const a = 3;", output: "ok", done: true } },
+        { index: 3, role: ChatRole.TOOL, atUnixMs: at(10), tool: { name: "Bash", summary: "Ran pnpm test", input: "pnpm test", output: out, done: true } },
+        { index: 4, role: ChatRole.TOOL, atUnixMs: at(20), tool: { name: "Task", summary: "Ran a sub-agent: Find callers", input: "find", output: "3 callers", done: true, steps: 4, durationMs: 21000n } },
+        { index: 5, role: ChatRole.ASSISTANT, text: "Fixed.", atUnixMs: at(72) },
+        { index: 6, role: ChatRole.SYSTEM, text: 'Background command "Watch CI" completed (exit code 0)', atUnixMs: at(80) },
+      ],
+      state: { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true },
+    });
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const c = within(chat()!);
+    const head = await c.findByRole("button", { name: /Worked for 1m 11s/ });
+    expect(head.textContent).toBe("Worked for 1m 11s · 4 steps Read 1 · Edited 1 · Ran 1 · Agent 1");
+    // The newest card shows its rows on desktop.
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    const edit = c.getByRole("button", { name: /Edited session.ts/ });
+    expect(edit.textContent).toMatch(/\+1 −2$/);
+    fireEvent.click(edit);
+    const diff = c.getByRole("group", { name: "Edited session.ts: changes" });
+    expect([...diff.querySelectorAll(".chat-diff-line")].map((l) => [l.className.split(" ")[1], l.textContent])).toEqual([
+      ["del", "−removed: const a = 1;"],
+      ["del", "−removed: const b = 2;"],
+      ["add", "+added: const a = 3;"],
+    ]);
+    fireEvent.click(c.getByRole("button", { name: /Ran pnpm test/ }));
+    const result = c.getByLabelText("Bash result");
+    expect(result.textContent!.split("\n")).toHaveLength(10);
+    fireEvent.click(c.getByRole("button", { name: "20 more lines · Show all" }));
+    expect(c.getByLabelText("Bash result").textContent!.split("\n")).toHaveLength(30);
+    // A sub-agent: a nested row with its own step count.
+    expect(c.getByRole("button", { name: /Agent Find callers/ }).textContent).toMatch(/4 steps · 21s$/);
+    // Claude Code's own notice: one quiet line, not a bubble.
+    const note = c.getByText(/Background command "Watch CI" completed/);
+    expect(note.closest(".chat-system")).toBeTruthy();
+    expect(note.closest(".chat-bubble")).toBeNull();
+  });
+
+  it("shows images as thumbnails that open full size; Esc closes", async () => {
+    const { d, a } = seeded();
+    d.setChat(a.id, {
+      replace: true,
+      messages: [
+        { index: 0, role: ChatRole.USER, text: "[Image #1] this is broken", images: [{ part: 0, mediaType: "image/png", bytes: 10n, width: 1280, height: 800 }] },
+        { index: 1, role: ChatRole.TOOL, tool: { name: "Read", summary: "Read shot.png", input: "/w/shot.png", done: true }, images: [{ part: 0, mediaType: "image/png", bytes: 10n, width: 640, height: 400 }] },
+      ],
+      state: { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true },
+    });
+    d.chatImages.set(`${a.id}/0/0`, new Uint8Array([1, 2, 3]));
+    d.chatImages.set(`${a.id}/1/0`, new Uint8Array([4, 5]));
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const c = within(chat()!);
+    // The bubble drops Claude Code's "[Image #1]" mark: the image shows beside it.
+    expect(await c.findByText("this is broken")).toBeTruthy();
+    const thumb = c.getByRole("button", { name: "Open Your image full size" });
+    await waitFor(() => expect(thumb.querySelector("img")?.getAttribute("src")).toMatch(/^blob:/));
+    const row = c.getByRole("button", { name: /Read shot.png/ });
+    expect(row.textContent).toMatch(/image, 640×400$/);
+    fireEvent.click(row);
+    expect(c.getByRole("button", { name: "Open shot.png full size" })).toBeTruthy();
+    expect(d.callsOf("readChatImage")).toHaveLength(2);
+
+    fireEvent.click(thumb);
+    const viewer = await screen.findByRole("dialog", { name: "Your image" });
+    await waitFor(() => expect(within(viewer).getByRole("img", { name: "Your image" })).toBeTruthy());
+    expect(within(viewer).getByRole("link", { name: "Save" }).getAttribute("download")).toBe("image-0-1.png");
+    // The Read row's call is only its path: not repeated under the thumbnail.
+    expect(c.queryByLabelText("Read call")).toBeNull();
+    expect(within(viewer).getByRole("link", { name: "Open original" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Your image" })).toBeNull());
+    // Fetched once per image.
+    expect(d.callsOf("readChatImage")).toHaveLength(2);
+  });
+
+  it("attaches a pasted image, shows it removable, and sends it with the text through the daemon", async () => {
+    const { d, a } = seeded();
+    d.setChat(a.id, { state: { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true } });
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const c = within(chat()!);
+    const box = c.getByRole("textbox", { name: "Message Claude Code" });
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2])], "shot.png", { type: "image/png" });
+    fireEvent.paste(box, { clipboardData: { files: [png], types: ["Files"] } });
+    const list = await c.findByRole("list", { name: "Images to send" });
+    expect(within(list).getByRole("img", { name: "shot.png" })).toBeTruthy();
+    // A second one, then removed.
+    fireEvent.paste(box, { clipboardData: { files: [new File([new Uint8Array([0xff, 0xd8, 0xff])], "b.jpg", { type: "image/jpeg" })], types: ["Files"] } });
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+    fireEvent.click(within(list).getByRole("button", { name: "Remove b.jpg" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    // Not an image: refused.
+    fireEvent.paste(box, { clipboardData: { files: [new File(["x"], "notes.txt", { type: "text/plain" })], types: ["Files"] } });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+
+    fireEvent.change(box, { target: { value: "what is wrong?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(d.callsOf("sendAgentChat")).toHaveLength(1));
+    const attached = d.callsOf("attachChatImage") as { agentId: string; data: Uint8Array }[];
+    expect(attached.map((x) => [x.agentId, [...x.data]])).toEqual([[a.id, [0x89, 0x50, 0x4e, 0x47, 1, 2]]]);
+    expect(d.callsOf("sendAgentChat")).toEqual([expect.objectContaining({ agentId: a.id, text: "what is wrong?", attachments: [`/home/u/.aven/attachments/${a.sessionId}/1.png`] })]);
+    expect(d.callsOf("writeSession")).toHaveLength(0);
+    expect(c.queryByRole("list", { name: "Images to send" })).toBeNull();
+    // Pending until the transcript has it, with "[Image #1]" in its text.
+    expect(c.getByText(/waiting for the agent to record it/)).toBeTruthy();
+    d.setChat(a.id, { messages: [{ index: 4, role: ChatRole.USER, text: "[Image #1] what is wrong?", atUnixMs: BigInt(Date.now()), images: [{ part: 0, mediaType: "image/png" }] }] });
+    await waitFor(() => expect(c.queryByText(/waiting for the agent to record it/)).toBeNull());
+  });
+
+  it("composer keys on desktop: Enter sends, Shift+Enter is a new line, Esc stops while it works", async () => {
+    const { d, a } = seeded();
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const c = within(chat()!);
+    const box = await c.findByRole("textbox", { name: "Message Claude Code" });
+    expect((box as HTMLTextAreaElement).placeholder).toBe("Message Claude Code — Enter to send, Shift+Enter for a new line, / for commands, @ for files");
+    fireEvent.keyDown(box, { key: "Escape" });
+    await waitFor(() => expect(written(d)).toEqual([["\x1b", false]]));
+    fireEvent.change(box, { target: { value: "one" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(written(d)).toHaveLength(1);
+    // With text typed while it works, the button is Send (the CLI queues it).
+    expect(c.getByRole("button", { name: "Send" })).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(written(d)[1]).toEqual(["one\r", true]));
+    expect(a.sessionId).toBeTruthy();
+  });
+
+  it("shows the model and effort under the composer; its popover sets them, not while the agent works", async () => {
+    const { d, a } = seeded();
+    d.setChat(a.id, { state: { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true, model: "claude-opus-5-5", effort: "medium", permissionMode: "default" } });
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const c = within(chat()!);
+    const btn = await c.findByRole("button", { name: "Model Opus 5.5, effort Medium, permissions Ask. Change" });
+    expect(btn.textContent).toBe("Opus 5.5 · Medium");
+    fireEvent.click(btn);
+    const pop = c.getByRole("dialog", { name: "Model and effort" });
+    expect(within(pop).getByRole("button", { name: /Opus 5.5/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(within(pop).getByRole("group", { name: "Effort" })).getByRole("button", { name: "Medium" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(within(pop).getByRole("group", { name: "Effort" })).getByRole("button", { name: "High" }));
+    await waitFor(() => expect(d.callsOf("setAgentChatMode")).toEqual([expect.objectContaining({ agentId: a.id, effort: "high", model: "", permissionMode: "" })]));
+    fireEvent.click(within(pop).getByRole("button", { name: /Sonnet 5.5/ }));
+    await waitFor(() => expect(d.callsOf("setAgentChatMode")).toHaveLength(2));
+    expect(d.callsOf("setAgentChatMode")[1]).toMatchObject({ model: "sonnet" });
+    fireEvent.click(within(within(pop).getByRole("group", { name: "Permissions" })).getByRole("button", { name: "Auto" }));
+    await waitFor(() => expect(d.callsOf("setAgentChatMode")[2]).toMatchObject({ permissionMode: "auto" }));
+    // A refusal shows in the popover.
+    d.chatFail = "Plan is not in this Claude Code's Shift+Tab cycle";
+    fireEvent.click(within(within(pop).getByRole("group", { name: "Permissions" })).getByRole("button", { name: "Plan" }));
+    expect((await within(pop).findByRole("alert")).textContent).toMatch(/Shift\+Tab cycle/);
+    // Working: shown, not changeable.
+    d.setChat(a.id, { state: { kind: "claude-code", status: AgentStatus.WORKING, sessionId: a.sessionId, transcriptFound: true, model: "claude-opus-5-5", effort: "medium" } });
+    await waitFor(() => expect(within(pop).getByText("Change it once the agent stops working.")).toBeTruthy());
+    expect((within(pop).getByRole("button", { name: "High" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(within(pop).getByRole("button", { name: "High" }), { key: "Escape" });
+    await waitFor(() => expect(c.queryByRole("dialog", { name: "Model and effort" })).toBeNull());
   });
 });
 
@@ -234,6 +496,63 @@ describe("chat model", () => {
     expect(optionLabel("No, and tell Claude what to do differently (esc)")).toBe("No, and tell Claude what to do differently");
     expect(optionLabel("Yes, allow all edits during this session (shift+tab)")).toBe("Yes, allow all edits during this session");
     expect(optionLabel("Yes")).toBe("Yes");
+  });
+
+  it("splits a step into its row and counts steps by kind", () => {
+    expect(stepParts("Ran go test ./...")).toEqual({ verb: "Ran", target: "go test ./...", code: true });
+    expect(stepParts("Searched for refreshToken")).toEqual({ verb: "Searched", target: "refreshToken", code: true });
+    expect(stepParts("Used create_pull_request (github): Fix")).toEqual({ verb: "Used", target: "create_pull_request (github): Fix", code: false });
+    expect(stepParts("Ran a sub-agent: Find callers", "Task")).toEqual({ verb: "Agent", target: "Find callers", code: false });
+    const t = (summary: string, name = "") => ({ role: ChatRole.TOOL, tool: { summary, name } }) as never;
+    expect(stepCounts([t("Read a.ts"), t("Read b.ts"), t("Searched for x"), t("Edited a.ts"), t("Edited b.ts"), t("Ran pnpm test")])).toBe("Read 2 · Searched 1 · Edited 2 · Ran 1");
+    expect(duration(72_000)).toBe("1m 12s");
+    expect(duration(125_000)).toBe("2m 05s");
+    expect(duration(400)).toBe("1s");
+    expect(duration(3_840_000)).toBe("1h 04m");
+    expect(timer(24_500)).toBe("0:24");
+    expect(timer(3_723_000)).toBe("1:02:03");
+    expect(stepsTook([{ atUnixMs: 1000n }, { atUnixMs: 5000n }] as never, { atUnixMs: 73_000n } as never)).toBe(72_000);
+    expect(stepsTook([{ atUnixMs: 0n }] as never, undefined)).toBe(0);
+  });
+
+  it("renders edits as diffs: Edit, Write and a Codex patch", () => {
+    expect(stepDiff("Edit", "/w/a.ts\n- old\n+ new\n+ more")).toEqual({
+      lines: [{ kind: "del", text: "old" }, { kind: "add", text: "new" }, { kind: "add", text: "more" }],
+      added: 2,
+      removed: 1,
+    });
+    expect(stepDiff("Write", "/w/b.ts\nline 1\nline 2")).toMatchObject({ added: 2, removed: 0 });
+    const patch = "*** Begin Patch\n*** Update File: x.go\n@@ func x\n-a\n+b\n c\n*** End Patch";
+    expect(stepDiff("apply_patch", patch)).toEqual({
+      lines: [{ kind: "file", text: "x.go" }, { kind: "hunk", text: "@@ func x" }, { kind: "del", text: "a" }, { kind: "add", text: "b" }, { kind: "ctx", text: "c" }],
+      added: 1,
+      removed: 1,
+    });
+    expect(stepDiff("Bash", "ls")).toBeNull();
+  });
+
+  it("labels the model and effort without the word effort", () => {
+    const s = (o: object) => ({ model: "", effort: "", permissionMode: "", ...o }) as never;
+    expect(modelLabel("claude-opus-5-5")).toBe("Opus 5.5");
+    expect(modelLabel("claude-haiku-4-5-20251001")).toBe("Haiku 4.5");
+    expect(modelLabel("claude-3-5-sonnet-20241022")).toBe("Sonnet 3.5");
+    expect(modelLabel("Sonnet 5.5")).toBe("Sonnet 5.5");
+    expect(modelLabel("gpt-5-codex")).toBe("gpt-5-codex");
+    expect(modeText(s({ model: "claude-opus-5-5", effort: "medium" }))).toBe("Opus 5.5 · Medium");
+    expect(modeText(s({ model: "claude-opus-5-5", effort: "xhigh" }))).toBe("Opus 5.5 · XHigh");
+    expect(modeText(s({ model: "claude-haiku-5-5" }))).toBe("Haiku 5.5");
+    expect(modeText(s({}))).toBe("");
+    expect(modeAria(s({ model: "claude-opus-5-5", effort: "medium" }), true)).toBe("Model Opus 5.5, effort Medium. Change");
+    expect(modeAria(s({ model: "gpt-5-codex", effort: "high" }), false)).toBe("Model gpt-5-codex, effort High.");
+  });
+
+  it("reads prompts: the permission asked, the choice that takes words, image marks", () => {
+    expect(askParts("Allow Bash: rm -rf node_modules/.cache")).toEqual({ action: "wants to run", arg: "rm -rf node_modules/.cache" });
+    expect(askParts("Allow Edit: src/a.ts")).toEqual({ action: "wants to edit", arg: "src/a.ts" });
+    expect(askParts("Which way should old links work?")).toBeNull();
+    expect(typedOption([{ number: 1, label: "Yes" }, { number: 3, label: "No, and tell Claude what to do differently (esc)" }])).toBe(3);
+    expect(typedOption([{ number: 1, label: "Yes" }])).toBe(0);
+    expect(withoutImageMarks("[Image #33] [Image #34] here're on mac")).toBe("here're on mac");
   });
 
   it("groups consecutive tools", () => {

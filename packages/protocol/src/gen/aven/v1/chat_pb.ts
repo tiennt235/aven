@@ -12,7 +12,56 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/chat.proto.
  */
 export const file_aven_v1_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiZgoIQ2hhdFRvb2wSDAoEbmFtZRgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEg0KBWlucHV0GAMgASgJEg4KBm91dHB1dBgEIAEoCRIMCgRkb25lGAUgASgIEg4KBmZhaWxlZBgGIAEoCCKAAQoLQ2hhdE1lc3NhZ2USDQoFaW5kZXgYASABKA0SHwoEcm9sZRgCIAEoDjIRLmF2ZW4udjEuQ2hhdFJvbGUSDAoEdGV4dBgDIAEoCRIfCgR0b29sGAQgASgLMhEuYXZlbi52MS5DaGF0VG9vbBISCgphdF91bml4X21zGAUgASgDIisKCkNoYXRPcHRpb24SDgoGbnVtYmVyGAEgASgNEg0KBWxhYmVsGAIgASgJIvkBCg5BZ2VudENoYXRTdGF0ZRIQCghhZ2VudF9pZBgBIAEoCRIMCgRraW5kGAIgASgJEiQKBnN0YXR1cxgDIAEoDjIULmF2ZW4udjEuQWdlbnRTdGF0dXMSFQoNc3RhdHVzX2RldGFpbBgEIAEoCRISCgpzZXNzaW9uX2lkGAUgASgJEgwKBHN0ZXAYBiABKAkSJAoHb3B0aW9ucxgHIAMoCzITLmF2ZW4udjEuQ2hhdE9wdGlvbhINCgVkcmFmdBgIIAEoCBIYChB0cmFuc2NyaXB0X2ZvdW5kGAkgASgIEhkKEXJ1bm5pbmdfc3ViYWdlbnRzGAogASgNIjgKFVdhdGNoQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRINCgVsaW1pdBgCIAEoDSJNChRSZWFkQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIUCgxiZWZvcmVfaW5kZXgYAiABKA0SDQoFbGltaXQYAyABKA0iewoJQWdlbnRDaGF0EiYKCG1lc3NhZ2VzGAEgAygLMhQuYXZlbi52MS5DaGF0TWVzc2FnZRIPCgdyZXBsYWNlGAIgASgIEg0KBXRvdGFsGAMgASgNEiYKBXN0YXRlGAQgASgLMhcuYXZlbi52MS5BZ2VudENoYXRTdGF0ZSpmCghDaGF0Um9sZRIZChVDSEFUX1JPTEVfVU5TUEVDSUZJRUQQABISCg5DSEFUX1JPTEVfVVNFUhABEhcKE0NIQVRfUk9MRV9BU1NJU1RBTlQQAhISCg5DSEFUX1JPTEVfVE9PTBADQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents]);
+  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiWwoJQ2hhdEltYWdlEgwKBHBhcnQYASABKA0SEgoKbWVkaWFfdHlwZRgCIAEoCRINCgVieXRlcxgDIAEoBBINCgV3aWR0aBgEIAEoDRIOCgZoZWlnaHQYBSABKA0iigEKCENoYXRUb29sEgwKBG5hbWUYASABKAkSDwoHc3VtbWFyeRgCIAEoCRINCgVpbnB1dBgDIAEoCRIOCgZvdXRwdXQYBCABKAkSDAoEZG9uZRgFIAEoCBIOCgZmYWlsZWQYBiABKAgSDQoFc3RlcHMYByABKA0SEwoLZHVyYXRpb25fbXMYCCABKAQipAEKC0NoYXRNZXNzYWdlEg0KBWluZGV4GAEgASgNEh8KBHJvbGUYAiABKA4yES5hdmVuLnYxLkNoYXRSb2xlEgwKBHRleHQYAyABKAkSHwoEdG9vbBgEIAEoCzIRLmF2ZW4udjEuQ2hhdFRvb2wSEgoKYXRfdW5peF9tcxgFIAEoAxIiCgZpbWFnZXMYBiADKAsyEi5hdmVuLnYxLkNoYXRJbWFnZSIrCgpDaGF0T3B0aW9uEg4KBm51bWJlchgBIAEoDRINCgVsYWJlbBgCIAEoCSKxAgoOQWdlbnRDaGF0U3RhdGUSEAoIYWdlbnRfaWQYASABKAkSDAoEa2luZBgCIAEoCRIkCgZzdGF0dXMYAyABKA4yFC5hdmVuLnYxLkFnZW50U3RhdHVzEhUKDXN0YXR1c19kZXRhaWwYBCABKAkSEgoKc2Vzc2lvbl9pZBgFIAEoCRIMCgRzdGVwGAYgASgJEiQKB29wdGlvbnMYByADKAsyEy5hdmVuLnYxLkNoYXRPcHRpb24SDQoFZHJhZnQYCCABKAgSGAoQdHJhbnNjcmlwdF9mb3VuZBgJIAEoCBIZChFydW5uaW5nX3N1YmFnZW50cxgKIAEoDRINCgVtb2RlbBgLIAEoCRIOCgZlZmZvcnQYDCABKAkSFwoPcGVybWlzc2lvbl9tb2RlGA0gASgJIkUKFFJlYWRDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWluZGV4GAIgASgNEgwKBHBhcnQYAyABKA0iMQoNQ2hhdEltYWdlRGF0YRISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiOAoWQXR0YWNoQ2hhdEltYWdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIjIKDkNoYXRBdHRhY2htZW50EgwKBHBhdGgYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCSJLChRTZW5kQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhMKC2F0dGFjaG1lbnRzGAMgAygJImMKF1NldEFnZW50Q2hhdE1vZGVSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBW1vZGVsGAIgASgJEg4KBmVmZm9ydBgDIAEoCRIXCg9wZXJtaXNzaW9uX21vZGUYBCABKAkiOAoVV2F0Y2hBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWxpbWl0GAIgASgNIk0KFFJlYWRBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhQKDGJlZm9yZV9pbmRleBgCIAEoDRINCgVsaW1pdBgDIAEoDSJ7CglBZ2VudENoYXQSJgoIbWVzc2FnZXMYASADKAsyFC5hdmVuLnYxLkNoYXRNZXNzYWdlEg8KB3JlcGxhY2UYAiABKAgSDQoFdG90YWwYAyABKA0SJgoFc3RhdGUYBCABKAsyFy5hdmVuLnYxLkFnZW50Q2hhdFN0YXRlKnwKCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESFwoTQ0hBVF9ST0xFX0FTU0lTVEFOVBACEhIKDkNIQVRfUk9MRV9UT09MEAMSFAoQQ0hBVF9ST0xFX1NZU1RFTRAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents]);
+
+/**
+ * An image in a message (a user's pasted screenshot, a tool's image result:
+ * Claude Code Read of a .png, Codex view_image). Its bytes stay in the
+ * transcript; read_chat_image fetches them on demand.
+ *
+ * @generated from message aven.v1.ChatImage
+ */
+export type ChatImage = Message<"aven.v1.ChatImage"> & {
+  /**
+   * Its place among the message's images, from 0.
+   *
+   * @generated from field: uint32 part = 1;
+   */
+  part: number;
+
+  /**
+   * "image/png", "image/jpeg", "image/gif", "image/webp".
+   *
+   * @generated from field: string media_type = 2;
+   */
+  mediaType: string;
+
+  /**
+   * Decoded size.
+   *
+   * @generated from field: uint64 bytes = 3;
+   */
+  bytes: bigint;
+
+  /**
+   * Pixel size when the header says it; 0 when unknown.
+   *
+   * @generated from field: uint32 width = 4;
+   */
+  width: number;
+
+  /**
+   * @generated from field: uint32 height = 5;
+   */
+  height: number;
+};
+
+/**
+ * Describes the message aven.v1.ChatImage.
+ * Use `create(ChatImageSchema)` to create a new message.
+ */
+export const ChatImageSchema: GenMessage<ChatImage> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 0);
 
 /**
  * @generated from message aven.v1.ChatTool
@@ -59,6 +108,19 @@ export type ChatTool = Message<"aven.v1.ChatTool"> & {
    * @generated from field: bool failed = 6;
    */
   failed: boolean;
+
+  /**
+   * A sub-agent's own tool calls and run time, once it finished (Claude
+   * Code Task/Agent: toolUseResult totalToolUseCount, totalDurationMs).
+   *
+   * @generated from field: uint32 steps = 7;
+   */
+  steps: number;
+
+  /**
+   * @generated from field: uint64 duration_ms = 8;
+   */
+  durationMs: bigint;
 };
 
 /**
@@ -66,7 +128,7 @@ export type ChatTool = Message<"aven.v1.ChatTool"> & {
  * Use `create(ChatToolSchema)` to create a new message.
  */
 export const ChatToolSchema: GenMessage<ChatTool> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 0);
+  messageDesc(file_aven_v1_chat, 1);
 
 /**
  * @generated from message aven.v1.ChatMessage
@@ -102,6 +164,13 @@ export type ChatMessage = Message<"aven.v1.ChatMessage"> & {
    * @generated from field: int64 at_unix_ms = 5;
    */
   atUnixMs: bigint;
+
+  /**
+   * Images of a user message, or of a tool's result.
+   *
+   * @generated from field: repeated aven.v1.ChatImage images = 6;
+   */
+  images: ChatImage[];
 };
 
 /**
@@ -109,7 +178,7 @@ export type ChatMessage = Message<"aven.v1.ChatMessage"> & {
  * Use `create(ChatMessageSchema)` to create a new message.
  */
 export const ChatMessageSchema: GenMessage<ChatMessage> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 1);
+  messageDesc(file_aven_v1_chat, 2);
 
 /**
  * A numbered choice the agent shows while it needs input (a permission
@@ -134,7 +203,7 @@ export type ChatOption = Message<"aven.v1.ChatOption"> & {
  * Use `create(ChatOptionSchema)` to create a new message.
  */
 export const ChatOptionSchema: GenMessage<ChatOption> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 2);
+  messageDesc(file_aven_v1_chat, 3);
 
 /**
  * @generated from message aven.v1.AgentChatState
@@ -206,6 +275,31 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
    * @generated from field: uint32 running_subagents = 10;
    */
   runningSubagents: number;
+
+  /**
+   * The model of the last request, as the CLI names it ("claude-opus-5-5",
+   * "gpt-5-codex"): Claude Code's api-request records, Codex's
+   * turn_context. Empty when the transcript does not say.
+   *
+   * @generated from field: string model = 11;
+   */
+  model: string;
+
+  /**
+   * Its effort: low, medium, high, xhigh or max (Claude Code
+   * output_config.effort; Codex reasoning effort). Empty when unknown.
+   *
+   * @generated from field: string effort = 12;
+   */
+  effort: string;
+
+  /**
+   * Claude Code's permission mode: default, acceptEdits, auto, plan or
+   * bypassPermissions. Empty when unknown and for Codex.
+   *
+   * @generated from field: string permission_mode = 13;
+   */
+  permissionMode: string;
 };
 
 /**
@@ -213,7 +307,186 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
  * Use `create(AgentChatStateSchema)` to create a new message.
  */
 export const AgentChatStateSchema: GenMessage<AgentChatState> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 3);
+  messageDesc(file_aven_v1_chat, 4);
+
+/**
+ * The bytes of a message's image (ChatImage). NOT_FOUND when the message
+ * or part is gone (the transcript was replaced).
+ *
+ * @generated from message aven.v1.ReadChatImageRequest
+ */
+export type ReadChatImageRequest = Message<"aven.v1.ReadChatImageRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: uint32 index = 2;
+   */
+  index: number;
+
+  /**
+   * @generated from field: uint32 part = 3;
+   */
+  part: number;
+};
+
+/**
+ * Describes the message aven.v1.ReadChatImageRequest.
+ * Use `create(ReadChatImageRequestSchema)` to create a new message.
+ */
+export const ReadChatImageRequestSchema: GenMessage<ReadChatImageRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 5);
+
+/**
+ * @generated from message aven.v1.ChatImageData
+ */
+export type ChatImageData = Message<"aven.v1.ChatImageData"> & {
+  /**
+   * @generated from field: string media_type = 1;
+   */
+  mediaType: string;
+
+  /**
+   * @generated from field: bytes data = 2;
+   */
+  data: Uint8Array;
+};
+
+/**
+ * Describes the message aven.v1.ChatImageData.
+ * Use `create(ChatImageDataSchema)` to create a new message.
+ */
+export const ChatImageDataSchema: GenMessage<ChatImageData> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 6);
+
+/**
+ * Saves an image for the agent to read: the daemon on the agent's machine
+ * writes it to ~/.aven/attachments/<session>/<random>.<ext> (mode 0600)
+ * after checking its first bytes are a PNG, JPEG, GIF or WebP; at most
+ * 8 MB. Answered with chat_attachment. Clients downscale first (long edge
+ * 2000px).
+ *
+ * @generated from message aven.v1.AttachChatImageRequest
+ */
+export type AttachChatImageRequest = Message<"aven.v1.AttachChatImageRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: bytes data = 2;
+   */
+  data: Uint8Array;
+};
+
+/**
+ * Describes the message aven.v1.AttachChatImageRequest.
+ * Use `create(AttachChatImageRequestSchema)` to create a new message.
+ */
+export const AttachChatImageRequestSchema: GenMessage<AttachChatImageRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 7);
+
+/**
+ * @generated from message aven.v1.ChatAttachment
+ */
+export type ChatAttachment = Message<"aven.v1.ChatAttachment"> & {
+  /**
+   * Absolute path on the agent's machine.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string media_type = 2;
+   */
+  mediaType: string;
+};
+
+/**
+ * Describes the message aven.v1.ChatAttachment.
+ * Use `create(ChatAttachmentSchema)` to create a new message.
+ */
+export const ChatAttachmentSchema: GenMessage<ChatAttachment> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 8);
+
+/**
+ * Sends a message with images: each attachment's path is pasted into the
+ * agent's terminal (bracketed paste, which Claude Code and Codex turn into
+ * an image), each followed by a pause, then the text and Enter, as
+ * write_session submit does. Paths must come from attach_chat_image for
+ * the agent's current session. Answered with an empty frame.
+ *
+ * @generated from message aven.v1.SendAgentChatRequest
+ */
+export type SendAgentChatRequest = Message<"aven.v1.SendAgentChatRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: repeated string attachments = 3;
+   */
+  attachments: string[];
+};
+
+/**
+ * Describes the message aven.v1.SendAgentChatRequest.
+ * Use `create(SendAgentChatRequestSchema)` to create a new message.
+ */
+export const SendAgentChatRequestSchema: GenMessage<SendAgentChatRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 9);
+
+/**
+ * Changes the agent's model, effort or permission mode by driving its CLI:
+ * Claude Code gets "/model <model>" and "/effort <effort>" typed in, and
+ * Shift+Tab pressed until its status line shows the permission mode (read
+ * from the screen; FAILED_PRECONDITION when the mode is not in its cycle).
+ * Empty fields stay as they are. Refused while the agent works or needs
+ * input, and for Codex (read-only). Applies from the next message; Claude
+ * Code also saves model and effort as its default for new sessions.
+ *
+ * @generated from message aven.v1.SetAgentChatModeRequest
+ */
+export type SetAgentChatModeRequest = Message<"aven.v1.SetAgentChatModeRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * "opus", "sonnet", "haiku" or a full model id.
+   *
+   * @generated from field: string model = 2;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string effort = 3;
+   */
+  effort: string;
+
+  /**
+   * @generated from field: string permission_mode = 4;
+   */
+  permissionMode: string;
+};
+
+/**
+ * Describes the message aven.v1.SetAgentChatModeRequest.
+ * Use `create(SetAgentChatModeRequestSchema)` to create a new message.
+ */
+export const SetAgentChatModeRequestSchema: GenMessage<SetAgentChatModeRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 10);
 
 /**
  * Streams an agent's conversation: the first frame holds the newest
@@ -241,7 +514,7 @@ export type WatchAgentChatRequest = Message<"aven.v1.WatchAgentChatRequest"> & {
  * Use `create(WatchAgentChatRequestSchema)` to create a new message.
  */
 export const WatchAgentChatRequestSchema: GenMessage<WatchAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 4);
+  messageDesc(file_aven_v1_chat, 11);
 
 /**
  * Older messages: those before before_index, at most limit (default 200).
@@ -270,7 +543,7 @@ export type ReadAgentChatRequest = Message<"aven.v1.ReadAgentChatRequest"> & {
  * Use `create(ReadAgentChatRequestSchema)` to create a new message.
  */
 export const ReadAgentChatRequestSchema: GenMessage<ReadAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 5);
+  messageDesc(file_aven_v1_chat, 12);
 
 /**
  * @generated from message aven.v1.AgentChat
@@ -312,7 +585,7 @@ export type AgentChat = Message<"aven.v1.AgentChat"> & {
  * Use `create(AgentChatSchema)` to create a new message.
  */
 export const AgentChatSchema: GenMessage<AgentChat> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 6);
+  messageDesc(file_aven_v1_chat, 13);
 
 /**
  * @generated from enum aven.v1.ChatRole
@@ -339,6 +612,15 @@ export enum ChatRole {
    * @generated from enum value: CHAT_ROLE_TOOL = 3;
    */
   TOOL = 3,
+
+  /**
+   * A notice the CLI recorded as a user turn but no one typed (Claude Code:
+   * a background task finished, an automatic continuation) or a slash
+   * command: shown as one quiet line, never as the user's message.
+   *
+   * @generated from enum value: CHAT_ROLE_SYSTEM = 4;
+   */
+  SYSTEM = 4,
 }
 
 /**

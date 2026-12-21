@@ -1,52 +1,67 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  Bot,
-  ChevronRight,
-  CircleAlert,
-  FilePen,
-  FileText,
-  Globe,
-  ListChecks,
-  Search,
-  Square,
-  SquareTerminal,
-  Wrench,
-  type LucideIcon,
-} from "lucide-react";
-import { AgentStatus, ChatRole, type Agent, type AvenClient, type ChatMessage } from "@aven/protocol";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Paperclip, Plus, X } from "lucide-react";
+import { AgentStatus, ChatRole, type Agent, type AgentChatState, type AvenClient, type ChatImage, type ChatMessage } from "@aven/protocol";
+import { createPortal } from "react-dom";
 import { Icon, ICON } from "../icons.js";
 import { ReplyMarkdown } from "../assistant/Messages.js";
+import { Dialog } from "../primitives/Dialog.js";
 import { describeError } from "../errors.js";
 import { useMedia } from "../nav.js";
 import { LoadingState, ErrorState } from "../primitives/States.js";
 import { useAgentChat } from "./useAgentChat.js";
 import {
+  askParts,
   blocks,
   canSend,
   clock,
+  duration,
+  EFFORTS,
   encode,
   ESC,
+  exitCode,
+  imageMeta,
+  isSubagent,
   isWorking,
+  MODEL_CHOICES,
+  modeAria,
+  modelFamily,
+  modeText,
   optionLabel,
+  outputHead,
+  PERMISSION_MODES,
+  permissionLabel,
   runningText,
   settlePending,
-  VISIBLE_STEPS,
-  workingLine,
+  stepCounts,
+  stepDiff,
+  stepParts,
+  stepsTook,
+  timer,
+  typedOption,
+  withoutImageMarks,
+  type Diff,
   type Pending,
 } from "./model.js";
+import { imageFiles, MAX_IMAGES, prepareImage, useChatImage, type Attachment } from "./chatImages.js";
 import { setAgentView } from "./viewMode.js";
 import { useShownSession } from "../watching.js";
 import "./chat.css";
 
 /** Within this many pixels of the end counts as reading the latest. */
 const BOTTOM_SLACK = 48;
+/** The pause between picking a prompt's "tell it what to do" choice and typing the words. */
+const ANSWER_DELAY_MS = 500;
+
+/** The phone layout (DESIGN.md breakpoints). */
+const NARROW = "(max-width: 720px)";
 
 /**
- * An agent's session as a conversation (docs/chat.md): the CLI's transcript on its machine, live, with the dock for
- * what the agent needs now (the working step and Stop, or its question's choices) above the composer. Input goes
- * into the agent's own terminal (write_session submit), so every client sees the same session.
+ * An agent's session as a conversation (docs/chat.md, DESIGN.md "Agent chat"): the CLI's transcript on its machine,
+ * live. The user's words are bubbles on the right, the agent's prose runs full width, its tool calls are grouped in a
+ * "Worked for 1m 12s · 6 steps" card whose rows open to a diff, a command's output or an image. A status line with a
+ * timer says what it does now; a question or permission prompt docks above the composer. Input goes into the agent's
+ * own terminal (write_session submit; images through attach_chat_image and send_agent_chat), so every client sees
+ * the same session.
  */
 export function ChatView({
   client,
@@ -72,6 +87,8 @@ export function ChatView({
   useEffect(() => {
     if (live.length !== pending.length) setPending(live);
   }, [live, pending.length]);
+  const narrow = useMedia(NARROW);
+  const working = isWorking(st);
 
   // Scrolling: follow the end only while the reader is there.
   const scroller = useRef<HTMLDivElement>(null);
@@ -114,31 +131,52 @@ export function ChatView({
     });
   };
 
-  const send = async (text: string): Promise<boolean> => {
+  const [actionError, setActionError] = useState<string | null>(null);
+  const type = async (bytes: Uint8Array, submit = false) => {
     if (!client || !st?.sessionId) return false;
-    const p: Pending = { id: Date.now() + Math.random(), text, at: Date.now() };
+    setActionError(null);
+    try {
+      await client.writeSession(st.sessionId, bytes, { submit });
+      return true;
+    } catch (e) {
+      setActionError(describeError(e));
+      return false;
+    }
+  };
+
+  /** Sends text (and images) into the terminal; `answer` first picks the prompt's choice that takes words. */
+  const send = async (text: string, images: Attachment[], answer = 0): Promise<boolean> => {
+    if (!client || !st?.sessionId) return false;
+    const p: Pending = { id: Date.now() + Math.random(), text, at: Date.now(), images: images.map((i) => i.url) };
     setPending((ps) => [...ps, p]);
     atEnd.current = true;
     try {
-      await client.writeSession(st.sessionId, encode(text + "\r"), { submit: true });
+      if (answer) {
+        await client.writeSession(st.sessionId, encode(String(answer)));
+        await new Promise((r) => setTimeout(r, ANSWER_DELAY_MS));
+      }
+      if (images.length) {
+        const paths = [];
+        for (const img of images) paths.push((await client.attachChatImage(agent.id, img.data)).path);
+        await client.sendAgentChat(agent.id, text, paths);
+      } else {
+        await client.writeSession(st.sessionId, encode(text + "\r"), { submit: true });
+      }
       return true;
     } catch (e) {
       setPending((ps) => ps.map((x) => (x.id === p.id ? { ...x, failed: describeError(e) } : x)));
       return false;
     }
   };
-  const [actionError, setActionError] = useState<string | null>(null);
-  const type = async (bytes: Uint8Array) => {
-    if (!client || !st?.sessionId) return;
-    setActionError(null);
-    try {
-      await client.writeSession(st.sessionId, bytes);
-    } catch (e) {
-      setActionError(describeError(e));
-    }
-  };
+
+  const [viewing, setViewing] = useState<{ index: number; part: number; name: string } | null>(null);
+  const openImage = (index: number, part: number, name: string) => setViewing({ index, part, name });
 
   const empty = ready && data.messages.length === 0 && live.length === 0;
+  // While it works or waits on a prompt, its unfinished step is the status line's or the prompt's, not a row.
+  const busy = working || st?.status === AgentStatus.NEEDS_INPUT;
+  const cards = shown.map((b, i) => (b.kind !== "steps" ? [] : busy && i === shown.length - 1 ? b.steps.filter((s) => s.tool?.done) : b.steps));
+  const lastSteps = cards.findLastIndex((c) => c.length > 0);
   return (
     <section className="chat" data-pane-chat={agent.id} hidden={!visible} aria-label={`Chat with ${agentLabel}`}>
       <div className="chat-scroll" ref={scroller} onScroll={onScroll}>
@@ -156,26 +194,51 @@ export function ChatView({
                 : `No messages yet. Send ${agentLabel} a prompt below.`}
             </p>
           ) : null}
-          {shown.map((b) =>
-            b.kind === "message" ? <MessageRow key={b.message.index} m={b.message} /> : <Steps key={`s${b.key}`} steps={b.steps} />,
-          )}
+          {shown.map((b, i) => {
+            const steps = cards[i]!;
+            return b.kind === "message" ? (
+              <MessageRow key={b.message.index} m={b.message} client={client} agentId={agent.id} onOpen={openImage} />
+            ) : (
+              steps.length ? <StepCard
+                key={`s${b.key}`}
+                steps={steps}
+                next={shown[i + 1]?.kind === "message" ? (shown[i + 1] as { message: ChatMessage }).message : undefined}
+                running={working && i === shown.length - 1}
+                latest={i === lastSteps && !narrow}
+                client={client}
+                agentId={agent.id}
+                onOpen={openImage}
+              /> : null
+            );
+          })}
           {live.map((p) => (
             <div key={p.id} className="chat-msg user pending">
-              <div className="chat-bubble">{p.text}</div>
+              {p.images?.length ? (
+                <div className="chat-user-images">
+                  {p.images.map((u) => (
+                    <img key={u} className="chat-thumb" src={u} alt="Image you sent" />
+                  ))}
+                </div>
+              ) : null}
+              {p.text ? <div className="chat-bubble">{p.text}</div> : null}
               <span className={`chat-meta ${p.failed ? "bad" : ""}`}>{p.failed ? `Not sent: ${p.failed}` : "Sent · waiting for the agent to record it"}</span>
             </div>
           ))}
+          {working && st ? <StatusLine state={st} messages={data.messages} /> : null}
         </div>
         {away && count > 0 ? (
           <button type="button" className="chat-jump" onClick={toEnd}>
             <Icon icon={ArrowDown} size={ICON.sm} />
-            {unread ? "New messages" : "Latest"}
+            {unread ? "New messages" : "Jump to latest"}
           </button>
         ) : null}
       </div>
       <Dock
+        client={client}
+        agentId={agent.id}
         state={st}
         agentLabel={agentLabel}
+        narrow={narrow}
         error={error && ready && data.messages.length > 0 ? error : null}
         fatal={error && ready && data.messages.length === 0 ? error : null}
         actionError={actionError}
@@ -185,88 +248,160 @@ export function ChatView({
         onOption={(n) => void type(encode(String(n)))}
         onTerminal={() => setAgentView(agent.sessionId, "terminal", agent.worktreeId)}
       />
+      {viewing && client ? <ImageViewer client={client} agentId={agent.id} {...viewing} onClose={() => setViewing(null)} /> : null}
     </section>
   );
 }
 
-function MessageRow({ m }: { m: ChatMessage }) {
+type OpenImage = (index: number, part: number, name: string) => void;
+
+function MessageRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenClient | null; agentId: string; onOpen: OpenImage }) {
+  if (m.role === ChatRole.SYSTEM) {
+    return (
+      <p className="chat-system">
+        <span className="visually-hidden">Notice: </span>
+        {m.text}
+      </p>
+    );
+  }
   if (m.role === ChatRole.USER) {
+    const text = m.images.length ? withoutImageMarks(m.text) : m.text;
     return (
       <div className="chat-msg user">
         <span className="visually-hidden">You said:</span>
-        <div className="chat-bubble">{m.text}</div>
+        {m.images.length ? (
+          <div className="chat-user-images">
+            {m.images.map((img) => (
+              <Thumb key={img.part} client={client} agentId={agentId} index={m.index} img={img} name={m.images.length > 1 ? `Your image ${img.part + 1}` : "Your image"} onOpen={onOpen} />
+            ))}
+          </div>
+        ) : null}
+        {text ? <div className="chat-bubble">{text}</div> : null}
       </div>
     );
   }
   return (
-    <div className="chat-msg agent">
+    <div className="chat-msg agent" title={m.atUnixMs ? clock(m.atUnixMs) : undefined}>
       <ReplyMarkdown text={m.text} onOpenLink={() => undefined} onOpenUrl={(u) => window.open(u, "_blank", "noopener,noreferrer")} />
-      {m.atUnixMs ? <span className="chat-meta">{clock(m.atUnixMs)}</span> : null}
     </div>
   );
 }
 
-/** The mark for a tool: what kind of step it was. */
-function toolIcon(name: string): LucideIcon {
-  if (/^(Bash|BashOutput|shell|exec_command|local_shell|container\.exec|write_stdin|KillShell|KillBash)$/.test(name)) return SquareTerminal;
-  if (/^(Edit|MultiEdit|Write|NotebookEdit|apply_patch)$/.test(name)) return FilePen;
-  if (/^(Read|view_image)$/.test(name)) return FileText;
-  if (/^(Grep|Glob|LS)$/.test(name)) return Search;
-  if (/^(WebFetch|WebSearch)$/.test(name)) return Globe;
-  if (/^(Task|Agent)$/.test(name)) return Bot;
-  if (/^(TodoWrite|update_plan|ExitPlanMode)$/.test(name)) return ListChecks;
-  return Wrench;
-}
-
-/** Consecutive tool calls: one line each, the older ones folded when there are many. */
-function Steps({ steps }: { steps: ChatMessage[] }) {
-  const [all, setAll] = useState(false);
-  const folded = !all && steps.length > VISIBLE_STEPS + 1 ? steps.length - VISIBLE_STEPS : 0;
+/** An image of a message: fetched when it shows, a button that opens it full size. */
+function Thumb({ client, agentId, index, img, name, onOpen, size = "user" }: { client: AvenClient | null; agentId: string; index: number; img: ChatImage; name: string; onOpen: OpenImage; size?: "user" | "step" }) {
+  const { url, error } = useChatImage(client, agentId, index, img.part);
   return (
-    <ul className="chat-steps" aria-label={`${steps.length} step${steps.length === 1 ? "" : "s"}`}>
-      {folded ? (
-        <li>
-          <button type="button" className="chat-step-more" onClick={() => setAll(true)}>
-            {folded} earlier step{folded === 1 ? "" : "s"}
-          </button>
-        </li>
-      ) : null}
-      {steps.slice(folded).map((s) => (
-        <Step key={s.index} m={s} />
-      ))}
-    </ul>
+    <button type="button" className={`chat-thumb-btn ${size}`} aria-label={`Open ${name} full size`} title={error ?? undefined} onClick={() => onOpen(index, img.part, name)}>
+      {url ? <img className="chat-thumb" src={url} alt="" /> : <span className="chat-thumb-wait">{error ? "Image unavailable" : "Loading image…"}</span>}
+    </button>
   );
 }
 
-function Step({ m }: { m: ChatMessage }) {
-  const [open, setOpen] = useState(false);
-  const t = m.tool!;
-  const running = !t.done;
-  const detail = Boolean(t.input || t.output);
+/**
+ * A run of tool calls: one card, "Worked for 1m 12s · 6 steps" with counts per kind, its rows open to the detail.
+ * The newest card shows its rows; older ones (and every card on phones) fold to the header, keeping failed steps
+ * in view.
+ */
+function StepCard({
+  steps,
+  next,
+  running,
+  latest,
+  client,
+  agentId,
+  onOpen,
+}: {
+  steps: ChatMessage[];
+  next: ChatMessage | undefined;
+  running: boolean;
+  latest: boolean;
+  client: AvenClient | null;
+  agentId: string;
+  onOpen: OpenImage;
+}) {
+  const [open, setOpen] = useState<boolean | null>(null);
+  const expanded = open ?? latest;
+  const took = stepsTook(steps, next);
+  const n = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
+  const head = running ? "Working" : took ? `Worked for ${duration(took)}` : "Worked";
+  const rows = expanded ? steps : steps.filter((s) => s.tool?.failed);
   return (
-    <li className={`chat-step ${t.failed ? "bad" : ""}`}>
-      <button type="button" className="chat-step-line" aria-expanded={detail ? open : undefined} disabled={!detail} onClick={() => setOpen((o) => !o)}>
-        <span className="chat-step-mark" aria-hidden>
-          <Icon icon={t.failed ? CircleAlert : toolIcon(t.name)} size={ICON.sm} />
+    <section className={`chat-card ${expanded ? "open" : ""}`} aria-label={`${head}, ${n}`}>
+      <button type="button" className="chat-card-head" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
+        <span className="chat-card-title">{head}</span> <span className="chat-card-n">· {n}</span>{" "}
+        <span className="chat-card-counts">{stepCounts(steps)}</span>
+        <span className="chat-caret" aria-hidden>
+          <Icon icon={ChevronRight} size={ICON.sm} />
         </span>
-        <span className="chat-step-text">{running ? runningText(t.summary) : t.summary}</span>
-        {t.failed ? <span className="chat-step-state">failed</span> : running ? <span className="visually-hidden">running</span> : null}
-        {detail ? (
-          <span className="chat-caret" aria-hidden>
-            <Icon icon={ChevronRight} size={ICON.sm} />
+      </button>
+      {rows.length ? (
+        <ul className="chat-rows">
+          {rows.map((s) => (
+            <StepRow key={s.index} m={s} client={client} agentId={agentId} onOpen={onOpen} />
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function StepRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenClient | null; agentId: string; onOpen: OpenImage }) {
+  const t = m.tool!;
+  const diff = useMemo(() => (t.input ? stepDiff(t.name, t.input) : null), [t.name, t.input]);
+  // Errors stay in view: a failed step opens with its output.
+  const [open, setOpen] = useState(t.failed);
+  const running = !t.done;
+  const p = stepParts(running ? runningText(t.summary) : t.summary, t.name);
+  const sub = isSubagent(t.name);
+  const shellCmd = SHELL_TOOLS.test(t.name);
+  const detail = Boolean(t.input || t.output || m.images.length);
+  const img = m.images[0];
+  let meta: ReactNode = null;
+  if (t.failed) {
+    const code = exitCode(t.output);
+    meta = <span className="chat-row-bad">{code ? `failed, ${code}` : "failed"}</span>;
+  } else if (running) {
+    meta = <span className="chat-row-meta">running</span>;
+  } else if (diff && (diff.added || diff.removed)) {
+    meta = (
+      <span className="chat-row-meta chat-row-counts">
+        <span className="diff-add-n">+{diff.added}</span> <span className="diff-del-n">−{diff.removed}</span>
+      </span>
+    );
+  } else if (sub && t.steps) {
+    meta = <span className="chat-row-meta">{`${t.steps} step${t.steps === 1 ? "" : "s"}${t.durationMs ? ` · ${duration(Number(t.durationMs))}` : ""}`}</span>;
+  } else if (img) {
+    meta = <span className="chat-row-meta">{imageMeta(img.width, img.height)}</span>;
+  }
+  return (
+    <li className={`chat-row ${sub ? "sub" : ""} ${t.failed ? "bad" : ""}`}>
+      <button type="button" className="chat-row-line" aria-expanded={detail ? open : undefined} disabled={!detail} onClick={() => setOpen((o) => !o)}>
+        {sub ? (
+          <span className="chat-row-mark" aria-hidden>
+            <Icon icon={Bot} size={ICON.sm} />
           </span>
         ) : null}
+        <span className="chat-row-verb">{p.verb}</span> <span className={`chat-row-target ${p.code ? "code" : ""}`}>{p.target}</span>
+        {meta ? <> {meta}</> : null}
       </button>
-      {open ? (
-        <div className="chat-step-detail">
-          {t.input ? <pre className="chat-code" tabIndex={0} aria-label={`${t.name} call`}>{t.input}</pre> : null}
-          {t.output ? (
-            <>
-              <span className="chat-code-label">{t.failed ? "Error" : "Result"}</span>
-              <pre className="chat-code" tabIndex={0} aria-label={`${t.name} result`}>{t.output}</pre>
-            </>
+      {open && detail ? (
+        <div className="chat-row-detail">
+          {m.images.length ? (
+            <div className="chat-row-images">
+              {m.images.map((im) => (
+                <Thumb key={im.part} size="step" client={client} agentId={agentId} index={m.index} img={im} name={`${p.target || "the image"}`} onOpen={onOpen} />
+              ))}
+            </div>
+          ) : null}
+          {diff ? (
+            <DiffBlock diff={diff} label={`${t.summary}: changes`} />
+          ) : (shellCmd || pathOnly(t.input)) && !t.input.includes("\n") ? null : (
+            <Call name={t.name} input={t.input} sub={sub} />
+          )}
+          {t.output && !(diff && !t.failed) ? (
+            <Output name={t.name} text={t.output} failed={t.failed} shell={shellCmd} sub={sub} />
           ) : running ? (
-            <span className="chat-code-label">Running…</span>
+            <span className="chat-row-hint">Running…</span>
           ) : null}
         </div>
       ) : null}
@@ -274,14 +409,164 @@ function Step({ m }: { m: ChatMessage }) {
   );
 }
 
+const SHELL_TOOLS = /^(Bash|BashOutput|shell|exec_command|local_shell|container\.exec)$/;
+
+/** A call that is only the file path the row already names (Read, a view_image): nothing more to show. */
+function pathOnly(input: string): boolean {
+  return /^(\/|~\/|[A-Za-z]:\\)\S*$/.test(input.trim());
+}
+
+/** The call in full for tools that are not an edit: the command, the pattern, a sub-agent's prompt. */
+function Call({ name, input, sub }: { name: string; input: string; sub: boolean }) {
+  const [all, setAll] = useState(false);
+  if (!input) return null;
+  const { head, more } = outputHead(input, sub ? 4 : 10);
+  return (
+    <div className="chat-code-wrap">
+      {sub ? (
+        <p className="chat-prose" aria-label={`${name} call`}>
+          {all ? input : head}
+        </p>
+      ) : (
+        <pre className="chat-code" tabIndex={0} aria-label={`${name} call`}>
+          {all ? input : head}
+        </pre>
+      )}
+      {more && !all ? (
+        <button type="button" className="link-btn chat-more" onClick={() => setAll(true)}>
+          {more} more lines · Show all
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** A result: a command's output cut to 10 lines with "Show all". The row's "failed" note is the one red mark. */
+function Output({ name, text, failed, shell, sub = false }: { name: string; text: string; failed: boolean; shell: boolean; sub?: boolean }) {
+  const [all, setAll] = useState(false);
+  const { head, more } = outputHead(text, 10);
+  const label = `${name} ${failed ? "error" : "result"}`;
+  return (
+    <div className="chat-code-wrap">
+      {sub ? (
+        <p className="chat-prose" aria-label={label}>
+          {all ? text : head}
+        </p>
+      ) : (
+        <pre className={`chat-code out ${shell ? "cmd" : ""}`} tabIndex={0} aria-label={label}>
+          {all ? text : head}
+        </pre>
+      )}
+      {more && !all ? (
+        <button type="button" className="link-btn chat-more" onClick={() => setAll(true)}>
+          {more} more lines · Show all
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** An edit as removed and added lines, tinted from the state colors (the diff tab's tints). */
+function DiffBlock({ diff, label }: { diff: Diff; label: string }) {
+  const [all, setAll] = useState(false);
+  const max = 40;
+  const lines = all ? diff.lines : diff.lines.slice(0, max);
+  return (
+    <div className="chat-code-wrap">
+      <div className="chat-diff" role="group" aria-label={label} tabIndex={0}>
+        {lines.map((l, i) => (
+          <div key={i} className={`chat-diff-line ${l.kind}`}>
+            <span className="chat-diff-sign" aria-hidden>
+              {l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}
+            </span>
+            <span className="visually-hidden">{l.kind === "add" ? "added: " : l.kind === "del" ? "removed: " : ""}</span>
+            {l.text || " "}
+          </div>
+        ))}
+      </div>
+      {diff.lines.length > max && !all ? (
+        <button type="button" className="link-btn chat-more" onClick={() => setAll(true)}>
+          {diff.lines.length - max} more lines · Show all
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** What the agent does now, with a timer from when that step (else the turn) started. */
+function StatusLine({ state: st, messages }: { state: AgentChatState; messages: readonly ChatMessage[] }) {
+  const since = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i]!;
+      if (m.role === ChatRole.TOOL && !m.tool?.done && m.atUnixMs) return Number(m.atUnixMs);
+      if (m.role === ChatRole.USER && m.atUnixMs) return Number(m.atUnixMs);
+    }
+    return Date.now();
+  }, [messages]);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const starting = st.status === AgentStatus.STARTING;
+  const p = st.step ? stepParts(runningText(st.step)) : null;
+  return (
+    <div className="chat-status" role="status">
+      <span className="spinner" aria-hidden />
+      {starting ? (
+        <span>Starting…</span>
+      ) : p ? (
+        <>
+          <span>{p.verb}</span> <span className={`chat-status-target ${p.code ? "code" : ""}`}>{p.target}</span>
+        </>
+      ) : (
+        <span>Working</span>
+      )}
+      {st.runningSubagents > 0 ? " " : null}
+      {st.runningSubagents > 0 ? <span className="chat-status-time">· {st.runningSubagents} sub-agent{st.runningSubagents === 1 ? "" : "s"}</span> : null}
+      {!starting ? " " : null}
+      {!starting ? <span className="chat-status-time">· {timer(now - since)}</span> : null}
+    </div>
+  );
+}
+
+/** A message's image full size: Esc closes; Save and Open original. */
+function ImageViewer({ client, agentId, index, part, name, onClose }: { client: AvenClient; agentId: string; index: number; part: number; name: string; onClose: () => void }) {
+  const { url, error } = useChatImage(client, agentId, index, part);
+  const file = /\.\w{3,4}$/.test(name) ? name : `image-${index}-${part + 1}.png`;
+  return createPortal(
+    <Dialog title={name} onClose={onClose} wide className="chat-viewer">
+      <div className="chat-viewer-body">{url ? <img src={url} alt={name} /> : error ? <ErrorState message={error} /> : <LoadingState label="Loading image…" />}</div>
+      <div className="row chat-viewer-actions">
+        {url ? (
+          <>
+            <a className="btn" href={url} target="_blank" rel="noreferrer">
+              Open original
+            </a>
+            <a className="btn" href={url} download={file}>
+              Save
+            </a>
+          </>
+        ) : null}
+        <button type="button" className="btn primary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Dialog>,
+    document.body,
+  );
+}
+
 /**
- * The dock: what the agent needs now, then the composer. Working: the current step and Stop. Needs input: the
- * question and its choices as buttons (a choice types its number into the terminal). A terminal that already holds
- * unsent text makes Send ask once, so two devices do not mix their input.
+ * The dock: a question or permission prompt (its choices in the CLI's own words, a tap types the number), then the
+ * composer. A terminal that already holds unsent text makes Send ask once, so two devices do not mix their input.
  */
 function Dock({
+  client,
+  agentId,
   state: st,
   agentLabel,
+  narrow,
   error,
   fatal,
   actionError,
@@ -291,27 +576,38 @@ function Dock({
   onOption,
   onTerminal,
 }: {
-  state: ReturnType<typeof useAgentChat>["data"]["state"];
+  client: AvenClient | null;
+  agentId: string;
+  state: AgentChatState | null;
   agentLabel: string;
+  narrow: boolean;
   error: string | null;
   fatal: string | null;
   actionError: string | null;
   focusOnShow: boolean;
-  onSend: (text: string) => Promise<boolean>;
+  onSend: (text: string, images: Attachment[], answer?: number) => Promise<boolean>;
   onStop: () => void;
   onOption: (n: number) => void;
   onTerminal: () => void;
 }) {
   const [text, setText] = useState("");
+  const [images, setImages] = useState<Attachment[]>([]);
+  const [attachError, setAttachError] = useState<string | null>(null);
   const [confirmDraft, setConfirmDraft] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   // Touch keyboards: Return is a new line and Send sends (dictation adds line breaks); with a keyboard Enter sends.
   const touch = useMedia("(pointer: coarse)");
   const open = canSend(st);
   const working = isWorking(st);
   const asking = st?.status === AgentStatus.NEEDS_INPUT;
-  // A menu in the terminal: Enter there confirms the highlighted choice, so typed text waits until it is answered.
-  const choosing = asking && (st?.options.length ?? 0) > 0;
+  const options = st?.options ?? [];
+  // A menu in the terminal: Enter there confirms the highlighted choice, so typed words go only through a choice
+  // that takes them ("No, and tell Claude what to do differently"), picked first.
+  const choosing = asking && options.length > 0;
+  const answer = choosing ? typedOption(options) : 0;
+  const blocked = choosing && !answer;
   // Shown, the composer takes focus; a chat not shown before gets its state a moment later, enabling it.
   const loaded = Boolean(st);
   useEffect(() => {
@@ -325,61 +621,88 @@ function Dock({
     const el = input.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    // Hidden (display: none) it has no height to measure: it keeps its rows until shown and typed into.
+    if (el.scrollHeight) el.style.height = `${el.scrollHeight}px`;
   }, [text]);
+
+  const add = async (files: File[]) => {
+    setAttachError(null);
+    for (const f of files) {
+      if (images.length >= MAX_IMAGES) {
+        setAttachError(`At most ${MAX_IMAGES} images per message.`);
+        return;
+      }
+      try {
+        const a = await prepareImage(f, f.name || "Pasted image");
+        setImages((cur) => (cur.length >= MAX_IMAGES ? cur : [...cur, a]));
+      } catch (e) {
+        setAttachError(describeError(e));
+      }
+    }
+  };
+  const remove = (id: number) =>
+    setImages((cur) => {
+      const gone = cur.find((i) => i.id === id);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return cur.filter((i) => i.id !== id);
+    });
 
   const submit = async () => {
     const t = text.trim();
-    if (!t || !open || choosing) return;
+    if ((!t && images.length === 0) || !open || blocked) return;
     if (st?.draft && !confirmDraft) {
       setConfirmDraft(true);
       return;
     }
+    const sent = images;
     setText("");
+    setImages([]);
     setConfirmDraft(false);
-    if (!(await onSend(t))) setText((cur) => cur || t);
+    if (!(await onSend(t, sent, answer))) {
+      setText((cur) => cur || t);
+      setImages((cur) => (cur.length ? cur : sent));
+    }
   };
   const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
       e.preventDefault();
       void submit();
+    } else if (e.key === "Escape" && working && open && !touch) {
+      e.preventDefault();
+      onStop();
     }
+  };
+  const paste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = imageFiles(e.clipboardData);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void add(files);
+  };
+  const drop = (e: DragEvent) => {
+    setDragging(false);
+    const files = imageFiles(e.dataTransfer);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void add(files);
   };
 
   const ended = st && !open;
+  const hasInput = Boolean(text.trim()) || images.length > 0;
+  const showStop = working && !hasInput;
+  const placeholder = blocked
+    ? "Pick a choice above first"
+    : choosing
+      ? "Or type another answer…"
+      : asking
+        ? "Answer…"
+        : narrow || touch
+          ? `Message ${agentLabel}`
+          : `Message ${agentLabel} — Enter to send, Shift+Enter for a new line, / for commands, @ for files`;
   return (
     <div className="chat-dock">
       {fatal ? <ErrorState message={fatal} /> : null}
       {error ? <p className="chat-note bad" role="status">Updates paused: {error}. Retrying…</p> : null}
-      {working && st ? (
-        <div className="chat-now" role="status">
-          <span className="spinner" aria-hidden />
-          <span className="chat-now-text">{workingLine(st)}</span>
-          <button type="button" className="btn chat-stop" onClick={onStop} disabled={!open} title="Stop (sends Esc to the terminal)">
-            <Square className="icon chat-stop-mark" size={12} fill="currentColor" aria-hidden />
-            Stop
-          </button>
-        </div>
-      ) : null}
-      {asking && st ? (
-        <div className="chat-ask" role="group" aria-label={`${agentLabel} needs your input`}>
-          <p className="chat-ask-q">{st.statusDetail || `${agentLabel} is waiting for you.`}</p>
-          {st.options.length > 0 ? (
-            <div className="chat-options">
-              {st.options.map((o) => (
-                <button key={o.number} type="button" className="btn chat-option" aria-label={`${o.number}. ${optionLabel(o.label)}`} disabled={!open} onClick={() => onOption(o.number)}>
-                  <span className="chat-option-n" aria-hidden>
-                    {o.number}
-                  </span>
-                  <span className="chat-option-label">{optionLabel(o.label)}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="chat-note">Answer below, or open the terminal for the full prompt.</p>
-          )}
-        </div>
-      ) : null}
+      {asking && st ? <AskPanel state={st} agentLabel={agentLabel} open={open} onOption={onOption} /> : null}
       {actionError ? (
         <p className="chat-note bad" role="alert">
           Could not type into the terminal: {actionError}
@@ -397,36 +720,302 @@ function Dock({
           </button>
         </p>
       ) : null}
+      {attachError ? (
+        <p className="chat-note bad" role="alert">
+          {attachError}
+        </p>
+      ) : null}
       {ended ? (
         <p className="chat-note">{agentLabel} has ended. Restart it from the banner above to continue.</p>
       ) : (
         <form
-          className="chat-compose"
+          className={`chat-compose ${dragging ? "dragging" : ""}`}
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
+          onDragOver={(e) => {
+            if ([...e.dataTransfer.types].includes("Files")) {
+              e.preventDefault();
+              setDragging(true);
+            }
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={drop}
         >
+          {images.length ? (
+            <ul className="chat-attachments" aria-label="Images to send">
+              {images.map((a) => (
+                <li key={a.id} className="chat-attachment">
+                  <img src={a.url} alt={a.name} />
+                  <button type="button" className="chat-attachment-x" aria-label={`Remove ${a.name}`} title="Remove" onClick={() => remove(a.id)}>
+                    <Icon icon={X} size={12} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <textarea
             ref={input}
             className="chat-input"
-            rows={1}
+            rows={narrow ? 1 : 2}
             value={text}
-            placeholder={choosing ? "Pick a choice above first" : asking ? "Answer…" : `Message ${agentLabel}`}
+            placeholder={placeholder}
             aria-label={`Message ${agentLabel}`}
-            disabled={!st || choosing}
+            disabled={!st || blocked}
             enterKeyHint={touch ? "enter" : "send"}
             onChange={(e) => {
               setText(e.target.value);
               setConfirmDraft(false);
             }}
             onKeyDown={keys}
+            onPaste={paste}
           />
-          <button type="submit" className={`btn primary chat-send ${confirmDraft ? "confirm" : ""}`} disabled={!open || choosing || !text.trim()} aria-label={confirmDraft ? "Send anyway" : "Send"}>
-            {confirmDraft ? "Send anyway" : <Icon icon={ArrowUp} size={ICON.md} />}
+          <button
+            type="button"
+            className="chat-attach"
+            aria-label={touch ? "Attach photo" : "Attach image"}
+            title={touch ? "Attach photo" : "Attach image (or paste or drop one)"}
+            disabled={!st || blocked}
+            onClick={() => picker.current?.click()}
+          >
+            <Icon icon={narrow ? Plus : Paperclip} size={narrow ? ICON.md : ICON.sm} />
           </button>
+          <input
+            ref={picker}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            multiple
+            hidden
+            onChange={(e) => {
+              void add([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
+          <ModeButton client={client} agentId={agentId} state={st} />
+          {showStop ? (
+            <button type="button" className="chat-send stop" aria-label="Stop" title="Stop (Esc)" aria-keyshortcuts="Escape" disabled={!open} onClick={onStop}>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="icon">
+                <rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor" />
+              </svg>
+            </button>
+          ) : (
+            <button type="submit" className={`chat-send ${confirmDraft ? "confirm" : ""}`} disabled={!open || blocked || !hasInput} aria-label={confirmDraft ? "Send anyway" : "Send"} title={confirmDraft ? undefined : "Send"}>
+              {confirmDraft ? "Send anyway" : <Icon icon={ArrowUp} size={ICON.md} />}
+            </button>
+          )}
         </form>
       )}
+    </div>
+  );
+}
+
+/**
+ * A question or permission prompt, docked above the composer: "reviewer wants to run rm -rf node_modules/.cache"
+ * or "reviewer asks" over the question, then the choices in the CLI's own words, the first one primary.
+ */
+/** The menu's bare free-text choice ("Type something."): the composer is that path, so it gets no button. */
+const FREE_TEXT = /^(type something|something else)\.?$/i;
+
+/** A home directory in a choice's words as "~", so "…for rm commands in ~/aven/fix-login" fits a phone's row. */
+function homePath(label: string): string {
+  return label.replace(/(^|[\s(])\/(?:home|Users)\/[^/\s]+(?=\/|\s|$)/g, "$1~");
+}
+
+function AskPanel({ state: st, agentLabel, open, onOption }: { state: AgentChatState; agentLabel: string; open: boolean; onOption: (n: number) => void }) {
+  const ask = askParts(st.statusDetail);
+  return (
+    <div className="chat-ask" role="group" aria-label={`${agentLabel} needs your input`}>
+      {ask ? (
+        <p className="chat-ask-q">
+          <span className="chat-ask-who">
+            {agentLabel} {ask.action}
+          </span>{" "}
+          {ask.arg ? <span className="chat-ask-arg">{ask.arg}</span> : null}
+        </p>
+      ) : (
+        <p className="chat-ask-q">
+          {st.statusDetail ? (
+            <>
+              <span className="chat-ask-asks">{agentLabel} asks:</span> <strong>{st.statusDetail}</strong>
+            </>
+          ) : (
+            `${agentLabel} is waiting for you.`
+          )}
+        </p>
+      )}
+      {st.options.length > 0 ? (
+        <div className="chat-options">
+          {st.options.filter((o) => !FREE_TEXT.test(o.label)).map((o, i) => (
+            <button
+              key={o.number}
+              type="button"
+              className={`btn chat-option ${i === 0 ? "primary" : ""}`}
+              aria-label={`${o.number}. ${homePath(optionLabel(o.label))}`}
+              disabled={!open}
+              onClick={() => onOption(o.number)}
+            >
+              <span className="chat-option-n" aria-hidden>
+                {o.number}
+              </span>
+              <span className="chat-option-label">{homePath(optionLabel(o.label))}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="chat-note">Answer below, or open the terminal for the full prompt.</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Opus 5.5 · Medium" under the composer, and its popover: Model, Effort and Permissions. A change types /model or
+ * /effort into the agent's terminal, or presses Shift+Tab until its permission mode shows (set_agent_chat_mode);
+ * it applies from the next message. Disabled while the agent works or a prompt is open; Codex shows it read-only.
+ */
+function ModeButton({ client, agentId, state: st }: { client: AvenClient | null; agentId: string; state: AgentChatState | null }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => root.current?.contains(e.target as Node) || setOpen(false);
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Escape closes the popover first (not the agent: Stop's Esc waits for the next press).
+      e.preventDefault();
+      e.stopPropagation();
+      const inside = root.current?.contains(document.activeElement) || document.activeElement === document.body;
+      setOpen(false);
+      if (inside) button.current?.focus();
+    };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+  const label = modeText(st);
+  if (!st || !label) return <span className="chat-mode-slot" />;
+  const claude = st.kind === "claude-code";
+  const why =
+    !claude
+      ? "Codex's model and effort change in its terminal (/model)."
+      : !st.sessionId
+        ? "The agent has ended."
+        : isWorking(st)
+          ? "Change it once the agent stops working."
+          : st.status === AgentStatus.NEEDS_INPUT
+            ? "Answer the agent first."
+            : "";
+  const disabled = Boolean(why) || busy !== null;
+  const set = async (field: "model" | "effort" | "permissionMode", value: string) => {
+    if (!client || disabled) return;
+    setBusy(field);
+    setError(null);
+    try {
+      await client.setAgentChatMode(agentId, { [field]: value });
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const family = modelFamily(st.model);
+  return (
+    <div className="chat-mode" ref={root}>
+      <button ref={button} type="button" className="chat-mode-btn" aria-label={modeAria(st, claude)} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>
+        {label}
+        <Icon icon={ChevronDown} size={12} />
+      </button>
+      {open ? (
+        <div className="chat-mode-pop" role="dialog" aria-label="Model and effort">
+          <div className="chat-mode-sec" role="group" aria-label="Model">
+            <span className="chat-mode-h" aria-hidden>
+              Model
+            </span>
+            {claude ? (
+              MODEL_CHOICES.map((c) => {
+                const on = family === c.alias;
+                return (
+                  <button key={c.alias} type="button" className={`chat-mode-model ${on ? "on" : ""}`} aria-pressed={on} disabled={disabled} onClick={() => !on && void set("model", c.alias)}>
+                    <span>
+                      <b>{c.label}</b> <span className="chat-mode-note">{c.note}</span>
+                    </span>
+                    {on ? <Icon icon={Check} size={ICON.sm} /> : null}
+                  </button>
+                );
+              })
+            ) : (
+              <span className="chat-mode-value">{label}</span>
+            )}
+          </div>
+          {claude ? (
+            <>
+              <Segment
+                title="Effort"
+                options={EFFORTS.map((e) => ({ id: e.id, label: e.short, full: e.label }))}
+                value={st.effort}
+                disabled={disabled}
+                onPick={(v) => void set("effort", v)}
+              />
+              <Segment
+                title="Permissions"
+                options={PERMISSION_MODES.map((p) => ({ id: p.id, label: p.label, full: p.label }))}
+                value={st.permissionMode}
+                disabled={disabled}
+                onPick={(v) => void set("permissionMode", v)}
+                extra={st.permissionMode === "bypassPermissions" ? `Now ${permissionLabel(st.permissionMode)}: it skips permission prompts.` : ""}
+              />
+            </>
+          ) : null}
+          {error ? (
+            <p className="chat-mode-foot bad" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <p className="chat-mode-foot">
+            {why ||
+              (busy ? "Typing it into the terminal…" : "Applies from the next message. Sent to the agent as /model and /effort; Claude Code also keeps them for new sessions.")}
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Segment({
+  title,
+  options,
+  value,
+  disabled,
+  onPick,
+  extra = "",
+}: {
+  title: string;
+  options: { id: string; label: string; full: string }[];
+  value: string;
+  disabled: boolean;
+  onPick: (id: string) => void;
+  extra?: string;
+}) {
+  return (
+    <div className="chat-mode-sec">
+      <span className="chat-mode-h" aria-hidden>
+        {title}
+      </span>
+      <div className="chat-seg" role="group" aria-label={title} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map((o) => (
+          <button key={o.id} type="button" className={value === o.id ? "on" : ""} aria-pressed={value === o.id} aria-label={o.full} disabled={disabled} onClick={() => value !== o.id && onPick(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {extra ? <span className="chat-mode-note">{extra}</span> : null}
     </div>
   );
 }

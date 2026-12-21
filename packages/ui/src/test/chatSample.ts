@@ -1,4 +1,4 @@
-// ?chat=working|ask|draft|long in the harness: the fix-login Claude Code agent with a realistic conversation
+// ?chat=working|ask|question|draft in the harness: the fix-login Claude Code agent with a realistic conversation
 // (synthetic), in the given state. The tab opens as a chat on every device.
 import { AgentStatus, ChatRole } from "@aven/protocol";
 import type { FakeDaemon } from "./fakeDaemon.js";
@@ -8,39 +8,75 @@ interface Msg {
   role: ChatRole;
   text?: string;
   atUnixMs?: bigint;
-  tool?: { name: string; summary: string; input?: string; output?: string; done?: boolean; failed?: boolean };
+  images?: { part: number; mediaType: string; bytes: bigint; width: number; height: number }[];
+  tool?: { name: string; summary: string; input?: string; output?: string; done?: boolean; failed?: boolean; steps?: number; durationMs?: bigint };
 }
 
 const t0 = Date.UTC(2026, 11, 14, 7, 12);
 const at = (min: number) => BigInt(t0 + min * 60_000);
+const shot = (w: number, h: number) => [{ part: 0, mediaType: "image/png", bytes: 182_000n, width: w, height: h }];
+const testOut = [
+  "FAIL  src/auth/redirect.test.ts › one redirect after login",
+  "  expected 1 redirect, got 2",
+  ...Array.from({ length: 38 }, (_, i) => `    at Object.<anonymous> (src/auth/redirect.test.ts:${12 + i}:5)`),
+  "Exit code 1",
+].join("\n");
 
 function conversation(): Msg[] {
   const m: Omit<Msg, "index">[] = [
-    { role: ChatRole.USER, text: "Fix the login redirect loop. It started after the session refactor; keep the cookie API as it is.", atUnixMs: at(0) },
-    { role: ChatRole.ASSISTANT, text: "I'll start with how the session is restored on load.", atUnixMs: at(0.2) },
-    { role: ChatRole.TOOL, tool: { name: "Read", summary: "Read session.ts", input: "/home/dev/aven/workspaces/aven/fix-login/src/auth/session.ts", output: "export async function restore() {\n  const token = await refreshToken();\n  ...", done: true } },
-    { role: ChatRole.TOOL, tool: { name: "Grep", summary: "Searched for refreshToken", input: '{\n  "pattern": "refreshToken"\n}', output: "src/auth/session.ts:14\nsrc/auth/guard.ts:31", done: true } },
-    { role: ChatRole.TOOL, tool: { name: "Bash", summary: "Ran pnpm test --filter auth", input: "pnpm test --filter auth", output: "FAIL src/auth/guard.test.ts\n  ✕ redirects once after login (31 ms)\n    Expected: 1 redirect\n    Received: 14 redirects", done: true, failed: true } },
-    {
-      role: ChatRole.ASSISTANT,
-      text: "Found it. `refreshToken()` runs **before** the session cookie is written, so the guard sees no session and sends the browser back to `/login`:\n\n```ts\nconst token = await refreshToken(); // cookie not set yet\nsetSessionCookie(token);\n```\n\nThe fix:\n\n1. Write the cookie first, then refresh.\n2. Set its path to `/` (it was `/auth`, so other routes never saw it).\n3. Add a test for a single redirect.",
-      atUnixMs: at(3),
-    },
-    { role: ChatRole.TOOL, tool: { name: "Edit", summary: "Edited session.ts", input: "src/auth/session.ts\n- const token = await refreshToken();\n- setSessionCookie(token);\n+ setSessionCookie(current);\n+ const token = await refreshToken();", output: "The file has been updated.", done: true } },
-    { role: ChatRole.TOOL, tool: { name: "Edit", summary: "Edited cookies.ts", input: "src/auth/cookies.ts\n- path: \"/auth\",\n+ path: \"/\",", output: "The file has been updated.", done: true } },
-    { role: ChatRole.TOOL, tool: { name: "Write", summary: "Wrote redirect.test.ts", input: "src/auth/redirect.test.ts\nit(\"redirects once after login\", ...)", output: "File created.", done: true } },
-    { role: ChatRole.TOOL, tool: { name: "Bash", summary: "Ran pnpm test --filter auth", input: "pnpm test --filter auth", output: "✓ 13 passed", done: true } },
-    { role: ChatRole.ASSISTANT, text: "Fixed: one redirect after login, and the 13 auth tests pass. Shall I run the whole suite before you push?", atUnixMs: at(6) },
-    { role: ChatRole.USER, text: "yes, run everything", atUnixMs: at(9) },
-    { role: ChatRole.TOOL, tool: { name: "Bash", summary: "Ran pnpm typecheck && pnpm test", input: "pnpm typecheck && pnpm test" } },
+    { role: ChatRole.USER, text: "Users get sent back to /login right after signing in. Find out why and fix it.", atUnixMs: at(0) },
+    { role: ChatRole.TOOL, atUnixMs: at(0.1), tool: { name: "Read", summary: "Read session.ts", input: "/home/dev/aven/workspaces/aven/fix-login/src/auth/session.ts", output: "export async function restore() {\n  const token = await refreshToken();\n  ...", done: true } },
+    { role: ChatRole.TOOL, atUnixMs: at(0.2), images: shot(1280, 800), tool: { name: "Read", summary: "Read window-login-error.png", input: "/home/dev/aven/workspaces/aven/fix-login/window-login-error.png", done: true } },
+    { role: ChatRole.TOOL, atUnixMs: at(0.3), tool: { name: "Grep", summary: "Searched for refreshToken", input: '{\n  "pattern": "refreshToken",\n  "path": "src/"\n}', output: "src/auth/session.ts:14\nsrc/auth/guard.ts:31\nsrc/auth/login.ts:41\nsrc/api/client.ts:8", done: true } },
+    { role: ChatRole.TOOL, atUnixMs: at(0.4), tool: { name: "Task", summary: "Ran a sub-agent: Find every caller of setSessionCookie", input: "Find every caller of setSessionCookie and say which run before refreshToken().", output: "Three callers; only login.ts:41 runs before refreshToken().", done: true, steps: 4, durationMs: 21_000n } },
+    { role: ChatRole.ASSISTANT, text: "Found it. `refreshToken()` runs before the session cookie is written, so the guard sees no session.", atUnixMs: at(0.8) },
+    { role: ChatRole.TOOL, atUnixMs: at(0.9), tool: { name: "Edit", summary: "Edited login.ts", input: "src/auth/login.ts\n- const token = await refreshToken();\n- setSessionCookie(token);\n+ setSessionCookie(pending.token, { path: \"/\" });\n+ const token = await refreshToken();", output: "The file has been updated.", done: true } },
+    { role: ChatRole.TOOL, atUnixMs: at(1.2), tool: { name: "Edit", summary: "Edited cookies.ts", input: "src/auth/cookies.ts\n- path: \"/auth\",\n+ path: \"/\",", output: "The file has been updated.", done: true } },
+    { role: ChatRole.TOOL, atUnixMs: at(1.5), tool: { name: "Bash", summary: "Ran pnpm test --filter auth", input: "pnpm test --filter auth", output: testOut, done: true, failed: true } },
+    { role: ChatRole.ASSISTANT, text: "Fixed the order and the cookie path. One test still fails; it expects the old double redirect. Update it?", atUnixMs: at(2.1) },
+    { role: ChatRole.SYSTEM, text: 'Background command "Watch CI for fix-login" completed (exit code 0)', atUnixMs: at(2.5) },
+    { role: ChatRole.USER, text: "[Image #1] Yes. This is what Safari shows now.", images: shot(1170, 2532), atUnixMs: at(3) },
+    { role: ChatRole.TOOL, atUnixMs: BigInt(Date.now() - 24_000), tool: { name: "Bash", summary: "Ran pnpm typecheck && pnpm test", input: "pnpm typecheck && pnpm test" } },
   ];
   return m.map((x, i) => ({ ...x, index: i }));
 }
 
-export function addChatSample(d: FakeDaemon, mode: string): string | undefined {
+/** A synthetic screenshot for the sample's images: a sign-in page with an error banner. */
+async function sampleImage(w: number, h: number, phone: boolean): Promise<Uint8Array> {
+  const c = new OffscreenCanvas(w, h);
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#f6f7f9";
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 0, w, phone ? 180 : 64);
+  g.fillStyle = "#1f2937";
+  g.font = `600 ${phone ? 56 : 22}px sans-serif`;
+  g.fillText("Acme", phone ? 60 : 32, phone ? 120 : 40);
+  const bw = phone ? w - 120 : 420;
+  const bx = (w - bw) / 2;
+  const by = phone ? 520 : 200;
+  g.fillStyle = "#ffffff";
+  g.fillRect(bx, by, bw, phone ? 900 : 360);
+  g.fillStyle = "#fde8e8";
+  g.fillRect(bx + 24, by + 24, bw - 48, phone ? 140 : 56);
+  g.fillStyle = "#9b1c1c";
+  g.font = `${phone ? 40 : 16}px sans-serif`;
+  g.fillText("Session expired. Sign in again.", bx + 48, by + (phone ? 110 : 58));
+  g.fillStyle = "#d1d5db";
+  for (let i = 0; i < 2; i++) g.fillRect(bx + 24, by + (phone ? 260 : 110) + i * (phone ? 160 : 70), bw - 48, phone ? 100 : 44);
+  g.fillStyle = "#2563eb";
+  g.fillRect(bx + 24, by + (phone ? 640 : 270), bw - 48, phone ? 110 : 44);
+  return new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
+}
+
+export async function addChatSample(d: FakeDaemon, mode: string): Promise<string | undefined> {
   const a = [...d.agents.values()].find((x) => x.kind === "claude-code" && x.prompt === "Fix the login redirect loop");
   if (!a) return undefined;
-  const base = { kind: "claude-code", sessionId: a.sessionId, transcriptFound: true };
+  const base = { kind: "claude-code", sessionId: a.sessionId, transcriptFound: true, model: "claude-opus-5-5", effort: "medium", permissionMode: "default" };
+  if (typeof OffscreenCanvas === "function") {
+    d.chatImages.set(`${a.id}/2/0`, await sampleImage(1280, 800, false));
+    d.chatImages.set(`${a.id}/11/0`, await sampleImage(1170, 2532, true));
+  }
   const msgs = conversation();
   if (mode === "ask") {
     msgs[msgs.length - 1] = { ...msgs.at(-1)!, tool: { ...msgs.at(-1)!.tool!, name: "Bash", summary: "Ran rm -rf node_modules/.cache && pnpm test", input: "rm -rf node_modules/.cache && pnpm test" } };
@@ -58,9 +94,17 @@ export function addChatSample(d: FakeDaemon, mode: string): string | undefined {
       },
     });
     d.setAgentStatus(a.id, AgentStatus.NEEDS_INPUT, "Allow Bash: rm -rf node_modules/.cache && pnpm test");
+  } else if (mode === "question") {
+    msgs.pop();
+    const q = "Which way should old /auth links keep working?";
+    d.setChat(a.id, {
+      messages: msgs,
+      state: { ...base, status: AgentStatus.NEEDS_INPUT, statusDetail: q, options: [{ number: 1, label: "Redirect /auth to /" }, { number: 2, label: "Keep both paths for a week" }, { number: 3, label: "Type something." }] },
+    });
+    d.setAgentStatus(a.id, AgentStatus.NEEDS_INPUT, q);
   } else if (mode === "draft") {
     msgs.pop();
-    d.setChat(a.id, { messages: msgs.slice(0, 11), state: { ...base, status: AgentStatus.IDLE, draft: true } });
+    d.setChat(a.id, { messages: msgs.slice(0, 10), state: { ...base, status: AgentStatus.IDLE, draft: true } });
     d.setAgentStatus(a.id, AgentStatus.IDLE, "Fixed: one redirect after login, and the 13 auth tests pass.");
   } else {
     d.setChat(a.id, { messages: msgs, state: { ...base, status: AgentStatus.WORKING, step: "Ran pnpm typecheck && pnpm test" } });

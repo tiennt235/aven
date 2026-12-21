@@ -855,6 +855,45 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.stopAgent(a.id);
   });
 
+  it.skipIf(win)("fetches a chat image, attaches one and pastes its path, and sets the effort", async () => {
+    const cwd = mkdtempSync(join(dir, "chat-img-"));
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd });
+    const hook = (event: string, payload: object) =>
+      execFileSync(bin, ["hook", event], { input: JSON.stringify(payload), env: { ...process.env, AVEN_AGENT_ID: a.id, AVEN_SOCKET: sock } });
+    // A 1×1 PNG.
+    const png = Uint8Array.from(
+      atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
+      (c) => c.charCodeAt(0),
+    );
+    const transcript = join(cwd, "session.jsonl");
+    const b64 = btoa(String.fromCharCode(...png));
+    writeFileSync(
+      transcript,
+      JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Image #1] look" }, { type: "image", source: { type: "base64", media_type: "image/png", data: b64 } }] }, timestamp: "2026-12-14T08:00:00Z" }) + "\n",
+    );
+    hook("SessionStart", { session_id: "s1", transcript_path: transcript });
+    hook("Stop", {});
+    const page = await client.readAgentChat(a.id, 1, 1);
+    expect(page.messages[0]!.images[0]).toMatchObject({ part: 0, mediaType: "image/png", width: 1, height: 1, bytes: BigInt(png.length) });
+    const img = await client.readChatImage(a.id, 0, 0);
+    expect([img.mediaType, img.data]).toEqual(["image/png", png]);
+    await expect(client.readChatImage(a.id, 0, 1)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+
+    const at = await client.attachChatImage(a.id, png);
+    expect(at.path).toMatch(new RegExp(`attachments/${a.sessionId}/[0-9a-f]+\\.png$`));
+    await expect(client.attachChatImage(a.id, new TextEncoder().encode("not an image"))).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    // The fake CLI's terminal echoes what is typed: the pasted path, then the text.
+    const echoed = outputUntil(a.sessionId, "what is this");
+    await client.sendAgentChat(a.id, "what is this", [at.path]);
+    expect(await echoed).toContain(at.path);
+    await expect(client.sendAgentChat(a.id, "x", ["/etc/hosts"])).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    const typed = outputUntil(a.sessionId, "/effort high");
+    await client.setAgentChatMode(a.id, { effort: "high" });
+    await typed;
+    await client.stopAgent(a.id);
+  });
+
   it.skipIf(win)("gives an agent a title and says what it asks and did, from its hooks", async () => {
     const cwd = mkdtempSync(join(dir, "notice-"));
     const a = await client.startAgent({ kind: "claude-code", instant: true, cwd, name: "Fix the login redirect loop" });

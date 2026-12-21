@@ -53,7 +53,7 @@ import type {
   ListAgentsRequestSchema,
   StartAgentRequestSchema,
 } from "./gen/aven/v1/agents_pb.js";
-import type { AgentChat } from "./gen/aven/v1/chat_pb.js";
+import type { AgentChat, ChatAttachment, ChatImageData } from "./gen/aven/v1/chat_pb.js";
 import {
   ClientFrameSchema,
   ErrorCode,
@@ -494,6 +494,26 @@ export class AvenClient {
   /** Older messages of an agent's conversation: up to `limit` before `beforeIndex`. */
   async readAgentChat(agentId: string, beforeIndex: number, limit = 0): Promise<AgentChat> {
     return this.request({ case: "readAgentChat", value: { agentId, beforeIndex, limit } }, "agentChat");
+  }
+
+  /** The bytes of a chat message's image (ChatMessage.images[part]), read again from the transcript. */
+  readChatImage(agentId: string, index: number, part: number): Promise<ChatImageData> {
+    return this.request({ case: "readChatImage", value: { agentId, index, part } }, "chatImageData");
+  }
+
+  /** Saves an image on the agent's machine for a message (PNG, JPEG, GIF or WebP, at most 8 MB); returns its path there. */
+  attachChatImage(agentId: string, data: Uint8Array): Promise<ChatAttachment> {
+    return this.request({ case: "attachChatImage", value: { agentId, data } }, "chatAttachment");
+  }
+
+  /** Sends a message with images: each attachment's path is pasted into the agent's terminal, then the text and Enter. */
+  async sendAgentChat(agentId: string, text: string, attachments: string[]): Promise<void> {
+    await this.request({ case: "sendAgentChat", value: { agentId, text, attachments } }, "ok");
+  }
+
+  /** Changes a Claude Code agent's model, effort or permission mode by driving its CLI; empty fields stay. */
+  async setAgentChatMode(agentId: string, mode: { model?: string; effort?: string; permissionMode?: string }): Promise<void> {
+    await this.request({ case: "setAgentChatMode", value: { agentId, model: mode.model ?? "", effort: mode.effort ?? "", permissionMode: mode.permissionMode ?? "" } }, "ok");
   }
 
   // --- GitHub pull requests ---

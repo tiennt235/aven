@@ -274,7 +274,7 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 	if len(parts) == 0 && len(imgs) == 0 {
 		return
 	}
-	msg := strings.TrimSpace(strings.Join(parts, "\n"))
+	msg := strings.TrimSpace(pastedRE.ReplaceAllString(strings.Join(parts, "\n"), ""))
 	role := avenv1.ChatRole_CHAT_ROLE_USER
 	// A slash command ("/model opus") or its output, as older Claude Code
 	// versions (and some commands in 2.1.353) write them: user records.
@@ -321,6 +321,12 @@ var (
 // localCommand reads a slash command the CLI ran itself: its name and
 // arguments start a COMMAND message; its output, the record after, fills
 // that message in.
+// pastedRE matches the tags Claude Code (2.1.35x) wraps text pasted into
+// its prompt in: <pasted_content id="04b6"> … </pasted_content id="04b6">.
+// A message the chat sends arrives as a paste, so without them the text
+// is what the user typed.
+var pastedRE = regexp.MustCompile(`</?pasted_content(?: id="[^"]*")?>\n?`)
+
 func (r *Reader) localCommand(rec *claudeRecord, text string, at int64) {
 	if m := commandNameRE.FindStringSubmatch(text); m != nil {
 		name := strings.TrimSpace(m[1])

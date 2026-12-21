@@ -638,4 +638,19 @@ describe("chat model", () => {
     expect(settlePending(p, [{ index: 0, role: ChatRole.USER, text: "go on", atUnixMs: BigInt(now) }] as never)).toEqual([]);
     expect(settlePending(p, [{ index: 0, role: ChatRole.USER, text: "go on", atUnixMs: BigInt(now - 120_000) }] as never)).toHaveLength(1);
   });
+  it("settles a pending message the CLI recorded changed, so it never sits under the replies", () => {
+    const now = Date.now();
+    const text = "why i type /usage in chat, it doesn't show the panel";
+    const p = [{ id: 1, text, at: now }];
+    // Claude Code 2.1.35x wraps a paste in pasted_content tags.
+    const wrapped = `<pasted_content id="04b6">\n${text}\n</pasted_content id="04b6">`;
+    expect(settlePending(p, [{ index: 0, role: ChatRole.USER, text: wrapped, atUnixMs: BigInt(now + 500) }] as never)).toEqual([]);
+    // Recorded differently still: the next user record after the send settles it.
+    expect(settlePending(p, [{ index: 0, role: ChatRole.USER, text: "something else", atUnixMs: BigInt(now + 3_000) }] as never)).toEqual([]);
+    // A record from before the send does not.
+    expect(settlePending(p, [{ index: 0, role: ChatRole.USER, text: "something else", atUnixMs: BigInt(now - 30_000) }] as never)).toHaveLength(1);
+    // Two pending, one record that matches the second by text: the text match wins, the first stays.
+    const two = [{ id: 1, text: "first message here", at: now }, { id: 2, text: "second message here", at: now + 100 }];
+    expect(settlePending(two, [{ index: 0, role: ChatRole.USER, text: "second message here", atUnixMs: BigInt(now + 1_000) }] as never).map((x) => x.id)).toEqual([1]);
+  });
 });

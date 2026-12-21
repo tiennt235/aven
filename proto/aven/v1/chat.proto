@@ -217,6 +217,10 @@ message ChatCommandInfo {
   // Its arguments as the CLI documents them ("[model]", "<name>"); empty
   // when it takes none.
   string args = 5;
+  // A read-only panel the chat can show as text: run_agent_chat_panel
+  // opens it, copies it from the screen and closes it (Claude Code /usage,
+  // /cost, /status, /stats, /help).
+  bool snapshot = 6;
 }
 
 message ChatCommands {
@@ -306,4 +310,37 @@ message AgentChat {
   uint32 total = 3;
   // Set on the first frame and when the state changed.
   AgentChatState state = 4;
+  // The panels copied from the terminal (run_agent_chat_panel) the daemon
+  // keeps for the agent, oldest first: all of them, on the first frame,
+  // with replace, and whenever one is added. Empty: unchanged.
+  repeated ChatPanel panels = 5;
+}
+
+// Opens a read-only panel in a Claude Code agent's terminal and copies it:
+// the daemon types the command, waits for the panel to draw (and finish
+// loading), copies it from the screen (paging down through one taller than
+// the terminal), presses Esc and waits for the prompt. Only commands the
+// list marks snapshot ("/usage", "/cost", "/status", "/stats", "/help");
+// INVALID_ARGUMENT for others. FAILED_PRECONDITION while the agent works
+// or needs input, when the terminal holds unsent text, or when the panel
+// does not show. Answered with chat_panel. The daemon keeps the last
+// panels per agent in memory and sends them with watch_agent_chat.
+message RunAgentChatPanelRequest {
+  string agent_id = 1;
+  // "/usage".
+  string command = 2;
+}
+
+// A panel copied from the terminal's screen.
+message ChatPanel {
+  // "/usage".
+  string command = 1;
+  // The panel's text from its tab header (when it has tabs) down to its
+  // key hints, which are left out; common indent and scroll marks removed.
+  string text = 2;
+  // Part of the panel could not be copied (taller than the terminal, and
+  // paging did not reach its end).
+  bool cut = 3;
+  // When it was copied.
+  int64 at_unix_ms = 4;
 }

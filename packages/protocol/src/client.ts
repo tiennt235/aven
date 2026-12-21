@@ -53,7 +53,7 @@ import type {
   ListAgentsRequestSchema,
   StartAgentRequestSchema,
 } from "./gen/aven/v1/agents_pb.js";
-import type { AgentChat, ChatAttachment, ChatCommands, ChatImageData } from "./gen/aven/v1/chat_pb.js";
+import type { AgentChat, ChatAttachment, ChatCommands, ChatImageData, ChatPanel } from "./gen/aven/v1/chat_pb.js";
 import {
   ClientFrameSchema,
   ErrorCode,
@@ -514,6 +514,14 @@ export class AvenClient {
   /** Changes a Claude Code agent's model, effort or permission mode by driving its CLI; empty fields stay. */
   async setAgentChatMode(agentId: string, mode: { model?: string; effort?: string; permissionMode?: string }): Promise<void> {
     await this.request({ case: "setAgentChatMode", value: { agentId, model: mode.model ?? "", effort: mode.effort ?? "", permissionMode: mode.permissionMode ?? "" } }, "ok");
+  }
+
+  /**
+   * Opens a read-only panel ("/usage", "/status") in a Claude Code agent's terminal, copies its text from the screen
+   * and closes it; the daemon keeps it and sends it with watch_agent_chat too.
+   */
+  async runAgentChatPanel(agentId: string, command: string): Promise<ChatPanel> {
+    return this.request({ case: "runAgentChatPanel", value: { agentId, command } }, "chatPanel");
   }
 
   /** The slash commands an agent's CLI offers (built-ins, custom commands, skills), for the composer's "/" menu. */

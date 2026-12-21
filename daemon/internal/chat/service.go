@@ -78,6 +78,10 @@ type Service struct {
 	mu        sync.Mutex
 	readers   map[string]*shared
 	overrides map[string]override
+	// Panels copied from agents' terminals (panels.go), by agent.
+	panels    map[string][]*avenv1.ChatPanel
+	panelRev  map[string]uint64
+	panelBusy map[string]bool
 }
 
 type shared struct {
@@ -104,7 +108,8 @@ func New(agents Agents, terms Terminals, bus *events.Bus, opts Options) *Service
 	if opts.ModeStep <= 0 {
 		opts.ModeStep = 400 * time.Millisecond
 	}
-	return &Service{agents: agents, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}, overrides: map[string]override{}}
+	return &Service{agents: agents, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}, overrides: map[string]override{},
+		panels: map[string][]*avenv1.ChatPanel{}, panelRev: map[string]uint64{}, panelBusy: map[string]bool{}}
 }
 
 // RunCleanup deletes attachment folders untouched for AttachMaxAge, now
@@ -173,6 +178,7 @@ func (s *Service) Register(srv *rpc.Server) {
 		return nil, s.SetMode(ctx, req.GetAgentId(), req.GetModel(), req.GetEffort(), req.GetPermissionMode())
 	})
 	s.registerCommands(srv)
+	s.registerPanels(srv)
 }
 
 // Supported reports whether kind's transcripts can be shown as a chat.
@@ -264,6 +270,7 @@ type watch struct {
 	rev, gen uint64
 	located  time.Time // last Codex lookup
 	started  int64     // a.StartedAtUnixMs the path was found for
+	panelRev uint64    // revision of the panels last sent
 
 	state      *avenv1.AgentChatState
 	options    []*avenv1.ChatOption
@@ -351,16 +358,23 @@ func (w *watch) step(first bool) error {
 			out.Total = uint32(w.r.Len())
 		}
 	}
+	panels, rev := w.s.panelsOf(w.a.GetId())
+	if rev != w.panelRev || (first || out.Replace) && len(panels) > 0 {
+		out.Panels, w.panelRev = panels, rev
+	}
 	st := w.stateNow()
 	if first || !proto.Equal(st, w.state) {
 		out.State = st
 		w.state = st
 	}
-	if !first && !out.Replace && len(out.Messages) == 0 && out.State == nil {
+	if !first && !out.Replace && len(out.Messages) == 0 && out.State == nil && len(out.Panels) == 0 {
 		return nil
 	}
 	if out.Replace {
 		out.State = w.state
+		if len(out.Panels) == 0 {
+			out.Panels, w.panelRev = w.s.panelsOf(w.a.GetId())
+		}
 	}
 	if out.Total == 0 && w.r != nil {
 		out.Total = uint32(w.r.Len())

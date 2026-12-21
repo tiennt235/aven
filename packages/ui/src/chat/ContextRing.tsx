@@ -17,24 +17,23 @@ const C = 2 * Math.PI * R;
  * The context ring beside Send (docs/chat.md "Context ring"): how full the agent's context is, as an arc that turns
  * warning at 70% and danger near the auto-compact point. Hover (desktop) or a tap opens the popover: tokens used of
  * the window, free, the auto-compact buffer, the model, the plan's 5-hour and weekly usage (get_usage on the agent's
- * machine), Compact now (asks first, then types /compact) and Open /usage in the terminal. `openKey` changing opens it
- * (the composer's /usage and /cost).
+ * machine), Compact now (asks first, then types /compact) and Open /usage, which copies Claude Code's /usage panel
+ * into the chat (run_agent_chat_panel).
  */
 export function ContextRing({
   client,
   state: st,
-  openKey,
   canCompact,
   onCompact,
-  onUsageInTerminal,
+  onUsage,
 }: {
   client: AvenClient | null;
   state: AgentChatState | null;
-  openKey: number;
   /** Why Compact now (and Open /usage) cannot run now ("Wait until the agent stops working."); "" when they can. */
   canCompact: string;
   onCompact: () => void;
-  onUsageInTerminal: (() => void) | null;
+  /** Open /usage: shows Claude Code's panel in the chat; null for other CLIs. */
+  onUsage: (() => void) | null;
 }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -43,12 +42,6 @@ export function ContextRing({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const use = contextUse(st);
 
-  useEffect(() => {
-    if (openKey) {
-      setOpen(true);
-      setPinned(true);
-    }
-  }, [openKey]);
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!open) return;
@@ -107,7 +100,7 @@ export function ContextRing({
           {use ? <circle className="chat-ring-arc" cx="10" cy="10" r={R} strokeDasharray={`${(C * Math.max(use.percent, 2)) / 100} ${C}`} transform="rotate(-90 10 10)" /> : null}
         </svg>
       </button>
-      {open ? <ContextPop client={client} state={st} use={use} canCompact={canCompact} onCompact={onCompact} onUsageInTerminal={onUsageInTerminal} onDone={() => setOpen(false)} /> : null}
+      {open ? <ContextPop client={client} state={st} use={use} canCompact={canCompact} onCompact={onCompact} onUsage={onUsage} onDone={() => setOpen(false)} /> : null}
     </div>
   );
 }
@@ -118,7 +111,7 @@ function ContextPop({
   use,
   canCompact,
   onCompact,
-  onUsageInTerminal,
+  onUsage,
   onDone,
 }: {
   client: AvenClient | null;
@@ -126,7 +119,7 @@ function ContextPop({
   use: ContextUse | null;
   canCompact: string;
   onCompact: () => void;
-  onUsageInTerminal: (() => void) | null;
+  onUsage: (() => void) | null;
   onDone: () => void;
 }) {
   const [usage, setUsage] = useState<UsageSnapshot | null | undefined>(undefined);
@@ -228,17 +221,17 @@ function ContextPop({
             <button type="button" className="btn" disabled={Boolean(canCompact)} title={canCompact || undefined} onClick={() => setConfirm(true)}>
               Compact now
             </button>
-            {onUsageInTerminal ? (
+            {onUsage ? (
               <button
                 type="button"
                 className="link-btn"
                 disabled={Boolean(canCompact)}
                 onClick={() => {
                   onDone();
-                  onUsageInTerminal();
+                  onUsage();
                 }}
               >
-                Open /usage in the terminal
+                Open /usage
               </button>
             ) : null}
           </>

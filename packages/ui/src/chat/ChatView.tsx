@@ -40,12 +40,13 @@ import {
   timer,
   typedOption,
   withoutImageMarks,
+  withPanels,
   type Diff,
   type Pending,
 } from "./model.js";
 import { imageFiles, MAX_IMAGES, prepareImage, useChatImage, type Attachment } from "./chatImages.js";
 import { setAgentView } from "./viewMode.js";
-import { CommandRow } from "./CommandRow.js";
+import { CommandRow, PanelRow, PanelRunRow, type PanelRun } from "./CommandRow.js";
 import { useComposerMenus } from "./ComposerMenu.js";
 import { ContextRing } from "./ContextRing.js";
 import { commandAction } from "./composer.js";
@@ -56,6 +57,8 @@ import "./chat.css";
 const BOTTOM_SLACK = 48;
 /** The pause between picking a prompt's "tell it what to do" choice and typing the words. */
 const ANSWER_DELAY_MS = 500;
+/** A sent message the transcript has not recorded after this long, while the agent is not working, gets a hint. */
+export const UNRECORDED_MS = 15_000;
 
 /** The phone layout (DESIGN.md breakpoints). */
 const NARROW = "(max-width: 720px)";
@@ -82,18 +85,28 @@ export function ChatView({
   /** The tab's name for the agent, for the empty state and accessible names. */
   agentLabel: string;
 }) {
-  const { data, error, ready, hasOlder, loadOlder, loadingOlder } = useAgentChat(client, agent.id, visible);
+  const { data, error, ready, hasOlder, loadOlder, loadingOlder, addPanel } = useAgentChat(client, agent.id, visible);
   // The owner watching the chat sees the agent's changes: notices skip it, as for its terminal (watching.ts).
   useShownSession(agent.sessionId, visible);
   const [pending, setPending] = useState<Pending[]>([]);
   const st = data.state;
   const shown = useMemo(() => blocks(data.messages), [data.messages]);
+  const rows = useMemo(() => withPanels(shown, data.panels), [shown, data.panels]);
   const live = useMemo(() => settlePending(pending, data.messages), [pending, data.messages]);
   useEffect(() => {
     if (live.length !== pending.length) setPending(live);
   }, [live, pending.length]);
   const narrow = useMedia(NARROW);
   const working = isWorking(st);
+  // A message still unrecorded after UNRECORDED_MS: re-render then, to show the hint.
+  const [, setTick] = useState(0);
+  const waiting = live.filter((p) => !p.failed);
+  const nextHint = waiting.length ? Math.min(...waiting.map((p) => p.at + UNRECORDED_MS)) : 0;
+  useEffect(() => {
+    if (!nextHint) return;
+    const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, nextHint - Date.now()) + 50);
+    return () => clearTimeout(t);
+  }, [nextHint]);
 
   // Scrolling: follow the end only while the reader is there.
   const scroller = useRef<HTMLDivElement>(null);
@@ -116,7 +129,8 @@ export function ChatView({
     setAway(false);
     setUnread(false);
   };
-  const count = data.messages.length + live.length;
+  const [runs, setRuns] = useState<PanelRun[]>([]);
+  const count = data.messages.length + live.length + data.panels.length + runs.length;
   useLayoutEffect(() => {
     if (atEnd.current) toEnd();
     else if (count > lastCount.current) setUnread(true);
@@ -163,13 +177,10 @@ export function ChatView({
         await client.writeSession(st.sessionId, encode(String(answer)));
         await new Promise((r) => setTimeout(r, ANSWER_DELAY_MS));
       }
-      if (images.length) {
-        const paths = [];
-        for (const img of images) paths.push((await client.attachChatImage(agent.id, img.data)).path);
-        await client.sendAgentChat(agent.id, text, paths);
-      } else {
-        await client.writeSession(st.sessionId, encode(text + "\r"), { submit: true });
-      }
+      // Through the daemon, which closes a panel open in the terminal first (text typed into one is lost).
+      const paths = [];
+      for (const img of images) paths.push((await client.attachChatImage(agent.id, img.data)).path);
+      await client.sendAgentChat(agent.id, text, paths);
       return true;
     } catch (e) {
       const failed = describeError(e);
@@ -177,6 +188,22 @@ export function ChatView({
       return false;
     }
   };
+
+  /** Copies a read-only panel (/usage) from the terminal into the chat: a row says it is being read, then the panel. */
+  const runPanel = async (command: string) => {
+    if (!client) return;
+    const run: PanelRun = { id: Date.now() + Math.random(), command, failed: "" };
+    setRuns((rs) => [...rs, run]);
+    atEnd.current = true;
+    try {
+      addPanel(await client.runAgentChatPanel(agent.id, command));
+      setRuns((rs) => rs.filter((r) => r.id !== run.id));
+    } catch (e) {
+      const failed = describeError(e);
+      setRuns((rs) => rs.map((r) => (r.id === run.id ? { ...r, failed } : r)));
+    }
+  };
+  const showTerminal = () => setAgentView(agent.sessionId, "terminal", agent.worktreeId);
 
   const [viewing, setViewing] = useState<{ index: number; part: number; name: string } | null>(null);
   const openImage = (index: number, part: number, name: string) => setViewing({ index, part, name });
@@ -203,7 +230,9 @@ export function ChatView({
                 : `No messages yet. Send ${agentLabel} a prompt below.`}
             </p>
           ) : null}
-          {shown.map((b, i) => {
+          {rows.map((r) => {
+            if (r.kind === "panel") return <PanelRow key={`p${r.panel.command}${r.panel.atUnixMs}`} p={r.panel} onTerminal={showTerminal} />;
+            const { block: b, i } = r;
             const steps = cards[i]!;
             return b.kind === "message" ? (
               <MessageRow key={b.message.index} m={b.message} client={client} agentId={agent.id} onOpen={openImage} />
@@ -220,6 +249,9 @@ export function ChatView({
               /> : null
             );
           })}
+          {runs.map((r) => (
+            <PanelRunRow key={r.id} run={r} onTerminal={showTerminal} onDismiss={() => setRuns((rs) => rs.filter((x) => x.id !== r.id))} />
+          ))}
           {live.map((p) => (
             <div key={p.id} className="chat-msg user pending">
               {p.images?.length ? (
@@ -230,7 +262,17 @@ export function ChatView({
                 </div>
               ) : null}
               {p.text ? <div className="chat-bubble">{p.text}</div> : null}
-              <span className={`chat-meta ${p.failed ? "bad" : ""}`}>{p.failed ? `Not sent: ${p.failed}` : "Sent · waiting for the agent to record it"}</span>
+              {!p.failed && !working && Date.now() - p.at >= UNRECORDED_MS ? (
+                // Typed, but not in the transcript: it may sit in the terminal's input line, or a prompt took it.
+                <span className="chat-meta chat-meta-row">
+                  <span>Not recorded yet · it may be waiting in the terminal</span>
+                  <button type="button" className="link-btn" onClick={showTerminal}>
+                    Show terminal
+                  </button>
+                </span>
+              ) : (
+                <span className={`chat-meta ${p.failed ? "bad" : ""}`}>{p.failed ? `Not sent: ${p.failed}` : "Sent · waiting for the agent to record it"}</span>
+              )}
             </div>
           ))}
           {working && st ? <StatusLine state={st} messages={data.messages} /> : null}
@@ -256,7 +298,8 @@ export function ChatView({
         onSend={send}
         onStop={() => void type(ESC)}
         onOption={(o) => void type(o.keys.length > 0 ? o.keys : encode(String(o.number)))}
-        onTerminal={() => setAgentView(agent.sessionId, "terminal", agent.worktreeId)}
+        onTerminal={showTerminal}
+        onPanel={(c) => void runPanel(c)}
       />
       {viewing && client ? <ImageViewer client={client} agentId={agent.id} {...viewing} onClose={() => setViewing(null)} /> : null}
     </section>
@@ -588,6 +631,7 @@ function Dock({
   onStop,
   onOption,
   onTerminal,
+  onPanel,
 }: {
   client: AvenClient | null;
   agentId: string;
@@ -605,6 +649,8 @@ function Dock({
   /** Picks a prompt's choice: types its keys (arrows and Enter for a menu), or its number. */
   onOption: (o: ChatOption) => void;
   onTerminal: () => void;
+  /** Shows a read-only panel ("/usage") in the chat, copied from the terminal. */
+  onPanel: (command: string) => void;
 }) {
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
@@ -667,17 +713,19 @@ function Dock({
   const submit = async () => {
     const t = text.trim();
     if ((!t && images.length === 0) || !open || blocked) return;
-    if (st?.draft && !confirmDraft) {
-      setConfirmDraft(true);
+    const sent = images;
+    // A slash command alone: /model opens Aven's popover, read-only panels are copied into the chat, other panels
+    // show in the terminal (composer.ts commandAction).
+    const cmd = sent.length === 0 && !answer && t.startsWith("/") ? commandAction(t, await menus.loadCommands(), st?.kind ?? "") : null;
+    if (cmd?.action === "mode" || cmd?.action === "snapshot") {
+      setText("");
+      setConfirmDraft(false);
+      if (cmd.action === "mode") setModeKey((k) => k + 1);
+      else onPanel(`/${cmd.name}`);
       return;
     }
-    const sent = images;
-    // A slash command alone: some open Aven's own popovers, panels show in the terminal (composer.ts commandAction).
-    const cmd = sent.length === 0 && !answer && t.startsWith("/") ? commandAction(t, await menus.loadCommands(), st?.kind ?? "") : null;
-    if (cmd?.action === "mode" || cmd?.action === "usage") {
-      setText("");
-      if (cmd.action === "mode") setModeKey((k) => k + 1);
-      else setRingKey((k) => k + 1);
+    if (st?.draft && !confirmDraft) {
+      setConfirmDraft(true);
       return;
     }
     setText("");
@@ -693,7 +741,6 @@ function Dock({
     }
   };
   const [modeKey, setModeKey] = useState(0);
-  const [ringKey, setRingKey] = useState(0);
   // A panel command sent from here: the terminal shows it; the chat says where it went.
   const [panel, setPanel] = useState<string | null>(null);
   const menus = useComposerMenus({
@@ -863,19 +910,9 @@ function Dock({
           <ContextRing
             client={client}
             state={st}
-            openKey={ringKey}
             canCompact={!open ? `${agentLabel} has ended.` : working ? "Wait until the agent stops working." : asking ? "Answer the agent first." : st?.draft ? "The terminal holds unsent text." : ""}
             onCompact={() => void onSend("/compact", [])}
-            onUsageInTerminal={
-              st?.kind === "claude-code"
-                ? () =>
-                    void onSend("/usage", []).then((ok) => {
-                      if (!ok) return;
-                      setPanel("/usage");
-                      onTerminal();
-                    })
-                : null
-            }
+            onUsage={st?.kind === "claude-code" ? () => onPanel("/usage") : null}
           />
           {showStop ? (
             <button type="button" className="chat-send stop" aria-label="Stop" title="Stop (Esc)" aria-keyshortcuts="Escape" disabled={!open} onClick={onStop}>

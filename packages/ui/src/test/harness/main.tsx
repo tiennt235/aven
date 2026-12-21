@@ -106,7 +106,7 @@ if (params.get("assistant") === "web") {
   daemon.assistant.addAction(th.id, 2, { tool: "web_fetch", title: "Blocked: 169.254.169.254/latest/meta-data/iam/", status: AssistantActionStatus.FAILED, error: "Blocked without asking: it points at a private or local address (169.254.169.254).", paramsJson: JSON.stringify({ url: "http://169.254.169.254/latest/meta-data/iam/", host: "169.254.169.254" }) });
   localStorage.setItem("aven.assistant", JSON.stringify({ width: 420, threadId: th.id }));
 }
-// ?chat=working|ask|question|draft|commands: the fix-login Claude Code agent as a chat (chatSample.ts), its tab open; ?chat=...,term shows
+// ?chat=working|ask|question|draft|commands|panels: the fix-login Claude Code agent as a chat (chatSample.ts), its tab open; ?chat=...,term shows
 // it switched to the terminal (the pane's Chat | Terminal switch).
 const chatParam = params.get("chat");
 if (chatParam !== null) {
@@ -116,6 +116,7 @@ if (chatParam !== null) {
   const login = [...daemon.worktrees.values()].find((w) => w.branch === "fix-login");
   if (sid && login) localStorage.setItem("aven.nav.place", JSON.stringify({ machine: "", view: { kind: "worktree", worktreeId: login.id }, tabs: { [`/${login.id}`]: sid }, lastWorktree: {} }));
   if (sid && view === "term") (await import("../../chat/viewMode.js")).setAgentView(sid, "terminal");
+  if (view === "fail") daemon.panelFail = "a panel is open in the terminal; close it there (Esc)";
 }
 // ?graph: a project run by a coordinator with three workers (graph/), opened in its main checkout;
 // ?graph=graph opens the project graph instead; ?graph=graph,list its list view; ?graph=live (or graph=graph,live) also plays an interaction every 2.5 s.

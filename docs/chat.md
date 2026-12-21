@@ -135,8 +135,8 @@ and Telegram are clients of the same terminal.
   tokens used of the window, free, where it auto-compacts, the model, and
   the plan's 5-hour and weekly use with reset times (`get_usage`, the
   status bar's figures, for this agent's CLI). "Compact now" asks first,
-  then sends `/compact`; "Open /usage in the terminal" sends `/usage` and
-  shows the terminal. Both are disabled while the agent works, a prompt is
+  then sends `/compact`; "Open /usage" copies Claude Code's `/usage` panel
+  into the chat (see "Panels in the chat"). Both are disabled while the agent works, a prompt is
   open or the terminal holds a draft. Before the first reply it says
   "Context use shows after the agent's next reply."
 
@@ -151,21 +151,81 @@ custom commands and skills are prompts):
 |---|---|---|---|
 | Prompt | skills, custom commands, `/init`, `/code-review`, `/goal` | the command line, then a turn | sent; a command row, then the agent's reply |
 | Output | `/context`, `/add-dir`, `/diff`, `/copy`, `/rename`, `/recap` | a `local_command` record and its stdout | sent; a command row with the output (`/context`: its markdown tables, details folded) |
-| Panel | `/status`, `/config`, `/mcp`, `/permissions`, `/hooks`, `/memory`, `/help`, `/login`, `/plugin`, `/resume` without a session | nothing: an interactive panel on the terminal screen waits for keys | sent, then the pane switches to the terminal, and the chat says "/status opened in the terminal · Esc there closes it" with Show terminal and Dismiss |
+| Panel, read-only (`snapshot`) | `/usage`, `/cost`, `/status`, `/stats`, `/help` | nothing: a panel on the terminal screen waits for keys | not sent as text: the daemon opens it, copies it from the screen and closes it (`run_agent_chat_panel`); a command row with the panel's text (see "Panels in the chat") |
+| Panel, interactive | `/config`, `/mcp`, `/permissions`, `/hooks`, `/memory`, `/login`, `/plugin`, `/agents`, `/resume` without a session | nothing: an interactive panel on the terminal screen waits for keys | sent, then the pane switches to the terminal, and the chat says "/config opened in the terminal · Esc there closes it" with Show terminal and Dismiss |
 | Session | `/clear`, `/compact`, `/exit`, `/branch`, `/fork` | `/clear` starts a new transcript (the SessionStart hook moves the agent to it, the chat follows with `replace`); `/compact` writes a compaction | sent; `/compact` shows as the compaction divider |
 
-Aven answers three itself instead of typing them (Claude Code agents):
+Aven answers two itself instead of typing them (Claude Code agents):
+`/model` and `/effort` without arguments open the model and effort popover
+(the CLI's picker would wait for keys). With an argument (`/model sonnet`)
+they are sent.
 
-- `/model` and `/effort` without arguments open the model and effort
-  popover (the CLI's picker would wait for keys). With an argument
-  (`/model sonnet`) they are sent.
-- `/usage` and `/cost` open the context ring's popover, which shows the
-  same plan figures; its "Open /usage in the terminal" sends the command.
+`/doctor` is a prompt in Claude Code 2.1.353 (it starts a turn), not a
+panel. `/cost` and `/stats` are not in its "/" menu but run: `/cost` opens
+the Usage tab with the session's cost first, `/stats` the Stats tab.
 
 A panel command given arguments that it takes (`/autocompact 300k`) is
 sent without switching. A slash command does not show a "Sent" bubble:
 its command row appears once the CLI records it; only a failure to type it
 shows ("Not sent").
+
+## Panels in the chat
+
+Claude Code's panels draw over its prompt: a rule of `▔`, often a tab
+header ("Settings  Status   Config   Usage   Stats"), the body, then key
+hints ending "esc to close". They record nothing in the transcript, and
+text typed while one is open goes to the panel and is lost.
+
+- **Copying a read-only panel** (`run_agent_chat_panel {agent_id, command}`
+  → `ChatPanel {command, text, cut, at_unix_ms}`; only commands the list
+  marks `snapshot`): the daemon types the command, reads the screen every
+  `ModeStep` (400 ms) until the panel shows, has finished loading ("✢
+  Loading your Claude Code stats…", "✻ Scanning local sessions…") and
+  reads the same twice (at most 25 reads), copies it, presses Esc and waits
+  for the prompt (a second Esc if the panel stays). The text runs from the
+  line under the `▔` rule (the tab header is kept) to the line above the
+  hints (left out); trailing blanks, the common indent and the `↑`/`↓`
+  scroll marks are removed. A panel taller than the terminal (no hints on
+  the screen; `/usage` at 120x40) is read in pages: Page Down until the
+  hints show (at most 12), each page joined where it repeats the end of
+  the last (figures that tick between reads, "4m 27s", are matched as
+  numbers). If paging does not reach the end, `cut` is set and the row
+  says "Cut: taller than the terminal." with Show terminal. Refused while
+  the agent works or asks, when the terminal holds unsent text, and for
+  Codex.
+- **In the chat**: a command row (`CommandRow.tsx`): the command, "From the
+  terminal · 3:04 PM", and the text in the code font so the bars (`█▌┃`)
+  and columns line up, cut to 10 lines with "Show all". While it is read
+  the row says "Reading it from the terminal…"; a refusal says "Not shown:
+  …" with Show terminal and Dismiss.
+- **Kept**: the daemon keeps the last 20 panels per agent in memory and
+  sends them with `watch_agent_chat` (`AgentChat.panels`: all of them on
+  the first frame, with `replace`, and when one is added). The chat places
+  each panel before the first transcript item written after it, so the
+  rows survive switching tabs and reloading the view; a daemon restart
+  drops them.
+- **Never typing into an open panel**: `send_agent_chat` (every chat
+  message goes through it, with or without images) and
+  `set_agent_chat_mode` read the screen first. A panel (the `▔` rule below
+  the last input line, or a last line holding "esc to close" / "esc to go
+  back") is closed with Esc and the prompt waited for (about 1 s, then a
+  second Esc for a settings page); if it stays, the call fails with
+  FAILED_PRECONDITION "a panel is open in the terminal; close it there
+  (Esc)", and the chat shows "Not sent: …". Prompts the chat answers are
+  left alone: nothing is checked while the agent needs input, and the trust
+  and permission menus ("enter to confirm · esc to cancel", "Esc to cancel
+  · Tab to amend") are not panels. Option buttons type their keys
+  directly, as before.
+- **A message not recorded**: a sent message the transcript has not
+  recorded after 15 s, while the agent is not working, shows "Not recorded
+  yet · it may be waiting in the terminal" with Show terminal instead of
+  "Sent · waiting for the agent to record it". The chat does not read the
+  screen for this (a queued message while the agent works is normal and
+  gets no hint).
+
+Screens recorded from Claude Code 2.1.353 at 120x40 and 100x30 are in
+`daemon/internal/chat/testdata/panels`; `TestRealClaudePanels` drives the
+installed CLI when `AVEN_REAL_CLAUDE_DIR` names a folder it trusts.
 
 ## Images
 

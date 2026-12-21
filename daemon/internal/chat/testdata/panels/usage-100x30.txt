@@ -1,0 +1,30 @@
+
+⚠ 1 MCP server needs authentication · run /mcp
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Current session
+  █┃██▌                                              9% used
+  Resets 7am (Asia/Ho_Chi_Minh) · 10m of 5h
+
+  Current week (all models)
+  ████████████████████   ┃                           40% used
+  Resets Dec 25, 6pm (Asia/Ho_Chi_Minh) · day 4 of 7
+
+  What's contributing to your usage?
+  Approximate · sessions on this computer only
+
+  Last 24h · shares overlap
+
+  68%  Start fresh when you switch tasks · run /clear
+  63%  Check which models your subagents use · share covers whole sessions, not
+       only subagents
+  28%  Review sessions active over many hours · whole sessions with requests in 8
+       or more separate hours
+  18%  Run fewer sessions at once · up to 5 at once
+  15%  Make /impeccable use less
+
+  Skills                  % of usage
+  /impeccable                    15%
+
+  Subagents               % of usage                                                               ↓

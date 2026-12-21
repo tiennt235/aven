@@ -1,31 +1,71 @@
-import { AgentStatus, ChatRole, type AgentChat, type AgentChatState, type ChatMessage } from "@aven/protocol";
+import { AgentStatus, ChatRole, type AgentChat, type AgentChatState, type ChatMessage, type ChatPanel } from "@aven/protocol";
 
 /** Agent kinds whose transcripts the daemon reads as a chat (chat.proto). */
 export function chatSupported(kind: string | undefined): boolean {
   return kind === "claude-code" || kind === "codex";
 }
 
-/** What a chat holds: messages by index (sparse below `first`), the transcript's count and the agent's state. */
+/**
+ * What a chat holds: messages by index (sparse below `first`), the transcript's count, the agent's state, and the
+ * panels copied from its terminal (run_agent_chat_panel; the daemon keeps them, so they outlive the view).
+ */
 export interface ChatData {
   messages: ChatMessage[];
   total: number;
   state: AgentChatState | null;
+  panels: ChatPanel[];
 }
 
-export const emptyChat: ChatData = { messages: [], total: 0, state: null };
+export const emptyChat: ChatData = { messages: [], total: 0, state: null, panels: [] };
 
-/** Applies one agent_chat frame: messages merge by index (a later copy replaces), `replace` drops what was held. */
+/**
+ * Applies one agent_chat frame: messages merge by index (a later copy replaces), `replace` drops what was held. A
+ * frame with panels holds all of them; panels belong to the agent, not its transcript, so `replace` keeps them.
+ */
 export function applyFrame(prev: ChatData, f: AgentChat): ChatData {
   const base = f.replace ? emptyChat : prev;
   const byIndex = new Map(base.messages.map((m) => [m.index, m]));
   for (const m of f.messages) byIndex.set(m.index, m);
   const messages = [...byIndex.values()].sort((a, b) => a.index - b.index);
-  return { messages, total: Math.max(f.total, messages.length ? messages.at(-1)!.index + 1 : 0), state: f.state ?? base.state };
+  const panels = f.panels?.length ? mergePanels([], f.panels) : prev.panels;
+  return { messages, total: Math.max(f.total, messages.length ? messages.at(-1)!.index + 1 : 0), state: f.state ?? base.state, panels };
+}
+
+/** Panels by time, each copy once (the call's answer and the stream's frame carry the same one). */
+export function mergePanels(held: readonly ChatPanel[], add: readonly ChatPanel[]): ChatPanel[] {
+  const key = (p: ChatPanel) => `${p.command} ${p.atUnixMs}`;
+  const byKey = new Map(held.map((p) => [key(p), p]));
+  for (const p of add) byKey.set(key(p), p);
+  return [...byKey.values()].sort((a, b) => Number(a.atUnixMs - b.atUnixMs));
+}
+
+/** The time a block starts at (its message's, its first step's); 0 when the transcript gave none. */
+function blockAt(b: Block): number {
+  return Number(b.kind === "message" ? b.message.atUnixMs : (b.steps[0]?.atUnixMs ?? 0n));
+}
+
+/** A row of the log: a block of the transcript or a copied panel, placed by time among them. */
+export type Row = { kind: "block"; block: Block; i: number } | { kind: "panel"; panel: ChatPanel };
+
+/**
+ * The log's rows: each panel before the first block written after it (blocks without a time keep their place), the
+ * rest after the last block.
+ */
+export function withPanels(bs: readonly Block[], panels: readonly ChatPanel[]): Row[] {
+  const out: Row[] = [];
+  let p = 0;
+  bs.forEach((block, i) => {
+    const at = blockAt(block);
+    while (at && p < panels.length && Number(panels[p]!.atUnixMs) < at) out.push({ kind: "panel", panel: panels[p++]! });
+    out.push({ kind: "block", block, i });
+  });
+  while (p < panels.length) out.push({ kind: "panel", panel: panels[p++]! });
+  return out;
 }
 
 /** Older messages from read_agent_chat, put before what is held. */
 export function prependOlder(prev: ChatData, older: readonly ChatMessage[]): ChatData {
-  return applyFrame(prev, { messages: [...older], total: prev.total, replace: false } as unknown as AgentChat);
+  return applyFrame(prev, { messages: [...older], total: prev.total, replace: false, panels: [] } as unknown as AgentChat);
 }
 
 /** A run of the conversation: one message, or consecutive tool calls shown as a stack of one-line steps. */

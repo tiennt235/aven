@@ -93,6 +93,8 @@ case "$1" in
 esac
 # An agent started with the prompt PRINT-ARGV prints its arguments and waits.
 case " $* " in *" PRINT-ARGV "*) echo "argv: $* :end"; exec sleep 30 ;; esac
+# PANEL: a prompt that opens a panel on /usage and closes it on Esc.
+case " $* " in *" PANEL "*) exec node "${join(dir, "bin", "panel.mjs")}" ;; esac
 # HOOKS: fire hooks as Claude Code would (two sub-agents start, then the
 # turn fails on an API error), then wait.
 case " $* " in *" HOOKS "*)
@@ -120,6 +122,25 @@ echo '{"type":"result","is_error":false,"result":"{\\"notes\\":[{\\"path\\":\\"\
 `,
     );
     chmodSync(join(fakeBin, "claude"), 0o755);
+    // PANEL: Claude Code's prompt, and its /usage panel (a rule of ▔, the
+    // tab header, the body, the hints) until Esc.
+    writeFileSync(
+      join(fakeBin, "panel.mjs"),
+      `const rule = (c) => c.repeat(40);
+const prompt = () => process.stdout.write("\\x1b[2J\\x1b[H" + rule("─") + "\\r\\n❯ \\r\\n" + rule("─") + "\\r\\n");
+const panel = () => process.stdout.write("\\x1b[2J\\x1b[H" + rule("▔") + "\\r\\n  Settings  Status   Usage\\r\\n\\r\\n  Current week (all models)\\r\\n  ███▌      39% used\\r\\n\\r\\n  ←/→ to switch · esc to close\\r\\n");
+process.stdin.setRawMode(true);
+let line = "";
+prompt();
+process.stdin.on("data", (b) => {
+  for (const ch of b.toString("utf8")) {
+    if (ch === "\\x1b") { line = ""; prompt(); }
+    else if (ch === "\\r") { if (line === "/usage") panel(); line = ""; }
+    else line += ch;
+  }
+});
+`,
+    );
     // PROPOSE <project>: call create_worktree through the run's avend mcp,
     // as the CLI would, then answer.
     writeFileSync(
@@ -867,6 +888,26 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     const sh = await client.startAgent({ kind: "shell", instant: true, cwd, argv: ["sh", "-c", "exec sleep 30"] });
     await expect(client.readAgentChat(sh.id, 0)).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
     await client.stopAgent(sh.id);
+    await client.stopAgent(a.id);
+  });
+
+  it.skipIf(win)("copies a read-only panel from the terminal and closes it", async () => {
+    const cwd = mkdtempSync(join(dir, "chat-panel-"));
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd, prompt: "PANEL" });
+    execFileSync(bin, ["hook", "Stop"], { input: "{}", env: { ...process.env, AVEN_AGENT_ID: a.id, AVEN_SOCKET: sock } });
+    await outputUntil(a.sessionId, "❯");
+    const p = await client.runAgentChatPanel(a.id, "/usage");
+    expect(p).toMatchObject({ command: "/usage", cut: false, text: "Settings  Status   Usage\n\nCurrent week (all models)\n███▌      39% used" });
+    expect(p.atUnixMs).toBeGreaterThan(0n);
+    // The chat stream carries it, for a tab opened later.
+    const first = await new Promise<AgentChat>((res) => {
+      const sub = client.watchAgentChat(a.id, (f) => {
+        sub.cancel();
+        res(f);
+      });
+    });
+    expect(first.panels.map((x) => x.command)).toEqual(["/usage"]);
+    await expect(client.runAgentChatPanel(a.id, "/config")).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
     await client.stopAgent(a.id);
   });
 

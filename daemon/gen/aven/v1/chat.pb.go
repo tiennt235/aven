@@ -934,7 +934,11 @@ type ChatCommandInfo struct {
 	Kind   ChatCommandKind `protobuf:"varint,4,opt,name=kind,proto3,enum=aven.v1.ChatCommandKind" json:"kind,omitempty"`
 	// Its arguments as the CLI documents them ("[model]", "<name>"); empty
 	// when it takes none.
-	Args          string `protobuf:"bytes,5,opt,name=args,proto3" json:"args,omitempty"`
+	Args string `protobuf:"bytes,5,opt,name=args,proto3" json:"args,omitempty"`
+	// A read-only panel the chat can show as text: run_agent_chat_panel
+	// opens it, copies it from the screen and closes it (Claude Code /usage,
+	// /cost, /status, /stats, /help).
+	Snapshot      bool `protobuf:"varint,6,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1002,6 +1006,13 @@ func (x *ChatCommandInfo) GetArgs() string {
 		return x.Args
 	}
 	return ""
+}
+
+func (x *ChatCommandInfo) GetSnapshot() bool {
+	if x != nil {
+		return x.Snapshot
+	}
+	return false
 }
 
 type ChatCommands struct {
@@ -1542,7 +1553,11 @@ type AgentChat struct {
 	// (read_agent_chat).
 	Total uint32 `protobuf:"varint,3,opt,name=total,proto3" json:"total,omitempty"`
 	// Set on the first frame and when the state changed.
-	State         *AgentChatState `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	State *AgentChatState `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// The panels copied from the terminal (run_agent_chat_panel) the daemon
+	// keeps for the agent, oldest first: all of them, on the first frame,
+	// with replace, and whenever one is added. Empty: unchanged.
+	Panels        []*ChatPanel `protobuf:"bytes,5,rep,name=panels,proto3" json:"panels,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1603,6 +1618,150 @@ func (x *AgentChat) GetState() *AgentChatState {
 		return x.State
 	}
 	return nil
+}
+
+func (x *AgentChat) GetPanels() []*ChatPanel {
+	if x != nil {
+		return x.Panels
+	}
+	return nil
+}
+
+// Opens a read-only panel in a Claude Code agent's terminal and copies it:
+// the daemon types the command, waits for the panel to draw (and finish
+// loading), copies it from the screen (paging down through one taller than
+// the terminal), presses Esc and waits for the prompt. Only commands the
+// list marks snapshot ("/usage", "/cost", "/status", "/stats", "/help");
+// INVALID_ARGUMENT for others. FAILED_PRECONDITION while the agent works
+// or needs input, when the terminal holds unsent text, or when the panel
+// does not show. Answered with chat_panel. The daemon keeps the last
+// panels per agent in memory and sends them with watch_agent_chat.
+type RunAgentChatPanelRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	AgentId string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	// "/usage".
+	Command       string `protobuf:"bytes,2,opt,name=command,proto3" json:"command,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunAgentChatPanelRequest) Reset() {
+	*x = RunAgentChatPanelRequest{}
+	mi := &file_aven_v1_chat_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunAgentChatPanelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunAgentChatPanelRequest) ProtoMessage() {}
+
+func (x *RunAgentChatPanelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_chat_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunAgentChatPanelRequest.ProtoReflect.Descriptor instead.
+func (*RunAgentChatPanelRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *RunAgentChatPanelRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *RunAgentChatPanelRequest) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+// A panel copied from the terminal's screen.
+type ChatPanel struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "/usage".
+	Command string `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
+	// The panel's text from its tab header (when it has tabs) down to its
+	// key hints, which are left out; common indent and scroll marks removed.
+	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// Part of the panel could not be copied (taller than the terminal, and
+	// paging did not reach its end).
+	Cut bool `protobuf:"varint,3,opt,name=cut,proto3" json:"cut,omitempty"`
+	// When it was copied.
+	AtUnixMs      int64 `protobuf:"varint,4,opt,name=at_unix_ms,json=atUnixMs,proto3" json:"at_unix_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatPanel) Reset() {
+	*x = ChatPanel{}
+	mi := &file_aven_v1_chat_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatPanel) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatPanel) ProtoMessage() {}
+
+func (x *ChatPanel) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_chat_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatPanel.ProtoReflect.Descriptor instead.
+func (*ChatPanel) Descriptor() ([]byte, []int) {
+	return file_aven_v1_chat_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ChatPanel) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *ChatPanel) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ChatPanel) GetCut() bool {
+	if x != nil {
+		return x.Cut
+	}
+	return false
+}
+
+func (x *ChatPanel) GetAtUnixMs() int64 {
+	if x != nil {
+		return x.AtUnixMs
+	}
+	return 0
 }
 
 var File_aven_v1_chat_proto protoreflect.FileDescriptor
@@ -1677,13 +1836,14 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"\x0econtext_window\x18\x10 \x01(\x04R\rcontextWindow\x12-\n" +
 	"\x12autocompact_buffer\x18\x11 \x01(\x04R\x11autocompactBuffer\"4\n" +
 	"\x17ListChatCommandsRequest\x12\x19\n" +
-	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\xa1\x01\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\xbd\x01\n" +
 	"\x0fChatCommandInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x16\n" +
 	"\x06source\x18\x03 \x01(\tR\x06source\x12,\n" +
 	"\x04kind\x18\x04 \x01(\x0e2\x18.aven.v1.ChatCommandKindR\x04kind\x12\x12\n" +
-	"\x04args\x18\x05 \x01(\tR\x04args\"D\n" +
+	"\x04args\x18\x05 \x01(\tR\x04args\x12\x1a\n" +
+	"\bsnapshot\x18\x06 \x01(\bR\bsnapshot\"D\n" +
 	"\fChatCommands\x124\n" +
 	"\bcommands\x18\x01 \x03(\v2\x18.aven.v1.ChatCommandInfoR\bcommands\"[\n" +
 	"\x14ReadChatImageRequest\x12\x19\n" +
@@ -1716,12 +1876,22 @@ const file_aven_v1_chat_proto_rawDesc = "" +
 	"\x14ReadAgentChatRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12!\n" +
 	"\fbefore_index\x18\x02 \x01(\rR\vbeforeIndex\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\rR\x05limit\"\x9c\x01\n" +
+	"\x05limit\x18\x03 \x01(\rR\x05limit\"\xc8\x01\n" +
 	"\tAgentChat\x120\n" +
 	"\bmessages\x18\x01 \x03(\v2\x14.aven.v1.ChatMessageR\bmessages\x12\x18\n" +
 	"\areplace\x18\x02 \x01(\bR\areplace\x12\x14\n" +
 	"\x05total\x18\x03 \x01(\rR\x05total\x12-\n" +
-	"\x05state\x18\x04 \x01(\v2\x17.aven.v1.AgentChatStateR\x05state*\x93\x01\n" +
+	"\x05state\x18\x04 \x01(\v2\x17.aven.v1.AgentChatStateR\x05state\x12*\n" +
+	"\x06panels\x18\x05 \x03(\v2\x12.aven.v1.ChatPanelR\x06panels\"O\n" +
+	"\x18RunAgentChatPanelRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x18\n" +
+	"\acommand\x18\x02 \x01(\tR\acommand\"i\n" +
+	"\tChatPanel\x12\x18\n" +
+	"\acommand\x18\x01 \x01(\tR\acommand\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x10\n" +
+	"\x03cut\x18\x03 \x01(\bR\x03cut\x12\x1c\n" +
+	"\n" +
+	"at_unix_ms\x18\x04 \x01(\x03R\batUnixMs*\x93\x01\n" +
 	"\bChatRole\x12\x19\n" +
 	"\x15CHAT_ROLE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eCHAT_ROLE_USER\x10\x01\x12\x17\n" +
@@ -1749,30 +1919,32 @@ func file_aven_v1_chat_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_aven_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_aven_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_aven_v1_chat_proto_goTypes = []any{
-	(ChatRole)(0),                   // 0: aven.v1.ChatRole
-	(ChatCommandKind)(0),            // 1: aven.v1.ChatCommandKind
-	(*ChatCommandRun)(nil),          // 2: aven.v1.ChatCommandRun
-	(*ChatImage)(nil),               // 3: aven.v1.ChatImage
-	(*ChatTool)(nil),                // 4: aven.v1.ChatTool
-	(*ChatMessage)(nil),             // 5: aven.v1.ChatMessage
-	(*ChatCompaction)(nil),          // 6: aven.v1.ChatCompaction
-	(*ChatOption)(nil),              // 7: aven.v1.ChatOption
-	(*AgentChatState)(nil),          // 8: aven.v1.AgentChatState
-	(*ListChatCommandsRequest)(nil), // 9: aven.v1.ListChatCommandsRequest
-	(*ChatCommandInfo)(nil),         // 10: aven.v1.ChatCommandInfo
-	(*ChatCommands)(nil),            // 11: aven.v1.ChatCommands
-	(*ReadChatImageRequest)(nil),    // 12: aven.v1.ReadChatImageRequest
-	(*ChatImageData)(nil),           // 13: aven.v1.ChatImageData
-	(*AttachChatImageRequest)(nil),  // 14: aven.v1.AttachChatImageRequest
-	(*ChatAttachment)(nil),          // 15: aven.v1.ChatAttachment
-	(*SendAgentChatRequest)(nil),    // 16: aven.v1.SendAgentChatRequest
-	(*SetAgentChatModeRequest)(nil), // 17: aven.v1.SetAgentChatModeRequest
-	(*WatchAgentChatRequest)(nil),   // 18: aven.v1.WatchAgentChatRequest
-	(*ReadAgentChatRequest)(nil),    // 19: aven.v1.ReadAgentChatRequest
-	(*AgentChat)(nil),               // 20: aven.v1.AgentChat
-	(AgentStatus)(0),                // 21: aven.v1.AgentStatus
+	(ChatRole)(0),                    // 0: aven.v1.ChatRole
+	(ChatCommandKind)(0),             // 1: aven.v1.ChatCommandKind
+	(*ChatCommandRun)(nil),           // 2: aven.v1.ChatCommandRun
+	(*ChatImage)(nil),                // 3: aven.v1.ChatImage
+	(*ChatTool)(nil),                 // 4: aven.v1.ChatTool
+	(*ChatMessage)(nil),              // 5: aven.v1.ChatMessage
+	(*ChatCompaction)(nil),           // 6: aven.v1.ChatCompaction
+	(*ChatOption)(nil),               // 7: aven.v1.ChatOption
+	(*AgentChatState)(nil),           // 8: aven.v1.AgentChatState
+	(*ListChatCommandsRequest)(nil),  // 9: aven.v1.ListChatCommandsRequest
+	(*ChatCommandInfo)(nil),          // 10: aven.v1.ChatCommandInfo
+	(*ChatCommands)(nil),             // 11: aven.v1.ChatCommands
+	(*ReadChatImageRequest)(nil),     // 12: aven.v1.ReadChatImageRequest
+	(*ChatImageData)(nil),            // 13: aven.v1.ChatImageData
+	(*AttachChatImageRequest)(nil),   // 14: aven.v1.AttachChatImageRequest
+	(*ChatAttachment)(nil),           // 15: aven.v1.ChatAttachment
+	(*SendAgentChatRequest)(nil),     // 16: aven.v1.SendAgentChatRequest
+	(*SetAgentChatModeRequest)(nil),  // 17: aven.v1.SetAgentChatModeRequest
+	(*WatchAgentChatRequest)(nil),    // 18: aven.v1.WatchAgentChatRequest
+	(*ReadAgentChatRequest)(nil),     // 19: aven.v1.ReadAgentChatRequest
+	(*AgentChat)(nil),                // 20: aven.v1.AgentChat
+	(*RunAgentChatPanelRequest)(nil), // 21: aven.v1.RunAgentChatPanelRequest
+	(*ChatPanel)(nil),                // 22: aven.v1.ChatPanel
+	(AgentStatus)(0),                 // 23: aven.v1.AgentStatus
 }
 var file_aven_v1_chat_proto_depIdxs = []int32{
 	0,  // 0: aven.v1.ChatMessage.role:type_name -> aven.v1.ChatRole
@@ -1780,17 +1952,18 @@ var file_aven_v1_chat_proto_depIdxs = []int32{
 	3,  // 2: aven.v1.ChatMessage.images:type_name -> aven.v1.ChatImage
 	6,  // 3: aven.v1.ChatMessage.compaction:type_name -> aven.v1.ChatCompaction
 	2,  // 4: aven.v1.ChatMessage.command:type_name -> aven.v1.ChatCommandRun
-	21, // 5: aven.v1.AgentChatState.status:type_name -> aven.v1.AgentStatus
+	23, // 5: aven.v1.AgentChatState.status:type_name -> aven.v1.AgentStatus
 	7,  // 6: aven.v1.AgentChatState.options:type_name -> aven.v1.ChatOption
 	1,  // 7: aven.v1.ChatCommandInfo.kind:type_name -> aven.v1.ChatCommandKind
 	10, // 8: aven.v1.ChatCommands.commands:type_name -> aven.v1.ChatCommandInfo
 	5,  // 9: aven.v1.AgentChat.messages:type_name -> aven.v1.ChatMessage
 	8,  // 10: aven.v1.AgentChat.state:type_name -> aven.v1.AgentChatState
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	22, // 11: aven.v1.AgentChat.panels:type_name -> aven.v1.ChatPanel
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_chat_proto_init() }
@@ -1805,7 +1978,7 @@ func file_aven_v1_chat_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_chat_proto_rawDesc), len(file_aven_v1_chat_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   19,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

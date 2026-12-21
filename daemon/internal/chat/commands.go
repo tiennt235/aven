@@ -56,6 +56,8 @@ var claudeBuiltins = []builtin{
 	{"compact", "Free up context by summarizing the conversation so far", kSession, "[instructions]"},
 	{"config", "Open settings", kPanel, ""},
 	{"context", "Show what fills the context", kOutput, "[all]"},
+	// Not in the menu, but run: /usage's tab with the session's cost first.
+	{"cost", "Show the session's cost and plan usage", kPanel, ""},
 	{"copy", "Copy the last response to clipboard (/copy 2 for the one before)", kOutput, "[n]"},
 	{"debug", "Turn on debug logging and investigate problems", kPrompt, ""},
 	{"diff", "Toggle the diff panel showing uncommitted changes", kOutput, ""},
@@ -109,6 +111,8 @@ var claudeBuiltins = []builtin{
 	{"simplify", "Clean up the changed code without changing behavior", kPrompt, ""},
 	{"skill-doctor", "Show which loaded skills are unused and costing context", kPrompt, ""},
 	{"skills", "List available skills", kPanel, ""},
+	// Not in the menu, but run: the Stats tab of /usage's panel.
+	{"stats", "Show your Claude Code activity stats", kPanel, ""},
 	{"status", "Show version, account, model, MCP servers, and setup warnings", kPanel, ""},
 	{"statusline", "Set up the status line", kPrompt, ""},
 	{"stickers", "Check Claude Code sticker availability", kPanel, ""},
@@ -195,7 +199,7 @@ func Commands(kind, home, cwd string) []*avenv1.ChatCommandInfo {
 		table = codexBuiltins
 	}
 	for _, b := range table {
-		add(&avenv1.ChatCommandInfo{Name: b.name, Description: b.desc, Source: "built-in", Kind: b.kind, Args: b.args})
+		add(&avenv1.ChatCommandInfo{Name: b.name, Description: b.desc, Source: "built-in", Kind: b.kind, Args: b.args, Snapshot: kind != kindCodex && snapshotPanels[b.name]})
 	}
 	if kind == kindCodex {
 		codexHome := os.Getenv("CODEX_HOME")

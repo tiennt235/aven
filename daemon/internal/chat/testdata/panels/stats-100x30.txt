@@ -1,0 +1,30 @@
+
+⚠ 1 MCP server needs authentication · run /mcp
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+   Overview   Models
+
+
+       Jan Feb Mar  Apr May  Jun Jul Aug  Sep Oct Nov  Dec
+      ··················································░·
+  Mon ··············································▓░▒███
+      ···········································▒··▓▒▓█▓░
+  Wed ···········································░··▓█▒█▓
+      ··············································▒▓▓█▒
+  Fri ···········································░·▓░▒▒█▒
+      ···············································░░█░
+
+      Less ░ ▒ ▓ █ More
+
+  All time · Last 7 days · Last 30 days
+
+  Favorite model: Opus 5.5        Total tokens: 9.6b
+
+  Sessions: 358                   Longest session: 50d 14h 6m
+  Active days: 36/57              Longest streak: 13 days
+  Most active day: Dec 11         Current streak: 2 days
+  Input 110.9k · Output 46.1m · Cache read 9.4b · Cache write 163.1m
+
+  Your input and output are ~557x the tokens in Brave New World
+

@@ -66,11 +66,12 @@ export function sourceLabel(source: string): string {
  * What the chat does with a message that is one slash command (docs/chat.md "Slash commands"):
  * - `mode`: /model or /effort without arguments open Aven's own model popover (Claude Code; the CLI's picker waits
  *   for keys and records nothing);
- * - `usage`: /usage and /cost open the context and plan usage popover;
+ * - `snapshot`: a read-only panel (the list marks it: /usage, /cost, /status, /stats, /help) is copied from the
+ *   terminal into the chat (run_agent_chat_panel), which opens it, reads it and closes it;
  * - `terminal`: a command that draws an interactive panel is sent, and the terminal is shown, where the panel waits;
  * - `send`: everything else is sent as typed (output commands then show their result in the chat).
  */
-export type CommandAction = "send" | "mode" | "usage" | "terminal";
+export type CommandAction = "send" | "mode" | "snapshot" | "terminal";
 
 export function commandAction(text: string, commands: readonly ChatCommandInfo[], agentKind: string): { action: CommandAction; name: string; args: string } {
   const m = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
@@ -79,8 +80,8 @@ export function commandAction(text: string, commands: readonly ChatCommandInfo[]
   const args = (m[2] ?? "").trim();
   const claude = agentKind === "claude-code";
   if (claude && (name === "model" || name === "effort") && !args) return { action: "mode", name, args };
-  if (claude && (name === "usage" || name === "cost")) return { action: "usage", name, args };
   const c = commands.find((x) => x.name.toLowerCase() === name);
+  if (claude && c?.snapshot && !args) return { action: "snapshot", name, args };
   // A panel with arguments may not open one (/model sonnet, /effort high, /autocompact 300k): send those.
   if (c?.kind === ChatCommandKind.PANEL && (!args || !c.args)) return { action: "terminal", name, args };
   return { action: "send", name, args };

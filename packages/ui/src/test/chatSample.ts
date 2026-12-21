@@ -1,6 +1,7 @@
 // ?chat=working|ask|question|draft|compact|commands in the harness: the fix-login Claude Code agent with a realistic conversation
 // (synthetic), in the given state. The tab opens as a chat on every device.
-import { AgentStatus, ChatCommandKind, ChatRole } from "@aven/protocol";
+import { create } from "@bufbuild/protobuf";
+import { AgentStatus, ChatCommandKind, ChatPanelSchema, ChatRole } from "@aven/protocol";
 import type { FakeDaemon } from "./fakeDaemon.js";
 
 interface Msg {
@@ -155,6 +156,17 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
     );
     d.setChat(a.id, { messages: head, state: { ...base, status: AgentStatus.IDLE, contextTokens: 301_400n } });
     d.setAgentStatus(a.id, AgentStatus.IDLE, "Fixed: one redirect after login, and the 13 auth tests pass.");
+  } else if (mode === "panels") {
+    // ?chat=panels: idle, a /usage panel copied after the last reply and a /stats one cut short; /usage, /status and
+    // /help typed in the composer copy theirs (a /status run fails with ?chat=panels,fail).
+    const head = msgs.slice(0, 10);
+    d.setChat(a.id, { messages: head, state: { ...base, status: AgentStatus.IDLE } });
+    d.chatPanels.set(a.id, [
+      create(ChatPanelSchema, { command: "/usage", text: SAMPLE_USAGE, atUnixMs: at(9) }),
+      create(ChatPanelSchema, { command: "/stats", text: SAMPLE_STATS, cut: true, atUnixMs: at(9.5) }),
+    ]);
+    d.panelTexts = { "/usage": SAMPLE_USAGE, "/status": SAMPLE_STATUS, "/help": SAMPLE_HELP };
+    d.setAgentStatus(a.id, AgentStatus.IDLE, "Fixed: one redirect after login, and the 13 auth tests pass.");
   } else if (mode === "draft") {
     msgs.pop();
     d.setChat(a.id, { messages: msgs.slice(0, 10), state: { ...base, status: AgentStatus.IDLE, draft: true } });
@@ -175,14 +187,16 @@ const SAMPLE_COMMANDS = [
   { name: "compact", description: "Free up context by summarizing the conversation so far", source: "built-in", kind: C.SESSION, args: "[instructions]" },
   { name: "config", description: "Open settings", source: "built-in", kind: C.PANEL, args: "" },
   { name: "context", description: "Show what fills the context", source: "built-in", kind: C.OUTPUT, args: "[all]" },
-  { name: "cost", description: "Show session cost, plan usage, and activity stats", source: "built-in", kind: C.PANEL, args: "" },
+  { name: "cost", description: "Show the session's cost and plan usage", source: "built-in", kind: C.PANEL, args: "", snapshot: true },
   { name: "diff", description: "Toggle the diff panel showing uncommitted changes", source: "built-in", kind: C.OUTPUT, args: "" },
   { name: "effort", description: "Set the model's effort level", source: "built-in", kind: C.PANEL, args: "[level]" },
   { name: "init", description: "Initialize a new CLAUDE.md file with codebase documentation", source: "built-in", kind: C.PROMPT, args: "" },
   { name: "mcp", description: "Manage MCP servers", source: "built-in", kind: C.PANEL, args: "" },
   { name: "model", description: "Switch model", source: "built-in", kind: C.PANEL, args: "[model]" },
-  { name: "status", description: "Show version, account, model, MCP servers, and setup warnings", source: "built-in", kind: C.PANEL, args: "" },
-  { name: "usage", description: "Show session cost, plan usage, and activity stats", source: "built-in", kind: C.PANEL, args: "" },
+  { name: "help", description: "Show help and available commands", source: "built-in", kind: C.PANEL, args: "", snapshot: true },
+  { name: "stats", description: "Show your Claude Code activity stats", source: "built-in", kind: C.PANEL, args: "", snapshot: true },
+  { name: "status", description: "Show version, account, model, MCP servers, and setup warnings", source: "built-in", kind: C.PANEL, args: "", snapshot: true },
+  { name: "usage", description: "Show session cost, plan usage, and activity stats", source: "built-in", kind: C.PANEL, args: "", snapshot: true },
   { name: "deploy-staging", description: "Deploy the branch to staging and post the URL", source: "project", kind: C.PROMPT, args: "<env>" },
   { name: "langfuse", description: "Interact with Langfuse and access its documentation: tracing, monitoring, datasets", source: "skill", kind: C.PROMPT, args: "" },
   { name: "frontend-design:frontend-design", description: "Guidance for distinctive, intentional visual design", source: "plugin", kind: C.PROMPT, args: "" },
@@ -212,3 +226,76 @@ const CONTEXT_MD = `## Context Usage
 |------|--------|--------|
 | mcp__github__create_pull_request | github | 1.4k |
 `;
+
+/** Claude Code 2.1.353's panels as run_agent_chat_panel copies them (daemon/internal/chat/testdata/panels). */
+const SAMPLE_USAGE = `Settings  Status   Config   Usage   Stats
+
+Current session
+█┃▌                                                0% used
+Resets 7am (Asia/Ho_Chi_Minh) · 6m of 5h
+
+Current week (all models)
+███████████████████▌   ┃                           39% used
+Resets Dec 25, 6pm (Asia/Ho_Chi_Minh) · day 4 of 7
+
+What's contributing to your usage?
+Approximate · sessions on this computer only
+
+Last 24h · shares overlap
+
+69%  Start fresh when you switch tasks · run /clear
+63%  Check which models your subagents use · share covers whole sessions, not
+     only subagents
+19%  Run fewer sessions at once · up to 5 at once
+
+Session
+Estimated cost:         $76.95
+Total duration (API):   2h 41m
+Total duration (wall):  9h 12m
+Usage by model:
+claude-haiku-5-5:       41.2k input, 3.1k output, 0 cache read, 0 cache write ($0.05)
+claude-opus-5-5:        1.2k input, 412k output, 61.4m cache read, 2.1m cache write ($76.90)`;
+
+const SAMPLE_STATS = `Settings  Status   Config   Usage   Stats
+
+ Overview   Models
+
+
+     Jan Feb Mar  Apr May  Jun Jul Aug  Sep Oct Nov  Dec
+    ··················································░·
+Mon ··············································▓░▒███
+    ···········································▒··▓▒▓█▓░
+Wed ···········································░··▓█▒█▓
+    ··············································▒▓▓█▒
+Fri ···········································░·▓░▒▒█▒
+    ···············································░░█░
+
+    Less ░ ▒ ▓ █ More
+
+All time · Last 7 days · Last 30 days
+
+Favorite model: Opus 5.5        Total tokens: 9.6b`;
+
+const SAMPLE_STATUS = `Settings  Status   Config   Usage   Stats
+
+Version:           2.1.353
+Session name:      /rename to add a name
+Session kind:      interactive
+cwd:               /home/dev/aven/workspaces/aven/fix-login
+Login method:      Claude Team account
+
+Model:             opus (claude-opus-5-5)
+MCP servers:       8 connected · /mcp
+Setting sources:   User settings
+Auto mode server:  Enabled`;
+
+const SAMPLE_HELP = `Help  General   Commands   Custom commands
+
+Claude understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
+
+Shortcuts
+! for shell mode        esc twice to clear input           ctrl+shift+_ to undo
+/ for commands          shift+tab to cycle modes           ctrl+z to suspend
+@ for file paths        ctrl+x =/- to change effort        ctrl+v to paste images
+
+For more help: https://code.claude.com/docs/en/overview`;

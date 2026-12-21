@@ -313,23 +313,38 @@ export interface Pending {
   images?: string[];
 }
 
-/** Drops pending messages the transcript now holds (the same text as a user message at or after they were sent). */
+/**
+ * Drops pending messages the transcript now holds: the same text as a user message at or after they were sent, or
+ * failing that, the next user message the CLI recorded after the send. The CLI may record it changed (Claude Code wraps
+ * a paste in pasted_content tags, Codex may trim it), and a pending message no transcript entry matches must not sit
+ * under the replies forever.
+ */
 export function settlePending(pending: readonly Pending[], messages: readonly ChatMessage[]): Pending[] {
   if (pending.length === 0) return pending as Pending[];
   const users = messages.filter((m) => m.role === ChatRole.USER);
   const used = new Set<number>();
-  return pending.filter((p) => {
-    const hit = users.find(
-      (m) =>
-        !used.has(m.index) &&
-        norm(withoutImageMarks(m.text)) === norm(p.text) &&
-        (!p.images?.length || m.images.length > 0) &&
-        Number(m.atUnixMs) >= p.at - 60_000,
-    );
+  const after = (m: ChatMessage, p: Pending) => !used.has(m.index) && Number(m.atUnixMs) >= p.at - 60_000;
+  const same = (m: ChatMessage, p: Pending) => {
+    const a = norm(withoutImageMarks(m.text).replace(PASTED, ""));
+    const b = norm(p.text);
+    return a === b || (b.length >= 20 && a.includes(b));
+  };
+  // Text matches first, so a message typed in the terminal meanwhile does not settle the wrong one.
+  const left = pending.filter((p) => {
+    if (p.failed) return true;
+    const hit = users.find((m) => after(m, p) && same(m, p) && (!p.images?.length || m.images.length > 0));
+    if (hit) used.add(hit.index);
+    return !hit;
+  });
+  return left.filter((p) => {
+    if (p.failed) return true;
+    const hit = users.find((m) => after(m, p) && Number(m.atUnixMs) >= p.at - 2_000);
     if (hit) used.add(hit.index);
     return !hit;
   });
 }
+
+const PASTED = /<\/?pasted_content(?: id="[^"]*")?>/g;
 
 function norm(s: string): string {
   return s.replace(/\s+/g, " ").trim();

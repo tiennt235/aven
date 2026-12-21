@@ -390,6 +390,20 @@ func TestClaudeSystemEntries(t *testing.T) {
 	})
 }
 
+// A message the chat sends reaches Claude Code as a paste, and 2.1.35x
+// records it wrapped in pasted_content tags: the chat shows the text alone.
+func TestClaudePastedContent(t *testing.T) {
+	path := writeLines(t,
+		`{"type":"user","message":{"role":"user","content":"\n\n<pasted_content id=\"04b6\">\nwhy i type /usage in chat\n  Current week   39% used\n</pasted_content id=\"04b6\">\n"},"promptSource":"typed","origin":{"kind":"human"},"timestamp":"2026-12-21T19:01:00Z"}`,
+		`{"type":"user","message":{"role":"user","content":"before <pasted_content id=\"a1\">\npasted\n</pasted_content id=\"a1\">after"},"promptSource":"typed","origin":{"kind":"human"},"timestamp":"2026-12-21T19:02:00Z"}`,
+	)
+	msgs, _, _ := readAll(t, kindClaude, path).Since(0, 0)
+	equal(t, lines(msgs), []string{
+		"user: why i type /usage in chat\n  Current week   39% used",
+		"user: before pasted\nafter",
+	})
+}
+
 // The model and effort come from the main thread's api-request records
 // (not a sub-agent's), the permission mode from permission-mode records
 // and user records.

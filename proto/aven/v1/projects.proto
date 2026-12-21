@@ -25,6 +25,44 @@ message Project {
   // placed; such projects come after the placed ones, in the app's default
   // order (by name). Kept per machine, so every client shows the same order.
   int64 sort_order = 8;
+  // A logo the user chose (update_project): a PNG of at most 128x128 px,
+  // re-encoded by the daemon and kept under its data directory. Empty: the
+  // app's own icon (GitHub owner avatar or monogram).
+  bytes logo = 10;
+  // A monogram color the user picked (update_project), one of the app's
+  // palette names such as "teal". Set: the app shows the monogram in this
+  // color instead of the GitHub avatar. Ignored while logo is set. Empty:
+  // automatic.
+  string icon_color = 11;
+}
+
+// Changes a project's settings: each field that is set is changed, the
+// others are kept. Answered with project; publishes project_upserted.
+message UpdateProjectRequest {
+  string project_id = 1;
+  // The name Aven shows. The folder and the worktree directory keep their
+  // names. Trimmed; empty, over 100 characters or with a newline is
+  // ERROR_CODE_INVALID_ARGUMENT.
+  optional string name = 2;
+  // Must be a local branch of the main checkout (list_branches).
+  optional string default_base_branch = 3;
+  // A PNG or JPEG of at most 1 MiB and 4096x4096 px; the daemon scales it
+  // to fit 128x128 and stores it as PNG (metadata dropped). Other formats
+  // (an SVG) are rasterized by the app first. Empty removes the logo.
+  optional bytes logo = 4;
+  // A monogram color name ([a-z]{1,16}); empty goes back to automatic.
+  optional string icon_color = 5;
+}
+
+// The local branches of a project's main checkout, for picking its default
+// base branch. Answered with branch_list.
+message ListBranchesRequest {
+  string project_id = 1;
+}
+
+message BranchList {
+  // Sorted by name.
+  repeated string branches = 1;
 }
 
 message ProjectList {

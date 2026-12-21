@@ -962,6 +962,32 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.removeProject(b.id);
   });
 
+  it("renames a project, sets and resets its logo, color and default base branch", async () => {
+    const repo = join(dir, "settings-repo");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
+    execFileSync("git", ["-C", repo, "branch", "develop"]);
+    const project = await client.addProject({ path: repo });
+
+    expect(await client.listBranches(project.id)).toEqual(["develop", "main"]);
+    const renamed = await client.updateProject({ projectId: project.id, name: "Settings demo", defaultBaseBranch: "develop", iconColor: "plum" });
+    expect(renamed).toMatchObject({ name: "Settings demo", defaultBaseBranch: "develop", iconColor: "plum", path: project.path });
+    expect((await client.listProjects()).find((p) => p.id === project.id)?.name).toBe("Settings demo");
+    await expect(client.updateProject({ projectId: project.id, name: " " })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    // A 1x1 PNG, stored re-encoded as PNG; an SVG is refused (the app rasterizes it first).
+    const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
+    const withLogo = await client.updateProject({ projectId: project.id, logo: png });
+    expect(Array.from(withLogo.logo.subarray(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect(withLogo.name).toBe("Settings demo");
+    await expect(client.updateProject({ projectId: project.id, logo: new TextEncoder().encode("<svg/>") })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    const reset = await client.updateProject({ projectId: project.id, logo: new Uint8Array(), iconColor: "" });
+    expect(reset.logo.length).toBe(0);
+    expect(reset.iconColor).toBe("");
+    expect(reset.defaultBaseBranch).toBe("develop");
+    await client.removeProject(project.id);
+  });
+
   it.skipIf(win)("restarts and resumes a Claude Code agent as a new session of the same agent", async () => {
     const cwd = mkdtempSync(join(dir, "restart-"));
     // PRINT-ARGV in argv (not the prompt): a restart runs the same argv again.

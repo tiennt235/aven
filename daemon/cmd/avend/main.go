@@ -402,7 +402,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		}()
 		return sess.GetId(), done, nil
 	}
-	proj, err = projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup, HomeDir: home})
+	proj, err = projects.New(ctx, db, bus, projects.Options{WorktreeRoot: *worktreeRoot, RunSetup: runSetup, HomeDir: home, LogoDir: filepath.Join(dataDir, "project-logos")})
 	if err != nil {
 		proj = nil
 		return fail("starting projects", err)

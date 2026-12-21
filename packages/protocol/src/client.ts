@@ -111,6 +111,7 @@ import type {
 import type {
   AddProjectRequestSchema,
   CreateProjectRequestSchema,
+  UpdateProjectRequestSchema,
   CloneEvent,
   CloneProjectRequestSchema,
   CreateWorktreeRequestSchema,
@@ -318,6 +319,19 @@ export class AvenClient {
   /** Sets the sidebar order of one project's worktrees; every id must be a worktree of projectId. */
   async reorderWorktrees(projectId: string, worktreeIds: string[]): Promise<void> {
     await this.request({ case: "reorderWorktrees", value: { projectId, worktreeIds } }, "ok");
+  }
+
+  /**
+   * Changes the project's settings: each field given is changed (name, default base branch, logo, icon color),
+   * the others kept. An empty logo or iconColor goes back to automatic. Answers the updated project.
+   */
+  updateProject(req: Init<typeof UpdateProjectRequestSchema>): Promise<Project> {
+    return this.request({ case: "updateProject", value: req }, "project");
+  }
+
+  /** The local branches of the project's main checkout, sorted. */
+  async listBranches(projectId: string): Promise<string[]> {
+    return (await this.request({ case: "listBranches", value: { projectId } }, "branchList")).branches;
   }
 
   async removeProject(projectId: string): Promise<void> {

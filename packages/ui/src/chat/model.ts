@@ -45,8 +45,226 @@ export function blocks(messages: readonly ChatMessage[]): Block[] {
   return out;
 }
 
-/** Steps shown before the rest fold into "N earlier steps". */
-export const VISIBLE_STEPS = 3;
+/** A step's row: the verb column ("Ran", "Edited") and what it acted on ("go test ./..."). */
+export interface StepParts {
+  verb: string;
+  target: string;
+  /** The target is something to type or copy (a path, a command, a pattern): set in the code font. */
+  code: boolean;
+}
+
+const CODE_VERBS = new Set(["Ran", "Read", "Edited", "Wrote", "Searched", "Listed", "Viewed", "Fetched"]);
+
+export function isSubagent(name: string): boolean {
+  return name === "Task" || name === "Agent";
+}
+
+/** Splits a step's one-line summary ("Ran go test ./...", "Searched for refreshToken") into its row's columns. */
+export function stepParts(summary: string, toolName = ""): StepParts {
+  if (isSubagent(toolName)) return { verb: "Agent", target: summary.replace(/^Ran a sub-agent:\s*/, ""), code: false };
+  const m = /^(\w+)\s+(.*)$/s.exec(summary.trim());
+  if (!m) return { verb: summary, target: "", code: false };
+  const verb = m[1]!;
+  let target = m[2]!;
+  if (verb === "Searched") target = target.replace(/^(the web )?for\s+/, "");
+  if (verb === "Used" || verb === "Updated" || verb === "Proposed" || verb === "Asked" || verb === "Stopped" || verb === "Typed") {
+    return { verb, target, code: false };
+  }
+  return { verb, target, code: CODE_VERBS.has(verb) };
+}
+
+/** Per-kind counts of a run of steps, in the order they first ran: "Read 2 · Searched 1 · Edited 2 · Ran 1". */
+export function stepCounts(steps: readonly ChatMessage[]): string {
+  const counts = new Map<string, number>();
+  for (const s of steps) {
+    const v = stepParts(s.tool?.summary ?? "", s.tool?.name).verb;
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return [...counts].map(([v, n]) => `${v} ${n}`).join(" · ");
+}
+
+/** "45s", "1m 12s", "2m 05s", "1h 04m": how long a run of steps took. */
+export function duration(ms: number): string {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+/** A running timer: "0:24", "12:05", "1:02:03". */
+export function timer(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** How long a run of steps took: from its first step to what came after it (else its last step). 0 when unknown. */
+export function stepsTook(steps: readonly ChatMessage[], next: ChatMessage | undefined): number {
+  const from = Number(steps[0]?.atUnixMs ?? 0);
+  const to = Number(next?.atUnixMs ?? steps.at(-1)?.atUnixMs ?? 0);
+  return from && to > from ? to - from : 0;
+}
+
+export type DiffLine = { kind: "add" | "del" | "ctx" | "hunk" | "file"; text: string };
+export interface Diff {
+  lines: DiffLine[];
+  added: number;
+  removed: number;
+}
+
+const EDIT_TOOLS = new Set(["Edit", "MultiEdit"]);
+const WRITE_TOOLS = new Set(["Write", "NotebookEdit"]);
+
+/**
+ * An edit's change as diff lines, from the step's input as the daemon writes it (chat/tools.go): Edit and MultiEdit
+ * are the file's path then "- old" / "+ new" lines; Write is the path then the content (all added); Codex's
+ * apply_patch is its patch (files, @@ hunks, +, -, context). Null for other tools.
+ */
+export function stepDiff(name: string, input: string): Diff | null {
+  const lines: DiffLine[] = [];
+  let added = 0;
+  let removed = 0;
+  const push = (kind: DiffLine["kind"], text: string) => {
+    if (kind === "add") added++;
+    if (kind === "del") removed++;
+    lines.push({ kind, text });
+  };
+  if (EDIT_TOOLS.has(name) || WRITE_TOOLS.has(name)) {
+    const body = input.split("\n").slice(1);
+    for (const l of body) {
+      if (l === "… (cut)") push("ctx", l);
+      else if (WRITE_TOOLS.has(name)) push("add", l);
+      else if (l.startsWith("- ") || l === "-") push("del", l.slice(2));
+      else if (l.startsWith("+ ") || l === "+") push("add", l.slice(2));
+      else push("ctx", l);
+    }
+    return { lines, added, removed };
+  }
+  if (name === "apply_patch") {
+    for (const l of input.split("\n")) {
+      const file = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/.exec(l);
+      if (file) push("file", file[1]!);
+      else if (l.startsWith("*** ")) continue;
+      else if (l.startsWith("@@")) push("hunk", l);
+      else if (l.startsWith("+")) push("add", l.slice(1));
+      else if (l.startsWith("-")) push("del", l.slice(1));
+      else push("ctx", l.startsWith(" ") ? l.slice(1) : l);
+    }
+    return { lines, added, removed };
+  }
+  return null;
+}
+
+/** Command output cut to its first `n` lines, with how many more there are. */
+export function outputHead(text: string, n = 10): { head: string; more: number } {
+  const lines = text.split("\n");
+  if (lines.length <= n + 1) return { head: text, more: 0 };
+  return { head: lines.slice(0, n).join("\n"), more: lines.length - n };
+}
+
+/** "exit 1" from a failed command's output ("Exit code 1", "Process exited with code 1"), else "". */
+export function exitCode(output: string): string {
+  const m = /(?:^Exit code|exited with code) (\d+)/m.exec(output);
+  return m ? `exit ${m[1]}` : "";
+}
+
+/** A user message's text without Claude Code's "[Image #1]" marks, when its images show beside it. */
+export function withoutImageMarks(text: string): string {
+  return text.replace(/\s*\[Image #\d+\]\s*/g, " ").trim();
+}
+
+/** "image, 1280×800" for an image reference. */
+export function imageMeta(w: number, h: number): string {
+  return w && h ? `image, ${w}×${h}` : "image";
+}
+
+// --- Model, effort, permission mode (AgentChatState.model / effort / permission_mode) ---
+
+const FAMILIES: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable" };
+
+/** The model as people say it: "claude-opus-5-5" → "Opus 5.5", "opus" → "Opus"; a name the CLI printed passes through. */
+export function modelLabel(model: string): string {
+  const m = model.trim();
+  if (!m) return "";
+  const id = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/i.exec(m);
+  if (id && FAMILIES[id[1]!.toLowerCase()]) return `${FAMILIES[id[1]!.toLowerCase()]} ${id[2]}${id[3] ? `.${id[3]}` : ""}`;
+  const old = /^claude-(\d+)-(\d+)-([a-z]+)/i.exec(m);
+  if (old && FAMILIES[old[3]!.toLowerCase()]) return `${FAMILIES[old[3]!.toLowerCase()]} ${old[1]}.${old[2]}`;
+  if (FAMILIES[m.toLowerCase()]) return FAMILIES[m.toLowerCase()]!;
+  return m;
+}
+
+/** The family of a model id or label ("opus"), "" when it is none of Claude's. */
+export function modelFamily(model: string): string {
+  const l = model.toLowerCase();
+  return Object.keys(FAMILIES).find((f) => l.includes(f)) ?? "";
+}
+
+/** The models the picker offers (Claude Code's /model aliases pick the newest of each family). */
+export const MODEL_CHOICES = [
+  { alias: "opus", label: "Opus 5.5", note: "most capable" },
+  { alias: "sonnet", label: "Sonnet 5.5", note: "faster, uses less" },
+  { alias: "haiku", label: "Haiku 5.5", note: "quickest" },
+] as const;
+
+export const EFFORTS = [
+  { id: "low", label: "Low", short: "Low" },
+  { id: "medium", label: "Medium", short: "Med" },
+  { id: "high", label: "High", short: "High" },
+  { id: "xhigh", label: "XHigh", short: "XHigh" },
+  { id: "max", label: "Max", short: "Max" },
+] as const;
+
+/** "Medium" for "medium"; Codex's "minimal" → "Minimal". */
+export function effortLabel(effort: string): string {
+  const e = EFFORTS.find((x) => x.id === effort);
+  return e ? e.label : effort ? effort[0]!.toUpperCase() + effort.slice(1) : "";
+}
+
+export const PERMISSION_MODES = [
+  { id: "default", label: "Ask" },
+  { id: "acceptEdits", label: "Edits" },
+  { id: "auto", label: "Auto" },
+  { id: "plan", label: "Plan" },
+] as const;
+
+export function permissionLabel(mode: string): string {
+  if (mode === "bypassPermissions") return "Bypass";
+  return PERMISSION_MODES.find((p) => p.id === mode)?.label ?? mode;
+}
+
+/** The composer's label: "Opus 5.5 · Medium" (no word "effort"); "" when the transcript names no model yet. */
+export function modeText(s: AgentChatState | null): string {
+  if (!s?.model) return "";
+  const e = effortLabel(s.effort);
+  return e ? `${modelLabel(s.model)} · ${e}` : modelLabel(s.model);
+}
+
+/** Its accessible name: "Model Opus 5.5, effort Medium. Change". */
+export function modeAria(s: AgentChatState | null, canChange: boolean): string {
+  if (!s?.model) return "Model";
+  const e = effortLabel(s.effort);
+  return `Model ${modelLabel(s.model)}${e ? `, effort ${e}` : ""}${s.permissionMode ? `, permissions ${permissionLabel(s.permissionMode)}` : ""}.${canChange ? " Change" : ""}`;
+}
+
+/** A prompt's choice that takes typed words ("No, and tell Claude what to do differently", "Type something"). */
+export function typedOption(options: readonly { number: number; label: string }[]): number {
+  return options.find((o) => /tell .+ what to do|type something|something else|other answer/i.test(o.label))?.number ?? 0;
+}
+
+/** What a permission prompt asks, from the status detail "Allow Bash: rm -rf build": the action and its argument. */
+export function askParts(detail: string): { action: string; arg: string } | null {
+  const m = /^Allow (\w+)(?:: (.*))?$/s.exec(detail.trim());
+  if (!m) return null;
+  const tool = m[1]!;
+  const arg = m[2] ?? "";
+  const action =
+    tool === "Bash" ? "wants to run" : /^(Edit|MultiEdit|Write|NotebookEdit)$/.test(tool) ? "wants to edit" : tool === "WebFetch" ? "wants to fetch" : `wants to use ${tool}`;
+  return { action, arg };
+}
 
 /** The agent can take input: it has a live terminal. */
 export function canSend(s: AgentChatState | null): boolean {
@@ -84,12 +302,6 @@ export function optionLabel(label: string): string {
   return label.replace(/\s*\((?:esc|tab|shift\+tab|enter|ctrl\+\w)\)\s*$/i, "");
 }
 
-/** The dock's working line: the running step, else what the status says. */
-export function workingLine(s: AgentChatState): string {
-  if (s.status === AgentStatus.STARTING) return "Starting…";
-  const step = s.step ? `${runningText(s.step)}…` : "Working…";
-  return s.runningSubagents > 0 ? `${step} · ${s.runningSubagents} sub-agent${s.runningSubagents === 1 ? "" : "s"}` : step;
-}
 
 /** Input sent from this client, shown until the transcript records it. */
 export interface Pending {
@@ -97,6 +309,8 @@ export interface Pending {
   text: string;
   at: number;
   failed?: string;
+  /** Object URLs of the images sent with it. */
+  images?: string[];
 }
 
 /** Drops pending messages the transcript now holds (the same text as a user message at or after they were sent). */
@@ -105,7 +319,13 @@ export function settlePending(pending: readonly Pending[], messages: readonly Ch
   const users = messages.filter((m) => m.role === ChatRole.USER);
   const used = new Set<number>();
   return pending.filter((p) => {
-    const hit = users.find((m) => !used.has(m.index) && norm(m.text) === norm(p.text) && Number(m.atUnixMs) >= p.at - 60_000);
+    const hit = users.find(
+      (m) =>
+        !used.has(m.index) &&
+        norm(withoutImageMarks(m.text)) === norm(p.text) &&
+        (!p.images?.length || m.images.length > 0) &&
+        Number(m.atUnixMs) >= p.at - 60_000,
+    );
     if (hit) used.add(hit.index);
     return !hit;
   });

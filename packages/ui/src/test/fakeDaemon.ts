@@ -613,6 +613,11 @@ export class FakeDaemon {
 
   /** Agent chats (watch_agent_chat) by agent id: what the daemon would read from each transcript. */
   readonly chats = new Map<string, { messages: ChatMessage[]; state: AgentChatState }>();
+  /** Chat image bytes by "agentId/index/part" (readChatImage). */
+  readonly chatImages = new Map<string, Uint8Array>();
+  attachSeq = 0;
+  /** When set, sendAgentChat and setAgentChatMode fail with it. */
+  chatFail = "";
 
   /**
    * Sets an agent's chat and sends the change to every watch_agent_chat stream of it: the messages given (merged by
@@ -1127,6 +1132,20 @@ export class FakeDaemon {
         const before = chat?.messages.filter((m) => m.index < x.value.beforeIndex) ?? [];
         return { case: "agentChat", value: { messages: before.slice(-(x.value.limit || 200)), total: chat?.messages.length ?? 0 } };
       }
+      case "readChatImage": {
+        const img = this.chatImages.get(`${x.value.agentId}/${x.value.index}/${x.value.part}`);
+        if (!img) throw new Fail(ErrorCode.NOT_FOUND, "no such image");
+        return { case: "chatImageData", value: { mediaType: "image/png", data: img } };
+      }
+      case "attachChatImage": {
+        const a = this.agents.get(x.value.agentId);
+        if (!a) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
+        return { case: "chatAttachment", value: { path: `/home/u/.aven/attachments/${a.sessionId}/${++this.attachSeq}.png`, mediaType: "image/png" } };
+      }
+      case "sendAgentChat":
+      case "setAgentChatMode":
+        if (this.chatFail) throw new Fail(ErrorCode.FAILED_PRECONDITION, this.chatFail);
+        return ok;
       case "watchMachineStats": {
         c.streams.set(f.id, { owner: this, kind: "watchMachineStats" });
         const stats = this.stats;

@@ -28,7 +28,7 @@ import { TerminalPane } from "./TerminalPane.js";
 import { ChatView } from "./chat/ChatView.js";
 import { chatSupported } from "./chat/model.js";
 import { agentView, pruneAgentViews, setAgentView, useAgentViews, type AgentView } from "./chat/viewMode.js";
-import { ViewSwitch } from "./chat/ViewSwitch.js";
+import { ViewToggle } from "./chat/ViewToggle.js";
 import { useAction } from "./useAction.js";
 import { DRAWER_QUERY, isMac, useMedia } from "./nav.js";
 import { formatKeys } from "./shortcuts.js";
@@ -616,6 +616,14 @@ export function WorktreeView({
     );
   };
 
+  /** The group's Terminal / Chat toggle, for its shown tab when that is an agent with a chat. */
+  const toggleFor = (g: Group) => {
+    const s = g.active ? sessionOf(g.active) : undefined;
+    const agent = s?.agentId ? state.agents.get(s.agentId) : undefined;
+    if (!s || !agent || !chatSupported(agent.kind)) return null;
+    return <ViewToggle key={s.id} name={labelOf(s)} value={chatOn(s) ? "chat" : "terminal"} onChange={(v) => switchView(s, v)} />;
+  };
+
   const renderStrip = (g: Group, n: number, count: number) => {
     const focusedHere = g.id === layout.focused;
     return (
@@ -686,9 +694,10 @@ export function WorktreeView({
             )}
           </MenuButton>
         ) : null}
-        {g.id === corner ? (
+        {toggleFor(g) || g.id === corner ? (
           <div className="wt-strip-actions">
-            {panelToggle}
+            {toggleFor(g)}
+            {g.id === corner ? panelToggle : null}
           </div>
         ) : null}
       </>
@@ -763,15 +772,6 @@ export function WorktreeView({
         const switchable = Boolean(agent && chatSupported(agent.kind));
         return (
           <>
-            {switchable && shownView && visible ? (
-              <ViewSwitch
-                className="pane-view-switch"
-                name={s.id}
-                label={`Show ${labelOf(s)} as`}
-                value={chat ? "chat" : "terminal"}
-                onChange={(v) => switchView(s, v)}
-              />
-            ) : null}
             <TerminalPane
               client={state.client}
               session={s}

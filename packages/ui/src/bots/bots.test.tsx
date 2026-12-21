@@ -104,14 +104,14 @@ describe("Agents: running bots", () => {
     fireEvent.click(within(botRows()!).getByRole("button", { name: /^helper/ }));
     const chat = await within(main()).findByRole("region", { name: "Chat with helper" });
     await within(chat).findByText("Disk is at 91% on build-01.");
-    const showAs = within(main()).getByRole("radiogroup", { name: "Show as" });
-    expect((within(showAs).getByRole("radio", { name: "Chat" }) as HTMLInputElement).checked).toBe(true);
+    // One toggle: in the chat it offers the terminal.
+    expect(within(main()).queryByRole("button", { name: "Show helper as a chat" })).toBeNull();
     const pane = () => document.querySelector<HTMLElement>(`.bot-view .terminal-pane[data-session="${helper.sessionId}"]`)!;
     await waitFor(() => expect(pane()).toBeTruthy());
 
-    fireEvent.click(within(showAs).getByRole("radio", { name: "Terminal" }));
+    fireEvent.click(within(main()).getByRole("button", { name: "Show helper as a terminal" }));
     await waitFor(() => expect(chat.hidden).toBe(true));
-    fireEvent.click(within(showAs).getByRole("radio", { name: "Chat" }));
+    fireEvent.click(within(main()).getByRole("button", { name: "Show helper as a chat" }));
     await waitFor(() => expect(chat.hidden).toBe(false));
   });
 

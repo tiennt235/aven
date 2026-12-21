@@ -21,6 +21,10 @@ message Project {
   // origin`), read when the project is listed or added; empty without one.
   // The app derives the project's icon from it (a GitHub owner's avatar).
   string origin_url = 7;
+  // Place in the user's sidebar order (reorder_projects), 1 first. 0: never
+  // placed; such projects come after the placed ones, in the app's default
+  // order (by name). Kept per machine, so every client shows the same order.
+  int64 sort_order = 8;
 }
 
 message ProjectList {
@@ -59,6 +63,27 @@ message CreateProjectRequest {
   string parent_dir = 2;
 }
 
+// Sets the sidebar order of this machine's projects: project_ids[i] gets
+// sort_order i+1. Projects left out keep their place (0 when never placed).
+// Every id must be a project of this machine and appear once, else
+// ERROR_CODE_INVALID_ARGUMENT (unknown ids: ERROR_CODE_NOT_FOUND) and nothing
+// changes. Answers ok and publishes project_upserted for each project whose
+// sort_order changed.
+message ReorderProjectsRequest {
+  repeated string project_ids = 1;
+}
+
+// Sets the sidebar order of one project's worktrees: worktree_ids[i] gets
+// sort_order i+1. Worktrees left out keep their place. Every id must be a
+// worktree of project_id and appear once, else ERROR_CODE_INVALID_ARGUMENT
+// (a worktree cannot move to another project this way) and nothing changes.
+// Answers ok and publishes worktree_upserted for each worktree whose
+// sort_order changed.
+message ReorderWorktreesRequest {
+  string project_id = 1;
+  repeated string worktree_ids = 2;
+}
+
 message RemoveProjectRequest {
   string project_id = 1;
 }
@@ -86,6 +111,10 @@ message Worktree {
   // (at once when the worktree was idle for over a minute).
   int64 last_activity_unix_ms = 10;
   WorktreeActivityKind last_activity_kind = 11;
+  // Place among its project's worktrees in the user's sidebar order
+  // (reorder_worktrees), 1 first. 0: never placed; such worktrees come after
+  // the placed ones, in the default order (main checkout, then oldest).
+  int64 sort_order = 12;
 }
 
 // What the worktree's last activity was.

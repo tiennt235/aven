@@ -248,6 +248,9 @@ message ClientFrame {
     ListInteractionsRequest list_interactions = 172;
     // Projects (projects.proto), continued. Answered with file_chunk.
     ReadGitFileRequest read_git_file = 173;
+    // Sidebar order (projects.proto). Answered with ok.
+    ReorderProjectsRequest reorder_projects = 174;
+    ReorderWorktreesRequest reorder_worktrees = 175;
 
     // Telegram bridge (telegram.proto); every daemon, local socket only.
     GetTelegramRequest get_telegram = 190;

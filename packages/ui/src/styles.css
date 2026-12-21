@@ -217,7 +217,7 @@ input::placeholder, textarea::placeholder { color: var(--subtle-foreground); opa
   padding: 12px 8px 8px;
   -webkit-app-region: drag;
 }
-.sidebar nav, .sidebar button, .sidebar section, .projects-flyout { -webkit-app-region: no-drag; }
+.sidebar nav, .sidebar button, .sidebar section, .sidebar .tree, .projects-flyout { -webkit-app-region: no-drag; }
 /* The middle scrolls; the brand and the bottom row stay put, so menus opening up are not clipped. */
 .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
 /* macOS desktop: the window has inset traffic lights (set by the desktop renderer). */
@@ -488,6 +488,21 @@ textarea.input { resize: vertical; }
 .wt-item { position: relative; --depth: 0; }
 .tree.nested .nav-row.worktree { padding-left: calc(24px + var(--depth) * 20px); }
 .dirty { display: grid; place-items: center; color: var(--warning); flex: none; }
+/* Reordering (DESIGN.md, "Navigation (sidebar)", Reordering): the moving rows dim, a 2px accent line on the
+   edge of the row the drop goes before or after. The line is drawn over the 0px gap between rows (absolute),
+   so nothing shifts while dragging; no transition, so reduced motion needs no rule of its own. */
+.tree-dragging, .tree-dragging .nav-row { cursor: grabbing; }
+.tree .nav-row.project, .tree .nav-row.worktree { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.project-item { position: relative; }
+.project-item.dragging, .wt-item.dragging { opacity: 0.45; }
+.project-item.drop-before::before, .project-item.drop-after::after,
+.wt-item.drop-before::before, .wt-item.drop-after::after {
+  content: ""; position: absolute; left: 4px; right: 4px; height: 2px; margin-top: -1px; border-radius: 1px;
+  background: var(--aven-accent); pointer-events: none; z-index: 2;
+}
+.project-item.drop-before::before, .wt-item.drop-before::before { top: 0; }
+.project-item.drop-after::after, .wt-item.drop-after::after { top: 100%; }
+.wt-item.drop-before::before, .wt-item.drop-after::after { left: calc(20px + var(--depth) * 20px); }
 /* Worktree row (DESIGN.md, "Navigation (sidebar)"): lead mark, label, PR badge, last activity.
    The label ellipsizes first; the age never shrinks. */
 .wt-lead { height: 14px; }

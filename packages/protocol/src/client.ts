@@ -310,6 +310,16 @@ export class AvenClient {
     return this.request({ case: "setProjectSetupScript", value: { projectId, script } }, "projectSetup");
   }
 
+  /** Sets the sidebar order of this machine's projects: projectIds[i] gets sortOrder i+1. */
+  async reorderProjects(projectIds: string[]): Promise<void> {
+    await this.request({ case: "reorderProjects", value: { projectIds } }, "ok");
+  }
+
+  /** Sets the sidebar order of one project's worktrees; every id must be a worktree of projectId. */
+  async reorderWorktrees(projectId: string, worktreeIds: string[]): Promise<void> {
+    await this.request({ case: "reorderWorktrees", value: { projectId, worktreeIds } }, "ok");
+  }
+
   async removeProject(projectId: string): Promise<void> {
     await this.request({ case: "removeProject", value: { projectId } }, "ok");
   }

@@ -45,6 +45,10 @@ import {
 } from "./model.js";
 import { imageFiles, MAX_IMAGES, prepareImage, useChatImage, type Attachment } from "./chatImages.js";
 import { setAgentView } from "./viewMode.js";
+import { CommandRow } from "./CommandRow.js";
+import { useComposerMenus } from "./ComposerMenu.js";
+import { ContextRing } from "./ContextRing.js";
+import { commandAction } from "./composer.js";
 import { useShownSession } from "../watching.js";
 import "./chat.css";
 
@@ -149,7 +153,10 @@ export function ChatView({
   const send = async (text: string, images: Attachment[], answer = 0): Promise<boolean> => {
     if (!client || !st?.sessionId) return false;
     const p: Pending = { id: Date.now() + Math.random(), text, at: Date.now(), images: images.map((i) => i.url) };
-    setPending((ps) => [...ps, p]);
+    // A slash command shows as its own row once the CLI records it, and a panel records nothing: no "Sent" bubble
+    // for it, only "Not sent" when typing it failed.
+    const command = images.length === 0 && /^\/[^\s/]+(\s|$)/.test(text) && !text.includes("\n");
+    if (!command) setPending((ps) => [...ps, p]);
     atEnd.current = true;
     try {
       if (answer) {
@@ -165,7 +172,8 @@ export function ChatView({
       }
       return true;
     } catch (e) {
-      setPending((ps) => ps.map((x) => (x.id === p.id ? { ...x, failed: describeError(e) } : x)));
+      const failed = describeError(e);
+      setPending((ps) => (command ? [...ps, { ...p, failed }] : ps.map((x) => (x.id === p.id ? { ...x, failed } : x))));
       return false;
     }
   };
@@ -237,6 +245,7 @@ export function ChatView({
       <Dock
         client={client}
         agentId={agent.id}
+        root={agent.cwd}
         state={st}
         agentLabel={agentLabel}
         narrow={narrow}
@@ -258,6 +267,7 @@ type OpenImage = (index: number, part: number, name: string) => void;
 
 function MessageRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenClient | null; agentId: string; onOpen: OpenImage }) {
   if (m.compaction) return <CompactionDivider c={m.compaction} />;
+  if (m.role === ChatRole.COMMAND) return <CommandRow m={m} />;
   if (m.role === ChatRole.SYSTEM) {
     return (
       <p className="chat-system">
@@ -566,6 +576,7 @@ function ImageViewer({ client, agentId, index, part, name, onClose }: { client: 
 function Dock({
   client,
   agentId,
+  root,
   state: st,
   agentLabel,
   narrow,
@@ -580,6 +591,8 @@ function Dock({
 }: {
   client: AvenClient | null;
   agentId: string;
+  /** The agent's working folder: the "@" picker lists its files. */
+  root: string;
   state: AgentChatState | null;
   agentLabel: string;
   narrow: boolean;
@@ -594,6 +607,7 @@ function Dock({
   onTerminal: () => void;
 }) {
   const [text, setText] = useState("");
+  const [caret, setCaret] = useState(0);
   const [images, setImages] = useState<Attachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [confirmDraft, setConfirmDraft] = useState(false);
@@ -658,15 +672,45 @@ function Dock({
       return;
     }
     const sent = images;
+    // A slash command alone: some open Aven's own popovers, panels show in the terminal (composer.ts commandAction).
+    const cmd = sent.length === 0 && !answer && t.startsWith("/") ? commandAction(t, await menus.loadCommands(), st?.kind ?? "") : null;
+    if (cmd?.action === "mode" || cmd?.action === "usage") {
+      setText("");
+      if (cmd.action === "mode") setModeKey((k) => k + 1);
+      else setRingKey((k) => k + 1);
+      return;
+    }
     setText("");
     setImages([]);
     setConfirmDraft(false);
+    setPanel(null);
     if (!(await onSend(t, sent, answer))) {
       setText((cur) => cur || t);
       setImages((cur) => (cur.length ? cur : sent));
+    } else if (cmd?.action === "terminal") {
+      setPanel(`/${cmd.name}`);
+      onTerminal();
     }
   };
+  const [modeKey, setModeKey] = useState(0);
+  const [ringKey, setRingKey] = useState(0);
+  // A panel command sent from here: the terminal shows it; the chat says where it went.
+  const [panel, setPanel] = useState<string | null>(null);
+  const menus = useComposerMenus({
+    client,
+    agentId,
+    root,
+    text,
+    caret,
+    enabled: Boolean(st) && !blocked && images.length === 0,
+    setText: (t, c) => {
+      setText(t);
+      setCaret(c);
+      requestAnimationFrame(() => input.current?.setSelectionRange(c, c));
+    },
+  });
   const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (menus.onKey(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
       e.preventDefault();
       void submit();
@@ -728,6 +772,21 @@ function Dock({
           {attachError}
         </p>
       ) : null}
+      {panel ? (
+        <p className="chat-note chat-note-row" role="status">
+          <span>
+            <code>{panel}</code> opened in the terminal · Esc there closes it.
+          </span>
+          <span className="chat-note-actions">
+            <button type="button" className="link-btn" onClick={onTerminal}>
+              Show terminal
+            </button>
+            <button type="button" className="link-btn" onClick={() => setPanel(null)}>
+              Dismiss
+            </button>
+          </span>
+        </p>
+      ) : null}
       {ended ? (
         <p className="chat-note">{agentLabel} has ended. Restart it from the banner above to continue.</p>
       ) : (
@@ -746,6 +805,7 @@ function Dock({
           onDragLeave={() => setDragging(false)}
           onDrop={drop}
         >
+          {menus.menu}
           {images.length ? (
             <ul className="chat-attachments" aria-label="Images to send">
               {images.map((a) => (
@@ -769,8 +829,12 @@ function Dock({
             enterKeyHint={touch ? "enter" : "send"}
             onChange={(e) => {
               setText(e.target.value);
+              setCaret(e.target.selectionStart ?? e.target.value.length);
               setConfirmDraft(false);
             }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+            onBlur={() => setCaret(-1)}
+            {...menus.inputProps}
             onKeyDown={keys}
             onPaste={paste}
           />
@@ -795,7 +859,24 @@ function Dock({
               e.target.value = "";
             }}
           />
-          <ModeButton client={client} agentId={agentId} state={st} />
+          <ModeButton client={client} agentId={agentId} state={st} openKey={modeKey} />
+          <ContextRing
+            client={client}
+            state={st}
+            openKey={ringKey}
+            canCompact={!open ? `${agentLabel} has ended.` : working ? "Wait until the agent stops working." : asking ? "Answer the agent first." : st?.draft ? "The terminal holds unsent text." : ""}
+            onCompact={() => void onSend("/compact", [])}
+            onUsageInTerminal={
+              st?.kind === "claude-code"
+                ? () =>
+                    void onSend("/usage", []).then((ok) => {
+                      if (!ok) return;
+                      setPanel("/usage");
+                      onTerminal();
+                    })
+                : null
+            }
+          />
           {showStop ? (
             <button type="button" className="chat-send stop" aria-label="Stop" title="Stop (Esc)" aria-keyshortcuts="Escape" disabled={!open} onClick={onStop}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="icon">
@@ -877,8 +958,12 @@ function AskPanel({ state: st, agentLabel, open, onOption }: { state: AgentChatS
  * /effort into the agent's terminal, or presses Shift+Tab until its permission mode shows (set_agent_chat_mode);
  * it applies from the next message. Disabled while the agent works or a prompt is open; Codex shows it read-only.
  */
-function ModeButton({ client, agentId, state: st }: { client: AvenClient | null; agentId: string; state: AgentChatState | null }) {
+function ModeButton({ client, agentId, state: st, openKey = 0 }: { client: AvenClient | null; agentId: string; state: AgentChatState | null; openKey?: number }) {
   const [open, setOpen] = useState(false);
+  // The composer's /model and /effort open it.
+  useEffect(() => {
+    if (openKey) setOpen(true);
+  }, [openKey]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);

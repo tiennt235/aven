@@ -52,7 +52,8 @@ type Options struct {
 	// permission mode is set, before the screen is read. Default 400ms.
 	ModeStep time.Duration
 	// Home is the user's home folder, for custom commands and skills
-	// (list_chat_commands). Default os.UserHomeDir.
+	// (list_chat_commands) and Claude Code's model catalog (models.go).
+	// Default os.UserHomeDir.
 	Home string
 	// ContextWindow gives the context window Claude Code's statusLine
 	// reported for one of its sessions (by session id), 0 when none did.
@@ -82,6 +83,8 @@ type Service struct {
 	panels    map[string][]*avenv1.ChatPanel
 	panelRev  map[string]uint64
 	panelBusy map[string]bool
+
+	modelCache modelCache
 }
 
 type shared struct {
@@ -431,6 +434,7 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 		st.Model, st.Effort, st.PermissionMode = w.s.mode(a.GetId(), m, e, p)
 		st.ContextTokens, st.ContextWindow, st.AutocompactBuffer = w.s.context(w.r, w.path, st.Model)
 	}
+	st.Models = w.s.models(a.GetKind())
 	st.SkipPermissionsUnavailable = a.GetKind() == kindClaude && !skipAvailable(a, st.PermissionMode)
 	if live && w.s.terms != nil {
 		if _, draft, err := w.s.terms.UserInput(a.GetSessionId()); err == nil {

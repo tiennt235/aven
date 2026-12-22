@@ -109,8 +109,8 @@ and Telegram are clients of the same terminal.
   bytes through the client (the preload bridge on desktop); at most 8 per
   message.
 - Under the text, "Opus 5.5 · Medium" (model and effort; the word "effort"
-  is only in its accessible name) opens a popover: Model (Opus, Sonnet,
-  Haiku), Effort (Low to Max) and Permissions (Ask, Edits, Auto, Plan).
+  is only in its accessible name) opens a popover: Model (the CLI's own
+  list, see "The model list"), Effort (Low to Max) and Permissions (Ask, Edits, Auto, Plan).
   Disabled while the agent works or a prompt is open; applies from the next
   message. Codex shows its model and reasoning effort read-only.
 - **"/" menu**: "/" at the start of the text lists the agent's slash commands
@@ -260,6 +260,34 @@ installed CLI when `AVEN_REAL_CLAUDE_DIR` names a folder it trusts.
   flag and argv (a profile's `extra_args` are not checked), and the picker
   shows it disabled with that reason. A change shows at once and holds until the transcript records
   its own values. Refused while the agent works or needs input.
+
+### The model list
+
+The picker names no version of its own: `AgentChatState.models` carries what
+Claude Code offers (`daemon/internal/chat/models.go`).
+
+- **Source**: Claude Code draws its `/model` menu from a catalog it fetches
+  for the logged-in account, refreshes about hourly while used, and keeps in
+  `<config dir>/cache/model-catalog/<organization>-<hash>-cc.json` (seen on
+  2.1.354; the menu's rows, order and notes are the catalog's `section:
+  "main"`). The daemon reads that file at most every 5 s while a chat is
+  watched: nothing is typed into the terminal, no request is made, and an
+  update shows in open chats by itself.
+- **Rows**: one per alias, in the menu's order: the model
+  `provider_alias_targets` says the alias picks now (`opus` → "Opus 5.6"),
+  with the CLI's description, or its condition when it has one (Fable:
+  "Requires usage credits"). The older versions the menu also lists are left
+  out: `/model <full id>` makes Claude Code check the id with an API
+  request, an alias does not.
+- **The current model** always has a ticked row with its exact version. A
+  session on an older version ("Opus 5.5" from before an update) gets its
+  own row under its family's newest, which can then be picked.
+- **Not known**: plain "Opus", "Sonnet", "Haiku" without versions, but for
+  the current model's. That is when there is no catalog for the logged-in
+  organization, it was not refreshed for 7 days, the daemon's environment or
+  `settings.json` `env` names another provider, a gateway, an API key or a
+  pinned model, or the daemon is older than this field.
+- **Codex**: no list; its model comes from the transcript and is read-only.
 
 ## Daemon calls (proto/aven/v1/chat.proto)
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -504,6 +505,19 @@ func TestChatCommandsAndContext(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cwd, ".claude", "commands", "ship-it.md"), []byte("---\ndescription: Ship the branch\n---\nShip it."), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Claude Code's model catalog for the logged-in account.
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("ANTHROPIC_BASE_URL", "")
+	cache := filepath.Join(home, ".claude", "cache", "model-catalog")
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	catalog := fmt.Sprintf(`{"fetchedAt":%d,"catalog":{"config":{"models":[{"id":"claude-opus-5-6","name":"Opus 5.6","description":"For complex work"}],"provider_alias_targets":{"opus":{"default":"claude-opus-5-6"}}}}}`, time.Now().UnixMilli())
+	for f, body := range map[string]string{filepath.Join(cache, "org-1-ab-cc.json"): catalog, filepath.Join(home, ".claude.json"): `{"oauthAccount":{"organizationUuid":"org-1"}}`} {
+		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	path := filepath.Join(t.TempDir(), "sess-9.jsonl")
 	usage := `{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Hi"}],"usage":{"input_tokens":10,"cache_read_input_tokens":100000,"cache_creation_input_tokens":0,"output_tokens":990}},"timestamp":"2026-12-21T08:00:00Z"}` + "\n"
 	if err := os.WriteFile(path, []byte(chatUser+usage), 0o600); err != nil {
@@ -549,6 +563,9 @@ func TestChatCommandsAndContext(t *testing.T) {
 	st := nextChat(t, c, id).State
 	if st.GetContextTokens() != 101_000 || st.GetContextWindow() != 400_000 || st.GetAutocompactBuffer() != 33_000 {
 		t.Fatalf("context: %d / %d, buffer %d", st.GetContextTokens(), st.GetContextWindow(), st.GetAutocompactBuffer())
+	}
+	if m := st.GetModels(); len(m) != 1 || m[0].Alias != "opus" || m[0].Id != "claude-opus-5-6" || m[0].Name != "Opus 5.6" {
+		t.Fatalf("models: %v", m)
 	}
 	c.Cancel(id)
 }

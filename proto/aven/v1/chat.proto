@@ -178,6 +178,27 @@ message AgentChatState {
   // Tokens Claude Code keeps free before it auto-compacts (/context
   // "Autocompact buffer"; 33k when not seen).
   uint64 autocompact_buffer = 17;
+  // The models /model offers, one per alias, in the CLI's order: Claude
+  // Code's own catalog for the logged-in account, which it refreshes.
+  // Empty when not known (no catalog, one not refreshed for 7 days,
+  // another provider or an API key, Codex, an older daemon): offer the
+  // aliases without versions.
+  repeated ChatModel models = 18;
+}
+
+// A model the agent's CLI offers.
+message ChatModel {
+  // What set_agent_chat_mode takes: "opus".
+  string alias = 1;
+  // What the alias picks now: "claude-opus-5-6".
+  string id = 2;
+  // "Opus 5.6".
+  string name = 3;
+  // The CLI's words: "For complex work and everyday tasks".
+  string description = 4;
+  // A condition the CLI's catalog marks it with ("Requires usage
+  // credits"), usually empty.
+  string badge = 5;
 }
 
 // The slash commands an agent's CLI offers, for the composer's "/" menu.

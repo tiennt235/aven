@@ -84,6 +84,14 @@ async function sampleImage(w: number, h: number, phone: boolean): Promise<Uint8A
   return new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
 }
 
+/** Claude Code 2.1.354's own list (its model catalog), as the daemon sends it. */
+export const SAMPLE_MODELS = [
+  { alias: "opus", id: "claude-opus-5-6", name: "Opus 5.6", description: "For complex work and everyday tasks" },
+  { alias: "sonnet", id: "claude-sonnet-5-6", name: "Sonnet 5.6", description: "Most efficient for simpler tasks" },
+  { alias: "fable", id: "claude-fable-5-2", name: "Fable 5.2", description: "For your toughest challenges", badge: "Requires usage credits" },
+  { alias: "haiku", id: "claude-haiku-5-5", name: "Haiku 5.5", description: "Fastest for quick answers" },
+];
+
 export async function addChatSample(d: FakeDaemon, mode: string): Promise<string | undefined> {
   const a = [...d.agents.values()].find((x) => x.kind === "claude-code" && x.prompt === "Fix the login redirect loop");
   if (!a) return undefined;
@@ -93,7 +101,8 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
     kind: "claude-code",
     sessionId: a.sessionId,
     transcriptFound: true,
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
+    models: SAMPLE_MODELS,
     effort: "medium",
     permissionMode: "default",
     contextTokens: 164_200n,
@@ -140,11 +149,11 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
     });
     d.setAgentStatus(a.id, AgentStatus.NEEDS_INPUT, q);
   } else if (mode === "compact") {
-    // Idle after an automatic compaction, in Skip permissions (Aven's default).
+    // Idle after an automatic compaction, in Skip permissions (Aven's default), on the model from before the CLI's update.
     msgs.pop();
     const c: Msg = { index: 0, role: ChatRole.SYSTEM, text: "Conversation compacted", atUnixMs: at(2.6), compaction: { trigger: "auto", preTokens: 369_499n, postTokens: 22_520n, summary: compactSummary } };
     const all = [...msgs.slice(0, 11), c, ...msgs.slice(11)].map((x, i) => ({ ...x, index: i }));
-    d.setChat(a.id, { messages: all, state: { ...base, permissionMode: "bypassPermissions", status: AgentStatus.IDLE } });
+    d.setChat(a.id, { messages: all, state: { ...base, model: "claude-opus-5-5", permissionMode: "bypassPermissions", status: AgentStatus.IDLE } });
     d.setAgentStatus(a.id, AgentStatus.IDLE, "Fixed: one redirect after login.", { title: "Fix the login redirect loop" });
   } else if (mode === "commands") {
     // ?chat=commands: idle after a /model and a /context, the context well used.

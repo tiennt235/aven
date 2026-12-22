@@ -1219,6 +1219,18 @@ func (m *Manager) UserInput(id string) (at time.Time, draft bool, err error) {
 	return s.userAt, s.draft, nil
 }
 
+// MarkDraft records that the session's input line holds text Aven did not
+// see typed: a message Claude Code put back there (UserInput).
+func (m *Manager) MarkDraft(id string) {
+	s, err := m.get(id)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	s.draft = true
+	s.mu.Unlock()
+}
+
 // WriteUser is Write for input a client typed: it also records it for
 // UserInput. Escape sequences alone (focus reports, arrows, mouse) do not
 // count as typing.

@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -238,25 +236,7 @@ type transcriptFacts struct {
 // transcript (JSON lines) for its title and last reply. Missing or
 // unreadable files give nothing.
 func readTranscript(path string) transcriptFacts {
-	var out transcriptFacts
-	if path == "" {
-		return out
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return out
-	}
-	defer f.Close()
-	if fi, err := f.Stat(); err == nil && fi.Size() > transcriptTail {
-		if _, err := f.Seek(fi.Size()-transcriptTail, io.SeekStart); err != nil {
-			return out
-		}
-	}
-	b, err := io.ReadAll(io.LimitReader(f, transcriptTail))
-	if err != nil {
-		return out
-	}
-	return parseTranscript(b)
+	return parseTranscript(readTail(path, transcriptTail))
 }
 
 // transcriptLine holds the fields read from one transcript line.

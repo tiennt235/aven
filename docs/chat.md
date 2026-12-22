@@ -364,7 +364,10 @@ terminal already does.
   the older child and all that followed it (partial replies, tool calls) go.
   Indexes close up and the stream sends the chat again with `replace`. Until
   that next message is written the file says nothing, so a message taken
-  back stays in the chat until then. Checked with Claude Code 2.1.354:
+  back stays in the chat until then. The agent still turns idle at once,
+  from Claude Code's session file (PLAN.md, the hooks table), and `draft` is
+  set while the screen shows the message back in Claude Code's input line.
+  Checked with Claude Code 2.1.354:
   - Esc after part of the reply takes nothing back: the reply stays, then
     "[Request interrupted by user]", and the next message follows that.
   - Parallel tool calls, their results and hook records are siblings too;

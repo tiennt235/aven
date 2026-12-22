@@ -7,6 +7,7 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/agents"
 )
 
 // replyTo is the message a sent message answers (0: none).
@@ -282,6 +283,15 @@ func TestReplyStoppedOnPurposeSendsNothing(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("%d watches", n)
 	}
+}
+
+// An interrupted turn has no reply: the last message is an older turn's.
+func TestReplyInterruptedSendsNothing(t *testing.T) {
+	h, a := replyHarness(t)
+	h.pressRun(h.sendInputCard("act_in12", a.Id, a.SessionId), 7, "will follow")
+	h.agentSays(a, avenv1.AgentStatus_AGENT_STATUS_WORKING, "", "Older reply.", false)
+	h.agentSays(a, avenv1.AgentStatus_AGENT_STATUS_IDLE, agents.InterruptedDetail, "Older reply.", false)
+	h.tg.none("sendMessage", textHas("Older reply"), "interrupted")
 }
 
 func TestReplyForRemovedAgentStops(t *testing.T) {

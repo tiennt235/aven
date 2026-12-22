@@ -127,6 +127,9 @@ func (s *Service) resume(ctx context.Context, h *HandoffState) (lost []string) {
 			})
 			continue
 		}
+		if k.hooks && busy(a.Status) {
+			s.noteTurn(a, a.Status) // interrupted during the hand-off, or before
+		}
 		go s.track(id, sess, !k.hooks, out)
 	}
 	for _, p := range h.Pending {

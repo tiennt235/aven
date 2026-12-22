@@ -8,6 +8,7 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/agents"
 )
 
 // Notice kinds: what an agent's state change says.
@@ -21,7 +22,8 @@ const (
 // noticeKind is the notice a's change from prev sends, or "". The same
 // rules as the app's notifications (packages/ui/src/notifications.ts):
 // an end someone caused on purpose (Agent.ended_on_purpose) is not news,
-// nor an exit right after a finished turn; agents an agent started
+// nor an exit right after a finished turn or a turn the user interrupted;
+// agents an agent started
 // (parent_agent_id) announce only needs input and errors, their parent
 // handles the rest.
 func noticeKind(prev avenv1.AgentStatus, a *avenv1.Agent) string {
@@ -44,6 +46,9 @@ func noticeKind(prev avenv1.AgentStatus, a *avenv1.Agent) string {
 		}
 		return noticeDone
 	case avenv1.AgentStatus_AGENT_STATUS_IDLE:
+		if a.GetStatusDetail() == agents.InterruptedDetail {
+			return "" // the user stopped it
+		}
 		if !child && (prev == avenv1.AgentStatus_AGENT_STATUS_WORKING || prev == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT) {
 			return noticeIdle
 		}

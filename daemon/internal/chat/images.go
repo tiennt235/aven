@@ -151,7 +151,11 @@ func lineImages(kind string, line []byte) []rawImage {
 		return out
 	}
 	var rec claudeRecord
-	if json.Unmarshal(line, &rec) != nil || rec.Message == nil {
+	if json.Unmarshal(line, &rec) != nil {
+		return nil
+	}
+	rec.readQueued()
+	if rec.Message == nil {
 		return nil
 	}
 	var blocks []claudeBlock

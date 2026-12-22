@@ -640,6 +640,8 @@ describe("chat model", () => {
     expect(timer(24_500)).toBe("0:24");
     expect(timer(3_723_000)).toBe("1:02:03");
     expect(stepsTook([{ atUnixMs: 1000n }, { atUnixMs: 5000n }] as never, { atUnixMs: 73_000n } as never)).toBe(72_000);
+    // A message sent while the steps ran is recorded after them with the time it was sent.
+    expect(stepsTook([{ atUnixMs: 1000n }, { atUnixMs: 61_000n }] as never, { atUnixMs: 41_000n } as never)).toBe(60_000);
     expect(stepsTook([{ atUnixMs: 0n }] as never, undefined)).toBe(0);
   });
 
@@ -703,6 +705,19 @@ describe("chat model", () => {
     const p = [{ id: 1, text: "go  on", at: now }];
     expect(settlePending(p, [{ index: 0, role: ChatRole.USER, text: "go on", atUnixMs: BigInt(now) }] as never)).toEqual([]);
     expect(settlePending(p, [{ index: 0, role: ChatRole.USER, text: "go on", atUnixMs: BigInt(now - 120_000) }] as never)).toHaveLength(1);
+  });
+  it("keeps a sent message settled when an earlier one is taken back", () => {
+    const now = Date.now();
+    const user = (index: number, text: string, at: number) => ({ index, role: ChatRole.USER, text, atUnixMs: BigInt(at) });
+    // "why two pane" was sent, recorded and taken back (Esc); then the corrected message is sent.
+    let c = applyFrame(emptyChat, { messages: [user(0, "look", now - 60_000), user(1, "why two pane", now)], total: 2, replace: false } as never);
+    expect(settlePending([{ id: 1, text: "why two pane", at: now }], c.messages)).toEqual([]);
+    const next = [{ id: 2, text: "why two panes", at: now + 5_000 }];
+    expect(settlePending(next, c.messages)).toHaveLength(1);
+    // Its record replaces the one taken back, at the same index.
+    c = applyFrame(c, { messages: [user(0, "look", now - 60_000), user(1, "why two panes", now + 5_100)], total: 2, replace: true } as never);
+    expect(c.messages.map((m) => m.text)).toEqual(["look", "why two panes"]);
+    expect(settlePending(next, c.messages)).toEqual([]);
   });
   it("settles a pending message the CLI recorded changed, so it never sits under the replies", () => {
     const now = Date.now();

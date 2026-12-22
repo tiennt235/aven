@@ -45,10 +45,17 @@ type Reader struct {
 	mu   sync.Mutex
 	fi   os.FileInfo // the file read so far, for os.SameFile
 	off  int64       // bytes consumed: complete lines only
-	gen  uint64      // bumped when the file is read again from the start
+	gen  uint64      // bumped when messages held are gone (see Gen)
 	rev  uint64      // bumped on every change; revs[i] is msgs[i]'s
 	msgs []*avenv1.ChatMessage
 	revs []uint64
+
+	// Claude Code: the transcript's records as a tree (branches.go), those
+	// seen so far, the record being read, and each message's record.
+	nodes  map[string]*branchNode
+	linked map[string]bool
+	cur    string
+	owners []string
 
 	// Claude Code: message.id of the assistant message whose text the last
 	// message holds (blocks of one reply are merged); tool_use id → index.
@@ -68,7 +75,8 @@ type Reader struct {
 
 // NewReader reads kind's ("claude-code" or "codex") transcript at path.
 func NewReader(kind, path string) *Reader {
-	return &Reader{kind: kind, path: path, tools: map[string]int{}, imgs: map[int][]imgLoc{}, cmd: -1}
+	return &Reader{kind: kind, path: path, tools: map[string]int{}, imgs: map[int][]imgLoc{}, cmd: -1,
+		nodes: map[string]*branchNode{}, linked: map[string]bool{}}
 }
 
 // Update reads what was appended since the last call. It reports whether
@@ -124,13 +132,16 @@ func (r *Reader) resetLocked() {
 	r.imgs = map[int][]imgLoc{}
 	r.model, r.effort, r.perm = "", "", ""
 	r.cmd, r.cmdUUID = -1, ""
+	r.nodes, r.linked = map[string]*branchNode{}, map[string]bool{}
+	r.cur, r.owners = "", nil
 	r.ctxUsed, r.ctxWindow, r.ctxBuffer = 0, 0, 0
 	r.gen++
 	r.rev++
 }
 
-// Gen changes when the file is read again from the start; messages seen
-// under an older gen are gone.
+// Gen changes when the file is read again from the start and when messages
+// were taken back (branches.go); messages seen under an older gen, and
+// their indexes, are gone.
 func (r *Reader) Gen() uint64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -235,6 +246,7 @@ func (r *Reader) add(m *avenv1.ChatMessage) int {
 	r.rev++
 	r.msgs = append(r.msgs, m)
 	r.revs = append(r.revs, r.rev)
+	r.owners = append(r.owners, r.cur)
 	return int(m.Index)
 }
 
@@ -268,6 +280,7 @@ func (r *Reader) compactSummary(text string, at int64) {
 	if n := len(r.msgs); n > 0 {
 		if c := r.msgs[n-1].Compaction; c != nil && c.Summary == "" {
 			c.Summary = text
+			r.owners[n-1] = r.cur
 			r.touch(n - 1)
 			return
 		}

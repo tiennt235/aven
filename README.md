@@ -9,8 +9,9 @@ and a knowledge base you distill from agent conversations into your own
 Obsidian vault.
 
 Status: pre-1.0. Milestones M0–M9 are implemented (the Expo mobile wrapper is
-not started); macOS builds carry a self-signed signature, Windows and Linux
-builds are unsigned. See [docs/PLAN.md](docs/PLAN.md) for the
+not started); macOS builds carry a self-signed signature. Releases ship the
+macOS app only for now; the Windows and Linux desktop apps are switched off
+(see Releasing below to turn them back on). See [docs/PLAN.md](docs/PLAN.md) for the
 design, roadmap and what is not yet verified.
 
 ## Layout
@@ -41,7 +42,9 @@ pnpm --filter @aven/ui harness   # UI against an in-memory fake daemon with samp
 
 Install Aven once by hand from the
 [GitHub Releases](https://github.com/tiennt235/aven/releases) page (macOS
-zip or dmg, Windows installer, Linux AppImage or deb). Later versions
+zip or dmg; the Windows installer and Linux AppImage/deb are switched off
+for now).
+Later versions
 update inside the app: it checks 30 s after launch and every 4 hours,
 downloads in the background, and the sidebar shows "Update ready ·
 Restart". Settings → Updates has the channel (Pre-releases or Stable),
@@ -52,8 +55,8 @@ automatic checks and Check now.
   the signature is not from Apple. Updates after that install without the
   prompt. Run Aven from Applications: from the disk image or Downloads
   (App Translocation) it cannot replace itself and says so.
-- Linux: the AppImage updates itself; the deb shows the new version and a
-  button to the release page (install it with your package manager).
+- Linux (when released): the AppImage updates itself; the deb shows the
+  new version and a button to the release page.
 - After an update, the background service (avend) still runs the old
   version. Aven restarts it by itself when no terminal or agent runs;
   otherwise it asks first. Remote machines' avend is upgraded on the next
@@ -82,10 +85,13 @@ self-signed "Aven Self-Signed Code Signing" identity, which every release
 must keep (macOS installs an update only if it meets the running app's
 designated requirement). Pushing a `v*` tag runs
 `.github/workflows/release.yml`, which packages macOS (dmg, zip; x64 and
-arm64, signed from the `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` secrets),
-Windows (nsis) and Linux (AppImage, deb), runs the update gate, and
-attaches the packages and the update files (`latest*.yml`, `*.blockmap`)
-to a draft GitHub Release; run it by hand to get the packages as workflow
+arm64, signed from the `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` secrets)
+and the standalone Linux avend binaries, runs the update gate, and
+attaches them and the update files (`latest*.yml`, `*.blockmap`)
+to a draft GitHub Release. Windows (nsis) and Linux (AppImage, deb) are
+switched off; turn them on for every release with
+`gh variable set RELEASE_PLATFORMS --body macOS,Windows,Linux`, or for one
+run with the `platforms` input; run it by hand to get the packages as workflow
 artifacts without a release. `.github/workflows/update-gate.yml` builds
 0.0.1 and 0.0.2 and proves on macOS that one updates to the other
 (`gh workflow run update-gate.yml --ref <branch>`).

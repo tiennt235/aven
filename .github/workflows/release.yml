@@ -29,6 +29,13 @@ name: Release
 # carry that same identity: macOS only installs an update whose signature
 # meets the running app's designated requirement. Windows and Linux stay
 # unsigned.
+#
+# Which desktop apps it packages: the dispatch input `platforms`, else the
+# repository variable RELEASE_PLATFORMS, else macOS alone (the owner runs
+# only the macOS app). Comma-separated names from the matrix below:
+# macOS, Windows, Linux. Turn them all back on with
+#   gh variable set RELEASE_PLATFORMS --body macOS,Windows,Linux
+# The standalone Linux avend binaries come from the macOS job either way.
 
 on:
   push:
@@ -42,6 +49,11 @@ on:
         default: ""
       ref:
         description: "Commit or branch to build (default: the ref this run is dispatched on)"
+        type: string
+        required: false
+        default: ""
+      platforms:
+        description: "Desktop apps to package, e.g. macOS,Windows,Linux (empty: the RELEASE_PLATFORMS variable, else macOS)"
         type: string
         required: false
         default: ""
@@ -64,6 +76,7 @@ jobs:
       sha: ${{ steps.v.outputs.sha }}
       release: ${{ steps.v.outputs.release }}
       build: ${{ steps.v.outputs.build }}
+      matrix: ${{ steps.m.outputs.matrix }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -101,6 +114,30 @@ jobs:
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "build=true" >> "$GITHUB_OUTPUT"
           echo "$version at $sha (release: $release)"
+      - id: m
+        # The package matrix: every desktop app this workflow can build,
+        # filtered to the platforms asked for. macOS must be one of them: it
+        # attaches the Linux avend binaries and the update gate needs it.
+        shell: bash
+        env:
+          PLATFORMS: ${{ inputs.platforms || vars.RELEASE_PLATFORMS || 'macOS' }}
+        run: |
+          set -euo pipefail
+          all='[
+            {"name":"macOS","os":"macos-latest","arch":"x64,arm64",
+             "files":"apps/desktop/release/*.dmg\napps/desktop/release/*.zip\napps/desktop/release/*.blockmap\napps/desktop/release/latest-mac.yml\napps/desktop/release/avend-linux-*"},
+            {"name":"Windows","os":"windows-latest","arch":"x64",
+             "files":"apps/desktop/release/*.exe\napps/desktop/release/*.blockmap\napps/desktop/release/latest.yml"},
+            {"name":"Linux","os":"ubuntu-latest","arch":"x64",
+             "files":"apps/desktop/release/*.AppImage\napps/desktop/release/*.deb\napps/desktop/release/*.blockmap\napps/desktop/release/latest-linux*.yml"}
+          ]'
+          want=$(jq -cn --arg p "$PLATFORMS" '$p | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))')
+          bad=$(jq -cn --argjson all "$all" --argjson w "$want" '$w - ($all | map(.name))')
+          [ "$bad" = "[]" ] || { echo "unknown platforms: $bad (known: macOS, Windows, Linux)"; exit 1; }
+          echo "$want" | jq -e 'index("macOS") != null' >/dev/null || { echo "platforms must include macOS, got $PLATFORMS"; exit 1; }
+          matrix=$(jq -cn --argjson all "$all" --argjson w "$want" '{include: [$all[] | select(.name as $n | $w | index($n))]}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "packaging: $(echo "$matrix" | jq -r '[.include[].name] | join(", ")')"
 
   package:
     name: Package (${{ matrix.name }})
@@ -109,32 +146,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: macOS
-            os: macos-latest
-            arch: x64,arm64
-            files: |
-              apps/desktop/release/*.dmg
-              apps/desktop/release/*.zip
-              apps/desktop/release/*.blockmap
-              apps/desktop/release/latest-mac.yml
-          - name: Windows
-            os: windows-latest
-            arch: x64
-            files: |
-              apps/desktop/release/*.exe
-              apps/desktop/release/*.blockmap
-              apps/desktop/release/latest.yml
-          - name: Linux
-            os: ubuntu-latest
-            arch: x64
-            files: |
-              apps/desktop/release/*.AppImage
-              apps/desktop/release/*.deb
-              apps/desktop/release/*.blockmap
-              apps/desktop/release/latest-linux*.yml
-              apps/desktop/release/avend-linux-*
+      matrix: ${{ fromJSON(needs.meta.outputs.matrix) }}
     env:
       # Never pick an identity from the keychain by itself: dist.mjs names
       # the macOS one when CSC_LINK is set.
@@ -182,7 +194,7 @@ jobs:
         # `aven daemon upgrade --release` on a remote fetches these instead
         # of a whole app package; dist.mjs built every target already.
         # SHA256SUMS.txt (release job) covers them.
-        if: runner.os == 'Linux'
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           for arch in amd64 arm64; do

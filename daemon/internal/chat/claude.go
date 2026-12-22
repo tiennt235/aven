@@ -40,6 +40,7 @@ type claudeRecord struct {
 			Tail   string `json:"tailUuid"`
 		} `json:"preservedSegment"`
 	} `json:"compactMetadata"`
+	Version     string         `json:"version"`
 	IsSidechain bool           `json:"isSidechain"`
 	Timestamp   time.Time      `json:"timestamp"`
 	Message     *claudeMessage `json:"message"`
@@ -180,6 +181,9 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 	if json.Unmarshal(line, &rec) != nil {
 		return
 	}
+	if rec.Version != "" {
+		r.version = rec.Version
+	}
 	rec.readQueued()
 	r.link(&rec, line)
 	switch rec.Type {
@@ -305,8 +309,8 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 	}
 	if rec.IsMeta {
 		// The markdown version of a command's output (/context), written
-		// right after it.
-		if text != "" && r.cmdUUID != "" && rec.ParentUUID == r.cmdUUID {
+		// right after it. Not the caveat before the next command.
+		if text != "" && !strings.HasPrefix(text, "<local-command-caveat>") && r.cmdUUID != "" && rec.ParentUUID == r.cmdUUID {
 			r.commandMarkdown(text)
 		}
 		return
@@ -405,6 +409,14 @@ func (r *Reader) localCommand(rec *claudeRecord, text string, at int64) {
 		r.cmd = i
 	}
 	r.msgs[i].Command.Output = out
+	if c := r.msgs[i].Command; c.GetName() == "/model" {
+		r.modelAnswers++
+		r.modelArg, r.modelAnswer = c.GetArgs(), out
+		// The model from here on; the next request names it by id.
+		if name := or(modelSet(out), firstGroup(keptModelRE, out)); name != "" {
+			r.setMode(name, r.effort, r.perm)
+		}
+	}
 	r.touch(i)
 	r.cmdUUID = rec.UUID
 	r.contextFigures(out)

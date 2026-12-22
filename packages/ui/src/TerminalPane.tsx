@@ -190,6 +190,9 @@ export function TerminalPane({
     try {
       t = new Terminal({
         ...terminalFontOptions(start),
+        // The size the session's output is drawn for: a pane that opens hidden (an agent tab on its chat) replays
+        // it before it can be measured, and at xterm's own 80x24 the program's cursor moves land in wrong cells.
+        ...ptySize(session),
         cursorBlink: true,
         scrollback: 10_000,
         // terminal.unicode (wide emoji and symbols) and character joiners (ligatures) are proposed APIs.
@@ -382,7 +385,8 @@ export function TerminalPane({
       l.write(enc.encode(d));
     });
     t.onBinary((d) => l.write(Uint8Array.from(d, (c) => c.charCodeAt(0) & 0xff)));
-    t.onResize(({ cols, rows }) => l.resize(cols, rows));
+    // A hidden pane takes the session's size (below); only a shown one sends its own.
+    t.onResize(({ cols, rows }) => visibleRef.current && l.resize(cols, rows));
 
     // A paste with no text but an image (Cmd+V, Ctrl+Shift+V, a browser's
     // paste): upload it and paste its path. Text pastes go on to xterm.
@@ -549,6 +553,17 @@ export function TerminalPane({
   }, [client]);
 
   useShownSession(session.id, visible);
+
+  // While hidden, the terminal keeps the PTY's size (another device or window may change it), so what the program
+  // draws meanwhile lands where it belongs. Shown again at that size, it is right without a redraw: the program gets
+  // no resize, so it would not send one.
+  useEffect(() => {
+    const t = term.current;
+    const size = ptySize(session);
+    if (visible || !t || !size) return;
+    if (size.cols !== t.cols || size.rows !== t.rows) t.resize(size.cols, size.rows);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, session.cols, session.rows]);
 
   useEffect(() => {
     link.current?.setShown(visible);
@@ -738,6 +753,11 @@ function deviceCell(t: Terminal): { width: number; height: number } | null {
   const core = (t as unknown as { _core?: { _renderService?: { dimensions?: { device?: { cell?: { width: number; height: number } } } } } })._core;
   const c = core?._renderService?.dimensions?.device?.cell;
   return c && c.width > 0 && c.height > 0 ? { width: c.width, height: c.height } : null;
+}
+
+/** The session's PTY size; null when the daemon did not say (or nonsense). */
+function ptySize(s: Session): { cols: number; rows: number } | null {
+  return s.cols >= 2 && s.rows >= 1 ? { cols: s.cols, rows: s.rows } : null;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

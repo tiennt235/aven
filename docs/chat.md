@@ -18,8 +18,12 @@ those agents on every device since.
   terminal choices are kept). A worktree view drops the entries of its
   sessions that are gone; past 200 entries the oldest go.
 - Both views stay mounted: the terminal keeps its stream while the chat
-  shows. Hidden, it sends no size, so it never takes the PTY; shown again it
-  claims the PTY at its own size, as any shown terminal does.
+  shows. Hidden, it sends no size, so it never takes the PTY, and keeps
+  xterm at the PTY's own size (`Session.cols`/`rows`, from the first byte
+  replayed on): the program draws for that size, and at another its cursor
+  moves would land in wrong cells. Shown again it claims the PTY at its own
+  size, as any shown terminal does; at an unchanged size the agent gets no
+  resize and redraws nothing.
 - Focus follows the switch: the chat's composer (not on touch screens,
   where focus opens the keyboard) or the terminal. A chat shown counts as
   watching the agent, like its terminal, so notices skip it.
@@ -277,8 +281,22 @@ Claude Code offers (`daemon/internal/chat/models.go`).
   `provider_alias_targets` says the alias picks now (`opus` → "Opus 5.6"),
   with the CLI's description, or its condition when it has one (Fable:
   "Requires usage credits"). The older versions the menu also lists are left
-  out: `/model <full id>` makes Claude Code check the id with an API
-  request, an alias does not.
+  out.
+- **Picking a row** (`setmodel.go`) gives the model it names on every CLI
+  version. What an alias picks is built into each version, not read from the
+  catalog: `/model opus` is Opus 5.6 on 2.1.354 and Opus 5.5 on 2.1.348 and
+  older. Every version tried (2.1.328 to 2.1.354) takes the full id. The
+  daemon types the alias, which the CLI saves as a default that follows new
+  versions, and when the answer names another model it types the full id
+  (`/model claude-opus-5-6`; Claude Code checks the id with a request of its
+  own). It remembers per CLI version (the transcript's `version`) what an
+  alias picked, so later picks type the id at once. The id is then the CLI's
+  saved default.
+- **The answer** is read from the transcript, else from the screen under the
+  command just typed. "Set model to …" is the model shown from then on, also
+  when the user typed `/model` in the terminal. A refusal ("Model … not
+  found") or a question of the CLI's (Fable's usage credits) is
+  FAILED_PRECONDITION with the reason, and the label stays what runs.
 - **The current model** always has a ticked row with its exact version. A
   session on an older version ("Opus 5.5" from before an update) gets its
   own row under its family's newest, which can then be picked.

@@ -69,7 +69,7 @@ func (f *chatTerms) SubmitUser(_ string, text []byte) error {
 		f.screen = f.onSubmit(string(text))
 	}
 	if string(text) == "/model sonnet" {
-		f.screen += "\n  ⎿  Set model to Sonnet 5.5 and saved as your default for new sessions\n"
+		f.screen += "\n❯ /model sonnet\n  ⎿  Set model to Sonnet 5.5 and saved as your default for new sessions\n"
 	}
 	return nil
 }
@@ -392,7 +392,7 @@ func TestSetAgentChatMode(t *testing.T) {
 		return cycle[at]
 	}
 	srv := rpc.NewTestServer(t)
-	chat.New(ag, terms, bus, chat.Options{Poll: 20 * time.Millisecond, ModeStep: 5 * time.Millisecond}).Register(srv)
+	chat.New(ag, terms, bus, chat.Options{Poll: 20 * time.Millisecond, ModeStep: 5 * time.Millisecond, Home: t.TempDir()}).Register(srv)
 	c := rpc.StartTest(t, srv)
 	set := func(agent, model, effort, perm string) *avenv1.ServerFrame {
 		return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetAgentChatMode{SetAgentChatMode: &avenv1.SetAgentChatModeRequest{AgentId: agent, Model: model, Effort: effort, PermissionMode: perm}}})
@@ -449,6 +449,128 @@ func TestSetAgentChatMode(t *testing.T) {
 	}
 	if got := terms.took(); len(got) != 0 {
 		t.Fatalf("refused calls typed %v", got)
+	}
+}
+
+// A pick gives the model its row names on every Claude Code version: the
+// alias where it picks that model, the full id where it picks an older one
+// (known from the first pick on), and the state shows what the CLI set. A
+// model the CLI refuses, or asks about, is an error and changes nothing.
+func TestSetAgentChatModelOnOlderCLI(t *testing.T) {
+	for _, k := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"} {
+		t.Setenv(k, "")
+	}
+	home := t.TempDir()
+	cache := filepath.Join(home, ".claude", "cache", "model-catalog")
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for f, body := range map[string]string{
+		filepath.Join(home, ".claude.json"): `{"oauthAccount":{"organizationUuid":"org-1"}}`,
+		filepath.Join(cache, "org-1-ab-cc.json"): fmt.Sprintf(`{"fetchedAt":%d,"catalog":{"config":{"models":[{"id":"claude-opus-5-6","name":"Opus 5.6"},{"id":"claude-sonnet-6","name":"Sonnet 6"},{"id":"claude-fable-5-2","name":"Fable 5.2"}],
+"provider_alias_targets":{"opus":{"default":"claude-opus-5-6"},"sonnet":{"default":"claude-sonnet-6"},"fable":{"default":"claude-fable-5-2"}}}}}`, time.Now().UnixMilli()),
+	} {
+		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// What each version's /model answers, as tried on 2.1.348 and 2.1.354.
+	answers := map[string]map[string]string{
+		"2.1.348": {"opus": "Opus 5.5", "claude-opus-5-6": "Opus 5.6", "sonnet": "Sonnet 5.5"},
+		"2.1.354": {"opus": "Opus 5.6", "claude-opus-5-6": "Opus 5.6"},
+	}
+	for version, answer := range answers {
+		t.Run(version, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "s.jsonl")
+			record := func(lines ...string) {
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer f.Close()
+				for _, l := range lines {
+					fmt.Fprintln(f, l)
+				}
+			}
+			record(`{"type":"api-request","querySource":"repl_main_thread","params":{"model":"claude-haiku-5-5","output_config":{"effort":"high"}},"version":"` + version + `"}`)
+			// An earlier answer still on the screen is not this pick's.
+			prompt := "❯ /model opus\n  ⎿  Set model to Opus 4.8 and saved as your default for new sessions\n"
+			terms := &chatTerms{screen: prompt}
+			var late []string
+			checking := false
+			terms.onRead = func() string {
+				if checking {
+					checking = false
+					return prompt + strings.Repeat("▔", 60) + "\n" // an empty panel while the CLI checks the model
+				}
+				return terms.screen
+			}
+			terms.onSubmit = func(text string) string {
+				arg := strings.TrimPrefix(text, "/model ")
+				if arg == "fable" {
+					return prompt + strings.Repeat("▔", 60) + "\n  Switch to Fable 5.2?\n  ❯ No, keep my current model\n  enter to confirm · esc to cancel"
+				}
+				out := "Model '" + arg + "' not found"
+				if name := answer[arg]; name != "" {
+					out = "Set model to `" + name + "` and saved as your default for new sessions"
+				}
+				user := `{"type":"user","version":"` + version + `","message":{"role":"user","content":"%s"}}`
+				recs := append(late, fmt.Sprintf(user, "<command-name>/model</command-name><command-args>"+arg+"</command-args>"), fmt.Sprintf(user, "<local-command-stdout>"+out+"</local-command-stdout>"))
+				late = nil
+				if arg != "claude-opus-5-6" && strings.Contains(out, "5.5") {
+					// Recorded only with the next command: the screen has it first.
+					late, checking = recs, true
+					return prompt + "\n❯ " + text + "\n  ⎿  " + strings.ReplaceAll(out, "`", "") + "\n"
+				}
+				record(recs...)
+				return prompt
+			}
+			ag := &chatAgents{m: map[string]*avenv1.Agent{"agt_1": {Id: "agt_1", Kind: "claude-code", SessionId: "ses_1", Status: avenv1.AgentStatus_AGENT_STATUS_IDLE, TranscriptPath: path}}}
+			srv := rpc.NewTestServer(t)
+			chat.New(ag, terms, events.New(), chat.Options{Poll: 20 * time.Millisecond, ModeStep: 2 * time.Millisecond, Home: home}).Register(srv)
+			c := rpc.StartTest(t, srv)
+			set := func(model string) *avenv1.Error {
+				return c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetAgentChatMode{SetAgentChatMode: &avenv1.SetAgentChatModeRequest{AgentId: "agt_1", Model: model}}}).GetError()
+			}
+			shows := func(want string) {
+				t.Helper()
+				id := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAgentChat{WatchAgentChat: &avenv1.WatchAgentChatRequest{AgentId: "agt_1"}}})
+				if st := nextChat(t, c, id).State; st.GetModel() != want || st.GetEffort() != "high" {
+					t.Fatalf("the chat shows %q, effort %q; want %q, high", st.GetModel(), st.GetEffort(), want)
+				}
+				c.Cancel(id)
+			}
+
+			first, again := "submit:/model opus", "submit:/model opus"
+			if version == "2.1.348" {
+				first, again = "submit:/model opus | submit:/model claude-opus-5-6", "submit:/model claude-opus-5-6"
+			}
+			for _, want := range []string{first, again} {
+				if err := set("opus"); err != nil {
+					t.Fatalf("set opus: %v", err)
+				}
+				if got := strings.Join(terms.took(), " | "); got != want {
+					t.Fatalf("typed %q, want %q", got, want)
+				}
+				shows("Opus 5.6")
+			}
+
+			err := set("sonnet")
+			if err.GetCode() != avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION || !strings.Contains(err.GetMessage(), "Claude Code "+version+" did not switch to Sonnet 6") || !strings.Contains(err.GetMessage(), "restart") {
+				t.Fatalf("a model the CLI does not have: %v", err)
+			}
+			// 2.1.348's alias switched to its own Sonnet first: that is what runs now.
+			now := "Opus 5.6"
+			if version == "2.1.348" {
+				now = "Sonnet 5.5"
+			}
+			shows(now)
+			if err := set("fable"); !strings.Contains(err.GetMessage(), "asks about Fable 5.2 in the terminal") {
+				t.Fatalf("a model the CLI asks about: %v", err)
+			}
+			shows(now)
+		})
 	}
 }
 

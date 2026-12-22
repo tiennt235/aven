@@ -167,13 +167,11 @@ var (
 	modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\-\[\]]{0,63}$`)
 	efforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
 	perms   = map[string]bool{"default": true, "acceptEdits": true, "auto": true, "plan": true, "bypassPermissions": true}
-	// Claude Code's answer to /model: "Set model to Sonnet 5.5 and saved…".
-	setModelRE = regexp.MustCompile(`Set model to (.+?)(?: and | \(|$)`)
 )
 
 // override is a mode set from the chat that the transcript has not
-// recorded yet (it does with the next request): shown until the
-// transcript's own values change from base.
+// recorded yet (it does with the next request). Each value is shown until
+// the transcript's own changes from base.
 type override struct {
 	model, effort, perm string
 	base                [3]string
@@ -215,28 +213,20 @@ func (s *Service) SetMode(ctx context.Context, agentID, model, effort, perm stri
 	if err := s.closePanel(ctx, a, sid); err != nil {
 		return err
 	}
-	var base [3]string
+	var o override
+	if model != "" {
+		name, err := s.setModel(ctx, a, sid, model)
+		if err != nil {
+			return err
+		}
+		o.model = name
+	}
+	// Read after /model: its answer is in the transcript already.
 	if path := s.transcript(a, ""); path != "" {
 		r := s.acquire(a.GetKind(), path)
 		_, _ = r.Update()
-		base[0], base[1], base[2] = r.Mode()
+		o.base[0], o.base[1], o.base[2] = r.Mode()
 		s.release(path)
-	}
-	o := override{base: base}
-	if model != "" {
-		if err := s.terms.SubmitUser(sid, []byte("/model "+model)); err != nil {
-			return rpc.FailedPrecondition("typing into the terminal: %v", err)
-		}
-		o.model = model
-		// Its answer names the model as people say it ("Sonnet 5.5").
-		if name := s.waitScreen(ctx, sid, func(text string) string {
-			if m := setModelRE.FindStringSubmatch(lastLines(text, 12)); m != nil {
-				return strings.TrimSpace(m[1])
-			}
-			return ""
-		}); name != "" {
-			o.model = name
-		}
 	}
 	if effort != "" {
 		if err := s.terms.SubmitUser(sid, []byte("/effort "+effort)); err != nil {
@@ -262,11 +252,22 @@ func (s *Service) setOverride(agentID string, o override) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if old, ok := s.overrides[agentID]; ok && old.base == o.base {
+	if old, ok := s.overrides[agentID]; ok {
 		// Two changes before a request: keep the earlier fields not set again.
+		old = old.now(o.base)
 		o.model, o.effort, o.perm = or(o.model, old.model), or(o.effort, old.effort), or(o.perm, old.perm)
 	}
 	s.overrides[agentID] = o
+}
+
+// now is o without the values the transcript, at now, has changed itself.
+func (o override) now(now [3]string) override {
+	for i, v := range []*string{&o.model, &o.effort, &o.perm} {
+		if now[i] != o.base[i] {
+			*v = ""
+		}
+	}
+	return o
 }
 
 func or(a, b string) string {
@@ -285,28 +286,13 @@ func (s *Service) mode(agentID string, model, effort, perm string) (string, stri
 	if !ok {
 		return model, effort, perm
 	}
-	if [3]string{model, effort, perm} != o.base {
+	o = o.now([3]string{model, effort, perm})
+	if o.model == "" && o.effort == "" && o.perm == "" {
 		delete(s.overrides, agentID)
-		return model, effort, perm
+	} else {
+		s.overrides[agentID] = o
 	}
 	return or(o.model, model), or(o.effort, effort), or(o.perm, perm)
-}
-
-// waitScreen reads the terminal's screen every ModeStep until find
-// returns something, at most 8 times.
-func (s *Service) waitScreen(ctx context.Context, sid string, find func(string) string) string {
-	for range 8 {
-		s.sleep(ctx, s.opts.ModeStep)
-		if ctx.Err() != nil {
-			return ""
-		}
-		if sc, err := s.terms.Screen(sid, 0); err == nil {
-			if v := find(sc.Text); v != "" {
-				return v
-			}
-		}
-	}
-	return ""
 }
 
 func (s *Service) sleep(ctx context.Context, d time.Duration) {

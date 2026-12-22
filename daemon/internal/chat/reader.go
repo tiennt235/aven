@@ -65,6 +65,11 @@ type Reader struct {
 	imgs map[int][]imgLoc
 	// The model, effort and permission mode the transcript last named.
 	model, effort, perm string
+	// Claude Code: the version that wrote the last record, and the outputs
+	// of /model so far: how many, and the last with its argument.
+	version               string
+	modelAnswers          int
+	modelArg, modelAnswer string
 	// Claude Code: the last slash command's message (-1: none) and the
 	// uuid of the record holding its output; the context in use, and the
 	// window and buffer /context last showed.
@@ -131,6 +136,7 @@ func (r *Reader) resetLocked() {
 	r.tools = map[string]int{}
 	r.imgs = map[int][]imgLoc{}
 	r.model, r.effort, r.perm = "", "", ""
+	r.version, r.modelArg, r.modelAnswer = "", "", "" // modelAnswers only grows
 	r.cmd, r.cmdUUID = -1, ""
 	r.nodes, r.linked = map[string]*branchNode{}, map[string]bool{}
 	r.cur, r.owners = "", nil
@@ -203,9 +209,25 @@ func (r *Reader) Running() string {
 	return ""
 }
 
+// Version is the Claude Code version that wrote the transcript's last
+// record: the one running, "" when no record names it.
+func (r *Reader) Version() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.version
+}
+
+// ModelAnswer is how many /model outputs the transcript holds, and the
+// last one with the argument it answers.
+func (r *Reader) ModelAnswer() (n int, arg, answer string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.modelAnswers, r.modelArg, r.modelAnswer
+}
+
 // Mode is the model, effort and permission mode the transcript last named
-// (Claude Code: its main thread's api-request records and permission-mode
-// records; Codex: turn_context). Empty when it named none.
+// (Claude Code: its main thread's api-request records, what /model says it
+// set, and permission-mode records; Codex: turn_context). Empty when it named none.
 func (r *Reader) Mode() (model, effort, perm string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

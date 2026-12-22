@@ -10,8 +10,8 @@ Obsidian vault.
 
 Status: pre-1.0. Milestones M0–M9 are implemented (the Expo mobile wrapper is
 not started); macOS builds carry a self-signed signature. Releases ship the
-macOS app only for now; Windows and Linux desktop builds are not released
-(build them yourself with `scripts/dist.mjs`). See [docs/PLAN.md](docs/PLAN.md) for the
+macOS app only for now; the Windows and Linux desktop apps are switched off
+(see Releasing below to turn them back on). See [docs/PLAN.md](docs/PLAN.md) for the
 design, roadmap and what is not yet verified.
 
 ## Layout
@@ -42,7 +42,8 @@ pnpm --filter @aven/ui harness   # UI against an in-memory fake daemon with samp
 
 Install Aven once by hand from the
 [GitHub Releases](https://github.com/tiennt235/aven/releases) page (macOS
-zip or dmg; Windows and Linux desktop apps are not released for now).
+zip or dmg; the Windows installer and Linux AppImage/deb are switched off
+for now).
 Later versions
 update inside the app: it checks 30 s after launch and every 4 hours,
 downloads in the background, and the sidebar shows "Update ready ·
@@ -54,8 +55,8 @@ automatic checks and Check now.
   the signature is not from Apple. Updates after that install without the
   prompt. Run Aven from Applications: from the disk image or Downloads
   (App Translocation) it cannot replace itself and says so.
-- Linux (a build you packaged yourself): the AppImage updates itself
-  only from a release that carries one; none does for now.
+- Linux (when released): the AppImage updates itself; the deb shows the
+  new version and a button to the release page.
 - After an update, the background service (avend) still runs the old
   version. Aven restarts it by itself when no terminal or agent runs;
   otherwise it asks first. Remote machines' avend is upgraded on the next
@@ -86,8 +87,11 @@ designated requirement). Pushing a `v*` tag runs
 `.github/workflows/release.yml`, which packages macOS (dmg, zip; x64 and
 arm64, signed from the `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` secrets)
 and the standalone Linux avend binaries, runs the update gate, and
-attaches them and the update files (`latest-mac.yml`, `*.blockmap`)
-to a draft GitHub Release; run it by hand to get the packages as workflow
+attaches them and the update files (`latest*.yml`, `*.blockmap`)
+to a draft GitHub Release. Windows (nsis) and Linux (AppImage, deb) are
+switched off; turn them on for every release with
+`gh variable set RELEASE_PLATFORMS --body macOS,Windows,Linux`, or for one
+run with the `platforms` input; run it by hand to get the packages as workflow
 artifacts without a release. `.github/workflows/update-gate.yml` builds
 0.0.1 and 0.0.2 and proves on macOS that one updates to the other
 (`gh workflow run update-gate.yml --ref <branch>`).

@@ -280,7 +280,7 @@ installed CLI when `AVEN_REAL_CLAUDE_DIR` names a folder it trusts.
 Messages have an index; a later frame with the same index replaces the
 message (a tool's result arrived, another text block of the same reply).
 `replace` says the agent moved to another transcript (Claude Code `/clear`,
-a restart): drop what you hold. The state carries the status and its
+a restart) or messages were taken back: drop what you hold. The state carries the status and its
 detail, the terminal session, the running step (the last tool call
 without a result), the prompt's options, `draft` (text typed into the
 terminal and not sent, from the input clients sent) and the sub-agent
@@ -301,6 +301,26 @@ terminal already does.
 - Incremental: the daemon keeps the offset of the last complete line and
   reads only what was appended; a partial last line is read again once it
   ends. A file replaced or cut shorter is read again from the start.
+- **Messages taken back are dropped** (`branches.go`). Claude Code never
+  removes a record: after Esc before the reply, or `/rewind`, the next
+  message is written with the same `parentUuid` as the one it replaces (null
+  when it was the first). The reader keeps the records as a tree; when a
+  prompt or slash command arrives beside an older child of the same record,
+  the older child and all that followed it (partial replies, tool calls) go.
+  Indexes close up and the stream sends the chat again with `replace`. Until
+  that next message is written the file says nothing, so a message taken
+  back stays in the chat until then. Checked with Claude Code 2.1.354:
+  - Esc after part of the reply takes nothing back: the reply stays, then
+    "[Request interrupted by user]", and the next message follows that.
+  - Parallel tool calls, their results and hook records are siblings too;
+    they never drop anything.
+  - A compaction drops nothing. Its `compact_boundary` has a null
+    `parentUuid` and names the record before it in `logicalParentUuid`; the
+    next message follows the summary. "Summarize from here" and "Summarize
+    up to here" write the same. When the newest messages were kept
+    (`compactMetadata.preservedSegment`), rewinding to one of them keeps the
+    divider; rewinding to an older message drops the divider too.
+  - Sub-agent (`isSidechain`) records are not in the tree.
 - Watches of one transcript share a reader (the phone and the Mac read it
   once). Each watch checks the file's size every 300 ms (a stat) and
   follows the agent's events at once.

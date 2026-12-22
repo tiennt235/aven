@@ -21,7 +21,9 @@ type claudeRecord struct {
 	Subtype    string `json:"subtype"`
 	UUID       string `json:"uuid"`
 	ParentUUID string `json:"parentUuid"`
-	IsMeta     bool   `json:"isMeta"`
+	// compact_boundary (its parentUuid is null): the record before it.
+	LogicalParentUUID string `json:"logicalParentUuid"`
+	IsMeta            bool   `json:"isMeta"`
 	// The summary a compaction wrote, recorded as a user record after its
 	// compact_boundary.
 	IsCompactSummary bool `json:"isCompactSummary"`
@@ -29,6 +31,14 @@ type claudeRecord struct {
 		Trigger    string `json:"trigger"`
 		PreTokens  uint64 `json:"preTokens"`
 		PostTokens uint64 `json:"postTokens"`
+		// The messages kept as they were (uuids of the first and last), and
+		// the record they follow now: the summary, or the boundary when the
+		// oldest were kept.
+		PreservedSegment *struct {
+			Head   string `json:"headUuid"`
+			Anchor string `json:"anchorUuid"`
+			Tail   string `json:"tailUuid"`
+		} `json:"preservedSegment"`
 	} `json:"compactMetadata"`
 	IsSidechain bool      `json:"isSidechain"`
 	Timestamp   time.Time `json:"timestamp"`
@@ -133,15 +143,16 @@ var (
 )
 
 func (r *Reader) claudeLine(line []byte, off int64) {
-	// A big line is read only when it can be a message (cheap check: the
-	// writer emits compact JSON).
-	if len(line) > bigLine && !bytes.Contains(line, markUser) && !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markCompact) && !bytes.Contains(line, markSystem) {
+	// A big line is read only when it can be a message or a link between
+	// two (cheap check: the writer emits compact JSON).
+	if len(line) > bigLine && !bytes.Contains(line, markUser) && !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markCompact) && !bytes.Contains(line, markSystem) && !bytes.Contains(line, markParent) {
 		return
 	}
 	var rec claudeRecord
 	if json.Unmarshal(line, &rec) != nil {
 		return
 	}
+	r.link(&rec, line)
 	switch rec.Type {
 	case "api-request":
 		if p := rec.Params; p != nil && (rec.QuerySource == "" || rec.QuerySource == mainThread) && p.Model != "" {

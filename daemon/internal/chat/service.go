@@ -350,11 +350,14 @@ func (w *watch) step(first bool) error {
 	}
 	if w.r != nil {
 		if _, err := w.r.Update(); err == nil {
-			if w.r.Gen() != w.gen {
+			msgs, rev, gen := w.r.Since(w.rev, w.limit)
+			if gen != w.gen {
+				// The gen comes with the messages: another watch of the
+				// transcript may read it on at any time.
 				out.Replace = out.Replace || !first
-				w.rev, w.gen = 0, w.r.Gen()
+				msgs, rev, gen = w.r.Since(0, w.limit)
 			}
-			out.Messages, w.rev, w.gen = w.r.Since(w.rev, w.limit)
+			out.Messages, w.rev, w.gen = msgs, rev, gen
 			out.Total = uint32(w.r.Len())
 		}
 	}

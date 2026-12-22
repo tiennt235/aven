@@ -807,7 +807,8 @@ export type AgentChat = Message<"aven.v1.AgentChat"> & {
 
   /**
    * Drop the messages held so far: the agent moved to another transcript
-   * (Claude Code /clear, a restart).
+   * (Claude Code /clear, a restart), or messages were taken back (Esc before
+   * the reply, /rewind) and the indexes moved.
    *
    * @generated from field: bool replace = 2;
    */

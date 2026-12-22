@@ -1547,7 +1547,8 @@ type AgentChat struct {
 	// New or changed messages, by index, oldest first.
 	Messages []*ChatMessage `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"`
 	// Drop the messages held so far: the agent moved to another transcript
-	// (Claude Code /clear, a restart).
+	// (Claude Code /clear, a restart), or messages were taken back (Esc before
+	// the reply, /rewind) and the indexes moved.
 	Replace bool `protobuf:"varint,2,opt,name=replace,proto3" json:"replace,omitempty"`
 	// Messages in the transcript; those below messages[0].index are not sent
 	// (read_agent_chat).

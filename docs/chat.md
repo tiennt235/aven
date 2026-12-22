@@ -301,6 +301,15 @@ terminal already does.
 - Incremental: the daemon keeps the offset of the last complete line and
   reads only what was appended; a partial last line is read again once it
   ends. A file replaced or cut shorter is read again from the start.
+- **Messages sent while Claude Code works**: taken into the running turn, one
+  is written as an `attachment` record of type `queued_command`, never as a
+  user record (none of 262 such records on hand had one). With `commandMode`
+  "prompt" and `origin.kind` "human" it is the user's message, at the place
+  the turn took it in, with the time it was sent; `prompt` is a string, or
+  text and image blocks. Task notifications and other agents' messages
+  (`origin.kind` "task-notification", "peer") of that type are skipped. A
+  message still queued when the turn ends becomes a user record
+  (`promptSource: "queued"`) and no attachment.
 - **Messages taken back are dropped** (`branches.go`). Claude Code never
   removes a record: after Esc before the reply, or `/rewind`, the next
   message is written with the same `parentUuid` as the one it replaces (null

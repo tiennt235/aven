@@ -623,3 +623,39 @@ func TestCodexContext(t *testing.T) {
 		t.Fatalf("codex context: %d / %d", used, window)
 	}
 }
+
+// A message sent while Claude Code works is written as a queued_command
+// attachment, not a user record (2.1.348, records cut). It shows where the
+// turn took it in, with its images; notices and other agents' messages of
+// that type do not. Queued until the turn ends, it is a user record only.
+func TestClaudeQueuedMessage(t *testing.T) {
+	b64, raw := pngBase64(t, 4, 3)
+	r := readAll(t, kindClaude, writeLines(t,
+		`{"parentUuid":null,"type":"user","uuid":"u1","message":{"role":"user","content":"look"},"timestamp":"2026-12-22T03:20:00Z"}`,
+		`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-22T03:20:05.273Z","content":"and the files"}`,
+		`{"parentUuid":"u1","type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]},"timestamp":"2026-12-22T03:20:09Z"}`,
+		`{"parentUuid":"a1","type":"user","uuid":"r1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"x"}]},"timestamp":"2026-12-22T03:20:10Z"}`,
+		`{"type":"queue-operation","operation":"remove","timestamp":"2026-12-22T03:20:10.387Z","content":"and the files","reason":"absorbed_mid_turn"}`,
+		`{"parentUuid":"r1","type":"attachment","uuid":"q1","attachment":{"type":"queued_command","prompt":"<pasted_content id=\"04b6\">\nand the files\n</pasted_content id=\"04b6\">","source_uuid":"s1","commandMode":"prompt","origin":{"kind":"human"},"humanTurn":true},"timestamp":"2026-12-22T03:20:05.167Z"}`,
+		`{"parentUuid":"q1","type":"attachment","uuid":"q2","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"[Image #1] this one"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"`+b64+`"}}],"commandMode":"prompt","origin":{"kind":"human"}}}`,
+		`{"parentUuid":"q2","type":"attachment","uuid":"q3","attachment":{"type":"queued_command","prompt":"<task-notification>done</task-notification>","commandMode":"task-notification","origin":{"kind":"task-notification"}}}`,
+		`{"parentUuid":"q3","type":"attachment","uuid":"q4","attachment":{"type":"queued_command","prompt":"<agent-message>hi</agent-message>","commandMode":"prompt","isMeta":true,"origin":{"kind":"peer"}}}`,
+		`{"parentUuid":"q4","type":"assistant","uuid":"a2","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"Both read."}]}}`,
+		`{"parentUuid":"a2","type":"user","uuid":"u2","promptSource":"queued","origin":{"kind":"human"},"message":{"role":"user","content":"after the turn"}}`,
+	))
+	msgs, _, _ := r.Since(0, 0)
+	equal(t, lines(msgs), []string{
+		"user: look", "tool: Ran ls [done]", "user: and the files", "user: [Image #1] this one",
+		"assistant: Both read.", "user: after the turn",
+	})
+	// Its time is when it was sent.
+	if want := time.Date(2026, 12, 22, 3, 20, 5, 167e6, time.UTC).UnixMilli(); msgs[2].AtUnixMs != want {
+		t.Fatalf("time: %d, want %d", msgs[2].AtUnixMs, want)
+	}
+	if len(msgs[3].Images) != 1 {
+		t.Fatalf("images: %v", msgs[3].Images)
+	}
+	if got, mt, err := r.Image(3, 0); err != nil || mt != "image/png" || !bytes.Equal(got, raw) {
+		t.Fatalf("image: %d bytes, %q, %v", len(got), mt, err)
+	}
+}

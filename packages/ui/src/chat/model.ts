@@ -141,10 +141,13 @@ export function timer(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
-/** How long a run of steps took: from its first step to what came after it (else its last step). 0 when unknown. */
+/**
+ * How long a run of steps took: from its first step to what came after it (else its last step). 0 when unknown. A
+ * message sent while the agent worked comes after steps later than its own time.
+ */
 export function stepsTook(steps: readonly ChatMessage[], next: ChatMessage | undefined): number {
   const from = Number(steps[0]?.atUnixMs ?? 0);
-  const to = Number(next?.atUnixMs ?? steps.at(-1)?.atUnixMs ?? 0);
+  const to = Math.max(Number(next?.atUnixMs ?? 0), Number(steps.at(-1)?.atUnixMs ?? 0));
   return from && to > from ? to - from : 0;
 }
 

@@ -612,6 +612,8 @@ describe("chat model", () => {
     expect(timer(24_500)).toBe("0:24");
     expect(timer(3_723_000)).toBe("1:02:03");
     expect(stepsTook([{ atUnixMs: 1000n }, { atUnixMs: 5000n }] as never, { atUnixMs: 73_000n } as never)).toBe(72_000);
+    // A message sent while the steps ran is recorded after them with the time it was sent.
+    expect(stepsTook([{ atUnixMs: 1000n }, { atUnixMs: 61_000n }] as never, { atUnixMs: 41_000n } as never)).toBe(60_000);
     expect(stepsTook([{ atUnixMs: 0n }] as never, undefined)).toBe(0);
   });
 

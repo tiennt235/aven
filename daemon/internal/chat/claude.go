@@ -40,13 +40,9 @@ type claudeRecord struct {
 			Tail   string `json:"tailUuid"`
 		} `json:"preservedSegment"`
 	} `json:"compactMetadata"`
-	IsSidechain bool      `json:"isSidechain"`
-	Timestamp   time.Time `json:"timestamp"`
-	Message     *struct {
-		ID      string          `json:"id"`
-		Content json.RawMessage `json:"content"`
-		Usage   *claudeUsage    `json:"usage"`
-	} `json:"message"`
+	IsSidechain bool           `json:"isSidechain"`
+	Timestamp   time.Time      `json:"timestamp"`
+	Message     *claudeMessage `json:"message"`
 	// system records: local_command's text (<command-name>…, or
 	// <local-command-stdout>…) and the command it ran.
 	Content    json.RawMessage `json:"content"`
@@ -62,6 +58,17 @@ type claudeRecord struct {
 		Kind string `json:"kind"`
 	} `json:"origin"`
 	PermissionMode string `json:"permissionMode"`
+	// attachment records: see readQueued.
+	Attachment *struct {
+		Type        string          `json:"type"`
+		Prompt      json.RawMessage `json:"prompt"`
+		CommandMode string          `json:"commandMode"`
+		Origin      *struct {
+			Kind string `json:"kind"`
+		} `json:"origin"`
+	} `json:"attachment"`
+	// queued is set by readQueued.
+	queued bool
 	// A sub-agent's result: its tool calls and run time.
 	ToolUseResult json.RawMessage `json:"toolUseResult"`
 	// api-request records: the request's parameters.
@@ -72,6 +79,12 @@ type claudeRecord struct {
 			Effort string `json:"effort"`
 		} `json:"output_config"`
 	} `json:"params"`
+}
+
+type claudeMessage struct {
+	ID      string          `json:"id"`
+	Content json.RawMessage `json:"content"`
+	Usage   *claudeUsage    `json:"usage"`
 }
 
 // claudeUsage is an assistant reply's token counts; together they are
@@ -88,6 +101,21 @@ func (u *claudeUsage) total() uint64 {
 		return 0
 	}
 	return u.Input + u.CacheRead + u.CacheCreate + u.Output
+}
+
+// readQueued makes a message the user sent while Claude Code was working
+// read as the user record it would have been when idle. Taken into the
+// running turn, it is written as a queued_command attachment only (its
+// prompt a string, or text and image blocks). Others stay attachments: task
+// notifications (commandMode and origin "task-notification") and messages
+// from other agents (origin "peer").
+func (rec *claudeRecord) readQueued() {
+	a := rec.Attachment
+	if rec.Type != "attachment" || a == nil || a.Type != "queued_command" || a.CommandMode != "prompt" || a.Origin == nil || a.Origin.Kind != "human" || rec.IsMeta {
+		return
+	}
+	rec.Type, rec.queued = "user", true
+	rec.Message = &claudeMessage{Content: a.Prompt}
 }
 
 // system reports whether a user record is Claude Code's own (a task
@@ -152,6 +180,7 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 	if json.Unmarshal(line, &rec) != nil {
 		return
 	}
+	rec.readQueued()
 	r.link(&rec, line)
 	switch rec.Type {
 	case "api-request":

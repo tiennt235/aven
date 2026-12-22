@@ -75,7 +75,8 @@ func (r *Reader) link(rec *claudeRecord, line []byte) {
 	case rec.Type == "assistant":
 		n.calls = rec.Message != nil && bytes.Contains(rec.Message.Content, markToolUse)
 	case rec.Type == "user":
-		prompt = !rec.IsCompactSummary && rec.Message != nil && !bytes.Contains(rec.Message.Content, markToolResult)
+		// A queued message joins the running turn; it starts no branch.
+		prompt = !rec.queued && !rec.IsCompactSummary && rec.Message != nil && !bytes.Contains(rec.Message.Content, markToolResult)
 	case rec.Subtype == "compact_boundary":
 		r.linkCompaction(rec)
 		return

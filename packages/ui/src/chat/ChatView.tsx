@@ -10,6 +10,7 @@ import { useMedia } from "../nav.js";
 import { LoadingState, ErrorState } from "../primitives/States.js";
 import { useAgentChat } from "./useAgentChat.js";
 import { CompactionDivider } from "./CompactionDivider.js";
+import { ModelRows } from "./ModelRows.js";
 import { SKIP_MODE, SkipPermissionsRow } from "./SkipPermissionsRow.js";
 import {
   askParts,
@@ -24,9 +25,7 @@ import {
   imageMeta,
   isSubagent,
   isWorking,
-  MODEL_CHOICES,
   modeAria,
-  modelFamily,
   modeText,
   optionLabel,
   outputHead,
@@ -1050,7 +1049,6 @@ function ModeButton({ client, agentId, state: st, openKey = 0 }: { client: AvenC
       setBusy(null);
     }
   };
-  const family = modelFamily(st.model);
   return (
     <div className="chat-mode" ref={root}>
       <button ref={button} type="button" className="chat-mode-btn" aria-label={modeAria(st, claude)} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>
@@ -1064,17 +1062,7 @@ function ModeButton({ client, agentId, state: st, openKey = 0 }: { client: AvenC
               Model
             </span>
             {claude ? (
-              MODEL_CHOICES.map((c) => {
-                const on = family === c.alias;
-                return (
-                  <button key={c.alias} type="button" className={`chat-mode-model ${on ? "on" : ""}`} aria-pressed={on} disabled={disabled} onClick={() => !on && void set("model", c.alias)}>
-                    <span>
-                      <b>{c.label}</b> <span className="chat-mode-note">{c.note}</span>
-                    </span>
-                    {on ? <Icon icon={Check} size={ICON.sm} /> : null}
-                  </button>
-                );
-              })
+              <ModelRows st={st} disabled={disabled} onPick={(alias) => void set("model", alias)} />
             ) : (
               <span className="chat-mode-value">{label}</span>
             )}

@@ -243,13 +243,6 @@ export function modelFamily(model: string): string {
   return Object.keys(FAMILIES).find((f) => l.includes(f)) ?? "";
 }
 
-/** The models the picker offers (Claude Code's /model aliases pick the newest of each family). */
-export const MODEL_CHOICES = [
-  { alias: "opus", label: "Opus 5.5", note: "most capable" },
-  { alias: "sonnet", label: "Sonnet 5.5", note: "faster, uses less" },
-  { alias: "haiku", label: "Haiku 5.5", note: "quickest" },
-] as const;
-
 export const EFFORTS = [
   { id: "low", label: "Low", short: "Low" },
   { id: "medium", label: "Medium", short: "Med" },

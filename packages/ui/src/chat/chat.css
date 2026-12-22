@@ -215,7 +215,8 @@
 
 /* Model, effort and permissions: a Pop panel over the composer. */
 .chat-mode-pop {
-  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 5; width: 300px; box-sizing: border-box;
+  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 5; width: 340px; box-sizing: border-box;
+  max-height: calc(100dvh - 180px); overflow-y: auto; /* short windows: under the tab strip */
   display: flex; flex-direction: column; gap: 10px; padding: 10px;
   background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); font-size: var(--text-sm);
 }
@@ -227,6 +228,8 @@
   background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer;
 }
 .chat-mode-model b { font-weight: 500; }
+/* One line a row: the CLI's own notes vary in length. */
+.chat-mode-model > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-mode-model.on { background: color-mix(in srgb, var(--aven-accent) 11%, var(--surface-elevated)); }
 .chat-mode-model.on .icon { color: var(--aven-accent); }
 .chat-mode-model:hover:not(:disabled):not(.on) { background: var(--surface-hover); }
@@ -289,7 +292,7 @@
   .chat-attach { width: 44px; height: 44px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface-elevated); }
   .chat-send { min-width: 44px; height: 44px; border-radius: var(--radius-pill); }
   .chat-mode-btn { height: 28px; }
-  .chat-mode-pop { width: min(300px, calc(100vw - 24px)); }
+  .chat-mode-pop { width: min(340px, calc(100vw - 24px)); }
   .chat-mode-model, .chat-seg button { min-height: 36px; }
   .chat-jump { min-height: 36px; }
   .chat-note-row .link-btn, .chat-compact-toggle { min-height: 36px; }

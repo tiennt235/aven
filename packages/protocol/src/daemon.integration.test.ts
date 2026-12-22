@@ -911,6 +911,26 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.stopAgent(a.id);
   });
 
+  it.skipIf(win)("sends the models Claude Code's own catalog lists with the chat's state", async () => {
+    const claude = join(dir, "claude");
+    mkdirSync(join(claude, "cache", "model-catalog"), { recursive: true });
+    const config = { models: [{ id: "claude-opus-5-6", name: "Opus 5.6", description: "For complex work" }], provider_alias_targets: { opus: { default: "claude-opus-5-6" } } };
+    writeFileSync(join(claude, "cache", "model-catalog", "org-1-ab-cc.json"), JSON.stringify({ fetchedAt: Date.now(), catalog: { config } }));
+    writeFileSync(join(claude, ".claude.json"), JSON.stringify({ oauthAccount: { organizationUuid: "org-1" } }));
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd: mkdtempSync(join(dir, "chat-models-")) });
+    // The daemon looks at the catalog every 5 s; an earlier chat may have found none.
+    const models = await new Promise<AgentChat>((res) => {
+      const sub = client.watchAgentChat(a.id, (f) => {
+        if (!f.state?.models.length) return;
+        sub.cancel();
+        res(f);
+      });
+    });
+    expect(models.state!.models).toMatchObject([{ alias: "opus", id: "claude-opus-5-6", name: "Opus 5.6", description: "For complex work", badge: "" }]);
+    rmSync(join(claude, ".claude.json"));
+    await client.stopAgent(a.id);
+  }, 15_000);
+
   it.skipIf(win)("fetches a chat image, attaches one and pastes its path, and sets the effort", async () => {
     const cwd = mkdtempSync(join(dir, "chat-img-"));
     const a = await client.startAgent({ kind: "claude-code", instant: true, cwd });

@@ -4,6 +4,8 @@ import { AgentStatus, ChatRole } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, sidebar } from "../test/nav.js";
+import { SAMPLE_MODELS } from "../test/chatSample.js";
+import { modelChoices } from "./ModelRows.js";
 import { reloadAgentViews, setAgentView } from "./viewMode.js";
 import {
   applyFrame,
@@ -497,7 +499,7 @@ describe("Agent chat view", () => {
     expect(within(within(pop).getByRole("group", { name: "Effort" })).getByRole("button", { name: "Medium" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(within(within(pop).getByRole("group", { name: "Effort" })).getByRole("button", { name: "High" }));
     await waitFor(() => expect(d.callsOf("setAgentChatMode")).toEqual([expect.objectContaining({ agentId: a.id, effort: "high", model: "", permissionMode: "" })]));
-    fireEvent.click(within(pop).getByRole("button", { name: /Sonnet 5.5/ }));
+    fireEvent.click(within(pop).getByRole("button", { name: /^Sonnet/ }));
     await waitFor(() => expect(d.callsOf("setAgentChatMode")).toHaveLength(2));
     expect(d.callsOf("setAgentChatMode")[1]).toMatchObject({ model: "sonnet" });
     fireEvent.click(within(within(pop).getByRole("group", { name: "Permissions" })).getByRole("button", { name: "Auto" }));
@@ -512,6 +514,32 @@ describe("Agent chat view", () => {
     expect((within(pop).getByRole("button", { name: "High" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(within(pop).getByRole("button", { name: "High" }), { key: "Escape" });
     await waitFor(() => expect(c.queryByRole("dialog", { name: "Model and effort" })).toBeNull());
+  });
+
+  it("lists the CLI's own models, keeps an older current one as a ticked row, and shows no version it was not told", async () => {
+    const { d, a } = seeded();
+    const st = { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true, effort: "medium", permissionMode: "default" };
+    d.setChat(a.id, { state: { ...st, model: "claude-opus-5-5", models: SAMPLE_MODELS } });
+    start(d);
+    await openWorktree();
+    await waitFor(() => expect(chat()).toBeTruthy());
+    const c = within(chat()!);
+    fireEvent.click(await c.findByRole("button", { name: /^Model Opus 5.5/ }));
+    const group = within(c.getByRole("dialog", { name: "Model and effort" })).getByRole("group", { name: "Model" });
+    const rows = () => within(group).getAllByRole("button").map((b) => `${b.getAttribute("aria-pressed") === "true" ? "✓ " : ""}${b.textContent!.trim()}`);
+    const list = ["Opus 5.6 For complex work and everyday tasks", "Sonnet 5.6 Most efficient for simpler tasks", "Fable 5.2 Requires usage credits", "Haiku 5.5 Fastest for quick answers"];
+    // A session from before the update: its model ticked, the newest Opus above it to pick.
+    expect(rows()).toEqual([list[0], "✓ Opus 5.5", ...list.slice(1)]);
+    fireEvent.click(within(group).getByRole("button", { name: /Opus 5.6/ }));
+    await waitFor(() => expect(d.callsOf("setAgentChatMode")).toEqual([expect.objectContaining({ model: "opus" })]));
+    // On the newest: one Opus row. The CLI's list changes with its update.
+    d.setChat(a.id, { state: { ...st, model: "claude-opus-5-6", models: SAMPLE_MODELS } });
+    await waitFor(() => expect(rows()).toEqual([`✓ ${list[0]}`, ...list.slice(1)]));
+    d.setChat(a.id, { state: { ...st, model: "claude-opus-5-6", models: [{ alias: "opus", id: "claude-opus-6", name: "Opus 6", description: "New" }] } });
+    await waitFor(() => expect(rows()).toEqual(["Opus 6 New", "✓ Opus 5.6"]));
+    // Not told: the aliases without versions, but for the current model's.
+    d.setChat(a.id, { state: { ...st, model: "claude-opus-5-6" } });
+    await waitFor(() => expect(rows()).toEqual(["✓ Opus 5.6 most capable", "Sonnet faster, uses less", "Haiku quickest"]));
   });
 
   it("offers Skip permissions, marks it current, and says why it is off when the agent was not started with it", async () => {
@@ -644,6 +672,17 @@ describe("chat model", () => {
     expect(modeText(s({}))).toBe("");
     expect(modeAria(s({ model: "claude-opus-5-5", effort: "medium" }), true)).toBe("Model Opus 5.5, effort Medium. Change");
     expect(modeAria(s({ model: "gpt-5-codex", effort: "high" }), false)).toBe("Model gpt-5-codex, effort High.");
+  });
+
+  it("ticks one model row for every form the current model comes in", () => {
+    const on = (model: string, models: object[] = SAMPLE_MODELS) => modelChoices({ model, models } as never).filter((r) => r.on).map((r) => `${r.alias}:${r.label}`);
+    expect(on("claude-sonnet-5-6[1m]")).toEqual(["sonnet:Sonnet 5.6"]);
+    expect(on("Sonnet 5.6")).toEqual(["sonnet:Sonnet 5.6"]);
+    expect(on("sonnet")).toEqual(["sonnet:Sonnet 5.6"]);
+    expect(on("sonnet", [])).toEqual(["sonnet:Sonnet"]);
+    expect(on("claude-haiku-4-5-20251001")).toEqual([":Haiku 4.5"]);
+    expect(on("claude-fable-5-2", [])).toEqual([":Fable 5.2"]);
+    expect(on("")).toEqual([]);
   });
 
   it("reads prompts: the permission asked, the choice that takes words, image marks", () => {

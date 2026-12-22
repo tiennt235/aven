@@ -120,9 +120,10 @@ type Service struct {
 	opts  Options
 	kinds kindCache
 
-	idleAfter time.Duration // idleAfter; shorter in tests
-	startWait time.Duration // startWaitAfter; shorter in tests
-	mu        sync.Mutex    // serialises read-modify-write of agent rows
+	idleAfter      time.Duration // idleAfter; shorter in tests
+	startWait      time.Duration // startWaitAfter; shorter in tests
+	interruptEvery time.Duration // interruptCheck; shorter in tests
+	mu             sync.Mutex    // serialises read-modify-write of agent rows
 
 	flagMu   sync.Mutex
 	stopping map[string]bool // agent ids ended by stop_agent
@@ -133,6 +134,9 @@ type Service struct {
 	// eliciting: agent ids waiting on an MCP elicitation (Elicitation hook,
 	// no ElicitationResult yet).
 	eliciting map[string]bool
+	// turns: running turns of agents whose status comes from hooks
+	// (interrupt.go).
+	turns map[string]turn
 	// pending: launches of agents waiting for setup, or whose setup failed.
 	pending map[string]*pendingStart
 
@@ -140,7 +144,7 @@ type Service struct {
 	// botMu: one machine-wide agent (a bot) per profile; held from the
 	// check to the row's insert or claim, so two starts cannot both pass.
 	botMu sync.Mutex
-	now     func() time.Time
+	now   func() time.Time
 	// shuttingDown: the daemon is stopping (Shutdown), so sessions that end
 	// now end with it and are not the agents' own exits.
 	shuttingDown atomic.Bool
@@ -206,8 +210,8 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 	if err := db.Migrate(ctx, "agents", migrations); err != nil {
 		return nil, err
 	}
-	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, startWait: startWaitAfter, now: time.Now,
-		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{},
+	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, startWait: startWaitAfter, interruptEvery: interruptCheck, now: time.Now,
+		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{}, turns: map[string]turn{},
 		pending: map[string]*pendingStart{}}
 	// After a hand-off the agents it kept are live, and their marks of an
 	// earlier restart stay as they were.
@@ -759,6 +763,8 @@ func (s *Service) Shutdown() { s.shuttingDown.Store(true) }
 // set, output moves the agent to WORKING and idleAfter of quiet to IDLE.
 // Any kind still STARTING after startWait of quiet, with no hook report,
 // is NEEDS_INPUT: the CLI is most likely asking something before it starts.
+// Without activity (hooks drive the status) a running turn is checked for
+// an interrupt, which no hook reports (interrupt.go).
 //
 // Every change is for session sess only: once restart_agent has given the
 // agent a new session, the old one's output and exit leave it alone.
@@ -769,6 +775,14 @@ func (s *Service) track(id, sess string, activity bool, out <-chan sessions.Outp
 	defer idle.Stop()
 	startWait := time.NewTimer(s.startWait)
 	defer startWait.Stop()
+	// Hooks do not say when the user interrupts a turn.
+	var check <-chan time.Time
+	var turns turnWatch
+	if !activity {
+		t := time.NewTicker(s.interruptEvery)
+		defer t.Stop()
+		check = t.C
+	}
 	for {
 		select {
 		case o, ok := <-out:
@@ -810,6 +824,8 @@ func (s *Service) track(id, sess string, activity bool, out <-chan sessions.Outp
 					a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, startWaitDetail
 				}
 			})
+		case <-check:
+			s.checkInterrupt(ctx, id, sess, &turns)
 		case <-idle.C:
 			s.setStatus(ctx, id, sess, avenv1.AgentStatus_AGENT_STATUS_IDLE, "")
 		}
@@ -905,6 +921,7 @@ func (s *Service) finish(ctx context.Context, id, sessionID, detail string, st a
 		delete(s.hooked, id)
 		delete(s.failed, id)
 		delete(s.eliciting, id)
+		delete(s.turns, id)
 		s.flagMu.Unlock()
 		s.cleanup(id)
 	})

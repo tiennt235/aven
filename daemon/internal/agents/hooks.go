@@ -83,6 +83,8 @@ const maxDetail = 300
 //   - SubagentStart / SubagentStop: running_subagents up / down.
 //   - SessionEnd: DONE, except for /clear and resume (the CLI goes on).
 //
+// An interrupt by the user fires none of these: see interrupt.go.
+//
 // UserPromptSubmit gives an untitled agent its prompt as title; events that
 // wait on the user or end a turn read the transcript's end for the CLI's
 // own session title (Agent.title).
@@ -109,6 +111,7 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 		}
 		// From here on hooks, not the startup quiet timer, drive status.
 		s.markHooked(agentID)
+		old := proto.Clone(a).(*avenv1.Agent)
 		set := func(st avenv1.AgentStatus, detail string) { a.Status, a.StatusDetail = st, clip(detail) }
 		if a.Name == "" && facts.Title != "" {
 			a.Title = clip(facts.Title)
@@ -205,6 +208,7 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 		}
 		// Still ERROR here means a StopFailure set it (now or before).
 		s.setHookFailed(agentID, a.Status == avenv1.AgentStatus_AGENT_STATUS_ERROR)
+		s.noteTurn(old, a.Status)
 	})
 	return err
 }

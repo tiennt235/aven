@@ -59,3 +59,19 @@ func TestUserInputTracksDrafts(t *testing.T) {
 		t.Fatal("missing session")
 	}
 }
+
+// A message Claude Code put back in its input line is a draft until sent.
+func TestMarkDraft(t *testing.T) {
+	m, _ := newManager(t, nil)
+	s := create(t, m, "sh", "-c", "cat >/dev/null")
+	m.MarkDraft(s.Id)
+	if _, draft, _ := m.UserInput(s.Id); !draft {
+		t.Fatal("not a draft")
+	}
+	if err := m.WriteUser(s.Id, []byte("\r")); err != nil {
+		t.Fatal(err)
+	}
+	if _, draft, _ := m.UserInput(s.Id); draft {
+		t.Fatal("still a draft after Enter")
+	}
+}

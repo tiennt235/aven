@@ -87,6 +87,9 @@ function where(state: StoreState, worktreeId: string): string {
 /** Claude Code's idle reminder, as daemons before Agent.title reported it (status NEEDS_INPUT). */
 const IDLE_REMINDER = "Claude is waiting for your input";
 
+/** The daemon's status detail for a turn the user interrupted (agents.InterruptedDetail). */
+const INTERRUPTED = "Interrupted";
+
 /** What an agent works on: its title (name, CLI session title, first prompt), else its profile or kind. */
 export function agentTitle(a: Agent, state: StoreState): string {
   return a.title || a.profile || kindLabel(a.kind, state.agentKinds);
@@ -94,7 +97,7 @@ export function agentTitle(a: Agent, state: StoreState): string {
 
 /**
  * The notice an agent's status change means, or null. Not news: a turn
- * reminder (idle_prompt) after the turn ended, an end someone caused on
+ * reminder (idle_prompt) after the turn ended, a turn the user interrupted, an end someone caused on
  * purpose, an exit right after a finished turn, and (unless the setting is
  * on) an agent-opened session finishing: the agent that opened it handles
  * that. The daemon's Telegram notices follow the same rules (telegram/notify.go),
@@ -111,6 +114,7 @@ function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus
       break;
     case AgentStatus.IDLE:
       if (prevStatus !== AgentStatus.WORKING && prevStatus !== AgentStatus.NEEDS_INPUT) return null;
+      if (a.statusDetail === INTERRUPTED) return null;
       [kind, verb] = ["agent-done", "Finished"];
       break;
     case AgentStatus.DONE:

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/agents"
 )
 
 // Agent replies: when the owner types into an agent from Telegram (Run on
@@ -124,6 +125,10 @@ func (n *notifier) watchState(ctx context.Context, w *replyWatch, a *avenv1.Agen
 	if (st == avenv1.AgentStatus_AGENT_STATUS_DONE || st == avenv1.AgentStatus_AGENT_STATUS_ERROR) && a.GetEndedOnPurpose() {
 		// Stopped on purpose: nothing to report.
 		n.dropWatch(w)
+		return
+	}
+	if st == avenv1.AgentStatus_AGENT_STATUS_IDLE && w.sawWorking && a.GetStatusDetail() == agents.InterruptedDetail {
+		n.dropWatch(w) // the user stopped the turn: there is no reply
 		return
 	}
 	if !replySettled(st) {

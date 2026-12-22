@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
@@ -742,6 +743,7 @@ func TestNoticeKindDrops(t *testing.T) {
 		wantKind string
 	}{
 		{"turn finished", W, &avenv1.Agent{Status: I}, noticeIdle},
+		{"interrupted by the user", W, &avenv1.Agent{Status: I, StatusDetail: agents.InterruptedDetail}, ""},
 		{"exit while working", W, &avenv1.Agent{Status: D}, noticeDone},
 		{"exit after a finished turn", I, &avenv1.Agent{Status: D}, ""},
 		{"stopped on purpose", W, &avenv1.Agent{Status: D, EndedOnPurpose: true}, ""},

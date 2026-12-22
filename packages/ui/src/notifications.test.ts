@@ -254,6 +254,11 @@ describe("what agent notices say", () => {
     expect(after({ statusDetail: "Allow Bash: ls" }, AgentStatus.NEEDS_INPUT, {}, idle)).toHaveLength(1);
   });
 
+  it("drops a turn the user interrupted", () => {
+    expect(after({ statusDetail: "Interrupted" })).toEqual([]);
+    expect(after({ statusDetail: "Interrupted" }, AgentStatus.IDLE, {}, state({ agents: [agent(AgentStatus.NEEDS_INPUT)] }))).toEqual([]);
+  });
+
   it("drops an end caused on purpose, and an exit right after a finished turn", () => {
     expect(after({ endedOnPurpose: true, statusDetail: "stopped" }, AgentStatus.DONE)).toEqual([]);
     expect(after({ endedOnPurpose: true, statusDetail: "terminal session lost" }, AgentStatus.ERROR)).toEqual([]);

@@ -27,8 +27,15 @@ name: Release
 # macOS is signed with the self-signed "Aven Self-Signed Code Signing"
 # identity (secrets MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD). Every release must
 # carry that same identity: macOS only installs an update whose signature
-# meets the running app's designated requirement. Windows and Linux stay
-# unsigned.
+# meets the running app's designated requirement.
+#
+# Only macOS is packaged: the Windows and Linux desktop apps are not
+# released for now (the owner runs the macOS app only). Linux remotes still
+# get avend: the macOS app carries every target's build, and the release
+# attaches avend-linux-amd64/arm64 for `aven daemon upgrade --release`.
+# To package them again, add Windows (windows-latest, x64: *.exe,
+# *.blockmap, latest.yml) and Linux (ubuntu-latest, x64: *.AppImage, *.deb,
+# *.blockmap, latest-linux*.yml) back to the matrix.
 
 on:
   push:
@@ -119,21 +126,6 @@ jobs:
               apps/desktop/release/*.zip
               apps/desktop/release/*.blockmap
               apps/desktop/release/latest-mac.yml
-          - name: Windows
-            os: windows-latest
-            arch: x64
-            files: |
-              apps/desktop/release/*.exe
-              apps/desktop/release/*.blockmap
-              apps/desktop/release/latest.yml
-          - name: Linux
-            os: ubuntu-latest
-            arch: x64
-            files: |
-              apps/desktop/release/*.AppImage
-              apps/desktop/release/*.deb
-              apps/desktop/release/*.blockmap
-              apps/desktop/release/latest-linux*.yml
               apps/desktop/release/avend-linux-*
     env:
       # Never pick an identity from the keychain by itself: dist.mjs names
@@ -182,7 +174,6 @@ jobs:
         # `aven daemon upgrade --release` on a remote fetches these instead
         # of a whole app package; dist.mjs built every target already.
         # SHA256SUMS.txt (release job) covers them.
-        if: runner.os == 'Linux'
         shell: bash
         run: |
           for arch in amd64 arm64; do

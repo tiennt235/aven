@@ -79,6 +79,7 @@ type Service struct {
 	mu        sync.Mutex
 	readers   map[string]*shared
 	overrides map[string]override
+	aliases   map[string]string // setmodel.go: "<CLI version> <alias>" → the model it picked
 	// Panels copied from agents' terminals (panels.go), by agent.
 	panels    map[string][]*avenv1.ChatPanel
 	panelRev  map[string]uint64
@@ -111,7 +112,7 @@ func New(agents Agents, terms Terminals, bus *events.Bus, opts Options) *Service
 	if opts.ModeStep <= 0 {
 		opts.ModeStep = 400 * time.Millisecond
 	}
-	return &Service{agents: agents, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}, overrides: map[string]override{},
+	return &Service{agents: agents, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}, overrides: map[string]override{}, aliases: map[string]string{},
 		panels: map[string][]*avenv1.ChatPanel{}, panelRev: map[string]uint64{}, panelBusy: map[string]bool{}}
 }
 

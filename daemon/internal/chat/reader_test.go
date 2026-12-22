@@ -659,3 +659,58 @@ func TestClaudeQueuedMessage(t *testing.T) {
 		t.Fatalf("image: %d bytes, %q, %v", len(got), mt, err)
 	}
 }
+
+// /model's answer is the model from then on, and the caveat Claude Code
+// writes before the next command (a meta record following the answer) is
+// not the answer's markdown.
+func TestModelAnswers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	var b strings.Builder
+	last := "u0"
+	add := func(uuid, extra, content string) {
+		fmt.Fprintf(&b, `{"type":"user","uuid":%q,"parentUuid":%q,"version":"2.1.348"%s,"message":{"role":"user","content":%q}}`+"\n", uuid, last, extra, content)
+		last = uuid
+	}
+	for i, m := range [][2]string{{"opus", "Set model to `Opus 5.5` and saved as your default for new sessions"}, {"claude-opus-5-6", "Set model to `Opus 5.6` and saved as your default for new sessions"}, {"fable", "Kept model as Opus 5.6"}} {
+		add(fmt.Sprintf("a%d", i), `,"isMeta":true`, "<local-command-caveat>The command below was run directly in Claude Code</local-command-caveat>")
+		add(fmt.Sprintf("b%d", i), "", "<command-name>/model</command-name><command-args>"+m[0]+"</command-args>")
+		add(fmt.Sprintf("c%d", i), "", "<local-command-stdout>"+m[1]+"</local-command-stdout>")
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewReader(kindClaude, path)
+	if _, err := r.Update(); err != nil {
+		t.Fatal(err)
+	}
+	if m, _, _ := r.Mode(); m != "Opus 5.6" {
+		t.Errorf("model %q", m)
+	}
+	if n, arg, answer := r.ModelAnswer(); n != 3 || arg != "fable" || modelSet(answer) != "" {
+		t.Errorf("last answer %d %q %q", n, arg, answer)
+	}
+	if v := r.Version(); v != "2.1.348" {
+		t.Errorf("version %q", v)
+	}
+	msgs, _, _ := r.Since(0, 0)
+	for _, m := range msgs {
+		if md := m.GetCommand().GetMarkdown(); md != "" {
+			t.Errorf("%s: markdown %q", m.GetText(), md)
+		}
+	}
+}
+
+func TestModelSet(t *testing.T) {
+	for answer, want := range map[string]string{
+		"Set model to `Opus 5.6` and saved as your default for new sessions": "Opus 5.6",
+		"Set model to Sonnet 5.5 and saved as your default":                  "Sonnet 5.5",
+		"Set model to Opus 5.6 (1M context) for this session":                "Opus 5.6",
+		"Set model to Haiku 5.5":                                             "Haiku 5.5",
+		"Kept model as Haiku 5.5":                                            "",
+		"Model 'claude-opus-9-9' not found":                                  "",
+	} {
+		if got := modelSet(answer); got != want {
+			t.Errorf("%q: %q, want %q", answer, got, want)
+		}
+	}
+}

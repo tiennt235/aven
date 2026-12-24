@@ -20,7 +20,9 @@ import { clampFontSize, clampLineHeight, crispGrid, fitGrid, SCROLLBAR_WIDTH } f
 import { TerminalKeyBar, useCoarsePointer, useKeyboardViewport } from "./TerminalKeyBar.js";
 import { ctrlChar, keyBytes, type BarKey } from "./terminalKeys.js";
 import { TerminalLink } from "./terminalLink.js";
-import { attachLinks, useLinkMenu } from "./TerminalLinkMenu.js";
+import { attachLinks, linkPoint, useLinkMenu } from "./TerminalLinkMenu.js";
+import { useFileLinks } from "./fileLinks/FileLinks.js";
+import { fileLinkProvider } from "./fileLinks/terminal.js";
 import { atlasChanged, redrawTerminals, registerTerminal } from "./terminalRedraw.js";
 import { plainGlyphs } from "./terminalGlyphs.js";
 import {
@@ -125,6 +127,10 @@ export function TerminalPane({
   const settings = useSettings();
   // Links in the output: a click opens the link menu (TerminalLinkMenu.tsx).
   const links = useLinkMenu(term, session.id, client?.machine ?? "");
+  // File paths in it: a click opens their menu, Cmd/Ctrl+click the file (fileLinks/).
+  const fileLinks = useFileLinks();
+  const fileLinksRef = useRef(fileLinks);
+  fileLinksRef.current = fileLinks;
 
   /**
    * Uploads images or dropped files to the session's machine and pastes
@@ -352,6 +358,12 @@ export function TerminalPane({
     });
     link.current = l;
     const unlinks = attachLinks(t, (c) => links.activate.current(c));
+    const fileLinking = t.registerLinkProvider(
+      fileLinkProvider(t, () => fileLinksRef.current?.resolver, (f, e, range) => {
+        if (e.metaKey || e.ctrlKey) fileLinksRef.current?.follow(f);
+        else fileLinksRef.current?.menu(f, { ...linkPoint(t, e, range), hint: true });
+      }),
+    );
     // Ctrl/Cmd+Shift+D: distill the selection (the shell never sees the key).
     t.attachCustomKeyEventHandler((e) => {
       // F6 and Shift+F6 leave the terminal for the next region (nav.ts focusRegion); the terminal never gets them.
@@ -510,6 +522,7 @@ export function TerminalPane({
 
     return () => {
       unlinks();
+      fileLinking.dispose();
       unregister();
       untheme();
       el.removeEventListener("paste", onPaste, true);

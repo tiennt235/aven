@@ -18,6 +18,15 @@ export interface Reveal {
   length: number;
   /** Changes on every request, so the same line can be revealed again. */
   seq: number;
+  /** A file link: its lines are tinted until the next click or key, and a file changed on disk is read again. */
+  link?: LinkReveal;
+}
+
+export interface LinkReveal {
+  /** The last line, for a range; 0 for one line. */
+  endLine: number;
+  /** Lines to look for in place of a line number (line is 0 then): what an edit added. */
+  find?: string | undefined;
 }
 
 export interface FileTab {
@@ -51,13 +60,15 @@ export interface OpenOptions {
   line?: number;
   column?: number;
   length?: number;
+  /** From a file link; line may be missing then. */
+  link?: LinkReveal;
   /** Open a diff tab: path is then its diffKey. */
   diff?: DiffSpec;
 }
 
 /** Opens path in front: an open tab is reused (and pinned unless this is a preview open); else the preview tab is replaced or a tab is added. */
 export function openFile(s: FileTabs, path: string, o: OpenOptions): FileTabs {
-  const reveal = o.line ? { line: o.line, column: o.column ?? 1, length: o.length ?? 0, seq: ++revealSeq } : undefined;
+  const reveal = o.line || o.link ? { line: o.line ?? 0, column: o.column || 1, length: o.length ?? 0, seq: ++revealSeq, ...(o.link ? { link: o.link } : {}) } : undefined;
   const focus = o.focus ?? false;
   const i = s.tabs.findIndex((t) => t.path === path);
   if (i >= 0) {

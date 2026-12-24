@@ -101,6 +101,13 @@ and Telegram are clients of the same terminal.
 - Scrolling follows the output only while the reader is at the end; scrolled
   up, a "Jump to latest" (or "New messages") pill shows.
 
+File paths in the conversation are links when the file exists on the agent's machine: in what
+the agent and the user wrote, and in the Read, Edited and Wrote rows. The app sends the paths it
+finds to the worktree's daemon (`resolve_paths` in `proto/aven/v1/files.proto`), which looks from
+the agent's folder, then the worktree's root, then for the one file with that name. Relative paths
+never leave the worktree; an absolute path may, as in the Files tab. A daemon without the call
+gives no links. See DESIGN.md, File links.
+
 ## The composer
 
 - Desktop: Enter sends, Shift+Enter is a new line, Esc stops while the agent

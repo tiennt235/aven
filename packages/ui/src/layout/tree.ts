@@ -481,6 +481,31 @@ export function insertIndex(tabMids: readonly number[], x: number): number {
   return i < 0 ? tabMids.length : i;
 }
 
+/** A file opened beside a session keeps both this wide, or it opens as a tab of the session's own group. */
+export const MIN_FILE_W = 320;
+
+/**
+ * Puts a file tab beside the session it was opened from (a link in its
+ * chat or terminal), in front and focused, so the session stays in view:
+ * into the group that already shows files (right of the session's first,
+ * then in reading order), else a new group right of the session's. With no
+ * room for that, or without `space` (phones), into the session's group. A
+ * file already open elsewhere is shown where it is.
+ */
+export function openBeside(l: Layout, key: TabKey, source: TabKey, space?: Space): Layout {
+  const src = groupOf(l, source) ?? focusedGroup(l);
+  const at = groupOf(l, key);
+  if (at && (at.id !== src.id || !space)) return activate(l, key);
+  const added = at ? l : mapGroup(l, src.id, (g) => ({ ...g, tabs: [...g.tabs, key] }));
+  if (!space) return activate(added, key);
+  const right = neighbor(l, src.id, "right");
+  const holdsFiles = (g: Group | undefined): g is Group => Boolean(g && g.id !== src.id && g.tabs.some((k) => parseKey(k).kind === "file"));
+  const target = [right, ...groups(l)].find(holdsFiles);
+  if (target) return moveTab(added, key, target.id);
+  if ((rects(l).get(src.id)!.w * space.w) / 2 < MIN_FILE_W) return activate(added, key);
+  return splitWith(added, key, src.id, "right");
+}
+
 // --- Placement of a child beside its parent (docs/agent-cli.md, DESIGN.md Tab groups) ---
 
 /** Smallest group: 160px wide, 96px tall (dividers and placement keep to it). */

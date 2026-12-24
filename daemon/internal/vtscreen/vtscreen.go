@@ -12,6 +12,7 @@
 package vtscreen
 
 import (
+	"bytes"
 	"io"
 	"strings"
 	"unicode/utf8"
@@ -66,7 +67,7 @@ func Render(data []byte, cols, rows, scrollback int, fromStart bool) Screen {
 		_, _ = io.Copy(io.Discard, emu)
 		close(drained)
 	}()
-	_, _ = emu.Write(data)
+	_, _ = emu.Write(dropTitles(data))
 	_ = emu.Close()
 	<-drained
 
@@ -113,6 +114,39 @@ func trimLine(s string) string {
 		return r
 	}, s)
 	return strings.TrimRight(s, " \t")
+}
+
+// dropTitles removes window titles (OSC 0, 1 and 2), which are not on the
+// screen. The emulator ends one at a byte 0x9C (the C1 string terminator)
+// even inside a UTF-8 character, and prints the rest at the cursor: Claude
+// Code's "✳ Claude Code" (E2 9C B3) left "Claude Code" in its input line.
+func dropTitles(data []byte) []byte {
+	var out []byte
+	for {
+		i := bytes.Index(data, []byte("\x1b]"))
+		if i < 0 || i+3 >= len(data) {
+			break
+		}
+		body := data[i+2:]
+		if body[0] < '0' || body[0] > '2' || body[1] != ';' {
+			out, data = append(out, data[:i+2]...), body
+			continue
+		}
+		end := bytes.IndexAny(body, "\x07\x1b")
+		if end < 0 {
+			return append(out, data[:i]...) // still being written
+		}
+		if body[end] == 0x07 {
+			end++
+		} else if end+1 < len(body) && body[end+1] == '\\' {
+			end += 2
+		}
+		out, data = append(out, data[:i]...), body[end:]
+	}
+	if out == nil {
+		return data
+	}
+	return append(out, data...)
 }
 
 // resync cuts the front of a buffer that may start mid-stream: the rest of

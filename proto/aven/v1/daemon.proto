@@ -275,6 +275,8 @@ message ClientFrame {
     ListChatCommandsRequest list_chat_commands = 210;
     // Answered with chat_panel.
     RunAgentChatPanelRequest run_agent_chat_panel = 211;
+    // Answered with chat_taken_back.
+    TakeBackAgentChatRequest take_back_agent_chat = 212;
   }
 }
 
@@ -389,6 +391,7 @@ message ServerFrame {
 
     ChatCommands chat_commands = 210;
     ChatPanel chat_panel = 211;
+    ChatTakenBack chat_taken_back = 212;
   }
 }
 

@@ -524,6 +524,11 @@ export class AvenClient {
     return this.request({ case: "runAgentChatPanel", value: { agentId, command } }, "chatPanel");
   }
 
+  /** Clears a message taken back (AgentChatState.takenBackIndex) from the terminal's input line and returns its text. */
+  async takeBackAgentChat(agentId: string): Promise<string> {
+    return (await this.request({ case: "takeBackAgentChat", value: { agentId } }, "chatTakenBack")).text;
+  }
+
   /** The slash commands an agent's CLI offers (built-ins, custom commands, skills), for the composer's "/" menu. */
   async listChatCommands(agentId: string): Promise<ChatCommands> {
     return this.request({ case: "listChatCommands", value: { agentId } }, "chatCommands");

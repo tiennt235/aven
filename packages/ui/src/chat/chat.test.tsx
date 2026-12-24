@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AgentStatus, ChatRole } from "@aven/protocol";
+import { AgentStatus, ChatRole, TakenBackInput } from "@aven/protocol";
 import { App } from "../App.js";
 import { FakeDaemon, fakeConnection } from "../test/fakeDaemon.js";
 import { main, sidebar } from "../test/nav.js";
@@ -222,6 +222,116 @@ describe("Agent chat view", () => {
     fireEvent.change(box, { target: { value: "delete only build/tmp" } });
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(written(d)).toEqual([["2", false], ["delete only build/tmp\r", true]]), { timeout: 2000 });
+  });
+
+  describe("a stopped agent", () => {
+    const taken = (a: { sessionId: string }, input = TakenBackInput.TEXT) => ({
+      kind: "claude-code",
+      status: AgentStatus.IDLE,
+      statusDetail: "Interrupted",
+      sessionId: a.sessionId,
+      transcriptFound: true,
+      draft: true,
+      takenBackIndex: 0,
+      takenBackInput: input,
+    });
+    async function sent() {
+      const { d, a } = seeded();
+      d.setChat(a.id, {
+        messages: [{ index: 0, role: ChatRole.USER, text: "Reply with QUICKSTOP" }],
+        state: { kind: "claude-code", status: AgentStatus.WORKING, sessionId: a.sessionId, transcriptFound: true },
+        replace: true,
+      });
+      start(d);
+      await openWorktree();
+      await waitFor(() => expect(chat()).toBeTruthy());
+      const c = within(chat()!);
+      await c.findByText("Reply with QUICKSTOP");
+      return { d, a, c, box: () => c.getByRole<HTMLTextAreaElement>("textbox", { name: /Message/ }) };
+    }
+
+    it("reads the step it cut off as stopped, not failed, and the stop as a quiet line", async () => {
+      const { d, a } = seeded();
+      d.setChat(a.id, {
+        messages: [
+          { index: 0, role: ChatRole.USER, text: "Run it" },
+          { index: 1, role: ChatRole.TOOL, tool: { name: "Bash", summary: "Ran sleep 60", input: "sleep 60", done: true, stopped: true } },
+          { index: 2, role: ChatRole.SYSTEM, text: "You stopped Claude Code" },
+        ],
+        state: { kind: "claude-code", status: AgentStatus.IDLE, sessionId: a.sessionId, transcriptFound: true },
+        replace: true,
+      });
+      start(d);
+      await openWorktree();
+      await waitFor(() => expect(chat()).toBeTruthy());
+      const row = await within(chat()!).findByRole("button", { name: /Ran sleep 60/ });
+      expect(row.textContent).toMatch(/stopped$/);
+      expect(chat()!.querySelector(".chat-row-bad")).toBeNull();
+      expect(within(chat()!).getByText("You stopped Claude Code").className).toBe("chat-system");
+    });
+
+    it("says so before Claude Code has recorded the stop", async () => {
+      const { d, a, c } = await sent();
+      d.setChat(a.id, {
+        messages: [{ index: 1, role: ChatRole.TOOL, tool: { name: "Bash", summary: "Ran sleep 60", input: "sleep 60" } }],
+        state: { kind: "claude-code", status: AgentStatus.IDLE, statusDetail: "Interrupted", sessionId: a.sessionId, transcriptFound: true },
+      });
+      await c.findByText("You stopped Claude Code");
+      expect(c.getByRole("button", { name: /Ran sleep 60/ }).textContent).toMatch(/stopped$/);
+      // Its record arrives: still one line.
+      d.setChat(a.id, { messages: [{ index: 2, role: ChatRole.SYSTEM, text: "You stopped Claude Code" }] });
+      await waitFor(() => expect(c.getAllByText("You stopped Claude Code")).toHaveLength(1));
+    });
+
+    it("brings a message stopped before any reply back into the empty composer", async () => {
+      const { d, a, c, box } = await sent();
+      fireEvent.click(c.getByRole("button", { name: "Stop" }));
+      await waitFor(() => expect(written(d)).toEqual([["\x1b", false]]));
+      d.setChat(a.id, { state: taken(a) });
+      await waitFor(() => expect(box().value).toBe("Reply with QUICKSTOP"));
+      expect(d.callsOf("takeBackAgentChat")).toHaveLength(1);
+      expect(chat()!.querySelector(".chat-bubble")).toBeNull();
+      expect(c.queryByText(/terminal's input|unsent text/)).toBeNull();
+      // Sent again, it goes at once: the terminal holds nothing to mix with.
+      fireEvent.click(c.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(written(d)).toHaveLength(2));
+    });
+
+    it("moves nothing by itself when it was stopped elsewhere; Move it here does", async () => {
+      const { d, a, c, box } = await sent();
+      d.setChat(a.id, { state: taken(a) });
+      await c.findByText("Your stopped message is in the terminal's input.");
+      expect(chat()!.querySelector(".chat-bubble")).toBeNull();
+      expect(d.callsOf("takeBackAgentChat")).toHaveLength(0);
+      fireEvent.change(box(), { target: { value: "and be brief" } });
+      fireEvent.click(c.getByRole("button", { name: "Move it here" }));
+      await waitFor(() => expect(box().value).toBe("Reply with QUICKSTOP\n\nand be brief"));
+      expect(c.queryByText(/terminal's input/)).toBeNull();
+    });
+
+    it("keeps text typed meanwhile, and says why a move failed", async () => {
+      const { d, a, c, box } = await sent();
+      fireEvent.click(c.getByRole("button", { name: "Stop" }));
+      fireEvent.change(box(), { target: { value: "new words" } });
+      d.setChat(a.id, { state: taken(a) });
+      await c.findByText("Your stopped message is in the terminal's input.");
+      expect(d.callsOf("takeBackAgentChat")).toHaveLength(0);
+      d.chatFail = "it changed";
+      fireEvent.click(c.getByRole("button", { name: "Move it here" }));
+      await waitFor(() => expect(c.getByRole("alert").textContent).toMatch(/Could not move it: .*it changed/));
+      expect(box().value).toBe("new words");
+      expect(c.getByRole("button", { name: "Move it here" })).toBeTruthy();
+    });
+
+    it("leaves a message the terminal shows folded there", async () => {
+      const { d, a, c } = await sent();
+      fireEvent.click(c.getByRole("button", { name: "Stop" }));
+      d.setChat(a.id, { state: taken(a, TakenBackInput.FOLDED) });
+      const note = (await c.findByText("Your stopped message is in the terminal's input.")).closest("p")!;
+      expect(within(note).queryByRole("button", { name: "Move it here" })).toBeNull();
+      expect(within(note).getByRole("button", { name: "Show terminal" })).toBeTruthy();
+      expect(d.callsOf("takeBackAgentChat")).toHaveLength(0);
+    });
   });
 
   it("asks once before sending when the terminal holds unsent text", async () => {

@@ -342,6 +342,10 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 			return
 		}
 	}
+	if rec.PromptSource == "" && interruptRE.MatchString(msg) {
+		r.interrupted(at)
+		return
+	}
 	r.lastID = ""
 	i := r.addText(role, msg, at)
 	if i < 0 && len(imgs) > 0 {
@@ -350,6 +354,37 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 	for k, img := range imgs {
 		r.addImage(i, img, locs[k])
 	}
+}
+
+// interruptRE matches the record Claude Code writes as the user when they
+// interrupt it after it began to reply. (Before that it takes the message
+// back and writes nothing: Reader.TakenBack.)
+var interruptRE = regexp.MustCompile(`^\[Request interrupted by user[^\]]*\]$`)
+
+const (
+	stoppedText = "You stopped Claude Code"
+	// rejectedText starts the result Claude Code gives a tool call the user
+	// interrupted or declined: instructions to the model.
+	rejectedText = "The user doesn't want to proceed with this tool use"
+)
+
+// interrupted adds the notice that the user stopped Claude Code. The tool
+// calls it cut off read as stopped, not failed.
+func (r *Reader) interrupted(at int64) {
+	r.lastID = ""
+	for i := len(r.msgs) - 1; i >= 0 && r.msgs[i].Tool != nil; i-- {
+		t := r.msgs[i].Tool
+		rejected := t.Failed && strings.HasPrefix(t.Output, rejectedText)
+		if t.Done && !rejected && !(t.Failed && strings.Contains(t.Output, "[Request interrupted by user")) {
+			continue
+		}
+		if rejected {
+			t.Output = ""
+		}
+		t.Done, t.Failed, t.Stopped = true, false, true
+		r.touch(i)
+	}
+	r.addText(avenv1.ChatRole_CHAT_ROLE_SYSTEM, stoppedText, at)
 }
 
 var (

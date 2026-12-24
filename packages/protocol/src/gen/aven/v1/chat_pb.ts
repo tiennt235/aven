@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/chat.proto.
  */
 export const file_aven_v1_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiTgoOQ2hhdENvbW1hbmRSdW4SDAoEbmFtZRgBIAEoCRIMCgRhcmdzGAIgASgJEg4KBm91dHB1dBgDIAEoCRIQCghtYXJrZG93bhgEIAEoCSJbCglDaGF0SW1hZ2USDAoEcGFydBgBIAEoDRISCgptZWRpYV90eXBlGAIgASgJEg0KBWJ5dGVzGAMgASgEEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDSKKAQoIQ2hhdFRvb2wSDAoEbmFtZRgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEg0KBWlucHV0GAMgASgJEg4KBm91dHB1dBgEIAEoCRIMCgRkb25lGAUgASgIEg4KBmZhaWxlZBgGIAEoCBINCgVzdGVwcxgHIAEoDRITCgtkdXJhdGlvbl9tcxgIIAEoBCL7AQoLQ2hhdE1lc3NhZ2USDQoFaW5kZXgYASABKA0SHwoEcm9sZRgCIAEoDjIRLmF2ZW4udjEuQ2hhdFJvbGUSDAoEdGV4dBgDIAEoCRIfCgR0b29sGAQgASgLMhEuYXZlbi52MS5DaGF0VG9vbBISCgphdF91bml4X21zGAUgASgDEiIKBmltYWdlcxgGIAMoCzISLmF2ZW4udjEuQ2hhdEltYWdlEisKCmNvbXBhY3Rpb24YByABKAsyFy5hdmVuLnYxLkNoYXRDb21wYWN0aW9uEigKB2NvbW1hbmQYCCABKAsyFy5hdmVuLnYxLkNoYXRDb21tYW5kUnVuIlsKDkNoYXRDb21wYWN0aW9uEg8KB3RyaWdnZXIYASABKAkSEgoKcHJlX3Rva2VucxgCIAEoBBITCgtwb3N0X3Rva2VucxgDIAEoBBIPCgdzdW1tYXJ5GAQgASgJIjkKCkNoYXRPcHRpb24SDgoGbnVtYmVyGAEgASgNEg0KBWxhYmVsGAIgASgJEgwKBGtleXMYAyABKAwixwMKDkFnZW50Q2hhdFN0YXRlEhAKCGFnZW50X2lkGAEgASgJEgwKBGtpbmQYAiABKAkSJAoGc3RhdHVzGAMgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAQgASgJEhIKCnNlc3Npb25faWQYBSABKAkSDAoEc3RlcBgGIAEoCRIkCgdvcHRpb25zGAcgAygLMhMuYXZlbi52MS5DaGF0T3B0aW9uEg0KBWRyYWZ0GAggASgIEhgKEHRyYW5zY3JpcHRfZm91bmQYCSABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYCiABKA0SDQoFbW9kZWwYCyABKAkSDgoGZWZmb3J0GAwgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgNIAEoCRIkChxza2lwX3Blcm1pc3Npb25zX3VuYXZhaWxhYmxlGA4gASgIEhYKDmNvbnRleHRfdG9rZW5zGA8gASgEEhYKDmNvbnRleHRfd2luZG93GBAgASgEEhoKEmF1dG9jb21wYWN0X2J1ZmZlchgRIAEoBBIiCgZtb2RlbHMYEiADKAsyEi5hdmVuLnYxLkNoYXRNb2RlbCJYCglDaGF0TW9kZWwSDQoFYWxpYXMYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRINCgViYWRnZRgFIAEoCSIrChdMaXN0Q2hhdENvbW1hbmRzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSKMAQoPQ2hhdENvbW1hbmRJbmZvEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSDgoGc291cmNlGAMgASgJEiYKBGtpbmQYBCABKA4yGC5hdmVuLnYxLkNoYXRDb21tYW5kS2luZBIMCgRhcmdzGAUgASgJEhAKCHNuYXBzaG90GAYgASgIIjoKDENoYXRDb21tYW5kcxIqCghjb21tYW5kcxgBIAMoCzIYLmF2ZW4udjEuQ2hhdENvbW1hbmRJbmZvIkUKFFJlYWRDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWluZGV4GAIgASgNEgwKBHBhcnQYAyABKA0iMQoNQ2hhdEltYWdlRGF0YRISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiOAoWQXR0YWNoQ2hhdEltYWdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIjIKDkNoYXRBdHRhY2htZW50EgwKBHBhdGgYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCSJLChRTZW5kQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhMKC2F0dGFjaG1lbnRzGAMgAygJImMKF1NldEFnZW50Q2hhdE1vZGVSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBW1vZGVsGAIgASgJEg4KBmVmZm9ydBgDIAEoCRIXCg9wZXJtaXNzaW9uX21vZGUYBCABKAkiOAoVV2F0Y2hBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWxpbWl0GAIgASgNIk0KFFJlYWRBZ2VudENoYXRSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhQKDGJlZm9yZV9pbmRleBgCIAEoDRINCgVsaW1pdBgDIAEoDSKfAQoJQWdlbnRDaGF0EiYKCG1lc3NhZ2VzGAEgAygLMhQuYXZlbi52MS5DaGF0TWVzc2FnZRIPCgdyZXBsYWNlGAIgASgIEg0KBXRvdGFsGAMgASgNEiYKBXN0YXRlGAQgASgLMhcuYXZlbi52MS5BZ2VudENoYXRTdGF0ZRIiCgZwYW5lbHMYBSADKAsyEi5hdmVuLnYxLkNoYXRQYW5lbCI9ChhSdW5BZ2VudENoYXRQYW5lbFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDwoHY29tbWFuZBgCIAEoCSJLCglDaGF0UGFuZWwSDwoHY29tbWFuZBgBIAEoCRIMCgR0ZXh0GAIgASgJEgsKA2N1dBgDIAEoCBISCgphdF91bml4X21zGAQgASgDKpMBCghDaGF0Um9sZRIZChVDSEFUX1JPTEVfVU5TUEVDSUZJRUQQABISCg5DSEFUX1JPTEVfVVNFUhABEhcKE0NIQVRfUk9MRV9BU1NJU1RBTlQQAhISCg5DSEFUX1JPTEVfVE9PTBADEhQKEENIQVRfUk9MRV9TWVNURU0QBBIVChFDSEFUX1JPTEVfQ09NTUFORBAFKqwBCg9DaGF0Q29tbWFuZEtpbmQSIQodQ0hBVF9DT01NQU5EX0tJTkRfVU5TUEVDSUZJRUQQABIcChhDSEFUX0NPTU1BTkRfS0lORF9QUk9NUFQQARIcChhDSEFUX0NPTU1BTkRfS0lORF9PVVRQVVQQAhIbChdDSEFUX0NPTU1BTkRfS0lORF9QQU5FTBADEh0KGUNIQVRfQ09NTUFORF9LSU5EX1NFU1NJT04QBEI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw", [file_aven_v1_agents]);
+  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiTgoOQ2hhdENvbW1hbmRSdW4SDAoEbmFtZRgBIAEoCRIMCgRhcmdzGAIgASgJEg4KBm91dHB1dBgDIAEoCRIQCghtYXJrZG93bhgEIAEoCSJbCglDaGF0SW1hZ2USDAoEcGFydBgBIAEoDRISCgptZWRpYV90eXBlGAIgASgJEg0KBWJ5dGVzGAMgASgEEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDSKbAQoIQ2hhdFRvb2wSDAoEbmFtZRgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEg0KBWlucHV0GAMgASgJEg4KBm91dHB1dBgEIAEoCRIMCgRkb25lGAUgASgIEg4KBmZhaWxlZBgGIAEoCBINCgVzdGVwcxgHIAEoDRITCgtkdXJhdGlvbl9tcxgIIAEoBBIPCgdzdG9wcGVkGAkgASgIIvsBCgtDaGF0TWVzc2FnZRINCgVpbmRleBgBIAEoDRIfCgRyb2xlGAIgASgOMhEuYXZlbi52MS5DaGF0Um9sZRIMCgR0ZXh0GAMgASgJEh8KBHRvb2wYBCABKAsyES5hdmVuLnYxLkNoYXRUb29sEhIKCmF0X3VuaXhfbXMYBSABKAMSIgoGaW1hZ2VzGAYgAygLMhIuYXZlbi52MS5DaGF0SW1hZ2USKwoKY29tcGFjdGlvbhgHIAEoCzIXLmF2ZW4udjEuQ2hhdENvbXBhY3Rpb24SKAoHY29tbWFuZBgIIAEoCzIXLmF2ZW4udjEuQ2hhdENvbW1hbmRSdW4iWwoOQ2hhdENvbXBhY3Rpb24SDwoHdHJpZ2dlchgBIAEoCRISCgpwcmVfdG9rZW5zGAIgASgEEhMKC3Bvc3RfdG9rZW5zGAMgASgEEg8KB3N1bW1hcnkYBCABKAkiOQoKQ2hhdE9wdGlvbhIOCgZudW1iZXIYASABKA0SDQoFbGFiZWwYAiABKAkSDAoEa2V5cxgDIAEoDCKuBAoOQWdlbnRDaGF0U3RhdGUSEAoIYWdlbnRfaWQYASABKAkSDAoEa2luZBgCIAEoCRIkCgZzdGF0dXMYAyABKA4yFC5hdmVuLnYxLkFnZW50U3RhdHVzEhUKDXN0YXR1c19kZXRhaWwYBCABKAkSEgoKc2Vzc2lvbl9pZBgFIAEoCRIMCgRzdGVwGAYgASgJEiQKB29wdGlvbnMYByADKAsyEy5hdmVuLnYxLkNoYXRPcHRpb24SDQoFZHJhZnQYCCABKAgSGAoQdHJhbnNjcmlwdF9mb3VuZBgJIAEoCBIZChFydW5uaW5nX3N1YmFnZW50cxgKIAEoDRINCgVtb2RlbBgLIAEoCRIOCgZlZmZvcnQYDCABKAkSFwoPcGVybWlzc2lvbl9tb2RlGA0gASgJEiQKHHNraXBfcGVybWlzc2lvbnNfdW5hdmFpbGFibGUYDiABKAgSFgoOY29udGV4dF90b2tlbnMYDyABKAQSFgoOY29udGV4dF93aW5kb3cYECABKAQSGgoSYXV0b2NvbXBhY3RfYnVmZmVyGBEgASgEEiIKBm1vZGVscxgSIAMoCzISLmF2ZW4udjEuQ2hhdE1vZGVsEh0KEHRha2VuX2JhY2tfaW5kZXgYEyABKA1IAIgBARIxChB0YWtlbl9iYWNrX2lucHV0GBQgASgOMhcuYXZlbi52MS5UYWtlbkJhY2tJbnB1dEITChFfdGFrZW5fYmFja19pbmRleCJYCglDaGF0TW9kZWwSDQoFYWxpYXMYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRINCgViYWRnZRgFIAEoCSIrChdMaXN0Q2hhdENvbW1hbmRzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSKMAQoPQ2hhdENvbW1hbmRJbmZvEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSDgoGc291cmNlGAMgASgJEiYKBGtpbmQYBCABKA4yGC5hdmVuLnYxLkNoYXRDb21tYW5kS2luZBIMCgRhcmdzGAUgASgJEhAKCHNuYXBzaG90GAYgASgIIjoKDENoYXRDb21tYW5kcxIqCghjb21tYW5kcxgBIAMoCzIYLmF2ZW4udjEuQ2hhdENvbW1hbmRJbmZvIkUKFFJlYWRDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWluZGV4GAIgASgNEgwKBHBhcnQYAyABKA0iMQoNQ2hhdEltYWdlRGF0YRISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiOAoWQXR0YWNoQ2hhdEltYWdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIjIKDkNoYXRBdHRhY2htZW50EgwKBHBhdGgYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCSJLChRTZW5kQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhMKC2F0dGFjaG1lbnRzGAMgAygJIiwKGFRha2VCYWNrQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSIdCg1DaGF0VGFrZW5CYWNrEgwKBHRleHQYASABKAkiYwoXU2V0QWdlbnRDaGF0TW9kZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgEIAEoCSI4ChVXYXRjaEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbGltaXQYAiABKA0iTQoUUmVhZEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSFAoMYmVmb3JlX2luZGV4GAIgASgNEg0KBWxpbWl0GAMgASgNIp8BCglBZ2VudENoYXQSJgoIbWVzc2FnZXMYASADKAsyFC5hdmVuLnYxLkNoYXRNZXNzYWdlEg8KB3JlcGxhY2UYAiABKAgSDQoFdG90YWwYAyABKA0SJgoFc3RhdGUYBCABKAsyFy5hdmVuLnYxLkFnZW50Q2hhdFN0YXRlEiIKBnBhbmVscxgFIAMoCzISLmF2ZW4udjEuQ2hhdFBhbmVsIj0KGFJ1bkFnZW50Q2hhdFBhbmVsUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIPCgdjb21tYW5kGAIgASgJIksKCUNoYXRQYW5lbBIPCgdjb21tYW5kGAEgASgJEgwKBHRleHQYAiABKAkSCwoDY3V0GAMgASgIEhIKCmF0X3VuaXhfbXMYBCABKAMqkwEKCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESFwoTQ0hBVF9ST0xFX0FTU0lTVEFOVBACEhIKDkNIQVRfUk9MRV9UT09MEAMSFAoQQ0hBVF9ST0xFX1NZU1RFTRAEEhUKEUNIQVRfUk9MRV9DT01NQU5EEAUqagoOVGFrZW5CYWNrSW5wdXQSIAocVEFLRU5fQkFDS19JTlBVVF9VTlNQRUNJRklFRBAAEhkKFVRBS0VOX0JBQ0tfSU5QVVRfVEVYVBABEhsKF1RBS0VOX0JBQ0tfSU5QVVRfRk9MREVEEAIqrAEKD0NoYXRDb21tYW5kS2luZBIhCh1DSEFUX0NPTU1BTkRfS0lORF9VTlNQRUNJRklFRBAAEhwKGENIQVRfQ09NTUFORF9LSU5EX1BST01QVBABEhwKGENIQVRfQ09NTUFORF9LSU5EX09VVFBVVBACEhsKF0NIQVRfQ09NTUFORF9LSU5EX1BBTkVMEAMSHQoZQ0hBVF9DT01NQU5EX0tJTkRfU0VTU0lPThAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents]);
 
 /**
  * A slash command the CLI ran itself (not sent to the model) and its
@@ -167,6 +167,14 @@ export type ChatTool = Message<"aven.v1.ChatTool"> & {
    * @generated from field: uint64 duration_ms = 8;
    */
   durationMs: bigint;
+
+  /**
+   * The user stopped the agent while this call ran, or declined it: no
+   * result, and not a failure (failed is false).
+   *
+   * @generated from field: bool stopped = 9;
+   */
+  stopped: boolean;
 };
 
 /**
@@ -466,6 +474,23 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
    * @generated from field: repeated aven.v1.ChatModel models = 18;
    */
   models: ChatModel[];
+
+  /**
+   * Claude Code: the index of the last message, the user's, when they
+   * stopped the agent before any reply to it. The CLI took it back: it is
+   * not part of the conversation, though the transcript still holds it
+   * until the next message is sent. Clients leave it out.
+   *
+   * @generated from field: optional uint32 taken_back_index = 19;
+   */
+  takenBackIndex?: number | undefined;
+
+  /**
+   * Where that message is now.
+   *
+   * @generated from field: aven.v1.TakenBackInput taken_back_input = 20;
+   */
+  takenBackInput: TakenBackInput;
 };
 
 /**
@@ -757,6 +782,46 @@ export const SendAgentChatRequestSchema: GenMessage<SendAgentChatRequest> = /*@_
   messageDesc(file_aven_v1_chat, 15);
 
 /**
+ * Moves a message taken back (AgentChatState.taken_back_index) out of the
+ * terminal's input line, so the next message is not typed after it: the
+ * daemon clears the line (Esc twice) and answers chat_taken_back with the
+ * text. FAILED_PRECONDITION, with nothing typed, unless the agent is idle
+ * and the line shows exactly that text.
+ *
+ * @generated from message aven.v1.TakeBackAgentChatRequest
+ */
+export type TakeBackAgentChatRequest = Message<"aven.v1.TakeBackAgentChatRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+};
+
+/**
+ * Describes the message aven.v1.TakeBackAgentChatRequest.
+ * Use `create(TakeBackAgentChatRequestSchema)` to create a new message.
+ */
+export const TakeBackAgentChatRequestSchema: GenMessage<TakeBackAgentChatRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 16);
+
+/**
+ * @generated from message aven.v1.ChatTakenBack
+ */
+export type ChatTakenBack = Message<"aven.v1.ChatTakenBack"> & {
+  /**
+   * @generated from field: string text = 1;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message aven.v1.ChatTakenBack.
+ * Use `create(ChatTakenBackSchema)` to create a new message.
+ */
+export const ChatTakenBackSchema: GenMessage<ChatTakenBack> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 17);
+
+/**
  * Changes the agent's model, effort or permission mode by driving its CLI:
  * Claude Code gets "/model <model>" and "/effort <effort>" typed in, and
  * Shift+Tab pressed until its status line shows the permission mode (read
@@ -796,7 +861,7 @@ export type SetAgentChatModeRequest = Message<"aven.v1.SetAgentChatModeRequest">
  * Use `create(SetAgentChatModeRequestSchema)` to create a new message.
  */
 export const SetAgentChatModeRequestSchema: GenMessage<SetAgentChatModeRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 16);
+  messageDesc(file_aven_v1_chat, 18);
 
 /**
  * Streams an agent's conversation: the first frame holds the newest
@@ -824,7 +889,7 @@ export type WatchAgentChatRequest = Message<"aven.v1.WatchAgentChatRequest"> & {
  * Use `create(WatchAgentChatRequestSchema)` to create a new message.
  */
 export const WatchAgentChatRequestSchema: GenMessage<WatchAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 17);
+  messageDesc(file_aven_v1_chat, 19);
 
 /**
  * Older messages: those before before_index, at most limit (default 200).
@@ -853,7 +918,7 @@ export type ReadAgentChatRequest = Message<"aven.v1.ReadAgentChatRequest"> & {
  * Use `create(ReadAgentChatRequestSchema)` to create a new message.
  */
 export const ReadAgentChatRequestSchema: GenMessage<ReadAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 18);
+  messageDesc(file_aven_v1_chat, 20);
 
 /**
  * @generated from message aven.v1.AgentChat
@@ -905,7 +970,7 @@ export type AgentChat = Message<"aven.v1.AgentChat"> & {
  * Use `create(AgentChatSchema)` to create a new message.
  */
 export const AgentChatSchema: GenMessage<AgentChat> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 19);
+  messageDesc(file_aven_v1_chat, 21);
 
 /**
  * Opens a read-only panel in a Claude Code agent's terminal and copies it:
@@ -939,7 +1004,7 @@ export type RunAgentChatPanelRequest = Message<"aven.v1.RunAgentChatPanelRequest
  * Use `create(RunAgentChatPanelRequestSchema)` to create a new message.
  */
 export const RunAgentChatPanelRequestSchema: GenMessage<RunAgentChatPanelRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 20);
+  messageDesc(file_aven_v1_chat, 22);
 
 /**
  * A panel copied from the terminal's screen.
@@ -983,7 +1048,7 @@ export type ChatPanel = Message<"aven.v1.ChatPanel"> & {
  * Use `create(ChatPanelSchema)` to create a new message.
  */
 export const ChatPanelSchema: GenMessage<ChatPanel> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 21);
+  messageDesc(file_aven_v1_chat, 23);
 
 /**
  * @generated from enum aven.v1.ChatRole
@@ -1038,6 +1103,41 @@ export const ChatRoleSchema: GenEnum<ChatRole> = /*@__PURE__*/
   enumDesc(file_aven_v1_chat, 0);
 
 /**
+ * What the terminal's input line shows of a message taken back.
+ *
+ * @generated from enum aven.v1.TakenBackInput
+ */
+export enum TakenBackInput {
+  /**
+   * Not there: moved out (take_back_agent_chat), sent or cleared.
+   *
+   * @generated from enum value: TAKEN_BACK_INPUT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * All of it and nothing else: take_back_agent_chat can move it.
+   *
+   * @generated from enum value: TAKEN_BACK_INPUT_TEXT = 1;
+   */
+  TEXT = 1,
+
+  /**
+   * Only a stand-in the CLI folds it to ("[Pasted text #1 +11 lines]",
+   * "[Image #1]"): it stays in the terminal.
+   *
+   * @generated from enum value: TAKEN_BACK_INPUT_FOLDED = 2;
+   */
+  FOLDED = 2,
+}
+
+/**
+ * Describes the enum aven.v1.TakenBackInput.
+ */
+export const TakenBackInputSchema: GenEnum<TakenBackInput> = /*@__PURE__*/
+  enumDesc(file_aven_v1_chat, 1);
+
+/**
  * How a command behaves once typed, so the chat can follow it.
  *
  * @generated from enum aven.v1.ChatCommandKind
@@ -1085,5 +1185,5 @@ export enum ChatCommandKind {
  * Describes the enum aven.v1.ChatCommandKind.
  */
 export const ChatCommandKindSchema: GenEnum<ChatCommandKind> = /*@__PURE__*/
-  enumDesc(file_aven_v1_chat, 1);
+  enumDesc(file_aven_v1_chat, 2);
 

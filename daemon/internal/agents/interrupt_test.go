@@ -167,6 +167,9 @@ func TestInterruptTakenBackIsDraft(t *testing.T) {
 		marker, want bool
 	}{
 		{"taken back", "❯ hi\n● hello\n────\n❯ say QUICKSTOP\n────\n  ⏵⏵ auto mode on", false, true},
+		{"a long paste, folded", "❯ hi\n● hello\n────\n❯ [Pasted text #2 +11 lines]\n────\n  ⏵⏵ auto mode on", false, true},
+		{"several lines, more after", "❯ hi\n● hello\n────\n❯ say\n    QUICKSTOP\n  and more\n────", false, true},
+		{"several lines, wrapped", "❯ hi\n● hello\n────\n❯ say\n    QUICKSTOP\n────", false, true},
 		{"suggestion", "❯ say QUICKSTOP\n────\n❯ run the sleep command again\n────", false, false},
 		{"empty line", "❯ say QUICKSTOP\n────\n❯ \n────", false, false},
 		{"after part of the reply", "❯ say QUICKSTOP\n────", true, false},

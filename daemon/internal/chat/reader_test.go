@@ -39,6 +39,9 @@ func line(m *avenv1.ChatMessage) string {
 	if m.Tool.GetFailed() {
 		s += " [failed]"
 	}
+	if m.Tool.GetStopped() {
+		s += " [stopped]"
+	}
 	return s
 }
 

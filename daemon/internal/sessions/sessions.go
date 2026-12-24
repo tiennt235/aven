@@ -1231,6 +1231,18 @@ func (m *Manager) MarkDraft(id string) {
 	s.mu.Unlock()
 }
 
+// ClearDraft records that the session's input line is empty again, cleared
+// with keys that do not say so (Claude Code's Esc Esc).
+func (m *Manager) ClearDraft(id string) {
+	s, err := m.get(id)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	s.draft = false
+	s.mu.Unlock()
+}
+
 // WriteUser is Write for input a client typed: it also records it for
 // UserInput. Escape sequences alone (focus reports, arrows, mouse) do not
 // count as typing.

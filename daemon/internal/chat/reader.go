@@ -209,6 +209,17 @@ func (r *Reader) Running() string {
 	return ""
 }
 
+// Last returns a copy of the last message, nil when there is none, with the
+// current gen.
+func (r *Reader) Last() (*avenv1.ChatMessage, uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.msgs) == 0 {
+		return nil, r.gen
+	}
+	return proto.Clone(r.msgs[len(r.msgs)-1]).(*avenv1.ChatMessage), r.gen
+}
+
 // Version is the Claude Code version that wrote the transcript's last
 // record: the one running, "" when no record names it.
 func (r *Reader) Version() string {

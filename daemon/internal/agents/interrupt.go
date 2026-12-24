@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -150,22 +151,52 @@ func (s *Service) markTakenBack(a *avenv1.Agent) {
 	}
 }
 
-// inputHolds reports whether Claude Code's input line (the last "❯" on
-// screen) starts with prompt's first line. The line may also show a
+// inputHolds reports whether Claude Code's input line starts with prompt,
+// or with a stand-in for a long paste or an image. The line may also show a
 // suggestion, which is no draft.
 func inputHolds(screen, prompt string) bool {
-	i := strings.LastIndex(screen, "❯")
-	if i < 0 {
-		return false
+	input := InputLine(screen)
+	if FoldedInput(input) {
+		return true
 	}
-	line := func(s string) string { return strings.Join(strings.Fields(firstLine(s)), " ") }
-	got, _, _ := strings.Cut(screen[i+len("❯"):], "\n")
-	want := []rune(line(prompt))
-	if len(want) > 40 { // a long one wraps
+	// The last-prompt record has the prompt on one line.
+	want := []rune(NoSpace(prompt))
+	if len(want) > 40 { // it may be cut
 		want = want[:40]
 	}
-	return len(want) > 0 && strings.HasPrefix(line(got), strings.TrimSpace(string(want)))
+	return len(want) > 0 && strings.HasPrefix(NoSpace(input), string(want))
 }
+
+// NoSpace is s without white space: the input line wraps and indents what
+// it holds.
+func NoSpace(s string) string { return strings.Join(strings.Fields(s), "") }
+
+// InputLine is what Claude Code's input line shows on screen: the text from
+// the last "❯" at the start of a row down to the rule under it.
+func InputLine(screen string) string {
+	rows := strings.Split(screen, "\n")
+	for i := len(rows) - 1; i >= 0; i-- {
+		first, ok := strings.CutPrefix(rows[i], "❯")
+		if !ok {
+			continue
+		}
+		out := []string{first}
+		for _, r := range rows[i+1:] {
+			if strings.HasPrefix(r, "───") {
+				break
+			}
+			out = append(out, r)
+		}
+		return strings.TrimSpace(strings.Join(out, "\n"))
+	}
+	return ""
+}
+
+var foldedRE = regexp.MustCompile(`^\[(Pasted text|Image) #\d+[^\]]*\]`)
+
+// FoldedInput reports whether an input line starts with what Claude Code
+// folds a long paste or an image to ("[Pasted text #1 +11 lines]").
+func FoldedInput(input string) bool { return foldedRE.MatchString(input) }
 
 // claudeStatus reads the status Claude Code keeps of session id, and when
 // it changed, from the sessions folder beside its transcripts

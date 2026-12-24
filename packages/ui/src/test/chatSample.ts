@@ -1,7 +1,7 @@
-// ?chat=working|ask|question|draft|compact|commands in the harness: the fix-login Claude Code agent with a realistic conversation
+// ?chat=working|ask|question|draft|compact|commands|stopped|taken in the harness: the fix-login Claude Code agent with a realistic conversation
 // (synthetic), in the given state. The tab opens as a chat on every device.
 import { create } from "@bufbuild/protobuf";
-import { AgentStatus, ChatCommandKind, ChatPanelSchema, ChatRole } from "@aven/protocol";
+import { AgentStatus, ChatCommandKind, ChatPanelSchema, ChatRole, TakenBackInput } from "@aven/protocol";
 import type { FakeDaemon } from "./fakeDaemon.js";
 
 interface Msg {
@@ -176,6 +176,21 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
     ]);
     d.panelTexts = { "/usage": SAMPLE_USAGE, "/status": SAMPLE_STATUS, "/help": SAMPLE_HELP };
     d.setAgentStatus(a.id, AgentStatus.IDLE, "Fixed: one redirect after login, and the 13 auth tests pass.");
+  } else if (mode === "stopped" || mode === "taken") {
+    // ?chat=stopped: stopped during a step. ?chat=taken: stopped in the terminal before any reply ("Move it here" moves it).
+    const head = msgs.slice(0, 10);
+    const n = head.length;
+    const taken = mode === "taken";
+    head.push({ index: n, role: ChatRole.USER, text: "Now run the whole suite twice and tell me which tests are flaky", atUnixMs: at(9.5) } as Msg);
+    if (!taken) {
+      head.push(
+        { index: n + 1, role: ChatRole.TOOL, atUnixMs: at(9.6), tool: { name: "Bash", summary: "Ran pnpm test && pnpm test", input: "pnpm test && pnpm test", done: true, stopped: true } } as Msg,
+        { index: n + 2, role: ChatRole.SYSTEM, text: "You stopped Claude Code", atUnixMs: at(9.8) } as Msg,
+      );
+    }
+    const back = taken ? { draft: true, takenBackIndex: n, takenBackInput: TakenBackInput.TEXT } : {};
+    d.setChat(a.id, { messages: head, state: { ...base, status: AgentStatus.IDLE, statusDetail: "Interrupted", ...back } });
+    d.setAgentStatus(a.id, AgentStatus.IDLE, "Interrupted");
   } else if (mode === "draft") {
     msgs.pop();
     d.setChat(a.id, { messages: msgs.slice(0, 10), state: { ...base, status: AgentStatus.IDLE, draft: true } });

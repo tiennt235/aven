@@ -275,6 +275,8 @@ message ClientFrame {
     ListChatCommandsRequest list_chat_commands = 210;
     // Answered with chat_panel.
     RunAgentChatPanelRequest run_agent_chat_panel = 211;
+    // File links (files.proto); every daemon, routed by machine.
+    ResolvePathsRequest resolve_paths = 212;
   }
 }
 
@@ -389,6 +391,7 @@ message ServerFrame {
 
     ChatCommands chat_commands = 210;
     ChatPanel chat_panel = 211;
+    ResolvedPaths resolved_paths = 212;
   }
 }
 

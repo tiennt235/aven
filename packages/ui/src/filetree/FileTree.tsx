@@ -54,7 +54,7 @@ export function FileTree({
   activePath: string | null;
   onOpen: (path: string, how: TreeOpen) => void;
   /** Show this path: open the folders above it, focus and scroll to it (a diff's "Reveal in Files"). */
-  reveal?: { path: string; seq: number } | null | undefined;
+  reveal?: { path: string; dir?: boolean; seq: number } | null | undefined;
   /**
    * Copying in and out, where the shell can: a row drags to a machine in the sidebar (a copy there), a folder
    * takes a dropped file from the computer (an upload) or from another machine, a file has Download.
@@ -188,7 +188,10 @@ export function FileTree({
   useEffect(() => {
     if (!reveal || !(reveal.path === root || reveal.path.startsWith(root + "/"))) return;
     for (let d = parentPath(reveal.path); d.length > root.length && d.startsWith(root); d = parentPath(d)) expand(d);
-    if (reveal.path !== root) setFocus(reveal.path);
+    if (reveal.path !== root) {
+      if (reveal.dir) expand(reveal.path);
+      setFocus(reveal.path);
+    }
     const t = setTimeout(() => {
       const el = treeEl.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(reveal.path)}"]`);
       el?.scrollIntoView?.({ block: "nearest" });

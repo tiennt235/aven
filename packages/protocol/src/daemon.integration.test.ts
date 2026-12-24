@@ -14,6 +14,7 @@ import { AgentSkillTarget, InteractionSource, InteractionVerb, type Interaction 
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ChatCommandKind, ChatRole, type AgentChat } from "./gen/aven/v1/chat_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
+import { FileKind } from "./gen/aven/v1/files_pb.js";
 import { AgentPermission, SkillSource } from "./gen/aven/v1/profiles_pb.js";
 import { SessionEndReason, SessionState } from "./gen/aven/v1/sessions_pb.js";
 import { CloneFailureKind, SetupSource, WorktreeActivityKind, WorktreeSetupState, type CloneEvent, type Project } from "./gen/aven/v1/projects_pb.js";
@@ -1262,6 +1263,18 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await expect(cancelled.done).resolves.toBeUndefined();
 
     await expect(client.findFiles({ root: "relative", query: "x" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+
+    // File links: one answer per path, in order; nothing for what is not there or is not unique.
+    const links = await client.resolvePaths(repo, join(repo, "src"), ["agents.ts", "src/agents.ts", "README.md", "src/gone.ts", "../../etc/passwd", "src/"]);
+    expect(links.map((l) => [l.path, l.kind])).toEqual([
+      [join(repo, "src/agents.ts"), FileKind.FILE],
+      [join(repo, "src/agents.ts"), FileKind.FILE],
+      [join(repo, "README.md"), FileKind.FILE],
+      ["", FileKind.UNSPECIFIED],
+      ["", FileKind.UNSPECIFIED],
+      [join(repo, "src"), FileKind.DIR],
+    ]);
+    await expect(client.resolvePaths("relative", "", ["x"])).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
 
     const status = await client.gitPathStatus(repo);
     expect(status.isRepo).toBe(true);

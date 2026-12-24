@@ -245,6 +245,33 @@ message ContentMatches {
   bool timed_out = 5;
 }
 
+// Which of these texts name a file or folder on this machine: the file
+// links of the chat and the terminal. Paths are as written, without a line
+// number. Answered with resolved_paths, one entry per path, in order.
+message ResolvePathsRequest {
+  // The worktree, absolute or "~/...".
+  string root = 1;
+  // Where relative paths start (the session's folder), tried before root;
+  // ignored when empty or outside root.
+  string cwd = 2;
+  // At most 500 paths; one longer than 1024 bytes resolves to nothing.
+  repeated string paths = 3;
+}
+
+message ResolvedPath {
+  // Absolute, under root as the request gave it for a path inside it.
+  // Empty when the text names nothing: no such file, a relative path or
+  // symlink that leaves root, a folder outside root, or a bare file name
+  // that no file or several files in root have.
+  string path = 1;
+  // FILE or DIR (a symlink's target).
+  FileKind kind = 2;
+}
+
+message ResolvedPaths {
+  repeated ResolvedPath paths = 1;
+}
+
 // Git state of the paths under root, for the file tree. Not a stream.
 message GitPathStatusRequest {
   string root = 1;

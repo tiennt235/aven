@@ -83,6 +83,7 @@ import type {
   FindFilesRequestSchema,
   FoundFiles,
   GitPathStatusList,
+  ResolvedPath,
   ListDirRequestSchema,
   ReadFileRequestSchema,
   RenamePathRequestSchema,
@@ -660,6 +661,11 @@ export class AvenClient {
   /** Text search under root: batches of matches stream to onBatch; the last has done set. Cancel when the query changes. */
   searchContent(req: Init<typeof SearchContentRequestSchema>, onBatch: (m: ContentMatches) => void): Subscription {
     return this.subscribe({ case: "searchContent", value: req }, "contentMatches", onBatch);
+  }
+
+  /** Which of these texts name a file or folder (file links): one answer per path, in order, path "" for none. */
+  async resolvePaths(root: string, cwd: string, paths: string[]): Promise<ResolvedPath[]> {
+    return (await this.request({ case: "resolvePaths", value: { root, cwd, paths } }, "resolvedPaths")).paths;
   }
 
   /** Changed, untracked and ignored paths under root (git status), relative to it. */

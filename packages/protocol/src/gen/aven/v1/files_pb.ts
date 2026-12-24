@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/files.proto.
  */
 export const file_aven_v1_files: GenFile = /*@__PURE__*/
-  fileDesc("ChNhdmVuL3YxL2ZpbGVzLnByb3RvEgdhdmVuLnYxIr0BCglGaWxlRW50cnkSDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEh8KBGtpbmQYAyABKA4yES5hdmVuLnYxLkZpbGVLaW5kEgwKBHNpemUYBCABKAQSDAoEbW9kZRgFIAEoDRIVCg1tdGltZV91bml4X21zGAYgASgDEhMKC2xpbmtfdGFyZ2V0GAcgASgJEisKEGxpbmtfdGFyZ2V0X2tpbmQYCCABKA4yES5hdmVuLnYxLkZpbGVLaW5kIlIKCkRpckxpc3RpbmcSDAoEcGF0aBgBIAEoCRIjCgdlbnRyaWVzGAIgAygLMhIuYXZlbi52MS5GaWxlRW50cnkSEQoJdHJ1bmNhdGVkGAMgASgIIkIKDkxpc3REaXJSZXF1ZXN0EgwKBHBhdGgYASABKAkSEwoLc2hvd19oaWRkZW4YAiABKAgSDQoFbGltaXQYAyABKA0iHwoPU3RhdFBhdGhSZXF1ZXN0EgwKBHBhdGgYASABKAkiPwoPUmVhZEZpbGVSZXF1ZXN0EgwKBHBhdGgYASABKAkSDgoGb2Zmc2V0GAIgASgEEg4KBmxlbmd0aBgDIAEoDSJKCglGaWxlQ2h1bmsSDAoEZGF0YRgBIAEoDBIOCgZvZmZzZXQYAiABKAQSEgoKdG90YWxfc2l6ZRgDIAEoBBILCgNlb2YYBCABKAgiqAEKEFdyaXRlRmlsZVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRkYXRhGAIgASgMEg4KBm9mZnNldBgDIAEoBBIQCgh0cnVuY2F0ZRgEIAEoCBIWCg5jcmVhdGVfcGFyZW50cxgFIAEoCBIeChZleHBlY3RlZF9tdGltZV91bml4X21zGAYgASgDEgwKBG1vZGUYByABKA0SEAoIc2V0X21vZGUYCCABKAgiPQoOTWFrZURpclJlcXVlc3QSDAoEcGF0aBgBIAEoCRIPCgdwYXJlbnRzGAIgASgIEgwKBG1vZGUYAyABKA0iQAoRUmVuYW1lUGF0aFJlcXVlc3QSDAoEZnJvbRgBIAEoCRIKCgJ0bxgCIAEoCRIRCglvdmVyd3JpdGUYAyABKAgiNAoRRGVsZXRlUGF0aFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIRCglyZWN1cnNpdmUYAiABKAgiMwoQV2F0Y2hQYXRoUmVxdWVzdBIMCgRwYXRoGAEgASgJEhEKCXJlY3Vyc2l2ZRgCIAEoCCI9CgpGaWxlQ2hhbmdlEgwKBHBhdGgYASABKAkSIQoCb3AYAiABKA4yFS5hdmVuLnYxLkZpbGVDaGFuZ2VPcCKkAgoIVHJhbnNmZXISCgoCaWQYASABKAkSEwoLc3JjX21hY2hpbmUYAiABKAkSEAoIc3JjX3BhdGgYAyABKAkSEwoLZHN0X21hY2hpbmUYBCABKAkSEAoIZHN0X3BhdGgYBSABKAkSJQoFc3RhdGUYBiABKA4yFi5hdmVuLnYxLlRyYW5zZmVyU3RhdGUSEgoKYnl0ZXNfZG9uZRgHIAEoBBITCgtieXRlc190b3RhbBgIIAEoBBISCgpmaWxlc19kb25lGAkgASgNEhMKC2ZpbGVzX3RvdGFsGAogASgNEg0KBWVycm9yGAsgASgJEhoKEnN0YXJ0ZWRfYXRfdW5peF9tcxgMIAEoAxIaChJ1cGRhdGVkX2F0X3VuaXhfbXMYDSABKAMiNAoMVHJhbnNmZXJMaXN0EiQKCXRyYW5zZmVycxgBIAMoCzIRLmF2ZW4udjEuVHJhbnNmZXIidwoUU3RhcnRUcmFuc2ZlclJlcXVlc3QSEwoLc3JjX21hY2hpbmUYASABKAkSEAoIc3JjX3BhdGgYAiABKAkSEwoLZHN0X21hY2hpbmUYAyABKAkSEAoIZHN0X3BhdGgYBCABKAkSEQoJb3ZlcndyaXRlGAUgASgIIhYKFExpc3RUcmFuc2ZlcnNSZXF1ZXN0IiwKFUNhbmNlbFRyYW5zZmVyUmVxdWVzdBITCgt0cmFuc2Zlcl9pZBgBIAEoCSJXChBGaW5kRmlsZXNSZXF1ZXN0EgwKBHJvb3QYASABKAkSDQoFcXVlcnkYAiABKAkSDQoFbGltaXQYAyABKA0SFwoPaW5jbHVkZV9pZ25vcmVkGAQgASgIIjsKCUZvdW5kRmlsZRIMCgRwYXRoGAEgASgJEg0KBXNjb3JlGAIgASgFEhEKCXBvc2l0aW9ucxgDIAMoDSJTCgpGb3VuZEZpbGVzEiEKBWZpbGVzGAEgAygLMhIuYXZlbi52MS5Gb3VuZEZpbGUSDwoHc2Nhbm5lZBgCIAEoDRIRCgl0cnVuY2F0ZWQYAyABKAginwEKFFNlYXJjaENvbnRlbnRSZXF1ZXN0EgwKBHJvb3QYASABKAkSDQoFcXVlcnkYAiABKAkSFgoOY2FzZV9zZW5zaXRpdmUYAyABKAgSEgoKd2hvbGVfd29yZBgEIAEoCBINCgVyZWdleBgFIAEoCBIPCgdpbmNsdWRlGAYgAygJEg8KB2V4Y2x1ZGUYByADKAkSDQoFbGltaXQYCCABKA0iKAoKTWF0Y2hSYW5nZRINCgVzdGFydBgBIAEoDRILCgNlbmQYAiABKA0icAoMQ29udGVudE1hdGNoEgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoDRIOCgZjb2x1bW4YAyABKA0SDwoHcHJldmlldxgEIAEoCRIjCgZyYW5nZXMYBSADKAsyEy5hdmVuLnYxLk1hdGNoUmFuZ2UifAoOQ29udGVudE1hdGNoZXMSJgoHbWF0Y2hlcxgBIAMoCzIVLmF2ZW4udjEuQ29udGVudE1hdGNoEgwKBGRvbmUYAiABKAgSEQoJdHJ1bmNhdGVkGAMgASgIEg4KBmVuZ2luZRgEIAEoCRIRCgl0aW1lZF9vdXQYBSABKAgiJAoUR2l0UGF0aFN0YXR1c1JlcXVlc3QSDAoEcm9vdBgBIAEoCSIrCg1HaXRQYXRoU3RhdHVzEgwKBHBhdGgYASABKAkSDAoEY29kZRgCIAEoCSJgChFHaXRQYXRoU3RhdHVzTGlzdBIPCgdpc19yZXBvGAEgASgIEicKB2VudHJpZXMYAiADKAsyFi5hdmVuLnYxLkdpdFBhdGhTdGF0dXMSEQoJdHJ1bmNhdGVkGAMgASgIKngKCEZpbGVLaW5kEhkKFUZJTEVfS0lORF9VTlNQRUNJRklFRBAAEhIKDkZJTEVfS0lORF9GSUxFEAESEQoNRklMRV9LSU5EX0RJUhACEhUKEUZJTEVfS0lORF9TWU1MSU5LEAMSEwoPRklMRV9LSU5EX09USEVSEAQqnwEKDEZpbGVDaGFuZ2VPcBIeChpGSUxFX0NIQU5HRV9PUF9VTlNQRUNJRklFRBAAEhoKFkZJTEVfQ0hBTkdFX09QX0NSRUFURUQQARIbChdGSUxFX0NIQU5HRV9PUF9NT0RJRklFRBACEhoKFkZJTEVfQ0hBTkdFX09QX1JFTU9WRUQQAxIaChZGSUxFX0NIQU5HRV9PUF9SRU5BTUVEEAQquAEKDVRyYW5zZmVyU3RhdGUSHgoaVFJBTlNGRVJfU1RBVEVfVU5TUEVDSUZJRUQQABIZChVUUkFOU0ZFUl9TVEFURV9RVUVVRUQQARIaChZUUkFOU0ZFUl9TVEFURV9SVU5OSU5HEAISFwoTVFJBTlNGRVJfU1RBVEVfRE9ORRADEhkKFVRSQU5TRkVSX1NUQVRFX0ZBSUxFRBAEEhwKGFRSQU5TRkVSX1NUQVRFX0NBTkNFTExFRBAFQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChNhdmVuL3YxL2ZpbGVzLnByb3RvEgdhdmVuLnYxIr0BCglGaWxlRW50cnkSDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEh8KBGtpbmQYAyABKA4yES5hdmVuLnYxLkZpbGVLaW5kEgwKBHNpemUYBCABKAQSDAoEbW9kZRgFIAEoDRIVCg1tdGltZV91bml4X21zGAYgASgDEhMKC2xpbmtfdGFyZ2V0GAcgASgJEisKEGxpbmtfdGFyZ2V0X2tpbmQYCCABKA4yES5hdmVuLnYxLkZpbGVLaW5kIlIKCkRpckxpc3RpbmcSDAoEcGF0aBgBIAEoCRIjCgdlbnRyaWVzGAIgAygLMhIuYXZlbi52MS5GaWxlRW50cnkSEQoJdHJ1bmNhdGVkGAMgASgIIkIKDkxpc3REaXJSZXF1ZXN0EgwKBHBhdGgYASABKAkSEwoLc2hvd19oaWRkZW4YAiABKAgSDQoFbGltaXQYAyABKA0iHwoPU3RhdFBhdGhSZXF1ZXN0EgwKBHBhdGgYASABKAkiPwoPUmVhZEZpbGVSZXF1ZXN0EgwKBHBhdGgYASABKAkSDgoGb2Zmc2V0GAIgASgEEg4KBmxlbmd0aBgDIAEoDSJKCglGaWxlQ2h1bmsSDAoEZGF0YRgBIAEoDBIOCgZvZmZzZXQYAiABKAQSEgoKdG90YWxfc2l6ZRgDIAEoBBILCgNlb2YYBCABKAgiqAEKEFdyaXRlRmlsZVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIMCgRkYXRhGAIgASgMEg4KBm9mZnNldBgDIAEoBBIQCgh0cnVuY2F0ZRgEIAEoCBIWCg5jcmVhdGVfcGFyZW50cxgFIAEoCBIeChZleHBlY3RlZF9tdGltZV91bml4X21zGAYgASgDEgwKBG1vZGUYByABKA0SEAoIc2V0X21vZGUYCCABKAgiPQoOTWFrZURpclJlcXVlc3QSDAoEcGF0aBgBIAEoCRIPCgdwYXJlbnRzGAIgASgIEgwKBG1vZGUYAyABKA0iQAoRUmVuYW1lUGF0aFJlcXVlc3QSDAoEZnJvbRgBIAEoCRIKCgJ0bxgCIAEoCRIRCglvdmVyd3JpdGUYAyABKAgiNAoRRGVsZXRlUGF0aFJlcXVlc3QSDAoEcGF0aBgBIAEoCRIRCglyZWN1cnNpdmUYAiABKAgiMwoQV2F0Y2hQYXRoUmVxdWVzdBIMCgRwYXRoGAEgASgJEhEKCXJlY3Vyc2l2ZRgCIAEoCCI9CgpGaWxlQ2hhbmdlEgwKBHBhdGgYASABKAkSIQoCb3AYAiABKA4yFS5hdmVuLnYxLkZpbGVDaGFuZ2VPcCKkAgoIVHJhbnNmZXISCgoCaWQYASABKAkSEwoLc3JjX21hY2hpbmUYAiABKAkSEAoIc3JjX3BhdGgYAyABKAkSEwoLZHN0X21hY2hpbmUYBCABKAkSEAoIZHN0X3BhdGgYBSABKAkSJQoFc3RhdGUYBiABKA4yFi5hdmVuLnYxLlRyYW5zZmVyU3RhdGUSEgoKYnl0ZXNfZG9uZRgHIAEoBBITCgtieXRlc190b3RhbBgIIAEoBBISCgpmaWxlc19kb25lGAkgASgNEhMKC2ZpbGVzX3RvdGFsGAogASgNEg0KBWVycm9yGAsgASgJEhoKEnN0YXJ0ZWRfYXRfdW5peF9tcxgMIAEoAxIaChJ1cGRhdGVkX2F0X3VuaXhfbXMYDSABKAMiNAoMVHJhbnNmZXJMaXN0EiQKCXRyYW5zZmVycxgBIAMoCzIRLmF2ZW4udjEuVHJhbnNmZXIidwoUU3RhcnRUcmFuc2ZlclJlcXVlc3QSEwoLc3JjX21hY2hpbmUYASABKAkSEAoIc3JjX3BhdGgYAiABKAkSEwoLZHN0X21hY2hpbmUYAyABKAkSEAoIZHN0X3BhdGgYBCABKAkSEQoJb3ZlcndyaXRlGAUgASgIIhYKFExpc3RUcmFuc2ZlcnNSZXF1ZXN0IiwKFUNhbmNlbFRyYW5zZmVyUmVxdWVzdBITCgt0cmFuc2Zlcl9pZBgBIAEoCSJXChBGaW5kRmlsZXNSZXF1ZXN0EgwKBHJvb3QYASABKAkSDQoFcXVlcnkYAiABKAkSDQoFbGltaXQYAyABKA0SFwoPaW5jbHVkZV9pZ25vcmVkGAQgASgIIjsKCUZvdW5kRmlsZRIMCgRwYXRoGAEgASgJEg0KBXNjb3JlGAIgASgFEhEKCXBvc2l0aW9ucxgDIAMoDSJTCgpGb3VuZEZpbGVzEiEKBWZpbGVzGAEgAygLMhIuYXZlbi52MS5Gb3VuZEZpbGUSDwoHc2Nhbm5lZBgCIAEoDRIRCgl0cnVuY2F0ZWQYAyABKAginwEKFFNlYXJjaENvbnRlbnRSZXF1ZXN0EgwKBHJvb3QYASABKAkSDQoFcXVlcnkYAiABKAkSFgoOY2FzZV9zZW5zaXRpdmUYAyABKAgSEgoKd2hvbGVfd29yZBgEIAEoCBINCgVyZWdleBgFIAEoCBIPCgdpbmNsdWRlGAYgAygJEg8KB2V4Y2x1ZGUYByADKAkSDQoFbGltaXQYCCABKA0iKAoKTWF0Y2hSYW5nZRINCgVzdGFydBgBIAEoDRILCgNlbmQYAiABKA0icAoMQ29udGVudE1hdGNoEgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoDRIOCgZjb2x1bW4YAyABKA0SDwoHcHJldmlldxgEIAEoCRIjCgZyYW5nZXMYBSADKAsyEy5hdmVuLnYxLk1hdGNoUmFuZ2UifAoOQ29udGVudE1hdGNoZXMSJgoHbWF0Y2hlcxgBIAMoCzIVLmF2ZW4udjEuQ29udGVudE1hdGNoEgwKBGRvbmUYAiABKAgSEQoJdHJ1bmNhdGVkGAMgASgIEg4KBmVuZ2luZRgEIAEoCRIRCgl0aW1lZF9vdXQYBSABKAgiPwoTUmVzb2x2ZVBhdGhzUmVxdWVzdBIMCgRyb290GAEgASgJEgsKA2N3ZBgCIAEoCRINCgVwYXRocxgDIAMoCSI9CgxSZXNvbHZlZFBhdGgSDAoEcGF0aBgBIAEoCRIfCgRraW5kGAIgASgOMhEuYXZlbi52MS5GaWxlS2luZCI1Cg1SZXNvbHZlZFBhdGhzEiQKBXBhdGhzGAEgAygLMhUuYXZlbi52MS5SZXNvbHZlZFBhdGgiJAoUR2l0UGF0aFN0YXR1c1JlcXVlc3QSDAoEcm9vdBgBIAEoCSIrCg1HaXRQYXRoU3RhdHVzEgwKBHBhdGgYASABKAkSDAoEY29kZRgCIAEoCSJgChFHaXRQYXRoU3RhdHVzTGlzdBIPCgdpc19yZXBvGAEgASgIEicKB2VudHJpZXMYAiADKAsyFi5hdmVuLnYxLkdpdFBhdGhTdGF0dXMSEQoJdHJ1bmNhdGVkGAMgASgIKngKCEZpbGVLaW5kEhkKFUZJTEVfS0lORF9VTlNQRUNJRklFRBAAEhIKDkZJTEVfS0lORF9GSUxFEAESEQoNRklMRV9LSU5EX0RJUhACEhUKEUZJTEVfS0lORF9TWU1MSU5LEAMSEwoPRklMRV9LSU5EX09USEVSEAQqnwEKDEZpbGVDaGFuZ2VPcBIeChpGSUxFX0NIQU5HRV9PUF9VTlNQRUNJRklFRBAAEhoKFkZJTEVfQ0hBTkdFX09QX0NSRUFURUQQARIbChdGSUxFX0NIQU5HRV9PUF9NT0RJRklFRBACEhoKFkZJTEVfQ0hBTkdFX09QX1JFTU9WRUQQAxIaChZGSUxFX0NIQU5HRV9PUF9SRU5BTUVEEAQquAEKDVRyYW5zZmVyU3RhdGUSHgoaVFJBTlNGRVJfU1RBVEVfVU5TUEVDSUZJRUQQABIZChVUUkFOU0ZFUl9TVEFURV9RVUVVRUQQARIaChZUUkFOU0ZFUl9TVEFURV9SVU5OSU5HEAISFwoTVFJBTlNGRVJfU1RBVEVfRE9ORRADEhkKFVRSQU5TRkVSX1NUQVRFX0ZBSUxFRBAEEhwKGFRSQU5TRkVSX1NUQVRFX0NBTkNFTExFRBAFQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
 
 /**
  * @generated from message aven.v1.FileEntry
@@ -835,6 +835,90 @@ export const ContentMatchesSchema: GenMessage<ContentMatches> = /*@__PURE__*/
   messageDesc(file_aven_v1_files, 23);
 
 /**
+ * Which of these texts name a file or folder on this machine: the file
+ * links of the chat and the terminal. Paths are as written, without a line
+ * number. Answered with resolved_paths, one entry per path, in order.
+ *
+ * @generated from message aven.v1.ResolvePathsRequest
+ */
+export type ResolvePathsRequest = Message<"aven.v1.ResolvePathsRequest"> & {
+  /**
+   * The worktree, absolute or "~/...".
+   *
+   * @generated from field: string root = 1;
+   */
+  root: string;
+
+  /**
+   * Where relative paths start (the session's folder), tried before root;
+   * ignored when empty or outside root.
+   *
+   * @generated from field: string cwd = 2;
+   */
+  cwd: string;
+
+  /**
+   * At most 500 paths; one longer than 1024 bytes resolves to nothing.
+   *
+   * @generated from field: repeated string paths = 3;
+   */
+  paths: string[];
+};
+
+/**
+ * Describes the message aven.v1.ResolvePathsRequest.
+ * Use `create(ResolvePathsRequestSchema)` to create a new message.
+ */
+export const ResolvePathsRequestSchema: GenMessage<ResolvePathsRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 24);
+
+/**
+ * @generated from message aven.v1.ResolvedPath
+ */
+export type ResolvedPath = Message<"aven.v1.ResolvedPath"> & {
+  /**
+   * Absolute, under root as the request gave it for a path inside it.
+   * Empty when the text names nothing: no such file, a relative path or
+   * symlink that leaves root, a folder outside root, or a bare file name
+   * that no file or several files in root have.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * FILE or DIR (a symlink's target).
+   *
+   * @generated from field: aven.v1.FileKind kind = 2;
+   */
+  kind: FileKind;
+};
+
+/**
+ * Describes the message aven.v1.ResolvedPath.
+ * Use `create(ResolvedPathSchema)` to create a new message.
+ */
+export const ResolvedPathSchema: GenMessage<ResolvedPath> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 25);
+
+/**
+ * @generated from message aven.v1.ResolvedPaths
+ */
+export type ResolvedPaths = Message<"aven.v1.ResolvedPaths"> & {
+  /**
+   * @generated from field: repeated aven.v1.ResolvedPath paths = 1;
+   */
+  paths: ResolvedPath[];
+};
+
+/**
+ * Describes the message aven.v1.ResolvedPaths.
+ * Use `create(ResolvedPathsSchema)` to create a new message.
+ */
+export const ResolvedPathsSchema: GenMessage<ResolvedPaths> = /*@__PURE__*/
+  messageDesc(file_aven_v1_files, 26);
+
+/**
  * Git state of the paths under root, for the file tree. Not a stream.
  *
  * @generated from message aven.v1.GitPathStatusRequest
@@ -851,7 +935,7 @@ export type GitPathStatusRequest = Message<"aven.v1.GitPathStatusRequest"> & {
  * Use `create(GitPathStatusRequestSchema)` to create a new message.
  */
 export const GitPathStatusRequestSchema: GenMessage<GitPathStatusRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_files, 24);
+  messageDesc(file_aven_v1_files, 27);
 
 /**
  * @generated from message aven.v1.GitPathStatus
@@ -877,7 +961,7 @@ export type GitPathStatus = Message<"aven.v1.GitPathStatus"> & {
  * Use `create(GitPathStatusSchema)` to create a new message.
  */
 export const GitPathStatusSchema: GenMessage<GitPathStatus> = /*@__PURE__*/
-  messageDesc(file_aven_v1_files, 25);
+  messageDesc(file_aven_v1_files, 28);
 
 /**
  * @generated from message aven.v1.GitPathStatusList
@@ -908,7 +992,7 @@ export type GitPathStatusList = Message<"aven.v1.GitPathStatusList"> & {
  * Use `create(GitPathStatusListSchema)` to create a new message.
  */
 export const GitPathStatusListSchema: GenMessage<GitPathStatusList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_files, 26);
+  messageDesc(file_aven_v1_files, 29);
 
 /**
  * @generated from enum aven.v1.FileKind

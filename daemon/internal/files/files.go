@@ -145,6 +145,13 @@ func (s *Service) Register(srv *rpc.Server) {
 			return send(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_ContentMatches{ContentMatches: m}})
 		})
 	})
+	srv.Unary("resolve_paths", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		r, err := s.resolvePaths(ctx, f.GetResolvePaths())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ResolvedPaths{ResolvedPaths: r}}, nil
+	})
 	srv.Unary("git_path_status", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		l, err := gitPathStatus(ctx, f.GetGitPathStatus().GetRoot())
 		if err != nil {

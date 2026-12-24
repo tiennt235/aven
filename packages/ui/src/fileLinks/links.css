@@ -1,0 +1,20 @@
+/* A file path that opens (DESIGN.md, "File links"). Paths that do not exist carry no mark at all. */
+
+.file-link {
+  color: var(--aven-accent); cursor: pointer; border-radius: var(--radius-xs);
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--aven-accent) 40%, transparent);
+}
+.file-link:hover { text-decoration-color: currentColor; }
+.file-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* In a tool row the name reads as the row's target; the link shows on hover, and always where nothing hovers. */
+.chat-row .file-link { position: relative; z-index: 1; color: inherit; text-decoration-color: transparent; }
+.chat-diff-line .file-link { text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.chat-row .file-link:hover, .chat-row .file-link:focus-visible { color: var(--aven-accent); text-decoration-color: currentColor; }
+@media (hover: none), (max-width: 720px) {
+  .chat-row .file-link { text-decoration-color: color-mix(in srgb, var(--foreground) 35%, transparent); padding-block: 13px; }
+}
+
+/* The line a file link opened at, until the next click or key in the editor (editor/CodeEditor.tsx). */
+.code-line-mark { background: color-mix(in srgb, var(--aven-accent) 14%, transparent); }

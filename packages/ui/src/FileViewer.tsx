@@ -4,7 +4,7 @@ import { isMac } from "./nav.js";
 import { formatKeys } from "./shortcuts.js";
 import { ErrorState, LoadingState } from "./primitives/States.js";
 import { IconButton } from "./primitives/IconButton.js";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { FileEntry } from "@aven/protocol";
 import { describeError } from "./errors.js";
 import type { CodeEditorProps } from "./editor/types.js";
@@ -15,6 +15,8 @@ import { FileNotice } from "./preview/FileNotice.js";
 import { ImageView, useBlobUrl } from "./preview/ImageView.js";
 import { MediaPlayer } from "./preview/MediaPlayer.js";
 import { TableView } from "./preview/TableView.js";
+import { locate } from "./fileLinks/paths.js";
+import type { Reveal } from "./fileTabs.js";
 import { onDocLinkClick } from "./preview/links.js";
 
 // Monaco, the markdown renderer, pdf.js, mammoth, SheetJS and the pptx
@@ -71,7 +73,7 @@ export function FileViewer({
   onClose?: (() => void) | undefined;
   /** Unsaved edits appear or go. */
   onDirty?: ((dirty: boolean) => void) | undefined;
-  reveal?: CodeEditorProps["reveal"];
+  reveal?: Reveal | undefined;
   autoFocus?: boolean | undefined;
   control?: ((c: FileControl | null) => void) | undefined;
 }) {
@@ -87,7 +89,9 @@ export function FileViewer({
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   // Markdown, SVG and CSV/TSV open rendered; Edit (Source) switches to the editor.
   const previewKind = previewOf(path);
-  const [preview, setPreview] = useState(() => previewKind !== null);
+  // A link to a line opens the editor: the rendered view has no lines.
+  const atLine = Boolean(reveal?.link && (reveal.line || reveal.link.find));
+  const [preview, setPreview] = useState(() => previewKind !== null && !atLine);
   const [html, setHtml] = useState<string | null>(null);
   const savingRef = useRef(false);
   const dirty = content.kind === "text" && text !== saved;
@@ -135,6 +139,30 @@ export function FileViewer({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A file link clicked again while the file is open: at a line, the editor; changed on disk since (the agent
+  // edited it), read again, unless there are edits here.
+  const shownSeq = useRef(reveal?.seq);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  useEffect(() => {
+    if (!reveal?.link || shownSeq.current === reveal.seq) return;
+    shownSeq.current = reveal.seq;
+    if (atLine) setPreview(false);
+    if (!client || dirtyRef.current) return;
+    client.statPath(path).then(
+      (e) => e.mtimeUnixMs !== mtime.current && !dirtyRef.current && void load(),
+      () => undefined, // Gone or not connected: what is open stays.
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal?.seq]);
+  const editorReveal = useMemo((): CodeEditorProps["reveal"] => {
+    if (!reveal?.link) return reveal;
+    const at = reveal.line ? { line: reveal.line, endLine: reveal.link.endLine } : content.kind === "text" && reveal.link.find ? locate(text, reveal.link.find) : null;
+    return at ? { line: at.line, column: reveal.column, length: 0, seq: reveal.seq, markTo: at.endLine || at.line } : undefined;
+    // Placed once per request, in the text as loaded: typing does not move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal?.seq, content]);
 
   /** The file's bytes drawn in the browser failed (an image that does not decode, a codec it lacks). */
   const broken = useCallback((message: string, locked = false) => {
@@ -337,7 +365,7 @@ export function FileViewer({
         {content.kind === "text" && preview && previewKind === "table" ? <TableView text={text} tsv={path.toLowerCase().endsWith(".tsv")} name={name} /> : null}
         {content.kind === "text" && !preview ? (
           <Suspense fallback={<LoadingState className="pad" label="Loading editor…" />}>
-            <CodeEditor key={path} path={path} value={text} language={languageFor(path)} onChange={setText} onSave={() => void save()} reveal={reveal} autoFocus={autoFocus} />
+            <CodeEditor key={path} path={path} value={text} language={languageFor(path)} onChange={setText} onSave={() => void save()} reveal={editorReveal} autoFocus={autoFocus} />
           </Suspense>
         ) : null}
       </div>

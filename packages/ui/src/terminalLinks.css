@@ -1,4 +1,4 @@
-/* The menu a link in a terminal opens (TerminalLinkMenu): the URL and Copy, then where to open it. */
+/* The menu of a link in a terminal or the chat (LinkMenuPanel): the address or path and Copy, then what to do with it. */
 
 .context-menu.link-menu { width: 300px; }
 .link-menu .menu-item { align-items: center; }
@@ -15,3 +15,7 @@
 .link-menu-copy[data-copied="failed"] { color: var(--danger); }
 .link-menu-note { margin: 0; padding: 0 var(--space-4) var(--space-2); font-size: var(--text-2xs); color: var(--muted-foreground); }
 .link-menu-hint { flex: none; font-size: var(--text-2xs); color: var(--muted-foreground); }
+/* Where nothing hovers there is no Ctrl+click to name. */
+@media (hover: none) { .link-menu-hint { display: none; } }
+/* Phones: thumb-sized items. */
+@media (max-width: 720px) { .link-menu .menu-item { min-height: 44px; } .link-menu .menu-item.link-menu-copy { min-width: 44px; justify-content: center; } }

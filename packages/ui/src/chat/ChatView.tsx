@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Paperclip, Plus, X } from "lucide-react";
 import { AgentStatus, ChatRole, type Agent, type AgentChatState, type ChatOption, type AvenClient, type ChatImage, type ChatMessage } from "@aven/protocol";
 import { createPortal } from "react-dom";
@@ -34,14 +34,17 @@ import {
   settlePending,
   stepCounts,
   stepDiff,
+  stepFiles,
   stepParts,
   stepsTook,
+  targetParts,
   timer,
   typedOption,
   withoutImageMarks,
   withPanels,
   type Diff,
   type Pending,
+  type StepFile,
 } from "./model.js";
 import { imageFiles, MAX_IMAGES, prepareImage, useChatImage, type Attachment } from "./chatImages.js";
 import { setAgentView } from "./viewMode.js";
@@ -49,6 +52,7 @@ import { CommandRow, PanelRow, PanelRunRow, type PanelRun } from "./CommandRow.j
 import { useComposerMenus } from "./ComposerMenu.js";
 import { ContextRing } from "./ContextRing.js";
 import { commandAction } from "./composer.js";
+import { LinkedText, NamedFile } from "../fileLinks/FileLinks.js";
 import { useShownSession } from "../watching.js";
 import "./chat.css";
 
@@ -330,7 +334,11 @@ function MessageRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: Av
             ))}
           </div>
         ) : null}
-        {text ? <div className="chat-bubble">{text}</div> : null}
+        {text ? (
+          <div className="chat-bubble">
+            <LinkedText text={text} />
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -410,6 +418,8 @@ function StepRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenC
   const shellCmd = SHELL_TOOLS.test(t.name);
   const detail = Boolean(t.input || t.output || m.images.length);
   const img = m.images[0];
+  const rowId = useId();
+  const files = useMemo(() => stepFiles(t.name, t.input), [t.name, t.input]);
   let meta: ReactNode = null;
   if (t.failed) {
     const code = exitCode(t.output);
@@ -427,17 +437,32 @@ function StepRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenC
   } else if (img) {
     meta = <span className="chat-row-meta">{imageMeta(img.width, img.height)}</span>;
   }
+  const toggle = { type: "button", "aria-expanded": detail ? open : undefined, disabled: !detail, onClick: () => setOpen((o) => !o) } as const;
   return (
     <li className={`chat-row ${sub ? "sub" : ""} ${t.failed ? "bad" : ""}`}>
-      <button type="button" className="chat-row-line" aria-expanded={detail ? open : undefined} disabled={!detail} onClick={() => setOpen((o) => !o)}>
-        {sub ? (
-          <span className="chat-row-mark" aria-hidden>
-            <Icon icon={Bot} size={ICON.sm} />
+      {files.length ? (
+        // The file's name is a link of its own, so the row's button lies under it instead of around it.
+        <div className="chat-row-line has-file">
+          <button {...toggle} className="chat-row-open" aria-labelledby={rowId} />
+          <span className="chat-row-text" id={rowId}>
+            <span className="chat-row-verb">{p.verb}</span>{" "}
+            <span className={`chat-row-target ${p.code ? "code" : ""}`}>
+              {targetParts(p.target, files).map((x, i) => (x.file ? <NamedFile key={i} path={x.file.path} find={x.file.find}>{x.text}</NamedFile> : x.text))}
+            </span>
+            {meta ? <> {meta}</> : null}
           </span>
-        ) : null}
-        <span className="chat-row-verb">{p.verb}</span> <span className={`chat-row-target ${p.code ? "code" : ""}`}>{p.target}</span>
-        {meta ? <> {meta}</> : null}
-      </button>
+        </div>
+      ) : (
+        <button {...toggle} className="chat-row-line">
+          {sub ? (
+            <span className="chat-row-mark" aria-hidden>
+              <Icon icon={Bot} size={ICON.sm} />
+            </span>
+          ) : null}
+          <span className="chat-row-verb">{p.verb}</span> <span className={`chat-row-target ${p.code ? "code" : ""}`}>{p.target}</span>
+          {meta ? <> {meta}</> : null}
+        </button>
+      )}
       {open && detail ? (
         <div className="chat-row-detail">
           {m.images.length ? (
@@ -448,7 +473,7 @@ function StepRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenC
             </div>
           ) : null}
           {diff ? (
-            <DiffBlock diff={diff} label={`${t.summary}: changes`} />
+            <DiffBlock diff={diff} files={files} label={`${t.summary}: changes`} />
           ) : (shellCmd || pathOnly(t.input)) && !t.input.includes("\n") ? null : (
             <Call name={t.name} input={t.input} sub={sub} />
           )}
@@ -521,7 +546,7 @@ function Output({ name, text, failed, shell, sub = false }: { name: string; text
 }
 
 /** An edit as removed and added lines, tinted from the state colors (the diff tab's tints). */
-function DiffBlock({ diff, label }: { diff: Diff; label: string }) {
+function DiffBlock({ diff, files, label }: { diff: Diff; files: readonly StepFile[]; label: string }) {
   const [all, setAll] = useState(false);
   const max = 40;
   const lines = all ? diff.lines : diff.lines.slice(0, max);
@@ -534,7 +559,7 @@ function DiffBlock({ diff, label }: { diff: Diff; label: string }) {
               {l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}
             </span>
             <span className="visually-hidden">{l.kind === "add" ? "added: " : l.kind === "del" ? "removed: " : ""}</span>
-            {l.text || " "}
+            {l.kind === "file" ? <NamedFile path={l.text.trim()} find={files.find((f) => f.path === l.text.trim())?.find}>{l.text}</NamedFile> : l.text || " "}
           </div>
         ))}
       </div>

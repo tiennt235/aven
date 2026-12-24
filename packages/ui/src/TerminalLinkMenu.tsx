@@ -1,38 +1,24 @@
-import { useContext, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useContext, useRef, useState, type RefObject } from "react";
 import type { IBufferRange, Terminal } from "@xterm/xterm";
-import { AppWindow, Check, Copy, ExternalLink, Mail } from "lucide-react";
+import { AppWindow, ExternalLink, Mail } from "lucide-react";
 import { Icon, ICON } from "./icons.js";
-import { MenuItem, MenuPanel, MenuSeparator } from "./primitives/Menu.js";
+import { linkClickHint, LinkMenuPanel } from "./LinkMenuPanel.js";
+import { MenuItem } from "./primitives/Menu.js";
 import { useSettings } from "./settings.js";
 import { isLoopback } from "./store.js";
 import { TerminalEnvContext } from "./terminalPaste.js";
 import { urlLinkProvider } from "./terminalUrls.js";
 import { isOpenable, isWebUrl } from "./urls.js";
-import "./terminalLinks.css";
+
+export { linkClickHint, middleTruncate } from "./LinkMenuPanel.js";
 
 export type LinkTarget = "system" | "aven";
-
-/** "https://example.com/a/very/long/path" → "https://example.c…/long/path": the start and the end stay. */
-export function middleTruncate(s: string, max: number): string {
-  if (s.length <= max) return s;
-  const head = Math.ceil((max - 1) * 0.6);
-  const tail = max - 1 - head;
-  return `${s.slice(0, head)}…${s.slice(s.length - tail)}`;
-}
-
-const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
-/** The modifier that skips the menu, as the platform writes it. */
-export const linkClickHint = isMac ? "⌘-click" : "Ctrl+click";
-
-const WIDTH = 300;
 
 /**
  * The menu a terminal link opens at the link: the URL (middle-truncated,
  * whole in its tooltip) with Copy, then Open in browser and Open in Aven.
  * The item Cmd/Ctrl+click picks (Settings › openUrlsIn) carries that hint.
- * A menu (MenuPanel): focus goes to that item, Up/Down move, Escape,
- * Tab or a click outside close it and focus goes back to the terminal.
+ * The panel, its focus and its keys are LinkMenuPanel's.
  */
 export function TerminalLinkMenu({
   url,
@@ -62,57 +48,23 @@ export function TerminalLinkMenu({
   onCopy: () => Promise<void>;
   onClose: () => void;
 }) {
-  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
-  // Focus starts on the item Cmd/Ctrl+click picks, so Enter does the same
-  // (MenuPanel's own effect, which focuses the first item, ran before this one).
-  useEffect(() => document.querySelector<HTMLElement>(".link-menu [data-primary]")?.focus(), []);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(null), 1600);
-    return () => clearTimeout(t);
-  }, [copied]);
   const web = isWebUrl(url);
-  const vw = globalThis.innerWidth || 1024;
-  const vh = globalThis.innerHeight || 768;
-  const left = Math.max(4, Math.min(x, vw - WIDTH - 4));
-  const style: CSSProperties = y > vh - 170 ? { left, top: "auto", bottom: Math.max(4, vh - rowTop + 2) } : { left, top: y + 2 };
   const port = forwardFrom ? portOf(url) : null;
   const hint = <span className="link-menu-hint">{linkClickHint}</span>;
 
-  return createPortal(
-    <MenuPanel label="Link" onClose={onClose} className="context-menu link-menu" style={style}>
-      <div className="link-menu-head">
-        <span className="link-menu-url" title={url}>
-          {middleTruncate(url, 40)}
-        </span>
-        <MenuItem
-          className="link-menu-copy"
-          aria-label={copied === "yes" ? "Copied" : "Copy link"}
-          title={copied ? undefined : "Copy link"}
-          data-copied={copied ?? undefined}
-          onClick={() =>
-            // A clipboard that is missing (an insecure origin) throws at once: still a failure to show.
-            void Promise.resolve()
-              .then(onCopy)
-              .then(
-              () => setCopied("yes"),
-              () => setCopied("failed"),
-            )
-          }
-        >
-          <Icon icon={copied === "yes" ? Check : Copy} size={ICON.sm} />
-          {copied ? <span>{copied === "yes" ? "Copied" : "Not copied"}</span> : null}
-        </MenuItem>
-      </div>
-      <span className="sr-only" role="status">
-        {copied === "yes" ? "Copied" : copied === "failed" ? "Could not copy the link" : ""}
-      </span>
-      {forwardFrom && port ? (
-        <p className="link-menu-note">
-          Opening forwards port {port} from {forwardFrom}
-        </p>
-      ) : null}
-      <MenuSeparator />
+  return (
+    <LinkMenuPanel
+      label="Link"
+      text={url}
+      copyLabel="Copy link"
+      copyFailed="Could not copy the link"
+      note={forwardFrom && port ? `Opening forwards port ${port} from ${forwardFrom}` : null}
+      x={x}
+      y={y}
+      rowTop={rowTop}
+      onCopy={onCopy}
+      onClose={onClose}
+    >
       <MenuItem data-primary={primary === "system" || !web || !canOpenInAven ? "" : undefined} onClick={() => onOpen("system")}>
         <Icon icon={web ? ExternalLink : Mail} size={ICON.sm} />
         <span className="grow">{web ? "Open in browser" : "Open in mail app"}</span>
@@ -125,8 +77,7 @@ export function TerminalLinkMenu({
           {primary === "aven" ? hint : null}
         </MenuItem>
       ) : null}
-    </MenuPanel>,
-    document.body,
+    </LinkMenuPanel>
   );
 }
 
@@ -206,7 +157,7 @@ export function useLinkMenu(term: RefObject<Terminal | null>, sessionId: string,
 }
 
 /** Where the menu goes: under the link's first cell on the clicked row, else under the pointer. */
-function linkPoint(t: Terminal | null, e: MouseEvent, range: IBufferRange): { x: number; y: number; rowTop: number } {
+export function linkPoint(t: Terminal | null, e: MouseEvent, range: IBufferRange): { x: number; y: number; rowTop: number } {
   const screen = t?.element?.querySelector(".xterm-screen")?.getBoundingClientRect();
   if (!t || !screen || screen.height === 0 || t.rows === 0) return { x: e.clientX, y: e.clientY + 8, rowTop: e.clientY - 8 };
   const cw = screen.width / t.cols;

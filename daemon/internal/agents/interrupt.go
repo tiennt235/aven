@@ -87,7 +87,14 @@ type turnWatch struct {
 	path   string
 	size   int64
 	marker time.Time
+	// An interrupted turn's message is looked for in the input line until
+	// then (zero: not).
+	backUntil time.Time
 }
+
+// takenBackWait is how long after an interrupt Claude Code may take to put
+// the message back on screen and to record it as its last prompt.
+const takenBackWait = 10 * time.Second
 
 // checkInterrupt moves agent id to IDLE once its running turn has been
 // found stopped twice in a row.
@@ -95,8 +102,12 @@ func (s *Service) checkInterrupt(ctx context.Context, id, sess string, w *turnWa
 	t := s.turnOf(id)
 	if t.started.IsZero() {
 		w.seen = turn{}
+		if !w.backUntil.IsZero() {
+			s.findTakenBack(ctx, id, sess, w)
+		}
 		return
 	}
+	w.backUntil = time.Time{}
 	a, err := s.Get(ctx, id)
 	if err != nil || a.SessionId != sess || !busy(a.Status) {
 		w.seen = turn{}
@@ -130,25 +141,37 @@ func (s *Service) checkInterrupt(ctx context.Context, id, sess string, w *turnWa
 		s.flagMu.Unlock()
 	})
 	if stopped && !w.interruptedAt(a.TranscriptPath).After(t.started) {
-		s.markTakenBack(a)
+		w.backUntil = s.now().Add(takenBackWait)
+		s.findTakenBack(ctx, id, sess, w)
+	}
+}
+
+// findTakenBack marks the message of an interrupted turn as a draft once
+// the screen shows it in the input line.
+func (s *Service) findTakenBack(ctx context.Context, id, sess string, w *turnWatch) {
+	a, err := s.Get(ctx, id)
+	if err != nil || a.SessionId != sess || a.StatusDetail != InterruptedDetail || s.now().After(w.backUntil) || s.markTakenBack(a) {
+		w.backUntil = time.Time{}
 	}
 }
 
 // markTakenBack: Claude Code puts a message interrupted before any reply
 // back in its input line. When the screen shows it there, the terminal
 // holds a draft, which nothing may type after.
-func (s *Service) markTakenBack(a *avenv1.Agent) {
+func (s *Service) markTakenBack(a *avenv1.Agent) bool {
 	t, ok := s.terms.(interface {
 		Screen(id string, scrollback int) (sessions.Screen, error)
 		MarkDraft(id string)
 	})
 	if !ok {
-		return
+		return true // nothing to look at
 	}
-	prompt := lastPrompt(readTail(a.TranscriptPath, transcriptTail))
-	if sc, err := t.Screen(a.SessionId, 0); err == nil && inputHolds(sc.Text, prompt) {
+	recorded, sent := lastPrompts(readTail(a.TranscriptPath, transcriptTail))
+	if sc, err := t.Screen(a.SessionId, 0); err == nil && (inputHolds(sc.Text, sent) || inputHolds(sc.Text, recorded)) {
 		t.MarkDraft(a.SessionId)
+		return true
 	}
+	return false
 }
 
 // inputHolds reports whether Claude Code's input line starts with prompt,
@@ -281,23 +304,37 @@ func interruptMarker(b []byte) time.Time {
 	return at
 }
 
-// lastPrompt is the prompt Claude Code last recorded as sent (a
-// last-prompt record) in b.
-func lastPrompt(b []byte) string {
-	out := ""
+var pastedTagRE = regexp.MustCompile(`</?pasted_content(?: id="[^"]*")?>`)
+
+// lastPrompts are the prompt Claude Code last recorded as such (a
+// last-prompt record) in b, and the last message the user sent. It may
+// write the first only some time after an interrupt; until then that is
+// the prompt before.
+func lastPrompts(b []byte) (recorded, sent string) {
 	for line := range bytes.Lines(b) {
-		if !bytes.Contains(line, []byte(`"lastPrompt"`)) {
+		var rec struct {
+			Type         string `json:"type"`
+			LastPrompt   string `json:"lastPrompt"`
+			PromptSource string `json:"promptSource"`
+			IsMeta       bool   `json:"isMeta"`
+			IsSidechain  bool   `json:"isSidechain"`
+			Message      struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if !bytes.Contains(line, []byte(`"lastPrompt"`)) && !bytes.Contains(line, []byte(`"promptSource"`)) || json.Unmarshal(line, &rec) != nil {
 			continue
 		}
-		var rec struct {
-			Type       string `json:"type"`
-			LastPrompt string `json:"lastPrompt"`
-		}
-		if json.Unmarshal(line, &rec) == nil && rec.Type == "last-prompt" {
-			out = rec.LastPrompt
+		switch {
+		case rec.Type == "last-prompt":
+			recorded = rec.LastPrompt
+		case rec.Type == "user" && !rec.IsMeta && !rec.IsSidechain && rec.PromptSource != "" && rec.PromptSource != "system":
+			if t := assistantText(rec.Message.Content); t != "" {
+				sent = pastedTagRE.ReplaceAllString(t, "")
+			}
 		}
 	}
-	return out
+	return recorded, sent
 }
 
 // readTail returns the last max bytes of the file at path; nil when it

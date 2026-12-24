@@ -34,7 +34,14 @@ type takenBack struct {
 	gen   uint64
 	input avenv1.TakenBackInput
 	read  time.Time // when the screen was last read for input
+	since time.Time // when it was found taken back
+	draft bool      // the draft flag last seen
 }
+
+// unmarkedWait is how long the input line is looked at for a message taken
+// back that is not marked as a draft: Claude Code may draw it, or record
+// it, later than the agents service looks.
+const unmarkedWait = 15 * time.Second
 
 // takenBack sets the state's taken_back fields; st.Draft is set already.
 func (w *watch) takenBack(st *avenv1.AgentChatState) {
@@ -55,12 +62,17 @@ func (w *watch) takenBack(st *avenv1.AgentChatState) {
 		return
 	}
 	if w.taken.msg == nil || w.taken.gen != gen || w.taken.msg.GetIndex() != m.GetIndex() {
-		w.taken = takenBack{gen: gen}
+		w.taken = takenBack{gen: gen, since: time.Now()}
 	}
 	w.taken.msg = m
 	i := m.GetIndex()
 	st.TakenBackIndex = &i
-	if !st.Draft || st.Status != avenv1.AgentStatus_AGENT_STATUS_IDLE {
+	if w.taken.draft && !st.Draft {
+		// Cleared or sent since: what was read before no longer holds.
+		w.taken.input, w.taken.read = avenv1.TakenBackInput_TAKEN_BACK_INPUT_UNSPECIFIED, time.Time{}
+	}
+	w.taken.draft = st.Draft
+	if st.SessionId == "" || st.Status != avenv1.AgentStatus_AGENT_STATUS_IDLE || !st.Draft && time.Since(w.taken.since) > unmarkedWait {
 		w.taken.input, w.taken.read = avenv1.TakenBackInput_TAKEN_BACK_INPUT_UNSPECIFIED, time.Time{}
 		return
 	}
@@ -69,6 +81,10 @@ func (w *watch) takenBack(st *avenv1.AgentChatState) {
 		if sc, err := w.s.terms.Screen(st.SessionId, 0); err == nil {
 			w.taken.input = inputOf(sc.Text, m)
 		}
+	}
+	if w.taken.input != avenv1.TakenBackInput_TAKEN_BACK_INPUT_UNSPECIFIED && !st.Draft {
+		w.s.terms.MarkDraft(st.SessionId)
+		st.Draft, w.taken.draft = true, true
 	}
 	st.TakenBackInput = w.taken.input
 }

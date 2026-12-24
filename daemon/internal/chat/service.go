@@ -32,7 +32,9 @@ type Terminals interface {
 	SubmitUser(id string, text []byte) error
 	WriteUser(id string, data []byte) error
 	SubmitPastes(id string, pastes []string, text []byte) error
-	// ClearDraft: the input line was cleared (takeback.go).
+	// The input line holds a message Claude Code put back, or was cleared
+	// of it (takeback.go).
+	MarkDraft(id string)
 	ClearDraft(id string)
 }
 

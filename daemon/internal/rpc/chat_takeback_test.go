@@ -8,6 +8,9 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/chat"
+	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
 const (
@@ -80,6 +83,40 @@ func TestTakeBackAgentChat(t *testing.T) {
 	fr := nextChat(t, c, id)
 	if !fr.Replace || len(fr.Messages) != 1 || fr.Messages[0].Text != "say hi" {
 		t.Fatalf("after the next message: %v", fr)
+	}
+}
+
+// The second message of a session whose first was stopped too, in an input
+// line no one marked as a draft yet and drawn after the agent turned idle:
+// the watch finds it, marks it and offers it.
+func TestWatchFindsUnmarkedTakenBack(t *testing.T) {
+	a := interruptedClaude(t, "agt_1")
+	stopped := `{"parentUuid":null,"type":"user","uuid":"u1","message":{"role":"user","content":"Run: sleep 60"}}` + "\n" +
+		`{"parentUuid":"u1","type":"user","uuid":"i1","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}` + "\n" +
+		`{"parentUuid":"i1","type":"user","uuid":"u2","message":{"role":"user","content":"say QUICKSTOP"}}` + "\n"
+	if err := os.WriteFile(a.TranscriptPath, []byte(stopped), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reads := 0
+	terms := &chatTerms{onRead: func() string {
+		if reads++; reads == 1 {
+			return emptyIn
+		}
+		return takenIn
+	}}
+	bus := events.New()
+	srv := rpc.NewTestServer(t)
+	chat.New(&chatAgents{m: map[string]*avenv1.Agent{a.Id: a}}, terms, bus, chat.Options{Poll: 10 * time.Millisecond, ModeStep: 5 * time.Millisecond, ScreenEvery: 20 * time.Millisecond}).Register(srv)
+	c := rpc.StartDeviceTest(t, srv, rpc.Origin{Remote: true, DeviceID: "dev_1", Address: "100.64.0.2"})
+	id := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAgentChat{WatchAgentChat: &avenv1.WatchAgentChatRequest{AgentId: "agt_1"}}})
+	if st := nextChat(t, c, id).State; st.GetTakenBackIndex() != 2 || st.Draft || st.TakenBackInput != avenv1.TakenBackInput_TAKEN_BACK_INPUT_UNSPECIFIED {
+		t.Fatalf("first state %v", st)
+	}
+	if st := nextChat(t, c, id).State; st.GetTakenBackIndex() != 2 || !st.Draft || st.TakenBackInput != avenv1.TakenBackInput_TAKEN_BACK_INPUT_TEXT {
+		t.Fatalf("state once drawn %v", st)
+	}
+	if _, draft, _ := terms.UserInput(a.SessionId); !draft {
+		t.Fatal("not marked as a draft")
 	}
 }
 

@@ -120,6 +120,12 @@ func (f *chatTerms) UserInput(string) (time.Time, bool, error) {
 	return time.Time{}, f.draft, nil
 }
 
+func (f *chatTerms) MarkDraft(string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.draft = true
+}
+
 func (f *chatTerms) ClearDraft(string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -13,7 +13,8 @@ declare global {
 
 // macOS windows use an inset title bar (traffic lights over the sidebar):
 // styles.css leaves room for them only when this is set.
-if (/Mac/i.test(navigator.platform)) document.documentElement.dataset.titlebar = "inset";
+const mac = /Mac/i.test(navigator.platform);
+if (mac) document.documentElement.dataset.titlebar = "inset";
 
 const connection = bridgeConnection(window.aven);
 window.aven.onRedrawTerminals(() => redrawTerminals());
@@ -34,6 +35,7 @@ createRoot(document.getElementById("root")!).render(
       updates={window.aven.updates}
       daemonHost={window.aven.daemon}
       themeHost={{ ...window.aven.themes, folder: themesFolder }}
+      {...(mac ? { osNotifications: window.aven.notifications } : {})}
       localClient
     />
   </StrictMode>,

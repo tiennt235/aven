@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AgentStatus } from "@aven/protocol";
 import { App } from "../../index.js";
+import type { OsNotificationEvent, OsNotificationsHost } from "../../osNotify/index.js";
 import type { DaemonHost, DaemonNotice, UpdatesHost, UpdateState, UpdateView } from "../../updates/index.js";
 import "../../styles.css";
 import { fakeConnection } from "../fakeDaemon.js";
@@ -270,6 +271,20 @@ const updateParam = params.get("update");
 let updateView: UpdateView = { status: { state: "idle" }, currentVersion: "0.3.0", channel: "prerelease", auto: true, lastChecked: null };
 const updateSubs = new Set<(v: UpdateView) => void>();
 const setUpdate = (status: UpdateState) => ((updateView = { ...updateView, status }), updateSubs.forEach((cb) => cb(updateView)));
+// ?notify: Settings › Notifications as in the macOS app; ?notify=refused: macOS answers a test with a refusal.
+const osSubs = new Set<(e: OsNotificationEvent) => void>();
+const osNotifications: OsNotificationsHost | undefined = params.has("notify")
+  ? {
+      show: (n) => {
+        console.info("notification", n);
+        if (params.get("notify") === "refused") osSubs.forEach((cb) => cb({ type: "failed", id: n.id, message: "UNErrorDomain error 1." }));
+      },
+      withdraw: (ids) => console.info("withdrawn", ids),
+      setBadge: (n) => console.info("badge", n),
+      openSettings: () => {},
+      onEvent: (cb) => (osSubs.add(cb), () => void osSubs.delete(cb)),
+    }
+  : undefined;
 const updates: UpdatesHost | undefined = updateParam
   ? {
       send: (c) => console.log("update command", c),
@@ -365,6 +380,7 @@ createRoot(document.getElementById("root")!).render(
       localClient={!params.has("web")}
       updates={updates}
       daemonHost={daemonHost}
+      {...(osNotifications ? { osNotifications } : {})}
     />
   </StrictMode>,
 );

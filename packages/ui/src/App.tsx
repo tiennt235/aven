@@ -11,6 +11,7 @@ import { isBot, runningBots } from "./bots/bots.js";
 import { Inbox } from "./Inbox.js";
 import type { NoticeTarget } from "./notifications.js";
 import { useNotifications } from "./useNotifications.js";
+import { useOsNotifications, type OsNotificationsHost } from "./osNotify/index.js";
 import { QuickCreateMenu, useQuickCreate } from "./create/QuickCreate.js";
 import { CommandPalette } from "./palette/CommandPalette.js";
 import { PaletteButton } from "./palette/PaletteButton.js";
@@ -107,6 +108,8 @@ export interface AppProps {
   updates?: UpdatesHost;
   /** The desktop shell's check of the background service's version after an update. */
   daemonHost?: DaemonHost;
+  /** System notifications and the Dock count (desktop on macOS). */
+  osNotifications?: OsNotificationsHost;
   /** Opens DevTools websockets to headless browsers; tests and the harness pass a fake. */
   cdpSocket?: CdpSocketFactory;
   /**
@@ -145,6 +148,7 @@ export function App({
   browserHost,
   updates,
   daemonHost,
+  osNotifications,
   cdpSocket = browserSocket,
   localClient = false,
   themeHost,
@@ -385,6 +389,18 @@ export function App({
     // The copy may have been cleared from the list since.
     if (hostState.transfers.has(t.transferId)) nav.setTransfersOpen(true);
   };
+  /** Bumped to open the inbox. */
+  const [inboxRequest, setInboxRequest] = useState(0);
+  const osNotify = useOsNotifications({
+    host: osNotifications,
+    inbox,
+    machineLabel: hostState.machines.size > 0 ? machineLabel : null,
+    onOpen: openNotice,
+    onOpenInbox: () => {
+      if (nav.narrow) nav.setDrawerOpen(true);
+      setInboxRequest((n) => n + 1);
+    },
+  });
 
   // A machine that was removed: back to the host.
   useEffect(() => {
@@ -1136,7 +1152,7 @@ export function App({
             <AssistantButton store={assistant} />
           </>
         }
-        inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} />}
+        inbox={<Inbox inbox={inbox} machineLabel={machineLabel} showMachine={hostState.machines.size > 0} onOpen={openNotice} openRequest={inboxRequest} />}
         onCopyPath={copyUrl}
         onDeleteWorktree={(w) => setDeleting({ machine, worktreeId: w.id })}
         onRemoveProject={(p) => setRemovingProject({ machine, projectId: p.id })}
@@ -1237,6 +1253,7 @@ export function App({
                 jumpTo={view.section ? { section: view.section, seq: view.seq ?? 0 } : undefined}
                 updates={updates}
                 updateView={updateView}
+                osNotifications={osNotify}
                 daemonWaiting={daemonHost ? <DaemonWaiting host={daemonHost} notice={daemonNotice} /> : undefined}
               />
             ) : view.kind === "knowledge" ? (

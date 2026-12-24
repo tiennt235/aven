@@ -4,6 +4,7 @@ import type { PickDirectory } from "./forms.js";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { InstantSettings } from "./instant/InstantSettings.js";
 import { VaultSettings } from "./knowledge/index.js";
+import { NotificationSettings, type OsNotificationsControl } from "./osNotify/index.js";
 import { EmptyState, ErrorState } from "./primitives/States.js";
 import { setSetting, useSettings, type CloseRunningTab } from "./settings.js";
 import { ShortcutMap } from "./ShortcutMap.js";
@@ -33,6 +34,7 @@ export function SettingsView({
   updates,
   updateView,
   daemonWaiting,
+  osNotifications = null,
 }: {
   hostState: StoreState;
   /** This client talks to the host daemon over its local socket (desktop), not through remote access. */
@@ -60,6 +62,8 @@ export function SettingsView({
   updateView?: UpdateView | null;
   /** Settings › Updates: the old background service waiting for its sessions to end (desktop). */
   daemonWaiting?: ReactNode;
+  /** Settings › Notifications: the desktop shell's system notifications (macOS). */
+  osNotifications?: OsNotificationsControl | null;
 }) {
   const settings = useSettings();
   const info = hostState.info;
@@ -163,18 +167,7 @@ export function SettingsView({
     {
       id: "notifications",
       title: "Notifications",
-      body: (
-        <>
-          <label className="setting setting-check">
-            <input type="checkbox" checked={settings.notifyChildFinished} onChange={(e) => setSetting("notifyChildFinished", e.target.checked)} />
-            <span>Notify when agent-opened sessions finish</span>
-          </label>
-          <p className="quiet">
-            Sessions another agent opened (workers, helpers) always notify when they need input or fail. Off: their finished turns stay
-            quiet, since the agent that opened them reads the result. Saved on this device.
-          </p>
-        </>
-      ),
+      body: <NotificationSettings os={osNotifications} />,
     },
     {
       id: "instant-sessions",

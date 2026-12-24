@@ -1382,7 +1382,14 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 /* Actions that belong to a section's fields: a row of real buttons under them, not links in the help. */
 .settings .setting-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-5); }
 .settings .setting-actions .btn { display: inline-flex; align-items: center; gap: var(--space-3); }
-.settings .setting-actions + .quiet { margin-top: var(--space-3); }
+.settings .setting-actions + .quiet, .settings .setting-actions + .form-error { margin-top: var(--space-3); }
+/* Options that belong to the checkbox above them: indented to its label, dimmed with it. */
+.settings .setting-sub { padding-left: var(--space-7); }
+.settings .setting-sub > .setting:not(.setting-check) { margin-top: var(--space-5); }
+.settings .setting-sub > .setting:not(.setting-check) > :first-child { width: calc(var(--setting-label-w) - var(--space-7)); }
+.settings .setting-sub.off > .setting > span { color: var(--muted-foreground); }
+.settings .notification-settings > .setting-check:first-child { margin-top: 0; }
+.settings .notification-settings > .setting-check:not(:first-child) { margin-top: var(--space-7); }
 /* Technical detail the user rarely needs (a GPU string): folded under "Details". */
 .settings .setting-details { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--muted-foreground); }
 .settings .setting-details > summary { width: fit-content; cursor: pointer; line-height: 24px; }

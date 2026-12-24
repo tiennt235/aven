@@ -30,12 +30,20 @@ export function useNotifications(fleet: Fleet) {
   // Collapsing replaces only unread rows: the updater reads the latest marks.
   const readRef = useRef(read);
   readRef.current = read;
-  const merge = useCallback(
-    (fresh: readonly Notice[], answered: readonly string[] = []) => setNotices((l) => addNotices(dropAnswered(l, answered), fresh, (n) => isUnread(n, readRef.current))),
-    [],
-  );
+  const freshSubs = useRef(new Set<(fresh: readonly Notice[]) => void>());
+  const merge = useCallback((fresh: readonly Notice[], answered: readonly string[] = []) => {
+    setNotices((l) => addNotices(dropAnswered(l, answered), fresh, (n) => isUnread(n, readRef.current)));
+    const seen = new Set(noticesRef.current.map((n) => n.id));
+    const news = fresh.filter((n) => !seen.has(n.id));
+    if (news.length > 0) freshSubs.current.forEach((cb) => cb(news));
+  }, []);
   const noticesRef = useRef(notices);
   noticesRef.current = notices;
+  /** Called with notices as they arrive, once each and together when they came together (system notifications). */
+  const onFresh = useCallback((cb: (fresh: readonly Notice[]) => void) => {
+    freshSubs.current.add(cb);
+    return () => void freshSubs.current.delete(cb);
+  }, []);
 
   useEffect(() => {
     let prev = new Map<string, StoreState>(fleet.entries().map((e) => [e.id, e.state]));
@@ -78,7 +86,7 @@ export function useNotifications(fleet: Fleet) {
   /** Notices that do not come from a store change (the assistant's finished runs). */
   const add = merge;
 
-  return { notices, unread, isUnread: (n: Notice) => isUnread(n, read), markRead, markAllRead, add };
+  return { notices, unread, isUnread: (n: Notice) => isUnread(n, read), markRead, markAllRead, add, onFresh };
 }
 
 export type Notifications = ReturnType<typeof useNotifications>;

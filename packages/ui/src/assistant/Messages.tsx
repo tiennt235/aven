@@ -11,6 +11,8 @@ import { isThemeAction, themeProposal } from "../theme/proposal.js";
 import { ThemeSwatch } from "../theme/ThemeSwatch.js";
 import { KindIcon } from "../kinds/kindIcons.js";
 import { kindLabel } from "../kinds/kindLabel.js";
+import { useFileLinks, useLinkHandlers, useResolved } from "../fileLinks/FileLinks.js";
+import { htmlPaths, linkHtml } from "../fileLinks/html.js";
 import { firstLines, isProfileAction, permissionText, profileProposal, type ProfileProposal } from "./profileProposal.js";
 
 type Render = (md: string) => string;
@@ -30,8 +32,24 @@ export function ReplyMarkdown({ text, onOpenLink, onOpenUrl }: { text: string; o
       live = false;
     };
   }, []);
-  const html = useMemo(() => (render ? restrictLinks(render(appLinksThrough(text))) : null), [render, text]);
+  // File paths that exist become links where the app can open them (fileLinks/; not in the assistant).
+  const files = useFileLinks() !== null;
+  const raw = useMemo(() => (render ? render(appLinksThrough(text)) : null), [render, text]);
+  const paths = useMemo(() => (files && raw !== null ? htmlPaths(raw) : []), [files, raw]);
+  const lookup = useResolved(paths);
+  const known = paths.map((p) => lookup(p)?.path ?? "").join("\n");
+  const { html, targets } = useMemo(() => {
+    if (raw === null) return { html: null, targets: [] };
+    const linked = known.trim() ? linkHtml(raw, lookup) : { html: raw, targets: [] };
+    return { html: restrictLinks(linked.html), targets: linked.targets };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [raw, known]);
+  const onFile = useLinkHandlers((e) => {
+    const n = (e.target as Element).closest?.("[data-file]")?.getAttribute("data-file");
+    return n ? targets[Number(n)] : null;
+  });
   const click = (e: MouseEvent<HTMLDivElement>) => {
+    onFile.onClick(e);
     const a = (e.target as HTMLElement).closest?.("a");
     if (!a) return;
     e.preventDefault();
@@ -41,7 +59,7 @@ export function ReplyMarkdown({ text, onOpenLink, onOpenUrl }: { text: string; o
     else if (/^https?:\/\//i.test(href)) onOpenUrl(href);
   };
   if (html === null) return <div className="asst-md asst-plain">{text}</div>;
-  return <div className="asst-md markdown-body" onClick={click} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div className="asst-md markdown-body" onClick={click} onKeyDown={onFile.onKeyDown} onContextMenu={onFile.onContextMenu} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 /** The muted line for a turn's tool calls, expandable to the calls themselves. */

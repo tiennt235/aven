@@ -10,7 +10,10 @@ import { AgentStatus, SessionEndReason, type Agent, type Project, type Session, 
 import { hideTab, mainAgentSession, showTab, useHiddenTabs } from "./hiddenTabs.js";
 import { useSettings } from "./settings.js";
 import { CloseRunningDialog } from "./CloseRunningDialog.js";
-import type { FileTab, FileTabs } from "./fileTabs.js";
+import { diffKey, type DiffSpec } from "./changes/model.js";
+import { FileLinksProvider, type FileLinkActions } from "./fileLinks/FileLinks.js";
+import { resolverFor } from "./fileLinks/resolver.js";
+import type { FileTab, FileTabs, OpenOptions } from "./fileTabs.js";
 import type { FileControl } from "./FileViewer.js";
 import { baseName } from "./files.js";
 import { fileIcon } from "./filetree/fileIcons.js";
@@ -40,6 +43,7 @@ import {
   canMoveToward,
   closeGroup,
   fileKey,
+  openBeside,
   focus,
   focusedGroup,
   focusedTab,
@@ -57,6 +61,13 @@ import {
   type Space,
   type TabKey,
 } from "./layout/tree.js";
+
+export interface WorktreeFileLinks extends Pick<FileLinkActions, "reveal" | "system" | "copy" | "toast"> {
+  /** Adds (or fronts) a file tab. */
+  open: (path: string, how: OpenOptions) => void;
+  /** The file's uncommitted change, null when it has none or they are not known. */
+  changeOf: (path: string) => DiffSpec | null;
+}
 
 /**
  * A worktree: a tab per terminal session and file in tab groups (split
@@ -82,6 +93,7 @@ export function WorktreeView({
   fileTabs,
   fileActions,
   renderFile,
+  fileLinks,
   layoutKey,
   onOpenElsewhere,
   machine,
@@ -118,6 +130,8 @@ export function WorktreeView({
   };
   /** The viewer of one file tab; visible is false while another tab is in front. */
   renderFile?: (tab: FileTab, visible: boolean, control: (c: FileControl | null) => void) => ReactNode;
+  /** What a file link in a chat or terminal here can do; without it paths are plain text. */
+  fileLinks?: WorktreeFileLinks;
   /** Where the tab-group layout is kept: `<machine>/<worktree id>`. */
   layoutKey?: string;
   /** Open a session in another worktree of the project (a saved agent started there). */
@@ -757,6 +771,42 @@ export function WorktreeView({
     </div>
   );
 
+  /** File links of one session's chat and terminal (fileLinks/): a file opens beside that session, so it stays in view. */
+  const withFileLinks = (s: Session, children: ReactNode) => {
+    if (!fileLinks) return children;
+    const beside = (path: string, how: OpenOptions) => {
+      fileLinks.open(path, how);
+      update((l) => openBeside(l, fileKey(path), sessionKey(s.id), narrow ? undefined : space));
+    };
+    const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
+    return (
+      <FileLinksProvider
+        resolver={state.client ? resolverFor(state.client, worktree.path, agent?.cwd || s.cwd || worktree.path) : null}
+        revision={String(agent?.status ?? "")}
+        actions={{
+          root: worktree.path,
+          open: (t, keyboard) =>
+            beside(t.path, {
+              preview: true,
+              focus: keyboard,
+              ...(t.line ? { line: t.line, column: t.column || 1 } : {}),
+              link: { endLine: t.endLine ?? 0, find: t.find },
+            }),
+          reveal: fileLinks.reveal,
+          changes: (path) => {
+            const spec = fileLinks.changeOf(path);
+            return spec ? () => beside(diffKey(spec), { preview: true, diff: spec }) : null;
+          },
+          system: fileLinks.system,
+          copy: fileLinks.copy,
+          toast: fileLinks.toast,
+        }}
+      >
+        {children}
+      </FileLinksProvider>
+    );
+  };
+
   const panes: PaneSpec[] = [
     ...sessions.map((s) => ({
       key: sessionKey(s.id),
@@ -764,7 +814,8 @@ export function WorktreeView({
         const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
         const chat = chatOn(s);
         const switchable = Boolean(agent && chatSupported(agent.kind));
-        return (
+        return withFileLinks(
+          s,
           <>
             <TerminalPane
               client={state.client}
@@ -778,7 +829,7 @@ export function WorktreeView({
             {agent && switchable ? (
               <ChatView client={state.client} agent={agent} visible={shownView && visible && chat} focusOnShow={shownView && focused} agentLabel={agentName(agent)} />
             ) : null}
-          </>
+          </>,
         );
       },
     })),

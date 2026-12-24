@@ -59,7 +59,21 @@ export default function CodeEditor({ path, value, language, onChange, onSave, re
   useEffect(() => {
     const ed = editor.current;
     if (!ed || !reveal) return;
-    const { line, column, length } = reveal;
+    const { line, column, length, markTo } = reveal;
+    if (markTo) {
+      const last = ed.getModel()?.getLineCount() ?? 0;
+      // The file is shorter now: nothing to point at.
+      if (line > last) return;
+      const range = new monaco.Range(line, 1, Math.min(Math.max(line, markTo), last), 1);
+      ed.setPosition({ lineNumber: line, column });
+      ed.revealRangeInCenter(range);
+      const mark = ed.createDecorationsCollection([{ range, options: { isWholeLine: true, className: "code-line-mark" } }]);
+      const subs = [ed.onMouseDown(() => mark.clear()), ed.onKeyDown(() => mark.clear()), ed.onDidChangeModelContent(() => mark.clear())];
+      return () => {
+        mark.clear();
+        for (const s of subs) s.dispose();
+      };
+    }
     ed.setSelection(new monaco.Range(line, column, line, column + length));
     ed.revealRangeInCenterIfOutsideViewport(new monaco.Range(line, column, line, column + length));
     // eslint-disable-next-line react-hooks/exhaustive-deps

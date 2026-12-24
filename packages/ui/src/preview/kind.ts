@@ -215,8 +215,8 @@ export function previewOf(path: string): "markdown" | "svg" | "table" | null {
 }
 
 /** Names that are programs or scripts: the desktop never opens them with the system (it would run them). */
-export function isProgram(path: string, t: FileType): boolean {
-  if (t.group === "program") return true;
+export function isProgram(path: string, t: FileType | null): boolean {
+  if (t?.group === "program") return true;
   const e = extOf(path);
   return ["exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "jar", "app", "command", "sh", "bash", "zsh", "py", "rb", "pl", "js", "mjs", "workflow", "terminal", "url", "webloc", "desktop", "lnk"].includes(e) || baseName(path).toLowerCase().endsWith(".appimage");
 }

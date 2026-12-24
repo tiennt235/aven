@@ -218,6 +218,61 @@ export function stepDiff(name: string, input: string): Diff | null {
   return null;
 }
 
+/** A file a step read or changed: its path as the CLI gave it, and the lines the step added first. */
+export interface StepFile {
+  path: string;
+  find?: string | undefined;
+}
+
+const PATH_TOOLS = new Set(["Read", "Edit", "MultiEdit", "Write", "NotebookEdit", "LS", "view_image"]);
+/** Lines of an edit to look for in the file. */
+const FIND_LINES = 12;
+
+/** The first run of added lines, else (only removals) nothing: where the step's edit is in the file. */
+function firstAdded(lines: readonly DiffLine[]): string | undefined {
+  const from = lines.findIndex((l) => l.kind === "add" && l.text.trim());
+  if (from < 0) return undefined;
+  const rest = lines.slice(from);
+  const n = rest.findIndex((l) => l.kind !== "add");
+  return rest
+    .slice(0, Math.min(n < 0 ? rest.length : n, FIND_LINES))
+    .map((l) => l.text)
+    .join("\n");
+}
+
+/** The files a step names, from its input (chat/tools.go writes the path first; a patch names each file). */
+export function stepFiles(name: string, input: string): StepFile[] {
+  if (name === "apply_patch") {
+    const lines = stepDiff(name, input)!.lines;
+    return lines.flatMap((l, i) => {
+      if (l.kind !== "file") return [];
+      const rest = lines.slice(i + 1);
+      const end = rest.findIndex((x) => x.kind === "file");
+      return [{ path: l.text.trim(), find: firstAdded(end < 0 ? rest : rest.slice(0, end)) }];
+    });
+  }
+  const path = input.split("\n", 1)[0]!.trim();
+  if (!PATH_TOOLS.has(name) || !path) return [];
+  // A new file is all added lines: it opens at its top.
+  return [{ path, find: EDIT_TOOLS.has(name) ? firstAdded(stepDiff(name, input)!.lines) : undefined }];
+}
+
+/** A row's target ("x.go and x_test.go", "a.go and 2 more") split where it names the step's files. */
+export function targetParts(target: string, files: readonly StepFile[]): { text: string; file?: StepFile }[] {
+  const out: { text: string; file?: StepFile }[] = [];
+  let at = 0;
+  for (const file of files) {
+    const base = file.path.replace(/\/+$/, "").split("/").pop() ?? "";
+    const i = base ? target.indexOf(base, at) : -1;
+    if (i < 0) continue;
+    if (i > at) out.push({ text: target.slice(at, i) });
+    out.push({ text: base, file });
+    at = i + base.length;
+  }
+  if (at < target.length) out.push({ text: target.slice(at) });
+  return out;
+}
+
 /** Command output cut to its first `n` lines, with how many more there are. */
 export function outputHead(text: string, n = 10): { head: string; more: number } {
   const lines = text.split("\n");

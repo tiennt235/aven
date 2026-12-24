@@ -52,13 +52,15 @@ import { showTab } from "./hiddenTabs.js";
 import { PanelFiles, WorktreePanel, type SearchRequest } from "./WorktreePanel.js";
 import { activateFile, closeFile, movePath, noFileTabs, openFile, pinFile, setDirty, type FileTabs } from "./fileTabs.js";
 import { FileViewer, revealLabel } from "./FileViewer.js";
-import { joinPath, parentPath } from "./files.js";
+import { extOf, joinPath, parentPath } from "./files.js";
 import { PrPanel } from "./pr.js";
 import { ChangesPanel, gitActions } from "./changes/ChangesPanel.js";
 import { DiffView } from "./changes/DiffView.js";
 import { InfoPanel } from "./changes/InfoPanel.js";
+import { orToast } from "./fileLinks/FileLinks.js";
+import { isProgram, typeByName } from "./preview/kind.js";
 import { changedPaths, useGitChanges } from "./changes/gitChanges.js";
-import { diffKey, type DiffSpec } from "./changes/model.js";
+import { changeOf, diffKey, type DiffSpec } from "./changes/model.js";
 import { EmptyState, LoadingState } from "./primitives/States.js";
 import { ArrowLeft, Menu, Network } from "lucide-react";
 import { ConnectionBanner, useLostAt } from "./ConnectionBanner.js";
@@ -175,7 +177,7 @@ export function App({
     return next === cur ? all : { ...all, [key]: next };
   }), []);
   /** A path the Files tab shows ("Reveal in Files" on a diff). */
-  const [revealRequest, setRevealRequest] = useState<{ path: string; seq: number } | null>(null);
+  const [revealRequest, setRevealRequest] = useState<{ path: string; dir?: boolean; seq: number } | null>(null);
   /** The worktree whose Delete worktree dialog is open (sidebar row menu, palette). */
   const [deleting, setDeleting] = useState<{ machine: string; worktreeId: string } | null>(null);
   /** The project whose Remove from Aven dialog is open (sidebar project row menu). */
@@ -451,7 +453,7 @@ export function App({
    * The file explorer is the worktree's Files tab (the right sidebar): shows it, opening the panel, in the open
    * worktree or else the machine's last one, and reveals path in the tree when given.
    */
-  const showFiles = (reveal?: string) => {
+  const showFiles = (reveal?: string, dir = false) => {
     const id = view.kind === "worktree" ? view.worktreeId : lastWorktree[machine];
     if (!id || !state?.worktrees.has(id)) {
       toast({ text: "Open a worktree first: its files are in the Files tab of the worktree details." });
@@ -461,7 +463,7 @@ export function App({
     if (assistantColumn) assistant.close();
     nav.setPanelTab("files");
     nav.setPanelOpen(true);
-    if (reveal) setRevealRequest((r) => ({ path: reveal, seq: (r?.seq ?? 0) + 1 }));
+    if (reveal) setRevealRequest((r) => ({ path: reveal, dir, seq: (r?.seq ?? 0) + 1 }));
   };
 
   /** A file or folder dragged from the Files tab onto a machine in the sidebar: copy it to that machine's last worktree, else home. */
@@ -934,6 +936,17 @@ export function App({
           activate: (p) => updateFileTabs(key, (t) => activateFile(t, p)),
           pin: (p) => updateFileTabs(key, (t) => pinFile(t, p)),
           close: (p) => updateFileTabs(key, (t) => closeFile(t, p)),
+        }}
+        fileLinks={{
+          open: (p, how) => updateFileTabs(key, (t) => openFile(t, p, how)),
+          changeOf: (p) => (active && git.data ? changeOf(git.data, wt.path, p) : null),
+          reveal: showFiles,
+          system: (p) => {
+            // A name without an extension may be a program's, and those never open with the system.
+            return m === HOST && hostFiles && extOf(p) && !isProgram(p, typeByName(p)) ? () => orToast(toast, () => hostFiles.open(p)) : null;
+          },
+          copy: (text) => (copyText ?? ((t: string) => navigator.clipboard.writeText(t)))(text),
+          toast,
         }}
         renderFile={(tab, visible, control) =>
           tab.diff ? (

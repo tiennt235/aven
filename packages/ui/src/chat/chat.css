@@ -90,6 +90,13 @@
 .chat-row-line:disabled { cursor: default; opacity: 1; }
 .chat-row-line:hover:not(:disabled) { background: var(--surface-hover); }
 .chat-row-line:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* A row that names a file: the row's button covers it, the file's name lies over the button as a link of its own. */
+.chat-row-line.has-file { position: relative; }
+.chat-row-line.has-file:hover { background: var(--surface-hover); }
+.chat-row-open { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.chat-row-open:disabled { cursor: default; }
+.chat-row-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.chat-row-text { display: contents; }
 .chat-row-verb { flex: none; width: 64px; color: var(--muted-foreground); }
 .chat-row-target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-row-target.code, .chat-status-target.code { font-family: var(--font-code); font-size: var(--text-xs); }
@@ -268,6 +275,9 @@
   .chat-card-counts { display: none; }
   .chat-card-n { flex: 1; }
   .chat-row-line { min-height: 40px; }
+  /* The name's own target is the row's full height (the box clips what overflows it). */
+  .chat-row-line.has-file { min-height: 44px; align-items: center; }
+  .chat-row-line.has-file .chat-row-target { padding-block: 13px; margin-block: -13px; }
   .chat-row-verb { width: 56px; }
   .chat-row-images { padding-left: 0; }
   .chat-dock { padding: 12px 12px max(10px, env(safe-area-inset-bottom)); gap: 10px; border-top: 1px solid var(--border); background: var(--surface); }

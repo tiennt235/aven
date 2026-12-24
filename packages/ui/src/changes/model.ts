@@ -46,6 +46,15 @@ export function specOf(c: GitChange, group: ChangeGroup): DiffSpec {
   return { path: c.path, group, staged: group === "staged", status: c.status, ...(c.origPath ? { origPath: c.origPath } : {}) };
 }
 
+/** An absolute path's uncommitted change in a worktree at root, the work tree's side before the staged one. */
+export function changeOf(d: GitChanges, root: string, path: string): DiffSpec | null {
+  for (const g of ["conflicted", "unstaged", "untracked", "staged"] as const) {
+    const c = d[g].find((x) => `${root}/${x.path}` === path);
+    if (c) return specOf(c, g);
+  }
+  return null;
+}
+
 /** A diff tab's key among the file tabs; a file tab's key is its absolute path, which never starts with this. */
 export function diffKey(s: Pick<DiffSpec, "path" | "staged">): string {
   return `diff:${s.staged ? "staged" : "work"}:${s.path}`;

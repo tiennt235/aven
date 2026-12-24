@@ -44,11 +44,11 @@ function conversation(): Msg[] {
     { role: ChatRole.TOOL, atUnixMs: at(0.2), images: shot(1280, 800), tool: { name: "Read", summary: "Read window-login-error.png", input: "/home/dev/aven/workspaces/aven/fix-login/window-login-error.png", done: true } },
     { role: ChatRole.TOOL, atUnixMs: at(0.3), tool: { name: "Grep", summary: "Searched for refreshToken", input: '{\n  "pattern": "refreshToken",\n  "path": "src/"\n}', output: "src/auth/session.ts:14\nsrc/auth/guard.ts:31\nsrc/auth/login.ts:41\nsrc/api/client.ts:8", done: true } },
     { role: ChatRole.TOOL, atUnixMs: at(0.4), tool: { name: "Task", summary: "Ran a sub-agent: Find every caller of setSessionCookie", input: "Find every caller of setSessionCookie and say which run before refreshToken().", output: "Three callers; only login.ts:41 runs before refreshToken().", done: true, steps: 4, durationMs: 21_000n } },
-    { role: ChatRole.ASSISTANT, text: "Found it. `refreshToken()` runs before the session cookie is written, so the guard sees no session.", atUnixMs: at(0.8) },
+    { role: ChatRole.ASSISTANT, text: "Found it. In `src/auth/login.ts:41`, `refreshToken()` runs before the session cookie is written, so `src/auth/guard.ts:31` sees no session.", atUnixMs: at(0.8) },
     { role: ChatRole.TOOL, atUnixMs: at(0.9), tool: { name: "Edit", summary: "Edited login.ts", input: "src/auth/login.ts\n- const token = await refreshToken();\n- setSessionCookie(token);\n+ setSessionCookie(pending.token, { path: \"/\" });\n+ const token = await refreshToken();", output: "The file has been updated.", done: true } },
     { role: ChatRole.TOOL, atUnixMs: at(1.2), tool: { name: "Edit", summary: "Edited cookies.ts", input: "src/auth/cookies.ts\n- path: \"/auth\",\n+ path: \"/\",", output: "The file has been updated.", done: true } },
     { role: ChatRole.TOOL, atUnixMs: at(1.5), tool: { name: "Bash", summary: "Ran pnpm test --filter auth", input: "pnpm test --filter auth", output: testOut, done: true, failed: true } },
-    { role: ChatRole.ASSISTANT, text: "Fixed the order and the cookie path. One test still fails; it expects the old double redirect. Update it?", atUnixMs: at(2.1) },
+    { role: ChatRole.ASSISTANT, text: "Fixed the order in src/auth/login.ts:41-42 and the cookie path in `cookies.ts`. One test still fails; it expects the old double redirect. Update it?", atUnixMs: at(2.1) },
     { role: ChatRole.SYSTEM, text: 'Background command "Watch CI for fix-login" completed (exit code 0)', atUnixMs: at(2.5) },
     { role: ChatRole.USER, text: "[Image #1] Yes. This is what Safari shows now.", images: shot(1170, 2532), atUnixMs: at(3) },
     { role: ChatRole.TOOL, atUnixMs: BigInt(Date.now() - 24_000), tool: { name: "Bash", summary: "Ran pnpm typecheck && pnpm test", input: "pnpm typecheck && pnpm test" } },
@@ -97,6 +97,17 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
   if (!a) return undefined;
   // The "@" picker lists the agent's folder (the daemon sets Agent.cwd from its session).
   a.cwd ||= d.worktrees.get(a.worktreeId)?.path ?? "";
+  // The files the conversation names, so their paths are links (fileLinks/).
+  const pad = (n: number, body: string) => Array.from({ length: n }, (_, i) => `// ${i + 1}`).join("\n") + `\n${body}\n`;
+  const src = `${a.cwd}/src`;
+  d.fs.put(`${src}/auth/login.ts`, pad(40, 'setSessionCookie(pending.token, { path: "/" });\nconst token = await refreshToken();\nreturn redirect(token.next ?? "/");'));
+  d.fs.put(`${src}/auth/session.ts`, pad(12, "export async function restore() {\n  const token = await refreshToken();\n  return token;\n}"));
+  d.fs.put(`${src}/auth/guard.ts`, pad(29, "export async function guard(next: string) {\n  const session = await restore();\n  if (!session) return redirect(`/login?next=${next}`);\n}"));
+  d.fs.put(`${src}/auth/cookies.ts`, pad(6, 'export const sessionCookie = {\n  path: "/",\n  httpOnly: true,\n};'));
+  d.fs.put(`${src}/api/client.ts`, pad(6, "export const client = createClient();"));
+  const M = (path: string) => ({ path: `src/auth/${path}`, status: "M", code: " M", additions: 2, deletions: 2 });
+  d.gitChanges.set(a.worktreeId, { unstaged: [M("login.ts"), M("cookies.ts")] });
+  d.gitDiffs.set(`${a.worktreeId}:work:src/auth/login.ts`, "@@ -41,2 +41,2 @@\n-const token = await refreshToken();\n-setSessionCookie(token);\n+setSessionCookie(pending.token, { path: \"/\" });\n+const token = await refreshToken();\n");
   const base = {
     kind: "claude-code",
     sessionId: a.sessionId,

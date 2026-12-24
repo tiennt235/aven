@@ -479,7 +479,7 @@ describe("Agent chat view", () => {
     // The newest card shows its rows on desktop.
     expect(head.getAttribute("aria-expanded")).toBe("true");
     const edit = c.getByRole("button", { name: /Edited session.ts/ });
-    expect(edit.textContent).toMatch(/\+1 −2$/);
+    expect(edit.parentElement!.textContent).toMatch(/\+1 −2$/);
     fireEvent.click(edit);
     const diff = c.getByRole("group", { name: "Edited session.ts: changes" });
     expect([...diff.querySelectorAll(".chat-diff-line")].map((l) => [l.className.split(" ")[1], l.textContent])).toEqual([
@@ -521,7 +521,7 @@ describe("Agent chat view", () => {
     const thumb = c.getByRole("button", { name: "Open Your image full size" });
     await waitFor(() => expect(thumb.querySelector("img")?.getAttribute("src")).toMatch(/^blob:/));
     const row = c.getByRole("button", { name: /Read shot.png/ });
-    expect(row.textContent).toMatch(/image, 640×400$/);
+    expect(row.parentElement!.textContent).toMatch(/image, 640×400$/);
     fireEvent.click(row);
     expect(c.getByRole("button", { name: "Open shot.png full size" })).toBeTruthy();
     expect(d.callsOf("readChatImage")).toHaveLength(2);

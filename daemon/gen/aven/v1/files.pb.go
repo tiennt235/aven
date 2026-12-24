@@ -1828,6 +1828,174 @@ func (x *ContentMatches) GetTimedOut() bool {
 	return false
 }
 
+// Which of these texts name a file or folder on this machine: the file
+// links of the chat and the terminal. Paths are as written, without a line
+// number. Answered with resolved_paths, one entry per path, in order.
+type ResolvePathsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The worktree, absolute or "~/...".
+	Root string `protobuf:"bytes,1,opt,name=root,proto3" json:"root,omitempty"`
+	// Where relative paths start (the session's folder), tried before root;
+	// ignored when empty or outside root.
+	Cwd string `protobuf:"bytes,2,opt,name=cwd,proto3" json:"cwd,omitempty"`
+	// At most 500 paths; one longer than 1024 bytes resolves to nothing.
+	Paths         []string `protobuf:"bytes,3,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolvePathsRequest) Reset() {
+	*x = ResolvePathsRequest{}
+	mi := &file_aven_v1_files_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolvePathsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolvePathsRequest) ProtoMessage() {}
+
+func (x *ResolvePathsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolvePathsRequest.ProtoReflect.Descriptor instead.
+func (*ResolvePathsRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ResolvePathsRequest) GetRoot() string {
+	if x != nil {
+		return x.Root
+	}
+	return ""
+}
+
+func (x *ResolvePathsRequest) GetCwd() string {
+	if x != nil {
+		return x.Cwd
+	}
+	return ""
+}
+
+func (x *ResolvePathsRequest) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+type ResolvedPath struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Absolute, under root as the request gave it for a path inside it.
+	// Empty when the text names nothing: no such file, a relative path or
+	// symlink that leaves root, a folder outside root, or a bare file name
+	// that no file or several files in root have.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// FILE or DIR (a symlink's target).
+	Kind          FileKind `protobuf:"varint,2,opt,name=kind,proto3,enum=aven.v1.FileKind" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolvedPath) Reset() {
+	*x = ResolvedPath{}
+	mi := &file_aven_v1_files_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolvedPath) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolvedPath) ProtoMessage() {}
+
+func (x *ResolvedPath) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolvedPath.ProtoReflect.Descriptor instead.
+func (*ResolvedPath) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ResolvedPath) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ResolvedPath) GetKind() FileKind {
+	if x != nil {
+		return x.Kind
+	}
+	return FileKind_FILE_KIND_UNSPECIFIED
+}
+
+type ResolvedPaths struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Paths         []*ResolvedPath        `protobuf:"bytes,1,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolvedPaths) Reset() {
+	*x = ResolvedPaths{}
+	mi := &file_aven_v1_files_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolvedPaths) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolvedPaths) ProtoMessage() {}
+
+func (x *ResolvedPaths) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolvedPaths.ProtoReflect.Descriptor instead.
+func (*ResolvedPaths) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ResolvedPaths) GetPaths() []*ResolvedPath {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
 // Git state of the paths under root, for the file tree. Not a stream.
 type GitPathStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1838,7 +2006,7 @@ type GitPathStatusRequest struct {
 
 func (x *GitPathStatusRequest) Reset() {
 	*x = GitPathStatusRequest{}
-	mi := &file_aven_v1_files_proto_msgTypes[24]
+	mi := &file_aven_v1_files_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1850,7 +2018,7 @@ func (x *GitPathStatusRequest) String() string {
 func (*GitPathStatusRequest) ProtoMessage() {}
 
 func (x *GitPathStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_files_proto_msgTypes[24]
+	mi := &file_aven_v1_files_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1863,7 +2031,7 @@ func (x *GitPathStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitPathStatusRequest.ProtoReflect.Descriptor instead.
 func (*GitPathStatusRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_files_proto_rawDescGZIP(), []int{24}
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GitPathStatusRequest) GetRoot() string {
@@ -1885,7 +2053,7 @@ type GitPathStatus struct {
 
 func (x *GitPathStatus) Reset() {
 	*x = GitPathStatus{}
-	mi := &file_aven_v1_files_proto_msgTypes[25]
+	mi := &file_aven_v1_files_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1897,7 +2065,7 @@ func (x *GitPathStatus) String() string {
 func (*GitPathStatus) ProtoMessage() {}
 
 func (x *GitPathStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_files_proto_msgTypes[25]
+	mi := &file_aven_v1_files_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1910,7 +2078,7 @@ func (x *GitPathStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitPathStatus.ProtoReflect.Descriptor instead.
 func (*GitPathStatus) Descriptor() ([]byte, []int) {
-	return file_aven_v1_files_proto_rawDescGZIP(), []int{25}
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GitPathStatus) GetPath() string {
@@ -1940,7 +2108,7 @@ type GitPathStatusList struct {
 
 func (x *GitPathStatusList) Reset() {
 	*x = GitPathStatusList{}
-	mi := &file_aven_v1_files_proto_msgTypes[26]
+	mi := &file_aven_v1_files_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1952,7 +2120,7 @@ func (x *GitPathStatusList) String() string {
 func (*GitPathStatusList) ProtoMessage() {}
 
 func (x *GitPathStatusList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_files_proto_msgTypes[26]
+	mi := &file_aven_v1_files_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1965,7 +2133,7 @@ func (x *GitPathStatusList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitPathStatusList.ProtoReflect.Descriptor instead.
 func (*GitPathStatusList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_files_proto_rawDescGZIP(), []int{26}
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GitPathStatusList) GetIsRepo() bool {
@@ -2127,7 +2295,16 @@ const file_aven_v1_files_proto_rawDesc = "" +
 	"\x04done\x18\x02 \x01(\bR\x04done\x12\x1c\n" +
 	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12\x16\n" +
 	"\x06engine\x18\x04 \x01(\tR\x06engine\x12\x1b\n" +
-	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\"*\n" +
+	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\"Q\n" +
+	"\x13ResolvePathsRequest\x12\x12\n" +
+	"\x04root\x18\x01 \x01(\tR\x04root\x12\x10\n" +
+	"\x03cwd\x18\x02 \x01(\tR\x03cwd\x12\x14\n" +
+	"\x05paths\x18\x03 \x03(\tR\x05paths\"I\n" +
+	"\fResolvedPath\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12%\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x11.aven.v1.FileKindR\x04kind\"<\n" +
+	"\rResolvedPaths\x12+\n" +
+	"\x05paths\x18\x01 \x03(\v2\x15.aven.v1.ResolvedPathR\x05paths\"*\n" +
 	"\x14GitPathStatusRequest\x12\x12\n" +
 	"\x04root\x18\x01 \x01(\tR\x04root\"7\n" +
 	"\rGitPathStatus\x12\x12\n" +
@@ -2170,7 +2347,7 @@ func file_aven_v1_files_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_files_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_aven_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_aven_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_aven_v1_files_proto_goTypes = []any{
 	(FileKind)(0),                 // 0: aven.v1.FileKind
 	(FileChangeOp)(0),             // 1: aven.v1.FileChangeOp
@@ -2199,9 +2376,12 @@ var file_aven_v1_files_proto_goTypes = []any{
 	(*MatchRange)(nil),            // 24: aven.v1.MatchRange
 	(*ContentMatch)(nil),          // 25: aven.v1.ContentMatch
 	(*ContentMatches)(nil),        // 26: aven.v1.ContentMatches
-	(*GitPathStatusRequest)(nil),  // 27: aven.v1.GitPathStatusRequest
-	(*GitPathStatus)(nil),         // 28: aven.v1.GitPathStatus
-	(*GitPathStatusList)(nil),     // 29: aven.v1.GitPathStatusList
+	(*ResolvePathsRequest)(nil),   // 27: aven.v1.ResolvePathsRequest
+	(*ResolvedPath)(nil),          // 28: aven.v1.ResolvedPath
+	(*ResolvedPaths)(nil),         // 29: aven.v1.ResolvedPaths
+	(*GitPathStatusRequest)(nil),  // 30: aven.v1.GitPathStatusRequest
+	(*GitPathStatus)(nil),         // 31: aven.v1.GitPathStatus
+	(*GitPathStatusList)(nil),     // 32: aven.v1.GitPathStatusList
 }
 var file_aven_v1_files_proto_depIdxs = []int32{
 	0,  // 0: aven.v1.FileEntry.kind:type_name -> aven.v1.FileKind
@@ -2213,12 +2393,14 @@ var file_aven_v1_files_proto_depIdxs = []int32{
 	21, // 6: aven.v1.FoundFiles.files:type_name -> aven.v1.FoundFile
 	24, // 7: aven.v1.ContentMatch.ranges:type_name -> aven.v1.MatchRange
 	25, // 8: aven.v1.ContentMatches.matches:type_name -> aven.v1.ContentMatch
-	28, // 9: aven.v1.GitPathStatusList.entries:type_name -> aven.v1.GitPathStatus
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	0,  // 9: aven.v1.ResolvedPath.kind:type_name -> aven.v1.FileKind
+	28, // 10: aven.v1.ResolvedPaths.paths:type_name -> aven.v1.ResolvedPath
+	31, // 11: aven.v1.GitPathStatusList.entries:type_name -> aven.v1.GitPathStatus
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_files_proto_init() }
@@ -2232,7 +2414,7 @@ func file_aven_v1_files_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_files_proto_rawDesc), len(file_aven_v1_files_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   27,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -1717,6 +1717,25 @@ export class FakeDaemon {
         const st = this.gitStatus.get(x.value.root);
         return { case: "gitPathStatusList", value: { isRepo: Boolean(st), entries: Object.entries(st ?? {}).map(([path, code]) => ({ path, code })) } };
       }
+      case "resolvePaths": {
+        // Like avend: from cwd, from root, git's a/ and b/, then a bare name only one file has.
+        const { root, cwd, paths } = x.value;
+        const none = { path: "", kind: FileKind.UNSPECIFIED };
+        const at = (p: string) => {
+          if (!this.fs.exists(p)) return null;
+          const s = this.fs.stat(p);
+          return s.kind === FileKind.DIR && !s.path.startsWith(root + "/") ? null : { path: s.path, kind: s.kind };
+        };
+        const rel = (p: string) => [cwd || root, root].map((d) => this.fs.resolve(`${d}/${p}`)).filter((f) => f.startsWith(root + "/")).map(at).find(Boolean) ?? null;
+        const one = (p: string) => {
+          if (/^(\/|~\/)/.test(p)) return at(p);
+          const hit = rel(p) ?? (/^[ab]\//.test(p) ? rel(p.slice(2)) : null);
+          if (hit || p.includes("/")) return hit;
+          const named = this.searchable(root, false).filter((f) => f.rel.split("/").pop() === p);
+          return named.length === 1 ? at(`${root}/${named[0]!.rel}`) : null;
+        };
+        return { case: "resolvedPaths", value: { paths: paths.map((p) => one(p) ?? none) } };
+      }
       case "findFiles": {
         const v = x.value;
         const files = this.searchable(v.root, v.includeIgnored).map((f) => f.rel);

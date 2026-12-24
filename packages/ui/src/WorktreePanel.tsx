@@ -154,7 +154,7 @@ export function PanelFiles({
   activePath: string | null;
   onOpen: (path: string, how: SearchOpen) => void;
   /** A path to show in the tree ("Reveal in Files" on a diff); seq makes repeats count. */
-  reveal?: { path: string; seq: number } | null;
+  reveal?: { path: string; dir?: boolean; seq: number } | null;
   onMoved: (from: string, to: string | null) => void;
   onCopy: (text: string, what: string) => void;
   request?: SearchRequest | null;

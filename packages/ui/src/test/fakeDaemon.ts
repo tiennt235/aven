@@ -1047,7 +1047,7 @@ export class FakeDaemon {
       return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.NOT_FOUND, message: `machine ${f.machine} not found` } } });
     }
     if (m.state !== MachineState.CONNECTED) {
-      return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.INTERNAL, message: `${m.name} is not connected` } } });
+      return c.reply({ id: f.id, end: true, body: { case: "error", value: { code: ErrorCode.NOT_FOUND, message: `machine ${m.name} is not connected` } } });
     }
     remote.conns.add(c);
     remote.handle(c, create(ClientFrameSchema, { ...f, machine: "" }));

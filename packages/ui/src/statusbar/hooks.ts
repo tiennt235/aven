@@ -88,24 +88,35 @@ export function useMachineAlerts(entries: readonly MachineEntry[], selected: str
     setByMachine(new Map());
     if (!enabled) return;
     let stopped = false;
-    const subs: { cancel(): void }[] = [];
-    for (const e of others) {
-      const s = e.state.client!.watchMachineStats(OTHER_STATS_INTERVAL_MS, (stats) => {
+    const subs = new Map<string, { cancel(): void }>();
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const watch = (id: string, client: AvenClient) => {
+      const s = client.watchMachineStats(OTHER_STATS_INTERVAL_MS, (stats) => {
         if (stopped) return;
         const a = statsAlert(stats);
         setByMachine((prev) => {
           const next = new Map(prev);
-          if (a.level === "ok") next.delete(e.id);
-          else next.set(e.id, { machine: e.id, level: a.level, what: a.what });
+          if (a.level === "ok") next.delete(id);
+          else next.set(id, { machine: id, level: a.level, what: a.what });
           return next;
         });
       });
-      // An old daemon (no stats) or a dropped connection: no mark for it; the popover says why.
-      s.done.catch(() => {});
-      subs.push(s);
-    }
+      subs.set(id, s);
+      s.done.catch((err: unknown) => {
+        // An old daemon (no stats): no mark for it; the popover says why. A dropped stream starts again, as in
+        // useMachineStats: the machine may come back on the same client.
+        if (stopped || isClosed(err) || isUnimplemented(err)) return;
+        const t = setTimeout(() => {
+          timers.delete(t);
+          watch(id, client);
+        }, RETRY_MS);
+        timers.add(t);
+      });
+    };
+    for (const e of others) watch(e.id, e.state.client!);
     return () => {
       stopped = true;
+      timers.forEach((t) => clearTimeout(t));
       subs.forEach((s) => s.cancel());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

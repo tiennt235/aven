@@ -3,12 +3,15 @@ import { AvenError, ErrorCode, type AvenClient, type ChatPanel } from "@aven/pro
 import { describeError } from "../errors.js";
 import { applyFrame, emptyChat, mergePanels, prependOlder, type ChatData } from "./model.js";
 
-/** Retry delays after a stream fails (not for a refusal such as an unsupported kind). */
+/** Retry delays after a stream fails (not for a refusal: an unsupported kind, a daemon without chat). */
 const RETRY_MS = [1000, 2000, 5000];
 
 /**
  * An agent's conversation, live: watch_agent_chat on the agent's machine (the client is machine-scoped), merged by
  * index. Older messages load on request. The stream restarts after a dropped connection; no polling.
+ *
+ * NOT_FOUND is retried: it is also the host's answer for a machine that is reconnecting ("machine x is not
+ * connected"), and the client may stay the same object across that reconnect, so nothing else would restart it.
  */
 export function useAgentChat(client: AvenClient | null, agentId: string, active: boolean) {
   const [data, setData] = useState<ChatData>(emptyChat);
@@ -24,6 +27,9 @@ export function useAgentChat(client: AvenClient | null, agentId: string, active:
     let tries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let sub: ReturnType<AvenClient["watchAgentChat"]> | null = null;
+    // The machine is back (or the chat is shown again): what ended the last stream says nothing about this one,
+    // and its first frame can take seconds (the daemon reads the whole transcript).
+    setError(null);
     const start = () => {
       let first = true;
       sub = client.watchAgentChat(agentId, (f) => {
@@ -41,7 +47,7 @@ export function useAgentChat(client: AvenClient | null, agentId: string, active:
           if (!live) return;
           setError(describeError(e));
           setReady(true);
-          const refused = e instanceof AvenError && (e.code === ErrorCode.FAILED_PRECONDITION || e.code === ErrorCode.NOT_FOUND || e.code === ErrorCode.UNIMPLEMENTED);
+          const refused = e instanceof AvenError && (e.code === ErrorCode.FAILED_PRECONDITION || e.code === ErrorCode.UNIMPLEMENTED);
           if (refused) return;
           timer = setTimeout(start, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
         },

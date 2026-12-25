@@ -41,7 +41,21 @@ export interface Settings {
   instantCwd: string;
   /** Notifications: also announce sessions an agent opened finishing (off: only their questions and errors). */
   notifyChildFinished: boolean;
+  /** Notifications the desktop app sends to macOS (osNotify/): the main switch, then which events. */
+  osNotify: boolean;
+  /** An agent needs input or failed. */
+  osNotifyAttention: boolean;
+  /** An agent finished its turn. */
+  osNotifyFinished: boolean;
+  /** Checks failing or changes requested on a PR. */
+  osNotifyPrs: boolean;
+  /** Which of them play the system's sound. */
+  osNotifySound: OsNotifySound;
+  /** The unread count on the Dock icon. */
+  dockBadge: boolean;
 }
+
+export type OsNotifySound = "attention" | "all" | "never";
 
 export type CloseRunningTab = "ask" | "stop" | "keep";
 
@@ -116,6 +130,12 @@ const base: Settings = {
   closeRunningTab: "ask",
   instantCwd: "",
   notifyChildFinished: false,
+  osNotify: true,
+  osNotifyAttention: true,
+  osNotifyFinished: true,
+  osNotifyPrs: true,
+  osNotifySound: "attention",
+  dockBadge: true,
 };
 
 const KEY = "aven.settings";

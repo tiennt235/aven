@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { ArrowDownUp, Bell, CheckCheck, CircleCheck, CircleX, GitPullRequest, MessageCircleQuestion, MessageCircleReply, Sparkles, type LucideIcon } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { AgentStatus } from "@aven/protocol";
@@ -55,14 +55,20 @@ export function Inbox({
   machineLabel,
   showMachine,
   onOpen,
+  openRequest = 0,
 }: {
   inbox: Notifications;
   machineLabel: (machineId: string) => string;
   /** More than one machine is known: name each notice's machine. */
   showMachine: boolean;
   onOpen: (target: NoticeTarget) => void;
+  /** Bumped to open the list (a click on the system notification that sums up several). */
+  openRequest?: number;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(openRequest > 0);
+  useEffect(() => {
+    if (openRequest > 0) setOpen(true);
+  }, [openRequest]);
   const { notices, unread } = inbox;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

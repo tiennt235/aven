@@ -1,14 +1,15 @@
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, net, powerMonitor, screen, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, net, Notification, powerMonitor, screen, shell } from "electron";
 import electronUpdater from "electron-updater";
-import { IPC, type BrowserCommand, type DaemonCommand, type UpdateCommand } from "../shared/bridge";
+import { IPC, type BrowserCommand, type DaemonCommand, type OsNotification, type UpdateCommand } from "../shared/bridge";
 import { allowDevToolsSockets, BrowserTabs, isExternalUrl } from "./browser";
 import { DaemonLink, daemonBinary } from "./daemon";
 import { mainWindowNavigation } from "./navigation";
 import { DaemonGuard, upgradeWith } from "./daemonGuard";
 import { clipboardHasImage, clipboardImagePng } from "./clipboardImage";
 import { bundledAvend } from "./daemonVersion";
+import { badgeText, Notifier } from "./notifications";
 import { LogFile, teeConsole, updaterLogger } from "./logFile";
 import { SettingsFile } from "./settings";
 import { ThemeFiles } from "./themes";
@@ -60,11 +61,37 @@ const tabs = new BrowserTabs(
   (e) => win?.webContents.send(IPC.browserEvent, e),
 );
 
+const notifier = new Notifier({
+  supported: () => Notification.isSupported(),
+  create: (o) => new Notification(o),
+  windowInFront: () => Boolean(win?.isVisible() && win.isFocused()),
+  focusWindow: showWindow,
+  emit: (e) => win?.webContents.send(IPC.notifyEvent, e),
+  log: log("notifications"),
+});
+
+/** The app is quitting (or restarting into an update): closing the window closes it. */
+let quitting = false;
+/** The main window was closed, so hidden (macOS). */
+let closedToDock = false;
+
+/** Shows the main window in front: hidden by its close button, minimized, or behind other apps. */
+function showWindow(): void {
+  if (!win) return createWindow();
+  closedToDock = false;
+  if (win.webContents.isCrashed()) win.reload(); // its page crashed while hidden
+  if (win.isMinimized()) win.restore();
+  win.show();
+  app.focus({ steal: true });
+}
+
 /** Where the window was last time (window-state.json); one main window, so one state. */
 let windowState: WindowStateKeeper | null = null;
 const displayInfo = (d: Electron.Display): DisplayInfo => ({ id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor });
 
 function createWindow(): void {
+  // An update that did not get to restart the app leaves this set.
+  quitting = closedToDock = false;
   windowState ??= new WindowStateKeeper({
     path: join(app.getPath("userData"), "window-state.json"),
     displayMatching: (r) => displayInfo(screen.getDisplayMatching(r)),
@@ -118,8 +145,22 @@ function createWindow(): void {
       w.show();
     }
   });
+  // macOS: closing the window hides it. The page derives notifications from
+  // the machines it follows, so it has to stay. The Dock icon shows it again.
+  // A crashed page is closed for good, so opening the app gives a new one.
+  w.on("close", (e) => {
+    if (process.platform !== "darwin" || quitting || w.webContents.isCrashed()) return;
+    e.preventDefault();
+    closedToDock = true;
+    if (!w.isFullScreen()) return w.hide();
+    // Hiding a full-screen window leaves its empty space on screen: leave that first.
+    w.once("leave-full-screen", () => w.hide());
+    w.setFullScreen(false);
+  });
   win.on("closed", () => {
     win = null;
+    notifier.clear();
+    app.dock?.setBadge("");
     tabs.reset();
   });
   // A reload starts a renderer with no browser panes; drop the old one's views,
@@ -132,6 +173,7 @@ function createWindow(): void {
   win.webContents.on("did-start-navigation", (details) => {
     if (!details.isMainFrame || details.isSameDocument) return;
     tabs.closeAll();
+    notifier.clear();
     if (loaded) link.restart();
   });
   win.webContents.on("render-process-gone", () => tabs.closeAll());
@@ -185,6 +227,13 @@ ipcMain.handle(IPC.openPath, async (_e, path: unknown) => {
 });
 ipcMain.on(IPC.showItemInFolder, (_e, path: unknown) => {
   if (typeof path === "string" && isAbsolute(path)) shell.showItemInFolder(path);
+});
+ipcMain.on(IPC.notifyShow, (_e, n: OsNotification) => notifier.show(n));
+ipcMain.on(IPC.notifyWithdraw, (_e, ids: unknown) => notifier.withdraw(ids));
+ipcMain.on(IPC.notifyBadge, (_e, count: unknown) => app.dock?.setBadge(badgeText(count)));
+ipcMain.on(IPC.notifySettings, () => {
+  // The bundle id is electron-builder.yml's appId.
+  if (process.platform === "darwin") void shell.openExternal("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.aven.desktop");
 });
 ipcMain.on(IPC.openLogs, () => {
   log("app")(`opening the logs folder ${logFile.dir}`);
@@ -250,7 +299,10 @@ function startUpdater(): void {
     settings,
     openExternal: (url) => void shell.openExternal(url),
     // quitAndInstall closes the window on its own path: write where it is first.
-    beforeInstall: () => windowState?.flush(),
+    beforeInstall: () => {
+      quitting = true;
+      windowState?.flush();
+    },
     onView: (v) => win?.webContents.send(IPC.updateView, v),
     firstCheckMs: testFeed ? 1000 : undefined,
     installWhenReady: Boolean(testFeed && process.env.AVEN_UPDATE_TEST_INSTALL),
@@ -292,7 +344,7 @@ app.whenReady().then(() => {
   screen.on("display-removed", redraw);
   screen.on("display-metrics-changed", redraw);
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!win || closedToDock) showWindow();
   });
 });
 
@@ -302,6 +354,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  quitting = true;
   windowState?.flush();
   updater?.stop();
   themeFiles?.close();

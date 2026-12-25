@@ -138,7 +138,7 @@ Claude Code hooks (names and input fields checked against Claude Code 2.1.335; `
 
 Codex (not installed here, so from its documentation, UNVERIFIED): `notify` runs a program with one JSON argument, and the only event it sends is `agent-turn-complete` (fields `thread-id`, `turn-id`, `cwd`, `input-messages`, `last-assistant-message`). Nothing for approvals, errors, sub-agents or session end, so Codex keeps output heuristics for those. Its TUI's own notifications (`tui.notifications`, also `approval-requested`) go to the terminal, not to a program. Newer releases are said to have experimental lifecycle hooks in `config.toml`; check them against an installed codex before relying on them.
 
-Every agent session across machines is listed on Home (the Agents table, with filters; needs input first); "needs input" pushes a notification (desktop notification, mobile push in phase 2).
+Every agent session across machines is listed on Home (the Agents table, with filters; needs input first); "needs input" pushes a notification (macOS Notification Center from the desktop app, whose main process shows what the renderer derives and stays running with the window closed; mobile push in phase 2).
 
 Restart (`restart_agent`): an ended agent (its PTY exited: crash, killed CLI, reboot, avend restart) starts again as a new session of the same agent id, with the same kind, worktree or cwd, profile, argv and skip-permissions mode, and no prompt. Resume continues the conversation: Claude Code `--resume <session_id>` (the id from its SessionStart hook), else `--continue` in the cwd; Codex `codex resume --last` (not checked against a codex binary). Agents an avend restart ended are marked `ended_by_restart` and offered in Home › Needs you; nothing restarts on its own.
 

@@ -74,4 +74,9 @@ func TestMarkDraft(t *testing.T) {
 	if _, draft, _ := m.UserInput(s.Id); draft {
 		t.Fatal("still a draft after Enter")
 	}
+	m.MarkDraft(s.Id)
+	m.ClearDraft(s.Id)
+	if _, draft, _ := m.UserInput(s.Id); draft {
+		t.Fatal("still a draft once cleared")
+	}
 }

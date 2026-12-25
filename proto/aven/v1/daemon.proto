@@ -277,6 +277,8 @@ message ClientFrame {
     RunAgentChatPanelRequest run_agent_chat_panel = 211;
     // File links (files.proto); every daemon, routed by machine.
     ResolvePathsRequest resolve_paths = 212;
+    // Answered with chat_taken_back.
+    TakeBackAgentChatRequest take_back_agent_chat = 213;
   }
 }
 
@@ -392,6 +394,7 @@ message ServerFrame {
     ChatCommands chat_commands = 210;
     ChatPanel chat_panel = 211;
     ResolvedPaths resolved_paths = 212;
+    ChatTakenBack chat_taken_back = 213;
   }
 }
 

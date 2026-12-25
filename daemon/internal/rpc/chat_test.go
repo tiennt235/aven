@@ -120,6 +120,18 @@ func (f *chatTerms) UserInput(string) (time.Time, bool, error) {
 	return time.Time{}, f.draft, nil
 }
 
+func (f *chatTerms) MarkDraft(string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.draft = true
+}
+
+func (f *chatTerms) ClearDraft(string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.draft = false
+}
+
 const (
 	chatUser = `{"type":"user","message":{"role":"user","content":"Fix the test"},"timestamp":"2026-12-14T08:00:00Z"}` + "\n"
 	chatTool = `{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"go test ./..."}}]},"timestamp":"2026-12-14T08:00:01Z"}` + "\n"

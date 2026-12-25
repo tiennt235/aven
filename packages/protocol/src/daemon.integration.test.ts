@@ -12,7 +12,7 @@ import { AvenClient, AvenError, type Transport } from "./client.js";
 import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AgentSkillTarget, InteractionSource, InteractionVerb, type Interaction } from "./gen/aven/v1/orchestration_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
-import { ChatCommandKind, ChatRole, type AgentChat } from "./gen/aven/v1/chat_pb.js";
+import { ChatCommandKind, ChatRole, TakenBackInput, type AgentChat } from "./gen/aven/v1/chat_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
 import { FileKind } from "./gen/aven/v1/files_pb.js";
 import { AgentPermission, SkillSource } from "./gen/aven/v1/profiles_pb.js";
@@ -96,6 +96,8 @@ esac
 case " $* " in *" PRINT-ARGV "*) echo "argv: $* :end"; exec sleep 30 ;; esac
 # PANEL: a prompt that opens a panel on /usage and closes it on Esc.
 case " $* " in *" PANEL "*) exec node "${join(dir, "bin", "panel.mjs")}" ;; esac
+# TAKEN-BACK: a prompt holding a message taken back; Esc Esc clears it.
+case " $* " in *" TAKEN-BACK "*) exec node "${join(dir, "bin", "taken.mjs")}" ;; esac
 # HOOKS: fire hooks as Claude Code would (two sub-agents start, then the
 # turn fails on an API error), then wait.
 case " $* " in *" HOOKS "*)
@@ -140,6 +142,16 @@ process.stdin.on("data", (b) => {
     else line += ch;
   }
 });
+`,
+    );
+    writeFileSync(
+      join(fakeBin, "taken.mjs"),
+      `const rule = "─".repeat(40);
+const prompt = (s) => process.stdout.write("\\x1b[2J\\x1b[H" + rule + "\\r\\n❯ " + s + "\\r\\n" + rule + "\\r\\n");
+process.stdin.setRawMode(true);
+let escs = 0;
+prompt("say QUICKSTOP");
+process.stdin.on("data", (b) => { for (const ch of b.toString("utf8")) if (ch === "\\x1b" && ++escs === 2) prompt(""); });
 `,
     );
     // PROPOSE <project>: call create_worktree through the run's avend mcp,
@@ -911,6 +923,40 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await expect(client.runAgentChatPanel(a.id, "/config")).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
     await client.stopAgent(a.id);
   });
+
+  it.skipIf(win)("moves a message taken back out of the terminal's input line", async () => {
+    const cwd = mkdtempSync(join(dir, "chat-taken-"));
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd, prompt: "TAKEN-BACK" });
+    const hook = (event: string, payload: object) =>
+      execFileSync(bin, ["hook", event], { input: JSON.stringify(payload), env: { ...process.env, AVEN_AGENT_ID: a.id, AVEN_SOCKET: sock } });
+    await outputUntil(a.sessionId, "QUICKSTOP");
+    // Claude Code's folders: the transcript ends with the message, and its session file turns idle with no hook.
+    const project = join(cwd, "cfg", "projects", "p");
+    mkdirSync(project, { recursive: true });
+    mkdirSync(join(cwd, "cfg", "sessions"));
+    const transcript = join(project, "taken-1.jsonl");
+    writeFileSync(
+      transcript,
+      [
+        { type: "user", uuid: "u1", parentUuid: null, message: { role: "user", content: "say QUICKSTOP" }, timestamp: new Date().toISOString() },
+        { type: "last-prompt", lastPrompt: "say QUICKSTOP", leafUuid: "u1" },
+      ].map((r) => JSON.stringify(r) + "\n").join(""),
+    );
+    hook("SessionStart", { session_id: "taken-1", transcript_path: transcript });
+    hook("UserPromptSubmit", {});
+    writeFileSync(join(cwd, "cfg", "sessions", "1.json"), JSON.stringify({ sessionId: "taken-1", status: "idle", statusUpdatedAt: Date.now() + 1000 }));
+    const st = await new Promise<AgentChat>((res) => {
+      const sub = client.watchAgentChat(a.id, (f) => {
+        if (f.state?.takenBackInput !== TakenBackInput.TEXT) return;
+        sub.cancel();
+        res(f);
+      });
+    });
+    expect(st.state).toMatchObject({ status: AgentStatus.IDLE, statusDetail: "Interrupted", takenBackIndex: 0, draft: true });
+    expect(await client.takeBackAgentChat(a.id)).toBe("say QUICKSTOP");
+    await expect(client.takeBackAgentChat(a.id)).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
+    await client.stopAgent(a.id);
+  }, 15_000);
 
   it.skipIf(win)("sends the models Claude Code's own catalog lists with the chat's state", async () => {
     const claude = join(dir, "claude");

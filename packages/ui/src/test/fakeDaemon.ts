@@ -90,6 +90,7 @@ import {
   UsageSettingsSchema,
   ChatCommandInfoSchema,
   ChatPanelSchema,
+  TakenBackInput,
   type ChatPanel,
   UsageSnapshotSchema,
   type MachineStats,
@@ -1174,6 +1175,13 @@ export class FakeDaemon {
           c.reply({ id, end: true, body: { case: "chatPanel", value: p } });
         })();
         return undefined;
+      }
+      case "takeBackAgentChat": {
+        const chat = this.chats.get(x.value.agentId);
+        if (this.chatFail || !chat || chat.state.takenBackInput !== TakenBackInput.TEXT) throw new Fail(ErrorCode.FAILED_PRECONDITION, this.chatFail || "nothing taken back");
+        const text = chat.messages.find((m) => m.index === chat.state.takenBackIndex)?.text ?? "";
+        this.setChat(x.value.agentId, { state: { ...chat.state, draft: false, takenBackInput: TakenBackInput.UNSPECIFIED } });
+        return { case: "chatTakenBack", value: { text } };
       }
       case "sendAgentChat":
       case "setAgentChatMode":

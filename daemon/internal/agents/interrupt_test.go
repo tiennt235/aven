@@ -167,6 +167,9 @@ func TestInterruptTakenBackIsDraft(t *testing.T) {
 		marker, want bool
 	}{
 		{"taken back", "❯ hi\n● hello\n────\n❯ say QUICKSTOP\n────\n  ⏵⏵ auto mode on", false, true},
+		{"a long paste, folded", "❯ hi\n● hello\n────\n❯ [Pasted text #2 +11 lines]\n────\n  ⏵⏵ auto mode on", false, true},
+		{"several lines, more after", "❯ hi\n● hello\n────\n❯ say\n    QUICKSTOP\n  and more\n────", false, true},
+		{"several lines, wrapped", "❯ hi\n● hello\n────\n❯ say\n    QUICKSTOP\n────", false, true},
 		{"suggestion", "❯ say QUICKSTOP\n────\n❯ run the sleep command again\n────", false, false},
 		{"empty line", "❯ say QUICKSTOP\n────\n❯ \n────", false, false},
 		{"after part of the reply", "❯ say QUICKSTOP\n────", true, false},
@@ -194,6 +197,54 @@ func TestInterruptTakenBackIsDraft(t *testing.T) {
 				t.Fatalf("draft %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// Claude Code may record the prompt it took back, or draw it, after the
+// agent turned idle: until then the last prompt is the one before, here of
+// a turn stopped earlier.
+func TestInterruptTakenBackRecordedLate(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	f.svc.interruptEvery = 10 * time.Millisecond
+	terms := &screenTerms{fakeTerms: f.terms, screen: "❯ Run: sleep 60\n────\n❯ say QUICKSTOP\n────"}
+	f.svc.terms = terms
+	h := newClaudeHome(t)
+	ctx := context.Background()
+	a := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindClaudeCode})
+	_ = f.svc.ReportHook(ctx, a.Id, "SessionStart", []byte(fmt.Sprintf(`{"session_id":"s-1","transcript_path":%q}`, h.transcript)))
+	h.record(`{"type":"last-prompt","lastPrompt":"Run: sleep 60","leafUuid":"x"}`)
+	_ = f.svc.ReportHook(ctx, a.Id, "UserPromptSubmit", []byte(`{}`))
+	h.status("idle", time.Now().Add(5*time.Millisecond))
+	f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_IDLE)
+	marked := func() bool {
+		terms.mu.Lock()
+		defer terms.mu.Unlock()
+		return slices.Contains(terms.drafts, a.SessionId)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if marked() {
+		t.Fatal("marked by the prompt before")
+	}
+	h.record(`{"type":"last-prompt","lastPrompt":"say QUICKSTOP","leafUuid":"y"}`)
+	for i := 0; !marked(); i++ {
+		if i > 200 {
+			t.Fatal("never marked as a draft")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The last prompt recorded is the one of a turn stopped before; the message
+// sent since is what the input line holds.
+func TestLastPrompts(t *testing.T) {
+	recorded, sent := lastPrompts([]byte(`{"type":"last-prompt","lastPrompt":"Run: sleep 60"}
+{"type":"user","promptSource":"typed","message":{"role":"user","content":"\n<pasted_content id=\"4a9e\">\nsay\n  QUICKSTOP\n</pasted_content id=\"4a9e\">"}}
+{"type":"user","promptSource":"system","message":{"role":"user","content":"<task-notification>"}}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}
+`))
+	if recorded != "Run: sleep 60" || !inputHolds("❯ say\n    QUICKSTOP\n────", sent) {
+		t.Fatalf("recorded %q, sent %q", recorded, sent)
 	}
 }
 

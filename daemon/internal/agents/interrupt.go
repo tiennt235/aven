@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -86,7 +87,14 @@ type turnWatch struct {
 	path   string
 	size   int64
 	marker time.Time
+	// An interrupted turn's message is looked for in the input line until
+	// then (zero: not).
+	backUntil time.Time
 }
+
+// takenBackWait is how long after an interrupt Claude Code may take to put
+// the message back on screen and to record it as its last prompt.
+const takenBackWait = 10 * time.Second
 
 // checkInterrupt moves agent id to IDLE once its running turn has been
 // found stopped twice in a row.
@@ -94,8 +102,12 @@ func (s *Service) checkInterrupt(ctx context.Context, id, sess string, w *turnWa
 	t := s.turnOf(id)
 	if t.started.IsZero() {
 		w.seen = turn{}
+		if !w.backUntil.IsZero() {
+			s.findTakenBack(ctx, id, sess, w)
+		}
 		return
 	}
+	w.backUntil = time.Time{}
 	a, err := s.Get(ctx, id)
 	if err != nil || a.SessionId != sess || !busy(a.Status) {
 		w.seen = turn{}
@@ -129,43 +141,85 @@ func (s *Service) checkInterrupt(ctx context.Context, id, sess string, w *turnWa
 		s.flagMu.Unlock()
 	})
 	if stopped && !w.interruptedAt(a.TranscriptPath).After(t.started) {
-		s.markTakenBack(a)
+		w.backUntil = s.now().Add(takenBackWait)
+		s.findTakenBack(ctx, id, sess, w)
+	}
+}
+
+// findTakenBack marks the message of an interrupted turn as a draft once
+// the screen shows it in the input line.
+func (s *Service) findTakenBack(ctx context.Context, id, sess string, w *turnWatch) {
+	a, err := s.Get(ctx, id)
+	if err != nil || a.SessionId != sess || a.StatusDetail != InterruptedDetail || s.now().After(w.backUntil) || s.markTakenBack(a) {
+		w.backUntil = time.Time{}
 	}
 }
 
 // markTakenBack: Claude Code puts a message interrupted before any reply
 // back in its input line. When the screen shows it there, the terminal
 // holds a draft, which nothing may type after.
-func (s *Service) markTakenBack(a *avenv1.Agent) {
+func (s *Service) markTakenBack(a *avenv1.Agent) bool {
 	t, ok := s.terms.(interface {
 		Screen(id string, scrollback int) (sessions.Screen, error)
 		MarkDraft(id string)
 	})
 	if !ok {
-		return
+		return true // nothing to look at
 	}
-	prompt := lastPrompt(readTail(a.TranscriptPath, transcriptTail))
-	if sc, err := t.Screen(a.SessionId, 0); err == nil && inputHolds(sc.Text, prompt) {
+	recorded, sent := lastPrompts(readTail(a.TranscriptPath, transcriptTail))
+	if sc, err := t.Screen(a.SessionId, 0); err == nil && (inputHolds(sc.Text, sent) || inputHolds(sc.Text, recorded)) {
 		t.MarkDraft(a.SessionId)
+		return true
 	}
+	return false
 }
 
-// inputHolds reports whether Claude Code's input line (the last "❯" on
-// screen) starts with prompt's first line. The line may also show a
+// inputHolds reports whether Claude Code's input line starts with prompt,
+// or with a stand-in for a long paste or an image. The line may also show a
 // suggestion, which is no draft.
 func inputHolds(screen, prompt string) bool {
-	i := strings.LastIndex(screen, "❯")
-	if i < 0 {
-		return false
+	input := InputLine(screen)
+	if FoldedInput(input) {
+		return true
 	}
-	line := func(s string) string { return strings.Join(strings.Fields(firstLine(s)), " ") }
-	got, _, _ := strings.Cut(screen[i+len("❯"):], "\n")
-	want := []rune(line(prompt))
-	if len(want) > 40 { // a long one wraps
+	// The last-prompt record has the prompt on one line.
+	want := []rune(NoSpace(prompt))
+	if len(want) > 40 { // it may be cut
 		want = want[:40]
 	}
-	return len(want) > 0 && strings.HasPrefix(line(got), strings.TrimSpace(string(want)))
+	return len(want) > 0 && strings.HasPrefix(NoSpace(input), string(want))
 }
+
+// NoSpace is s without white space: the input line wraps and indents what
+// it holds.
+func NoSpace(s string) string { return strings.Join(strings.Fields(s), "") }
+
+// InputLine is what Claude Code's input line shows on screen: the text from
+// the last "❯" at the start of a row down to the rule under it.
+func InputLine(screen string) string {
+	rows := strings.Split(screen, "\n")
+	for i := len(rows) - 1; i >= 0; i-- {
+		first, ok := strings.CutPrefix(rows[i], "❯")
+		if !ok {
+			continue
+		}
+		out := []string{first}
+		for _, r := range rows[i+1:] {
+			if strings.HasPrefix(r, "───") {
+				break
+			}
+			out = append(out, r)
+		}
+		return strings.TrimSpace(strings.Join(out, "\n"))
+	}
+	return ""
+}
+
+var foldedRE = regexp.MustCompile(`^\[(Pasted text|Image) #\d+[^\]]*\]`)
+
+// FoldedInput reports whether an input line starts with what Claude Code
+// folds a long paste or an image to ("[Pasted text #1 +11 lines]").
+func FoldedInput(input string) bool { return foldedRE.MatchString(input) }
 
 // claudeStatus reads the status Claude Code keeps of session id, and when
 // it changed, from the sessions folder beside its transcripts
@@ -250,23 +304,37 @@ func interruptMarker(b []byte) time.Time {
 	return at
 }
 
-// lastPrompt is the prompt Claude Code last recorded as sent (a
-// last-prompt record) in b.
-func lastPrompt(b []byte) string {
-	out := ""
+var pastedTagRE = regexp.MustCompile(`</?pasted_content(?: id="[^"]*")?>`)
+
+// lastPrompts are the prompt Claude Code last recorded as such (a
+// last-prompt record) in b, and the last message the user sent. It may
+// write the first only some time after an interrupt; until then that is
+// the prompt before.
+func lastPrompts(b []byte) (recorded, sent string) {
 	for line := range bytes.Lines(b) {
-		if !bytes.Contains(line, []byte(`"lastPrompt"`)) {
+		var rec struct {
+			Type         string `json:"type"`
+			LastPrompt   string `json:"lastPrompt"`
+			PromptSource string `json:"promptSource"`
+			IsMeta       bool   `json:"isMeta"`
+			IsSidechain  bool   `json:"isSidechain"`
+			Message      struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if !bytes.Contains(line, []byte(`"lastPrompt"`)) && !bytes.Contains(line, []byte(`"promptSource"`)) || json.Unmarshal(line, &rec) != nil {
 			continue
 		}
-		var rec struct {
-			Type       string `json:"type"`
-			LastPrompt string `json:"lastPrompt"`
-		}
-		if json.Unmarshal(line, &rec) == nil && rec.Type == "last-prompt" {
-			out = rec.LastPrompt
+		switch {
+		case rec.Type == "last-prompt":
+			recorded = rec.LastPrompt
+		case rec.Type == "user" && !rec.IsMeta && !rec.IsSidechain && rec.PromptSource != "" && rec.PromptSource != "system":
+			if t := assistantText(rec.Message.Content); t != "" {
+				sent = pastedTagRE.ReplaceAllString(t, "")
+			}
 		}
 	}
-	return out
+	return recorded, sent
 }
 
 // readTail returns the last max bytes of the file at path; nil when it

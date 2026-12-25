@@ -1,4 +1,5 @@
 import { AgentStatus, ChatRole, type AgentChat, type AgentChatState, type ChatMessage, type ChatPanel } from "@aven/protocol";
+import { INTERRUPTED } from "../notifications.js";
 
 /** Agent kinds whose transcripts the daemon reads as a chat (chat.proto). */
 export function chatSupported(kind: string | undefined): boolean {
@@ -83,6 +84,22 @@ export function blocks(messages: readonly ChatMessage[]): Block[] {
     }
   }
   return out;
+}
+
+/**
+ * The conversation as shown. A message taken back (stopped before any reply) has left it; the transcript drops it
+ * later. A stop in the middle of a reply or a step reads as one at once: Claude Code (2.1.357) may write its record of
+ * it only with the next message, so until then `stopped` asks for the notice and the steps cut off are marked here.
+ */
+export function shownMessages(messages: readonly ChatMessage[], st: AgentChatState | null): { messages: readonly ChatMessage[]; stopped: boolean } {
+  const back = st?.takenBackIndex;
+  if (back !== undefined) return { messages: messages.filter((m) => m.index !== back), stopped: false };
+  const last = messages.at(-1);
+  if (st?.status !== AgentStatus.IDLE || st.statusDetail !== INTERRUPTED || (last?.role !== ChatRole.TOOL && last?.role !== ChatRole.ASSISTANT)) {
+    return { messages, stopped: false };
+  }
+  const from = messages.findLastIndex((m) => m.role !== ChatRole.TOOL) + 1;
+  return { messages: messages.map((m, i) => (i >= from && m.tool && !m.tool.done ? { ...m, tool: { ...m.tool, done: true, stopped: true } } : m)), stopped: true };
 }
 
 /** A step's row: the verb column ("Ran", "Edited") and what it acted on ("go test ./..."). */

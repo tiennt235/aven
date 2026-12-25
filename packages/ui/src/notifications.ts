@@ -88,7 +88,7 @@ function where(state: StoreState, worktreeId: string): string {
 const IDLE_REMINDER = "Claude is waiting for your input";
 
 /** The daemon's status detail for a turn the user interrupted (agents.InterruptedDetail). */
-const INTERRUPTED = "Interrupted";
+export const INTERRUPTED = "Interrupted";
 
 /** What an agent works on: its title (name, CLI session title, first prompt), else its profile or kind. */
 export function agentTitle(a: Agent, state: StoreState): string {

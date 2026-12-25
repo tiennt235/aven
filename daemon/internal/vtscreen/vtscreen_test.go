@@ -208,3 +208,19 @@ func TestRenderRecordedClaudeCode(t *testing.T) {
 		}
 	}
 }
+
+// A window title is not on the screen, whatever its bytes: "✳" holds 0x9C,
+// which the emulator takes for the end of the title.
+func TestRenderTitles(t *testing.T) {
+	for name, in := range map[string]string{
+		"bell":       "a\x1b]0;✳ Claude Code\x07b",
+		"st":         "a\x1b]2;✳ Claude Code\x1b\\b",
+		"other osc":  "a\x1b]8;;https://x\x1b\\b\x1b]8;;\x1b\\",
+		"cut by esc": "a\x1b]0;✳ x\x1b[1mb",
+		"unfinished": "ab\x1b]0;✳ Claude",
+	} {
+		if got := Render([]byte(in), 40, 5, 0, true).Text; got != "ab" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

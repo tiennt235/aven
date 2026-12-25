@@ -327,6 +327,7 @@ Claude Code offers (`daemon/internal/chat/models.go`).
 | `read_chat_image{agent_id, index, part}` | `chat_image_data`: media type and bytes; NOT_FOUND when gone |
 | `attach_chat_image{agent_id, data}` | `chat_attachment`: the saved file's absolute path on the agent's machine |
 | `send_agent_chat{agent_id, text, attachments}` | empty; pastes the attachments' paths, then the text and Enter |
+| `take_back_agent_chat{agent_id}` | `chat_taken_back`: the text of a message taken back, cleared from the terminal's input line |
 | `set_agent_chat_mode{agent_id, model, effort, permission_mode}` | empty; drives the CLI (Claude Code only) |
 | `list_chat_commands{agent_id}` | `chat_commands`: the CLI's slash commands (name, description, source, kind, args) for the "/" menu. Claude Code: built-ins, custom commands (`<cwd>/.claude/commands`, then `~/.claude/commands`, subfolders as `dir:name`, frontmatter `description`, else the first line), skills (`<cwd>/.claude/skills`, `~/.claude/skills`, claude.ai synced skills, installed plugins' skills as `plugin:skill`). Codex: built-ins and `~/.codex/prompts` |
 
@@ -370,13 +371,26 @@ terminal already does.
   prompt or slash command arrives beside an older child of the same record,
   the older child and all that followed it (partial replies, tool calls) go.
   Indexes close up and the stream sends the chat again with `replace`. Until
-  that next message is written the file says nothing, so a message taken
-  back stays in the chat until then. The agent still turns idle at once,
-  from Claude Code's session file (PLAN.md, the hooks table), and `draft` is
-  set while the screen shows the message back in Claude Code's input line.
-  Checked with Claude Code 2.1.354:
+  that next message is written the file says nothing, but the agent turns
+  idle at once with the detail "Interrupted", from Claude Code's session file
+  (PLAN.md, the hooks table). A transcript that then ends with the user's
+  message means it was taken back: `taken_back_index` names it and clients
+  leave it out (`takeback.go`). Claude Code puts its text back in its input
+  line, so `draft` is set and `taken_back_input` says what the screen shows:
+  exactly the text, or a stand-in ("[Pasted text #1 +11 lines]", "[Image
+  #1]"). For the text, `take_back_agent_chat` clears the line with Esc Esc
+  (Ctrl-U clears one row of it; on an empty line Esc Esc opens the rewind
+  list) and answers the text. The chat calls it by itself after its own Stop
+  while its composer is empty, else from "Move it here". A stand-in stays in
+  the terminal.
+- **A stop after the reply began** leaves the message where it is and writes
+  "[Request interrupted by user]" ("… for tool use]") as the user: read as
+  the notice "You stopped Claude Code", and the tool calls it cut off get
+  `stopped` instead of `failed`. Claude Code 2.1.357 may write it only with
+  the next message; the chat shows the same from the status until then.
+- Branches, checked with Claude Code 2.1.354:
   - Esc after part of the reply takes nothing back: the reply stays, then
-    "[Request interrupted by user]", and the next message follows that.
+    the interrupt record, and the next message follows that.
   - Parallel tool calls, their results and hook records are siblings too;
     they never drop anything.
   - A compaction drops nothing. Its `compact_boundary` has a null

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Paperclip, Plus, X } from "lucide-react";
-import { AgentStatus, ChatRole, type Agent, type AgentChatState, type ChatOption, type AvenClient, type ChatImage, type ChatMessage } from "@aven/protocol";
+import { AgentStatus, ChatRole, type Agent, type AgentChatState, type ChatOption, type AvenClient, type ChatImage, type ChatMessage, TakenBackInput } from "@aven/protocol";
 import { createPortal } from "react-dom";
 import { Icon, ICON } from "../icons.js";
 import { ReplyMarkdown } from "../assistant/Messages.js";
@@ -32,6 +32,7 @@ import {
   PERMISSION_MODES,
   runningText,
   settlePending,
+  shownMessages,
   stepCounts,
   stepDiff,
   stepFiles,
@@ -63,6 +64,9 @@ const ANSWER_DELAY_MS = 500;
 /** A sent message the transcript has not recorded after this long, while the agent is not working, gets a hint. */
 export const UNRECORDED_MS = 15_000;
 
+/** A message taken back this soon after Stop was pressed here is this chat's to bring back. */
+const STOPPED_HERE_MS = 10_000;
+
 /** The phone layout (DESIGN.md breakpoints). */
 const NARROW = "(max-width: 720px)";
 
@@ -93,9 +97,10 @@ export function ChatView({
   useShownSession(agent.sessionId, visible);
   const [pending, setPending] = useState<Pending[]>([]);
   const st = data.state;
-  const shown = useMemo(() => blocks(data.messages), [data.messages]);
+  const { messages, stopped } = useMemo(() => shownMessages(data.messages, st), [data.messages, st]);
+  const shown = useMemo(() => blocks(messages), [messages]);
   const rows = useMemo(() => withPanels(shown, data.panels), [shown, data.panels]);
-  const live = useMemo(() => settlePending(pending, data.messages), [pending, data.messages]);
+  const live = useMemo(() => settlePending(pending, messages), [pending, messages]);
   useEffect(() => {
     if (live.length !== pending.length) setPending(live);
   }, [live, pending.length]);
@@ -133,7 +138,7 @@ export function ChatView({
     setUnread(false);
   };
   const [runs, setRuns] = useState<PanelRun[]>([]);
-  const count = data.messages.length + live.length + data.panels.length + runs.length;
+  const count = messages.length + live.length + data.panels.length + runs.length;
   useLayoutEffect(() => {
     if (atEnd.current) toEnd();
     else if (count > lastCount.current) setUnread(true);
@@ -211,7 +216,7 @@ export function ChatView({
   const [viewing, setViewing] = useState<{ index: number; part: number; name: string } | null>(null);
   const openImage = (index: number, part: number, name: string) => setViewing({ index, part, name });
 
-  const empty = ready && data.messages.length === 0 && live.length === 0;
+  const empty = ready && messages.length === 0 && live.length === 0;
   // While it works or waits on a prompt, its unfinished step is the status line's or the prompt's, not a row.
   const busy = working || st?.status === AgentStatus.NEEDS_INPUT;
   const cards = shown.map((b, i) => (b.kind !== "steps" ? [] : busy && i === shown.length - 1 ? b.steps.filter((s) => s.tool?.done) : b.steps));
@@ -252,6 +257,7 @@ export function ChatView({
               /> : null
             );
           })}
+          {stopped ? <Notice text="You stopped Claude Code" /> : null}
           {runs.map((r) => (
             <PanelRunRow key={r.id} run={r} onTerminal={showTerminal} onDismiss={() => setRuns((rs) => rs.filter((x) => x.id !== r.id))} />
           ))}
@@ -299,7 +305,8 @@ export function ChatView({
         actionError={actionError}
         focusOnShow={Boolean(focusOnShow && visible)}
         onSend={send}
-        onStop={() => void type(ESC)}
+        onStop={() => type(ESC)}
+        onTakeBack={async () => (client ? client.takeBackAgentChat(agent.id) : "")}
         onOption={(o) => void type(o.keys.length > 0 ? o.keys : encode(String(o.number)))}
         onTerminal={showTerminal}
         onPanel={(c) => void runPanel(c)}
@@ -309,19 +316,22 @@ export function ChatView({
   );
 }
 
+/** One quiet centred line: something the CLI or a stop did, not anyone's words. */
+function Notice({ text }: { text: string }) {
+  return (
+    <p className="chat-system">
+      <span className="visually-hidden">Notice: </span>
+      {text}
+    </p>
+  );
+}
+
 type OpenImage = (index: number, part: number, name: string) => void;
 
 function MessageRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenClient | null; agentId: string; onOpen: OpenImage }) {
   if (m.compaction) return <CompactionDivider c={m.compaction} />;
   if (m.role === ChatRole.COMMAND) return <CommandRow m={m} />;
-  if (m.role === ChatRole.SYSTEM) {
-    return (
-      <p className="chat-system">
-        <span className="visually-hidden">Notice: </span>
-        {m.text}
-      </p>
-    );
-  }
+  if (m.role === ChatRole.SYSTEM) return <Notice text={m.text} />;
   if (m.role === ChatRole.USER) {
     const text = m.images.length ? withoutImageMarks(m.text) : m.text;
     return (
@@ -424,6 +434,9 @@ function StepRow({ m, client, agentId, onOpen }: { m: ChatMessage; client: AvenC
   if (t.failed) {
     const code = exitCode(t.output);
     meta = <span className="chat-row-bad">{code ? `failed, ${code}` : "failed"}</span>;
+  } else if (t.stopped) {
+    // The user cut it off: their doing, not an error.
+    meta = <span className="chat-row-meta">stopped</span>;
   } else if (running) {
     meta = <span className="chat-row-meta">running</span>;
   } else if (diff && (diff.added || diff.removed)) {
@@ -653,6 +666,7 @@ function Dock({
   focusOnShow,
   onSend,
   onStop,
+  onTakeBack,
   onOption,
   onTerminal,
   onPanel,
@@ -669,7 +683,10 @@ function Dock({
   actionError: string | null;
   focusOnShow: boolean;
   onSend: (text: string, images: Attachment[], answer?: number) => Promise<boolean>;
-  onStop: () => void;
+  /** Presses Esc in the terminal; false when that failed. */
+  onStop: () => Promise<boolean>;
+  /** Clears the message taken back from the terminal's input line and gives its text. */
+  onTakeBack: () => Promise<string>;
   /** Picks a prompt's choice: types its keys (arrows and Enter for a menu), or its number. */
   onOption: (o: ChatOption) => void;
   onTerminal: () => void;
@@ -711,6 +728,51 @@ function Dock({
     // Hidden (display: none) it has no height to measure: it keeps its rows until shown and typed into.
     if (el.scrollHeight) el.style.height = `${el.scrollHeight}px`;
   }, [text]);
+
+  // A message stopped here before any reply comes back into an empty composer by itself. Stopped in the terminal or on
+  // another device, or with text here already, it waits in the terminal's input line for "Move it here".
+  const stoppedAt = useRef(0);
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [moved, setMoved] = useState(false);
+  const backIn = st?.takenBackInput ?? TakenBackInput.UNSPECIFIED;
+  const stop = () => {
+    stoppedAt.current = Date.now();
+    void onStop();
+  };
+  const takeBack = async () => {
+    setMoving(true);
+    setMoveError(null);
+    try {
+      const back = await onTakeBack();
+      setText((cur) => (cur.trim() ? `${back}\n\n${cur}` : back));
+      setMoved(true);
+      if (!touch) {
+        requestAnimationFrame(() => {
+          input.current?.focus();
+          input.current?.setSelectionRange(back.length, back.length);
+        });
+      }
+    } catch (e) {
+      setMoving(false);
+      setMoveError(describeError(e));
+    }
+  };
+  useLayoutEffect(() => {
+    if (backIn === TakenBackInput.UNSPECIFIED) {
+      // Moved (or sent, or cleared in the terminal): nothing left to offer.
+      setMoving(false);
+      setMoveError(null);
+      return;
+    }
+    const mine = Date.now() - stoppedAt.current < STOPPED_HERE_MS;
+    stoppedAt.current = 0;
+    if (mine && backIn === TakenBackInput.TEXT && !text.trim() && images.length === 0) void takeBack();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the message shows up in the terminal
+  }, [backIn]);
+  useEffect(() => {
+    if (working) setMoved(false);
+  }, [working]);
 
   const add = async (files: File[]) => {
     setAttachError(null);
@@ -787,7 +849,7 @@ function Dock({
       void submit();
     } else if (e.key === "Escape" && working && open && !touch) {
       e.preventDefault();
-      onStop();
+      stop();
     }
   };
   const paste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -830,6 +892,20 @@ function Dock({
         <p className="chat-note warn" role="alert">
           The terminal already holds text no one has sent. Sending adds yours after it. Send anyway, or clear it in the terminal first.
         </p>
+      ) : moving ? null : backIn !== TakenBackInput.UNSPECIFIED ? (
+        <p className="chat-note chat-note-row">
+          <span>Your stopped message is in the terminal's input.</span>
+          <span className="chat-note-actions">
+            {backIn === TakenBackInput.TEXT ? (
+              <button type="button" className="link-btn" onClick={() => void takeBack()}>
+                Move it here
+              </button>
+            ) : null}
+            <button type="button" className="link-btn" onClick={onTerminal}>
+              Show terminal
+            </button>
+          </span>
+        </p>
       ) : st?.draft ? (
         <p className="chat-note chat-note-row">
           <span>The terminal holds unsent text.</span>
@@ -838,6 +914,14 @@ function Dock({
           </button>
         </p>
       ) : null}
+      {moveError ? (
+        <p className="chat-note bad" role="alert">
+          Could not move it: {moveError}
+        </p>
+      ) : null}
+      <span className="visually-hidden" aria-live="polite">
+        {moved ? "Your stopped message is back in the message box." : ""}
+      </span>
       {attachError ? (
         <p className="chat-note bad" role="alert">
           {attachError}
@@ -939,7 +1023,7 @@ function Dock({
             onUsage={st?.kind === "claude-code" ? () => onPanel("/usage") : null}
           />
           {showStop ? (
-            <button type="button" className="chat-send stop" aria-label="Stop" title="Stop (Esc)" aria-keyshortcuts="Escape" disabled={!open} onClick={onStop}>
+            <button type="button" className="chat-send stop" aria-label="Stop" title="Stop (Esc)" aria-keyshortcuts="Escape" disabled={!open} onClick={stop}>
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="icon">
                 <rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor" />
               </svg>

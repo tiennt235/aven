@@ -52,7 +52,7 @@ func TestClaudeEscBeforeReply(t *testing.T) {
 		"user: say ok one", "assistant: ok one",
 		"user: say ok two", "assistant: ok two",
 		"user: write the numbers 1 to 400 in words, one per line", "assistant: one\ntwo\nthree",
-		"user: [Request interrupted by user]",
+		"system: You stopped Claude Code",
 		"user: say ok three", "assistant: ok three",
 	})
 }
@@ -198,7 +198,7 @@ func TestClaudeParallelTools(t *testing.T) {
 		`{"parentUuid":"u2","type":"user","uuid":"u3","message":{"role":"user","content":"go on"}}`,
 	}), []string{
 		"user: look", "tool: Ran ls [done]", "tool: Ran pwd [done]",
-		"user: [Request interrupted by user]", "user: go on",
+		"system: You stopped Claude Code", "user: go on",
 	})
 }
 

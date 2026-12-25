@@ -32,6 +32,10 @@ type Terminals interface {
 	SubmitUser(id string, text []byte) error
 	WriteUser(id string, data []byte) error
 	SubmitPastes(id string, pastes []string, text []byte) error
+	// The input line holds a message Claude Code put back, or was cleared
+	// of it (takeback.go).
+	MarkDraft(id string)
+	ClearDraft(id string)
 }
 
 // Options tune the service; zero values take the defaults.
@@ -183,6 +187,7 @@ func (s *Service) Register(srv *rpc.Server) {
 	})
 	s.registerCommands(srv)
 	s.registerPanels(srv)
+	s.registerTakeBack(srv)
 }
 
 // Supported reports whether kind's transcripts can be shown as a chat.
@@ -280,6 +285,7 @@ type watch struct {
 	options    []*avenv1.ChatOption
 	screenAt   time.Time
 	optionsFor string // status detail the options were read for
+	taken      takenBack
 }
 
 // Watch streams agentID's chat to send until ctx is done or the agent is
@@ -445,6 +451,7 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 			st.Draft = draft
 		}
 	}
+	w.takenBack(st)
 	if a.GetStatus() == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT && live && w.s.terms != nil {
 		// The prompt may draw after the hook: read the screen again for a
 		// while, not on every tick (a render costs up to ~50ms).

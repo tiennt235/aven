@@ -28,6 +28,7 @@ func TestWebBundleIsStable(t *testing.T) {
 		t.Fatal("bundled a directory without index.html")
 	}
 	fakeWebClient(t, dir, "v1")
+	os.WriteFile(filepath.Join(dir, "assets", "app-1234.js.gz"), []byte("precompressed"), 0o644) // stays here
 	a, err := webBundle(dir)
 	if err != nil {
 		t.Fatal(err)

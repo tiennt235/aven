@@ -95,10 +95,25 @@ agents, pull requests, ports; notes if a vault is connected there), and
 its conversations and settings (Settings › Assistant) are kept on that
 machine, apart from the host's. A paired phone's Run keeps its limits.
 
+## Slow links
+
+A phone may reach the daemon at 50 kbit/s, so what it downloads is gzipped:
+
+- The web build writes a `.gz` next to each asset, and the daemon sends it to
+  browsers that accept gzip (`daemon/internal/access/static.go`); a file
+  without one is compressed on first request and kept in memory. Not Brotli:
+  browsers accept it over HTTPS only, and the listener speaks HTTP.
+- The browser offers the WebSocket subprotocol `aven.v1.gzip`, and the daemon
+  then gzips messages of 1 KB and more (`daemon/internal/rpc/gzip.go`). A
+  client or daemon without it uses plain `aven.v1`. Not permessage-deflate:
+  iOS Safari closes such connections (WebKit bug 228296).
+- The terminal and the Knowledge page are chunks of their own, fetched after
+  the first listings.
+
 ## Web client on a remote
 
 - The host packs its web directory into a gzip tar (sorted, no times or
-  owners, so the same files give the same bytes) once, when its daemon
+  owners, without the `.gz` copies, so the same files give the same bytes) once, when its daemon
   starts, and again only when the files change. On connect, the same
   round trip that checks the remote's platform and avend reads
   `~/.aven/web/<version>/.aven-web-sha256` on the remote; a match with the

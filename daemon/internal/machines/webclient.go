@@ -39,7 +39,9 @@ func RemoteWebDir(dataDir, version string) string {
 
 // webBundle packs dir into a gzip tar, the same bytes for the same files
 // (sorted, no times or owners), so its sha256 identifies the content.
-// Only regular files and directories are packed.
+// Only regular files and directories are packed, without the .gz copies the
+// web build puts next to assets: they do not compress again and would
+// nearly double the upload, and the remote daemon makes its own.
 func webBundle(dir string) ([]byte, error) {
 	if fi, err := os.Stat(filepath.Join(dir, "index.html")); err != nil || fi.IsDir() {
 		return nil, fmt.Errorf("no web client in %s", dir)
@@ -57,6 +59,9 @@ func webBundle(dir string) ([]byte, error) {
 			return err
 		}
 		name := filepath.ToSlash(rel)
+		if strings.HasPrefix(name, "assets/") && strings.HasSuffix(name, ".gz") {
+			return nil
+		}
 		switch {
 		case d.IsDir():
 			return tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: name + "/", Mode: 0o755, ModTime: epoch, Format: tar.FormatPAX})

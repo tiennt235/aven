@@ -1,3 +1,4 @@
+import { gzipSync } from "fflate";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionStatus } from "@aven/ui";
 import { NOT_PAIRED, rpcURL, webConnection, type SocketLike } from "./connection";
@@ -123,6 +124,10 @@ describe("webConnection", () => {
     const frame = new Uint8Array([0x08, 0x01, 0x10, 0x01, 0x52, 0x03, 0x0a, 0x01, 0x78]);
     last().onmessage?.({ data: frame.buffer });
     await expect(info).resolves.toMatchObject({ version: "x" });
+    // The same with id 2, gzipped (the aven.v1.gzip subprotocol).
+    const again = s.client.getInfo();
+    last().onmessage?.({ data: gzipSync(Uint8Array.of(0x08, 0x02, ...frame.slice(2))).slice().buffer });
+    await expect(again).resolves.toMatchObject({ version: "x" });
     conn.close();
   });
 });

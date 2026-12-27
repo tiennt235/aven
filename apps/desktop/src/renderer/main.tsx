@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App, redrawTerminals } from "@aven/ui";
+import { App, preloadViews, redrawTerminals } from "@aven/ui";
 import "@aven/ui/styles.css";
 import type { AvenBridge } from "../shared/bridge";
 import { bridgeConnection } from "./connection";
@@ -17,7 +17,8 @@ if (/Mac/i.test(navigator.platform)) document.documentElement.dataset.titlebar =
 
 const connection = bridgeConnection(window.aven);
 window.aven.onRedrawTerminals(() => redrawTerminals());
-const themesFolder = await window.aven.themes.folder().catch(() => undefined);
+// The code split for phones is on this disk: load it all up front, so nothing shows a loading state here.
+const [themesFolder] = await Promise.all([window.aven.themes.folder().catch(() => undefined), preloadViews()]);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

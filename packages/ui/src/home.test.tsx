@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, ChecksState, PullRequestState, ReviewDecision } from "@aven/protocol";
 import { App } from "./App.js";
 import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { main, sidebar, openPage } from "./test/nav.js";
+import { preloadViews } from "./preloadViews.js";
+
+// "open here" needs the terminal shown: have its code there from the start.
+beforeAll(preloadViews);
 
 function seeded(opts: { remote?: boolean } = {}) {
   const d = new FakeDaemon({ hostname: "laptop" });

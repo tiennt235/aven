@@ -259,6 +259,8 @@ message ClientFrame {
     // Projects (projects.proto), continued; routed by machine. Answered
     // with repository_list.
     FindRepositoriesRequest find_repositories = 178;
+    // assistant.proto; routed by machine. Stream of one command_result.
+    RunCommandRequest run_command = 179;
 
     // Telegram bridge (telegram.proto); every daemon, local socket only.
     GetTelegramRequest get_telegram = 190;
@@ -392,6 +394,7 @@ message ServerFrame {
     AssistantSettings assistant_settings = 143;
     AssistantToolResult assistant_tool_result = 144;
     AssistantAction assistant_action = 145;
+    CommandResult command_result = 146;
 
     UsageList usage_list = 150;
     MachineStats machine_stats = 151;
@@ -576,6 +579,8 @@ message Event {
     Board board_upserted = 31;
     BoardItem board_item_upserted = 32;
     string board_item_removed = 33;
+    // set_assistant_settings changed this daemon's assistant settings.
+    AssistantSettings assistant_settings_changed = 34;
     // The Telegram bridge changed: settings, state, pairing or group.
     TelegramStatus telegram_updated = 40;
   }

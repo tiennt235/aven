@@ -37,6 +37,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/ports"
 	"github.com/tiennt235/aven/daemon/internal/projects"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/runcmd"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/shellenv"
 	"github.com/tiennt235/aven/daemon/internal/stats"
@@ -587,6 +588,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	psvc.Register(srv)
 	know.Register(srv)
 	asst.Register(srv)
+	runcmd.Register(srv, assistant.PlainText)
 	use.Register(srv)
 	mstats.Register(srv)
 	srv.SetRouter(mach)

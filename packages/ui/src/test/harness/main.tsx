@@ -110,6 +110,32 @@ if (params.get("assistant") === "projects") {
   daemon.assistant.addAction(th.id, 2, { ...on, tool: "clone_project", title: "Clone eva-secret as a project", status: AssistantActionStatus.FAILED, error: "remote: Repository not found.\nfatal: repository 'https://github.com/me/eva-secret.git/' not found", paramsJson: clone("eva-secret") });
   localStorage.setItem("aven.assistant", JSON.stringify({ width: 400, threadId: th.id }));
 }
+// ?assistant=commands: command lines, run_command cards in every state, and Auto-run on
+if (params.get("assistant") === "commands") {
+  const { AssistantActionStatus } = await import("@aven/protocol");
+  daemon.assistant.setSettings("claude-code", "", { commandMode: "auto" });
+  const df = "Filesystem      Size  Used Avail Use% Mounted on\n/dev/nvme0n1p1  200G  151G   49G  76% /\ntmpfs           7.7G  1.2M  7.7G   1% /tmp\n";
+  const th = daemon.assistant.addThread("Why is the build slow?", [
+    { role: "user", text: "Is the disk full? Then run the tests." },
+    {
+      role: "assistant",
+      text: "The disk is at 76%. One test fails.",
+      tools: [
+        { name: "list_projects", summary: "Read 1 project" },
+        { name: "run_command", command: { command: "df -h", machineName: "devbox", cwd: "/home/dev", reason: "read_only", result: { output: df } } },
+        { name: "run_command", command: { command: "pnpm test --filter @aven/ui -- --reporter=dot && echo done", machineName: "devbox", cwd: "/home/dev/src/aven", reason: "auto", result: { output: "ok store\n".repeat(20) + "FAIL cards.test.tsx\n", exitCode: 1, truncated: true } } },
+        { name: "run_command", isError: true, command: { command: "sleep 600", machineName: "devbox", cwd: "~", reason: "auto", error: "Stopped before it finished." } },
+      ],
+    },
+  ]);
+  const cmd = { tool: "run_command", title: "Run a command", machineName: "devbox" };
+  const p = (command: string, cwd = "~/src/aven") => JSON.stringify({ command, cwd });
+  daemon.assistant.addAction(th.id, 2, { ...cmd, paramsJson: p("rm -rf node_modules && pnpm install --frozen-lockfile | tail -n 20", "~") });
+  daemon.assistant.addAction(th.id, 2, { ...cmd, status: AssistantActionStatus.RUNNING, paramsJson: p("make build") });
+  daemon.assistant.addAction(th.id, 2, { ...cmd, status: AssistantActionStatus.DONE, paramsJson: p("make lint"), resultJson: JSON.stringify({ summary: "Exit code 0", exit_code: 0, output: "" }) });
+  daemon.assistant.addAction(th.id, 2, { ...cmd, status: AssistantActionStatus.DONE, paramsJson: p("make test"), resultJson: JSON.stringify({ summary: "Exit code 2", exit_code: 2, output: "--- FAIL: TestClone (0.02s)\nmake: *** [test] Error 1\n" }) });
+  localStorage.setItem("aven.assistant", JSON.stringify({ width: 400, threadId: th.id }));
+}
 // ?assistant=web: a thread with every web_fetch card state (pending with a long URL, allowed, timed out, blocked)
 // and two allowed sites in Settings › Assistant. Open Ask Aven to see it.
 if (params.get("assistant") === "web") {

@@ -147,6 +147,50 @@ message AssistantToolCall {
   bool is_error = 4;
   // open_in_app: the canonical in-app link, aven://<kind>/<id>[?machine=<id>].
   string link = 5;
+  // run_command that ran without a card.
+  AssistantCommand command = 6;
+}
+
+// A command Ask Aven ran without asking, with what it printed.
+message AssistantCommand {
+  string command = 1;
+  string machine_name = 2;
+  // Absolute, as the machine resolved it; empty when it did not start.
+  string cwd = 3;
+  CommandResult result = 4;
+  // Why no card was needed: "read_only" (the allowlist) or "auto"
+  // (AssistantSettings.command_mode).
+  string reason = 5;
+  // It did not start, or was stopped.
+  string error = 6;
+}
+
+// Runs one command on this daemon's machine without a terminal and with no
+// input. A stream of one command_result frame; cancel kills the command
+// and what it started. Every daemon, routed by machine.
+message RunCommandRequest {
+  // A shell command line (bash, else sh; PowerShell on Windows). Ignored
+  // when argv is set.
+  string command = 1;
+  // Runs argv[0] from PATH with these arguments and no shell. A leading
+  // "~/" in an argument is the home directory. git takes no optional locks
+  // and fetches nothing.
+  repeated string argv = 2;
+  // Absolute or starting with "~"; empty is the home directory.
+  string cwd = 3;
+  // Default 120, max 600; then the command is killed.
+  uint32 timeout_seconds = 4;
+}
+
+message CommandResult {
+  // stdout and stderr as they came, without escape sequences. At most
+  // 32 KiB: the start and the end, with a line between saying what was cut.
+  string output = 1;
+  // -1 when a signal or the timeout ended it.
+  int32 exit_code = 2;
+  bool truncated = 3;
+  bool timed_out = 4;
+  string cwd = 5;
 }
 
 enum AssistantActionStatus {
@@ -256,6 +300,10 @@ message AssistantSettings {
   // Hosts the user chose "Always allow" for: fetches there open without a
   // card. Exact host names, lower case.
   repeated string fetch_allowed_hosts = 7;
+  // run_command: "ask" (default: a card, except for read-only commands) or
+  // "auto" (runs at once). Only for messages sent from the app's panel:
+  // Telegram always gets cards. Empty from a daemon without run_command.
+  string command_mode = 8;
 }
 
 message SetAssistantSettingsRequest {
@@ -266,6 +314,7 @@ message SetAssistantSettingsRequest {
   optional string web_fetch = 4;
   // Set: replaces the allowed hosts list.
   AssistantHostList fetch_allowed_hosts = 5;
+  optional string command_mode = 6;
 }
 
 message AssistantHostList {

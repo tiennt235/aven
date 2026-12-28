@@ -25,6 +25,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
@@ -212,7 +214,7 @@ func eventFrame(e *avenv1.AssistantEvent) *avenv1.ServerFrame {
 func (s *Service) Register(srv *rpc.Server) {
 	s.local = srv
 	srv.Stream("assistant_send", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
-		return s.Send(ctx, f.GetAssistantSend(), func(e *avenv1.AssistantEvent) error { return send(eventFrame(e)) })
+		return s.Send(context.WithValue(ctx, panelRun{}, true), f.GetAssistantSend(), func(e *avenv1.AssistantEvent) error { return send(eventFrame(e)) })
 	})
 	srv.Stream("watch_assistant_thread", func(ctx context.Context, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
 		return s.Watch(ctx, f.GetWatchAssistantThread().GetThreadId(), func(e *avenv1.AssistantEvent) error { return send(eventFrame(e)) })
@@ -282,7 +284,7 @@ func settingsFrame(st *avenv1.AssistantSettings, err error) (*avenv1.ServerFrame
 // Claude Code, web search to on and page fetches to ask. Machine and
 // Remote say where the assistant runs.
 func (s *Service) Settings(ctx context.Context) (*avenv1.AssistantSettings, error) {
-	st := s.where(&avenv1.AssistantSettings{Cli: CLIClaude, WebSearch: true, WebFetch: FetchAsk, FetchAllowedHosts: []string{}})
+	st := s.where(&avenv1.AssistantSettings{Cli: CLIClaude, WebSearch: true, WebFetch: FetchAsk, FetchAllowedHosts: []string{}, CommandMode: CommandAsk})
 	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM assistant_settings`)
 	if err != nil {
 		return nil, err
@@ -303,6 +305,10 @@ func (s *Service) Settings(ctx context.Context) (*avenv1.AssistantSettings, erro
 		case "web_fetch":
 			if v == FetchOff {
 				st.WebFetch = FetchOff
+			}
+		case "command_mode":
+			if v == CommandAuto {
+				st.CommandMode = CommandAuto
 			}
 		case "fetch_allowed_hosts":
 			var hosts []string
@@ -348,6 +354,16 @@ func (s *Service) SetSettings(ctx context.Context, req *avenv1.SetAssistantSetti
 		}
 		kv["web_fetch"] = mode
 	}
+	if req.CommandMode != nil {
+		mode := req.GetCommandMode()
+		if mode != CommandAsk && mode != CommandAuto {
+			return nil, rpc.InvalidArgument("command_mode must be %q or %q, not %q", CommandAsk, CommandAuto, mode)
+		}
+		if rpc.DeviceID(ctx) == "telegram" {
+			return nil, rpc.InvalidArgument("commands always ask in Telegram; change this in Aven")
+		}
+		kv["command_mode"] = mode
+	}
 	if l := req.GetFetchAllowedHosts(); l != nil {
 		hosts := []string{}
 		seen := map[string]bool{}
@@ -381,7 +397,12 @@ func (s *Service) SetSettings(ctx context.Context, req *avenv1.SetAssistantSetti
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return s.Settings(ctx)
+	st, err := s.Settings(ctx)
+	if err == nil {
+		// Every open panel shows whether commands ask.
+		s.publish(&avenv1.Event{Kind: &avenv1.Event_AssistantSettingsChanged{AssistantSettingsChanged: st}})
+	}
+	return st, err
 }
 
 // where fills in the machine the assistant runs on.
@@ -559,12 +580,18 @@ type storedTool struct {
 	Summary   string `json:"summary,omitempty"`
 	IsError   bool   `json:"is_error,omitempty"`
 	Link      string `json:"link,omitempty"`
+	// protojson of AssistantCommand.
+	Command json.RawMessage `json:"command,omitempty"`
 }
 
 func encodeTools(tools []*avenv1.AssistantToolCall) string {
 	out := make([]storedTool, 0, len(tools))
 	for _, t := range tools {
-		out = append(out, storedTool{Name: t.Name, Arguments: t.ArgumentsJson, Summary: t.Summary, IsError: t.IsError, Link: t.Link})
+		st := storedTool{Name: t.Name, Arguments: t.ArgumentsJson, Summary: t.Summary, IsError: t.IsError, Link: t.Link}
+		if t.Command != nil {
+			st.Command, _ = protojson.Marshal(t.Command)
+		}
+		out = append(out, st)
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
@@ -575,7 +602,12 @@ func decodeTools(s string) []*avenv1.AssistantToolCall {
 	_ = json.Unmarshal([]byte(s), &in)
 	var out []*avenv1.AssistantToolCall
 	for _, t := range in {
-		out = append(out, &avenv1.AssistantToolCall{Name: t.Name, ArgumentsJson: t.Arguments, Summary: t.Summary, IsError: t.IsError, Link: t.Link})
+		c := &avenv1.AssistantToolCall{Name: t.Name, ArgumentsJson: t.Arguments, Summary: t.Summary, IsError: t.IsError, Link: t.Link}
+		if len(t.Command) > 0 {
+			c.Command = &avenv1.AssistantCommand{}
+			_ = protojson.Unmarshal(t.Command, c.Command)
+		}
+		out = append(out, c)
 	}
 	return out
 }

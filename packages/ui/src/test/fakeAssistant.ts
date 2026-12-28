@@ -86,7 +86,7 @@ export class FakeAssistant {
   readonly threads = new Map<string, AssistantThread>();
   readonly messages = new Map<string, AssistantMessage[]>();
   readonly actions = new Map<string, AssistantAction>();
-  settings: AssistantSettings = create(AssistantSettingsSchema, { cli: "claude-code", model: "", webSearch: true, webFetch: "ask", fetchAllowedHosts: [] });
+  settings: AssistantSettings = create(AssistantSettingsSchema, { cli: "claude-code", model: "", webSearch: true, webFetch: "ask", fetchAllowedHosts: [], commandMode: "ask" });
   /** Live runs by thread id. */
   readonly runs = new Map<string, LiveAssistantRun>();
   private readonly state = new Map<string, RunState>();
@@ -155,7 +155,7 @@ export class FakeAssistant {
     this.publish({ case: "assistantThreadRemoved", value: id });
   }
 
-  setSettings(cli: string, model: string, web: { webSearch?: boolean; webFetch?: string; fetchAllowedHosts?: { hosts: string[] } } = {}): AssistantSettings {
+  setSettings(cli: string, model: string, web: { webSearch?: boolean; webFetch?: string; fetchAllowedHosts?: { hosts: string[] }; commandMode?: string } = {}): AssistantSettings {
     if (cli && cli !== "claude-code" && cli !== "codex") throw new AssistantFail(ErrorCode.INVALID_ARGUMENT, `unknown assistant CLI "${cli}"`);
     if (web.webFetch !== undefined && web.webFetch !== "ask" && web.webFetch !== "off") throw new AssistantFail(ErrorCode.INVALID_ARGUMENT, `web_fetch must be "ask" or "off"`);
     const s = this.settings;
@@ -167,7 +167,9 @@ export class FakeAssistant {
       webSearch: web.webSearch ?? s.webSearch,
       webFetch: web.webFetch ?? s.webFetch,
       fetchAllowedHosts: web.fetchAllowedHosts ? [...new Set(web.fetchAllowedHosts.hosts.map((h) => h.toLowerCase()))] : s.fetchAllowedHosts,
+      commandMode: web.commandMode ?? s.commandMode,
     });
+    this.publish({ case: "assistantSettingsChanged", value: this.settings });
     return this.settings;
   }
 

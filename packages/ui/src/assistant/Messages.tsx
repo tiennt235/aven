@@ -3,7 +3,8 @@ import { Check, ChevronRight, CircleAlert, CircleCheck, CircleSlash, ExternalLin
 import { IconButton } from "../primitives/IconButton.js";
 import type { AssistantAction, AssistantMessage, AssistantToolCall } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
-import { actionParams, actionProgress, actionResult, actionState, fetchCard, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
+import { CommandOutput, CommandRuns } from "./Commands.js";
+import { actionParams, actionProgress, actionResult, commandResult, actionState, fetchCard, activityLine, appLinksThrough, cliName, linkLabel, openInAppLink, parseAppLink, restrictLinks, type AppLink, type TurnError } from "./model.js";
 import type { LiveRun, ShownRef } from "./store.js";
 import { RefChip } from "./Composer.js";
 import { chipRefs, messageSegments } from "./mentions.js";
@@ -65,7 +66,8 @@ export function ReplyMarkdown({ text, onOpenLink, onOpenUrl }: { text: string; o
 /** The muted line for a turn's tool calls, expandable to the calls themselves. */
 export function ToolActivity({ tools }: { tools: readonly AssistantToolCall[] }) {
   const [open, setOpen] = useState(false);
-  const calls = tools.filter((t) => t.name !== "open_in_app");
+  // Commands that ran have lines of their own (CommandRuns).
+  const calls = tools.filter((t) => t.name !== "open_in_app" && !t.command);
   if (calls.length === 0) return null;
   return (
     <div className="asst-tools">
@@ -137,6 +139,7 @@ export function ActionCard({
   const params = profile ? [] : actionParams(a);
   const result = state === "done" ? actionResult(a) : null;
   const progress = actionProgress(a);
+  const command = result ? commandResult(a) : null;
   const titleId = `act-${a.id}-title`;
   return (
     <section className={`asst-card ${state}`} tabIndex={0} aria-labelledby={titleId} aria-describedby={`act-${a.id}-state`} data-action={a.id}>
@@ -200,10 +203,15 @@ export function ActionCard({
       ) : null}
       {result ? (
         <div className="asst-card-result" role="status">
-          <span className="asst-card-outcome good">
-            <Icon icon={CircleCheck} size={ICON.sm} />
+          <span className={`asst-card-outcome ${command?.bad ? "bad" : "good"}`}>
+            <Icon icon={command?.bad ? CircleAlert : CircleCheck} size={ICON.sm} />
             {result.summary}
           </span>
+          {command ? (
+            <div className="asst-cmd-out">
+              <CommandOutput output={command.output} truncated={command.truncated} failed={command.bad} />
+            </div>
+          ) : null}
           {result.link ? (
             <button type="button" className="btn small-btn" onClick={() => onOpenLink(result.link!)}>
               <Icon icon={ExternalLink} size={ICON.sm} />
@@ -563,6 +571,7 @@ export function AssistantBubble({
     <div className={`asst-msg assistant ${live ? "live" : ""}`}>
       <span className="visually-hidden">Aven said:</span>
       <ToolActivity tools={tools} />
+      <CommandRuns tools={tools} />
       {thinking ? (
         <div className="asst-thinking" role="status">
           <span className="spinner" aria-hidden />

@@ -407,24 +407,8 @@ func (s *Service) runClone(ctx context.Context, o rpc.Origin, a *avenv1.Assistan
 		}
 	}
 	f := &avenv1.ClientFrame{Call: &avenv1.ClientFrame_CloneProject{CloneProject: &avenv1.CloneProjectRequest{Url: p.URL, ParentDir: p.Dir, Name: p.Name}}}
-	if a.MachineId == "" {
-		if s.local == nil {
-			return "", errors.New("assistant: service not registered")
-		}
-		if err := s.local.StreamAs(ctx, o, f, func(sf *avenv1.ServerFrame) error { each(sf); return nil }); err != nil {
-			return "", err
-		}
-	} else {
-		if s.opts.Remote == nil {
-			return "", rpc.NotFound("unknown machine %q", a.MachineId)
-		}
-		end, err := s.opts.Remote.Stream(ctx, a.MachineId, f, each)
-		if err != nil {
-			return "", err
-		}
-		if er := end.GetError(); er != nil {
-			return "", &rpc.Error{Code: er.Code, Message: er.Message}
-		}
+	if err := s.stream(ctx, o, a.MachineId, f, each); err != nil {
+		return "", err
 	}
 	if failure != nil {
 		msg := failure.GetMessage()

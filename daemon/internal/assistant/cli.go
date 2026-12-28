@@ -235,7 +235,9 @@ func codexArgs(avend string, mcpArgs []string, model string, images []string) []
 	list, _ := json.Marshal(mcpArgs) // and a JSON string array a TOML array
 	args := []string{"exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only",
 		"-c", "mcp_servers.aven.command=" + string(cmd),
-		"-c", "mcp_servers.aven.args=" + string(list)}
+		"-c", "mcp_servers.aven.args=" + string(list),
+		// Codex gives up on a tool after 60 seconds by default; run_command may take longer.
+		"-c", fmt.Sprintf("mcp_servers.aven.tool_timeout_sec=%d", int((commandTimeout + time.Minute).Seconds()))}
 	if model != "" {
 		args = append(args, "--model", model)
 	}
@@ -267,7 +269,7 @@ func (s *Service) execute(r *run, st *avenv1.AssistantSettings, history []*avenv
 	if st.Cli == CLICodex {
 		web = webTools{} // codex exec runs without web tools here
 	}
-	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, remote: s.opts.OnRemote, now: s.opts.Now(), ctx: r.ctxInfo, web: web})
+	system := systemPrompt(promptInput{hostname: s.opts.Hostname, os: s.opts.OS, remote: s.opts.OnRemote, now: s.opts.Now(), ctx: r.ctxInfo, web: web, panel: r.panel, commandMode: st.CommandMode})
 	prompt := userPrompt(history, acts, text, r.attached)
 	mcp := s.mcpArgs(r, tokenFile)
 

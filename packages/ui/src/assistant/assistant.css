@@ -70,6 +70,34 @@
 .asst-calls li .mono { color: var(--foreground); }
 .asst-calls .asst-args { color: var(--muted-foreground); overflow-wrap: anywhere; }
 .asst-calls li.bad .asst-call-sum { color: var(--danger); display: inline-flex; gap: 4px; align-items: center; }
+/* Commands that ran without a card: a line each, the output under it. */
+.asst-cmds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.asst-cmd { min-width: 0; }
+.asst-cmd .asst-tools-line { width: 100%; }
+.asst-cmd-text { flex: 1; min-width: 0; text-align: left; color: var(--foreground); font-size: var(--text-xs); }
+.asst-cmd-exit { flex: none; font-variant-numeric: tabular-nums; }
+.asst-cmd-exit.bad, .asst-cmd-error { color: var(--danger); }
+.asst-cmd-body { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 2px 20px; font-size: var(--text-xs); }
+.asst-cmd-body p, .asst-cmd-out p { margin: 0; overflow-wrap: anywhere; }
+.asst-cmd-text.full { white-space: pre-wrap; overflow-wrap: anywhere; }
+.asst-cmd .asst-tools-line[aria-expanded="true"] { align-items: baseline; padding-top: 4px; padding-bottom: 2px; }
+.asst-cmd .asst-caret { align-self: flex-start; margin-top: 2px; }
+/* Columns stay aligned: output scrolls sideways instead of wrapping. */
+.asst-param-long.asst-cmd-print { white-space: pre; overflow-wrap: normal; }
+/* The exact characters: no "--" or "&&" ligatures in what is approved or was run. */
+.asst-cmd-text, .asst-param-long { font-variant-ligatures: none; }
+.asst-cmd-where, .asst-cmd-empty { color: var(--muted-foreground); }
+.asst-cmd-out { width: 100%; display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); }
+
+/* "Run commands without asking" is on: a strip under the header for as long as it is. */
+.asst-auto {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; font-size: var(--text-xs); color: var(--foreground);
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+}
+.asst-auto > .icon, .asst-auto strong { color: var(--warning); }
+.asst-auto > span { flex: 1; min-width: 0; }
+.asst-auto strong { font-weight: 600; }
+.asst-auto-error { margin: 0; padding: 6px 16px; font-size: var(--text-xs); color: var(--danger); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .asst-links { display: flex; flex-wrap: wrap; gap: 6px; }
 .asst-links .btn > .icon { vertical-align: -2px; }
 
@@ -215,6 +243,7 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
 .asst-hint { margin: 0; font-size: var(--text-2xs); color: var(--subtle-foreground); }
 
 .asst-head .icon-btn[aria-pressed="true"] { background: var(--selected); color: var(--foreground); }
+.asst-head .asst-auto-toggle[aria-pressed="true"] { color: var(--warning); }
 .asst-btn[aria-pressed="true"] { background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--border); }
 
 /* Phone width: a full-screen sheet over everything. */
@@ -232,6 +261,7 @@ p.asst-card-error[role="alert"] { color: var(--danger); }
   .asst-head .icon-btn { width: 36px; height: 36px; }
   .asst-thread-open, .asst-suggestion { min-height: 36px; }
   .asst-card-actions .btn { min-height: 36px; padding: 0 14px; }
+  .asst-auto .btn { min-height: 36px; padding: 0 14px; }
   .asst-hint { display: none; }
   .asst-mention-row { min-height: 40px; }
   .asst-chip { min-height: 28px; }

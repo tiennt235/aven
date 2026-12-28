@@ -366,7 +366,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
   }
 
   it.skipIf(win)("runs the assistant through the CLI and keeps threads and settings", async () => {
-    expect(await client.getAssistantSettings()).toMatchObject({ cli: "claude-code", model: "", machine: hostname(), remote: false, webSearch: true, webFetch: "ask", fetchAllowedHosts: [] });
+    expect(await client.getAssistantSettings()).toMatchObject({ cli: "claude-code", model: "", machine: hostname(), remote: false, webSearch: true, webFetch: "ask", fetchAllowedHosts: [], commandMode: "ask" });
     const events: AssistantEvent[] = [];
     await client.assistantSend({ text: "which projects do I have?", context: { page: "projects" } }, (e) => events.push(e)).done;
     const first = events[0]!;
@@ -426,6 +426,9 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(await client.setAssistantSettings({ fetchAllowedHosts: { hosts: ["pkg.go.dev"] } })).toMatchObject({ webSearch: false, webFetch: "off", fetchAllowedHosts: ["pkg.go.dev"] });
     await expect(client.setAssistantSettings({ webFetch: "always" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
     await expect(client.resolveAssistantAction("act_1", true, true)).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+    expect(await client.setAssistantSettings({ commandMode: "auto" })).toMatchObject({ commandMode: "auto", webFetch: "off" });
+    await expect(client.setAssistantSettings({ commandMode: "always" })).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
+    await client.setAssistantSettings({ commandMode: "ask" });
     await client.setAssistantSettings({ webSearch: true, webFetch: "ask", fetchAllowedHosts: { hosts: [] } });
 
     await client.deleteAssistantThread(threadId);

@@ -257,6 +257,9 @@ func (s *Service) execute1(ctx context.Context, o rpc.Origin, a *avenv1.Assistan
 	if a.Tool == "clone_project" {
 		return s.runClone(ctx, o, a)
 	}
+	if a.Tool == "run_command" {
+		return s.runCommandAction(ctx, o, a)
+	}
 	f, machine, err := actionFrame(a)
 	if err != nil {
 		return "", err

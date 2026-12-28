@@ -94,7 +94,7 @@ func TestMCPProtocol(t *testing.T) {
 		}
 	}
 	want := "list_machines,list_projects,list_worktrees,list_agents,get_agent_output,list_sessions,get_pull_request,get_check_log,list_ports,list_profiles,search_notes,read_note,find_repositories," +
-		"create_worktree,start_agent,send_agent_input,stop_agent,restart_agent,create_pull_request,start_port_forward,open_in_app,add_project,clone_project,get_theme,apply_theme,create_theme,save_agent_profile,approve_web_fetch"
+		"create_worktree,start_agent,send_agent_input,stop_agent,restart_agent,create_pull_request,start_port_forward,open_in_app,add_project,clone_project,run_command,get_theme,apply_theme,create_theme,save_agent_profile,approve_web_fetch"
 	if strings.Join(names, ",") != want {
 		t.Errorf("tools %v", names)
 	}

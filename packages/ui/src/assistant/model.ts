@@ -387,6 +387,11 @@ export function actionParams(a: AssistantAction): ActionParam[] {
           p.folder ? { label: "Found from", value: s(p.folder) } : null,
           p.origin ? { label: "Origin", value: s(p.origin) } : null,
         ];
+      case "run_command":
+        return [
+          { label: "Command", value: s(p.command), long: true },
+          { label: "In", value: s(p.cwd) === "~" ? "~ (home directory)" : s(p.cwd) },
+        ];
       case "clone_project":
         return [
           { label: "From", value: s(p.url) },
@@ -433,6 +438,17 @@ export function actionResult(a: AssistantAction): { summary: string; link: AppLi
   }
   const url = s(r.url);
   return { summary: s(r.summary) || "Done", link: parseAppLink(s(r.link)), url: /^https?:\/\//i.test(url) ? url : "" };
+}
+
+/** What a run_command card's command printed; bad when it did not end with 0. */
+export function commandResult(a: AssistantAction): { output: string; truncated: boolean; bad: boolean } | null {
+  if (a.tool !== "run_command") return null;
+  try {
+    const r = (JSON.parse(a.resultJson || "{}") ?? {}) as Record<string, unknown>;
+    return { output: s(r.output), truncated: r.truncated === true, bad: r.exit_code !== 0 || r.timed_out === true };
+  } catch {
+    return null;
+  }
 }
 
 /** Button text for a result link. */

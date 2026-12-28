@@ -898,7 +898,9 @@ type AssistantToolCall struct {
 	Summary string `protobuf:"bytes,3,opt,name=summary,proto3" json:"summary,omitempty"`
 	IsError bool   `protobuf:"varint,4,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
 	// open_in_app: the canonical in-app link, aven://<kind>/<id>[?machine=<id>].
-	Link          string `protobuf:"bytes,5,opt,name=link,proto3" json:"link,omitempty"`
+	Link string `protobuf:"bytes,5,opt,name=link,proto3" json:"link,omitempty"`
+	// run_command that ran without a card.
+	Command       *AssistantCommand `protobuf:"bytes,6,opt,name=command,proto3" json:"command,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -968,6 +970,259 @@ func (x *AssistantToolCall) GetLink() string {
 	return ""
 }
 
+func (x *AssistantToolCall) GetCommand() *AssistantCommand {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+// A command Ask Aven ran without asking, with what it printed.
+type AssistantCommand struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Command     string                 `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
+	MachineName string                 `protobuf:"bytes,2,opt,name=machine_name,json=machineName,proto3" json:"machine_name,omitempty"`
+	// Absolute, as the machine resolved it; empty when it did not start.
+	Cwd    string         `protobuf:"bytes,3,opt,name=cwd,proto3" json:"cwd,omitempty"`
+	Result *CommandResult `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
+	// Why no card was needed: "read_only" (the allowlist) or "auto"
+	// (AssistantSettings.command_mode).
+	Reason string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	// It did not start, or was stopped.
+	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssistantCommand) Reset() {
+	*x = AssistantCommand{}
+	mi := &file_aven_v1_assistant_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssistantCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssistantCommand) ProtoMessage() {}
+
+func (x *AssistantCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_assistant_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssistantCommand.ProtoReflect.Descriptor instead.
+func (*AssistantCommand) Descriptor() ([]byte, []int) {
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AssistantCommand) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *AssistantCommand) GetMachineName() string {
+	if x != nil {
+		return x.MachineName
+	}
+	return ""
+}
+
+func (x *AssistantCommand) GetCwd() string {
+	if x != nil {
+		return x.Cwd
+	}
+	return ""
+}
+
+func (x *AssistantCommand) GetResult() *CommandResult {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *AssistantCommand) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *AssistantCommand) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// Runs one command on this daemon's machine without a terminal and with no
+// input. A stream of one command_result frame; cancel kills the command
+// and what it started. Every daemon, routed by machine.
+type RunCommandRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A shell command line (bash, else sh; PowerShell on Windows). Ignored
+	// when argv is set.
+	Command string `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
+	// Runs argv[0] from PATH with these arguments and no shell. A leading
+	// "~/" in an argument is the home directory. git takes no optional locks
+	// and fetches nothing.
+	Argv []string `protobuf:"bytes,2,rep,name=argv,proto3" json:"argv,omitempty"`
+	// Absolute or starting with "~"; empty is the home directory.
+	Cwd string `protobuf:"bytes,3,opt,name=cwd,proto3" json:"cwd,omitempty"`
+	// Default 120, max 600; then the command is killed.
+	TimeoutSeconds uint32 `protobuf:"varint,4,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RunCommandRequest) Reset() {
+	*x = RunCommandRequest{}
+	mi := &file_aven_v1_assistant_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunCommandRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunCommandRequest) ProtoMessage() {}
+
+func (x *RunCommandRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_assistant_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunCommandRequest.ProtoReflect.Descriptor instead.
+func (*RunCommandRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RunCommandRequest) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *RunCommandRequest) GetArgv() []string {
+	if x != nil {
+		return x.Argv
+	}
+	return nil
+}
+
+func (x *RunCommandRequest) GetCwd() string {
+	if x != nil {
+		return x.Cwd
+	}
+	return ""
+}
+
+func (x *RunCommandRequest) GetTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
+}
+
+type CommandResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// stdout and stderr as they came, without escape sequences. At most
+	// 32 KiB: the start and the end, with a line between saying what was cut.
+	Output string `protobuf:"bytes,1,opt,name=output,proto3" json:"output,omitempty"`
+	// -1 when a signal or the timeout ended it.
+	ExitCode      int32  `protobuf:"varint,2,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	Truncated     bool   `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	TimedOut      bool   `protobuf:"varint,4,opt,name=timed_out,json=timedOut,proto3" json:"timed_out,omitempty"`
+	Cwd           string `protobuf:"bytes,5,opt,name=cwd,proto3" json:"cwd,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommandResult) Reset() {
+	*x = CommandResult{}
+	mi := &file_aven_v1_assistant_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommandResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommandResult) ProtoMessage() {}
+
+func (x *CommandResult) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_assistant_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommandResult.ProtoReflect.Descriptor instead.
+func (*CommandResult) Descriptor() ([]byte, []int) {
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *CommandResult) GetOutput() string {
+	if x != nil {
+		return x.Output
+	}
+	return ""
+}
+
+func (x *CommandResult) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+func (x *CommandResult) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *CommandResult) GetTimedOut() bool {
+	if x != nil {
+		return x.TimedOut
+	}
+	return false
+}
+
+func (x *CommandResult) GetCwd() string {
+	if x != nil {
+		return x.Cwd
+	}
+	return ""
+}
+
 // A proposed action (phase A3): nothing runs until resolve_assistant_action.
 type AssistantAction struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -997,7 +1252,7 @@ type AssistantAction struct {
 
 func (x *AssistantAction) Reset() {
 	*x = AssistantAction{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[10]
+	mi := &file_aven_v1_assistant_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1009,7 +1264,7 @@ func (x *AssistantAction) String() string {
 func (*AssistantAction) ProtoMessage() {}
 
 func (x *AssistantAction) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[10]
+	mi := &file_aven_v1_assistant_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1022,7 +1277,7 @@ func (x *AssistantAction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantAction.ProtoReflect.Descriptor instead.
 func (*AssistantAction) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{10}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AssistantAction) GetId() string {
@@ -1128,7 +1383,7 @@ type AssistantActionProgress struct {
 
 func (x *AssistantActionProgress) Reset() {
 	*x = AssistantActionProgress{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[11]
+	mi := &file_aven_v1_assistant_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1140,7 +1395,7 @@ func (x *AssistantActionProgress) String() string {
 func (*AssistantActionProgress) ProtoMessage() {}
 
 func (x *AssistantActionProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[11]
+	mi := &file_aven_v1_assistant_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1153,7 +1408,7 @@ func (x *AssistantActionProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantActionProgress.ProtoReflect.Descriptor instead.
 func (*AssistantActionProgress) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AssistantActionProgress) GetLabel() string {
@@ -1182,7 +1437,7 @@ type AssistantThreadDetail struct {
 
 func (x *AssistantThreadDetail) Reset() {
 	*x = AssistantThreadDetail{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[12]
+	mi := &file_aven_v1_assistant_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1194,7 +1449,7 @@ func (x *AssistantThreadDetail) String() string {
 func (*AssistantThreadDetail) ProtoMessage() {}
 
 func (x *AssistantThreadDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[12]
+	mi := &file_aven_v1_assistant_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1207,7 +1462,7 @@ func (x *AssistantThreadDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantThreadDetail.ProtoReflect.Descriptor instead.
 func (*AssistantThreadDetail) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{12}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *AssistantThreadDetail) GetThread() *AssistantThread {
@@ -1239,7 +1494,7 @@ type ListAssistantThreadsRequest struct {
 
 func (x *ListAssistantThreadsRequest) Reset() {
 	*x = ListAssistantThreadsRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[13]
+	mi := &file_aven_v1_assistant_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1251,7 +1506,7 @@ func (x *ListAssistantThreadsRequest) String() string {
 func (*ListAssistantThreadsRequest) ProtoMessage() {}
 
 func (x *ListAssistantThreadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[13]
+	mi := &file_aven_v1_assistant_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1264,7 +1519,7 @@ func (x *ListAssistantThreadsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssistantThreadsRequest.ProtoReflect.Descriptor instead.
 func (*ListAssistantThreadsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{13}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{16}
 }
 
 type GetAssistantThreadRequest struct {
@@ -1276,7 +1531,7 @@ type GetAssistantThreadRequest struct {
 
 func (x *GetAssistantThreadRequest) Reset() {
 	*x = GetAssistantThreadRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[14]
+	mi := &file_aven_v1_assistant_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1288,7 +1543,7 @@ func (x *GetAssistantThreadRequest) String() string {
 func (*GetAssistantThreadRequest) ProtoMessage() {}
 
 func (x *GetAssistantThreadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[14]
+	mi := &file_aven_v1_assistant_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1301,7 +1556,7 @@ func (x *GetAssistantThreadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssistantThreadRequest.ProtoReflect.Descriptor instead.
 func (*GetAssistantThreadRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{14}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetAssistantThreadRequest) GetThreadId() string {
@@ -1321,7 +1576,7 @@ type DeleteAssistantThreadRequest struct {
 
 func (x *DeleteAssistantThreadRequest) Reset() {
 	*x = DeleteAssistantThreadRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[15]
+	mi := &file_aven_v1_assistant_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1333,7 +1588,7 @@ func (x *DeleteAssistantThreadRequest) String() string {
 func (*DeleteAssistantThreadRequest) ProtoMessage() {}
 
 func (x *DeleteAssistantThreadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[15]
+	mi := &file_aven_v1_assistant_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1346,7 +1601,7 @@ func (x *DeleteAssistantThreadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAssistantThreadRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAssistantThreadRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{15}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeleteAssistantThreadRequest) GetThreadId() string {
@@ -1375,7 +1630,7 @@ type ResolveAssistantActionRequest struct {
 
 func (x *ResolveAssistantActionRequest) Reset() {
 	*x = ResolveAssistantActionRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[16]
+	mi := &file_aven_v1_assistant_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1387,7 +1642,7 @@ func (x *ResolveAssistantActionRequest) String() string {
 func (*ResolveAssistantActionRequest) ProtoMessage() {}
 
 func (x *ResolveAssistantActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[16]
+	mi := &file_aven_v1_assistant_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1400,7 +1655,7 @@ func (x *ResolveAssistantActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveAssistantActionRequest.ProtoReflect.Descriptor instead.
 func (*ResolveAssistantActionRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{16}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ResolveAssistantActionRequest) GetActionId() string {
@@ -1434,7 +1689,7 @@ type StopAssistantRunRequest struct {
 
 func (x *StopAssistantRunRequest) Reset() {
 	*x = StopAssistantRunRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[17]
+	mi := &file_aven_v1_assistant_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1446,7 +1701,7 @@ func (x *StopAssistantRunRequest) String() string {
 func (*StopAssistantRunRequest) ProtoMessage() {}
 
 func (x *StopAssistantRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[17]
+	mi := &file_aven_v1_assistant_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1459,7 +1714,7 @@ func (x *StopAssistantRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopAssistantRunRequest.ProtoReflect.Descriptor instead.
 func (*StopAssistantRunRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{17}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *StopAssistantRunRequest) GetThreadId() string {
@@ -1481,7 +1736,7 @@ type WatchAssistantThreadRequest struct {
 
 func (x *WatchAssistantThreadRequest) Reset() {
 	*x = WatchAssistantThreadRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[18]
+	mi := &file_aven_v1_assistant_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1493,7 +1748,7 @@ func (x *WatchAssistantThreadRequest) String() string {
 func (*WatchAssistantThreadRequest) ProtoMessage() {}
 
 func (x *WatchAssistantThreadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[18]
+	mi := &file_aven_v1_assistant_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1506,7 +1761,7 @@ func (x *WatchAssistantThreadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchAssistantThreadRequest.ProtoReflect.Descriptor instead.
 func (*WatchAssistantThreadRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{18}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *WatchAssistantThreadRequest) GetThreadId() string {
@@ -1524,7 +1779,7 @@ type GetAssistantSettingsRequest struct {
 
 func (x *GetAssistantSettingsRequest) Reset() {
 	*x = GetAssistantSettingsRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[19]
+	mi := &file_aven_v1_assistant_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1536,7 +1791,7 @@ func (x *GetAssistantSettingsRequest) String() string {
 func (*GetAssistantSettingsRequest) ProtoMessage() {}
 
 func (x *GetAssistantSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[19]
+	mi := &file_aven_v1_assistant_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1549,7 +1804,7 @@ func (x *GetAssistantSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssistantSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetAssistantSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{19}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{22}
 }
 
 type AssistantSettings struct {
@@ -1574,13 +1829,17 @@ type AssistantSettings struct {
 	// Hosts the user chose "Always allow" for: fetches there open without a
 	// card. Exact host names, lower case.
 	FetchAllowedHosts []string `protobuf:"bytes,7,rep,name=fetch_allowed_hosts,json=fetchAllowedHosts,proto3" json:"fetch_allowed_hosts,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// run_command: "ask" (default: a card, except for read-only commands) or
+	// "auto" (runs at once). Only for messages sent from the app's panel:
+	// Telegram always gets cards. Empty from a daemon without run_command.
+	CommandMode   string `protobuf:"bytes,8,opt,name=command_mode,json=commandMode,proto3" json:"command_mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AssistantSettings) Reset() {
 	*x = AssistantSettings{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[20]
+	mi := &file_aven_v1_assistant_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1592,7 +1851,7 @@ func (x *AssistantSettings) String() string {
 func (*AssistantSettings) ProtoMessage() {}
 
 func (x *AssistantSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[20]
+	mi := &file_aven_v1_assistant_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1605,7 +1864,7 @@ func (x *AssistantSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantSettings.ProtoReflect.Descriptor instead.
 func (*AssistantSettings) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{20}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AssistantSettings) GetCli() string {
@@ -1657,6 +1916,13 @@ func (x *AssistantSettings) GetFetchAllowedHosts() []string {
 	return nil
 }
 
+func (x *AssistantSettings) GetCommandMode() string {
+	if x != nil {
+		return x.CommandMode
+	}
+	return ""
+}
+
 type SetAssistantSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Cli   string                 `protobuf:"bytes,1,opt,name=cli,proto3" json:"cli,omitempty"`
@@ -1666,13 +1932,14 @@ type SetAssistantSettingsRequest struct {
 	WebFetch  *string `protobuf:"bytes,4,opt,name=web_fetch,json=webFetch,proto3,oneof" json:"web_fetch,omitempty"`
 	// Set: replaces the allowed hosts list.
 	FetchAllowedHosts *AssistantHostList `protobuf:"bytes,5,opt,name=fetch_allowed_hosts,json=fetchAllowedHosts,proto3" json:"fetch_allowed_hosts,omitempty"`
+	CommandMode       *string            `protobuf:"bytes,6,opt,name=command_mode,json=commandMode,proto3,oneof" json:"command_mode,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
 
 func (x *SetAssistantSettingsRequest) Reset() {
 	*x = SetAssistantSettingsRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[21]
+	mi := &file_aven_v1_assistant_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1684,7 +1951,7 @@ func (x *SetAssistantSettingsRequest) String() string {
 func (*SetAssistantSettingsRequest) ProtoMessage() {}
 
 func (x *SetAssistantSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[21]
+	mi := &file_aven_v1_assistant_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1697,7 +1964,7 @@ func (x *SetAssistantSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAssistantSettingsRequest.ProtoReflect.Descriptor instead.
 func (*SetAssistantSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{21}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SetAssistantSettingsRequest) GetCli() string {
@@ -1735,6 +2002,13 @@ func (x *SetAssistantSettingsRequest) GetFetchAllowedHosts() *AssistantHostList 
 	return nil
 }
 
+func (x *SetAssistantSettingsRequest) GetCommandMode() string {
+	if x != nil && x.CommandMode != nil {
+		return *x.CommandMode
+	}
+	return ""
+}
+
 type AssistantHostList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Hosts         []string               `protobuf:"bytes,1,rep,name=hosts,proto3" json:"hosts,omitempty"`
@@ -1744,7 +2018,7 @@ type AssistantHostList struct {
 
 func (x *AssistantHostList) Reset() {
 	*x = AssistantHostList{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[22]
+	mi := &file_aven_v1_assistant_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1756,7 +2030,7 @@ func (x *AssistantHostList) String() string {
 func (*AssistantHostList) ProtoMessage() {}
 
 func (x *AssistantHostList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[22]
+	mi := &file_aven_v1_assistant_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1769,7 +2043,7 @@ func (x *AssistantHostList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantHostList.ProtoReflect.Descriptor instead.
 func (*AssistantHostList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{22}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *AssistantHostList) GetHosts() []string {
@@ -1793,7 +2067,7 @@ type AssistantToolCallRequest struct {
 
 func (x *AssistantToolCallRequest) Reset() {
 	*x = AssistantToolCallRequest{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[23]
+	mi := &file_aven_v1_assistant_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1805,7 +2079,7 @@ func (x *AssistantToolCallRequest) String() string {
 func (*AssistantToolCallRequest) ProtoMessage() {}
 
 func (x *AssistantToolCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[23]
+	mi := &file_aven_v1_assistant_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1818,7 +2092,7 @@ func (x *AssistantToolCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantToolCallRequest.ProtoReflect.Descriptor instead.
 func (*AssistantToolCallRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{23}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *AssistantToolCallRequest) GetRunId() string {
@@ -1860,7 +2134,7 @@ type AssistantToolResult struct {
 
 func (x *AssistantToolResult) Reset() {
 	*x = AssistantToolResult{}
-	mi := &file_aven_v1_assistant_proto_msgTypes[24]
+	mi := &file_aven_v1_assistant_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1872,7 +2146,7 @@ func (x *AssistantToolResult) String() string {
 func (*AssistantToolResult) ProtoMessage() {}
 
 func (x *AssistantToolResult) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_assistant_proto_msgTypes[24]
+	mi := &file_aven_v1_assistant_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1885,7 +2159,7 @@ func (x *AssistantToolResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistantToolResult.ProtoReflect.Descriptor instead.
 func (*AssistantToolResult) Descriptor() ([]byte, []int) {
-	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{24}
+	return file_aven_v1_assistant_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *AssistantToolResult) GetText() string {
@@ -1973,13 +2247,32 @@ const file_aven_v1_assistant_proto_rawDesc = "" +
 	"\x12created_at_unix_ms\x18\x05 \x01(\x03R\x0fcreatedAtUnixMs\x12;\n" +
 	"\n" +
 	"references\x18\x06 \x03(\v2\x1b.aven.v1.AssistantReferenceR\n" +
-	"references\"\x97\x01\n" +
+	"references\"\xcc\x01\n" +
 	"\x11AssistantToolCall\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
 	"\x0earguments_json\x18\x02 \x01(\tR\rargumentsJson\x12\x18\n" +
 	"\asummary\x18\x03 \x01(\tR\asummary\x12\x19\n" +
 	"\bis_error\x18\x04 \x01(\bR\aisError\x12\x12\n" +
-	"\x04link\x18\x05 \x01(\tR\x04link\"\xb7\x03\n" +
+	"\x04link\x18\x05 \x01(\tR\x04link\x123\n" +
+	"\acommand\x18\x06 \x01(\v2\x19.aven.v1.AssistantCommandR\acommand\"\xbf\x01\n" +
+	"\x10AssistantCommand\x12\x18\n" +
+	"\acommand\x18\x01 \x01(\tR\acommand\x12!\n" +
+	"\fmachine_name\x18\x02 \x01(\tR\vmachineName\x12\x10\n" +
+	"\x03cwd\x18\x03 \x01(\tR\x03cwd\x12.\n" +
+	"\x06result\x18\x04 \x01(\v2\x16.aven.v1.CommandResultR\x06result\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\"|\n" +
+	"\x11RunCommandRequest\x12\x18\n" +
+	"\acommand\x18\x01 \x01(\tR\acommand\x12\x12\n" +
+	"\x04argv\x18\x02 \x03(\tR\x04argv\x12\x10\n" +
+	"\x03cwd\x18\x03 \x01(\tR\x03cwd\x12'\n" +
+	"\x0ftimeout_seconds\x18\x04 \x01(\rR\x0etimeoutSeconds\"\x91\x01\n" +
+	"\rCommandResult\x12\x16\n" +
+	"\x06output\x18\x01 \x01(\tR\x06output\x12\x1b\n" +
+	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12\x1b\n" +
+	"\ttimed_out\x18\x04 \x01(\bR\btimedOut\x12\x10\n" +
+	"\x03cwd\x18\x05 \x01(\tR\x03cwd\"\xb7\x03\n" +
 	"\x0fAssistantAction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tthread_id\x18\x02 \x01(\tR\bthreadId\x12\x10\n" +
@@ -2018,7 +2311,7 @@ const file_aven_v1_assistant_proto_rawDesc = "" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\":\n" +
 	"\x1bWatchAssistantThreadRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"\x1d\n" +
-	"\x1bGetAssistantSettingsRequest\"\xd9\x01\n" +
+	"\x1bGetAssistantSettingsRequest\"\xfc\x01\n" +
 	"\x11AssistantSettings\x12\x10\n" +
 	"\x03cli\x18\x01 \x01(\tR\x03cli\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x18\n" +
@@ -2027,17 +2320,20 @@ const file_aven_v1_assistant_proto_rawDesc = "" +
 	"\n" +
 	"web_search\x18\x05 \x01(\bR\twebSearch\x12\x1b\n" +
 	"\tweb_fetch\x18\x06 \x01(\tR\bwebFetch\x12.\n" +
-	"\x13fetch_allowed_hosts\x18\a \x03(\tR\x11fetchAllowedHosts\"\xf4\x01\n" +
+	"\x13fetch_allowed_hosts\x18\a \x03(\tR\x11fetchAllowedHosts\x12!\n" +
+	"\fcommand_mode\x18\b \x01(\tR\vcommandMode\"\xad\x02\n" +
 	"\x1bSetAssistantSettingsRequest\x12\x10\n" +
 	"\x03cli\x18\x01 \x01(\tR\x03cli\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\"\n" +
 	"\n" +
 	"web_search\x18\x03 \x01(\bH\x00R\twebSearch\x88\x01\x01\x12 \n" +
 	"\tweb_fetch\x18\x04 \x01(\tH\x01R\bwebFetch\x88\x01\x01\x12J\n" +
-	"\x13fetch_allowed_hosts\x18\x05 \x01(\v2\x1a.aven.v1.AssistantHostListR\x11fetchAllowedHostsB\r\n" +
+	"\x13fetch_allowed_hosts\x18\x05 \x01(\v2\x1a.aven.v1.AssistantHostListR\x11fetchAllowedHosts\x12&\n" +
+	"\fcommand_mode\x18\x06 \x01(\tH\x02R\vcommandMode\x88\x01\x01B\r\n" +
 	"\v_web_searchB\f\n" +
 	"\n" +
-	"_web_fetch\")\n" +
+	"_web_fetchB\x0f\n" +
+	"\r_command_mode\")\n" +
 	"\x11AssistantHostList\x12\x14\n" +
 	"\x05hosts\x18\x01 \x03(\tR\x05hosts\"\x82\x01\n" +
 	"\x18AssistantToolCallRequest\x12\x15\n" +
@@ -2069,7 +2365,7 @@ func file_aven_v1_assistant_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_assistant_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_aven_v1_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_aven_v1_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_aven_v1_assistant_proto_goTypes = []any{
 	(AssistantActionStatus)(0),            // 0: aven.v1.AssistantActionStatus
 	(*AssistantContext)(nil),              // 1: aven.v1.AssistantContext
@@ -2082,21 +2378,24 @@ var file_aven_v1_assistant_proto_goTypes = []any{
 	(*AssistantThreadList)(nil),           // 8: aven.v1.AssistantThreadList
 	(*AssistantMessage)(nil),              // 9: aven.v1.AssistantMessage
 	(*AssistantToolCall)(nil),             // 10: aven.v1.AssistantToolCall
-	(*AssistantAction)(nil),               // 11: aven.v1.AssistantAction
-	(*AssistantActionProgress)(nil),       // 12: aven.v1.AssistantActionProgress
-	(*AssistantThreadDetail)(nil),         // 13: aven.v1.AssistantThreadDetail
-	(*ListAssistantThreadsRequest)(nil),   // 14: aven.v1.ListAssistantThreadsRequest
-	(*GetAssistantThreadRequest)(nil),     // 15: aven.v1.GetAssistantThreadRequest
-	(*DeleteAssistantThreadRequest)(nil),  // 16: aven.v1.DeleteAssistantThreadRequest
-	(*ResolveAssistantActionRequest)(nil), // 17: aven.v1.ResolveAssistantActionRequest
-	(*StopAssistantRunRequest)(nil),       // 18: aven.v1.StopAssistantRunRequest
-	(*WatchAssistantThreadRequest)(nil),   // 19: aven.v1.WatchAssistantThreadRequest
-	(*GetAssistantSettingsRequest)(nil),   // 20: aven.v1.GetAssistantSettingsRequest
-	(*AssistantSettings)(nil),             // 21: aven.v1.AssistantSettings
-	(*SetAssistantSettingsRequest)(nil),   // 22: aven.v1.SetAssistantSettingsRequest
-	(*AssistantHostList)(nil),             // 23: aven.v1.AssistantHostList
-	(*AssistantToolCallRequest)(nil),      // 24: aven.v1.AssistantToolCallRequest
-	(*AssistantToolResult)(nil),           // 25: aven.v1.AssistantToolResult
+	(*AssistantCommand)(nil),              // 11: aven.v1.AssistantCommand
+	(*RunCommandRequest)(nil),             // 12: aven.v1.RunCommandRequest
+	(*CommandResult)(nil),                 // 13: aven.v1.CommandResult
+	(*AssistantAction)(nil),               // 14: aven.v1.AssistantAction
+	(*AssistantActionProgress)(nil),       // 15: aven.v1.AssistantActionProgress
+	(*AssistantThreadDetail)(nil),         // 16: aven.v1.AssistantThreadDetail
+	(*ListAssistantThreadsRequest)(nil),   // 17: aven.v1.ListAssistantThreadsRequest
+	(*GetAssistantThreadRequest)(nil),     // 18: aven.v1.GetAssistantThreadRequest
+	(*DeleteAssistantThreadRequest)(nil),  // 19: aven.v1.DeleteAssistantThreadRequest
+	(*ResolveAssistantActionRequest)(nil), // 20: aven.v1.ResolveAssistantActionRequest
+	(*StopAssistantRunRequest)(nil),       // 21: aven.v1.StopAssistantRunRequest
+	(*WatchAssistantThreadRequest)(nil),   // 22: aven.v1.WatchAssistantThreadRequest
+	(*GetAssistantSettingsRequest)(nil),   // 23: aven.v1.GetAssistantSettingsRequest
+	(*AssistantSettings)(nil),             // 24: aven.v1.AssistantSettings
+	(*SetAssistantSettingsRequest)(nil),   // 25: aven.v1.SetAssistantSettingsRequest
+	(*AssistantHostList)(nil),             // 26: aven.v1.AssistantHostList
+	(*AssistantToolCallRequest)(nil),      // 27: aven.v1.AssistantToolCallRequest
+	(*AssistantToolResult)(nil),           // 28: aven.v1.AssistantToolResult
 }
 var file_aven_v1_assistant_proto_depIdxs = []int32{
 	1,  // 0: aven.v1.AssistantSendRequest.context:type_name -> aven.v1.AssistantContext
@@ -2104,7 +2403,7 @@ var file_aven_v1_assistant_proto_depIdxs = []int32{
 	3,  // 2: aven.v1.AssistantSendRequest.images:type_name -> aven.v1.AssistantImage
 	6,  // 3: aven.v1.AssistantEvent.started:type_name -> aven.v1.AssistantStarted
 	10, // 4: aven.v1.AssistantEvent.tool:type_name -> aven.v1.AssistantToolCall
-	11, // 5: aven.v1.AssistantEvent.action:type_name -> aven.v1.AssistantAction
+	14, // 5: aven.v1.AssistantEvent.action:type_name -> aven.v1.AssistantAction
 	9,  // 6: aven.v1.AssistantEvent.done:type_name -> aven.v1.AssistantMessage
 	9,  // 7: aven.v1.AssistantEvent.stopped:type_name -> aven.v1.AssistantMessage
 	7,  // 8: aven.v1.AssistantStarted.thread:type_name -> aven.v1.AssistantThread
@@ -2112,17 +2411,19 @@ var file_aven_v1_assistant_proto_depIdxs = []int32{
 	7,  // 10: aven.v1.AssistantThreadList.threads:type_name -> aven.v1.AssistantThread
 	10, // 11: aven.v1.AssistantMessage.tools:type_name -> aven.v1.AssistantToolCall
 	2,  // 12: aven.v1.AssistantMessage.references:type_name -> aven.v1.AssistantReference
-	0,  // 13: aven.v1.AssistantAction.status:type_name -> aven.v1.AssistantActionStatus
-	12, // 14: aven.v1.AssistantAction.progress:type_name -> aven.v1.AssistantActionProgress
-	7,  // 15: aven.v1.AssistantThreadDetail.thread:type_name -> aven.v1.AssistantThread
-	9,  // 16: aven.v1.AssistantThreadDetail.messages:type_name -> aven.v1.AssistantMessage
-	11, // 17: aven.v1.AssistantThreadDetail.actions:type_name -> aven.v1.AssistantAction
-	23, // 18: aven.v1.SetAssistantSettingsRequest.fetch_allowed_hosts:type_name -> aven.v1.AssistantHostList
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	11, // 13: aven.v1.AssistantToolCall.command:type_name -> aven.v1.AssistantCommand
+	13, // 14: aven.v1.AssistantCommand.result:type_name -> aven.v1.CommandResult
+	0,  // 15: aven.v1.AssistantAction.status:type_name -> aven.v1.AssistantActionStatus
+	15, // 16: aven.v1.AssistantAction.progress:type_name -> aven.v1.AssistantActionProgress
+	7,  // 17: aven.v1.AssistantThreadDetail.thread:type_name -> aven.v1.AssistantThread
+	9,  // 18: aven.v1.AssistantThreadDetail.messages:type_name -> aven.v1.AssistantMessage
+	14, // 19: aven.v1.AssistantThreadDetail.actions:type_name -> aven.v1.AssistantAction
+	26, // 20: aven.v1.SetAssistantSettingsRequest.fetch_allowed_hosts:type_name -> aven.v1.AssistantHostList
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_assistant_proto_init() }
@@ -2139,14 +2440,14 @@ func file_aven_v1_assistant_proto_init() {
 		(*AssistantEvent_Error)(nil),
 		(*AssistantEvent_Stopped)(nil),
 	}
-	file_aven_v1_assistant_proto_msgTypes[21].OneofWrappers = []any{}
+	file_aven_v1_assistant_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_assistant_proto_rawDesc), len(file_aven_v1_assistant_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   25,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

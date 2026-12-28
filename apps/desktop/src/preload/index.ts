@@ -7,6 +7,7 @@ import {
   type DaemonCommand,
   type DaemonNotice,
   type LinkStatus,
+  type OsNotificationEvent,
   type ThemeFileEntry,
   type UpdateCommand,
   type UpdateView,
@@ -65,6 +66,13 @@ const bridge: AvenBridge = {
     openFolder: () => ipcRenderer.send(IPC.themesOpenFolder),
     loadChoice: () => ipcRenderer.invoke(IPC.themeChoiceLoad) as Promise<string | null>,
     saveChoice: (text) => ipcRenderer.invoke(IPC.themeChoiceSave, text) as Promise<void>,
+  },
+  notifications: {
+    show: (n) => ipcRenderer.send(IPC.notifyShow, n),
+    withdraw: (ids) => ipcRenderer.send(IPC.notifyWithdraw, ids),
+    setBadge: (count) => ipcRenderer.send(IPC.notifyBadge, count),
+    openSettings: () => ipcRenderer.send(IPC.notifySettings),
+    onEvent: (cb) => listen<OsNotificationEvent>(IPC.notifyEvent, cb),
   },
   onRedrawTerminals: (cb) => listen<void>(IPC.redrawTerminals, () => cb()),
 };

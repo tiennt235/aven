@@ -43,6 +43,30 @@ export interface AvenBridge {
   themes: ThemesBridge;
   /** Called when the GPU may have dropped what terminals drew: the system woke from sleep, or a display was added, removed or changed. */
   onRedrawTerminals(cb: () => void): () => void;
+  /** System notifications and the Dock count (packages/ui OsNotificationsHost). */
+  notifications: NotificationsBridge;
+}
+
+export interface OsNotification {
+  /** What it is about: another one with this id replaces it. */
+  id: string;
+  title: string;
+  subtitle: string;
+  body: string;
+  silent: boolean;
+  /** Shown while the window is in front too. */
+  force?: boolean;
+}
+
+export type OsNotificationEvent = { type: "click"; id: string } | { type: "shown"; id: string } | { type: "failed"; id: string; message: string };
+
+export interface NotificationsBridge {
+  show(n: OsNotification): void;
+  withdraw(ids: string[]): void;
+  setBadge(count: number): void;
+  /** Opens System Settings › Notifications at Aven. */
+  openSettings(): void;
+  onEvent(cb: (e: OsNotificationEvent) => void): () => void;
 }
 
 /** A theme file in the themes folder. */
@@ -222,4 +246,9 @@ export const IPC = {
   themeChoiceLoad: "aven:theme-choice-load",
   themeChoiceSave: "aven:theme-choice-save",
   redrawTerminals: "aven:redraw-terminals",
+  notifyShow: "aven:notify-show",
+  notifyWithdraw: "aven:notify-withdraw",
+  notifyBadge: "aven:notify-badge",
+  notifySettings: "aven:notify-settings",
+  notifyEvent: "aven:notify-event",
 } as const;

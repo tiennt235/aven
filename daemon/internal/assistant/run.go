@@ -47,6 +47,9 @@ type run struct {
 	// the CLI as images.
 	attached string
 	images   []*avenv1.AssistantImage
+	// panel: the app's panel sent the message, so run_command may skip the
+	// card (commands.go).
+	panel bool
 	// stopped: ended by stop_assistant_run or delete, not by the CLI.
 	stopped atomic.Bool
 
@@ -58,6 +61,11 @@ type run struct {
 
 	toolsMu sync.Mutex
 	tools   []*avenv1.AssistantToolCall
+	// calls counts running tool calls; none starts once closing is set
+	// (both under toolsMu). finish waits for them, so a command that was
+	// cut off is in the stored message too.
+	calls   sync.WaitGroup
+	closing bool
 }
 
 func newRun(threadID string, ctx context.Context, cancel context.CancelFunc, info *avenv1.AssistantContext) *run {
@@ -179,6 +187,7 @@ func (s *Service) start(ctx context.Context, req *avenv1.AssistantSendRequest) (
 
 	runCtx, cancel := context.WithTimeout(context.Background(), s.opts.RunTimeout)
 	r := newRun(th.Id, runCtx, cancel, req.GetContext())
+	r.panel = fromPanel(ctx)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -229,6 +238,12 @@ func (s *Service) start(ctx context.Context, req *avenv1.AssistantSendRequest) (
 func (s *Service) finish(r *run, st *avenv1.AssistantSettings, history []*avenv1.AssistantMessage, acts []*avenv1.AssistantAction, text string) {
 	defer r.cancel()
 	answer, runErr := s.execute(r, st, history, acts, text)
+	timedOut := errors.Is(r.ctx.Err(), context.DeadlineExceeded)
+	r.toolsMu.Lock()
+	r.closing = true
+	r.toolsMu.Unlock()
+	r.cancel() // ends calls the CLI left behind
+	r.calls.Wait()
 	r.toolsMu.Lock()
 	tools := r.tools
 	r.toolsMu.Unlock()
@@ -258,7 +273,7 @@ func (s *Service) finish(r *run, st *avenv1.AssistantSettings, history []*avenv1
 		r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Done{Done: msg}})
 	case runErr == nil:
 		r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Done{Done: &avenv1.AssistantMessage{Role: "assistant"}}})
-	case errors.Is(r.ctx.Err(), context.DeadlineExceeded):
+	case timedOut:
 		r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Error{Error: fmt.Sprintf("the reply took longer than %v and was stopped", s.opts.RunTimeout)}})
 	default:
 		r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Error{Error: runErr.Error()}})
@@ -368,12 +383,23 @@ func (s *Service) ToolCall(ctx context.Context, req *avenv1.AssistantToolCallReq
 	if t == nil {
 		return &avenv1.AssistantToolResult{Text: fmt.Sprintf("unknown tool %q", req.GetTool()), IsError: true}, nil
 	}
+	r.toolsMu.Lock()
+	if r.closing {
+		r.toolsMu.Unlock()
+		return nil, rpc.InvalidArgument("the assistant run has ended")
+	}
+	r.calls.Add(1)
+	r.toolsMu.Unlock()
+	defer r.calls.Done()
 	args := json.RawMessage(req.GetArgumentsJson())
 	if len(strings.TrimSpace(string(args))) == 0 {
 		args = json.RawMessage("{}")
 	}
 	// The call ends with the run or the `avend mcp` request, whichever is first.
 	timeout := toolTimeout
+	if t.timeout > 0 {
+		timeout = t.timeout
+	}
 	if t.wait {
 		timeout = s.opts.FetchTimeout + toolTimeout
 	}
@@ -405,20 +431,25 @@ func (s *Service) ToolCall(ctx context.Context, req *avenv1.AssistantToolCallReq
 		}
 		return res, nil
 	}
+	if _, ok := out.(ranCommand); ok {
+		return res, nil
+	}
 	call := &avenv1.AssistantToolCall{Name: t.name, ArgumentsJson: compactJSON(args), Summary: summary, IsError: res.IsError}
-	var proposed *avenv1.AssistantAction
+	var proposed []*avenv1.AssistantAction
 	switch o := out.(type) {
 	case linkOut:
 		call.Link = o.Link
 	case *proposedOut:
-		proposed = o.action
+		proposed = append(proposed, o.action)
+	case *addOut:
+		proposed = o.actions
 	}
 	r.toolsMu.Lock()
 	r.tools = append(r.tools, call)
 	r.toolsMu.Unlock()
 	r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Tool{Tool: call}})
-	if proposed != nil {
-		r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: proposed}})
+	for _, a := range proposed {
+		r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: a}})
 	}
 	return res, nil
 }

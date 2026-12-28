@@ -357,7 +357,7 @@ func TestWebPrompt(t *testing.T) {
 		t.Errorf("search only %q", search)
 	}
 	none := systemPrompt(promptInput{now: time.Now()})
-	if !strings.Contains(none, "cannot read or edit files, run commands or browse the web") || strings.Contains(none, "WebSearch") {
+	if !strings.Contains(none, "cannot edit files or browse the web") || strings.Contains(none, "WebSearch") {
 		t.Errorf("none %q", none)
 	}
 }

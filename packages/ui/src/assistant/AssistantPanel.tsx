@@ -7,6 +7,7 @@ import { KindIcon } from "../kinds/kindIcons.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { SearchInput } from "../primitives/SearchInput.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
+import { useAutoRun } from "./Commands.js";
 import { Composer, type MentionSource } from "./Composer.js";
 import { MessageList, TurnErrorState } from "./Messages.js";
 import { cliName, type AppLink, type RouteContext } from "./model.js";
@@ -70,6 +71,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
   const [chipOff, setChipOff] = useState<string | null>(null);
   const attach = chipOff !== route.key;
 
+  const auto = useAutoRun(store);
   const send = (text: string, extras?: SendExtras) => store.send(text, attach ? route.context : null, extras);
   const close = () => store.close();
 
@@ -81,6 +83,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
     if (el) el.scrollTop = el.scrollHeight;
   }, [messagesKey]);
 
+  const promise = auto.on ? "Commands run without asking while Auto-run is on; other changes still wait for you on a card." : "It changes nothing without asking.";
   const empty = mode === "chat" && !run && !error && (id === NEW || (view && !view.loading && view.messages.length === 0));
 
   return (
@@ -107,6 +110,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
           </h2>
           <CliPill cli={cli} kinds={kinds} notLoggedIn={s.notLoggedIn} machine={remoteMachine} onProviders={onProviders} />
         </div>
+        {auto.toggle}
         <IconButton
           icon={SquarePen}
           label="New thread"
@@ -128,6 +132,7 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
         />
         <IconButton icon={X} label="Close assistant" aria-keyshortcuts="Control+J Meta+J" onClick={close} />
       </header>
+      {auto.marker}
 
       {mode === "history" ? (
         <HistoryList
@@ -156,8 +161,8 @@ export function AssistantPanel({ store, route, suggestions, kinds, sheet, onOpen
               <p className="asst-empty-title">Ask about your workspace</p>
               <p className="muted">
                 {remoteMachine
-                  ? `Aven reads the projects, agents and pull requests on ${remoteMachine} through the ${cliName(cli)} CLI logged in there. Other machines are not reachable from here. It changes nothing without asking.`
-                  : `Aven reads your machines, projects, agents, pull requests and notes through your own ${cliName(cli)} CLI. It changes nothing without asking.`}
+                  ? `Aven reads the projects, agents and pull requests on ${remoteMachine} through the ${cliName(cli)} CLI logged in there. Other machines are not reachable from here. ${promise}`
+                  : `Aven reads your machines, projects, agents, pull requests and notes through your own ${cliName(cli)} CLI. ${promise}`}
               </p>
               <ul className="asst-suggestions" aria-label="Suggestions">
                 {suggestions.map((q) => (

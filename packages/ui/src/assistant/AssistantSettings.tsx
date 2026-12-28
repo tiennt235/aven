@@ -5,6 +5,7 @@ import { describeError } from "../errors.js";
 import { Icon, ICON } from "../icons.js";
 import { isMac } from "../nav.js";
 import { ErrorState, LoadingState } from "../primitives/States.js";
+import { CommandSettings } from "./Commands.js";
 import { ASSISTANT_CLIS } from "./model.js";
 import type { AssistantStore } from "./store.js";
 import "./assistant.css";
@@ -73,6 +74,7 @@ export function AssistantSettingsSection({ store, kinds }: { store: AssistantSto
       </p>
       {error ? <p className="form-error">{error}</p> : saved ? <p className="quiet" role="status">{saved}</p> : null}
       {settings.webFetch ? <WebSettings store={store} where={where} /> : null}
+      <CommandSettings store={store} where={where} />
       {confirm ? (
         <div className="confirm slim" role="alertdialog" aria-label="Confirm clear">
           <p>Delete every assistant conversation on {where}? This cannot be undone.</p>

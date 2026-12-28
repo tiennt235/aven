@@ -230,7 +230,9 @@ func (m *MCPServer) handle(ctx context.Context, line []byte) *rpcMessage {
 // callTool sends one assistant_tool_call to the daemon at sock.
 func callTool(ctx context.Context, sock string, req *avenv1.AssistantToolCallRequest) (*avenv1.AssistantToolResult, error) {
 	timeout := toolTimeout + 5*time.Second
-	if t := toolByName(req.GetTool()); t != nil && t.wait {
+	if t := toolByName(req.GetTool()); t != nil && t.timeout > 0 {
+		timeout = t.timeout + 5*time.Second
+	} else if t != nil && t.wait {
 		// A permission prompt waits for the user; the daemon bounds it.
 		timeout = fetchTimeout + toolTimeout + 5*time.Second
 	}

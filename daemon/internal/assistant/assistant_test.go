@@ -488,3 +488,25 @@ func TestToolCallRefusals(t *testing.T) {
 		t.Errorf("cancelled run: %v", res)
 	}
 }
+
+// Each run's prompt says how run_command behaves in it.
+func TestPromptSaysCommandMode(t *testing.T) {
+	h, _ := commandHarness(t)
+	h.setCommandMode(t, CommandAuto)
+	ctx := context.Background()
+	// The prompt of each says which mode it is in.
+	sys := func() string {
+		s, _ := flagValue(readArgs(t, h.dir), "--system-prompt")
+		return s
+	}
+	if err := h.s.Send(ctx, &avenv1.AssistantSendRequest{Text: "hi"}, func(*avenv1.AssistantEvent) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if s := sys(); !strings.Contains(s, "writing from Telegram") || strings.Contains(s, "commands run at once, with no card") {
+		t.Error("Send is not card-only in the prompt")
+	}
+	h.events(h.send("", "hi"))
+	if s := sys(); !strings.Contains(s, "commands run at once, with no card") {
+		t.Error("the panel's prompt does not say auto-run is on")
+	}
+}

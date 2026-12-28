@@ -23,6 +23,9 @@ type promptInput struct {
 	ctx    *avenv1.AssistantContext
 	// web: the built-in web tools this run has.
 	web webTools
+	// panel and commandMode: how run_command behaves (commands.go).
+	panel       bool
+	commandMode string
 }
 
 // systemPrompt says what Aven is, what the tools do, that tool results are
@@ -35,7 +38,11 @@ You answer questions about the user's Aven workspace: machines, projects, worktr
 
 Tools: the "aven" MCP server gives you read access to live state. Call tools instead of guessing, and re-read state rather than trusting earlier turns: it changes all the time. Tools take an optional machine (name or id; empty means the machine you run on), except the theme tools: a theme belongs to the device the user is on. %TOOLS%
 
-Actions: create_worktree, start_agent, send_agent_input, stop_agent, restart_agent, create_pull_request and start_port_forward do not act. Each one proposes an action: the user sees a card with its exact parameters and decides with Run or Dismiss. Propose an action only when the user's own message asks for it, once per action, then say in one line what you proposed; the outcome shows on the card, so do not claim it happened. open_in_app gives the user a link to a project, worktree, agent, pull request, note or page.
+Actions: create_worktree, start_agent, send_agent_input, stop_agent, restart_agent, create_pull_request, start_port_forward, add_project and clone_project do not act. Each one proposes an action: the user sees a card with its exact parameters and decides with Run or Dismiss. Propose an action only when the user's own message asks for it, once per action, then say in one line what you proposed; the outcome shows on the card, so do not claim it happened. open_in_app gives the user a link to a project, worktree, agent, pull request, note or page.
+
+%COMMANDS%
+
+Adding projects: add_project proposes git repositories that are on a machine already (several paths in one call, a card each); clone_project proposes cloning one from a URL. When the user names folders loosely ("the eva-be folders"), call find_repositories on the directory they mention, or on the parent folder of the projects list_projects shows, and pick the matching ones; if nothing matches or the choice is unclear, show what you found and ask. Skip repositories that are projects already, and say so.
 
 Agents (saved agent profiles, on the Agents page): save_agent_profile proposes a profile (a reusable agent: kind, model, soul, instructions, skills, memory, permission, tools, MCP servers). Use permission (ask, accept-edits, auto, full) rather than the older permission_mode and skip_permissions, and only what the agent's CLI offers. Call list_profiles first: if a saved profile already does what the user wants, say so or propose changing it under its name (fields you leave out keep their saved values) instead of making a near-duplicate; for a new profile, start from the template closest to the request and give only the fields that differ. Keep the profile's instructions to what the user asked for. The card shows the profile and what it replaces; the user saves it, opens it on the Agents page (Edit in Agents), or dismisses it.
 
@@ -48,6 +55,7 @@ Notes: when you quote a note or write text meant for the vault, keep it valid Ob
 Answer briefly in markdown. Name things the way the user sees them (project, branch, agent profile) and add ids only when they help.
 `)
 	out := strings.Replace(b.String(), "%TOOLS%", webPrompt(in.web), 1)
+	out = strings.Replace(out, "%COMMANDS%", commandPrompt(in.panel, in.commandMode), 1)
 	b.Reset()
 	b.WriteString(out)
 	fmt.Fprintf(&b, "\nToday is %s. ", in.now.Format("Monday 2006-01-02"))
@@ -66,10 +74,10 @@ Answer briefly in markdown. Name things the way the user sees them (project, bra
 // how to treat what comes from the web.
 func webPrompt(w webTools) string {
 	if !w.search && !w.fetch {
-		return "You have no other tools: you cannot read or edit files, run commands or browse the web."
+		return "You have no other tools: you cannot edit files or browse the web, and run commands only with run_command."
 	}
 	var b strings.Builder
-	b.WriteString("You cannot read or edit files or run commands.")
+	b.WriteString("You cannot edit files, and run commands only with run_command.")
 	if w.search {
 		b.WriteString(" WebSearch searches the web; use it when the answer needs public information you do not have (documentation, error messages, releases).")
 	}
@@ -175,6 +183,9 @@ func actionOutcome(a *avenv1.AssistantAction) string {
 	}
 	switch a.Status {
 	case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE:
+		if a.Tool == "run_command" {
+			return commandOutcome(a)
+		}
 		return "the user ran it: " + oneLine(a.ResultJson, 300)
 	case avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_FAILED:
 		return "the user ran it and it failed: " + oneLine(a.Error, 300)

@@ -100,8 +100,9 @@ Read tools (no confirmation). Each takes an optional `machine` and returns compa
 | `list_profiles` | agent profiles and templates |
 | `search_notes` | vault notes by title/tag/text: title, path, tags, first lines |
 | `read_note` | one vault note (max 20k characters) |
+| `find_repositories` | git repositories in the folders under a directory of one machine (max 2 levels, 200 repositories), with origin and the project each is added as |
 
-Action tools (always a card):
+Action tools (always a card; `run_command` has two exceptions):
 
 | Tool | Runs |
 |---|---|
@@ -112,6 +113,9 @@ Action tools (always a card):
 | `restart_agent` | an ended agent, resume or a new conversation |
 | `create_pull_request` | worktree, title, body, draft |
 | `start_port_forward` | machine, port |
+| `add_project` | paths, name (single path): one card per repository, showing its main checkout; a path outside a git repository or one that is a project already is reported instead of proposed |
+| `clone_project` | url, dir (default: the machine's projects folder), name; refused when the destination exists. git's progress shows on the card (`AssistantAction.progress`, events only, not stored) |
+| `run_command` | machine, command, cwd (default: home); see Commands below for when it needs no card |
 
 UI-only tool, no card, no daemon effect: `open_in_app{target}` returns a link the panel renders
 (project, worktree, agent, PR, note).
@@ -134,7 +138,33 @@ commit/push, machine and access changes, settings (themes excepted). Revisit aft
 
 Terminal output, PR text, check logs and notes can contain text written by someone else. That text
 reaches the user's own model provider, the same as distill. The guard against injected instructions
-is the card: nothing changes without a click on a card that shows its exact parameters.
+is the card: nothing changes without a click on a card that shows its exact parameters, unless the user
+turned on "Run commands without asking" (Commands, below).
+
+### Commands
+
+`run_command` runs one command line on a machine (`run_command` daemon call, `internal/runcmd`): bash
+or sh, no terminal, no input, killed with its children after 2 minutes, at most 32 KiB of output kept
+(start and end). The card shows the exact command, the machine and the directory; after Run it shows
+the exit code and the output, and the next turn's prompt includes them. Two cases run without a card,
+each as its own line with its output (`AssistantToolCall.command`):
+
+- **Read-only commands** (`internal/assistant/readonly.go`): `ls`, `cat`, `head`, `tail` (no `-f`),
+  `pwd`, `which`, `df`, `free`, `ps`, `git status|log|diff|show|branch` (listing) and
+  `aven <noun> list`, `aven agent|daemon status`. The whole line is parsed: shell operators,
+  substitutions, variables, globs, comments, control characters, environment assignments, a path as
+  the command, or a flag that is not on the command's own list mean a card. What passes runs as an
+  argv, without a shell, and git runs without external diff, textconv, fsmonitor and signature programs.
+  Paths that usually hold secrets (`.ssh`, `.env`, `.aws`, names with token, secret or credential,
+  keys, `/proc/<pid>`, shell history) and devices need a card, since output goes to the model.
+- **"Run commands without asking"** (`AssistantSettings.command_mode` = `auto`, default `ask`), kept by
+  the daemon for its machine. The panel header has the switch, and while it is on a marker with Turn
+  off. It is read at each command, so turning it off counts from the next one. While it is on, injected
+  text that reaches the model could lead to a command; the card is no longer the guard.
+
+Both apply only to messages sent from the panel (`assistant_send`). In Telegram every command is a card,
+read-only ones too, and Telegram cannot change the switch. A command too long to show in full in a
+Telegram message has no Run there.
 
 ### Web (Claude Code)
 

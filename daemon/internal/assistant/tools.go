@@ -23,7 +23,9 @@ type tool struct {
 	// wait: the call waits for the user (a permission prompt), so it gets
 	// the fetch timeout instead of toolTimeout.
 	wait bool
-	run  func(ctx context.Context, env *toolEnv, args json.RawMessage) (out any, summary string, err error)
+	// timeout replaces toolTimeout when set.
+	timeout time.Duration
+	run     func(ctx context.Context, env *toolEnv, args json.RawMessage) (out any, summary string, err error)
 }
 
 // ToolInfo is a tool as MCP's tools/list describes it.
@@ -107,7 +109,10 @@ func init() {
 			props:    withMachine(map[string]any{"path": str("Path relative to the vault, as search_notes returns it."), "vault": str("Vault name or id; needed when several vaults have this path.")}),
 			required: []string{"path"}, run: readNote},
 	}
+	tools = append(tools, repoTools()...)
 	tools = append(tools, actionTools()...)
+	tools = append(tools, projectActionTools()...)
+	tools = append(tools, commandTools()...)
 	tools = append(tools, themeTools()...)
 	tools = append(tools, profileTools()...)
 	tools = append(tools, fetchTools()...)

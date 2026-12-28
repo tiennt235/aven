@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
@@ -279,6 +280,8 @@ func (s *Service) sendActionCard(ctx context.Context, api *API, chat, thread int
 	switch {
 	case themeTools[a.GetTool()]:
 		b.WriteString("\n<i>Themes belong to a device: open Aven to apply this one.</i>")
+	case a.GetTool() == "run_command" && hidesCommand(params):
+		b.WriteString("\n<i>The command is too long to show in full here: run it from Aven.</i>")
 	case c.notifOnly:
 		b.WriteString("\n<i>Notifications only: run it from Aven.</i>")
 	default:
@@ -296,6 +299,14 @@ func (s *Service) sendActionCard(ctx context.Context, api *API, chat, thread int
 	if kb != nil {
 		s.rememberBody(ctx, m, text)
 	}
+}
+
+// hidesCommand: the card would cut the command, so nobody can approve it
+// from what they see.
+func hidesCommand(params map[string]any) bool {
+	c, _ := params["command"].(string)
+	d, _ := params["cwd"].(string)
+	return utf8.RuneCountInString(esc(c)) > 1500 || utf8.RuneCountInString(esc(d)) > 500
 }
 
 // sendFetchCard asks whether the assistant may open a web page: the host
@@ -381,6 +392,15 @@ func (s *Service) resolveAction(ctx context.Context, api *API, q *CallbackQuery,
 			}
 			if json.Unmarshal([]byte(a.GetResultJson()), &r) == nil && strings.HasPrefix(r.URL, "https://") {
 				res += ` <a href="` + esc(r.URL) + `">Open</a>`
+			}
+			if a.GetTool() == "run_command" {
+				var c struct{ Summary, Output string }
+				_ = json.Unmarshal([]byte(a.GetResultJson()), &c)
+				res = esc(c.Summary) + "."
+				if strings.TrimSpace(c.Output) != "" {
+					// The end of it, within what the settled card has room for.
+					res += "\n" + pre(strings.TrimRight(c.Output, "\n"), 1500)
+				}
 			}
 			// Typed into an agent of this machine: its reply comes here.
 			if a.GetTool() == "send_agent_input" && a.GetMachineId() == "" {

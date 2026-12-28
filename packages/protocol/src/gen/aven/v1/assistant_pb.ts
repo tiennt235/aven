@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/assistant.proto.
  */
 export const file_aven_v1_assistant: GenFile = /*@__PURE__*/
-  fileDesc("ChdhdmVuL3YxL2Fzc2lzdGFudC5wcm90bxIHYXZlbi52MSKDAQoQQXNzaXN0YW50Q29udGV4dBISCgptYWNoaW5lX2lkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSEwoLd29ya3RyZWVfaWQYAyABKAkSEAoIYWdlbnRfaWQYBCABKAkSDAoEcGFnZRgFIAEoCRISCgp0aGVtZV9qc29uGAYgASgJInsKEkFzc2lzdGFudFJlZmVyZW5jZRIMCgRraW5kGAEgASgJEhIKCm1hY2hpbmVfaWQYAiABKAkSCgoCaWQYAyABKAkSDAoEcGF0aBgEIAEoCRINCgVsYWJlbBgFIAEoCRIMCgR0ZXh0GAYgASgJEgwKBG5vdGUYByABKAkiQAoOQXNzaXN0YW50SW1hZ2USDAoEbmFtZRgBIAEoCRISCgptZWRpYV90eXBlGAIgASgJEgwKBGRhdGEYAyABKAwivQEKFEFzc2lzdGFudFNlbmRSZXF1ZXN0EhEKCXRocmVhZF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEioKB2NvbnRleHQYAyABKAsyGS5hdmVuLnYxLkFzc2lzdGFudENvbnRleHQSLwoKcmVmZXJlbmNlcxgEIAMoCzIbLmF2ZW4udjEuQXNzaXN0YW50UmVmZXJlbmNlEicKBmltYWdlcxgFIAMoCzIXLmF2ZW4udjEuQXNzaXN0YW50SW1hZ2UiwQIKDkFzc2lzdGFudEV2ZW50EhEKCXRocmVhZF9pZBgBIAEoCRIOCgZydW5faWQYAiABKAkSLAoHc3RhcnRlZBgKIAEoCzIZLmF2ZW4udjEuQXNzaXN0YW50U3RhcnRlZEgAEhQKCnRleHRfZGVsdGEYCyABKAlIABIqCgR0b29sGAwgASgLMhouYXZlbi52MS5Bc3Npc3RhbnRUb29sQ2FsbEgAEioKBmFjdGlvbhgNIAEoCzIYLmF2ZW4udjEuQXNzaXN0YW50QWN0aW9uSAASKQoEZG9uZRgOIAEoCzIZLmF2ZW4udjEuQXNzaXN0YW50TWVzc2FnZUgAEg8KBWVycm9yGA8gASgJSAASLAoHc3RvcHBlZBgQIAEoCzIZLmF2ZW4udjEuQXNzaXN0YW50TWVzc2FnZUgAQgYKBGtpbmQibQoQQXNzaXN0YW50U3RhcnRlZBIoCgZ0aHJlYWQYASABKAsyGC5hdmVuLnYxLkFzc2lzdGFudFRocmVhZBIvCgx1c2VyX21lc3NhZ2UYAiABKAsyGS5hdmVuLnYxLkFzc2lzdGFudE1lc3NhZ2UiggEKD0Fzc2lzdGFudFRocmVhZBIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIaChJjcmVhdGVkX2F0X3VuaXhfbXMYAyABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAQgASgDEgsKA2NsaRgFIAEoCRIPCgdydW5uaW5nGAYgASgIIkAKE0Fzc2lzdGFudFRocmVhZExpc3QSKQoHdGhyZWFkcxgBIAMoCzIYLmF2ZW4udjEuQXNzaXN0YW50VGhyZWFkIrMBChBBc3Npc3RhbnRNZXNzYWdlEgsKA3NlcRgBIAEoDRIMCgRyb2xlGAIgASgJEgwKBHRleHQYAyABKAkSKQoFdG9vbHMYBCADKAsyGi5hdmVuLnYxLkFzc2lzdGFudFRvb2xDYWxsEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgFIAEoAxIvCgpyZWZlcmVuY2VzGAYgAygLMhsuYXZlbi52MS5Bc3Npc3RhbnRSZWZlcmVuY2UiagoRQXNzaXN0YW50VG9vbENhbGwSDAoEbmFtZRgBIAEoCRIWCg5hcmd1bWVudHNfanNvbhgCIAEoCRIPCgdzdW1tYXJ5GAMgASgJEhAKCGlzX2Vycm9yGAQgASgIEgwKBGxpbmsYBSABKAkiiQIKD0Fzc2lzdGFudEFjdGlvbhIKCgJpZBgBIAEoCRIRCgl0aHJlYWRfaWQYAiABKAkSCwoDc2VxGAMgASgNEgwKBHRvb2wYBCABKAkSEwoLcGFyYW1zX2pzb24YBSABKAkSLgoGc3RhdHVzGAYgASgOMh4uYXZlbi52MS5Bc3Npc3RhbnRBY3Rpb25TdGF0dXMSEwoLcmVzdWx0X2pzb24YByABKAkSEgoKbWFjaGluZV9pZBgIIAEoCRIUCgxtYWNoaW5lX25hbWUYCSABKAkSDQoFdGl0bGUYCiABKAkSDQoFZXJyb3IYCyABKAkSGgoSY3JlYXRlZF9hdF91bml4X21zGAwgASgDIpkBChVBc3Npc3RhbnRUaHJlYWREZXRhaWwSKAoGdGhyZWFkGAEgASgLMhguYXZlbi52MS5Bc3Npc3RhbnRUaHJlYWQSKwoIbWVzc2FnZXMYAiADKAsyGS5hdmVuLnYxLkFzc2lzdGFudE1lc3NhZ2USKQoHYWN0aW9ucxgDIAMoCzIYLmF2ZW4udjEuQXNzaXN0YW50QWN0aW9uIh0KG0xpc3RBc3Npc3RhbnRUaHJlYWRzUmVxdWVzdCIuChlHZXRBc3Npc3RhbnRUaHJlYWRSZXF1ZXN0EhEKCXRocmVhZF9pZBgBIAEoCSIxChxEZWxldGVBc3Npc3RhbnRUaHJlYWRSZXF1ZXN0EhEKCXRocmVhZF9pZBgBIAEoCSJVCh1SZXNvbHZlQXNzaXN0YW50QWN0aW9uUmVxdWVzdBIRCglhY3Rpb25faWQYASABKAkSCwoDcnVuGAIgASgIEhQKDGFsd2F5c19hbGxvdxgDIAEoCCIsChdTdG9wQXNzaXN0YW50UnVuUmVxdWVzdBIRCgl0aHJlYWRfaWQYASABKAkiMAobV2F0Y2hBc3Npc3RhbnRUaHJlYWRSZXF1ZXN0EhEKCXRocmVhZF9pZBgBIAEoCSIdChtHZXRBc3Npc3RhbnRTZXR0aW5nc1JlcXVlc3QilAEKEUFzc2lzdGFudFNldHRpbmdzEgsKA2NsaRgBIAEoCRINCgVtb2RlbBgCIAEoCRIPCgdtYWNoaW5lGAMgASgJEg4KBnJlbW90ZRgEIAEoCBISCgp3ZWJfc2VhcmNoGAUgASgIEhEKCXdlYl9mZXRjaBgGIAEoCRIbChNmZXRjaF9hbGxvd2VkX2hvc3RzGAcgAygJIsABChtTZXRBc3Npc3RhbnRTZXR0aW5nc1JlcXVlc3QSCwoDY2xpGAEgASgJEg0KBW1vZGVsGAIgASgJEhcKCndlYl9zZWFyY2gYAyABKAhIAIgBARIWCgl3ZWJfZmV0Y2gYBCABKAlIAYgBARI3ChNmZXRjaF9hbGxvd2VkX2hvc3RzGAUgASgLMhouYXZlbi52MS5Bc3Npc3RhbnRIb3N0TGlzdEINCgtfd2ViX3NlYXJjaEIMCgpfd2ViX2ZldGNoIiIKEUFzc2lzdGFudEhvc3RMaXN0Eg0KBWhvc3RzGAEgAygJIl8KGEFzc2lzdGFudFRvb2xDYWxsUmVxdWVzdBIOCgZydW5faWQYASABKAkSDQoFdG9rZW4YAiABKAkSDAoEdG9vbBgDIAEoCRIWCg5hcmd1bWVudHNfanNvbhgEIAEoCSI1ChNBc3Npc3RhbnRUb29sUmVzdWx0EgwKBHRleHQYASABKAkSEAoIaXNfZXJyb3IYAiABKAgq9wEKFUFzc2lzdGFudEFjdGlvblN0YXR1cxInCiNBU1NJU1RBTlRfQUNUSU9OX1NUQVRVU19VTlNQRUNJRklFRBAAEiMKH0FTU0lTVEFOVF9BQ1RJT05fU1RBVFVTX1BFTkRJTkcQARIjCh9BU1NJU1RBTlRfQUNUSU9OX1NUQVRVU19SVU5OSU5HEAISIAocQVNTSVNUQU5UX0FDVElPTl9TVEFUVVNfRE9ORRADEiIKHkFTU0lTVEFOVF9BQ1RJT05fU1RBVFVTX0ZBSUxFRBAEEiUKIUFTU0lTVEFOVF9BQ1RJT05fU1RBVFVTX0RJU01JU1NFRBAFQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChdhdmVuL3YxL2Fzc2lzdGFudC5wcm90bxIHYXZlbi52MSKDAQoQQXNzaXN0YW50Q29udGV4dBISCgptYWNoaW5lX2lkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSEwoLd29ya3RyZWVfaWQYAyABKAkSEAoIYWdlbnRfaWQYBCABKAkSDAoEcGFnZRgFIAEoCRISCgp0aGVtZV9qc29uGAYgASgJInsKEkFzc2lzdGFudFJlZmVyZW5jZRIMCgRraW5kGAEgASgJEhIKCm1hY2hpbmVfaWQYAiABKAkSCgoCaWQYAyABKAkSDAoEcGF0aBgEIAEoCRINCgVsYWJlbBgFIAEoCRIMCgR0ZXh0GAYgASgJEgwKBG5vdGUYByABKAkiQAoOQXNzaXN0YW50SW1hZ2USDAoEbmFtZRgBIAEoCRISCgptZWRpYV90eXBlGAIgASgJEgwKBGRhdGEYAyABKAwivQEKFEFzc2lzdGFudFNlbmRSZXF1ZXN0EhEKCXRocmVhZF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEioKB2NvbnRleHQYAyABKAsyGS5hdmVuLnYxLkFzc2lzdGFudENvbnRleHQSLwoKcmVmZXJlbmNlcxgEIAMoCzIbLmF2ZW4udjEuQXNzaXN0YW50UmVmZXJlbmNlEicKBmltYWdlcxgFIAMoCzIXLmF2ZW4udjEuQXNzaXN0YW50SW1hZ2UiwQIKDkFzc2lzdGFudEV2ZW50EhEKCXRocmVhZF9pZBgBIAEoCRIOCgZydW5faWQYAiABKAkSLAoHc3RhcnRlZBgKIAEoCzIZLmF2ZW4udjEuQXNzaXN0YW50U3RhcnRlZEgAEhQKCnRleHRfZGVsdGEYCyABKAlIABIqCgR0b29sGAwgASgLMhouYXZlbi52MS5Bc3Npc3RhbnRUb29sQ2FsbEgAEioKBmFjdGlvbhgNIAEoCzIYLmF2ZW4udjEuQXNzaXN0YW50QWN0aW9uSAASKQoEZG9uZRgOIAEoCzIZLmF2ZW4udjEuQXNzaXN0YW50TWVzc2FnZUgAEg8KBWVycm9yGA8gASgJSAASLAoHc3RvcHBlZBgQIAEoCzIZLmF2ZW4udjEuQXNzaXN0YW50TWVzc2FnZUgAQgYKBGtpbmQibQoQQXNzaXN0YW50U3RhcnRlZBIoCgZ0aHJlYWQYASABKAsyGC5hdmVuLnYxLkFzc2lzdGFudFRocmVhZBIvCgx1c2VyX21lc3NhZ2UYAiABKAsyGS5hdmVuLnYxLkFzc2lzdGFudE1lc3NhZ2UiggEKD0Fzc2lzdGFudFRocmVhZBIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIaChJjcmVhdGVkX2F0X3VuaXhfbXMYAyABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGAQgASgDEgsKA2NsaRgFIAEoCRIPCgdydW5uaW5nGAYgASgIIkAKE0Fzc2lzdGFudFRocmVhZExpc3QSKQoHdGhyZWFkcxgBIAMoCzIYLmF2ZW4udjEuQXNzaXN0YW50VGhyZWFkIrMBChBBc3Npc3RhbnRNZXNzYWdlEgsKA3NlcRgBIAEoDRIMCgRyb2xlGAIgASgJEgwKBHRleHQYAyABKAkSKQoFdG9vbHMYBCADKAsyGi5hdmVuLnYxLkFzc2lzdGFudFRvb2xDYWxsEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgFIAEoAxIvCgpyZWZlcmVuY2VzGAYgAygLMhsuYXZlbi52MS5Bc3Npc3RhbnRSZWZlcmVuY2UilgEKEUFzc2lzdGFudFRvb2xDYWxsEgwKBG5hbWUYASABKAkSFgoOYXJndW1lbnRzX2pzb24YAiABKAkSDwoHc3VtbWFyeRgDIAEoCRIQCghpc19lcnJvchgEIAEoCBIMCgRsaW5rGAUgASgJEioKB2NvbW1hbmQYBiABKAsyGS5hdmVuLnYxLkFzc2lzdGFudENvbW1hbmQijQEKEEFzc2lzdGFudENvbW1hbmQSDwoHY29tbWFuZBgBIAEoCRIUCgxtYWNoaW5lX25hbWUYAiABKAkSCwoDY3dkGAMgASgJEiYKBnJlc3VsdBgEIAEoCzIWLmF2ZW4udjEuQ29tbWFuZFJlc3VsdBIOCgZyZWFzb24YBSABKAkSDQoFZXJyb3IYBiABKAkiWAoRUnVuQ29tbWFuZFJlcXVlc3QSDwoHY29tbWFuZBgBIAEoCRIMCgRhcmd2GAIgAygJEgsKA2N3ZBgDIAEoCRIXCg90aW1lb3V0X3NlY29uZHMYBCABKA0iZQoNQ29tbWFuZFJlc3VsdBIOCgZvdXRwdXQYASABKAkSEQoJZXhpdF9jb2RlGAIgASgFEhEKCXRydW5jYXRlZBgDIAEoCBIRCgl0aW1lZF9vdXQYBCABKAgSCwoDY3dkGAUgASgJIr0CCg9Bc3Npc3RhbnRBY3Rpb24SCgoCaWQYASABKAkSEQoJdGhyZWFkX2lkGAIgASgJEgsKA3NlcRgDIAEoDRIMCgR0b29sGAQgASgJEhMKC3BhcmFtc19qc29uGAUgASgJEi4KBnN0YXR1cxgGIAEoDjIeLmF2ZW4udjEuQXNzaXN0YW50QWN0aW9uU3RhdHVzEhMKC3Jlc3VsdF9qc29uGAcgASgJEhIKCm1hY2hpbmVfaWQYCCABKAkSFAoMbWFjaGluZV9uYW1lGAkgASgJEg0KBXRpdGxlGAogASgJEg0KBWVycm9yGAsgASgJEhoKEmNyZWF0ZWRfYXRfdW5peF9tcxgMIAEoAxIyCghwcm9ncmVzcxgNIAEoCzIgLmF2ZW4udjEuQXNzaXN0YW50QWN0aW9uUHJvZ3Jlc3MiOQoXQXNzaXN0YW50QWN0aW9uUHJvZ3Jlc3MSDQoFbGFiZWwYASABKAkSDwoHcGVyY2VudBgCIAEoBSKZAQoVQXNzaXN0YW50VGhyZWFkRGV0YWlsEigKBnRocmVhZBgBIAEoCzIYLmF2ZW4udjEuQXNzaXN0YW50VGhyZWFkEisKCG1lc3NhZ2VzGAIgAygLMhkuYXZlbi52MS5Bc3Npc3RhbnRNZXNzYWdlEikKB2FjdGlvbnMYAyADKAsyGC5hdmVuLnYxLkFzc2lzdGFudEFjdGlvbiIdChtMaXN0QXNzaXN0YW50VGhyZWFkc1JlcXVlc3QiLgoZR2V0QXNzaXN0YW50VGhyZWFkUmVxdWVzdBIRCgl0aHJlYWRfaWQYASABKAkiMQocRGVsZXRlQXNzaXN0YW50VGhyZWFkUmVxdWVzdBIRCgl0aHJlYWRfaWQYASABKAkiVQodUmVzb2x2ZUFzc2lzdGFudEFjdGlvblJlcXVlc3QSEQoJYWN0aW9uX2lkGAEgASgJEgsKA3J1bhgCIAEoCBIUCgxhbHdheXNfYWxsb3cYAyABKAgiLAoXU3RvcEFzc2lzdGFudFJ1blJlcXVlc3QSEQoJdGhyZWFkX2lkGAEgASgJIjAKG1dhdGNoQXNzaXN0YW50VGhyZWFkUmVxdWVzdBIRCgl0aHJlYWRfaWQYASABKAkiHQobR2V0QXNzaXN0YW50U2V0dGluZ3NSZXF1ZXN0IqoBChFBc3Npc3RhbnRTZXR0aW5ncxILCgNjbGkYASABKAkSDQoFbW9kZWwYAiABKAkSDwoHbWFjaGluZRgDIAEoCRIOCgZyZW1vdGUYBCABKAgSEgoKd2ViX3NlYXJjaBgFIAEoCBIRCgl3ZWJfZmV0Y2gYBiABKAkSGwoTZmV0Y2hfYWxsb3dlZF9ob3N0cxgHIAMoCRIUCgxjb21tYW5kX21vZGUYCCABKAki7AEKG1NldEFzc2lzdGFudFNldHRpbmdzUmVxdWVzdBILCgNjbGkYASABKAkSDQoFbW9kZWwYAiABKAkSFwoKd2ViX3NlYXJjaBgDIAEoCEgAiAEBEhYKCXdlYl9mZXRjaBgEIAEoCUgBiAEBEjcKE2ZldGNoX2FsbG93ZWRfaG9zdHMYBSABKAsyGi5hdmVuLnYxLkFzc2lzdGFudEhvc3RMaXN0EhkKDGNvbW1hbmRfbW9kZRgGIAEoCUgCiAEBQg0KC193ZWJfc2VhcmNoQgwKCl93ZWJfZmV0Y2hCDwoNX2NvbW1hbmRfbW9kZSIiChFBc3Npc3RhbnRIb3N0TGlzdBINCgVob3N0cxgBIAMoCSJfChhBc3Npc3RhbnRUb29sQ2FsbFJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEg0KBXRva2VuGAIgASgJEgwKBHRvb2wYAyABKAkSFgoOYXJndW1lbnRzX2pzb24YBCABKAkiNQoTQXNzaXN0YW50VG9vbFJlc3VsdBIMCgR0ZXh0GAEgASgJEhAKCGlzX2Vycm9yGAIgASgIKvcBChVBc3Npc3RhbnRBY3Rpb25TdGF0dXMSJwojQVNTSVNUQU5UX0FDVElPTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIjCh9BU1NJU1RBTlRfQUNUSU9OX1NUQVRVU19QRU5ESU5HEAESIwofQVNTSVNUQU5UX0FDVElPTl9TVEFUVVNfUlVOTklORxACEiAKHEFTU0lTVEFOVF9BQ1RJT05fU1RBVFVTX0RPTkUQAxIiCh5BU1NJU1RBTlRfQUNUSU9OX1NUQVRVU19GQUlMRUQQBBIlCiFBU1NJU1RBTlRfQUNUSU9OX1NUQVRVU19ESVNNSVNTRUQQBUI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw");
 
 /**
  * What the user is looking at when they send a message. Every field is
@@ -475,6 +475,13 @@ export type AssistantToolCall = Message<"aven.v1.AssistantToolCall"> & {
    * @generated from field: string link = 5;
    */
   link: string;
+
+  /**
+   * run_command that ran without a card.
+   *
+   * @generated from field: aven.v1.AssistantCommand command = 6;
+   */
+  command?: AssistantCommand | undefined;
 };
 
 /**
@@ -483,6 +490,146 @@ export type AssistantToolCall = Message<"aven.v1.AssistantToolCall"> & {
  */
 export const AssistantToolCallSchema: GenMessage<AssistantToolCall> = /*@__PURE__*/
   messageDesc(file_aven_v1_assistant, 9);
+
+/**
+ * A command Ask Aven ran without asking, with what it printed.
+ *
+ * @generated from message aven.v1.AssistantCommand
+ */
+export type AssistantCommand = Message<"aven.v1.AssistantCommand"> & {
+  /**
+   * @generated from field: string command = 1;
+   */
+  command: string;
+
+  /**
+   * @generated from field: string machine_name = 2;
+   */
+  machineName: string;
+
+  /**
+   * Absolute, as the machine resolved it; empty when it did not start.
+   *
+   * @generated from field: string cwd = 3;
+   */
+  cwd: string;
+
+  /**
+   * @generated from field: aven.v1.CommandResult result = 4;
+   */
+  result?: CommandResult | undefined;
+
+  /**
+   * Why no card was needed: "read_only" (the allowlist) or "auto"
+   * (AssistantSettings.command_mode).
+   *
+   * @generated from field: string reason = 5;
+   */
+  reason: string;
+
+  /**
+   * It did not start, or was stopped.
+   *
+   * @generated from field: string error = 6;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message aven.v1.AssistantCommand.
+ * Use `create(AssistantCommandSchema)` to create a new message.
+ */
+export const AssistantCommandSchema: GenMessage<AssistantCommand> = /*@__PURE__*/
+  messageDesc(file_aven_v1_assistant, 10);
+
+/**
+ * Runs one command on this daemon's machine without a terminal and with no
+ * input. A stream of one command_result frame; cancel kills the command
+ * and what it started. Every daemon, routed by machine.
+ *
+ * @generated from message aven.v1.RunCommandRequest
+ */
+export type RunCommandRequest = Message<"aven.v1.RunCommandRequest"> & {
+  /**
+   * A shell command line (bash, else sh; PowerShell on Windows). Ignored
+   * when argv is set.
+   *
+   * @generated from field: string command = 1;
+   */
+  command: string;
+
+  /**
+   * Runs argv[0] from PATH with these arguments and no shell. A leading
+   * "~/" in an argument is the home directory. git takes no optional locks
+   * and fetches nothing.
+   *
+   * @generated from field: repeated string argv = 2;
+   */
+  argv: string[];
+
+  /**
+   * Absolute or starting with "~"; empty is the home directory.
+   *
+   * @generated from field: string cwd = 3;
+   */
+  cwd: string;
+
+  /**
+   * Default 120, max 600; then the command is killed.
+   *
+   * @generated from field: uint32 timeout_seconds = 4;
+   */
+  timeoutSeconds: number;
+};
+
+/**
+ * Describes the message aven.v1.RunCommandRequest.
+ * Use `create(RunCommandRequestSchema)` to create a new message.
+ */
+export const RunCommandRequestSchema: GenMessage<RunCommandRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_assistant, 11);
+
+/**
+ * @generated from message aven.v1.CommandResult
+ */
+export type CommandResult = Message<"aven.v1.CommandResult"> & {
+  /**
+   * stdout and stderr as they came, without escape sequences. At most
+   * 32 KiB: the start and the end, with a line between saying what was cut.
+   *
+   * @generated from field: string output = 1;
+   */
+  output: string;
+
+  /**
+   * -1 when a signal or the timeout ended it.
+   *
+   * @generated from field: int32 exit_code = 2;
+   */
+  exitCode: number;
+
+  /**
+   * @generated from field: bool truncated = 3;
+   */
+  truncated: boolean;
+
+  /**
+   * @generated from field: bool timed_out = 4;
+   */
+  timedOut: boolean;
+
+  /**
+   * @generated from field: string cwd = 5;
+   */
+  cwd: string;
+};
+
+/**
+ * Describes the message aven.v1.CommandResult.
+ * Use `create(CommandResultSchema)` to create a new message.
+ */
+export const CommandResultSchema: GenMessage<CommandResult> = /*@__PURE__*/
+  messageDesc(file_aven_v1_assistant, 12);
 
 /**
  * A proposed action (phase A3): nothing runs until resolve_assistant_action.
@@ -560,6 +707,13 @@ export type AssistantAction = Message<"aven.v1.AssistantAction"> & {
    * @generated from field: int64 created_at_unix_ms = 12;
    */
   createdAtUnixMs: bigint;
+
+  /**
+   * Running: how far a long action (clone_project) is. Not stored.
+   *
+   * @generated from field: aven.v1.AssistantActionProgress progress = 13;
+   */
+  progress?: AssistantActionProgress | undefined;
 };
 
 /**
@@ -567,7 +721,33 @@ export type AssistantAction = Message<"aven.v1.AssistantAction"> & {
  * Use `create(AssistantActionSchema)` to create a new message.
  */
 export const AssistantActionSchema: GenMessage<AssistantAction> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 10);
+  messageDesc(file_aven_v1_assistant, 13);
+
+/**
+ * @generated from message aven.v1.AssistantActionProgress
+ */
+export type AssistantActionProgress = Message<"aven.v1.AssistantActionProgress"> & {
+  /**
+   * Plain words, e.g. "Receiving objects".
+   *
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * 0-100 within the label's phase; -1 when unknown.
+   *
+   * @generated from field: int32 percent = 2;
+   */
+  percent: number;
+};
+
+/**
+ * Describes the message aven.v1.AssistantActionProgress.
+ * Use `create(AssistantActionProgressSchema)` to create a new message.
+ */
+export const AssistantActionProgressSchema: GenMessage<AssistantActionProgress> = /*@__PURE__*/
+  messageDesc(file_aven_v1_assistant, 14);
 
 /**
  * @generated from message aven.v1.AssistantThreadDetail
@@ -596,7 +776,7 @@ export type AssistantThreadDetail = Message<"aven.v1.AssistantThreadDetail"> & {
  * Use `create(AssistantThreadDetailSchema)` to create a new message.
  */
 export const AssistantThreadDetailSchema: GenMessage<AssistantThreadDetail> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 11);
+  messageDesc(file_aven_v1_assistant, 15);
 
 /**
  * @generated from message aven.v1.ListAssistantThreadsRequest
@@ -609,7 +789,7 @@ export type ListAssistantThreadsRequest = Message<"aven.v1.ListAssistantThreadsR
  * Use `create(ListAssistantThreadsRequestSchema)` to create a new message.
  */
 export const ListAssistantThreadsRequestSchema: GenMessage<ListAssistantThreadsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 12);
+  messageDesc(file_aven_v1_assistant, 16);
 
 /**
  * @generated from message aven.v1.GetAssistantThreadRequest
@@ -626,7 +806,7 @@ export type GetAssistantThreadRequest = Message<"aven.v1.GetAssistantThreadReque
  * Use `create(GetAssistantThreadRequestSchema)` to create a new message.
  */
 export const GetAssistantThreadRequestSchema: GenMessage<GetAssistantThreadRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 13);
+  messageDesc(file_aven_v1_assistant, 17);
 
 /**
  * Cancels a live run of the thread first.
@@ -645,7 +825,7 @@ export type DeleteAssistantThreadRequest = Message<"aven.v1.DeleteAssistantThrea
  * Use `create(DeleteAssistantThreadRequestSchema)` to create a new message.
  */
 export const DeleteAssistantThreadRequestSchema: GenMessage<DeleteAssistantThreadRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 14);
+  messageDesc(file_aven_v1_assistant, 18);
 
 /**
  * Answered with assistant_action, the action's state afterwards. Run
@@ -683,7 +863,7 @@ export type ResolveAssistantActionRequest = Message<"aven.v1.ResolveAssistantAct
  * Use `create(ResolveAssistantActionRequestSchema)` to create a new message.
  */
 export const ResolveAssistantActionRequestSchema: GenMessage<ResolveAssistantActionRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 15);
+  messageDesc(file_aven_v1_assistant, 19);
 
 /**
  * Stops the thread's live run (kills the CLI). Ok when nothing runs.
@@ -702,7 +882,7 @@ export type StopAssistantRunRequest = Message<"aven.v1.StopAssistantRunRequest">
  * Use `create(StopAssistantRunRequestSchema)` to create a new message.
  */
 export const StopAssistantRunRequestSchema: GenMessage<StopAssistantRunRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 16);
+  messageDesc(file_aven_v1_assistant, 20);
 
 /**
  * Stream of AssistantEvent frames of the thread's live run: the events so
@@ -723,7 +903,7 @@ export type WatchAssistantThreadRequest = Message<"aven.v1.WatchAssistantThreadR
  * Use `create(WatchAssistantThreadRequestSchema)` to create a new message.
  */
 export const WatchAssistantThreadRequestSchema: GenMessage<WatchAssistantThreadRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 17);
+  messageDesc(file_aven_v1_assistant, 21);
 
 /**
  * @generated from message aven.v1.GetAssistantSettingsRequest
@@ -736,7 +916,7 @@ export type GetAssistantSettingsRequest = Message<"aven.v1.GetAssistantSettingsR
  * Use `create(GetAssistantSettingsRequestSchema)` to create a new message.
  */
 export const GetAssistantSettingsRequestSchema: GenMessage<GetAssistantSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 18);
+  messageDesc(file_aven_v1_assistant, 22);
 
 /**
  * @generated from message aven.v1.AssistantSettings
@@ -796,6 +976,15 @@ export type AssistantSettings = Message<"aven.v1.AssistantSettings"> & {
    * @generated from field: repeated string fetch_allowed_hosts = 7;
    */
   fetchAllowedHosts: string[];
+
+  /**
+   * run_command: "ask" (default: a card, except for read-only commands) or
+   * "auto" (runs at once). Only for messages sent from the app's panel:
+   * Telegram always gets cards. Empty from a daemon without run_command.
+   *
+   * @generated from field: string command_mode = 8;
+   */
+  commandMode: string;
 };
 
 /**
@@ -803,7 +992,7 @@ export type AssistantSettings = Message<"aven.v1.AssistantSettings"> & {
  * Use `create(AssistantSettingsSchema)` to create a new message.
  */
 export const AssistantSettingsSchema: GenMessage<AssistantSettings> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 19);
+  messageDesc(file_aven_v1_assistant, 23);
 
 /**
  * @generated from message aven.v1.SetAssistantSettingsRequest
@@ -837,6 +1026,11 @@ export type SetAssistantSettingsRequest = Message<"aven.v1.SetAssistantSettingsR
    * @generated from field: aven.v1.AssistantHostList fetch_allowed_hosts = 5;
    */
   fetchAllowedHosts?: AssistantHostList | undefined;
+
+  /**
+   * @generated from field: optional string command_mode = 6;
+   */
+  commandMode?: string | undefined;
 };
 
 /**
@@ -844,7 +1038,7 @@ export type SetAssistantSettingsRequest = Message<"aven.v1.SetAssistantSettingsR
  * Use `create(SetAssistantSettingsRequestSchema)` to create a new message.
  */
 export const SetAssistantSettingsRequestSchema: GenMessage<SetAssistantSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 20);
+  messageDesc(file_aven_v1_assistant, 24);
 
 /**
  * @generated from message aven.v1.AssistantHostList
@@ -861,7 +1055,7 @@ export type AssistantHostList = Message<"aven.v1.AssistantHostList"> & {
  * Use `create(AssistantHostListSchema)` to create a new message.
  */
 export const AssistantHostListSchema: GenMessage<AssistantHostList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 21);
+  messageDesc(file_aven_v1_assistant, 25);
 
 /**
  * Internal: `avend mcp` forwards a tool call of a live run. Local socket
@@ -896,7 +1090,7 @@ export type AssistantToolCallRequest = Message<"aven.v1.AssistantToolCallRequest
  * Use `create(AssistantToolCallRequestSchema)` to create a new message.
  */
 export const AssistantToolCallRequestSchema: GenMessage<AssistantToolCallRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 22);
+  messageDesc(file_aven_v1_assistant, 26);
 
 /**
  * @generated from message aven.v1.AssistantToolResult
@@ -920,7 +1114,7 @@ export type AssistantToolResult = Message<"aven.v1.AssistantToolResult"> & {
  * Use `create(AssistantToolResultSchema)` to create a new message.
  */
 export const AssistantToolResultSchema: GenMessage<AssistantToolResult> = /*@__PURE__*/
-  messageDesc(file_aven_v1_assistant, 23);
+  messageDesc(file_aven_v1_assistant, 27);
 
 /**
  * @generated from enum aven.v1.AssistantActionStatus

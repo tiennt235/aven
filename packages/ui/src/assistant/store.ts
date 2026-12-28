@@ -232,6 +232,8 @@ export class AssistantStore {
     switch (k.case) {
       case "assistantActionUpserted":
         return this.upsertAction(k.value, true);
+      case "assistantSettingsChanged":
+        return this.set({ settings: k.value });
       case "assistantThreadUpserted": {
         const th = k.value;
         const threads = this.state.threads;
@@ -419,6 +421,15 @@ export class AssistantStore {
       fetchAllowedHosts: web.allowedHosts ? { hosts: web.allowedHosts } : undefined,
     });
     this.set({ settings });
+  }
+
+  /** "Run commands without asking": "auto" is on, "ask" off; the daemon keeps it for its machine. */
+  async saveCommandMode(commandMode: "ask" | "auto"): Promise<void> {
+    const client = this.client;
+    const cur = this.state.settings;
+    if (!client || !cur) throw new Error("Not connected to the daemon");
+    const settings = await client.setAssistantSettings({ cli: cur.cli, model: cur.model, commandMode });
+    if (this.client === client) this.set({ settings });
   }
 
   // --- runs ---

@@ -26,7 +26,9 @@ import { ForwardsCard } from "./home/HomeForwards.js";
 import { getSettings } from "./settings.js";
 import type { Store, StoreState } from "./store.js";
 import { nextKept, noKept, type Kept } from "./keptViews.js";
-import { KnowledgePage, terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
+import { KnowledgePage } from "./knowledge/LazyKnowledgePage.js";
+import { preloadViews } from "./preloadViews.js";
+import { terminalSource, useDraftCount, type KnowledgeSource, type ResolveSource } from "./knowledge/index.js";
 import { SettingsView } from "./SettingsView.js";
 import { DaemonBanner, DaemonWaiting, liveSessions, UpdateCard, UpdatePill, upgradeToast, useDaemonNotice, useUpdates, type DaemonHost, type UpdatesHost } from "./updates/index.js";
 import { Toasts, type Toast } from "./Toasts.js";
@@ -197,6 +199,11 @@ export function App({
     setKnowledge((k) => ({ seq: k.seq + 1, machine: r.machine, source: terminalSource(r.text), sessionId: r.sessionId }));
     setView({ kind: "knowledge", worktreeId: r.worktreeId });
   };
+
+  // Code split off the first load comes once the first listings are in, so it never competes with them.
+  useEffect(() => {
+    if (hostState.loaded) void preloadViews();
+  }, [hostState.loaded]);
 
   const remote = machine ? hostState.machines.get(machine) : undefined;
   const entry = entries.find((e) => e.id === machine);

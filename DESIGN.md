@@ -641,6 +641,7 @@ A Claude Code or Codex agent's session as a conversation (`chat/ChatView.tsx`, d
 ### Status badge and states
 - `StatusMark` is the shape-and-color mark with an accessible name. `StatusBadge` adds the state's name in text ("needs input", "error").
 - `EmptyState` says what is missing and what to do. `LoadingState` is announced as a status. `ErrorState` is an alert with an optional Retry.
+- A view whose code loads on its own (`lazyView`: the terminal, the Knowledge page) shows `LoadingState` ("Loading terminal…") where the view goes, never a blank pane, and an `ErrorState` with Retry when the download fails; the rest of the app keeps working. The code is fetched ahead once the first listings are in, so the state shows only when the view opens before that; the desktop app loads it all before its first paint.
 - A failed daemon listing (projects, agents, sessions...) keeps that part's last data and is retried by the store (1s, 2s, 5s, then every 10s while connected), so its `ErrorState` has no Retry button; the error goes when the part lists. Until a part has listed once, its block shows the error if there is one, else Loading, never Empty.
 
 ### Tabs

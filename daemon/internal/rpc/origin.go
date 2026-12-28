@@ -14,6 +14,16 @@ import (
 // local socket needs none.
 const Subprotocol = "aven.v1"
 
+// SubprotocolGzip is Subprotocol with one difference: the server may gzip
+// a whole message. A client tells by the first two bytes, 1f 8b: no
+// ServerFrame starts with 1f (it would be a field of wire type 7, which
+// does not exist). The server prefers it when the client offers both.
+//
+// permessage-deflate would need no client code, but iOS Safari closes
+// connections whose compressed messages span several frames, which is how
+// the websocket library writes them (WebKit bug 228296).
+const SubprotocolGzip = "aven.v1.gzip"
+
 // Origin says where a connection came from. The zero value is the local
 // unix socket.
 type Origin struct {
@@ -51,17 +61,17 @@ func DeviceID(ctx context.Context) string { return OriginOf(ctx).DeviceID }
 // HandlerFor serves one already-authenticated remote WebSocket request
 // with origin o; the connection ends when r's context does. The caller
 // checks credentials and the Origin header first. The client must offer
-// Subprotocol or no subprotocol at all (browsers using a cookie).
+// SubprotocolGzip, Subprotocol or no subprotocol at all (browsers using a cookie).
 func (s *Server) HandlerFor(o Origin) http.Handler {
 	o.Remote = true
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{Subprotocol}})
+		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{SubprotocolGzip, Subprotocol}})
 		if err != nil {
 			s.log.Warn("websocket accept failed", "err", err)
 			return
 		}
 		ws.SetReadLimit(maxFrameBytes)
-		c := &conn{srv: s, ws: ws, streams: map[uint64]context.CancelFunc{}}
+		c := &conn{srv: s, ws: ws, gzip: ws.Subprotocol() == SubprotocolGzip, streams: map[uint64]context.CancelFunc{}}
 		c.serve(WithOrigin(r.Context(), o))
 	})
 }

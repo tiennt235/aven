@@ -104,6 +104,8 @@ type Service struct {
 	opts Options
 	log  *slog.Logger
 
+	gzips gzipCache // web client files compressed on the fly
+
 	// interfaces lists candidate interfaces; tests replace it.
 	interfaces func() ([]rawInterface, error)
 	// tailscale: the addresses the local Tailscale reports.

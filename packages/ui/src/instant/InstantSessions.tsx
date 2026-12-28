@@ -25,7 +25,7 @@ import { AgentTabLabel, agentTabFacts } from "../agents/AgentTabLabel.js";
 import { KindRow, newTabChoices, type KindChoice } from "../kinds/KindRow.js";
 import type { StoreState } from "../store.js";
 import { HOST } from "../fleet.js";
-import { TerminalPane } from "../TerminalPane.js";
+import { TerminalPane } from "../LazyTerminalPane.js";
 import { useSettings } from "../settings.js";
 import { CloseRunningDialog } from "../CloseRunningDialog.js";
 import { tildify } from "./InstantSettings.js";

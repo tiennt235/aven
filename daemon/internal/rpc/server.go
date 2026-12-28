@@ -442,6 +442,8 @@ type conn struct {
 	srv     *Server
 	ws      *websocket.Conn
 	writeMu sync.Mutex
+	// gzip: the client negotiated SubprotocolGzip.
+	gzip bool
 
 	mu      sync.Mutex
 	streams map[uint64]context.CancelFunc
@@ -659,6 +661,9 @@ func (c *conn) send(ctx context.Context, f *avenv1.ServerFrame) error {
 	b, err := proto.Marshal(f)
 	if err != nil {
 		return err
+	}
+	if c.gzip {
+		b = gzipMessage(b)
 	}
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()

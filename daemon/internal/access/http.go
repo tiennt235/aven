@@ -80,6 +80,14 @@ func (s *Service) serveRPC(w http.ResponseWriter, r *http.Request, origin string
 		http.Error(w, "this device is not paired; open a pairing link from the Aven desktop app or `aven access pair`", http.StatusUnauthorized)
 		return
 	}
+	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		// The web client's pairing check after a failed connect
+		// (probePairing): a plain GET whose status is the answer.
+		w.Header().Set("Upgrade", "websocket")
+		w.Header().Set("Connection", "Upgrade")
+		http.Error(w, "this device is paired; connect with a WebSocket", http.StatusUpgradeRequired)
+		return
+	}
 	s.touchDevice(r.Context(), id, r.RemoteAddr)
 
 	ctx, cancel := context.WithCancel(r.Context())
@@ -162,7 +170,7 @@ func (s *Service) serveStatic(w http.ResponseWriter, r *http.Request) {
 		// Vite puts content hashes in these names.
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
-	http.ServeContent(w, r, clean, fi.ModTime(), f)
+	s.serveFile(w, r, clean, fi, f)
 }
 
 // clientIP is the address part of r.RemoteAddr, for rate limiting.

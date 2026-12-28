@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowLeft, Square } from "lucide-react";
 import { AgentStatus, type Agent } from "@aven/protocol";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
-import { TerminalPane } from "../TerminalPane.js";
+import { TerminalPane } from "../LazyTerminalPane.js";
 import { agentStatusText } from "../model.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { EmptyState, LoadingState } from "../primitives/States.js";

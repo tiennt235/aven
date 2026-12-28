@@ -27,7 +27,7 @@ import { RestartActions, agentEnded } from "./agents/Restart.js";
 import { NoSetupHint, SetupWaitBanners } from "./create/SetupBanners.js";
 import { NewTabButton } from "./kinds/NewTabButton.js";
 import type { Store, StoreState } from "./store.js";
-import { TerminalPane } from "./TerminalPane.js";
+import { TerminalPane } from "./LazyTerminalPane.js";
 import { ChatView } from "./chat/ChatView.js";
 import { chatSupported } from "./chat/model.js";
 import { agentView, pruneAgentViews, setAgentView, useAgentViews, type AgentView } from "./chat/viewMode.js";

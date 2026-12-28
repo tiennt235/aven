@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus } from "@aven/protocol";
 import { App } from "./App.js";
@@ -6,8 +6,11 @@ import { FakeDaemon, fakeConnection } from "./test/fakeDaemon.js";
 import { sidebar } from "./test/nav.js";
 import { normalize, sessionKey, single } from "./layout/tree.js";
 import { saveLayout } from "./layout/useLayout.js";
+import { preloadViews } from "./preloadViews.js";
 import { parseHidden } from "./hiddenTabs.js";
 
+// The tests count terminal attaches: have the terminal code there from the start.
+beforeAll(preloadViews);
 afterEach(() => localStorage.clear());
 
 const strips = () => screen.getAllByRole("tablist", { name: /^Terminals/ });

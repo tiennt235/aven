@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AvenClient, type Transport } from "@aven/protocol";
-import { webConnection, type SocketLike } from "./connection";
+import { SUBPROTOCOLS, webConnection, type SocketLike } from "./connection";
 
 const bin = join(import.meta.dirname, "../../../daemon/bin/host/avend");
 
@@ -109,8 +109,18 @@ describe.skipIf(!existsSync(bin) || !addr)("remote access with a paired web clie
 
     // The browser would send the cookie and its Origin itself.
     const headers = { Cookie: cookie!.split(";")[0]!, Origin: origin };
+    let socket: WebSocket | undefined;
+    let gzipped = false;
     const conn = webConnection(origin.replace(/^http/, "ws") + "/rpc", {
-      createSocket: (u) => new WebSocket(u, { headers }) as unknown as SocketLike,
+      createSocket: (u) => {
+        socket = new WebSocket(u, SUBPROTOCOLS, { headers });
+        // An ArrayBuffer: webConnection sets binaryType.
+        socket.on("message", (d: ArrayBuffer) => {
+          const b = new Uint8Array(d);
+          gzipped ||= b[0] === 0x1f && b[1] === 0x8b;
+        });
+        return socket as unknown as SocketLike;
+      },
     });
     try {
       const client = await new Promise<AvenClient>((res, rej) => {
@@ -124,6 +134,11 @@ describe.skipIf(!existsSync(bin) || !addr)("remote access with a paired web clie
       });
       const info = await client.getInfo();
       expect(info.pid).toBe(daemon.pid);
+      // Large answers come gzipped, and the client reads them.
+      expect(socket?.protocol).toBe("aven.v1.gzip");
+      const long = "x/".repeat(1500) + "x";
+      await expect(client.addProject({ path: `/nope/${long}` })).rejects.toThrow(long);
+      expect(gzipped).toBe(true);
       await expect(client.createPairing()).rejects.toThrow("local only");
 
       const devices = await host.listDevices();

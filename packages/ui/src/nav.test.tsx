@@ -165,35 +165,35 @@ describe("navigation", () => {
     start(d);
     await within(sidebar()).findByText("fix-login");
     const tree = sidebar().querySelector("ul.tree") as HTMLElement;
-    const rows = () => [...tree.querySelectorAll<HTMLElement>(".nav-row.project, .nav-row.worktree")];
+    const rows = () => [...tree.querySelectorAll<HTMLElement>(".nav-row.project, .nav-row.board, .nav-row.worktree")];
     const tabStops = () => rows().filter((r) => r.tabIndex === 0);
     const project = (name: string) => within(tree).getByRole("button", { name });
-    // Rows: aven, aven/main, fix-login, docs, docs/main.
-    expect(rows()).toHaveLength(5);
+    // Rows: aven, its board, aven/main, fix-login, docs, its board, docs/main.
+    expect(rows()).toHaveLength(7);
     expect(tabStops()).toEqual([rows()[0]]);
 
     rows()[0]!.focus();
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(rows()[1]);
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(rows()[4]);
+    expect(document.activeElement).toBe(rows()[6]);
     // The last focused row is now the tree's Tab stop.
-    expect(tabStops()).toEqual([rows()[4]]);
+    expect(tabStops()).toEqual([rows()[6]]);
     // Left from a worktree goes to its project; Left again collapses it.
     fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
     expect(document.activeElement).toBe(project("docs"));
     fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
     expect(project("docs").getAttribute("aria-expanded")).toBe("false");
-    expect(rows()).toHaveLength(4);
-    // Right expands, then moves into the first worktree.
+    expect(rows()).toHaveLength(5);
+    // Right expands, then moves to the first row in it: the board.
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
     expect(project("docs").getAttribute("aria-expanded")).toBe("true");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
-    expect(document.activeElement).toBe(rows()[4]);
+    expect(document.activeElement).toBe(rows()[5]);
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
     expect(document.activeElement).toBe(rows()[0]);
     fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(rows()[4]);
+    expect(document.activeElement).toBe(rows()[6]);
   });
 
   it("remembers the collapsed sidebar and collapsed projects", async () => {

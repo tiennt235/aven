@@ -102,6 +102,7 @@ const pageNames: Record<View["kind"], string> = {
   worktree: "worktree",
   bot: "Agents",
   graph: "Project graph",
+  board: "Board",
   project: "Project settings",
 };
 

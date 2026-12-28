@@ -25,15 +25,15 @@ export interface DragItem {
   label: string;
 }
 
-export interface TreeDragState {
-  item: DragItem;
+export interface TreeDragState<I = DragItem, D = Drop> {
+  item: I;
   x: number;
   y: number;
-  drop: Drop | null;
+  drop: D | null;
 }
 
-interface Pending {
-  item: DragItem;
+interface Pending<I> {
+  item: I;
   el: HTMLElement;
   pointerId: number;
   touch: boolean;
@@ -55,22 +55,26 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
   return el?.closest<HTMLElement>(".sidebar-scroll, .projects-flyout") ?? null;
 }
 
-export function useTreeDrag({
+/** Also drags the board's cards between columns (board/BoardPage.tsx), which scroll sideways: axis "x", list the scroller itself. */
+export function useTreeDrag<I = DragItem, D = Drop>({
   list,
   resolve,
   commit,
+  axis = "y",
 }: {
   list: RefObject<HTMLElement | null>;
   /** The drop at client point (x, y), or null where the item cannot go. */
-  resolve: (item: DragItem, x: number, y: number) => Drop | null;
-  commit: (item: DragItem, drop: Drop) => void;
+  resolve: (item: I, x: number, y: number) => D | null;
+  commit: (item: I, drop: D) => void;
+  /** The way the list scrolls near its edges. */
+  axis?: "x" | "y";
 }) {
-  const [drag, setDrag] = useState<TreeDragState | null>(null);
-  const pending = useRef<Pending | null>(null);
+  const [drag, setDrag] = useState<TreeDragState<I, D> | null>(null);
+  const pending = useRef<Pending<I> | null>(null);
   const fns = useRef({ resolve, commit });
   fns.current = { resolve, commit };
 
-  const show = (p: Pending) => setDrag({ item: p.item, x: p.x, y: p.y, drop: fns.current.resolve(p.item, p.x, p.y) });
+  const show = (p: Pending<I>) => setDrag({ item: p.item, x: p.x, y: p.y, drop: fns.current.resolve(p.item, p.x, p.y) });
 
   const handlers = useRef<{
     move: (e: PointerEvent) => void;
@@ -79,11 +83,11 @@ export function useTreeDrag({
     key: (e: KeyboardEvent) => void;
     touchmove: (e: TouchEvent) => void;
     menu: (e: MouseEvent) => void;
-    begin: (p: Pending) => void;
+    begin: (p: Pending<I>) => void;
     end: (drop: boolean) => void;
   } | null>(null);
   if (!handlers.current) {
-    const begin = (p: Pending) => {
+    const begin = (p: Pending<I>) => {
       p.started = true;
       p.el.classList.add("drag-source");
       try {
@@ -95,22 +99,24 @@ export function useTreeDrag({
       const tick = () => {
         const cur = pending.current;
         if (cur !== p || !p.started) return;
-        const box = scroller(list.current);
+        const box = axis === "x" ? list.current : scroller(list.current);
         const r = box?.getBoundingClientRect();
         if (box && r && r.height > 0) {
-          if (p.y >= r.top + EDGE_PX && p.y <= r.bottom - EDGE_PX) p.armed = true;
-          const step = !p.armed ? 0 : p.y < r.top + EDGE_PX ? -Math.ceil(((r.top + EDGE_PX - p.y) / EDGE_PX) * MAX_STEP) : p.y > r.bottom - EDGE_PX ? Math.ceil(((p.y - (r.bottom - EDGE_PX)) / EDGE_PX) * MAX_STEP) : 0;
+          const side = axis === "x" ? "scrollLeft" : "scrollTop";
+          const [at, lo, hi] = axis === "x" ? [p.x, r.left, r.right] : [p.y, r.top, r.bottom];
+          if (at >= lo + EDGE_PX && at <= hi - EDGE_PX) p.armed = true;
+          const step = !p.armed ? 0 : at < lo + EDGE_PX ? -Math.ceil(((lo + EDGE_PX - at) / EDGE_PX) * MAX_STEP) : at > hi - EDGE_PX ? Math.ceil(((at - (hi - EDGE_PX)) / EDGE_PX) * MAX_STEP) : 0;
           if (step !== 0) {
-            const before = box.scrollTop;
-            box.scrollTop = before + step;
-            if (box.scrollTop !== before) show(p);
+            const before = box[side];
+            box[side] = before + step;
+            if (box[side] !== before) show(p);
           }
         }
         p.frame = requestAnimationFrame(tick);
       };
       p.frame = requestAnimationFrame(tick);
     };
-    const finish = (p: Pending, drop: boolean) => {
+    const finish = (p: Pending<I>, drop: boolean) => {
       if (!drop) return;
       const d = fns.current.resolve(p.item, p.x, p.y);
       if (d) fns.current.commit(p.item, d);
@@ -200,12 +206,12 @@ export function useTreeDrag({
   useEffect(() => () => h.end(false), [h]);
 
   /** The row's onPointerDown. */
-  const press = (item: DragItem) => (e: ReactPointerEvent<HTMLElement>) => {
+  const press = (item: I) => (e: ReactPointerEvent<HTMLElement>) => {
     const touch = e.pointerType === "touch";
     if (!touch && e.button !== 0) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     h.end(false);
-    const p: Pending = {
+    const p: Pending<I> = {
       item,
       el: e.currentTarget,
       pointerId: e.pointerId,

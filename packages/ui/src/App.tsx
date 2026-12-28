@@ -43,6 +43,8 @@ import { Home, needsLabel, needsYou, shownEntries } from "./home/Home.js";
 import { MachinesPage } from "./MachinesPage.js";
 import { ProjectsPage } from "./ProjectsPage.js";
 import { ProjectGraph } from "./graph/ProjectGraph.js";
+import { BoardPage } from "./board/BoardPage.js";
+import { boardName } from "./board/model.js";
 import { sessionLabel, worktreeBranch, worktreeLabel, worktreeOrder } from "./model.js";
 import { kindLabel } from "./kinds/kindLabel.js";
 import { InstantSessions } from "./instant/InstantSessions.js";
@@ -430,6 +432,11 @@ export function App({
   useEffect(() => {
     if (view.kind === "graph" && (state ? state.listed.has("projects") && !graphProject : !machineSettling)) setView({ kind: "home" });
   }, [view, graphProject, state, machineSettling]);
+  /** The open board's name, once its project is known; the board of no project needs none. */
+  const board = view.kind === "board" && state && (!view.projectId || state.projects.has(view.projectId)) ? boardName(state, view.projectId) : undefined;
+  useEffect(() => {
+    if (view.kind === "board" && (state ? state.listed.has("projects") && !board : !machineSettling)) setView({ kind: "home" });
+  }, [view, board, state, machineSettling]);
   const settingsProject = view.kind === "project" ? state?.projects.get(view.projectId) : undefined;
   useEffect(() => {
     if (view.kind === "project" && (state ? state.listed.has("projects") && !settingsProject : !machineSettling)) setView({ kind: "home" });
@@ -446,6 +453,7 @@ export function App({
   };
   const title = settingsProject ? `${settingsProject.name} settings` : view.kind === "project" ? "Project settings" : (pageTitles[view.kind] ?? machineLabel(machine));
   const showWorktree = view.kind === "worktree" && !!worktree && !!store && !!state;
+  const showBoard = board !== undefined && !!state && !!store;
   const showGraph = view.kind === "graph" && !!graphProject && !!state;
   const project = worktree ? state?.projects.get(worktree.projectId) : undefined;
 
@@ -517,6 +525,13 @@ export function App({
     setView(v);
   };
 
+  /** A board on any machine; with an item, that item ready to answer. */
+  const openBoard = (m: string, projectId: string, itemId?: string) => {
+    const v: View = { kind: "board", projectId, ...(itemId ? { itemId, seq: Date.now() } : {}) };
+    if (m === machine) go(v);
+    else nav.selectMachine(m, v);
+  };
+
   // Cmd/Ctrl+1..4, Alt+Up/Down, Cmd/Ctrl+B (nav.ts). Capture phase, so a
   // focused terminal or form does not swallow them first.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -581,6 +596,7 @@ export function App({
           openWorktree: (m, id, sid) => (sid && showTab(sid), nav.openWorktree(m, id, sid)),
           openSession,
           openProjects: (m) => nav.selectMachine(m, { kind: "projects" }),
+          openBoard: (m, id) => openBoard(m, id),
           restartAgent: (m, id, resume) => void restartAgent(m, id, resume),
         }),
       ]
@@ -1144,7 +1160,7 @@ export function App({
           onClick={() => nav.setDrawerOpen(!nav.drawerOpen)}
         />
         <span className="mobile-title ellipsis" title={worktree ? worktreeBranch(worktree) : undefined}>
-          {worktree ? worktreeLabel(worktree, project?.name) : graphProject ? `${graphProject.name} graph` : title}
+          {worktree ? worktreeLabel(worktree, project?.name) : graphProject ? `${graphProject.name} graph` : (board ?? title)}
         </span>
         {needs.length > 0 ? (
           <button type="button" className="badge attention mobile-badge" aria-label={needsText} onClick={() => go({ kind: "home" })}>
@@ -1182,9 +1198,9 @@ export function App({
       />
       {/* Flush only once the worktree is there: a restored worktree view whose machine is still connecting (or
           whose lists are loading) is an ordinary padded page until then, never Home's content without its padding. */}
-      <main className={`main ${showWorktree || showGraph || view.kind === "bot" ? "flush" : ""}`}>
+      <main className={`main ${showWorktree || showGraph || showBoard || view.kind === "bot" ? "flush" : ""}`}>
         {/* macOS inset title bar: a strip to drag the window by; worktree views drag by their tab strip. */}
-        {showWorktree || showGraph ? null : <div className="page-drag" aria-hidden />}
+        {showWorktree || showGraph || showBoard ? null : <div className="page-drag" aria-hidden />}
         <ConnectionBanner status={status} connection={connection} lostAt={lostAt} remote={view.kind === "machines" ? undefined : remote}
           onMachines={() => go({ kind: "machines" })}
           onRetryRemote={remote ? () => void fleet.host.connectMachine(remote.id).catch(() => {}) : undefined}
@@ -1216,6 +1232,16 @@ export function App({
             prefsKey={`${machine}/${graphProject.id}`}
             narrow={nav.narrow}
             onOpenWorktree={(id) => go({ kind: "worktree", worktreeId: id })}
+            onOpenSession={(wt, id) => openSession(machine, wt, id)}
+          />
+        ) : showBoard && view.kind === "board" ? (
+          <BoardPage
+            key={`${machine}/${view.projectId}`}
+            store={store}
+            state={state}
+            projectId={view.projectId}
+            focus={view.itemId ? { itemId: view.itemId, seq: view.seq ?? 0 } : undefined}
+            narrow={nav.narrow}
             onOpenSession={(wt, id) => openSession(machine, wt, id)}
           />
         ) : showWorktree ? null : (
@@ -1339,15 +1365,17 @@ export function App({
                 onReveal={machine === HOST && hostFiles ? (p) => hostFiles.reveal(p) : undefined}
                 revealLabel={revealLabel()}
               />
-            ) : view.kind === "worktree" || view.kind === "graph" || view.kind === "project" ? (
+            ) : view.kind === "worktree" || view.kind === "graph" || view.kind === "board" || view.kind === "project" ? (
               // The worktree view or a project graph restored at launch, before its machine connects or its lists load.
               <div className="page">
                 <LoadingState
                   label={
                     remoteConn === "connecting"
-                      ? `Connecting to ${machineLabel(machine)}… The ${view.kind === "graph" ? "project graph" : view.kind === "project" ? "project settings" : "worktree"} open${view.kind === "project" ? "" : "s"} once it is connected.`
+                      ? `Connecting to ${machineLabel(machine)}… The ${view.kind === "graph" ? "project graph" : view.kind === "board" ? "board" : view.kind === "project" ? "project settings" : "worktree"} open${view.kind === "project" ? "" : "s"} once it is connected.`
                       : view.kind === "graph"
                         ? "Loading the project graph…"
+                        : view.kind === "board"
+                        ? "Loading the board…"
                         : view.kind === "project"
                           ? "Loading the project…"
                           : "Loading the worktree…"
@@ -1367,6 +1395,7 @@ export function App({
                 onOpenSession={openSession}
                 onRestartAgent={restartAgent}
                 onOpenWorktree={(m, id) => nav.openWorktree(m, id)}
+                onOpenBoard={openBoard}
                 onOpenPr={(m, id) => {
                   nav.setPanelTab("pr");
                   nav.setPanelOpen(true);

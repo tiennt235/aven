@@ -10,6 +10,7 @@ import {
   Plus,
   Server,
   Settings,
+  SquareKanban,
   Waypoints,
 } from "lucide-react";
 import { AgentStatus, MachineState, TransferState, type Agent, type Dispatch, type Project, type Worktree, type WorktreePullRequest } from "@aven/protocol";
@@ -38,6 +39,7 @@ import { IconButton } from "./primitives/IconButton.js";
 import { ContextMenu, MenuButton, MenuItem, MenuLabel, MenuSeparator, menuPoint } from "./primitives/Menu.js";
 import { Popover } from "./primitives/Popover.js";
 import { StatusMark } from "./primitives/StatusBadge.js";
+import { openCounts } from "./board/model.js";
 import { botName, type BotEntry } from "./bots/bots.js";
 import "./bots/bots.css";
 import { WorktreeLeadMark } from "./WorktreeLeadMark.js";
@@ -437,7 +439,7 @@ interface TreeConn {
 }
 
 /** Projects and their worktrees on the selected machine, with PR, change and agent marks. */
-const TREE_ROW = ".nav-row.project, .nav-row.worktree";
+const TREE_ROW = ".nav-row.project, .nav-row.board, .nav-row.worktree";
 
 /**
  * Tree keys: Up/Down/Home/End move between visible rows; Right expands a
@@ -458,7 +460,7 @@ function treeKeys(e: KeyboardEvent<HTMLUListElement>) {
     if (project) {
       e.preventDefault();
       if (!open) row.click();
-      else row.closest("li")?.querySelector<HTMLElement>(".nav-row.worktree")?.focus();
+      else row.closest("li")?.querySelector<HTMLElement>(".nav-row.board, .nav-row.worktree")?.focus();
     } else {
       // A coordinator's worktree: into its first worker's worktree.
       const child = rows.find((r) => r.dataset.parent === row.dataset.rk);
@@ -736,6 +738,8 @@ function ProjectNode({
   const [menu, setMenu] = useState<{ x: number; y: number; w: Worktree; row: HTMLElement; dispatch?: Dispatch } | null>(null);
   const now = useActivityClock();
   const seen = useSeenAgents();
+  const boardOpen = view.kind === "board" && view.projectId === project.id;
+  const onBoard = openCounts(state).get(project.id) ?? 0;
   const graphOpen = view.kind === "graph" && view.projectId === project.id;
 
   return (
@@ -815,6 +819,25 @@ function ProjectNode({
       ) : null}
       {open ? (
         <ul className="tree nested">
+          {/* First under the project: what only the user can settle there. */}
+          {state.hasBoards ? (
+            <li>
+              <button
+                type="button"
+                className={`nav-row board ${boardOpen ? "active" : ""}`}
+                data-rk={`b:${project.id}`}
+                aria-current={boardOpen ? "page" : undefined}
+                aria-label={`${project.name} board${onBoard ? `, ${onBoard} open ${onBoard === 1 ? "item" : "items"}` : ""}`}
+                onClick={() => onView({ kind: "board", projectId: project.id })}
+              >
+                <span className="board-glyph" aria-hidden>
+                  <Icon icon={SquareKanban} size={ICON.sm} />
+                </span>
+                <span className="grow">Board</span>
+                {onBoard ? <span className="wt-age">{onBoard}</span> : null}
+              </button>
+            </li>
+          ) : null}
           {entries.map((e) => {
             const w = e.worktree;
             const d = e.dispatch;
@@ -890,6 +913,7 @@ function ProjectNode({
             New worktree…
           </MenuItem>
           <MenuItem onClick={() => (setProjectMenu(null), onView({ kind: "graph", projectId: project.id }))}>Open graph</MenuItem>
+          {state.hasBoards ? <MenuItem onClick={() => (setProjectMenu(null), onView({ kind: "board", projectId: project.id }))}>Open board</MenuItem> : null}
           <MenuItem disabled={!connected} onClick={() => (setProjectMenu(null), setRenameError(null), setRenaming(true))}>
             Rename…
           </MenuItem>

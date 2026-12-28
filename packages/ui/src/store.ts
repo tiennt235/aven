@@ -1,4 +1,6 @@
 import type {
+  Board,
+  BoardItem,
   BrowserInstance,
   CloneFailure,
   CloneProgress,
@@ -50,7 +52,8 @@ export type Section =
   | "browsers"
   | "dispatches"
   | "messages"
-  | "interactions";
+  | "interactions"
+  | "board";
 
 /** Everything the UI shows about one daemon. Replaced, never mutated. */
 export interface StoreState {
@@ -88,6 +91,12 @@ export interface StoreState {
   messages: ReadonlyMap<string, OrchestrationMessage>;
   /** Who acted on which terminal, agent or dispatch (the project graph), oldest first, the newest 1,000. */
   interactions: readonly Interaction[];
+  /** Boards of what waits on the user, by project id ("" is the board of no project); only those with columns, items or history. */
+  boards: ReadonlyMap<string, Board>;
+  /** Every open board item and the newest closed ones (Board.doneCount says how many there are), by id. */
+  boardItems: ReadonlyMap<string, BoardItem>;
+  /** False until listed, and on an older daemon, which keeps no boards. */
+  hasBoards: boolean;
   /**
    * True once every part has listed at least once (a part the daemon does not
    * implement counts). A part that fails is retried; until then it is missing
@@ -112,6 +121,7 @@ type Items = {
   browsers: BrowserInstance;
   dispatches: Dispatch;
   messages: OrchestrationMessage;
+  boardItems: BoardItem;
 };
 type Keyed = keyof Items;
 type Item<K extends Keyed> = Items[K];
@@ -137,6 +147,9 @@ const empty: StoreState = {
   dispatches: new Map(),
   messages: new Map(),
   interactions: [],
+  boards: new Map(),
+  boardItems: new Map(),
+  hasBoards: false,
   loaded: false,
   listed: new Set(),
   errors: {},
@@ -406,6 +419,33 @@ export class Store {
   /** Stops a worker an agent started; its dispatch becomes STOPPED. */
   async stopDispatch(dispatchId: string): Promise<void> {
     this.put("dispatches", await this.need().stopDispatch(dispatchId));
+  }
+
+  // --- the board (board/) ---
+
+  /** Runs one board call and keeps the item it answers with. */
+  async boardItem(call: (c: AvenClient) => Promise<BoardItem>): Promise<BoardItem> {
+    const it = await call(this.need());
+    this.put("boardItems", it);
+    return it;
+  }
+
+  /** Runs one column or history call and keeps the board it answers with. */
+  async board(call: (c: AvenClient) => Promise<Board>): Promise<Board> {
+    const b = await call(this.need());
+    this.putBoard(b);
+    return b;
+  }
+
+  async deleteBoardItem(id: string): Promise<void> {
+    await this.need().deleteBoardItem(id);
+    this.drop("boardItems", id);
+  }
+
+  /** Loads more of a board's history: its newest limit closed items. */
+  async loadBoardHistory(projectId: string, limit: number): Promise<void> {
+    const list = await this.need().listBoard(projectId, limit);
+    this.set({ boardItems: new Map([...this.state.boardItems, ...list.items.map((i) => [i.id, i] as const)]) });
   }
 
   async stopAgent(agentId: string): Promise<void> {
@@ -711,6 +751,7 @@ export class Store {
       case "projectUpserted":
         return this.put("projects", k.value);
       case "projectRemoved":
+        this.dropBoard(k.value);
         return this.drop("projects", k.value);
       case "worktreeUpserted":
         return this.put("worktrees", k.value);
@@ -740,6 +781,12 @@ export class Store {
         return this.set({ interactions: [...this.state.interactions, k.value].slice(-MAX_INTERACTIONS) });
       case "orchestrationMessageUpserted":
         return this.put("messages", k.value);
+      case "boardUpserted":
+        return this.putBoard(k.value);
+      case "boardItemUpserted":
+        return this.put("boardItems", k.value);
+      case "boardItemRemoved":
+        return this.drop("boardItems", k.value);
       case "portsChanged":
         return this.set({ ports: k.value.ports });
       case "portForwardUpserted":
@@ -797,6 +844,21 @@ export class Store {
     this.set({ prs: m });
   }
 
+  /** The board of a project that was removed from Aven goes with it. */
+  private dropBoard(projectId: string): void {
+    const boards = new Map(this.state.boards);
+    boards.delete(projectId);
+    this.set({ boards, boardItems: new Map([...this.state.boardItems].filter(([, i]) => i.projectId !== projectId)) });
+  }
+
+  /** A board's columns and history count; no history left means its closed items went too. */
+  private putBoard(b: Board): void {
+    const boards = new Map(this.state.boards).set(b.projectId, b);
+    if (b.doneCount > 0) return this.set({ boards });
+    const boardItems = new Map([...this.state.boardItems].filter(([, i]) => i.projectId !== b.projectId || i.closedAtUnixMs === 0n));
+    this.set({ boards, boardItems });
+  }
+
   private setError(section: Section, msg: string): void {
     this.set({ errors: { ...this.state.errors, [section]: msg } });
   }
@@ -837,6 +899,8 @@ const LISTERS = {
   messages: (c: AvenClient) => orNone(() => c.listOrchestrationMessages()),
   // An older avend keeps no interactions: the graph shows structure only.
   interactions: (c: AvenClient) => orNone(() => c.listInteractions()),
+  // An older avend keeps no boards: null hides them.
+  board: (c: AvenClient) => c.listBoard().catch((e: unknown) => (isUnimplemented(e) ? null : Promise.reject(e))),
 } satisfies Record<Part, (c: AvenClient, host: boolean) => Promise<unknown>>;
 
 type Listed<P extends Part> = Awaited<ReturnType<(typeof LISTERS)[P]>>;
@@ -866,6 +930,11 @@ const APPLY: { [P in Part]: (v: Listed<P>, next: Partial<StoreState>) => void } 
   dispatches: (v, n) => (n.dispatches = byId(v)),
   messages: (v, n) => (n.messages = byId(v)),
   interactions: (v, n) => (n.interactions = v.slice(-MAX_INTERACTIONS)),
+  board: (v, n) => {
+    n.hasBoards = v !== null;
+    n.boards = new Map((v?.boards ?? []).map((b) => [b.projectId, b]));
+    n.boardItems = byId(v?.items ?? []);
+  },
 };
 
 const PARTS = Object.keys(LISTERS) as Part[];

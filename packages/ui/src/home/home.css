@@ -35,6 +35,7 @@
 .needs-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .needs-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; font-size: var(--text-sm); }
 .needs-title > .icon { flex: none; }
+.needs-boards { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .needs-detail { font-size: var(--text-xs); color: var(--muted-foreground); }
 
 /* Main column and status column; one column at 1024px and below. */

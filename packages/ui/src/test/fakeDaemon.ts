@@ -1,5 +1,12 @@
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
+  BoardClosedBy,
+  BoardItemKind,
+  BoardItemSchema,
+  BoardPriority,
+  BoardSchema,
+  type Board,
+  type BoardItem,
   AgentPermission,
   AgentChatStateSchema,
   ChatMessageSchema,
@@ -678,6 +685,48 @@ export class FakeDaemon {
     this.messages.set(v.id, v);
     this.emit({ case: "orchestrationMessageUpserted", value: v });
     return v;
+  }
+
+  // --- boards (board/) ---
+  readonly boardColumns = new Map<string, { id: string; name: string }[]>();
+  readonly boardItems = new Map<string, BoardItem>();
+
+  /** One project's board as the daemon answers it. */
+  board(projectId: string): Board {
+    const done = [...this.boardItems.values()].filter((i) => i.projectId === projectId && i.closedAtUnixMs > 0n).length;
+    return create(BoardSchema, { projectId, columns: this.boardColumns.get(projectId) ?? [], doneCount: done });
+  }
+
+  addBoardItem(i: MessageInitShape<typeof BoardItemSchema> & { title: string }): BoardItem {
+    const now = BigInt(Date.now());
+    return this.putBoardItem(
+      create(BoardItemSchema, { id: `itm_${++this.nextBoardId}`, kind: BoardItemKind.ACTION, priority: BoardPriority.P2, createdAtUnixMs: now, updatedAtUnixMs: now, ...i }),
+    );
+  }
+  private nextBoardId = 0;
+
+  private putBoardItem(i: BoardItem): BoardItem {
+    this.boardItems.set(i.id, i);
+    this.emit({ case: "boardItemUpserted", value: i });
+    if (i.closedAtUnixMs > 0n) this.emit({ case: "boardUpserted", value: this.board(i.projectId) });
+    return i;
+  }
+
+  private boardItem(id: string): BoardItem {
+    const i = this.boardItems.get(id);
+    if (!i) throw new Fail(ErrorCode.NOT_FOUND, "no such board item");
+    return i;
+  }
+
+  private closeBoard(i: BoardItem, resolution: string): BoardItem {
+    return this.putBoardItem(create(BoardItemSchema, { ...i, closedAtUnixMs: BigInt(Date.now()), closedBy: BoardClosedBy.USER, resolution: resolution || i.answer }));
+  }
+
+  private saveColumns(projectId: string, columns: { id: string; name: string }[]): Board {
+    this.boardColumns.set(projectId, columns);
+    const b = this.board(projectId);
+    this.emit({ case: "boardUpserted", value: b });
+    return b;
   }
 
   emit(kind: EventKind): void {
@@ -1423,6 +1472,68 @@ export class FakeDaemon {
         if (!x.value.screen) return { case: "sessionOutput", value: { data, seq } };
         const text = new TextDecoder().decode(data).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
         return { case: "sessionOutput", value: { seq, rendered: true, text } };
+      }
+      case "listBoard": {
+        const { projectId, doneLimit } = x.value;
+        const of = (p: string) => projectId === undefined || projectId === p;
+        const items = [...this.boardItems.values()].filter((i) => of(i.projectId));
+        const ids = new Set([...this.boardColumns.keys(), ...items.map((i) => i.projectId)].filter(of));
+        const closed = items.filter((i) => i.closedAtUnixMs > 0n).sort((a, b) => Number(b.closedAtUnixMs - a.closedAtUnixMs));
+        const newest = [...ids].flatMap((p) => closed.filter((i) => i.projectId === p).slice(0, doneLimit || 20));
+        return { case: "boardList", value: { boards: [...ids].map((p) => this.board(p)), items: [...items.filter((i) => i.closedAtUnixMs === 0n), ...newest] } };
+      }
+      case "addBoardItem": {
+        const { $typeName: _, blocksCaller: _b, noProject: _n, ...rest } = x.value;
+        return { case: "boardItem", value: this.addBoardItem({ ...rest, prioritySetByUser: true, source: { kind: 1 } }) };
+      }
+      case "updateBoardItem": {
+        const { itemId, $typeName: _, ...patch } = x.value;
+        const reopened = patch.columnId === undefined ? {} : { closedAtUnixMs: 0n, resolution: "" };
+        const value = this.putBoardItem(create(BoardItemSchema, { ...this.boardItem(itemId), ...reopened, ...patch, ...(patch.priority ? { prioritySetByUser: true } : {}) } as BoardItem));
+        return { case: "boardItem", value };
+      }
+      case "closeBoardItem":
+        return { case: "boardItem", value: this.closeBoard(this.boardItem(x.value.itemId), x.value.resolution) };
+      case "deleteBoardItem":
+        this.boardItem(x.value.itemId);
+        this.boardItems.delete(x.value.itemId);
+        this.emit({ case: "boardItemRemoved", value: x.value.itemId });
+        return ok;
+      case "answerBoardItem": {
+        const i = this.boardItem(x.value.itemId);
+        const to = this.agents.get(i.source?.agentId ?? "");
+        if (!to || to.status === AgentStatus.DONE || to.status === AgentStatus.ERROR) return { case: "boardItem", value: this.closeBoard(i, x.value.text) };
+        const sent = to.status === AgentStatus.IDLE || to.status === AgentStatus.WORKING;
+        const value = this.putBoardItem(
+          create(BoardItemSchema, { ...i, answer: x.value.text, answeredAtUnixMs: BigInt(Date.now()), answerSent: sent, answerToAgentId: to.id, answerToLabel: i.source!.label }),
+        );
+        return { case: "boardItem", value };
+      }
+      case "handOffBoardItem": {
+        const i = this.boardItem(x.value.itemId);
+        const a = x.value.agentId ? this.agents.get(x.value.agentId) : undefined;
+        if (a?.status === AgentStatus.NEEDS_INPUT) throw new Fail(ErrorCode.FAILED_PRECONDITION, `${a.title || a.kind} cannot take it now: it is waiting for an answer in its chat`);
+        return { case: "boardItem", value: this.putBoardItem(create(BoardItemSchema, { ...i, handedToAgentId: a?.id ?? "agt_worker", handedToLabel: a ? a.title || a.profile || a.kind : "a new worker" })) };
+      }
+      case "saveBoardColumn": {
+        const { projectId, columnId, name } = x.value;
+        const cols = this.boardColumns.get(projectId) ?? [];
+        if (cols.some((c) => c.id !== columnId && c.name.toLowerCase() === name.toLowerCase())) throw new Fail(ErrorCode.ALREADY_EXISTS, `there is already a column named ${name}`);
+        const next = columnId ? cols.map((c) => (c.id === columnId ? { id: c.id, name } : c)) : [...cols, { id: `col_${++this.nextBoardId}`, name }];
+        return { case: "board", value: this.saveColumns(projectId, next) };
+      }
+      case "removeBoardColumn": {
+        const { columnId } = x.value;
+        const [projectId, cols] = [...this.boardColumns].find(([, cs]) => cs.some((c) => c.id === columnId))!;
+        for (const i of this.boardItems.values()) if (i.columnId === columnId) this.putBoardItem(create(BoardItemSchema, { ...i, columnId: "" }));
+        return { case: "board", value: this.saveColumns(projectId, cols.filter((c) => c.id !== columnId)) };
+      }
+      case "clearBoardHistory": {
+        const { projectId } = x.value;
+        for (const i of [...this.boardItems.values()]) if (i.projectId === projectId && i.closedAtUnixMs > 0n) this.boardItems.delete(i.id);
+        const b = this.board(projectId);
+        this.emit({ case: "boardUpserted", value: b });
+        return { case: "board", value: b };
       }
       case "listInteractions": {
         const wts = new Set([...this.worktrees.values()].filter((w) => w.projectId === x.value.projectId).map((w) => w.id));

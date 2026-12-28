@@ -34,6 +34,8 @@ export interface PaletteActions {
   openWorktree: (machine: string, worktreeId: string, sessionId?: string) => void;
   openSession: (machine: string, worktreeId: string, sessionId: string) => void;
   openProjects: (machine: string) => void;
+  /** A project\'s board; "" is the board of items with no project. */
+  openBoard: (machine: string, projectId: string) => void;
   /** Restart or resume an ended agent, then open its new session. */
   restartAgent?: (machine: string, agentId: string, resume: boolean) => void;
 }
@@ -60,7 +62,9 @@ export function navigationItems(entries: MachineEntry[], machineLabel: (id: stri
   for (const { id: m, state } of entries) {
     for (const p of state.projects.values()) {
       items.push({ id: `project:${m}/${p.id}`, group: "Projects", label: p.name, hint: on(m), keywords: [p.path], run: () => a.openProjects(m) });
+      if (state.hasBoards) items.push({ id: `board:${m}/${p.id}`, group: "Projects", label: `${p.name} board`, hint: on(m), keywords: ["board", "waiting on you", "todo"], run: () => a.openBoard(m, p.id) });
     }
+    if (state.hasBoards) items.push({ id: `board:${m}/`, group: "Projects", label: "No-project board", hint: on(m), keywords: ["board", "waiting on you", "todo"], run: () => a.openBoard(m, "") });
     for (const w of state.worktrees.values()) {
       const p = state.projects.get(w.projectId);
       items.push({

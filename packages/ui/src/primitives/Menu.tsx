@@ -239,7 +239,24 @@ export function menuPoint(e: { clientX: number; clientY: number; target: EventTa
 const MENU_W = 220;
 
 /** A right-click menu at a viewport point, kept on screen. */
-export function ContextMenu({ x, y, label, onClose, children, className = "" }: { x: number; y: number; label: string; onClose: () => void; children: ReactNode; className?: string }) {
+export function ContextMenu({
+  x,
+  y,
+  label,
+  onClose,
+  children,
+  className = "",
+  ignoreOutside,
+}: {
+  x: number;
+  y: number;
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+  /** Mousedowns on these elements (the menu's own toggle button) do not close it. */
+  ignoreOutside?: string;
+}) {
   const vw = globalThis.innerWidth || 1024;
   const vh = globalThis.innerHeight || 768;
   const left = Math.max(4, Math.min(x, vw - MENU_W - 4));
@@ -248,7 +265,7 @@ export function ContextMenu({ x, y, label, onClose, children, className = "" }: 
   const style: CSSProperties = y > vh - 240 ? { position: "fixed", left, top: "auto", bottom: Math.max(4, vh - y) } : { position: "fixed", left, top: y };
   // In a portal: an animated (transformed) ancestor would move a fixed menu off the pointer.
   return createPortal(
-    <MenuPanel label={label} onClose={onClose} className={`context-menu ${className}`.trim()} style={style}>
+    <MenuPanel label={label} onClose={onClose} className={`context-menu ${className}`.trim()} style={style} {...(ignoreOutside ? { ignoreOutside } : {})}>
       {children}
     </MenuPanel>,
     document.body,

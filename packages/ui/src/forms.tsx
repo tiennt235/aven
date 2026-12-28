@@ -131,6 +131,7 @@ export function RemoveProjectDialog({
   const running = projectRunningSessions(state, project.id);
   const agents = running.filter((s) => s.agentId).length;
   const worktrees = [...state.worktrees.values()].filter((w) => w.projectId === project.id && !w.isMain).length;
+  const onBoard = [...state.boardItems.values()].filter((i) => i.projectId === project.id).length;
   const path = tildify(project.path, state.info?.homeDir ?? "");
   const n = running.length;
   const agentNote = agents === 0 ? "" : n === 1 ? " (an agent)" : ` (${agents} of them ${agents === 1 ? "an agent" : "agents"})`;
@@ -162,6 +163,7 @@ export function RemoveProjectDialog({
         {worktrees > 0 ? (
           <p>{worktrees === 1 ? "Its worktree leaves the sidebar too; its folder also stays." : `Its ${worktrees} worktrees leave the sidebar too; their folders also stay.`}</p>
         ) : null}
+        {onBoard > 0 ? <p className="warn-text">Its board is deleted, with its open items and the history of what was decided.</p> : null}
         {n > 0 ? (
           <p className="warn-text">
             {n === 1 ? "1 terminal is" : `${n} terminals are`} running in its worktrees{agentNote}. They stop before the project is removed.

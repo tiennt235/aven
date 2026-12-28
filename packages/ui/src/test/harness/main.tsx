@@ -22,6 +22,8 @@ if (params.has("bigvault")) {
 if (params.has("noauth")) {
   daemon.github = { ...daemon.github, authenticated: false, login: "", source: "", error: "gh: not logged in to any GitHub hosts" };
 }
+// ?board: a filled board on aven (every kind of card), one item of no project, history past the first page.
+if (params.has("board")) (await import("./board.js")).seedBoard(daemon);
 // ?workers: an agent that started three workers through `aven orchestration worker-start` (nested worktrees, tabs beside it, inbox).
 if (params.has("workers")) {
   const { DispatchStatus, OrchestrationMessageType } = await import("@aven/protocol");

@@ -116,3 +116,24 @@ func TestStopFailure(t *testing.T) {
 		t.Fatalf("after exit: %q", got.StatusDetail)
 	}
 }
+
+// A prompt names the transcript too: after /clear the SessionStart hook can
+// be lost, and the chat would stay on the old conversation.
+func TestPromptNamesTheTranscript(t *testing.T) {
+	fakeCLIs(t, "claude")
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.start(t, &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindClaudeCode})
+	for _, h := range [][2]string{
+		{"SessionStart", `{"session_id":"s1","transcript_path":"/p/s1.jsonl"}`},
+		{"UserPromptSubmit", `{"session_id":"s2","transcript_path":"/p/s2.jsonl","prompt":"go"}`},
+		{"Stop", `{"session_id":"s1","transcript_path":"/p/s1.jsonl"}`}, // late, from before
+	} {
+		if err := f.svc.ReportHook(ctx, a.Id, h[0], []byte(h[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := f.svc.Get(ctx, a.Id); got.TranscriptPath != "/p/s2.jsonl" || got.CliSessionId != "s2" {
+		t.Fatalf("transcript %q, session %q", got.TranscriptPath, got.CliSessionId)
+	}
+}

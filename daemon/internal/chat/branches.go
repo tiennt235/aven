@@ -56,14 +56,15 @@ func (r *Reader) attach(uuid, parent string) {
 }
 
 // link puts a record in the tree and drops the branch it abandons, if any.
-// The messages added until the next link belong to it.
-func (r *Reader) link(rec *claudeRecord, line []byte) {
+// The messages added until the next link belong to it. root: the record
+// says it has no parent.
+func (r *Reader) link(rec *claudeRecord, root bool) {
 	r.cur = ""
 	if rec.UUID == "" || rec.IsSidechain || r.linked[rec.UUID] {
 		return
 	}
 	parent := rec.ParentUUID
-	if parent == "" && !bytes.Contains(line, markRoot) {
+	if parent == "" && !root {
 		return // no place in the tree
 	}
 	r.cur = rec.UUID

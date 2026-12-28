@@ -12,6 +12,7 @@ import (
 	_ "image/png"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
@@ -30,6 +31,19 @@ type rawImage struct {
 	b64       string
 }
 
+// size is the image's length in bytes. cutImages may have cut the data to
+// "<its start>#<length>#<its last two characters>".
+func (img rawImage) size() uint64 {
+	n, tail := len(img.b64), img.b64[max(0, len(img.b64)-2):]
+	if _, cut, ok := strings.Cut(img.b64, "#"); ok {
+		if l, t, ok := strings.Cut(cut, "#"); ok {
+			n, _ = strconv.Atoi(l)
+			tail = t
+		}
+	}
+	return uint64(max(0, base64.StdEncoding.DecodedLen(n)-strings.Count(tail, "=")))
+}
+
 // imgLoc is where a message's image is: the line's offset and length, and
 // its place among the line's images.
 type imgLoc struct {
@@ -44,11 +58,8 @@ const dimsPrefix = 128 << 10
 
 // imageRef describes img as part part of a message.
 func imageRef(part int, img rawImage) *avenv1.ChatImage {
-	ref := &avenv1.ChatImage{Part: uint32(part), MediaType: img.mediaType, Bytes: uint64(base64.StdEncoding.DecodedLen(len(img.b64)))}
-	if pad := strings.Count(img.b64[max(0, len(img.b64)-2):], "="); pad > 0 {
-		ref.Bytes -= uint64(pad)
-	}
-	head := img.b64
+	ref := &avenv1.ChatImage{Part: uint32(part), MediaType: img.mediaType, Bytes: img.size()}
+	head, _, _ := strings.Cut(img.b64, "#")
 	if len(head) > dimsPrefix {
 		head = head[:dimsPrefix]
 	}

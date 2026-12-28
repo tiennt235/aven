@@ -28,6 +28,10 @@ const (
 	maxText = 64 << 10
 	// maxToolText bounds a tool's input and output, in bytes.
 	maxToolText = 8 << 10
+	// maxPage bounds the messages of one frame, in bytes. The connection to
+	// a machine holds at most 8 MB for a client (machines/outbox.go): a
+	// frame over that ends every call the client has there.
+	maxPage = 4 << 20
 	// bigLine: a line longer than this is decoded only when it can hold a
 	// message (attachments and file snapshots run to megabytes).
 	bigLine = 1 << 20
@@ -109,6 +113,10 @@ func (r *Reader) Update() (bool, error) {
 	}
 	before := r.rev
 	br := bufio.NewReaderSize(io.NewSectionReader(f, r.off, fi.Size()-r.off), 256<<10)
+	if r.kind == kindClaude && fi.Size()-r.off >= parallelFrom {
+		err := r.readClaudeParallel(br)
+		return changed || r.rev != before, err
+	}
 	for {
 		line, err := br.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
@@ -125,7 +133,8 @@ func (r *Reader) Update() (bool, error) {
 		if r.kind == kindCodex {
 			r.codexLine(line, off)
 		} else {
-			r.claudeLine(line, off)
+			l := decodeClaude(line)
+			r.applyClaude(&l, off, len(line))
 		}
 	}
 	return changed || r.rev != before, nil
@@ -163,13 +172,17 @@ func (r *Reader) Len() int {
 
 // Since returns copies of the messages added or changed after rev (all of
 // them for rev 0, at most the newest limit when limit > 0), oldest first,
-// with the current rev and gen.
+// with the current rev and gen. A first read (rev 0) is also bounded by size
+// (maxPage).
 func (r *Reader) Since(rev uint64, limit int) (msgs []*avenv1.ChatMessage, now, gen uint64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	start := 0
 	if rev == 0 && limit > 0 && len(r.msgs) > limit {
 		start = len(r.msgs) - limit
+	}
+	if rev == 0 && limit > 0 {
+		start = r.pageLocked(start, len(r.msgs))
 	}
 	for i := start; i < len(r.msgs); i++ {
 		if r.revs[i] > rev {
@@ -179,12 +192,25 @@ func (r *Reader) Since(rev uint64, limit int) (msgs []*avenv1.ChatMessage, now, 
 	return msgs, r.rev, r.gen
 }
 
-// Before returns copies of at most limit messages before index.
+// pageLocked moves start up until the messages from it to end fit maxPage;
+// the last one always stays.
+func (r *Reader) pageLocked(start, end int) int {
+	size := 0
+	for i := end - 1; i >= start; i-- {
+		if size += proto.Size(r.msgs[i]); size > maxPage && i < end-1 {
+			return i + 1
+		}
+	}
+	return start
+}
+
+// Before returns copies of at most limit messages before index, the newest
+// that fit maxPage.
 func (r *Reader) Before(index, limit int) []*avenv1.ChatMessage {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	index = min(index, len(r.msgs))
-	start := max(0, index-limit)
+	start := r.pageLocked(max(0, index-limit), index)
 	out := make([]*avenv1.ChatMessage, 0, index-start)
 	for _, m := range r.msgs[start:index] {
 		out = append(out, proto.Clone(m).(*avenv1.ChatMessage))

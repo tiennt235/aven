@@ -11,6 +11,7 @@ import WebSocket from "ws";
 import { AvenClient, AvenError, type Transport } from "./client.js";
 import { AgentSetupWait, AgentStatus } from "./gen/aven/v1/agents_pb.js";
 import { AgentSkillTarget, InteractionSource, InteractionVerb, type Interaction } from "./gen/aven/v1/orchestration_pb.js";
+import { BoardClosedBy, BoardItemKind, BoardPriority, BoardSourceKind } from "./gen/aven/v1/board_pb.js";
 import { AssistantActionStatus, type AssistantEvent } from "./gen/aven/v1/assistant_pb.js";
 import { ChatCommandKind, ChatRole, TakenBackInput, type AgentChat } from "./gen/aven/v1/chat_pb.js";
 import { ErrorCode } from "./gen/aven/v1/daemon_pb.js";
@@ -1578,6 +1579,42 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     ) as { messages: { id: string; fromUser?: boolean }[] };
     expect(checked.messages).toEqual([expect.objectContaining({ id: sent.id, fromUser: true })]);
     expect(() => execFileSync(bin, ["cli", "terminal", "send", target.id, "--text", "x"], { env: cliEnv(sock), encoding: "utf8", stdio: "pipe" })).toThrow(/inside an Aven terminal, or use the app/);
+
+    for (const s of await client.listSessions(wt.id)) await client.killSession(s.id, true).catch(() => {});
+    await client.removeProject(project.id);
+  });
+
+  it.skipIf(win)("keeps a project's board: items, columns, answers, history, and what a terminal adds", async () => {
+    const repo = join(dir, "board-repo");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"]);
+    const project = await client.addProject({ path: repo });
+    const wt = (await client.listWorktrees(project.id))[0]!;
+    expect(await client.listBoard(project.id)).toMatchObject({ boards: [{ projectId: project.id, columns: [], doneCount: 0 }], items: [] });
+
+    const item = await client.addBoardItem({ projectId: project.id, title: "Try it on the Mac", kind: BoardItemKind.ACTION });
+    expect(item).toMatchObject({ priority: BoardPriority.P2, source: { kind: BoardSourceKind.MANUAL }, blocks: "" });
+    const column = (await client.saveBoardColumn(project.id, "Test on my Mac")).columns[0]!;
+    expect((await client.saveBoardColumn(project.id, "On my Mac", column.id)).columns).toMatchObject([{ id: column.id, name: "On my Mac" }]);
+    expect(await client.updateBoardItem({ itemId: item.id, columnId: column.id, priority: BoardPriority.P1 })).toMatchObject({ columnId: column.id, prioritySetByUser: true });
+    expect((await client.removeBoardColumn(column.id)).columns).toEqual([]);
+    expect((await client.listBoard(project.id)).items[0]?.columnId).toBe("");
+
+    // A question from a terminal; it runs no agent, so the answer closes it.
+    const term = await tokenSession(client, wt.id);
+    const env = cliEnv(sock, { AVEN_SESSION_ID: term.id, AVEN_SESSION_TOKEN: term.token });
+    const asked = JSON.parse(execFileSync(bin, ["cli", "board", "add", "Keep the old API?", "--kind", "question", "--json"], { env, encoding: "utf8" })) as { id: string };
+    expect((await client.listBoard(project.id)).items.find((i) => i.id === asked.id)).toMatchObject({ source: { kind: BoardSourceKind.AGENT_CHAT, sessionId: term.id }, blocks: "terminal" });
+    expect(await client.answerBoardItem(asked.id, "Until v2")).toMatchObject({ resolution: "Until v2", closedBy: BoardClosedBy.USER });
+    await expect(client.handOffBoardItem(item.id, "agt_missing")).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
+
+    await client.closeBoardItem(item.id, "works");
+    expect((await client.listBoard(project.id, 1)).items).toHaveLength(1);
+    expect(await client.clearBoardHistory(project.id)).toMatchObject({ doneCount: 0 });
+    const loose = await client.addBoardItem({ title: "No project" });
+    expect((await client.listBoard("")).items).toMatchObject([{ id: loose.id, projectId: "" }]);
+    await client.deleteBoardItem(loose.id);
+    expect((await client.listBoard("")).items).toEqual([]);
 
     for (const s of await client.listSessions(wt.id)) await client.killSession(s.id, true).catch(() => {});
     await client.removeProject(project.id);

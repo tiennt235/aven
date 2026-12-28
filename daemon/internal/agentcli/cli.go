@@ -78,7 +78,7 @@ func isTerminal(f *os.File) bool {
 }
 
 // Groups are the command groups; avend routes these names here.
-var Groups = []string{"project", "worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram", "daemon"}
+var Groups = []string{"project", "worktree", "terminal", "agent", "orchestration", "board", "skills", "access", "telegram", "daemon"}
 
 // exitTimeout is the exit status of a wait that timed out.
 const exitTimeout = 2
@@ -187,6 +187,8 @@ func (r *runner) run(ctx context.Context, args []string) (int, error) {
 		return 0, r.agent(ctx, sub, rest)
 	case "orchestration":
 		return r.orchestration(ctx, sub, rest)
+	case "board":
+		return 0, r.board(ctx, sub, rest)
 	case "skills":
 		return 0, r.skills(sub, rest)
 	case "access":

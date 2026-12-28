@@ -49,6 +49,12 @@ When a worker exits without reporting, or Aven restarts while it runs, you
 get a system message and its dispatch is failed. When it has reported, review its branch, then stop it
 (`aven agent stop`) and remove its worktree once merged.
 
+Put what only the user can decide or do on their board
+(`aven board add`, see `aven skills get aven-cli`) rather than in a list you
+repeat, and close each item once it is handled. `aven board list --mine`
+shows what is still open from your chat. You may also answer or close items
+your workers added (`aven board answer itm_123 --text "..."`).
+
 ## Worker
 Your prompt starts with "You are a worker agent…" and names your dispatch.
 ```sh
@@ -60,6 +66,8 @@ aven orchestration worker-done --summary "What you did, what you found, what is 
   could not do the task. Then stop: do not start other work.
 - If you close yourself (`aven agent stop current`), send `worker-done`
   first: stopping before it marks your dispatch STOPPED, not done.
+- `ask` goes to your coordinator. Use `aven board add` only for what the
+  user alone can decide or do, such as trying a build on their machine.
 - Ask only for decisions you cannot make from the task, the code or sensible
   defaults.
 

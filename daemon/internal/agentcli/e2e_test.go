@@ -17,6 +17,8 @@ import (
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/agentcli"
 	"github.com/tiennt235/aven/daemon/internal/agents"
+	"github.com/tiennt235/aven/daemon/internal/board"
+	"github.com/tiennt235/aven/daemon/internal/chat"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/orchestration"
 	"github.com/tiennt235/aven/daemon/internal/projects"
@@ -75,6 +77,18 @@ case "$prompt" in
   aven orchestration reply --id "$id" --body "On it." > "$AVEN_E2E_OUT/user-reply.txt" 2>&1
   read -r line
   ;;
+*BOARD*)
+  # Asks on the user's board, gets the answer as typed text, closes the item.
+  aven board add "Keep the old API?" --kind decision --priority p1 --json > "$AVEN_E2E_OUT/item.json" 2> "$AVEN_E2E_OUT/item.err"
+  hook Stop
+  read -r line
+  read -r answer
+  printf '%s\n%s\n' "$line" "$answer" > "$AVEN_E2E_OUT/answer.txt"
+  id=$(sed -n 's/.*"id": *"\(itm_[^"]*\)".*/\1/p' "$AVEN_E2E_OUT/item.json" | head -n 1)
+  aven board list --mine > "$AVEN_E2E_OUT/mine.txt" 2>&1
+  aven board close "$id" > "$AVEN_E2E_OUT/closed.txt" 2>&1
+  read -r line
+  ;;
 esac
 `
 
@@ -104,6 +118,11 @@ func waitFile(t *testing.T, path string, timeout time.Duration) []byte {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+type noGitHub struct{}
+
+func (noGitHub) ListPullRequests(context.Context, string) []*avenv1.WorktreePullRequest { return nil }
+func (noGitHub) Status(context.Context) *avenv1.GitHubStatus                            { return nil }
 
 // e2e is a daemon with projects, sessions, agents and orchestration on a
 // test socket, the aven shim on PATH, and a project whose main checkout is
@@ -176,6 +195,13 @@ func newE2E(t *testing.T, orchOpts orchestration.Options) *e2e {
 	if err != nil {
 		t.Fatal(err)
 	}
+	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(tmp, "attachments")})
+	brd, err := board.New(ctx, db, bus, board.Options{Agents: ag, Projects: proj, Terminals: terms, Chat: chatSvc, GitHub: noGitHub{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	brd.Start(ctx)
+	orchOpts.Board = brd
 	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchOpts)
 	if err != nil {
 		t.Fatal(err)
@@ -190,6 +216,7 @@ func newE2E(t *testing.T, orchOpts orchestration.Options) *e2e {
 	terms.Register(srv)
 	ag.Register(srv)
 	orch.Register(srv)
+	brd.Register(srv)
 	client := rpc.StartTestAt(t, srv, sock)
 
 	p, err := proj.AddProject(ctx, &avenv1.AddProjectRequest{Path: repo})

@@ -1,0 +1,495 @@
+package rpc_test
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/board"
+	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/store"
+)
+
+const (
+	decision = avenv1.BoardItemKind_BOARD_ITEM_KIND_DECISION
+	action   = avenv1.BoardItemKind_BOARD_ITEM_KIND_ACTION
+	inUse    = avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT
+	idle     = avenv1.AgentStatus_AGENT_STATUS_IDLE
+	ended    = avenv1.AgentStatus_AGENT_STATUS_DONE
+)
+
+type boardAgents struct {
+	chatAgents
+	started []*avenv1.StartAgentRequest
+}
+
+func (f *boardAgents) Start(_ context.Context, r *avenv1.StartAgentRequest) (*avenv1.Agent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.started = append(f.started, r)
+	a := &avenv1.Agent{Id: fmt.Sprintf("agt_new%d", len(f.started)), Kind: r.Kind, Name: r.Name, WorktreeId: r.WorktreeId, SessionId: "ses_new", Status: idle}
+	f.m[a.Id] = a
+	return proto.Clone(a).(*avenv1.Agent), nil
+}
+
+type boardProjects struct {
+	mu       sync.Mutex
+	projects []*avenv1.Project
+	wts      []*avenv1.Worktree
+}
+
+func (p *boardProjects) ListProjects(context.Context) ([]*avenv1.Project, error) {
+	return p.projects, nil
+}
+func (p *boardProjects) ListWorktrees(context.Context, *avenv1.ListWorktreesRequest) ([]*avenv1.Worktree, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]*avenv1.Worktree(nil), p.wts...), nil
+}
+func (p *boardProjects) CreateWorktree(_ context.Context, r *avenv1.CreateWorktreeRequest) (*avenv1.Worktree, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	wt := &avenv1.Worktree{Id: "wt_new", ProjectId: r.ProjectId, Path: "/w/" + r.Name}
+	p.wts = append(p.wts, wt)
+	return wt, nil
+}
+func (p *boardProjects) RemoveWorktree(context.Context, *avenv1.RemoveWorktreeRequest) error {
+	return nil
+}
+
+type boardChat struct {
+	mu    sync.Mutex
+	sent  []string
+	draft bool
+}
+
+func (c *boardChat) Send(_ context.Context, id, text string, _ []string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sent = append(c.sent, id+": "+text)
+	return nil
+}
+func (c *boardChat) Read(context.Context, string, int, int) (*avenv1.AgentChat, error) {
+	return &avenv1.AgentChat{Messages: []*avenv1.ChatMessage{{Index: 41}}}, nil
+}
+func (c *boardChat) UserInput(string) (time.Time, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return time.Time{}, c.draft, nil
+}
+func (c *boardChat) took() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.sent
+	c.sent = nil
+	return out
+}
+
+type boardGitHub struct{ logins []string }
+
+func (g boardGitHub) ListPullRequests(context.Context, string) []*avenv1.WorktreePullRequest {
+	return nil
+}
+func (g boardGitHub) Status(context.Context) *avenv1.GitHubStatus {
+	return &avenv1.GitHubStatus{Logins: g.logins}
+}
+
+type boardFixture struct {
+	t    *testing.T
+	s    *board.Service
+	c    *rpc.TestClient
+	bus  *events.Bus
+	ag   *boardAgents
+	proj *boardProjects
+	chat *boardChat
+	db   *store.DB
+}
+
+func newBoard(t *testing.T, agents ...*avenv1.Agent) *boardFixture {
+	t.Helper()
+	f := &boardFixture{t: t, bus: events.New(), chat: &boardChat{}, db: store.OpenTest(t),
+		ag: &boardAgents{chatAgents: chatAgents{m: map[string]*avenv1.Agent{}}},
+		proj: &boardProjects{
+			projects: []*avenv1.Project{{Id: "prj_1", Name: "aven"}, {Id: "prj_2", Name: "kbp"}},
+			wts:      []*avenv1.Worktree{{Id: "wt_1", ProjectId: "prj_1", Path: "/w/web-gzip"}},
+		}}
+	for _, a := range agents {
+		f.ag.m[a.Id] = a
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s, err := board.New(ctx, f.db, f.bus, board.Options{Agents: f.ag, Projects: f.proj, Terminals: f.chat, Chat: f.chat, GitHub: boardGitHub{logins: []string{"me"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s = s
+	s.Start(ctx)
+	srv := rpc.NewTestServer(t)
+	f.bus.Register(srv)
+	s.Register(srv)
+	// The phone: every board call is open to paired devices.
+	f.c = rpc.StartDeviceTest(t, srv, rpc.Origin{Remote: true, DeviceID: "dev_1", Address: "100.64.0.2"})
+	return f
+}
+
+func (f *boardFixture) ok(r *avenv1.ServerFrame) *avenv1.ServerFrame {
+	f.t.Helper()
+	if r.GetError() != nil {
+		f.t.Fatalf("error: %v", r.GetError())
+	}
+	return r
+}
+
+func (f *boardFixture) code(r *avenv1.ServerFrame, want avenv1.ErrorCode) {
+	f.t.Helper()
+	if r.GetError().GetCode() != want {
+		f.t.Fatalf("got %v, want %v", r, want)
+	}
+}
+
+func (f *boardFixture) list(project *string) *avenv1.BoardList {
+	f.t.Helper()
+	return f.ok(f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListBoard{ListBoard: &avenv1.ListBoardRequest{ProjectId: project}}})).GetBoardList()
+}
+
+func (f *boardFixture) add(r *avenv1.AddBoardItemRequest) *avenv1.BoardItem {
+	f.t.Helper()
+	return f.ok(f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddBoardItem{AddBoardItem: r}})).GetBoardItem()
+}
+
+func (f *boardFixture) update(r *avenv1.UpdateBoardItemRequest) *avenv1.ServerFrame {
+	return f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_UpdateBoardItem{UpdateBoardItem: r}})
+}
+
+func (f *boardFixture) answer(id, text string) *avenv1.ServerFrame {
+	return f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AnswerBoardItem{AnswerBoardItem: &avenv1.AnswerBoardItemRequest{ItemId: id, Text: text}}})
+}
+
+func (f *boardFixture) closeItem(id, res string) *avenv1.ServerFrame {
+	return f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_CloseBoardItem{CloseBoardItem: &avenv1.CloseBoardItemRequest{ItemId: id, Resolution: res}}})
+}
+
+func (f *boardFixture) handOff(id, agent string) *avenv1.ServerFrame {
+	return f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_HandOffBoardItem{HandOffBoardItem: &avenv1.HandOffBoardItemRequest{ItemId: id, AgentId: agent}}})
+}
+
+func (f *boardFixture) column(project, id, name string) *avenv1.ServerFrame {
+	return f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SaveBoardColumn{SaveBoardColumn: &avenv1.SaveBoardColumnRequest{ProjectId: project, ColumnId: id, Name: name}}})
+}
+
+func (f *boardFixture) byID(id string) *avenv1.BoardItem {
+	f.t.Helper()
+	for _, it := range f.list(nil).GetItems() {
+		if it.GetId() == id {
+			return it
+		}
+	}
+	return nil
+}
+
+func (f *boardFixture) until(what string, ok func() bool) {
+	f.t.Helper()
+	for deadline := time.Now().Add(8 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			f.t.Fatalf("timed out: %s", what)
+		}
+	}
+}
+
+// Items and columns by hand: add, edit, move, close, reopen, delete, clear.
+func TestBoardItemsAndColumns(t *testing.T) {
+	f := newBoard(t)
+	if l := f.list(proto.String("prj_1")); len(l.Boards) != 1 || len(l.Boards[0].Columns) != 0 || len(l.Items) != 0 {
+		t.Fatalf("new board = %v", l)
+	}
+	watch := f.c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchEvents{WatchEvents: &avenv1.WatchEventsRequest{}}})
+	time.Sleep(50 * time.Millisecond) // the stream subscribes
+
+	it := f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: "  Try it\non my Mac ", Kind: action})
+	if it.Title != "Try it on my Mac" || it.Priority != avenv1.BoardPriority_BOARD_PRIORITY_P2 || it.PrioritySetByUser || it.Source.Kind != avenv1.BoardSourceKind_BOARD_SOURCE_KIND_MANUAL {
+		t.Fatalf("item = %v", it)
+	}
+	if e := f.c.Next(watch).GetEvent().GetBoardItemUpserted(); e.GetId() != it.Id {
+		t.Fatalf("event = %v", e)
+	}
+	f.code(f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddBoardItem{AddBoardItem: &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: " "}}}), avenv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT)
+	f.code(f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddBoardItem{AddBoardItem: &avenv1.AddBoardItemRequest{ProjectId: "prj_9", Title: "x"}}}), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND)
+
+	b := f.ok(f.column("prj_1", "", "Later")).GetBoard()
+	later := b.Columns[0].Id
+	b = f.ok(f.column("prj_1", "", "Test on my Mac")).GetBoard()
+	if b.Columns[0].Name != "Later" || b.Columns[1].Name != "Test on my Mac" {
+		t.Fatalf("columns = %v", b.Columns)
+	}
+	f.code(f.column("prj_1", "", "inbox"), avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS)
+	f.code(f.column("prj_1", "", "LATER"), avenv1.ErrorCode_ERROR_CODE_ALREADY_EXISTS)
+	f.code(f.column("prj_2", later, "x"), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND)
+	if b = f.ok(f.column("prj_1", later, "Someday")).GetBoard(); b.Columns[0].Name != "Someday" {
+		t.Fatalf("renamed = %v", b.Columns)
+	}
+
+	p1 := avenv1.BoardPriority_BOARD_PRIORITY_P1
+	it = f.ok(f.update(&avenv1.UpdateBoardItemRequest{ItemId: it.Id, ColumnId: &later, Priority: &p1, Blocks: proto.String("5 fixes"), Body: proto.String("steps")})).GetBoardItem()
+	if it.ColumnId != later || it.Priority != p1 || !it.PrioritySetByUser || it.Blocks != "5 fixes" || it.Body != "steps" || it.Title != "Try it on my Mac" {
+		t.Fatalf("updated = %v", it)
+	}
+	f.code(f.update(&avenv1.UpdateBoardItemRequest{ItemId: it.Id, ColumnId: proto.String("col_x")}), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND)
+
+	it = f.ok(f.closeItem(it.Id, "works")).GetBoardItem()
+	if it.ClosedAtUnixMs == 0 || it.ClosedBy != avenv1.BoardClosedBy_BOARD_CLOSED_BY_USER || it.Resolution != "works" {
+		t.Fatalf("closed = %v", it)
+	}
+	if l := f.list(nil); l.Boards[0].DoneCount != 1 {
+		t.Fatalf("done count = %v", l.Boards)
+	}
+	// Dragged out of Done: open again.
+	if it = f.ok(f.update(&avenv1.UpdateBoardItemRequest{ItemId: it.Id, ColumnId: &later})).GetBoardItem(); it.ClosedAtUnixMs != 0 || it.Resolution != "" {
+		t.Fatalf("reopened = %v", it)
+	}
+	// A removed column's items go to Inbox.
+	b = f.ok(f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_RemoveBoardColumn{RemoveBoardColumn: &avenv1.RemoveBoardColumnRequest{ColumnId: later}}})).GetBoard()
+	if len(b.Columns) != 1 || f.byID(it.Id).GetColumnId() != "" {
+		t.Fatalf("after removing the column: %v %v", b, f.byID(it.Id))
+	}
+
+	other := f.add(&avenv1.AddBoardItemRequest{Title: "no project"})
+	f.ok(f.closeItem(it.Id, ""))
+	f.ok(f.closeItem(other.Id, ""))
+	b = f.ok(f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ClearBoardHistory{ClearBoardHistory: &avenv1.ClearBoardHistoryRequest{ProjectId: "prj_1"}}})).GetBoard()
+	if l := f.list(nil); b.DoneCount != 0 || len(l.Items) != 1 || l.Items[0].Id != other.Id {
+		t.Fatalf("after clearing: %v %v", b, l)
+	}
+	f.ok(f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_DeleteBoardItem{DeleteBoardItem: &avenv1.DeleteBoardItemRequest{ItemId: other.Id}}}))
+	f.code(f.closeItem(other.Id, ""), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND)
+}
+
+// Only the newest closed items are listed; the board says how many there are.
+func TestBoardDoneLimit(t *testing.T) {
+	f := newBoard(t)
+	for i := range 5 {
+		f.ok(f.closeItem(f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: fmt.Sprint("n", i)}).Id, ""))
+	}
+	l := f.ok(f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListBoard{ListBoard: &avenv1.ListBoardRequest{DoneLimit: 2}}})).GetBoardList()
+	if len(l.Items) != 2 || l.Boards[0].DoneCount != 5 {
+		t.Fatalf("list = %v", l)
+	}
+}
+
+func asker(id string) (*avenv1.Agent, board.Caller) {
+	return &avenv1.Agent{Id: id, Kind: "claude-code", WorktreeId: "wt_1", SessionId: "ses_" + id, Status: idle}, board.Caller{AgentID: id, SessionID: "ses_" + id, WorktreeID: "wt_1"}
+}
+
+// An agent's question links to its chat, the user's answer is sent there,
+// and the agent closes the item.
+func TestBoardAnswer(t *testing.T) {
+	a, who := asker("agt_1")
+	f := newBoard(t, a)
+	ctx := context.Background()
+	req := &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: decision, Title: "Approve it?"}
+	it, err := f.s.Add(ctx, who, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.Blocks != "web-gzip" || it.BlocksAgentId != "agt_1" || it.Source.Label != "web-gzip" || it.Source.GetMessageIndex() != 41 || it.PrioritySetByUser {
+		t.Fatalf("item = %v", it)
+	}
+	// Repeated: the same item.
+	if again, err := f.s.Add(ctx, who, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: decision, Title: "approve it?"}); err != nil || again.Id != it.Id {
+		t.Fatalf("again = %v %v", again, err)
+	}
+	todo, err := f.s.Add(ctx, who, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: action, Title: "Try it"})
+	if err != nil || todo.Blocks != "" {
+		t.Fatalf("an action blocks no one by itself: %v %v", todo, err)
+	}
+
+	got := f.ok(f.answer(it.Id, "Yes, but\ncollapse Done")).GetBoardItem()
+	if !got.AnswerSent || got.AnswerToLabel != "web-gzip" || got.ClosedAtUnixMs != 0 {
+		t.Fatalf("answered = %v", got)
+	}
+	sent := f.chat.took()
+	if len(sent) != 1 || !strings.HasPrefix(sent[0], "agt_1: Answer from the board to \"Approve it?\"") || !strings.Contains(sent[0], "Yes, but\ncollapse Done") || !strings.Contains(sent[0], "aven board close "+it.Id) {
+		t.Fatalf("sent = %q", sent)
+	}
+
+	// Someone else's agent may neither close nor answer it.
+	other := board.Caller{AgentID: "agt_2", SessionID: "ses_2"}
+	if _, err := f.s.Close(ctx, other, &avenv1.CloseBoardItemRequest{ItemId: it.Id}); err == nil {
+		t.Fatal("another agent closed it")
+	}
+	if _, err := f.s.Answer(ctx, who, &avenv1.AnswerBoardItemRequest{ItemId: it.Id, Text: "yes"}); err == nil {
+		t.Fatal("the asker answered itself")
+	}
+	// The one that started the asker may.
+	parent := board.Caller{AgentID: "agt_0", SessionID: "ses_0", Owns: func(_, id string) bool { return id == "agt_1" }}
+	if _, err := f.s.Close(ctx, parent, &avenv1.CloseBoardItemRequest{ItemId: todo.Id}); err != nil {
+		t.Fatal(err)
+	}
+	done, err := f.s.Close(ctx, who, &avenv1.CloseBoardItemRequest{ItemId: it.Id})
+	if err != nil || done.ClosedBy != avenv1.BoardClosedBy_BOARD_CLOSED_BY_AGENT || done.ClosedByLabel != "web-gzip" || done.Resolution != "Yes, but\ncollapse Done" {
+		t.Fatalf("closed = %v %v", done, err)
+	}
+	f.code(f.answer(it.Id, "late"), avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION)
+}
+
+// An answer waits while the agent is at a prompt or its input line holds a
+// draft: Enter there would answer the prompt or send the draft.
+func TestBoardAnswerWaits(t *testing.T) {
+	a, who := asker("agt_1")
+	a.Status = inUse
+	f := newBoard(t, a)
+	it, err := f.s.Add(context.Background(), who, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: decision, Title: "Which?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.ok(f.answer(it.Id, "A")).GetBoardItem(); got.AnswerSent || got.Answer != "A" || got.ClosedAtUnixMs != 0 {
+		t.Fatalf("answered = %v", got)
+	}
+	if sent := f.chat.took(); len(sent) != 0 {
+		t.Fatalf("typed into a prompt: %q", sent)
+	}
+	free := proto.Clone(a).(*avenv1.Agent)
+	free.Status = idle
+	f.ag.set(f.bus, free)
+	f.until("the answer is sent", func() bool { return f.byID(it.Id).GetAnswerSent() })
+	if sent := f.chat.took(); len(sent) != 1 {
+		t.Fatalf("sent = %q", sent)
+	}
+
+	// A draft; then the agent ends: the answer closes the item.
+	f.chat.mu.Lock()
+	f.chat.draft = true
+	f.chat.mu.Unlock()
+	if got := f.ok(f.answer(it.Id, "B")).GetBoardItem(); got.AnswerSent {
+		t.Fatalf("typed onto a draft: %v", got)
+	}
+	gone := proto.Clone(a).(*avenv1.Agent)
+	gone.Status = ended
+	f.ag.set(f.bus, gone)
+	f.until("the item closes", func() bool { return f.byID(it.Id).GetClosedAtUnixMs() > 0 })
+	if got := f.byID(it.Id); got.Resolution != "B" || len(f.chat.took()) != 0 {
+		t.Fatalf("closed = %v", got)
+	}
+	// Nobody to send it to: the answer is the resolution at once.
+	it2, err := f.s.Add(context.Background(), who, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: decision, Title: "And?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.ok(f.answer(it2.Id, "ok")).GetBoardItem(); got.ClosedAtUnixMs == 0 || got.Resolution != "ok" {
+		t.Fatalf("answered an ended agent: %v", got)
+	}
+}
+
+func TestBoardHandOff(t *testing.T) {
+	a, who := asker("agt_1")
+	f := newBoard(t, a)
+	it := f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: "Queued bubble", Body: "for messages sent while busy"})
+	got := f.ok(f.handOff(it.Id, "agt_1")).GetBoardItem()
+	if got.HandedToAgentId != "agt_1" || got.HandedToLabel != "web-gzip" {
+		t.Fatalf("handed = %v", got)
+	}
+	if sent := f.chat.took(); len(sent) != 1 || !strings.Contains(sent[0], "for messages sent while busy") {
+		t.Fatalf("sent = %q", sent)
+	}
+	// It is theirs to close now.
+	if _, err := f.s.Close(context.Background(), who, &avenv1.CloseBoardItemRequest{ItemId: it.Id, Resolution: "done"}); err != nil {
+		t.Fatal(err)
+	}
+
+	it = f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: "Queued bubble"})
+	if got = f.ok(f.handOff(it.Id, "")).GetBoardItem(); got.HandedToAgentId != "agt_new1" || got.HandedToLabel != "Queued bubble" {
+		t.Fatalf("new worker = %v", got)
+	}
+	if r := f.ag.started[0]; r.WorktreeId != "wt_new" || !strings.Contains(r.Prompt, it.Id) {
+		t.Fatalf("started = %v", r)
+	}
+	busy := proto.Clone(a).(*avenv1.Agent)
+	busy.Status = inUse
+	f.ag.set(f.bus, busy)
+	f.code(f.handOff(it.Id, "agt_1"), avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION)
+	f.code(f.handOff(f.add(&avenv1.AddBoardItemRequest{Title: "no project"}).Id, ""), avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION)
+}
+
+func (f *boardFixture) pr(change func(*avenv1.PullRequest)) {
+	pr := &avenv1.PullRequest{Number: 185, Title: "aven project CLI", Url: "https://github.com/me/aven/pull/185", Author: "me", State: avenv1.PullRequestState_PULL_REQUEST_STATE_OPEN}
+	change(pr)
+	f.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_PullRequestUpserted{PullRequestUpserted: &avenv1.WorktreePullRequest{WorktreeId: "wt_1", ProjectId: "prj_1", Repo: "me/aven", Branch: "cli", PullRequest: pr}}})
+}
+
+func (f *boardFixture) items(kind avenv1.BoardSourceKind) (open, done []*avenv1.BoardItem) {
+	for _, it := range f.list(nil).GetItems() {
+		switch {
+		case it.GetSource().GetKind() != kind:
+		case it.GetClosedAtUnixMs() == 0:
+			open = append(open, it)
+		default:
+			done = append(done, it)
+		}
+	}
+	return open, done
+}
+
+// A pull request ready for review and failing checks add items that close
+// themselves; one the user closed does not come back.
+func TestBoardGitHubEvents(t *testing.T) {
+	const review, checks = avenv1.BoardSourceKind_BOARD_SOURCE_KIND_PULL_REQUEST, avenv1.BoardSourceKind_BOARD_SOURCE_KIND_CI_RUN
+	f := newBoard(t)
+	pending := func(p *avenv1.PullRequest) { p.ChecksPending = 1 }
+	failing := func(p *avenv1.PullRequest) { p.ChecksFailed = 1 }
+	passing := func(*avenv1.PullRequest) {}
+	one := func(kind avenv1.BoardSourceKind) func() bool {
+		return func() bool { open, _ := f.items(kind); return len(open) == 1 }
+	}
+	none := func(kind avenv1.BoardSourceKind) func() bool {
+		return func() bool { open, _ := f.items(kind); return len(open) == 0 }
+	}
+
+	f.pr(pending)
+	f.pr(failing)
+	f.until("failing checks", one(checks))
+	if !none(review)() {
+		t.Fatal("asked for a review while checks fail")
+	}
+	open, _ := f.items(checks)
+	if it := open[0]; it.Title != "Checks fail on PR #185: aven project CLI" || it.Blocks != "" || it.Source.Url == "" || it.Source.Label != "PR #185" {
+		t.Fatalf("item = %v", it)
+	}
+	f.pr(pending) // a new push: not passed yet
+	f.pr(passing)
+	f.until("checks passed", none(checks))
+	f.until("ready for review", one(review))
+	if _, done := f.items(checks); len(done) != 1 || done[0].Resolution != "checks passed" || done[0].ClosedBy != avenv1.BoardClosedBy_BOARD_CLOSED_BY_EVENT {
+		t.Fatalf("done = %v", done)
+	}
+
+	// Closed by hand: stays closed while the PR is open.
+	open, _ = f.items(review)
+	f.ok(f.closeItem(open[0].Id, ""))
+	f.pr(func(p *avenv1.PullRequest) { p.Title = "renamed" })
+	// Someone else's PR: its checks are not the user's.
+	f.pr(func(p *avenv1.PullRequest) { p.Number, p.Author, p.ChecksFailed = 7, "other", 1 })
+	f.pr(func(p *avenv1.PullRequest) { p.Number, p.Title = 8, "next" })
+	f.until("the next PR", one(review))
+	if open, _ = f.items(review); open[0].Source.Label != "PR #8" || !none(checks)() {
+		t.Fatalf("open = %v", open)
+	}
+	f.pr(func(p *avenv1.PullRequest) { p.Number, p.State = 8, avenv1.PullRequestState_PULL_REQUEST_STATE_MERGED })
+	f.until("merged", none(review))
+	if _, done := f.items(review); done[0].Resolution != "merged" && done[1].Resolution != "merged" {
+		t.Fatalf("done = %v", done)
+	}
+
+	f.pr(func(p *avenv1.PullRequest) { p.Number = 9 })
+	f.until("PR 9", one(review))
+	f.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_WorktreeRemoved{WorktreeRemoved: "wt_1"}})
+	f.until("worktree removed", none(review))
+
+	f.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_ProjectRemoved{ProjectRemoved: "prj_1"}})
+	f.until("project removed", func() bool { return len(f.list(nil).GetBoards()) == 0 })
+}

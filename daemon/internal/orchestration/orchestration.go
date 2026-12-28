@@ -17,6 +17,7 @@ import (
 	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/board"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/interactions"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
@@ -65,6 +66,13 @@ type Terminals interface {
 	Authenticate(id, token string) (legacy bool, err error)
 }
 
+// Board is what the service needs of board.Service.
+type Board interface {
+	Add(ctx context.Context, c board.Caller, r *avenv1.AddBoardItemRequest) (*avenv1.BoardItem, error)
+	Close(ctx context.Context, c board.Caller, r *avenv1.CloseBoardItemRequest) (*avenv1.BoardItem, error)
+	Answer(ctx context.Context, c board.Caller, r *avenv1.AnswerBoardItemRequest) (*avenv1.BoardItem, error)
+}
+
 // Defaults of the per-machine settings.
 const (
 	DefaultMinFreeMemory = 2 << 30
@@ -101,8 +109,10 @@ type Options struct {
 	// Interactions records commands that act on another terminal, agent
 	// or dispatch, for the project graph; nil records nothing.
 	Interactions *interactions.Recorder
-	Log          *slog.Logger
-	Now          func() time.Time
+	// Board is the user's board; nil refuses its commands.
+	Board Board
+	Log   *slog.Logger
+	Now   func() time.Time
 }
 
 // Service is safe for concurrent use.

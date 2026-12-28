@@ -5,6 +5,7 @@ package aven.v1;
 import "aven/v1/access.proto";
 import "aven/v1/agents.proto";
 import "aven/v1/assistant.proto";
+import "aven/v1/board.proto";
 import "aven/v1/chat.proto";
 import "aven/v1/files.proto";
 import "aven/v1/github.proto";
@@ -279,6 +280,19 @@ message ClientFrame {
     ResolvePathsRequest resolve_paths = 212;
     // Answered with chat_taken_back.
     TakeBackAgentChatRequest take_back_agent_chat = 213;
+
+    // Boards of what waits on the user (board.proto); every daemon, routed
+    // by machine.
+    ListBoardRequest list_board = 220;
+    AddBoardItemRequest add_board_item = 221;
+    UpdateBoardItemRequest update_board_item = 222;
+    CloseBoardItemRequest close_board_item = 223;
+    DeleteBoardItemRequest delete_board_item = 224;
+    AnswerBoardItemRequest answer_board_item = 225;
+    HandOffBoardItemRequest hand_off_board_item = 226;
+    SaveBoardColumnRequest save_board_column = 227;
+    RemoveBoardColumnRequest remove_board_column = 228;
+    ClearBoardHistoryRequest clear_board_history = 229;
   }
 }
 
@@ -395,6 +409,10 @@ message ServerFrame {
     ChatPanel chat_panel = 211;
     ResolvedPaths resolved_paths = 212;
     ChatTakenBack chat_taken_back = 213;
+
+    BoardList board_list = 220;
+    BoardItem board_item = 221;
+    Board board = 222;
   }
 }
 
@@ -549,6 +567,11 @@ message Event {
     Interaction interaction = 29;
     // set_usage_settings changed this machine's usage settings.
     UsageSettings usage_settings_changed = 30;
+    // Boards (board.proto): columns or history count, one item, and the id
+    // of an item that was deleted.
+    Board board_upserted = 31;
+    BoardItem board_item_upserted = 32;
+    string board_item_removed = 33;
     // The Telegram bridge changed: settings, state, pairing or group.
     TelegramStatus telegram_updated = 40;
   }

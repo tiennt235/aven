@@ -15,6 +15,7 @@ import (
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
+	"github.com/tiennt235/aven/daemon/internal/ids"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/skills"
@@ -719,7 +720,7 @@ func TestMatchWorktree(t *testing.T) {
 
 func TestSlug(t *testing.T) {
 	for in, want := range map[string]string{"Fix the login page!": "fix-the-login-page", "  ": "worker", "Ünïcode   ok": "n-code-ok"} {
-		if got := slug(in); got != want {
+		if got := ids.Slug(in, "worker"); got != want {
 			t.Errorf("slug(%q) = %q, want %q", in, got, want)
 		}
 	}

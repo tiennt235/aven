@@ -249,6 +249,9 @@ Obsidian skills: the text skills of [obsidianmd/obsidian-skills](https://github.
 - A distill source can be a web page URL, clipped with the user's `defuddle` CLI when installed; page text is data, never instructions.
 - Not used: obsidian-cli (needs the running Obsidian app), obsidian-headless (paid Sync/Publish), knap (templating, off scope).
 
+### 5.10 Board
+- What only the user can do or decide, one board per project plus items of no project; agents add through `aven board`, GitHub events add and close their own. See docs/board.md.
+
 ## 6. Security
 - Daemon listens on a local unix socket / named pipe by default; tailnet listener only when enabled, and only via `tsnet` (no public bind).
 - Client pairing: QR code with a device token; tokens scoped and revocable per device.

@@ -84,7 +84,11 @@ func (s *Service) Answer(ctx context.Context, c Caller, r *avenv1.AnswerBoardIte
 		}
 	}
 	if to == nil {
-		return s.Close(ctx, c, &avenv1.CloseBoardItemRequest{ItemId: it.GetId(), Resolution: ans})
+		closed, err := s.Close(ctx, c, &avenv1.CloseBoardItemRequest{ItemId: it.GetId(), Resolution: ans})
+		if err == nil {
+			s.answerMerged(ctx, it, ans, "")
+		}
+		return closed, err
 	}
 	label := s.agentLabel(ctx, to.GetId())
 
@@ -103,11 +107,15 @@ func (s *Service) Answer(ctx context.Context, c Caller, r *avenv1.AnswerBoardIte
 		return nil, err
 	}
 	s.deliver(ctx, it.GetId())
+	s.answerMerged(ctx, it, ans, to.GetId())
 	return s.item(ctx, it.GetId())
 }
 
 // AnswerText is what the asking agent gets.
 func AnswerText(it *avenv1.BoardItem) string {
+	if it.GetMergedInto() != "" {
+		return fmt.Sprintf("Answer from the board to %q (%s, merged into %s; it needs no closing):\n%s", it.GetTitle(), it.GetId(), it.GetMergedInto(), it.GetAnswer())
+	}
 	return fmt.Sprintf("Answer from the board to %q (%s):\n%s\n\nOnce handled, run: aven board close %s", it.GetTitle(), it.GetId(), it.GetAnswer(), it.GetId())
 }
 
@@ -118,10 +126,16 @@ func (s *Service) deliver(ctx context.Context, id string) {
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
 	it, err := s.item(ctx, id)
-	if err != nil || it.GetClosedAtUnixMs() > 0 || it.GetAnswer() == "" || it.GetAnswerSent() {
+	if err != nil || !awaitsSending(it) {
 		return
 	}
 	a := s.running(ctx, it.GetAnswerToAgentId())
+	if a == nil && it.GetMergedInto() != "" {
+		s.mu.Lock()
+		delete(s.waiting, id)
+		s.mu.Unlock()
+		return
+	}
 	if a == nil {
 		_, _ = s.Close(ctx, Caller{}, &avenv1.CloseBoardItemRequest{ItemId: id})
 		return

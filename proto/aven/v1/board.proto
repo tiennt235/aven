@@ -55,6 +55,16 @@ message BoardSource {
   string url = 7;
 }
 
+// An item merged into another (merge_board_item).
+message BoardMerged {
+  // The merged item; it is in Done, with merged_into set.
+  string item_id = 1;
+  string title = 2;
+  BoardSource source = 3;
+  // The item it was merged into took over its blocks.
+  bool gave_blocks = 4;
+}
+
 enum BoardClosedBy {
   BOARD_CLOSED_BY_UNSPECIFIED = 0;
   BOARD_CLOSED_BY_USER = 1;
@@ -92,8 +102,9 @@ message BoardItem {
   string closed_by_label = 16;
   // What was decided or done; for an event, "merged".
   string resolution = 17;
-  // A hint that this is the same point as another item; nothing merges
-  // them yet.
+  // A hint that this is the same point as another item: while both are
+  // open the board shows them together and the user merges them or, by
+  // clearing the hint, keeps both.
   string duplicate_of = 18;
   // The user's answer (answer_board_item). The item stays open until the
   // agent closes it.
@@ -109,6 +120,11 @@ message BoardItem {
   // The agent the answer goes to.
   string answer_to_agent_id = 24;
   string answer_to_label = 25;
+  // Set on a closed item that was merged into this one. Moving it to a
+  // column (update_board_item) undoes the merge.
+  string merged_into = 26;
+  // The items merged into this one: their chats wait for its answer too.
+  repeated BoardMerged merged = 27;
 }
 
 // A column the user named. Inbox and Done are fixed and not listed.
@@ -182,6 +198,13 @@ message CloseBoardItemRequest {
   string item_id = 1;
   // Default: the user's answer, if there is one.
   string resolution = 2;
+}
+
+// Answered with board_item: the item its duplicate_of names, which keeps
+// its title and gains item_id in merged. item_id itself closes. Both must
+// be open.
+message MergeBoardItemRequest {
+  string item_id = 1;
 }
 
 // Answered with ok.

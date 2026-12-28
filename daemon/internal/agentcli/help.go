@@ -96,6 +96,7 @@ aven orchestration stop <dispatch>          (dispatches you coordinate)
 	"board": `aven board list [--mine] [--project P | --no-project] [--done]
 aven board add <title> --kind decision|action|question|follow-up [--body T | --body-file F]
     [--priority P1|P2|P3] [--blocking | --not-blocking] [--blocks "who or what"] [--project P | --no-project]
+    [--duplicate-of ITEM]
 aven board close <item> [--resolution T]
 aven board answer <item> --text T
   The user's board: what only they can decide, answer or do. One per
@@ -104,7 +105,8 @@ aven board answer <item> --text T
   --not-blocking; an action or a follow-up only with --blocking. --blocks
   names something else that waits ("the v0.6 release"). Only items that
   block show on the user's Home. A title you already have open is not
-  added twice. list --mine: the open items from your chat, with the user's
+  added twice. --duplicate-of: the same point as an open item from another
+  chat; the user merges the two or keeps both. list --mine: the open items from your chat, with the user's
   answers. An answer also arrives in your chat as a message; close the
   item once you have handled it (--resolution: what was decided; default
   the answer). You may close items from your chat, ones handed to you and

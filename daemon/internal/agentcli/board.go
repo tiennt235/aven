@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,6 +51,7 @@ func (r *runner) board(ctx context.Context, sub string, args []string) error {
 		blocking := fs.Bool("blocking", false, "")
 		notBlocking := fs.Bool("not-blocking", false, "")
 		blocks := fs.String("blocks", "", "")
+		duplicateOf := fs.String("duplicate-of", "", "")
 		project := fs.String("project", "", "")
 		noProject := fs.Bool("no-project", false, "")
 		pos, err := parse(fs, args)
@@ -84,7 +86,7 @@ func (r *runner) board(ctx context.Context, sub string, args []string) error {
 			}
 			*body = string(b)
 		}
-		req := &avenv1.AddBoardItemRequest{ProjectId: *project, NoProject: *noProject, Kind: k, Title: title, Body: *body, Priority: p, Blocks: *blocks}
+		req := &avenv1.AddBoardItemRequest{ProjectId: *project, NoProject: *noProject, Kind: k, Title: title, Body: *body, Priority: p, Blocks: *blocks, DuplicateOf: *duplicateOf}
 		if *blocking || *notBlocking {
 			req.BlocksCaller = proto.Bool(*blocking)
 		}
@@ -211,11 +213,15 @@ func (r *runner) boardList(ctx context.Context, fs *flag.FlagSet, args []string)
 // indent keeps the later lines of a text under its first.
 func indent(s string) string { return strings.ReplaceAll(s, "\n", "\n\t") }
 
-// fromMe: the item came from the caller's chat, or was handed to it.
+// fromMe: the item, or one merged into it, came from the caller's chat, or
+// was handed to it.
 func (r *runner) fromMe(it *avenv1.BoardItem) bool {
-	src := it.GetSource()
-	if r.env.AgentID != "" {
-		return src.GetAgentId() == r.env.AgentID || it.GetHandedToAgentId() == r.env.AgentID
+	mine := func(src *avenv1.BoardSource) bool {
+		if r.env.AgentID != "" {
+			return src.GetAgentId() == r.env.AgentID
+		}
+		return src.GetAgentId() == "" && src.GetSessionId() == r.env.SessionID
 	}
-	return src.GetAgentId() == "" && src.GetSessionId() == r.env.SessionID
+	return mine(it.GetSource()) || r.env.AgentID != "" && it.GetHandedToAgentId() == r.env.AgentID ||
+		slices.ContainsFunc(it.GetMerged(), func(m *avenv1.BoardMerged) bool { return mine(m.GetSource()) })
 }

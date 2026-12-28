@@ -556,6 +556,11 @@ export class AvenClient {
     return this.request({ case: "closeBoardItem", value: { itemId, resolution } }, "boardItem");
   }
 
+  /** Merges an item into the one its duplicateOf names, which this answers with; updateBoardItem's columnId undoes it. */
+  mergeBoardItem(itemId: string): Promise<BoardItem> {
+    return this.request({ case: "mergeBoardItem", value: { itemId } }, "boardItem");
+  }
+
   async deleteBoardItem(itemId: string): Promise<void> {
     await this.request({ case: "deleteBoardItem", value: { itemId } }, "ok");
   }

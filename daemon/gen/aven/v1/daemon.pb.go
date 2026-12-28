@@ -328,6 +328,7 @@ type ClientFrame struct {
 	//	*ClientFrame_SaveBoardColumn
 	//	*ClientFrame_RemoveBoardColumn
 	//	*ClientFrame_ClearBoardHistory
+	//	*ClientFrame_MergeBoardItem
 	Call          isClientFrame_Call `protobuf_oneof:"call"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1903,6 +1904,15 @@ func (x *ClientFrame) GetClearBoardHistory() *ClearBoardHistoryRequest {
 	return nil
 }
 
+func (x *ClientFrame) GetMergeBoardItem() *MergeBoardItemRequest {
+	if x != nil {
+		if x, ok := x.Call.(*ClientFrame_MergeBoardItem); ok {
+			return x.MergeBoardItem
+		}
+	}
+	return nil
+}
+
 type isClientFrame_Call interface {
 	isClientFrame_Call()
 }
@@ -2643,6 +2653,10 @@ type ClientFrame_ClearBoardHistory struct {
 	ClearBoardHistory *ClearBoardHistoryRequest `protobuf:"bytes,229,opt,name=clear_board_history,json=clearBoardHistory,proto3,oneof"`
 }
 
+type ClientFrame_MergeBoardItem struct {
+	MergeBoardItem *MergeBoardItemRequest `protobuf:"bytes,230,opt,name=merge_board_item,json=mergeBoardItem,proto3,oneof"`
+}
+
 func (*ClientFrame_Cancel) isClientFrame_Call() {}
 
 func (*ClientFrame_GetInfo) isClientFrame_Call() {}
@@ -2979,6 +2993,8 @@ func (*ClientFrame_RemoveBoardColumn) isClientFrame_Call() {}
 
 func (*ClientFrame_ClearBoardHistory) isClientFrame_Call() {}
 
+func (*ClientFrame_MergeBoardItem) isClientFrame_Call() {}
+
 type ServerFrame struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -3083,6 +3099,7 @@ type ServerFrame struct {
 	//	*ServerFrame_BoardList
 	//	*ServerFrame_BoardItem
 	//	*ServerFrame_Board
+	//	*ServerFrame_AgentHookReply
 	Body          isServerFrame_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4021,6 +4038,15 @@ func (x *ServerFrame) GetBoard() *Board {
 	return nil
 }
 
+func (x *ServerFrame) GetAgentHookReply() *AgentHookReply {
+	if x != nil {
+		if x, ok := x.Body.(*ServerFrame_AgentHookReply); ok {
+			return x.AgentHookReply
+		}
+	}
+	return nil
+}
+
 type isServerFrame_Body interface {
 	isServerFrame_Body()
 }
@@ -4418,6 +4444,11 @@ type ServerFrame_Board struct {
 	Board *Board `protobuf:"bytes,222,opt,name=board,proto3,oneof"`
 }
 
+type ServerFrame_AgentHookReply struct {
+	// Answers report_agent_hook when the agent is to be told something.
+	AgentHookReply *AgentHookReply `protobuf:"bytes,223,opt,name=agent_hook_reply,json=agentHookReply,proto3,oneof"`
+}
+
 func (*ServerFrame_Error) isServerFrame_Body() {}
 
 func (*ServerFrame_Ok) isServerFrame_Body() {}
@@ -4613,6 +4644,8 @@ func (*ServerFrame_BoardList) isServerFrame_Body() {}
 func (*ServerFrame_BoardItem) isServerFrame_Body() {}
 
 func (*ServerFrame_Board) isServerFrame_Body() {}
+
+func (*ServerFrame_AgentHookReply) isServerFrame_Body() {}
 
 type Error struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -5866,7 +5899,7 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x14aven/v1/daemon.proto\x12\aaven.v1\x1a\x14aven/v1/access.proto\x1a\x14aven/v1/agents.proto\x1a\x17aven/v1/assistant.proto\x1a\x13aven/v1/board.proto\x1a\x12aven/v1/chat.proto\x1a\x13aven/v1/files.proto\x1a\x14aven/v1/github.proto\x1a\x17aven/v1/knowledge.proto\x1a\x16aven/v1/machines.proto\x1a\x1baven/v1/orchestration.proto\x1a\x13aven/v1/ports.proto\x1a\x16aven/v1/profiles.proto\x1a\x16aven/v1/projects.proto\x1a\x16aven/v1/sessions.proto\x1a\x13aven/v1/stats.proto\x1a\x16aven/v1/telegram.proto\x1a\x13aven/v1/usage.proto\"E\n" +
 	"\fForwardedFor\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x18\n" +
-	"\aaddress\x18\x02 \x01(\tR\aaddress\"\xb9d\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\"\x86e\n" +
 	"\vClientFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x18\n" +
 	"\amachine\x18\x03 \x01(\tR\amachine\x12:\n" +
@@ -6060,8 +6093,9 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"\x13hand_off_board_item\x18\xe2\x01 \x01(\v2 .aven.v1.HandOffBoardItemRequestH\x00R\x10handOffBoardItem\x12N\n" +
 	"\x11save_board_column\x18\xe3\x01 \x01(\v2\x1f.aven.v1.SaveBoardColumnRequestH\x00R\x0fsaveBoardColumn\x12T\n" +
 	"\x13remove_board_column\x18\xe4\x01 \x01(\v2!.aven.v1.RemoveBoardColumnRequestH\x00R\x11removeBoardColumn\x12T\n" +
-	"\x13clear_board_history\x18\xe5\x01 \x01(\v2!.aven.v1.ClearBoardHistoryRequestH\x00R\x11clearBoardHistoryB\x06\n" +
-	"\x04call\"\xfa/\n" +
+	"\x13clear_board_history\x18\xe5\x01 \x01(\v2!.aven.v1.ClearBoardHistoryRequestH\x00R\x11clearBoardHistory\x12K\n" +
+	"\x10merge_board_item\x18\xe6\x01 \x01(\v2\x1e.aven.v1.MergeBoardItemRequestH\x00R\x0emergeBoardItemB\x06\n" +
+	"\x04call\"\xc00\n" +
 	"\vServerFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x10\n" +
 	"\x03end\x18\x02 \x01(\bR\x03end\x12&\n" +
@@ -6184,7 +6218,8 @@ const file_aven_v1_daemon_proto_rawDesc = "" +
 	"board_list\x18\xdc\x01 \x01(\v2\x12.aven.v1.BoardListH\x00R\tboardList\x124\n" +
 	"\n" +
 	"board_item\x18\xdd\x01 \x01(\v2\x12.aven.v1.BoardItemH\x00R\tboardItem\x12'\n" +
-	"\x05board\x18\xde\x01 \x01(\v2\x0e.aven.v1.BoardH\x00R\x05boardB\x06\n" +
+	"\x05board\x18\xde\x01 \x01(\v2\x0e.aven.v1.BoardH\x00R\x05board\x12D\n" +
+	"\x10agent_hook_reply\x18\xdf\x01 \x01(\v2\x17.aven.v1.AgentHookReplyH\x00R\x0eagentHookReplyB\x06\n" +
 	"\x04body\"I\n" +
 	"\x05Error\x12&\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x12.aven.v1.ErrorCodeR\x04code\x12\x18\n" +
@@ -6467,104 +6502,106 @@ var file_aven_v1_daemon_proto_goTypes = []any{
 	(*SaveBoardColumnRequest)(nil),               // 176: aven.v1.SaveBoardColumnRequest
 	(*RemoveBoardColumnRequest)(nil),             // 177: aven.v1.RemoveBoardColumnRequest
 	(*ClearBoardHistoryRequest)(nil),             // 178: aven.v1.ClearBoardHistoryRequest
-	(*Project)(nil),                              // 179: aven.v1.Project
-	(*ProjectList)(nil),                          // 180: aven.v1.ProjectList
-	(*Worktree)(nil),                             // 181: aven.v1.Worktree
-	(*WorktreeList)(nil),                         // 182: aven.v1.WorktreeList
-	(*CloneEvent)(nil),                           // 183: aven.v1.CloneEvent
-	(*ProjectSettings)(nil),                      // 184: aven.v1.ProjectSettings
-	(*RepositoryList)(nil),                       // 185: aven.v1.RepositoryList
-	(*Session)(nil),                              // 186: aven.v1.Session
-	(*SessionList)(nil),                          // 187: aven.v1.SessionList
-	(*SessionOutput)(nil),                        // 188: aven.v1.SessionOutput
-	(*SessionLog)(nil),                           // 189: aven.v1.SessionLog
-	(*AgentKindList)(nil),                        // 190: aven.v1.AgentKindList
-	(*Agent)(nil),                                // 191: aven.v1.Agent
-	(*AgentList)(nil),                            // 192: aven.v1.AgentList
-	(*AgentSettings)(nil),                        // 193: aven.v1.AgentSettings
-	(*AgentChat)(nil),                            // 194: aven.v1.AgentChat
-	(*ChatImageData)(nil),                        // 195: aven.v1.ChatImageData
-	(*ChatAttachment)(nil),                       // 196: aven.v1.ChatAttachment
-	(*GitHubStatus)(nil),                         // 197: aven.v1.GitHubStatus
-	(*WorktreePullRequestList)(nil),              // 198: aven.v1.WorktreePullRequestList
-	(*PullRequest)(nil),                          // 199: aven.v1.PullRequest
-	(*CheckLog)(nil),                             // 200: aven.v1.CheckLog
-	(*GitHubAvatar)(nil),                         // 201: aven.v1.GitHubAvatar
-	(*Machine)(nil),                              // 202: aven.v1.Machine
-	(*MachineList)(nil),                          // 203: aven.v1.MachineList
-	(*SshConfigHostList)(nil),                    // 204: aven.v1.SshConfigHostList
-	(*CoderStatus)(nil),                          // 205: aven.v1.CoderStatus
-	(*CoderWorkspaceList)(nil),                   // 206: aven.v1.CoderWorkspaceList
-	(*CoderWorkspace)(nil),                       // 207: aven.v1.CoderWorkspace
-	(*FileEntry)(nil),                            // 208: aven.v1.FileEntry
-	(*DirListing)(nil),                           // 209: aven.v1.DirListing
-	(*FileChunk)(nil),                            // 210: aven.v1.FileChunk
-	(*FileChange)(nil),                           // 211: aven.v1.FileChange
-	(*Transfer)(nil),                             // 212: aven.v1.Transfer
-	(*TransferList)(nil),                         // 213: aven.v1.TransferList
-	(*FoundFiles)(nil),                           // 214: aven.v1.FoundFiles
-	(*ContentMatches)(nil),                       // 215: aven.v1.ContentMatches
-	(*GitPathStatusList)(nil),                    // 216: aven.v1.GitPathStatusList
-	(*GitChanges)(nil),                           // 217: aven.v1.GitChanges
-	(*GitDiff)(nil),                              // 218: aven.v1.GitDiff
-	(*WorktreeInfo)(nil),                         // 219: aven.v1.WorktreeInfo
-	(*GitCommitResult)(nil),                      // 220: aven.v1.GitCommitResult
-	(*ProjectSetup)(nil),                         // 221: aven.v1.ProjectSetup
-	(*PortList)(nil),                             // 222: aven.v1.PortList
-	(*PortForward)(nil),                          // 223: aven.v1.PortForward
-	(*PortForwardList)(nil),                      // 224: aven.v1.PortForwardList
-	(*BrowserInstance)(nil),                      // 225: aven.v1.BrowserInstance
-	(*BrowserList)(nil),                          // 226: aven.v1.BrowserList
-	(*RemoteAccess)(nil),                         // 227: aven.v1.RemoteAccess
-	(*Pairing)(nil),                              // 228: aven.v1.Pairing
-	(*DeviceList)(nil),                           // 229: aven.v1.DeviceList
-	(*AgentProfile)(nil),                         // 230: aven.v1.AgentProfile
-	(*AgentProfileList)(nil),                     // 231: aven.v1.AgentProfileList
-	(*AgentProfilePreview)(nil),                  // 232: aven.v1.AgentProfilePreview
-	(*SkillChoiceList)(nil),                      // 233: aven.v1.SkillChoiceList
-	(*AgentMemory)(nil),                          // 234: aven.v1.AgentMemory
-	(*Vault)(nil),                                // 235: aven.v1.Vault
-	(*VaultList)(nil),                            // 236: aven.v1.VaultList
-	(*VaultIndex)(nil),                           // 237: aven.v1.VaultIndex
-	(*TranscriptList)(nil),                       // 238: aven.v1.TranscriptList
-	(*Transcript)(nil),                           // 239: aven.v1.Transcript
-	(*DistillDraft)(nil),                         // 240: aven.v1.DistillDraft
-	(*SaveNotesResult)(nil),                      // 241: aven.v1.SaveNotesResult
-	(*VaultGraph)(nil),                           // 242: aven.v1.VaultGraph
-	(*LintNotesResult)(nil),                      // 243: aven.v1.LintNotesResult
-	(*AssistantEvent)(nil),                       // 244: aven.v1.AssistantEvent
-	(*AssistantThreadList)(nil),                  // 245: aven.v1.AssistantThreadList
-	(*AssistantThreadDetail)(nil),                // 246: aven.v1.AssistantThreadDetail
-	(*AssistantSettings)(nil),                    // 247: aven.v1.AssistantSettings
-	(*AssistantToolResult)(nil),                  // 248: aven.v1.AssistantToolResult
-	(*AssistantAction)(nil),                      // 249: aven.v1.AssistantAction
-	(*CommandResult)(nil),                        // 250: aven.v1.CommandResult
-	(*UsageList)(nil),                            // 251: aven.v1.UsageList
-	(*MachineStats)(nil),                         // 252: aven.v1.MachineStats
-	(*UsageSettings)(nil),                        // 253: aven.v1.UsageSettings
-	(*Dispatch)(nil),                             // 254: aven.v1.Dispatch
-	(*DispatchList)(nil),                         // 255: aven.v1.DispatchList
-	(*OrchestrationMessage)(nil),                 // 256: aven.v1.OrchestrationMessage
-	(*OrchestrationMessageList)(nil),             // 257: aven.v1.OrchestrationMessageList
-	(*OrchestrationSettings)(nil),                // 258: aven.v1.OrchestrationSettings
-	(*AgentSkills)(nil),                          // 259: aven.v1.AgentSkills
-	(*InteractionList)(nil),                      // 260: aven.v1.InteractionList
-	(*BranchList)(nil),                           // 261: aven.v1.BranchList
-	(*TelegramStatus)(nil),                       // 262: aven.v1.TelegramStatus
-	(*TelegramPairing)(nil),                      // 263: aven.v1.TelegramPairing
-	(*ChatCommands)(nil),                         // 264: aven.v1.ChatCommands
-	(*ChatPanel)(nil),                            // 265: aven.v1.ChatPanel
-	(*ResolvedPaths)(nil),                        // 266: aven.v1.ResolvedPaths
-	(*ChatTakenBack)(nil),                        // 267: aven.v1.ChatTakenBack
-	(*BoardList)(nil),                            // 268: aven.v1.BoardList
-	(*BoardItem)(nil),                            // 269: aven.v1.BoardItem
-	(*Board)(nil),                                // 270: aven.v1.Board
-	(*WorktreePullRequest)(nil),                  // 271: aven.v1.WorktreePullRequest
-	(*UrlOpenRequested)(nil),                     // 272: aven.v1.UrlOpenRequested
-	(*Device)(nil),                               // 273: aven.v1.Device
-	(*AssistantThread)(nil),                      // 274: aven.v1.AssistantThread
-	(*UsageSnapshot)(nil),                        // 275: aven.v1.UsageSnapshot
-	(*Interaction)(nil),                          // 276: aven.v1.Interaction
+	(*MergeBoardItemRequest)(nil),                // 179: aven.v1.MergeBoardItemRequest
+	(*Project)(nil),                              // 180: aven.v1.Project
+	(*ProjectList)(nil),                          // 181: aven.v1.ProjectList
+	(*Worktree)(nil),                             // 182: aven.v1.Worktree
+	(*WorktreeList)(nil),                         // 183: aven.v1.WorktreeList
+	(*CloneEvent)(nil),                           // 184: aven.v1.CloneEvent
+	(*ProjectSettings)(nil),                      // 185: aven.v1.ProjectSettings
+	(*RepositoryList)(nil),                       // 186: aven.v1.RepositoryList
+	(*Session)(nil),                              // 187: aven.v1.Session
+	(*SessionList)(nil),                          // 188: aven.v1.SessionList
+	(*SessionOutput)(nil),                        // 189: aven.v1.SessionOutput
+	(*SessionLog)(nil),                           // 190: aven.v1.SessionLog
+	(*AgentKindList)(nil),                        // 191: aven.v1.AgentKindList
+	(*Agent)(nil),                                // 192: aven.v1.Agent
+	(*AgentList)(nil),                            // 193: aven.v1.AgentList
+	(*AgentSettings)(nil),                        // 194: aven.v1.AgentSettings
+	(*AgentChat)(nil),                            // 195: aven.v1.AgentChat
+	(*ChatImageData)(nil),                        // 196: aven.v1.ChatImageData
+	(*ChatAttachment)(nil),                       // 197: aven.v1.ChatAttachment
+	(*GitHubStatus)(nil),                         // 198: aven.v1.GitHubStatus
+	(*WorktreePullRequestList)(nil),              // 199: aven.v1.WorktreePullRequestList
+	(*PullRequest)(nil),                          // 200: aven.v1.PullRequest
+	(*CheckLog)(nil),                             // 201: aven.v1.CheckLog
+	(*GitHubAvatar)(nil),                         // 202: aven.v1.GitHubAvatar
+	(*Machine)(nil),                              // 203: aven.v1.Machine
+	(*MachineList)(nil),                          // 204: aven.v1.MachineList
+	(*SshConfigHostList)(nil),                    // 205: aven.v1.SshConfigHostList
+	(*CoderStatus)(nil),                          // 206: aven.v1.CoderStatus
+	(*CoderWorkspaceList)(nil),                   // 207: aven.v1.CoderWorkspaceList
+	(*CoderWorkspace)(nil),                       // 208: aven.v1.CoderWorkspace
+	(*FileEntry)(nil),                            // 209: aven.v1.FileEntry
+	(*DirListing)(nil),                           // 210: aven.v1.DirListing
+	(*FileChunk)(nil),                            // 211: aven.v1.FileChunk
+	(*FileChange)(nil),                           // 212: aven.v1.FileChange
+	(*Transfer)(nil),                             // 213: aven.v1.Transfer
+	(*TransferList)(nil),                         // 214: aven.v1.TransferList
+	(*FoundFiles)(nil),                           // 215: aven.v1.FoundFiles
+	(*ContentMatches)(nil),                       // 216: aven.v1.ContentMatches
+	(*GitPathStatusList)(nil),                    // 217: aven.v1.GitPathStatusList
+	(*GitChanges)(nil),                           // 218: aven.v1.GitChanges
+	(*GitDiff)(nil),                              // 219: aven.v1.GitDiff
+	(*WorktreeInfo)(nil),                         // 220: aven.v1.WorktreeInfo
+	(*GitCommitResult)(nil),                      // 221: aven.v1.GitCommitResult
+	(*ProjectSetup)(nil),                         // 222: aven.v1.ProjectSetup
+	(*PortList)(nil),                             // 223: aven.v1.PortList
+	(*PortForward)(nil),                          // 224: aven.v1.PortForward
+	(*PortForwardList)(nil),                      // 225: aven.v1.PortForwardList
+	(*BrowserInstance)(nil),                      // 226: aven.v1.BrowserInstance
+	(*BrowserList)(nil),                          // 227: aven.v1.BrowserList
+	(*RemoteAccess)(nil),                         // 228: aven.v1.RemoteAccess
+	(*Pairing)(nil),                              // 229: aven.v1.Pairing
+	(*DeviceList)(nil),                           // 230: aven.v1.DeviceList
+	(*AgentProfile)(nil),                         // 231: aven.v1.AgentProfile
+	(*AgentProfileList)(nil),                     // 232: aven.v1.AgentProfileList
+	(*AgentProfilePreview)(nil),                  // 233: aven.v1.AgentProfilePreview
+	(*SkillChoiceList)(nil),                      // 234: aven.v1.SkillChoiceList
+	(*AgentMemory)(nil),                          // 235: aven.v1.AgentMemory
+	(*Vault)(nil),                                // 236: aven.v1.Vault
+	(*VaultList)(nil),                            // 237: aven.v1.VaultList
+	(*VaultIndex)(nil),                           // 238: aven.v1.VaultIndex
+	(*TranscriptList)(nil),                       // 239: aven.v1.TranscriptList
+	(*Transcript)(nil),                           // 240: aven.v1.Transcript
+	(*DistillDraft)(nil),                         // 241: aven.v1.DistillDraft
+	(*SaveNotesResult)(nil),                      // 242: aven.v1.SaveNotesResult
+	(*VaultGraph)(nil),                           // 243: aven.v1.VaultGraph
+	(*LintNotesResult)(nil),                      // 244: aven.v1.LintNotesResult
+	(*AssistantEvent)(nil),                       // 245: aven.v1.AssistantEvent
+	(*AssistantThreadList)(nil),                  // 246: aven.v1.AssistantThreadList
+	(*AssistantThreadDetail)(nil),                // 247: aven.v1.AssistantThreadDetail
+	(*AssistantSettings)(nil),                    // 248: aven.v1.AssistantSettings
+	(*AssistantToolResult)(nil),                  // 249: aven.v1.AssistantToolResult
+	(*AssistantAction)(nil),                      // 250: aven.v1.AssistantAction
+	(*CommandResult)(nil),                        // 251: aven.v1.CommandResult
+	(*UsageList)(nil),                            // 252: aven.v1.UsageList
+	(*MachineStats)(nil),                         // 253: aven.v1.MachineStats
+	(*UsageSettings)(nil),                        // 254: aven.v1.UsageSettings
+	(*Dispatch)(nil),                             // 255: aven.v1.Dispatch
+	(*DispatchList)(nil),                         // 256: aven.v1.DispatchList
+	(*OrchestrationMessage)(nil),                 // 257: aven.v1.OrchestrationMessage
+	(*OrchestrationMessageList)(nil),             // 258: aven.v1.OrchestrationMessageList
+	(*OrchestrationSettings)(nil),                // 259: aven.v1.OrchestrationSettings
+	(*AgentSkills)(nil),                          // 260: aven.v1.AgentSkills
+	(*InteractionList)(nil),                      // 261: aven.v1.InteractionList
+	(*BranchList)(nil),                           // 262: aven.v1.BranchList
+	(*TelegramStatus)(nil),                       // 263: aven.v1.TelegramStatus
+	(*TelegramPairing)(nil),                      // 264: aven.v1.TelegramPairing
+	(*ChatCommands)(nil),                         // 265: aven.v1.ChatCommands
+	(*ChatPanel)(nil),                            // 266: aven.v1.ChatPanel
+	(*ResolvedPaths)(nil),                        // 267: aven.v1.ResolvedPaths
+	(*ChatTakenBack)(nil),                        // 268: aven.v1.ChatTakenBack
+	(*BoardList)(nil),                            // 269: aven.v1.BoardList
+	(*BoardItem)(nil),                            // 270: aven.v1.BoardItem
+	(*Board)(nil),                                // 271: aven.v1.Board
+	(*AgentHookReply)(nil),                       // 272: aven.v1.AgentHookReply
+	(*WorktreePullRequest)(nil),                  // 273: aven.v1.WorktreePullRequest
+	(*UrlOpenRequested)(nil),                     // 274: aven.v1.UrlOpenRequested
+	(*Device)(nil),                               // 275: aven.v1.Device
+	(*AssistantThread)(nil),                      // 276: aven.v1.AssistantThread
+	(*UsageSnapshot)(nil),                        // 277: aven.v1.UsageSnapshot
+	(*Interaction)(nil),                          // 278: aven.v1.Interaction
 }
 var file_aven_v1_daemon_proto_depIdxs = []int32{
 	1,   // 0: aven.v1.ClientFrame.forwarded_for:type_name -> aven.v1.ForwardedFor
@@ -6736,137 +6773,139 @@ var file_aven_v1_daemon_proto_depIdxs = []int32{
 	176, // 166: aven.v1.ClientFrame.save_board_column:type_name -> aven.v1.SaveBoardColumnRequest
 	177, // 167: aven.v1.ClientFrame.remove_board_column:type_name -> aven.v1.RemoveBoardColumnRequest
 	178, // 168: aven.v1.ClientFrame.clear_board_history:type_name -> aven.v1.ClearBoardHistoryRequest
-	4,   // 169: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
-	13,  // 170: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
-	7,   // 171: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
-	12,  // 172: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
-	15,  // 173: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
-	9,   // 174: aven.v1.ServerFrame.upgrade_daemon_result:type_name -> aven.v1.UpgradeDaemonResult
-	179, // 175: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
-	180, // 176: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
-	181, // 177: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
-	182, // 178: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
-	183, // 179: aven.v1.ServerFrame.clone_event:type_name -> aven.v1.CloneEvent
-	184, // 180: aven.v1.ServerFrame.project_settings:type_name -> aven.v1.ProjectSettings
-	185, // 181: aven.v1.ServerFrame.repository_list:type_name -> aven.v1.RepositoryList
-	186, // 182: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
-	187, // 183: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
-	188, // 184: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
-	189, // 185: aven.v1.ServerFrame.session_log:type_name -> aven.v1.SessionLog
-	190, // 186: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
-	191, // 187: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
-	192, // 188: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
-	193, // 189: aven.v1.ServerFrame.agent_settings:type_name -> aven.v1.AgentSettings
-	194, // 190: aven.v1.ServerFrame.agent_chat:type_name -> aven.v1.AgentChat
-	195, // 191: aven.v1.ServerFrame.chat_image_data:type_name -> aven.v1.ChatImageData
-	196, // 192: aven.v1.ServerFrame.chat_attachment:type_name -> aven.v1.ChatAttachment
-	197, // 193: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
-	198, // 194: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
-	199, // 195: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
-	200, // 196: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
-	201, // 197: aven.v1.ServerFrame.github_avatar:type_name -> aven.v1.GitHubAvatar
-	202, // 198: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
-	203, // 199: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
-	204, // 200: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
-	205, // 201: aven.v1.ServerFrame.coder_status:type_name -> aven.v1.CoderStatus
-	206, // 202: aven.v1.ServerFrame.coder_workspace_list:type_name -> aven.v1.CoderWorkspaceList
-	207, // 203: aven.v1.ServerFrame.coder_workspace:type_name -> aven.v1.CoderWorkspace
-	208, // 204: aven.v1.ServerFrame.file_entry:type_name -> aven.v1.FileEntry
-	209, // 205: aven.v1.ServerFrame.dir_listing:type_name -> aven.v1.DirListing
-	210, // 206: aven.v1.ServerFrame.file_chunk:type_name -> aven.v1.FileChunk
-	211, // 207: aven.v1.ServerFrame.file_change:type_name -> aven.v1.FileChange
-	212, // 208: aven.v1.ServerFrame.transfer:type_name -> aven.v1.Transfer
-	213, // 209: aven.v1.ServerFrame.transfer_list:type_name -> aven.v1.TransferList
-	214, // 210: aven.v1.ServerFrame.found_files:type_name -> aven.v1.FoundFiles
-	215, // 211: aven.v1.ServerFrame.content_matches:type_name -> aven.v1.ContentMatches
-	216, // 212: aven.v1.ServerFrame.git_path_status_list:type_name -> aven.v1.GitPathStatusList
-	217, // 213: aven.v1.ServerFrame.git_changes:type_name -> aven.v1.GitChanges
-	218, // 214: aven.v1.ServerFrame.git_diff:type_name -> aven.v1.GitDiff
-	219, // 215: aven.v1.ServerFrame.worktree_info:type_name -> aven.v1.WorktreeInfo
-	220, // 216: aven.v1.ServerFrame.git_commit_result:type_name -> aven.v1.GitCommitResult
-	221, // 217: aven.v1.ServerFrame.project_setup:type_name -> aven.v1.ProjectSetup
-	222, // 218: aven.v1.ServerFrame.port_list:type_name -> aven.v1.PortList
-	223, // 219: aven.v1.ServerFrame.port_forward:type_name -> aven.v1.PortForward
-	224, // 220: aven.v1.ServerFrame.port_forward_list:type_name -> aven.v1.PortForwardList
-	225, // 221: aven.v1.ServerFrame.browser:type_name -> aven.v1.BrowserInstance
-	226, // 222: aven.v1.ServerFrame.browser_list:type_name -> aven.v1.BrowserList
-	227, // 223: aven.v1.ServerFrame.remote_access:type_name -> aven.v1.RemoteAccess
-	228, // 224: aven.v1.ServerFrame.pairing:type_name -> aven.v1.Pairing
-	229, // 225: aven.v1.ServerFrame.device_list:type_name -> aven.v1.DeviceList
-	230, // 226: aven.v1.ServerFrame.agent_profile:type_name -> aven.v1.AgentProfile
-	231, // 227: aven.v1.ServerFrame.agent_profile_list:type_name -> aven.v1.AgentProfileList
-	232, // 228: aven.v1.ServerFrame.agent_profile_preview:type_name -> aven.v1.AgentProfilePreview
-	233, // 229: aven.v1.ServerFrame.skill_choice_list:type_name -> aven.v1.SkillChoiceList
-	234, // 230: aven.v1.ServerFrame.agent_memory:type_name -> aven.v1.AgentMemory
-	235, // 231: aven.v1.ServerFrame.vault:type_name -> aven.v1.Vault
-	236, // 232: aven.v1.ServerFrame.vault_list:type_name -> aven.v1.VaultList
-	237, // 233: aven.v1.ServerFrame.vault_index:type_name -> aven.v1.VaultIndex
-	238, // 234: aven.v1.ServerFrame.transcript_list:type_name -> aven.v1.TranscriptList
-	239, // 235: aven.v1.ServerFrame.transcript:type_name -> aven.v1.Transcript
-	240, // 236: aven.v1.ServerFrame.distill_draft:type_name -> aven.v1.DistillDraft
-	241, // 237: aven.v1.ServerFrame.save_notes_result:type_name -> aven.v1.SaveNotesResult
-	242, // 238: aven.v1.ServerFrame.vault_graph:type_name -> aven.v1.VaultGraph
-	243, // 239: aven.v1.ServerFrame.lint_notes_result:type_name -> aven.v1.LintNotesResult
-	244, // 240: aven.v1.ServerFrame.assistant_event:type_name -> aven.v1.AssistantEvent
-	245, // 241: aven.v1.ServerFrame.assistant_thread_list:type_name -> aven.v1.AssistantThreadList
-	246, // 242: aven.v1.ServerFrame.assistant_thread:type_name -> aven.v1.AssistantThreadDetail
-	247, // 243: aven.v1.ServerFrame.assistant_settings:type_name -> aven.v1.AssistantSettings
-	248, // 244: aven.v1.ServerFrame.assistant_tool_result:type_name -> aven.v1.AssistantToolResult
-	249, // 245: aven.v1.ServerFrame.assistant_action:type_name -> aven.v1.AssistantAction
-	250, // 246: aven.v1.ServerFrame.command_result:type_name -> aven.v1.CommandResult
-	251, // 247: aven.v1.ServerFrame.usage_list:type_name -> aven.v1.UsageList
-	252, // 248: aven.v1.ServerFrame.machine_stats:type_name -> aven.v1.MachineStats
-	253, // 249: aven.v1.ServerFrame.usage_settings:type_name -> aven.v1.UsageSettings
-	254, // 250: aven.v1.ServerFrame.dispatch:type_name -> aven.v1.Dispatch
-	255, // 251: aven.v1.ServerFrame.dispatch_list:type_name -> aven.v1.DispatchList
-	256, // 252: aven.v1.ServerFrame.orchestration_message:type_name -> aven.v1.OrchestrationMessage
-	257, // 253: aven.v1.ServerFrame.orchestration_message_list:type_name -> aven.v1.OrchestrationMessageList
-	258, // 254: aven.v1.ServerFrame.orchestration_settings:type_name -> aven.v1.OrchestrationSettings
-	259, // 255: aven.v1.ServerFrame.agent_skills:type_name -> aven.v1.AgentSkills
-	260, // 256: aven.v1.ServerFrame.interaction_list:type_name -> aven.v1.InteractionList
-	261, // 257: aven.v1.ServerFrame.branch_list:type_name -> aven.v1.BranchList
-	262, // 258: aven.v1.ServerFrame.telegram_status:type_name -> aven.v1.TelegramStatus
-	263, // 259: aven.v1.ServerFrame.telegram_pairing:type_name -> aven.v1.TelegramPairing
-	264, // 260: aven.v1.ServerFrame.chat_commands:type_name -> aven.v1.ChatCommands
-	265, // 261: aven.v1.ServerFrame.chat_panel:type_name -> aven.v1.ChatPanel
-	266, // 262: aven.v1.ServerFrame.resolved_paths:type_name -> aven.v1.ResolvedPaths
-	267, // 263: aven.v1.ServerFrame.chat_taken_back:type_name -> aven.v1.ChatTakenBack
-	268, // 264: aven.v1.ServerFrame.board_list:type_name -> aven.v1.BoardList
-	269, // 265: aven.v1.ServerFrame.board_item:type_name -> aven.v1.BoardItem
-	270, // 266: aven.v1.ServerFrame.board:type_name -> aven.v1.Board
-	0,   // 267: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
-	10,  // 268: aven.v1.GetInfoResponse.last_handoff:type_name -> aven.v1.DaemonHandoff
-	179, // 269: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
-	181, // 270: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
-	186, // 271: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
-	191, // 272: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
-	271, // 273: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
-	202, // 274: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
-	212, // 275: aven.v1.Event.transfer_upserted:type_name -> aven.v1.Transfer
-	222, // 276: aven.v1.Event.ports_changed:type_name -> aven.v1.PortList
-	223, // 277: aven.v1.Event.port_forward_upserted:type_name -> aven.v1.PortForward
-	272, // 278: aven.v1.Event.url_open_requested:type_name -> aven.v1.UrlOpenRequested
-	225, // 279: aven.v1.Event.browser_upserted:type_name -> aven.v1.BrowserInstance
-	273, // 280: aven.v1.Event.device_paired:type_name -> aven.v1.Device
-	235, // 281: aven.v1.Event.vault_upserted:type_name -> aven.v1.Vault
-	274, // 282: aven.v1.Event.assistant_thread_upserted:type_name -> aven.v1.AssistantThread
-	249, // 283: aven.v1.Event.assistant_action_upserted:type_name -> aven.v1.AssistantAction
-	275, // 284: aven.v1.Event.usage_upserted:type_name -> aven.v1.UsageSnapshot
-	193, // 285: aven.v1.Event.agent_settings_changed:type_name -> aven.v1.AgentSettings
-	254, // 286: aven.v1.Event.dispatch_upserted:type_name -> aven.v1.Dispatch
-	256, // 287: aven.v1.Event.orchestration_message_upserted:type_name -> aven.v1.OrchestrationMessage
-	258, // 288: aven.v1.Event.orchestration_settings_changed:type_name -> aven.v1.OrchestrationSettings
-	276, // 289: aven.v1.Event.interaction:type_name -> aven.v1.Interaction
-	253, // 290: aven.v1.Event.usage_settings_changed:type_name -> aven.v1.UsageSettings
-	270, // 291: aven.v1.Event.board_upserted:type_name -> aven.v1.Board
-	269, // 292: aven.v1.Event.board_item_upserted:type_name -> aven.v1.BoardItem
-	247, // 293: aven.v1.Event.assistant_settings_changed:type_name -> aven.v1.AssistantSettings
-	262, // 294: aven.v1.Event.telegram_updated:type_name -> aven.v1.TelegramStatus
-	295, // [295:295] is the sub-list for method output_type
-	295, // [295:295] is the sub-list for method input_type
-	295, // [295:295] is the sub-list for extension type_name
-	295, // [295:295] is the sub-list for extension extendee
-	0,   // [0:295] is the sub-list for field type_name
+	179, // 169: aven.v1.ClientFrame.merge_board_item:type_name -> aven.v1.MergeBoardItemRequest
+	4,   // 170: aven.v1.ServerFrame.error:type_name -> aven.v1.Error
+	13,  // 171: aven.v1.ServerFrame.ok:type_name -> aven.v1.Ok
+	7,   // 172: aven.v1.ServerFrame.get_info:type_name -> aven.v1.GetInfoResponse
+	12,  // 173: aven.v1.ServerFrame.heartbeat:type_name -> aven.v1.Heartbeat
+	15,  // 174: aven.v1.ServerFrame.event:type_name -> aven.v1.Event
+	9,   // 175: aven.v1.ServerFrame.upgrade_daemon_result:type_name -> aven.v1.UpgradeDaemonResult
+	180, // 176: aven.v1.ServerFrame.project:type_name -> aven.v1.Project
+	181, // 177: aven.v1.ServerFrame.project_list:type_name -> aven.v1.ProjectList
+	182, // 178: aven.v1.ServerFrame.worktree:type_name -> aven.v1.Worktree
+	183, // 179: aven.v1.ServerFrame.worktree_list:type_name -> aven.v1.WorktreeList
+	184, // 180: aven.v1.ServerFrame.clone_event:type_name -> aven.v1.CloneEvent
+	185, // 181: aven.v1.ServerFrame.project_settings:type_name -> aven.v1.ProjectSettings
+	186, // 182: aven.v1.ServerFrame.repository_list:type_name -> aven.v1.RepositoryList
+	187, // 183: aven.v1.ServerFrame.session:type_name -> aven.v1.Session
+	188, // 184: aven.v1.ServerFrame.session_list:type_name -> aven.v1.SessionList
+	189, // 185: aven.v1.ServerFrame.session_output:type_name -> aven.v1.SessionOutput
+	190, // 186: aven.v1.ServerFrame.session_log:type_name -> aven.v1.SessionLog
+	191, // 187: aven.v1.ServerFrame.agent_kind_list:type_name -> aven.v1.AgentKindList
+	192, // 188: aven.v1.ServerFrame.agent:type_name -> aven.v1.Agent
+	193, // 189: aven.v1.ServerFrame.agent_list:type_name -> aven.v1.AgentList
+	194, // 190: aven.v1.ServerFrame.agent_settings:type_name -> aven.v1.AgentSettings
+	195, // 191: aven.v1.ServerFrame.agent_chat:type_name -> aven.v1.AgentChat
+	196, // 192: aven.v1.ServerFrame.chat_image_data:type_name -> aven.v1.ChatImageData
+	197, // 193: aven.v1.ServerFrame.chat_attachment:type_name -> aven.v1.ChatAttachment
+	198, // 194: aven.v1.ServerFrame.github_status:type_name -> aven.v1.GitHubStatus
+	199, // 195: aven.v1.ServerFrame.worktree_pull_request_list:type_name -> aven.v1.WorktreePullRequestList
+	200, // 196: aven.v1.ServerFrame.pull_request:type_name -> aven.v1.PullRequest
+	201, // 197: aven.v1.ServerFrame.check_log:type_name -> aven.v1.CheckLog
+	202, // 198: aven.v1.ServerFrame.github_avatar:type_name -> aven.v1.GitHubAvatar
+	203, // 199: aven.v1.ServerFrame.machine:type_name -> aven.v1.Machine
+	204, // 200: aven.v1.ServerFrame.machine_list:type_name -> aven.v1.MachineList
+	205, // 201: aven.v1.ServerFrame.ssh_config_host_list:type_name -> aven.v1.SshConfigHostList
+	206, // 202: aven.v1.ServerFrame.coder_status:type_name -> aven.v1.CoderStatus
+	207, // 203: aven.v1.ServerFrame.coder_workspace_list:type_name -> aven.v1.CoderWorkspaceList
+	208, // 204: aven.v1.ServerFrame.coder_workspace:type_name -> aven.v1.CoderWorkspace
+	209, // 205: aven.v1.ServerFrame.file_entry:type_name -> aven.v1.FileEntry
+	210, // 206: aven.v1.ServerFrame.dir_listing:type_name -> aven.v1.DirListing
+	211, // 207: aven.v1.ServerFrame.file_chunk:type_name -> aven.v1.FileChunk
+	212, // 208: aven.v1.ServerFrame.file_change:type_name -> aven.v1.FileChange
+	213, // 209: aven.v1.ServerFrame.transfer:type_name -> aven.v1.Transfer
+	214, // 210: aven.v1.ServerFrame.transfer_list:type_name -> aven.v1.TransferList
+	215, // 211: aven.v1.ServerFrame.found_files:type_name -> aven.v1.FoundFiles
+	216, // 212: aven.v1.ServerFrame.content_matches:type_name -> aven.v1.ContentMatches
+	217, // 213: aven.v1.ServerFrame.git_path_status_list:type_name -> aven.v1.GitPathStatusList
+	218, // 214: aven.v1.ServerFrame.git_changes:type_name -> aven.v1.GitChanges
+	219, // 215: aven.v1.ServerFrame.git_diff:type_name -> aven.v1.GitDiff
+	220, // 216: aven.v1.ServerFrame.worktree_info:type_name -> aven.v1.WorktreeInfo
+	221, // 217: aven.v1.ServerFrame.git_commit_result:type_name -> aven.v1.GitCommitResult
+	222, // 218: aven.v1.ServerFrame.project_setup:type_name -> aven.v1.ProjectSetup
+	223, // 219: aven.v1.ServerFrame.port_list:type_name -> aven.v1.PortList
+	224, // 220: aven.v1.ServerFrame.port_forward:type_name -> aven.v1.PortForward
+	225, // 221: aven.v1.ServerFrame.port_forward_list:type_name -> aven.v1.PortForwardList
+	226, // 222: aven.v1.ServerFrame.browser:type_name -> aven.v1.BrowserInstance
+	227, // 223: aven.v1.ServerFrame.browser_list:type_name -> aven.v1.BrowserList
+	228, // 224: aven.v1.ServerFrame.remote_access:type_name -> aven.v1.RemoteAccess
+	229, // 225: aven.v1.ServerFrame.pairing:type_name -> aven.v1.Pairing
+	230, // 226: aven.v1.ServerFrame.device_list:type_name -> aven.v1.DeviceList
+	231, // 227: aven.v1.ServerFrame.agent_profile:type_name -> aven.v1.AgentProfile
+	232, // 228: aven.v1.ServerFrame.agent_profile_list:type_name -> aven.v1.AgentProfileList
+	233, // 229: aven.v1.ServerFrame.agent_profile_preview:type_name -> aven.v1.AgentProfilePreview
+	234, // 230: aven.v1.ServerFrame.skill_choice_list:type_name -> aven.v1.SkillChoiceList
+	235, // 231: aven.v1.ServerFrame.agent_memory:type_name -> aven.v1.AgentMemory
+	236, // 232: aven.v1.ServerFrame.vault:type_name -> aven.v1.Vault
+	237, // 233: aven.v1.ServerFrame.vault_list:type_name -> aven.v1.VaultList
+	238, // 234: aven.v1.ServerFrame.vault_index:type_name -> aven.v1.VaultIndex
+	239, // 235: aven.v1.ServerFrame.transcript_list:type_name -> aven.v1.TranscriptList
+	240, // 236: aven.v1.ServerFrame.transcript:type_name -> aven.v1.Transcript
+	241, // 237: aven.v1.ServerFrame.distill_draft:type_name -> aven.v1.DistillDraft
+	242, // 238: aven.v1.ServerFrame.save_notes_result:type_name -> aven.v1.SaveNotesResult
+	243, // 239: aven.v1.ServerFrame.vault_graph:type_name -> aven.v1.VaultGraph
+	244, // 240: aven.v1.ServerFrame.lint_notes_result:type_name -> aven.v1.LintNotesResult
+	245, // 241: aven.v1.ServerFrame.assistant_event:type_name -> aven.v1.AssistantEvent
+	246, // 242: aven.v1.ServerFrame.assistant_thread_list:type_name -> aven.v1.AssistantThreadList
+	247, // 243: aven.v1.ServerFrame.assistant_thread:type_name -> aven.v1.AssistantThreadDetail
+	248, // 244: aven.v1.ServerFrame.assistant_settings:type_name -> aven.v1.AssistantSettings
+	249, // 245: aven.v1.ServerFrame.assistant_tool_result:type_name -> aven.v1.AssistantToolResult
+	250, // 246: aven.v1.ServerFrame.assistant_action:type_name -> aven.v1.AssistantAction
+	251, // 247: aven.v1.ServerFrame.command_result:type_name -> aven.v1.CommandResult
+	252, // 248: aven.v1.ServerFrame.usage_list:type_name -> aven.v1.UsageList
+	253, // 249: aven.v1.ServerFrame.machine_stats:type_name -> aven.v1.MachineStats
+	254, // 250: aven.v1.ServerFrame.usage_settings:type_name -> aven.v1.UsageSettings
+	255, // 251: aven.v1.ServerFrame.dispatch:type_name -> aven.v1.Dispatch
+	256, // 252: aven.v1.ServerFrame.dispatch_list:type_name -> aven.v1.DispatchList
+	257, // 253: aven.v1.ServerFrame.orchestration_message:type_name -> aven.v1.OrchestrationMessage
+	258, // 254: aven.v1.ServerFrame.orchestration_message_list:type_name -> aven.v1.OrchestrationMessageList
+	259, // 255: aven.v1.ServerFrame.orchestration_settings:type_name -> aven.v1.OrchestrationSettings
+	260, // 256: aven.v1.ServerFrame.agent_skills:type_name -> aven.v1.AgentSkills
+	261, // 257: aven.v1.ServerFrame.interaction_list:type_name -> aven.v1.InteractionList
+	262, // 258: aven.v1.ServerFrame.branch_list:type_name -> aven.v1.BranchList
+	263, // 259: aven.v1.ServerFrame.telegram_status:type_name -> aven.v1.TelegramStatus
+	264, // 260: aven.v1.ServerFrame.telegram_pairing:type_name -> aven.v1.TelegramPairing
+	265, // 261: aven.v1.ServerFrame.chat_commands:type_name -> aven.v1.ChatCommands
+	266, // 262: aven.v1.ServerFrame.chat_panel:type_name -> aven.v1.ChatPanel
+	267, // 263: aven.v1.ServerFrame.resolved_paths:type_name -> aven.v1.ResolvedPaths
+	268, // 264: aven.v1.ServerFrame.chat_taken_back:type_name -> aven.v1.ChatTakenBack
+	269, // 265: aven.v1.ServerFrame.board_list:type_name -> aven.v1.BoardList
+	270, // 266: aven.v1.ServerFrame.board_item:type_name -> aven.v1.BoardItem
+	271, // 267: aven.v1.ServerFrame.board:type_name -> aven.v1.Board
+	272, // 268: aven.v1.ServerFrame.agent_hook_reply:type_name -> aven.v1.AgentHookReply
+	0,   // 269: aven.v1.Error.code:type_name -> aven.v1.ErrorCode
+	10,  // 270: aven.v1.GetInfoResponse.last_handoff:type_name -> aven.v1.DaemonHandoff
+	180, // 271: aven.v1.Event.project_upserted:type_name -> aven.v1.Project
+	182, // 272: aven.v1.Event.worktree_upserted:type_name -> aven.v1.Worktree
+	187, // 273: aven.v1.Event.session_upserted:type_name -> aven.v1.Session
+	192, // 274: aven.v1.Event.agent_upserted:type_name -> aven.v1.Agent
+	273, // 275: aven.v1.Event.pull_request_upserted:type_name -> aven.v1.WorktreePullRequest
+	203, // 276: aven.v1.Event.machine_upserted:type_name -> aven.v1.Machine
+	213, // 277: aven.v1.Event.transfer_upserted:type_name -> aven.v1.Transfer
+	223, // 278: aven.v1.Event.ports_changed:type_name -> aven.v1.PortList
+	224, // 279: aven.v1.Event.port_forward_upserted:type_name -> aven.v1.PortForward
+	274, // 280: aven.v1.Event.url_open_requested:type_name -> aven.v1.UrlOpenRequested
+	226, // 281: aven.v1.Event.browser_upserted:type_name -> aven.v1.BrowserInstance
+	275, // 282: aven.v1.Event.device_paired:type_name -> aven.v1.Device
+	236, // 283: aven.v1.Event.vault_upserted:type_name -> aven.v1.Vault
+	276, // 284: aven.v1.Event.assistant_thread_upserted:type_name -> aven.v1.AssistantThread
+	250, // 285: aven.v1.Event.assistant_action_upserted:type_name -> aven.v1.AssistantAction
+	277, // 286: aven.v1.Event.usage_upserted:type_name -> aven.v1.UsageSnapshot
+	194, // 287: aven.v1.Event.agent_settings_changed:type_name -> aven.v1.AgentSettings
+	255, // 288: aven.v1.Event.dispatch_upserted:type_name -> aven.v1.Dispatch
+	257, // 289: aven.v1.Event.orchestration_message_upserted:type_name -> aven.v1.OrchestrationMessage
+	259, // 290: aven.v1.Event.orchestration_settings_changed:type_name -> aven.v1.OrchestrationSettings
+	278, // 291: aven.v1.Event.interaction:type_name -> aven.v1.Interaction
+	254, // 292: aven.v1.Event.usage_settings_changed:type_name -> aven.v1.UsageSettings
+	271, // 293: aven.v1.Event.board_upserted:type_name -> aven.v1.Board
+	270, // 294: aven.v1.Event.board_item_upserted:type_name -> aven.v1.BoardItem
+	248, // 295: aven.v1.Event.assistant_settings_changed:type_name -> aven.v1.AssistantSettings
+	263, // 296: aven.v1.Event.telegram_updated:type_name -> aven.v1.TelegramStatus
+	297, // [297:297] is the sub-list for method output_type
+	297, // [297:297] is the sub-list for method input_type
+	297, // [297:297] is the sub-list for extension type_name
+	297, // [297:297] is the sub-list for extension extendee
+	0,   // [0:297] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_daemon_proto_init() }
@@ -7060,6 +7099,7 @@ func file_aven_v1_daemon_proto_init() {
 		(*ClientFrame_SaveBoardColumn)(nil),
 		(*ClientFrame_RemoveBoardColumn)(nil),
 		(*ClientFrame_ClearBoardHistory)(nil),
+		(*ClientFrame_MergeBoardItem)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[2].OneofWrappers = []any{
 		(*ServerFrame_Error)(nil),
@@ -7160,6 +7200,7 @@ func file_aven_v1_daemon_proto_init() {
 		(*ServerFrame_BoardList)(nil),
 		(*ServerFrame_BoardItem)(nil),
 		(*ServerFrame_Board)(nil),
+		(*ServerFrame_AgentHookReply)(nil),
 	}
 	file_aven_v1_daemon_proto_msgTypes[14].OneofWrappers = []any{
 		(*Event_ProjectUpserted)(nil),

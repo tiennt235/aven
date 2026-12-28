@@ -138,6 +138,7 @@ describe("Settings", () => {
 
   it("shows remote access, the browser setting, profiles link and daemon facts on the desktop", async () => {
     const { d, remote } = seeded();
+    remote.boardPoints = undefined;
     start(d, { localClient: true });
     await openFromSidebar("Settings");
     const ra = await screen.findByRole("region", { name: "Remote access" });
@@ -168,9 +169,37 @@ describe("Settings", () => {
     expect(skips[0]).toHaveProperty("checked", false);
     expect(skips[0]!.closest("label")!.className).not.toMatch(/\bon\b/);
 
+    // So is asking Claude Code to file open points; a daemon from before that says so.
+    const points = await agents.findByRole<HTMLInputElement>("checkbox", { name: "Put open points on the board on laptop" });
+    await waitFor(() => expect(points.checked).toBe(true));
+    const after = agents.getByRole<HTMLInputElement>("spinbutton", { name: "Minutes without a message from you on laptop" });
+    expect(after.value).toBe("15");
+    // Saved once typing pauses, without leaving the field; "3" on the way to "30" is not.
+    fireEvent.change(after, { target: { value: "3" } });
+    fireEvent.change(after, { target: { value: "30" } });
+    await waitFor(() => expect(d.boardAfterMinutes).toBe(30), { timeout: 2000 });
+    expect(d.callsOf("setAgentSettings").filter((c) => (c as { boardAfterMinutes?: number }).boardAfterMinutes !== undefined)).toHaveLength(1);
+    fireEvent.change(after, { target: { value: "0" } });
+    fireEvent.blur(after);
+    expect(agents.getByRole("alert").textContent).toBe("Choose 1 to 1440 minutes.");
+    expect(after.value).toBe("30");
+    fireEvent.click(points);
+    await waitFor(() => expect(d.boardPoints).toBe(false));
+    expect(points.checked).toBe(false);
+    expect(after.disabled).toBe(true);
+    expect(d.skipPermissions).toBe(false);
+    expect(agents.getByText(/^build-01: this machine’s avend is older/)).toBeTruthy();
+    expect(agents.queryByRole("checkbox", { name: "Put open points on the board on build-01" })).toBeNull();
+
+    // Typed, then the page goes with the field still focused: saved all the same.
+    fireEvent.click(points);
+    await waitFor(() => expect(after.disabled).toBe(false));
+    fireEvent.change(after, { target: { value: "1" } });
+
     // The templates are edited on the Agents page's Settings tab; Settings links there.
     fireEvent.click(agents.getByRole("button", { name: "Edit agent templates" }));
     expect(await screen.findByRole("tab", { name: "Settings", selected: true })).toBeTruthy();
+    await waitFor(() => expect(d.boardAfterMinutes).toBe(1), { timeout: 400 });
     await within(await screen.findByRole("complementary", { name: "Templates" })).findByText("reviewer");
   });
 

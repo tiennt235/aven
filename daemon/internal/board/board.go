@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +50,7 @@ type Agents interface {
 type Projects interface {
 	ListProjects(ctx context.Context) ([]*avenv1.Project, error)
 	ListWorktrees(ctx context.Context, req *avenv1.ListWorktreesRequest) ([]*avenv1.Worktree, error)
+	ProjectOf(ctx context.Context, worktreeID string) (string, error)
 	CreateWorktree(ctx context.Context, req *avenv1.CreateWorktreeRequest) (*avenv1.Worktree, error)
 	RemoveWorktree(ctx context.Context, req *avenv1.RemoveWorktreeRequest) error
 }
@@ -80,6 +82,9 @@ type Options struct {
 	// TypingQuiet: no answer is typed into a terminal the user typed into
 	// this recently; default 10 s.
 	TypingQuiet time.Duration
+	// PointsAfter is how long a point a reply left waits for the user before
+	// it is filed; false: points are not filed. nil: never.
+	PointsAfter func(context.Context) (time.Duration, bool)
 	Log         *slog.Logger
 	Now         func() time.Time
 }
@@ -124,6 +129,15 @@ var migrations = []string{
 		worktree_id TEXT NOT NULL,
 		item_id TEXT NOT NULL
 	)`,
+	// Points replies left the user, one per agent, until the user writes in
+	// the chat or is away long enough for the board (points.go). item: an
+	// AddBoardItemRequest.
+	`CREATE TABLE board_points (
+		agent_id TEXT PRIMARY KEY,
+		at INTEGER NOT NULL,
+		item BLOB NOT NULL,
+		reply TEXT NOT NULL
+	)`,
 }
 
 // New migrates the schema and returns the service. Call Start to follow
@@ -142,12 +156,13 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, opts Options) (*Ser
 		opts.TypingQuiet = 10 * time.Second
 	}
 	s := &Service{db: db, bus: bus, opts: opts, waiting: map[string]bool{}}
-	open, err := s.query(ctx, `WHERE closed_at = 0`)
+	// Merged items are closed but may still have an answer to pass on.
+	all, err := s.query(ctx, ``)
 	if err != nil {
 		return nil, err
 	}
-	for _, it := range open {
-		if it.GetAnswer() != "" && !it.GetAnswerSent() {
+	for _, it := range all {
+		if awaitsSending(it) {
 			s.waiting[it.GetId()] = true
 		}
 	}
@@ -184,6 +199,9 @@ func (s *Service) Register(srv *rpc.Server) {
 	srv.Unary("close_board_item", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return item(s.Close(ctx, Caller{}, f.GetCloseBoardItem()))
 	})
+	srv.Unary("merge_board_item", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return item(s.Merge(ctx, f.GetMergeBoardItem().GetItemId()))
+	})
 	srv.Unary("delete_board_item", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return nil, s.Delete(ctx, f.GetDeleteBoardItem().GetItemId())
 	})
@@ -210,13 +228,19 @@ type Caller struct {
 	// Owns reports whether the caller started the agent (or terminal),
 	// directly or through its children.
 	Owns func(sessionID, agentID string) bool
+	// The start of the reply the item is from; empty: the chat's newest
+	// message.
+	reply string
 }
 
 func (c Caller) user() bool { return c.AgentID == "" && c.SessionID == "" }
 
-// asked: the item came from the caller's own chat.
+// asked: the item, or one merged into it, came from the caller's own chat.
 func (c Caller) asked(it *avenv1.BoardItem) bool {
-	src := it.GetSource()
+	return c.from(it.GetSource()) || slices.ContainsFunc(it.GetMerged(), func(m *avenv1.BoardMerged) bool { return c.from(m.GetSource()) })
+}
+
+func (c Caller) from(src *avenv1.BoardSource) bool {
 	if src.GetAgentId() != "" {
 		return src.GetAgentId() == c.AgentID
 	}
@@ -351,7 +375,7 @@ func (s *Service) save(ctx context.Context, it *avenv1.BoardItem) error {
 		it.Id, it.ProjectId, it.ColumnId, it.CreatedAtUnixMs, it.ClosedAtUnixMs, b); err != nil {
 		return err
 	}
-	if it.GetClosedAtUnixMs() == 0 && it.GetAnswer() != "" && !it.GetAnswerSent() {
+	if awaitsSending(it) {
 		s.waiting[it.GetId()] = true
 	} else {
 		delete(s.waiting, it.GetId())
@@ -487,11 +511,16 @@ func (s *Service) Add(ctx context.Context, c Caller, r *avenv1.AddBoardItemReque
 		return nil, err
 	}
 	if it.DuplicateOf != "" {
-		if _, err := s.item(ctx, it.DuplicateOf); err != nil {
+		of, err := s.original(ctx, it.DuplicateOf)
+		if err != nil {
 			return nil, err
 		}
+		it.DuplicateOf = of.GetId()
 	}
 	if !c.user() {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM board_points WHERE agent_id = ?`, c.AgentID); err != nil {
+			return nil, err
+		}
 		open, err := s.query(ctx, `WHERE closed_at = 0`)
 		if err != nil {
 			return nil, err
@@ -501,7 +530,8 @@ func (s *Service) Add(ctx context.Context, c Caller, r *avenv1.AddBoardItemReque
 			if !c.asked(o) {
 				continue
 			}
-			if o.GetProjectId() == it.ProjectId && strings.EqualFold(o.GetTitle(), title) {
+			if o.GetProjectId() == it.ProjectId && (strings.EqualFold(o.GetTitle(), title) ||
+				slices.ContainsFunc(o.GetMerged(), func(m *avenv1.BoardMerged) bool { return strings.EqualFold(m.GetTitle(), title) })) {
 				return o, nil
 			}
 			n++
@@ -523,8 +553,19 @@ func (s *Service) fromCaller(ctx context.Context, it *avenv1.BoardItem, c Caller
 	}
 	if c.AgentID != "" {
 		src.Label = s.agentLabel(ctx, c.AgentID)
-		if ch, err := s.opts.Chat.Read(ctx, c.AgentID, math.MaxInt32, 1); err == nil && len(ch.GetMessages()) > 0 {
-			src.MessageIndex = proto.Uint32(ch.GetMessages()[len(ch.GetMessages())-1].GetIndex())
+		limit := 1
+		if c.reply != "" {
+			limit = replyWithin
+		}
+		if ch, err := s.opts.Chat.Read(ctx, c.AgentID, math.MaxInt32, limit); err == nil && len(ch.GetMessages()) > 0 {
+			m := ch.GetMessages()[len(ch.GetMessages())-1]
+			for _, o := range slices.Backward(ch.GetMessages()) {
+				if c.reply != "" && strings.Contains(o.GetText(), c.reply) {
+					m = o
+					break
+				}
+			}
+			src.MessageIndex = proto.Uint32(m.GetIndex())
 		}
 	}
 	it.Source = src
@@ -621,6 +662,9 @@ func (s *Service) Update(ctx context.Context, r *avenv1.UpdateBoardItemRequest) 
 		if it.ClosedAtUnixMs > 0 {
 			reopened = true
 			it.ClosedAtUnixMs, it.ClosedBy, it.ClosedByLabel, it.Resolution = 0, 0, "", ""
+			if err := s.unmerge(ctx, it); err != nil {
+				return nil, err
+			}
 			// It waits for the user again.
 			it.Answer, it.AnsweredAtUnixMs, it.AnswerSent, it.AnswerToAgentId, it.AnswerToLabel = "", 0, false, "", ""
 		}

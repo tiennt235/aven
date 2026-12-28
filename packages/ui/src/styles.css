@@ -1403,6 +1403,10 @@ button.link, .link-btn, .pr-title, .check-run a { display: inline-block; line-he
 .settings .agent-permissions code { font-family: var(--font-code); font-size: var(--text-xs); white-space: nowrap; }
 .settings .agent-permissions .skip-row { margin-top: var(--space-4); align-items: center; }
 .settings .agent-permissions .skip-row > input { margin: 0; }
+.settings .agent-permissions .setting.board-after { flex-direction: row; align-items: center; gap: var(--space-3); margin: var(--space-2) 0 0 calc(16px + var(--space-4)); }
+.settings .agent-permissions .setting.board-after > label { width: auto; }
+.settings .board-after-unit { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--muted-foreground); font-size: var(--text-sm); }
+.settings .board-after-unit .input { font-variant-numeric: tabular-nums; }
 .settings .skip-row.on > input { accent-color: var(--warning); }
 .settings .skip-row-mark { display: inline-grid; place-items: center; color: var(--warning); }
 

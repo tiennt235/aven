@@ -1053,7 +1053,10 @@ type ReportAgentHookRequest struct {
 	// Hook event name as the CLI reports it, e.g. "Notification", "Stop".
 	Event string `protobuf:"bytes,2,opt,name=event,proto3" json:"event,omitempty"`
 	// Raw JSON the CLI wrote to the hook's stdin.
-	PayloadJson   []byte `protobuf:"bytes,3,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
+	PayloadJson []byte `protobuf:"bytes,3,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
+	// The caller prints an agent_hook_reply for the CLI to act on. Unset
+	// (an older `avend hook`): the daemon only records the event.
+	AcceptsReply  bool `protobuf:"varint,4,opt,name=accepts_reply,json=acceptsReply,proto3" json:"accepts_reply,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1109,6 +1112,60 @@ func (x *ReportAgentHookRequest) GetPayloadJson() []byte {
 	return nil
 }
 
+func (x *ReportAgentHookRequest) GetAcceptsReply() bool {
+	if x != nil {
+		return x.AcceptsReply
+	}
+	return false
+}
+
+// Answers report_agent_hook when Aven has something to tell the agent
+// (docs/board.md, "From the chats"); most hooks are answered with ok.
+type AgentHookReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Claude Code's hook output JSON, for the hook's stdout.
+	OutputJson    []byte `protobuf:"bytes,1,opt,name=output_json,json=outputJson,proto3" json:"output_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentHookReply) Reset() {
+	*x = AgentHookReply{}
+	mi := &file_aven_v1_agents_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentHookReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentHookReply) ProtoMessage() {}
+
+func (x *AgentHookReply) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_agents_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentHookReply.ProtoReflect.Descriptor instead.
+func (*AgentHookReply) Descriptor() ([]byte, []int) {
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *AgentHookReply) GetOutputJson() []byte {
+	if x != nil {
+		return x.OutputJson
+	}
+	return nil
+}
+
 // Per-machine agent settings, kept by that machine's daemon.
 type GetAgentSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1118,7 +1175,7 @@ type GetAgentSettingsRequest struct {
 
 func (x *GetAgentSettingsRequest) Reset() {
 	*x = GetAgentSettingsRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[11]
+	mi := &file_aven_v1_agents_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1130,7 +1187,7 @@ func (x *GetAgentSettingsRequest) String() string {
 func (*GetAgentSettingsRequest) ProtoMessage() {}
 
 func (x *GetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[11]
+	mi := &file_aven_v1_agents_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1143,20 +1200,23 @@ func (x *GetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{12}
 }
 
 type SetAgentSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Unset leaves it as it is.
 	SkipPermissions *bool `protobuf:"varint,1,opt,name=skip_permissions,json=skipPermissions,proto3,oneof" json:"skip_permissions,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	BoardPoints     *bool `protobuf:"varint,2,opt,name=board_points,json=boardPoints,proto3,oneof" json:"board_points,omitempty"`
+	// 1 to 1440.
+	BoardAfterMinutes *uint32 `protobuf:"varint,3,opt,name=board_after_minutes,json=boardAfterMinutes,proto3,oneof" json:"board_after_minutes,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *SetAgentSettingsRequest) Reset() {
 	*x = SetAgentSettingsRequest{}
-	mi := &file_aven_v1_agents_proto_msgTypes[12]
+	mi := &file_aven_v1_agents_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1168,7 +1228,7 @@ func (x *SetAgentSettingsRequest) String() string {
 func (*SetAgentSettingsRequest) ProtoMessage() {}
 
 func (x *SetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[12]
+	mi := &file_aven_v1_agents_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1181,7 +1241,7 @@ func (x *SetAgentSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAgentSettingsRequest.ProtoReflect.Descriptor instead.
 func (*SetAgentSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{12}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SetAgentSettingsRequest) GetSkipPermissions() bool {
@@ -1191,18 +1251,39 @@ func (x *SetAgentSettingsRequest) GetSkipPermissions() bool {
 	return false
 }
 
+func (x *SetAgentSettingsRequest) GetBoardPoints() bool {
+	if x != nil && x.BoardPoints != nil {
+		return *x.BoardPoints
+	}
+	return false
+}
+
+func (x *SetAgentSettingsRequest) GetBoardAfterMinutes() uint32 {
+	if x != nil && x.BoardAfterMinutes != nil {
+		return *x.BoardAfterMinutes
+	}
+	return 0
+}
+
 type AgentSettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Agents start with their kind's skip_permissions_flag unless the start
 	// request or profile says otherwise. Default true.
 	SkipPermissions bool `protobuf:"varint,1,opt,name=skip_permissions,json=skipPermissions,proto3" json:"skip_permissions,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// What a Claude Code reply leaves the user to answer or do goes on the
+	// board when the user does not write in that chat for board_after_minutes
+	// (docs/board.md). Default true. Unset: an older daemon, which has no such
+	// setting.
+	BoardPoints *bool `protobuf:"varint,2,opt,name=board_points,json=boardPoints,proto3,oneof" json:"board_points,omitempty"`
+	// Default 15.
+	BoardAfterMinutes *uint32 `protobuf:"varint,3,opt,name=board_after_minutes,json=boardAfterMinutes,proto3,oneof" json:"board_after_minutes,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AgentSettings) Reset() {
 	*x = AgentSettings{}
-	mi := &file_aven_v1_agents_proto_msgTypes[13]
+	mi := &file_aven_v1_agents_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1214,7 +1295,7 @@ func (x *AgentSettings) String() string {
 func (*AgentSettings) ProtoMessage() {}
 
 func (x *AgentSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_agents_proto_msgTypes[13]
+	mi := &file_aven_v1_agents_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1227,7 +1308,7 @@ func (x *AgentSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSettings.ProtoReflect.Descriptor instead.
 func (*AgentSettings) Descriptor() ([]byte, []int) {
-	return file_aven_v1_agents_proto_rawDescGZIP(), []int{13}
+	return file_aven_v1_agents_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AgentSettings) GetSkipPermissions() bool {
@@ -1235,6 +1316,20 @@ func (x *AgentSettings) GetSkipPermissions() bool {
 		return x.SkipPermissions
 	}
 	return false
+}
+
+func (x *AgentSettings) GetBoardPoints() bool {
+	if x != nil && x.BoardPoints != nil {
+		return *x.BoardPoints
+	}
+	return false
+}
+
+func (x *AgentSettings) GetBoardAfterMinutes() uint32 {
+	if x != nil && x.BoardAfterMinutes != nil {
+		return *x.BoardAfterMinutes
+	}
+	return 0
 }
 
 var File_aven_v1_agents_proto protoreflect.FileDescriptor
@@ -1317,17 +1412,29 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x16\n" +
 	"\x06resume\x18\x02 \x01(\bR\x06resume\x12\x12\n" +
 	"\x04cols\x18\x03 \x01(\rR\x04cols\x12\x12\n" +
-	"\x04rows\x18\x04 \x01(\rR\x04rows\"l\n" +
+	"\x04rows\x18\x04 \x01(\rR\x04rows\"\x91\x01\n" +
 	"\x16ReportAgentHookRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x14\n" +
 	"\x05event\x18\x02 \x01(\tR\x05event\x12!\n" +
-	"\fpayload_json\x18\x03 \x01(\fR\vpayloadJson\"\x19\n" +
-	"\x17GetAgentSettingsRequest\"^\n" +
+	"\fpayload_json\x18\x03 \x01(\fR\vpayloadJson\x12#\n" +
+	"\raccepts_reply\x18\x04 \x01(\bR\facceptsReply\"1\n" +
+	"\x0eAgentHookReply\x12\x1f\n" +
+	"\voutput_json\x18\x01 \x01(\fR\n" +
+	"outputJson\"\x19\n" +
+	"\x17GetAgentSettingsRequest\"\xe4\x01\n" +
 	"\x17SetAgentSettingsRequest\x12.\n" +
-	"\x10skip_permissions\x18\x01 \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01B\x13\n" +
-	"\x11_skip_permissions\":\n" +
+	"\x10skip_permissions\x18\x01 \x01(\bH\x00R\x0fskipPermissions\x88\x01\x01\x12&\n" +
+	"\fboard_points\x18\x02 \x01(\bH\x01R\vboardPoints\x88\x01\x01\x123\n" +
+	"\x13board_after_minutes\x18\x03 \x01(\rH\x02R\x11boardAfterMinutes\x88\x01\x01B\x13\n" +
+	"\x11_skip_permissionsB\x0f\n" +
+	"\r_board_pointsB\x16\n" +
+	"\x14_board_after_minutes\"\xc0\x01\n" +
 	"\rAgentSettings\x12)\n" +
-	"\x10skip_permissions\x18\x01 \x01(\bR\x0fskipPermissions*\xc4\x01\n" +
+	"\x10skip_permissions\x18\x01 \x01(\bR\x0fskipPermissions\x12&\n" +
+	"\fboard_points\x18\x02 \x01(\bH\x00R\vboardPoints\x88\x01\x01\x123\n" +
+	"\x13board_after_minutes\x18\x03 \x01(\rH\x01R\x11boardAfterMinutes\x88\x01\x01B\x0f\n" +
+	"\r_board_pointsB\x16\n" +
+	"\x14_board_after_minutes*\xc4\x01\n" +
 	"\vAgentStatus\x12\x1c\n" +
 	"\x18AGENT_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15AGENT_STATUS_STARTING\x10\x01\x12\x18\n" +
@@ -1354,7 +1461,7 @@ func file_aven_v1_agents_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_aven_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_aven_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_aven_v1_agents_proto_goTypes = []any{
 	(AgentStatus)(0),                // 0: aven.v1.AgentStatus
 	(AgentSetupWait)(0),             // 1: aven.v1.AgentSetupWait
@@ -1369,13 +1476,14 @@ var file_aven_v1_agents_proto_goTypes = []any{
 	(*StopAgentRequest)(nil),        // 10: aven.v1.StopAgentRequest
 	(*RestartAgentRequest)(nil),     // 11: aven.v1.RestartAgentRequest
 	(*ReportAgentHookRequest)(nil),  // 12: aven.v1.ReportAgentHookRequest
-	(*GetAgentSettingsRequest)(nil), // 13: aven.v1.GetAgentSettingsRequest
-	(*SetAgentSettingsRequest)(nil), // 14: aven.v1.SetAgentSettingsRequest
-	(*AgentSettings)(nil),           // 15: aven.v1.AgentSettings
-	(AgentPermission)(0),            // 16: aven.v1.AgentPermission
+	(*AgentHookReply)(nil),          // 13: aven.v1.AgentHookReply
+	(*GetAgentSettingsRequest)(nil), // 14: aven.v1.GetAgentSettingsRequest
+	(*SetAgentSettingsRequest)(nil), // 15: aven.v1.SetAgentSettingsRequest
+	(*AgentSettings)(nil),           // 16: aven.v1.AgentSettings
+	(AgentPermission)(0),            // 17: aven.v1.AgentPermission
 }
 var file_aven_v1_agents_proto_depIdxs = []int32{
-	16, // 0: aven.v1.AgentKind.permissions:type_name -> aven.v1.AgentPermission
+	17, // 0: aven.v1.AgentKind.permissions:type_name -> aven.v1.AgentPermission
 	2,  // 1: aven.v1.AgentKindList.kinds:type_name -> aven.v1.AgentKind
 	0,  // 2: aven.v1.Agent.status:type_name -> aven.v1.AgentStatus
 	1,  // 3: aven.v1.Agent.setup_wait:type_name -> aven.v1.AgentSetupWait
@@ -1394,14 +1502,15 @@ func file_aven_v1_agents_proto_init() {
 	}
 	file_aven_v1_profiles_proto_init()
 	file_aven_v1_agents_proto_msgTypes[7].OneofWrappers = []any{}
-	file_aven_v1_agents_proto_msgTypes[12].OneofWrappers = []any{}
+	file_aven_v1_agents_proto_msgTypes[13].OneofWrappers = []any{}
+	file_aven_v1_agents_proto_msgTypes[14].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_agents_proto_rawDesc), len(file_aven_v1_agents_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/agents.proto.
  */
 export const file_aven_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKwAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCRItCgtwZXJtaXNzaW9ucxgHIAMoDjIYLmF2ZW4udjEuQWdlbnRQZXJtaXNzaW9uIjIKDUFnZW50S2luZExpc3QSIQoFa2luZHMYASADKAsyEi5hdmVuLnYxLkFnZW50S2luZCIXChVMaXN0QWdlbnRLaW5kc1JlcXVlc3QisgQKBUFnZW50EgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSEwoLd29ya3RyZWVfaWQYAyABKAkSEgoKc2Vzc2lvbl9pZBgEIAEoCRIkCgZzdGF0dXMYBSABKA4yFC5hdmVuLnYxLkFnZW50U3RhdHVzEhUKDXN0YXR1c19kZXRhaWwYBiABKAkSDgoGcHJvbXB0GAcgASgJEhoKEnN0YXJ0ZWRfYXRfdW5peF9tcxgIIAEoAxIaChJ1cGRhdGVkX2F0X3VuaXhfbXMYCSABKAMSFwoPdHJhbnNjcmlwdF9wYXRoGAogASgJEg8KB3Byb2ZpbGUYCyABKAkSDwoHaW5zdGFudBgMIAEoCBILCgNjd2QYDSABKAkSGAoQc2tpcF9wZXJtaXNzaW9ucxgOIAEoCBIZChFydW5uaW5nX3N1YmFnZW50cxgPIAEoDRIMCgRhcmd2GBAgAygJEhYKDmNsaV9zZXNzaW9uX2lkGBEgASgJEhEKCXJlc3VtYWJsZRgSIAEoCBIYChBlbmRlZF9ieV9yZXN0YXJ0GBMgASgIEisKCnNldHVwX3dhaXQYFCABKA4yFy5hdmVuLnYxLkFnZW50U2V0dXBXYWl0EhcKD3BhcmVudF9hZ2VudF9pZBgVIAEoCRIMCgRuYW1lGBYgASgJEg0KBXRpdGxlGBcgASgJEhQKDGxhc3RfbWVzc2FnZRgYIAEoCRIYChBlbmRlZF9vbl9wdXJwb3NlGBkgASgIIkQKFFN0YXJ0QWdlbnROb3dSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBGNvbHMYAiABKA0SDAoEcm93cxgDIAEoDSIrCglBZ2VudExpc3QSHgoGYWdlbnRzGAEgAygLMg4uYXZlbi52MS5BZ2VudCI5ChFMaXN0QWdlbnRzUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIIqMCChFTdGFydEFnZW50UmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRraW5kGAIgASgJEg4KBnByb21wdBgDIAEoCRIMCgRhcmd2GAQgAygJEgwKBGNvbHMYBSABKA0SDAoEcm93cxgGIAEoDRIPCgdwcm9maWxlGAcgASgJEgsKA2N3ZBgIIAEoCRIPCgdpbnN0YW50GAkgASgIEh0KEHNraXBfcGVybWlzc2lvbnMYCiABKAhIAIgBARIXCg9wYXJlbnRfYWdlbnRfaWQYCyABKAkSGQoRcGFyZW50X3Nlc3Npb25faWQYDCABKAkSDAoEa2VlcBgNIAEoCBIMCgRuYW1lGA4gASgJQhMKEV9za2lwX3Blcm1pc3Npb25zIiQKEFN0b3BBZ2VudFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiUwoTUmVzdGFydEFnZW50UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIOCgZyZXN1bWUYAiABKAgSDAoEY29scxgDIAEoDRIMCgRyb3dzGAQgASgNIk8KFlJlcG9ydEFnZW50SG9va1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFZXZlbnQYAiABKAkSFAoMcGF5bG9hZF9qc29uGAMgASgMIhkKF0dldEFnZW50U2V0dGluZ3NSZXF1ZXN0Ik0KF1NldEFnZW50U2V0dGluZ3NSZXF1ZXN0Eh0KEHNraXBfcGVybWlzc2lvbnMYASABKAhIAIgBAUITChFfc2tpcF9wZXJtaXNzaW9ucyIpCg1BZ2VudFNldHRpbmdzEhgKEHNraXBfcGVybWlzc2lvbnMYASABKAgqxAEKC0FnZW50U3RhdHVzEhwKGEFHRU5UX1NUQVRVU19VTlNQRUNJRklFRBAAEhkKFUFHRU5UX1NUQVRVU19TVEFSVElORxABEhgKFEFHRU5UX1NUQVRVU19XT1JLSU5HEAISHAoYQUdFTlRfU1RBVFVTX05FRURTX0lOUFVUEAMSFQoRQUdFTlRfU1RBVFVTX0lETEUQBBIVChFBR0VOVF9TVEFUVVNfRE9ORRAFEhYKEkFHRU5UX1NUQVRVU19FUlJPUhAGKm0KDkFnZW50U2V0dXBXYWl0EiAKHEFHRU5UX1NFVFVQX1dBSVRfVU5TUEVDSUZJRUQQABIcChhBR0VOVF9TRVRVUF9XQUlUX1dBSVRJTkcQARIbChdBR0VOVF9TRVRVUF9XQUlUX0ZBSUxFRBACQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_profiles]);
+  fileDesc("ChRhdmVuL3YxL2FnZW50cy5wcm90bxIHYXZlbi52MSKwAQoJQWdlbnRLaW5kEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdjb21tYW5kGAMgASgJEhEKCWluc3RhbGxlZBgEIAEoCBIPCgd2ZXJzaW9uGAUgASgJEh0KFXNraXBfcGVybWlzc2lvbnNfZmxhZxgGIAEoCRItCgtwZXJtaXNzaW9ucxgHIAMoDjIYLmF2ZW4udjEuQWdlbnRQZXJtaXNzaW9uIjIKDUFnZW50S2luZExpc3QSIQoFa2luZHMYASADKAsyEi5hdmVuLnYxLkFnZW50S2luZCIXChVMaXN0QWdlbnRLaW5kc1JlcXVlc3QisgQKBUFnZW50EgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSEwoLd29ya3RyZWVfaWQYAyABKAkSEgoKc2Vzc2lvbl9pZBgEIAEoCRIkCgZzdGF0dXMYBSABKA4yFC5hdmVuLnYxLkFnZW50U3RhdHVzEhUKDXN0YXR1c19kZXRhaWwYBiABKAkSDgoGcHJvbXB0GAcgASgJEhoKEnN0YXJ0ZWRfYXRfdW5peF9tcxgIIAEoAxIaChJ1cGRhdGVkX2F0X3VuaXhfbXMYCSABKAMSFwoPdHJhbnNjcmlwdF9wYXRoGAogASgJEg8KB3Byb2ZpbGUYCyABKAkSDwoHaW5zdGFudBgMIAEoCBILCgNjd2QYDSABKAkSGAoQc2tpcF9wZXJtaXNzaW9ucxgOIAEoCBIZChFydW5uaW5nX3N1YmFnZW50cxgPIAEoDRIMCgRhcmd2GBAgAygJEhYKDmNsaV9zZXNzaW9uX2lkGBEgASgJEhEKCXJlc3VtYWJsZRgSIAEoCBIYChBlbmRlZF9ieV9yZXN0YXJ0GBMgASgIEisKCnNldHVwX3dhaXQYFCABKA4yFy5hdmVuLnYxLkFnZW50U2V0dXBXYWl0EhcKD3BhcmVudF9hZ2VudF9pZBgVIAEoCRIMCgRuYW1lGBYgASgJEg0KBXRpdGxlGBcgASgJEhQKDGxhc3RfbWVzc2FnZRgYIAEoCRIYChBlbmRlZF9vbl9wdXJwb3NlGBkgASgIIkQKFFN0YXJ0QWdlbnROb3dSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEgwKBGNvbHMYAiABKA0SDAoEcm93cxgDIAEoDSIrCglBZ2VudExpc3QSHgoGYWdlbnRzGAEgAygLMg4uYXZlbi52MS5BZ2VudCI5ChFMaXN0QWdlbnRzUmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIPCgdpbnN0YW50GAIgASgIIqMCChFTdGFydEFnZW50UmVxdWVzdBITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRraW5kGAIgASgJEg4KBnByb21wdBgDIAEoCRIMCgRhcmd2GAQgAygJEgwKBGNvbHMYBSABKA0SDAoEcm93cxgGIAEoDRIPCgdwcm9maWxlGAcgASgJEgsKA2N3ZBgIIAEoCRIPCgdpbnN0YW50GAkgASgIEh0KEHNraXBfcGVybWlzc2lvbnMYCiABKAhIAIgBARIXCg9wYXJlbnRfYWdlbnRfaWQYCyABKAkSGQoRcGFyZW50X3Nlc3Npb25faWQYDCABKAkSDAoEa2VlcBgNIAEoCBIMCgRuYW1lGA4gASgJQhMKEV9za2lwX3Blcm1pc3Npb25zIiQKEFN0b3BBZ2VudFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiUwoTUmVzdGFydEFnZW50UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIOCgZyZXN1bWUYAiABKAgSDAoEY29scxgDIAEoDRIMCgRyb3dzGAQgASgNImYKFlJlcG9ydEFnZW50SG9va1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFZXZlbnQYAiABKAkSFAoMcGF5bG9hZF9qc29uGAMgASgMEhUKDWFjY2VwdHNfcmVwbHkYBCABKAgiJQoOQWdlbnRIb29rUmVwbHkSEwoLb3V0cHV0X2pzb24YASABKAwiGQoXR2V0QWdlbnRTZXR0aW5nc1JlcXVlc3QiswEKF1NldEFnZW50U2V0dGluZ3NSZXF1ZXN0Eh0KEHNraXBfcGVybWlzc2lvbnMYASABKAhIAIgBARIZCgxib2FyZF9wb2ludHMYAiABKAhIAYgBARIgChNib2FyZF9hZnRlcl9taW51dGVzGAMgASgNSAKIAQFCEwoRX3NraXBfcGVybWlzc2lvbnNCDwoNX2JvYXJkX3BvaW50c0IWChRfYm9hcmRfYWZ0ZXJfbWludXRlcyKPAQoNQWdlbnRTZXR0aW5ncxIYChBza2lwX3Blcm1pc3Npb25zGAEgASgIEhkKDGJvYXJkX3BvaW50cxgCIAEoCEgAiAEBEiAKE2JvYXJkX2FmdGVyX21pbnV0ZXMYAyABKA1IAYgBAUIPCg1fYm9hcmRfcG9pbnRzQhYKFF9ib2FyZF9hZnRlcl9taW51dGVzKsQBCgtBZ2VudFN0YXR1cxIcChhBR0VOVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIZChVBR0VOVF9TVEFUVVNfU1RBUlRJTkcQARIYChRBR0VOVF9TVEFUVVNfV09SS0lORxACEhwKGEFHRU5UX1NUQVRVU19ORUVEU19JTlBVVBADEhUKEUFHRU5UX1NUQVRVU19JRExFEAQSFQoRQUdFTlRfU1RBVFVTX0RPTkUQBRIWChJBR0VOVF9TVEFUVVNfRVJST1IQBiptCg5BZ2VudFNldHVwV2FpdBIgChxBR0VOVF9TRVRVUF9XQUlUX1VOU1BFQ0lGSUVEEAASHAoYQUdFTlRfU0VUVVBfV0FJVF9XQUlUSU5HEAESGwoXQUdFTlRfU0VUVVBfV0FJVF9GQUlMRUQQAkI1WjNnaXRodWIuY29tL3RpZW5udDIzNS9hdmVuL2RhZW1vbi9nZW4vYXZlbi92MTthdmVudjFiBnByb3RvMw", [file_aven_v1_profiles]);
 
 /**
  * An agent CLI the daemon knows how to run, e.g. "claude-code", "codex".
@@ -570,6 +570,14 @@ export type ReportAgentHookRequest = Message<"aven.v1.ReportAgentHookRequest"> &
    * @generated from field: bytes payload_json = 3;
    */
   payloadJson: Uint8Array;
+
+  /**
+   * The caller prints an agent_hook_reply for the CLI to act on. Unset
+   * (an older `avend hook`): the daemon only records the event.
+   *
+   * @generated from field: bool accepts_reply = 4;
+   */
+  acceptsReply: boolean;
 };
 
 /**
@@ -578,6 +586,28 @@ export type ReportAgentHookRequest = Message<"aven.v1.ReportAgentHookRequest"> &
  */
 export const ReportAgentHookRequestSchema: GenMessage<ReportAgentHookRequest> = /*@__PURE__*/
   messageDesc(file_aven_v1_agents, 10);
+
+/**
+ * Answers report_agent_hook when Aven has something to tell the agent
+ * (docs/board.md, "From the chats"); most hooks are answered with ok.
+ *
+ * @generated from message aven.v1.AgentHookReply
+ */
+export type AgentHookReply = Message<"aven.v1.AgentHookReply"> & {
+  /**
+   * Claude Code's hook output JSON, for the hook's stdout.
+   *
+   * @generated from field: bytes output_json = 1;
+   */
+  outputJson: Uint8Array;
+};
+
+/**
+ * Describes the message aven.v1.AgentHookReply.
+ * Use `create(AgentHookReplySchema)` to create a new message.
+ */
+export const AgentHookReplySchema: GenMessage<AgentHookReply> = /*@__PURE__*/
+  messageDesc(file_aven_v1_agents, 11);
 
 /**
  * Per-machine agent settings, kept by that machine's daemon.
@@ -592,7 +622,7 @@ export type GetAgentSettingsRequest = Message<"aven.v1.GetAgentSettingsRequest">
  * Use `create(GetAgentSettingsRequestSchema)` to create a new message.
  */
 export const GetAgentSettingsRequestSchema: GenMessage<GetAgentSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 11);
+  messageDesc(file_aven_v1_agents, 12);
 
 /**
  * @generated from message aven.v1.SetAgentSettingsRequest
@@ -604,6 +634,18 @@ export type SetAgentSettingsRequest = Message<"aven.v1.SetAgentSettingsRequest">
    * @generated from field: optional bool skip_permissions = 1;
    */
   skipPermissions?: boolean | undefined;
+
+  /**
+   * @generated from field: optional bool board_points = 2;
+   */
+  boardPoints?: boolean | undefined;
+
+  /**
+   * 1 to 1440.
+   *
+   * @generated from field: optional uint32 board_after_minutes = 3;
+   */
+  boardAfterMinutes?: number | undefined;
 };
 
 /**
@@ -611,7 +653,7 @@ export type SetAgentSettingsRequest = Message<"aven.v1.SetAgentSettingsRequest">
  * Use `create(SetAgentSettingsRequestSchema)` to create a new message.
  */
 export const SetAgentSettingsRequestSchema: GenMessage<SetAgentSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 12);
+  messageDesc(file_aven_v1_agents, 13);
 
 /**
  * @generated from message aven.v1.AgentSettings
@@ -624,6 +666,23 @@ export type AgentSettings = Message<"aven.v1.AgentSettings"> & {
    * @generated from field: bool skip_permissions = 1;
    */
   skipPermissions: boolean;
+
+  /**
+   * What a Claude Code reply leaves the user to answer or do goes on the
+   * board when the user does not write in that chat for board_after_minutes
+   * (docs/board.md). Default true. Unset: an older daemon, which has no such
+   * setting.
+   *
+   * @generated from field: optional bool board_points = 2;
+   */
+  boardPoints?: boolean | undefined;
+
+  /**
+   * Default 15.
+   *
+   * @generated from field: optional uint32 board_after_minutes = 3;
+   */
+  boardAfterMinutes?: number | undefined;
 };
 
 /**
@@ -631,7 +690,7 @@ export type AgentSettings = Message<"aven.v1.AgentSettings"> & {
  * Use `create(AgentSettingsSchema)` to create a new message.
  */
 export const AgentSettingsSchema: GenMessage<AgentSettings> = /*@__PURE__*/
-  messageDesc(file_aven_v1_agents, 13);
+  messageDesc(file_aven_v1_agents, 14);
 
 /**
  * @generated from enum aven.v1.AgentStatus

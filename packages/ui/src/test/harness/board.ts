@@ -18,7 +18,7 @@ export function seedBoard(d: FakeDaemon): void {
   const add = (i: Parameters<FakeDaemon["addBoardItem"]>[0]) => d.addBoardItem({ projectId: aven.id, ...i });
   const { DECISION, QUESTION, FOLLOW_UP } = BoardItemKind;
   add({ kind: DECISION, title: "Approve the board mock-up?", priority: BoardPriority.P1, blocks: "orchestrator", blocksAgentId: lead.id, source: from(lead), createdAtUnixMs: ago(2) });
-  add({
+  const upgrade = add({
     kind: DECISION,
     title: "Upgrade the build box to v0.5.81?",
     body: "Five fixes wait for it: chat sync, the gzip change, two terminal fixes and the usage poller.\n\nThe upgrade restarts the daemon. Running agents stay in their terminals and reconnect; a chat that is in the middle of a reply loses the last few lines on screen and shows them again after a reload.\n\nNothing else has to stop.",
@@ -26,6 +26,15 @@ export function seedBoard(d: FakeDaemon): void {
     source: from(lead),
     createdAtUnixMs: ago(1500),
   });
+  add({ kind: QUESTION, title: "Can we upgrade the daemon now?", duplicateOf: upgrade.id, source: from(gzip), createdAtUnixMs: ago(1440) });
+  add({
+    kind: QUESTION,
+    title: "Keep the old login endpoint?",
+    source: from(sync),
+    merged: [{ itemId: "itm_merged", title: "Remove /login v1?", source: from(gzip) }],
+    createdAtUnixMs: ago(300),
+  });
+  add({ kind: QUESTION, title: "Remove /login v1?", source: from(gzip), closedAtUnixMs: ago(200), closedBy: BoardClosedBy.USER, resolution: "Merged into “Keep the old login endpoint?”", mergedInto: "itm_x" });
   add({ kind: QUESTION, title: "Do you want the noVNC browser view back?", priority: BoardPriority.P3, source: { kind: BoardSourceKind.AGENT_CHAT, label: "browser-view", agentId: "agt_gone" }, createdAtUnixMs: ago(1600) });
   add({ title: "Try macOS notifications: allow, Send a test, click a banner", columnId: "col_mac", source: { kind: BoardSourceKind.MANUAL }, prioritySetByUser: true, createdAtUnixMs: ago(4400) });
   add({ kind: QUESTION, title: "Did the phone load faster after v0.5.80?", columnId: "col_mac", source: from(gzip), createdAtUnixMs: ago(3000), answer: "Yes, about twice as fast on 4G.", answeredAtUnixMs: ago(5), answerSent: true, answerToAgentId: gzip.id, answerToLabel: gzip.title });

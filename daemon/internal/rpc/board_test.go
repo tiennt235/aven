@@ -53,6 +53,16 @@ func (p *boardProjects) ListWorktrees(context.Context, *avenv1.ListWorktreesRequ
 	defer p.mu.Unlock()
 	return append([]*avenv1.Worktree(nil), p.wts...), nil
 }
+func (p *boardProjects) ProjectOf(_ context.Context, id string) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, wt := range p.wts {
+		if wt.Id == id {
+			return wt.ProjectId, nil
+		}
+	}
+	return "", fmt.Errorf("no worktree %q", id)
+}
 func (p *boardProjects) CreateWorktree(_ context.Context, r *avenv1.CreateWorktreeRequest) (*avenv1.Worktree, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -68,6 +78,7 @@ type boardChat struct {
 	mu    sync.Mutex
 	sent  []string
 	draft bool
+	msgs  []*avenv1.ChatMessage
 }
 
 func (c *boardChat) Send(_ context.Context, id, text string, _ []string) error {
@@ -77,6 +88,11 @@ func (c *boardChat) Send(_ context.Context, id, text string, _ []string) error {
 	return nil
 }
 func (c *boardChat) Read(context.Context, string, int, int) (*avenv1.AgentChat, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.msgs != nil {
+		return &avenv1.AgentChat{Messages: c.msgs}, nil
+	}
 	return &avenv1.AgentChat{Messages: []*avenv1.ChatMessage{{Index: 41}}}, nil
 }
 func (c *boardChat) UserInput(string) (time.Time, bool, error) {
@@ -492,4 +508,162 @@ func TestBoardGitHubEvents(t *testing.T) {
 
 	f.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_ProjectRemoved{ProjectRemoved: "prj_1"}})
 	f.until("project removed", func() bool { return len(f.list(nil).GetBoards()) == 0 })
+}
+
+func (f *boardFixture) merge(id string) *avenv1.ServerFrame {
+	return f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_MergeBoardItem{MergeBoardItem: &avenv1.MergeBoardItemRequest{ItemId: id}}})
+}
+
+// Two agents ask the same: merged, both sources stay, both get the answer,
+// either may close it; moving the merged one out of Done undoes it.
+func TestBoardMergeDuplicates(t *testing.T) {
+	agent := func(id string) *avenv1.Agent {
+		return &avenv1.Agent{Id: id, Kind: "claude-code", Name: "worker " + id, WorktreeId: "wt_1", SessionId: "ses_" + id, Status: idle}
+	}
+	f := newBoard(t, agent("agt_a"), agent("agt_b"), agent("agt_c"))
+	ctx := context.Background()
+	as := func(id string) board.Caller {
+		return board.Caller{AgentID: id, SessionID: "ses_" + id, WorktreeID: "wt_1"}
+	}
+	add := func(id, title, dup string) *avenv1.BoardItem {
+		t.Helper()
+		it, err := f.s.Add(ctx, as(id), &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: decision, Title: title, DuplicateOf: dup})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return it
+	}
+	first := f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: "Upgrade the build box?", Kind: decision})
+	b := add("agt_b", "Can we upgrade now?", first.Id)
+	c := add("agt_c", "Upgrade ok?", b.Id)
+	if b.DuplicateOf != first.Id || c.DuplicateOf != first.Id {
+		t.Fatalf("a duplicate of a duplicate names the first: %q %q", b.DuplicateOf, c.DuplicateOf)
+	}
+	if _, err := f.s.Add(ctx, as("agt_b"), &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: action, Title: "x", DuplicateOf: "itm_nope"}); err == nil {
+		t.Fatal("a duplicate of nothing was added")
+	}
+	f.code(f.merge(first.Id), avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION)
+
+	kept := f.ok(f.merge(b.Id)).GetBoardItem()
+	if kept.Id != first.Id || kept.Title != "Upgrade the build box?" || len(kept.Merged) != 1 || kept.Merged[0].Source.AgentId != "agt_b" || kept.BlocksAgentId != "agt_b" {
+		t.Fatalf("kept = %v", kept)
+	}
+	if got := f.byID(b.Id); got.MergedInto != first.Id || got.ClosedAtUnixMs == 0 {
+		t.Fatalf("merged = %v", got)
+	}
+	f.code(f.merge(b.Id), avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION)
+	// The agent repeating its point gets the item it went into.
+	if again := add("agt_b", "can we upgrade NOW?", ""); again.Id != first.Id {
+		t.Fatalf("repeated = %v", again)
+	}
+
+	// Undo, then again.
+	if got := f.ok(f.update(&avenv1.UpdateBoardItemRequest{ItemId: b.Id, ColumnId: proto.String("")})).GetBoardItem(); got.MergedInto != "" || got.ClosedAtUnixMs != 0 || got.DuplicateOf != first.Id {
+		t.Fatalf("undone = %v", got)
+	}
+	if got := f.byID(first.Id); len(got.Merged) != 0 || got.Blocks != "" || got.BlocksAgentId != "" {
+		t.Fatalf("first after undo = %v", got)
+	}
+	f.ok(f.merge(b.Id))
+	f.ok(f.merge(c.Id))
+
+	own, err := f.s.OpenItems(ctx, agent("agt_c"))
+	if err != nil || len(own) != 1 || own[0].Id != first.Id {
+		t.Fatalf("open items of agt_c = %v, %v", own, err)
+	}
+	if own, _ = f.s.OpenItems(ctx, agent("agt_a")); len(own) != 0 {
+		t.Fatalf("open items of agt_a = %v", own)
+	}
+
+	// The user's own item blocks agt_b since the merge: both hear the answer.
+	f.ok(f.answer(first.Id, "Tonight"))
+	f.until("both answers", func() bool { return f.byID(c.Id).AnswerSent && f.byID(first.Id).AnswerSent })
+	sent := strings.Join(f.chat.took(), "\n---\n")
+	if !strings.Contains(sent, "agt_b: Answer from the board to \"Upgrade the build box?\"") || !strings.Contains(sent, "agt_c: Answer from the board to \"Upgrade ok?\"") ||
+		strings.Count(sent, "Tonight") != 2 || strings.Contains(sent, "board close "+c.Id) {
+		t.Fatalf("sent = %s", sent)
+	}
+	if _, err := f.s.Close(ctx, as("agt_a"), &avenv1.CloseBoardItemRequest{ItemId: first.Id}); err == nil {
+		t.Fatal("a stranger closed it")
+	}
+	if got, err := f.s.Close(ctx, as("agt_c"), &avenv1.CloseBoardItemRequest{ItemId: first.Id}); err != nil || got.Resolution != "Tonight" {
+		t.Fatalf("closed = %v, %v", got, err)
+	}
+}
+
+// Keep both clears the hint; items on two boards do not merge.
+func TestBoardKeepBoth(t *testing.T) {
+	f := newBoard(t)
+	first := f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: "A"})
+	dup := f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: "B", DuplicateOf: first.Id})
+	if got := f.ok(f.update(&avenv1.UpdateBoardItemRequest{ItemId: dup.Id, DuplicateOf: proto.String("")})).GetBoardItem(); got.DuplicateOf != "" {
+		t.Fatalf("kept both = %v", got)
+	}
+	other := f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_2", Title: "C", DuplicateOf: first.Id})
+	f.code(f.merge(other.Id), avenv1.ErrorCode_ERROR_CODE_FAILED_PRECONDITION)
+}
+
+// Points replies left the user are filed once the user has been away long
+// enough, also after a restart of the daemon.
+func TestBoardFilesPoints(t *testing.T) {
+	f := newBoard(t, &avenv1.Agent{Id: "agt_1", Kind: "claude-code", Name: "web-gzip", WorktreeId: "wt_1", SessionId: "ses_1", Status: idle},
+		&avenv1.Agent{Id: "agt_2", Kind: "claude-code", WorktreeId: "wt_1", SessionId: "ses_2", Status: idle})
+	reply := "The cache is off.\n\nShould I turn it on?"
+	f.chat.msgs = []*avenv1.ChatMessage{{Index: 6, Text: "go"}, {Index: 7, Text: reply}, {Index: 8, Text: "CI passed"}}
+	ctx, now, after, on := context.Background(), time.Now(), 15*time.Minute, true
+	open := func() *board.Service {
+		s, err := board.New(ctx, f.db, f.bus, board.Options{Agents: f.ag, Projects: f.proj, Terminals: f.chat, Chat: f.chat, GitHub: boardGitHub{},
+			Now: func() time.Time { return now }, PointsAfter: func(context.Context) (time.Duration, bool) { return after, on }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	ask := func(title string) *avenv1.AddBoardItemRequest {
+		return &avenv1.AddBoardItemRequest{Kind: avenv1.BoardItemKind_BOARD_ITEM_KIND_QUESTION, Title: title, Body: "I recommend it."}
+	}
+	items := func(s *board.Service) []*avenv1.BoardItem {
+		t.Helper()
+		s.FilePoints(ctx)
+		return f.list(proto.String("prj_1")).Items
+	}
+	s := open()
+	s.NotePoint(ctx, "agt_1", ask("Turn the cache on?"), reply)
+	s.NotePoint(ctx, "agt_2", ask("Answered in the chat"), "x")
+	s.DropPoint(ctx, "agt_2")
+	now = now.Add(14 * time.Minute)
+	if got := items(s); len(got) != 0 {
+		t.Fatalf("early: %v", got)
+	}
+	// A reply to an automatic prompt replaces the point, not its time.
+	s.NotePoint(ctx, "agt_1", ask("Should I turn it on?"), reply)
+	now = now.Add(time.Minute)
+	s = open()
+	got := items(s)
+	if len(got) != 1 || got[0].Title != "Should I turn it on?" || got[0].Body == "" || got[0].Blocks != "web-gzip" || got[0].Source.GetAgentId() != "agt_1" || got[0].Source.GetMessageIndex() != 7 {
+		t.Fatalf("filed %v", got)
+	}
+	if got := items(s); len(got) != 1 {
+		t.Fatalf("filed twice: %v", got)
+	}
+
+	// Dropped: the agent added an item itself, its chat was closed, or the
+	// setting is off.
+	s.NotePoint(ctx, "agt_1", ask("one"), "x")
+	if _, err := s.Add(ctx, board.Caller{AgentID: "agt_1", SessionID: "ses_1", WorktreeID: "wt_1"}, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: "Own words"}); err != nil {
+		t.Fatal(err)
+	}
+	s.NotePoint(ctx, "agt_2", ask("two"), "x")
+	f.ag.set(f.bus, &avenv1.Agent{Id: "agt_2", Kind: "claude-code", WorktreeId: "wt_1", SessionId: "ses_2", Status: ended})
+	now = now.Add(time.Hour)
+	if got := items(s); len(got) != 2 {
+		t.Fatalf("dropped ones filed: %v", got)
+	}
+	s.NotePoint(ctx, "agt_1", ask("three"), "x")
+	now, on = now.Add(time.Hour), false
+	items(s)
+	on = true
+	if got := items(s); len(got) != 2 {
+		t.Fatalf("filed though off: %v", got)
+	}
 }

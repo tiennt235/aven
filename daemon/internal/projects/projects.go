@@ -298,6 +298,17 @@ func (s *Service) WorktreePath(ctx context.Context, worktreeID string) (string, 
 	return path, nil
 }
 
+// ProjectOf returns the project id of a worktree, or ErrNotFound, without
+// asking git.
+func (s *Service) ProjectOf(ctx context.Context, worktreeID string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT project_id FROM worktrees WHERE id = ?`, worktreeID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
+}
+
 // ---- projects ----
 
 // ListProjects returns all projects, oldest first.

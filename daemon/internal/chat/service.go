@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/files"
 	"github.com/tiennt235/aven/daemon/internal/paths"
@@ -62,6 +64,9 @@ type Options struct {
 	// ContextWindow gives the context window Claude Code's statusLine
 	// reported for one of its sessions (by session id), 0 when none did.
 	ContextWindow func(claudeSession string) uint64
+	// ReaderIdle is how long a transcript stays read after its last use.
+	// Default 2h.
+	ReaderIdle time.Duration
 }
 
 const (
@@ -73,7 +78,8 @@ const (
 )
 
 // Service serves watch_agent_chat and read_agent_chat. Watches of one
-// transcript share one Reader, so a phone and the Mac read it once.
+// transcript share one Reader, so a phone and the Mac read it once; it is
+// kept for a while after the last one (readerIdle).
 type Service struct {
 	agents Agents
 	terms  Terminals
@@ -95,10 +101,20 @@ type Service struct {
 type shared struct {
 	r    *Reader
 	refs int
+	idle time.Time // when the last user released it
 }
 
+const (
+	// readerIdle is how long a transcript's reader is kept once nothing
+	// uses it, and maxIdleReaders how many: a chat shown again then reads
+	// what was added, not the whole file. A reader holds about 20 MB for a
+	// transcript of hundreds of MB.
+	readerIdle     = 2 * time.Hour
+	maxIdleReaders = 16
+)
+
 // New returns the service; bus gives agent changes.
-func New(agents Agents, terms Terminals, bus *events.Bus, opts Options) *Service {
+func New(ags Agents, terms Terminals, bus *events.Bus, opts Options) *Service {
 	if opts.Poll <= 0 {
 		opts.Poll = 300 * time.Millisecond
 	}
@@ -116,7 +132,10 @@ func New(agents Agents, terms Terminals, bus *events.Bus, opts Options) *Service
 	if opts.ModeStep <= 0 {
 		opts.ModeStep = 400 * time.Millisecond
 	}
-	return &Service{agents: agents, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}, overrides: map[string]override{}, aliases: map[string]string{},
+	if opts.ReaderIdle <= 0 {
+		opts.ReaderIdle = readerIdle
+	}
+	return &Service{agents: ags, terms: terms, bus: bus, opts: opts, readers: map[string]*shared{}, overrides: map[string]override{}, aliases: map[string]string{},
 		panels: map[string][]*avenv1.ChatPanel{}, panelRev: map[string]uint64{}, panelBusy: map[string]bool{}}
 }
 
@@ -225,8 +244,37 @@ func (s *Service) release(path string) {
 	defer s.mu.Unlock()
 	if sh := s.readers[path]; sh != nil {
 		if sh.refs--; sh.refs <= 0 {
-			delete(s.readers, path)
+			sh.refs, sh.idle = 0, time.Now()
+			s.dropIdleLocked()
+			time.AfterFunc(s.opts.ReaderIdle+time.Second, func() {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				s.dropIdleLocked()
+			})
 		}
+	}
+}
+
+// dropIdleLocked forgets the readers unused for ReaderIdle, and the longest
+// unused over maxIdleReaders.
+func (s *Service) dropIdleLocked() {
+	var idle []string
+	for p, sh := range s.readers {
+		if sh.refs > 0 {
+			continue
+		}
+		if time.Since(sh.idle) >= s.opts.ReaderIdle {
+			delete(s.readers, p)
+			continue
+		}
+		idle = append(idle, p)
+	}
+	if len(idle) <= maxIdleReaders {
+		return
+	}
+	slices.SortFunc(idle, func(a, b string) int { return s.readers[a].idle.Compare(s.readers[b].idle) })
+	for _, p := range idle[:len(idle)-maxIdleReaders] {
+		delete(s.readers, p)
 	}
 }
 
@@ -286,11 +334,16 @@ type watch struct {
 	screenAt   time.Time
 	optionsFor string // status detail the options were read for
 	taken      takenBack
+	emptyAt    time.Time // when the screen was last read for an empty input line
+	empties    int       // reads in a row that showed one
 }
 
 // Watch streams agentID's chat to send until ctx is done or the agent is
 // removed.
 func (s *Service) Watch(ctx context.Context, agentID string, limit int, send func(*avenv1.AgentChat) error) error {
+	// Subscribed before the agent is read: a change between the two (a new
+	// transcript after /clear) would otherwise be missed for good.
+	evs := s.bus.Subscribe(ctx)
 	a, err := s.agent(ctx, agentID)
 	if err != nil {
 		return err
@@ -300,7 +353,6 @@ func (s *Service) Watch(ctx context.Context, agentID string, limit int, send fun
 	}
 	w := &watch{s: s, a: a, limit: min(limit, maxLimit), send: send}
 	defer w.close()
-	evs := s.bus.Subscribe(ctx)
 	if err := w.step(true); err != nil {
 		return err
 	}
@@ -312,16 +364,16 @@ func (s *Service) Watch(ctx context.Context, agentID string, limit int, send fun
 			return ctx.Err()
 		case e, ok := <-evs:
 			if !ok {
-				// Fell behind the bus: read the agent and subscribe again.
+				// Fell behind the bus: subscribe again, then read the agent.
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
+				evs = s.bus.Subscribe(ctx)
 				a, err := s.agents.Get(ctx, agentID)
 				if err != nil {
 					return err
 				}
 				w.a = a
-				evs = s.bus.Subscribe(ctx)
 				break
 			}
 			switch k := e.GetKind().(type) {
@@ -448,7 +500,7 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 	st.SkipPermissionsUnavailable = a.GetKind() == kindClaude && !skipAvailable(a, st.PermissionMode)
 	if live && w.s.terms != nil {
 		if _, draft, err := w.s.terms.UserInput(a.GetSessionId()); err == nil {
-			st.Draft = draft
+			st.Draft = draft && !w.draftGone(a.GetSessionId())
 		}
 	}
 	w.takenBack(st)
@@ -469,6 +521,36 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 		w.options, w.optionsFor = nil, ""
 	}
 	return st
+}
+
+// draftGone checks a pending draft against the screen: text deleted with
+// Backspace, Esc or Ctrl-W leaves no trace in what was typed, and the chat
+// would say for good that the terminal holds unsent text. Two reads of an
+// empty input line, with nothing typed since, clear it.
+func (w *watch) draftGone(session string) bool {
+	if w.a.GetKind() != kindClaude || w.a.GetStatus() == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT || time.Since(w.emptyAt) < w.s.opts.ScreenEvery {
+		return false
+	}
+	w.emptyAt = time.Now()
+	typed, _, err := w.s.terms.UserInput(session)
+	if err != nil || time.Since(typed) < w.s.opts.ScreenEvery {
+		w.empties = 0
+		return false
+	}
+	sc, err := w.s.terms.Screen(session, 0)
+	if err != nil || !agents.InputEmpty(sc.Text) {
+		w.empties = 0
+		return false
+	}
+	if w.empties++; w.empties < 2 {
+		return false
+	}
+	w.empties = 0
+	if at, _, err := w.s.terms.UserInput(session); err != nil || !at.Equal(typed) {
+		return false
+	}
+	w.s.terms.ClearDraft(session)
+	return true
 }
 
 const (

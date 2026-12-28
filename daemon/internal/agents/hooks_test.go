@@ -133,6 +133,7 @@ func TestRunHookUpdatesAgent(t *testing.T) {
 func TestRunHookOutsideAven(t *testing.T) {
 	t.Setenv("AVEN_AGENT_ID", "")
 	t.Setenv("AVEN_SOCKET", "")
+	t.Setenv(spoolEnv, "") // run from an Aven terminal, it names the real spool
 	if err := RunHook([]string{"Stop"}); err != nil {
 		t.Fatalf("no env: %v", err)
 	}

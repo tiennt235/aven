@@ -68,7 +68,8 @@ const maxDetail = 300
 //
 // Claude Code events (registered in claudeHookEvents):
 //   - SessionStart: IDLE once the CLI is up; resets the sub-agent count.
-//   - UserPromptSubmit, PreToolUse: WORKING (clears any detail).
+//   - UserPromptSubmit, PreToolUse: WORKING (clears any detail). A prompt
+//     also names the transcript, in case SessionStart's report was lost.
 //   - PostToolUseFailure: still WORKING, the tool's error as detail.
 //   - Notification, PermissionRequest, Elicitation: NEEDS_INPUT, with what
 //     it asks as detail ("Allow Bash: pnpm test", the question). The idle
@@ -135,6 +136,14 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 			}
 		case "UserPromptSubmit", "PreToolUse":
 			set(avenv1.AgentStatus_AGENT_STATUS_WORKING, "")
+			if event == "UserPromptSubmit" && p.TranscriptPath != "" && p.TranscriptPath != a.TranscriptPath {
+				// The SessionStart that named it was lost (its report timed
+				// out): without this the chat stays on the old transcript.
+				a.TranscriptPath = p.TranscriptPath
+				if p.SessionID != "" {
+					a.CliSessionId = p.SessionID
+				}
+			}
 			if a.Title == "" {
 				a.Title = promptTitle(p.Prompt)
 			}

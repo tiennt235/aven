@@ -39,6 +39,15 @@ and Telegram are clients of the same terminal.
   (default `~/.codex/sessions`). Codex names no file to Aven, so the daemon
   takes the first rollout in the agent's cwd that started at or after the
   agent (10 s slack).
+  A transcript is read whole once, then only what is added
+  (`chat/reader.go`; the first read decodes on every core with image data
+  cut out, `chat/decode.go`). The daemon keeps it for 2 h after the last
+  client stops watching (16 transcripts at most), so a chat shown again or a
+  machine that reconnects gets its first frame at once. One frame holds at
+  most 4 MB of messages.
+- **What the chat has later than the terminal**, by the CLI's design: a
+  reply shows when Claude Code writes the finished block, not as it streams;
+  a message queued while it works shows when the turn takes it in.
 - **Writing** is `write_session` with `submit` (`sessions.Manager.Submit`:
   text, a pause, Enter), into the same terminal. What is typed in the Mac's
   terminal shows up in the chat once the CLI records it.
@@ -150,6 +159,10 @@ gives no links. See DESIGN.md, File links.
   into the chat (see "Panels in the chat"). Both are disabled while the agent works, a prompt is
   open or the terminal holds a draft. Before the first reply it says
   "Context use shows after the agent's next reply."
+- **A draft in the terminal** is known from what was typed there. Text
+  deleted again leaves no trace in that, so while Claude Code's draft is
+  pending the daemon looks at its input line on screen; empty twice in a row
+  (1 s apart, nothing typed since) means no draft.
 
 ## Slash commands
 
@@ -164,7 +177,7 @@ custom commands and skills are prompts):
 | Output | `/context`, `/add-dir`, `/diff`, `/copy`, `/rename`, `/recap` | a `local_command` record and its stdout | sent; a command row with the output (`/context`: its markdown tables, details folded) |
 | Panel, read-only (`snapshot`) | `/usage`, `/cost`, `/status`, `/stats`, `/help` | nothing: a panel on the terminal screen waits for keys | not sent as text: the daemon opens it, copies it from the screen and closes it (`run_agent_chat_panel`); a command row with the panel's text (see "Panels in the chat") |
 | Panel, interactive | `/config`, `/mcp`, `/permissions`, `/hooks`, `/memory`, `/login`, `/plugin`, `/agents`, `/resume` without a session | nothing: an interactive panel on the terminal screen waits for keys | sent, then the pane switches to the terminal, and the chat says "/config opened in the terminal · Esc there closes it" with Show terminal and Dismiss |
-| Session | `/clear`, `/compact`, `/exit`, `/branch`, `/fork` | `/clear` starts a new transcript (the SessionStart hook moves the agent to it, the chat follows with `replace`); `/compact` writes a compaction | sent; `/compact` shows as the compaction divider |
+| Session | `/clear`, `/compact`, `/exit`, `/branch`, `/fork` | `/clear` starts a new transcript (the SessionStart hook moves the agent to it, or the next prompt's when that one was lost, the chat follows with `replace`); `/compact` writes a compaction | sent; `/compact` shows as the compaction divider |
 
 Aven answers two itself instead of typing them (Claude Code agents):
 `/model` and `/effort` without arguments open the model and effort popover

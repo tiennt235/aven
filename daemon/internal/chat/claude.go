@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"bytes"
 	"encoding/json"
 	"regexp"
 	"strconv"
@@ -171,21 +170,16 @@ var (
 	statusRE      = regexp.MustCompile(`(?s)<status>(.*?)</status>`)
 )
 
-func (r *Reader) claudeLine(line []byte, off int64) {
-	// A big line is read only when it can be a message or a link between
-	// two (cheap check: the writer emits compact JSON).
-	if len(line) > bigLine && !bytes.Contains(line, markUser) && !bytes.Contains(line, markAssistant) && !bytes.Contains(line, markCompact) && !bytes.Contains(line, markSystem) && !bytes.Contains(line, markParent) {
+// applyClaude adds a decoded line, n bytes at off in the file.
+func (r *Reader) applyClaude(l *claudeLine, off int64, n int) {
+	if !l.ok {
 		return
 	}
-	var rec claudeRecord
-	if json.Unmarshal(line, &rec) != nil {
-		return
-	}
+	rec := &l.rec
 	if rec.Version != "" {
 		r.version = rec.Version
 	}
-	rec.readQueued()
-	r.link(&rec, line)
+	r.link(rec, l.root)
 	switch rec.Type {
 	case "api-request":
 		if p := rec.Params; p != nil && (rec.QuerySource == "" || rec.QuerySource == mainThread) && p.Model != "" {
@@ -212,7 +206,7 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 		if rec.Subtype == "local_command" && !rec.IsSidechain {
 			var text string
 			if json.Unmarshal(rec.Content, &text) == nil {
-				r.localCommand(&rec, text, unixMs(rec.Timestamp))
+				r.localCommand(rec, text, unixMs(rec.Timestamp))
 			}
 		}
 		return
@@ -221,12 +215,9 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 		return
 	}
 	at := unixMs(rec.Timestamp)
-	var text string
-	var blocks []claudeBlock
-	if json.Unmarshal(rec.Message.Content, &text) != nil {
-		if json.Unmarshal(rec.Message.Content, &blocks) != nil {
-			return
-		}
+	text, blocks := l.text, l.blocks
+	if l.bad {
+		return
 	}
 	if rec.Type == "user" && rec.IsCompactSummary {
 		if text == "" {
@@ -239,7 +230,7 @@ func (r *Reader) claudeLine(line []byte, off int64) {
 		if rec.PermissionMode != "" && !rec.IsMeta {
 			r.setMode(r.model, r.effort, rec.PermissionMode)
 		}
-		r.claudeUser(&rec, text, blocks, at, imgLoc{off: off, n: len(line)})
+		r.claudeUser(rec, text, blocks, at, imgLoc{off: off, n: n})
 		return
 	}
 	if t := rec.Message.Usage.total(); t > 0 {

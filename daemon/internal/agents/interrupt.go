@@ -215,6 +215,18 @@ func InputLine(screen string) string {
 	return ""
 }
 
+// InputEmpty reports whether screen shows Claude Code's input line, between
+// its two rules, with nothing in it. A suggestion shown there reads as text.
+func InputEmpty(screen string) bool {
+	rows := strings.Split(screen, "\n")
+	for i := len(rows) - 2; i > 0; i-- {
+		if in, ok := strings.CutPrefix(rows[i], "❯"); ok {
+			return strings.TrimSpace(in) == "" && strings.HasPrefix(rows[i-1], "───") && strings.HasPrefix(rows[i+1], "───")
+		}
+	}
+	return false
+}
+
 var foldedRE = regexp.MustCompile(`^\[(Pasted text|Image) #\d+[^\]]*\]`)
 
 // FoldedInput reports whether an input line starts with what Claude Code

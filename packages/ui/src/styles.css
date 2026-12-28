@@ -482,6 +482,8 @@ textarea.input { resize: vertical; }
 .rail-projects { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
 .sidebar.collapsed .nav-row.rail-project { min-height: 36px; padding: 8px; }
 .branch-glyph { width: 14px; display: grid; place-items: center; flex: none; color: var(--muted-foreground); }
+.board-glyph { width: 14px; display: grid; place-items: center; flex: none; color: var(--muted-foreground); }
+.nav-row.board.active .board-glyph { color: var(--aven-accent); }
 .nav-row.worktree .mono { font-size: var(--text-xs); }
 /* Workers' worktrees under the worktree that started them (DESIGN.md, "Worker worktrees"): 20px deeper per level;
    the disclosure sits in the indent, in the column of the project row's caret one level up. */

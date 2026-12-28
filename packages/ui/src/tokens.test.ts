@@ -70,6 +70,7 @@ const fills: [string, string][] = [
   ["--on-attention", "--attention"],
   ["--attention", "--attention-bg"],
   ["--foreground", "--attention-bg"],
+  ["--muted-foreground", "--attention-bg"],
   ["--foreground", "--surface-hover"],
   ["--muted-foreground", "--surface-hover"],
   ["--term-fg", "--term-bg"],

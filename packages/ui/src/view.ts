@@ -40,6 +40,11 @@ export type View =
   | { kind: "worktree"; worktreeId: string }
   /** One project's graph: its worktrees, what runs in them and the workers between them (graph/). */
   | { kind: "graph"; projectId: string }
+  /**
+   * A project's board: what waits on the user (board/). projectId "" is the board of items with no project.
+   * itemId brings one item into view, ready to answer (a new seq each time).
+   */
+  | { kind: "board"; projectId: string; itemId?: string; seq?: number }
   /** One project's settings (projectSettings/): section scrolls to it ("general", "repository", "worktrees", "danger"; a new seq each time). */
   | { kind: "project"; projectId: string; section?: string; seq?: number };
 
@@ -59,6 +64,7 @@ export function destinationOf(v: View): Destination | null {
       return "agents";
     case "worktree":
     case "graph":
+    case "board":
     case "project":
       return "projects";
     default:

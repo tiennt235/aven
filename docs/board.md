@@ -24,6 +24,14 @@ A project's board lives on the machine of the project, like its worktrees.
 Items with no project are a board of their own (`project_id` empty), shown on
 Home. Removing a project from Aven deletes its board.
 
+## In the app
+
+The Board row under each project in the sidebar opens it (DESIGN.md, "Board";
+`packages/ui/src/board`). Home's Needs you, and so its badge, takes the open
+items that block someone and are neither answered nor handed off. Home also
+links every board with open items, the one of no project included. There are no
+notifications. A client connected to a daemon without boards shows none.
+
 ## Answers
 
 `answer_board_item` types the answer into the asking agent's chat, like a

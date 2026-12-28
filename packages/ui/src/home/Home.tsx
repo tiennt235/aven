@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Agent, type Project } from "@aven/protocol";
+import { AgentStatus, ChecksState, MachineState, PullRequestState, ReviewDecision, type Agent, type BoardItem, type Project } from "@aven/protocol";
 import { iconOf, ProjectIcon } from "../projectIcon/index.js";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { clockTime } from "../ConnectionBanner.js";
@@ -16,6 +16,9 @@ import { StatusMark } from "../primitives/StatusBadge.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import type { Store, StoreState } from "../store.js";
 import type { View } from "../view.js";
+import { ItemIcon } from "../board/icons.js";
+import { blocksName, boardName, byUrgency, openCounts, priorityLabel, since, waitsOnUser } from "../board/model.js";
+import { useActivityClock } from "../worktreeActivity.js";
 import { agentName, listNames } from "./names.js";
 import { SessionsTable } from "./SessionsTable.js";
 import "./home.css";
@@ -24,7 +27,7 @@ import "./home.css";
 export interface NeedsItem {
   key: string;
   /** ended: an agent the last daemon restart ended, to resume or restart. */
-  kind: "input" | "checks" | "review" | "ended";
+  kind: "input" | "checks" | "review" | "ended" | "board";
   machine: string;
   worktreeId: string;
   sessionId?: string;
@@ -33,6 +36,10 @@ export interface NeedsItem {
   agentKind?: string;
   title: string;
   detail: string;
+  /** The board item (kind board): something only the user can settle that someone waits for. */
+  item?: BoardItem;
+  /** Who or what waits for the item. */
+  blocks?: string;
   /** From a machine that is not connected now: its last known state. */
   stale: boolean;
 }
@@ -48,8 +55,9 @@ export function shownEntries(entries: MachineEntry[]): MachineEntry[] {
 
 /**
  * Agents waiting for input, then open PRs with failing checks or changes
- * requested, then agents the last daemon restart ended (still in their
- * worktree), on every machine Home shows (shownEntries). The sidebar's Home
+ * requested, then board items that block someone (board/model.ts
+ * waitsOnUser; the rest stay on their boards), then agents the last daemon
+ * restart ended (still in their worktree), on every machine Home shows (shownEntries). The sidebar's Home
  * badge counts the same list.
  */
 export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => string): NeedsItem[] {
@@ -100,6 +108,22 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
       return out;
     }),
   );
+  const board = entries
+    .flatMap((e) => [...e.state.boardItems.values()].filter(waitsOnUser).map((item) => ({ e, item })))
+    .sort((a, b) => byUrgency(a.item, b.item))
+    .map(
+      ({ e, item }): NeedsItem => ({
+        key: `board/${e.id}/${item.id}`,
+        kind: "board",
+        machine: e.id,
+        worktreeId: "",
+        item,
+        blocks: blocksName(e.state, item),
+        title: item.title,
+        detail: [boardName(e.state, item.projectId), multi ? machineLabel(e.id) : ""].filter(Boolean).join(" · "),
+        stale: !e.state.client,
+      }),
+    );
   const ended = entries.flatMap((e) =>
     [...e.state.agents.values()]
       .filter((a) => a.endedByRestart && agentEnded(a) && (a.instant || e.state.worktrees.has(a.worktreeId)))
@@ -117,7 +141,7 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
         }),
       ),
   );
-  return [...input, ...prs, ...ended];
+  return [...input, ...prs, ...board, ...ended];
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -130,9 +154,11 @@ export function needsLabel(items: NeedsItem[]): string {
   const input = items.filter((n) => n.kind === "input").length;
   const prs = new Set(items.filter((n) => n.kind === "checks" || n.kind === "review").map((n) => `${n.machine}/${n.worktreeId}`)).size;
   const ended = items.filter((n) => n.kind === "ended").length;
+  const board = items.filter((n) => n.kind === "board").length;
   const parts = [
     input ? plural(input, "agent waiting for input", "agents waiting for input") : "",
     prs ? plural(prs, "pull request", "pull requests") : "",
+    board ? plural(board, "board item", "board items") : "",
     ended ? plural(ended, "agent ended by restart", "agents ended by restart") : "",
   ].filter(Boolean);
   return `Needs you: ${parts.join(", ")}`;
@@ -161,6 +187,7 @@ export function Home({
   onOpenSession,
   onRestartAgent,
   onOpenWorktree,
+  onOpenBoard,
   onOpenPr,
   forwards,
 }: {
@@ -177,6 +204,8 @@ export function Home({
   /** Restart or resume an ended agent (Needs you, Sessions), then open it. */
   onRestartAgent?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
   onOpenWorktree: (machineId: string, worktreeId: string) => void;
+  /** Opens a board; with an item, that item ready to answer. */
+  onOpenBoard: (machineId: string, projectId: string, itemId?: string) => void;
   /** Opens the worktree with its context panel on the PR tab. */
   onOpenPr: (machineId: string, worktreeId: string) => void;
   /** The Forwarded ports card (it renders nothing when there are none). */
@@ -196,7 +225,8 @@ export function Home({
   };
 
   const open = (n: NeedsItem) => {
-    if (n.kind === "input" && n.sessionId) onOpenSession(n.machine, n.worktreeId, n.sessionId);
+    if (n.item) onOpenBoard(n.machine, n.item.projectId, n.item.id);
+    else if (n.kind === "input" && n.sessionId) onOpenSession(n.machine, n.worktreeId, n.sessionId);
     else if (n.kind === "input" || n.kind === "ended") {
       if (n.worktreeId) onOpenWorktree(n.machine, n.worktreeId);
     } else onOpenPr(n.machine, n.worktreeId);
@@ -218,7 +248,7 @@ export function Home({
 
   return (
     <div className="page home">
-      <NeedsYou items={items} status={status} lostAt={lost} loaded={shown.length > 0} listing={listing} connecting={connecting} onOpen={open} onRestart={onRestartAgent} />
+      <NeedsYou items={items} status={status} lostAt={lost} loaded={shown.length > 0} listing={listing} connecting={connecting} onOpen={open} onRestart={onRestartAgent} boards={<OpenBoards entries={shown} machineLabel={machineLabel} onOpen={onOpenBoard} />} />
 
       <div className="home-grid">
         <div className="home-main">
@@ -262,6 +292,7 @@ function NeedsYou({
   connecting,
   onOpen,
   onRestart,
+  boards,
 }: {
   items: NeedsItem[];
   status: ConnectionStatus;
@@ -275,7 +306,10 @@ function NeedsYou({
   connecting: string[];
   onOpen: (n: NeedsItem) => void;
   onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
+  /** Links to the boards with open items, under the list. */
+  boards: ReactNode;
 }) {
+  const now = useActivityClock();
   const roving = useRovingRows<HTMLOListElement>();
   const [busy, setBusy] = useState<string | null>(null);
   const restart = (n: NeedsItem, resume: boolean) => {
@@ -321,11 +355,13 @@ function NeedsYou({
                 ) : null}
                 <span className="needs-text">
                   <span className="needs-title">
-                    <StatusMark status={n.kind === "input" ? AgentStatus.NEEDS_INPUT : AgentStatus.ERROR} small decorative />
+                    <StatusMark status={n.kind === "input" || n.kind === "board" ? AgentStatus.NEEDS_INPUT : AgentStatus.ERROR} small decorative />
+                    {n.item ? <ItemIcon item={n.item} /> : null}
                     {n.agentKind ? <KindIcon kind={n.agentKind} size={ICON.sm} /> : null}
                     <span className="ellipsis">{n.title}</span>
                   </span>
                   <span className="needs-detail ellipsis">
+                    {n.item ? `Blocks ${n.blocks} · ${priorityLabel(n.item.priority)} · ${since(n.item.createdAtUnixMs, now)} · ` : ""}
                     {n.detail}
                     {n.stale && lostAt === null ? " · last known" : ""}
                   </span>
@@ -338,7 +374,30 @@ function NeedsYou({
           ))}
         </ol>
       )}
+      {boards}
     </section>
+  );
+}
+
+/** What waits on the boards beyond Needs you: a link and a count per board with open items, "no project" last. */
+function OpenBoards({ entries, machineLabel, onOpen }: { entries: MachineEntry[]; machineLabel: (id: string) => string; onOpen: (machineId: string, projectId: string) => void }) {
+  const multi = entries.length > 1;
+  const boards = entries.flatMap((e) => {
+    const n = openCounts(e.state);
+    return [...sortedProjects(e.state).map((p) => ({ id: p.id, name: p.name })), { id: "", name: "no project" }]
+      .filter((b) => n.has(b.id))
+      .map((b) => ({ ...b, machine: e.id, name: multi ? `${b.name} (${machineLabel(e.id)})` : b.name, count: n.get(b.id)! }));
+  });
+  if (boards.length === 0) return null;
+  return (
+    <p className="needs-boards">
+      Open on boards:
+      {boards.map((b) => (
+        <button key={`${b.machine}/${b.id}`} type="button" className="link" aria-label={`Open board: ${b.name}, ${b.count} ${b.count === 1 ? "item" : "items"}`} onClick={() => onOpen(b.machine, b.id)}>
+          {b.name} {b.count}
+        </button>
+      ))}
+    </p>
   );
 }
 

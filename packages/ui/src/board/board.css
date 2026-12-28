@@ -1,0 +1,120 @@
+/* A project's board (DESIGN.md, "Board"): columns side by side, each its own scroller; tabs on a phone. */
+.board-page { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.board-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 28px 32px 16px; }
+.board-head h1 { margin: 0; font-size: var(--text-xl); font-weight: 600; }
+.board-head p { flex: 1; min-width: 0; margin: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.board-head .btn + .btn { margin-left: -4px; }
+:root[data-titlebar="inset"] .board-head { -webkit-app-region: drag; }
+:root[data-titlebar="inset"] .board-head :is(button, h1, p) { -webkit-app-region: no-drag; }
+.board-error { flex: none; margin: 0 32px 8px; }
+.board-page > .state-block { margin: 28px 32px; }
+
+.board-cols { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 28px 12px; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; }
+/* 4px inside the column keep the cards' focus ring and the drop ring from being cut by the scrollers. */
+.board-col { flex: 0 0 296px; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: var(--radius-lg); }
+.board-col.drop { background: var(--selected); box-shadow: inset 0 0 0 1px var(--aven-accent); }
+.board-col-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px; }
+.board-col-head h2 { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.board-count { font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.board-col-form { flex: none; display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px; }
+.board-col-form .input { flex: 1; height: 28px; padding: 0 8px; font-size: var(--text-sm); }
+.board-col-form .btn { flex: none; padding: 4px 8px; }
+.board-cards { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 72px; overflow-y: auto; overscroll-behavior: contain; }
+.board-help { margin: 0; padding: 4px 0; font-size: var(--text-xs); line-height: 1.5; color: var(--muted-foreground); }
+.board-show-more { align-self: flex-start; }
+
+.board-card {
+  position: relative; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 12px;
+  background: var(--surface-elevated); border: 1px solid var(--border); border-radius: var(--radius-md);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+.board-card:hover { border-color: var(--border-strong); }
+.board-card:focus { outline: none; }
+/* Focused by the keyboard, or opened from Home (a click on a card draws no ring). */
+.board-card:focus-visible, .board-card.found { outline: 2px solid var(--focus); outline-offset: 1px; }
+.board-card.waits { background: var(--attention-bg); border-color: color-mix(in srgb, var(--attention) 45%, var(--border)); }
+.board-card.closed { background: transparent; }
+.board-card.draggable { cursor: grab; user-select: none; }
+.board-card.dragging { opacity: 0.5; }
+.board-page.dragging, .board-page.dragging .board-card { cursor: grabbing; }
+.board-ghost { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.board-card :is(h3, p) { margin: 0; }
+/* The first line leaves room for the … button. */
+.board-card > :is(.board-blocks, h3):first-of-type { padding-right: 24px; }
+.board-card h3 { display: flex; align-items: flex-start; gap: 8px; font-size: var(--text-sm); font-weight: 500; line-height: 18px; overflow-wrap: anywhere; }
+.board-card h3 > span { min-width: 0; }
+.board-card h3 > .icon { margin-top: 2px; color: var(--muted-foreground); }
+.board-card.closed h3 { font-weight: 400; color: var(--muted-foreground); }
+.board-card.closed h3 > .icon { color: var(--status-completed); }
+.board-blocks { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--text-xs); font-weight: 500; color: var(--attention); overflow-wrap: anywhere; }
+.board-body { font-size: var(--text-xs); line-height: 1.5; color: var(--foreground); white-space: pre-wrap; overflow-wrap: anywhere; cursor: auto; user-select: text; }
+.board-body .folded { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+.board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.board-facts-text { display: block; cursor: auto; user-select: text; }
+.board-info { color: var(--info); }
+.board-answered { display: flex; flex-direction: column; gap: 4px; }
+.small-link { max-width: 100%; font-size: var(--text-xs); }
+.board-meta .small-link { color: var(--muted-foreground); }
+.board-meta .small-link:hover { color: var(--foreground); }
+.board-priority {
+  display: inline-flex; align-items: center; gap: 2px; height: 24px; margin: -2px 0; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.board-priority:hover:not(:disabled) { color: var(--foreground); border-color: var(--muted-foreground); }
+.board-answer { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.board-answer label { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--muted-foreground); }
+.board-answer textarea { font-size: var(--text-sm); field-sizing: content; min-height: 52px; max-height: 200px; }
+.board-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.board-card .board-more { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; }
+/* The grip shows where a card can be taken; it appears in the card's left padding, so nothing moves. */
+.board-grip { position: absolute; left: -1px; top: 14px; color: var(--muted-foreground); opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.board-card:hover .board-grip { opacity: 1; }
+
+.menu.board-menu { width: 220px; max-height: 296px; overflow-y: auto; }
+.board-menu-hint { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; align-self: center; color: var(--muted-foreground); }
+.board-menu-chat { display: flex; flex-direction: column; min-width: 0; }
+
+.modal.board-dialog { width: min(480px, 100%); }
+.board-dialog .modal-body, .board-dialog form { display: grid; gap: var(--space-5); font-size: var(--text-sm); }
+.board-dialog p { margin: 0; overflow-wrap: anywhere; }
+.board-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.board-fields .field { flex: 1 1 120px; min-width: 0; }
+.board-dialog-actions { justify-content: flex-end; }
+
+@media (max-width: 720px) {
+  /* The phone bar names the page: the heading stays for screen readers. */
+  .board-head { flex-wrap: nowrap; padding: 8px 8px 0 16px; }
+  .board-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .icon-btn.board-add { width: 44px; height: 44px; }
+  .board-error { margin: 0 16px 8px; }
+  .board-tabs { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; padding: 0 8px; border-bottom: 1px solid var(--border); }
+  .board-tabs > [role="tablist"] { display: flex; }
+  .board-tabs button {
+    flex: none; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border: 0; background: transparent;
+    color: var(--muted-foreground); font: inherit; white-space: nowrap; cursor: pointer;
+  }
+  .board-tabs button:focus-visible { outline-offset: -2px; }
+  .board-tabs [aria-selected="true"] { color: var(--foreground); font-weight: 500; box-shadow: inset 0 -2px 0 var(--aven-accent); }
+  .board-new-col { flex: none; padding: 8px 12px 0; }
+  .board-col { flex: 1; border-radius: 0; }
+  .board-col-head { justify-content: flex-end; padding: 4px 16px 0; }
+  .board-col-form { padding: 8px 16px 0; }
+  .board-new-col .board-col-form { padding: 0 4px; }
+  .board-col-form .input { height: 44px; font-size: var(--text-lg); }
+  .board-col-form .btn { min-height: 44px; }
+  .board-col-more { width: 44px; height: 44px; }
+  .board-cards { gap: 12px; padding: 12px 12px calc(88px + env(safe-area-inset-bottom)); }
+  .board-card h3 { font-size: var(--text-md); line-height: 20px; }
+  .board-card h3 > .icon { margin-top: 3px; }
+  .board-body { font-size: var(--text-sm); }
+  .board-priority { height: 32px; padding: 0 10px; margin: 0; }
+  .board-meta .small-link { min-height: 32px; }
+  .board-buttons .btn { flex: 1; min-height: 44px; font-size: var(--text-md); }
+  /* iOS zooms into a field under 16px. */
+  .board-answer textarea, .board-dialog .input { font-size: var(--text-lg); }
+  .board-card .board-more { top: 2px; right: 2px; width: 44px; height: 44px; }
+  .board-card > :is(.board-blocks, h3):first-of-type { padding-right: 36px; }
+  .board-menu .menu-item { min-height: 40px; align-items: center; }
+  .menu.board-menu { max-height: min(352px, calc(100dvh - 16px)); }
+  .board-dialog-actions .btn { min-height: 44px; }
+}

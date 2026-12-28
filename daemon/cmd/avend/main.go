@@ -88,7 +88,7 @@ func run(args []string) error {
 		// The aven command (the shim in every session's PATH runs this).
 		os.Exit(agentcli.Run(context.Background(), args, agentcli.EnvFromOS()))
 		return nil
-	case "worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram", "daemon":
+	case "project", "worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram", "daemon":
 		os.Exit(agentcli.Run(context.Background(), append([]string{cmd}, args...), agentcli.EnvFromOS()))
 		return nil
 	case "version":
@@ -99,7 +99,7 @@ func run(args []string) error {
 		fmt.Printf("avend %s (protocol %d, %s/%s)\n", version.Version, version.Protocol, runtime.GOOS, runtime.GOARCH)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, statusline, mcp, cli, worktree, terminal, agent, orchestration, skills, access, telegram, daemon, version)", cmd)
+		return fmt.Errorf("unknown command %q (commands: serve, proxy, open, hook, statusline, mcp, cli, project, worktree, terminal, agent, orchestration, skills, access, telegram, daemon, version)", cmd)
 	}
 }
 

@@ -412,6 +412,7 @@ type AgentCommandRequest struct {
 	//	*AgentCommandRequest_TerminalSend
 	//	*AgentCommandRequest_KillSession
 	//	*AgentCommandRequest_OpenTerminal
+	//	*AgentCommandRequest_AddProject
 	//	*AgentCommandRequest_WorkerStart
 	//	*AgentCommandRequest_SendMessage
 	//	*AgentCommandRequest_CheckMessages
@@ -529,6 +530,15 @@ func (x *AgentCommandRequest) GetOpenTerminal() *OpenTerminal {
 	return nil
 }
 
+func (x *AgentCommandRequest) GetAddProject() *AddProjectRequest {
+	if x != nil {
+		if x, ok := x.Command.(*AgentCommandRequest_AddProject); ok {
+			return x.AddProject
+		}
+	}
+	return nil
+}
+
 func (x *AgentCommandRequest) GetWorkerStart() *WorkerStart {
 	if x != nil {
 		if x, ok := x.Command.(*AgentCommandRequest_WorkerStart); ok {
@@ -613,6 +623,12 @@ type AgentCommandRequest_OpenTerminal struct {
 	OpenTerminal *OpenTerminal `protobuf:"bytes,16,opt,name=open_terminal,json=openTerminal,proto3,oneof"`
 }
 
+type AgentCommandRequest_AddProject struct {
+	// Answered with project: the new one, or the one already at path.
+	// init_git is refused: only the user makes a repository from a folder.
+	AddProject *AddProjectRequest `protobuf:"bytes,17,opt,name=add_project,json=addProject,proto3,oneof"`
+}
+
 type AgentCommandRequest_WorkerStart struct {
 	// Answered with dispatch.
 	WorkerStart *WorkerStart `protobuf:"bytes,20,opt,name=worker_start,json=workerStart,proto3,oneof"`
@@ -651,6 +667,8 @@ func (*AgentCommandRequest_TerminalSend) isAgentCommandRequest_Command() {}
 func (*AgentCommandRequest_KillSession) isAgentCommandRequest_Command() {}
 
 func (*AgentCommandRequest_OpenTerminal) isAgentCommandRequest_Command() {}
+
+func (*AgentCommandRequest_AddProject) isAgentCommandRequest_Command() {}
 
 func (*AgentCommandRequest_WorkerStart) isAgentCommandRequest_Command() {}
 
@@ -2392,7 +2410,7 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12#\n" +
 	"\rsession_token\x18\x03 \x01(\tR\fsessionToken\x12\x12\n" +
-	"\x04user\x18\x04 \x01(\bR\x04user\"\xfc\x06\n" +
+	"\x04user\x18\x04 \x01(\bR\x04user\"\xbb\a\n" +
 	"\x13AgentCommandRequest\x12,\n" +
 	"\x06caller\x18\x01 \x01(\v2\x14.aven.v1.AgentCallerR\x06caller\x12I\n" +
 	"\x0fcreate_worktree\x18\n" +
@@ -2404,7 +2422,9 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"stop_agent\x18\r \x01(\v2\x19.aven.v1.StopAgentRequestH\x00R\tstopAgent\x12<\n" +
 	"\rterminal_send\x18\x0e \x01(\v2\x15.aven.v1.TerminalSendH\x00R\fterminalSend\x12@\n" +
 	"\fkill_session\x18\x0f \x01(\v2\x1b.aven.v1.KillSessionRequestH\x00R\vkillSession\x12<\n" +
-	"\ropen_terminal\x18\x10 \x01(\v2\x15.aven.v1.OpenTerminalH\x00R\fopenTerminal\x129\n" +
+	"\ropen_terminal\x18\x10 \x01(\v2\x15.aven.v1.OpenTerminalH\x00R\fopenTerminal\x12=\n" +
+	"\vadd_project\x18\x11 \x01(\v2\x1a.aven.v1.AddProjectRequestH\x00R\n" +
+	"addProject\x129\n" +
 	"\fworker_start\x18\x14 \x01(\v2\x14.aven.v1.WorkerStartH\x00R\vworkerStart\x12F\n" +
 	"\fsend_message\x18\x15 \x01(\v2!.aven.v1.SendOrchestrationMessageH\x00R\vsendMessage\x12L\n" +
 	"\x0echeck_messages\x18\x16 \x01(\v2#.aven.v1.CheckOrchestrationMessagesH\x00R\rcheckMessages\x12I\n" +
@@ -2645,6 +2665,7 @@ var file_aven_v1_orchestration_proto_goTypes = []any{
 	(*StartAgentRequest)(nil),                    // 32: aven.v1.StartAgentRequest
 	(*StopAgentRequest)(nil),                     // 33: aven.v1.StopAgentRequest
 	(*KillSessionRequest)(nil),                   // 34: aven.v1.KillSessionRequest
+	(*AddProjectRequest)(nil),                    // 35: aven.v1.AddProjectRequest
 }
 var file_aven_v1_orchestration_proto_depIdxs = []int32{
 	5,  // 0: aven.v1.AgentCommandRequest.caller:type_name -> aven.v1.AgentCaller
@@ -2655,28 +2676,29 @@ var file_aven_v1_orchestration_proto_depIdxs = []int32{
 	8,  // 5: aven.v1.AgentCommandRequest.terminal_send:type_name -> aven.v1.TerminalSend
 	34, // 6: aven.v1.AgentCommandRequest.kill_session:type_name -> aven.v1.KillSessionRequest
 	9,  // 7: aven.v1.AgentCommandRequest.open_terminal:type_name -> aven.v1.OpenTerminal
-	10, // 8: aven.v1.AgentCommandRequest.worker_start:type_name -> aven.v1.WorkerStart
-	17, // 9: aven.v1.AgentCommandRequest.send_message:type_name -> aven.v1.SendOrchestrationMessage
-	18, // 10: aven.v1.AgentCommandRequest.check_messages:type_name -> aven.v1.CheckOrchestrationMessages
-	13, // 11: aven.v1.AgentCommandRequest.list_dispatches:type_name -> aven.v1.ListDispatchesRequest
-	14, // 12: aven.v1.AgentCommandRequest.stop_dispatch:type_name -> aven.v1.StopDispatchRequest
-	0,  // 13: aven.v1.Dispatch.status:type_name -> aven.v1.DispatchStatus
-	11, // 14: aven.v1.DispatchList.dispatches:type_name -> aven.v1.Dispatch
-	1,  // 15: aven.v1.OrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
-	15, // 16: aven.v1.OrchestrationMessageList.messages:type_name -> aven.v1.OrchestrationMessage
-	1,  // 17: aven.v1.SendOrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
-	2,  // 18: aven.v1.AgentSkillState.target:type_name -> aven.v1.AgentSkillTarget
-	25, // 19: aven.v1.AgentSkills.targets:type_name -> aven.v1.AgentSkillState
-	2,  // 20: aven.v1.InstallAgentSkillRequest.target:type_name -> aven.v1.AgentSkillTarget
-	3,  // 21: aven.v1.Interaction.source:type_name -> aven.v1.InteractionSource
-	4,  // 22: aven.v1.Interaction.verb:type_name -> aven.v1.InteractionVerb
-	1,  // 23: aven.v1.Interaction.message_type:type_name -> aven.v1.OrchestrationMessageType
-	28, // 24: aven.v1.InteractionList.interactions:type_name -> aven.v1.Interaction
-	25, // [25:25] is the sub-list for method output_type
-	25, // [25:25] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	35, // 8: aven.v1.AgentCommandRequest.add_project:type_name -> aven.v1.AddProjectRequest
+	10, // 9: aven.v1.AgentCommandRequest.worker_start:type_name -> aven.v1.WorkerStart
+	17, // 10: aven.v1.AgentCommandRequest.send_message:type_name -> aven.v1.SendOrchestrationMessage
+	18, // 11: aven.v1.AgentCommandRequest.check_messages:type_name -> aven.v1.CheckOrchestrationMessages
+	13, // 12: aven.v1.AgentCommandRequest.list_dispatches:type_name -> aven.v1.ListDispatchesRequest
+	14, // 13: aven.v1.AgentCommandRequest.stop_dispatch:type_name -> aven.v1.StopDispatchRequest
+	0,  // 14: aven.v1.Dispatch.status:type_name -> aven.v1.DispatchStatus
+	11, // 15: aven.v1.DispatchList.dispatches:type_name -> aven.v1.Dispatch
+	1,  // 16: aven.v1.OrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
+	15, // 17: aven.v1.OrchestrationMessageList.messages:type_name -> aven.v1.OrchestrationMessage
+	1,  // 18: aven.v1.SendOrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
+	2,  // 19: aven.v1.AgentSkillState.target:type_name -> aven.v1.AgentSkillTarget
+	25, // 20: aven.v1.AgentSkills.targets:type_name -> aven.v1.AgentSkillState
+	2,  // 21: aven.v1.InstallAgentSkillRequest.target:type_name -> aven.v1.AgentSkillTarget
+	3,  // 22: aven.v1.Interaction.source:type_name -> aven.v1.InteractionSource
+	4,  // 23: aven.v1.Interaction.verb:type_name -> aven.v1.InteractionVerb
+	1,  // 24: aven.v1.Interaction.message_type:type_name -> aven.v1.OrchestrationMessageType
+	28, // 25: aven.v1.InteractionList.interactions:type_name -> aven.v1.Interaction
+	26, // [26:26] is the sub-list for method output_type
+	26, // [26:26] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_orchestration_proto_init() }
@@ -2695,6 +2717,7 @@ func file_aven_v1_orchestration_proto_init() {
 		(*AgentCommandRequest_TerminalSend)(nil),
 		(*AgentCommandRequest_KillSession)(nil),
 		(*AgentCommandRequest_OpenTerminal)(nil),
+		(*AgentCommandRequest_AddProject)(nil),
 		(*AgentCommandRequest_WorkerStart)(nil),
 		(*AgentCommandRequest_SendMessage)(nil),
 		(*AgentCommandRequest_CheckMessages)(nil),

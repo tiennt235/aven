@@ -35,6 +35,13 @@ type fakeProjects struct {
 func (p *fakeProjects) ListProjects(context.Context) ([]*avenv1.Project, error) {
 	return p.projects, nil
 }
+func (p *fakeProjects) AddProject(_ context.Context, r *avenv1.AddProjectRequest) (*avenv1.Project, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pr := &avenv1.Project{Id: "prj_new", Name: r.Name, Path: r.Path}
+	p.projects = append(p.projects, pr)
+	return pr, nil
+}
 func (p *fakeProjects) ListWorktrees(context.Context, *avenv1.ListWorktreesRequest) ([]*avenv1.Worktree, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -1,0 +1,223 @@
+syntax = "proto3";
+
+package aven.v1;
+
+option go_package = "github.com/tiennt235/aven/daemon/gen/aven/v1;avenv1";
+
+// The board: what waits on the user, not on agents. One board per project,
+// and one for items with no project (project_id empty, shown on Home).
+// Every daemon keeps the boards of its own projects. Changes come as
+// board_upserted, board_item_upserted and board_item_removed events.
+
+enum BoardItemKind {
+  BOARD_ITEM_KIND_UNSPECIFIED = 0;
+  // Pick or approve something.
+  BOARD_ITEM_KIND_DECISION = 1;
+  // Do something only the user can do.
+  BOARD_ITEM_KIND_ACTION = 2;
+  BOARD_ITEM_KIND_QUESTION = 3;
+  // Work to start later.
+  BOARD_ITEM_KIND_FOLLOW_UP = 4;
+}
+
+enum BoardPriority {
+  BOARD_PRIORITY_UNSPECIFIED = 0;
+  BOARD_PRIORITY_P1 = 1;
+  BOARD_PRIORITY_P2 = 2;
+  BOARD_PRIORITY_P3 = 3;
+}
+
+enum BoardSourceKind {
+  BOARD_SOURCE_KIND_UNSPECIFIED = 0;
+  // Added by the user.
+  BOARD_SOURCE_KIND_MANUAL = 1;
+  // From an agent's chat: agent_id, session_id, message_index.
+  BOARD_SOURCE_KIND_AGENT_CHAT = 2;
+  // GitHub events; these items close themselves. url and label are set.
+  BOARD_SOURCE_KIND_PULL_REQUEST = 3;
+  BOARD_SOURCE_KIND_CI_RUN = 4;
+  // Reserved: no daemon watches releases yet.
+  BOARD_SOURCE_KIND_RELEASE = 5;
+}
+
+// Where an item came from.
+message BoardSource {
+  BoardSourceKind kind = 1;
+  // What to call it: the agent's name, or "PR #185". Kept with the item, so
+  // it still reads once the agent is gone.
+  string label = 2;
+  string agent_id = 3;
+  // The terminal of a caller that is no agent Aven started.
+  string session_id = 4;
+  string worktree_id = 5;
+  // The newest chat message when the item was added (ChatMessage.index).
+  optional uint32 message_index = 6;
+  string url = 7;
+}
+
+enum BoardClosedBy {
+  BOARD_CLOSED_BY_UNSPECIFIED = 0;
+  BOARD_CLOSED_BY_USER = 1;
+  BOARD_CLOSED_BY_AGENT = 2;
+  // Its event resolved: merged, checks passed.
+  BOARD_CLOSED_BY_EVENT = 3;
+}
+
+message BoardItem {
+  string id = 1;
+  string project_id = 2;
+  BoardItemKind kind = 3;
+  // One line.
+  string title = 4;
+  string body = 5;
+  // A BoardColumn id; empty is Inbox. A closed item is shown in Done and
+  // keeps its column for reopening.
+  string column_id = 6;
+  BoardPriority priority = 7;
+  // The user chose the priority; unset: the agent or Aven proposed it.
+  bool priority_set_by_user = 8;
+  // Who or what waits for the user: an agent's name, "5 fixes". Empty:
+  // nothing waits. Only items that block and have no answer yet join
+  // Home's Needs you.
+  string blocks = 9;
+  // Set when blocks names an agent.
+  string blocks_agent_id = 10;
+  BoardSource source = 11;
+  int64 created_at_unix_ms = 12;
+  int64 updated_at_unix_ms = 13;
+  // 0 while open.
+  int64 closed_at_unix_ms = 14;
+  BoardClosedBy closed_by = 15;
+  // The agent that closed it (BOARD_CLOSED_BY_AGENT).
+  string closed_by_label = 16;
+  // What was decided or done; for an event, "merged".
+  string resolution = 17;
+  // A hint that this is the same point as another item; nothing merges
+  // them yet.
+  string duplicate_of = 18;
+  // The user's answer (answer_board_item). The item stays open until the
+  // agent closes it.
+  string answer = 19;
+  int64 answered_at_unix_ms = 20;
+  // The answer was typed into the agent's chat. Unset with an answer: Aven
+  // waits until the agent can take it (it is at a prompt, or its input
+  // line holds a draft).
+  bool answer_sent = 21;
+  // The agent the user handed the item to, which may close it.
+  string handed_to_agent_id = 22;
+  string handed_to_label = 23;
+  // The agent the answer goes to.
+  string answer_to_agent_id = 24;
+  string answer_to_label = 25;
+}
+
+// A column the user named. Inbox and Done are fixed and not listed.
+message BoardColumn {
+  string id = 1;
+  string name = 2;
+}
+
+message Board {
+  string project_id = 1;
+  // In order, between Inbox and Done.
+  repeated BoardColumn columns = 2;
+  // Closed items kept in history. 0 means the history was cleared: drop
+  // closed items of this board.
+  uint32 done_count = 3;
+}
+
+message BoardList {
+  // Only boards that have columns, items or history.
+  repeated Board boards = 1;
+  repeated BoardItem items = 2;
+}
+
+// Answered with board_list: every open item, and per board the newest
+// done_limit closed ones.
+message ListBoardRequest {
+  // One project's board; unset: every board of the daemon.
+  optional string project_id = 1;
+  // Default 20.
+  uint32 done_limit = 2;
+}
+
+// Answered with board_item. As an agent command the item comes from the
+// caller's chat; adding a title the caller already has open there answers
+// that item.
+message AddBoardItemRequest {
+  // A project id (as an agent command: also a name or path; empty is the
+  // caller's project).
+  string project_id = 1;
+  BoardItemKind kind = 2;
+  string title = 3;
+  string body = 4;
+  // Default P2.
+  BoardPriority priority = 5;
+  // Who or what waits, in words.
+  string blocks = 6;
+  string column_id = 7;
+  string duplicate_of = 8;
+  // Agent commands: the calling agent waits for the user. Unset: yes for a
+  // decision or a question when blocks is empty.
+  optional bool blocks_caller = 9;
+  // Agent commands: an item of no project.
+  bool no_project = 10;
+}
+
+// Answered with board_item. Only the fields set change.
+message UpdateBoardItemRequest {
+  string item_id = 1;
+  optional string title = 2;
+  optional string body = 3;
+  optional BoardItemKind kind = 4;
+  optional BoardPriority priority = 5;
+  // Empty moves it to Inbox. A closed item is reopened there.
+  optional string column_id = 6;
+  optional string blocks = 7;
+  optional string duplicate_of = 8;
+}
+
+// Answered with board_item.
+message CloseBoardItemRequest {
+  string item_id = 1;
+  // Default: the user's answer, if there is one.
+  string resolution = 2;
+}
+
+// Answered with ok.
+message DeleteBoardItemRequest {
+  string item_id = 1;
+}
+
+// Answered with board_item. The answer goes to the asking agent's chat like
+// a message the user sends. With no running agent to send it to, the answer
+// is kept as the resolution and the item closes.
+message AnswerBoardItemRequest {
+  string item_id = 1;
+  string text = 2;
+}
+
+// Answered with board_item, its handed_to_* set.
+message HandOffBoardItemRequest {
+  string item_id = 1;
+  // An agent to send the item to; empty starts a new Claude Code agent in a
+  // new worktree of the item's project.
+  string agent_id = 2;
+}
+
+// Answered with board. Adds a column (column_id empty) or renames one.
+message SaveBoardColumnRequest {
+  string project_id = 1;
+  string column_id = 2;
+  string name = 3;
+}
+
+// Answered with board. Its items move to Inbox.
+message RemoveBoardColumnRequest {
+  string column_id = 1;
+}
+
+// Answered with board. Deletes the closed items of one board.
+message ClearBoardHistoryRequest {
+  string project_id = 1;
+}

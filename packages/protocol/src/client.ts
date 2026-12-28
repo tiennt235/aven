@@ -53,6 +53,7 @@ import type {
   ListAgentsRequestSchema,
   StartAgentRequestSchema,
 } from "./gen/aven/v1/agents_pb.js";
+import type { AddBoardItemRequestSchema, Board, BoardItem, BoardList, UpdateBoardItemRequestSchema } from "./gen/aven/v1/board_pb.js";
 import type { AgentChat, ChatAttachment, ChatCommands, ChatImageData, ChatPanel } from "./gen/aven/v1/chat_pb.js";
 import {
   ClientFrameSchema,
@@ -533,6 +534,55 @@ export class AvenClient {
   /** The slash commands an agent's CLI offers (built-ins, custom commands, skills), for the composer's "/" menu. */
   async listChatCommands(agentId: string): Promise<ChatCommands> {
     return this.request({ case: "listChatCommands", value: { agentId } }, "chatCommands");
+  }
+
+  // --- Boards: what waits on the user ---
+
+  /** Open items and the newest closed ones; projectId unset lists every board, "" the one of no project. An older daemon answers UNIMPLEMENTED. */
+  listBoard(projectId?: string, doneLimit = 0): Promise<BoardList> {
+    return this.request({ case: "listBoard", value: { ...(projectId === undefined ? {} : { projectId }), doneLimit } }, "boardList");
+  }
+
+  addBoardItem(req: Init<typeof AddBoardItemRequestSchema>): Promise<BoardItem> {
+    return this.request({ case: "addBoardItem", value: req }, "boardItem");
+  }
+
+  /** Changes the fields set; columnId also reopens a closed item. */
+  updateBoardItem(req: Init<typeof UpdateBoardItemRequestSchema>): Promise<BoardItem> {
+    return this.request({ case: "updateBoardItem", value: req }, "boardItem");
+  }
+
+  closeBoardItem(itemId: string, resolution = ""): Promise<BoardItem> {
+    return this.request({ case: "closeBoardItem", value: { itemId, resolution } }, "boardItem");
+  }
+
+  async deleteBoardItem(itemId: string): Promise<void> {
+    await this.request({ case: "deleteBoardItem", value: { itemId } }, "ok");
+  }
+
+  /** Sends the answer to the asking agent's chat; with no running agent it closes the item. */
+  answerBoardItem(itemId: string, text: string): Promise<BoardItem> {
+    return this.request({ case: "answerBoardItem", value: { itemId, text } }, "boardItem");
+  }
+
+  /** Hands the item to a running agent; without agentId, to a new one in a new worktree. */
+  handOffBoardItem(itemId: string, agentId = ""): Promise<BoardItem> {
+    return this.request({ case: "handOffBoardItem", value: { itemId, agentId } }, "boardItem");
+  }
+
+  /** Adds a column, or renames columnId. */
+  saveBoardColumn(projectId: string, name: string, columnId = ""): Promise<Board> {
+    return this.request({ case: "saveBoardColumn", value: { projectId, name, columnId } }, "board");
+  }
+
+  /** Its items move to Inbox. */
+  removeBoardColumn(columnId: string): Promise<Board> {
+    return this.request({ case: "removeBoardColumn", value: { columnId } }, "board");
+  }
+
+  /** Deletes the board's closed items. */
+  clearBoardHistory(projectId: string): Promise<Board> {
+    return this.request({ case: "clearBoardHistory", value: { projectId } }, "board");
   }
 
   // --- GitHub pull requests ---

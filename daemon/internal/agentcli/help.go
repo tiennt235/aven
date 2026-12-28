@@ -17,6 +17,7 @@ Usage: aven <group> <command> [flags] [--json]
   terminal       list | open | read | log | send | wait | close
   agent          list | status | start | stop
   orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
+  board          list | add | close | answer   (what waits on the user)
   skills         list | get aven-cli | get orchestration
   access         status | enable | disable | pair | devices | revoke   (remote access for phones)
   telegram       status | setup | pair | unpair | enable | disable | notifications | replies   (the Telegram bot)
@@ -25,7 +26,8 @@ Usage: aven <group> <command> [flags] [--json]
 Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven-cli`" + ` for the guide.
 --json prints the answer as JSON on stdout; errors go to stderr with exit status 1.
 Outside an Aven terminal aven acts as you: it may message agents (orchestration
-send --to <agent|terminal|dispatch>, reply, check, list) and read, nothing more.
+send --to <agent|terminal|dispatch>, reply, check, list), read, and use your
+board, nothing more.
 `
 
 var groupHelp = map[string]string{
@@ -90,6 +92,24 @@ aven orchestration list [--all]
 aven orchestration stop <dispatch>          (dispatches you coordinate)
   Messages arrive as a notice typed into your terminal when you are idle:
   "You have 1 orchestration message. Run ` + "`aven orchestration check`" + `."
+`,
+	"board": `aven board list [--mine] [--project P | --no-project] [--done]
+aven board add <title> --kind decision|action|question|follow-up [--body T | --body-file F]
+    [--priority P1|P2|P3] [--blocking | --not-blocking] [--blocks "who or what"] [--project P | --no-project]
+aven board close <item> [--resolution T]
+aven board answer <item> --text T
+  The user's board: what only they can decide, answer or do. One per
+  project; items of no project have their own. add links the item to your
+  chat. A decision or a question marks you as waiting unless
+  --not-blocking; an action or a follow-up only with --blocking. --blocks
+  names something else that waits ("the v0.6 release"). Only items that
+  block show on the user's Home. A title you already have open is not
+  added twice. list --mine: the open items from your chat, with the user's
+  answers. An answer also arrives in your chat as a message; close the
+  item once you have handled it (--resolution: what was decided; default
+  the answer). You may close items from your chat, ones handed to you and
+  those of agents you started. answer is for the user, and for items of
+  agents you started.
 `,
 	"access": `aven access status
 aven access enable [--address A] [--port 7420] [--allow-non-tailscale]

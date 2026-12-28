@@ -1,8 +1,8 @@
 # Aven CLI
 
 You run inside an Aven terminal when `AVEN_SESSION_ID` is set. The `aven`
-command on PATH drives the Aven workspace you run in: projects, worktrees, terminals
-and agents on this machine. Add `--json` to any command for JSON on stdout.
+command on PATH drives the Aven workspace you run in: projects, worktrees, terminals,
+agents and the user's board on this machine. Add `--json` to any command for JSON on stdout.
 Errors go to stderr with exit status 1.
 
 ## Selectors
@@ -105,6 +105,31 @@ titles it in the user's lists and notifications. Starting one
 follows the same limits as a worker (free memory, cap, depth 2). One
 started in your own worktree opens beside your terminal, like `terminal
 open`.
+
+## The user's board
+Each project has a board of what only the user can decide, answer or do.
+Put such points there instead of repeating a "pending" list in your replies:
+```sh
+aven board list --mine                         # open items from your chat; check before adding or listing what is pending
+aven board add "Keep the old API or remove it?" --kind decision --body "Two callers left: ..." --priority P1
+aven board add "Try the new build on your Mac" --kind action
+aven board close itm_123 --resolution "Keep it until v2"
+```
+- Kinds: `decision`, `question`, `action` (only the user can do it) and
+  `follow-up` (work for later). One point per item, with a title that reads
+  on its own: the user sees it away from your chat. Put the options and
+  your recommendation in `--body`.
+- A decision or question marks you as waiting for it, which also puts it on
+  the user's Home. Pass `--not-blocking` when you can go on without the
+  answer; pass `--blocking` for an action you wait for.
+- The user answers on the board (the answer arrives in your chat, starting
+  "Answer from the board to ...") or simply in your chat. Either way, close
+  the item yourself once you have acted on it. Also close items that no
+  longer matter.
+- An item handed to you ("Handed to you from the board") is your task:
+  close it with what was done.
+- Do not add what you can decide or do yourself, or pull requests waiting
+  for review and failing checks: Aven adds and closes those.
 
 ## Rules
 - Everything you do through `aven` is logged and shown to the user.

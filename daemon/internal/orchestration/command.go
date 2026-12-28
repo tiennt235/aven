@@ -8,7 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
+
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/board"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/stats"
@@ -37,7 +40,7 @@ func (c *caller) party() string {
 
 // errUserNeedsTerminal: what the user caller may not do from outside a
 // terminal (docs/agent-cli.md, Outside an Aven terminal).
-var errUserNeedsTerminal = rpc.PermissionDenied("outside an Aven terminal aven may only send, reply, check and list orchestration messages and read; run this inside an Aven terminal, or use the app")
+var errUserNeedsTerminal = rpc.PermissionDenied("outside an Aven terminal aven may only send, reply, check and list orchestration messages, use the board and read; run this inside an Aven terminal, or use the app")
 
 // resolveCaller checks who the CLI says runs the command. A terminal or
 // agent identity is believed only with that terminal's AVEN_SESSION_TOKEN;
@@ -214,6 +217,12 @@ func describe(req *avenv1.AgentCommandRequest) (name, target string) {
 		return "list_dispatches", ""
 	case *avenv1.AgentCommandRequest_StopDispatch:
 		return "stop_dispatch", cmd.StopDispatch.GetDispatchId()
+	case *avenv1.AgentCommandRequest_AddBoardItem:
+		return "add_board_item", cmd.AddBoardItem.GetTitle()
+	case *avenv1.AgentCommandRequest_CloseBoardItem:
+		return "close_board_item", cmd.CloseBoardItem.GetItemId()
+	case *avenv1.AgentCommandRequest_AnswerBoardItem:
+		return "answer_board_item", cmd.AnswerBoardItem.GetItemId()
 	}
 	return "unknown", ""
 }
@@ -248,6 +257,10 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		return nil, rpc.InvalidArgument("agent_command needs a command")
 	}
 	if c.user {
+		// The board is the user's own.
+		if f, ok, err := s.boardCommand(ctx, c, req); ok {
+			return f, err
+		}
 		return nil, errUserNeedsTerminal
 	}
 
@@ -261,7 +274,10 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		if s.opts.Remote {
 			where = "this remote machine"
 		}
-		return nil, rpc.FailedPrecondition("agents may not start or change worktrees, agents or terminals on %s: turn on \"Let agents start worktrees and agents\" in Settings › Agents", where)
+		return nil, rpc.FailedPrecondition("agents may not change anything in Aven on %s: turn on \"Let agents start worktrees and agents\" in Settings › Agents", where)
+	}
+	if f, ok, err := s.boardCommand(ctx, c, req); ok {
+		return f, err
 	}
 
 	switch cmd := req.GetCommand().(type) {
@@ -387,6 +403,44 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 		return dispatchFrame(d), nil
 	}
 	return nil, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "unknown agent command")
+}
+
+// boardCommand runs a command on the user's board; ok is false for any
+// other command.
+func (s *Service) boardCommand(ctx context.Context, c *caller, req *avenv1.AgentCommandRequest) (f *avenv1.ServerFrame, ok bool, err error) {
+	switch req.GetCommand().(type) {
+	case *avenv1.AgentCommandRequest_AddBoardItem, *avenv1.AgentCommandRequest_CloseBoardItem, *avenv1.AgentCommandRequest_AnswerBoardItem:
+	default:
+		return nil, false, nil
+	}
+	if s.opts.Board == nil {
+		return nil, true, rpc.Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "this daemon has no board")
+	}
+	who := board.Caller{AgentID: c.agentID, SessionID: c.sessionID, WorktreeID: c.worktreeID}
+	if !c.user {
+		who.Owns = func(sessionID, agentID string) bool { return s.owns(ctx, c, sessionID, agentID) }
+	}
+	var it *avenv1.BoardItem
+	switch cmd := req.GetCommand().(type) {
+	case *avenv1.AgentCommandRequest_AddBoardItem:
+		r := proto.Clone(cmd.AddBoardItem).(*avenv1.AddBoardItemRequest)
+		// A terminal in no worktree (and the user outside one) has no project
+		// to default to: the item belongs to none.
+		if r.GetNoProject() || (r.GetProjectId() == "" && c.worktreeID == "") {
+			r.ProjectId = ""
+		} else if r.ProjectId, err = s.resolveProject(ctx, c, r.GetProjectId()); err != nil {
+			return nil, true, err
+		}
+		it, err = s.opts.Board.Add(ctx, who, r)
+	case *avenv1.AgentCommandRequest_CloseBoardItem:
+		it, err = s.opts.Board.Close(ctx, who, cmd.CloseBoardItem)
+	case *avenv1.AgentCommandRequest_AnswerBoardItem:
+		it, err = s.opts.Board.Answer(ctx, who, cmd.AnswerBoardItem)
+	}
+	if err != nil {
+		return nil, true, err
+	}
+	return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_BoardItem{BoardItem: it}}, true, nil
 }
 
 // openTerminal starts a shell in a worktree for an agent (`aven terminal

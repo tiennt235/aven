@@ -2,11 +2,9 @@ package orchestration
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 
 	"google.golang.org/protobuf/proto"
 
@@ -235,7 +233,7 @@ func (s *Service) WorkerStart(ctx context.Context, c *caller, r *avenv1.WorkerSt
 		}
 		name := r.GetName()
 		if name == "" {
-			name = slug(title) + "-" + randSuffix()
+			name = ids.Slug(title, "worker") + "-" + ids.Suffix()
 		}
 		wt, err = s.proj.CreateWorktree(ctx, &avenv1.CreateWorktreeRequest{ProjectId: pid, Name: name, BaseRef: r.GetBaseBranch(), RunSetup: true})
 		if err != nil {
@@ -309,38 +307,4 @@ func Preamble(d *avenv1.Dispatch, nest bool) string {
 	}
 	b.WriteString("\n=== TASK ===\n")
 	return b.String()
-}
-
-// slug turns a title into a worktree name: lower case, a-z0-9 and '-',
-// at most 32 characters.
-func slug(title string) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(title) {
-		if r < 128 && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
-			b.WriteRune(r)
-			dash = false
-		} else if !dash && b.Len() > 0 {
-			b.WriteByte('-')
-			dash = true
-		}
-		if b.Len() >= 32 {
-			break
-		}
-	}
-	out := strings.Trim(b.String(), "-")
-	if out == "" {
-		return "worker"
-	}
-	return out
-}
-
-func randSuffix() string {
-	const alphabet = "0123456789abcdefghjkmnpqrstvwxyz"
-	var b [4]byte
-	_, _ = rand.Read(b[:])
-	for i := range b {
-		b[i] = alphabet[b[i]&31]
-	}
-	return string(b[:])
 }

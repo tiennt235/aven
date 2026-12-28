@@ -22,8 +22,9 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/access"
 	"github.com/tiennt235/aven/daemon/internal/agentcli"
 	"github.com/tiennt235/aven/daemon/internal/agents"
-	"github.com/tiennt235/aven/daemon/internal/chat"
 	"github.com/tiennt235/aven/daemon/internal/assistant"
+	"github.com/tiennt235/aven/daemon/internal/board"
+	"github.com/tiennt235/aven/daemon/internal/chat"
 	"github.com/tiennt235/aven/daemon/internal/events"
 	"github.com/tiennt235/aven/daemon/internal/files"
 	"github.com/tiennt235/aven/daemon/internal/github"
@@ -88,7 +89,7 @@ func run(args []string) error {
 		// The aven command (the shim in every session's PATH runs this).
 		os.Exit(agentcli.Run(context.Background(), args, agentcli.EnvFromOS()))
 		return nil
-	case "project", "worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram", "daemon":
+	case "project", "worktree", "terminal", "agent", "orchestration", "board", "skills", "access", "telegram", "daemon":
 		os.Exit(agentcli.Run(context.Background(), append([]string{cmd}, args...), agentcli.EnvFromOS()))
 		return nil
 	case "version":
@@ -484,15 +485,35 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		},
 	})
 
-	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{Remote: o.remote, Log: log, Interactions: inter})
+	// AVEN_GITHUB_URL points avatar fetches elsewhere (integration tests).
+	gh := github.New(bus, proj, github.Options{AvatarDir: filepath.Join(dataDir, "cache", "avatars"), AvatarURL: os.Getenv("AVEN_GITHUB_URL")})
+
+	use, err := usage.New(ctx, db, bus, usage.Options{
+		Log: log,
+		// Usage shows only for CLIs installed here: a past install leaves
+		// its session files and login behind.
+		Installed: ag.KindInstalled,
+		// Tests point live usage at fakes; empty means the vendors' endpoints.
+		ClaudeUsageURL: os.Getenv("AVEN_CLAUDE_USAGE_URL"),
+		CodexUsageURL:  os.Getenv("AVEN_CODEX_USAGE_URL"),
+	})
+	if err != nil {
+		return fail("starting usage", err)
+	}
+	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(dataDir, "attachments"), ContextWindow: use.ContextWindow})
+	brd, err := board.New(ctx, db, bus, board.Options{Agents: ag, Projects: proj, Terminals: terms, Chat: chatSvc, GitHub: gh, Log: log})
+	if err != nil {
+		return fail("starting the board", err)
+	}
+	// Before the first poll, whose events add and close items.
+	brd.Start(ctx)
+	go gh.Run(ctx)
+
+	orch, err := orchestration.New(ctx, db, bus, proj, ag, terms, orchestration.Options{Remote: o.remote, Log: log, Interactions: inter, Board: brd})
 	if err != nil {
 		return fail("starting orchestration", err)
 	}
 	go orch.Run(ctx)
-
-	// AVEN_GITHUB_URL points avatar fetches elsewhere (integration tests).
-	gh := github.New(bus, proj, github.Options{AvatarDir: filepath.Join(dataDir, "cache", "avatars"), AvatarURL: os.Getenv("AVEN_GITHUB_URL")})
-	go gh.Run(ctx)
 
 	web, webFallback := resolveWebDir(*webDir, *binaryDir, dataDir, o.remote, version.Version)
 	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version, WebDir: web, Log: log})
@@ -529,18 +550,6 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		return fail("starting knowledge", err)
 	}
 
-	use, err := usage.New(ctx, db, bus, usage.Options{
-		Log: log,
-		// Usage shows only for CLIs installed here: a past install leaves
-		// its session files and login behind.
-		Installed: ag.KindInstalled,
-		// Tests point live usage at fakes; empty means the vendors' endpoints.
-		ClaudeUsageURL: os.Getenv("AVEN_CLAUDE_USAGE_URL"),
-		CodexUsageURL:  os.Getenv("AVEN_CODEX_USAGE_URL"),
-	})
-	if err != nil {
-		return fail("starting usage", err)
-	}
 	// Sampled only while a client watches.
 	mstats := stats.New(stats.Options{Home: home, Roots: func(ctx context.Context) []string {
 		list, _ := proj.ListProjects(ctx)
@@ -567,8 +576,8 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	proj.Register(srv)
 	terms.Register(srv)
 	ag.Register(srv)
-	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(dataDir, "attachments"), ContextWindow: use.ContextWindow})
 	chatSvc.Register(srv)
+	brd.Register(srv)
 	go chatSvc.RunCleanup(ctx, log)
 	orch.Register(srv)
 	inter.Register(srv)

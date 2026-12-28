@@ -7,7 +7,7 @@ through messages, the way a coordinator drives workers through Orca's CLI.
 ## Entry points
 
 - `avend <group> …` with groups `project`, `worktree`, `terminal`, `agent`,
-  `orchestration`, `skills`, `access`, `telegram`, `daemon` (plus
+  `orchestration`, `board`, `skills`, `access`, `telegram`, `daemon` (plus
   `avend cli <group> …`).
 - `aven` on PATH in every Aven terminal: a shim in `<data>/shims` (next to
   `xdg-open` / `open`) that runs `AVEN_SOCKET=<socket> avend cli "$@"`. It is
@@ -77,6 +77,7 @@ terminals it is not on PATH, so call it by path or run `avend cli`.
 | `orchestration check [--wait] [--all]` | replies to the user's messages |
 | `orchestration list [--all]` | every dispatch on the machine |
 | `project list`, `worktree list`, `terminal list`, `terminal read`, `terminal log`, `terminal wait`, `agent list`, `agent status`, `skills` | as in a terminal (`current` has no meaning outside one) |
+| `board list`, `board add`, `board close`, `board answer` | the user's own board; not limited by the switch |
 | everything else: `worker-start`, `ask`, `worker-done`, `orchestration stop`, `agent start` / `stop`, `terminal send` / `open` / `close`, `worktree create` / `remove`, `project add` | refused: "run this inside an Aven terminal, or use the app" |
 
 The agent's notice says who wrote: `You have 1 orchestration message from
@@ -210,6 +211,16 @@ terminal has closed. User terminals and agent terminals keep none.
 | `orchestration list` | | dispatches the caller started (or all, from a non-agent shell) |
 | `orchestration stop` | `<dispatch>` | stops the worker agent and closes its tab; dispatch STOPPED. Only dispatches the caller coordinates (or whose worker it started, or is) |
 
+### board
+What waits on the user, not on agents: docs/board.md.
+
+| Command | Flags | Notes |
+|---|---|---|
+| `board list` | `--mine` `--project P` `--no-project` `--done` | open items; `--mine`: from the caller's chat or handed to it, with the user's answers |
+| `board add` | `<title>` `--kind decision\|action\|question\|follow-up` `--body T` / `--body-file F` `--priority P1\|P2\|P3` `--blocking` / `--not-blocking` `--blocks T` `--project P` / `--no-project` | linked to the caller's chat; a decision or question marks the caller as waiting unless `--not-blocking` |
+| `board close` | `<item>` `--resolution T` | items from the caller's chat, handed to it, or of agents it started |
+| `board answer` | `<item>` `--text T` | the user, or for items of agents the caller started |
+
 ### skills
 `skills list`, `skills get aven-cli|orchestration` print the guides built
 into this avend, so the text always matches the binary.
@@ -312,7 +323,8 @@ limits and the action log live in one place (`daemon/internal/orchestration`):
 agent_command(AgentCommandRequest{caller{session_id, agent_id, session_token, user}, oneof command{
   create_worktree, remove_worktree, start_agent, stop_agent,
   terminal_send, kill_session, open_terminal, add_project, worker_start, send_message,
-  check_messages, list_dispatches, stop_dispatch }})
+  check_messages, list_dispatches, stop_dispatch,
+  add_board_item, close_board_item, answer_board_item }})
 ```
 Answered with the existing bodies (`project`, `worktree`, `agent`, `ok`) or the new
 `dispatch`, `dispatch_list`, `orchestration_message`,

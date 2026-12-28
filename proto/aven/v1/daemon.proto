@@ -256,6 +256,9 @@ message ClientFrame {
     // answers project, list_branches answers branch_list.
     UpdateProjectRequest update_project = 176;
     ListBranchesRequest list_branches = 177;
+    // Projects (projects.proto), continued; routed by machine. Answered
+    // with repository_list.
+    FindRepositoriesRequest find_repositories = 178;
 
     // Telegram bridge (telegram.proto); every daemon, local socket only.
     GetTelegramRequest get_telegram = 190;
@@ -314,6 +317,7 @@ message ServerFrame {
     WorktreeList worktree_list = 23;
     CloneEvent clone_event = 24;
     ProjectSettings project_settings = 25;
+    RepositoryList repository_list = 26;
 
     Session session = 30;
     SessionList session_list = 31;

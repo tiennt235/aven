@@ -44,11 +44,13 @@ type clientKey struct {
 }
 
 // route is where upstream frames for one call go: a client (peer set) or
-// an internal call waiting on reply.
+// an internal call waiting on reply, which also gets the frames before the
+// final one when frames is set.
 type route struct {
 	peer     *rpc.Peer
 	clientID uint64
 	reply    chan *avenv1.ServerFrame
+	frames   chan *avenv1.ServerFrame
 }
 
 // dialLink speaks WebSocket (HTTP upgrade on rpc.Path) over conn, which
@@ -129,6 +131,18 @@ func (l *link) forward(p *rpc.Peer, f *avenv1.ClientFrame) {
 // confirmed), the frame is marked for that device, so the remote applies
 // the device's limits.
 func (l *link) call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+	return l.stream(ctx, f, nil)
+}
+
+// streamBuffer is how many frames of a host's own stream wait for its
+// reader before the oldest are dropped.
+const streamBuffer = 64
+
+// stream is call for a streaming call: each gets the frames before the
+// final one, in order, on this goroutine. A reader that falls behind loses
+// the oldest waiting frames, never the newest, rather than hold up the
+// machine's other clients.
+func (l *link) stream(ctx context.Context, f *avenv1.ClientFrame, each func(*avenv1.ServerFrame)) (*avenv1.ServerFrame, error) {
 	f = proto.Clone(f).(*avenv1.ClientFrame)
 	f.ForwardedFor = nil
 	rpc.MarkForwarded(ctx, f)
@@ -140,24 +154,41 @@ func (l *link) call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerF
 	}
 	l.nextID++
 	up := l.nextID
-	l.routes[up] = &route{reply: reply}
+	r := &route{reply: reply}
+	if each != nil {
+		r.frames = make(chan *avenv1.ServerFrame, streamBuffer)
+	}
+	l.routes[up] = r
 	f.Id, f.Machine = up, ""
 	l.enqueueLocked(f)
 	l.mu.Unlock()
 
-	select {
-	case r := <-reply:
-		return r, nil
-	case <-l.done:
-		return nil, errDisconnected
-	case <-ctx.Done():
-		l.mu.Lock()
-		if _, open := l.routes[up]; open {
-			delete(l.routes, up)
-			l.enqueueLocked(cancelFrame(up))
+	for {
+		select {
+		case fr := <-r.frames: // nil, so never ready, for a unary call
+			each(fr)
+		case end := <-reply:
+			// Frames before the final one were queued before it.
+			for {
+				select {
+				case fr := <-r.frames:
+					each(fr)
+					continue
+				default:
+				}
+				return end, nil
+			}
+		case <-l.done:
+			return nil, errDisconnected
+		case <-ctx.Done():
+			l.mu.Lock()
+			if _, open := l.routes[up]; open {
+				delete(l.routes, up)
+				l.enqueueLocked(cancelFrame(up))
+			}
+			l.mu.Unlock()
+			return nil, ctx.Err()
 		}
-		l.mu.Unlock()
-		return nil, ctx.Err()
 	}
 }
 
@@ -244,10 +275,30 @@ func (l *link) readLoop() {
 			}
 		}
 		l.mu.Unlock()
-		if r != nil && r.peer == nil && f.End {
-			r.reply <- f
+		if r != nil && r.peer == nil {
+			if f.End {
+				r.reply <- f
+			} else if r.frames != nil {
+				r.push(f)
+			}
 		}
 		// r == nil: a late frame for a cancelled or abandoned call.
+	}
+}
+
+// push queues a frame for an internal stream, dropping the oldest when
+// full. Only readLoop calls it.
+func (r *route) push(f *avenv1.ServerFrame) {
+	for {
+		select {
+		case r.frames <- f:
+			return
+		default:
+		}
+		select {
+		case <-r.frames:
+		default:
+		}
 	}
 }
 

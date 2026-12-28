@@ -103,6 +103,47 @@ describe("assistant action cards", () => {
     await waitFor(() => expect(within(main()).getAllByText("fix-login").length).toBeGreaterThan(0));
   });
 
+  it("a clone card shows git's progress while it runs, then the project it made", async () => {
+    const { d } = seeded();
+    const { action } = storedCard(d, { tool: "clone_project", title: "Clone tool as a project", machineName: "laptop (host)", paramsJson: JSON.stringify({ url: "https://github.com/me/tool.git", dir: "/home/dev/src", name: "tool", destination: "/home/dev/src/tool" }) });
+    d.assistant.outcome = () => null;
+    start(d);
+    await loaded();
+    await openPanel();
+    const c = within(await card("Clone tool as a project"));
+    expect([...c.getAllByRole("term")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])).toEqual([
+      ["From", "https://github.com/me/tool.git"],
+      ["Into", "/home/dev/src/tool"],
+    ]);
+    expect(c.queryByRole("progressbar")).toBeNull();
+    fireEvent.click(c.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(resolves(d)).toHaveLength(1));
+    act(() => d.assistant.progressAction(action.id, "Starting", -1));
+    expect((await c.findByRole("progressbar")).hasAttribute("value")).toBe(false);
+    act(() => d.assistant.progressAction(action.id, "Receiving objects", 40));
+    await c.findByText("Receiving objects · 40%");
+    expect(c.getByRole("progressbar").getAttribute("value")).toBe("40");
+    act(() => void d.assistant.finishAction(action.id, { resultJson: JSON.stringify({ summary: "Cloned and added project tool", link: "aven://project/prj_1" }) }));
+    await c.findByText("Cloned and added project tool");
+    expect(c.queryByRole("progressbar")).toBeNull();
+    expect(c.getByRole("button", { name: "Open project" })).toBeTruthy();
+  });
+
+  it("an add card names the repository, and the folder it was found from", async () => {
+    const { d } = seeded();
+    storedCard(d, { tool: "add_project", title: "Add project app", machineName: "devbox", paramsJson: JSON.stringify({ path: "/src/app", name: "app", folder: "/src/app/web", origin: "https://github.com/me/app.git" }) });
+    start(d);
+    await loaded();
+    await openPanel();
+    const c = within(await card("Add project app"));
+    expect([...c.getAllByRole("term")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent])).toEqual([
+      ["Repository", "/src/app"],
+      ["Name", "app"],
+      ["Found from", "/src/app/web"],
+      ["Origin", "https://github.com/me/app.git"],
+    ]);
+  });
+
   it("Open agent on an agent whose command ended says so, instead of doing nothing", async () => {
     const { d, wt } = seeded();
     const a = d.addAgent({ worktreeId: wt.id, kind: "shell" });

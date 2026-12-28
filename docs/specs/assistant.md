@@ -100,6 +100,7 @@ Read tools (no confirmation). Each takes an optional `machine` and returns compa
 | `list_profiles` | agent profiles and templates |
 | `search_notes` | vault notes by title/tag/text: title, path, tags, first lines |
 | `read_note` | one vault note (max 20k characters) |
+| `find_repositories` | git repositories in the folders under a directory of one machine (max 2 levels, 200 repositories), with origin and the project each is added as |
 
 Action tools (always a card):
 
@@ -112,6 +113,8 @@ Action tools (always a card):
 | `restart_agent` | an ended agent, resume or a new conversation |
 | `create_pull_request` | worktree, title, body, draft |
 | `start_port_forward` | machine, port |
+| `add_project` | paths, name (single path): one card per repository, showing its main checkout; a path outside a git repository or one that is a project already is reported instead of proposed |
+| `clone_project` | url, dir (default: the machine's projects folder), name; refused when the destination exists. git's progress shows on the card (`AssistantAction.progress`, events only, not stored) |
 
 UI-only tool, no card, no daemon effect: `open_in_app{target}` returns a link the panel renders
 (project, worktree, agent, PR, note).

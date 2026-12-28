@@ -702,3 +702,20 @@ func (s *Server) CallAs(ctx context.Context, o Origin, f *avenv1.ClientFrame) (*
 	}
 	return resp, nil
 }
+
+// StreamAs runs the stream handler for f in-process as the client with
+// origin o, passing each frame to send, until it ends. Unary and unknown
+// calls are UNIMPLEMENTED.
+func (s *Server) StreamAs(ctx context.Context, o Origin, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error {
+	var h handler
+	var ok bool
+	if fd := f.ProtoReflect().WhichOneof(callOneof); fd != nil {
+		s.mu.RLock()
+		h, ok = s.handlers[fd.Name()]
+		s.mu.RUnlock()
+	}
+	if !ok || h.stream == nil {
+		return Errorf(avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, "no stream handler for %T", f.Call)
+	}
+	return h.stream(WithOrigin(ctx, o), f, send)
+}

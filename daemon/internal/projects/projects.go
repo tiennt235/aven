@@ -146,6 +146,13 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Project{Project: p}}, nil
 	})
+	srv.Unary("find_repositories", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		l, err := s.FindRepositories(ctx, f.GetFindRepositories())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_RepositoryList{RepositoryList: l}}, nil
+	})
 	srv.Unary("create_project", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		p, err := s.CreateProject(ctx, f.GetCreateProject())
 		if err != nil {

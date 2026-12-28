@@ -26,6 +26,10 @@ func (fakeRemote) Call(_ context.Context, machineID string, f *avenv1.ClientFram
 	return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Error{Error: &avenv1.Error{Code: avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, Message: "old daemon"}}}, nil
 }
 
+func (fakeRemote) Stream(context.Context, string, *avenv1.ClientFrame, func(*avenv1.ServerFrame)) (*avenv1.ServerFrame, error) {
+	return nil, rpc.NotFound("no streams in this fake")
+}
+
 func numbered(n int, ansi bool) string {
 	var b strings.Builder
 	for i := 1; i <= n; i++ {

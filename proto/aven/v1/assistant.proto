@@ -178,6 +178,15 @@ message AssistantAction {
   // Failed: why.
   string error = 11;
   int64 created_at_unix_ms = 12;
+  // Running: how far a long action (clone_project) is. Not stored.
+  AssistantActionProgress progress = 13;
+}
+
+message AssistantActionProgress {
+  // Plain words, e.g. "Receiving objects".
+  string label = 1;
+  // 0-100 within the label's phase; -1 when unknown.
+  int32 percent = 2;
 }
 
 message AssistantThreadDetail {

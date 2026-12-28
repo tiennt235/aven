@@ -379,6 +379,20 @@ export function actionParams(a: AssistantAction): ActionParam[] {
         ];
       case "start_port_forward":
         return [{ label: "Remote port", value: s(p.port) }];
+      case "add_project":
+        return [
+          { label: "Repository", value: s(p.path) },
+          { label: "Name", value: s(p.name) },
+          // Asked for a folder inside it, or a linked worktree: the main checkout above is what gets added.
+          p.folder ? { label: "Found from", value: s(p.folder) } : null,
+          p.origin ? { label: "Origin", value: s(p.origin) } : null,
+        ];
+      case "clone_project":
+        return [
+          { label: "From", value: s(p.url) },
+          // Ends with the project's name.
+          { label: "Into", value: s(p.destination) },
+        ];
       case "apply_theme":
         return [
           { label: "Theme", value: s(p.theme), id: s(p.theme_id) },
@@ -399,6 +413,14 @@ export function actionParams(a: AssistantAction): ActionParam[] {
     return Object.entries(p).map(([k, v]) => ({ label: k.replace(/_/g, " "), value: typeof v === "string" ? v : JSON.stringify(v), long: typeof v === "string" && v.length > 60 }));
   })();
   return rows.filter((r): r is ActionParam => Boolean(r));
+}
+
+/** How far a running action is (a clone): git's phase in words, and its percentage when git gives one. */
+export function actionProgress(a: AssistantAction): { text: string; percent: number | undefined } | null {
+  if (!a.progress || actionState(a) !== "running") return null;
+  const { label, percent } = a.progress;
+  if (label === "Starting") return { text: "Starting git clone…", percent: undefined };
+  return percent < 0 ? { text: `${label}…`, percent: undefined } : { text: `${label} · ${percent}%`, percent };
 }
 
 /** What a done action made: its summary and in-app link or URL. */

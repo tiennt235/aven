@@ -107,7 +107,9 @@ func init() {
 			props:    withMachine(map[string]any{"path": str("Path relative to the vault, as search_notes returns it."), "vault": str("Vault name or id; needed when several vaults have this path.")}),
 			required: []string{"path"}, run: readNote},
 	}
+	tools = append(tools, repoTools()...)
 	tools = append(tools, actionTools()...)
+	tools = append(tools, projectActionTools()...)
 	tools = append(tools, themeTools()...)
 	tools = append(tools, profileTools()...)
 	tools = append(tools, fetchTools()...)

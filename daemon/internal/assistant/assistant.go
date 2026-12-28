@@ -37,10 +37,12 @@ const (
 	CLICodex  = "codex"
 )
 
-// Remote sends unary calls to connected machines (*machines.Service). An
+// Remote sends calls to connected machines (*machines.Service). An
 // error reply may come back as a frame.
 type Remote interface {
 	Call(ctx context.Context, machineID string, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error)
+	// Stream passes the frames before the final one to each.
+	Stream(ctx context.Context, machineID string, f *avenv1.ClientFrame, each func(*avenv1.ServerFrame)) (*avenv1.ServerFrame, error)
 }
 
 // Publisher fans events out to watching clients (*events.Bus).
@@ -101,6 +103,7 @@ type Service struct {
 	local interface {
 		Call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error)
 		CallAs(ctx context.Context, o rpc.Origin, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error)
+		StreamAs(ctx context.Context, o rpc.Origin, f *avenv1.ClientFrame, send func(*avenv1.ServerFrame) error) error
 	}
 
 	probes probeCache
@@ -113,6 +116,8 @@ type Service struct {
 	closed   bool
 	// fetches: web_fetch cards waiting for the user, by action id.
 	fetches map[string]chan fetchAnswer
+	// progress of running actions (*avenv1.AssistantActionProgress), by id.
+	progress sync.Map
 }
 
 var schema = []string{
@@ -468,6 +473,11 @@ func (s *Service) GetThread(ctx context.Context, id string) (*avenv1.AssistantTh
 	acts, err := s.actions(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	for _, a := range acts {
+		if p, ok := s.progress.Load(a.Id); ok && a.Status == avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_RUNNING {
+			a.Progress = p.(*avenv1.AssistantActionProgress)
+		}
 	}
 	return &avenv1.AssistantThreadDetail{Thread: t, Messages: msgs, Actions: acts}, nil
 }

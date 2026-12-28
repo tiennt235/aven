@@ -351,6 +351,17 @@ func (s *Service) Call(ctx context.Context, machineID string, f *avenv1.ClientFr
 	return l.call(ctx, f)
 }
 
+// Stream sends one streaming call to a machine, passes the frames before
+// the final one to each, and returns the final frame; errors as for Call.
+// Cancelling ctx cancels the call on the machine.
+func (s *Service) Stream(ctx context.Context, machineID string, f *avenv1.ClientFrame, each func(*avenv1.ServerFrame)) (*avenv1.ServerFrame, error) {
+	l, why := s.linkFor(machineID)
+	if l == nil {
+		return nil, rpc.NotFound("%s", why)
+	}
+	return l.stream(ctx, f, each)
+}
+
 // DialMachine opens a connection to addr as seen from the machine,
 // through its SSH connection (direct-tcpip). Only TCP is supported.
 func (s *Service) DialMachine(ctx context.Context, machineID, network, addr string) (net.Conn, error) {

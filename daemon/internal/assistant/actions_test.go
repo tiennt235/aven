@@ -144,6 +144,8 @@ func (r remoteRecorder) Call(ctx context.Context, machineID string, f *avenv1.Cl
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentKindList{AgentKindList: &avenv1.AgentKindList{Kinds: []*avenv1.AgentKind{{Id: "claude-code", Command: "claude", Installed: true, SkipPermissionsFlag: "--dangerously-skip-permissions"}}}}}, nil
 	case *avenv1.ClientFrame_ListAgentProfiles:
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentProfileList{AgentProfileList: &avenv1.AgentProfileList{}}}, nil
+	case *avenv1.ClientFrame_GetProjectSettings:
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_ProjectSettings{ProjectSettings: &avenv1.ProjectSettings{ProjectsDir: "~/src", ProjectsDirPath: "/home/u/src"}}}, nil
 	case *avenv1.ClientFrame_StartAgent:
 		if err := r.rec.record(f); err != nil {
 			return nil, err
@@ -151,6 +153,22 @@ func (r remoteRecorder) Call(ctx context.Context, machineID string, f *avenv1.Cl
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Agent{Agent: &avenv1.Agent{Id: "agt_r"}}}, nil
 	}
 	return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Error{Error: &avenv1.Error{Code: avenv1.ErrorCode_ERROR_CODE_UNIMPLEMENTED, Message: "not in this fake"}}}, nil
+}
+
+func (r remoteRecorder) Stream(_ context.Context, _ string, f *avenv1.ClientFrame, each func(*avenv1.ServerFrame)) (*avenv1.ServerFrame, error) {
+	if err := r.rec.record(f); err != nil {
+		return nil, err
+	}
+	ev := func(e *avenv1.CloneEvent) {
+		each(&avenv1.ServerFrame{Body: &avenv1.ServerFrame_CloneEvent{CloneEvent: e}})
+	}
+	ev(&avenv1.CloneEvent{Kind: &avenv1.CloneEvent_Progress{Progress: &avenv1.CloneProgress{Phase: "Receiving objects", Percent: 40}}})
+	if f.GetCloneProject().GetName() == "private" {
+		ev(&avenv1.CloneEvent{Kind: &avenv1.CloneEvent_Failure{Failure: &avenv1.CloneFailure{Message: "Permission denied (publickey)"}}})
+	} else {
+		ev(&avenv1.CloneEvent{Kind: &avenv1.CloneEvent_Project{Project: &avenv1.Project{Id: "prj_c", Name: f.GetCloneProject().GetName(), Path: "/home/u/src/tool"}}})
+	}
+	return &avenv1.ServerFrame{End: true}, nil
 }
 
 func newActionHarness(t *testing.T, vault, tail string) (*harness, *recorder) {

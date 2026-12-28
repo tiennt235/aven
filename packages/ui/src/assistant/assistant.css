@@ -104,7 +104,8 @@
 .asst-param-long:focus-visible { outline: 2px solid var(--aven-accent); outline-offset: 1px; }
 .asst-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .asst-card-actions .btn > .icon { vertical-align: -2px; }
-.asst-card-note { font-size: var(--text-xs); color: var(--muted-foreground); }
+.asst-card-progress { width: 100%; height: 8px; }
+.asst-card-note { font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--muted-foreground); }
 .asst-card-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .asst-card-result .btn > .icon { vertical-align: -2px; }
 .asst-card-outcome { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--text-xs); font-weight: 500; }

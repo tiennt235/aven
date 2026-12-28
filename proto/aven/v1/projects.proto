@@ -84,6 +84,45 @@ message AddProjectRequest {
   bool init_git = 3;
 }
 
+// The git repositories in and around a directory of this machine, read
+// only: which repository contains path, and which ones are in the folders
+// under it. Answered with repository_list. A path that is not a directory
+// is refused with ERROR_CODE_INVALID_ARGUMENT.
+message FindRepositoriesRequest {
+  // Absolute; "~" expands to the home directory.
+  string path = 1;
+  // How many levels of folders under path to look through, at most 2. 0
+  // looks at path only. Hidden folders, node_modules, symlinks and folders
+  // inside a repository that was found are skipped.
+  uint32 depth = 2;
+  // Repositories to return; default and max 200.
+  uint32 limit = 3;
+}
+
+message RepositoryList {
+  // path with "~" expanded.
+  string path = 1;
+  // The repository path is in: its path is the path asked for, its root
+  // what add_project would add. Unset when it is in none.
+  Repository containing = 2;
+  // Under path, sorted by path. Never includes path itself.
+  repeated Repository repositories = 3;
+  // More repositories or folders than the limits.
+  bool truncated = 4;
+}
+
+message Repository {
+  // The folder.
+  string path = 1;
+  // The repository's main checkout, which is what a project is; differs
+  // from path in a linked worktree.
+  string root = 2;
+  // Without credentials; empty when there is no "origin" remote.
+  string origin_url = 3;
+  // The project that has this repository; empty when it is not added.
+  string project_id = 4;
+}
+
 // Creates parent_dir/<name> on this machine, makes it a git repository
 // with the user's git (`git init`, branch main, one empty commit so
 // worktrees can branch from it) and adds it as a project. Answered with

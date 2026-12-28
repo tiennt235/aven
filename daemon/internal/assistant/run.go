@@ -406,19 +406,21 @@ func (s *Service) ToolCall(ctx context.Context, req *avenv1.AssistantToolCallReq
 		return res, nil
 	}
 	call := &avenv1.AssistantToolCall{Name: t.name, ArgumentsJson: compactJSON(args), Summary: summary, IsError: res.IsError}
-	var proposed *avenv1.AssistantAction
+	var proposed []*avenv1.AssistantAction
 	switch o := out.(type) {
 	case linkOut:
 		call.Link = o.Link
 	case *proposedOut:
-		proposed = o.action
+		proposed = append(proposed, o.action)
+	case *addOut:
+		proposed = o.actions
 	}
 	r.toolsMu.Lock()
 	r.tools = append(r.tools, call)
 	r.toolsMu.Unlock()
 	r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Tool{Tool: call}})
-	if proposed != nil {
-		r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: proposed}})
+	for _, a := range proposed {
+		r.send(&avenv1.AssistantEvent{Kind: &avenv1.AssistantEvent_Action{Action: a}})
 	}
 	return res, nil
 }

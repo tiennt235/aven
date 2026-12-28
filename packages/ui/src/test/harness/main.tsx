@@ -93,6 +93,23 @@ if (params.has("notices")) {
     if (prWt) daemon.setPr(prWt, { ...daemon.prs.get(prWt)!.pullRequest!, checksState: 3 /* SUCCESS */, checksPassed: 6, checksPending: 0 } as never);
   }, 2500);
 }
+// ?assistant=projects: add_project and clone_project cards (pending, cloning, done, failed)
+if (params.get("assistant") === "projects") {
+  const { AssistantActionStatus } = await import("@aven/protocol");
+  const th = daemon.assistant.addThread("Add the eva-be folders as projects", [
+    { role: "user", text: "Add the eva-be folders as projects" },
+    { role: "assistant", text: "I proposed two repositories and a clone. `eva-be-core` is a project already." },
+  ]);
+  const clone = (name: string) => JSON.stringify({ url: `https://github.com/me/${name}.git`, dir: "/home/dev/aven/projects", name, destination: `/home/dev/aven/projects/${name}` });
+  const on = { machineName: "devbox" };
+  daemon.assistant.addAction(th.id, 2, { ...on, tool: "add_project", title: "Add project eva-be-api", paramsJson: JSON.stringify({ path: "/home/dev/src/eva-be-api", name: "eva-be-api", origin: "https://github.com/me/eva-be-api.git" }) });
+  daemon.assistant.addAction(th.id, 2, { ...on, tool: "add_project", title: "Add project eva-be-jobs", paramsJson: JSON.stringify({ path: "/home/dev/src/eva-be-jobs", name: "eva-be-jobs", folder: "/home/dev/src/worktrees/eva-be-jobs-retry-budget", origin: "git@github.com:me/eva-be-jobs.git" }) });
+  const running = daemon.assistant.addAction(th.id, 2, { ...on, tool: "clone_project", title: "Clone eva-docs as a project", status: AssistantActionStatus.RUNNING, paramsJson: clone("eva-docs") });
+  setInterval(() => daemon.assistant.progressAction(running.id, "Receiving objects", 40), 500);
+  daemon.assistant.addAction(th.id, 2, { ...on, tool: "clone_project", title: "Clone eva-web as a project", status: AssistantActionStatus.DONE, resultJson: JSON.stringify({ summary: "Cloned and added project eva-web", link: "aven://project/prj_1" }), paramsJson: clone("eva-web") });
+  daemon.assistant.addAction(th.id, 2, { ...on, tool: "clone_project", title: "Clone eva-secret as a project", status: AssistantActionStatus.FAILED, error: "remote: Repository not found.\nfatal: repository 'https://github.com/me/eva-secret.git/' not found", paramsJson: clone("eva-secret") });
+  localStorage.setItem("aven.assistant", JSON.stringify({ width: 400, threadId: th.id }));
+}
 // ?assistant=web: a thread with every web_fetch card state (pending with a long URL, allowed, timed out, blocked)
 // and two allowed sites in Settings › Assistant. Open Ask Aven to see it.
 if (params.get("assistant") === "web") {

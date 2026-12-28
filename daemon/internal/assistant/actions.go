@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"google.golang.org/protobuf/proto"
+
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/agents"
 	"github.com/tiennt235/aven/daemon/internal/ids"
@@ -43,13 +45,15 @@ type proposal struct {
 	params  any
 }
 
+const proposedNote = "Nothing has run. The user sees a card with these exact parameters and decides with Run or Dismiss. Do not propose it again; tell the user in one line what you proposed."
+
 // proposedOut is an action tool's result; ToolCall sends the action event.
 type proposedOut struct {
 	Status   string `json:"status"`
 	ActionID string `json:"action_id"`
 	Title    string `json:"title"`
 	Machine  string `json:"machine"`
-	Note     string `json:"note"`
+	Note     string `json:"note,omitempty"`
 
 	action *avenv1.AssistantAction
 }
@@ -125,7 +129,7 @@ func propose(tool string, build func(ctx context.Context, e *toolEnv, args json.
 		}
 		return &proposedOut{
 			Status: "proposed; waiting for the user", ActionID: a.Id, Title: a.Title, Machine: p.machine.label,
-			Note:   "Nothing has run. The user sees a card with these exact parameters and decides with Run or Dismiss. Do not propose it again; tell the user in one line what you proposed.",
+			Note:   proposedNote,
 			action: a,
 		}, "Proposed: " + a.Title, nil
 	}
@@ -152,6 +156,13 @@ func (s *Service) storeAction(ctx context.Context, r *run, tool string, p *propo
 
 func (s *Service) publishAction(a *avenv1.AssistantAction) {
 	s.publish(&avenv1.Event{Kind: &avenv1.Event_AssistantActionUpserted{AssistantActionUpserted: a}})
+}
+
+// withProgress is a copy of a running action with how far it is.
+func withProgress(a *avenv1.AssistantAction, p *avenv1.AssistantActionProgress) *avenv1.AssistantAction {
+	c := proto.Clone(a).(*avenv1.AssistantAction)
+	c.Progress = p
+	return c
 }
 
 func (s *Service) action(ctx context.Context, id string) (*avenv1.AssistantAction, error) {
@@ -212,7 +223,11 @@ func (s *Service) Resolve(ctx context.Context, req *avenv1.ResolveAssistantActio
 	s.publishAction(a)
 
 	// The action finishes even if the client that clicked goes away.
-	execCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), actionTimeout)
+	timeout := actionTimeout
+	if a.Tool == "clone_project" {
+		timeout = cloneActionTimeout
+	}
+	execCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	result, runErr := s.execute1(execCtx, rpc.OriginOf(ctx), a)
 	status, errText := "done", ""
@@ -238,6 +253,9 @@ func (s *Service) execute1(ctx context.Context, o rpc.Origin, a *avenv1.Assistan
 	}
 	if out, ok, err := profileResult(a); ok {
 		return out, err
+	}
+	if a.Tool == "clone_project" {
+		return s.runClone(ctx, o, a)
 	}
 	f, machine, err := actionFrame(a)
 	if err != nil {
@@ -341,6 +359,12 @@ func actionFrame(a *avenv1.AssistantAction) (*avenv1.ClientFrame, string, error)
 			// As the app's New worktree does: the project's setup script runs.
 			ProjectId: p.ProjectID, Name: p.Name, Branch: p.Branch, BaseRef: p.Base, RunSetup: true,
 		}}}, a.MachineId, nil
+	case "add_project":
+		var p addProjectParams
+		if err := unmarshalParams(a, &p); err != nil {
+			return nil, "", err
+		}
+		return &avenv1.ClientFrame{Call: &avenv1.ClientFrame_AddProject{AddProject: &avenv1.AddProjectRequest{Path: p.Path, Name: p.Name}}}, a.MachineId, nil
 	case "start_agent":
 		var p agentParams
 		if err := unmarshalParams(a, &p); err != nil {
@@ -409,6 +433,9 @@ func actionResult(a *avenv1.AssistantAction, resp *avenv1.ServerFrame) map[strin
 	case "create_worktree":
 		w := resp.GetWorktree()
 		return map[string]any{"summary": "Created worktree " + w.GetBranch(), "worktree_id": w.GetId(), "path": w.GetPath(), "link": appLink("worktree", w.GetId(), m)}
+	case "add_project":
+		p := resp.GetProject()
+		return map[string]any{"summary": "Added project " + p.GetName(), "project_id": p.GetId(), "path": p.GetPath(), "link": appLink("project", p.GetId(), m)}
 	case "start_agent":
 		ag := resp.GetAgent()
 		return map[string]any{"summary": "Started agent " + ag.GetId(), "agent_id": ag.GetId(), "worktree_id": ag.GetWorktreeId(), "link": appLink("agent", ag.GetId(), m)}

@@ -1,5 +1,6 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import {
+  AssistantActionProgressSchema,
   AssistantActionSchema,
   AssistantActionStatus,
   AssistantEventSchema,
@@ -330,6 +331,13 @@ export class FakeAssistant {
       return;
     }
     reply(this.finishAction(id, out));
+  }
+
+  /** Progress of a running action, as avend publishes it. */
+  progressAction(id: string, label: string, percent: number): void {
+    const a = this.actions.get(id);
+    if (!a) throw new Error(`no action ${id}`);
+    this.publish({ case: "assistantActionUpserted", value: create(AssistantActionSchema, { ...a, progress: create(AssistantActionProgressSchema, { label, percent }) }) });
   }
 
   /** Ends a running action (a held resolve gets its reply). */

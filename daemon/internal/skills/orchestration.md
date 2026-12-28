@@ -8,11 +8,15 @@ underlying commands.
 ```sh
 aven orchestration worker-start --task-title "Fix login redirect" --spec-file /tmp/spec.md \
   [--worktree new|current|<worktree>] [--name fix-login] [--base-branch master] \
-  [--agent claude-code|codex|<profile>]
+  [--project P] [--agent claude-code|codex|<profile>]
 ```
 - `--worktree new` (default) creates a worktree in your project from the base
   branch and runs its setup. The worker gets your spec after a short
   preamble that tells it how to report.
+- For work in another repository pass `--project P`: the new worktree is
+  made in that project. P is its name, id or absolute path (`aven project
+  list`). If the repository is not a project yet, run `aven project add
+  <path>` first. Never make a raw `git worktree`.
 - The answer names the dispatch (`dsp_…`), the worker agent and the
   worktree.
 - Limits: a new worker (or `aven agent start`) is refused while the

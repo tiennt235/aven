@@ -489,6 +489,7 @@ func TestEndToEndUserCaller(t *testing.T) {
 		{"orchestration", "worker-start", "--task-title", "x", "--spec", "y"},
 		{"terminal", "send", a.GetId(), "--text", "hello"},
 		{"agent", "stop", a.GetId()},
+		{"project", "add", e.p.GetPath()},
 	} {
 		code, _, errOut := e.aven(userEnv, args...)
 		if code == 0 || !strings.Contains(errOut, "run this inside an Aven terminal, or use the app") {

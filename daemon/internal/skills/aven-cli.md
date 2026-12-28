@@ -1,21 +1,30 @@
 # Aven CLI
 
 You run inside an Aven terminal when `AVEN_SESSION_ID` is set. The `aven`
-command on PATH drives the Aven workspace you run in: worktrees, terminals
+command on PATH drives the Aven workspace you run in: projects, worktrees, terminals
 and agents on this machine. Add `--json` to any command for JSON on stdout.
 Errors go to stderr with exit status 1.
 
 ## Selectors
 - Worktree: an id (`wt_…`), its directory name, its branch, or a path inside
   it. `current` is the worktree of your terminal.
-- Project: an id or its name. Default: the project of your worktree.
+- Project: an id, its name, or an absolute path in its main checkout. Default: the project of your worktree.
 - Terminal: a session id (`ses_…`), an agent id (`agt_…`, its terminal), or
   `current`.
+
+## Projects
+```sh
+aven project list                              # name, id, path
+aven project add ~/code/api [--name api]       # an existing git repository
+```
+To work in a repository that is not a project yet, `add` it, then pass
+`--project` to `aven worktree create` or `aven orchestration worker-start`.
+Never run `git worktree add` yourself: that skips the project's setup script.
 
 ## Worktrees
 ```sh
 aven worktree list [--project P]
-aven worktree create --name fix-login [--branch fix-login] [--base master] [--no-setup]
+aven worktree create --name fix-login [--project P] [--branch fix-login] [--base master] [--no-setup]
 aven worktree remove fix-login [--force] [--delete-branch]
 ```
 `create` runs the project's setup script in a "setup" terminal, as the app

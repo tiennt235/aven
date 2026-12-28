@@ -78,7 +78,7 @@ func isTerminal(f *os.File) bool {
 }
 
 // Groups are the command groups; avend routes these names here.
-var Groups = []string{"worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram", "daemon"}
+var Groups = []string{"project", "worktree", "terminal", "agent", "orchestration", "skills", "access", "telegram", "daemon"}
 
 // exitTimeout is the exit status of a wait that timed out.
 const exitTimeout = 2
@@ -177,6 +177,8 @@ func (r *runner) run(ctx context.Context, args []string) (int, error) {
 		return 0, nil
 	}
 	switch group {
+	case "project":
+		return 0, r.project(ctx, sub, rest)
 	case "worktree":
 		return 0, r.worktree(ctx, sub, rest)
 	case "terminal":
@@ -289,6 +291,53 @@ func (r *runner) call(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.Serve
 		return nil, err
 	}
 	return c.call(ctx, f)
+}
+
+// ---- project
+
+func (r *runner) project(ctx context.Context, sub string, args []string) error {
+	fs := flag.NewFlagSet("project "+sub, flag.ContinueOnError)
+	switch sub {
+	case "list":
+		pos, err := parse(fs, args)
+		if err != nil {
+			return err
+		}
+		if len(pos) > 0 {
+			return &usageError{"project list takes no arguments"}
+		}
+		f, err := r.call(ctx, &avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListProjects{ListProjects: &avenv1.ListProjectsRequest{}}})
+		if err != nil {
+			return err
+		}
+		list := f.GetProjectList()
+		return r.print(list, func(w io.Writer) {
+			for _, p := range list.GetProjects() {
+				fmt.Fprintf(w, "%s\t%s\t%s\n", p.GetName(), p.GetId(), p.GetPath())
+			}
+		})
+	case "add":
+		name := fs.String("name", "", "")
+		pos, err := parse(fs, args)
+		if err != nil {
+			return err
+		}
+		path, err := one(pos, "repository's path")
+		if err != nil {
+			return err
+		}
+		// The daemon takes absolute paths only: its working directory is its own.
+		if path, err = filepath.Abs(path); err != nil {
+			return err
+		}
+		f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_AddProject{AddProject: &avenv1.AddProjectRequest{Path: path, Name: *name}}})
+		if err != nil {
+			return err
+		}
+		p := f.GetProject()
+		return r.print(p, func(w io.Writer) { fmt.Fprintf(w, "Project %s (%s) at %s\n", p.GetName(), p.GetId(), p.GetPath()) })
+	}
+	return &usageError{fmt.Sprintf("unknown command project %q", sub)}
 }
 
 // ---- worktree

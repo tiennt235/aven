@@ -188,6 +188,8 @@ func targetOf(sel string, c *caller) (sessionID, agentID string) {
 
 func describe(req *avenv1.AgentCommandRequest) (name, target string) {
 	switch cmd := req.GetCommand().(type) {
+	case *avenv1.AgentCommandRequest_AddProject:
+		return "add_project", cmd.AddProject.GetPath()
 	case *avenv1.AgentCommandRequest_CreateWorktree:
 		return "create_worktree", cmd.CreateWorktree.GetProjectId() + "/" + cmd.CreateWorktree.GetName()
 	case *avenv1.AgentCommandRequest_RemoveWorktree:
@@ -263,6 +265,17 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 	}
 
 	switch cmd := req.GetCommand().(type) {
+	case *avenv1.AgentCommandRequest_AddProject:
+		r := cmd.AddProject
+		if r.GetInitGit() {
+			return nil, rpc.InvalidArgument("aven project add takes an existing git repository; make a new one in Aven")
+		}
+		p, err := s.proj.AddProject(ctx, &avenv1.AddProjectRequest{Path: r.GetPath(), Name: r.GetName()})
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_Project{Project: p}}, nil
+
 	case *avenv1.AgentCommandRequest_CreateWorktree:
 		r := cmd.CreateWorktree
 		pid, err := s.resolveProject(ctx, c, r.GetProjectId())
@@ -541,7 +554,7 @@ func (s *Service) typeText(sessionID, text string, enter bool) error {
 	return s.terms.Write(sessionID, []byte(text))
 }
 
-// resolveProject: an id or name; empty is the caller's project.
+// resolveProject: an id, name or path; empty is the caller's project.
 func (s *Service) resolveProject(ctx context.Context, c *caller, sel string) (string, error) {
 	if sel == "" {
 		if c.worktreeID == "" {
@@ -613,12 +626,27 @@ func (s *Service) resolveSession(ctx context.Context, c *caller, sel string) (st
 	return sel, nil
 }
 
-// MatchProject finds a project by id or name.
+// MatchProject finds a project by id, name, or an absolute path in its main
+// checkout (the deepest match).
 func MatchProject(list []*avenv1.Project, sel string) (*avenv1.Project, error) {
 	for _, p := range list {
 		if p.GetId() == sel {
 			return p, nil
 		}
+	}
+	if filepath.IsAbs(sel) {
+		var best *avenv1.Project
+		clean := filepath.Clean(sel)
+		for _, p := range list {
+			dir := p.GetPath()
+			if (clean == dir || strings.HasPrefix(clean, dir+string(filepath.Separator))) && (best == nil || len(dir) > len(best.GetPath())) {
+				best = p
+			}
+		}
+		if best != nil {
+			return best, nil
+		}
+		return nil, rpc.NotFound("no project contains %s: add it with aven project add <path>", sel)
 	}
 	var found []*avenv1.Project
 	for _, p := range list {
@@ -630,7 +658,7 @@ func MatchProject(list []*avenv1.Project, sel string) (*avenv1.Project, error) {
 	case 1:
 		return found[0], nil
 	case 0:
-		return nil, rpc.NotFound("no project %q", sel)
+		return nil, rpc.NotFound("no project %q (id, name or absolute path)", sel)
 	}
 	return nil, rpc.InvalidArgument("%d projects are named %q: use the id", len(found), sel)
 }

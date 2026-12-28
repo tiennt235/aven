@@ -48,6 +48,9 @@ message AgentCommandRequest {
     KillSessionRequest kill_session = 15;
     // Answered with session. worktree_id empty: the caller's worktree.
     OpenTerminal open_terminal = 16;
+    // Answered with project: the new one, or the one already at path.
+    // init_git is refused: only the user makes a repository from a folder.
+    AddProjectRequest add_project = 17;
     // Answered with dispatch.
     WorkerStart worker_start = 20;
     // Answered with orchestration_message.

@@ -6,7 +6,7 @@ through messages, the way a coordinator drives workers through Orca's CLI.
 
 ## Entry points
 
-- `avend <group> …` with groups `worktree`, `terminal`, `agent`,
+- `avend <group> …` with groups `project`, `worktree`, `terminal`, `agent`,
   `orchestration`, `skills`, `access`, `telegram`, `daemon` (plus
   `avend cli <group> …`).
 - `aven` on PATH in every Aven terminal: a shim in `<data>/shims` (next to
@@ -76,8 +76,8 @@ terminals it is not on PATH, so call it by path or run `avend cli`.
 | `orchestration reply --id <msg> --body B` | to an agent's reply to one of the user's messages |
 | `orchestration check [--wait] [--all]` | replies to the user's messages |
 | `orchestration list [--all]` | every dispatch on the machine |
-| `worktree list`, `terminal list`, `terminal read`, `terminal log`, `terminal wait`, `agent list`, `agent status`, `skills` | as in a terminal (`current` has no meaning outside one) |
-| everything else: `worker-start`, `ask`, `worker-done`, `orchestration stop`, `agent start` / `stop`, `terminal send` / `open` / `close`, `worktree create` / `remove` | refused: "run this inside an Aven terminal, or use the app" |
+| `project list`, `worktree list`, `terminal list`, `terminal read`, `terminal log`, `terminal wait`, `agent list`, `agent status`, `skills` | as in a terminal (`current` has no meaning outside one) |
+| everything else: `worker-start`, `ask`, `worker-done`, `orchestration stop`, `agent start` / `stop`, `terminal send` / `open` / `close`, `worktree create` / `remove`, `project add` | refused: "run this inside an Aven terminal, or use the app" |
 
 The agent's notice says who wrote: `You have 1 orchestration message from
 the user. Run \`aven orchestration check\`.` (or `…, 1 from the user` among
@@ -104,8 +104,15 @@ Telegram keep their own calls. Examples:
 
 Selectors: a worktree is an id (`wt_…`), its directory name, its branch, or
 a path inside it; `current` (default where it applies) is the caller's own
-worktree. A project is an id or its name. A terminal is a session id, an
+worktree. A project is an id, its name, or an absolute path in its main
+checkout. A terminal is a session id, an
 agent id (its terminal), or `current`.
+
+### project
+| Command | Flags | Result |
+|---|---|---|
+| `project list` | | name, id and path of every project |
+| `project add` | `<path>` `--name N` (default the repository's directory name) | Project: the git repository containing the path (relative to where `aven` runs), or the project already there, unchanged. A path outside a repository is refused; `init_git` is not offered. Same switch as `worktree create` |
 
 ### worktree
 | Command | Flags | Result |
@@ -304,10 +311,10 @@ limits and the action log live in one place (`daemon/internal/orchestration`):
 ```
 agent_command(AgentCommandRequest{caller{session_id, agent_id, session_token, user}, oneof command{
   create_worktree, remove_worktree, start_agent, stop_agent,
-  terminal_send, kill_session, open_terminal, worker_start, send_message,
+  terminal_send, kill_session, open_terminal, add_project, worker_start, send_message,
   check_messages, list_dispatches, stop_dispatch }})
 ```
-Answered with the existing bodies (`worktree`, `agent`, `ok`) or the new
+Answered with the existing bodies (`project`, `worktree`, `agent`, `ok`) or the new
 `dispatch`, `dispatch_list`, `orchestration_message`,
 `orchestration_message_list`. Reads use the existing calls (`list_projects`,
 `list_worktrees`, `list_sessions`, `list_agents`, `read_session_tail`,

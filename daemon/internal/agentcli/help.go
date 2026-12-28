@@ -8,10 +8,11 @@ func jsonStd(v any) ([]byte, error) { return json.MarshalIndent(v, "", "  ") }
 // closes its own terminal: the daemon ends it just after this reply.
 const closingSelf = "Closing this terminal"
 
-const helpText = `aven: drive Aven from an agent's terminal (worktrees, terminals, agents, workers).
+const helpText = `aven: drive Aven from an agent's terminal (projects, worktrees, terminals, agents, workers).
 
 Usage: aven <group> <command> [flags] [--json]
 
+  project        list | add
   worktree       list | create | remove
   terminal       list | open | read | log | send | wait | close
   agent          list | status | start | stop
@@ -28,6 +29,13 @@ send --to <agent|terminal|dispatch>, reply, check, list) and read, nothing more.
 `
 
 var groupHelp = map[string]string{
+	"project": `aven project list
+aven project add <path> [--name N]
+  list prints name, id and path. add makes the git repository containing
+  path a project (--name: default its directory name); one that already is
+  a project is printed as it is. A path outside a git repository is refused.
+  A project (--project P elsewhere) is an id, a name or an absolute path in it.
+`,
 	"worktree": `aven worktree list [--project P]
 aven worktree create --name N [--project P] [--branch B] [--base REF] [--no-setup]
 aven worktree remove <worktree> [--force] [--delete-branch]
@@ -71,6 +79,8 @@ aven agent stop <agent|current>
 `,
 	"orchestration": `aven orchestration worker-start --task-title T (--spec-file F | --spec T) [--worktree new|current|<sel>]
     [--name N] [--base-branch B] [--project P] [--agent claude-code|codex|<profile>] [--keep]
+  --project starts the worker's new worktree in another project (id, name or
+  absolute path); a repository that is none yet: aven project add <path> first.
 aven orchestration send --to <dispatch|agent|terminal> [--subject S] --body B [--type message|question|escalation]
 aven orchestration ask --question Q          (worker → its coordinator)
 aven orchestration reply --id <message> --body B

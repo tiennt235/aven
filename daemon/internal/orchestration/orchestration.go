@@ -28,6 +28,7 @@ import (
 // Projects is what the service needs of projects.Service.
 type Projects interface {
 	ListProjects(ctx context.Context) ([]*avenv1.Project, error)
+	AddProject(ctx context.Context, req *avenv1.AddProjectRequest) (*avenv1.Project, error)
 	ListWorktrees(ctx context.Context, req *avenv1.ListWorktreesRequest) ([]*avenv1.Worktree, error)
 	CreateWorktree(ctx context.Context, req *avenv1.CreateWorktreeRequest) (*avenv1.Worktree, error)
 	RemoveWorktree(ctx context.Context, req *avenv1.RemoveWorktreeRequest) error

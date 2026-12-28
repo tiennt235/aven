@@ -73,6 +73,21 @@ export const wantsAnswer = (i: BoardItem): boolean => i.kind === BoardItemKind.D
 /** An agent that takes messages, now or once it has started. */
 export const takesMessages = (a: Agent | undefined): a is Agent => !!a && a.kind !== "shell" && a.status !== AgentStatus.DONE && a.status !== AgentStatus.ERROR;
 
+/** Longest agent name on a card, as the daemon cuts the ones it stores. */
+const MAX_NAME = 40;
+
+/**
+ * An agent's name as it is now: an item is often added before the chat has its title, so the stored name can be
+ * the first prompt. The stored one stays for an agent that is gone or has no title.
+ */
+export function nameNow(state: StoreState, agentId: string | undefined, stored = ""): string {
+  const name = ((agentId && state.agents.get(agentId)?.title) || stored).trim();
+  return name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 1).trimEnd()}…` : name;
+}
+
+/** Who or what waits: an agent by its current name, or the words given. */
+export const blocksName = (state: StoreState, i: BoardItem): string => (i.blocksAgentId ? nameNow(state, i.blocksAgentId, i.blocks) : i.blocks);
+
 /** Who gets the answer, as the daemon picks them: who asked, whom it blocks, whom it was handed to. Unset: the answer closes the item. */
 export function answersTo(state: StoreState, i: BoardItem): { agent: Agent; label: string } | undefined {
   const source = i.source;
@@ -82,7 +97,7 @@ export function answersTo(state: StoreState, i: BoardItem): { agent: Agent; labe
     [i.handedToAgentId, i.handedToLabel],
   ]) {
     const agent = id ? state.agents.get(id) : undefined;
-    if (takesMessages(agent)) return { agent, label: label || agentName(agent) };
+    if (takesMessages(agent)) return { agent, label: nameNow(state, id, label) || agentName(agent) };
   }
   return undefined;
 }

@@ -90,6 +90,29 @@ describe("Board", () => {
     await waitFor(() => expect(column("Done").textContent).toContain("Decided “ship it” · closed by orchestrator · today"));
   });
 
+  it("names agents as they are called now, not as when the item was added", async () => {
+    const { d, lead, mock } = seeded();
+    const prompt = "Test for the Aven board. Run: aven boar…";
+    d.addBoardItem({ ...d.boardItems.get(mock.id)!, blocks: prompt, source: { ...d.boardItems.get(mock.id)!.source!, label: prompt } });
+    d.setAgentStatus(lead.id, AgentStatus.IDLE, "", { title: "Login button colour" });
+    start(d);
+    await within(main()).findByText(/Blocks Login button colour · P1/);
+    await openBoard();
+    const c = within(card("Approve the mock?"));
+    c.getByText("Blocks Login button colour");
+    c.getByText("chat · Login button colour");
+    c.getByLabelText("Answer, sent to Login button colour");
+    expect(main().textContent).not.toContain("Test for the Aven board");
+    // Editing something else keeps the link to the agent.
+    menuOf("Approve the mock?");
+    pick("Edit…");
+    const dialog = within(screen.getByRole("dialog", { name: "Edit item" }));
+    expect(dialog.getByLabelText<HTMLInputElement>(/^Who or what waits/).value).toBe("Login button colour");
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(d.callsOf("updateBoardItem")).toHaveLength(1));
+    expect((d.callsOf("updateBoardItem")[0] as { blocks?: string }).blocks).toBeUndefined();
+  });
+
   it("keeps the typed answer when sending fails", async () => {
     const { d } = seeded();
     d.failing.add("answerBoardItem");

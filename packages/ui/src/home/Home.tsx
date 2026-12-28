@@ -17,7 +17,7 @@ import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import type { Store, StoreState } from "../store.js";
 import type { View } from "../view.js";
 import { ItemIcon } from "../board/icons.js";
-import { boardName, byUrgency, openCounts, priorityLabel, since, waitsOnUser } from "../board/model.js";
+import { blocksName, boardName, byUrgency, openCounts, priorityLabel, since, waitsOnUser } from "../board/model.js";
 import { useActivityClock } from "../worktreeActivity.js";
 import { agentName, listNames } from "./names.js";
 import { SessionsTable } from "./SessionsTable.js";
@@ -38,6 +38,8 @@ export interface NeedsItem {
   detail: string;
   /** The board item (kind board): something only the user can settle that someone waits for. */
   item?: BoardItem;
+  /** Who or what waits for the item. */
+  blocks?: string;
   /** From a machine that is not connected now: its last known state. */
   stale: boolean;
 }
@@ -116,6 +118,7 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
         machine: e.id,
         worktreeId: "",
         item,
+        blocks: blocksName(e.state, item),
         title: item.title,
         detail: [boardName(e.state, item.projectId), multi ? machineLabel(e.id) : ""].filter(Boolean).join(" · "),
         stale: !e.state.client,
@@ -358,7 +361,7 @@ function NeedsYou({
                     <span className="ellipsis">{n.title}</span>
                   </span>
                   <span className="needs-detail ellipsis">
-                    {n.item ? `Blocks ${n.item.blocks} · ${priorityLabel(n.item.priority)} · ${since(n.item.createdAtUnixMs, now)} · ` : ""}
+                    {n.item ? `Blocks ${n.blocks} · ${priorityLabel(n.item.priority)} · ${since(n.item.createdAtUnixMs, now)} · ` : ""}
                     {n.detail}
                     {n.stale && lostAt === null ? " · last known" : ""}
                   </span>

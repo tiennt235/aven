@@ -13,9 +13,12 @@ export function ItemDialog({
   columns,
   column,
   store,
+  blocking,
   onClose,
 }: {
   item: BoardItem | undefined;
+  /** Who waits for item, as its card says it. */
+  blocking: string;
   /** "aven board" */
   board: string;
   projectId: string;
@@ -30,7 +33,7 @@ export function ItemDialog({
   const [kind, setKind] = useState(item?.kind ?? BoardItemKind.ACTION);
   const [priority, setPriority] = useState(BoardPriority.P2);
   const [columnId, setColumnId] = useState(column);
-  const [blocks, setBlocks] = useState(item?.blocks ?? "");
+  const [blocks, setBlocks] = useState(blocking);
   const { busy, error, run } = useAction();
 
   const submit = async (e: FormEvent) => {
@@ -40,7 +43,7 @@ export function ItemDialog({
     const saved = await run(() =>
       store.boardItem((c) =>
         item
-          ? c.updateBoardItem({ itemId: item.id, ...words, ...(blocks.trim() === item.blocks ? {} : { blocks: blocks.trim() }) })
+          ? c.updateBoardItem({ itemId: item.id, ...words, ...(blocks.trim() === blocking ? {} : { blocks: blocks.trim() }) })
           : c.addBoardItem({ projectId, ...words, priority, columnId, blocks: blocks.trim() }),
       ),
     );

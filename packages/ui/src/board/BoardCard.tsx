@@ -11,12 +11,14 @@ import { useAction } from "../useAction.js";
 import { ItemIcon } from "./icons.js";
 import {
   answersTo,
+  blocksName,
   chatsFor,
   closedFacts,
   DONE,
   fromEvent,
   isOpen,
   kindLabel,
+  nameNow,
   priorities,
   priorityLabel,
   since,
@@ -122,6 +124,9 @@ export function BoardCard({
 
   const answered = since(item.answeredAtUnixMs, now);
   const source = item.source;
+  const sourceName = nameNow(state, source?.agentId, source?.label);
+  const handedTo = nameNow(state, item.handedToAgentId, item.handedToLabel);
+  const answerTo = nameNow(state, item.answerToAgentId, item.answerToLabel);
   const asker = source?.agentId ? state.agents.get(source.agentId) : undefined;
   const key = open ? (columns.some((c) => c.key === item.columnId) ? item.columnId : "") : DONE;
   const longBody = item.body.length > LONG_BODY || item.body.split("\n").length > 4;
@@ -154,7 +159,7 @@ export function BoardCard({
       {waits ? (
         <p className="board-blocks">
           <StatusMark status={AgentStatus.NEEDS_INPUT} small decorative />
-          <span>Blocks {item.blocks}</span>
+          <span>Blocks {blocksName(state, item)}</span>
         </p>
       ) : null}
       <h3 id={titleId}>
@@ -178,7 +183,7 @@ export function BoardCard({
             type="button"
             className="board-priority"
             aria-haspopup="menu"
-            aria-label={`Priority ${priorityLabel(item.priority)}${item.prioritySetByUser ? "" : `, suggested by ${asker || source?.agentId ? source?.label || "an agent" : "Aven"}`}. Change`}
+            aria-label={`Priority ${priorityLabel(item.priority)}${item.prioritySetByUser ? "" : `, suggested by ${source?.agentId ? sourceName || "an agent" : "Aven"}`}. Change`}
             disabled={!connected || busy}
             onClick={(e) => openMenu("priority", e.currentTarget)}
           >
@@ -186,7 +191,7 @@ export function BoardCard({
             <Icon icon={ChevronDown} size={10} />
           </button>
           <span>{since(item.createdAtUnixMs, now)}</span>
-          <Source item={item} open={asker ? () => actions.onOpenSession(asker.worktreeId, asker.sessionId) : undefined} />
+          <Source item={item} name={sourceName} open={asker ? () => actions.onOpenSession(asker.worktreeId, asker.sessionId) : undefined} />
           {event ? <span>{source?.kind === BoardSourceKind.CI_RUN ? "closes when checks pass" : "closes when merged"}</span> : null}
         </div>
       ) : (
@@ -194,8 +199,8 @@ export function BoardCard({
       )}
       {open && item.handedToAgentId ? (
         <p className="board-meta board-info">
-          Handed to {item.handedToLabel || "a new worker"}
-          <OpenChat state={state} agentId={item.handedToAgentId} label={item.handedToLabel} onOpen={actions.onOpenSession} />
+          Handed to {handedTo || "a new worker"}
+          <OpenChat state={state} agentId={item.handedToAgentId} label={handedTo} onOpen={actions.onOpenSession} />
         </p>
       ) : null}
       {open && item.answer ? (
@@ -203,8 +208,8 @@ export function BoardCard({
           <p className="board-body">“{item.answer}”</p>
           <p className="board-meta board-info">
             {item.answerSent
-              ? `Answered ${answered === "now" ? "just now" : `${answered} ago`} · waiting for ${item.answerToLabel} to close it`
-              : `Answer waits: ${item.answerToLabel} gets it once its chat is free`}
+              ? `Answered ${answered === "now" ? "just now" : `${answered} ago`} · waiting for ${answerTo} to close it`
+              : `Answer waits: ${answerTo} gets it once its chat is free`}
           </p>
         </div>
       ) : null}
@@ -377,12 +382,12 @@ const PHONE_MENU_H = 352;
 const menuNames: Record<MenuPage, string> = { root: "Item actions", priority: "Priority", move: "Move to", chat: "Send to a chat" };
 
 /** Where the item came from: the asking agent's chat, or the pull request. */
-function Source({ item, open }: { item: BoardItem; open: (() => void) | undefined }) {
+function Source({ item, name, open }: { item: BoardItem; name: string; open: (() => void) | undefined }) {
   const openUrl = useOpenUrl();
   const s = item.source;
   if (!s || s.kind === BoardSourceKind.MANUAL) return <span>added by you</span>;
   const chat = s.kind === BoardSourceKind.AGENT_CHAT;
-  const label = chat ? `chat · ${s.label || "an agent"}` : s.label;
+  const label = chat ? `chat · ${name || "an agent"}` : s.label;
   const go = chat ? open : s.url ? () => openUrl(s.url) : undefined;
   if (!label) return null;
   return go ? (

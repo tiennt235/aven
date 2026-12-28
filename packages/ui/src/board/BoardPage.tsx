@@ -12,7 +12,7 @@ import { useAction } from "../useAction.js";
 import { useActivityClock } from "../worktreeActivity.js";
 import { BoardCard, type CardActions } from "./BoardCard.js";
 import { ConfirmDialog, ItemDialog } from "./dialogs.js";
-import { boardColumns, boardName, DONE, INBOX, isOpen, type Column } from "./model.js";
+import { blocksName, boardColumns, boardName, DONE, INBOX, isOpen, type Column } from "./model.js";
 import "./board.css";
 
 /** How many more closed items one "Show more" loads; the daemon answers with at most 500. */
@@ -254,6 +254,7 @@ export function BoardPage({
           columns={columns}
           column={narrow && shown !== DONE ? shown : INBOX}
           store={store}
+          blocking={asking.kind === "edit" ? blocksName(state, asking.item) : ""}
           onClose={() => setAsking(null)}
         />
       ) : asking?.kind === "delete" ? (

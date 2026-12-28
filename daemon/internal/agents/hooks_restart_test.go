@@ -3,6 +3,7 @@
 package agents
 
 import (
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -43,7 +44,7 @@ func TestRunHookSpoolsWhenDaemonRestarts(t *testing.T) {
 	t.Setenv("AVEN_SOCKET", sock)
 	t.Setenv(spoolEnv, spool)
 	withStdin(t, `{"x":1}`)
-	if err := RunHook([]string{"Stop"}); err != nil {
+	if err := RunHook([]string{"Stop"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if got := readSpool(t, spool); len(got) != 1 || got[0].Event != "Stop" || got[0].AgentID != "agt_1" {

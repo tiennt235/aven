@@ -178,8 +178,9 @@ func detect(ctx context.Context, command string) (installed bool, version string
 
 // claudeHookEvents are the Claude Code hooks Aven installs per agent;
 // ReportHook says what each one does. Names checked against Claude Code
-// 2.1.335. `avend hook` prints nothing and exits 0, so none of them changes
-// what the CLI does (no decision for PermissionRequest or Elicitation).
+// 2.1.335. `avend hook` exits 0 and prints only for UserPromptSubmit
+// (boardhooks.go), so no other changes what the CLI does
+// (no decision for PermissionRequest or Elicitation).
 var claudeHookEvents = []string{
 	"SessionStart", "SessionEnd", "UserPromptSubmit",
 	"PreToolUse", "PostToolUseFailure", "PermissionRequest",

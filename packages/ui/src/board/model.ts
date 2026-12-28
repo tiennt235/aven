@@ -27,19 +27,40 @@ export function byUrgency(a: BoardItem, b: BoardItem): number {
 }
 const rank = (i: BoardItem) => i.priority || BoardPriority.P2;
 
-/** Inbox, the user's columns in order, Done. */
+/** The open item on the same board that i is marked a duplicate of: the board shows them together until the user decides. */
+export function sameAs(state: StoreState, i: BoardItem): BoardItem | undefined {
+  const first = i.duplicateOf && isOpen(i) ? state.boardItems.get(i.duplicateOf) : undefined;
+  // One level only: the daemon names the first item of a chain.
+  return first && isOpen(first) && first.projectId === i.projectId && !first.duplicateOf ? first : undefined;
+}
+
+/** Inbox, the user's columns in order, Done. Items marked as the same point stand together in the first one's column, placed by the most urgent of them. */
 export function boardColumns(state: StoreState, projectId: string): Column[] {
   const board = state.boards.get(projectId);
   const items = [...state.boardItems.values()].filter((i) => i.projectId === projectId);
-  const open = items.filter(isOpen).sort(byUrgency);
+  const open: BoardItem[] = [];
+  const groups = new Map<string, BoardItem[]>();
+  for (const i of items.filter(isOpen).sort(byUrgency)) {
+    const id = (sameAs(state, i) ?? i).id;
+    groups.set(id, [...(groups.get(id) ?? []), i]);
+  }
+  const columnOf = new Map<string, string>();
+  for (const [id, group] of groups) {
+    const first = group.find((i) => i.id === id)!;
+    const oldest = group.filter((i) => i !== first).sort((a, b) => Number(a.createdAtUnixMs - b.createdAtUnixMs));
+    for (const i of [first, ...oldest]) {
+      open.push(i);
+      columnOf.set(i.id, first.columnId);
+    }
+  }
   const named = board?.columns ?? [];
   const known = new Set(named.map((c) => c.id));
   const column = (key: string, name: string, list: BoardItem[]): Column => ({ key, name, items: list, count: list.length });
   const done = items.filter((i) => !isOpen(i)).sort((a, b) => Number(b.closedAtUnixMs - a.closedAtUnixMs));
   return [
     // A column that just went away: its items are in Inbox.
-    column(INBOX, "Inbox", open.filter((i) => !known.has(i.columnId))),
-    ...named.map((c) => column(c.id, c.name, open.filter((i) => i.columnId === c.id))),
+    column(INBOX, "Inbox", open.filter((i) => !known.has(columnOf.get(i.id)!))),
+    ...named.map((c) => column(c.id, c.name, open.filter((i) => columnOf.get(i.id) === c.id))),
     { key: DONE, name: "Done", items: done, count: Math.max(board?.doneCount ?? 0, done.length) },
   ];
 }
@@ -102,6 +123,15 @@ export function answersTo(state: StoreState, i: BoardItem): { agent: Agent; labe
   return undefined;
 }
 
+/** Agents besides `to` whose own item was merged into this one: they get the answer too. */
+export function alsoAnswers(state: StoreState, i: BoardItem, to?: Agent): string[] {
+  const agents = new Map(i.merged.map((m) => [m.source?.agentId ?? "", nameNow(state, m.source?.agentId, m.source?.label)]));
+  return [...agents].filter(([id]) => id !== to?.id && takesMessages(state.agents.get(id))).map(([, name]) => name);
+}
+
+/** "a", "a and b", "a, b and c". */
+export const listed = (names: string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
 /** Running agents an item can go to: the project's first, then by name. */
 export function chatsFor(state: StoreState, projectId: string): { agent: Agent; name: string; where: string }[] {
   return [...state.agents.values()]
@@ -126,6 +156,7 @@ export function day(unixMs: bigint, now: number): string {
 /** What a finished card says: what was decided, who closed it, when. */
 export function closedFacts(i: BoardItem, now: number): string[] {
   const said = i.resolution.trim();
+  if (i.mergedInto) return [said, day(i.closedAtUnixMs, now)];
   const byEvent = i.closedBy === BoardClosedBy.EVENT;
   const verb = i.kind === BoardItemKind.DECISION ? "Decided " : i.kind === BoardItemKind.QUESTION ? "Answered " : "";
   return [

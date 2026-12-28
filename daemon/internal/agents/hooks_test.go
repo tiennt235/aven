@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -73,12 +74,12 @@ func TestRunHookReportsPayload(t *testing.T) {
 	t.Setenv("AVEN_SOCKET", sock)
 
 	withStdin(t, `{"hook_event_name":"Notification","message":"hi"}`)
-	if err := RunHook([]string{"Notification"}); err != nil {
+	if err := RunHook([]string{"Notification"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	// Codex passes the JSON as the last argument and nothing on stdin.
 	withStdin(t, "")
-	if err := RunHook([]string{"codex-notify", `{"type":"agent-turn-complete"}`}); err != nil {
+	if err := RunHook([]string{"codex-notify", `{"type":"agent-turn-complete"}`}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -106,7 +107,7 @@ func TestRunHookUpdatesAgent(t *testing.T) {
 	t.Setenv("AVEN_AGENT_ID", a.Id)
 	t.Setenv("AVEN_SOCKET", sock)
 	withStdin(t, `{"message":"Claude needs your permission to use Bash"}`)
-	if err := RunHook([]string{"Notification"}); err != nil {
+	if err := RunHook([]string{"Notification"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	got := f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT)
@@ -115,7 +116,7 @@ func TestRunHookUpdatesAgent(t *testing.T) {
 	}
 	// Sub-agent count, over the same call.
 	withStdin(t, `{"agent_id":"a1","agent_type":"Explore"}`)
-	if err := RunHook([]string{"SubagentStart"}); err != nil {
+	if err := RunHook([]string{"SubagentStart"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := f.svc.Get(context.Background(), a.Id); got.RunningSubagents != 1 {
@@ -125,7 +126,7 @@ func TestRunHookUpdatesAgent(t *testing.T) {
 	// The daemon's NOT_FOUND comes back as an error (avend hook ignores it).
 	t.Setenv("AVEN_AGENT_ID", "agt_gone")
 	withStdin(t, "")
-	if err := RunHook([]string{"Stop"}); err == nil {
+	if err := RunHook([]string{"Stop"}, io.Discard); err == nil {
 		t.Fatal("unknown agent: want error")
 	}
 }
@@ -134,7 +135,7 @@ func TestRunHookOutsideAven(t *testing.T) {
 	t.Setenv("AVEN_AGENT_ID", "")
 	t.Setenv("AVEN_SOCKET", "")
 	t.Setenv(spoolEnv, "") // run from an Aven terminal, it names the real spool
-	if err := RunHook([]string{"Stop"}); err != nil {
+	if err := RunHook([]string{"Stop"}, io.Discard); err != nil {
 		t.Fatalf("no env: %v", err)
 	}
 	// Daemon gone: fails fast instead of hanging the agent CLI.
@@ -142,7 +143,7 @@ func TestRunHookOutsideAven(t *testing.T) {
 	t.Setenv("AVEN_SOCKET", filepath.Join(t.TempDir(), "none.sock"))
 	withStdin(t, "{}")
 	start := time.Now()
-	if err := RunHook([]string{"Stop"}); err == nil {
+	if err := RunHook([]string{"Stop"}, io.Discard); err == nil {
 		t.Fatal("want dial error")
 	}
 	if d := time.Since(start); d > reportTimeout+time.Second {

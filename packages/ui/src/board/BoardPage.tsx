@@ -1,18 +1,21 @@
 import { Ellipsis, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { BoardItem } from "@aven/protocol";
+import { describeError } from "../errors.js";
 import { Icon, ICON } from "../icons.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { ContextMenu, MenuItem } from "../primitives/Menu.js";
 import { EmptyState, ErrorState, LoadingState } from "../primitives/States.js";
 import { tablistKeys } from "../primitives/Tabs.js";
 import type { Store, StoreState } from "../store.js";
+import type { Toast } from "../Toasts.js";
 import { useTreeDrag } from "../treeDrag.js";
 import { useAction } from "../useAction.js";
 import { useActivityClock } from "../worktreeActivity.js";
 import { BoardCard, type CardActions } from "./BoardCard.js";
 import { ConfirmDialog, ItemDialog } from "./dialogs.js";
-import { blocksName, boardColumns, boardName, DONE, INBOX, isOpen, type Column } from "./model.js";
+import { DuplicateGroup } from "./DuplicateGroup.js";
+import { blocksName, boardColumns, boardName, DONE, INBOX, isOpen, sameAs, type Column } from "./model.js";
 import "./board.css";
 
 /** How many more closed items one "Show more" loads; the daemon answers with at most 500. */
@@ -33,6 +36,7 @@ export function BoardPage({
   focus,
   narrow,
   onOpenSession,
+  onToast,
 }: {
   store: Store;
   state: StoreState;
@@ -41,6 +45,7 @@ export function BoardPage({
   focus?: { itemId: string; seq: number } | undefined;
   narrow: boolean;
   onOpenSession: (worktreeId: string, sessionId: string) => void;
+  onToast: (t: Omit<Toast, "id">) => void;
 }) {
   const now = useActivityClock();
   const connected = state.client !== null;
@@ -58,13 +63,27 @@ export function BoardPage({
   // Opened from Home: on a phone, the item's own column.
   const target = focus ? state.boardItems.get(focus.itemId) : undefined;
   useEffect(() => {
-    if (target) setTab(isOpen(target) ? target.columnId : DONE);
+    if (target) setTab(isOpen(target) ? (sameAs(state, target) ?? target).columnId : DONE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.seq]);
 
   const move = async (item: BoardItem, column: string) => {
     await store.boardItem((c) => (column === DONE ? c.closeBoardItem(item.id) : c.updateBoardItem({ itemId: item.id, columnId: column })));
     setSaid(`Moved ${item.title} to ${columns.find((c) => c.key === column)?.name ?? "Inbox"}.`);
+  };
+
+  const merge = async (first: BoardItem, others: BoardItem[]) => {
+    for (const o of others) await store.boardItem((c) => c.mergeBoardItem(o.id));
+    onToast({
+      text: `Merged into “${first.title}”`,
+      action: {
+        label: "Undo",
+        run: () =>
+          void (async () => {
+            for (const o of others) await store.boardItem((c) => c.updateBoardItem({ itemId: o.id, columnId: o.columnId }));
+          })().catch((e: unknown) => onToast({ text: `Could not undo the merge: ${describeError(e)}`, bad: true })),
+      },
+    });
   };
 
   const { drag, press } = useTreeDrag<{ item: BoardItem; label: string; from: string }, string>({
@@ -144,19 +163,27 @@ export function BoardPage({
           </div>
         )}
         <div className="board-cards">
-          {c.items.map((item) => (
-            <BoardCard
-              key={item.id}
-              item={item}
-              actions={actions}
-              focused={focus?.itemId === item.id ? focus.seq : undefined}
-              narrow={narrow}
-              dragging={drag?.item.item.id === item.id}
-              onPress={narrow || !connected ? undefined : press({ item, label: item.title, from: c.key })}
-            />
-          ))}
+          {c.items.map((item) => {
+            if (sameAs(state, item)) return null; // in its first item's group
+            const same = c.items.filter((i) => sameAs(state, i) === item);
+            if (same.length > 0) {
+              const group = [item, ...same];
+              return <DuplicateGroup key={item.id} items={group} actions={actions} focused={group.some((i) => i.id === focus?.itemId) ? focus?.seq : undefined} onMerge={merge} />;
+            }
+            return (
+              <BoardCard
+                key={item.id}
+                item={item}
+                actions={actions}
+                focused={focus?.itemId === item.id ? focus.seq : undefined}
+                narrow={narrow}
+                dragging={drag?.item.item.id === item.id}
+                onPress={narrow || !connected ? undefined : press({ item, label: item.title, from: c.key })}
+              />
+            );
+          })}
           {c.count > 0 ? null : c.key === INBOX && open === 0 ? (
-            <p className="board-help">Things only you can do or decide land here: questions agents ask, PRs waiting for your review, and items you add.</p>
+            <p className="board-help">Things only you can do or decide land here: questions from your chats, PRs waiting for your review, and items you add.</p>
           ) : c.key === DONE ? (
             <p className="board-help">Finished items and what was decided.</p>
           ) : (

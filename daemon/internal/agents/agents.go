@@ -137,6 +137,8 @@ type Service struct {
 	// turns: running turns of agents whose status comes from hooks
 	// (interrupt.go).
 	turns map[string]turn
+	// chatTurns: each agent's turn as the board hooks see it.
+	chatTurns map[string]chatTurn
 	// pending: launches of agents waiting for setup, or whose setup failed.
 	pending map[string]*pendingStart
 
@@ -148,6 +150,9 @@ type Service struct {
 	// shuttingDown: the daemon is stopping (Shutdown), so sessions that end
 	// now end with it and are not the agents' own exits.
 	shuttingDown atomic.Bool
+	// The user's board (UseBoard); nil: no board hooks.
+	board        Board
+	boardAllowed func(context.Context) bool
 	// lost: what a hand-off could not keep (Resume), one line each.
 	lost []string
 }
@@ -211,7 +216,7 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, terms Terminals, op
 		return nil, err
 	}
 	s := &Service{db: db, bus: bus, terms: terms, opts: opts, idleAfter: idleAfter, startWait: startWaitAfter, interruptEvery: interruptCheck, now: time.Now,
-		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{}, turns: map[string]turn{},
+		stopping: map[string]bool{}, hooked: map[string]bool{}, failed: map[string]bool{}, eliciting: map[string]bool{}, turns: map[string]turn{}, chatTurns: map[string]chatTurn{},
 		pending: map[string]*pendingStart{}}
 	// After a hand-off the agents it kept are live, and their marks of an
 	// earlier restart stay as they were.
@@ -315,7 +320,11 @@ func (s *Service) Register(srv *rpc.Server) {
 		r := f.GetReportAgentHook()
 		// Events spooled while the daemon was unreachable come first.
 		s.ReplaySpool(ctx)
-		return nil, s.ReportHook(ctx, r.GetAgentId(), r.GetEvent(), r.GetPayloadJson())
+		out, err := s.hookReply(ctx, r)
+		if err != nil || out == nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_AgentHookReply{AgentHookReply: out}}, nil
 	})
 
 	srv.Unary("list_agent_profiles", func(context.Context, *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
@@ -922,6 +931,7 @@ func (s *Service) finish(ctx context.Context, id, sessionID, detail string, st a
 		delete(s.failed, id)
 		delete(s.eliciting, id)
 		delete(s.turns, id)
+		delete(s.chatTurns, id)
 		s.flagMu.Unlock()
 		s.cleanup(id)
 	})

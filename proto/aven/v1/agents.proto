@@ -207,6 +207,16 @@ message ReportAgentHookRequest {
   string event = 2;
   // Raw JSON the CLI wrote to the hook's stdin.
   bytes payload_json = 3;
+  // The caller prints an agent_hook_reply for the CLI to act on. Unset
+  // (an older `avend hook`): the daemon only records the event.
+  bool accepts_reply = 4;
+}
+
+// Answers report_agent_hook when Aven has something to tell the agent
+// (docs/board.md, "From the chats"); most hooks are answered with ok.
+message AgentHookReply {
+  // Claude Code's hook output JSON, for the hook's stdout.
+  bytes output_json = 1;
 }
 
 // Per-machine agent settings, kept by that machine's daemon.
@@ -215,10 +225,20 @@ message GetAgentSettingsRequest {}
 message SetAgentSettingsRequest {
   // Unset leaves it as it is.
   optional bool skip_permissions = 1;
+  optional bool board_points = 2;
+  // 1 to 1440.
+  optional uint32 board_after_minutes = 3;
 }
 
 message AgentSettings {
   // Agents start with their kind's skip_permissions_flag unless the start
   // request or profile says otherwise. Default true.
   bool skip_permissions = 1;
+  // What a Claude Code reply leaves the user to answer or do goes on the
+  // board when the user does not write in that chat for board_after_minutes
+  // (docs/board.md). Default true. Unset: an older daemon, which has no such
+  // setting.
+  optional bool board_points = 2;
+  // Default 15.
+  optional uint32 board_after_minutes = 3;
 }

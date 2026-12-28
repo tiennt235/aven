@@ -77,7 +77,7 @@ func run(args []string) error {
 		return nil
 	case "hook":
 		// Never fail the agent because reporting failed.
-		_ = agents.RunHook(args)
+		_ = agents.RunHook(args, os.Stdout)
 		return nil
 	case "statusline":
 		// Claude Code's statusLine command in Aven sessions; never fails it.
@@ -502,7 +502,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		return fail("starting usage", err)
 	}
 	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(dataDir, "attachments"), ContextWindow: use.ContextWindow})
-	brd, err := board.New(ctx, db, bus, board.Options{Agents: ag, Projects: proj, Terminals: terms, Chat: chatSvc, GitHub: gh, Log: log})
+	brd, err := board.New(ctx, db, bus, board.Options{Agents: ag, Projects: proj, Terminals: terms, Chat: chatSvc, GitHub: gh, PointsAfter: ag.PointsAfter, Log: log})
 	if err != nil {
 		return fail("starting the board", err)
 	}
@@ -514,6 +514,10 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	if err != nil {
 		return fail("starting orchestration", err)
 	}
+	ag.UseBoard(brd, func(ctx context.Context) bool {
+		st, err := orch.Settings(ctx)
+		return err == nil && st.GetAllowAgentActions()
+	})
 	go orch.Run(ctx)
 
 	web, webFallback := resolveWebDir(*webDir, *binaryDir, dataDir, o.remote, version.Version)

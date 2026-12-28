@@ -2,42 +2,83 @@ package agents
 
 import (
 	"context"
-	"database/sql"
-	"errors"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
+	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
 // defaultSkipPermissions is the machine setting when none is stored.
 const defaultSkipPermissions = true
 
+// Minutes a reply's open point waits for the user before it goes on the
+// board: the default and the longest.
+const (
+	defaultBoardAfter = 15
+	maxBoardAfter     = 24 * 60
+)
+
+// PointsAfter is how long a reply's open point waits for the user before
+// the board gets it (board.Options.PointsAfter); false: never.
+func (s *Service) PointsAfter(ctx context.Context) (time.Duration, bool) {
+	st, err := s.Settings(ctx)
+	return time.Duration(st.GetBoardAfterMinutes()) * time.Minute, err == nil && st.GetBoardPoints()
+}
+
 // Settings returns this machine's agent settings.
 func (s *Service) Settings(ctx context.Context) (*avenv1.AgentSettings, error) {
-	var v int
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM agent_settings WHERE key = 'skip_permissions'`).Scan(&v)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return &avenv1.AgentSettings{SkipPermissions: defaultSkipPermissions}, nil
-	case err != nil:
+	st := &avenv1.AgentSettings{SkipPermissions: defaultSkipPermissions, BoardPoints: proto.Bool(true), BoardAfterMinutes: proto.Uint32(defaultBoardAfter)}
+	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM agent_settings`)
+	if err != nil {
 		return nil, err
 	}
-	return &avenv1.AgentSettings{SkipPermissions: v != 0}, nil
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		var v int
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		switch k {
+		case "skip_permissions":
+			st.SkipPermissions = v != 0
+		case "board_points":
+			st.BoardPoints = proto.Bool(v != 0)
+		case "board_after_minutes":
+			st.BoardAfterMinutes = proto.Uint32(uint32(v))
+		}
+	}
+	return st, rows.Err()
 }
 
 // SetSettings stores the fields set in req, publishes agent_settings_changed
 // when any was set, and returns the result.
 func (s *Service) SetSettings(ctx context.Context, req *avenv1.SetAgentSettingsRequest) (*avenv1.AgentSettings, error) {
-	if req.SkipPermissions != nil {
-		_, err := s.db.ExecContext(ctx, `INSERT INTO agent_settings(key, value) VALUES('skip_permissions', ?)
-			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, req.GetSkipPermissions())
-		if err != nil {
+	set := map[string]int{}
+	for k, v := range map[string]*bool{"skip_permissions": req.SkipPermissions, "board_points": req.BoardPoints} {
+		if v != nil {
+			set[k] = 0
+			if *v {
+				set[k] = 1
+			}
+		}
+	}
+	if m := req.BoardAfterMinutes; m != nil {
+		if *m < 1 || *m > maxBoardAfter {
+			return nil, rpc.InvalidArgument("minutes before a point goes on the board: 1 to %d", maxBoardAfter)
+		}
+		set["board_after_minutes"] = int(*m)
+	}
+	for k, v := range set {
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO agent_settings(key, value) VALUES(?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
 			return nil, err
 		}
 	}
 	st, err := s.Settings(ctx)
-	if err == nil && req.SkipPermissions != nil {
+	if err == nil && len(set) > 0 {
 		s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentSettingsChanged{AgentSettingsChanged: proto.Clone(st).(*avenv1.AgentSettings)}})
 	}
 	return st, err

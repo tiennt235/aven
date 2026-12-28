@@ -232,6 +232,44 @@ describe("Board", () => {
     expect(within(column("Inbox")).getAllByRole("article")).toHaveLength(2);
   });
 
+  it("groups items marked as the same point, merges them with an undo, or keeps both", async () => {
+    const { d, p, wt, mock, mac } = seeded();
+    const gzip = d.addAgent({ worktreeId: wt.id, kind: "claude-code", title: "web-gzip", status: AgentStatus.IDLE });
+    const source = { kind: BoardSourceKind.AGENT_CHAT, label: "web-gzip", agentId: gzip.id };
+    // In another column: shown beside the first one all the same.
+    const dup = d.addBoardItem({ projectId: p.id, kind: BoardItemKind.QUESTION, title: "Is the mock ok?", columnId: "col_later", duplicateOf: mock.id, source });
+    start(d);
+    await openBoard();
+    const group = () => within(column("Inbox")).getByRole("group", { name: "These look like the same point" });
+    expect(within(group()).getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["Approve the mock?", "Is the mock ok?"]);
+    expect(within(column("Later")).queryByRole("article", { name: "Is the mock ok?" })).toBeNull();
+    expect(within(column("Inbox")).getAllByRole("article")).toHaveLength(3);
+
+    fireEvent.click(within(group()).getByRole("button", { name: "Merge, keep first title" }));
+    await waitFor(() => expect(within(main()).queryByRole("group", { name: "These look like the same point" })).toBeNull());
+    // Both chats stay on the card, and both get the answer.
+    expect((await within(card("Approve the mock?")).findByRole("button", { name: "chat · web-gzip" })).title).toBe("Merged: Is the mock ok?");
+    expect(within(card("Approve the mock?")).getByLabelText("Answer, sent to orchestrator and web-gzip")).toBeTruthy();
+    expect(card("Is the mock ok?").textContent).toContain("Merged into “Approve the mock?” · today");
+    menuOf("Is the mock ok?");
+    expect(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Undo merge" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(group()).toBeTruthy());
+    expect(d.callsOf("updateBoardItem").at(-1)).toMatchObject({ itemId: dup.id, columnId: "col_later" });
+
+    fireEvent.click(within(group()).getByRole("button", { name: "Keep both" }));
+    await waitFor(() => expect(within(column("Later")).getByRole("article", { name: "Is the mock ok?" })).toBeTruthy());
+    expect(d.boardItems.get(dup.id)!.duplicateOf).toBe("");
+    // A hint to an item that is done groups nothing.
+    act(() => void d.addBoardItem({ projectId: p.id, title: "Third", duplicateOf: mac.id }));
+    await waitFor(() => expect(group()).toBeTruthy());
+    act(() => void d.addBoardItem({ ...mac, closedAtUnixMs: 5n }));
+    await waitFor(() => expect(within(main()).queryByRole("group", { name: "These look like the same point" })).toBeNull());
+    expect(card("Third")).toBeTruthy();
+  });
+
   it("puts only what blocks someone in Home's Needs you, and opens it ready to answer", async () => {
     const { d } = seeded();
     start(d);

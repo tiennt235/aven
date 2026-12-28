@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/board.proto.
  */
 export const file_aven_v1_board: GenFile = /*@__PURE__*/
-  fileDesc("ChNhdmVuL3YxL2JvYXJkLnByb3RvEgdhdmVuLnYxIroBCgtCb2FyZFNvdXJjZRImCgRraW5kGAEgASgOMhguYXZlbi52MS5Cb2FyZFNvdXJjZUtpbmQSDQoFbGFiZWwYAiABKAkSEAoIYWdlbnRfaWQYAyABKAkSEgoKc2Vzc2lvbl9pZBgEIAEoCRITCgt3b3JrdHJlZV9pZBgFIAEoCRIaCg1tZXNzYWdlX2luZGV4GAYgASgNSACIAQESCwoDdXJsGAcgASgJQhAKDl9tZXNzYWdlX2luZGV4IoUFCglCb2FyZEl0ZW0SCgoCaWQYASABKAkSEgoKcHJvamVjdF9pZBgCIAEoCRIkCgRraW5kGAMgASgOMhYuYXZlbi52MS5Cb2FyZEl0ZW1LaW5kEg0KBXRpdGxlGAQgASgJEgwKBGJvZHkYBSABKAkSEQoJY29sdW1uX2lkGAYgASgJEigKCHByaW9yaXR5GAcgASgOMhYuYXZlbi52MS5Cb2FyZFByaW9yaXR5EhwKFHByaW9yaXR5X3NldF9ieV91c2VyGAggASgIEg4KBmJsb2NrcxgJIAEoCRIXCg9ibG9ja3NfYWdlbnRfaWQYCiABKAkSJAoGc291cmNlGAsgASgLMhQuYXZlbi52MS5Cb2FyZFNvdXJjZRIaChJjcmVhdGVkX2F0X3VuaXhfbXMYDCABKAMSGgoSdXBkYXRlZF9hdF91bml4X21zGA0gASgDEhkKEWNsb3NlZF9hdF91bml4X21zGA4gASgDEikKCWNsb3NlZF9ieRgPIAEoDjIWLmF2ZW4udjEuQm9hcmRDbG9zZWRCeRIXCg9jbG9zZWRfYnlfbGFiZWwYECABKAkSEgoKcmVzb2x1dGlvbhgRIAEoCRIUCgxkdXBsaWNhdGVfb2YYEiABKAkSDgoGYW5zd2VyGBMgASgJEhsKE2Fuc3dlcmVkX2F0X3VuaXhfbXMYFCABKAMSEwoLYW5zd2VyX3NlbnQYFSABKAgSGgoSaGFuZGVkX3RvX2FnZW50X2lkGBYgASgJEhcKD2hhbmRlZF90b19sYWJlbBgXIAEoCRIaChJhbnN3ZXJfdG9fYWdlbnRfaWQYGCABKAkSFwoPYW5zd2VyX3RvX2xhYmVsGBkgASgJIicKC0JvYXJkQ29sdW1uEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiVgoFQm9hcmQSEgoKcHJvamVjdF9pZBgBIAEoCRIlCgdjb2x1bW5zGAIgAygLMhQuYXZlbi52MS5Cb2FyZENvbHVtbhISCgpkb25lX2NvdW50GAMgASgNIk4KCUJvYXJkTGlzdBIeCgZib2FyZHMYASADKAsyDi5hdmVuLnYxLkJvYXJkEiEKBWl0ZW1zGAIgAygLMhIuYXZlbi52MS5Cb2FyZEl0ZW0iTgoQTGlzdEJvYXJkUmVxdWVzdBIXCgpwcm9qZWN0X2lkGAEgASgJSACIAQESEgoKZG9uZV9saW1pdBgCIAEoDUINCgtfcHJvamVjdF9pZCKRAgoTQWRkQm9hcmRJdGVtUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEiQKBGtpbmQYAiABKA4yFi5hdmVuLnYxLkJvYXJkSXRlbUtpbmQSDQoFdGl0bGUYAyABKAkSDAoEYm9keRgEIAEoCRIoCghwcmlvcml0eRgFIAEoDjIWLmF2ZW4udjEuQm9hcmRQcmlvcml0eRIOCgZibG9ja3MYBiABKAkSEQoJY29sdW1uX2lkGAcgASgJEhQKDGR1cGxpY2F0ZV9vZhgIIAEoCRIaCg1ibG9ja3NfY2FsbGVyGAkgASgISACIAQESEgoKbm9fcHJvamVjdBgKIAEoCEIQCg5fYmxvY2tzX2NhbGxlciLFAgoWVXBkYXRlQm9hcmRJdGVtUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEhIKBXRpdGxlGAIgASgJSACIAQESEQoEYm9keRgDIAEoCUgBiAEBEikKBGtpbmQYBCABKA4yFi5hdmVuLnYxLkJvYXJkSXRlbUtpbmRIAogBARItCghwcmlvcml0eRgFIAEoDjIWLmF2ZW4udjEuQm9hcmRQcmlvcml0eUgDiAEBEhYKCWNvbHVtbl9pZBgGIAEoCUgEiAEBEhMKBmJsb2NrcxgHIAEoCUgFiAEBEhkKDGR1cGxpY2F0ZV9vZhgIIAEoCUgGiAEBQggKBl90aXRsZUIHCgVfYm9keUIHCgVfa2luZEILCglfcHJpb3JpdHlCDAoKX2NvbHVtbl9pZEIJCgdfYmxvY2tzQg8KDV9kdXBsaWNhdGVfb2YiPAoVQ2xvc2VCb2FyZEl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSEgoKcmVzb2x1dGlvbhgCIAEoCSIpChZEZWxldGVCb2FyZEl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkiNwoWQW5zd2VyQm9hcmRJdGVtUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkiPAoXSGFuZE9mZkJvYXJkSXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSJNChZTYXZlQm9hcmRDb2x1bW5SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEQoJY29sdW1uX2lkGAIgASgJEgwKBG5hbWUYAyABKAkiLQoYUmVtb3ZlQm9hcmRDb2x1bW5SZXF1ZXN0EhEKCWNvbHVtbl9pZBgBIAEoCSIuChhDbGVhckJvYXJkSGlzdG9yeVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSqnAQoNQm9hcmRJdGVtS2luZBIfChtCT0FSRF9JVEVNX0tJTkRfVU5TUEVDSUZJRUQQABIcChhCT0FSRF9JVEVNX0tJTkRfREVDSVNJT04QARIaChZCT0FSRF9JVEVNX0tJTkRfQUNUSU9OEAISHAoYQk9BUkRfSVRFTV9LSU5EX1FVRVNUSU9OEAMSHQoZQk9BUkRfSVRFTV9LSU5EX0ZPTExPV19VUBAEKnQKDUJvYXJkUHJpb3JpdHkSHgoaQk9BUkRfUFJJT1JJVFlfVU5TUEVDSUZJRUQQABIVChFCT0FSRF9QUklPUklUWV9QMRABEhUKEUJPQVJEX1BSSU9SSVRZX1AyEAISFQoRQk9BUkRfUFJJT1JJVFlfUDMQAyrVAQoPQm9hcmRTb3VyY2VLaW5kEiEKHUJPQVJEX1NPVVJDRV9LSU5EX1VOU1BFQ0lGSUVEEAASHAoYQk9BUkRfU09VUkNFX0tJTkRfTUFOVUFMEAESIAocQk9BUkRfU09VUkNFX0tJTkRfQUdFTlRfQ0hBVBACEiIKHkJPQVJEX1NPVVJDRV9LSU5EX1BVTExfUkVRVUVTVBADEhwKGEJPQVJEX1NPVVJDRV9LSU5EX0NJX1JVThAEEh0KGUJPQVJEX1NPVVJDRV9LSU5EX1JFTEVBU0UQBSqAAQoNQm9hcmRDbG9zZWRCeRIfChtCT0FSRF9DTE9TRURfQllfVU5TUEVDSUZJRUQQABIYChRCT0FSRF9DTE9TRURfQllfVVNFUhABEhkKFUJPQVJEX0NMT1NFRF9CWV9BR0VOVBACEhkKFUJPQVJEX0NMT1NFRF9CWV9FVkVOVBADQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
+  fileDesc("ChNhdmVuL3YxL2JvYXJkLnByb3RvEgdhdmVuLnYxIroBCgtCb2FyZFNvdXJjZRImCgRraW5kGAEgASgOMhguYXZlbi52MS5Cb2FyZFNvdXJjZUtpbmQSDQoFbGFiZWwYAiABKAkSEAoIYWdlbnRfaWQYAyABKAkSEgoKc2Vzc2lvbl9pZBgEIAEoCRITCgt3b3JrdHJlZV9pZBgFIAEoCRIaCg1tZXNzYWdlX2luZGV4GAYgASgNSACIAQESCwoDdXJsGAcgASgJQhAKDl9tZXNzYWdlX2luZGV4ImgKC0JvYXJkTWVyZ2VkEg8KB2l0ZW1faWQYASABKAkSDQoFdGl0bGUYAiABKAkSJAoGc291cmNlGAMgASgLMhQuYXZlbi52MS5Cb2FyZFNvdXJjZRITCgtnYXZlX2Jsb2NrcxgEIAEoCCLABQoJQm9hcmRJdGVtEgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSJAoEa2luZBgDIAEoDjIWLmF2ZW4udjEuQm9hcmRJdGVtS2luZBINCgV0aXRsZRgEIAEoCRIMCgRib2R5GAUgASgJEhEKCWNvbHVtbl9pZBgGIAEoCRIoCghwcmlvcml0eRgHIAEoDjIWLmF2ZW4udjEuQm9hcmRQcmlvcml0eRIcChRwcmlvcml0eV9zZXRfYnlfdXNlchgIIAEoCBIOCgZibG9ja3MYCSABKAkSFwoPYmxvY2tzX2FnZW50X2lkGAogASgJEiQKBnNvdXJjZRgLIAEoCzIULmF2ZW4udjEuQm9hcmRTb3VyY2USGgoSY3JlYXRlZF9hdF91bml4X21zGAwgASgDEhoKEnVwZGF0ZWRfYXRfdW5peF9tcxgNIAEoAxIZChFjbG9zZWRfYXRfdW5peF9tcxgOIAEoAxIpCgljbG9zZWRfYnkYDyABKA4yFi5hdmVuLnYxLkJvYXJkQ2xvc2VkQnkSFwoPY2xvc2VkX2J5X2xhYmVsGBAgASgJEhIKCnJlc29sdXRpb24YESABKAkSFAoMZHVwbGljYXRlX29mGBIgASgJEg4KBmFuc3dlchgTIAEoCRIbChNhbnN3ZXJlZF9hdF91bml4X21zGBQgASgDEhMKC2Fuc3dlcl9zZW50GBUgASgIEhoKEmhhbmRlZF90b19hZ2VudF9pZBgWIAEoCRIXCg9oYW5kZWRfdG9fbGFiZWwYFyABKAkSGgoSYW5zd2VyX3RvX2FnZW50X2lkGBggASgJEhcKD2Fuc3dlcl90b19sYWJlbBgZIAEoCRITCgttZXJnZWRfaW50bxgaIAEoCRIkCgZtZXJnZWQYGyADKAsyFC5hdmVuLnYxLkJvYXJkTWVyZ2VkIicKC0JvYXJkQ29sdW1uEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiVgoFQm9hcmQSEgoKcHJvamVjdF9pZBgBIAEoCRIlCgdjb2x1bW5zGAIgAygLMhQuYXZlbi52MS5Cb2FyZENvbHVtbhISCgpkb25lX2NvdW50GAMgASgNIk4KCUJvYXJkTGlzdBIeCgZib2FyZHMYASADKAsyDi5hdmVuLnYxLkJvYXJkEiEKBWl0ZW1zGAIgAygLMhIuYXZlbi52MS5Cb2FyZEl0ZW0iTgoQTGlzdEJvYXJkUmVxdWVzdBIXCgpwcm9qZWN0X2lkGAEgASgJSACIAQESEgoKZG9uZV9saW1pdBgCIAEoDUINCgtfcHJvamVjdF9pZCKRAgoTQWRkQm9hcmRJdGVtUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEiQKBGtpbmQYAiABKA4yFi5hdmVuLnYxLkJvYXJkSXRlbUtpbmQSDQoFdGl0bGUYAyABKAkSDAoEYm9keRgEIAEoCRIoCghwcmlvcml0eRgFIAEoDjIWLmF2ZW4udjEuQm9hcmRQcmlvcml0eRIOCgZibG9ja3MYBiABKAkSEQoJY29sdW1uX2lkGAcgASgJEhQKDGR1cGxpY2F0ZV9vZhgIIAEoCRIaCg1ibG9ja3NfY2FsbGVyGAkgASgISACIAQESEgoKbm9fcHJvamVjdBgKIAEoCEIQCg5fYmxvY2tzX2NhbGxlciLFAgoWVXBkYXRlQm9hcmRJdGVtUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEhIKBXRpdGxlGAIgASgJSACIAQESEQoEYm9keRgDIAEoCUgBiAEBEikKBGtpbmQYBCABKA4yFi5hdmVuLnYxLkJvYXJkSXRlbUtpbmRIAogBARItCghwcmlvcml0eRgFIAEoDjIWLmF2ZW4udjEuQm9hcmRQcmlvcml0eUgDiAEBEhYKCWNvbHVtbl9pZBgGIAEoCUgEiAEBEhMKBmJsb2NrcxgHIAEoCUgFiAEBEhkKDGR1cGxpY2F0ZV9vZhgIIAEoCUgGiAEBQggKBl90aXRsZUIHCgVfYm9keUIHCgVfa2luZEILCglfcHJpb3JpdHlCDAoKX2NvbHVtbl9pZEIJCgdfYmxvY2tzQg8KDV9kdXBsaWNhdGVfb2YiPAoVQ2xvc2VCb2FyZEl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSEgoKcmVzb2x1dGlvbhgCIAEoCSIoChVNZXJnZUJvYXJkSXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCSIpChZEZWxldGVCb2FyZEl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkiNwoWQW5zd2VyQm9hcmRJdGVtUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkiPAoXSGFuZE9mZkJvYXJkSXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRIQCghhZ2VudF9pZBgCIAEoCSJNChZTYXZlQm9hcmRDb2x1bW5SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSEQoJY29sdW1uX2lkGAIgASgJEgwKBG5hbWUYAyABKAkiLQoYUmVtb3ZlQm9hcmRDb2x1bW5SZXF1ZXN0EhEKCWNvbHVtbl9pZBgBIAEoCSIuChhDbGVhckJvYXJkSGlzdG9yeVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSqnAQoNQm9hcmRJdGVtS2luZBIfChtCT0FSRF9JVEVNX0tJTkRfVU5TUEVDSUZJRUQQABIcChhCT0FSRF9JVEVNX0tJTkRfREVDSVNJT04QARIaChZCT0FSRF9JVEVNX0tJTkRfQUNUSU9OEAISHAoYQk9BUkRfSVRFTV9LSU5EX1FVRVNUSU9OEAMSHQoZQk9BUkRfSVRFTV9LSU5EX0ZPTExPV19VUBAEKnQKDUJvYXJkUHJpb3JpdHkSHgoaQk9BUkRfUFJJT1JJVFlfVU5TUEVDSUZJRUQQABIVChFCT0FSRF9QUklPUklUWV9QMRABEhUKEUJPQVJEX1BSSU9SSVRZX1AyEAISFQoRQk9BUkRfUFJJT1JJVFlfUDMQAyrVAQoPQm9hcmRTb3VyY2VLaW5kEiEKHUJPQVJEX1NPVVJDRV9LSU5EX1VOU1BFQ0lGSUVEEAASHAoYQk9BUkRfU09VUkNFX0tJTkRfTUFOVUFMEAESIAocQk9BUkRfU09VUkNFX0tJTkRfQUdFTlRfQ0hBVBACEiIKHkJPQVJEX1NPVVJDRV9LSU5EX1BVTExfUkVRVUVTVBADEhwKGEJPQVJEX1NPVVJDRV9LSU5EX0NJX1JVThAEEh0KGUJPQVJEX1NPVVJDRV9LSU5EX1JFTEVBU0UQBSqAAQoNQm9hcmRDbG9zZWRCeRIfChtCT0FSRF9DTE9TRURfQllfVU5TUEVDSUZJRUQQABIYChRCT0FSRF9DTE9TRURfQllfVVNFUhABEhkKFUJPQVJEX0NMT1NFRF9CWV9BR0VOVBACEhkKFUJPQVJEX0NMT1NFRF9CWV9FVkVOVBADQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z");
 
 /**
  * Where an item came from.
@@ -67,6 +67,44 @@ export type BoardSource = Message<"aven.v1.BoardSource"> & {
  */
 export const BoardSourceSchema: GenMessage<BoardSource> = /*@__PURE__*/
   messageDesc(file_aven_v1_board, 0);
+
+/**
+ * An item merged into another (merge_board_item).
+ *
+ * @generated from message aven.v1.BoardMerged
+ */
+export type BoardMerged = Message<"aven.v1.BoardMerged"> & {
+  /**
+   * The merged item; it is in Done, with merged_into set.
+   *
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * @generated from field: aven.v1.BoardSource source = 3;
+   */
+  source?: BoardSource | undefined;
+
+  /**
+   * The item it was merged into took over its blocks.
+   *
+   * @generated from field: bool gave_blocks = 4;
+   */
+  gaveBlocks: boolean;
+};
+
+/**
+ * Describes the message aven.v1.BoardMerged.
+ * Use `create(BoardMergedSchema)` to create a new message.
+ */
+export const BoardMergedSchema: GenMessage<BoardMerged> = /*@__PURE__*/
+  messageDesc(file_aven_v1_board, 1);
 
 /**
  * @generated from message aven.v1.BoardItem
@@ -177,8 +215,9 @@ export type BoardItem = Message<"aven.v1.BoardItem"> & {
   resolution: string;
 
   /**
-   * A hint that this is the same point as another item; nothing merges
-   * them yet.
+   * A hint that this is the same point as another item: while both are
+   * open the board shows them together and the user merges them or, by
+   * clearing the hint, keeps both.
    *
    * @generated from field: string duplicate_of = 18;
    */
@@ -229,6 +268,21 @@ export type BoardItem = Message<"aven.v1.BoardItem"> & {
    * @generated from field: string answer_to_label = 25;
    */
   answerToLabel: string;
+
+  /**
+   * Set on a closed item that was merged into this one. Moving it to a
+   * column (update_board_item) undoes the merge.
+   *
+   * @generated from field: string merged_into = 26;
+   */
+  mergedInto: string;
+
+  /**
+   * The items merged into this one: their chats wait for its answer too.
+   *
+   * @generated from field: repeated aven.v1.BoardMerged merged = 27;
+   */
+  merged: BoardMerged[];
 };
 
 /**
@@ -236,7 +290,7 @@ export type BoardItem = Message<"aven.v1.BoardItem"> & {
  * Use `create(BoardItemSchema)` to create a new message.
  */
 export const BoardItemSchema: GenMessage<BoardItem> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 1);
+  messageDesc(file_aven_v1_board, 2);
 
 /**
  * A column the user named. Inbox and Done are fixed and not listed.
@@ -260,7 +314,7 @@ export type BoardColumn = Message<"aven.v1.BoardColumn"> & {
  * Use `create(BoardColumnSchema)` to create a new message.
  */
 export const BoardColumnSchema: GenMessage<BoardColumn> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 2);
+  messageDesc(file_aven_v1_board, 3);
 
 /**
  * @generated from message aven.v1.Board
@@ -292,7 +346,7 @@ export type Board = Message<"aven.v1.Board"> & {
  * Use `create(BoardSchema)` to create a new message.
  */
 export const BoardSchema: GenMessage<Board> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 3);
+  messageDesc(file_aven_v1_board, 4);
 
 /**
  * @generated from message aven.v1.BoardList
@@ -316,7 +370,7 @@ export type BoardList = Message<"aven.v1.BoardList"> & {
  * Use `create(BoardListSchema)` to create a new message.
  */
 export const BoardListSchema: GenMessage<BoardList> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 4);
+  messageDesc(file_aven_v1_board, 5);
 
 /**
  * Answered with board_list: every open item, and per board the newest
@@ -345,7 +399,7 @@ export type ListBoardRequest = Message<"aven.v1.ListBoardRequest"> & {
  * Use `create(ListBoardRequestSchema)` to create a new message.
  */
 export const ListBoardRequestSchema: GenMessage<ListBoardRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 5);
+  messageDesc(file_aven_v1_board, 6);
 
 /**
  * Answered with board_item. As an agent command the item comes from the
@@ -423,7 +477,7 @@ export type AddBoardItemRequest = Message<"aven.v1.AddBoardItemRequest"> & {
  * Use `create(AddBoardItemRequestSchema)` to create a new message.
  */
 export const AddBoardItemRequestSchema: GenMessage<AddBoardItemRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 6);
+  messageDesc(file_aven_v1_board, 7);
 
 /**
  * Answered with board_item. Only the fields set change.
@@ -479,7 +533,7 @@ export type UpdateBoardItemRequest = Message<"aven.v1.UpdateBoardItemRequest"> &
  * Use `create(UpdateBoardItemRequestSchema)` to create a new message.
  */
 export const UpdateBoardItemRequestSchema: GenMessage<UpdateBoardItemRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 7);
+  messageDesc(file_aven_v1_board, 8);
 
 /**
  * Answered with board_item.
@@ -505,7 +559,28 @@ export type CloseBoardItemRequest = Message<"aven.v1.CloseBoardItemRequest"> & {
  * Use `create(CloseBoardItemRequestSchema)` to create a new message.
  */
 export const CloseBoardItemRequestSchema: GenMessage<CloseBoardItemRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 8);
+  messageDesc(file_aven_v1_board, 9);
+
+/**
+ * Answered with board_item: the item its duplicate_of names, which keeps
+ * its title and gains item_id in merged. item_id itself closes. Both must
+ * be open.
+ *
+ * @generated from message aven.v1.MergeBoardItemRequest
+ */
+export type MergeBoardItemRequest = Message<"aven.v1.MergeBoardItemRequest"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+};
+
+/**
+ * Describes the message aven.v1.MergeBoardItemRequest.
+ * Use `create(MergeBoardItemRequestSchema)` to create a new message.
+ */
+export const MergeBoardItemRequestSchema: GenMessage<MergeBoardItemRequest> = /*@__PURE__*/
+  messageDesc(file_aven_v1_board, 10);
 
 /**
  * Answered with ok.
@@ -524,7 +599,7 @@ export type DeleteBoardItemRequest = Message<"aven.v1.DeleteBoardItemRequest"> &
  * Use `create(DeleteBoardItemRequestSchema)` to create a new message.
  */
 export const DeleteBoardItemRequestSchema: GenMessage<DeleteBoardItemRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 9);
+  messageDesc(file_aven_v1_board, 11);
 
 /**
  * Answered with board_item. The answer goes to the asking agent's chat like
@@ -550,7 +625,7 @@ export type AnswerBoardItemRequest = Message<"aven.v1.AnswerBoardItemRequest"> &
  * Use `create(AnswerBoardItemRequestSchema)` to create a new message.
  */
 export const AnswerBoardItemRequestSchema: GenMessage<AnswerBoardItemRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 10);
+  messageDesc(file_aven_v1_board, 12);
 
 /**
  * Answered with board_item, its handed_to_* set.
@@ -577,7 +652,7 @@ export type HandOffBoardItemRequest = Message<"aven.v1.HandOffBoardItemRequest">
  * Use `create(HandOffBoardItemRequestSchema)` to create a new message.
  */
 export const HandOffBoardItemRequestSchema: GenMessage<HandOffBoardItemRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 11);
+  messageDesc(file_aven_v1_board, 13);
 
 /**
  * Answered with board. Adds a column (column_id empty) or renames one.
@@ -606,7 +681,7 @@ export type SaveBoardColumnRequest = Message<"aven.v1.SaveBoardColumnRequest"> &
  * Use `create(SaveBoardColumnRequestSchema)` to create a new message.
  */
 export const SaveBoardColumnRequestSchema: GenMessage<SaveBoardColumnRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 12);
+  messageDesc(file_aven_v1_board, 14);
 
 /**
  * Answered with board. Its items move to Inbox.
@@ -625,7 +700,7 @@ export type RemoveBoardColumnRequest = Message<"aven.v1.RemoveBoardColumnRequest
  * Use `create(RemoveBoardColumnRequestSchema)` to create a new message.
  */
 export const RemoveBoardColumnRequestSchema: GenMessage<RemoveBoardColumnRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 13);
+  messageDesc(file_aven_v1_board, 15);
 
 /**
  * Answered with board. Deletes the closed items of one board.
@@ -644,7 +719,7 @@ export type ClearBoardHistoryRequest = Message<"aven.v1.ClearBoardHistoryRequest
  * Use `create(ClearBoardHistoryRequestSchema)` to create a new message.
  */
 export const ClearBoardHistoryRequestSchema: GenMessage<ClearBoardHistoryRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_board, 14);
+  messageDesc(file_aven_v1_board, 16);
 
 /**
  * @generated from enum aven.v1.BoardItemKind

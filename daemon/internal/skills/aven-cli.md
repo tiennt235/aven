@@ -128,6 +128,11 @@ aven board close itm_123 --resolution "Keep it until v2"
   longer matter.
 - An item handed to you ("Handed to you from the board") is your task:
   close it with what was done.
+- The same point is already open from another chat (`aven board list`)? Add
+  yours with `--duplicate-of itm_123`: the user merges the two.
+- When your reply asks the user one thing, just ask: Aven adds it to the board
+  when they do not reply for a while. Add items yourself for what should not
+  wait for that, or when a reply leaves several.
 - Do not add what you can decide or do yourself, or pull requests waiting
   for review and failing checks: Aven adds and closes those.
 

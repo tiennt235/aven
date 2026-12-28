@@ -1,6 +1,6 @@
 # Board: what waits on the user
 
-Status: phase 1, 2026-12-28. Each project has a board of what the user (not
+Status: phase 2, 2026-12-28. Each project has a board of what the user (not
 an agent) has to decide, answer or do. It replaces the "pending" lists
 agents repeat in their chats.
 
@@ -68,8 +68,77 @@ then stops watching that PR. An item the user closes or deletes does not come
 back while its event still holds. Draft releases are not covered: the daemon
 watches no releases (`BOARD_SOURCE_KIND_RELEASE` is reserved).
 
-## Not built yet (phase 2)
+## From the chats
 
-A scan of the user's own chats for open points when a chat goes idle, run
-with the user's CLI, and suggestions to merge duplicates
-(`BoardItem.duplicate_of` holds the hint).
+Points an agent leaves in a reply reach the board through Claude Code's hooks
+(`daemon/internal/agents/boardhooks.go`, `daemon/internal/board/points.go`).
+Aven makes no model call for it and never holds an agent back. Codex is not
+covered.
+
+**Stop.** When a reply seems to leave the user something, the daemon notes the
+point (table `board_points`, one per agent, so a restart loses none). Most are
+answered in the chat within minutes, so it becomes an item only when the user
+has not written there for 15 minutes (Settings › Agents, "Put open points on the
+board", per machine: `AgentSettings.board_points`, `board_after_minutes`). The time set
+when it is due counts, also for a point noted before.
+
+- **Title**: the question, or the sentence that says it waits on the user. A
+  lead-in ("Decisions for you:") gives the first point of its list, with "(+2
+  more)", and the list as the body.
+- **Body**: the question's paragraph and what follows it (the options, the
+  agent's recommendation), up to the next heading; for a short question
+  ("Should I merge it?") also the paragraph before it.
+- **Source**: the reply in the chat. A question or a decision marks the agent
+  as waiting, like `aven board add`.
+
+A point is dropped when the user writes in the chat (or uses `/clear`), the
+agent runs `aven board add`, the chat is closed, or the setting is turned off.
+Prompts the user did not write (a background task ended, a message from another
+agent) leave it, and a reply to one replaces it only with a point of its own,
+at the first one's time. Nothing is noted for a worker the user did not prompt:
+its replies go to its coordinator.
+
+One item per reply, in the agent's words; nothing marks it as a duplicate of an
+item from another chat. A point the user passes over by writing about something
+else in time is lost.
+
+The rule (`openpoints.go`) reads words only, in English and Vietnamese:
+
+| Found | Example |
+|---|---|
+| A question to the user in the last four paragraphs | "Should I merge it?", "Should the error say A or B?", "Gửi tin này nhé?" |
+| Something said to wait on the user, anywhere | "Decisions for you", "needs your approval", "tell me which", "Cần bạn chốt" |
+| A point of the user's prompt put off, sharing two words with it | "I haven't touched the settings table yet" |
+
+Code, quotes and tables do not count, nor do offers the user may ignore ("Want
+me to add a diagram?") or sentences that repeat an item already open from the
+chat. Measured on 1,941 turns of past chats (workers left out): it
+fires on 485 (25%): 335 questions, 149 waiting, 1 put off. Read by hand, on
+earlier builds of the rule: 3 to 5 of 80 that fired left nothing to the user, and
+about 5 of 30 that did not fire did leave something. For 80 of the 485
+(4% of turns) the user did not write in that chat within 15 minutes; those would
+have become items. Of 40 of them, about 5 had a title that says little by itself
+("This needs your go-ahead."); the body and the link to the reply tell the rest. Only the last 16 KB of a reply is read; none of the past replies was longer.
+
+**UserPromptSubmit.** When the chat has open items (its own, handed to it, or
+merged from it), one line lists them (id and title, eight at most) and asks the
+agent to close those the turn settles. With none open nothing is added.
+
+On a machine where agents may change nothing in Aven (the default on remotes)
+points are filed all the same, but the line is left out: the agent could not
+close them, so the user does.
+
+## Duplicates
+
+`aven board add --duplicate-of <item>` marks an item as the same point as an
+open one (`duplicate_of`; a duplicate of a duplicate names the first). The
+board shows them together, in the first one's column, until the user picks:
+
+- **Merge, keep first title** (`merge_board_item`): the first item stays, with
+  the other's source in `merged`; the other closes with `merged_into`. Both
+  chats get the user's answer, and either agent may close the item. An item that
+  blocked nothing takes over what the other blocked.
+- **Keep both** clears the hint.
+
+Undo in the toast, or Undo merge on the merged item in Done, brings it back
+(`update_board_item` with a column).

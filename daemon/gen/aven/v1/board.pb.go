@@ -343,6 +343,77 @@ func (x *BoardSource) GetUrl() string {
 	return ""
 }
 
+// An item merged into another (merge_board_item).
+type BoardMerged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The merged item; it is in Done, with merged_into set.
+	ItemId string       `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Title  string       `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Source *BoardSource `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	// The item it was merged into took over its blocks.
+	GaveBlocks    bool `protobuf:"varint,4,opt,name=gave_blocks,json=gaveBlocks,proto3" json:"gave_blocks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BoardMerged) Reset() {
+	*x = BoardMerged{}
+	mi := &file_aven_v1_board_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BoardMerged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BoardMerged) ProtoMessage() {}
+
+func (x *BoardMerged) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_board_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BoardMerged.ProtoReflect.Descriptor instead.
+func (*BoardMerged) Descriptor() ([]byte, []int) {
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *BoardMerged) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *BoardMerged) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *BoardMerged) GetSource() *BoardSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *BoardMerged) GetGaveBlocks() bool {
+	if x != nil {
+		return x.GaveBlocks
+	}
+	return false
+}
+
 type BoardItem struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -373,8 +444,9 @@ type BoardItem struct {
 	ClosedByLabel string `protobuf:"bytes,16,opt,name=closed_by_label,json=closedByLabel,proto3" json:"closed_by_label,omitempty"`
 	// What was decided or done; for an event, "merged".
 	Resolution string `protobuf:"bytes,17,opt,name=resolution,proto3" json:"resolution,omitempty"`
-	// A hint that this is the same point as another item; nothing merges
-	// them yet.
+	// A hint that this is the same point as another item: while both are
+	// open the board shows them together and the user merges them or, by
+	// clearing the hint, keeps both.
 	DuplicateOf string `protobuf:"bytes,18,opt,name=duplicate_of,json=duplicateOf,proto3" json:"duplicate_of,omitempty"`
 	// The user's answer (answer_board_item). The item stays open until the
 	// agent closes it.
@@ -390,13 +462,18 @@ type BoardItem struct {
 	// The agent the answer goes to.
 	AnswerToAgentId string `protobuf:"bytes,24,opt,name=answer_to_agent_id,json=answerToAgentId,proto3" json:"answer_to_agent_id,omitempty"`
 	AnswerToLabel   string `protobuf:"bytes,25,opt,name=answer_to_label,json=answerToLabel,proto3" json:"answer_to_label,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Set on a closed item that was merged into this one. Moving it to a
+	// column (update_board_item) undoes the merge.
+	MergedInto string `protobuf:"bytes,26,opt,name=merged_into,json=mergedInto,proto3" json:"merged_into,omitempty"`
+	// The items merged into this one: their chats wait for its answer too.
+	Merged        []*BoardMerged `protobuf:"bytes,27,rep,name=merged,proto3" json:"merged,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BoardItem) Reset() {
 	*x = BoardItem{}
-	mi := &file_aven_v1_board_proto_msgTypes[1]
+	mi := &file_aven_v1_board_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -408,7 +485,7 @@ func (x *BoardItem) String() string {
 func (*BoardItem) ProtoMessage() {}
 
 func (x *BoardItem) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[1]
+	mi := &file_aven_v1_board_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -421,7 +498,7 @@ func (x *BoardItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BoardItem.ProtoReflect.Descriptor instead.
 func (*BoardItem) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{1}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *BoardItem) GetId() string {
@@ -599,6 +676,20 @@ func (x *BoardItem) GetAnswerToLabel() string {
 	return ""
 }
 
+func (x *BoardItem) GetMergedInto() string {
+	if x != nil {
+		return x.MergedInto
+	}
+	return ""
+}
+
+func (x *BoardItem) GetMerged() []*BoardMerged {
+	if x != nil {
+		return x.Merged
+	}
+	return nil
+}
+
 // A column the user named. Inbox and Done are fixed and not listed.
 type BoardColumn struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -610,7 +701,7 @@ type BoardColumn struct {
 
 func (x *BoardColumn) Reset() {
 	*x = BoardColumn{}
-	mi := &file_aven_v1_board_proto_msgTypes[2]
+	mi := &file_aven_v1_board_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -622,7 +713,7 @@ func (x *BoardColumn) String() string {
 func (*BoardColumn) ProtoMessage() {}
 
 func (x *BoardColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[2]
+	mi := &file_aven_v1_board_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -635,7 +726,7 @@ func (x *BoardColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BoardColumn.ProtoReflect.Descriptor instead.
 func (*BoardColumn) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{2}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *BoardColumn) GetId() string {
@@ -666,7 +757,7 @@ type Board struct {
 
 func (x *Board) Reset() {
 	*x = Board{}
-	mi := &file_aven_v1_board_proto_msgTypes[3]
+	mi := &file_aven_v1_board_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -678,7 +769,7 @@ func (x *Board) String() string {
 func (*Board) ProtoMessage() {}
 
 func (x *Board) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[3]
+	mi := &file_aven_v1_board_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -691,7 +782,7 @@ func (x *Board) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Board.ProtoReflect.Descriptor instead.
 func (*Board) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{3}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Board) GetProjectId() string {
@@ -726,7 +817,7 @@ type BoardList struct {
 
 func (x *BoardList) Reset() {
 	*x = BoardList{}
-	mi := &file_aven_v1_board_proto_msgTypes[4]
+	mi := &file_aven_v1_board_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -738,7 +829,7 @@ func (x *BoardList) String() string {
 func (*BoardList) ProtoMessage() {}
 
 func (x *BoardList) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[4]
+	mi := &file_aven_v1_board_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -751,7 +842,7 @@ func (x *BoardList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BoardList.ProtoReflect.Descriptor instead.
 func (*BoardList) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{4}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *BoardList) GetBoards() []*Board {
@@ -782,7 +873,7 @@ type ListBoardRequest struct {
 
 func (x *ListBoardRequest) Reset() {
 	*x = ListBoardRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[5]
+	mi := &file_aven_v1_board_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +885,7 @@ func (x *ListBoardRequest) String() string {
 func (*ListBoardRequest) ProtoMessage() {}
 
 func (x *ListBoardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[5]
+	mi := &file_aven_v1_board_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +898,7 @@ func (x *ListBoardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBoardRequest.ProtoReflect.Descriptor instead.
 func (*ListBoardRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{5}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListBoardRequest) GetProjectId() string {
@@ -852,7 +943,7 @@ type AddBoardItemRequest struct {
 
 func (x *AddBoardItemRequest) Reset() {
 	*x = AddBoardItemRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[6]
+	mi := &file_aven_v1_board_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -864,7 +955,7 @@ func (x *AddBoardItemRequest) String() string {
 func (*AddBoardItemRequest) ProtoMessage() {}
 
 func (x *AddBoardItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[6]
+	mi := &file_aven_v1_board_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -877,7 +968,7 @@ func (x *AddBoardItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddBoardItemRequest.ProtoReflect.Descriptor instead.
 func (*AddBoardItemRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{6}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AddBoardItemRequest) GetProjectId() string {
@@ -968,7 +1059,7 @@ type UpdateBoardItemRequest struct {
 
 func (x *UpdateBoardItemRequest) Reset() {
 	*x = UpdateBoardItemRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[7]
+	mi := &file_aven_v1_board_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -980,7 +1071,7 @@ func (x *UpdateBoardItemRequest) String() string {
 func (*UpdateBoardItemRequest) ProtoMessage() {}
 
 func (x *UpdateBoardItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[7]
+	mi := &file_aven_v1_board_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -993,7 +1084,7 @@ func (x *UpdateBoardItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBoardItemRequest.ProtoReflect.Descriptor instead.
 func (*UpdateBoardItemRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{7}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UpdateBoardItemRequest) GetItemId() string {
@@ -1064,7 +1155,7 @@ type CloseBoardItemRequest struct {
 
 func (x *CloseBoardItemRequest) Reset() {
 	*x = CloseBoardItemRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[8]
+	mi := &file_aven_v1_board_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1076,7 +1167,7 @@ func (x *CloseBoardItemRequest) String() string {
 func (*CloseBoardItemRequest) ProtoMessage() {}
 
 func (x *CloseBoardItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[8]
+	mi := &file_aven_v1_board_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1089,7 +1180,7 @@ func (x *CloseBoardItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseBoardItemRequest.ProtoReflect.Descriptor instead.
 func (*CloseBoardItemRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{8}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CloseBoardItemRequest) GetItemId() string {
@@ -1106,6 +1197,53 @@ func (x *CloseBoardItemRequest) GetResolution() string {
 	return ""
 }
 
+// Answered with board_item: the item its duplicate_of names, which keeps
+// its title and gains item_id in merged. item_id itself closes. Both must
+// be open.
+type MergeBoardItemRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MergeBoardItemRequest) Reset() {
+	*x = MergeBoardItemRequest{}
+	mi := &file_aven_v1_board_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MergeBoardItemRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MergeBoardItemRequest) ProtoMessage() {}
+
+func (x *MergeBoardItemRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_board_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MergeBoardItemRequest.ProtoReflect.Descriptor instead.
+func (*MergeBoardItemRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *MergeBoardItemRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
 // Answered with ok.
 type DeleteBoardItemRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1116,7 +1254,7 @@ type DeleteBoardItemRequest struct {
 
 func (x *DeleteBoardItemRequest) Reset() {
 	*x = DeleteBoardItemRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[9]
+	mi := &file_aven_v1_board_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1128,7 +1266,7 @@ func (x *DeleteBoardItemRequest) String() string {
 func (*DeleteBoardItemRequest) ProtoMessage() {}
 
 func (x *DeleteBoardItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[9]
+	mi := &file_aven_v1_board_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1141,7 +1279,7 @@ func (x *DeleteBoardItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteBoardItemRequest.ProtoReflect.Descriptor instead.
 func (*DeleteBoardItemRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{9}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeleteBoardItemRequest) GetItemId() string {
@@ -1164,7 +1302,7 @@ type AnswerBoardItemRequest struct {
 
 func (x *AnswerBoardItemRequest) Reset() {
 	*x = AnswerBoardItemRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[10]
+	mi := &file_aven_v1_board_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1176,7 +1314,7 @@ func (x *AnswerBoardItemRequest) String() string {
 func (*AnswerBoardItemRequest) ProtoMessage() {}
 
 func (x *AnswerBoardItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[10]
+	mi := &file_aven_v1_board_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1189,7 +1327,7 @@ func (x *AnswerBoardItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerBoardItemRequest.ProtoReflect.Descriptor instead.
 func (*AnswerBoardItemRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{10}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AnswerBoardItemRequest) GetItemId() string {
@@ -1219,7 +1357,7 @@ type HandOffBoardItemRequest struct {
 
 func (x *HandOffBoardItemRequest) Reset() {
 	*x = HandOffBoardItemRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[11]
+	mi := &file_aven_v1_board_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1231,7 +1369,7 @@ func (x *HandOffBoardItemRequest) String() string {
 func (*HandOffBoardItemRequest) ProtoMessage() {}
 
 func (x *HandOffBoardItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[11]
+	mi := &file_aven_v1_board_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1244,7 +1382,7 @@ func (x *HandOffBoardItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandOffBoardItemRequest.ProtoReflect.Descriptor instead.
 func (*HandOffBoardItemRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{11}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *HandOffBoardItemRequest) GetItemId() string {
@@ -1273,7 +1411,7 @@ type SaveBoardColumnRequest struct {
 
 func (x *SaveBoardColumnRequest) Reset() {
 	*x = SaveBoardColumnRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[12]
+	mi := &file_aven_v1_board_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1285,7 +1423,7 @@ func (x *SaveBoardColumnRequest) String() string {
 func (*SaveBoardColumnRequest) ProtoMessage() {}
 
 func (x *SaveBoardColumnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[12]
+	mi := &file_aven_v1_board_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1298,7 +1436,7 @@ func (x *SaveBoardColumnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveBoardColumnRequest.ProtoReflect.Descriptor instead.
 func (*SaveBoardColumnRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{12}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SaveBoardColumnRequest) GetProjectId() string {
@@ -1332,7 +1470,7 @@ type RemoveBoardColumnRequest struct {
 
 func (x *RemoveBoardColumnRequest) Reset() {
 	*x = RemoveBoardColumnRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[13]
+	mi := &file_aven_v1_board_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1344,7 +1482,7 @@ func (x *RemoveBoardColumnRequest) String() string {
 func (*RemoveBoardColumnRequest) ProtoMessage() {}
 
 func (x *RemoveBoardColumnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[13]
+	mi := &file_aven_v1_board_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1357,7 +1495,7 @@ func (x *RemoveBoardColumnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveBoardColumnRequest.ProtoReflect.Descriptor instead.
 func (*RemoveBoardColumnRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{13}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RemoveBoardColumnRequest) GetColumnId() string {
@@ -1377,7 +1515,7 @@ type ClearBoardHistoryRequest struct {
 
 func (x *ClearBoardHistoryRequest) Reset() {
 	*x = ClearBoardHistoryRequest{}
-	mi := &file_aven_v1_board_proto_msgTypes[14]
+	mi := &file_aven_v1_board_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1389,7 +1527,7 @@ func (x *ClearBoardHistoryRequest) String() string {
 func (*ClearBoardHistoryRequest) ProtoMessage() {}
 
 func (x *ClearBoardHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aven_v1_board_proto_msgTypes[14]
+	mi := &file_aven_v1_board_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1402,7 +1540,7 @@ func (x *ClearBoardHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearBoardHistoryRequest.ProtoReflect.Descriptor instead.
 func (*ClearBoardHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_aven_v1_board_proto_rawDescGZIP(), []int{14}
+	return file_aven_v1_board_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ClearBoardHistoryRequest) GetProjectId() string {
@@ -1427,7 +1565,13 @@ const file_aven_v1_board_proto_rawDesc = "" +
 	"worktreeId\x12(\n" +
 	"\rmessage_index\x18\x06 \x01(\rH\x00R\fmessageIndex\x88\x01\x01\x12\x10\n" +
 	"\x03url\x18\a \x01(\tR\x03urlB\x10\n" +
-	"\x0e_message_index\"\xb7\a\n" +
+	"\x0e_message_index\"\x8b\x01\n" +
+	"\vBoardMerged\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12,\n" +
+	"\x06source\x18\x03 \x01(\v2\x14.aven.v1.BoardSourceR\x06source\x12\x1f\n" +
+	"\vgave_blocks\x18\x04 \x01(\bR\n" +
+	"gaveBlocks\"\x86\b\n" +
 	"\tBoardItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1458,7 +1602,10 @@ const file_aven_v1_board_proto_rawDesc = "" +
 	"\x12handed_to_agent_id\x18\x16 \x01(\tR\x0fhandedToAgentId\x12&\n" +
 	"\x0fhanded_to_label\x18\x17 \x01(\tR\rhandedToLabel\x12+\n" +
 	"\x12answer_to_agent_id\x18\x18 \x01(\tR\x0fanswerToAgentId\x12&\n" +
-	"\x0fanswer_to_label\x18\x19 \x01(\tR\ranswerToLabel\"1\n" +
+	"\x0fanswer_to_label\x18\x19 \x01(\tR\ranswerToLabel\x12\x1f\n" +
+	"\vmerged_into\x18\x1a \x01(\tR\n" +
+	"mergedInto\x12,\n" +
+	"\x06merged\x18\x1b \x03(\v2\x14.aven.v1.BoardMergedR\x06merged\"1\n" +
 	"\vBoardColumn\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"u\n" +
@@ -1513,7 +1660,9 @@ const file_aven_v1_board_proto_rawDesc = "" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1e\n" +
 	"\n" +
 	"resolution\x18\x02 \x01(\tR\n" +
-	"resolution\"1\n" +
+	"resolution\"0\n" +
+	"\x15MergeBoardItemRequest\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"1\n" +
 	"\x16DeleteBoardItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"E\n" +
 	"\x16AnswerBoardItemRequest\x12\x17\n" +
@@ -1569,46 +1718,50 @@ func file_aven_v1_board_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_board_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_aven_v1_board_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_aven_v1_board_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_aven_v1_board_proto_goTypes = []any{
 	(BoardItemKind)(0),               // 0: aven.v1.BoardItemKind
 	(BoardPriority)(0),               // 1: aven.v1.BoardPriority
 	(BoardSourceKind)(0),             // 2: aven.v1.BoardSourceKind
 	(BoardClosedBy)(0),               // 3: aven.v1.BoardClosedBy
 	(*BoardSource)(nil),              // 4: aven.v1.BoardSource
-	(*BoardItem)(nil),                // 5: aven.v1.BoardItem
-	(*BoardColumn)(nil),              // 6: aven.v1.BoardColumn
-	(*Board)(nil),                    // 7: aven.v1.Board
-	(*BoardList)(nil),                // 8: aven.v1.BoardList
-	(*ListBoardRequest)(nil),         // 9: aven.v1.ListBoardRequest
-	(*AddBoardItemRequest)(nil),      // 10: aven.v1.AddBoardItemRequest
-	(*UpdateBoardItemRequest)(nil),   // 11: aven.v1.UpdateBoardItemRequest
-	(*CloseBoardItemRequest)(nil),    // 12: aven.v1.CloseBoardItemRequest
-	(*DeleteBoardItemRequest)(nil),   // 13: aven.v1.DeleteBoardItemRequest
-	(*AnswerBoardItemRequest)(nil),   // 14: aven.v1.AnswerBoardItemRequest
-	(*HandOffBoardItemRequest)(nil),  // 15: aven.v1.HandOffBoardItemRequest
-	(*SaveBoardColumnRequest)(nil),   // 16: aven.v1.SaveBoardColumnRequest
-	(*RemoveBoardColumnRequest)(nil), // 17: aven.v1.RemoveBoardColumnRequest
-	(*ClearBoardHistoryRequest)(nil), // 18: aven.v1.ClearBoardHistoryRequest
+	(*BoardMerged)(nil),              // 5: aven.v1.BoardMerged
+	(*BoardItem)(nil),                // 6: aven.v1.BoardItem
+	(*BoardColumn)(nil),              // 7: aven.v1.BoardColumn
+	(*Board)(nil),                    // 8: aven.v1.Board
+	(*BoardList)(nil),                // 9: aven.v1.BoardList
+	(*ListBoardRequest)(nil),         // 10: aven.v1.ListBoardRequest
+	(*AddBoardItemRequest)(nil),      // 11: aven.v1.AddBoardItemRequest
+	(*UpdateBoardItemRequest)(nil),   // 12: aven.v1.UpdateBoardItemRequest
+	(*CloseBoardItemRequest)(nil),    // 13: aven.v1.CloseBoardItemRequest
+	(*MergeBoardItemRequest)(nil),    // 14: aven.v1.MergeBoardItemRequest
+	(*DeleteBoardItemRequest)(nil),   // 15: aven.v1.DeleteBoardItemRequest
+	(*AnswerBoardItemRequest)(nil),   // 16: aven.v1.AnswerBoardItemRequest
+	(*HandOffBoardItemRequest)(nil),  // 17: aven.v1.HandOffBoardItemRequest
+	(*SaveBoardColumnRequest)(nil),   // 18: aven.v1.SaveBoardColumnRequest
+	(*RemoveBoardColumnRequest)(nil), // 19: aven.v1.RemoveBoardColumnRequest
+	(*ClearBoardHistoryRequest)(nil), // 20: aven.v1.ClearBoardHistoryRequest
 }
 var file_aven_v1_board_proto_depIdxs = []int32{
 	2,  // 0: aven.v1.BoardSource.kind:type_name -> aven.v1.BoardSourceKind
-	0,  // 1: aven.v1.BoardItem.kind:type_name -> aven.v1.BoardItemKind
-	1,  // 2: aven.v1.BoardItem.priority:type_name -> aven.v1.BoardPriority
-	4,  // 3: aven.v1.BoardItem.source:type_name -> aven.v1.BoardSource
-	3,  // 4: aven.v1.BoardItem.closed_by:type_name -> aven.v1.BoardClosedBy
-	6,  // 5: aven.v1.Board.columns:type_name -> aven.v1.BoardColumn
-	7,  // 6: aven.v1.BoardList.boards:type_name -> aven.v1.Board
-	5,  // 7: aven.v1.BoardList.items:type_name -> aven.v1.BoardItem
-	0,  // 8: aven.v1.AddBoardItemRequest.kind:type_name -> aven.v1.BoardItemKind
-	1,  // 9: aven.v1.AddBoardItemRequest.priority:type_name -> aven.v1.BoardPriority
-	0,  // 10: aven.v1.UpdateBoardItemRequest.kind:type_name -> aven.v1.BoardItemKind
-	1,  // 11: aven.v1.UpdateBoardItemRequest.priority:type_name -> aven.v1.BoardPriority
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	4,  // 1: aven.v1.BoardMerged.source:type_name -> aven.v1.BoardSource
+	0,  // 2: aven.v1.BoardItem.kind:type_name -> aven.v1.BoardItemKind
+	1,  // 3: aven.v1.BoardItem.priority:type_name -> aven.v1.BoardPriority
+	4,  // 4: aven.v1.BoardItem.source:type_name -> aven.v1.BoardSource
+	3,  // 5: aven.v1.BoardItem.closed_by:type_name -> aven.v1.BoardClosedBy
+	5,  // 6: aven.v1.BoardItem.merged:type_name -> aven.v1.BoardMerged
+	7,  // 7: aven.v1.Board.columns:type_name -> aven.v1.BoardColumn
+	8,  // 8: aven.v1.BoardList.boards:type_name -> aven.v1.Board
+	6,  // 9: aven.v1.BoardList.items:type_name -> aven.v1.BoardItem
+	0,  // 10: aven.v1.AddBoardItemRequest.kind:type_name -> aven.v1.BoardItemKind
+	1,  // 11: aven.v1.AddBoardItemRequest.priority:type_name -> aven.v1.BoardPriority
+	0,  // 12: aven.v1.UpdateBoardItemRequest.kind:type_name -> aven.v1.BoardItemKind
+	1,  // 13: aven.v1.UpdateBoardItemRequest.priority:type_name -> aven.v1.BoardPriority
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_board_proto_init() }
@@ -1617,16 +1770,16 @@ func file_aven_v1_board_proto_init() {
 		return
 	}
 	file_aven_v1_board_proto_msgTypes[0].OneofWrappers = []any{}
-	file_aven_v1_board_proto_msgTypes[5].OneofWrappers = []any{}
 	file_aven_v1_board_proto_msgTypes[6].OneofWrappers = []any{}
 	file_aven_v1_board_proto_msgTypes[7].OneofWrappers = []any{}
+	file_aven_v1_board_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_board_proto_rawDesc), len(file_aven_v1_board_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -112,6 +112,7 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 		}
 		// From here on hooks, not the startup quiet timer, drive status.
 		s.markHooked(agentID)
+		s.noteChatTurn(a, event, &p)
 		old := proto.Clone(a).(*avenv1.Agent)
 		set := func(st avenv1.AgentStatus, detail string) { a.Status, a.StatusDetail = st, clip(detail) }
 		if a.Name == "" && facts.Title != "" {
@@ -219,6 +220,9 @@ func (s *Service) ReportHook(ctx context.Context, agentID, event string, payload
 		s.setHookFailed(agentID, a.Status == avenv1.AgentStatus_AGENT_STATUS_ERROR)
 		s.noteTurn(old, a.Status)
 	})
+	if err == nil {
+		s.trackPoint(ctx, agentID, event, &p)
+	}
 	return err
 }
 
@@ -255,10 +259,11 @@ const (
 // stdin (for codex-notify, the last argument) and reports it to the daemon
 // (report_agent_hook), using AVEN_AGENT_ID and AVEN_SOCKET from the
 // environment. When the daemon cannot be reached it appends the event to
-// the spool at AVEN_HOOK_SPOOL instead, for the daemon to replay. It prints
-// nothing and returns quickly, so it never blocks or changes the agent's
-// behaviour; outside an Aven agent it does nothing.
-func RunHook(args []string) error {
+// the spool at AVEN_HOOK_SPOOL instead, for the daemon to replay. It
+// returns quickly and prints only what the daemon answered for the CLI to
+// act on (boardhooks.go), so without a daemon it never blocks or changes
+// the agent's behaviour; outside an Aven agent it does nothing.
+func RunHook(args []string, stdout io.Writer) error {
 	agentID, sock := os.Getenv("AVEN_AGENT_ID"), os.Getenv("AVEN_SOCKET")
 	if agentID == "" || sock == "" || len(args) == 0 {
 		return nil
@@ -274,11 +279,14 @@ func RunHook(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
 	defer cancel()
-	err := report(ctx, sock, &avenv1.ReportAgentHookRequest{AgentId: agentID, Event: event, PayloadJson: payload})
+	out, err := report(ctx, sock, &avenv1.ReportAgentHookRequest{AgentId: agentID, Event: event, PayloadJson: payload, AcceptsReply: event != codexNotifyEvent})
 	if spool := os.Getenv(spoolEnv); errors.Is(err, errUnreachable) && spool != "" {
 		// Only when the call never reached the daemon: one that failed
 		// later may have been applied already.
 		return appendSpool(spool, spoolEntry{AgentID: agentID, Event: event, Payload: payload, TimeUnixMs: time.Now().UnixMilli()})
+	}
+	if err == nil && len(out) > 0 {
+		_, err = stdout.Write(append(out, '\n'))
 	}
 	return err
 }
@@ -313,8 +321,8 @@ func readStdin(f *os.File) []byte {
 }
 
 // report sends one report_agent_hook call to the daemon at sock and waits
-// for its reply.
-func report(ctx context.Context, sock string, req *avenv1.ReportAgentHookRequest) error {
+// for its reply: the output for the CLI, usually none.
+func report(ctx context.Context, sock string, req *avenv1.ReportAgentHookRequest) ([]byte, error) {
 	hc := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return rpc.DialLocal(ctx, sock)
@@ -322,39 +330,39 @@ func report(ctx context.Context, sock string, req *avenv1.ReportAgentHookRequest
 	}}
 	ws, _, err := websocket.Dial(ctx, "ws://avend"+rpc.Path, &websocket.DialOptions{HTTPClient: hc})
 	if err != nil {
-		return fmt.Errorf("%w: %w", errUnreachable, err)
+		return nil, fmt.Errorf("%w: %w", errUnreachable, err)
 	}
 	defer ws.CloseNow()
 
 	const id = 1
 	b, err := proto.Marshal(&avenv1.ClientFrame{Id: id, Call: &avenv1.ClientFrame_ReportAgentHook{ReportAgentHook: req}})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := ws.Write(ctx, websocket.MessageBinary, b); err != nil {
-		return err
+		return nil, err
 	}
 	for {
 		_, b, err := ws.Read(ctx)
 		if websocket.CloseStatus(err) == rpc.StatusServiceRestart {
 			// Stopped for a hand-off before running the call (it answers
 			// calls it ran before closing so): the next build replays it.
-			return fmt.Errorf("%w: %w", errUnreachable, err)
+			return nil, fmt.Errorf("%w: %w", errUnreachable, err)
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		f := &avenv1.ServerFrame{}
 		if err := proto.Unmarshal(b, f); err != nil {
-			return err
+			return nil, err
 		}
 		if f.Id != id || !f.End {
 			continue
 		}
 		if e := f.GetError(); e != nil {
-			return errors.New(e.GetMessage())
+			return nil, errors.New(e.GetMessage())
 		}
 		ws.Close(websocket.StatusNormalClosure, "")
-		return nil
+		return f.GetAgentHookReply().GetOutputJson(), nil
 	}
 }

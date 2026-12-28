@@ -821,7 +821,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     await client.deleteAgentProfile("machine-wide");
   });
   it.skipIf(win)("starts Claude Code skipping permission prompts as the machine setting says", async () => {
-    expect(await client.getAgentSettings()).toMatchObject({ skipPermissions: true });
+    expect(await client.getAgentSettings()).toMatchObject({ skipPermissions: true, boardPoints: true, boardAfterMinutes: 15 });
     const kinds = await client.listAgentKinds();
     expect(kinds.find((k) => k.id === "claude-code")?.skipPermissionsFlag).toBe("--dangerously-skip-permissions");
     const cwd = mkdtempSync(join(dir, "skip-"));
@@ -834,7 +834,11 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     let r = await run();
     expect([r.a.skipPermissions, r.flags]).toEqual([true, 1]);
 
-    expect(await client.setAgentSettings({ skipPermissions: false })).toMatchObject({ skipPermissions: false });
+    expect(await client.setAgentSettings({ skipPermissions: false })).toMatchObject({ skipPermissions: false, boardPoints: true });
+    expect(await client.setAgentSettings({ boardPoints: false })).toMatchObject({ skipPermissions: false, boardPoints: false });
+    expect(await client.setAgentSettings({ boardPoints: true, boardAfterMinutes: 30 })).toMatchObject({ boardPoints: true, boardAfterMinutes: 30 });
+    await expect(client.setAgentSettings({ boardAfterMinutes: 0 })).rejects.toThrow(/1 to 1440/);
+    await client.setAgentSettings({ boardAfterMinutes: 15 });
     r = await run();
     expect([r.a.skipPermissions, r.flags]).toEqual([false, 0]);
     // The request overrides the setting.
@@ -1610,6 +1614,13 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect((await client.listBoard(project.id)).items.find((i) => i.id === asked.id)).toMatchObject({ source: { kind: BoardSourceKind.AGENT_CHAT, sessionId: term.id }, blocks: "terminal" });
     expect(await client.answerBoardItem(asked.id, "Until v2")).toMatchObject({ resolution: "Until v2", closedBy: BoardClosedBy.USER });
     await expect(client.handOffBoardItem(item.id, "agt_missing")).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
+
+    // The same point from the terminal, merged into the user's item and taken out again.
+    const dup = JSON.parse(execFileSync(bin, ["cli", "board", "add", "Mac test?", "--kind", "action", "--duplicate-of", item.id, "--json"], { env, encoding: "utf8" })) as { id: string };
+    expect(await client.mergeBoardItem(dup.id)).toMatchObject({ id: item.id, title: "Try it on the Mac", merged: [{ itemId: dup.id, title: "Mac test?", source: { sessionId: term.id } }] });
+    expect((await client.listBoard(project.id)).items.find((i) => i.id === dup.id)).toMatchObject({ mergedInto: item.id, closedBy: BoardClosedBy.USER });
+    expect(await client.updateBoardItem({ itemId: dup.id, columnId: "" })).toMatchObject({ mergedInto: "", closedAtUnixMs: 0n });
+    await client.deleteBoardItem(dup.id);
 
     await client.closeBoardItem(item.id, "works");
     expect((await client.listBoard(project.id, 1)).items).toHaveLength(1);

@@ -74,6 +74,7 @@ import { AssistantButton, AssistantPanel, AssistantSettingsSection, AssistantSto
 import { fileItem, mentionItems, selectionAttachments, type RefInit } from "./assistant/mentions.js";
 import type { MentionSource } from "./assistant/Composer.js";
 import { Icon, ICON } from "./icons.js";
+import { AgentBoardSettings } from "./agents/AgentBoardSettings.js";
 import { AgentPermissionSettings } from "./agents/AgentPermissionSettings.js";
 import { LiveUsageSettings } from "./statusbar/LiveUsageSettings.js";
 import { AgentOrchestrationSettings } from "./orchestration/OrchestrationSettings.js";
@@ -1243,6 +1244,7 @@ export function App({
             focus={view.itemId ? { itemId: view.itemId, seq: view.seq ?? 0 } : undefined}
             narrow={nav.narrow}
             onOpenSession={(wt, id) => openSession(machine, wt, id)}
+            onToast={toast}
           />
         ) : showWorktree ? null : (
           <>
@@ -1292,6 +1294,7 @@ export function App({
                 agentPermissions={
                   <>
                     <AgentPermissionSettings machines={env.machines} />
+                    <AgentBoardSettings machines={env.machines} />
                     <AgentOrchestrationSettings machines={env.machines} />
                   </>
                 }

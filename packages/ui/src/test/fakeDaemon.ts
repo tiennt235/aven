@@ -3,6 +3,7 @@ import {
   BoardClosedBy,
   BoardItemKind,
   BoardItemSchema,
+  BoardMergedSchema,
   BoardPriority,
   BoardSchema,
   type Board,
@@ -206,6 +207,9 @@ export class FakeDaemon {
   kinds: AgentKind[] = [];
   /** The machine's agent setting (get/set_agent_settings); the daemon's default is on. */
   skipPermissions = true;
+  /** agent_settings.board_points; undefined answers as a daemon from before it. */
+  boardPoints: boolean | undefined = true;
+  boardAfterMinutes = 15;
   readonly unimplemented: Set<string>;
   /** Call names answered with INTERNAL, like a busy daemon's transient failure; delete one to let it succeed. */
   readonly failing = new Set<string>();
@@ -1444,13 +1448,15 @@ export class FakeDaemon {
       case "listAgentKinds":
         return { case: "agentKindList", value: { kinds: this.kinds } };
       case "getAgentSettings":
-        return { case: "agentSettings", value: { skipPermissions: this.skipPermissions } };
+        return { case: "agentSettings", value: { skipPermissions: this.skipPermissions, boardPoints: this.boardPoints, ...(this.boardPoints === undefined ? {} : { boardAfterMinutes: this.boardAfterMinutes }) } };
       case "setAgentSettings":
+        if (x.value.boardPoints !== undefined) this.boardPoints = x.value.boardPoints;
+        if (x.value.boardAfterMinutes !== undefined) this.boardAfterMinutes = x.value.boardAfterMinutes;
         if (x.value.skipPermissions !== undefined) {
           this.skipPermissions = x.value.skipPermissions;
-          this.emit({ case: "agentSettingsChanged", value: create(AgentSettingsSchema, { skipPermissions: this.skipPermissions }) });
+          this.emit({ case: "agentSettingsChanged", value: create(AgentSettingsSchema, { skipPermissions: this.skipPermissions, boardPoints: this.boardPoints, ...(this.boardPoints === undefined ? {} : { boardAfterMinutes: this.boardAfterMinutes }) }) });
         }
-        return { case: "agentSettings", value: { skipPermissions: this.skipPermissions } };
+        return { case: "agentSettings", value: { skipPermissions: this.skipPermissions, boardPoints: this.boardPoints, ...(this.boardPoints === undefined ? {} : { boardAfterMinutes: this.boardAfterMinutes }) } };
       case "listDispatches":
         return { case: "dispatchList", value: { dispatches: [...this.dispatches.values()] } };
       case "stopDispatch": {
@@ -1488,12 +1494,20 @@ export class FakeDaemon {
       }
       case "updateBoardItem": {
         const { itemId, $typeName: _, ...patch } = x.value;
-        const reopened = patch.columnId === undefined ? {} : { closedAtUnixMs: 0n, resolution: "" };
+        const reopened = patch.columnId === undefined ? {} : { closedAtUnixMs: 0n, resolution: "", mergedInto: "" };
+        const into = patch.columnId === undefined ? undefined : this.boardItems.get(this.boardItem(itemId).mergedInto);
+        if (into) this.putBoardItem(create(BoardItemSchema, { ...into, merged: into.merged.filter((m) => m.itemId !== itemId) }));
         const value = this.putBoardItem(create(BoardItemSchema, { ...this.boardItem(itemId), ...reopened, ...patch, ...(patch.priority ? { prioritySetByUser: true } : {}) } as BoardItem));
         return { case: "boardItem", value };
       }
       case "closeBoardItem":
         return { case: "boardItem", value: this.closeBoard(this.boardItem(x.value.itemId), x.value.resolution) };
+      case "mergeBoardItem": {
+        const dup = this.boardItem(x.value.itemId);
+        const into = this.boardItem(dup.duplicateOf);
+        this.closeBoard(create(BoardItemSchema, { ...dup, mergedInto: into.id }), `Merged into “${into.title}”`);
+        return { case: "boardItem", value: this.putBoardItem(create(BoardItemSchema, { ...into, merged: [...into.merged, create(BoardMergedSchema, { itemId: dup.id, title: dup.title, ...(dup.source ? { source: dup.source } : {}) })] })) };
+      }
       case "deleteBoardItem":
         this.boardItem(x.value.itemId);
         this.boardItems.delete(x.value.itemId);

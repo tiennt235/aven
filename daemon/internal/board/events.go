@@ -37,6 +37,7 @@ func (s *Service) run(ctx context.Context, evs <-chan *avenv1.Event) {
 			return
 		case <-tick.C:
 			s.deliverWaiting(ctx, "")
+			s.FilePoints(ctx)
 		case e, ok := <-evs:
 			if !ok {
 				if ctx.Err() != nil {

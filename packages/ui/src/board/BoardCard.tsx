@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronRight, Ellipsis, GripVertical } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { AgentStatus, BoardSourceKind, type BoardItem, type BoardPriority } from "@aven/protocol";
+import { AgentStatus, BoardSourceKind, type BoardItem, type BoardPriority, type BoardSource } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
 import { useOpenUrl } from "../openUrl.js";
 import { IconButton } from "../primitives/IconButton.js";
@@ -10,6 +10,7 @@ import type { Store, StoreState } from "../store.js";
 import { useAction } from "../useAction.js";
 import { ItemIcon } from "./icons.js";
 import {
+  alsoAnswers,
   answersTo,
   blocksName,
   chatsFor,
@@ -18,6 +19,7 @@ import {
   fromEvent,
   isOpen,
   kindLabel,
+  listed,
   nameNow,
   priorities,
   priorityLabel,
@@ -78,6 +80,8 @@ export function BoardCard({
   const open = isOpen(item);
   const waits = waitsOnUser(item);
   const to = open ? answersTo(state, item) : undefined;
+  const also = open ? alsoAnswers(state, item, to?.agent) : [];
+  const hears = listed([...(to ? [to.label] : []), ...also]);
   const event = fromEvent(item);
   // The box is there at once where someone is stuck on the answer; elsewhere (and on phones) Answer opens it.
   const answering = open && !event && (asked || (!narrow && waits && wantsAnswer(item)));
@@ -191,7 +195,19 @@ export function BoardCard({
             <Icon icon={ChevronDown} size={10} />
           </button>
           <span>{since(item.createdAtUnixMs, now)}</span>
-          <Source item={item} name={sourceName} open={asker ? () => actions.onOpenSession(asker.worktreeId, asker.sessionId) : undefined} />
+          <Source source={source} name={sourceName} open={asker ? () => actions.onOpenSession(asker.worktreeId, asker.sessionId) : undefined} />
+          {item.merged.map((m) => {
+            const a = m.source?.agentId ? state.agents.get(m.source.agentId) : undefined;
+            return (
+              <Source
+                key={m.itemId}
+                source={m.source}
+                name={nameNow(state, m.source?.agentId, m.source?.label)}
+                title={`Merged: ${m.title}`}
+                open={a ? () => actions.onOpenSession(a.worktreeId, a.sessionId) : undefined}
+              />
+            );
+          })}
           {event ? <span>{source?.kind === BoardSourceKind.CI_RUN ? "closes when checks pass" : "closes when merged"}</span> : null}
         </div>
       ) : (
@@ -216,7 +232,7 @@ export function BoardCard({
       {answering ? (
         <form className="board-answer" onSubmit={(e) => void send(e)}>
           <label>
-            {to ? `Answer, sent to ${to.label}` : "Answer, closes the item"}
+            {to ? `Answer, sent to ${hears}` : also.length ? `Answer, sent to ${hears}, closes the item` : "Answer, closes the item"}
             <textarea
               ref={field}
               className="input"
@@ -329,7 +345,7 @@ export function BoardCard({
                 </>
               ) : (
                 <MenuItem disabled={!connected} onClick={() => act(() => actions.move(item, item.columnId))}>
-                  Reopen
+                  {item.mergedInto ? "Undo merge" : "Reopen"}
                 </MenuItem>
               )}
               <MenuSeparator />
@@ -381,21 +397,20 @@ const MENU_H = 296;
 const PHONE_MENU_H = 352;
 const menuNames: Record<MenuPage, string> = { root: "Item actions", priority: "Priority", move: "Move to", chat: "Send to a chat" };
 
-/** Where the item came from: the asking agent's chat, or the pull request. */
-function Source({ item, name, open }: { item: BoardItem; name: string; open: (() => void) | undefined }) {
+/** Where an item came from: the asking agent's chat, or the pull request. */
+export function Source({ source: s, name, title, open }: { source: BoardSource | undefined; name: string; title?: string; open: (() => void) | undefined }) {
   const openUrl = useOpenUrl();
-  const s = item.source;
   if (!s || s.kind === BoardSourceKind.MANUAL) return <span>added by you</span>;
   const chat = s.kind === BoardSourceKind.AGENT_CHAT;
   const label = chat ? `chat · ${name || "an agent"}` : s.label;
   const go = chat ? open : s.url ? () => openUrl(s.url) : undefined;
   if (!label) return null;
   return go ? (
-    <button type="button" className="link small-link ellipsis" onClick={go}>
+    <button type="button" className="link small-link ellipsis" title={title} onClick={go}>
       {label}
     </button>
   ) : (
-    <span className="ellipsis" title={chat ? "That chat has ended" : undefined}>
+    <span className="ellipsis" title={[title, chat ? "That chat has ended" : ""].filter(Boolean).join(" · ") || undefined}>
       {label}
     </span>
   );

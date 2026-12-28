@@ -217,7 +217,7 @@ What waits on the user, not on agents: docs/board.md.
 | Command | Flags | Notes |
 |---|---|---|
 | `board list` | `--mine` `--project P` `--no-project` `--done` | open items; `--mine`: from the caller's chat or handed to it, with the user's answers |
-| `board add` | `<title>` `--kind decision\|action\|question\|follow-up` `--body T` / `--body-file F` `--priority P1\|P2\|P3` `--blocking` / `--not-blocking` `--blocks T` `--project P` / `--no-project` | linked to the caller's chat; a decision or question marks the caller as waiting unless `--not-blocking` |
+| `board add` | `<title>` `--kind decision\|action\|question\|follow-up` `--body T` / `--body-file F` `--priority P1\|P2\|P3` `--blocking` / `--not-blocking` `--blocks T` `--project P` / `--no-project` `--duplicate-of ITEM` | linked to the caller's chat; a decision or question marks the caller as waiting unless `--not-blocking`; `--duplicate-of`: the same point as an open item, for the user to merge |
 | `board close` | `<item>` `--resolution T` | items from the caller's chat, handed to it, or of agents it started |
 | `board answer` | `<item>` `--text T` | the user, or for items of agents the caller started |
 

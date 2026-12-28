@@ -298,6 +298,7 @@ message ClientFrame {
     SaveBoardColumnRequest save_board_column = 227;
     RemoveBoardColumnRequest remove_board_column = 228;
     ClearBoardHistoryRequest clear_board_history = 229;
+    MergeBoardItemRequest merge_board_item = 230;
   }
 }
 
@@ -420,6 +421,9 @@ message ServerFrame {
     BoardList board_list = 220;
     BoardItem board_item = 221;
     Board board = 222;
+
+    // Answers report_agent_hook when the agent is to be told something.
+    AgentHookReply agent_hook_reply = 223;
   }
 }
 

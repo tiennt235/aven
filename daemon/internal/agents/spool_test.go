@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,7 +59,7 @@ func TestHookSpoolReplay(t *testing.T) {
 	} {
 		withStdin(t, h.payload)
 		start := time.Now()
-		if err := RunHook([]string{h.event}); err != nil {
+		if err := RunHook([]string{h.event}, io.Discard); err != nil {
 			t.Fatalf("%s: %v", h.event, err)
 		}
 		// The budget is 50 ms; leave CI some room.
@@ -89,7 +90,7 @@ func TestHookSpoolReplay(t *testing.T) {
 	f.svc.Register(srv)
 	t.Setenv("AVEN_SOCKET", serveUnix(t, srv))
 	withStdin(t, `{"agent_id":"y"}`)
-	if err := RunHook([]string{"SubagentStart"}); err != nil {
+	if err := RunHook([]string{"SubagentStart"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	ag, _ := f.svc.Get(ctx, a.Id)

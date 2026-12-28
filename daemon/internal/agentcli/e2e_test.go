@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 		case "cli":
 			os.Exit(agentcli.Run(context.Background(), os.Args[2:], agentcli.EnvFromOS()))
 		case "hook":
-			_ = agents.RunHook(os.Args[2:])
+			_ = agents.RunHook(os.Args[2:], os.Stdout)
 			os.Exit(0)
 		}
 	}
@@ -75,6 +75,16 @@ case "$prompt" in
   aven orchestration check --json > "$AVEN_E2E_OUT/user-check.json" 2> "$AVEN_E2E_OUT/user-check.err"
   id=$(sed -n 's/.*"id": *"\(msg_[^"]*\)".*/\1/p' "$AVEN_E2E_OUT/user-check.json" | head -n 1)
   aven orchestration reply --id "$id" --body "On it." > "$AVEN_E2E_OUT/user-reply.txt" 2>&1
+  read -r line
+  ;;
+*ASKS*)
+  # Leaves the user a question, as Claude Code's hooks report it.
+  echo '{"prompt":"look"}' | "$AVEN_E2E_BIN" hook UserPromptSubmit > "$AVEN_E2E_OUT/prompt.out"
+  printf '%s' '{"last_assistant_message":"Should the login error message say \"Wrong password\" or \"Wrong email or password\"?"}' |
+    "$AVEN_E2E_BIN" hook Stop > "$AVEN_E2E_OUT/stop.out"
+  echo "hooked" > "$AVEN_E2E_OUT/hooked.txt"
+  read -r line
+  echo '{"prompt":"the second"}' | "$AVEN_E2E_BIN" hook UserPromptSubmit > "$AVEN_E2E_OUT/context.json"
   read -r line
   ;;
 *BOARD*)
@@ -196,7 +206,12 @@ func newE2E(t *testing.T, orchOpts orchestration.Options) *e2e {
 		t.Fatal(err)
 	}
 	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(tmp, "attachments")})
-	brd, err := board.New(ctx, db, bus, board.Options{Agents: ag, Projects: proj, Terminals: terms, Chat: chatSvc, GitHub: noGitHub{}})
+	brd, err := board.New(ctx, db, bus, board.Options{Agents: ag, Projects: proj, Terminals: terms, Chat: chatSvc, GitHub: noGitHub{},
+		// The setting's minutes, as seconds.
+		PointsAfter: func(ctx context.Context) (time.Duration, bool) {
+			d, on := ag.PointsAfter(ctx)
+			return d / 60, on
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,6 +222,10 @@ func newE2E(t *testing.T, orchOpts orchestration.Options) *e2e {
 		t.Fatal(err)
 	}
 	go orch.Run(ctx)
+	ag.UseBoard(brd, func(ctx context.Context) bool {
+		st, err := orch.Settings(ctx)
+		return err == nil && st.GetAllowAgentActions()
+	})
 	if err := agentcli.InstallShim(shims, self, sock); err != nil {
 		t.Fatal(err)
 	}
@@ -534,4 +553,51 @@ func TestEndToEndUserCaller(t *testing.T) {
 		}
 	}
 	_ = e.client.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StopAgent{StopAgent: &avenv1.StopAgentRequest{AgentId: a.GetId()}}})
+}
+
+// A question a reply leaves goes from the hook process through the daemon to
+// the board once the user has been away for the time set, and the next
+// prompt's hook names the item to the agent.
+func TestEndToEndPointFiled(t *testing.T) {
+	e := newE2E(t, orchestration.Options{})
+	call := func(f *avenv1.ClientFrame) *avenv1.ServerFrame {
+		t.Helper()
+		r := e.client.Call(f)
+		if r.GetError() != nil {
+			t.Fatal(r.GetError())
+		}
+		return r
+	}
+	items := func() []*avenv1.BoardItem {
+		return call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_ListBoard{ListBoard: &avenv1.ListBoardRequest{ProjectId: proto.String(e.p.GetId())}}}).GetBoardList().GetItems()
+	}
+	a := call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_StartAgent{StartAgent: &avenv1.StartAgentRequest{
+		WorktreeId: e.wt.GetId(), Kind: "claude-code", Prompt: "ASKS", SkipPermissions: new(bool),
+	}}}).GetAgent()
+	waitFile(t, filepath.Join(e.out, "hooked.txt"), 20*time.Second)
+	if b, err := os.ReadFile(filepath.Join(e.out, "stop.out")); err != nil || len(b) > 0 {
+		t.Fatalf("the Stop hook printed %q, %v", b, err)
+	}
+	// Longer than the board's timer, shorter than the default 15.
+	time.Sleep(6 * time.Second)
+	if got := items(); len(got) != 0 {
+		t.Fatalf("filed before its time: %v", got)
+	}
+	// A shorter time holds for a point already noted.
+	call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_SetAgentSettings{SetAgentSettings: &avenv1.SetAgentSettingsRequest{BoardAfterMinutes: proto.Uint32(1)}}})
+	deadline := time.Now().Add(15 * time.Second)
+	for len(items()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	got := items()
+	if len(got) != 1 || got[0].GetTitle() != `Should the login error message say "Wrong password" or "Wrong email or password"?` ||
+		got[0].GetKind() != avenv1.BoardItemKind_BOARD_ITEM_KIND_QUESTION || got[0].GetSource().GetAgentId() != a.GetId() || got[0].GetBlocksAgentId() != a.GetId() {
+		t.Fatalf("items = %v", got)
+	}
+	if err := e.terms.Write(a.GetSessionId(), []byte("the second\n")); err != nil {
+		t.Fatal(err)
+	}
+	if b := waitFile(t, filepath.Join(e.out, "context.json"), 10*time.Second); !strings.Contains(string(b), "aven board close") || !strings.Contains(string(b), got[0].GetId()) {
+		t.Fatalf("context = %s", b)
+	}
 }

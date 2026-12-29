@@ -298,7 +298,7 @@ func Preamble(d *avenv1.Dispatch, nest bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are a worker agent that another agent started through Aven.\n")
 	fmt.Fprintf(&b, "Task: %s\nDispatch: %s\n\n", d.GetTaskTitle(), d.GetId())
-	b.WriteString("Report through the `aven` command (run `aven skills get orchestration` for the guide):\n")
+	b.WriteString("Report through the `aven` command (run `aven skills get aven` for the guide):\n")
 	b.WriteString("- When finished, run exactly once: aven orchestration worker-done --summary \"<what you did, what you found, what is left>\" [--report <path>] [--failed]\n")
 	b.WriteString("- Blocked on a decision only your coordinator can make: aven orchestration ask --question \"<question>\", then end your turn. Aven types a notice into this terminal when the answer arrives; read it with aven orchestration check.\n")
 	b.WriteString("- After worker-done, stop: do not start other work.\n")

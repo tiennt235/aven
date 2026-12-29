@@ -76,8 +76,5 @@ description: %s
 ---
 Run `+"`aven skills get %s`"+` and follow the guide it prints. It comes from the
 Aven build you run in, so it always matches the `+"`aven`"+` command.
-`, skillDir(s), stubDescription(s), s.Name)
+`, s.Name, stubDescription(s), s.Name)
 }
-
-// DirName is the folder (and skill name) Aven gives its skill s.
-func DirName(s Skill) string { return skillDir(s) }

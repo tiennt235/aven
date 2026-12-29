@@ -36,7 +36,8 @@ export function AgentOrchestrationSettings({ machines }: { machines: Machine[] }
       </p>
       <h3>Aven skill</h3>
       <p className="quiet">
-        Teaches the agent CLIs the <code>aven</code> command. Aven writes only the files named below, and only when you click.
+        Teaches the agent CLIs the <code>aven</code> command. Aven installs it only when you click, writes only the files named below, and
+        updates them with the app.
       </p>
       {live.map((m) => (
         <SkillButtons key={m.id || "host"} machine={m} multi={multi} />
@@ -174,10 +175,10 @@ function SkillButtons({ machine, multi }: { machine: Machine; multi: boolean }) 
             <li key={target}>
               <button type="button" className="btn" disabled={!s || busy !== null || Boolean(s.conflict && !installed)} onClick={() => void run(target, installed)}>
                 <KindIcon kind={kind} size={14} />
-                {installed ? `Remove the Aven skill from ${name}` : `Install the Aven skill for ${name}`}
+                {installed ? `Remove the Aven skill from ${name}` : `${s?.outdated ? "Update" : "Install"} the Aven skill for ${name}`}
               </button>
               <span className="orch-skill-state">
-                {installed ? <span className="muted">Installed in </span> : null}
+                {installed ? <span className="muted">Installed in </span> : s?.outdated ? <span className="muted">Another version is installed; writes </span> : null}
                 <span className="mono" title={s?.paths.join("\n")}>
                   {s ? pathsLabel(s.paths) : ""}
                 </span>

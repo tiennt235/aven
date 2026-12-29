@@ -143,6 +143,17 @@ describe("Settings › Agents", () => {
     expect(d.agentSkills.targets.find((t) => t.target === AgentSkillTarget.CLAUDE_CODE)?.installed).toBe(true);
     expect(d.agentSkills.targets.find((t) => t.target === AgentSkillTarget.CODEX)?.installed).toBe(false);
     expect(screen.getByText("~/.codex/AGENTS.md")).toBeTruthy();
-    expect(screen.getByText("~/.claude/skills/aven-*/SKILL.md")).toBeTruthy();
+    expect(screen.getByText("~/.claude/skills/aven/SKILL.md")).toBeTruthy();
+  });
+
+  it("offers Update for a skill from an older version", async () => {
+    const { d } = seeded();
+    d.agentSkills.targets[0]!.outdated = true;
+    start(d);
+    await openFromSidebar("Settings");
+    const update = await screen.findByRole("button", { name: "Update the Aven skill for Claude Code" });
+    expect(screen.getByText("Another version is installed; writes")).toBeTruthy();
+    fireEvent.click(update);
+    await screen.findByRole("button", { name: "Remove the Aven skill from Claude Code" });
   });
 });

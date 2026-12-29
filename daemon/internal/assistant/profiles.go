@@ -78,7 +78,7 @@ func profileTools() []*tool {
 					"description": "How much the agent may do before it asks: ask (asks before commands and edits), accept-edits (edits without asking), auto (the CLI's own safety check decides; Claude Code only, where list_agent_kinds offers it), full (never asks). \"\" follows the machine setting. Set full only when the user asks. Overrides permission_mode and skip_permissions."},
 				"permission_mode":  str("Older, CLI-specific permission mode, used only while permission is unset; Claude Code: " + strings.Join(claudePermissionModes, ", ") + ". Prefer permission."),
 				"skip_permissions": map[string]any{"type": "boolean", "description": "Older: skip the CLI's permission prompts, used only while permission is unset. Prefer permission."},
-				"skills":           list("Skills given to this agent only (Claude Code): Aven's (aven-cli, orchestration) or folder names in ~/.aven/skills on the machine. Replaces the list."),
+				"skills":           list("Skills given to this agent only (Claude Code): Aven's (aven) or folder names in ~/.aven/skills on the machine. Replaces the list."),
 				"memory":           map[string]any{"type": "boolean", "description": "Keep a memory: a MEMORY.md the agent gets at start and is told to keep current across sessions."},
 				"allowed_tools":    list("Tool patterns the agent may use without asking, e.g. \"Bash(git *)\"."),
 				"disallowed_tools": list("Tool patterns the agent may not use."),

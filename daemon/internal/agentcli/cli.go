@@ -1181,13 +1181,13 @@ func (r *runner) skills(sub string, args []string) error {
 		}
 		return nil
 	case "get":
-		name, err := one(args, "skill (aven-cli or orchestration)")
+		name, err := one(args, "skill (aven)")
 		if err != nil {
 			return err
 		}
 		s, ok := skills.Get(name)
 		if !ok {
-			return &usageError{fmt.Sprintf("no skill %q (aven-cli, orchestration)", name)}
+			return &usageError{fmt.Sprintf("no skill %q (aven)", name)}
 		}
 		fmt.Fprint(r.env.Stdout, s.Body)
 		return nil

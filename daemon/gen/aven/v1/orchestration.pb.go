@@ -145,7 +145,7 @@ type AgentSkillTarget int32
 
 const (
 	AgentSkillTarget_AGENT_SKILL_TARGET_UNSPECIFIED AgentSkillTarget = 0
-	// ~/.claude/skills/aven-cli and aven-orchestration (SKILL.md stubs).
+	// ~/.claude/skills/aven (a SKILL.md stub).
 	AgentSkillTarget_AGENT_SKILL_TARGET_CLAUDE_CODE AgentSkillTarget = 1
 	// A marked block in ~/.codex/AGENTS.md.
 	AgentSkillTarget_AGENT_SKILL_TARGET_CODEX AgentSkillTarget = 2
@@ -2024,13 +2024,18 @@ func (*GetAgentSkillsRequest) Descriptor() ([]byte, []int) {
 }
 
 type AgentSkillState struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Target    AgentSkillTarget       `protobuf:"varint,1,opt,name=target,proto3,enum=aven.v1.AgentSkillTarget" json:"target,omitempty"`
-	Installed bool                   `protobuf:"varint,2,opt,name=installed,proto3" json:"installed,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Target AgentSkillTarget       `protobuf:"varint,1,opt,name=target,proto3,enum=aven.v1.AgentSkillTarget" json:"target,omitempty"`
+	// This build's text is installed.
+	Installed bool `protobuf:"varint,2,opt,name=installed,proto3" json:"installed,omitempty"`
 	// Files Aven writes for this target.
 	Paths []string `protobuf:"bytes,3,rep,name=paths,proto3" json:"paths,omitempty"`
 	// Why install would be refused, e.g. a SKILL.md Aven did not write.
-	Conflict      string `protobuf:"bytes,4,opt,name=conflict,proto3" json:"conflict,omitempty"`
+	Conflict string `protobuf:"bytes,4,opt,name=conflict,proto3" json:"conflict,omitempty"`
+	// Aven's text from another build is installed, or the two skills that
+	// "aven" replaced (aven-cli, aven-orchestration): installing updates it.
+	// installed is false then, so older clients offer Install.
+	Outdated      bool `protobuf:"varint,5,opt,name=outdated,proto3" json:"outdated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2091,6 +2096,13 @@ func (x *AgentSkillState) GetConflict() string {
 		return x.Conflict
 	}
 	return ""
+}
+
+func (x *AgentSkillState) GetOutdated() bool {
+	if x != nil {
+		return x.Outdated
+	}
+	return false
 }
 
 type AgentSkills struct {
@@ -2599,12 +2611,13 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\tmax_depth\x18\x03 \x01(\rR\bmaxDepth\x12\x16\n" +
 	"\x06remote\x18\x04 \x01(\bR\x06remote\x121\n" +
 	"\x15min_free_memory_bytes\x18\x05 \x01(\x04R\x12minFreeMemoryBytes\"\x17\n" +
-	"\x15GetAgentSkillsRequest\"\x94\x01\n" +
+	"\x15GetAgentSkillsRequest\"\xb0\x01\n" +
 	"\x0fAgentSkillState\x121\n" +
 	"\x06target\x18\x01 \x01(\x0e2\x19.aven.v1.AgentSkillTargetR\x06target\x12\x1c\n" +
 	"\tinstalled\x18\x02 \x01(\bR\tinstalled\x12\x14\n" +
 	"\x05paths\x18\x03 \x03(\tR\x05paths\x12\x1a\n" +
-	"\bconflict\x18\x04 \x01(\tR\bconflict\"A\n" +
+	"\bconflict\x18\x04 \x01(\tR\bconflict\x12\x1a\n" +
+	"\boutdated\x18\x05 \x01(\bR\boutdated\"A\n" +
 	"\vAgentSkills\x122\n" +
 	"\atargets\x18\x01 \x03(\v2\x18.aven.v1.AgentSkillStateR\atargets\"e\n" +
 	"\x18InstallAgentSkillRequest\x121\n" +

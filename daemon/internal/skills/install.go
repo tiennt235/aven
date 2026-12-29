@@ -49,14 +49,7 @@ description: %s
 
 Run `+"`aven skills get %s`"+` and follow the guide it prints. It comes from the
 Aven build you run in, so it always matches the `+"`aven`"+` command.
-`, skillDir(s), stubDescription(s), marker, s.Name)
-}
-
-func skillDir(s Skill) string {
-	if strings.HasPrefix(s.Name, "aven-") {
-		return s.Name
-	}
-	return "aven-" + s.Name
+`, s.Name, stubDescription(s), marker, s.Name)
 }
 
 // codexCreated in the block: Aven created AGENTS.md.
@@ -72,78 +65,97 @@ func codexBlock(created bool) string {
 
 When AVEN_SESSION_ID is set you run inside an Aven terminal, and the ` + "`aven`" + `
 command drives Aven: worktrees, terminals, agents, and worker agents that
-report back. Before using it, run ` + "`aven skills get aven-cli`" + ` and follow
-the guide it prints.
+report back. Before using it, run ` + "`aven skills get aven`" + ` and follow the
+guide it prints.
 
-For work in another repo or worktree ("create a worktree to do X"), to split
-or parallelize work, or to hand a task to another agent (Claude Code or
-Codex), start a worker: run ` + "`aven skills get orchestration`" + ` first. Also
-read it when you are a worker.
+Start a worker for work in another repo or worktree ("create a worktree to
+do X"), to split or parallelize work, or to hand a task to another agent
+(Claude Code or Codex). The guide says how.
 ` + codexEnd + "\n"
 }
 
-func claudePaths(d Dirs) []string {
+// claudePath is the SKILL.md of Aven's one skill.
+func claudePath(d Dirs) string { return filepath.Join(d.Claude, "skills", "aven", "SKILL.md") }
+
+// oldClaudePaths are the SKILL.md files of the two skills it replaced that
+// are on disk and that Aven wrote.
+func oldClaudePaths(d Dirs) []string {
 	var out []string
-	for _, s := range All() {
-		out = append(out, filepath.Join(d.Claude, "skills", skillDir(s), "SKILL.md"))
+	for _, name := range []string{"aven-cli", "aven-orchestration"} {
+		p := filepath.Join(d.Claude, "skills", name, "SKILL.md")
+		if b, err := os.ReadFile(p); err == nil && bytes.Contains(b, []byte(marker)) {
+			out = append(out, p)
+		}
 	}
 	return out
 }
 
+// removeSkill deletes a SKILL.md and its folder, unless the folder holds
+// more.
+func removeSkill(p string) error {
+	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	_ = os.Remove(filepath.Dir(p)) // only when empty
+	return nil
+}
+
+func claudeText() []byte { return []byte(claudeStub(All()[0])) }
+
 func codexPath(d Dirs) string { return filepath.Join(d.Codex, "AGENTS.md") }
 
-// State reports, per target, whether the skill is installed.
+// State reports, per target, whether this build's skill is installed, or
+// one from another build (outdated): other text, or the two skills "aven"
+// replaced.
 func State(d Dirs) *avenv1.AgentSkills {
-	claude := &avenv1.AgentSkillState{Target: avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_CLAUDE_CODE, Paths: claudePaths(d), Installed: true}
-	for _, p := range claude.Paths {
-		b, err := os.ReadFile(p)
-		switch {
-		case err != nil:
-			claude.Installed = false
-		case !bytes.Contains(b, []byte(marker)):
-			claude.Installed = false
-			claude.Conflict = p + " exists and was not written by Aven"
-		}
+	p := claudePath(d)
+	claude := &avenv1.AgentSkillState{Target: avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_CLAUDE_CODE, Paths: []string{p}}
+	b, err := os.ReadFile(p)
+	switch {
+	case err == nil && !bytes.Contains(b, []byte(marker)):
+		claude.Conflict = p + " exists and was not written by Aven"
+	case err == nil && bytes.Equal(b, claudeText()):
+		claude.Installed = true
+	case err == nil:
+		claude.Outdated = true
+	}
+	if len(oldClaudePaths(d)) > 0 {
+		claude.Installed, claude.Outdated = false, true
 	}
 	codex := &avenv1.AgentSkillState{Target: avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_CODEX, Paths: []string{codexPath(d)}}
-	if b, err := os.ReadFile(codexPath(d)); err == nil {
-		codex.Installed = bytes.Contains(b, []byte(codexBegin))
+	if b, err := os.ReadFile(codexPath(d)); err == nil && bytes.Contains(b, []byte(codexBegin)) {
+		codex.Installed = refreshedCodex(string(b)) == string(b)
+		codex.Outdated = !codex.Installed
 	}
 	return &avenv1.AgentSkills{Targets: []*avenv1.AgentSkillState{claude, codex}}
 }
 
 // Install writes (or, with remove, deletes) the skill for target. It
-// touches only the files State lists: Claude Code's SKILL.md stubs, which
-// it never overwrites or deletes unless Aven wrote them, and the marked
-// block of Codex's AGENTS.md, keeping the rest of that file byte for byte.
+// touches only the file State lists: Claude Code's SKILL.md stub, which it
+// never overwrites or deletes unless Aven wrote it, and the marked block of
+// Codex's AGENTS.md, keeping the rest of that file byte for byte. Either
+// way the two older Claude Code stubs go, if Aven wrote them.
 func Install(d Dirs, target avenv1.AgentSkillTarget, remove bool) error {
 	switch target {
 	case avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_CLAUDE_CODE:
-		paths := claudePaths(d)
-		// Every conflict before any write, so a refusal changes nothing.
-		exists := make([]bool, len(paths))
-		for i, p := range paths {
-			b, err := os.ReadFile(p)
-			switch {
-			case err == nil && !bytes.Contains(b, []byte(marker)):
-				return fmt.Errorf("%s exists and was not written by Aven; move it away first", p)
-			case err != nil && !errors.Is(err, os.ErrNotExist):
-				return err
-			}
-			exists[i] = err == nil
+		p := claudePath(d)
+		b, err := os.ReadFile(p)
+		switch {
+		case err == nil && !bytes.Contains(b, []byte(marker)):
+			return fmt.Errorf("%s exists and was not written by Aven; move it away first", p)
+		case err != nil && !errors.Is(err, os.ErrNotExist):
+			return err
 		}
-		for i, s := range All() {
-			p := paths[i]
-			if remove {
-				if exists[i] {
-					if err := os.Remove(p); err != nil {
-						return err
-					}
-					_ = os.Remove(filepath.Dir(p)) // only when empty
-				}
-				continue
-			}
-			if err := writeAtomic(p, []byte(claudeStub(s))); err != nil {
+		if remove {
+			err = removeSkill(p)
+		} else {
+			err = writeAtomic(p, claudeText())
+		}
+		if err != nil {
+			return err
+		}
+		for _, old := range oldClaudePaths(d) {
+			if err := removeSkill(old); err != nil {
 				return err
 			}
 		}
@@ -180,36 +192,46 @@ func Install(d Dirs, target avenv1.AgentSkillTarget, remove bool) error {
 	return fmt.Errorf("unknown skill target %v", target)
 }
 
-// Refresh rewrites the installed files whose text is from another build:
-// the SKILL.md stubs Aven wrote, and Aven's block in AGENTS.md, in place.
-// It installs nothing: a file that is missing, or not Aven's, is left as it
-// is. It returns the paths it wrote.
+// Refresh brings installed skills from another build up to date, as Install
+// would, except that the Codex block stays where it is. It installs nothing
+// new and leaves files that are not Aven's alone. It returns the targets'
+// files it wrote.
 func Refresh(d Dirs) ([]string, error) {
 	var wrote []string
 	var errs []error
-	update := func(p string, old, now []byte) {
-		if bytes.Equal(old, now) {
-			return
+	for _, st := range State(d).Targets {
+		// With the user's own SKILL.md in the way, the old stubs stay: they
+		// still work.
+		if !st.Outdated || st.Conflict != "" {
+			continue
 		}
-		if err := writeAtomic(p, now); err != nil {
+		p := st.Paths[0]
+		var err error
+		if st.Target == avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_CODEX {
+			var b []byte
+			if b, err = os.ReadFile(p); err == nil {
+				err = writeAtomic(p, []byte(refreshedCodex(string(b))))
+			}
+		} else {
+			err = Install(d, st.Target, false)
+		}
+		if err != nil {
 			errs = append(errs, err)
-			return
+			continue
 		}
 		wrote = append(wrote, p)
 	}
-	paths := claudePaths(d)
-	for i, s := range All() {
-		if b, err := os.ReadFile(paths[i]); err == nil && bytes.Contains(b, []byte(marker)) {
-			update(paths[i], b, []byte(claudeStub(s)))
-		}
-	}
-	if b, err := os.ReadFile(codexPath(d)); err == nil {
-		if old := blockOf(string(b)); old != "" {
-			now := strings.TrimSuffix(codexBlock(strings.Contains(old, codexCreated)), codexEnd+"\n")
-			update(codexPath(d), b, []byte(strings.Replace(string(b), old, now, 1)))
-		}
-	}
 	return wrote, errors.Join(errs...)
+}
+
+// refreshedCodex is the AGENTS.md s with this build's text in Aven's block.
+func refreshedCodex(s string) string {
+	old := blockOf(s)
+	if old == "" {
+		return s
+	}
+	now := strings.TrimSuffix(codexBlock(strings.Contains(old, codexCreated)), codexEnd+"\n")
+	return strings.Replace(s, old, now, 1)
 }
 
 // blockOf is Aven's block in s without its end marker, or "".

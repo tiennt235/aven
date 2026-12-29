@@ -18,12 +18,12 @@ Usage: aven <group> <command> [flags] [--json]
   agent          list | status | start | stop
   orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
   board          list | add | close | answer   (what waits on the user)
-  skills         list | get aven-cli | get orchestration
+  skills         list | get aven   (the guide for agents)
   access         status | enable | disable | pair | devices | revoke   (remote access for phones)
   telegram       status | setup | pair | unpair | enable | disable | notifications | replies   (the Telegram bot)
   daemon         status | upgrade   (this machine's avend)
 
-Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven-cli`" + ` for the guide.
+Run ` + "`aven <group> --help`" + ` for a group's flags, and ` + "`aven skills get aven`" + ` for the guide.
 --json prints the answer as JSON on stdout; errors go to stderr with exit status 1.
 Outside an Aven terminal aven acts as you: it may message agents (orchestration
 send --to <agent|terminal|dispatch>, reply, check, list), read, and use your
@@ -168,6 +168,8 @@ aven daemon upgrade --release vX.Y.Z|latest [--yes]
   yourself, not through an agent. Linux and macOS only.
 `,
 	"skills": `aven skills list
-aven skills get aven-cli|orchestration
+aven skills get aven
+  Prints the guide to everything here. The older names aven-cli and
+  orchestration print the same guide.
 `,
 }

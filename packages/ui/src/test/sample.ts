@@ -259,7 +259,7 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
     soul: "You are a patient senior reviewer. You explain why, not only what, and you never rewrite code that works.",
     systemPrompt: "Review the diff of the current branch against its base. Report bugs and missing tests first, with file:line references. Do not edit files.",
     initialPrompt: "Review the changes on this branch.",
-    skills: ["aven-cli", "go-style"],
+    skills: ["aven", "go-style"],
     memory: true,
     permission: AgentPermission.ACCEPT_EDITS,
     mcpServers: { github: { command: "github-mcp-server", args: ["stdio"] }, linear: { url: "https://mcp.linear.app/mcp", disabled: true } },

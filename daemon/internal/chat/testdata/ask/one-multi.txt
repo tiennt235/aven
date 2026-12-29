@@ -1,0 +1,12 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Machines
+
+  Which machines?
+  ❯ 1. [ ] linux-1
+           ARM
+    2. [ ] mac-1
+           M2
+    3. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

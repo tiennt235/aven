@@ -359,8 +359,13 @@ export function modeAria(s: AgentChatState | null, canChange: boolean): string {
 }
 
 /** A prompt's choice that takes typed words ("No, and tell Claude what to do differently", "Type something"). */
-export function typedOption(options: readonly { number: number; label: string }[]): number {
-  return options.find((o) => /tell .+ what to do|type something|something else|other answer/i.test(o.label))?.number ?? 0;
+export function typedOption<T extends { label: string; freeText?: boolean }>(options: readonly T[]): T | undefined {
+  return options.find((o) => o.freeText) ?? options.find((o) => /tell .+ what to do|type something|something else|other answer/i.test(o.label));
+}
+
+/** A menu's bare free-text choice ("Type something else"): the composer is that path, so it gets no button. */
+export function isFreeText(o: { label: string; freeText?: boolean }): boolean {
+  return Boolean(o.freeText) || /^(type something( else)?|something else)\.?$/i.test(o.label);
 }
 
 /** What a permission prompt asks, from the status detail "Allow Bash: rm -rf build": the action and its argument. */

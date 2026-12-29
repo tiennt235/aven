@@ -1,0 +1,12 @@
+──────────────────────────────────────────────
+  Ask  Checks ✔   Layout   Submit
+
+  Which layout?
+  ❯ 1. List
+       Rows: a, b, c stacked one per line.
+    2. Grid
+       Tiles: a and b on top row, c and d
+       below.
+    3. Type something else
+
+  enter to select · esc to cancel

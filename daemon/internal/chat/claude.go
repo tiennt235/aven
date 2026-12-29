@@ -253,6 +253,9 @@ func (r *Reader) applyClaude(l *claudeLine, off int64, n int) {
 		case "tool_use":
 			r.lastID = ""
 			r.addTool(b.ID, claudeTool(b.Name, b.Input), at)
+			if b.Name == "AskUserQuestion" {
+				r.askID, r.asks = b.ID, askQuestions(b.Input)
+			}
 		}
 	}
 }

@@ -1,0 +1,13 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Word   Agent   Placement   Submit
+
+  │ Board cards today have 'Mark done' and 'Delete…'. Which word for the new 'not needed' action?
+  ❯ 1. Dismiss (Recommended)
+       Reads as a decision, not a deletion; the card moves to Done with a note.
+    2. Not needed
+       Says exactly why it is closed.
+    3. Skip
+       Short, but may read as later.
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

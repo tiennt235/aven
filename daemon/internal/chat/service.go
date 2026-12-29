@@ -331,8 +331,14 @@ type watch struct {
 
 	state      *avenv1.AgentChatState
 	options    []*avenv1.ChatOption
+	question   *avenv1.ChatQuestion
+	typing     bool // the question's free-text choice holds words not entered
 	screenAt   time.Time
-	optionsFor string // status detail the options were read for
+	screenKey  time.Time // when the last key before that read was typed
+	optionsFor string    // status detail the options were read for
+	inPrompt   bool      // options were shown at the last look
+	cleanInput bool      // and the input line was empty before them
+	wasClean   bool      // the input line was empty at the last look without a prompt
 	taken      takenBack
 	emptyAt    time.Time // when the screen was last read for an empty input line
 	empties    int       // reads in a row that showed one
@@ -504,22 +510,7 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 		}
 	}
 	w.takenBack(st)
-	if a.GetStatus() == avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT && live && w.s.terms != nil {
-		// The prompt may draw after the hook: read the screen again for a
-		// while, not on every tick (a render costs up to ~50ms).
-		if a.GetStatusDetail() != w.optionsFor || time.Since(w.screenAt) >= w.s.opts.ScreenEvery {
-			w.screenAt, w.optionsFor = time.Now(), a.GetStatusDetail()
-			w.options = nil
-			if sc, err := w.s.terms.Screen(a.GetSessionId(), 0); err == nil {
-				for _, o := range ParseOptions(lastLines(sc.Text, 15)) {
-					w.options = append(w.options, &avenv1.ChatOption{Number: uint32(o.Num), Label: o.Label, Keys: o.Keys})
-				}
-			}
-		}
-		st.Options = w.options
-	} else {
-		w.options, w.optionsFor = nil, ""
-	}
+	w.prompt(st, live)
 	return st
 }
 

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aven/v1/chat.proto.
  */
 export const file_aven_v1_chat: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiTgoOQ2hhdENvbW1hbmRSdW4SDAoEbmFtZRgBIAEoCRIMCgRhcmdzGAIgASgJEg4KBm91dHB1dBgDIAEoCRIQCghtYXJrZG93bhgEIAEoCSJbCglDaGF0SW1hZ2USDAoEcGFydBgBIAEoDRISCgptZWRpYV90eXBlGAIgASgJEg0KBWJ5dGVzGAMgASgEEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDSKbAQoIQ2hhdFRvb2wSDAoEbmFtZRgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEg0KBWlucHV0GAMgASgJEg4KBm91dHB1dBgEIAEoCRIMCgRkb25lGAUgASgIEg4KBmZhaWxlZBgGIAEoCBINCgVzdGVwcxgHIAEoDRITCgtkdXJhdGlvbl9tcxgIIAEoBBIPCgdzdG9wcGVkGAkgASgIIvsBCgtDaGF0TWVzc2FnZRINCgVpbmRleBgBIAEoDRIfCgRyb2xlGAIgASgOMhEuYXZlbi52MS5DaGF0Um9sZRIMCgR0ZXh0GAMgASgJEh8KBHRvb2wYBCABKAsyES5hdmVuLnYxLkNoYXRUb29sEhIKCmF0X3VuaXhfbXMYBSABKAMSIgoGaW1hZ2VzGAYgAygLMhIuYXZlbi52MS5DaGF0SW1hZ2USKwoKY29tcGFjdGlvbhgHIAEoCzIXLmF2ZW4udjEuQ2hhdENvbXBhY3Rpb24SKAoHY29tbWFuZBgIIAEoCzIXLmF2ZW4udjEuQ2hhdENvbW1hbmRSdW4iWwoOQ2hhdENvbXBhY3Rpb24SDwoHdHJpZ2dlchgBIAEoCRISCgpwcmVfdG9rZW5zGAIgASgEEhMKC3Bvc3RfdG9rZW5zGAMgASgEEg8KB3N1bW1hcnkYBCABKAkiOQoKQ2hhdE9wdGlvbhIOCgZudW1iZXIYASABKA0SDQoFbGFiZWwYAiABKAkSDAoEa2V5cxgDIAEoDCKuBAoOQWdlbnRDaGF0U3RhdGUSEAoIYWdlbnRfaWQYASABKAkSDAoEa2luZBgCIAEoCRIkCgZzdGF0dXMYAyABKA4yFC5hdmVuLnYxLkFnZW50U3RhdHVzEhUKDXN0YXR1c19kZXRhaWwYBCABKAkSEgoKc2Vzc2lvbl9pZBgFIAEoCRIMCgRzdGVwGAYgASgJEiQKB29wdGlvbnMYByADKAsyEy5hdmVuLnYxLkNoYXRPcHRpb24SDQoFZHJhZnQYCCABKAgSGAoQdHJhbnNjcmlwdF9mb3VuZBgJIAEoCBIZChFydW5uaW5nX3N1YmFnZW50cxgKIAEoDRINCgVtb2RlbBgLIAEoCRIOCgZlZmZvcnQYDCABKAkSFwoPcGVybWlzc2lvbl9tb2RlGA0gASgJEiQKHHNraXBfcGVybWlzc2lvbnNfdW5hdmFpbGFibGUYDiABKAgSFgoOY29udGV4dF90b2tlbnMYDyABKAQSFgoOY29udGV4dF93aW5kb3cYECABKAQSGgoSYXV0b2NvbXBhY3RfYnVmZmVyGBEgASgEEiIKBm1vZGVscxgSIAMoCzISLmF2ZW4udjEuQ2hhdE1vZGVsEh0KEHRha2VuX2JhY2tfaW5kZXgYEyABKA1IAIgBARIxChB0YWtlbl9iYWNrX2lucHV0GBQgASgOMhcuYXZlbi52MS5UYWtlbkJhY2tJbnB1dEITChFfdGFrZW5fYmFja19pbmRleCJYCglDaGF0TW9kZWwSDQoFYWxpYXMYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRINCgViYWRnZRgFIAEoCSIrChdMaXN0Q2hhdENvbW1hbmRzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSKMAQoPQ2hhdENvbW1hbmRJbmZvEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSDgoGc291cmNlGAMgASgJEiYKBGtpbmQYBCABKA4yGC5hdmVuLnYxLkNoYXRDb21tYW5kS2luZBIMCgRhcmdzGAUgASgJEhAKCHNuYXBzaG90GAYgASgIIjoKDENoYXRDb21tYW5kcxIqCghjb21tYW5kcxgBIAMoCzIYLmF2ZW4udjEuQ2hhdENvbW1hbmRJbmZvIkUKFFJlYWRDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWluZGV4GAIgASgNEgwKBHBhcnQYAyABKA0iMQoNQ2hhdEltYWdlRGF0YRISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiOAoWQXR0YWNoQ2hhdEltYWdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIjIKDkNoYXRBdHRhY2htZW50EgwKBHBhdGgYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCSJLChRTZW5kQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhMKC2F0dGFjaG1lbnRzGAMgAygJIiwKGFRha2VCYWNrQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSIdCg1DaGF0VGFrZW5CYWNrEgwKBHRleHQYASABKAkiYwoXU2V0QWdlbnRDaGF0TW9kZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgEIAEoCSI4ChVXYXRjaEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbGltaXQYAiABKA0iTQoUUmVhZEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSFAoMYmVmb3JlX2luZGV4GAIgASgNEg0KBWxpbWl0GAMgASgNIp8BCglBZ2VudENoYXQSJgoIbWVzc2FnZXMYASADKAsyFC5hdmVuLnYxLkNoYXRNZXNzYWdlEg8KB3JlcGxhY2UYAiABKAgSDQoFdG90YWwYAyABKA0SJgoFc3RhdGUYBCABKAsyFy5hdmVuLnYxLkFnZW50Q2hhdFN0YXRlEiIKBnBhbmVscxgFIAMoCzISLmF2ZW4udjEuQ2hhdFBhbmVsIj0KGFJ1bkFnZW50Q2hhdFBhbmVsUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIPCgdjb21tYW5kGAIgASgJIksKCUNoYXRQYW5lbBIPCgdjb21tYW5kGAEgASgJEgwKBHRleHQYAiABKAkSCwoDY3V0GAMgASgIEhIKCmF0X3VuaXhfbXMYBCABKAMqkwEKCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESFwoTQ0hBVF9ST0xFX0FTU0lTVEFOVBACEhIKDkNIQVRfUk9MRV9UT09MEAMSFAoQQ0hBVF9ST0xFX1NZU1RFTRAEEhUKEUNIQVRfUk9MRV9DT01NQU5EEAUqagoOVGFrZW5CYWNrSW5wdXQSIAocVEFLRU5fQkFDS19JTlBVVF9VTlNQRUNJRklFRBAAEhkKFVRBS0VOX0JBQ0tfSU5QVVRfVEVYVBABEhsKF1RBS0VOX0JBQ0tfSU5QVVRfRk9MREVEEAIqrAEKD0NoYXRDb21tYW5kS2luZBIhCh1DSEFUX0NPTU1BTkRfS0lORF9VTlNQRUNJRklFRBAAEhwKGENIQVRfQ09NTUFORF9LSU5EX1BST01QVBABEhwKGENIQVRfQ09NTUFORF9LSU5EX09VVFBVVBACEhsKF0NIQVRfQ09NTUFORF9LSU5EX1BBTkVMEAMSHQoZQ0hBVF9DT01NQU5EX0tJTkRfU0VTU0lPThAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents]);
+  fileDesc("ChJhdmVuL3YxL2NoYXQucHJvdG8SB2F2ZW4udjEiTgoOQ2hhdENvbW1hbmRSdW4SDAoEbmFtZRgBIAEoCRIMCgRhcmdzGAIgASgJEg4KBm91dHB1dBgDIAEoCRIQCghtYXJrZG93bhgEIAEoCSJbCglDaGF0SW1hZ2USDAoEcGFydBgBIAEoDRISCgptZWRpYV90eXBlGAIgASgJEg0KBWJ5dGVzGAMgASgEEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDSKbAQoIQ2hhdFRvb2wSDAoEbmFtZRgBIAEoCRIPCgdzdW1tYXJ5GAIgASgJEg0KBWlucHV0GAMgASgJEg4KBm91dHB1dBgEIAEoCRIMCgRkb25lGAUgASgIEg4KBmZhaWxlZBgGIAEoCBINCgVzdGVwcxgHIAEoDRITCgtkdXJhdGlvbl9tcxgIIAEoBBIPCgdzdG9wcGVkGAkgASgIIvsBCgtDaGF0TWVzc2FnZRINCgVpbmRleBgBIAEoDRIfCgRyb2xlGAIgASgOMhEuYXZlbi52MS5DaGF0Um9sZRIMCgR0ZXh0GAMgASgJEh8KBHRvb2wYBCABKAsyES5hdmVuLnYxLkNoYXRUb29sEhIKCmF0X3VuaXhfbXMYBSABKAMSIgoGaW1hZ2VzGAYgAygLMhIuYXZlbi52MS5DaGF0SW1hZ2USKwoKY29tcGFjdGlvbhgHIAEoCzIXLmF2ZW4udjEuQ2hhdENvbXBhY3Rpb24SKAoHY29tbWFuZBgIIAEoCzIXLmF2ZW4udjEuQ2hhdENvbW1hbmRSdW4iWwoOQ2hhdENvbXBhY3Rpb24SDwoHdHJpZ2dlchgBIAEoCRISCgpwcmVfdG9rZW5zGAIgASgEEhMKC3Bvc3RfdG9rZW5zGAMgASgEEg8KB3N1bW1hcnkYBCABKAkicgoKQ2hhdE9wdGlvbhIOCgZudW1iZXIYASABKA0SDQoFbGFiZWwYAiABKAkSDAoEa2V5cxgDIAEoDBITCgtkZXNjcmlwdGlvbhgEIAEoCRIPCgdjaGVja2VkGAUgASgIEhEKCWZyZWVfdGV4dBgGIAEoCCKQAQoMQ2hhdFF1ZXN0aW9uEgoKAmlkGAEgASgJEg0KBWluZGV4GAIgASgNEigKBWl0ZW1zGAMgAygLMhkuYXZlbi52MS5DaGF0UXVlc3Rpb25JdGVtEhQKDG11bHRpX3NlbGVjdBgEIAEoCBIRCgluZXh0X2tleXMYBSABKAwSEgoKbmV4dF9sYWJlbBgGIAEoCSJWChBDaGF0UXVlc3Rpb25JdGVtEg4KBmhlYWRlchgBIAEoCRIQCghxdWVzdGlvbhgCIAEoCRIQCghhbnN3ZXJlZBgDIAEoCBIOCgZhbnN3ZXIYBCABKAki1wQKDkFnZW50Q2hhdFN0YXRlEhAKCGFnZW50X2lkGAEgASgJEgwKBGtpbmQYAiABKAkSJAoGc3RhdHVzGAMgASgOMhQuYXZlbi52MS5BZ2VudFN0YXR1cxIVCg1zdGF0dXNfZGV0YWlsGAQgASgJEhIKCnNlc3Npb25faWQYBSABKAkSDAoEc3RlcBgGIAEoCRIkCgdvcHRpb25zGAcgAygLMhMuYXZlbi52MS5DaGF0T3B0aW9uEg0KBWRyYWZ0GAggASgIEhgKEHRyYW5zY3JpcHRfZm91bmQYCSABKAgSGQoRcnVubmluZ19zdWJhZ2VudHMYCiABKA0SDQoFbW9kZWwYCyABKAkSDgoGZWZmb3J0GAwgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgNIAEoCRIkChxza2lwX3Blcm1pc3Npb25zX3VuYXZhaWxhYmxlGA4gASgIEhYKDmNvbnRleHRfdG9rZW5zGA8gASgEEhYKDmNvbnRleHRfd2luZG93GBAgASgEEhoKEmF1dG9jb21wYWN0X2J1ZmZlchgRIAEoBBIiCgZtb2RlbHMYEiADKAsyEi5hdmVuLnYxLkNoYXRNb2RlbBIdChB0YWtlbl9iYWNrX2luZGV4GBMgASgNSACIAQESMQoQdGFrZW5fYmFja19pbnB1dBgUIAEoDjIXLmF2ZW4udjEuVGFrZW5CYWNrSW5wdXQSJwoIcXVlc3Rpb24YFSABKAsyFS5hdmVuLnYxLkNoYXRRdWVzdGlvbkITChFfdGFrZW5fYmFja19pbmRleCJYCglDaGF0TW9kZWwSDQoFYWxpYXMYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRINCgViYWRnZRgFIAEoCSIrChdMaXN0Q2hhdENvbW1hbmRzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSKMAQoPQ2hhdENvbW1hbmRJbmZvEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSDgoGc291cmNlGAMgASgJEiYKBGtpbmQYBCABKA4yGC5hdmVuLnYxLkNoYXRDb21tYW5kS2luZBIMCgRhcmdzGAUgASgJEhAKCHNuYXBzaG90GAYgASgIIjoKDENoYXRDb21tYW5kcxIqCghjb21tYW5kcxgBIAMoCzIYLmF2ZW4udjEuQ2hhdENvbW1hbmRJbmZvIkUKFFJlYWRDaGF0SW1hZ2VSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEg0KBWluZGV4GAIgASgNEgwKBHBhcnQYAyABKA0iMQoNQ2hhdEltYWdlRGF0YRISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiOAoWQXR0YWNoQ2hhdEltYWdlUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRkYXRhGAIgASgMIjIKDkNoYXRBdHRhY2htZW50EgwKBHBhdGgYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCSJLChRTZW5kQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEhMKC2F0dGFjaG1lbnRzGAMgAygJIiwKGFRha2VCYWNrQWdlbnRDaGF0UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSIdCg1DaGF0VGFrZW5CYWNrEgwKBHRleHQYASABKAkiYwoXU2V0QWdlbnRDaGF0TW9kZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgEIAEoCSI4ChVXYXRjaEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFbGltaXQYAiABKA0iTQoUUmVhZEFnZW50Q2hhdFJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSFAoMYmVmb3JlX2luZGV4GAIgASgNEg0KBWxpbWl0GAMgASgNIp8BCglBZ2VudENoYXQSJgoIbWVzc2FnZXMYASADKAsyFC5hdmVuLnYxLkNoYXRNZXNzYWdlEg8KB3JlcGxhY2UYAiABKAgSDQoFdG90YWwYAyABKA0SJgoFc3RhdGUYBCABKAsyFy5hdmVuLnYxLkFnZW50Q2hhdFN0YXRlEiIKBnBhbmVscxgFIAMoCzISLmF2ZW4udjEuQ2hhdFBhbmVsIj0KGFJ1bkFnZW50Q2hhdFBhbmVsUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIPCgdjb21tYW5kGAIgASgJIksKCUNoYXRQYW5lbBIPCgdjb21tYW5kGAEgASgJEgwKBHRleHQYAiABKAkSCwoDY3V0GAMgASgIEhIKCmF0X3VuaXhfbXMYBCABKAMqkwEKCENoYXRSb2xlEhkKFUNIQVRfUk9MRV9VTlNQRUNJRklFRBAAEhIKDkNIQVRfUk9MRV9VU0VSEAESFwoTQ0hBVF9ST0xFX0FTU0lTVEFOVBACEhIKDkNIQVRfUk9MRV9UT09MEAMSFAoQQ0hBVF9ST0xFX1NZU1RFTRAEEhUKEUNIQVRfUk9MRV9DT01NQU5EEAUqagoOVGFrZW5CYWNrSW5wdXQSIAocVEFLRU5fQkFDS19JTlBVVF9VTlNQRUNJRklFRBAAEhkKFVRBS0VOX0JBQ0tfSU5QVVRfVEVYVBABEhsKF1RBS0VOX0JBQ0tfSU5QVVRfRk9MREVEEAIqrAEKD0NoYXRDb21tYW5kS2luZBIhCh1DSEFUX0NPTU1BTkRfS0lORF9VTlNQRUNJRklFRBAAEhwKGENIQVRfQ09NTUFORF9LSU5EX1BST01QVBABEhwKGENIQVRfQ09NTUFORF9LSU5EX09VVFBVVBACEhsKF0NIQVRfQ09NTUFORF9LSU5EX1BBTkVMEAMSHQoZQ0hBVF9DT01NQU5EX0tJTkRfU0VTU0lPThAEQjVaM2dpdGh1Yi5jb20vdGllbm50MjM1L2F2ZW4vZGFlbW9uL2dlbi9hdmVuL3YxO2F2ZW52MWIGcHJvdG8z", [file_aven_v1_agents]);
 
 /**
  * A slash command the CLI ran itself (not sent to the model) and its
@@ -321,6 +321,28 @@ export type ChatOption = Message<"aven.v1.ChatOption"> & {
    * @generated from field: bytes keys = 3;
    */
   keys: Uint8Array;
+
+  /**
+   * A question's option: its description, in the agent's words.
+   *
+   * @generated from field: string description = 4;
+   */
+  description: string;
+
+  /**
+   * Picked already: a question that takes several, or one answered before.
+   *
+   * @generated from field: bool checked = 5;
+   */
+  checked: boolean;
+
+  /**
+   * The choice that takes words ("Type something else"): keys put the
+   * cursor there, the words follow. label is the words it holds, if any.
+   *
+   * @generated from field: bool free_text = 6;
+   */
+  freeText: boolean;
 };
 
 /**
@@ -329,6 +351,97 @@ export type ChatOption = Message<"aven.v1.ChatOption"> & {
  */
 export const ChatOptionSchema: GenMessage<ChatOption> = /*@__PURE__*/
   messageDesc(file_aven_v1_chat, 5);
+
+/**
+ * The question of Claude Code's AskUserQuestion the terminal is on. One
+ * call asks up to four, shown as tabs one at a time, then a review page.
+ *
+ * @generated from message aven.v1.ChatQuestion
+ */
+export type ChatQuestion = Message<"aven.v1.ChatQuestion"> & {
+  /**
+   * The tool call asking: the same for all its questions.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The one on the screen, from 0; items' size on the review page, where
+   * the options submit or cancel.
+   *
+   * @generated from field: uint32 index = 2;
+   */
+  index: number;
+
+  /**
+   * @generated from field: repeated aven.v1.ChatQuestionItem items = 3;
+   */
+  items: ChatQuestionItem[];
+
+  /**
+   * Takes several answers: an option's keys check or uncheck it, and
+   * next_keys go on.
+   *
+   * @generated from field: bool multi_select = 4;
+   */
+  multiSelect: boolean;
+
+  /**
+   * @generated from field: bytes next_keys = 5;
+   */
+  nextKeys: Uint8Array;
+
+  /**
+   * "Next", or "Submit" when it is the only question.
+   *
+   * @generated from field: string next_label = 6;
+   */
+  nextLabel: string;
+};
+
+/**
+ * Describes the message aven.v1.ChatQuestion.
+ * Use `create(ChatQuestionSchema)` to create a new message.
+ */
+export const ChatQuestionSchema: GenMessage<ChatQuestion> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 6);
+
+/**
+ * @generated from message aven.v1.ChatQuestionItem
+ */
+export type ChatQuestionItem = Message<"aven.v1.ChatQuestionItem"> & {
+  /**
+   * The tab's word: "Placement".
+   *
+   * @generated from field: string header = 1;
+   */
+  header: string;
+
+  /**
+   * @generated from field: string question = 2;
+   */
+  question: string;
+
+  /**
+   * @generated from field: bool answered = 3;
+   */
+  answered: boolean;
+
+  /**
+   * The answer, on the review page only: the other pages do not show it.
+   *
+   * @generated from field: string answer = 4;
+   */
+  answer: string;
+};
+
+/**
+ * Describes the message aven.v1.ChatQuestionItem.
+ * Use `create(ChatQuestionItemSchema)` to create a new message.
+ */
+export const ChatQuestionItemSchema: GenMessage<ChatQuestionItem> = /*@__PURE__*/
+  messageDesc(file_aven_v1_chat, 7);
 
 /**
  * @generated from message aven.v1.AgentChatState
@@ -380,7 +493,8 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
   /**
    * Text typed into the terminal and not sent yet (from what clients
    * typed: after the last Enter, Ctrl-C or Ctrl-U). Sending from the chat
-   * then would append to it.
+   * then would append to it. While a question is up, keys pick rather than
+   * type: true only when its free-text choice holds words not entered yet.
    *
    * @generated from field: bool draft = 8;
    */
@@ -491,6 +605,15 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
    * @generated from field: aven.v1.TakenBackInput taken_back_input = 20;
    */
   takenBackInput: TakenBackInput;
+
+  /**
+   * NEEDS_INPUT: the question on the screen, when the prompt is Claude
+   * Code's AskUserQuestion; options are its own. Unset for other prompts
+   * and from older daemons: status_detail is then the call's first question.
+   *
+   * @generated from field: aven.v1.ChatQuestion question = 21;
+   */
+  question?: ChatQuestion | undefined;
 };
 
 /**
@@ -498,7 +621,7 @@ export type AgentChatState = Message<"aven.v1.AgentChatState"> & {
  * Use `create(AgentChatStateSchema)` to create a new message.
  */
 export const AgentChatStateSchema: GenMessage<AgentChatState> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 6);
+  messageDesc(file_aven_v1_chat, 8);
 
 /**
  * A model the agent's CLI offers.
@@ -548,7 +671,7 @@ export type ChatModel = Message<"aven.v1.ChatModel"> & {
  * Use `create(ChatModelSchema)` to create a new message.
  */
 export const ChatModelSchema: GenMessage<ChatModel> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 7);
+  messageDesc(file_aven_v1_chat, 9);
 
 /**
  * The slash commands an agent's CLI offers, for the composer's "/" menu.
@@ -572,7 +695,7 @@ export type ListChatCommandsRequest = Message<"aven.v1.ListChatCommandsRequest">
  * Use `create(ListChatCommandsRequestSchema)` to create a new message.
  */
 export const ListChatCommandsRequestSchema: GenMessage<ListChatCommandsRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 8);
+  messageDesc(file_aven_v1_chat, 10);
 
 /**
  * @generated from message aven.v1.ChatCommandInfo
@@ -625,7 +748,7 @@ export type ChatCommandInfo = Message<"aven.v1.ChatCommandInfo"> & {
  * Use `create(ChatCommandInfoSchema)` to create a new message.
  */
 export const ChatCommandInfoSchema: GenMessage<ChatCommandInfo> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 9);
+  messageDesc(file_aven_v1_chat, 11);
 
 /**
  * @generated from message aven.v1.ChatCommands
@@ -642,7 +765,7 @@ export type ChatCommands = Message<"aven.v1.ChatCommands"> & {
  * Use `create(ChatCommandsSchema)` to create a new message.
  */
 export const ChatCommandsSchema: GenMessage<ChatCommands> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 10);
+  messageDesc(file_aven_v1_chat, 12);
 
 /**
  * The bytes of a message's image (ChatImage). NOT_FOUND when the message
@@ -672,7 +795,7 @@ export type ReadChatImageRequest = Message<"aven.v1.ReadChatImageRequest"> & {
  * Use `create(ReadChatImageRequestSchema)` to create a new message.
  */
 export const ReadChatImageRequestSchema: GenMessage<ReadChatImageRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 11);
+  messageDesc(file_aven_v1_chat, 13);
 
 /**
  * @generated from message aven.v1.ChatImageData
@@ -694,7 +817,7 @@ export type ChatImageData = Message<"aven.v1.ChatImageData"> & {
  * Use `create(ChatImageDataSchema)` to create a new message.
  */
 export const ChatImageDataSchema: GenMessage<ChatImageData> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 12);
+  messageDesc(file_aven_v1_chat, 14);
 
 /**
  * Saves an image for the agent to read: the daemon on the agent's machine
@@ -722,7 +845,7 @@ export type AttachChatImageRequest = Message<"aven.v1.AttachChatImageRequest"> &
  * Use `create(AttachChatImageRequestSchema)` to create a new message.
  */
 export const AttachChatImageRequestSchema: GenMessage<AttachChatImageRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 13);
+  messageDesc(file_aven_v1_chat, 15);
 
 /**
  * @generated from message aven.v1.ChatAttachment
@@ -746,7 +869,7 @@ export type ChatAttachment = Message<"aven.v1.ChatAttachment"> & {
  * Use `create(ChatAttachmentSchema)` to create a new message.
  */
 export const ChatAttachmentSchema: GenMessage<ChatAttachment> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 14);
+  messageDesc(file_aven_v1_chat, 16);
 
 /**
  * Sends a message with images: each attachment's path is pasted into the
@@ -779,7 +902,7 @@ export type SendAgentChatRequest = Message<"aven.v1.SendAgentChatRequest"> & {
  * Use `create(SendAgentChatRequestSchema)` to create a new message.
  */
 export const SendAgentChatRequestSchema: GenMessage<SendAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 15);
+  messageDesc(file_aven_v1_chat, 17);
 
 /**
  * Moves a message taken back (AgentChatState.taken_back_index) out of the
@@ -802,7 +925,7 @@ export type TakeBackAgentChatRequest = Message<"aven.v1.TakeBackAgentChatRequest
  * Use `create(TakeBackAgentChatRequestSchema)` to create a new message.
  */
 export const TakeBackAgentChatRequestSchema: GenMessage<TakeBackAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 16);
+  messageDesc(file_aven_v1_chat, 18);
 
 /**
  * @generated from message aven.v1.ChatTakenBack
@@ -819,7 +942,7 @@ export type ChatTakenBack = Message<"aven.v1.ChatTakenBack"> & {
  * Use `create(ChatTakenBackSchema)` to create a new message.
  */
 export const ChatTakenBackSchema: GenMessage<ChatTakenBack> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 17);
+  messageDesc(file_aven_v1_chat, 19);
 
 /**
  * Changes the agent's model, effort or permission mode by driving its CLI:
@@ -861,7 +984,7 @@ export type SetAgentChatModeRequest = Message<"aven.v1.SetAgentChatModeRequest">
  * Use `create(SetAgentChatModeRequestSchema)` to create a new message.
  */
 export const SetAgentChatModeRequestSchema: GenMessage<SetAgentChatModeRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 18);
+  messageDesc(file_aven_v1_chat, 20);
 
 /**
  * Streams an agent's conversation: the first frame holds the newest
@@ -889,7 +1012,7 @@ export type WatchAgentChatRequest = Message<"aven.v1.WatchAgentChatRequest"> & {
  * Use `create(WatchAgentChatRequestSchema)` to create a new message.
  */
 export const WatchAgentChatRequestSchema: GenMessage<WatchAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 19);
+  messageDesc(file_aven_v1_chat, 21);
 
 /**
  * Older messages: those before before_index, at most limit (default 200).
@@ -918,7 +1041,7 @@ export type ReadAgentChatRequest = Message<"aven.v1.ReadAgentChatRequest"> & {
  * Use `create(ReadAgentChatRequestSchema)` to create a new message.
  */
 export const ReadAgentChatRequestSchema: GenMessage<ReadAgentChatRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 20);
+  messageDesc(file_aven_v1_chat, 22);
 
 /**
  * @generated from message aven.v1.AgentChat
@@ -970,7 +1093,7 @@ export type AgentChat = Message<"aven.v1.AgentChat"> & {
  * Use `create(AgentChatSchema)` to create a new message.
  */
 export const AgentChatSchema: GenMessage<AgentChat> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 21);
+  messageDesc(file_aven_v1_chat, 23);
 
 /**
  * Opens a read-only panel in a Claude Code agent's terminal and copies it:
@@ -1004,7 +1127,7 @@ export type RunAgentChatPanelRequest = Message<"aven.v1.RunAgentChatPanelRequest
  * Use `create(RunAgentChatPanelRequestSchema)` to create a new message.
  */
 export const RunAgentChatPanelRequestSchema: GenMessage<RunAgentChatPanelRequest> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 22);
+  messageDesc(file_aven_v1_chat, 24);
 
 /**
  * A panel copied from the terminal's screen.
@@ -1048,7 +1171,7 @@ export type ChatPanel = Message<"aven.v1.ChatPanel"> & {
  * Use `create(ChatPanelSchema)` to create a new message.
  */
 export const ChatPanelSchema: GenMessage<ChatPanel> = /*@__PURE__*/
-  messageDesc(file_aven_v1_chat, 23);
+  messageDesc(file_aven_v1_chat, 25);
 
 /**
  * @generated from enum aven.v1.ChatRole

@@ -1,4 +1,4 @@
-// ?chat=working|ask|question|draft|compact|commands|stopped|taken in the harness: the fix-login Claude Code agent with a realistic conversation
+// ?chat=working|ask|question|questions|questions-any|questions-typed|questions-review|draft|compact|commands|stopped|taken in the harness: the fix-login Claude Code agent with a realistic conversation
 // (synthetic), in the given state. The tab opens as a chat on every device.
 import { create } from "@bufbuild/protobuf";
 import { AgentStatus, ChatCommandKind, ChatPanelSchema, ChatRole, TakenBackInput } from "@aven/protocol";
@@ -159,6 +159,44 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
       state: { ...base, status: AgentStatus.NEEDS_INPUT, statusDetail: q, options: [{ number: 1, label: "Redirect /auth to /" }, { number: 2, label: "Keep both paths for a week" }, { number: 3, label: "Type something." }] },
     });
     d.setAgentStatus(a.id, AgentStatus.NEEDS_INPUT, q);
+  } else if (mode.startsWith("questions")) {
+    // Claude Code's AskUserQuestion with three questions, on the last one (questions), the second, which takes several
+    // (questions-any), the last with words typed in the terminal (questions-typed), or the review page.
+    msgs.pop();
+    const at2 = mode === "questions-any" ? 1 : mode === "questions-review" ? 3 : 2;
+    const said = ["Dismiss (Recommended)", "The one that filed it, the coordinator", "Card menu only"];
+    const items = [
+      { header: "Word", question: "Board cards today have 'Mark done' and 'Delete…'. Which word for the new 'not needed' action?" },
+      { header: "Agent", question: "Which agents should hear about it?" },
+      { header: "Placement", question: "Where should the action sit on the card? It has to work on phones, where `hover` does not exist." },
+    ].map((x, i) => ({ ...x, answered: i < at2, answer: at2 === 3 ? said[i]! : "" }));
+    const key = (s: string) => new TextEncoder().encode(s);
+    const options =
+      at2 === 3
+        ? [{ number: 1, label: "Submit answers" }, { number: 2, label: "Cancel" }]
+        : at2 === 1
+          ? [
+              { number: 1, label: "The one that filed it", description: "Gets a line in its chat.", checked: true },
+              { number: 2, label: "The coordinator", description: "Hears through orchestration." },
+              { number: 3, label: "", freeText: true, keys: key("\x1b[B\x1b[B") },
+            ]
+          : [
+              { number: 1, label: "Card menu + swipe/hover (Recommended)", description: "In the … menu, on hover on desktop and as a swipe on phones, so it is one step everywhere." },
+              { number: 2, label: "Card menu only", description: "One place, two steps." },
+              { number: 3, label: mode === "questions-typed" ? "in the footer" : "", freeText: true },
+            ];
+    d.setChat(a.id, {
+      messages: msgs,
+      state: {
+        ...base,
+        status: AgentStatus.NEEDS_INPUT,
+        statusDetail: items[0]!.question,
+        draft: mode === "questions-typed",
+        options,
+        question: { id: "toolu_1", index: at2, items, multiSelect: at2 === 1, ...(at2 === 1 ? { nextLabel: "Next", nextKeys: key("\x1b[B\x1b[B\x1b[B\r") } : {}) },
+      },
+    });
+    d.setAgentStatus(a.id, AgentStatus.NEEDS_INPUT, items[0]!.question);
   } else if (mode === "compact") {
     // Idle after an automatic compaction, in Skip permissions (Aven's default), on the model from before the CLI's update.
     msgs.pop();

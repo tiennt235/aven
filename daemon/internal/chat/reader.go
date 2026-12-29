@@ -80,6 +80,9 @@ type Reader struct {
 	cmd                           int
 	cmdUUID                       string
 	ctxUsed, ctxWindow, ctxBuffer uint64
+	// Claude Code: the last AskUserQuestion call and what it asks.
+	askID string
+	asks  []askQuestion
 }
 
 // NewReader reads kind's ("claude-code" or "codex") transcript at path.
@@ -150,6 +153,7 @@ func (r *Reader) resetLocked() {
 	r.nodes, r.linked = map[string]*branchNode{}, map[string]bool{}
 	r.cur, r.owners = "", nil
 	r.ctxUsed, r.ctxWindow, r.ctxBuffer = 0, 0, 0
+	r.askID, r.asks = "", nil
 	r.gen++
 	r.rev++
 }
@@ -233,6 +237,17 @@ func (r *Reader) Running() string {
 		}
 	}
 	return ""
+}
+
+// Asking is the AskUserQuestion call still waiting for its answers; no
+// questions when there is none.
+func (r *Reader) Asking() (id string, qs []askQuestion) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, open := r.tools[r.askID]; !open {
+		return "", nil
+	}
+	return r.askID, r.asks
 }
 
 // Last returns a copy of the last message, nil when there is none, with the

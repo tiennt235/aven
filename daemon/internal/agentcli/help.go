@@ -42,6 +42,9 @@ aven project add <path> [--name N]
 aven worktree create --name N [--project P] [--branch B] [--base REF] [--no-setup]
 aven worktree remove <worktree> [--force] [--delete-branch]
   A worktree is an id, directory name, branch or a path inside it; "current" is yours.
+  create only prepares the folder; no agent runs in it. To have work done
+  there, start a worker: aven orchestration worker-start --worktree <worktree>
+  (or --worktree new, which creates it too).
   remove refuses your own worktree, and without --force one with uncommitted
   changes or commits not in the project's base branch.
 `,

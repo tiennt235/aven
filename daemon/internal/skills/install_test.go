@@ -174,3 +174,75 @@ func TestClaudeChecksBothSkillsBeforeWriting(t *testing.T) {
 		t.Fatalf("first SKILL.md written before the conflict: %v", err)
 	}
 }
+
+// The descriptions decide whether an agent loads the guide: valid front
+// matter, short, the same in both stubs, naming the situations.
+func TestStubDescriptions(t *testing.T) {
+	want := map[string][]string{
+		"aven-cli":      {"AVEN_SESSION_ID", "worktrees", "board", "aven-orchestration (worker-start)"},
+		"orchestration": {"AVEN_SESSION_ID", "another repo or worktree", "spawn a worktree", "parallelizing", "Codex", "result back"},
+	}
+	for _, s := range All() {
+		got := frontMatter([]byte(claudeStub(s))).Description
+		if agent := frontMatter([]byte(AgentStub(s))).Description; got == "" || got != agent {
+			t.Errorf("%s: installed %q, per-agent %q", s.Name, got, agent)
+		}
+		if len(got) > 350 {
+			t.Errorf("%s: %d characters", s.Name, len(got))
+		}
+		for _, w := range want[s.Name] {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: %q lacks %q", s.Name, got, w)
+			}
+		}
+	}
+}
+
+func TestRefresh(t *testing.T) {
+	home := t.TempDir()
+	d := Dirs{Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex")}
+	refresh := func(want ...string) {
+		t.Helper()
+		wrote, err := Refresh(d)
+		if err != nil || strings.Join(wrote, ",") != strings.Join(want, ",") {
+			t.Fatalf("refresh wrote %q %v, want %q", wrote, err, want)
+		}
+	}
+	write := func(p, s string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refresh() // nothing installed: nothing appears
+	if ents, _ := os.ReadDir(home); len(ents) != 0 {
+		t.Fatalf("refresh installed %v", ents)
+	}
+
+	// An older build's stub is rewritten; the user's own SKILL.md is not.
+	paths := claudePaths(d)
+	write(paths[0], "my own")
+	write(paths[1], "---\nname: aven-orchestration\ndescription: Old.\n---\n"+marker+"\n")
+	// An older block, with the user's text on both sides.
+	agents := codexPath(d)
+	write(agents, "# Mine\n\n"+codexBegin+"\n"+marker+"\n"+codexCreated+"\nold\n"+codexEnd+"\n\n# After\n")
+	refresh(paths[1], agents)
+	s, _ := Get("orchestration")
+	if b, _ := os.ReadFile(paths[1]); string(b) != claudeStub(s) {
+		t.Fatalf("stub = %q", b)
+	}
+	if b, _ := os.ReadFile(paths[0]); string(b) != "my own" {
+		t.Fatalf("user's SKILL.md = %q", b)
+	}
+	if b, _ := os.ReadFile(agents); string(b) != "# Mine\n\n"+codexBlock(true)+"\n# After\n" {
+		t.Fatalf("AGENTS.md = %q", b)
+	}
+	refresh() // up to date: no write
+
+	// An AGENTS.md without Aven's block stays as it is.
+	write(agents, "# Mine\n")
+	refresh()
+}

@@ -344,6 +344,14 @@ func (r *runner) project(ctx context.Context, sub string, args []string) error {
 
 // ---- worktree
 
+// shellArg quotes s for a command line the agent may copy.
+func shellArg(s string) string {
+	if strings.ContainsAny(s, " \t\n'\"\\$`&|;<>()*?[]#~!{}") {
+		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	}
+	return s
+}
+
 func (r *runner) worktree(ctx context.Context, sub string, args []string) error {
 	fs := flag.NewFlagSet("worktree "+sub, flag.ContinueOnError)
 	switch sub {
@@ -404,7 +412,14 @@ func (r *runner) worktree(ctx context.Context, sub string, args []string) error 
 			return err
 		}
 		wt := f.GetWorktree()
-		return r.print(wt, func(w io.Writer) { fmt.Fprintf(w, "Created %s (%s) at %s\n", wt.GetId(), wt.GetBranch(), wt.GetPath()) })
+		return r.print(wt, func(w io.Writer) {
+			fmt.Fprintf(w, "Created %s (%s) at %s\n", wt.GetId(), wt.GetBranch(), wt.GetPath())
+			sel := "--worktree " + filepath.Base(wt.GetPath())
+			if *project != "" {
+				sel += " --project " + shellArg(*project)
+			}
+			fmt.Fprintf(w, "No agent runs here. To give it one: aven orchestration worker-start %s --task-title T --spec-file F\n", sel)
+		})
 	case "remove":
 		force := fs.Bool("force", false, "")
 		delBranch := fs.Bool("delete-branch", false, "")

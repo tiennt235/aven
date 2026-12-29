@@ -4,6 +4,11 @@ Run work in separate worker agents, each in its own Aven worktree, and get
 their results back as messages. Read `aven skills get aven-cli` for the
 underlying commands.
 
+Work that belongs in a worktree is done by a worker started there, also when
+the user only says "create a worktree to do X". Never edit another worktree
+or another project's checkout from your own terminal: the app shows that
+worktree empty and the user cannot find you.
+
 ## Coordinator
 ```sh
 aven orchestration worker-start --task-title "Fix login redirect" --spec-file /tmp/spec.md \
@@ -13,6 +18,9 @@ aven orchestration worker-start --task-title "Fix login redirect" --spec-file /t
 - `--worktree new` (default) creates a worktree in your project from the base
   branch and runs its setup. The worker gets your spec after a short
   preamble that tells it how to report.
+- `--worktree <existing>` starts the worker in a worktree that is already
+  there, to continue its work. `aven worktree create` only prepares a folder
+  for a worker or the user to open; `--worktree new` needs no such step.
 - For work in another repository pass `--project P`: the new worktree is
   made in that project. P is its name, id or absolute path (`aven project
   list`). If the repository is not a project yet, run `aven project add
@@ -45,8 +53,20 @@ aven terminal read agt_456 --lines 80     # what a worker (its agent id) is doin
 ```
 You can message only your own workers and your coordinator; with "Let
 agents start worktrees and agents" off, `send` to a worker is refused.
+
+A worker waiting at "Trust this folder?" (Claude Code's first run in a
+repository) needs the user. Leave it running: never answer the question
+yourself and never stop the worker for it. Put it on the board and tell the
+user in your reply:
+```sh
+aven board add "Answer the trust question in <worktree>" --kind action --blocking
+```
+Close the item once the worker is running.
+
 When a worker exits without reporting, or Aven restarts while it runs, you
-get a system message and its dispatch is failed. When it has reported, review its branch, then stop it
+get a system message and its dispatch is failed.
+
+Stop a worker only after reading its report: review its branch, then stop it
 (`aven agent stop`) and remove its worktree once merged.
 
 Put what only the user can decide or do on their board

@@ -43,13 +43,13 @@ func DirsFromEnv(home string) Dirs {
 func claudeStub(s Skill) string {
 	return fmt.Sprintf(`---
 name: %s
-description: %s Use when running inside an Aven terminal (AVEN_SESSION_ID is set).
+description: %s
 ---
 %s
 
 Run `+"`aven skills get %s`"+` and follow the guide it prints. It comes from the
 Aven build you run in, so it always matches the `+"`aven`"+` command.
-`, skillDir(s), s.Description, marker, s.Name)
+`, skillDir(s), stubDescription(s), marker, s.Name)
 }
 
 func skillDir(s Skill) string {
@@ -72,9 +72,13 @@ func codexBlock(created bool) string {
 
 When AVEN_SESSION_ID is set you run inside an Aven terminal, and the ` + "`aven`" + `
 command drives Aven: worktrees, terminals, agents, and worker agents that
-report back. Before using it, run ` + "`aven skills get aven-cli`" + ` (and
-` + "`aven skills get orchestration`" + ` to start or act as a worker) and follow
+report back. Before using it, run ` + "`aven skills get aven-cli`" + ` and follow
 the guide it prints.
+
+For work in another repo or worktree ("create a worktree to do X"), to split
+or parallelize work, or to hand a task to another agent (Claude Code or
+Codex), start a worker: run ` + "`aven skills get orchestration`" + ` first. Also
+read it when you are a worker.
 ` + codexEnd + "\n"
 }
 
@@ -176,7 +180,39 @@ func Install(d Dirs, target avenv1.AgentSkillTarget, remove bool) error {
 	return fmt.Errorf("unknown skill target %v", target)
 }
 
-// blockOf is Aven's block in s, or "".
+// Refresh rewrites the installed files whose text is from another build:
+// the SKILL.md stubs Aven wrote, and Aven's block in AGENTS.md, in place.
+// It installs nothing: a file that is missing, or not Aven's, is left as it
+// is. It returns the paths it wrote.
+func Refresh(d Dirs) ([]string, error) {
+	var wrote []string
+	var errs []error
+	update := func(p string, old, now []byte) {
+		if bytes.Equal(old, now) {
+			return
+		}
+		if err := writeAtomic(p, now); err != nil {
+			errs = append(errs, err)
+			return
+		}
+		wrote = append(wrote, p)
+	}
+	paths := claudePaths(d)
+	for i, s := range All() {
+		if b, err := os.ReadFile(paths[i]); err == nil && bytes.Contains(b, []byte(marker)) {
+			update(paths[i], b, []byte(claudeStub(s)))
+		}
+	}
+	if b, err := os.ReadFile(codexPath(d)); err == nil {
+		if old := blockOf(string(b)); old != "" {
+			now := strings.TrimSuffix(codexBlock(strings.Contains(old, codexCreated)), codexEnd+"\n")
+			update(codexPath(d), b, []byte(strings.Replace(string(b), old, now, 1)))
+		}
+	}
+	return wrote, errors.Join(errs...)
+}
+
+// blockOf is Aven's block in s without its end marker, or "".
 func blockOf(s string) string {
 	i := strings.Index(s, codexBegin)
 	if i < 0 {

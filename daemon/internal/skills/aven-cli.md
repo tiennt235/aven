@@ -28,7 +28,17 @@ aven worktree create --name fix-login [--project P] [--branch fix-login] [--base
 aven worktree remove fix-login [--force] [--delete-branch]
 ```
 `create` runs the project's setup script in a "setup" terminal, as the app
-does; agents started there wait for it. `remove` never removes your own or
+does; agents started there wait for it. It only prepares a folder that a
+worker or the user will open: no agent runs in it.
+
+Work that belongs in a worktree is done by a worker started there:
+`aven orchestration worker-start --project P --worktree new ...` (it creates
+the worktree too), or `--worktree <existing>` to continue in one. Read
+`aven skills get orchestration` first. Never edit another worktree or another
+project's checkout from your own terminal: the app shows that worktree empty
+and the user cannot find you.
+
+`remove` never removes your own or
 your coordinator's worktree, nor one with an open terminal or a running
 agent (the user closes those), and without `--force` refuses one with
 uncommitted changes or with commits not in the project's base branch.

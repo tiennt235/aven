@@ -119,7 +119,7 @@ agent id (its terminal), or `current`.
 | Command | Flags | Result |
 |---|---|---|
 | `worktree list` | `--project P` | worktrees (all projects when omitted) |
-| `worktree create` | `--project P` (default: caller's project) `--name N` (required) `--branch B` (default N) `--base REF` (default project base) `--no-setup` | Worktree; runs the project's setup like the app unless `--no-setup` |
+| `worktree create` | `--project P` (default: caller's project) `--name N` (required) `--branch B` (default N) `--base REF` (default project base) `--no-setup` | Worktree; runs the project's setup like the app unless `--no-setup`. Without `--json` a second line says that no agent runs there and how to start one (`worker-start --worktree ...`) |
 | `worktree remove` | `<sel>` `--force` `--delete-branch` | refuses, even with `--force`, the main checkout, the caller's own worktree, its coordinator's worktree, and a worktree with an open terminal or a running agent (the user closes those in Aven); without `--force` also one with uncommitted changes or a branch not merged into the project base |
 
 ### terminal
@@ -537,6 +537,16 @@ Agents:
   user's file, whitespace-only or not, stays.
 - A symlinked target (dotfiles) is followed: the link's target is written
   and the link stays. A link that does not resolve is refused.
+
+When the daemon starts (also after an upgrade) it rewrites installed files
+whose text came from another build: only a SKILL.md with the Aven marker and
+the Codex block, never a file that is missing. A daemon with `AVEN_HOME` set
+skips this.
+
+The stub's description says which work calls for the skill (work in another
+repo or worktree, splitting work, handing a task to another agent), because
+an agent decides from it alone whether to read the guide.
+
 Nothing else is written; agents are the user's CLIs, no model API calls.
 
 ## Agent sandboxes and permissions

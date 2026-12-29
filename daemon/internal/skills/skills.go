@@ -15,13 +15,23 @@ var files embed.FS
 type Skill struct {
 	Name        string
 	Description string
-	Body        string
+	// When tells an agent which work calls for the skill. It follows
+	// Description in the installed SKILL.md: agents decide from it alone
+	// whether to read the guide.
+	When string
+	Body string
 }
 
 var all = []Skill{
-	{Name: "aven-cli", Description: "Worktrees, terminals and agents in Aven through the aven command."},
-	{Name: "orchestration", Description: "Start worker agents in Aven worktrees, message them and get their results back."},
+	{Name: "aven-cli", Description: "Projects, worktrees, terminals, agents and the user's board in Aven, through the aven command.",
+		When: "For work that belongs in a worktree, use aven-orchestration (worker-start). Use when running inside an Aven terminal (AVEN_SESSION_ID is set)."},
+	{Name: "orchestration", Description: "Start worker agents in Aven worktrees, message them and get their results back.",
+		When: `Use inside an Aven terminal (AVEN_SESSION_ID is set) for work in another repo or worktree, "create/spawn a worktree to do X", splitting or parallelizing work, or handing a task to another agent (Claude Code or Codex) and getting the result back.`},
 }
+
+// stubDescription is the description in s's SKILL.md: plain YAML, so no
+// ": " or " #" in it.
+func stubDescription(s Skill) string { return s.Description + " " + s.When }
 
 func load(s Skill) Skill {
 	b, err := files.ReadFile(s.Name + ".md")

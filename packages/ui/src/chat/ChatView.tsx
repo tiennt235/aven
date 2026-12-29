@@ -13,7 +13,6 @@ import { CompactionDivider } from "./CompactionDivider.js";
 import { ModelRows } from "./ModelRows.js";
 import { SKIP_MODE, SkipPermissionsRow } from "./SkipPermissionsRow.js";
 import {
-  askParts,
   blocks,
   canSend,
   clock,
@@ -27,7 +26,6 @@ import {
   isWorking,
   modeAria,
   modeText,
-  optionLabel,
   outputHead,
   PERMISSION_MODES,
   runningText,
@@ -52,6 +50,7 @@ import { setAgentView } from "./viewMode.js";
 import { CommandRow, PanelRow, PanelRunRow, type PanelRun } from "./CommandRow.js";
 import { useComposerMenus } from "./ComposerMenu.js";
 import { ContextRing } from "./ContextRing.js";
+import { AskPanel, noteAnswer } from "./AskPanel.js";
 import { commandAction } from "./composer.js";
 import { LinkedText, NamedFile } from "../fileLinks/FileLinks.js";
 import { useShownSession } from "../watching.js";
@@ -66,6 +65,9 @@ export const UNRECORDED_MS = 15_000;
 
 /** A message taken back this soon after Stop was pressed here is this chat's to bring back. */
 const STOPPED_HERE_MS = 10_000;
+
+/** What picks a prompt's choice: its keys, or its number from an older daemon. */
+const optionKeys = (o: ChatOption) => (o.keys.length > 0 ? o.keys : encode(String(o.number)));
 
 /** The phone layout (DESIGN.md breakpoints). */
 const NARROW = "(max-width: 720px)";
@@ -172,23 +174,25 @@ export function ChatView({
   };
 
   /** Sends text (and images) into the terminal; `answer` first picks the prompt's choice that takes words. */
-  const send = async (text: string, images: Attachment[], answer = 0): Promise<boolean> => {
+  const send = async (text: string, images: Attachment[], answer?: ChatOption): Promise<boolean> => {
     if (!client || !st?.sessionId) return false;
     const p: Pending = { id: Date.now() + Math.random(), text, at: Date.now(), images: images.map((i) => i.url) };
     // A slash command shows as its own row once the CLI records it, and a panel records nothing: no "Sent" bubble
     // for it, only "Not sent" when typing it failed.
-    const command = images.length === 0 && /^\/[^\s/]+(\s|$)/.test(text) && !text.includes("\n");
+    // Nor for an answer to a question: the CLI records it with the question, and the panel shows it.
+    const command = Boolean(answer?.freeText) || (images.length === 0 && /^\/[^\s/]+(\s|$)/.test(text) && !text.includes("\n"));
     if (!command) setPending((ps) => [...ps, p]);
     atEnd.current = true;
     try {
       if (answer) {
-        await client.writeSession(st.sessionId, encode(String(answer)));
+        await client.writeSession(st.sessionId, optionKeys(answer));
         await new Promise((r) => setTimeout(r, ANSWER_DELAY_MS));
       }
       // Through the daemon, which closes a panel open in the terminal first (text typed into one is lost).
       const paths = [];
       for (const img of images) paths.push((await client.attachChatImage(agent.id, img.data)).path);
       await client.sendAgentChat(agent.id, text, paths);
+      if (answer) noteAnswer(agent.id, st, text);
       return true;
     } catch (e) {
       const failed = describeError(e);
@@ -307,7 +311,8 @@ export function ChatView({
         onSend={send}
         onStop={() => type(ESC)}
         onTakeBack={async () => (client ? client.takeBackAgentChat(agent.id) : "")}
-        onOption={(o) => void type(o.keys.length > 0 ? o.keys : encode(String(o.number)))}
+        onOption={(o) => void type(optionKeys(o))}
+        onKeys={(k) => void type(k)}
         onTerminal={showTerminal}
         onPanel={(c) => void runPanel(c)}
       />
@@ -668,6 +673,7 @@ function Dock({
   onStop,
   onTakeBack,
   onOption,
+  onKeys,
   onTerminal,
   onPanel,
 }: {
@@ -682,13 +688,15 @@ function Dock({
   fatal: string | null;
   actionError: string | null;
   focusOnShow: boolean;
-  onSend: (text: string, images: Attachment[], answer?: number) => Promise<boolean>;
+  onSend: (text: string, images: Attachment[], answer?: ChatOption) => Promise<boolean>;
   /** Presses Esc in the terminal; false when that failed. */
   onStop: () => Promise<boolean>;
   /** Clears the message taken back from the terminal's input line and gives its text. */
   onTakeBack: () => Promise<string>;
   /** Picks a prompt's choice: types its keys (arrows and Enter for a menu), or its number. */
   onOption: (o: ChatOption) => void;
+  /** Types keys a prompt named (a question's Next). */
+  onKeys: (keys: Uint8Array) => void;
   onTerminal: () => void;
   /** Shows a read-only panel ("/usage") in the chat, copied from the terminal. */
   onPanel: (command: string) => void;
@@ -710,7 +718,7 @@ function Dock({
   // A menu in the terminal: Enter there confirms the highlighted choice, so typed words go only through a choice
   // that takes them ("No, and tell Claude what to do differently"), picked first.
   const choosing = asking && options.length > 0;
-  const answer = choosing ? typedOption(options) : 0;
+  const answer = choosing ? typedOption(options) : undefined;
   const blocked = choosing && !answer;
   // Shown, the composer takes focus; a chat not shown before gets its state a moment later, enabling it.
   const loaded = Boolean(st);
@@ -882,7 +890,18 @@ function Dock({
     <div className="chat-dock">
       {fatal ? <ErrorState message={fatal} /> : null}
       {error ? <p className="chat-note bad" role="status">Updates paused: {error}. Retrying…</p> : null}
-      {asking && st ? <AskPanel state={st} agentLabel={agentLabel} open={open} onOption={onOption} /> : null}
+      {asking && st ? (
+        <AskPanel
+          agentId={agentId}
+          state={st}
+          agentLabel={agentLabel}
+          open={open}
+          draft={st.draft && !confirmDraft}
+          onOption={onOption}
+          onKeys={onKeys}
+          onTerminal={onTerminal}
+        />
+      ) : null}
       {actionError ? (
         <p className="chat-note bad" role="alert">
           Could not type into the terminal: {actionError}
@@ -906,7 +925,7 @@ function Dock({
             </button>
           </span>
         </p>
-      ) : st?.draft ? (
+      ) : st?.draft && !asking ? (
         <p className="chat-note chat-note-row">
           <span>The terminal holds unsent text.</span>
           <button type="button" className="link-btn" onClick={onTerminal}>
@@ -1034,65 +1053,6 @@ function Dock({
             </button>
           )}
         </form>
-      )}
-    </div>
-  );
-}
-
-/**
- * A question or permission prompt, docked above the composer: "reviewer wants to run rm -rf node_modules/.cache"
- * or "reviewer asks" over the question, then the choices in the CLI's own words, the first one primary.
- */
-/** The menu's bare free-text choice ("Type something."): the composer is that path, so it gets no button. */
-const FREE_TEXT = /^(type something|something else)\.?$/i;
-
-/** A home directory in a choice's words as "~", so "…for rm commands in ~/aven/fix-login" fits a phone's row. */
-function homePath(label: string): string {
-  return label.replace(/(^|[\s(])\/(?:home|Users)\/[^/\s]+(?=\/|\s|$)/g, "$1~");
-}
-
-function AskPanel({ state: st, agentLabel, open, onOption }: { state: AgentChatState; agentLabel: string; open: boolean; onOption: (o: ChatOption) => void }) {
-  const ask = askParts(st.statusDetail);
-  return (
-    <div className="chat-ask" role="group" aria-label={`${agentLabel} needs your input`}>
-      {ask ? (
-        <p className="chat-ask-q">
-          <span className="chat-ask-who">
-            {agentLabel} {ask.action}
-          </span>{" "}
-          {ask.arg ? <span className="chat-ask-arg">{ask.arg}</span> : null}
-        </p>
-      ) : (
-        <p className="chat-ask-q">
-          {st.statusDetail ? (
-            <>
-              <span className="chat-ask-asks">{agentLabel} asks:</span> <strong>{st.statusDetail}</strong>
-            </>
-          ) : (
-            `${agentLabel} is waiting for you.`
-          )}
-        </p>
-      )}
-      {st.options.length > 0 ? (
-        <div className="chat-options">
-          {st.options.filter((o) => !FREE_TEXT.test(o.label)).map((o, i) => (
-            <button
-              key={o.number}
-              type="button"
-              className={`btn chat-option ${i === 0 ? "primary" : ""}`}
-              aria-label={`${o.number}. ${homePath(optionLabel(o.label))}`}
-              disabled={!open}
-              onClick={() => onOption(o)}
-            >
-              <span className="chat-option-n" aria-hidden>
-                {o.number}
-              </span>
-              <span className="chat-option-label">{homePath(optionLabel(o.label))}</span>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="chat-note">Answer below, or open the terminal for the full prompt.</p>
       )}
     </div>
   );

@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Word ✔   Agent ✔   Placement ✔   Submit
+
+  Where should the action sit on the card?
+  ❯ 1. Card menu + swipe/hover (Recommended)
+       In the … menu, on hover on desktop and as a swipe on phones, so it is one step everywhere.
+    2. Card menu only
+       One place, two steps.
+    3. in the footer ✔
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

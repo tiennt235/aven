@@ -129,6 +129,39 @@ message ChatOption {
   // prompt, arrow keys from the cursor then Enter for a menu without
   // numbers. Empty from older daemons: type the number.
   bytes keys = 3;
+  // A question's option: its description, in the agent's words.
+  string description = 4;
+  // Picked already: a question that takes several, or one answered before.
+  bool checked = 5;
+  // The choice that takes words ("Type something else"): keys put the
+  // cursor there, the words follow. label is the words it holds, if any.
+  bool free_text = 6;
+}
+
+// The question of Claude Code's AskUserQuestion the terminal is on. One
+// call asks up to four, shown as tabs one at a time, then a review page.
+message ChatQuestion {
+  // The tool call asking: the same for all its questions.
+  string id = 1;
+  // The one on the screen, from 0; items' size on the review page, where
+  // the options submit or cancel.
+  uint32 index = 2;
+  repeated ChatQuestionItem items = 3;
+  // Takes several answers: an option's keys check or uncheck it, and
+  // next_keys go on.
+  bool multi_select = 4;
+  bytes next_keys = 5;
+  // "Next", or "Submit" when it is the only question.
+  string next_label = 6;
+}
+
+message ChatQuestionItem {
+  // The tab's word: "Placement".
+  string header = 1;
+  string question = 2;
+  bool answered = 3;
+  // The answer, on the review page only: the other pages do not show it.
+  string answer = 4;
 }
 
 message AgentChatState {
@@ -146,7 +179,8 @@ message AgentChatState {
   repeated ChatOption options = 7;
   // Text typed into the terminal and not sent yet (from what clients
   // typed: after the last Enter, Ctrl-C or Ctrl-U). Sending from the chat
-  // then would append to it.
+  // then would append to it. While a question is up, keys pick rather than
+  // type: true only when its free-text choice holds words not entered yet.
   bool draft = 8;
   // The transcript file was found. False while the CLI starts, or when it
   // keeps none.
@@ -194,6 +228,10 @@ message AgentChatState {
   optional uint32 taken_back_index = 19;
   // Where that message is now.
   TakenBackInput taken_back_input = 20;
+  // NEEDS_INPUT: the question on the screen, when the prompt is Claude
+  // Code's AskUserQuestion; options are its own. Unset for other prompts
+  // and from older daemons: status_detail is then the call's first question.
+  ChatQuestion question = 21;
 }
 
 // What the terminal's input line shows of a message taken back.

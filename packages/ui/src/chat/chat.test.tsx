@@ -191,7 +191,8 @@ describe("Agent chat view", () => {
       state: { kind: "claude-code", status: AgentStatus.NEEDS_INPUT, sessionId: a.sessionId, statusDetail: "Which way?", options: [{ number: 1, label: "Redirect" }, { number: 2, label: "Keep both" }] },
     });
     const q = await within(chat()!).findByRole("group", { name: /needs your input/ });
-    expect(q.querySelector(".chat-ask-q")!.textContent).toBe("Claude Code asks: Which way?");
+    expect(q.querySelector(".chat-ask-label")!.textContent).toBe("Claude Code asks");
+    expect(q.querySelector(".chat-ask-text")!.textContent).toBe("Which way?");
     expect((within(chat()!).getByRole("textbox", { name: /Message/ }) as HTMLTextAreaElement).disabled).toBe(true);
   });
 
@@ -222,6 +223,108 @@ describe("Agent chat view", () => {
     fireEvent.change(box, { target: { value: "delete only build/tmp" } });
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(written(d)).toEqual([["2", false], ["delete only build/tmp\r", true]]), { timeout: 2000 });
+  });
+
+  describe("a question with several parts", () => {
+    const enc = new TextEncoder();
+    const page = (a: { sessionId: string }, index: number, more: object = {}, id = "toolu_1") => ({
+      kind: "claude-code",
+      status: AgentStatus.NEEDS_INPUT,
+      sessionId: a.sessionId,
+      statusDetail: "Which word?",
+      options:
+        index === 2
+          ? [{ number: 1, label: "Submit answers" }, { number: 2, label: "Cancel" }]
+          : [
+              { number: 1, label: index ? "In the menu" : "Dismiss (Recommended)", description: index ? "One place." : "" },
+              { number: 2, label: index ? "On the card" : "Skip" },
+              { number: 3, label: "", freeText: true, keys: enc.encode("3") },
+            ],
+      question: {
+        id,
+        index,
+        items: [
+          { header: "Word", question: "Which word?", answered: index > 0, answer: index === 2 ? "Dismiss (Recommended)" : "" },
+          { header: "Placement", question: "Where should it sit?", answered: index > 1, answer: index === 2 ? "in the footer" : "" },
+        ],
+      },
+      ...more,
+    });
+    const setup = async () => {
+      const { d, a } = seeded();
+      start(d);
+      await openWorktree();
+      await waitFor(() => expect(chat()).toBeTruthy());
+      return { d, a, c: within(chat()!) };
+    };
+    const labelOf = () => chat()!.querySelector(".chat-ask-label")?.textContent;
+
+    it("shows the question the terminal is on, the answers so far, then the review", async () => {
+      const { d, a, c } = await setup();
+      d.setChat(a.id, { state: page(a, 0, {}, "walk") });
+      await waitFor(() => expect(labelOf()).toBe("Claude Code asks · Question 1 of 2 · Word"));
+      expect(c.queryByText("The terminal holds unsent text.")).toBeNull();
+      const first = c.getByRole("button", { name: "1. Dismiss (Recommended)" });
+      fireEvent.click(first);
+      // A second tap before the terminal moves on would answer the next question.
+      fireEvent.click(first);
+      await waitFor(() => expect(written(d)).toEqual([["1", false]]));
+      d.setChat(a.id, { state: page(a, 1, {}, "walk") });
+      await waitFor(() => expect(labelOf()).toBe("Claude Code asks · Question 2 of 2 · Placement"));
+      expect(chat()!.querySelector(".chat-ask-text")!.textContent!.trim()).toBe("Where should it sit?");
+      expect(within(c.getByRole("list", { name: "Answered" })).getByText("Word: Dismiss")).toBeTruthy();
+      expect(c.getByRole("button", { name: "1. In the menu" }).textContent).toContain("One place.");
+      // Words go through the choice that takes them; no "Sent" bubble waits for a record that never comes.
+      const box = c.getByRole("textbox", { name: /Message/ });
+      fireEvent.change(box, { target: { value: "in the footer" } });
+      fireEvent.keyDown(box, { key: "Enter" });
+      await waitFor(() => expect(written(d)).toEqual([["1", false], ["3", false], ["in the footer\r", true]]), { timeout: 2000 });
+      expect(c.queryByText(/waiting for the agent to record/)).toBeNull();
+      d.setChat(a.id, { state: page(a, 2, {}, "walk") });
+      await waitFor(() => expect(labelOf()).toBe("Claude Code asks · Review your answers"));
+      expect([...chat()!.querySelectorAll(".chat-ask-review > div")].map((x) => x.textContent)).toEqual(["WordDismiss", "Placementin the footer"]);
+      fireEvent.click(c.getByRole("button", { name: "1. Submit answers" }));
+      await waitFor(() => expect(written(d).at(-1)).toEqual(["1", false]));
+    });
+
+    it("says only that a question is answered when it was answered in the terminal", async () => {
+      const { d, a, c } = await setup();
+      d.setChat(a.id, { state: page(a, 1, {}, "elsewhere") });
+      expect(await c.findByText("Word: answered")).toBeTruthy();
+    });
+
+    it("words typed in the terminal are part of the panel, and Send asks first", async () => {
+      const { d, a, c } = await setup();
+      const s = page(a, 1, { draft: true }, "typed");
+      s.options[2] = { ...s.options[2]!, label: "in the" };
+      d.setChat(a.id, { state: s });
+      const panel = await c.findByRole("group", { name: /needs your input/ });
+      expect(within(panel).getByText("Typed in the terminal, not entered: “in the”")).toBeTruthy();
+      expect(within(panel).getByRole("button", { name: "Show terminal" })).toBeTruthy();
+      expect(c.queryByText("The terminal holds unsent text.")).toBeNull();
+      const box = c.getByRole("textbox", { name: /Message/ });
+      fireEvent.change(box, { target: { value: "footer" } });
+      fireEvent.keyDown(box, { key: "Enter" });
+      expect(await c.findByRole("button", { name: "Send anyway" })).toBeTruthy();
+      expect(written(d)).toEqual([]);
+    });
+
+    it("checks several and goes on with Next", async () => {
+      const { d, a, c } = await setup();
+      const s = page(a, 0, {}, "any");
+      const q = { ...s.question, multiSelect: true, nextLabel: "Next", nextKeys: enc.encode("\x1b[B\r") };
+      d.setChat(a.id, { state: { ...s, question: q } });
+      const box = await c.findByRole("checkbox", { name: "2. Skip" });
+      expect(box.getAttribute("aria-checked")).toBe("false");
+      fireEvent.click(box);
+      await waitFor(() => expect(written(d)).toEqual([["2", false]]));
+      d.setChat(a.id, { state: { ...s, question: q, options: s.options.map((o) => ({ ...o, checked: o.number === 2 })) } });
+      await waitFor(() => expect(c.getByRole("checkbox", { name: "2. Skip" }).getAttribute("aria-checked")).toBe("true"));
+      fireEvent.click(c.getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(written(d).at(-1)).toEqual(["\x1b[B\r", false]));
+      d.setChat(a.id, { state: page(a, 1, {}, "any") });
+      expect(await c.findByText("Word: Skip")).toBeTruthy();
+    });
   });
 
   describe("a stopped agent", () => {
@@ -801,8 +904,8 @@ describe("chat model", () => {
     expect(askParts("Allow Bash: rm -rf node_modules/.cache")).toEqual({ action: "wants to run", arg: "rm -rf node_modules/.cache" });
     expect(askParts("Allow Edit: src/a.ts")).toEqual({ action: "wants to edit", arg: "src/a.ts" });
     expect(askParts("Which way should old links work?")).toBeNull();
-    expect(typedOption([{ number: 1, label: "Yes" }, { number: 3, label: "No, and tell Claude what to do differently (esc)" }])).toBe(3);
-    expect(typedOption([{ number: 1, label: "Yes" }])).toBe(0);
+    expect(typedOption([{ number: 1, label: "Yes" }, { number: 3, label: "No, and tell Claude what to do differently (esc)" }])?.number).toBe(3);
+    expect(typedOption([{ number: 1, label: "Yes" }])).toBeUndefined();
     expect(withoutImageMarks("[Image #33] [Image #34] here're on mac")).toBe("here're on mac");
   });
 

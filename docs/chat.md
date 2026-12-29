@@ -78,6 +78,22 @@ and Telegram are clients of the same terminal.
   terminal's screen for the prompt's numbered choices (the same parser the
   Telegram bridge uses). Pressing one types its number. The hooks then
   move the agent on, and every client's buttons go away.
+- **Claude Code's questions** (AskUserQuestion, one to four in a call): the
+  status detail holds only the first question, so `daemon/internal/chat/ask.go`
+  matches the screen with the call still open in the transcript. Under the
+  line of tabs ("Ask  Word ✔   Agent   Submit"), the question and its
+  options say which one is on, or that it is the review page. Words and
+  descriptions come from the call, since the screen wraps them; marks, the
+  cursor and the review's answers come from the screen
+  (`AgentChatState.question`). With the cursor in "Type something else" a
+  digit is a letter, so options then carry arrow keys. In a multi-select a
+  digit checks an option and `next_keys` go on. The screen is read again
+  right after a key. Screens recorded from 2.1.358 are in
+  `daemon/internal/chat/testdata/ask`.
+- **A digit is not a draft**: picking a choice types a digit without Enter,
+  which counted as unsent text. While a question is up `draft` is true only
+  for words waiting in its free-text choice, and after a prompt the flag is
+  cleared when the input line was empty before it.
 
 ## What the chat shows
 
@@ -102,7 +118,10 @@ and Telegram are clients of the same terminal.
 - A question or permission prompt docks above the composer, its choices in
   the CLI's own words; a tap types the number. Typing a message picks the
   choice that takes words ("No, and tell Claude what to do differently")
-  first.
+  first. A call with several questions shows the one the terminal is on,
+  its place ("Question 2 of 3 · Agent") and what was answered. The terminal
+  shows answers only on its review page: until then an answer given in this
+  client is named ("Word: Dismiss"), any other reads "Word: answered".
 - Notices Claude Code wrote as user turns (a background task finished, an
   automatic continuation) are one quiet centred line, never the user's
   bubble. A slash command the CLI ran is a command row: the command line,

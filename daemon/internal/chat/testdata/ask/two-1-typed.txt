@@ -1,0 +1,12 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Checks ✔   Layout   Submit
+
+  Which checks should block the merge?
+    1. [ ] Unit tests
+           Fast, on every push.
+    2. [✔] Typecheck
+           Catches stale generated code.
+  ❯ 3. [✔] lint
+       Next
+
+  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in Vim · esc to cancel

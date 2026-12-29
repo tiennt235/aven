@@ -1,0 +1,14 @@
+──────────────────────────────────────────────
+  Ask  Destination ✔   Permissions
+   Environment   Retention   Submit
+
+  Where to?
+    1. [ ] A
+           a
+    2. [ ] B
+           b
+  ❯ 3. [✔] 3 morez
+       Next
+
+  enter to confirm · ctrl+g to edit in Vim ·
+  esc to cancel

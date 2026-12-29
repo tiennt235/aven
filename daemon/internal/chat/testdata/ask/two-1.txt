@@ -1,0 +1,12 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Checks   Layout   Submit
+
+  Which checks should block the merge?
+  ❯ 1. [ ] Unit tests
+           Fast, on every push.
+    2. [ ] Typecheck
+           Catches stale generated code.
+    3. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel

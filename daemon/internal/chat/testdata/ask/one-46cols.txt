@@ -1,0 +1,14 @@
+──────────────────────────────────────────────
+  Ask · Database
+
+  │ Which **database** should `cache.go`
+  │ use? It has to hold about 40k rows per
+  │ worktree and survive a daemon restart.
+    1. SQLite (Recommended)
+       Already in the daemon.
+    2. BoltDB
+       One more dependency.
+  ❯ 3. Type something else
+
+  enter to submit · ctrl+g to edit in Vim ·
+  esc to cancel

@@ -299,6 +299,7 @@ message ClientFrame {
     RemoveBoardColumnRequest remove_board_column = 228;
     ClearBoardHistoryRequest clear_board_history = 229;
     MergeBoardItemRequest merge_board_item = 230;
+    DismissBoardItemRequest dismiss_board_item = 231;
   }
 }
 

@@ -91,6 +91,24 @@ func TestBoardCommands(t *testing.T) {
 		t.Fatalf("close the user's: %d %q", code, errOut)
 	}
 
+	// Only the user dismisses, and what they dismissed is not added again.
+	var asked avenv1.BoardItem
+	if _, out, _ := e.aven(env, "board", "add", "Which name?", "--kind", "question", "--json"); protoJSON([]byte(out), &asked) != nil {
+		t.Fatalf("add a question: %q", out)
+	}
+	if code, _, errOut := e.aven(env, "board", "dismiss", asked.GetId()); code != 1 || !strings.Contains(errOut, "only the user dismisses") {
+		t.Fatalf("a terminal dismissed: %d %q", code, errOut)
+	}
+	if code, out, errOut := e.aven(agentcli.Env{}, "board", "dismiss", asked.GetId()); code != 0 || !strings.Contains(out, "Dismissed "+asked.GetId()) {
+		t.Fatalf("dismiss: %q %q", out, errOut)
+	}
+	if _, out, _ := e.aven(agentcli.Env{}, "board", "list", "--done"); !strings.Contains(out, "\tdismissed ") {
+		t.Fatalf("list --done: %q", out)
+	}
+	if code, _, errOut := e.aven(env, "board", "add", "Which name?", "--kind", "question"); code != 1 || !strings.Contains(errOut, "decide yourself") {
+		t.Fatalf("added again: %d %q", code, errOut)
+	}
+
 	if _, err := e.orch.SetSettings(e.ctx, &avenv1.SetOrchestrationSettingsRequest{AllowAgentActions: proto.Bool(false)}); err != nil {
 		t.Fatal(err)
 	}

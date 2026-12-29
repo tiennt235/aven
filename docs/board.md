@@ -46,9 +46,31 @@ item's resolution and the item closes.
 Code agent on it in a new worktree of its project. That agent may then close
 it.
 
+## Dismissing
+
+`dismiss_board_item` closes an item the user does not need: it is in Done as
+"Dismissed by you" (`dismissed`, `closed_by` user), can be reopened, and goes with
+Clear history. Clients from before it read "“Dismissed” · closed by you".
+
+An agent that waits for the item is sent "The user dismissed this: decide
+yourself and say what you chose.", the way an answer is (`answer_to_agent_id`,
+`answer_sent`), and Done says "<agent> decides". Waiting are the agent the
+item blocks and one whose reply Aven filed the item from (`BoardSource.from_reply`;
+not a follow-up, which holds nothing up), as long as they have no answer yet;
+also those of items merged into it. It is sent after 12 s, as long as the
+toast's Undo shows: reopened by then, the agent hears nothing. With no waiting
+agent only the board changes.
+
+The point does not come back from the same chat: the daemon keeps the agent (or
+terminal) and the title (table `board_dismissed`; case and end punctuation
+do not count). A reply's point with that title is not filed, and `aven board
+add` refuses it, `--duplicate-of` included, with the same instruction. This
+outlasts Clear history; it ends when the item is reopened or the agent
+removed. A reworded point counts as a new one.
+
 ## Agents
 
-`aven board list|add|close|answer` (docs/agent-cli.md). Changes follow "Let
+`aven board list|add|close|answer` (`dismiss` is the user's) (docs/agent-cli.md). Changes follow "Let
 agents start worktrees and agents". An agent closes only items from its own
 chat, ones handed to it, and those of agents it started. A title it already
 has open is not added twice, and it may have at most 50 open.

@@ -71,6 +71,7 @@ type Board interface {
 	Add(ctx context.Context, c board.Caller, r *avenv1.AddBoardItemRequest) (*avenv1.BoardItem, error)
 	Close(ctx context.Context, c board.Caller, r *avenv1.CloseBoardItemRequest) (*avenv1.BoardItem, error)
 	Answer(ctx context.Context, c board.Caller, r *avenv1.AnswerBoardItemRequest) (*avenv1.BoardItem, error)
+	Dismiss(ctx context.Context, c board.Caller, itemID string) (*avenv1.BoardItem, error)
 }
 
 // Defaults of the per-machine settings.

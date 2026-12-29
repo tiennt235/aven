@@ -1494,7 +1494,7 @@ export class FakeDaemon {
       }
       case "updateBoardItem": {
         const { itemId, $typeName: _, ...patch } = x.value;
-        const reopened = patch.columnId === undefined ? {} : { closedAtUnixMs: 0n, resolution: "", mergedInto: "" };
+        const reopened = patch.columnId === undefined ? {} : { closedAtUnixMs: 0n, resolution: "", mergedInto: "", dismissed: false, answer: "", answeredAtUnixMs: 0n, answerSent: false, answerToAgentId: "", answerToLabel: "" };
         const into = patch.columnId === undefined ? undefined : this.boardItems.get(this.boardItem(itemId).mergedInto);
         if (into) this.putBoardItem(create(BoardItemSchema, { ...into, merged: into.merged.filter((m) => m.itemId !== itemId) }));
         const value = this.putBoardItem(create(BoardItemSchema, { ...this.boardItem(itemId), ...reopened, ...patch, ...(patch.priority ? { prioritySetByUser: true } : {}) } as BoardItem));
@@ -1502,6 +1502,12 @@ export class FakeDaemon {
       }
       case "closeBoardItem":
         return { case: "boardItem", value: this.closeBoard(this.boardItem(x.value.itemId), x.value.resolution) };
+      case "dismissBoardItem": {
+        const i = this.boardItem(x.value.itemId);
+        const to = this.agents.get(i.blocksAgentId);
+        const told = to && to.status !== AgentStatus.DONE ? { answer: "The user dismissed this", answeredAtUnixMs: BigInt(Date.now()), answerToAgentId: to.id, answerToLabel: i.blocks } : {};
+        return { case: "boardItem", value: this.closeBoard(create(BoardItemSchema, { ...i, ...told, dismissed: true }), "Dismissed") };
+      }
       case "mergeBoardItem": {
         const dup = this.boardItem(x.value.itemId);
         const into = this.boardItem(dup.duplicateOf);

@@ -17,7 +17,7 @@ Usage: aven <group> <command> [flags] [--json]
   terminal       list | open | read | log | send | wait | close
   agent          list | status | start | stop
   orchestration  worker-start | send | ask | reply | worker-done | check | list | stop
-  board          list | add | close | answer   (what waits on the user)
+  board          list | add | close | answer | dismiss   (what waits on the user)
   skills         list | get aven   (the guide for agents)
   access         status | enable | disable | pair | devices | revoke   (remote access for phones)
   telegram       status | setup | pair | unpair | enable | disable | notifications | replies   (the Telegram bot)
@@ -102,6 +102,7 @@ aven board add <title> --kind decision|action|question|follow-up [--body T | --b
     [--duplicate-of ITEM]
 aven board close <item> [--resolution T]
 aven board answer <item> --text T
+aven board dismiss <item>
   The user's board: what only they can decide, answer or do. One per
   project; items of no project have their own. add links the item to your
   chat. A decision or a question marks you as waiting unless
@@ -114,7 +115,9 @@ aven board answer <item> --text T
   item once you have handled it (--resolution: what was decided; default
   the answer). You may close items from your chat, ones handed to you and
   those of agents you started. answer is for the user, and for items of
-  agents you started.
+  agents you started. dismiss is for the user: the item is not needed. An
+  agent that waits for it is told to decide itself, and cannot add that
+  title again.
 `,
 	"access": `aven access status
 aven access enable [--address A] [--port 7420] [--allow-non-tailscale]

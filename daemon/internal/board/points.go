@@ -99,6 +99,10 @@ func (s *Service) filePoint(ctx context.Context, agentID string) error {
 			return err
 		}
 	}
-	_, err = s.Add(ctx, Caller{AgentID: agentID, SessionID: a.GetSessionId(), WorktreeID: a.GetWorktreeId(), reply: reply}, r)
+	c := Caller{AgentID: agentID, SessionID: a.GetSessionId(), WorktreeID: a.GetWorktreeId(), reply: reply}
+	if s.wasDismissed(ctx, c, r.GetTitle()) {
+		return nil
+	}
+	_, err = s.Add(ctx, c, r)
 	return err
 }

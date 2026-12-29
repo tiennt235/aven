@@ -157,6 +157,7 @@ export function day(unixMs: bigint, now: number): string {
 export function closedFacts(i: BoardItem, now: number): string[] {
   const said = i.resolution.trim();
   if (i.mergedInto) return [said, day(i.closedAtUnixMs, now)];
+  if (i.dismissed) return ["Dismissed by you", i.answerToAgentId ? `${i.answerToLabel} decides` : "", day(i.closedAtUnixMs, now)].filter(Boolean);
   const byEvent = i.closedBy === BoardClosedBy.EVENT;
   const verb = i.kind === BoardItemKind.DECISION ? "Decided " : i.kind === BoardItemKind.QUESTION ? "Answered " : "";
   return [

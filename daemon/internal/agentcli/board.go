@@ -112,6 +112,30 @@ func (r *runner) board(ctx context.Context, sub string, args []string) error {
 		}
 		it := f.GetBoardItem()
 		return r.print(it, func(w io.Writer) { fmt.Fprintf(w, "Closed %s %s\n", it.GetId(), it.GetTitle()) })
+	case "dismiss":
+		pos, err := parse(fs, args)
+		if err != nil {
+			return err
+		}
+		id, err := one(pos, "board item")
+		if err != nil {
+			return err
+		}
+		f, err := r.command(ctx, &avenv1.AgentCommandRequest{Command: &avenv1.AgentCommandRequest_DismissBoardItem{DismissBoardItem: &avenv1.DismissBoardItemRequest{ItemId: id}}})
+		if err != nil {
+			return err
+		}
+		it := f.GetBoardItem()
+		return r.print(it, func(w io.Writer) {
+			switch {
+			case !it.GetDismissed():
+				fmt.Fprintf(w, "Already closed: %s %s\n", it.GetId(), it.GetTitle())
+			case it.GetAnswerToAgentId() != "" && !it.GetAnswerSent():
+				fmt.Fprintf(w, "Dismissed %s %s; %s is told to decide\n", it.GetId(), it.GetTitle(), it.GetAnswerToLabel())
+			default:
+				fmt.Fprintf(w, "Dismissed %s %s\n", it.GetId(), it.GetTitle())
+			}
+		})
 	case "answer":
 		text := fs.String("text", "", "")
 		pos, err := parse(fs, args)
@@ -201,7 +225,9 @@ func (r *runner) boardList(ctx context.Context, fs *flag.FlagSet, args []string)
 			if it.GetHandedToAgentId() != "" {
 				fmt.Fprintf(w, "\thanded to %s\n", it.GetHandedToLabel())
 			}
-			if t := it.GetClosedAtUnixMs(); t > 0 {
+			if t := it.GetClosedAtUnixMs(); t > 0 && it.GetDismissed() {
+				fmt.Fprintf(w, "\tdismissed %s\n", time.UnixMilli(t).Format("2006-01-02 15:04"))
+			} else if t > 0 {
 				fmt.Fprintf(w, "\tclosed %s: %s\n", time.UnixMilli(t).Format("2006-01-02 15:04"), indent(it.GetResolution()))
 			} else if it.GetAnswer() != "" {
 				fmt.Fprintf(w, "\tanswered, not closed: %s\n", indent(it.GetAnswer()))

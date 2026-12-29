@@ -128,7 +128,7 @@ func (s *Service) answerMerged(ctx context.Context, it *avenv1.BoardItem, answer
 // awaitsSending: it holds an answer that its agent has not got yet.
 func awaitsSending(it *avenv1.BoardItem) bool {
 	return it.GetAnswer() != "" && !it.GetAnswerSent() && it.GetAnswerToAgentId() != "" &&
-		(it.GetClosedAtUnixMs() == 0 || it.GetMergedInto() != "")
+		(it.GetClosedAtUnixMs() == 0 || it.GetMergedInto() != "" || it.GetDismissed())
 }
 
 // OpenItems are the open items agent a may close itself, oldest first

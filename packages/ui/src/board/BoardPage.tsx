@@ -15,6 +15,7 @@ import { useActivityClock } from "../worktreeActivity.js";
 import { BoardCard, type CardActions } from "./BoardCard.js";
 import { ConfirmDialog, ItemDialog } from "./dialogs.js";
 import { DuplicateGroup } from "./DuplicateGroup.js";
+import { SwipeToDismiss } from "./SwipeToDismiss.js";
 import { blocksName, boardColumns, boardName, DONE, INBOX, isOpen, sameAs, type Column } from "./model.js";
 import "./board.css";
 
@@ -58,6 +59,7 @@ export function BoardPage({
   const [tab, setTab] = useState(INBOX);
   const { busy, error, run } = useAction();
   const scroller = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const shown = columns.some((c) => c.key === tab) ? tab : INBOX;
 
   // Opened from Home: on a phone, the item's own column.
@@ -70,6 +72,28 @@ export function BoardPage({
   const move = async (item: BoardItem, column: string) => {
     await store.boardItem((c) => (column === DONE ? c.closeBoardItem(item.id) : c.updateBoardItem({ itemId: item.id, columnId: column })));
     setSaid(`Moved ${item.title} to ${columns.find((c) => c.key === column)?.name ?? "Inbox"}.`);
+  };
+
+  const dismiss = async (item: BoardItem) => {
+    // The card goes: a keyboard on it moves on to the next one.
+    const slot = document.activeElement?.closest(".board-cards > *");
+    const next = slot?.nextElementSibling ?? slot?.previousElementSibling;
+    const closed = await store.boardItem((c) => c.dismissBoardItem(item.id));
+    if (slot)
+      requestAnimationFrame(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        const card = next?.matches("article, [role=group]") ? next : next?.querySelector("article");
+        ((card?.isConnected ? card : heading.current) as HTMLElement | null)?.focus();
+      });
+    if (!closed.dismissed) return true; // closed by its agent just before
+    onToast({
+      text: "Dismissed",
+      action: {
+        label: "Undo",
+        run: () => void store.boardItem((c) => c.updateBoardItem({ itemId: item.id, columnId: item.columnId })).catch((e: unknown) => onToast({ text: `Could not undo: ${describeError(e)}`, bad: true })),
+      },
+    });
+    return true;
   };
 
   const merge = async (first: BoardItem, others: BoardItem[]) => {
@@ -105,6 +129,7 @@ export function BoardPage({
     columns,
     now,
     move,
+    dismiss,
     onEdit: (item) => setAsking({ kind: "edit", item }),
     onDelete: (item) => setAsking({ kind: "delete", item }),
     onOpenSession,
@@ -170,7 +195,7 @@ export function BoardPage({
               const group = [item, ...same];
               return <DuplicateGroup key={item.id} items={group} actions={actions} focused={group.some((i) => i.id === focus?.itemId) ? focus?.seq : undefined} onMerge={merge} />;
             }
-            return (
+            const card = (
               <BoardCard
                 key={item.id}
                 item={item}
@@ -180,6 +205,13 @@ export function BoardPage({
                 dragging={drag?.item.item.id === item.id}
                 onPress={narrow || !connected ? undefined : press({ item, label: item.title, from: c.key })}
               />
+            );
+            return narrow && isOpen(item) ? (
+              <SwipeToDismiss key={item.id} title={item.title} disabled={!connected} onDismiss={async () => (await run(() => dismiss(item))) ?? false}>
+                {card}
+              </SwipeToDismiss>
+            ) : (
+              card
             );
           })}
           {c.count > 0 ? null : c.key === INBOX && open === 0 ? (
@@ -210,7 +242,9 @@ export function BoardPage({
   return (
     <div className={`board-page ${drag ? "dragging" : ""}`}>
       <header className="board-head">
-        <h1>Board</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          Board
+        </h1>
         <p className="muted">
           {project} · {open === 0 ? "nothing waits on you" : `${open} open, only you can do these`}
         </p>

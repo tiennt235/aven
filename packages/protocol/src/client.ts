@@ -556,6 +556,11 @@ export class AvenClient {
     return this.request({ case: "closeBoardItem", value: { itemId, resolution } }, "boardItem");
   }
 
+  /** The user does not need it: it closes, and an agent waiting for it is told to decide itself. updateBoardItem's columnId undoes it. */
+  dismissBoardItem(itemId: string): Promise<BoardItem> {
+    return this.request({ case: "dismissBoardItem", value: { itemId } }, "boardItem");
+  }
+
   /** Merges an item into the one its duplicateOf names, which this answers with; updateBoardItem's columnId undoes it. */
   mergeBoardItem(itemId: string): Promise<BoardItem> {
     return this.request({ case: "mergeBoardItem", value: { itemId } }, "boardItem");

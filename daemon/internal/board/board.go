@@ -138,6 +138,15 @@ var migrations = []string{
 		item BLOB NOT NULL,
 		reply TEXT NOT NULL
 	)`,
+	// Points the user dismissed, by the agent (or terminal) that raised them
+	// (dismiss.go). A row outlives its item: it goes when the item is
+	// reopened or the agent removed.
+	`CREATE TABLE board_dismissed (
+		asker TEXT NOT NULL,
+		point TEXT NOT NULL,
+		item_id TEXT NOT NULL,
+		PRIMARY KEY (asker, point)
+	)`,
 }
 
 // New migrates the schema and returns the service. Call Start to follow
@@ -156,7 +165,7 @@ func New(ctx context.Context, db *store.DB, bus *events.Bus, opts Options) (*Ser
 		opts.TypingQuiet = 10 * time.Second
 	}
 	s := &Service{db: db, bus: bus, opts: opts, waiting: map[string]bool{}}
-	// Merged items are closed but may still have an answer to pass on.
+	// Merged and dismissed items are closed but may still have an answer to pass on.
 	all, err := s.query(ctx, ``)
 	if err != nil {
 		return nil, err
@@ -198,6 +207,9 @@ func (s *Service) Register(srv *rpc.Server) {
 	})
 	srv.Unary("close_board_item", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return item(s.Close(ctx, Caller{}, f.GetCloseBoardItem()))
+	})
+	srv.Unary("dismiss_board_item", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		return item(s.Dismiss(ctx, Caller{}, f.GetDismissBoardItem().GetItemId()))
 	})
 	srv.Unary("merge_board_item", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		return item(s.Merge(ctx, f.GetMergeBoardItem().GetItemId()))
@@ -469,7 +481,7 @@ func validPriority(p avenv1.BoardPriority) bool {
 
 // Add puts an item on a board. From an agent it is linked to the caller's
 // chat; a title the caller already has open there answers that item, since
-// agents repeat their pending lists.
+// agents repeat their pending lists, and one the user dismissed is refused.
 func (s *Service) Add(ctx context.Context, c Caller, r *avenv1.AddBoardItemRequest) (*avenv1.BoardItem, error) {
 	title, err := line(r.GetTitle(), "the title", maxTitle, true)
 	if err != nil {
@@ -521,6 +533,9 @@ func (s *Service) Add(ctx context.Context, c Caller, r *avenv1.AddBoardItemReque
 		if _, err := s.db.ExecContext(ctx, `DELETE FROM board_points WHERE agent_id = ?`, c.AgentID); err != nil {
 			return nil, err
 		}
+		if s.wasDismissed(ctx, c, title) {
+			return nil, rpc.FailedPrecondition("the user dismissed %q: decide yourself and say what you chose", title)
+		}
 		open, err := s.query(ctx, `WHERE closed_at = 0`)
 		if err != nil {
 			return nil, err
@@ -549,7 +564,7 @@ func (s *Service) Add(ctx context.Context, c Caller, r *avenv1.AddBoardItemReque
 func (s *Service) fromCaller(ctx context.Context, it *avenv1.BoardItem, c Caller, blocksCaller *bool) {
 	src := &avenv1.BoardSource{
 		Kind: avenv1.BoardSourceKind_BOARD_SOURCE_KIND_AGENT_CHAT, Label: "terminal",
-		AgentId: c.AgentID, SessionId: c.SessionID, WorktreeId: c.WorktreeID,
+		AgentId: c.AgentID, SessionId: c.SessionID, WorktreeId: c.WorktreeID, FromReply: c.reply != "",
 	}
 	if c.AgentID != "" {
 		src.Label = s.agentLabel(ctx, c.AgentID)
@@ -665,8 +680,10 @@ func (s *Service) Update(ctx context.Context, r *avenv1.UpdateBoardItemRequest) 
 			if err := s.unmerge(ctx, it); err != nil {
 				return nil, err
 			}
-			// It waits for the user again.
-			it.Answer, it.AnsweredAtUnixMs, it.AnswerSent, it.AnswerToAgentId, it.AnswerToLabel = "", 0, false, "", ""
+			if err := s.undismiss(ctx, it); err != nil {
+				return nil, err
+			}
+			clearAnswer(it) // it waits for the user again
 		}
 	}
 	if err := s.save(ctx, it); err != nil {

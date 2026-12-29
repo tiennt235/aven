@@ -64,10 +64,12 @@ message AgentCommandRequest {
     StopDispatchRequest stop_dispatch = 24;
     // The user's board (board.proto); each answered with board_item. An
     // agent may close items from its own chat, ones handed to it, and those
-    // of agents it started; it may answer only the latter.
+    // of agents it started; it may answer only the latter. Only the user
+    // dismisses.
     AddBoardItemRequest add_board_item = 30;
     CloseBoardItemRequest close_board_item = 31;
     AnswerBoardItemRequest answer_board_item = 32;
+    DismissBoardItemRequest dismiss_board_item = 33;
   }
 }
 

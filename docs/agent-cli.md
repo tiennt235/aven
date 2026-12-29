@@ -77,7 +77,7 @@ terminals it is not on PATH, so call it by path or run `avend cli`.
 | `orchestration check [--wait] [--all]` | replies to the user's messages |
 | `orchestration list [--all]` | every dispatch on the machine |
 | `project list`, `worktree list`, `terminal list`, `terminal read`, `terminal log`, `terminal wait`, `agent list`, `agent status`, `skills` | as in a terminal (`current` has no meaning outside one) |
-| `board list`, `board add`, `board close`, `board answer` | the user's own board; not limited by the switch |
+| `board list`, `board add`, `board close`, `board answer`, `board dismiss` | the user's own board; not limited by the switch |
 | everything else: `worker-start`, `ask`, `worker-done`, `orchestration stop`, `agent start` / `stop`, `terminal send` / `open` / `close`, `worktree create` / `remove`, `project add` | refused: "run this inside an Aven terminal, or use the app" |
 
 The agent's notice says who wrote: `You have 1 orchestration message from
@@ -220,6 +220,7 @@ What waits on the user, not on agents: docs/board.md.
 | `board add` | `<title>` `--kind decision\|action\|question\|follow-up` `--body T` / `--body-file F` `--priority P1\|P2\|P3` `--blocking` / `--not-blocking` `--blocks T` `--project P` / `--no-project` `--duplicate-of ITEM` | linked to the caller's chat; a decision or question marks the caller as waiting unless `--not-blocking`; `--duplicate-of`: the same point as an open item, for the user to merge |
 | `board close` | `<item>` `--resolution T` | items from the caller's chat, handed to it, or of agents it started |
 | `board answer` | `<item>` `--text T` | the user, or for items of agents the caller started |
+| `board dismiss` | `<item>` | the user only: not needed; an agent waiting for it is told to decide itself, and `board add` refuses that title from it afterwards |
 
 ### skills
 `skills list`, `skills get aven` print the guide built into this avend, so
@@ -325,7 +326,8 @@ agent_command(AgentCommandRequest{caller{session_id, agent_id, session_token, us
   create_worktree, remove_worktree, start_agent, stop_agent,
   terminal_send, kill_session, open_terminal, add_project, worker_start, send_message,
   check_messages, list_dispatches, stop_dispatch,
-  add_board_item, close_board_item, answer_board_item }})
+  add_board_item, close_board_item, answer_board_item,
+  dismiss_board_item }})
 ```
 Answered with the existing bodies (`project`, `worktree`, `agent`, `ok`) or the new
 `dispatch`, `dispatch_list`, `orchestration_message`,

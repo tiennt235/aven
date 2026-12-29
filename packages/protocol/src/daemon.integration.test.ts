@@ -1613,6 +1613,12 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     const asked = JSON.parse(execFileSync(bin, ["cli", "board", "add", "Keep the old API?", "--kind", "question", "--json"], { env, encoding: "utf8" })) as { id: string };
     expect((await client.listBoard(project.id)).items.find((i) => i.id === asked.id)).toMatchObject({ source: { kind: BoardSourceKind.AGENT_CHAT, sessionId: term.id }, blocks: "terminal" });
     expect(await client.answerBoardItem(asked.id, "Until v2")).toMatchObject({ resolution: "Until v2", closedBy: BoardClosedBy.USER });
+    // Not needed: closed as dismissed, and the terminal cannot ask it again until it is reopened.
+    const unneeded = JSON.parse(execFileSync(bin, ["cli", "board", "add", "Which logo?", "--kind", "question", "--json"], { env, encoding: "utf8" })) as { id: string };
+    expect(await client.dismissBoardItem(unneeded.id)).toMatchObject({ dismissed: true, closedBy: BoardClosedBy.USER, answerToAgentId: "" });
+    expect(() => execFileSync(bin, ["cli", "board", "add", "Which logo?", "--kind", "question"], { env, stdio: "pipe" })).toThrow(/the user dismissed/);
+    expect(await client.updateBoardItem({ itemId: unneeded.id, columnId: "" })).toMatchObject({ dismissed: false, closedAtUnixMs: 0n });
+    await client.deleteBoardItem(unneeded.id);
     await expect(client.handOffBoardItem(item.id, "agt_missing")).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
 
     // The same point from the terminal, merged into the user's item and taken out again.

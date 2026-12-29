@@ -226,6 +226,8 @@ aven board close itm_123 --resolution "Keep it until v2"
   "Answer from the board to ...") or simply in your chat. Either way, close
   the item yourself once you have acted on it. Also close items that no
   longer matter.
+- "The user dismissed this: decide yourself and say what you chose." means just
+  that: go on with your own choice and do not ask again. The item is closed.
 - An item handed to you ("Handed to you from the board") is your task:
   close it with what was done.
 - The same point is already open from another chat (`aven board list`)? Add

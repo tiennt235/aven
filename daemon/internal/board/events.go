@@ -62,6 +62,7 @@ func (s *Service) run(ctx context.Context, evs <-chan *avenv1.Event) {
 				s.deliverWaiting(ctx, k.AgentUpserted.GetId())
 			case *avenv1.Event_AgentRemoved:
 				s.deliverWaiting(ctx, k.AgentRemoved)
+				s.forgetDismissed(ctx, k.AgentRemoved)
 			}
 		}
 	}

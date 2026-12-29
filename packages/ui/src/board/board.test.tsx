@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentStatus, BoardClosedBy, BoardItemKind, BoardPriority, BoardSourceKind } from "@aven/protocol";
 import { App } from "../App.js";
@@ -144,6 +144,124 @@ describe("Board", () => {
     pick("Reopen");
     await waitFor(() => expect(within(column("Later")).getByRole("article", { name: "Try notifications" })).toBeTruthy());
     expect(d.boardItems.get(mac.id)!.columnId).toBe("col_later");
+  });
+
+  it("dismisses from the menu: the card says so in Done and Reopen brings it back", async () => {
+    const { d, mac } = seeded();
+    start(d);
+    await openBoard();
+    menuOf("Try notifications");
+    pick("Dismiss");
+    await waitFor(() => expect(within(column("Done")).getByRole("article", { name: "Try notifications" }).textContent).toContain("Dismissed by you · today"));
+    expect(d.callsOf("dismissBoardItem")).toMatchObject([{ itemId: mac.id }]);
+    expect(within(card("Try notifications")).queryByRole("button", { name: /^Dismiss/ })).toBeNull();
+    menuOf("Try notifications");
+    pick("Reopen");
+    await waitFor(() => expect(within(column("Inbox")).getByRole("article", { name: "Try notifications" })).toBeTruthy());
+  });
+
+  it("dismisses with the card's ×, moves focus on, stops counting it, and undoes it from the toast", async () => {
+    const { d } = seeded();
+    start(d);
+    await openBoard();
+    expect(sidebar().innerHTML).toContain("Needs you: 1 board item");
+    const x = within(card("Approve the mock?")).getByRole("button", { name: "Dismiss Approve the mock?" });
+    x.focus();
+    fireEvent.click(x);
+    await waitFor(() => expect(within(column("Done")).getByRole("article", { name: "Approve the mock?" }).textContent).toContain("Dismissed by you · orchestrator decides · today"));
+    await waitFor(() => expect(document.activeElement).toBe(card("Try notifications")));
+    expect(sidebar().innerHTML).not.toContain("Needs you: 1 board item");
+    const toast = screen.getByText("Dismissed").closest<HTMLElement>(".toast")!;
+    fireEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(within(column("Inbox")).getByRole("article", { name: "Approve the mock?" })).toBeTruthy());
+    expect(within(card("Approve the mock?")).getByText("Blocks orchestrator")).toBeTruthy();
+  });
+
+  it("says on the card when a dismiss fails", async () => {
+    const { d } = seeded();
+    d.failing.add("dismissBoardItem");
+    start(d);
+    await openBoard();
+    fireEvent.click(within(card("Try notifications")).getByRole("button", { name: "Dismiss Try notifications" }));
+    expect((await within(card("Try notifications")).findByRole("alert")).textContent).toContain("daemon busy");
+    expect(screen.queryByText("Dismissed")).toBeNull();
+  });
+
+  describe("on a phone", () => {
+    const wide = window.matchMedia;
+    beforeEach(() => {
+      window.matchMedia = ((q: string) => ({ ...wide(q), matches: q.includes("max-width") })) as typeof window.matchMedia;
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(360);
+    });
+    afterEach(() => {
+      window.matchMedia = wide;
+      vi.restoreAllMocks();
+    });
+    async function phoneBoard() {
+      const s = seeded();
+      start(s.d);
+      fireEvent.click(await within(main()).findByRole("button", { name: "Open board: aven, 3 items" }));
+      await within(main()).findByRole("article", { name: "Try notifications" });
+      return s;
+    }
+    /** A finger from x 300 by the steps given, on the card's title. */
+    const swipe = (title: string, steps: [number, number][], up = true) => {
+      const el = within(card(title)).getByRole("heading");
+      const at = (x: number, y: number) => ({ pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 300 + x, clientY: 100 + y });
+      fireEvent.pointerDown(el, at(0, 0));
+      for (const [x, y] of steps) fireEvent.pointerMove(el, at(x, y));
+      if (up) fireEvent.pointerUp(el, at(...steps.at(-1)!));
+    };
+    const revealed = (title: string) => within(main()).queryByRole("button", { name: `Dismiss ${title}` });
+
+    it("shows Dismiss on a short swipe left, and puts the card back on a tap", async () => {
+      const { d } = await phoneBoard();
+      expect(revealed("Try notifications")).toBeNull(); // no × either
+      swipe("Try notifications", [[-10, 0], [-80, 4]]);
+      expect(revealed("Try notifications")).toBeTruthy();
+      fireEvent.click(within(card("Try notifications")).getByRole("button", { name: "Mark done" })); // the click of the swipe itself
+      fireEvent.pointerDown(card("Try notifications"), { pointerId: 2, pointerType: "touch", isPrimary: true });
+      fireEvent.click(within(card("Try notifications")).getByRole("button", { name: "Mark done" }));
+      expect(revealed("Try notifications")).toBeNull();
+      expect(d.callsOf("closeBoardItem")).toHaveLength(0);
+
+      swipe("Try notifications", [[-10, 0], [-80, 4]]);
+      fireEvent.click(revealed("Try notifications")!);
+      await waitFor(() => expect(within(main()).queryByRole("article", { name: "Try notifications" })).toBeNull());
+      expect(d.callsOf("dismissBoardItem")).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(card("Try notifications")).toBeTruthy());
+      expect(revealed("Try notifications")).toBeNull();
+    });
+
+    it("dismisses on a long swipe, not on a scroll or a swipe taken back, and comes back when it fails", async () => {
+      const { d } = await phoneBoard();
+      swipe("Try notifications", [[-4, 12], [-200, 20]]);
+      swipe("Try notifications", [[-10, 0], [-250, 0], [-20, 0]]);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(d.callsOf("dismissBoardItem")).toHaveLength(0);
+      expect(revealed("Try notifications")).toBeNull();
+
+      d.failing.add("dismissBoardItem");
+      swipe("Try notifications", [[-10, 0], [-250, 0]]);
+      expect((await within(main()).findByRole("alert")).textContent).toContain("daemon busy");
+      await waitFor(() => expect(revealed("Try notifications")).toBeNull());
+      d.failing.delete("dismissBoardItem");
+      const before = d.callsOf("dismissBoardItem").length;
+      swipe("Try notifications", [[-10, 0], [-250, 0]]);
+      // On its way out nothing stops it or sends it twice.
+      fireEvent.pointerDown(card("Approve the mock?"), { pointerId: 2, pointerType: "touch", isPrimary: true });
+      fireEvent.click(revealed("Try notifications")!);
+      await waitFor(() => expect(within(main()).queryByRole("article", { name: "Try notifications" })).toBeNull());
+      expect(d.callsOf("dismissBoardItem")).toHaveLength(before + 1);
+    });
+
+    it("has Dismiss in the card's menu", async () => {
+      const { d } = await phoneBoard();
+      menuOf("Try notifications");
+      pick("Dismiss");
+      await waitFor(() => expect(d.callsOf("dismissBoardItem")).toHaveLength(1));
+    });
   });
 
   it("drags a card to another column", async () => {

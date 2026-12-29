@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Ellipsis, GripVertical } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Ellipsis, GripVertical, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AgentStatus, BoardSourceKind, type BoardItem, type BoardPriority, type BoardSource } from "@aven/protocol";
 import { Icon, ICON } from "../icons.js";
@@ -37,6 +37,8 @@ export interface CardActions {
   now: number;
   /** Moves the item to a column key (Done closes it, any other opens it again) and says so. */
   move: (item: BoardItem, column: string) => Promise<unknown>;
+  /** Closes the item as not needed, with an undo. */
+  dismiss: (item: BoardItem) => Promise<unknown>;
   onEdit: (item: BoardItem) => void;
   onDelete: (item: BoardItem) => void;
   onOpenSession: (worktreeId: string, sessionId: string) => void;
@@ -76,6 +78,7 @@ export function BoardCard({
   /** Just opened from Home: ringed until focus leaves the card. */
   const [found, setFound] = useState(false);
   const titleId = useId();
+  const dismissId = useId();
 
   const open = isOpen(item);
   const waits = waitsOnUser(item);
@@ -139,7 +142,7 @@ export function BoardCard({
     <article
       ref={root}
       tabIndex={-1}
-      className={`board-card ${waits ? "waits" : ""} ${open ? "" : "closed"} ${dragging ? "dragging" : ""} ${onPress ? "draggable" : ""} ${found ? "found" : ""}`}
+      className={`board-card ${waits ? "waits" : ""} ${open ? "" : "closed"} ${item.dismissed ? "dismissed" : ""} ${dragging ? "dragging" : ""} ${onPress ? "draggable" : ""} ${found ? "found" : ""}`}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFound(false)}
       aria-labelledby={titleId}
       aria-busy={busy || undefined}
@@ -167,7 +170,7 @@ export function BoardCard({
         </p>
       ) : null}
       <h3 id={titleId}>
-        {open ? <ItemIcon item={item} /> : <Icon icon={Check} size={ICON.sm} />}
+        {open ? <ItemIcon item={item} /> : <Icon icon={item.dismissed ? X : Check} size={ICON.sm} />}
         <span>{item.title}</span>
       </h3>
       {open && item.body ? (
@@ -290,6 +293,18 @@ export function BoardCard({
           {error}
         </p>
       ) : null}
+      {open && !narrow ? (
+        <IconButton
+          id={dismissId}
+          icon={X}
+          iconSize={ICON.sm}
+          label="Dismiss"
+          className="board-dismiss"
+          aria-labelledby={`${dismissId} ${titleId}`}
+          disabled={!connected || busy}
+          onClick={() => void run(() => actions.dismiss(item))}
+        />
+      ) : null}
       <IconButton
         ref={more}
         icon={Ellipsis}
@@ -341,6 +356,9 @@ export function BoardCard({
                   </MenuItem>
                   <MenuItem disabled={!connected} onClick={() => act(() => actions.move(item, DONE))}>
                     Mark done
+                  </MenuItem>
+                  <MenuItem disabled={!connected} title="Not needed. An agent waiting for it is told to decide itself" onClick={() => act(() => actions.dismiss(item))}>
+                    Dismiss
                   </MenuItem>
                 </>
               ) : (
@@ -394,7 +412,7 @@ export function BoardCard({
 const MENU_W = 220;
 /** As .board-menu's max-height, wide and on phones. */
 const MENU_H = 296;
-const PHONE_MENU_H = 352;
+const PHONE_MENU_H = 392;
 const menuNames: Record<MenuPage, string> = { root: "Item actions", priority: "Priority", move: "Move to", chat: "Send to a chat" };
 
 /** Where an item came from: the asking agent's chat, or the pull request. */

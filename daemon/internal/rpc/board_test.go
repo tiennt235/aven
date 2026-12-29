@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -665,5 +666,200 @@ func TestBoardFilesPoints(t *testing.T) {
 	on = true
 	if got := items(s); len(got) != 2 {
 		t.Fatalf("filed though off: %v", got)
+	}
+}
+
+func (f *boardFixture) dismiss(id string) *avenv1.ServerFrame {
+	return f.c.Call(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_DismissBoardItem{DismissBoardItem: &avenv1.DismissBoardItemRequest{ItemId: id}}})
+}
+
+const dismissedText = "The user dismissed this: decide yourself and say what you chose."
+
+// clocked is a running service on the fixture's database whose clock the
+// test moves on.
+func (f *boardFixture) clocked() (s *board.Service, forward func(time.Duration)) {
+	f.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	f.t.Cleanup(cancel)
+	var ahead atomic.Int64
+	s, err := board.New(ctx, f.db, f.bus, board.Options{Agents: f.ag, Projects: f.proj, Terminals: f.chat, Chat: f.chat, GitHub: boardGitHub{},
+		Now:         func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) },
+		PointsAfter: func(context.Context) (time.Duration, bool) { return 15 * time.Minute, true }})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	s.Start(ctx)
+	return s, func(d time.Duration) { ahead.Add(int64(d)) }
+}
+
+// An item no agent waits for: only the board changes, and Reopen brings it
+// back.
+func TestBoardDismiss(t *testing.T) {
+	a, who := asker("agt_1")
+	f := newBoard(t, a)
+	mine := f.add(&avenv1.AddBoardItemRequest{ProjectId: "prj_1", Title: "Try it"})
+	got := f.ok(f.dismiss(mine.Id)).GetBoardItem()
+	if !got.Dismissed || got.ClosedAtUnixMs == 0 || got.ClosedBy != avenv1.BoardClosedBy_BOARD_CLOSED_BY_USER || got.Resolution != "Dismissed" || got.Answer != "" {
+		t.Fatalf("dismissed = %v", got)
+	}
+	if got = f.ok(f.update(&avenv1.UpdateBoardItemRequest{ItemId: mine.Id, ColumnId: proto.String("")})).GetBoardItem(); got.Dismissed || got.ClosedAtUnixMs != 0 || got.Resolution != "" {
+		t.Fatalf("reopened = %v", got)
+	}
+	// Already done: it stays as it was.
+	f.ok(f.closeItem(mine.Id, "works"))
+	if got = f.ok(f.dismiss(mine.Id)).GetBoardItem(); got.Dismissed || got.Resolution != "works" {
+		t.Fatalf("dismissed a closed item = %v", got)
+	}
+	f.code(f.dismiss("itm_nope"), avenv1.ErrorCode_ERROR_CODE_NOT_FOUND)
+
+	todo, err := f.s.Add(context.Background(), who, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: action, Title: "Try the build"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Dismiss(context.Background(), who, todo.Id); err == nil {
+		t.Fatal("an agent dismissed an item")
+	}
+	if got = f.ok(f.dismiss(todo.Id)).GetBoardItem(); got.AnswerToAgentId != "" {
+		t.Fatalf("an agent that does not wait is told: %v", got)
+	}
+}
+
+// The agent that waits is told once, not before Undo had its time.
+func TestBoardDismissTellsAgent(t *testing.T) {
+	a, who := asker("agt_1")
+	b, whoB := asker("agt_2")
+	f := newBoard(t, a, b)
+	s, forward := f.clocked()
+	ctx := context.Background()
+	add := func(c board.Caller, title, dup string) *avenv1.BoardItem {
+		t.Helper()
+		it, err := s.Add(ctx, c, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: decision, Title: title, DuplicateOf: dup})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return it
+	}
+	it := add(who, "Approve it?", "")
+	dup := add(whoB, "Is it ok?", it.Id)
+	if _, err := s.Merge(ctx, dup.Id); err != nil {
+		t.Fatal(err)
+	}
+	dismiss := func() {
+		t.Helper()
+		if got, err := s.Dismiss(ctx, board.Caller{}, it.Id); err != nil || got.AnswerToLabel != "web-gzip" || got.AnswerSent {
+			t.Fatalf("dismissed = %v, %v", got, err)
+		}
+		f.ag.set(f.bus, a) // tries what waits for the agent
+		f.ag.set(f.bus, b)
+	}
+
+	// Undone in time: no agent hears of it, and both wait again.
+	dismiss()
+	if _, err := s.Update(ctx, &avenv1.UpdateBoardItemRequest{ItemId: it.Id, ColumnId: proto.String("")}); err != nil {
+		t.Fatal(err)
+	}
+	forward(time.Minute)
+	f.ag.set(f.bus, a)
+	f.ag.set(f.bus, b)
+	time.Sleep(100 * time.Millisecond)
+	if sent := f.chat.took(); len(sent) != 0 {
+		t.Fatalf("told after the undo: %q", sent)
+	}
+	if got := f.byID(dup.Id); got.Answer != "" || got.MergedInto != it.Id {
+		t.Fatalf("merged one after the undo = %v", got)
+	}
+
+	dismiss()
+	time.Sleep(100 * time.Millisecond)
+	if sent := f.chat.took(); len(sent) != 0 {
+		t.Fatalf("told at once: %q", sent)
+	}
+	forward(time.Minute)
+	f.ag.set(f.bus, a)
+	f.ag.set(f.bus, b)
+	f.until("both are told", func() bool { return f.byID(it.Id).AnswerSent && f.byID(dup.Id).AnswerSent })
+	sent := strings.Join(f.chat.took(), "\n---\n")
+	if strings.Count(sent, dismissedText) != 2 || !strings.Contains(sent, `agt_1: Answer from the board to "Approve it?"`) || !strings.Contains(sent, "agt_2: ") || strings.Contains(sent, "aven board close") {
+		t.Fatalf("sent = %s", sent)
+	}
+	if got := f.byID(it.Id); !got.Dismissed || got.ClosedAtUnixMs == 0 {
+		t.Fatalf("after telling = %v", got)
+	}
+
+	// One that has its answer waits no longer.
+	answered := add(who, "Which name?", "")
+	if _, err := s.Answer(ctx, board.Caller{}, &avenv1.AnswerBoardItemRequest{ItemId: answered.Id, Text: "aven"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Dismiss(ctx, board.Caller{}, answered.Id); err != nil || got.Answer != "aven" || got.AnswerToAgentId != "" {
+		t.Fatalf("dismissed an answered one = %v, %v", got, err)
+	}
+}
+
+// A dismissed point is not filed again, also once it left Done; reopening it
+// lifts that.
+func TestBoardDismissStaysDismissed(t *testing.T) {
+	a, who := asker("agt_1")
+	b, whoB := asker("agt_2")
+	f := newBoard(t, a, b)
+	s, forward := f.clocked()
+	ctx := context.Background()
+	note := func(kind avenv1.BoardItemKind, title string) []*avenv1.BoardItem {
+		t.Helper()
+		s.NotePoint(ctx, "agt_1", &avenv1.AddBoardItemRequest{Kind: kind, Title: title}, "x")
+		forward(time.Hour)
+		s.FilePoints(ctx)
+		var open []*avenv1.BoardItem
+		for _, it := range f.list(proto.String("prj_1")).Items {
+			if it.ClosedAtUnixMs == 0 {
+				open = append(open, it)
+			}
+		}
+		return open
+	}
+	// "I need the log from you": filed as an action, but the agent waits.
+	got := note(action, "Please send me the log.")
+	if len(got) != 1 || !got[0].Source.FromReply || got[0].Blocks != "" {
+		t.Fatalf("filed = %v", got)
+	}
+	it, err := s.Dismiss(ctx, board.Caller{}, got[0].Id)
+	if err != nil || it.AnswerToAgentId != "agt_1" {
+		t.Fatalf("dismissed = %v, %v", it, err)
+	}
+	if got = note(action, "please send me the log"); len(got) != 0 {
+		t.Fatalf("filed again: %v", got)
+	}
+	if _, err := s.Add(ctx, who, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: action, Title: "Please send me the log", DuplicateOf: it.Id}); err == nil || !strings.Contains(err.Error(), "decide yourself") {
+		t.Fatalf("added again: %v", err)
+	}
+	// Another point, and another agent's, are their own.
+	if got = note(action, "Please send me the config."); len(got) != 1 {
+		t.Fatalf("another point: %v", got)
+	}
+	if _, err := s.Add(ctx, whoB, &avenv1.AddBoardItemRequest{ProjectId: "prj_1", Kind: action, Title: "Please send me the log"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.Update(ctx, &avenv1.UpdateBoardItemRequest{ItemId: it.Id, ColumnId: proto.String("")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Close(ctx, board.Caller{}, &avenv1.CloseBoardItemRequest{ItemId: it.Id}); err != nil {
+		t.Fatal(err)
+	}
+	if got = note(action, "Please send me the log."); len(got) != 3 {
+		t.Fatalf("not filed after reopening and closing: %v", got)
+	}
+	for _, x := range got {
+		if x.Source.AgentId == "agt_1" {
+			if _, err := s.Dismiss(ctx, board.Caller{}, x.Id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := s.ClearHistory(ctx, "prj_1"); err != nil {
+		t.Fatal(err)
+	}
+	if got = note(action, "Please send me the log."); len(got) != 1 {
+		t.Fatalf("filed again after clearing: %v", got)
 	}
 }

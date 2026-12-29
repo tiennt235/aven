@@ -223,6 +223,8 @@ func describe(req *avenv1.AgentCommandRequest) (name, target string) {
 		return "close_board_item", cmd.CloseBoardItem.GetItemId()
 	case *avenv1.AgentCommandRequest_AnswerBoardItem:
 		return "answer_board_item", cmd.AnswerBoardItem.GetItemId()
+	case *avenv1.AgentCommandRequest_DismissBoardItem:
+		return "dismiss_board_item", cmd.DismissBoardItem.GetItemId()
 	}
 	return "unknown", ""
 }
@@ -409,7 +411,8 @@ func (s *Service) command(ctx context.Context, c *caller, req *avenv1.AgentComma
 // other command.
 func (s *Service) boardCommand(ctx context.Context, c *caller, req *avenv1.AgentCommandRequest) (f *avenv1.ServerFrame, ok bool, err error) {
 	switch req.GetCommand().(type) {
-	case *avenv1.AgentCommandRequest_AddBoardItem, *avenv1.AgentCommandRequest_CloseBoardItem, *avenv1.AgentCommandRequest_AnswerBoardItem:
+	case *avenv1.AgentCommandRequest_AddBoardItem, *avenv1.AgentCommandRequest_CloseBoardItem, *avenv1.AgentCommandRequest_AnswerBoardItem,
+		*avenv1.AgentCommandRequest_DismissBoardItem:
 	default:
 		return nil, false, nil
 	}
@@ -436,6 +439,8 @@ func (s *Service) boardCommand(ctx context.Context, c *caller, req *avenv1.Agent
 		it, err = s.opts.Board.Close(ctx, who, cmd.CloseBoardItem)
 	case *avenv1.AgentCommandRequest_AnswerBoardItem:
 		it, err = s.opts.Board.Answer(ctx, who, cmd.AnswerBoardItem)
+	case *avenv1.AgentCommandRequest_DismissBoardItem:
+		it, err = s.opts.Board.Dismiss(ctx, who, cmd.DismissBoardItem.GetItemId())
 	}
 	if err != nil {
 		return nil, true, err

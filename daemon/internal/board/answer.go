@@ -116,6 +116,9 @@ func AnswerText(it *avenv1.BoardItem) string {
 	if it.GetMergedInto() != "" {
 		return fmt.Sprintf("Answer from the board to %q (%s, merged into %s; it needs no closing):\n%s", it.GetTitle(), it.GetId(), it.GetMergedInto(), it.GetAnswer())
 	}
+	if it.GetDismissed() {
+		return fmt.Sprintf("Answer from the board to %q (%s; it needs no closing):\n%s", it.GetTitle(), it.GetId(), it.GetAnswer())
+	}
 	return fmt.Sprintf("Answer from the board to %q (%s):\n%s\n\nOnce handled, run: aven board close %s", it.GetTitle(), it.GetId(), it.GetAnswer(), it.GetId())
 }
 
@@ -129,8 +132,11 @@ func (s *Service) deliver(ctx context.Context, id string) {
 	if err != nil || !awaitsSending(it) {
 		return
 	}
+	if it.GetAnswer() == DismissedText && s.nowMs()-it.GetAnsweredAtUnixMs() < dismissHold.Milliseconds() {
+		return // the user may still undo it
+	}
 	a := s.running(ctx, it.GetAnswerToAgentId())
-	if a == nil && it.GetMergedInto() != "" {
+	if a == nil && it.GetClosedAtUnixMs() > 0 {
 		s.mu.Lock()
 		delete(s.waiting, id)
 		s.mu.Unlock()

@@ -53,6 +53,8 @@ message BoardSource {
   // The newest chat message when the item was added (ChatMessage.index).
   optional uint32 message_index = 6;
   string url = 7;
+  // Aven filed it from a reply that left the user something.
+  bool from_reply = 8;
 }
 
 // An item merged into another (merge_board_item).
@@ -125,6 +127,10 @@ message BoardItem {
   string merged_into = 26;
   // The items merged into this one: their chats wait for its answer too.
   repeated BoardMerged merged = 27;
+  // Set on a closed item the user did not need (dismiss_board_item);
+  // closed_by is the user. answer_to_* and answer_sent say which waiting
+  // agent is told, and whether it was.
+  bool dismissed = 28;
 }
 
 // A column the user named. Inbox and Done are fixed and not listed.
@@ -198,6 +204,14 @@ message CloseBoardItemRequest {
   string item_id = 1;
   // Default: the user's answer, if there is one.
   string resolution = 2;
+}
+
+// Answered with board_item, closed with dismissed set. An agent that waits
+// for the item is told to decide itself, after a few seconds in which
+// reopening the item (update_board_item) takes it back. The same agent
+// cannot add an item of that title again until the item is reopened.
+message DismissBoardItemRequest {
+  string item_id = 1;
 }
 
 // Answered with board_item: the item its duplicate_of names, which keeps

@@ -421,6 +421,7 @@ type AgentCommandRequest struct {
 	//	*AgentCommandRequest_AddBoardItem
 	//	*AgentCommandRequest_CloseBoardItem
 	//	*AgentCommandRequest_AnswerBoardItem
+	//	*AgentCommandRequest_DismissBoardItem
 	Command       isAgentCommandRequest_Command `protobuf_oneof:"command"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -614,6 +615,15 @@ func (x *AgentCommandRequest) GetAnswerBoardItem() *AnswerBoardItemRequest {
 	return nil
 }
 
+func (x *AgentCommandRequest) GetDismissBoardItem() *DismissBoardItemRequest {
+	if x != nil {
+		if x, ok := x.Command.(*AgentCommandRequest_DismissBoardItem); ok {
+			return x.DismissBoardItem
+		}
+	}
+	return nil
+}
+
 type isAgentCommandRequest_Command interface {
 	isAgentCommandRequest_Command()
 }
@@ -687,7 +697,8 @@ type AgentCommandRequest_StopDispatch struct {
 type AgentCommandRequest_AddBoardItem struct {
 	// The user's board (board.proto); each answered with board_item. An
 	// agent may close items from its own chat, ones handed to it, and those
-	// of agents it started; it may answer only the latter.
+	// of agents it started; it may answer only the latter. Only the user
+	// dismisses.
 	AddBoardItem *AddBoardItemRequest `protobuf:"bytes,30,opt,name=add_board_item,json=addBoardItem,proto3,oneof"`
 }
 
@@ -697,6 +708,10 @@ type AgentCommandRequest_CloseBoardItem struct {
 
 type AgentCommandRequest_AnswerBoardItem struct {
 	AnswerBoardItem *AnswerBoardItemRequest `protobuf:"bytes,32,opt,name=answer_board_item,json=answerBoardItem,proto3,oneof"`
+}
+
+type AgentCommandRequest_DismissBoardItem struct {
+	DismissBoardItem *DismissBoardItemRequest `protobuf:"bytes,33,opt,name=dismiss_board_item,json=dismissBoardItem,proto3,oneof"`
 }
 
 func (*AgentCommandRequest_CreateWorktree) isAgentCommandRequest_Command() {}
@@ -730,6 +745,8 @@ func (*AgentCommandRequest_AddBoardItem) isAgentCommandRequest_Command() {}
 func (*AgentCommandRequest_CloseBoardItem) isAgentCommandRequest_Command() {}
 
 func (*AgentCommandRequest_AnswerBoardItem) isAgentCommandRequest_Command() {}
+
+func (*AgentCommandRequest_DismissBoardItem) isAgentCommandRequest_Command() {}
 
 // remove_worktree for agents: never the caller's own worktree; without
 // force, not one with uncommitted changes or a branch not merged into the
@@ -2473,7 +2490,7 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12#\n" +
 	"\rsession_token\x18\x03 \x01(\tR\fsessionToken\x12\x12\n" +
-	"\x04user\x18\x04 \x01(\bR\x04user\"\x9c\t\n" +
+	"\x04user\x18\x04 \x01(\bR\x04user\"\xee\t\n" +
 	"\x13AgentCommandRequest\x12,\n" +
 	"\x06caller\x18\x01 \x01(\v2\x14.aven.v1.AgentCallerR\x06caller\x12I\n" +
 	"\x0fcreate_worktree\x18\n" +
@@ -2495,7 +2512,8 @@ const file_aven_v1_orchestration_proto_rawDesc = "" +
 	"\rstop_dispatch\x18\x18 \x01(\v2\x1c.aven.v1.StopDispatchRequestH\x00R\fstopDispatch\x12D\n" +
 	"\x0eadd_board_item\x18\x1e \x01(\v2\x1c.aven.v1.AddBoardItemRequestH\x00R\faddBoardItem\x12J\n" +
 	"\x10close_board_item\x18\x1f \x01(\v2\x1e.aven.v1.CloseBoardItemRequestH\x00R\x0ecloseBoardItem\x12M\n" +
-	"\x11answer_board_item\x18  \x01(\v2\x1f.aven.v1.AnswerBoardItemRequestH\x00R\x0fanswerBoardItemB\t\n" +
+	"\x11answer_board_item\x18  \x01(\v2\x1f.aven.v1.AnswerBoardItemRequestH\x00R\x0fanswerBoardItem\x12P\n" +
+	"\x12dismiss_board_item\x18! \x01(\v2 .aven.v1.DismissBoardItemRequestH\x00R\x10dismissBoardItemB\t\n" +
 	"\acommand\"q\n" +
 	"\x13AgentRemoveWorktree\x12\x1f\n" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
@@ -2736,6 +2754,7 @@ var file_aven_v1_orchestration_proto_goTypes = []any{
 	(*AddBoardItemRequest)(nil),                  // 36: aven.v1.AddBoardItemRequest
 	(*CloseBoardItemRequest)(nil),                // 37: aven.v1.CloseBoardItemRequest
 	(*AnswerBoardItemRequest)(nil),               // 38: aven.v1.AnswerBoardItemRequest
+	(*DismissBoardItemRequest)(nil),              // 39: aven.v1.DismissBoardItemRequest
 }
 var file_aven_v1_orchestration_proto_depIdxs = []int32{
 	5,  // 0: aven.v1.AgentCommandRequest.caller:type_name -> aven.v1.AgentCaller
@@ -2755,23 +2774,24 @@ var file_aven_v1_orchestration_proto_depIdxs = []int32{
 	36, // 14: aven.v1.AgentCommandRequest.add_board_item:type_name -> aven.v1.AddBoardItemRequest
 	37, // 15: aven.v1.AgentCommandRequest.close_board_item:type_name -> aven.v1.CloseBoardItemRequest
 	38, // 16: aven.v1.AgentCommandRequest.answer_board_item:type_name -> aven.v1.AnswerBoardItemRequest
-	0,  // 17: aven.v1.Dispatch.status:type_name -> aven.v1.DispatchStatus
-	11, // 18: aven.v1.DispatchList.dispatches:type_name -> aven.v1.Dispatch
-	1,  // 19: aven.v1.OrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
-	15, // 20: aven.v1.OrchestrationMessageList.messages:type_name -> aven.v1.OrchestrationMessage
-	1,  // 21: aven.v1.SendOrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
-	2,  // 22: aven.v1.AgentSkillState.target:type_name -> aven.v1.AgentSkillTarget
-	25, // 23: aven.v1.AgentSkills.targets:type_name -> aven.v1.AgentSkillState
-	2,  // 24: aven.v1.InstallAgentSkillRequest.target:type_name -> aven.v1.AgentSkillTarget
-	3,  // 25: aven.v1.Interaction.source:type_name -> aven.v1.InteractionSource
-	4,  // 26: aven.v1.Interaction.verb:type_name -> aven.v1.InteractionVerb
-	1,  // 27: aven.v1.Interaction.message_type:type_name -> aven.v1.OrchestrationMessageType
-	28, // 28: aven.v1.InteractionList.interactions:type_name -> aven.v1.Interaction
-	29, // [29:29] is the sub-list for method output_type
-	29, // [29:29] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	39, // 17: aven.v1.AgentCommandRequest.dismiss_board_item:type_name -> aven.v1.DismissBoardItemRequest
+	0,  // 18: aven.v1.Dispatch.status:type_name -> aven.v1.DispatchStatus
+	11, // 19: aven.v1.DispatchList.dispatches:type_name -> aven.v1.Dispatch
+	1,  // 20: aven.v1.OrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
+	15, // 21: aven.v1.OrchestrationMessageList.messages:type_name -> aven.v1.OrchestrationMessage
+	1,  // 22: aven.v1.SendOrchestrationMessage.type:type_name -> aven.v1.OrchestrationMessageType
+	2,  // 23: aven.v1.AgentSkillState.target:type_name -> aven.v1.AgentSkillTarget
+	25, // 24: aven.v1.AgentSkills.targets:type_name -> aven.v1.AgentSkillState
+	2,  // 25: aven.v1.InstallAgentSkillRequest.target:type_name -> aven.v1.AgentSkillTarget
+	3,  // 26: aven.v1.Interaction.source:type_name -> aven.v1.InteractionSource
+	4,  // 27: aven.v1.Interaction.verb:type_name -> aven.v1.InteractionVerb
+	1,  // 28: aven.v1.Interaction.message_type:type_name -> aven.v1.OrchestrationMessageType
+	28, // 29: aven.v1.InteractionList.interactions:type_name -> aven.v1.Interaction
+	30, // [30:30] is the sub-list for method output_type
+	30, // [30:30] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_aven_v1_orchestration_proto_init() }
@@ -2800,6 +2820,7 @@ func file_aven_v1_orchestration_proto_init() {
 		(*AgentCommandRequest_AddBoardItem)(nil),
 		(*AgentCommandRequest_CloseBoardItem)(nil),
 		(*AgentCommandRequest_AnswerBoardItem)(nil),
+		(*AgentCommandRequest_DismissBoardItem)(nil),
 	}
 	file_aven_v1_orchestration_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}

@@ -188,8 +188,8 @@ type AgentProfile struct {
 	// Set: decides the agent's permissions, and permission_mode and
 	// skip_permissions are ignored. Unset: as before (see the enum).
 	Permission AgentPermission `protobuf:"varint,17,opt,name=permission,proto3,enum=aven.v1.AgentPermission" json:"permission,omitempty"`
-	// Skills given to this agent only, by name: Aven's own (aven-cli,
-	// orchestration) or a folder in ~/.aven/skills. Claude Code loads them
+	// Skills given to this agent only, by name: Aven's own (aven;
+	// the older aven-cli and orchestration read as aven) or a folder in ~/.aven/skills. Claude Code loads them
 	// from a per-agent plugin dir (--plugin-dir); other kinds ignore them.
 	Skills []string `protobuf:"bytes,18,rep,name=skills,proto3" json:"skills,omitempty"`
 	// Keep a persistent memory file (memory_path): its contents go into the

@@ -40,6 +40,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/runcmd"
 	"github.com/tiennt235/aven/daemon/internal/sessions"
 	"github.com/tiennt235/aven/daemon/internal/shellenv"
+	"github.com/tiennt235/aven/daemon/internal/skills"
 	"github.com/tiennt235/aven/daemon/internal/stats"
 	"github.com/tiennt235/aven/daemon/internal/store"
 	"github.com/tiennt235/aven/daemon/internal/telegram"
@@ -519,6 +520,15 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 		return err == nil && st.GetAllowAgentActions()
 	})
 	go orch.Run(ctx)
+	// Skills the user installed get this build's text. A daemon with its own
+	// AVEN_HOME (tests, a second build) leaves the user's files alone.
+	if os.Getenv("AVEN_HOME") == "" {
+		if wrote, err := skills.Refresh(skills.DirsFromEnv(home)); err != nil {
+			log.Warn("agent skills not refreshed", "err", err)
+		} else if len(wrote) > 0 {
+			log.Info("agent skills refreshed", "paths", wrote)
+		}
+	}
 
 	web, webFallback := resolveWebDir(*webDir, *binaryDir, dataDir, o.remote, version.Version)
 	mach, err := machines.New(ctx, db, bus, machines.Options{BinaryDir: *binaryDir, Version: version.Version, WebDir: web, Log: log})

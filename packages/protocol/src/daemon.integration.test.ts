@@ -294,11 +294,11 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
       { name: "scout", kind: "claude-code", soul: "You are calm.", permission: AgentPermission.ACCEPT_EDITS, skills: ["orchestration"], memory: true },
       { create: true },
     );
-    expect(saved).toMatchObject({ soul: "You are calm.", permission: AgentPermission.ACCEPT_EDITS, skills: ["orchestration"], memory: true });
+    expect(saved).toMatchObject({ soul: "You are calm.", permission: AgentPermission.ACCEPT_EDITS, skills: ["aven"], memory: true });
     expect(saved.memoryPath).toBe(join(dir, "home", "profiles", "memory", "scout", "MEMORY.md"));
 
     const choices = await client.listSkillChoices();
-    expect(choices.skills.filter((s) => s.source === SkillSource.AVEN).map((s) => s.name)).toEqual(["aven-cli", "orchestration"]);
+    expect(choices.skills.filter((s) => s.source === SkillSource.AVEN).map((s) => s.name)).toEqual(["aven"]);
     expect(choices.libraryDir).toBe(join(dir, "home", "skills"));
 
     expect((await client.getAgentMemory("scout")).content).toBe("");
@@ -1556,7 +1556,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     ]);
     const after = await client.installAgentSkill(AgentSkillTarget.CLAUDE_CODE);
     expect(after.targets[0]?.installed).toBe(true);
-    expect(readFileSync(join(dir, "claude", "skills", "aven-cli", "SKILL.md"), "utf8")).toContain("aven skills get aven-cli");
+    expect(readFileSync(join(dir, "claude", "skills", "aven", "SKILL.md"), "utf8")).toContain("aven skills get aven");
     expect((await client.installAgentSkill(AgentSkillTarget.CLAUDE_CODE, true)).targets[0]?.installed).toBe(false);
   });
 

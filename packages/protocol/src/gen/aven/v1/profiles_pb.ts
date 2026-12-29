@@ -134,8 +134,8 @@ export type AgentProfile = Message<"aven.v1.AgentProfile"> & {
   permission: AgentPermission;
 
   /**
-   * Skills given to this agent only, by name: Aven's own (aven-cli,
-   * orchestration) or a folder in ~/.aven/skills. Claude Code loads them
+   * Skills given to this agent only, by name: Aven's own (aven;
+   * the older aven-cli and orchestration read as aven) or a folder in ~/.aven/skills. Claude Code loads them
    * from a per-agent plugin dir (--plugin-dir); other kinds ignore them.
    *
    * @generated from field: repeated string skills = 18;

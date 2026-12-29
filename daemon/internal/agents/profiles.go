@@ -18,6 +18,7 @@ import (
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/rpc"
+	"github.com/tiennt235/aven/daemon/internal/skills"
 )
 
 var (
@@ -97,7 +98,7 @@ func (f *profileFile) proto(path string) *avenv1.AgentProfile {
 		AllowedTools: f.AllowedTools, DisallowedTools: f.DisallowedTools,
 		PermissionMode: f.PermissionMode, ExtraArgs: f.ExtraArgs, Env: f.Env,
 		NewWorktree: f.NewWorktree, Path: path, SkipPermissions: f.SkipPermissions,
-		Soul: f.Soul, Skills: f.Skills, Memory: f.Memory,
+		Soul: f.Soul, Skills: skills.CurrentNames(f.Skills), Memory: f.Memory,
 	}
 	if len(f.McpServers) > 0 {
 		p.McpServers = map[string]*avenv1.McpServer{}
@@ -115,7 +116,7 @@ func fileOf(p *avenv1.AgentProfile) *profileFile {
 		AllowedTools: p.GetAllowedTools(), DisallowedTools: p.GetDisallowedTools(),
 		PermissionMode: p.GetPermissionMode(), ExtraArgs: p.GetExtraArgs(), Env: p.GetEnv(),
 		NewWorktree: p.GetNewWorktree(), SkipPermissions: p.SkipPermissions,
-		Soul: p.GetSoul(), Permission: permissionNames[p.GetPermission()], Skills: p.GetSkills(), Memory: p.GetMemory(),
+		Soul: p.GetSoul(), Permission: permissionNames[p.GetPermission()], Skills: skills.CurrentNames(p.GetSkills()), Memory: p.GetMemory(),
 	}
 	if len(p.GetMcpServers()) > 0 {
 		f.McpServers = map[string]mcpServerFile{}

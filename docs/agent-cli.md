@@ -119,7 +119,7 @@ agent id (its terminal), or `current`.
 | Command | Flags | Result |
 |---|---|---|
 | `worktree list` | `--project P` | worktrees (all projects when omitted) |
-| `worktree create` | `--project P` (default: caller's project) `--name N` (required) `--branch B` (default N) `--base REF` (default project base) `--no-setup` | Worktree; runs the project's setup like the app unless `--no-setup` |
+| `worktree create` | `--project P` (default: caller's project) `--name N` (required) `--branch B` (default N) `--base REF` (default project base) `--no-setup` | Worktree; runs the project's setup like the app unless `--no-setup`. Without `--json` a second line says that no agent runs there and how to start one (`worker-start --worktree ...`) |
 | `worktree remove` | `<sel>` `--force` `--delete-branch` | refuses, even with `--force`, the main checkout, the caller's own worktree, its coordinator's worktree, and a worktree with an open terminal or a running agent (the user closes those in Aven); without `--force` also one with uncommitted changes or a branch not merged into the project base |
 
 ### terminal
@@ -222,8 +222,9 @@ What waits on the user, not on agents: docs/board.md.
 | `board answer` | `<item>` `--text T` | the user, or for items of agents the caller started |
 
 ### skills
-`skills list`, `skills get aven-cli|orchestration` print the guides built
-into this avend, so the text always matches the binary.
+`skills list`, `skills get aven` print the guide built into this avend, so
+the text always matches the binary. The older names `aven-cli` and
+`orchestration` print the same guide.
 
 ### access
 `access status|enable|disable|pair|devices|revoke`: remote access for the
@@ -524,11 +525,10 @@ agent, status, Stop) under its row.
 
 `install_agent_skill` writes, only when the user clicks it in Settings ›
 Agents:
-- Claude Code: `~/.claude/skills/aven-cli/SKILL.md` and
-  `~/.claude/skills/aven-orchestration/SKILL.md`, short stubs that say to run
-  `aven skills get <name>`. Refuses to overwrite a SKILL.md Aven did not
-  write (no Aven marker line); both files are checked before either is
-  written, so a refusal changes nothing.
+- Claude Code: `~/.claude/skills/aven/SKILL.md`, a short stub that says to
+  run `aven skills get aven`. Refuses to overwrite a SKILL.md Aven did not
+  write (no Aven marker line). Install and remove also delete the two skills
+  it replaced, `aven-cli` and `aven-orchestration`, if they carry the marker.
 - Codex: a block between `<!-- aven:begin -->` and `<!-- aven:end -->` in
   `~/.codex/AGENTS.md` (created if missing); the rest of the file is kept
   byte for byte. When Aven creates the file, the block records it
@@ -537,6 +537,17 @@ Agents:
   user's file, whitespace-only or not, stays.
 - A symlinked target (dotfiles) is followed: the link's target is written
   and the link stays. A link that does not resolve is refused.
+
+`get_agent_skills` reports a skill from another build, or the two older
+skills, as `outdated`; Settings then offers **Update**. When the daemon
+starts (also after an upgrade) it updates outdated skills itself, and never
+installs one that is missing. A daemon with `AVEN_HOME` set skips this.
+Agent profiles that name an older skill read as `aven`.
+
+The stub's description says which work calls for the skill (work in another
+repo or worktree, splitting work, handing a task to another agent), because
+an agent decides from it alone whether to read the guide.
+
 Nothing else is written; agents are the user's CLIs, no model API calls.
 
 ## Agent sandboxes and permissions

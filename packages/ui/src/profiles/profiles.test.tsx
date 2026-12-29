@@ -112,8 +112,7 @@ class FakeProfiles implements ProfilesClient, StartWithProfileClient {
   skillChoices = create(SkillChoiceListSchema, {
     libraryDir: "/home/u/.aven/skills",
     skills: [
-      { name: "aven-cli", description: "The aven command.", source: SkillSource.AVEN },
-      { name: "orchestration", description: "Worker agents.", source: SkillSource.AVEN },
+      { name: "aven", description: "The aven command.", source: SkillSource.AVEN },
       { name: "go-style", description: "House rules for Go.", source: SkillSource.LIBRARY, path: "/home/u/.aven/skills/go-style" },
       { name: "pdf", description: "PDF files.", source: SkillSource.CLAUDE_USER, path: "/home/u/.claude/skills/pdf" },
     ],
@@ -545,13 +544,13 @@ describe("Template sections", () => {
     const c = new FakeProfiles("reviewer");
     const form = await openReviewer(c);
     const list = await within(form).findByRole("list", { name: "Skills to give" });
-    expect(within(list).getAllByRole("checkbox")).toHaveLength(3);
+    expect(within(list).getAllByRole("checkbox")).toHaveLength(2);
     fireEvent.click(within(list).getByRole("checkbox", { name: /go-style/ }));
-    fireEvent.click(within(list).getByRole("checkbox", { name: /orchestration/ }));
+    fireEvent.click(within(list).getByRole("checkbox", { name: /^aven/ }));
     expect(within(form).getByText(/Claude Code also loads 1 skill by itself/)).toBeTruthy();
     fireEvent.click(saveButton());
     await waitFor(() => expect(c.saved).toHaveLength(1));
-    expect(c.saved[0]!.skills).toEqual(["go-style", "orchestration"]);
+    expect(c.saved[0]!.skills).toEqual(["go-style", "aven"]);
   });
 
   it("keeps a skill the machine lacks listed with a warning until removed", async () => {

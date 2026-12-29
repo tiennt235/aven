@@ -15,14 +15,14 @@ const codex = avenv1.AgentSkillTarget_AGENT_SKILL_TARGET_CODEX
 func TestClaudeInstallAndRemove(t *testing.T) {
 	home := t.TempDir()
 	d := Dirs{Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex")}
-	if st := State(d).Targets[0]; st.Installed || len(st.Paths) != 2 {
+	if st := State(d).Targets[0]; st.Installed || len(st.Paths) != 1 {
 		t.Fatalf("state = %v", st)
 	}
 	if err := Install(d, claude, false); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(d.Claude, "skills", "aven-orchestration", "SKILL.md"))
-	if err != nil || !strings.HasPrefix(string(b), "---\nname: aven-orchestration\n") || !strings.Contains(string(b), "aven skills get orchestration") {
+	b, err := os.ReadFile(filepath.Join(d.Claude, "skills", "aven", "SKILL.md"))
+	if err != nil || !strings.HasPrefix(string(b), "---\nname: aven\n") || !strings.Contains(string(b), "aven skills get aven`") {
 		t.Fatalf("stub = %q %v", b, err)
 	}
 	if !State(d).Targets[0].Installed {
@@ -34,12 +34,12 @@ func TestClaudeInstallAndRemove(t *testing.T) {
 	if err := Install(d, claude, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(d.Claude, "skills", "aven-cli")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(d.Claude, "skills", "aven")); !os.IsNotExist(err) {
 		t.Fatalf("skill dir left: %v", err)
 	}
 
 	// A SKILL.md Aven did not write is never replaced or removed.
-	mine := filepath.Join(d.Claude, "skills", "aven-cli", "SKILL.md")
+	mine := filepath.Join(d.Claude, "skills", "aven", "SKILL.md")
 	os.MkdirAll(filepath.Dir(mine), 0o755)
 	os.WriteFile(mine, []byte("my own"), 0o644)
 	if err := Install(d, claude, false); err == nil {
@@ -160,17 +160,131 @@ func TestCodexFollowsSymlinkAndKeepsUserFiles(t *testing.T) {
 	}
 }
 
-func TestClaudeChecksBothSkillsBeforeWriting(t *testing.T) {
+func writeFile(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// The description decides whether an agent loads the guide: valid front
+// matter, short, the same in both stubs, naming the situations.
+func TestStubDescription(t *testing.T) {
+	s, _ := Get("aven")
+	got := frontMatter([]byte(claudeStub(s))).Description
+	if agent := frontMatter([]byte(AgentStub(s))).Description; got != agent {
+		t.Errorf("installed %q, per-agent %q", got, agent)
+	}
+	if len(got) > 400 {
+		t.Errorf("%d characters", len(got))
+	}
+	for _, w := range []string{"AVEN_SESSION_ID", "worktrees", "board", "another repo or worktree", "spawn a worktree", "parallelizing", "Codex", "result back"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("%q lacks %q", got, w)
+		}
+	}
+}
+
+func TestOldNames(t *testing.T) {
+	for _, n := range []string{"aven-cli", "orchestration", "aven-orchestration"} {
+		if s, ok := Get(n); !ok || s.Name != "aven" {
+			t.Errorf("Get(%q) = %q %v", n, s.Name, ok)
+		}
+	}
+	if _, ok := Get("nope"); ok {
+		t.Error("Get(nope) found a guide")
+	}
+	if got := CurrentNames([]string{"orchestration", "pdf", "aven-cli"}); strings.Join(got, ",") != "aven,pdf" {
+		t.Errorf("CurrentNames = %q", got)
+	}
+}
+
+// Install, remove and Refresh take the two older stubs away, and only the
+// ones Aven wrote.
+func TestOldClaudeSkillsAreReplaced(t *testing.T) {
+	for name, act := range map[string]func(Dirs) error{
+		"install": func(d Dirs) error { return Install(d, claude, false) },
+		"remove":  func(d Dirs) error { return Install(d, claude, true) },
+		"refresh": func(d Dirs) error { _, err := Refresh(d); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			d := Dirs{Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex")}
+			cli := filepath.Join(d.Claude, "skills", "aven-cli", "SKILL.md")
+			orch := filepath.Join(d.Claude, "skills", "aven-orchestration", "SKILL.md")
+			writeFile(t, cli, "the user's own")
+			writeFile(t, orch, "---\nname: aven-orchestration\n---\n"+marker+"\n")
+			if st := State(d).Targets[0]; st.Installed || !st.Outdated || st.Conflict != "" {
+				t.Fatalf("state = %v", st)
+			}
+			if err := act(d); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Dir(orch)); !os.IsNotExist(err) {
+				t.Fatalf("old skill left: %v", err)
+			}
+			if got := readFile(t, cli); got != "the user's own" {
+				t.Fatalf("user's skill = %q", got)
+			}
+			if st := State(d).Targets[0]; st.Installed != (name != "remove") || st.Outdated {
+				t.Fatalf("state after = %v", st)
+			}
+		})
+	}
+}
+
+func TestRefresh(t *testing.T) {
 	home := t.TempDir()
 	d := Dirs{Claude: filepath.Join(home, ".claude"), Codex: filepath.Join(home, ".codex")}
-	paths := claudePaths(d)
-	// The second SKILL.md is the user's: the first must not be written.
-	os.MkdirAll(filepath.Dir(paths[1]), 0o755)
-	os.WriteFile(paths[1], []byte("mine"), 0o644)
-	if err := Install(d, claude, false); err == nil {
-		t.Fatal("installed over a user's SKILL.md")
+	refresh := func(want ...string) {
+		t.Helper()
+		wrote, err := Refresh(d)
+		if err != nil || strings.Join(wrote, ",") != strings.Join(want, ",") {
+			t.Fatalf("refresh wrote %q %v, want %q", wrote, err, want)
+		}
 	}
-	if _, err := os.Stat(paths[0]); !os.IsNotExist(err) {
-		t.Fatalf("first SKILL.md written before the conflict: %v", err)
+	refresh() // nothing installed: nothing appears
+	if ents, _ := os.ReadDir(home); len(ents) != 0 {
+		t.Fatalf("refresh installed %v", ents)
+	}
+
+	// Another build's stub and block, the block between the user's text.
+	stub, agents := claudePath(d), codexPath(d)
+	writeFile(t, stub, "---\nname: aven\ndescription: Old.\n---\n"+marker+"\n")
+	writeFile(t, agents, "# Mine\n\n"+codexBegin+"\n"+marker+"\n"+codexCreated+"\nold\n"+codexEnd+"\n\n# After\n")
+	for _, st := range State(d).Targets {
+		if st.Installed || !st.Outdated {
+			t.Fatalf("state = %v", st)
+		}
+	}
+	refresh(stub, agents)
+	if got := readFile(t, stub); got != string(claudeText()) {
+		t.Fatalf("stub = %q", got)
+	}
+	if got := readFile(t, agents); got != "# Mine\n\n"+codexBlock(true)+"\n# After\n" {
+		t.Fatalf("AGENTS.md = %q", got)
+	}
+	refresh() // up to date: no write
+
+	// The user's own aven skill: kept, and the old stub stays with it.
+	old := filepath.Join(d.Claude, "skills", "aven-cli", "SKILL.md")
+	writeFile(t, stub, "my own")
+	writeFile(t, old, marker)
+	writeFile(t, agents, "# Mine\n")
+	refresh()
+	if readFile(t, stub) != "my own" || readFile(t, old) != marker {
+		t.Fatal("refresh changed files despite the conflict")
 	}
 }

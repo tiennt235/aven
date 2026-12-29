@@ -219,7 +219,7 @@ export class FakeDaemon {
   orchestration: OrchestrationSettings = create(OrchestrationSettingsSchema, { allowAgentActions: true, minFreeMemoryBytes: BigInt(2 * 1024 ** 3), maxDepth: 2 });
   agentSkills: AgentSkills = create(AgentSkillsSchema, {
     targets: [
-      { target: AgentSkillTarget.CLAUDE_CODE, paths: ["/home/dev/.claude/skills/aven-cli/SKILL.md", "/home/dev/.claude/skills/aven-orchestration/SKILL.md"] },
+      { target: AgentSkillTarget.CLAUDE_CODE, paths: ["/home/dev/.claude/skills/aven/SKILL.md"] },
       { target: AgentSkillTarget.CODEX, paths: ["/home/dev/.codex/AGENTS.md"] },
     ],
   });
@@ -1573,7 +1573,7 @@ export class FakeDaemon {
       case "installAgentSkill": {
         const { target, remove } = x.value;
         this.agentSkills = create(AgentSkillsSchema, {
-          targets: this.agentSkills.targets.map((t) => (t.target === target ? { ...t, installed: !remove } : t)),
+          targets: this.agentSkills.targets.map((t) => (t.target === target ? { ...t, installed: !remove, outdated: false } : t)),
         });
         return { case: "agentSkills", value: this.agentSkills };
       }
@@ -1958,8 +1958,7 @@ export class FakeDaemon {
       }
       case "listSkillChoices": {
         const skills = [
-          { name: "aven-cli", description: "Worktrees, terminals and agents in Aven through the aven command.", source: SkillSource.AVEN },
-          { name: "orchestration", description: "Start worker agents in Aven worktrees, message them and get their results back.", source: SkillSource.AVEN },
+          { name: "aven", description: "Projects, worktrees, terminals, agents and the user's board in Aven, through the aven command.", source: SkillSource.AVEN },
           ...this.librarySkills.map((s) => ({ ...s, source: SkillSource.LIBRARY, path: `/home/dev/.aven/skills/${s.name}` })),
           ...this.claudeSkills.map((s) => ({ ...s, source: SkillSource.CLAUDE_USER, path: `/home/dev/.claude/skills/${s.name}` })),
         ];

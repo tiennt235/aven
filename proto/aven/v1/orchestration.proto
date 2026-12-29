@@ -271,7 +271,7 @@ message OrchestrationSettings {
 
 enum AgentSkillTarget {
   AGENT_SKILL_TARGET_UNSPECIFIED = 0;
-  // ~/.claude/skills/aven-cli and aven-orchestration (SKILL.md stubs).
+  // ~/.claude/skills/aven (a SKILL.md stub).
   AGENT_SKILL_TARGET_CLAUDE_CODE = 1;
   // A marked block in ~/.codex/AGENTS.md.
   AGENT_SKILL_TARGET_CODEX = 2;
@@ -281,11 +281,16 @@ message GetAgentSkillsRequest {}
 
 message AgentSkillState {
   AgentSkillTarget target = 1;
+  // This build's text is installed.
   bool installed = 2;
   // Files Aven writes for this target.
   repeated string paths = 3;
   // Why install would be refused, e.g. a SKILL.md Aven did not write.
   string conflict = 4;
+  // Aven's text from another build is installed, or the two skills that
+  // "aven" replaced (aven-cli, aven-orchestration): installing updates it.
+  // installed is false then, so older clients offer Install.
+  bool outdated = 5;
 }
 
 message AgentSkills {

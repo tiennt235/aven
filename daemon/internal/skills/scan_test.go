@@ -35,7 +35,7 @@ func TestScan(t *testing.T) {
 		t.Fatal("missing dir: want none")
 	}
 	s, _ := Get("orchestration")
-	if stub := AgentStub(s); !strings.HasPrefix(stub, "---\nname: aven-orchestration\n") || strings.Contains(stub, marker) {
+	if stub := AgentStub(s); !strings.HasPrefix(stub, "---\nname: aven\n") || strings.Contains(stub, marker) {
 		t.Fatalf("stub = %s", stub)
 	}
 }

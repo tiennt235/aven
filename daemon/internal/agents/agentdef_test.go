@@ -22,7 +22,7 @@ func TestAgentFieldsRoundTrip(t *testing.T) {
 	p := &avenv1.AgentProfile{
 		Name: "scout", Kind: KindClaudeCode, Soul: "You are calm.\n\nYou value small diffs.",
 		Permission: avenv1.AgentPermission_AGENT_PERMISSION_ACCEPT_EDITS,
-		Skills:     []string{"orchestration", "pdf-tools"}, Memory: true,
+		Skills:     []string{"aven", "pdf-tools"}, Memory: true,
 		McpServers: map[string]*avenv1.McpServer{"docs": {Url: "https://x/mcp", Disabled: true}},
 	}
 	saved, err := f.svc.SaveProfile(p, true)
@@ -219,9 +219,13 @@ func TestSkillsPlugin(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(lib, "SKILL.md"), []byte("---\nname: pdf-tools\ndescription: Reads PDFs.\n---\nUse pdftotext.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p := &avenv1.AgentProfile{Name: "scout", Kind: KindClaudeCode, Skills: []string{"orchestration", "pdf-tools", "missing"}}
+	p := &avenv1.AgentProfile{Name: "scout", Kind: KindClaudeCode, Skills: []string{"aven-cli", "orchestration", "pdf-tools", "missing"}}
 	if _, err := f.svc.SaveProfile(p, true); err != nil {
 		t.Fatal(err)
+	}
+	// The two skills "aven" replaced read as "aven".
+	if got, err := f.svc.Profile("scout"); err != nil || !slices.Equal(got.Skills, []string{"aven", "pdf-tools", "missing"}) {
+		t.Fatalf("skills = %v, %v", got, err)
 	}
 	a, err := f.svc.Start(context.Background(), &avenv1.StartAgentRequest{WorktreeId: "wt_1", Profile: "scout"})
 	if err != nil {
@@ -232,8 +236,8 @@ func TestSkillsPlugin(t *testing.T) {
 	if i := slices.Index(o.Argv, "--plugin-dir"); i < 0 || o.Argv[i+1] != root {
 		t.Fatalf("argv = %q", o.Argv)
 	}
-	stub, err := os.ReadFile(filepath.Join(root, "skills", "aven-orchestration", "SKILL.md"))
-	if err != nil || !strings.Contains(string(stub), "aven skills get orchestration") {
+	stub, err := os.ReadFile(filepath.Join(root, "skills", "aven", "SKILL.md"))
+	if err != nil || !strings.Contains(string(stub), "aven skills get aven") {
 		t.Fatalf("stub = %s, %v", stub, err)
 	}
 	if b, err := os.ReadFile(filepath.Join(root, "skills", "pdf-tools", "SKILL.md")); err != nil || !strings.Contains(string(b), "pdftotext") {
@@ -285,9 +289,9 @@ func TestSkillAndMemoryHandlers(t *testing.T) {
 	for _, s := range list.GetSkills() {
 		got = append(got, s.GetSource().String()+":"+s.GetName())
 	}
-	want := []string{"SKILL_SOURCE_AVEN:aven-cli", "SKILL_SOURCE_AVEN:orchestration", "SKILL_SOURCE_LIBRARY:pdf-tools", "SKILL_SOURCE_CLAUDE_USER:user-skill", "SKILL_SOURCE_PROJECT:proj-skill"}
-	if !slices.Equal(got, want) || list.GetLibraryDir() != filepath.Join(f.data, "skills") || list.GetSkills()[2].GetDescription() != "pdf-tools does it." ||
-		list.GetSkills()[4].GetProjectPath() != filepath.Join(home, "proj") {
+	want := []string{"SKILL_SOURCE_AVEN:aven", "SKILL_SOURCE_LIBRARY:pdf-tools", "SKILL_SOURCE_CLAUDE_USER:user-skill", "SKILL_SOURCE_PROJECT:proj-skill"}
+	if !slices.Equal(got, want) || list.GetLibraryDir() != filepath.Join(f.data, "skills") || list.GetSkills()[1].GetDescription() != "pdf-tools does it." ||
+		list.GetSkills()[3].GetProjectPath() != filepath.Join(home, "proj") {
 		t.Fatalf("choices = %q\n%v", got, list)
 	}
 

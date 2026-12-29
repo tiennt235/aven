@@ -33,7 +33,7 @@ func (s *Service) skillsPlugin(p *avenv1.AgentProfile, agentDir string, l *launc
 	n := 0
 	for _, name := range p.GetSkills() {
 		if sk, ok := skills.Get(name); ok {
-			l.files[filepath.Join(root, "skills", skills.DirName(sk), "SKILL.md")] = skills.AgentStub(sk)
+			l.files[filepath.Join(root, "skills", sk.Name, "SKILL.md")] = skills.AgentStub(sk)
 			n++
 			continue
 		}

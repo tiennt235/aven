@@ -27,13 +27,16 @@ func TestHelpAndSkills(t *testing.T) {
 	if code, out, _ := run(t, "terminal", "--help"); code != 0 || !strings.Contains(out, "aven terminal wait") || !strings.Contains(out, "aven terminal open") {
 		t.Fatalf("terminal help: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "skills", "get", "orchestration"); code != 0 || !strings.HasPrefix(out, "# Aven orchestration") {
+	if code, out, _ := run(t, "skills", "get", "orchestration"); code != 0 || !strings.HasPrefix(out, "# Aven\n") {
 		t.Fatalf("skills get: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "skills", "get", "aven-cli"); code != 0 || !strings.HasPrefix(out, "# Aven CLI") {
+	if code, out, _ := run(t, "skills", "get", "aven-cli"); code != 0 || !strings.HasPrefix(out, "# Aven\n") {
 		t.Fatalf("skills get: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "skills"); code != 0 || !strings.Contains(out, "aven-cli\t") {
+	if code, out, _ := run(t, "skills", "get", "aven"); code != 0 || !strings.HasPrefix(out, "# Aven\n") || !strings.Contains(out, "worker-start") {
+		t.Fatalf("skills get: %d %q", code, out)
+	}
+	if code, out, _ := run(t, "skills"); code != 0 || !strings.Contains(out, "aven\t") {
 		t.Fatalf("skills: %d %q", code, out)
 	}
 }

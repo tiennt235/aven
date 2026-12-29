@@ -51,6 +51,16 @@ func TestProjectListAndAdd(t *testing.T) {
 		t.Fatalf("no path: %d %q", code, errOut)
 	}
 
+	// worktree create says that no agent runs there, in text only.
+	hint := "\nNo agent runs here. To give it one: aven orchestration worker-start --worktree receipt --project kbp --task-title T --spec-file F\n"
+	if code, out, errOut := e.aven(env, "worktree", "create", "--name", "receipt", "--project", "kbp"); code != 0 || !strings.HasPrefix(out, "Created wt_") || !strings.HasSuffix(out, hint) {
+		t.Fatalf("worktree create: %d %q %q", code, out, errOut)
+	}
+	var wt avenv1.Worktree
+	if code, out, errOut := e.aven(env, "worktree", "create", "--name", "receipt-2", "--project", "kbp", "--json"); code != 0 || protoJSON([]byte(out), &wt) != nil || wt.GetBranch() != "receipt-2" || strings.Contains(out, "No agent runs here") {
+		t.Fatalf("worktree create --json: %d %q %q", code, out, errOut)
+	}
+
 	// Refused with the switch off; list still works, also outside Aven.
 	if _, err := e.orch.SetSettings(e.ctx, &avenv1.SetOrchestrationSettingsRequest{AllowAgentActions: proto.Bool(false)}); err != nil {
 		t.Fatal(err)

@@ -196,6 +196,8 @@ type session struct {
 	// closing: CloseWhenExited asked for the session to be forgotten
 	// once it has exited, whatever its exit code.
 	closing bool
+	// kept: KeepWhenExited asked for it to stay instead.
+	kept bool
 
 	// Hand-off (handoff.go). frozen: the reader and writer are parked and
 	// run holds an exit it sees; thawed is closed when Thaw or Detach ends
@@ -466,7 +468,7 @@ func (s *session) run() {
 	// Published under s.mu: a client that sees the exit (Get, Watch) can
 	// count on the event already being out.
 	s.m.publishUpsertIfLive(s, proto.Clone(s.info).(*avenv1.Session))
-	closes := s.closing || s.info.AutoClose && code == 0
+	closes := !s.kept && (s.closing || s.info.AutoClose && code == 0)
 	s.mu.Unlock()
 	close(s.done)
 	if closes {
@@ -485,11 +487,28 @@ func (m *Manager) CloseWhenExited(id string) error {
 		return err
 	}
 	s.mu.Lock()
-	s.closing = true
+	s.closing, s.kept = true, false
 	exited := s.exited
 	s.mu.Unlock()
 	if exited {
 		m.forgetLater(s)
+	}
+	return nil
+}
+
+// KeepWhenExited marks the session as closed on purpose (ended_by CLOSED)
+// but keeps it once it has exited, whatever its exit code and auto_close:
+// another agent stopped the agent in it, and its tab stays for the user.
+// A CloseWhenExited, before or after, wins.
+func (m *Manager) KeepWhenExited(id string) error {
+	s, err := m.get(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closing && !s.exited {
+		s.closing, s.kept = true, true
 	}
 	return nil
 }

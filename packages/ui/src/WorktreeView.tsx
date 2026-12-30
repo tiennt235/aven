@@ -24,6 +24,7 @@ import { StartAgentForm } from "./create/QuickCreate.js";
 import { AgentTabLabel, agentTabFacts } from "./agents/AgentTabLabel.js";
 import { KindIcon } from "./kinds/kindIcons.js";
 import { RestartActions, agentEnded } from "./agents/Restart.js";
+import { StoppedBy, stoppedByAgent } from "./agents/StoppedBy.js";
 import { NoSetupHint, SetupWaitBanners } from "./create/SetupBanners.js";
 import { NewTabButton } from "./kinds/NewTabButton.js";
 import type { Store, StoreState } from "./store.js";
@@ -535,7 +536,7 @@ export function WorktreeView({
             </>
           )}
           {isStopping ? <span className="tab-status">stopping…</span> : null}
-          {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
+          {exited ? <span className="tab-status">{stoppedByAgent(agent) ? "stopped" : `exited ${s.exitCode}`}</span> : null}
           {unseen.has(k) ? <span className="tab-new-mark" aria-hidden /> : null}
         </button>
         <button
@@ -744,7 +745,12 @@ export function WorktreeView({
           </>
         ) : null}
 
-        {agent && (ended || (bannerDetail(agent) && !chatOn(s))) ? (
+        {agent && s && ended && stoppedByAgent(agent) ? (
+          <div className="agent-banner ended stopped">
+            <StoppedBy agent={agent} state={state} />
+            <RestartActions agent={agent} busy={!connected || action.busy} onRestart={(resume) => void restart(agent, resume)} onClose={() => requestClose([s])} />
+          </div>
+        ) : agent && (ended || (bannerDetail(agent) && !chatOn(s))) ? (
           <div className={`agent-banner ${agent.status === AgentStatus.ERROR ? "error" : ""} ${ended ? "ended" : ""}`}>
             <StatusBadge status={agent.status} />
             <span className="grow">{bannerDetail(agent)}</span>
@@ -1032,7 +1038,8 @@ function useArrivals(
  * Tabs that close without this window closing them: a terminal or agent an
  * agent opened that ended cleanly (Session.autoClose), or any session
  * someone closed or stopped on purpose elsewhere (endedBy CLOSED: an agent
- * through `aven`, another device). The daemon forgets the session, so the
+ * closing its own through `aven`, another device; an agent another agent
+ * stopped keeps its tab, see StoppedBy). The daemon forgets the session, so the
  * tab simply leaves the layout and its group collapses; this adds one
  * polite announcement, and keyboard focus that was in the closed pane
  * moves to the tab in front of the focused group instead of falling to

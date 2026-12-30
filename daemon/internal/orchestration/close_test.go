@@ -117,10 +117,22 @@ func TestCloseOwnership(t *testing.T) {
 	if !f.stoppedHas(grand.GetAgentId()) || !f.stoppedHas(child.GetAgentId()) {
 		t.Fatal("child agents not stopped")
 	}
-	// They close by themselves anyway: their tabs go once they exit.
-	for _, id := range []string{childTerm.GetId(), grandTerm.GetId(), grand.GetSessionId(), child.GetSessionId()} {
+	// The terminals' tabs go once they exit; the agents' stay, with who
+	// stopped them, and a second close does not take them away.
+	for _, id := range []string{childTerm.GetId(), grandTerm.GetId()} {
 		if !f.closingHas(id) {
 			t.Errorf("%s not closed on exit", id)
+		}
+	}
+	for _, a := range []*avenv1.AgentCaller{grand, child} {
+		if f.closingHas(a.GetSessionId()) || f.ag.stoppedBy[a.GetAgentId()] != "agt_coord" {
+			t.Errorf("%s: closing %v, stopped by %q", a.GetAgentId(), f.terms.closing, f.ag.stoppedBy[a.GetAgentId()])
+		}
+		if _, err := f.cmd(t, coord, closeTerm(a.GetSessionId())); err == nil || !strings.Contains(err.Error(), "its tab stays") {
+			t.Errorf("closing a stopped agent's tab: %v", err)
+		}
+		if f.closingHas(a.GetSessionId()) || f.killedHas(a.GetSessionId()) {
+			t.Errorf("%s's tab was closed", a.GetAgentId())
 		}
 	}
 }
@@ -227,6 +239,9 @@ func TestStopDispatchOwnership(t *testing.T) {
 	if got.GetStatus() != avenv1.DispatchStatus_DISPATCH_STATUS_STOPPED || !f.stoppedHas(worker.GetAgentId()) {
 		t.Fatalf("coordinator stop: %v", got)
 	}
+	if f.closingHas(worker.GetSessionId()) || f.ag.stoppedBy[worker.GetAgentId()] != "agt_coord" {
+		t.Fatalf("the stopped worker's tab: closing %v stopped by %v", f.terms.closing, f.ag.stoppedBy)
+	}
 
 	// A worker that stops itself before worker-done: STOPPED, then it ends.
 	d2, w2 := f.startWorker(t, coord, "Task two")
@@ -238,4 +253,7 @@ func TestStopDispatchOwnership(t *testing.T) {
 		t.Fatal("worker stopped before its reply")
 	}
 	eventually(t, "worker self stop", func() bool { return f.stoppedHas(w2.GetAgentId()) })
+	if !f.closingHas(w2.GetSessionId()) || f.ag.stoppedBy[w2.GetAgentId()] != "" {
+		t.Fatal("a worker that stopped itself keeps its tab")
+	}
 }

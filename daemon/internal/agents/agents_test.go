@@ -29,6 +29,7 @@ type fakeTerms struct {
 	killed  []string
 	forgot  []string
 	closing []string
+	kept    []string
 	failErr error
 	ids     map[string]bool // every session created
 }
@@ -42,7 +43,7 @@ func (f *fakeTerms) Get(id string) (*avenv1.Session, error) {
 		return nil, sessions.ErrNotFound
 	}
 	ses := &avenv1.Session{Id: id}
-	if slices.Contains(f.closing, id) {
+	if slices.Contains(f.closing, id) || slices.Contains(f.kept, id) {
 		ses.EndedBy = avenv1.SessionEndReason_SESSION_END_REASON_CLOSED
 	}
 	return ses, nil
@@ -52,6 +53,13 @@ func (f *fakeTerms) CloseWhenExited(id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.closing = append(f.closing, id)
+	return nil
+}
+
+func (f *fakeTerms) KeepWhenExited(id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.kept = append(f.kept, id)
 	return nil
 }
 
@@ -432,6 +440,40 @@ func TestExitAndStop(t *testing.T) {
 	}
 	if err := f.svc.Stop(ctx, "agt_missing"); err == nil {
 		t.Fatal("stop unknown agent: want error")
+	}
+}
+
+// StopBy records which agent stopped it and keeps its session; a restart
+// clears that, and the user's Stop never sets it.
+func TestStopBy(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	sleep := &avenv1.StartAgentRequest{WorktreeId: "wt", Kind: KindShell, Argv: []string{"sleep", "100"}}
+	a := f.start(t, sleep)
+	if err := f.svc.StopBy(ctx, a.Id, "agt_coord"); err != nil {
+		t.Fatal(err)
+	}
+	got := f.waitStatus(t, a.Id, avenv1.AgentStatus_AGENT_STATUS_DONE)
+	if got.StoppedByAgentId != "agt_coord" || got.StoppedAtUnixMs == 0 || !got.EndedOnPurpose || got.StatusDetail != "stopped" {
+		t.Fatalf("stopped by an agent: %v", got)
+	}
+	if !slices.Contains(f.terms.kept, a.SessionId) || slices.Contains(f.terms.closing, a.SessionId) {
+		t.Fatalf("kept %v closing %v", f.terms.kept, f.terms.closing)
+	}
+	again, err := f.svc.Restart(ctx, &avenv1.RestartAgentRequest{AgentId: a.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.StoppedByAgentId != "" || again.StoppedAtUnixMs != 0 {
+		t.Fatalf("after restart: %v", again)
+	}
+
+	b := f.start(t, sleep)
+	if err := f.svc.Stop(ctx, b.Id); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.waitStatus(t, b.Id, avenv1.AgentStatus_AGENT_STATUS_DONE); got.StoppedByAgentId != "" || !slices.Contains(f.terms.closing, b.SessionId) {
+		t.Fatalf("stopped by the user: %v closing %v", got, f.terms.closing)
 	}
 }
 

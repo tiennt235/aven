@@ -31,6 +31,7 @@ export function RestartActions({
   tabbable = true,
   resumeFirst = false,
   onRestart,
+  onClose,
 }: {
   agent: Agent;
   name?: string;
@@ -39,9 +40,32 @@ export function RestartActions({
   /** Put Resume conversation first (Needs you: agents a daemon restart ended). */
   resumeFirst?: boolean;
   onRestart: (resume: boolean) => void;
+  /**
+   * Adds Close tab: the banner of an agent another agent stopped (StoppedBy), where the user decides what
+   * becomes of it. All three are then text buttons, the first one primary.
+   */
+  onClose?: () => void;
 }) {
   if (!agentEnded(agent)) return null;
   const tab = tabbable ? undefined : -1;
+  if (onClose) {
+    const resumable = canResume(agent);
+    return (
+      <span className="restart-actions">
+        {resumable ? (
+          <button type="button" className="btn small-btn primary" disabled={busy} title={resumeTip(agent)} onClick={() => onRestart(true)}>
+            Resume conversation
+          </button>
+        ) : null}
+        <button type="button" className={`btn small-btn ${resumable ? "ghost" : "primary"}`} disabled={busy} title={RESTART_TIP} onClick={() => onRestart(false)}>
+          Restart
+        </button>
+        <button type="button" className="btn small-btn ghost" onClick={onClose}>
+          Close tab
+        </button>
+      </span>
+    );
+  }
   const resume = canResume(agent) ? (
     <button
       key="resume"

@@ -572,7 +572,15 @@ export class FakeDaemon {
     this.exitSession(sessionId, exitCode, SessionEndReason.CLOSED);
   }
 
-  exitSession(sessionId: string, exitCode: number, endedBy = SessionEndReason.EXITED): void {
+  /** Another agent stops this one (`aven agent stop`): who and when is recorded and the ended session stays. */
+  stopAgentBy(agentId: string, byAgentId: string): void {
+    const a = this.agents.get(agentId)!;
+    this.agents.set(a.id, create(AgentSchema, { ...a, stoppedByAgentId: byAgentId, stoppedAtUnixMs: BigInt(Date.now()) }));
+    this.exitSession(a.sessionId, 129, SessionEndReason.CLOSED, true);
+    this.setAgentStatus(a.id, AgentStatus.DONE, "stopped", { endedOnPurpose: true });
+  }
+
+  exitSession(sessionId: string, exitCode: number, endedBy = SessionEndReason.EXITED, kept = false): void {
     const s = this.sessions.get(sessionId);
     const out = this.output.get(sessionId);
     if (!s || !out) return;
@@ -585,6 +593,7 @@ export class FakeDaemon {
     });
     this.emit({ case: "sessionUpserted", value: next });
     // Like avend: a session closed on purpose, or one that closes by itself after a clean exit, is forgotten.
+    if (kept) return;
     if (endedBy === SessionEndReason.CLOSED || (next.autoClose && exitCode === 0)) setTimeout(() => this.forgetSession(sessionId), 0);
   }
 
@@ -1639,7 +1648,7 @@ export class FakeDaemon {
           this.output.delete(old.id);
           this.emit({ case: "sessionRemoved", value: old.id });
         }
-        const next = create(AgentSchema, { ...a, sessionId: session.id, status: AgentStatus.STARTING, statusDetail: "", endedByRestart: false, startedAtUnixMs: BigInt(Date.now()), updatedAtUnixMs: BigInt(Date.now()) });
+        const next = create(AgentSchema, { ...a, sessionId: session.id, status: AgentStatus.STARTING, statusDetail: "", endedByRestart: false, stoppedByAgentId: "", stoppedAtUnixMs: 0n, startedAtUnixMs: BigInt(Date.now()), updatedAtUnixMs: BigInt(Date.now()) });
         this.agents.set(a.id, next);
         this.emit({ case: "agentUpserted", value: next });
         return { case: "agent", value: next };

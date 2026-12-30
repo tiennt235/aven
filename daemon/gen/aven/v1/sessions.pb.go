@@ -154,7 +154,9 @@ type Session struct {
 	// purpose (`aven terminal close`, `aven agent stop`, `aven orchestration
 	// stop`, the app's Stop), whatever exit code the signal produced; the
 	// daemon forgets such a session shortly after, with or without
-	// auto_close. EXITED: the process ended on its own.
+	// auto_close, unless another agent stopped the agent in it
+	// (Agent.stopped_by_agent_id): that one stays until the user closes it.
+	// EXITED: the process ended on its own.
 	EndedBy       SessionEndReason `protobuf:"varint,16,opt,name=ended_by,json=endedBy,proto3,enum=aven.v1.SessionEndReason" json:"ended_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

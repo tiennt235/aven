@@ -176,10 +176,13 @@ done with (`aven terminal close`).
 A terminal or agent you open beside yours closes by itself when it ends
 cleanly (exit status 0); one that fails stays open with its exit status so
 the user can see why. Pass `--keep` to `terminal open` or `agent start`
-to keep it open anyway, e.g. for output the user should read. Closing or
-stopping one on purpose (`terminal close`, `agent stop`, `orchestration
-stop`) removes its tab whatever the exit code, `--keep` or not, and it
-leaves `aven terminal list`.
+to keep it open anyway, e.g. for output the user should read. Closing a
+terminal on purpose (`terminal close`) removes its tab whatever the exit
+code, `--keep` or not. Stopping another agent (`agent stop`,
+`orchestration stop`, `terminal close` on its terminal) ends it but keeps
+its tab: the user sees that you stopped it and can resume its
+conversation, and only the user closes that tab. Both leave `aven terminal
+list`.
 
 You can close or stop only what is yours: your own terminal (`current`),
 and terminals, agents and workers that you or the ones you started opened.

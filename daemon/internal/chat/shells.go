@@ -103,7 +103,8 @@ var (
 	// Claude Code's list of background tasks: its title, and its hints,
 	// which change with the row ("x to stop · enter to view", nothing on
 	// "Earlier in this session").
-	tasksRE = regexp.MustCompile(`^Background .*\besc to close$`)
+	tasksRE   = regexp.MustCompile(`^Background .*\besc to close$`)
+	onTasksRE = regexp.MustCompile(`enter to view tasks|(?m)· en[a-z ]*…\s*$`)
 	// One task's page.
 	taskHintRE = regexp.MustCompile(`← to go back · x to stop`)
 	// A row of the list: "❯ ● sleep 800; echo done      running".
@@ -199,6 +200,10 @@ func rowMayBe(row, command string) bool {
 	return head != "" && (head == command || cut && strings.HasPrefix(command, head))
 }
 
+// togetherMs: shells with the same command whose starts the transcript has
+// closer than this were started together.
+const togetherMs = 1000
+
 // stopWait bounds how long the CLI is waited for, in half ModeSteps.
 const stopWait = 12
 
@@ -243,14 +248,22 @@ func (s *Service) StopShell(ctx context.Context, agentID, id string) error {
 		return err
 	}
 	// Commands that read the same are told apart by their place: the list,
-	// like Shells, has the newest first.
+	// like Shells, has the newest first. Two started by parallel calls come
+	// in either order there, and their pages do not differ: whichever stops,
+	// the request is answered, and the transcript says which it was.
 	nth := 0
+	before := true
+	ids := []string{id}
 	for _, o := range r.Shells(a.GetStartedAtUnixMs()) {
 		if o.id == id {
-			break
-		}
-		if bare(o.command) == bare(sh.command) {
-			nth++
+			before = false
+		} else if bare(o.command) == bare(sh.command) {
+			if before {
+				nth++
+			}
+			if d := o.startedMs - sh.startedMs; max(d, -d) < togetherMs {
+				ids = append(ids, o.id)
+			}
 		}
 	}
 	d := &taskDriver{s: s, sid: sid}
@@ -261,8 +274,10 @@ func (s *Service) StopShell(ctx context.Context, agentID, id string) error {
 	}
 	for range stopWait {
 		_, _ = r.Update()
-		if now, _ := r.Shell(id); now.done {
-			return nil
+		for _, id := range ids {
+			if now, _ := r.Shell(id); now.done {
+				return nil
+			}
 		}
 		s.sleep(ctx, s.opts.ModeStep/2)
 		if ctx.Err() != nil {
@@ -303,6 +318,10 @@ func (d *taskDriver) press(ctx context.Context, keys string, ok func(screen stri
 	return "", false
 }
 
+// onTasks: the footer's tasks have the focus. A narrow terminal cuts the
+// hint ("1 shell · ente…" at 46 columns).
+func onTasks(screen string) bool { return onTasksRE.MatchString(screen) }
+
 func isTasks(screen string) bool { _, ok := parseTasks(screen); return ok }
 func isTask(screen string) bool  { _, ok := parseTask(screen); return ok }
 
@@ -311,12 +330,11 @@ func (d *taskDriver) stop(ctx context.Context, sh shell, nth int) error {
 	if err != nil {
 		return rpc.FailedPrecondition("reading the terminal: %v", err)
 	}
-	if f, ok := parseFooter(sc.Text); !ok || f.whole && f.shells == 0 {
+	if f, ok := parseFooter(sc.Text); !ok || f.shells == 0 {
 		return errTasks
 	}
 	// Down goes to the footer's items, the tasks first; Right to the next.
 	d.focused = true
-	onTasks := func(t string) bool { return strings.Contains(t, "enter to view tasks") }
 	if _, ok := d.press(ctx, keyDown, onTasks); !ok {
 		if _, ok := d.press(ctx, keyRight, onTasks); !ok {
 			return errTasks
@@ -392,7 +410,7 @@ func (d *taskDriver) close() {
 		}
 	}
 	if d.focused {
-		if sc, err := d.s.terms.Screen(d.sid, 0); err == nil && strings.Contains(sc.Text, "enter to view tasks") {
+		if sc, err := d.s.terms.Screen(d.sid, 0); err == nil && onTasks(sc.Text) {
 			_ = d.s.terms.WriteUser(d.sid, []byte(keyUp))
 		}
 	}

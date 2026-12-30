@@ -199,7 +199,8 @@ only when it exists (`chat/ComposerStatus.tsx`; `footer.go`, `shells.go`):
 
 The counts come from the footer (the agent's screen, read every couple of
 seconds; no model request), the details from the transcript. A footer cut
-by a narrow terminal keeps what was last known of the part cut off. What the
+by a narrow terminal keeps what was last known of the part cut off. A shell the
+transcript says ended is gone at once, whatever the footer still says. What the
 footer counts and the transcript does not name is said as "1 more, listed
 only in the terminal". Claude Code's ⧉ N counts the distinct artifacts published since
 its process started, so after a resume the chat, which lists the whole
@@ -211,7 +212,9 @@ before `x`), Esc to close. It works while the agent works, and starts no
 turn; killing the process would, as Claude Code then tells the model that it
 failed. It refuses, typing nothing, when the terminal has unsent text, a
 prompt or a panel open, and presses no `x` when the list does not have the
-shell. Of shells with the same command it tells which by their order.
+shell. Of shells with the same command it tells which by their order; two started
+together (parallel calls) cannot be told apart there, so either may be the
+one that stops, and the list then shows the one still running.
 Checked with Claude Code 2.1.358 (`TestRealClaudeStopShell`, run by hand
 with `AVEN_REAL_CLAUDE_DIR`).
 

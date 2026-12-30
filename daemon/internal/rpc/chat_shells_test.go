@@ -181,6 +181,29 @@ func TestAgentShells(t *testing.T) {
 	c.Cancel(w)
 }
 
+// The chat's count follows a stop at once, without the terminal shown: also
+// while the footer still counts the shell.
+func TestStoppedShellLeavesTheChat(t *testing.T) {
+	_, _, a, c := shellsFixture(t)
+	w := c.Send(&avenv1.ClientFrame{Call: &avenv1.ClientFrame_WatchAgentChat{WatchAgentChat: &avenv1.WatchAgentChatRequest{AgentId: "agt_1"}}})
+	if st := nextChat(t, c, w).State; st.RunningShells != 3 {
+		t.Fatalf("shells: %d", st.RunningShells)
+	}
+	// The screen stays as it is; only the transcript says that b2 ended.
+	appendLine(a.TranscriptPath, `{"type":"queue-operation","operation":"enqueue","content":"<task-notification>\n<task-id>b2</task-id>\n<status>killed</status>\n</task-notification>"}`)
+	for {
+		st := nextChat(t, c, w).State
+		if st == nil {
+			continue
+		}
+		if st.RunningShells != 2 || len(st.Shells) != 2 {
+			t.Fatalf("after b2 ended: %d counted, %v", st.RunningShells, st.Shells)
+		}
+		break
+	}
+	c.Cancel(w)
+}
+
 // Nothing is typed when the terminal cannot take it, and x is not pressed
 // when the list does not have the shell.
 func TestStopAgentShellRefusals(t *testing.T) {

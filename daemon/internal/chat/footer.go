@@ -23,13 +23,11 @@ import (
 // session starts at 0), so the chat, which lists all of the conversation's,
 // may show more.
 
-// footer is what a screen's footer shows.
-type footer struct {
-	pr, shells, artifacts int
-	// whole: nothing was cut off at the terminal's width, so what is
-	// missing is not there.
-	whole bool
-}
+// footer is what a screen's footer shows: 0 for what is not there, notSaid
+// for what may have been cut off at the terminal's width.
+type footer struct{ pr, shells, artifacts int }
+
+const notSaid = -1
 
 var (
 	footPRRE       = regexp.MustCompile(`^PR #(\d+)$`)
@@ -38,6 +36,10 @@ var (
 	// Every whole footer has one of these: it ends with the key for its
 	// background tasks when there are any, else names Shift+Tab.
 	footWholeRE = regexp.MustCompile(`↓ to manage|enter to view tasks|shift\+tab to cycle\)|\? for shortcuts`)
+	// The items come in this order: pull request, tasks, artifacts, keys.
+	// One that shows says that what is missing before it is not there.
+	footTasksRE = regexp.MustCompile(`^\d+ (?:shell|monitor|\S+ agent)`)
+	footKeysRE  = regexp.MustCompile(`^(?:esc to|←|↓|enter to view)`)
 )
 
 // parseFooter reads the footer under Claude Code's input line; false when
@@ -58,14 +60,24 @@ func parseFooter(screen string) (footer, bool) {
 	if at >= len(lines) {
 		return footer{}, false
 	}
-	var f footer
+	f := footer{notSaid, notSaid, notSaid}
 	seen := false
+	none := func(items ...*int) {
+		for _, n := range items {
+			if *n == notSaid {
+				*n = 0
+			}
+		}
+	}
 	for _, l := range lines[at+1:] {
 		if l = strings.TrimSpace(l); l == "" {
 			continue
 		}
 		seen = true
-		f.whole = f.whole || footWholeRE.MatchString(l) && !strings.HasSuffix(l, "…")
+		// Shift+Tab is named only while nothing runs in the background.
+		if strings.Contains(l, "(shift") {
+			none(&f.shells)
+		}
 		for _, part := range strings.Split(l, " · ") {
 			part = strings.TrimSpace(part)
 			if m := footPRRE.FindStringSubmatch(part); m != nil {
@@ -77,6 +89,17 @@ func parseFooter(screen string) (footer, bool) {
 			if m := footArtifactRE.FindStringSubmatch(part); m != nil {
 				f.artifacts, _ = strconv.Atoi(m[1])
 			}
+			switch {
+			case footTasksRE.MatchString(part):
+				none(&f.pr)
+			case strings.HasPrefix(part, "⧉"):
+				none(&f.pr, &f.shells)
+			case footKeysRE.MatchString(part):
+				none(&f.pr, &f.shells, &f.artifacts)
+			}
+		}
+		if footWholeRE.MatchString(l) && !strings.HasSuffix(l, "…") {
+			none(&f.pr, &f.shells, &f.artifacts)
 		}
 	}
 	return f, seen
@@ -349,14 +372,21 @@ func (r *Reader) PullRequest(n int) (page string, last int) {
 	return r.ex.prs[n], r.ex.lastPR
 }
 
-// watchFooter is what a watch remembers of the footer: each item as last
-// seen, nil until a footer said whether it is there.
+// watchFooter is what a watch remembers of the footer: the pull request and
+// artifacts as last said, notSaid before.
 type watchFooter struct {
-	read                  time.Time
-	session               string
-	pr, shells, artifacts *int
-	prURL                 string // the origin remote's page for prFor
-	prFor                 int
+	read          time.Time
+	session       string
+	pr, artifacts int
+	// extra is how many more shells the footer counts than the transcript
+	// has running (fewer when negative: ends it does not record). The two
+	// change at different moments, so a difference counts once two footers
+	// in a row show it with the same shells running.
+	extra   int
+	seen    int    // the last footer's difference
+	seenFor string // the shells running then
+	prURL   string // the origin remote's page for prFor
+	prFor   int
 }
 
 // footerItems sets the state's pull request, shells and artifacts.
@@ -366,29 +396,33 @@ func (w *watch) footerItems(ctx context.Context, st *avenv1.AgentChatState, live
 	}
 	f := &w.foot
 	if f.session != st.SessionId {
-		*f = watchFooter{session: st.SessionId}
+		*f = watchFooter{session: st.SessionId, pr: notSaid, artifacts: notSaid}
+	}
+	var open []shell
+	if live && w.r != nil {
+		// Shells end with the CLI that started them.
+		open = w.r.Shells(w.a.GetStartedAtUnixMs())
 	}
 	// A render costs up to 50 ms; the footer can lag a little.
 	if live && w.s.terms != nil && time.Since(f.read) >= 2*w.s.opts.ScreenEvery {
 		f.read = time.Now()
 		if sc, err := w.s.terms.Screen(st.SessionId, 0); err == nil {
 			if got, ok := parseFooter(sc.Text); ok {
-				keep := func(old **int, n int) {
-					if n > 0 || got.whole {
-						*old = &n
-					}
+				if got.pr != notSaid {
+					f.pr = got.pr
 				}
-				keep(&f.pr, got.pr)
-				keep(&f.shells, got.shells)
-				keep(&f.artifacts, got.artifacts)
+				if got.artifacts != notSaid {
+					f.artifacts = got.artifacts
+				}
+				if got.shells != notSaid {
+					f.count(got.shells, open)
+				}
 			}
 		}
 	}
 
-	pr := 0
-	if f.pr != nil {
-		pr = *f.pr
-	} else if w.r != nil && live {
+	pr := max(f.pr, 0)
+	if f.pr == notSaid && w.r != nil && live {
 		_, pr = w.r.PullRequest(0)
 	}
 	if pr > 0 {
@@ -402,18 +436,8 @@ func (w *watch) footerItems(ctx context.Context, st *avenv1.AgentChatState, live
 		st.PullRequest = &avenv1.ChatPullRequest{Number: uint32(pr), Url: page}
 	}
 	if live {
-		var open []shell
-		if w.r != nil {
-			// Shells end with the CLI that started them.
-			open = w.r.Shells(w.a.GetStartedAtUnixMs())
-		}
-		n := len(open)
-		if f.shells != nil {
-			// The footer knows of one whose end the transcript does not
-			// record, and lags behind the transcript by a read at most.
-			n = *f.shells
-			open = open[:min(n, len(open))]
-		}
+		n := max(0, len(open)+f.extra)
+		open = open[:min(n, len(open))]
 		st.RunningShells = uint32(n)
 		for _, s := range open {
 			st.Shells = append(st.Shells, &avenv1.ChatShell{Id: s.id, Command: s.command, Description: s.description, StartedAtUnixMs: s.startedMs})
@@ -423,10 +447,21 @@ func (w *watch) footerItems(ctx context.Context, st *avenv1.AgentChatState, live
 	if w.r != nil {
 		st.Artifacts, n = w.r.Artifacts()
 	}
-	if f.artifacts != nil {
-		n = max(n, *f.artifacts)
+	st.PublishedArtifacts = uint32(max(n, f.artifacts))
+}
+
+// count takes a footer's number of shells, with those the transcript has
+// running.
+func (f *watchFooter) count(n int, open []shell) {
+	var ids strings.Builder
+	for _, s := range open {
+		ids.WriteString(s.id + " ")
 	}
-	st.PublishedArtifacts = uint32(n)
+	extra := n - len(open)
+	if extra == 0 || extra == f.seen && ids.String() == f.seenFor {
+		f.extra = extra
+	}
+	f.seen, f.seenFor = extra, ids.String()
 }
 
 // repoPage is pull request n's page in the repository dir's origin names,

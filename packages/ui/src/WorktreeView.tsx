@@ -64,8 +64,8 @@ import {
 } from "./layout/tree.js";
 
 export interface WorktreeFileLinks extends Pick<FileLinkActions, "reveal" | "system" | "copy" | "toast"> {
-  /** Adds (or fronts) a file tab. */
-  open: (path: string, how: OpenOptions) => void;
+  /** Adds (or fronts) a file tab; false when the file opened in the browser instead (HTML). */
+  open: (path: string, how: OpenOptions) => boolean;
   /** The file's uncommitted change, null when it has none or they are not known. */
   changeOf: (path: string) => DiffSpec | null;
 }
@@ -781,7 +781,7 @@ export function WorktreeView({
   const withFileLinks = (s: Session, children: ReactNode) => {
     if (!fileLinks) return children;
     const beside = (path: string, how: OpenOptions) => {
-      fileLinks.open(path, how);
+      if (!fileLinks.open(path, how)) return;
       update((l) => openBeside(l, fileKey(path), sessionKey(s.id), narrow ? undefined : space));
     };
     const agent = s.agentId ? state.agents.get(s.agentId) : undefined;
@@ -791,12 +791,13 @@ export function WorktreeView({
         revision={String(agent?.status ?? "")}
         actions={{
           root: worktree.path,
-          open: (t, keyboard) =>
+          open: (t, keyboard, source) =>
             beside(t.path, {
               preview: true,
               focus: keyboard,
               ...(t.line ? { line: t.line, column: t.column || 1 } : {}),
               link: { endLine: t.endLine ?? 0, find: t.find },
+              ...(source ? { source } : {}),
             }),
           reveal: fileLinks.reveal,
           changes: (path) => {

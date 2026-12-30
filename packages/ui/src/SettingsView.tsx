@@ -125,7 +125,7 @@ export function SettingsView({
       body: (
         <>
           <label className="setting">
-            <span>Open URLs from agents in</span>
+            <span>Open links and HTML files in</span>
             <select className="machine-select" value={settings.openUrlsIn} onChange={(e) => setSetting("openUrlsIn", e.target.value as "system" | "aven")}>
               <option value="system">System browser</option>
               <option value="aven">Aven browser</option>

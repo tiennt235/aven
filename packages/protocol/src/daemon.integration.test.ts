@@ -1399,6 +1399,21 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     ]);
     await expect(client.resolvePaths("relative", "", ["x"])).rejects.toMatchObject({ code: ErrorCode.INVALID_ARGUMENT });
 
+    // An HTML file over HTTP, with the files it links to and nothing outside the worktree.
+    mkdirSync(join(repo, "site/css"), { recursive: true });
+    writeFileSync(join(repo, "site/a.html"), "<h1>hi</h1>");
+    writeFileSync(join(repo, "site/css/a.css"), "h1{}");
+    const page = await client.openFilePreview({ path: join(repo, "site/a.html"), root: repo });
+    expect(page.root).toBe(repo);
+    expect(page.url).toBe(`${page.baseUrl}site/a.html`);
+    expect(await (await fetch(page.url)).text()).toBe("<h1>hi</h1>");
+    expect((await fetch(new URL("css/a.css", page.url))).headers.get("content-type")).toContain("text/css");
+    expect((await fetch(`${page.baseUrl}..%2F..%2Fetc%2Fpasswd`)).status).toBe(404);
+    expect((await fetch(`${page.baseUrl}.git/config`)).status).toBe(404);
+    expect((await fetch(new URL("/preview/site/a.html", page.url))).status).toBe(404);
+    await expect(client.openFilePreview({ path: join(repo, "site/gone.html"), root: repo })).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
+    rmSync(join(repo, "site"), { recursive: true });
+
     const status = await client.gitPathStatus(repo);
     expect(status.isRepo).toBe(true);
     expect(Object.fromEntries(status.entries.map((e) => [e.path, e.code]))).toMatchObject({ "README.md": " M", "ignored/": "!!" });

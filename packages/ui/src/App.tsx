@@ -17,7 +17,7 @@ import { CommandPalette } from "./palette/CommandPalette.js";
 import { PaletteButton } from "./palette/PaletteButton.js";
 import { actionItems, navigationItems } from "./palette/items.js";
 import { BrowserPane } from "./BrowserPane.js";
-import { BrowserPanes, type BrowserHost } from "./browserHost.js";
+import { BrowserPanes, type BrowserHost, type WebTab } from "./browserHost.js";
 import { browserSocket, type CdpSocketFactory } from "./cdp.js";
 import { copyFailure } from "./clipboard.js";
 import { describeError } from "./errors.js";
@@ -55,15 +55,16 @@ import type { View } from "./view.js";
 import { WorktreeView } from "./WorktreeView.js";
 import { showTab } from "./hiddenTabs.js";
 import { PanelFiles, WorktreePanel, type SearchRequest } from "./WorktreePanel.js";
-import { activateFile, closeFile, movePath, noFileTabs, openFile, pinFile, setDirty, type FileTabs } from "./fileTabs.js";
+import { activateFile, closeFile, movePath, noFileTabs, openFile, pinFile, setDirty, type FileTabs, type OpenOptions } from "./fileTabs.js";
 import { FileViewer, revealLabel } from "./FileViewer.js";
-import { extOf, joinPath, parentPath } from "./files.js";
+import { baseName, extOf, joinPath, parentPath } from "./files.js";
 import { PrPanel } from "./pr.js";
 import { ChangesPanel, gitActions } from "./changes/ChangesPanel.js";
 import { DiffView } from "./changes/DiffView.js";
 import { InfoPanel } from "./changes/InfoPanel.js";
 import { orToast } from "./fileLinks/FileLinks.js";
 import { isProgram, typeByName } from "./preview/kind.js";
+import { HtmlPreviews, isHtml } from "./htmlPreview.js";
 import { changedPaths, useGitChanges } from "./changes/gitChanges.js";
 import { changeOf, diffKey, type DiffSpec } from "./changes/model.js";
 import { EmptyState, LoadingState } from "./primitives/States.js";
@@ -195,6 +196,9 @@ export function App({
   const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null);
   const searchHandled = useCallback(() => setSearchRequest(null), []);
   const [panes] = useState(() => new BrowserPanes(browserHost ?? null));
+  const [previews] = useState(() => new HtmlPreviews(fleet.host));
+  /** The page last opened: a double click in the tree opens it once. */
+  const lastPage = useRef({ key: "", at: 0 });
   useEffect(() => panes.listen(), [panes]);
   const paneStates = useSyncExternalStore(panes.subscribe, panes.getState);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -706,6 +710,69 @@ export function App({
     nav.openWorktree(machineId, worktreeId);
     panes.openTab(`${machineId}/${worktreeId}`, url);
   };
+  /**
+   * An HTML file, rendered, where Settings › Browser says: a tab of the worktree's browser pane (the one already
+   * showing it, reloaded) or the system browser. A client with no embedded browser (the phone's) uses a tab of its own.
+   */
+  const openPage = async (m: string, wt: Worktree, path: string) => {
+    const key = `${m}/${wt.id}`;
+    const page = `${key}:${path}`;
+    if (lastPage.current.key === page && Date.now() - lastPage.current.at < 600) return;
+    lastPage.current = { key: page, at: Date.now() };
+    // Browsers open a window only during the click, so before the daemon has answered.
+    const tab = openExternal ? null : window.open("", "_blank");
+    try {
+      const url = await previews.open(m, path, wt.path);
+      if (tab) {
+        tab.opener = null;
+        tab.location.replace(url);
+      } else if (getSettings().openUrlsIn === "aven" && panes.host) {
+        const shown = panes.pane(key).tabs.find((t) => previews.fileOf(t.url)?.path === path);
+        if (!shown) return openInAven(m, wt.id, url);
+        nav.openWorktree(m, wt.id);
+        panes.setOpen(key, true);
+        panes.activate(key, shown.id);
+        panes.show(key, shown.id, url);
+      } else if (openExternal) openSystem(url);
+      // The browser refused the window: its button is a click of its own.
+      else toast({ text: `${baseName(path)} is ready`, action: { label: "Open", run: () => openSystem(url) } });
+    } catch (e) {
+      tab?.close();
+      lastPage.current = { key: "", at: 0 };
+      toast({
+        text: `Could not show ${baseName(path)} in the browser: ${describeError(e)}`,
+        bad: true,
+        action: { label: "Edit source", run: () => void openPath(m, wt, path, { preview: false, focus: true, source: true }) },
+      });
+    }
+  };
+  /** Opens a file of a worktree: a tab beside its terminals, or for HTML the page in the browser, unless its source or a line of it is asked for. False when no tab was opened. */
+  const openPath = (m: string, wt: Worktree, path: string, how: OpenOptions): boolean => {
+    if (isHtml(path) && !how.source && !how.line && !how.link?.find) {
+      void openPage(m, wt, path);
+      return false;
+    }
+    updateFileTabs(`${m}/${wt.id}`, (t) => openFile(t, path, how));
+    return true;
+  };
+  /** Loads a served page again; the daemon may serve it at a new URL since it restarted. */
+  const reloadPage = async (key: string, tab: WebTab, wt: Worktree) => {
+    const file = previews.fileOf(tab.url);
+    if (!file) return;
+    try {
+      panes.show(key, tab.id, await previews.open(file.machine, file.path, wt.path));
+    } catch (e) {
+      toast({ text: `Could not reload ${baseName(file.path)}: ${describeError(e)}`, bad: true });
+    }
+  };
+  /** A file was saved in the editor: the browser tabs showing it load it again. */
+  const pageSaved = (m: string, wt: Worktree, path: string) => {
+    const key = `${m}/${wt.id}`;
+    for (const t of panes.pane(key).tabs) {
+      const f = previews.fileOf(t.url);
+      if (f?.machine === m && f.path === path) void reloadPage(key, t, wt);
+    }
+  };
   /** The worktree whose browser pane shows a URL with no worktree of its own: the machine's last one, else the host's. */
   const fallbackPane = (machineId: string): [string, string] | undefined => {
     for (const m of [machineId, HOST]) {
@@ -978,7 +1045,7 @@ export function App({
           close: (p) => updateFileTabs(key, (t) => closeFile(t, p)),
         }}
         fileLinks={{
-          open: (p, how) => updateFileTabs(key, (t) => openFile(t, p, how)),
+          open: (p, how) => openPath(m, wt, p, how),
           changeOf: (p) => (active && git.data ? changeOf(git.data, wt.path, p) : null),
           reveal: showFiles,
           system: (p) => {
@@ -997,7 +1064,7 @@ export function App({
               worktreePath={wt.path}
               spec={tab.diff}
               seq={active ? git.seq : (gitSeqs.current.get(key) ?? 0)}
-              onOpenFile={tab.diff.status === "D" ? undefined : () => updateFileTabs(key, (t) => openFile(t, joinPath(wt.path, tab.diff!.path), { preview: false, focus: true }))}
+              onOpenFile={tab.diff.status === "D" ? undefined : () => void openPath(m, wt, joinPath(wt.path, tab.diff!.path), { preview: false, focus: true })}
               onReveal={() => {
                 const p = joinPath(wt.path, tab.diff!.path);
                 showFiles(tab.diff!.status === "D" ? parentPath(p) : p);
@@ -1013,6 +1080,8 @@ export function App({
               autoFocus={tab.focus && visible}
               control={control}
               onDirty={(d) => updateFileTabs(key, (t) => setDirty(t, tab.path, d))}
+              onPreview={isHtml(tab.path) ? () => void openPage(m, wt, tab.path) : undefined}
+              onSaved={() => pageSaved(m, wt, tab.path)}
             />
           )
         }
@@ -1044,7 +1113,7 @@ export function App({
             worktree={worktree}
             activePath={fileTabs[`${machine}/${worktree.id}`]?.active ?? null}
             onOpen={(p, how) => {
-              updateFileTabs(`${machine}/${worktree.id}`, (t) => openFile(t, p, how));
+              openPath(machine, worktree, p, how);
               // A sheet covers the file: get it out of the way.
               if (nav.panel.sheet) nav.setPanelOpen(false);
             }}
@@ -1134,6 +1203,16 @@ export function App({
           state={state}
           hostStore={fleet.host}
           cdpSocket={cdpSocket}
+          served={(tab) => {
+            const file = previews.fileOf(tab.url);
+            if (!file) return null;
+            const text = (typeByName(file.path)?.view ?? "text") === "text";
+            return {
+              path: file.path,
+              reload: () => void reloadPage(paneKey, tab, worktree),
+              edit: text ? () => void openPath(machine, worktree, file.path, { preview: false, focus: true, source: true }) : undefined,
+            };
+          }}
         />
       ) : null
     ),

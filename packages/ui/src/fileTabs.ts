@@ -62,6 +62,8 @@ export interface OpenOptions {
   length?: number;
   /** From a file link; line may be missing then. */
   link?: LinkReveal;
+  /** The editor for an HTML file, which otherwise opens rendered in the browser (App). */
+  source?: boolean;
   /** Open a diff tab: path is then its diffKey. */
   diff?: DiffSpec;
 }

@@ -109,6 +109,13 @@ export class BrowserPanes {
     this.patchTab(id, { url });
   }
 
+  /** Loads url in a tab that may show it already: a reload then, which keeps the scroll position. */
+  show(key: string, id: string, url: string): void {
+    const now = this.pane(key).tabs.find((t) => t.id === id)?.url ?? "";
+    if (now.replace(/[?#].*$/, "") === url) this.host?.reload(id);
+    else this.navigate(key, id, url);
+  }
+
   private onHostEvent(e: WebTabEvent): void {
     if (e.type === "state") {
       const { type: _, tabId, ...rest } = e;

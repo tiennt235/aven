@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Play, Plus, RotateCw, SquareCode, Square, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Pencil, Play, Plus, RotateCw, SquareCode, Square, X } from "lucide-react";
 import { IconButton } from "./primitives/IconButton.js";
 import { tablistKeys } from "./primitives/Tabs.js";
 import { Icon } from "./icons.js";
@@ -7,10 +7,21 @@ import { BrowserState, type BrowserInstance, type Worktree } from "@aven/protoco
 import type { BrowserPanes, PaneState, ViewBounds, WebTab } from "./browserHost.js";
 import { CdpClient, modifiers, Screencast, type CdpSocketFactory, type PageInfo } from "./cdp.js";
 import { describeError } from "./errors.js";
+import { baseName } from "./files.js";
 import { onOverlaysChange, overlapsOverlay } from "./overlay.js";
 import type { Store, StoreState } from "./store.js";
 import { isWebUrl, normalizeAddress } from "./urls.js";
 import { useAction } from "./useAction.js";
+
+/** What the toolbar does for a page that is a file Aven serves (htmlPreview.ts). */
+export interface ServedPage {
+  /** The file: its name labels the tab of a page without a title, its path is the tab's tooltip. */
+  path: string;
+  /** Opens the file's source in the editor; absent for a file that has none to edit (an image). */
+  edit?: (() => void) | undefined;
+  /** Reloads it, at a new URL when the daemon restarted since. */
+  reload: () => void;
+}
 
 /** A worktree's browser pane: embedded web tabs (desktop) and its machine's headless browsers. */
 export function BrowserPane({
@@ -24,6 +35,7 @@ export function BrowserPane({
   state,
   hostStore,
   cdpSocket,
+  served,
 }: {
   panes: BrowserPanes;
   paneKey: string;
@@ -36,6 +48,8 @@ export function BrowserPane({
   state: StoreState;
   hostStore: Store;
   cdpSocket: CdpSocketFactory;
+  /** Null for a page that is not a file Aven serves. */
+  served?: ((tab: WebTab) => ServedPage | null) | undefined;
 }) {
   const start = useAction();
   const headless = [...state.browsers.values()].filter((b) => b.worktreeId === worktree.id && b.state !== BrowserState.EXITED);
@@ -64,17 +78,21 @@ export function BrowserPane({
   return (
     <section className="browser-pane" aria-label="Browser">
       <div className="browser-tabs" role="tablist" aria-label="Browser tabs" onKeyDown={tablistKeys}>
-        {pane.tabs.map((t) => (
-          <div key={t.id} className={`btab ${t.id === active ? "active" : ""}`}>
-            <button type="button" role="tab" aria-selected={t.id === active} className="btab-label" title={t.url} onClick={() => panes.activate(paneKey, t.id)}>
-              {t.loading ? <span className="spinner" aria-label="loading" /> : null}
-              <span className="ellipsis">{t.title || hostOf(t.url) || "New tab"}</span>
-            </button>
-            <button type="button" className="tab-close" aria-label={`Close tab ${t.title || hostOf(t.url) || "New tab"}`} onClick={() => panes.closeTab(paneKey, t.id)}>
-              <Icon icon={X} />
-            </button>
-          </div>
-        ))}
+        {pane.tabs.map((t) => {
+          const file = served?.(t)?.path;
+          const name = tabName(t, file);
+          return (
+            <div key={t.id} className={`btab ${t.id === active ? "active" : ""}`}>
+              <button type="button" role="tab" aria-selected={t.id === active} className="btab-label" title={file ?? t.url} onClick={() => panes.activate(paneKey, t.id)}>
+                {t.loading ? <span className="spinner" aria-label="loading" /> : null}
+                <span className="ellipsis">{name}</span>
+              </button>
+              <button type="button" className="tab-close" aria-label={`Close tab ${name}`} onClick={() => panes.closeTab(paneKey, t.id)}>
+                <Icon icon={X} />
+              </button>
+            </div>
+          );
+        })}
         {headless.map((b) => (
           <div key={b.id} className={`btab headless ${b.id === active ? "active" : ""}`}>
             <button type="button" role="tab" aria-selected={b.id === active} className="btab-label" title={`Headless Chromium on ${machineLabel}`} onClick={() => panes.activate(paneKey, b.id)}>
@@ -98,7 +116,7 @@ export function BrowserPane({
         <IconButton icon={X} label="Close browser pane" onClick={() => panes.setOpen(paneKey, false)} />
       </div>
       {start.error ? <p className="form-error pad" role="alert">{start.error}</p> : null}
-      {webTab ? <WebTabView key={webTab.id} panes={panes} paneKey={paneKey} tab={webTab} /> : null}
+      {webTab ? <WebTabView key={webTab.id} panes={panes} paneKey={paneKey} tab={webTab} served={served?.(webTab) ?? null} /> : null}
       {browser ? (
         <HeadlessView key={browser.id} browser={browser} machine={machine} machineLabel={machineLabel} store={store} hostStore={hostStore} cdpSocket={cdpSocket} />
       ) : null}
@@ -106,12 +124,18 @@ export function BrowserPane({
         <div className="browser-empty">
           <p className="quiet">
             Open a page with + or start a headless browser on {machineLabel} for agents to drive. Links that agents open can show up here too
-            (Settings → Open URLs from agents in).
+            (Settings → Open links and HTML files in).
           </p>
         </div>
       ) : null}
     </section>
   );
+}
+
+/** A tab's label: the page's title, else the served file's name, else the host. Chromium titles an untitled page with its URL, which for a served file holds the token. */
+function tabName(t: WebTab, file: string | undefined): string {
+  if (file && (!t.title || t.url.includes(t.title))) return baseName(file);
+  return t.title || hostOf(t.url) || "New tab";
 }
 
 function hostOf(url: string): string {
@@ -186,7 +210,7 @@ function AddressBar({
  * An embedded tab: the shell's web view sits over the placeholder. Web
  * clients get a link. Also the instant window's browser tabs.
  */
-export function WebTabView({ panes, paneKey, tab, autoFocus = false }: { panes: BrowserPanes; paneKey: string; tab: WebTab; autoFocus?: boolean }) {
+export function WebTabView({ panes, paneKey, tab, served = null, autoFocus = false }: { panes: BrowserPanes; paneKey: string; tab: WebTab; served?: ServedPage | null; autoFocus?: boolean }) {
   const host = panes.host;
   const ref = useRef<HTMLDivElement>(null);
 
@@ -233,10 +257,13 @@ export function WebTabView({ panes, paneKey, tab, autoFocus = false }: { panes: 
         onGo={(u) => panes.navigate(paneKey, tab.id, u)}
         back={host && tab.canGoBack ? () => host.back(tab.id) : undefined}
         forward={host && tab.canGoForward ? () => host.forward(tab.id) : undefined}
-        reload={host && tab.url ? () => host.reload(tab.id) : undefined}
+        reload={host && tab.url ? (served?.reload ?? (() => host.reload(tab.id))) : undefined}
         extra={
           host ? (
-            <IconButton icon={SquareCode} label="DevTools" onClick={() => host.toggleDevTools(tab.id)} />
+            <>
+              {served?.edit ? <IconButton icon={Pencil} label="Edit source" onClick={served.edit} /> : null}
+              <IconButton icon={SquareCode} label="DevTools" onClick={() => host.toggleDevTools(tab.id)} />
+            </>
           ) : null
         }
       />

@@ -181,6 +181,7 @@ export function sampleDaemon(latencyMs = 15): FakeDaemon {
   d.fs.put(`${repo}/.gitignore`, "node_modules/\nout/\n");
   d.fs.put(`${repo}/docs/PLAN.md`, "# Plan\n\n- M5: files and transfers\n");
   d.fs.put(`${repo}/docs/logo.png`, samplePng(160, 100));
+  d.fs.put(`${repo}/docs/report.html`, "<!doctype html>\n<title>Weekly report</title>\n<h1>Weekly report</h1>\n");
   d.fs.put(`${repo}/daemon/cmd/avend/main.go`, mainGo);
   d.fs.put(`${repo}/daemon/internal/files/files.go`, "package files\n");
   d.fs.put(`${repo}/daemon/bin/avend`, new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0]));

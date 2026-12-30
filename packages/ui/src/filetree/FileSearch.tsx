@@ -17,6 +17,8 @@ export interface SearchOpen {
   line?: number;
   column?: number;
   length?: number;
+  /** An HTML file's source, not the page in the browser (the tree's Edit source). */
+  source?: boolean;
 }
 
 /** Matches asked of the daemon; the panel says when it stopped there. */

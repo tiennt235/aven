@@ -291,3 +291,32 @@ message GitPathStatusList {
   // Stopped at 20000 entries.
   bool truncated = 3;
 }
+
+// --- Rendered HTML files (host daemon only) ---
+
+// Serves an HTML file over HTTP so a browser can show it with its relative
+// CSS, scripts, images and links. Sent to the host daemon, also for a file
+// on a remote machine: the host reads that one through the machine's
+// daemon. Answered with file_preview. Asking again for the same file gives
+// the same URL while the daemon runs and the URL was used in the last day.
+message OpenFilePreviewRequest {
+  // Machine the file is on; empty for the host.
+  string machine_id = 1;
+  // Absolute.
+  string path = 2;
+  // The file's worktree, absolute: the folder relative links may reach.
+  // Empty, not holding path, or as wide as the home folder: the file's
+  // own folder.
+  string root = 3;
+}
+
+message FilePreview {
+  // The file. Over the local socket a loopback URL; for a paired device a
+  // path on the origin the device is connected to.
+  string url = 1;
+  // The URL of root, ending in "/": what follows it in the URL of a page
+  // is the page's path under root, percent-encoded.
+  string base_url = 2;
+  // The folder served, absolute.
+  string root = 3;
+}

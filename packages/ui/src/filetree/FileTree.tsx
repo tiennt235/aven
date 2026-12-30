@@ -5,6 +5,7 @@ import { describeError, isUnimplemented } from "../errors.js";
 import { acceptsDrag, downloadEntry, dropOsFiles, getDragPayload, setDragPayload, transferInto, type FileEnv } from "../fileEnv.js";
 import { InlineName } from "./InlineName.js";
 import { isDir, joinPath, parentPath, sortEntries } from "../files.js";
+import { isHtml } from "../htmlPreview.js";
 import { Icon, ICON } from "../icons.js";
 import { IconButton } from "../primitives/IconButton.js";
 import { ContextMenu, MenuItem, MenuSeparator, menuPoint } from "../primitives/Menu.js";
@@ -17,6 +18,8 @@ type Children = FileEntry[] | "loading" | { error: string };
 export interface TreeOpen {
   preview: boolean;
   focus: boolean;
+  /** An HTML file's source, not the page in the browser. */
+  source?: boolean;
 }
 
 /** A visible tree item, in display order (for the keyboard). */
@@ -329,7 +332,7 @@ export function FileTree({
       }
       setCreating(null);
       await load(creating.dir, true);
-      if (creating.kind === "file") onOpen(target, { preview: false, focus: true });
+      if (creating.kind === "file") onOpen(target, { preview: false, focus: true, source: true });
       else focusItem(target);
     });
 
@@ -608,6 +611,7 @@ export function FileTree({
             return (
               <>
                 {item(folder ? (expanded.has(e.path) ? "Collapse" : "Expand") : "Open", () => openEntry(e, { preview: false, focus: true }))}
+                {!folder && isHtml(e.path) ? item("Edit source", () => onOpen(e.path, { preview: false, focus: true, source: true })) : null}
                 {item("New file", () => createIn("file", e))}
                 {item("New folder", () => createIn("dir", e))}
                 <MenuSeparator />

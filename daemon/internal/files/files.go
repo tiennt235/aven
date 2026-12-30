@@ -2,7 +2,8 @@
 // stat_path, read_file, write_file, make_dir, rename_path, delete_path,
 // watch_path), search (find_files, search_content, git_path_status) and,
 // on the host daemon, transfers between machines
-// (start/list/cancel_transfer, transfer_upserted events).
+// (start/list/cancel_transfer, transfer_upserted events) and rendered HTML
+// files over HTTP (open_file_preview, preview.go).
 //
 // File calls act as the daemon's user with no sandboxing beyond requiring
 // absolute paths: it is the user's own machine.
@@ -10,6 +11,7 @@ package files
 
 import (
 	"context"
+	"time"
 
 	avenv1 "github.com/tiennt235/aven/daemon/gen/aven/v1"
 	"github.com/tiennt235/aven/daemon/internal/events"
@@ -42,11 +44,12 @@ type Service struct {
 	opts      Options
 	transfers *transfers
 	fileLists fileLists
+	previews  previews
 }
 
 // New returns the service.
 func New(bus *events.Bus, opts Options) *Service {
-	s := &Service{bus: bus, opts: opts}
+	s := &Service{bus: bus, opts: opts, previews: previews{byTok: map[string]*preview{}, now: time.Now}}
 	s.transfers = newTransfers(bus, opts.Remote)
 	return s
 }
@@ -159,6 +162,13 @@ func (s *Service) Register(srv *rpc.Server) {
 		}
 		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_GitPathStatusList{GitPathStatusList: l}}, nil
 	})
+	srv.Unary("open_file_preview", func(ctx context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
+		p, err := s.openPreview(ctx, f.GetOpenFilePreview())
+		if err != nil {
+			return nil, err
+		}
+		return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_FilePreview{FilePreview: p}}, nil
+	})
 
 	srv.Unary("start_transfer", func(_ context.Context, f *avenv1.ClientFrame) (*avenv1.ServerFrame, error) {
 		t, err := s.transfers.start(f.GetStartTransfer())
@@ -182,5 +192,8 @@ func entryFrame(e *avenv1.FileEntry, err error) (*avenv1.ServerFrame, error) {
 	return &avenv1.ServerFrame{Body: &avenv1.ServerFrame_FileEntry{FileEntry: e}}, nil
 }
 
-// Close cancels running transfers and waits for them to stop.
-func (s *Service) Close() { s.transfers.close() }
+// Close ends the previews, cancels running transfers and waits for them to stop.
+func (s *Service) Close() {
+	s.previews.close()
+	s.transfers.close()
+}

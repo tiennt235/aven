@@ -99,7 +99,7 @@ func appendLine(path, line string) {
 
 func shellRecords(dir, id, command string) string {
 	return fmt.Sprintf(`{"type":"assistant","timestamp":"2026-12-30T05:11:14Z","message":{"id":"m%[1]s","content":[{"type":"tool_use","id":"t%[1]s","name":"Bash","input":{"command":"%[2]s","description":"Runs %[1]s","run_in_background":true}}]}}
-{"type":"user","timestamp":"2026-12-30T05:11:15Z","toolUseResult":{"backgroundTaskId":"%[1]s","backgroundOutputPath":"%[3]s/%[1]s.output"},"message":{"content":[{"type":"tool_result","tool_use_id":"t%[1]s","content":"Command running in background with ID: %[1]s."}]}}`, id, command, dir)
+{"type":"user","timestamp":"2026-12-30T05:11:15Z","toolUseResult":{"backgroundTaskId":"%[1]s","backgroundOutputPath":%[3]q},"message":{"content":[{"type":"tool_result","tool_use_id":"t%[1]s","content":"Command running in background with ID: %[1]s."}]}}`, id, command, filepath.Join(dir, id+".output"))
 }
 
 func shellsFixture(t *testing.T) (*tasksTUI, *chatTerms, *avenv1.Agent, *rpc.TestClient) {

@@ -1,5 +1,5 @@
 /**
- * One page at a time may hold navigation while it has unsaved edits: the Agents page
+ * One page at a time may hold navigation while it has unsaved edits: the Bots page
  * editor does. A guard gets the navigation as proceed and returns true when it holds
  * it (it shows its Discard bar and calls proceed on Discard), false to let it through.
  */

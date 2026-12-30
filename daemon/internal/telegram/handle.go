@@ -208,7 +208,7 @@ func (s *Service) cmdAgents(ctx context.Context, api *API, m *Message, project s
 	where := func(a *avenv1.Agent) string {
 		wt := worktreeLabel(w.worktrees[a.GetWorktreeId()])
 		if a.GetInstant() || wt == "" {
-			wt = "instant"
+			wt = machineWidePlace(a, "instant")
 		}
 		if p := w.agentProject(a); project == "" && p != nil {
 			wt = p.GetName() + " / " + wt

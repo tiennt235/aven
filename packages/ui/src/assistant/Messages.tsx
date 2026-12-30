@@ -352,7 +352,7 @@ export function FetchCard({ action: a, error, onResolve }: { action: AssistantAc
 export interface ProfileCardHandlers {
   /** Save the proposed profile on the action's machine, then mark the card done. */
   onSaveProfile?: (a: AssistantAction, p: ProfileProposal) => void;
-  /** Open the Agents page with the proposal as an unsaved draft. */
+  /** Open the Bots page with the proposal as an unsaved draft. */
   onEditProfile?: (a: AssistantAction, p: ProfileProposal) => void;
 }
 

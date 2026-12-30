@@ -188,7 +188,7 @@ func parseProfile(path string, data []byte) (*avenv1.AgentProfile, error) {
 	return p, nil
 }
 
-const profileHeader = "# Aven agent profile. Edit here or in Aven; Aven rewrites this file on save.\n" +
+const profileHeader = "# Aven bot template. Edit here or in Aven; Aven rewrites this file on save.\n" +
 	"# Fields: see proto/aven/v1/profiles.proto in the Aven repository.\n"
 
 func marshalProfile(p *avenv1.AgentProfile) ([]byte, error) {

@@ -105,7 +105,7 @@ export function Sidebar({
   onDeleteWorktree?: ((w: Worktree) => void) | undefined;
   /** A project row's "Remove from Aven…": the confirm dialog (the folder stays on disk). */
   onRemoveProject?: ((p: Project) => void) | undefined;
-  /** Running bots of every machine, listed under Agents (runningBots). */
+  /** Running bots of every machine, listed under Bots (runningBots). */
   bots?: BotEntry[];
   /** A bot row's Stop; rejects with why not. */
   onStopBot?: ((machine: string, agentId: string) => Promise<void>) | undefined;
@@ -142,7 +142,7 @@ export function Sidebar({
       </div>
       <div className="sidebar-scroll">
         <nav aria-label="Main" className="destinations">
-          {/* Projects, Agents and Knowledge are reached from Home's cards, the palette and Cmd/Ctrl+2…4. */}
+          {/* Projects, Bots and Knowledge are reached from Home's cards, the palette and Cmd/Ctrl+2…4. */}
           <DestItem
             icon={House}
             label="Home"
@@ -156,7 +156,7 @@ export function Sidebar({
           <DestItem icon={Server} label="Machines" active={view.kind === "machines"} collapsed={collapsed} onClick={() => onView({ kind: "machines" })} />
           <DestItem
             icon={Bot}
-            label="Agents"
+            label="Bots"
             active={view.kind === "agents" || (collapsed && view.kind === "bot")}
             collapsed={collapsed}
             onClick={() => onView({ kind: "agents" })}
@@ -1215,7 +1215,7 @@ function BotRows({
   const [error, setError] = useState("");
   return (
     <>
-      <ul className="tree nested bot-rows" aria-label="Running agents">
+      <ul className="tree nested bot-rows" aria-label="Running bots">
         {bots.map((b) => {
           const a = b.agent;
           const name = botName(a);
@@ -1272,7 +1272,7 @@ function BotRows({
         ) : null}
       </ul>
       {menu ? (
-        <ContextMenu x={menu.x} y={menu.y} label={`Agent ${botName(menu.bot.agent)}`} onClose={() => (setMenu(null), menu.row.focus())}>
+        <ContextMenu x={menu.x} y={menu.y} label={`Bot ${botName(menu.bot.agent)}`} onClose={() => (setMenu(null), menu.row.focus())}>
           <MenuItem onClick={() => (setMenu(null), onView({ kind: "bot", machine: menu.bot.machine, agentId: menu.bot.agent.id }))}>Open</MenuItem>
           <MenuItem
             className="danger"

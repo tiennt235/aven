@@ -66,7 +66,7 @@ describe("App", () => {
     start(d);
     expect(await screen.findAllByText(/not available yet/i)).not.toHaveLength(0);
     expect(screen.getByText("Home", { selector: "h1" })).toBeTruthy();
-    openPage("Agents");
+    openPage("Bots");
     const main = document.querySelector("main") as HTMLElement;
     expect(await within(main).findByText(/not available yet/i)).toBeTruthy();
   });

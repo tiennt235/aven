@@ -1,6 +1,6 @@
 import { AgentStatus, BoardClosedBy, BoardItemKind, BoardPriority, BoardSourceKind, type Agent, type BoardItem } from "@aven/protocol";
 import { agentName } from "../home/names.js";
-import { age, worktreeLabel } from "../model.js";
+import { age, machineWidePlace, worktreeLabel } from "../model.js";
 import type { StoreState } from "../store.js";
 
 /** The fixed columns' keys; the user's columns use their BoardColumn id. */
@@ -139,7 +139,7 @@ export function chatsFor(state: StoreState, projectId: string): { agent: Agent; 
     .map((agent) => {
       const wt = state.worktrees.get(agent.worktreeId);
       const p = wt ? state.projects.get(wt.projectId) : undefined;
-      return { agent, name: agentName(agent, state.agentKinds ?? undefined), where: wt ? `${p?.name ?? "project"} / ${worktreeLabel(wt, p?.name)}` : "instant", here: !!projectId && wt?.projectId === projectId };
+      return { agent, name: agentName(agent, state.agentKinds ?? undefined), where: wt ? `${p?.name ?? "project"} / ${worktreeLabel(wt, p?.name)}` : machineWidePlace(agent), here: !!projectId && wt?.projectId === projectId };
     })
     .sort((a, b) => Number(b.here) - Number(a.here) || a.name.localeCompare(b.name));
 }

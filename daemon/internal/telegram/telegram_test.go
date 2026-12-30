@@ -774,6 +774,15 @@ func TestNoticeFormatTitleAndReply(t *testing.T) {
 	if got = formatNotice(a, "auth-fix", noticeIdle, "screen text", false); got != "<b>Finished</b> · claude-code · <code>auth-fix</code>\nFixed the loop: the cookie path was wrong." {
 		t.Fatalf("got %s", got)
 	}
+	// With no worktree: an instant session, or a bot when it runs from a template.
+	a.Instant = true
+	if got = formatNotice(a, "", noticeIdle, "", false); !strings.Contains(got, "<code>instant session</code>") {
+		t.Fatalf("got %s", got)
+	}
+	a.Profile = "helper"
+	if got = formatNotice(a, "", noticeIdle, "", false); !strings.HasPrefix(got, "<b>Finished</b> · helper · <code>bot</code>") {
+		t.Fatalf("got %s", got)
+	}
 }
 
 func TestFormatAgentList(t *testing.T) {

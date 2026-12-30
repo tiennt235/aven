@@ -16,7 +16,7 @@ import { NewBotMenu, type BotPick } from "./bots/NewBotMenu.js";
 import "./bots/bots.css";
 
 /**
- * The Agents destination, two page tabs: Running, the running bots (templates started machine-wide) of every
+ * The Bots destination, two page tabs: Running, the running bots (templates started machine-wide) of every
  * connected machine as cards that say who each is and what it last said, waiting ones first, with + New to start
  * one from a template; Settings, the template editor (templates, given by the caller) with its machine picker.
  */
@@ -36,7 +36,7 @@ export function AgentsPage({
     <div className={`page bots-page${tab === "settings" ? " templates-tab" : ""}`}>
       <Tabs
         className="page-tabs bots-tabs"
-        label="Agents"
+        label="Bots"
         idPrefix="agents-view"
         value={tab}
         onChange={onTab}
@@ -91,7 +91,7 @@ function Running({ entries, machineLabel, onOpen, onStop, onPicked, onEditTempla
     <>
       <div className="bots-head">
         <p className="muted small">
-          Agents run machine-wide from a template, one per template on each machine.
+          Bots run machine-wide from a template, one per template on each machine.
         </p>
         <NewBotMenu entries={entries} machineLabel={machineLabel} onPicked={onPicked} onEditTemplates={onEditTemplates} />
       </div>
@@ -107,7 +107,7 @@ function Running({ entries, machineLabel, onOpen, onStop, onPicked, onEditTempla
       ) : null}
       {bots.length === 0 ? (
         <div className="bots-empty">
-          <h2>No agents running</h2>
+          <h2>No bots running</h2>
           <p>Start one from a template with New. It keeps running when you close the app, and opens as a chat.</p>
           <button type="button" className="btn ghost small-btn" onClick={onEditTemplates}>
             Edit templates
@@ -115,7 +115,7 @@ function Running({ entries, machineLabel, onOpen, onStop, onPicked, onEditTempla
         </div>
       ) : (
         machines.map((m) => (
-          <section key={m || "host"} className="bots-group" aria-label={`Agents on ${machineLabel(m)}`}>
+          <section key={m || "host"} className="bots-group" aria-label={`Bots on ${machineLabel(m)}`}>
             {grouped ? <h2 className="bots-group-label">{machineLabel(m)}</h2> : null}
             <ul className="bots-grid">
               {bots

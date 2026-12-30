@@ -445,8 +445,8 @@ export function App({
 
   const pageTitles: Partial<Record<View["kind"], string>> = {
     home: "Home",
-    agents: "Agents",
-    bot: "Agents",
+    agents: "Bots",
+    bot: "Bots",
     settings: "Settings",
     knowledge: "Knowledge",
     projects: "Projects",
@@ -885,7 +885,7 @@ export function App({
           home: { kind: "home" },
           projects: { kind: "projects" },
           agents: { kind: "agents" },
-          // The Providers tab became Settings › Agents (Agent CLIs); Profiles is the Agents page's Settings tab.
+          // The Providers tab became Settings › Agents (Agent CLIs); Profiles is the Bots page's Settings tab.
           providers: { kind: "settings", section: "agents" },
           profiles: { kind: "agents", tab: "settings" },
           knowledge: { kind: "knowledge" },
@@ -908,7 +908,7 @@ export function App({
       const client = fleet.store(m).getState().client;
       if (!client) throw new Error(`${machineLabel(m)} is not connected`);
       await client.saveAgentProfile(profile, { create });
-      // The Agents page of that machine, if open, shows what was saved.
+      // The Bots page of that machine, if open, shows what was saved.
       if (view.kind === "agents" && view.tab === "settings" && m === machine) setView({ ...view, templates: { savedProfile: { name: profile.name, seq: Date.now() } } });
     },
     edit: (machineId: string, profile: AgentProfile, replace: boolean) => {

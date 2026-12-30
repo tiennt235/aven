@@ -95,12 +95,12 @@ export interface RouteContext {
 const pageNames: Record<View["kind"], string> = {
   home: "Home",
   projects: "Projects",
-  agents: "Agents",
+  agents: "Bots",
   knowledge: "Knowledge",
   machines: "Machines",
   settings: "Settings",
   worktree: "worktree",
-  bot: "Agents",
+  bot: "Bots",
   graph: "Project graph",
   board: "Board",
   project: "Project settings",
@@ -130,7 +130,7 @@ export function routeContext(view: View, machine: string, state: StoreState | nu
     // A bot can run on any machine, not only the selected one: the context names it by id there.
     const m = view.machine;
     const agent = m === machine ? state?.agents.get(view.agentId) : undefined;
-    const name = agent?.profile || "Agent";
+    const name = agent?.profile || "Bot";
     return {
       key: `${m}/bot/${view.agentId}`,
       label: name,
@@ -452,5 +452,5 @@ export function commandResult(a: AssistantAction): { output: string; truncated: 
 }
 
 /** Button text for a result link. */
-export const linkLabel = (l: AppLink) => (l.kind === "page" && l.id === "profiles" ? "Open Agents" : linkLabels[l.kind]);
+export const linkLabel = (l: AppLink) => (l.kind === "page" && l.id === "profiles" ? "Open Bots" : linkLabels[l.kind]);
 const linkLabels: Record<AppLink["kind"], string> = { project: "Open project", worktree: "Open worktree", agent: "Open agent", pr: "Open pull request", note: "Open note", page: "Open page" };

@@ -14,7 +14,7 @@ One workspace to run coding agents across machines:
 | Worktrees | Create / list / delete git worktrees, branch per task, cleanup when merged |
 | Terminals | Persistent PTY sessions per worktree that survive app restarts, can be reattached from any client |
 | Agents | Claude Code, Codex, Gemini, any CLI, any shell command; status (running / waiting for input / done / error) |
-| Agents ("bots") | Reusable definitions per machine: soul, prompt, model, skills, MCP servers, memory, permissions, target runtime |
+| Bots | Agents run machine-wide from a template, a reusable definition per machine: soul, prompt, model, skills, MCP servers, memory, permissions, target runtime |
 | PR tracking | GitHub PR per worktree branch: state, CI checks, reviews, mergeability, notifications |
 | Remote | Generic SSH hosts and Coder workspaces (lifecycle via Coder API); Linux and macOS remotes |
 | Ports | List listening ports on host and remote, map to process / worktree, forward remote → host |
@@ -144,8 +144,8 @@ Restart (`restart_agent`): an ended agent (its PTY exited: crash, killed CLI, re
 
 Agents drive Aven themselves through the `aven` command in every Aven terminal (worktrees, terminals, agents, and coordinator/worker orchestration with messages and notices): docs/agent-cli.md.
 
-### 5.4 Agents (profiles)
-An agent ("bot") is a saved agent definition: one YAML file per agent in `~/.aven/profiles/<name>.yaml` on each machine (the file format is still called a profile). The Agents page (sidebar: Agents) lists the selected machine's agents, their running instances, and edits one in sections:
+### 5.4 Bots (profiles)
+A bot is an agent run machine-wide from a template, one per template on each machine; a template can also start an agent in a worktree. A template is one YAML file in `~/.aven/profiles/<name>.yaml` on each machine (the file format is still called a profile). The Bots page (sidebar: Bots) lists the running bots of every machine; its Settings tab lists one machine's templates, their running instances, and edits one in sections:
 
 ```yaml
 name: pr-reviewer
@@ -184,9 +184,9 @@ How each part reaches the CLI (`daemon/internal/agents/compile.go`):
 | permission full | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--approval-mode yolo` (unverified) |
 | mcp_servers (enabled) | `--mcp-config` file | `-c mcp_servers.*` | ignored (Gemini reads its settings.json) |
 
-Memory is a markdown file of at most 16 KB, given to the agent at start with an instruction to keep it current; the Agents page shows it, saves it (`set_agent_memory`) and clears it. Deleting an agent deletes its memory. Skills offered by `list_skill_choices`: Aven's own, `~/.aven/skills` (given only to agents that pick them), and for information the skills Claude Code loads by itself (`~/.claude/skills`, each project's `.claude/skills`).
+Memory is a markdown file of at most 16 KB, given to the bot at start with an instruction to keep it current; the Bots page shows it, saves it (`set_agent_memory`) and clears it. Deleting a template deletes its memory. Skills offered by `list_skill_choices`: Aven's own, `~/.aven/skills` (given only to templates that pick them), and for information the skills Claude Code loads by itself (`~/.claude/skills`, each project's `.claude/skills`).
 
-Aven never holds model credentials: each CLI uses the login the user already has (Claude subscription, ChatGPT login, etc.). Start an agent from the Agents page (Start…, then a worktree and a prompt), a worktree's Start agent menu (Start a saved agent…), the assistant's card, or the palette. The CLIs installed on each machine are listed in Settings › Agents (Agent CLIs) and in the Provider section of the editor.
+Aven never holds model credentials: each CLI uses the login the user already has (Claude subscription, ChatGPT login, etc.). Start a bot from the Bots page (New, or a template's Start…), or an agent from a worktree's Start agent menu (Start from a template…), the assistant's card, or the palette. The CLIs installed on each machine are listed in Settings › Agents (Agent CLIs) and in the Provider section of the editor.
 
 ### 5.5 PR tracking
 - Poll GitHub GraphQL per tracked branch (60 s, faster when a check is pending; conditional requests to stay under rate limit).
@@ -286,7 +286,7 @@ Status as of 2026-12-07: M0–M9 are implemented on `general`, except the Expo m
 | M4 | Coder | Coder login, workspace list / start / stop, connect | done via the REST API and `coder ssh --stdio` (no AGPL SDK); tested only against a fake API and a fake `coder`, not a real deployment |
 | M5 | Files | explorer, viewer/editor, transfer host ↔ remote with resume | done |
 | M6 | Ports + browser | port list, forward, auto-forward, URL-open shim, embedded pane, headless remote Chromium stream | done |
-| M7 | Agents (profiles) | profile YAML + Agents page, compile to Claude Code / Codex / Gemini flags; soul, skills, memory, permission picker | done; Codex and Gemini flags not checked against installed CLIs |
+| M7 | Bots (profiles) | profile YAML + Bots page, compile to Claude Code / Codex / Gemini flags; soul, skills, memory, permission picker | done; Codex and Gemini flags not checked against installed CLIs |
 | M8 | Knowledge | transcript parsers, selection UI, distill via `claude -p`, review, vault commit/push | done |
 | M9 | Web + mobile companion | listener on a VPN interface (no tsnet), pairing, responsive PWA; then Expo wrapper with push | PWA done; Expo wrapper not started |
 

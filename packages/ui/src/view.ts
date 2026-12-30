@@ -7,7 +7,7 @@ export interface ProfileDraftRequest {
   seq: number;
 }
 
-/** What the Agents page's Settings tab (the template editor) should open with (each field carries its own new number or seq per request). */
+/** What the Bots page's Settings tab (the template editor) should open with (each field carries its own new number or seq per request). */
 export interface TemplatesRequest {
   /** Quick create: open the New template menu (a new number each time). */
   newProfile?: number;
@@ -26,7 +26,7 @@ export type View =
   /** The selected machine's projects. */
   | { kind: "projects" }
   /**
-   * The Agents page: tab "running" (default) lists the running bots (templates started machine-wide) of every
+   * The Bots page: tab "running" (default) lists the running bots (templates started machine-wide) of every
    * machine with + New; tab "settings" is the template editor, opened with templates when asked.
    */
   | { kind: "agents"; tab?: AgentsTab; templates?: TemplatesRequest }

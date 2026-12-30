@@ -67,7 +67,7 @@ export function PermissionSection({
     // Picking a mode replaces the file's older settings (permission_mode, skip_permissions).
     onChange({ permission: m === def ? "" : m, permissionMode: "", skipPermissions: "" });
   return (
-    <Section id="permission" title="Permission" hint="How much the agent may do before it asks you.">
+    <Section id="permission" title="Permission" hint="How much the bot may do before it asks you.">
       <div className="permission-options" role="radiogroup" aria-label="Permission">
         {PERMISSION_MODES.map((m) => {
           const ok = supported.includes(m.id);
@@ -101,7 +101,7 @@ export function PermissionSection({
       </div>
       {legacy ? (
         <p className="profile-hint" role="status">
-          This agent's file sets {draft.permissionMode.trim() ? <code>permission_mode: {draft.permissionMode.trim()}</code> : <code>skip_permissions: {draft.skipPermissions === "on" ? "true" : "false"}</code>}. Pick a mode
+          This template's file sets {draft.permissionMode.trim() ? <code>permission_mode: {draft.permissionMode.trim()}</code> : <code>skip_permissions: {draft.skipPermissions === "on" ? "true" : "false"}</code>}. Pick a mode
           to replace it.
         </p>
       ) : draft.permission === "" && def ? (

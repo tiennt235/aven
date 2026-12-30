@@ -20,7 +20,7 @@ export interface StartWithProfileProps {
    * Without one the machine itself is selected: the agent runs in the home folder.
    */
   worktreeId?: string;
-  /** Agent selected at first (the Agents page's Start). */
+  /** Agent selected at first (the Bots page's Start). */
   profile?: string;
   /** The machine the client talks to: its name, and whether it is this computer. */
   machine?: { name: string; host: boolean };
@@ -89,7 +89,7 @@ export function StartWithProfile({ client, worktreeId = "", profile: initialProf
   };
 
   if (profiles !== null && profiles.length === 0) {
-    return <p className="muted">No templates yet. Create one in Agents › Settings.</p>;
+    return <p className="muted">No templates yet. Create one in Bots › Settings.</p>;
   }
   return (
     <form className="create-form start-with-profile" onSubmit={submit} aria-label="Start from a template">
@@ -124,7 +124,7 @@ export function StartWithProfile({ client, worktreeId = "", profile: initialProf
           <span className="quiet">Runs in a new worktree branched from the one picked.</span>
         ) : onMachine ? (
           <span className="quiet">
-            Machine-wide, in no project: a bot, listed under Agents. One runs per template.
+            Machine-wide, in no project: a bot, listed under Bots. One runs per template.
           </span>
         ) : null}
       </div>

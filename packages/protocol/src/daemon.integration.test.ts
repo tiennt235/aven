@@ -806,7 +806,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     // A bot: one runs per template on the machine.
     await expect(client.startAgent({ profile: "machine-wide", kind: "claude-code", instant: true, cwd: "" })).rejects.toMatchObject({
       code: ErrorCode.ALREADY_EXISTS,
-      message: expect.stringContaining(`template machine-wide already runs on this machine as agent ${a.id}`),
+      message: expect.stringContaining(`template machine-wide already runs on this machine as bot ${a.id}`),
     });
     await client.stopAgent(a.id);
     // Once it ended, the template starts again.

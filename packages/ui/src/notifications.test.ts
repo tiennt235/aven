@@ -117,6 +117,9 @@ describe("deriveNotices", () => {
     const [host] = deriveNotices("", before, after);
     const [remote] = deriveNotices("m1", before, after);
     expect(host?.where).toBe("instant");
+    // One started from a template is a bot.
+    const bot = (st: AgentStatus) => state({ agents: [agent(st, { instant: true, worktreeId: "", profile: "helper" })] });
+    expect(deriveNotices("", bot(AgentStatus.WORKING), bot(AgentStatus.NEEDS_INPUT))[0]?.where).toBe("bot");
     expect(remote?.machine).toBe("m1");
     expect(remote?.target).toMatchObject({ machine: "m1" });
     expect(host?.id).not.toBe(remote?.id);

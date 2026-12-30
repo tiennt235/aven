@@ -21,13 +21,13 @@ import (
 // save_agent_profile proposes an agent profile: a new one, or a new
 // version of a saved one. Like the theme tools, Run calls nothing here:
 // the client that clicked Save sends the stored profile with the normal
-// save_agent_profile call to the machine (as the Agents page
+// save_agent_profile call to the machine (as the Bots page
 // does), then marks the action done. The daemon never writes a profile
 // from a proposal. Instructions in a profile are data: they reach an agent
 // only when the user starts one with it.
 
 // claudePermissionModes are Claude Code's --permission-mode choices, as the
-// Agents page editor offers them (packages/ui/src/profiles/draft.ts).
+// Bots page editor offers them (packages/ui/src/profiles/draft.ts).
 var claudePermissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "dontAsk", "manual", "plan"}
 
 var (
@@ -64,7 +64,7 @@ func profileTools() []*tool {
 		return map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": desc}
 	}
 	return []*tool{
-		{name: "save_agent_profile", description: "Propose saving an agent profile (a reusable agent: kind, model, soul, instructions, skills, memory, permission, tools, MCP servers). Call list_profiles first: reuse a saved profile's name to change it (the card shows what changes; fields you leave out keep their saved values), or start a new one from a template. Does not act: the user sees a card and saves, edits or dismisses it.",
+		{name: "save_agent_profile", description: "Propose saving a bot template (a saved profile, which the user sees as a bot template on the Bots page: kind, model, soul, instructions, skills, memory, permission, tools, MCP servers). Call list_profiles first: reuse a saved profile's name to change it (the card shows what changes; fields you leave out keep their saved values), or start a new one from a template. Does not act: the user sees a card and saves, edits or dismisses it.",
 			props: withMachine(map[string]any{
 				"name":           str("Profile name: lower-case letters, digits and dashes, e.g. \"pr-reviewer\". A saved profile's name changes that profile."),
 				"template":       str("Built-in template to start from (list_profiles marks them template); the fields you give replace the template's."),
@@ -225,13 +225,13 @@ func proposeSaveProfile(ctx context.Context, e *toolEnv, args json.RawMessage) (
 		return nil, err
 	}
 	params := profileParams{Profile: b, Replace: saved != nil, Template: template}
-	title := "Create agent profile " + name
+	title := "Create bot template " + name
 	if saved != nil {
 		params.Changes = profileChanges(saved, p)
 		if len(params.Changes) == 0 {
 			return nil, rpc.AlreadyExists("saved profile %s already has these settings: nothing to change", name)
 		}
-		title = "Replace agent profile " + name
+		title = "Replace bot template " + name
 	}
 	return &proposal{machine: t, title: title, params: params}, nil
 }
@@ -506,6 +506,6 @@ func profileResult(a *avenv1.AssistantAction) (string, bool, error) {
 	if p.Replace {
 		verb = "Saved"
 	}
-	b, err := json.Marshal(map[string]any{"summary": verb + " agent profile " + prof.Name, "applied_by": "client", "link": appLink("page", "profiles", a.MachineId)})
+	b, err := json.Marshal(map[string]any{"summary": verb + " bot template " + prof.Name, "applied_by": "client", "link": appLink("page", "profiles", a.MachineId)})
 	return string(b), true, err
 }

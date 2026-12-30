@@ -23,7 +23,7 @@ import "./profiles.css";
 
 const CodeEditor = lazy(() => import("../editor/CodeEditor.js"));
 
-/** The client calls the Agents page uses; an AvenClient has them all. */
+/** The client calls the Bots page uses; an AvenClient has them all. */
 export type ProfilesClient = Pick<
   AvenClient,
   | "listAgentProfiles"
@@ -255,7 +255,7 @@ function FirstAgent({ templates, onPick }: { templates: AgentProfile[] | null; o
       <h2>No templates yet</h2>
       <p>
         A template is one of your CLIs set up for a job: who it is, what it is told, the skills and MCP servers it gets, what it remembers between
-        sessions and how much it may do without asking. Run it machine-wide from Agents (one at a time), or in any worktree.
+        sessions and how much it may do without asking. Run it machine-wide as a bot (one at a time), or in any worktree.
       </p>
       <ul className="agents-first-options">
         <li>
@@ -588,7 +588,7 @@ function AgentEditor({
       {profile && confirmDelete ? (
         <div className="agent-confirm" role="alert" onKeyDown={(e) => e.key === "Escape" && cancelDelete()}>
           <span>
-            Delete {profile.name}? Its file and its memory go; agents running from it keep running.
+            Delete {profile.name}? Its file and its memory go; bots and agents running from it keep running.
           </span>
           <button type="button" className="btn danger small-btn" disabled={save.busy} onClick={() => void remove()}>
             Delete {profile.name}

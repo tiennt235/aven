@@ -45,7 +45,7 @@ export function firstLines(text: string, n = 3): { text: string; more: boolean }
 }
 
 /**
- * The card's Permission line: the mode's title as the Agents page names it, else
+ * The card's Permission line: the mode's title as the Bots page names it, else
  * the file's older CLI mode, else the machine setting it follows.
  */
 export function permissionText(p: Pick<AgentProfile, "permission" | "permissionMode">): { text: string; set: boolean; dim: boolean } {

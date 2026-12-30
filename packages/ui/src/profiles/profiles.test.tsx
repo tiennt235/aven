@@ -432,7 +432,7 @@ describe("ProfilesPanel", () => {
     const form = editor();
     const name = field(form, "Name");
     const error = within(form).getByRole("alert");
-    expect(error.textContent).toBe("An agent named reviewer already exists");
+    expect(error.textContent).toBe("A template named reviewer already exists");
     expect(name.getAttribute("aria-invalid")).toBe("true");
     expect(name.getAttribute("aria-describedby")).toBe(error.id);
     expect(saveButton().disabled).toBe(true);
@@ -443,7 +443,7 @@ describe("ProfilesPanel", () => {
     await newFrom("Blank");
     const blank = editor();
     fireEvent.change(field(blank, "Name"), { target: { value: " reviewer " } });
-    expect(within(blank).getByRole("alert").textContent).toBe("An agent named reviewer already exists");
+    expect(within(blank).getByRole("alert").textContent).toBe("A template named reviewer already exists");
 
     fireEvent.change(field(blank, "Name"), { target: { value: "reviewer-2" } });
     expect(within(blank).queryByRole("alert")).toBeNull();
@@ -685,7 +685,7 @@ describe("StartWithProfile", () => {
     await waitFor(() => expect(where.options).toHaveLength(3));
     expect(where.value).toBe(MACHINE_TARGET);
     expect(where.selectedOptions[0]!.textContent).toBe("This computer (delulu) · home folder");
-    expect(within(form).getByText(/a bot, listed under Agents/)).toBeTruthy();
+    expect(within(form).getByText(/a bot, listed under Bots/)).toBeTruthy();
     // Cmd/Ctrl+Enter in the task starts it.
     const task = within(form).getByLabelText("Task for this run (optional)");
     fireEvent.change(task, { target: { value: "free 2 GB" } });

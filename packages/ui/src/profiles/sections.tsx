@@ -39,12 +39,12 @@ export function Field({
 
 export function IdentitySection({ draft, set, saved, taken }: { draft: ProfileDraft; set: Set; saved: boolean; taken: string }) {
   return (
-    <Section id="identity" title="Identity" hint="The name is the file name and the label of every terminal this agent runs in.">
+    <Section id="identity" title="Identity" hint="The name is the file name and the label of every terminal this bot runs in.">
       <div className="profile-pair">
         <Field
           label="Name"
           hint={saved ? "Fixed once saved." : "Lower-case letters, digits and dashes."}
-          error={taken ? `An agent named ${taken} already exists` : undefined}
+          error={taken ? `A template named ${taken} already exists` : undefined}
           errorId="profile-name-taken"
         >
           <input
@@ -72,7 +72,7 @@ export function ProviderSection({ draft, set, kinds, machineLabel }: { draft: Pr
   const chosen = rows.find((r) => r.id === draft.kind);
   const missing = chosen?.kind && chosen.kind.command && !chosen.kind.installed;
   return (
-    <Section id="provider" title="Provider" hint={`The CLI that runs this agent on ${machineLabel}. Aven runs the CLI you are logged in to; it holds no API keys.`}>
+    <Section id="provider" title="Provider" hint={`The CLI that runs this bot on ${machineLabel}. Aven runs the CLI you are logged in to; it holds no API keys.`}>
       <div className="provider-options" role="radiogroup" aria-label="Provider">
         {rows.map((r) => (
           <label key={r.id} className={`provider-option${draft.kind === r.id ? " checked" : ""}`}>
@@ -97,7 +97,7 @@ export function ProviderSection({ draft, set, kinds, machineLabel }: { draft: Pr
       </div>
       {missing ? (
         <p className="warn-text small" role="status">
-          {chosen.label} is not installed on {machineLabel} (“{chosen.kind!.command}” not found on PATH). Install it there to start this agent; Aven does not install CLIs.
+          {chosen.label} is not installed on {machineLabel} (“{chosen.kind!.command}” not found on PATH). Install it there to start this bot; Aven does not install CLIs.
         </p>
       ) : null}
       {draft.kind === "shell" ? (
@@ -113,7 +113,7 @@ export function ProviderSection({ draft, set, kinds, machineLabel }: { draft: Pr
 
 export function SoulSection({ draft, set }: { draft: ProfileDraft; set: Set }) {
   return (
-    <Section id="soul" title="Soul" hint="Who the agent is: persona, tone, values. Markdown. It opens the system prompt, before the instructions.">
+    <Section id="soul" title="Soul" hint="Who the bot is: persona, tone, values. Markdown. It opens the system prompt, before the instructions.">
       <textarea
         className="input agent-prose"
         aria-label="Soul"
@@ -128,11 +128,11 @@ export function SoulSection({ draft, set }: { draft: ProfileDraft; set: Set }) {
 
 export function PromptSection({ draft, set }: { draft: ProfileDraft; set: Set }) {
   return (
-    <Section id="prompt" title="Prompt" hint="What the agent does.">
+    <Section id="prompt" title="Prompt" hint="What the bot does.">
       <Field label="Instructions" hint="Added to the CLI's system prompt after the soul. Codex and Gemini get it at the start of the first message.">
         <textarea className="input agent-prose" rows={6} value={draft.systemPrompt} onChange={(e) => set("systemPrompt", e.target.value)} />
       </Field>
-      <Field label="Starting prompt" hint="Sent when the agent starts, before the prompt you give at Start.">
+      <Field label="Starting prompt" hint="Sent when the bot starts, before the prompt you give at Start.">
         <textarea className="input" rows={2} value={draft.initialPrompt} onChange={(e) => set("initialPrompt", e.target.value)} />
       </Field>
     </Section>

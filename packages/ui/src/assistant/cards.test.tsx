@@ -355,16 +355,16 @@ describe("agent profile cards", () => {
     allowed_tools: ["Read", "Grep"],
     mcp_servers: { docs: { url: "https://docs.example/mcp" } },
   };
-  const newCard = { tool: "save_agent_profile", title: "Create agent profile go-reviewer", machineName: "laptop (host)", paramsJson: JSON.stringify({ profile: proposed, replace: false, template: "reviewer" }) };
+  const newCard = { tool: "save_agent_profile", title: "Create bot template go-reviewer", machineName: "laptop (host)", paramsJson: JSON.stringify({ profile: proposed, replace: false, template: "reviewer" }) };
 
   it("shows the profile compactly, and Save saves it here (create only) before the card is done", async () => {
     const { d } = seeded();
     storedCard(d, newCard);
-    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: "Created agent profile go-reviewer", applied_by: "client", link: "aven://page/profiles" }) });
+    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: "Created bot template go-reviewer", applied_by: "client", link: "aven://page/profiles" }) });
     start(d);
     await loaded();
     await openPanel();
-    const c = within(await card("Create agent profile go-reviewer"));
+    const c = within(await card("Create bot template go-reviewer"));
     const rows = [...c.getAllByRole("term")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
     expect(rows).toEqual([
       ["Name", "go-reviewer"],
@@ -378,7 +378,7 @@ describe("agent profile cards", () => {
     expect(c.queryByRole("list", { name: "Changes" })).toBeNull();
     expect(c.queryByRole("button", { name: "Run" })).toBeNull();
     fireEvent.click(c.getByRole("button", { name: "Save" }));
-    await c.findByText("Created agent profile go-reviewer");
+    await c.findByText("Created bot template go-reviewer");
     const saves = d.callsOf("saveAgentProfile") as { profile: { name: string; model: string; systemPrompt: string; allowedTools: string[]; mcpServers: Record<string, { url: string }> }; create: boolean }[];
     expect(saves).toHaveLength(1);
     expect(saves[0]!.create).toBe(true);
@@ -386,7 +386,7 @@ describe("agent profile cards", () => {
     expect(saves[0]!.profile.mcpServers.docs!.url).toBe("https://docs.example/mcp");
     expect(d.profiles.get("go-reviewer")?.model).toBe("sonnet");
     expect(resolves(d)).toEqual([expect.objectContaining({ run: true })]);
-    expect(c.getByRole("button", { name: "Open Agents" })).toBeTruthy();
+    expect(c.getByRole("button", { name: "Open Bots" })).toBeTruthy();
   });
 
   it("shows soul, skills, memory and permission, lists their changes, and Save sends them", async () => {
@@ -394,7 +394,7 @@ describe("agent profile cards", () => {
     d.addProfile({ name: "pr-reviewer", kind: "claude-code", model: "opus" });
     storedCard(d, {
       tool: "save_agent_profile",
-      title: "Replace agent profile pr-reviewer",
+      title: "Replace bot template pr-reviewer",
       machineName: "laptop (host)",
       paramsJson: JSON.stringify({
         profile: { name: "pr-reviewer", kind: "claude-code", model: "opus", soul: "Patient senior reviewer.\nExplains why.", skills: ["go-style", "orchestration"], memory: true, permission: "AGENT_PERMISSION_ACCEPT_EDITS" },
@@ -402,16 +402,16 @@ describe("agent profile cards", () => {
         changes: ["Permission: machine setting → accept-edits", "Soul: added", "Skills: +go-style, +orchestration", "Memory: no → yes"],
       }),
     });
-    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: "Saved agent profile pr-reviewer", applied_by: "client", link: "aven://page/profiles" }) });
+    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: "Saved bot template pr-reviewer", applied_by: "client", link: "aven://page/profiles" }) });
     start(d);
     await loaded();
     await openPanel();
-    const c = within(await card("Replace agent profile pr-reviewer"));
+    const c = within(await card("Replace bot template pr-reviewer"));
     const rows = Object.fromEntries([...c.getAllByRole("term")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
     expect(rows).toMatchObject({ Permission: "Accept edits", Skills: "go-style, orchestration", Also: "keeps a memory", Soul: "Patient senior reviewer.\nExplains why." });
     expect(c.getByRole("list", { name: "Changes" }).textContent).toBe("Permission: machine setting → accept-editsSoul: addedSkills: +go-style, +orchestrationMemory: no → yes");
     fireEvent.click(c.getByRole("button", { name: "Save" }));
-    await c.findByText("Saved agent profile pr-reviewer");
+    await c.findByText("Saved bot template pr-reviewer");
     expect(d.profiles.get("pr-reviewer")).toMatchObject({ soul: "Patient senior reviewer.\nExplains why.", skills: ["go-style", "orchestration"], memory: true, permission: AgentPermission.ACCEPT_EDITS });
   });
 
@@ -422,7 +422,7 @@ describe("agent profile cards", () => {
     start(d);
     await loaded();
     await openPanel();
-    const c = within(await card("Create agent profile go-reviewer"));
+    const c = within(await card("Create bot template go-reviewer"));
     fireEvent.click(c.getByRole("button", { name: "Save" }));
     await c.findByText(/^Not saved: .*already exists/);
     expect(c.getByText("Waiting for you")).toBeTruthy();
@@ -435,14 +435,14 @@ describe("agent profile cards", () => {
     d.addProfile({ name: "pr-reviewer", kind: "claude-code", model: "opus", systemPrompt: "Review the diff." });
     storedCard(d, {
       tool: "save_agent_profile",
-      title: "Replace agent profile pr-reviewer",
+      title: "Replace bot template pr-reviewer",
       machineName: "laptop (host)",
       paramsJson: JSON.stringify({ profile: { name: "pr-reviewer", kind: "claude-code", model: "sonnet", system_prompt: "Review the diff." }, replace: true, changes: ["Model: opus → sonnet"] }),
     });
     start(d);
     await loaded();
     await openPanel();
-    const c = within(await card("Replace agent profile pr-reviewer"));
+    const c = within(await card("Replace bot template pr-reviewer"));
     expect(c.getByText(/Replaces the saved profile/).textContent).toBe("Replaces the saved profile pr-reviewer:");
     expect(c.getByRole("list", { name: "Changes" }).textContent).toBe("Model: opus → sonnet");
     fireEvent.click(c.getByRole("button", { name: "Edit template" }));
@@ -461,7 +461,7 @@ describe("agent profile cards", () => {
     start(d);
     await loaded();
     await openPanel();
-    const c = within(await card("Create agent profile go-reviewer"));
+    const c = within(await card("Create bot template go-reviewer"));
     fireEvent.click(c.getByRole("button", { name: "Edit template" }));
     const m = within(main());
     await m.findByRole("heading", { level: 2, name: "go-reviewer" });
@@ -477,11 +477,11 @@ describe("agent profile cards", () => {
   it("Save on the card while its draft is open in the editor shows the saved profile there", async () => {
     const { d } = seeded();
     storedCard(d, newCard);
-    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: "Created agent profile go-reviewer", applied_by: "client", link: "aven://page/profiles" }) });
+    d.assistant.outcome = () => ({ resultJson: JSON.stringify({ summary: "Created bot template go-reviewer", applied_by: "client", link: "aven://page/profiles" }) });
     start(d);
     await loaded();
     await openPanel();
-    const c = within(await card("Create agent profile go-reviewer"));
+    const c = within(await card("Create bot template go-reviewer"));
     fireEvent.click(c.getByRole("button", { name: "Edit template" }));
     const m = within(main());
     await m.findByText("· Not saved yet");

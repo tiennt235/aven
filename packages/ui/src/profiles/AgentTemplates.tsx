@@ -11,9 +11,9 @@ import { StartWithProfile } from "./StartWithProfile.js";
 import type { ProfileDraftRequest } from "../view.js";
 
 /**
- * The Agents page's Settings tab: the templates (saved agent profiles, YAML in ~/.aven/profiles) of one machine,
+ * The Bots page's Settings tab: the templates (saved agent profiles, YAML in ~/.aven/profiles) of one machine,
  * each with its soul, prompt, skills, MCP servers, memory and permission, and the instances of each that run
- * there. Agents (the sidebar) lists the bots started from them; past runs live on Home.
+ * there. Bots (the sidebar) lists the bots started from them; past runs live on Home.
  */
 export function AgentTemplates({
   entries,
@@ -36,10 +36,10 @@ export function AgentTemplates({
   /** The machine the sidebar shows: where the page starts. */
   machine: string;
   machineLabel: (machineId: string) => string;
-  /** Open the New agent menu (quick create); a new number each time. */
+  /** Open the New template menu (quick create); a new number each time. */
   newProfile?: number | undefined;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
-  /** A template started machine-wide (a bot): opens in the main area under Agents. */
+  /** A template started machine-wide (a bot): opens in the main area under Bots. */
   onOpenBot: (machineId: string, agentId: string) => void;
 }) {
   const [picked, setPicked] = useState(machine);
@@ -122,7 +122,7 @@ export function AgentTemplates({
             machine={{ name: label, host: id === HOST }}
             onStarted={(a) => {
               setStarting(null);
-              // Machine-wide, here or on a remote, it is a bot: its view under Agents.
+              // Machine-wide, here or on a remote, it is a bot: its view under Bots.
               if (a.instant && a.profile) onOpenBot(id, a.id);
               else if (a.sessionId) onOpen(id, a.worktreeId, a.sessionId);
             }}

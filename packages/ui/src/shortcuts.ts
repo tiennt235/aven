@@ -17,7 +17,7 @@ export type ShortcutGroup = "Navigation" | "Panels and windows" | "Lists, menus 
 export const shortcutGroups: ShortcutGroup[] = ["Navigation", "Panels and windows", "Lists, menus and dialogs", "Terminal and editor"];
 
 export const shortcuts: Shortcut[] = [
-  { group: "Navigation", keys: ["Mod+1 … 4"], action: "Home, Projects, Agents, Knowledge." },
+  { group: "Navigation", keys: ["Mod+1 … 4"], action: "Home, Projects, Bots, Knowledge." },
   {
     group: "Navigation",
     keys: ["Mod+K"],

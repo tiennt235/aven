@@ -305,7 +305,7 @@ var noticeVerbs = map[string]string{noticeInput: "Needs input", noticeIdle: "Fin
 // its reply, the error), and a quote of the reply or the screen.
 func formatNotice(a *avenv1.Agent, worktree, kind, tail string, notifOnly bool) string {
 	if a.GetInstant() || worktree == "" {
-		worktree = "instant session"
+		worktree = machineWidePlace(a, "instant session")
 	}
 	name := agentName(a)
 	if t := strings.TrimSpace(a.GetTitle()); t != "" {

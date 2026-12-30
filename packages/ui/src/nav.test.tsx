@@ -34,27 +34,27 @@ const shownFacts = () => document.querySelector('.sidebar [aria-current="page"]'
 beforeEach(() => localStorage.clear());
 
 describe("navigation", () => {
-  it("has Home, with the count of agents that need you, then Machines and Agent profiles; Ctrl+1..4 opens the pages, each with a way back", async () => {
+  it("has Home, with the count of agents that need you, then Machines and Bots; Ctrl+1..4 opens the pages, each with a way back", async () => {
     const { d, fix } = seeded();
     d.addAgent({ worktreeId: fix.id, kind: "claude-code", status: AgentStatus.NEEDS_INPUT, statusDetail: "Allow?" });
     start(d);
     await within(sidebar()).findByText("fix-login");
     const nav = destinations();
     const home = within(nav).getByRole("button", { name: "Home Needs you: 1 agent waiting for input" });
-    expect(within(nav).getAllByRole("button")).toEqual([home, within(nav).getByRole("button", { name: "Machines" }), within(nav).getByRole("button", { name: "Agents" })]);
+    expect(within(nav).getAllByRole("button")).toEqual([home, within(nav).getByRole("button", { name: "Machines" }), within(nav).getByRole("button", { name: "Bots" })]);
     expect(home.getAttribute("aria-current")).toBe("page");
 
     press({ key: "2", code: "Digit2", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Projects"));
     expect(home.getAttribute("aria-current")).toBeNull();
     press({ key: "3", code: "Digit3", ctrlKey: true });
-    await waitFor(() => expect(h1()).toBe("Agents"));
+    await waitFor(() => expect(h1()).toBe("Bots"));
     press({ key: "4", code: "Digit4", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Knowledge"));
     fireEvent.click(within(main()).getByRole("button", { name: "Back to Home" }));
     await waitFor(() => expect(h1()).toBe("Home"));
     press({ key: "3", code: "Digit3", ctrlKey: true });
-    await waitFor(() => expect(h1()).toBe("Agents"));
+    await waitFor(() => expect(h1()).toBe("Bots"));
     press({ key: "1", code: "Digit1", ctrlKey: true });
     await waitFor(() => expect(h1()).toBe("Home"));
   });
@@ -218,11 +218,11 @@ describe("navigation", () => {
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
   });
 
-  it("expands with Home, Machines and Agent profiles above the tree; Alt+Up/Down still walks worktrees on the rail", async () => {
+  it("expands with Home, Machines and Bots above the tree; Alt+Up/Down still walks worktrees on the rail", async () => {
     const { d } = seeded();
     start(d);
     await within(sidebar()).findByText("fix-login");
-    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agents"]);
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Bots"]);
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
     press({ key: "ArrowDown", altKey: true });
     await waitFor(() => expect(shownWorktree()).toBe("main"));
@@ -234,8 +234,8 @@ describe("navigation", () => {
     await within(sidebar()).findByText("fix-login");
     fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse sidebar" }));
     expect(within(sidebar()).queryByText("fix-login")).toBeNull();
-    // The rail: Home, Machines, Agent profiles, then the Projects icon that opens the tree (the expanded sidebar shows the tree itself).
-    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agents", "Projects"]);
+    // The rail: Home, Machines, Bots, then the Projects icon that opens the tree (the expanded sidebar shows the tree itself).
+    expect(within(destinations()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Bots", "Projects"]);
 
     const projects = within(destinations()).getByRole("button", { name: "Projects" });
     act(() => projects.focus());
@@ -259,7 +259,7 @@ describe("navigation", () => {
     await waitFor(() => expect(shownWorktree()).toBe("fix-login"));
   });
 
-  it("switches machines in the workspace menu; Machines and Agent profiles sit under Home, Settings is the corner gear", async () => {
+  it("switches machines in the workspace menu; Machines and Bots sit under Home, Settings is the corner gear", async () => {
     const { d } = seeded();
     d.addMachine({ name: "build" }, new FakeDaemon({ hostname: "build-01" }));
     start(d);
@@ -271,13 +271,13 @@ describe("navigation", () => {
     fireEvent.keyDown(menu, { key: "Escape" });
 
     const nav = within(sidebar()).getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Agents"]);
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Machines", "Bots"]);
     fireEvent.click(within(nav).getByRole("button", { name: "Machines" }));
     await waitFor(() => expect(h1()).toBe("Machines"));
     expect(within(nav).getByRole("button", { name: "Machines" }).getAttribute("aria-current")).toBe("page");
     expect(within(main()).getByRole("heading", { name: "Daemon" })).toBeTruthy();
-    fireEvent.click(within(nav).getByRole("button", { name: "Agents" }));
-    await waitFor(() => expect(within(nav).getByRole("button", { name: "Agents" }).getAttribute("aria-current")).toBe("page"));
+    fireEvent.click(within(nav).getByRole("button", { name: "Bots" }));
+    await waitFor(() => expect(within(nav).getByRole("button", { name: "Bots" }).getAttribute("aria-current")).toBe("page"));
     expect(within(nav).getByRole("button", { name: "Machines" }).getAttribute("aria-current")).toBeNull();
 
     // The gear is the first control of the bottom row's last line, left of the workspace button.
@@ -306,7 +306,7 @@ describe("navigation", () => {
 
 describe("remembered place", () => {
   it("keeps views it knows, without one-shot requests, and drops broken entries", () => {
-    // The Agents page had tabs (Runs, Profiles, Providers); a remembered tab opens the page.
+    // The Bots page had tabs (Runs, Profiles, Providers); a remembered tab opens the page.
     expect(restoreView({ kind: "agents", tab: "profiles", newProfile: 3 })).toEqual({ kind: "agents" });
     expect(restoreView({ kind: "agents", tab: "nope" })).toEqual({ kind: "agents" });
     expect(restoreView({ kind: "worktree" })).toBeNull();

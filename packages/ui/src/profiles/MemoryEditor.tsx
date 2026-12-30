@@ -33,7 +33,7 @@ export function MemorySection({
     <Section
       id="memory"
       title="Memory"
-      hint="A markdown file the agent keeps across sessions. It gets the file at start, is told to update it with what will matter next time, and may edit it while it runs."
+      hint="A markdown file the bot keeps across sessions. It gets the file at start, is told to update it with what will matter next time, and may edit it while it runs."
     >
       <label className="check">
         <input type="checkbox" checked={enabled} disabled={kind === "shell"} onChange={(e) => onToggle(e.target.checked)} />
@@ -85,7 +85,7 @@ function MemoryFile({
         setMem(m);
         setText(m.content);
       },
-      (e: unknown) => live && setError(isUnimplemented(e) ? "This machine's avend is older and has no agent memory; update it." : describeError(e)),
+      (e: unknown) => live && setError(isUnimplemented(e) ? "This machine's avend is older and has no bot memory; update it." : describeError(e)),
     );
     return () => {
       live = false;
@@ -127,7 +127,7 @@ function MemoryFile({
         aria-label="Memory"
         rows={8}
         value={text}
-        placeholder={enabled ? "Empty. The agent fills it as it works; you can write in it too." : "Memory is off: the agent does not get or update this file."}
+        placeholder={enabled ? "Empty. The bot fills it as it works; you can write in it too." : "Memory is off: the bot does not get or update this file."}
         aria-invalid={over || undefined}
         onChange={(e) => {
           setText(e.target.value);
@@ -136,7 +136,7 @@ function MemoryFile({
       />
       {over ? (
         <p className="form-error" role="alert">
-          Over the {kb(mem.limitBytes)} limit by {kb(size - mem.limitBytes)}: only the first {kb(mem.limitBytes)} would reach the agent. Shorten it to save.
+          Over the {kb(mem.limitBytes)} limit by {kb(size - mem.limitBytes)}: only the first {kb(mem.limitBytes)} would reach the bot. Shorten it to save.
         </p>
       ) : (
         <p className="profile-hint">Up to {kb(mem.limitBytes)} goes into the system prompt; the agent is told to keep it under that.</p>

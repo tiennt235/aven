@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with medium effort · Claude Team
+ ▝▝   ▝▝   /tmp/claude-1000/s/495127476810/scratchpad/prco
+
+  ✉ You've got mail · a letter from the Claude Code team · /letter to open
+
+! sleep 500
+  ⎿  Command was manually backgrounded by user with ID: ba3ifl162. Output is being written to: /tmp/claude-1000/-tmp-cla
+     ude-1000-s-495127476810-scratchpad-prco/fa617e8c-0a78-418e-8f87-2cb091dbad0d/tasks/ba3ifl162.output.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏵⏵ bypass permissions on · PR #195 · 1 shell · ↓ to manage

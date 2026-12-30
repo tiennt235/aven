@@ -240,6 +240,39 @@ export async function addChatSample(d: FakeDaemon, mode: string): Promise<string
     const back = taken ? { draft: true, takenBackIndex: n, takenBackInput: TakenBackInput.TEXT } : {};
     d.setChat(a.id, { messages: head, state: { ...base, status: AgentStatus.IDLE, statusDetail: "Interrupted", ...back } });
     d.setAgentStatus(a.id, AgentStatus.IDLE, "Interrupted");
+  } else if (mode === "footer" || mode === "shells") {
+    // ?chat=footer: idle with a PR, a background shell and nine artifacts; ?chat=shells: working, three shells and one
+    // more the transcript does not name.
+    const working = mode === "shells";
+    const ago = (min: number) => BigInt(Date.now() - min * 60_000);
+    const shells = [
+      { id: "b1", command: "gh run watch 52480555105 --exit-status", description: "Watch the v0.5.84 release", startedAtUnixMs: ago(12) },
+      ...(working
+        ? [
+            { id: "b2", command: "pnpm --filter @aven/desktop dev --host 0.0.0.0 --port 5173 --strictPort", description: "", startedAtUnixMs: ago(64) },
+            { id: "b3", command: "sleep 600", description: "Wait before the next check", startedAtUnixMs: ago(0.4) },
+          ]
+        : []),
+    ];
+    d.shellOutputs.set("b1", "Refreshing run status every 3 seconds. Press Ctrl+C to quit.\n\n✓ Build (linux) in 3m12s\n✓ Build (windows) in 5m40s\n* Package (macOS)\nPackage (macOS) queued\n");
+    d.shellOutputs.set("b2", Array.from({ length: 400 }, (_, i) => `12:${String(i % 60).padStart(2, "0")}:07 [vite] hmr update /src/chat/ComposerStatus.tsx (x${i + 1})`).join("\n"));
+    d.shellOutputs.set("b3", "");
+    const titles = ["Aven: stopped agent keeps its tab (draft)", "Aven: empty worktree view draft", "Aven board: mock", "Aven macOS notifications draft", "Aven chat Stop draft", "Aven file links draft", "Terminal screenshot", "Aven backlog", "Aven graph view draft"];
+    const artifacts = titles.map((title, i) => ({ title, url: `https://claude.ai/artifact/sample${i}`, updatedAtUnixMs: ago(i * 1500 + 20), audience: i === 7 ? "org" : "owner" }));
+    if (working) msgs.pop();
+    d.setChat(a.id, {
+      messages: msgs.slice(0, 10),
+      state: {
+        ...base,
+        status: working ? AgentStatus.WORKING : AgentStatus.IDLE,
+        pullRequest: { number: d.prs.get(a.worktreeId)?.pullRequest?.number ?? 193, url: "https://github.com/tiennt235/aven/pull/193" },
+        runningShells: shells.length + (working ? 1 : 0),
+        shells,
+        publishedArtifacts: titles.length,
+        artifacts,
+      },
+    });
+    d.setAgentStatus(a.id, working ? AgentStatus.WORKING : AgentStatus.IDLE, working ? "" : "Fixed: one redirect after login, and the 13 auth tests pass.");
   } else if (mode === "draft") {
     msgs.pop();
     d.setChat(a.id, { messages: msgs.slice(0, 10), state: { ...base, status: AgentStatus.IDLE, draft: true } });

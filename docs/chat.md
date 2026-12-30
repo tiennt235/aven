@@ -183,6 +183,41 @@ gives no links. See DESIGN.md, File links.
   pending the daemon looks at its input line on screen; empty twice in a row
   (1 s apart, nothing typed since) means no draft.
 
+### Footer items
+
+After the model, the composer shows what Claude Code's footer shows, each
+only when it exists (`chat/ComposerStatus.tsx`; `footer.go`, `shells.go`):
+
+- **PR #193** opens the pull request on GitHub, coloured by its state when
+  Aven tracks it for the worktree. The URL is the transcript's `pr-link`
+  record, else the page of that number in the `origin` repository.
+- **● 2 shells** lists the shells running in the background: command,
+  description, how long, the last line of output. **Output** shows the end
+  of the file Claude Code writes it to (64 KB, read every 2 s while it runs).
+- **9 artifacts** lists the claude.ai artifacts this conversation published,
+  newest first, with Open.
+
+The counts come from the footer (the agent's screen, read every couple of
+seconds; no model request), the details from the transcript. A footer cut
+by a narrow terminal keeps what was last known of the part cut off. A shell the
+transcript says ended is gone at once, whatever the footer still says. What the
+footer counts and the transcript does not name is said as "1 more, listed
+only in the terminal". Claude Code's ⧉ N counts the distinct artifacts published since
+its process started, so after a resume the chat, which lists the whole
+conversation's, can show more. Codex shows none of these.
+
+**Stop** asks, then drives Claude Code's own list as "↓ to manage" does:
+Down, Enter, to the shell's row, its page (checked against the command
+before `x`), Esc to close. It works while the agent works, and starts no
+turn; killing the process would, as Claude Code then tells the model that it
+failed. It refuses, typing nothing, when the terminal has unsent text, a
+prompt or a panel open, and presses no `x` when the list does not have the
+shell. Of shells with the same command it tells which by their order; two started
+together (parallel calls) cannot be told apart there, so either may be the
+one that stops, and the list then shows the one still running.
+Checked with Claude Code 2.1.358 (`TestRealClaudeStopShell`, run by hand
+with `AVEN_REAL_CLAUDE_DIR`).
+
 ## Slash commands
 
 Claude Code runs slash commands itself; what they leave in the transcript
@@ -360,6 +395,8 @@ Claude Code offers (`daemon/internal/chat/models.go`).
 | `attach_chat_image{agent_id, data}` | `chat_attachment`: the saved file's absolute path on the agent's machine |
 | `send_agent_chat{agent_id, text, attachments}` | empty; pastes the attachments' paths, then the text and Enter |
 | `take_back_agent_chat{agent_id}` | `chat_taken_back`: the text of a message taken back, cleared from the terminal's input line |
+| `read_agent_shell{agent_id, shell_id, max_bytes}` | `chat_shell_output{text, size, cut}`: the end of a background shell's output as plain text (at most 64 KB); NOT_FOUND when the shell or its file is gone |
+| `stop_agent_shell{agent_id, shell_id}` | empty once Claude Code says it stopped; FAILED_PRECONDITION with the reason when the terminal cannot take the keys or the list does not have it |
 | `set_agent_chat_mode{agent_id, model, effort, permission_mode}` | empty; drives the CLI (Claude Code only) |
 | `list_chat_commands{agent_id}` | `chat_commands`: the CLI's slash commands (name, description, source, kind, args) for the "/" menu. Claude Code: built-ins, custom commands (`<cwd>/.claude/commands`, then `~/.claude/commands`, subfolders as `dir:name`, frontmatter `description`, else the first line), skills (`<cwd>/.claude/skills`, `~/.claude/skills`, claude.ai synced skills, installed plugins' skills as `plugin:skill`). Codex: built-ins and `~/.codex/prompts` |
 

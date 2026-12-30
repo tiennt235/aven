@@ -642,6 +642,10 @@ export class FakeDaemon {
   attachSeq = 0;
   /** When set, sendAgentChat and setAgentChatMode fail with it. */
   chatFail = "";
+  /** read_agent_shell: each background shell's output, by shell id. */
+  readonly shellOutputs = new Map<string, string>();
+  /** When set, stop_agent_shell fails with it. */
+  shellFail = "";
   /** The slash commands list_chat_commands answers, for every agent. */
   chatCommands: MessageInitShape<typeof ChatCommandInfoSchema>[] = [];
   /** run_agent_chat_panel: the text each command's panel copies ("/usage" → text); a missing one gets a stand-in. */
@@ -1244,6 +1248,20 @@ export class FakeDaemon {
         const text = chat.messages.find((m) => m.index === chat.state.takenBackIndex)?.text ?? "";
         this.setChat(x.value.agentId, { state: { ...chat.state, draft: false, takenBackInput: TakenBackInput.UNSPECIFIED } });
         return { case: "chatTakenBack", value: { text } };
+      }
+      case "readAgentShell": {
+        const text = this.shellOutputs.get(x.value.shellId);
+        if (text === undefined) throw new Fail(ErrorCode.NOT_FOUND, "the output is gone");
+        const max = x.value.maxBytes || 65536;
+        return { case: "chatShellOutput", value: { text: text.slice(-max), size: BigInt(text.length), cut: text.length > max } };
+      }
+      case "stopAgentShell": {
+        if (this.shellFail) throw new Fail(ErrorCode.FAILED_PRECONDITION, this.shellFail);
+        const { agentId, shellId } = x.value;
+        const state = this.chats.get(agentId)?.state;
+        if (!state) throw new Fail(ErrorCode.NOT_FOUND, "agent not found");
+        this.setChat(agentId, { state: { ...state, runningShells: state.runningShells - 1, shells: state.shells.filter((s) => s.id !== shellId) } });
+        return ok;
       }
       case "sendAgentChat":
       case "setAgentChatMode":

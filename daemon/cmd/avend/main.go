@@ -502,7 +502,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	if err != nil {
 		return fail("starting usage", err)
 	}
-	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(dataDir, "attachments"), ContextWindow: use.ContextWindow})
+	chatSvc := chat.New(ag, terms, bus, chat.Options{AttachDir: filepath.Join(dataDir, "attachments"), ContextWindow: use.ContextWindow, OriginRepo: github.OriginRepo})
 	brd, err := board.New(ctx, db, bus, board.Options{Agents: ag, Projects: proj, Terminals: terms, Chat: chatSvc, GitHub: gh, PointsAfter: ag.PointsAfter, Log: log})
 	if err != nil {
 		return fail("starting the board", err)

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -172,33 +173,33 @@ func TestStateFollowsTheQuestion(t *testing.T) {
 	s := New(nil, terms, nil, Options{ScreenEvery: time.Hour})
 	a := &avenv1.Agent{Id: "a", Kind: kindClaude, SessionId: "s", Status: avenv1.AgentStatus_AGENT_STATUS_WORKING}
 	w := &watch{s: s, a: a, r: r, path: path}
-	w.stateNow()
+	w.stateNow(context.Background())
 	a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT, "Which checks should block the merge?"
-	st := w.stateNow()
+	st := w.stateNow(context.Background())
 	if st.GetQuestion().GetId() != "toolu_1" || st.GetQuestion().GetIndex() != 0 || st.Options[0].Description != "Fast." {
 		t.Fatalf("question 1: %v %v", st.GetQuestion(), st.Options)
 	}
 	// A key moved it on: the screen is read again at once.
 	terms.text, terms.at, terms.draft = askFile(t, "two-2-46cols"), time.Now().Add(-time.Second), true
-	st = w.stateNow()
+	st = w.stateNow(context.Background())
 	if st.GetQuestion().GetIndex() != 1 || st.Options[0].Label != "List" || st.Draft {
 		t.Fatalf("question 2: %v %v draft %v", st.GetQuestion(), st.Options, st.Draft)
 	}
 	terms.text, terms.at = askFile(t, "two-1-typed"), terms.at.Add(time.Millisecond)
-	if st = w.stateNow(); !st.Draft {
+	if st = w.stateNow(context.Background()); !st.Draft {
 		t.Fatal("words waiting in the free-text choice are not reported")
 	}
 	a.Status = avenv1.AgentStatus_AGENT_STATUS_WORKING
-	if st = w.stateNow(); st.Draft || terms.cleared != 1 || st.Question != nil || st.Options != nil {
+	if st = w.stateNow(context.Background()); st.Draft || terms.cleared != 1 || st.Question != nil || st.Options != nil {
 		t.Fatalf("after the prompt: draft %v, cleared %d", st.Draft, terms.cleared)
 	}
 	// Text that waited before the prompt still waits after it.
 	terms.draft, terms.at = true, time.Now()
-	w.stateNow()
+	w.stateNow(context.Background())
 	a.Status = avenv1.AgentStatus_AGENT_STATUS_NEEDS_INPUT
-	w.stateNow()
+	w.stateNow(context.Background())
 	a.Status = avenv1.AgentStatus_AGENT_STATUS_WORKING
-	if st = w.stateNow(); !st.Draft {
+	if st = w.stateNow(context.Background()); !st.Draft {
 		t.Fatal("the draft from before the prompt is gone")
 	}
 }

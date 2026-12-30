@@ -45,6 +45,9 @@ func originRepo(ctx context.Context, dir string) string {
 	return parseRepo(u)
 }
 
+// OriginRepo is originRepo for other packages.
+func OriginRepo(ctx context.Context, dir string) string { return originRepo(ctx, dir) }
+
 // parseRepo extracts "owner/name" from a github.com remote URL: https,
 // scp-like ssh (git@github.com:o/n.git) or ssh:// / git:// URLs.
 func parseRepo(remote string) string {

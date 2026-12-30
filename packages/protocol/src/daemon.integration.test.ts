@@ -105,6 +105,8 @@ case " $* " in *" PRINT-ARGV "*) echo "argv: $* :end"; exec sleep 30 ;; esac
 case " $* " in *" PANEL "*) exec node "${join(dir, "bin", "panel.mjs")}" ;; esac
 # TAKEN-BACK: a prompt holding a message taken back; Esc Esc clears it.
 case " $* " in *" TAKEN-BACK "*) exec node "${join(dir, "bin", "taken.mjs")}" ;; esac
+# ONE-SHELL: a prompt whose footer counts one background shell; Down, Enter, x stop it.
+case " $* " in *" ONE-SHELL "*) exec node "${join(dir, "bin", "shell.mjs")}" ;; esac
 # HOOKS: fire hooks as Claude Code would (two sub-agents start, then the
 # turn fails on an API error), then wait.
 case " $* " in *" HOOKS "*)
@@ -159,6 +161,28 @@ process.stdin.setRawMode(true);
 let escs = 0;
 prompt("say QUICKSTOP");
 process.stdin.on("data", (b) => { for (const ch of b.toString("utf8")) if (ch === "\\x1b" && ++escs === 2) prompt(""); });
+`,
+    );
+    // ONE-SHELL: Claude Code's footer, the task's page from Down then Enter, and x, which records the stop.
+    writeFileSync(
+      join(fakeBin, "shell.mjs"),
+      `import { appendFileSync } from "node:fs";
+const rule = "─".repeat(40);
+const draw = (s) => process.stdout.write("\\x1b[2J\\x1b[H" + s.replaceAll("\\n", "\\r\\n"));
+const prompt = (foot) => draw(rule + "\\n❯ \\n" + rule + "\\n  ⏵⏵ bypass permissions on" + foot);
+let view = "";
+prompt(" · 1 shell · ↓ to manage");
+process.stdin.setRawMode(true);
+process.stdin.on("data", (b) => {
+  const k = b.toString("utf8");
+  if (view === "" && k === "\\x1b[B") { view = "focus"; prompt(" · 1 shell · enter to view tasks"); }
+  else if (view === "focus" && k === "\\r") { view = "page"; draw(rule + "\\n  Wait\\n  shell\\n\\n  Status:   running\\n  Command:  sleep 600\\n\\n  Output\\n  No output yet\\n\\n  ← to go back · x to stop · enter/space to close · esc to close"); }
+  else if (view === "page" && k === "x") {
+    view = "done";
+    appendFileSync("session.jsonl", JSON.stringify({ type: "queue-operation", operation: "enqueue", content: "<task-notification>\\n<task-id>b1</task-id>\\n<status>killed</status>\\n</task-notification>" }) + "\\n");
+    prompt(" (shift+tab to cycle)");
+  }
+});
 `,
     );
     // PROPOSE <project>: call create_worktree through the run's avend mcp,
@@ -969,6 +993,45 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     expect(st.state).toMatchObject({ status: AgentStatus.IDLE, statusDetail: "Interrupted", takenBackIndex: 0, draft: true });
     expect(await client.takeBackAgentChat(a.id)).toBe("say QUICKSTOP");
     await expect(client.takeBackAgentChat(a.id)).rejects.toMatchObject({ code: ErrorCode.FAILED_PRECONDITION });
+    await client.stopAgent(a.id);
+  }, 15_000);
+
+  it.skipIf(win)("lists an agent's background shells, reads their output and stops one", async () => {
+    const cwd = join(dir, "shells");
+    mkdirSync(cwd);
+    const transcript = join(cwd, "session.jsonl");
+    const output = join(cwd, "b1.output");
+    writeFileSync(output, "one\ntwo\n");
+    // After the CLI starts: a shell from before its process is gone.
+    const at = new Date(Date.now() + 60_000).toISOString();
+    writeFileSync(
+      transcript,
+      [
+        { type: "assistant", timestamp: at, message: { id: "m1", content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "sleep 600", description: "Wait", run_in_background: true } }] } },
+        { type: "user", timestamp: at, toolUseResult: { backgroundTaskId: "b1", backgroundOutputPath: output }, message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "Command running in background with ID: b1." }] } },
+        { type: "pr-link", prNumber: 7, prUrl: "https://github.com/o/r/pull/7", timestamp: at },
+      ].map((r) => JSON.stringify(r) + "\n").join(""),
+    );
+    const a = await client.startAgent({ kind: "claude-code", instant: true, cwd, prompt: "ONE-SHELL" });
+    const hook = (event: string, payload: object) =>
+      execFileSync(bin, ["hook", event], { input: JSON.stringify(payload), env: { ...process.env, AVEN_AGENT_ID: a.id, AVEN_SOCKET: sock } });
+    await outputUntil(a.sessionId, "1 shell");
+    hook("SessionStart", { session_id: "s1", transcript_path: transcript });
+    hook("Stop", {});
+    const running = (n: number) =>
+      new Promise<AgentChat>((res) => {
+        const sub = client.watchAgentChat(a.id, (f) => {
+          if (f.state?.runningShells !== n || f.state.status !== AgentStatus.IDLE) return;
+          sub.cancel();
+          res(f);
+        });
+      });
+    const st = (await running(1)).state!;
+    expect(st.shells).toMatchObject([{ id: "b1", command: "sleep 600", description: "Wait", startedAtUnixMs: BigInt(Date.parse(at)) }]);
+    expect(await client.readAgentShell(a.id, "b1")).toMatchObject({ text: "one\ntwo", size: 8n, cut: false });
+    await client.stopAgentShell(a.id, "b1");
+    expect((await running(0)).state!.shells).toEqual([]);
+    await expect(client.stopAgentShell(a.id, "b1")).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND });
     await client.stopAgent(a.id);
   }, 15_000);
 

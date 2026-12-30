@@ -58,6 +58,12 @@ type claudeRecord struct {
 		Kind string `json:"kind"`
 	} `json:"origin"`
 	PermissionMode string `json:"permissionMode"`
+	// pr-link records: a pull request the conversation is about.
+	PRNumber int    `json:"prNumber"`
+	PRURL    string `json:"prUrl"`
+	// frame-link records: a page the CLI's own Artifact tool published.
+	FrameURL string `json:"frameUrl"`
+	Title    string `json:"title"`
 	// attachment records: see readQueued.
 	Attachment *struct {
 		Type        string          `json:"type"`
@@ -195,6 +201,22 @@ func (r *Reader) applyClaude(l *claudeLine, off int64, n int) {
 			r.setMode(r.model, r.effort, rec.PermissionMode)
 		}
 		return
+	case "pr-link":
+		r.pullRequest(rec.PRNumber, rec.PRURL)
+		return
+	case "frame-link":
+		if rec.FrameURL != "" {
+			r.publishedArtifact(rec.FrameURL, rec.Title, "", unixMs(rec.Timestamp))
+		}
+		return
+	case "queue-operation":
+		// A task notification is recorded here the moment the task ends,
+		// also when no turn follows (a shell the user stopped).
+		var text string
+		if json.Unmarshal(rec.Content, &text) == nil {
+			r.taskNotice(text)
+		}
+		return
 	case "system":
 		if rec.Subtype == "compact_boundary" && !rec.IsSidechain {
 			c := &avenv1.ChatCompaction{}
@@ -252,6 +274,7 @@ func (r *Reader) applyClaude(l *claudeLine, off int64, n int) {
 			}
 		case "tool_use":
 			r.lastID = ""
+			r.noteCall(b)
 			r.addTool(b.ID, claudeTool(b.Name, b.Input), at)
 			if b.Name == "AskUserQuestion" {
 				r.askID, r.asks = b.ID, askQuestions(b.Input)
@@ -282,6 +305,7 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 				nth++
 			}
 		case "tool_result":
+			r.noteResult(rec, b, at)
 			ri := resultImages(b.Content)
 			i := r.result(b.ToolUseID, blockText(b.Content), b.IsError)
 			if i >= 0 && len(rec.ToolUseResult) > 0 && rec.ToolUseResult[0] == '{' {
@@ -320,6 +344,8 @@ func (r *Reader) claudeUser(rec *claudeRecord, text string, blocks []claudeBlock
 		r.localCommand(rec, msg, at)
 		return
 	}
+	r.userShell(msg, at)
+	r.taskNotice(msg)
 	// A ! shell command: "!ls".
 	if m := bashInputRE.FindStringSubmatch(msg); m != nil {
 		msg = "!" + strings.TrimSpace(m[1])

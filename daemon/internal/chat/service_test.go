@@ -131,14 +131,14 @@ func TestDeletedDraft(t *testing.T) {
 		if c.typed == 0 {
 			w.s.opts.ScreenEvery = time.Minute
 		}
-		if !w.stateNow().Draft {
+		if !w.stateNow(context.Background()).Draft {
 			t.Errorf("%s: gone after one look", c.name)
 		}
 		for range 3 {
 			time.Sleep(25 * time.Millisecond)
-			w.stateNow()
+			w.stateNow(context.Background())
 		}
-		if terms.cleared != c.gone || w.stateNow().Draft == c.gone {
+		if terms.cleared != c.gone || w.stateNow(context.Background()).Draft == c.gone {
 			t.Errorf("%s: cleared %v, want %v", c.name, terms.cleared, c.gone)
 		}
 	}

@@ -1,0 +1,40 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with medium effort · Claude Team
+ ▝▝   ▝▝   /tmp/claude-1000/s/495127476810/scratchpad/cc
+
+  ✉ You've got mail · a letter from the Claude Code team · /letter to open
+
+❯ Make two Bash tool calls with run_in_background true, nothing else. 1: command for i in $(seq 900); do echo tick $i;
+  sleep 1; done description "Count ticks". 2: command sleep 800; echo done description "Wait a while". Then reply ok.
+
+  Ran 2 shell commands
+
+● ok
+
+✻ Worked for 2s · done 12:11 PM
+
+❯ Run in the foreground with Bash: sleep 25; echo fg. Then reply ok.
+
+  Ran 1 shell command
+
+● ok
+
+✻ Worked for 27s · done 12:12 PM
+
+❯ Start these with run_in_background true, exactly as given, then reply ok. Bash 1: command sleep 700, description
+  "Same one". Bash 2: command sleep 700, description "Same one". Bash 3: command cd /tmp && for i in 1 2 3; do echo
+  "line $i"; done && echo "a long command that wraps past the width of the terminal so that the panel has to fold it
+  somewhere" && sleep 700, description "Long command". Then use the Monitor tool with command sleep 700 and description
+  "Watching something" (persistent false, timeout 700000).
+
+  Called 1 tool, ran 3 shell commands
+
+● ok
+
+✻ Cogitated for 3s · done 12:12 PM · 2 messages hidden (/focus to show) · 3 shells, 1 monitor still running
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  ⏵⏵ bypass permissions on · 3 shells, 1 monitor · ↓ to manage

@@ -1,4 +1,4 @@
-/* Agents page: the roster and the agent editor. Uses the shared tokens and classes from styles.css. */
+/* Bots page: the roster and the agent editor. Uses the shared tokens and classes from styles.css. */
 .agents-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
 
 /* --- roster --- */

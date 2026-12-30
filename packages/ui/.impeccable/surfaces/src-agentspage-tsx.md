@@ -5,9 +5,9 @@ primary_target: "src/AgentsPage.tsx"
 related_targets: ["src/bots/BotView.tsx","src/Sidebar.tsx"]
 ---
 
-# Agents page: running bots (Operate)
+# Bots page: running bots (Operate)
 
-Scope: packages/ui/src/AgentsPage.tsx (the Agents destination), the bot rows under Agents in the sidebar (Sidebar.tsx), and the bot view (bots/BotView.tsx). Mode: Operate. One developer runs a few long-lived machine-wide agents ("bots"), each started from a template, on this computer and remotes; they come back to see which bot needs them and talk to it.
+Scope: packages/ui/src/AgentsPage.tsx (the Bots destination), the bot rows under Bots in the sidebar (Sidebar.tsx), and the bot view (bots/BotView.tsx). Mode: Operate. One developer runs a few long-lived machine-wide agents ("bots"), each started from a template, on this computer and remotes; they come back to see which bot needs them and talk to it.
 
 Decision substitution: dispatched worker, no live user; the roll ran degraded (telemetry off, no challengers) and the structure was locked in-thread from the dealt hand, recorded here.
 
@@ -19,13 +19,13 @@ locked: 3, conversation cards. Why not 2: the sidebar already lists the bots and
 
 ## Direction contract
 
-THESIS: Agents is a wall of open conversations, not a process table: each bot is a card that says who it is and what it last said. Refuses the runs table (Home has one) and the template gallery.
+THESIS: Bots is a wall of open conversations, not a process table: each bot is a card that says who it is and what it last said. Refuses the runs table (Home has one) and the template gallery.
 
 OWN-WORLD: Aven tokens unchanged. Card = Surface-elevated, 1px border, lg radius, 16px pad; head row: 20px monogram tile (ProjectIcon, the template's tint), name 13px/500, machine chip for remotes, StatusMark + state word right; body: the last reply, 2 lines, muted 13px; foot: age (tabular, muted 12px) and the menu. Needs input: `--attention-bg` card with attention border.
 
 STORY: See every running bot on every machine, which one waits for you and what it said; open one to chat, or start another from a template.
 
-FIRST VIEWPORT: Page header "Agents" with "+ New" (primary, right). Under it the cards in a responsive grid (min 300px), grouped by machine with a quiet small-caps machine label when more than one machine has bots; waiting cards first. Empty: one line and New.
+FIRST VIEWPORT: Page header "Bots" with "+ New" (primary, right). Under it the cards in a responsive grid (min 300px), grouped by machine with a quiet small-caps machine label when more than one machine has bots; waiting cards first. Empty: one line and New.
 
 MEMORABLE: the last reply quoted on each card, so the page reads like an inbox of conversations.
 

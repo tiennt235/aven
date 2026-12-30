@@ -6,7 +6,7 @@ import { ICON } from "../icons.js";
 
 /**
  * Each connected machine's agent CLIs, installed with the version or why not (Settings › Agents; it was the
- * Agents page's Providers tab).
+ * Bots page's Providers tab).
  */
 export function AgentClis({ entries, machineLabel }: { entries: MachineEntry[]; machineLabel: (id: string) => string }) {
   const connected = entries.filter((e) => e.state.client);

@@ -211,7 +211,7 @@ describe("Quick create", () => {
       "Start agent…Open a worktree first",
       "New terminalOpen a worktree first",
       "Instant session…",
-      "New agent template…",
+      "New bot template…",
       "Add project…",
     ]);
     expect(items[1]!.hasAttribute("disabled")).toBe(true);
@@ -288,11 +288,11 @@ describe("Quick create", () => {
     expect(form.queryByText("Skips permission prompts · change in Settings")).toBeNull();
   });
 
-  it("opens Agents › Settings with the New template menu, and the instant-session menu", async () => {
+  it("opens Bots › Settings with the New template menu, and the instant-session menu", async () => {
     const { d } = seeded();
     start(d);
     await ready();
-    fireEvent.click(within(createMenu()).getByRole("menuitem", { name: "New agent template…" }));
+    fireEvent.click(within(createMenu()).getByRole("menuitem", { name: "New bot template…" }));
     await screen.findByRole("complementary", { name: "Templates" });
     const menu = await screen.findByRole("menu", { name: "New template" });
     await within(menu).findByRole("menuitem", { name: "Blank" });

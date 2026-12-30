@@ -39,7 +39,7 @@ export function defaultBotMachine(connected: readonly string[]): string {
 export type BotPick = { kind: "started"; machine: string; agent: Agent } | { kind: "open"; machine: string; agent: Agent };
 
 /**
- * Agents' "+ New": a menu in a portal (above every panel; it scrolls when long) listing every template of the
+ * Bots' "+ New": a menu in a portal (above every panel; it scrolls when long) listing every template of the
  * picked machine. A template that already runs there is marked with its bot's state and opens that bot; the
  * daemon runs one bot per template. The machine is the last one used (this computer at first), radio items at
  * the top when more than one machine is connected.
@@ -53,7 +53,7 @@ export function NewBotMenu({
   entries: readonly MachineEntry[];
   machineLabel: (id: string) => string;
   onPicked: (p: BotPick) => void;
-  /** The Agents page's Settings tab. */
+  /** The Bots page's Settings tab. */
   onEditTemplates: () => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -162,7 +162,7 @@ function NewBotPanel({
 
   const label = machineLabel(machine);
   return (
-    <MenuPanel label="New agent" className="bots-new-menu" style={style} onClose={onClose} ignoreOutside=".bots-new">
+    <MenuPanel label="New bot" className="bots-new-menu" style={style} onClose={onClose} ignoreOutside=".bots-new">
       {connected.length > 1 ? (
         <>
           <MenuLabel>Machine</MenuLabel>

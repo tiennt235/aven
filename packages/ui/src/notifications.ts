@@ -13,7 +13,7 @@ import {
 } from "@aven/protocol";
 import { baseName } from "./files.js";
 import { kindLabel } from "./kinds/kindLabel.js";
-import { worktreeLabel } from "./model.js";
+import { machineWidePlace, worktreeLabel } from "./model.js";
 import type { Section, StoreState } from "./store.js";
 
 export type NoticeKind =
@@ -54,7 +54,7 @@ export interface Notice {
   title: string;
   /** What happened to it: "Finished", "Needs input", "Checks failing". */
   verb: string;
-  /** "project / worktree" (the worktree's name, never its id), "instant", or "". */
+  /** "project / worktree" (the worktree's name, never its id), "bot", "instant", or "". */
   where: string;
   /** What it did or wants: the first sentence of its reply, "Allow Bash: pnpm test", the question, the error. */
   detail: string;
@@ -140,7 +140,7 @@ function agentNotice(machine: string, state: StoreState, prevStatus: AgentStatus
     machine,
     title: agentTitle(a, state),
     verb,
-    where: a.instant ? "instant" : where(state, a.worktreeId) || (a.cwd ? baseName(a.cwd) : ""),
+    where: a.instant ? machineWidePlace(a) : where(state, a.worktreeId) || (a.cwd ? baseName(a.cwd) : ""),
     detail: agentDetail(a, state),
     atUnixMs: now,
     target: { kind: "session", machine, worktreeId: a.worktreeId, sessionId: a.sessionId },
@@ -279,7 +279,7 @@ function replyNotice(machine: string, state: StoreState, m: OrchestrationMessage
     machine,
     title: a ? agentTitle(a, state) : s?.title || "A terminal",
     verb: "Replied to you",
-    where: a?.instant || s?.instant ? "instant" : where(state, worktreeId),
+    where: a?.instant || s?.instant ? machineWidePlace(a) : where(state, worktreeId),
     // The reply's first line; its subject only when it is not "Re: <yours>".
     detail: body || (subject.startsWith("Re:") ? "" : subject),
     atUnixMs: now,

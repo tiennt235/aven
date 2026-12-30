@@ -251,7 +251,7 @@ func (n *notifier) sendReply(ctx context.Context, w *replyWatch, a *avenv1.Agent
 		wt = worktreeLabel(wd.worktrees[a.GetWorktreeId()])
 	}
 	if a.GetInstant() || wt == "" {
-		wt = "instant session"
+		wt = machineWidePlace(a, "instant session")
 	}
 	name := agentName(a)
 	if t := strings.TrimSpace(a.GetTitle()); t != "" {

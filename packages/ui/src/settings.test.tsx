@@ -196,8 +196,8 @@ describe("Settings", () => {
     await waitFor(() => expect(after.disabled).toBe(false));
     fireEvent.change(after, { target: { value: "1" } });
 
-    // The templates are edited on the Agents page's Settings tab; Settings links there.
-    fireEvent.click(agents.getByRole("button", { name: "Edit agent templates" }));
+    // The templates are edited on the Bots page's Settings tab; Settings links there.
+    fireEvent.click(agents.getByRole("button", { name: "Edit bot templates" }));
     expect(await screen.findByRole("tab", { name: "Settings", selected: true })).toBeTruthy();
     await waitFor(() => expect(d.boardAfterMinutes).toBe(1), { timeout: 400 });
     await within(await screen.findByRole("complementary", { name: "Templates" })).findByText("reviewer");
@@ -238,10 +238,10 @@ describe("Settings", () => {
   });
 });
 
-describe("Agents › Settings (templates)", () => {
+describe("Bots › Settings (templates)", () => {
   const section = () => screen.getByRole("tabpanel", { name: "Settings" });
   const openTemplates = async () => {
-    await openFromSidebar("Agents");
+    await openFromSidebar("Bots");
     fireEvent.click(await within(main()).findByRole("tab", { name: "Settings" }));
   };
   it("lists each machine's own templates", async () => {

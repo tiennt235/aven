@@ -1,15 +1,16 @@
 import { AgentStatus, type Agent, type Session } from "@aven/protocol";
 import { agentEnded } from "../agents/Restart.js";
 import { HOST, type MachineEntry } from "../fleet.js";
+import { isBot } from "../model.js";
 import type { StoreState } from "../store.js";
 
 /**
  * A bot: an agent started machine-wide (no worktree) from a template (a saved profile). The daemon runs at most
  * one per template on a machine (start_agent refuses a second with ALREADY_EXISTS).
  */
-export const isBot = (a: Pick<Agent, "instant" | "profile">): boolean => a.instant && a.profile !== "";
+export { isBot };
 
-/** A session that belongs to a bot: shown in the bot's view under Agents, not in the instant-session window. */
+/** A session that belongs to a bot: shown in the bot's view under Bots, not in the instant-session window. */
 export function isBotSession(state: Pick<StoreState, "agents">, s: Pick<Session, "agentId">): boolean {
   const a = s.agentId ? state.agents.get(s.agentId) : undefined;
   return a ? isBot(a) : false;

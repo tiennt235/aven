@@ -76,7 +76,7 @@ func actionTools() []*tool {
 		{name: "start_agent", description: "Propose starting an agent in a worktree, from a saved profile or an agent kind (claude-code, codex, gemini, or shell with a command). Does not act: the user sees a card and runs or dismisses it.",
 			props: withMachine(map[string]any{
 				"worktree": str("Worktree id, or branch name."),
-				"profile":  str("Saved agent profile name (list_profiles); wins over kind."),
+				"profile":  str("Saved profile (bot template) name (list_profiles); wins over kind."),
 				"kind":     str("Agent kind when no profile: claude-code, codex, gemini or shell."),
 				"prompt":   str("First prompt for the agent; optional."),
 				"command":  str("For kind shell: the command line to run, e.g. \"bash\" or \"npm test\"."),
@@ -107,7 +107,7 @@ func actionTools() []*tool {
 				"machine": str("Remote machine name or id (not the host)."),
 				"port":    num("Port on the remote machine, 1-65535."),
 			}, required: []string{"machine", "port"}, run: propose("start_port_forward", proposeForward)},
-		{name: "open_in_app", description: "A link the panel shows under your reply, to a place in Aven. target is aven://<kind>/<id> or <kind>:<id>, kind one of project, worktree (id or branch), agent, pr (worktree id or branch), note (vault path) or page (home, projects, agents, providers, profiles, knowledge, machines, files, settings). Changes nothing.",
+		{name: "open_in_app", description: "A link the panel shows under your reply, to a place in Aven. target is aven://<kind>/<id> or <kind>:<id>, kind one of project, worktree (id or branch), agent, pr (worktree id or branch), note (vault path) or page (home, projects, agents (the Bots page), providers, profiles, knowledge, machines, files, settings). Changes nothing.",
 			props: withMachine(map[string]any{
 				"target": str("aven://<kind>/<id> or <kind>:<id>."),
 				"label":  str("Button text; optional."),

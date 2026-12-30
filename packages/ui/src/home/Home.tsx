@@ -9,7 +9,7 @@ import { useAddProject } from "../addProject/context.js";
 import { KindIcon } from "../kinds/kindIcons.js";
 import { ICON } from "../icons.js";
 import { machineDot, machineStateText } from "../machines.js";
-import { worktreeLabel } from "../model.js";
+import { machineWidePlace, worktreeLabel } from "../model.js";
 import { projectWorktrees, sortedProjects } from "../nav.js";
 import { useRovingRows } from "../primitives/rovingRows.js";
 import { StatusMark } from "../primitives/StatusBadge.js";
@@ -62,10 +62,10 @@ export function shownEntries(entries: MachineEntry[]): MachineEntry[] {
  */
 export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => string): NeedsItem[] {
   const multi = entries.length > 1;
-  const where = (e: MachineEntry, worktreeId: string) => {
+  const where = (e: MachineEntry, worktreeId: string, agent?: Agent) => {
     const wt = e.state.worktrees.get(worktreeId);
     const p = wt ? e.state.projects.get(wt.projectId) : undefined;
-    const place = wt ? `${p?.name ?? "project"} / ${worktreeLabel(wt, p?.name)}` : "instant";
+    const place = wt ? `${p?.name ?? "project"} / ${worktreeLabel(wt, p?.name)}` : machineWidePlace(agent);
     return multi ? `${place} · ${machineLabel(e.id)}` : place;
   };
   const input = entries.flatMap((e) =>
@@ -80,7 +80,7 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
           sessionId: a.sessionId,
           agentKind: a.kind,
           title: `${agentName(a, e.state.agentKinds ?? undefined)} needs input`,
-          detail: [where(e, a.worktreeId), a.statusDetail].filter(Boolean).join(" · "),
+          detail: [where(e, a.worktreeId, a), a.statusDetail].filter(Boolean).join(" · "),
           stale: !e.state.client,
         }),
       ),
@@ -136,7 +136,7 @@ export function needsYou(entries: MachineEntry[], machineLabel: (id: string) => 
           agent: a,
           agentKind: a.kind,
           title: `${agentName(a, e.state.agentKinds ?? undefined)} ended by restart`,
-          detail: [where(e, a.worktreeId), a.prompt ? `“${a.prompt.split("\n")[0]}”` : ""].filter(Boolean).join(" · "),
+          detail: [where(e, a.worktreeId, a), a.prompt ? `“${a.prompt.split("\n")[0]}”` : ""].filter(Boolean).join(" · "),
           stale: !e.state.client,
         }),
       ),

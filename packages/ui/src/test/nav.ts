@@ -17,14 +17,14 @@ export async function switchMachine(name: string | RegExp): Promise<void> {
   fireEvent.click(within(menu).getByRole("menuitemradio", { name: typeof name === "string" ? new RegExp(`^${name}`) : name }));
 }
 
-/** Opens Machines or Agent profiles (rows under Home) or Settings (the gear in the bottom row) from the sidebar. */
-export async function openFromSidebar(item: "Machines" | "Agents" | "Settings"): Promise<void> {
+/** Opens Machines or Bots (rows under Home) or Settings (the gear in the bottom row) from the sidebar. */
+export async function openFromSidebar(item: "Machines" | "Bots" | "Settings"): Promise<void> {
   fireEvent.click(await within(sidebar()).findByRole("button", { name: item }));
 }
 
 export { screen };
 
-const pageKeys = { Home: "1", Projects: "2", Agents: "3", Knowledge: "4" } as const;
+const pageKeys = { Home: "1", Projects: "2", Bots: "3", Knowledge: "4" } as const;
 /**
  * Opens Home, Projects, Agents or Knowledge with Cmd/Ctrl+1…4. The sidebar
  * has only Home; the other pages are reached from Home's cards, the palette

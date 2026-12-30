@@ -5,7 +5,7 @@ import { AgentStatus, SessionState, type Agent, type Session } from "@aven/proto
 import { RestartActions, agentEnded } from "../agents/Restart.js";
 import { useOpenSessions } from "../attached.js";
 import type { MachineEntry } from "../fleet.js";
-import { age, statusLabel, worktreeLabel } from "../model.js";
+import { age, machineWidePlace, statusLabel, worktreeLabel } from "../model.js";
 import { agentName, kindName, listNames } from "./names.js";
 import { StatusMark } from "../primitives/StatusBadge.js";
 import { useRovingRows } from "../primitives/rovingRows.js";
@@ -27,7 +27,7 @@ export interface SessionRow {
   /** Agent kind or profile. */
   name: string;
   projectId: string;
-  /** "project / worktree", or "instant". */
+  /** "project / worktree", "bot", or "instant". */
   where: string;
   /** The session's start, else the agent's. */
   startedAtUnixMs: bigint;
@@ -47,10 +47,10 @@ export function sessionRows(entries: MachineEntry[]): SessionRow[] {
   const rank = (r: SessionRow) => (!r.running ? 2 : r.agent.status === AgentStatus.NEEDS_INPUT ? 0 : 1);
   return entries
     .flatMap((e) => {
-      const place = (worktreeId: string, instant: boolean) => {
+      const place = (worktreeId: string, instant: boolean, agent: Agent) => {
         const wt = worktreeId ? e.state.worktrees.get(worktreeId) : undefined;
         const project = wt ? e.state.projects.get(wt.projectId) : undefined;
-        return { projectId: wt?.projectId ?? "", where: instant || !wt ? "instant" : `${project?.name ?? "project"} / ${worktreeLabel(wt, project?.name)}` };
+        return { projectId: wt?.projectId ?? "", where: instant || !wt ? machineWidePlace(agent) : `${project?.name ?? "project"} / ${worktreeLabel(wt, project?.name)}` };
       };
       const live = [...e.state.sessions.values()].flatMap((s): SessionRow[] => {
         const agent = s.agentId ? e.state.agents.get(s.agentId) : undefined;
@@ -63,7 +63,7 @@ export function sessionRows(entries: MachineEntry[]): SessionRow[] {
             agent,
             kind: agent.kind,
             name: agentName(agent, e.state.agentKinds ?? undefined),
-            ...place(s.worktreeId, s.instant),
+            ...place(s.worktreeId, s.instant, agent),
             startedAtUnixMs: s.createdAtUnixMs,
             cwd: s.cwd,
             running: s.state !== SessionState.EXITED,
@@ -79,7 +79,7 @@ export function sessionRows(entries: MachineEntry[]): SessionRow[] {
             agent: a,
             kind: a.kind,
             name: agentName(a, e.state.agentKinds ?? undefined),
-            ...place(a.worktreeId, a.instant),
+            ...place(a.worktreeId, a.instant, a),
             startedAtUnixMs: a.startedAtUnixMs,
             cwd: a.cwd,
             running: false,
@@ -121,7 +121,7 @@ export function SessionsTable({
   machineLabel: (machineId: string) => string;
   storeOf: (machineId: string) => Store;
   onOpen: (machineId: string, worktreeId: string, sessionId: string) => void;
-  /** Opens the Agents page. */
+  /** Opens the Bots page. */
   onAll?: () => void;
   /** Restart or resume an exited session's ended agent. */
   onRestart?: (machineId: string, agentId: string, resume: boolean) => Promise<unknown>;
@@ -138,7 +138,7 @@ export function SessionsTable({
   const rows = all.filter(
     (r) =>
       (filter.machine === "*" || r.machine === filter.machine) &&
-      (filter.project === "*" || `${r.machine}/${r.projectId}` === filter.project || (filter.project === "instant" && r.where === "instant")) &&
+      (filter.project === "*" || `${r.machine}/${r.projectId}` === filter.project || ((filter.project === "instant" || filter.project === "bot") && r.where === filter.project)) &&
       (!filter.kind || r.kind === filter.kind) &&
       (!filter.state || (filter.state === "running") === r.running),
   );
@@ -201,6 +201,7 @@ export function SessionsTable({
                     {name}
                   </option>
                 ))}
+                <option value="bot">Bots</option>
                 <option value="instant">Instant</option>
               </select>
               {kinds.size > 1 ? (

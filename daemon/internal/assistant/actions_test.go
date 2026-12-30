@@ -615,7 +615,7 @@ func TestSaveAgentProfileProposes(t *testing.T) {
 
 	// New, from a template: given fields replace the template's, the rest stay.
 	out := h.propose(t, r, "save_agent_profile", `{"name":"go-reviewer","template":"reviewer","model":"sonnet","system_prompt":"  Review Go code.  ","mcp_servers":{"docs":{"url":"https://docs.example/mcp"}}}`)
-	if out.Title != "Create agent profile go-reviewer" {
+	if out.Title != "Create bot template go-reviewer" {
 		t.Errorf("title %q", out.Title)
 	}
 	p, prof := profileOf(t, h, out.ActionID)
@@ -628,7 +628,7 @@ func TestSaveAgentProfileProposes(t *testing.T) {
 	// A saved profile's name: Save replaces it, fields left out keep their
 	// saved values, the card lists what changes, and the path is not sent.
 	out = h.propose(t, r, "save_agent_profile", `{"name":"pr-reviewer","model":"sonnet","allowed_tools":["Read","Bash(git *)"],"skip_permissions":false}`)
-	if out.Title != "Replace agent profile pr-reviewer" {
+	if out.Title != "Replace bot template pr-reviewer" {
 		t.Errorf("title %q", out.Title)
 	}
 	p, prof = profileOf(t, h, out.ActionID)
@@ -640,13 +640,13 @@ func TestSaveAgentProfileProposes(t *testing.T) {
 	// A new name on a remote machine.
 	out = h.propose(t, r, "save_agent_profile", `{"machine":"buildbox","name":"fixer","kind":"claude-code","permission_mode":"acceptEdits"}`)
 	a, _ := h.s.action(t.Context(), out.ActionID)
-	if a.MachineId != "mch_1" || out.Title != "Create agent profile fixer" {
+	if a.MachineId != "mch_1" || out.Title != "Create bot template fixer" {
 		t.Errorf("remote: %v", a)
 	}
 
 	// Save is the client's: Run marks the card done and calls nothing.
 	got := h.resolve(out.ActionID, true).GetAssistantAction()
-	if got.GetStatus() != avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE || !strings.Contains(got.GetResultJson(), `"summary":"Created agent profile fixer"`) ||
+	if got.GetStatus() != avenv1.AssistantActionStatus_ASSISTANT_ACTION_STATUS_DONE || !strings.Contains(got.GetResultJson(), `"summary":"Created bot template fixer"`) ||
 		!strings.Contains(got.GetResultJson(), `"applied_by":"client"`) || !strings.Contains(got.GetResultJson(), "aven://page/profiles?machine=mch_1") {
 		t.Errorf("resolve: %v", got)
 	}

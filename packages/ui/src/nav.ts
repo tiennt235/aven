@@ -324,7 +324,7 @@ export function useNav() {
   /** The machine whose projects the sidebar and pages show. */
   const [machine, setMachine] = useState<string>(place.machine);
   const [view, setRawView] = useState<View>(place.view);
-  // Leaving the Agents page's Settings tab asks its template editor first (unsaved edits wait on Discard).
+  // Leaving the Bots page's Settings tab asks its template editor first (unsaved edits wait on Discard).
   const viewRef = useRef(view);
   viewRef.current = view;
   const onTemplates = () => isTemplates(viewRef.current);
@@ -449,7 +449,7 @@ export function useNav() {
 
 export type Nav = ReturnType<typeof useNav>;
 
-/** The template editor is on screen: the Agents page's Settings tab. */
+/** The template editor is on screen: the Bots page's Settings tab. */
 function isTemplates(v: View): boolean {
   return v.kind === "agents" && v.tab === "settings";
 }

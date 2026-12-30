@@ -1,6 +1,6 @@
 /* Agents (running bots), the New menu and a bot's view. Shared tokens and classes from styles.css. */
 
-/* --- Agents page --- */
+/* --- Bots page --- */
 /* The tab strip spans the page on both tabs; the cards keep a readable width, the template editor takes the rest. */
 .page.bots-page { max-width: none; }
 .bots-page:not(.templates-tab) .bots-panel > :not(.bots-head) { max-width: 1080px; }

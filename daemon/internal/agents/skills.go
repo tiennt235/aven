@@ -57,7 +57,7 @@ func (s *Service) skillsPlugin(p *avenv1.AgentProfile, agentDir string, l *launc
 	return root
 }
 
-// SkillChoices lists what the Agents page offers under Skills: Aven's
+// SkillChoices lists what the Bots page offers under Skills: Aven's
 // own and the library's, which an agent can be given, then Claude Code's
 // user skills and the projects', which it loads by itself.
 func (s *Service) SkillChoices(projectPaths []string) *avenv1.SkillChoiceList {

@@ -39,7 +39,7 @@ export function BotView({
   store: Store | null;
   state: StoreState | null;
   agentId: string;
-  /** Back to Agents. */
+  /** Back to Bots. */
   onBack: () => void;
   onRestart: (agentId: string, resume: boolean) => Promise<boolean>;
 }) {
@@ -59,16 +59,16 @@ export function BotView({
   if (!agent) {
     return state.listed.has("agents") ? (
       <div className="page">
-        <EmptyState title="This agent is gone">It is no longer on {machineLabel}.</EmptyState>
+        <EmptyState title="This bot is gone">It is no longer on {machineLabel}.</EmptyState>
         <button type="button" className="btn" onClick={onBack}>
-          All agents
+          All bots
         </button>
       </div>
     ) : (
       <LoadingState />
     );
   }
-  const name = botName(agent) || "Agent";
+  const name = botName(agent) || "Bot";
   const ended = agentEnded(agent);
   const stop = async () => {
     setBusy(true);
@@ -90,7 +90,7 @@ export function BotView({
   return (
     <div className="bot-view">
       <header className="bot-head">
-        <IconButton icon={ArrowLeft} label="All agents" className="bot-back" onClick={onBack} />
+        <IconButton icon={ArrowLeft} label="All bots" className="bot-back" onClick={onBack} />
         <ProjectIcon name={name} size={24} />
         <div className="bot-head-text">
           <h1>

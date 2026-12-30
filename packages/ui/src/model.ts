@@ -1,6 +1,12 @@
 import { kindLabel } from "./kinds/kindLabel.js";
 import { AgentStatus, SessionState, type Agent, type Session, type Worktree } from "@aven/protocol";
 
+/** A bot: an agent started machine-wide (no worktree) from a template (a saved profile); see bots/bots.ts. */
+export const isBot = (a: Pick<Agent, "instant" | "profile">): boolean => a.instant && a.profile !== "";
+
+/** Where an agent (or a plain session) with no worktree runs, in one word: "bot", or "instant". */
+export const machineWidePlace = (a: Pick<Agent, "instant" | "profile"> | undefined): "bot" | "instant" => (a && isBot(a) ? "bot" : "instant");
+
 /** Dashboard order: what needs the user first. */
 export const statusOrder: AgentStatus[] = [
   AgentStatus.NEEDS_INPUT,

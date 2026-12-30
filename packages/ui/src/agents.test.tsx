@@ -52,24 +52,24 @@ function start(d: FakeDaemon) {
   render(<App connection={conn} />);
 }
 
-/** Agents › Settings: the tab's panel (the template editor), and its roster once listed. */
+/** Bots › Settings: the tab's panel (the template editor), and its roster once listed. */
 const tpl = () => screen.getByRole("tabpanel", { name: "Settings" });
 async function openTemplates() {
   await within(sidebar()).findByRole("button", { name: /^Home/ });
-  await openFromSidebar("Agents");
+  await openFromSidebar("Bots");
   fireEvent.click(await within(main()).findByRole("tab", { name: "Settings" }));
   return screen.findByRole("complementary", { name: "Templates" });
 }
 
 const rows = () => [...main().querySelectorAll<HTMLButtonElement>(".agent-row")];
 
-describe("Agents › Settings (templates)", () => {
+describe("Bots › Settings (templates)", () => {
   it("lists the machine's templates, with no tabs and no past runs", async () => {
     const { d } = seeded();
     start(d);
     const roster = await openTemplates();
     await waitFor(() => expect(rows().map((r) => r.querySelector(".agent-row-name")?.textContent)).toEqual(["docs", "reviewer"]));
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Bots");
     expect(within(tpl()).queryByRole("tablist")).toBeNull();
     expect(tpl().textContent).toContain("Templates are YAML files in ~/.aven/profiles on laptop.");
     expect(roster.querySelector(".agents-count")?.textContent).toBe("2");
@@ -138,7 +138,7 @@ describe("Agents › Settings (templates)", () => {
     fireEvent.click(await within(main()).findByRole("button", { name: "Start…" }));
     const dialog = await screen.findByRole("dialog", { name: "Start gpu-bench" });
     expect((within(dialog).getByRole("combobox", { name: "Runs in" }) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("build-01 · home folder");
-    expect(within(dialog).getByText(/a bot, listed under Agents/)).toBeTruthy();
+    expect(within(dialog).getByText(/a bot, listed under Bots/)).toBeTruthy();
     const go = await within(dialog).findByRole("button", { name: "Start" });
     await waitFor(() => expect((go as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(go);
@@ -198,7 +198,7 @@ describe("Machines", () => {
 
     // Another page: the sidebar's Home waits too.
     fireEvent.click(within(sidebar()).getByRole("button", { name: /^Home/ }));
-    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Agents");
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Bots");
     fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Cancel" }));
     // So does the page's Running tab.
     fireEvent.click(within(main()).getByRole("tab", { name: /^Running/ }));

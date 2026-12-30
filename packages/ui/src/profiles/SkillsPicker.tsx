@@ -51,8 +51,8 @@ export function SkillsSection({
       title="Skills"
       hint={
         claude
-          ? "Skills given to this agent only. Claude Code loads them for this agent at start."
-          : "Only Claude Code takes skills for one agent. Picks stay saved and apply if the provider is Claude Code."
+          ? "Skills given to this bot only. Claude Code loads them for this bot at start."
+          : "Only Claude Code takes skills for one bot. Picks stay saved and apply if the provider is Claude Code."
       }
     >
       {error ? <p className="form-error">{error}</p> : null}

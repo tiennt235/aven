@@ -183,6 +183,15 @@ func worktreeLabel(wt *avenv1.Worktree) string {
 	return filepath.Base(wt.GetPath())
 }
 
+// machineWidePlace names where an agent with no worktree runs: "bot" for one
+// started from a template (the app lists it under Bots), else other.
+func machineWidePlace(a *avenv1.Agent, other string) string {
+	if a.GetInstant() && a.GetProfile() != "" {
+		return "bot"
+	}
+	return other
+}
+
 func agentName(a *avenv1.Agent) string {
 	if p := a.GetProfile(); p != "" {
 		return p

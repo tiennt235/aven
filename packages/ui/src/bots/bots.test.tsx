@@ -48,20 +48,20 @@ function start(d: FakeDaemon) {
   render(<App connection={conn} />);
 }
 
-const botRows = () => within(sidebar()).queryByRole("list", { name: "Running agents" });
+const botRows = () => within(sidebar()).queryByRole("list", { name: "Running bots" });
 const cards = () => [...main().querySelectorAll<HTMLElement>(".bot-card")];
-const newMenu = () => screen.getByRole("menu", { name: "New agent" });
+const newMenu = () => screen.getByRole("menu", { name: "New bot" });
 
 async function openAgentsPage() {
   await within(sidebar()).findByRole("button", { name: /^Home/ });
-  await openFromSidebar("Agents");
-  await within(main()).findByRole("heading", { level: 1, name: "Agents" });
+  await openFromSidebar("Bots");
+  await within(main()).findByRole("heading", { level: 1, name: "Bots" });
 }
 
 beforeEach(() => localStorage.clear());
 
-describe("Agents: running bots", () => {
-  it("lists every machine's running bots under the sidebar's Agents and as cards, waiting first; not worktree runs or ended ones", async () => {
+describe("Bots: running bots", () => {
+  it("lists every machine's running bots under the sidebar's Bots and as cards, waiting first; not worktree runs or ended ones", async () => {
     const { d } = seeded();
     start(d);
     await waitFor(() => expect(botRows()).toBeTruthy());
@@ -71,7 +71,7 @@ describe("Agents: running bots", () => {
     await openAgentsPage();
     // Two machines: grouped, each with its label.
     const groups = within(main()).getAllByRole("region");
-    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Agents on laptop", "Agents on build-01"]);
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Bots on laptop", "Bots on build-01"]);
     expect(cards().map((c) => c.querySelector(".bot-card-name")?.textContent)).toEqual(["helper", "gpu-bench"]);
     const helper = cards()[0]!;
     expect(helper.className).toContain("waiting");
@@ -88,12 +88,12 @@ describe("Agents: running bots", () => {
     await within(main()).findByRole("heading", { level: 1, name: "helper" });
     expect(within(botRows()!).getByRole("button", { name: /^helper/ }).getAttribute("aria-current")).toBe("page");
     // The row is the current page, not the Agents row above it.
-    expect(within(sidebar()).getByRole("button", { name: "Agents" }).getAttribute("aria-current")).toBeNull();
+    expect(within(sidebar()).getByRole("button", { name: "Bots" }).getAttribute("aria-current")).toBeNull();
     await waitFor(() => expect(document.querySelector(`.bot-view .terminal-pane[data-session="${helper.sessionId}"]`)).toBeTruthy());
     expect(document.querySelector(`.instant-window .terminal-pane[data-session="${helper.sessionId}"]`)).toBeNull();
     // Back to the list.
-    fireEvent.click(within(main()).getByRole("button", { name: "All agents" }));
-    await within(main()).findByRole("heading", { level: 1, name: "Agents" });
+    fireEvent.click(within(main()).getByRole("button", { name: "All bots" }));
+    await within(main()).findByRole("heading", { level: 1, name: "Bots" });
   });
 
   it("shows a bot as a chat by default, with Terminal and back", async () => {
@@ -136,10 +136,10 @@ describe("Agents: running bots", () => {
     fireEvent.click(item("helper"));
     await within(main()).findByRole("heading", { level: 1, name: "helper" });
     expect(d.callsOf("startAgent")).toHaveLength(0);
-    expect(screen.queryByRole("menu", { name: "New agent" })).toBeNull();
+    expect(screen.queryByRole("menu", { name: "New bot" })).toBeNull();
 
     // Not running: starts machine-wide and opens it.
-    fireEvent.click(within(main()).getByRole("button", { name: "All agents" }));
+    fireEvent.click(within(main()).getByRole("button", { name: "All bots" }));
     fireEvent.click(await within(main()).findByRole("button", { name: "New" }));
     await waitFor(() => expect(newMenu().querySelectorAll(".bots-template")).toHaveLength(3));
     fireEvent.click(within(newMenu()).getByRole("menuitem", { name: /^docs/ }));
@@ -165,7 +165,7 @@ describe("Agents: running bots", () => {
     expect(d.callsOf("startAgent")).toHaveLength(0);
     await within(main()).findByRole("heading", { level: 1, name: "janitorbuild-01" });
 
-    fireEvent.click(within(main()).getByRole("button", { name: "All agents" }));
+    fireEvent.click(within(main()).getByRole("button", { name: "All bots" }));
     fireEvent.click(await within(main()).findByRole("button", { name: "New" }));
     expect(within(newMenu()).getByRole("menuitemradio", { name: "build-01" }).getAttribute("aria-checked")).toBe("true");
   });
@@ -188,7 +188,7 @@ describe("Agents: running bots", () => {
     await waitFor(() => expect(botRows()).toBeTruthy());
     const row = within(botRows()!).getByRole("button", { name: /^gpu-bench/ });
     fireEvent.contextMenu(row);
-    fireEvent.click(within(screen.getByRole("menu", { name: "Agent gpu-bench" })).getByRole("menuitem", { name: "Stop" }));
+    fireEvent.click(within(screen.getByRole("menu", { name: "Bot gpu-bench" })).getByRole("menuitem", { name: "Stop" }));
     await waitFor(() => expect(remote.agents.get(gpu.id)?.status).toBe(AgentStatus.DONE));
     await waitFor(() => expect(within(botRows()!).queryByRole("button", { name: /^gpu-bench/ })).toBeNull());
 
@@ -205,7 +205,7 @@ describe("Agents: running bots", () => {
     const d = new FakeDaemon({ hostname: "laptop" });
     start(d);
     await openAgentsPage();
-    expect(await within(main()).findByRole("heading", { name: "No agents running" })).toBeTruthy();
+    expect(await within(main()).findByRole("heading", { name: "No bots running" })).toBeTruthy();
     expect(botRows()).toBeNull();
     fireEvent.click(within(main()).getByRole("button", { name: "Edit templates" }));
     expect(await within(main()).findByRole("tab", { name: "Settings", selected: true })).toBeTruthy();

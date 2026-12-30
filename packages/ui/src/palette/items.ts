@@ -1,7 +1,7 @@
-import type { AgentStatus } from "@aven/protocol";
+import type { Agent, AgentStatus } from "@aven/protocol";
 import { HOST, type MachineEntry } from "../fleet.js";
 import { kindLabel } from "../kinds/kindLabel.js";
-import { isExited, sessionLabel, statusLabel, worktreeLabel } from "../model.js";
+import { isExited, machineWidePlace, sessionLabel, statusLabel, worktreeLabel } from "../model.js";
 import type { StoreState } from "../store.js";
 import type { View } from "../view.js";
 import { redrawTerminals } from "../terminalRedraw.js";
@@ -43,7 +43,7 @@ export interface PaletteActions {
 const destinations: { id: string; label: string; view: View; keywords?: string[] }[] = [
   { id: "home", label: "Home", view: { kind: "home" }, keywords: ["dashboard", "sessions"] },
   { id: "projects", label: "Projects", view: { kind: "projects" }, keywords: ["repos"] },
-  { id: "agents", label: "Agents", view: { kind: "agents" }, keywords: ["bots", "profiles", "agent profiles"] },
+  { id: "agents", label: "Bots", view: { kind: "agents" }, keywords: ["agents", "templates", "bot templates", "profiles", "agent profiles"] },
   { id: "agent-clis", label: "Settings › Agents", view: { kind: "settings", section: "agents" }, keywords: ["agent clis", "providers", "installed", "permission prompts"] },
   { id: "knowledge", label: "Knowledge", view: { kind: "knowledge" }, keywords: ["vault", "notes", "distill"] },
   { id: "machines", label: "Machines", view: { kind: "machines" }, keywords: ["ssh", "remote", "coder"] },
@@ -81,14 +81,14 @@ export function navigationItems(entries: MachineEntry[], machineLabel: (id: stri
       items.push({
         id: `agent:${m}/${ag.id}`,
         group: "Agents",
-        label: `${ag.profile || kind} · ${place(state, ag.worktreeId, ag.instant)}`,
+        label: `${ag.profile || kind} · ${place(state, ag.worktreeId, ag.instant, ag)}`,
         hint: [statusLabel(ag.status), on(m)].filter(Boolean).join(" · "),
         keywords: [kind, ag.kind, ag.statusDetail, ag.prompt.split("\n")[0] ?? ""].filter(Boolean),
         agent: { status: ag.status, kind: ag.kind },
         run: () => a.openSession(m, ag.worktreeId, ag.sessionId),
       });
       if (a.restartAgent && agentEnded(ag)) {
-        const name = `${ag.profile || kind} · ${place(state, ag.worktreeId, ag.instant)}`;
+        const name = `${ag.profile || kind} · ${place(state, ag.worktreeId, ag.instant, ag)}`;
         const restart = a.restartAgent;
         const reason = state.client ? {} : { reason: `${machineLabel(m)} is not connected` };
         items.push({ id: `agent-restart:${m}/${ag.id}`, group: "Agents", label: `Restart ${name}`, hint: on(m), keywords: [ag.kind, "restart"], ...reason, run: () => restart(m, ag.id, false) });
@@ -122,8 +122,8 @@ export function navigationItems(entries: MachineEntry[], machineLabel: (id: stri
   return items;
 }
 
-function place(state: StoreState, worktreeId: string, instant: boolean): string {
-  if (instant || !worktreeId) return "instant";
+function place(state: StoreState, worktreeId: string, instant: boolean, agent?: Agent): string {
+  if (instant || !worktreeId) return machineWidePlace(agent);
   const w = state.worktrees.get(worktreeId);
   if (!w) return worktreeId;
   const p = state.projects.get(w.projectId);

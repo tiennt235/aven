@@ -57,7 +57,7 @@ func TestProfileYAMLRoundTrip(t *testing.T) {
 	}
 	data, _ := os.ReadFile(path)
 	text := string(data)
-	if !strings.HasPrefix(text, "# Aven agent profile") || strings.Contains(text, "path:") ||
+	if !strings.HasPrefix(text, "# Aven bot template") || strings.Contains(text, "path:") ||
 		!strings.Contains(text, "system_prompt: Be terse.") || !strings.Contains(text, "new_worktree: true") {
 		t.Fatalf("file:\n%s", text)
 	}

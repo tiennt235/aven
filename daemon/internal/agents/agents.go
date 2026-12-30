@@ -441,7 +441,7 @@ func (s *Service) Start(ctx context.Context, req *avenv1.StartAgentRequest) (*av
 	case req.GetInstant() && req.GetWorktreeId() != "":
 		return nil, rpc.InvalidArgument("an instant agent cannot have a worktree")
 	case req.GetInstant() && prof.GetNewWorktree():
-		return nil, rpc.InvalidArgument("profile %s creates a worktree, which an instant agent has none to branch from", prof.GetName())
+		return nil, rpc.InvalidArgument("template %s creates a worktree, which a bot has none to branch from", prof.GetName())
 	case !req.GetInstant() && req.GetWorktreeId() == "":
 		return nil, rpc.InvalidArgument("worktree_id is required (or set instant)")
 	}
@@ -995,7 +995,7 @@ func (s *Service) botFree(ctx context.Context, profile, except string) error {
 		return err
 	}
 	if id != "" {
-		return rpc.AlreadyExists("template %s already runs on this machine as agent %s; open it, or stop it before starting another", profile, id)
+		return rpc.AlreadyExists("template %s already runs on this machine as bot %s; open it, or stop it before starting another", profile, id)
 	}
 	return nil
 }

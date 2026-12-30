@@ -14,7 +14,7 @@ import (
 	"github.com/tiennt235/aven/daemon/internal/rpc"
 )
 
-// The Agents page's fields: soul, permission, skills, memory and
+// The Bots page's fields: soul, permission, skills, memory and
 // disabled MCP servers.
 
 func TestAgentFieldsRoundTrip(t *testing.T) {

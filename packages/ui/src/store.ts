@@ -27,6 +27,7 @@ import type {
   Dispatch,
   OrchestrationMessage,
   Interaction,
+  FilePreview,
   Transfer,
   UsageSnapshot,
   Worktree,
@@ -515,6 +516,11 @@ export class Store {
 
   listSshConfigHosts(): Promise<SshConfigHost[]> {
     return this.need().listSshConfigHosts();
+  }
+
+  /** Serves an HTML file of any machine ("" is the host) for a browser (host store). */
+  openFilePreview(machineId: string, path: string, root: string): Promise<FilePreview> {
+    return this.need().openFilePreview({ machineId, path, root });
   }
 
   // --- transfers (host store) ---

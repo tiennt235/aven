@@ -289,6 +289,9 @@ export class FakeDaemon {
 
   // --- files and transfers (M5) ---
   readonly fs = new FakeFs();
+  /** Where openFilePreview serves pages, and which run of the daemon this is (a restart changes the URLs). */
+  previewOrigin = "http://127.0.0.1:40999";
+  previewRun = 1;
   readonly transfers = new Map<string, Transfer>();
   /** Bytes copied per transfer step, and the wait between steps. */
   transferChunk = 64 * 1024;
@@ -1927,6 +1930,15 @@ export class FakeDaemon {
         }
         c.reply({ id: f.id, body: { case: "contentMatches", value: { matches, done: true, engine: "walk", truncated: matches.length >= limit } } });
         return { case: "ok", value: {} };
+      }
+      case "openFilePreview": {
+        // Like avend: the same file keeps its URL until the daemon restarts (previewRun).
+        const { machineId, path, root } = x.value;
+        const on = machineId ? this.remotes.get(machineId) : this;
+        if (!on?.fs.exists(path)) throw new Fail(ErrorCode.NOT_FOUND, `no such file: ${path}`);
+        const base = `${this.previewOrigin}/preview/t${this.previewRun}-${encodeURIComponent(machineId || "host")}-${encodeURIComponent(path.replaceAll("/", "_"))}/`;
+        const dir = path.startsWith(`${root}/`) ? root : path.slice(0, path.lastIndexOf("/"));
+        return { case: "filePreview", value: { url: base + path.slice(dir.length + 1).split("/").map(encodeURIComponent).join("/"), baseUrl: base, root: dir } };
       }
       case "startTransfer":
         return { case: "transfer", value: this.startTransfer(x.value) };

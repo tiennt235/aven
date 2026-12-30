@@ -608,7 +608,7 @@ func serveOnce(o serveOptions, log *slog.Logger, resume *handoff.State) (*handof
 	srv.SetRouter(mach)
 
 	// Remote access for the web and mobile companions over the user's VPN.
-	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: web, WebFallback: webFallback, Log: log})
+	acc, err := access.New(ctx, db, bus, srv, access.Options{WebDir: web, WebFallback: webFallback, Preview: fsvc.ServePreview, Log: log})
 	if err != nil {
 		return fail("starting remote access", err)
 	}

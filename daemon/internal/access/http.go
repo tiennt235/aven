@@ -39,6 +39,11 @@ func (s *Service) handler(origin string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+rpc.Path, func(w http.ResponseWriter, r *http.Request) { s.serveRPC(w, r, origin) })
 	mux.HandleFunc("POST /api/pair", func(w http.ResponseWriter, r *http.Request) { s.servePair(w, r, origin) })
+	if s.opts.Preview != nil {
+		mux.HandleFunc("GET /preview/", func(w http.ResponseWriter, r *http.Request) {
+			s.opts.Preview(w, r, func(id string) bool { return s.paired(r.Context(), id) })
+		})
+	}
 	mux.HandleFunc("GET /api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.HandleFunc("GET /", s.serveStatic)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

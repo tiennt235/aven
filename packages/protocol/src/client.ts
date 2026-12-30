@@ -80,12 +80,14 @@ import type {
   DirListing,
   FileChange,
   FileChunk,
+  FilePreview,
   FileEntry,
   FindFilesRequestSchema,
   FoundFiles,
   GitPathStatusList,
   ResolvedPath,
   ListDirRequestSchema,
+  OpenFilePreviewRequestSchema,
   ReadFileRequestSchema,
   RenamePathRequestSchema,
   SearchContentRequestSchema,
@@ -791,6 +793,11 @@ export class AvenClient {
   /** Host only: copy between machines ("" = host). Progress via transferUpserted events. */
   startTransfer(req: Init<typeof StartTransferRequestSchema>): Promise<Transfer> {
     return this.request({ case: "startTransfer", value: req }, "transfer");
+  }
+
+  /** Host only: serves an HTML file ("" = on the host) over HTTP for a browser; its links reach what is under root. */
+  openFilePreview(req: Init<typeof OpenFilePreviewRequestSchema>): Promise<FilePreview> {
+    return this.request({ case: "openFilePreview", value: req }, "filePreview");
   }
 
   async listTransfers(): Promise<Transfer[]> {

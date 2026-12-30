@@ -51,7 +51,7 @@ export interface FileControl {
  * One file, shown by its type (preview/kind.ts: the extension, then the
  * first bytes): text in Monaco with save and conflict handling, with a
  * rendered preview for markdown, SVG (as an image) and CSV/TSV (as a
- * table); images, PDF, audio and video; Word, spreadsheets and a slide
+ * table), and Preview for HTML, whose page shows in the browser; images, PDF, audio and video; Word, spreadsheets and a slide
  * outline; otherwise a notice with the type, size and Download (and, on
  * the desktop for a host file, Open with the system app and Show in
  * folder). Mount with key={machine + path}.
@@ -65,6 +65,8 @@ export function FileViewer({
   reveal,
   autoFocus,
   control,
+  onPreview,
+  onSaved,
 }: {
   env: FileEnv;
   machine: string;
@@ -76,6 +78,10 @@ export function FileViewer({
   reveal?: Reveal | undefined;
   autoFocus?: boolean | undefined;
   control?: ((c: FileControl | null) => void) | undefined;
+  /** An HTML file: shows the page in the browser (Preview). */
+  onPreview?: (() => void) | undefined;
+  /** The file was written. */
+  onSaved?: (() => void) | undefined;
 }) {
   const client = env.client(machine);
   const [entry, setEntry] = useState<FileEntry | null>(null);
@@ -169,6 +175,8 @@ export function FileViewer({
     setContent((c) => (c.kind === "bytes" ? { kind: "notice", type: c.type, reason: locked ? "locked" : "broken", message } : c));
   }, []);
 
+  const savedCb = useRef(onSaved);
+  savedCb.current = onSaved;
   const save = useCallback(
     async (overwrite = false): Promise<boolean> => {
       if (!client || savingRef.current) return false;
@@ -183,6 +191,7 @@ export function FileViewer({
         setSaved(text);
         setConflict(false);
         setNote({ text: "Saved" });
+        savedCb.current?.();
         return true;
       } catch (e) {
         if (isConflict(e)) setConflict(true);
@@ -285,6 +294,18 @@ export function FileViewer({
         {content.kind === "text" && previewKind === "markdown" ? (
           // Names what a click does: Edit from the rendered view, Preview from the editor.
           <IconButton icon={preview ? Pencil : Eye} iconSize={ICON.md} label={preview ? "Edit" : "Preview"} onClick={() => setPreview((v) => !v)} />
+        ) : null}
+        {content.kind === "text" && onPreview ? (
+          <IconButton
+            icon={Eye}
+            iconSize={ICON.md}
+            label="Preview"
+            description="Shows the saved page in the browser"
+            onClick={() => {
+              if (dirty) setNote({ text: "Preview shows the saved file" });
+              onPreview();
+            }}
+          />
         ) : null}
         {content.kind === "text" && (previewKind === "svg" || previewKind === "table") ? (
           <IconButton icon={preview ? Code : Eye} iconSize={ICON.md} label={preview ? "Source" : "Preview"} onClick={() => setPreview((v) => !v)} />

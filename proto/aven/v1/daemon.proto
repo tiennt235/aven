@@ -285,6 +285,8 @@ message ClientFrame {
     ResolvePathsRequest resolve_paths = 212;
     // Answered with chat_taken_back.
     TakeBackAgentChatRequest take_back_agent_chat = 213;
+    // Rendered HTML files (files.proto); the host daemon only.
+    OpenFilePreviewRequest open_file_preview = 214;
 
     // Boards of what waits on the user (board.proto); every daemon, routed
     // by machine.
@@ -423,6 +425,7 @@ message ServerFrame {
     ChatPanel chat_panel = 211;
     ResolvedPaths resolved_paths = 212;
     ChatTakenBack chat_taken_back = 213;
+    FilePreview file_preview = 214;
 
     BoardList board_list = 220;
     BoardItem board_item = 221;

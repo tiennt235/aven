@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { ExternalLink, FileText, FolderSearch, GitCompareArrows } from "lucide-react";
+import { ExternalLink, FileText, FolderSearch, GitCompareArrows, Pencil } from "lucide-react";
 import { Icon, ICON } from "../icons.js";
 import { describeError } from "../errors.js";
+import { isHtml } from "../htmlPreview.js";
 import { linkClickHint, LinkMenuPanel } from "../LinkMenuPanel.js";
 import { MenuItem, menuPoint } from "../primitives/Menu.js";
 import { findPaths, pickLinks } from "./paths.js";
@@ -13,8 +14,8 @@ import "./links.css";
 export interface FileLinkActions {
   /** The worktree's root: Files shows only what is under it. */
   root: string;
-  /** Opens the file beside the session it was clicked in. keyboard: the editor takes focus. */
-  open: (t: FileTarget, keyboard: boolean) => void;
+  /** Opens the file beside the session it was clicked in. keyboard: the editor takes focus. source: an HTML file's editor, not the page. */
+  open: (t: FileTarget, keyboard: boolean, source?: boolean) => void;
   /** Shows a file or folder in the Files panel. */
   reveal: (path: string, dir: boolean) => void;
   /** Opens the file's uncommitted changes; null when it has none. */
@@ -54,7 +55,7 @@ export function FileLinksProvider({ resolver, revision = "", actions, children }
   act.current = actions;
 
   const follow = useCallback(
-    async (t: FileTarget, keyboard = false) => {
+    async (t: FileTarget, keyboard = false, source = false) => {
       let path = t.path;
       let dir = t.dir;
       try {
@@ -65,7 +66,7 @@ export function FileLinksProvider({ resolver, revision = "", actions, children }
         // Not connected: the file tab says so.
       }
       if (dir) act.current.reveal(path, true);
-      else act.current.open({ ...t, path, dir }, keyboard);
+      else act.current.open({ ...t, path, dir }, keyboard, source);
     },
     [resolver],
   );
@@ -76,7 +77,7 @@ export function FileLinksProvider({ resolver, revision = "", actions, children }
   return (
     <FileLinksContext.Provider value={value}>
       {children}
-      {menu ? <FileLinkMenu target={menu.t} at={menu.at} actions={actions} onFollow={() => void follow(menu.t)} onClose={() => setMenu(null)} /> : null}
+      {menu ? <FileLinkMenu target={menu.t} at={menu.at} actions={actions} onFollow={() => void follow(menu.t)} onEdit={() => void follow(menu.t, true, true)} onClose={() => setMenu(null)} /> : null}
     </FileLinksContext.Provider>
   );
 }
@@ -85,11 +86,11 @@ const baseOf = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
 
 /**
  * A file link's menu, the web link's pattern (LinkMenuPanel): the path and
- * Copy, then Open file (what a click or Ctrl+click does, focused), Open
- * changes when the file has uncommitted ones, Reveal in Files and, on the
+ * Copy, then Open file (what a click or Ctrl+click does, focused), Edit
+ * source for an HTML file that would open in the browser, Open changes when the file has uncommitted ones, Reveal in Files and, on the
  * desktop for a file of this computer, Open with system app.
  */
-export function FileLinkMenu({ target: t, at, actions, onFollow, onClose }: { target: FileTarget; at: MenuAt; actions: FileLinkActions; onFollow: () => void; onClose: () => void }) {
+export function FileLinkMenu({ target: t, at, actions, onFollow, onEdit, onClose }: { target: FileTarget; at: MenuAt; actions: FileLinkActions; onFollow: () => void; onEdit: () => void; onClose: () => void }) {
   const inRoot = t.path.startsWith(`${actions.root}/`);
   const changes = t.dir ? null : actions.changes(t.path);
   const system = t.dir ? null : actions.system(t.path);
@@ -125,6 +126,12 @@ export function FileLinkMenu({ target: t, at, actions, onFollow, onClose }: { ta
             <span className="grow">Open file</span>
             {hint}
           </MenuItem>
+          {isHtml(t.path) && !t.line && !t.find ? (
+            <MenuItem onClick={run(onEdit)}>
+              <Icon icon={Pencil} size={ICON.sm} />
+              <span className="grow">Edit source</span>
+            </MenuItem>
+          ) : null}
           {changes ? (
             <MenuItem onClick={run(changes)}>
               <Icon icon={GitCompareArrows} size={ICON.sm} />

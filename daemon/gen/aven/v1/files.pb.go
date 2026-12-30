@@ -2157,6 +2157,141 @@ func (x *GitPathStatusList) GetTruncated() bool {
 	return false
 }
 
+// Serves an HTML file over HTTP so a browser can show it with its relative
+// CSS, scripts, images and links. Sent to the host daemon, also for a file
+// on a remote machine: the host reads that one through the machine's
+// daemon. Answered with file_preview. Asking again for the same file gives
+// the same URL while the daemon runs and the URL was used in the last day.
+type OpenFilePreviewRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Machine the file is on; empty for the host.
+	MachineId string `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	// Absolute.
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// The file's worktree, absolute: the folder relative links may reach.
+	// Empty, not holding path, or as wide as the home folder: the file's
+	// own folder.
+	Root          string `protobuf:"bytes,3,opt,name=root,proto3" json:"root,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenFilePreviewRequest) Reset() {
+	*x = OpenFilePreviewRequest{}
+	mi := &file_aven_v1_files_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenFilePreviewRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenFilePreviewRequest) ProtoMessage() {}
+
+func (x *OpenFilePreviewRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenFilePreviewRequest.ProtoReflect.Descriptor instead.
+func (*OpenFilePreviewRequest) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *OpenFilePreviewRequest) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
+func (x *OpenFilePreviewRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *OpenFilePreviewRequest) GetRoot() string {
+	if x != nil {
+		return x.Root
+	}
+	return ""
+}
+
+type FilePreview struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The file. Over the local socket a loopback URL; for a paired device a
+	// path on the origin the device is connected to.
+	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	// The URL of root, ending in "/": what follows it in the URL of a page
+	// is the page's path under root, percent-encoded.
+	BaseUrl string `protobuf:"bytes,2,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
+	// The folder served, absolute.
+	Root          string `protobuf:"bytes,3,opt,name=root,proto3" json:"root,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FilePreview) Reset() {
+	*x = FilePreview{}
+	mi := &file_aven_v1_files_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FilePreview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FilePreview) ProtoMessage() {}
+
+func (x *FilePreview) ProtoReflect() protoreflect.Message {
+	mi := &file_aven_v1_files_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FilePreview.ProtoReflect.Descriptor instead.
+func (*FilePreview) Descriptor() ([]byte, []int) {
+	return file_aven_v1_files_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *FilePreview) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *FilePreview) GetBaseUrl() string {
+	if x != nil {
+		return x.BaseUrl
+	}
+	return ""
+}
+
+func (x *FilePreview) GetRoot() string {
+	if x != nil {
+		return x.Root
+	}
+	return ""
+}
+
 var File_aven_v1_files_proto protoreflect.FileDescriptor
 
 const file_aven_v1_files_proto_rawDesc = "" +
@@ -2313,7 +2448,16 @@ const file_aven_v1_files_proto_rawDesc = "" +
 	"\x11GitPathStatusList\x12\x17\n" +
 	"\ais_repo\x18\x01 \x01(\bR\x06isRepo\x120\n" +
 	"\aentries\x18\x02 \x03(\v2\x16.aven.v1.GitPathStatusR\aentries\x12\x1c\n" +
-	"\ttruncated\x18\x03 \x01(\bR\ttruncated*x\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"_\n" +
+	"\x16OpenFilePreviewRequest\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
+	"\x04root\x18\x03 \x01(\tR\x04root\"N\n" +
+	"\vFilePreview\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x19\n" +
+	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x12\n" +
+	"\x04root\x18\x03 \x01(\tR\x04root*x\n" +
 	"\bFileKind\x12\x19\n" +
 	"\x15FILE_KIND_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eFILE_KIND_FILE\x10\x01\x12\x11\n" +
@@ -2347,41 +2491,43 @@ func file_aven_v1_files_proto_rawDescGZIP() []byte {
 }
 
 var file_aven_v1_files_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_aven_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_aven_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_aven_v1_files_proto_goTypes = []any{
-	(FileKind)(0),                 // 0: aven.v1.FileKind
-	(FileChangeOp)(0),             // 1: aven.v1.FileChangeOp
-	(TransferState)(0),            // 2: aven.v1.TransferState
-	(*FileEntry)(nil),             // 3: aven.v1.FileEntry
-	(*DirListing)(nil),            // 4: aven.v1.DirListing
-	(*ListDirRequest)(nil),        // 5: aven.v1.ListDirRequest
-	(*StatPathRequest)(nil),       // 6: aven.v1.StatPathRequest
-	(*ReadFileRequest)(nil),       // 7: aven.v1.ReadFileRequest
-	(*FileChunk)(nil),             // 8: aven.v1.FileChunk
-	(*WriteFileRequest)(nil),      // 9: aven.v1.WriteFileRequest
-	(*MakeDirRequest)(nil),        // 10: aven.v1.MakeDirRequest
-	(*RenamePathRequest)(nil),     // 11: aven.v1.RenamePathRequest
-	(*DeletePathRequest)(nil),     // 12: aven.v1.DeletePathRequest
-	(*WatchPathRequest)(nil),      // 13: aven.v1.WatchPathRequest
-	(*FileChange)(nil),            // 14: aven.v1.FileChange
-	(*Transfer)(nil),              // 15: aven.v1.Transfer
-	(*TransferList)(nil),          // 16: aven.v1.TransferList
-	(*StartTransferRequest)(nil),  // 17: aven.v1.StartTransferRequest
-	(*ListTransfersRequest)(nil),  // 18: aven.v1.ListTransfersRequest
-	(*CancelTransferRequest)(nil), // 19: aven.v1.CancelTransferRequest
-	(*FindFilesRequest)(nil),      // 20: aven.v1.FindFilesRequest
-	(*FoundFile)(nil),             // 21: aven.v1.FoundFile
-	(*FoundFiles)(nil),            // 22: aven.v1.FoundFiles
-	(*SearchContentRequest)(nil),  // 23: aven.v1.SearchContentRequest
-	(*MatchRange)(nil),            // 24: aven.v1.MatchRange
-	(*ContentMatch)(nil),          // 25: aven.v1.ContentMatch
-	(*ContentMatches)(nil),        // 26: aven.v1.ContentMatches
-	(*ResolvePathsRequest)(nil),   // 27: aven.v1.ResolvePathsRequest
-	(*ResolvedPath)(nil),          // 28: aven.v1.ResolvedPath
-	(*ResolvedPaths)(nil),         // 29: aven.v1.ResolvedPaths
-	(*GitPathStatusRequest)(nil),  // 30: aven.v1.GitPathStatusRequest
-	(*GitPathStatus)(nil),         // 31: aven.v1.GitPathStatus
-	(*GitPathStatusList)(nil),     // 32: aven.v1.GitPathStatusList
+	(FileKind)(0),                  // 0: aven.v1.FileKind
+	(FileChangeOp)(0),              // 1: aven.v1.FileChangeOp
+	(TransferState)(0),             // 2: aven.v1.TransferState
+	(*FileEntry)(nil),              // 3: aven.v1.FileEntry
+	(*DirListing)(nil),             // 4: aven.v1.DirListing
+	(*ListDirRequest)(nil),         // 5: aven.v1.ListDirRequest
+	(*StatPathRequest)(nil),        // 6: aven.v1.StatPathRequest
+	(*ReadFileRequest)(nil),        // 7: aven.v1.ReadFileRequest
+	(*FileChunk)(nil),              // 8: aven.v1.FileChunk
+	(*WriteFileRequest)(nil),       // 9: aven.v1.WriteFileRequest
+	(*MakeDirRequest)(nil),         // 10: aven.v1.MakeDirRequest
+	(*RenamePathRequest)(nil),      // 11: aven.v1.RenamePathRequest
+	(*DeletePathRequest)(nil),      // 12: aven.v1.DeletePathRequest
+	(*WatchPathRequest)(nil),       // 13: aven.v1.WatchPathRequest
+	(*FileChange)(nil),             // 14: aven.v1.FileChange
+	(*Transfer)(nil),               // 15: aven.v1.Transfer
+	(*TransferList)(nil),           // 16: aven.v1.TransferList
+	(*StartTransferRequest)(nil),   // 17: aven.v1.StartTransferRequest
+	(*ListTransfersRequest)(nil),   // 18: aven.v1.ListTransfersRequest
+	(*CancelTransferRequest)(nil),  // 19: aven.v1.CancelTransferRequest
+	(*FindFilesRequest)(nil),       // 20: aven.v1.FindFilesRequest
+	(*FoundFile)(nil),              // 21: aven.v1.FoundFile
+	(*FoundFiles)(nil),             // 22: aven.v1.FoundFiles
+	(*SearchContentRequest)(nil),   // 23: aven.v1.SearchContentRequest
+	(*MatchRange)(nil),             // 24: aven.v1.MatchRange
+	(*ContentMatch)(nil),           // 25: aven.v1.ContentMatch
+	(*ContentMatches)(nil),         // 26: aven.v1.ContentMatches
+	(*ResolvePathsRequest)(nil),    // 27: aven.v1.ResolvePathsRequest
+	(*ResolvedPath)(nil),           // 28: aven.v1.ResolvedPath
+	(*ResolvedPaths)(nil),          // 29: aven.v1.ResolvedPaths
+	(*GitPathStatusRequest)(nil),   // 30: aven.v1.GitPathStatusRequest
+	(*GitPathStatus)(nil),          // 31: aven.v1.GitPathStatus
+	(*GitPathStatusList)(nil),      // 32: aven.v1.GitPathStatusList
+	(*OpenFilePreviewRequest)(nil), // 33: aven.v1.OpenFilePreviewRequest
+	(*FilePreview)(nil),            // 34: aven.v1.FilePreview
 }
 var file_aven_v1_files_proto_depIdxs = []int32{
 	0,  // 0: aven.v1.FileEntry.kind:type_name -> aven.v1.FileKind
@@ -2414,7 +2560,7 @@ func file_aven_v1_files_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aven_v1_files_proto_rawDesc), len(file_aven_v1_files_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   30,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -54,7 +54,11 @@ type Options struct {
 	PairingTTL time.Duration
 	// PairAttemptsPerMinute per client address. Default 5.
 	PairAttemptsPerMinute int
-	Log                   *slog.Logger
+	// Preview serves rendered HTML files to the devices that opened them
+	// (files.Service.ServePreview), at /preview/<token>/. The token is the
+	// credential: a page's own requests carry no cookie.
+	Preview func(w http.ResponseWriter, r *http.Request, paired func(deviceID string) bool)
+	Log     *slog.Logger
 
 	// Fake replaces the system's interfaces and `tailscale ip`, for
 	// tests in other packages. Production leaves it nil.
@@ -640,6 +644,13 @@ func (s *Service) deviceForToken(ctx context.Context, token string) (string, err
 		return "", nil
 	}
 	return id, err
+}
+
+// paired reports whether the device is still paired.
+func (s *Service) paired(ctx context.Context, id string) bool {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM access_devices WHERE id = ?`, id).Scan(&n)
+	return err == nil && n > 0
 }
 
 func (s *Service) touchDevice(ctx context.Context, id, addr string) {

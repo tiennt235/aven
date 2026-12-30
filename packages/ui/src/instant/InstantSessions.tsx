@@ -19,6 +19,7 @@ import { describeError } from "../errors.js";
 import type { PickDirectory } from "../forms.js";
 import { bannerDetail, tooltipDetail, isExited, sessionLabel, statusClass } from "../model.js";
 import { RestartActions, agentEnded } from "../agents/Restart.js";
+import { StoppedBy, stoppedByAgent } from "../agents/StoppedBy.js";
 import { isBotSession } from "../bots/bots.js";
 import { useOverlay } from "../overlay.js";
 import { AgentTabLabel, agentTabFacts } from "../agents/AgentTabLabel.js";
@@ -667,7 +668,7 @@ export function InstantSessions({ state, machines = noMachines, pickDirectory, r
                           <span className="tab-title">{label}</span>
                         </>
                       )}
-                      {exited ? <span className="tab-status">exited {s.exitCode}</span> : null}
+                      {exited ? <span className="tab-status">{stoppedByAgent(agent) ? "stopped" : `exited ${s.exitCode}`}</span> : null}
                     </button>
                     <button type="button" className="tab-close" aria-label={`Close ${named}`} onClick={() => requestClose([item.id])}>
                       <Icon icon={X} />
@@ -730,7 +731,17 @@ export function InstantSessions({ state, machines = noMachines, pickDirectory, r
               {error}
             </p>
           ) : null}
-          {activeAgent && (bannerDetail(activeAgent) || activeEnded) ? (
+          {activeAgent && activeEntry && activeEnded && stoppedByAgent(activeAgent) ? (
+            <div className="agent-banner ended stopped">
+              <StoppedBy agent={activeAgent} state={stateOf(activeEntry.machine) ?? state} />
+              <RestartActions
+                agent={activeAgent}
+                busy={busy || !activeClient}
+                onRestart={(resume) => void restart(activeEntry.machine, activeAgent.id, resume)}
+                onClose={() => activeItem && requestClose([activeItem.id])}
+              />
+            </div>
+          ) : activeAgent && (bannerDetail(activeAgent) || activeEnded) ? (
             <div className={`agent-banner ${activeAgent.status === AgentStatus.ERROR ? "error" : ""} ${activeEnded ? "ended" : ""}`}>
               <span className={`dot small ${statusClass(activeAgent.status)}`} aria-hidden />
               <span className="grow">{bannerDetail(activeAgent)}</span>

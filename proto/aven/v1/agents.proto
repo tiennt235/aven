@@ -112,6 +112,13 @@ message Agent {
   // its terminal forgotten while it ran.
   // Clients do not announce such an end as "finished". Cleared on restart.
   bool ended_on_purpose = 25;
+  // The other agent that stopped this run through the `aven` CLI (`aven
+  // agent stop`, `aven orchestration stop`, `aven terminal close`), and
+  // when. Its ended session is then kept, so its tab stays with who
+  // stopped it and Resume. Empty and 0 when the user stopped it, it
+  // stopped itself or it ended on its own. Cleared on restart.
+  string stopped_by_agent_id = 26;
+  int64 stopped_at_unix_ms = 27;
 }
 
 enum AgentSetupWait {

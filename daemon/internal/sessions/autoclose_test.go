@@ -199,3 +199,54 @@ func TestCloseWhenExited(t *testing.T) {
 		t.Fatalf("unknown: %v", err)
 	}
 }
+
+// KeepWhenExited: ended_by CLOSED, but the session stays, auto_close or
+// not; a CloseWhenExited on either side of it wins.
+func TestKeepWhenExited(t *testing.T) {
+	m, _ := newManager(t, nil)
+	m.closeDelay = 20 * time.Millisecond
+	ctx := context.Background()
+	end := func(id string) {
+		t.Helper()
+		if err := m.Kill(id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.Wait(ctx, id); err != nil && !errors.Is(err, ErrNotFound) {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * m.closeDelay)
+	}
+
+	kept := create(t, m, "sh", "-c", "trap 'exit 0' HUP; while :; do sleep 0.05; done")
+	s, err := m.get(kept.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.info.AutoClose = true
+	s.mu.Unlock()
+	if err := m.KeepWhenExited(kept.Id); err != nil {
+		t.Fatal(err)
+	}
+	end(kept.Id)
+	got, err := m.Get(kept.Id)
+	if err != nil || got.GetEndedBy() != avenv1.SessionEndReason_SESSION_END_REASON_CLOSED {
+		t.Fatalf("kept = %v %v", got, err)
+	}
+
+	for name, calls := range map[string][]func(string) error{
+		"close then keep": {m.CloseWhenExited, m.KeepWhenExited},
+		"keep then close": {m.KeepWhenExited, m.CloseWhenExited},
+	} {
+		x := create(t, m, "sleep", "30")
+		for _, call := range calls {
+			if err := call(x.Id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		end(x.Id)
+		if _, err := m.Get(x.Id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: still there (%v)", name, err)
+		}
+	}
+}

@@ -48,6 +48,8 @@ type Terminals interface {
 	Forget(id string) error
 	// CloseWhenExited: stop_agent's session closes once it has exited.
 	CloseWhenExited(id string) error
+	// KeepWhenExited: one another agent stopped stays instead.
+	KeepWhenExited(id string) error
 	Watch(ctx context.Context, id string, afterSeq uint64) (<-chan sessions.Output, error)
 }
 
@@ -191,6 +193,9 @@ var migrations = []string{
 	`ALTER TABLE agents ADD COLUMN title TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE agents ADD COLUMN last_message TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE agents ADD COLUMN ended_on_purpose INTEGER NOT NULL DEFAULT 0`,
+	// Agent.stopped_by_agent_id, stopped_at_unix_ms.
+	`ALTER TABLE agents ADD COLUMN stopped_by_agent_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE agents ADD COLUMN stopped_at INTEGER NOT NULL DEFAULT 0`,
 }
 
 // endedByRestartDetail is the status detail of agents a daemon restart ended.
@@ -729,8 +734,14 @@ func writeLaunchFiles(files map[string]string) error {
 }
 
 // Stop ends the agent's session. The agent then ends DONE "stopped",
-// whatever exit code the kill produced.
-func (s *Service) Stop(ctx context.Context, id string) error {
+// whatever exit code the kill produced, and its tab closes.
+func (s *Service) Stop(ctx context.Context, id string) error { return s.StopBy(ctx, id, "") }
+
+// StopBy is Stop for agent by, when another agent stops this one: that is
+// recorded (Agent.stopped_by_agent_id) and the ended session is kept, so
+// the user finds the tab where it was. by empty: the user, or the agent
+// itself.
+func (s *Service) StopBy(ctx context.Context, id, by string) error {
 	a, err := s.Get(ctx, id)
 	if err != nil {
 		return err
@@ -743,6 +754,7 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 				a.SetupWait = avenv1.AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED
 				a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_DONE, "stopped"
 				a.EndedOnPurpose = true
+				s.setStoppedBy(a, by)
 			})
 			return err
 		}
@@ -752,13 +764,33 @@ func (s *Service) Stop(ctx context.Context, id string) error {
 		return nil
 	}
 	s.setStopping(id, true)
-	// Stopped on purpose: its tab closes in every client (Session.ended_by).
-	_ = s.terms.CloseWhenExited(a.SessionId)
+	if by == "" {
+		// Stopped on purpose: its tab closes in every client (Session.ended_by).
+		_ = s.terms.CloseWhenExited(a.SessionId)
+	} else {
+		_ = s.terms.KeepWhenExited(a.SessionId)
+		// Before the kill, so clients have it when they see the end.
+		if _, err := s.update(ctx, id, func(a *avenv1.Agent) { s.setStoppedBy(a, by) }); err != nil {
+			s.setStopping(id, false)
+			return err
+		}
+	}
 	if err := s.terms.Kill(a.SessionId); err != nil && !errors.Is(err, sessions.ErrNotFound) {
 		s.setStopping(id, false)
+		if by != "" {
+			_, _ = s.update(ctx, id, func(a *avenv1.Agent) { s.setStoppedBy(a, "") })
+		}
 		return err
 	}
 	return nil
+}
+
+// setStoppedBy records the agent that stopped a, and when; by empty clears it.
+func (s *Service) setStoppedBy(a *avenv1.Agent, by string) {
+	a.StoppedByAgentId, a.StoppedAtUnixMs = by, 0
+	if by != "" {
+		a.StoppedAtUnixMs = s.now().UnixMilli()
+	}
 }
 
 // Shutdown is called when the daemon stops, before its terminal sessions
@@ -1032,9 +1064,11 @@ func (s *Service) update(ctx context.Context, id string, fn func(*avenv1.Agent))
 	a.UpdatedAtUnixMs = s.now().UnixMilli()
 	_, err = s.db.ExecContext(ctx, `UPDATE agents SET session_id = ?, status = ?, status_detail = ?,
 		updated_at = ?, transcript_path = ?, cwd = ?, running_subagents = ?, started_at = ?, skip_permissions = ?,
-		cli_session_id = ?, ended_by_restart = ?, setup_wait = ?, title = ?, last_message = ?, ended_on_purpose = ? WHERE id = ?`,
+		cli_session_id = ?, ended_by_restart = ?, setup_wait = ?, title = ?, last_message = ?, ended_on_purpose = ?,
+		stopped_by_agent_id = ?, stopped_at = ? WHERE id = ?`,
 		a.SessionId, a.Status, a.StatusDetail, a.UpdatedAtUnixMs, a.TranscriptPath, a.Cwd, a.RunningSubagents, a.StartedAtUnixMs,
-		a.SkipPermissions, a.CliSessionId, a.EndedByRestart, a.SetupWait, a.Title, a.LastMessage, a.EndedOnPurpose, a.Id)
+		a.SkipPermissions, a.CliSessionId, a.EndedByRestart, a.SetupWait, a.Title, a.LastMessage, a.EndedOnPurpose,
+		a.StoppedByAgentId, a.StoppedAtUnixMs, a.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -1047,10 +1081,11 @@ func (s *Service) insert(ctx context.Context, a *avenv1.Agent) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agents(`+agentCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.Id, a.Kind, a.WorktreeId, a.SessionId, a.Status, a.StatusDetail, a.Prompt,
 		a.StartedAtUnixMs, a.UpdatedAtUnixMs, a.TranscriptPath, a.Profile, a.Instant, a.Cwd, a.SkipPermissions, a.RunningSubagents,
-		string(argv), a.CliSessionId, a.EndedByRestart, a.SetupWait, a.ParentAgentId, a.Name, a.Title, a.LastMessage, a.EndedOnPurpose)
+		string(argv), a.CliSessionId, a.EndedByRestart, a.SetupWait, a.ParentAgentId, a.Name, a.Title, a.LastMessage, a.EndedOnPurpose,
+		a.StoppedByAgentId, a.StoppedAtUnixMs)
 	if err == nil {
 		s.publish(a)
 	}
@@ -1061,7 +1096,7 @@ func (s *Service) publish(a *avenv1.Agent) {
 	s.bus.Publish(&avenv1.Event{Kind: &avenv1.Event_AgentUpserted{AgentUpserted: proto.Clone(a).(*avenv1.Agent)}})
 }
 
-const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart, setup_wait, parent_agent_id, name, title, last_message, ended_on_purpose`
+const agentCols = `id, kind, worktree_id, session_id, status, status_detail, prompt, started_at, updated_at, transcript_path, profile, instant, cwd, skip_permissions, running_subagents, argv, cli_session_id, ended_by_restart, setup_wait, parent_agent_id, name, title, last_message, ended_on_purpose, stopped_by_agent_id, stopped_at`
 
 func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	a := &avenv1.Agent{}
@@ -1070,7 +1105,8 @@ func scanAgent(r interface{ Scan(...any) error }) (*avenv1.Agent, error) {
 	var wait int32
 	err := r.Scan(&a.Id, &a.Kind, &a.WorktreeId, &a.SessionId, &st, &a.StatusDetail, &a.Prompt,
 		&a.StartedAtUnixMs, &a.UpdatedAtUnixMs, &a.TranscriptPath, &a.Profile, &a.Instant, &a.Cwd, &a.SkipPermissions, &a.RunningSubagents,
-		&argv, &a.CliSessionId, &a.EndedByRestart, &wait, &a.ParentAgentId, &a.Name, &a.Title, &a.LastMessage, &a.EndedOnPurpose)
+		&argv, &a.CliSessionId, &a.EndedByRestart, &wait, &a.ParentAgentId, &a.Name, &a.Title, &a.LastMessage, &a.EndedOnPurpose,
+		&a.StoppedByAgentId, &a.StoppedAtUnixMs)
 	if err != nil {
 		return nil, err
 	}

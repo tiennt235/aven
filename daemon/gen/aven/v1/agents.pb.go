@@ -388,8 +388,15 @@ type Agent struct {
 	// its terminal forgotten while it ran.
 	// Clients do not announce such an end as "finished". Cleared on restart.
 	EndedOnPurpose bool `protobuf:"varint,25,opt,name=ended_on_purpose,json=endedOnPurpose,proto3" json:"ended_on_purpose,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The other agent that stopped this run through the `aven` CLI (`aven
+	// agent stop`, `aven orchestration stop`, `aven terminal close`), and
+	// when. Its ended session is then kept, so its tab stays with who
+	// stopped it and Resume. Empty and 0 when the user stopped it, it
+	// stopped itself or it ended on its own. Cleared on restart.
+	StoppedByAgentId string `protobuf:"bytes,26,opt,name=stopped_by_agent_id,json=stoppedByAgentId,proto3" json:"stopped_by_agent_id,omitempty"`
+	StoppedAtUnixMs  int64  `protobuf:"varint,27,opt,name=stopped_at_unix_ms,json=stoppedAtUnixMs,proto3" json:"stopped_at_unix_ms,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Agent) Reset() {
@@ -595,6 +602,20 @@ func (x *Agent) GetEndedOnPurpose() bool {
 		return x.EndedOnPurpose
 	}
 	return false
+}
+
+func (x *Agent) GetStoppedByAgentId() string {
+	if x != nil {
+		return x.StoppedByAgentId
+	}
+	return ""
+}
+
+func (x *Agent) GetStoppedAtUnixMs() int64 {
+	if x != nil {
+		return x.StoppedAtUnixMs
+	}
+	return 0
 }
 
 // Starts an agent that waits for its worktree's setup, or that did not
@@ -1347,7 +1368,7 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\vpermissions\x18\a \x03(\x0e2\x18.aven.v1.AgentPermissionR\vpermissions\"9\n" +
 	"\rAgentKindList\x12(\n" +
 	"\x05kinds\x18\x01 \x03(\v2\x12.aven.v1.AgentKindR\x05kinds\"\x17\n" +
-	"\x15ListAgentKindsRequest\"\xd0\x06\n" +
+	"\x15ListAgentKindsRequest\"\xac\a\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -1377,7 +1398,9 @@ const file_aven_v1_agents_proto_rawDesc = "" +
 	"\x04name\x18\x16 \x01(\tR\x04name\x12\x14\n" +
 	"\x05title\x18\x17 \x01(\tR\x05title\x12!\n" +
 	"\flast_message\x18\x18 \x01(\tR\vlastMessage\x12(\n" +
-	"\x10ended_on_purpose\x18\x19 \x01(\bR\x0eendedOnPurpose\"Y\n" +
+	"\x10ended_on_purpose\x18\x19 \x01(\bR\x0eendedOnPurpose\x12-\n" +
+	"\x13stopped_by_agent_id\x18\x1a \x01(\tR\x10stoppedByAgentId\x12+\n" +
+	"\x12stopped_at_unix_ms\x18\x1b \x01(\x03R\x0fstoppedAtUnixMs\"Y\n" +
 	"\x14StartAgentNowRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +

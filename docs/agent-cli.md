@@ -131,7 +131,7 @@ agent id (its terminal), or `current`.
 | `terminal log` | `<term>` | the absolute path of the terminal's plain-text log (below); `--json` prints `{path, bytes, rotated}`. Fails with NOT_FOUND for a terminal without one (a user's terminal, an agent's, or a log deleted after 7 days) and FAILED_PRECONDITION for a live terminal that keeps none |
 | `terminal send` | `<term>` `--text T` `--enter` (or `--no-enter`; default enter) | types text, then Enter as a write of its own after a pause (250 ms, longer for long text, at most 1 s; agent TUIs treat a CR that arrives with a paste as part of it). Into a program that enabled bracketed paste, the text goes inside paste markers |
 | `terminal wait` | `<term>` `--for exit\|quiet\|regex` `--pattern RE` `--quiet-ms N` (default 3000) `--timeout S` (default 600) | exit status 0 when met, 2 on timeout; `--json` prints `{met, reason, exitCode}`. Regex matching below |
-| `terminal close` | `<term>` (`current`: the caller's own) | closes the session: its tab goes in every client. Only the caller's own terminal and ones it or its descendants opened (Close only your own); an agent's terminal stops the agent. On `current` it prints "Closing this terminal" and exits 0; the terminal ends 500 ms later |
+| `terminal close` | `<term>` (`current`: the caller's own) | closes the session: its tab goes in every client. Only the caller's own terminal and ones it or its descendants opened (Close only your own); an agent's terminal stops the agent, as `agent stop` does (its tab stays). On `current` it prints "Closing this terminal" and exits 0; the terminal ends 500 ms later |
 
 **What `terminal read` shows.** The daemon replays the session's buffered
 output (its newest 1 MiB) through a terminal emulator sized to the session
@@ -197,7 +197,7 @@ terminal has closed. User terminals and agent terminals keep none.
 | `agent list` | `--worktree W` `--mine` | agents (`--mine`: started by the caller) |
 | `agent status` | `<agent>` | one agent |
 | `agent start` | `--worktree W` (default current) `--kind K` \| `--profile P` `--prompt T` \| `--prompt-file F` `--keep` `--name N` (its title in lists and notifications) | Agent (ids of agent and session); the same limits as a worker (depth, free memory, cap). Arguments, `skip_permissions`, `instant` and `cwd` are refused: what an agent runs unattended follows the machine's Settings › Agents and the user's agents (profiles) |
-| `agent stop` | `<agent>` \| `current` | stops it and closes its tab; only the caller itself and agents it or its descendants started. `current` prints "Closing this terminal" |
+| `agent stop` | `<agent>` \| `current` | stops it. Another agent's tab stays, with who stopped it (Closing); `current` closes its own. Only the caller itself and agents it or its descendants started. `current` prints "Closing this terminal" |
 
 ### orchestration
 | Command | Flags | Result |
@@ -209,7 +209,7 @@ terminal has closed. User terminals and agent terminals keep none.
 | `orchestration worker-done` | `--summary S` `[--report PATH]` `[--failed]` | settles the caller's dispatch, notifies its coordinator |
 | `orchestration check` | `--wait` `--timeout S` `--all` | unread messages for the caller (`--all` includes read). It reads them with `peek`, prints them, and only then marks them read (`mark_orchestration_messages_read`), so a check killed before printing loses nothing. Subject, body and report path are printed with escape sequences and C0/C1 control characters removed (newline and tab kept) |
 | `orchestration list` | | dispatches the caller started (or all, from a non-agent shell) |
-| `orchestration stop` | `<dispatch>` | stops the worker agent and closes its tab; dispatch STOPPED. Only dispatches the caller coordinates (or whose worker it started, or is) |
+| `orchestration stop` | `<dispatch>` | stops the worker agent; dispatch STOPPED. Its tab stays, with who stopped it (Closing). Only dispatches the caller coordinates (or whose worker it started, or is) |
 
 ### board
 What waits on the user, not on agents: docs/board.md.
@@ -403,12 +403,22 @@ For a parent P (the tab group holding the caller's terminal):
   themselves.
 - Closed on purpose. A session someone closes or stops deliberately goes
   too, whatever its exit code (129 from SIGHUP included) and with or
-  without `--keep`: `terminal close`, `agent stop`, `orchestration stop`
-  (by the caller, its parent or an ancestor), and the app's Stop
-  (`kill_session` without forget, `stop_agent`). The session records it:
-  `Session.ended_by` CLOSED (EXITED when the process ended on its own), and
-  `aven terminal list` leaves such sessions out, so agents do not report
-  them as left behind. Only an unexpected exit keeps the pane.
+  without `--keep`: `terminal close` on a terminal, an agent stopping
+  itself, a stop from a terminal that runs no agent (the user at a shell),
+  and the app's Stop (`kill_session` without forget, `stop_agent`). The
+  session records it: `Session.ended_by` CLOSED (EXITED when the process
+  ended on its own), and `aven terminal list` leaves such sessions out, so
+  agents do not report them as left behind.
+- Stopped by another agent. `agent stop`, `orchestration stop` or `terminal
+  close` from one agent on another ends it the same way (`ended_by`
+  CLOSED, out of `aven terminal list`), but avend keeps the session, with
+  or without `auto_close`, and records `Agent.stopped_by_agent_id` and
+  `stopped_at_unix_ms` (cleared on restart). Its tab stays with "Stopped by
+  <agent> in <project> · <worktree>", Resume conversation, Restart and
+  Close tab, so the user does not have to look for it. A second `terminal
+  close` from an agent is refused with `ERROR_CODE_FAILED_PRECONDITION`;
+  stopping it again does nothing. `worktree remove` stops nothing: it is
+  refused while an agent or terminal runs there.
 - Close yourself. `terminal close current` (or the caller's own session or
   agent id) and `agent stop current` are allowed: the daemon answers
   first and ends the terminal `SelfCloseDelay` (500 ms) later, so the

@@ -67,13 +67,15 @@ func (p *fakeProjects) BranchMerged(_ context.Context, id string) (bool, string,
 }
 
 type fakeAgents struct {
-	mu       sync.Mutex
-	bus      *events.Bus
-	agents   map[string]*avenv1.Agent
-	started  []*avenv1.StartAgentRequest
-	stopped  []string
-	profiles map[string]bool
-	n        int
+	mu      sync.Mutex
+	bus     *events.Bus
+	agents  map[string]*avenv1.Agent
+	started []*avenv1.StartAgentRequest
+	stopped []string
+	// stoppedBy: agent → the agent StopBy named.
+	stoppedBy map[string]string
+	profiles  map[string]bool
+	n         int
 }
 
 func (a *fakeAgents) Start(_ context.Context, r *avenv1.StartAgentRequest) (*avenv1.Agent, error) {
@@ -92,6 +94,16 @@ func (a *fakeAgents) Stop(_ context.Context, id string) error {
 	a.mu.Unlock()
 	a.set(id, avenv1.AgentStatus_AGENT_STATUS_DONE, "stopped")
 	return nil
+}
+func (a *fakeAgents) StopBy(ctx context.Context, id, by string) error {
+	a.mu.Lock()
+	if a.stoppedBy == nil {
+		a.stoppedBy = map[string]string{}
+	}
+	a.stoppedBy[id] = by
+	a.agents[id].StoppedByAgentId = by
+	a.mu.Unlock()
+	return a.Stop(ctx, id)
 }
 func (a *fakeAgents) Get(_ context.Context, id string) (*avenv1.Agent, error) {
 	a.mu.Lock()

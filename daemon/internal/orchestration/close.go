@@ -15,6 +15,7 @@ import (
 
 var (
 	errTerminalNotYours = rpc.PermissionDenied("this terminal was not opened by you; close it in Aven")
+	errStoppedTabStays  = rpc.FailedPrecondition("an agent stopped this agent; its tab stays until the user closes or resumes it in Aven")
 	errAgentNotYours    = rpc.PermissionDenied("this agent was not started by you; stop it in Aven")
 )
 
@@ -87,8 +88,13 @@ func (s *Service) closeSession(ctx context.Context, c *caller, id string) error 
 		return err
 	}
 	if ss.GetAgentId() != "" {
-		if a, err := s.ag.Get(ctx, ss.GetAgentId()); err == nil && a.GetSessionId() == id && liveAgent(a) {
-			return s.stopAgent(ctx, c, a)
+		if a, err := s.ag.Get(ctx, ss.GetAgentId()); err == nil && a.GetSessionId() == id {
+			if liveAgent(a) {
+				return s.stopAgent(ctx, c, a)
+			}
+			if a.GetStoppedByAgentId() != "" && c.agentID != "" {
+				return errStoppedTabStays
+			}
 		}
 	}
 	self := id == c.sessionID
@@ -97,17 +103,29 @@ func (s *Service) closeSession(ctx context.Context, c *caller, id string) error 
 }
 
 // stopAgent stops an agent for `aven agent stop`; a running worker's
-// dispatch becomes STOPPED, not FAILED.
+// dispatch becomes STOPPED, not FAILED. See endAgent for its tab.
 func (s *Service) stopAgent(ctx context.Context, c *caller, a *avenv1.Agent) error {
 	if d, err := s.dispatchOfWorker(ctx, a.GetId()); err == nil && d.GetStatus() == avenv1.DispatchStatus_DISPATCH_STATUS_RUNNING {
 		_, err := s.stopDispatch(ctx, c, d)
 		return err
 	}
-	self := a.GetId() == c.agentID
+	return s.endAgent(c, a)
+}
+
+// endAgent stops a. One another agent stops keeps its tab, with who
+// stopped it, for the user to resume or close (Agent.stopped_by_agent_id).
+// One that stops itself, or that a terminal without an agent (the user at
+// a shell) stops, closes its tab.
+func (s *Service) endAgent(c *caller, a *avenv1.Agent) error {
+	id, self := a.GetId(), a.GetId() == c.agentID
+	if c.agentID != "" && !self {
+		// Stopping an agent that already ended does nothing.
+		return s.ag.StopBy(context.Background(), id, c.agentID)
+	}
 	if ss, err := s.terms.Get(a.GetSessionId()); err == nil {
 		s.closeOnExit(ss)
 	}
-	return s.afterReply(self, func(ctx context.Context) error { return s.ag.Stop(ctx, a.GetId()) })
+	return s.afterReply(self, func(ctx context.Context) error { return s.ag.Stop(ctx, id) })
 }
 
 // stopDispatch settles d STOPPED and stops its worker.
@@ -116,20 +134,17 @@ func (s *Service) stopDispatch(ctx context.Context, c *caller, d *avenv1.Dispatc
 	if err != nil {
 		return nil, err
 	}
-	worker := d.GetWorkerAgentId()
-	self := worker == c.agentID
-	if a, err := s.ag.Get(ctx, worker); err == nil {
-		if ss, err := s.terms.Get(a.GetSessionId()); err == nil {
-			s.closeOnExit(ss)
-		}
+	a, err := s.ag.Get(ctx, d.GetWorkerAgentId())
+	if err != nil {
+		return d, err
 	}
-	// Stopping an agent that already ended does nothing.
-	return d, s.afterReply(self, func(ctx context.Context) error { return s.ag.Stop(ctx, worker) })
+	return d, s.endAgent(c, a)
 }
 
 // closeOnExit: a terminal the caller closes or stops on purpose goes away
 // once it has exited, whatever its exit code (ended_by CLOSED), --keep or
-// not: only a process that ends on its own keeps its exit bar.
+// not. A process that ends on its own keeps its exit bar, and an agent
+// another agent stopped keeps its tab (endAgent).
 func (s *Service) closeOnExit(ss *avenv1.Session) {
 	_ = s.terms.CloseWhenExited(ss.GetId())
 }

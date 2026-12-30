@@ -101,6 +101,7 @@ func (s *Service) Restart(ctx context.Context, req *avenv1.RestartAgentRequest) 
 		a.Status, a.StatusDetail = avenv1.AgentStatus_AGENT_STATUS_STARTING, detail
 		a.StartedAtUnixMs = s.now().UnixMilli()
 		a.EndedByRestart, a.EndedOnPurpose = false, false
+		s.setStoppedBy(a, "")
 		a.SetupWait = avenv1.AgentSetupWait_AGENT_SETUP_WAIT_UNSPECIFIED
 		a.SkipPermissions = l.skip
 		if !req.GetResume() {

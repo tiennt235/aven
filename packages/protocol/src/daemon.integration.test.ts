@@ -25,14 +25,20 @@ const bin = join(import.meta.dirname, "../../../daemon/bin/host", win ? "avend.e
 
 /** Starts a terminal in worktreeId that prints its AVEN_SESSION_TOKEN, then sleeps; returns it with the token, as the CLI inside it would send. */
 async function tokenSession(client: AvenClient, worktreeId: string): Promise<{ id: string; token: string }> {
-  const s = await client.createSession({ worktreeId, argv: ["/bin/sh", "-c", 'printf "token=%s\\n" "$AVEN_SESSION_TOKEN"; exec sleep 30'] });
+  const s = await client.createSession({ worktreeId, argv: PRINT_TOKEN });
+  return { id: s.id, token: await printedToken(client, s.id) };
+}
+
+const PRINT_TOKEN = ["/bin/sh", "-c", 'printf "token=%s\\n" "$AVEN_SESSION_TOKEN"; exec sleep 30'];
+
+async function printedToken(client: AvenClient, sessionId: string): Promise<string> {
   for (let i = 0; i < 250; i++) {
-    const out = new TextDecoder().decode((await client.readSessionTail(s.id)).data);
+    const out = new TextDecoder().decode((await client.readSessionTail(sessionId)).data);
     const m = /token=([A-Za-z0-9_-]+)/.exec(out);
-    if (m) return { id: s.id, token: m[1]! };
+    if (m) return m[1]!;
     await new Promise((r) => setTimeout(r, 20));
   }
-  throw new Error(`terminal ${s.id} printed no token`);
+  throw new Error(`terminal ${sessionId} printed no token`);
 }
 
 /** The environment for `avend cli` as sock's user outside any Aven terminal, plus extra: none of the AVEN_* of the terminal the tests run in. */
@@ -1494,6 +1500,25 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: !ok, 
     ).toThrow(/AVEN_SESSION_TOKEN/);
     for (const s of await client.listSessions(wt.id)) await client.killSession(s.id, true).catch(() => {});
     await client.removeProject(project.id);
+  });
+
+  it.skipIf(win)("keeps the session of an agent another agent stopped, and says who stopped it", async () => {
+    const cwd = mkdtempSync(join(dir, "stopped-by-"));
+    const coord = await client.startAgent({ kind: "shell", instant: true, cwd, argv: PRINT_TOKEN });
+    const token = await printedToken(client, coord.sessionId);
+    const child = await client.startAgent({ kind: "shell", instant: true, cwd, argv: ["sleep", "30"], parentAgentId: coord.id });
+    execFileSync(bin, ["cli", "agent", "stop", child.id], { env: cliEnv(sock, { AVEN_SESSION_ID: coord.sessionId, AVEN_SESSION_TOKEN: token }) });
+    const get = async () => (await client.listAgents()).find((a) => a.id === child.id)!;
+    for (let i = 0; i < 250 && (await get()).status !== AgentStatus.DONE; i++) await new Promise((r) => setTimeout(r, 20));
+    const ended = await get();
+    expect(ended).toMatchObject({ status: AgentStatus.DONE, stoppedByAgentId: coord.id, endedOnPurpose: true });
+    expect(ended.stoppedAtUnixMs).toBeGreaterThan(0n);
+    // Past the second after which a session closed on purpose is forgotten.
+    await new Promise((r) => setTimeout(r, 1500));
+    const kept = (await client.listSessions()).find((s) => s.id === child.sessionId);
+    expect(kept).toMatchObject({ state: SessionState.EXITED, endedBy: SessionEndReason.CLOSED });
+    await client.killSession(child.sessionId, true);
+    await client.stopAgent(coord.id);
   });
 
   it.skipIf(win)("records agent-CLI interactions for the project graph and lists them", async () => {

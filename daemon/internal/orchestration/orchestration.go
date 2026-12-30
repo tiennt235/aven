@@ -40,6 +40,8 @@ type Projects interface {
 type Agents interface {
 	Start(ctx context.Context, req *avenv1.StartAgentRequest) (*avenv1.Agent, error)
 	Stop(ctx context.Context, id string) error
+	// StopBy: agent by stops another agent, whose tab then stays.
+	StopBy(ctx context.Context, id, by string) error
 	Get(ctx context.Context, id string) (*avenv1.Agent, error)
 	List(ctx context.Context, worktreeID string, instantOnly bool) ([]*avenv1.Agent, error)
 	Profile(name string) (*avenv1.AgentProfile, error)

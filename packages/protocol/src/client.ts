@@ -54,7 +54,7 @@ import type {
   StartAgentRequestSchema,
 } from "./gen/aven/v1/agents_pb.js";
 import type { AddBoardItemRequestSchema, Board, BoardItem, BoardList, UpdateBoardItemRequestSchema } from "./gen/aven/v1/board_pb.js";
-import type { AgentChat, ChatAttachment, ChatCommands, ChatImageData, ChatPanel } from "./gen/aven/v1/chat_pb.js";
+import type { AgentChat, ChatAttachment, ChatCommands, ChatImageData, ChatPanel, ChatShellOutput } from "./gen/aven/v1/chat_pb.js";
 import {
   ClientFrameSchema,
   ErrorCode,
@@ -529,6 +529,16 @@ export class AvenClient {
   /** Clears a message taken back (AgentChatState.takenBackIndex) from the terminal's input line and returns its text. */
   async takeBackAgentChat(agentId: string): Promise<string> {
     return (await this.request({ case: "takeBackAgentChat", value: { agentId } }, "chatTakenBack")).text;
+  }
+
+  /** The end of a background shell's output (AgentChatState.shells); maxBytes 0: the most the daemon sends (64 KB). */
+  readAgentShell(agentId: string, shellId: string, maxBytes = 0): Promise<ChatShellOutput> {
+    return this.request({ case: "readAgentShell", value: { agentId, shellId, maxBytes } }, "chatShellOutput");
+  }
+
+  /** Stops one background shell through Claude Code's own list of tasks; resolves once the CLI says it stopped. */
+  async stopAgentShell(agentId: string, shellId: string): Promise<void> {
+    await this.request({ case: "stopAgentShell", value: { agentId, shellId } }, "ok");
   }
 
   /** The slash commands an agent's CLI offers (built-ins, custom commands, skills), for the composer's "/" menu. */

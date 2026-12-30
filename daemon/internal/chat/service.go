@@ -64,6 +64,9 @@ type Options struct {
 	// ContextWindow gives the context window Claude Code's statusLine
 	// reported for one of its sessions (by session id), 0 when none did.
 	ContextWindow func(claudeSession string) uint64
+	// OriginRepo gives "owner/name" of a folder's origin remote on GitHub,
+	// "" when it has none there.
+	OriginRepo func(ctx context.Context, dir string) string
 	// ReaderIdle is how long a transcript stays read after its last use.
 	// Default 2h.
 	ReaderIdle time.Duration
@@ -207,6 +210,7 @@ func (s *Service) Register(srv *rpc.Server) {
 	s.registerCommands(srv)
 	s.registerPanels(srv)
 	s.registerTakeBack(srv)
+	s.registerShells(srv)
 }
 
 // Supported reports whether kind's transcripts can be shown as a chat.
@@ -342,6 +346,7 @@ type watch struct {
 	taken      takenBack
 	emptyAt    time.Time // when the screen was last read for an empty input line
 	empties    int       // reads in a row that showed one
+	foot       watchFooter
 }
 
 // Watch streams agentID's chat to send until ctx is done or the agent is
@@ -359,7 +364,7 @@ func (s *Service) Watch(ctx context.Context, agentID string, limit int, send fun
 	}
 	w := &watch{s: s, a: a, limit: min(limit, maxLimit), send: send}
 	defer w.close()
-	if err := w.step(true); err != nil {
+	if err := w.step(ctx, true); err != nil {
 		return err
 	}
 	tick := time.NewTicker(s.opts.Poll)
@@ -398,7 +403,7 @@ func (s *Service) Watch(ctx context.Context, agentID string, limit int, send fun
 			}
 		case <-tick.C:
 		}
-		if err := w.step(false); err != nil {
+		if err := w.step(ctx, false); err != nil {
 			return err
 		}
 	}
@@ -411,7 +416,7 @@ func (w *watch) close() {
 }
 
 // step sends what changed since the last frame (everything on the first).
-func (w *watch) step(first bool) error {
+func (w *watch) step(ctx context.Context, first bool) error {
 	out := &avenv1.AgentChat{}
 	if w.follow() {
 		out.Replace = !first
@@ -433,7 +438,7 @@ func (w *watch) step(first bool) error {
 	if rev != w.panelRev || (first || out.Replace) && len(panels) > 0 {
 		out.Panels, w.panelRev = panels, rev
 	}
-	st := w.stateNow()
+	st := w.stateNow(ctx)
 	if first || !proto.Equal(st, w.state) {
 		out.State = st
 		w.state = st
@@ -484,7 +489,7 @@ func (w *watch) follow() bool {
 }
 
 // stateNow is the agent's state as the chat shows it.
-func (w *watch) stateNow() *avenv1.AgentChatState {
+func (w *watch) stateNow(ctx context.Context) *avenv1.AgentChatState {
 	a := w.a
 	st := &avenv1.AgentChatState{
 		AgentId: a.GetId(), Kind: a.GetKind(), Status: a.GetStatus(), StatusDetail: a.GetStatusDetail(),
@@ -511,6 +516,7 @@ func (w *watch) stateNow() *avenv1.AgentChatState {
 	}
 	w.takenBack(st)
 	w.prompt(st, live)
+	w.footerItems(ctx, st, live)
 	return st
 }
 

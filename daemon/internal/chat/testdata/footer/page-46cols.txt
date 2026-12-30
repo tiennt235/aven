@@ -1,0 +1,24 @@
+  messages hidden (/focus to show) · 3 shells,
+  1 monitor still running
+
+──────────────────────────────────────────────
+  Long command
+  shell
+
+  Status:   running
+  Runtime:  33s
+  Command:  cd /tmp && for i in 1 2 3; do
+            echo "line $i"; done && echo "a
+            long command that wraps past the
+            width of the terminal so that
+            the panel has to fold it
+            somewhere" && sleep 700
+
+  Output
+  ╭────────────────────────────────────────╮
+  │ a long command that wraps past the wi… │
+  ╰────────────────────────────────────────╯
+  Showing 1 line
+
+  ← to go back · x to stop · enter/space to
+  close · esc to close

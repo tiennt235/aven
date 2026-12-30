@@ -1,0 +1,14 @@
+✻ Crunched for 3s · done 12:18 PM · 2 shells still running
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Background
+  2 shells
+
+    ● for i in 1 2; do echo "line $i"; done; echo "a co…   running
+    ● sleep 601                                            running
+
+  ❯   Earlier in this session (0)
+
+  ↑/↓ to navigate · esc to close

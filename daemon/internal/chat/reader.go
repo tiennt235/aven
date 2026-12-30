@@ -83,12 +83,14 @@ type Reader struct {
 	// Claude Code: the last AskUserQuestion call and what it asks.
 	askID string
 	asks  []askQuestion
+	// Claude Code: background shells, artifacts and pull requests (footer.go).
+	ex extras
 }
 
 // NewReader reads kind's ("claude-code" or "codex") transcript at path.
 func NewReader(kind, path string) *Reader {
 	return &Reader{kind: kind, path: path, tools: map[string]int{}, imgs: map[int][]imgLoc{}, cmd: -1,
-		nodes: map[string]*branchNode{}, linked: map[string]bool{}}
+		nodes: map[string]*branchNode{}, linked: map[string]bool{}, ex: newExtras()}
 }
 
 // Update reads what was appended since the last call. It reports whether
@@ -154,6 +156,7 @@ func (r *Reader) resetLocked() {
 	r.cur, r.owners = "", nil
 	r.ctxUsed, r.ctxWindow, r.ctxBuffer = 0, 0, 0
 	r.askID, r.asks = "", nil
+	r.ex = newExtras()
 	r.gen++
 	r.rev++
 }

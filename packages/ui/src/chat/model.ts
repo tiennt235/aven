@@ -469,6 +469,31 @@ export function encode(s: string): Uint8Array {
   return new TextEncoder().encode(s);
 }
 
+/** How long a background shell has run, as a list says it: "45s", "12 min", "1h 04m". */
+export function runningFor(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return `${Math.max(1, Math.floor(ms / 1000))}s`;
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+/** The last line of a command's output that says something. */
+export function lastLine(text: string): string {
+  return text.trimEnd().split("\n").at(-1)!.trim();
+}
+
+const AUDIENCES: Record<string, string> = { owner: "private", users: "shared with people", org: "shared with the organization", public: "public" };
+
+/** "Updated 11:46 · private", "Dec 29 · private": when this chat last published an artifact, and who could open it. */
+export function artifactMeta(a: { updatedAtUnixMs: bigint; audience: string }, now: number): string {
+  const at = new Date(Number(a.updatedAtUnixMs));
+  const when = !Number(a.updatedAtUnixMs)
+    ? ""
+    : at.toDateString() === new Date(now).toDateString()
+      ? `Updated ${clock(a.updatedAtUnixMs)}`
+      : at.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return [when, AUDIENCES[a.audience] ?? ""].filter(Boolean).join(" · ");
+}
+
 /** "14:05" for a message time, "" when unknown. */
 export function clock(ms: bigint | number): string {
   const n = Number(ms);

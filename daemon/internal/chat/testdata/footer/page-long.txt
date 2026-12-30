@@ -1,0 +1,40 @@
+
+✻ Worked for 27s · done 12:12 PM
+
+❯ Start these with run_in_background true, exactly as given, then reply ok. Bash 1: command sleep 700, description
+  "Same one". Bash 2: command sleep 700, description "Same one". Bash 3: command cd /tmp && for i in 1 2 3; do echo
+  "line $i"; done && echo "a long command that wraps past the width of the terminal so that the panel has to fold it
+  somewhere" && sleep 700, description "Long command". Then use the Monitor tool with command sleep 700 and description
+  "Watching something" (persistent false, timeout 700000).
+
+  Called 1 tool, ran 3 shell commands
+
+● ok
+
+✻ Cogitated for 3s · done 12:12 PM · 2 messages hidden (/focus to show) · 3 shells, 1 monitor still running
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Long command
+  shell
+
+  Status:   running
+  Runtime:  30s
+  Command:  cd /tmp && for i in 1 2 3; do echo "line $i"; done && echo "a long command that wraps past the width of
+            the terminal so that the panel has to fold it somewhere" && sleep 700
+
+  Output
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ line 1                                                                                                           │
+  │ line 2                                                                                                           │
+  │ line 3                                                                                                           │
+  │ a long command that wraps past the width of the terminal so that the panel has to fold it somewhere              │
+  │                                                                                                                  │
+  │                                                                                                                  │
+  │                                                                                                                  │
+  │                                                                                                                  │
+  │                                                                                                                  │
+  │                                                                                                                  │
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Showing 4 lines
+
+  ← to go back · x to stop · enter/space to close · esc to close

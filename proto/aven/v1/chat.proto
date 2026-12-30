@@ -232,6 +232,53 @@ message AgentChatState {
   // Code's AskUserQuestion; options are its own. Unset for other prompts
   // and from older daemons: status_detail is then the call's first question.
   ChatQuestion question = 21;
+  // Claude Code: what its footer shows besides the permission mode ("PR
+  // #193 · 1 shell · ⧉ 9"), with the details its transcript holds. Unset or
+  // empty when there is none, for Codex and from older daemons.
+  ChatPullRequest pull_request = 22;
+  // Background shells running now, as the footer counts them. shells holds
+  // those the transcript names, newest first; one a sub-agent started is
+  // counted and not listed.
+  uint32 running_shells = 23;
+  repeated ChatShell shells = 24;
+  // Artifacts published in this conversation. artifacts holds those the
+  // transcript names, the last published first, at most 50. The footer's
+  // own count starts over when the CLI is restarted; this one does not.
+  uint32 published_artifacts = 25;
+  repeated ChatArtifact artifacts = 26;
+}
+
+// The pull request Claude Code's footer names.
+message ChatPullRequest {
+  uint32 number = 1;
+  // Its page on GitHub; empty when neither the transcript nor the origin
+  // remote of the agent's folder says where it is.
+  string url = 2;
+}
+
+// A command running in the background (Claude Code Bash run_in_background,
+// or one moved there while it ran).
+message ChatShell {
+  // The CLI's task id: "b8mslguwm".
+  string id = 1;
+  // The command in full, cut to 2 KB.
+  string command = 2;
+  // The agent's words for it; may be empty.
+  string description = 3;
+  int64 started_at_unix_ms = 4;
+}
+
+// A page the agent published on claude.ai.
+message ChatArtifact {
+  // Empty when the transcript never names it.
+  string title = 1;
+  // "https://claude.ai/artifact/…"
+  string url = 2;
+  // When this conversation last published it.
+  int64 updated_at_unix_ms = 3;
+  // Who could open it then: "owner" (private), "users", "org" or "public".
+  // Empty when unknown.
+  string audience = 4;
 }
 
 // What the terminal's input line shows of a message taken back.
@@ -373,6 +420,38 @@ message SetAgentChatModeRequest {
   string model = 2;
   string effort = 3;
   string permission_mode = 4;
+}
+
+// The end of a background shell's output (AgentChatState.shells), read from
+// the file the CLI writes it to. Answered with chat_shell_output. NOT_FOUND
+// when the transcript names no such shell or its file is gone.
+message ReadAgentShellRequest {
+  string agent_id = 1;
+  string shell_id = 2;
+  // How much of the end to read; default and at most 64 KB.
+  uint32 max_bytes = 3;
+}
+
+message ChatShellOutput {
+  // Colour codes removed, and of a line drawn over (a progress bar) only
+  // what shows last. Starts at a line's start when cut.
+  string text = 1;
+  // Size of the whole output in bytes.
+  uint64 size = 2;
+  // text leaves out the start.
+  bool cut = 3;
+}
+
+// Stops one background shell the way the user does in Claude Code: the
+// daemon opens its list of background tasks (Down, Enter), finds the shell,
+// checks its command and presses x, then closes the list. Works while the
+// agent works, and does not start a turn. FAILED_PRECONDITION, with the
+// shell left running, when the terminal holds unsent text, the agent waits
+// for an answer or the list does not show the shell; NOT_FOUND when it runs
+// no more. Answered with an empty frame once the CLI says it stopped.
+message StopAgentShellRequest {
+  string agent_id = 1;
+  string shell_id = 2;
 }
 
 // Streams an agent's conversation: the first frame holds the newest

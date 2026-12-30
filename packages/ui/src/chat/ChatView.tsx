@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Paperclip, Plus, X } from "lucide-react";
-import { AgentStatus, ChatRole, type Agent, type AgentChatState, type ChatOption, type AvenClient, type ChatImage, type ChatMessage, TakenBackInput } from "@aven/protocol";
+import { AgentStatus, ChatRole, type Agent, type AgentChatState, type ChatOption, type AvenClient, type ChatImage, type ChatMessage, type PullRequest, TakenBackInput } from "@aven/protocol";
 import { createPortal } from "react-dom";
 import { Icon, ICON } from "../icons.js";
 import { ReplyMarkdown } from "../assistant/Messages.js";
@@ -49,6 +49,7 @@ import { imageFiles, MAX_IMAGES, prepareImage, useChatImage, type Attachment } f
 import { setAgentView } from "./viewMode.js";
 import { CommandRow, PanelRow, PanelRunRow, type PanelRun } from "./CommandRow.js";
 import { useComposerMenus } from "./ComposerMenu.js";
+import { ComposerStatus } from "./ComposerStatus.js";
 import { ContextRing } from "./ContextRing.js";
 import { AskPanel, noteAnswer } from "./AskPanel.js";
 import { commandAction } from "./composer.js";
@@ -86,6 +87,7 @@ export function ChatView({
   visible,
   focusOnShow,
   agentLabel,
+  pullRequest,
 }: {
   client: AvenClient | null;
   agent: Agent;
@@ -93,6 +95,8 @@ export function ChatView({
   focusOnShow?: boolean;
   /** The tab's name for the agent, for the empty state and accessible names. */
   agentLabel: string;
+  /** The pull request tracked for the agent's worktree: its state colours the composer's PR item. */
+  pullRequest?: PullRequest;
 }) {
   const { data, error, ready, hasOlder, loadOlder, loadingOlder, addPanel } = useAgentChat(client, agent.id, visible);
   // The owner watching the chat sees the agent's changes: notices skip it, as for its terminal (watching.ts).
@@ -303,6 +307,7 @@ export function ChatView({
         root={agent.cwd}
         state={st}
         agentLabel={agentLabel}
+        pullRequest={pullRequest}
         narrow={narrow}
         error={error && ready && data.messages.length > 0 ? error : null}
         fatal={error && ready && data.messages.length === 0 ? error : null}
@@ -664,6 +669,7 @@ function Dock({
   root,
   state: st,
   agentLabel,
+  pullRequest,
   narrow,
   error,
   fatal,
@@ -683,6 +689,7 @@ function Dock({
   root: string;
   state: AgentChatState | null;
   agentLabel: string;
+  pullRequest?: PullRequest;
   narrow: boolean;
   error: string | null;
   fatal: string | null;
@@ -1033,7 +1040,18 @@ function Dock({
               e.target.value = "";
             }}
           />
-          <ModeButton client={client} agentId={agentId} state={st} openKey={modeKey} />
+          <div className="chat-foot">
+            <ModeButton client={client} agentId={agentId} state={st} openKey={modeKey} />
+            <ComposerStatus
+              client={client}
+              agentId={agentId}
+              state={st}
+              narrow={narrow}
+              pullRequest={pullRequest}
+              onTerminal={onTerminal}
+              onGone={() => !touch && input.current?.focus()}
+            />
+          </div>
           <ContextRing
             client={client}
             state={st}

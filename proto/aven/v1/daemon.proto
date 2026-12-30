@@ -300,6 +300,11 @@ message ClientFrame {
     ClearBoardHistoryRequest clear_board_history = 229;
     MergeBoardItemRequest merge_board_item = 230;
     DismissBoardItemRequest dismiss_board_item = 231;
+
+    // Background shells of an agent (chat.proto); every daemon, routed by
+    // machine. read_agent_shell is answered with chat_shell_output.
+    ReadAgentShellRequest read_agent_shell = 240;
+    StopAgentShellRequest stop_agent_shell = 241;
   }
 }
 
@@ -425,6 +430,8 @@ message ServerFrame {
 
     // Answers report_agent_hook when the agent is to be told something.
     AgentHookReply agent_hook_reply = 223;
+
+    ChatShellOutput chat_shell_output = 240;
   }
 }
 

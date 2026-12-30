@@ -1,0 +1,24 @@
+  Bash 2: command sleep 700, description
+  "Same one". Bash 3: command cd /tmp && for
+  i in 1 2 3; do echo "line $i"; done && echo
+  "a long command that wraps past the width
+  of the terminal so that the panel has to
+  fold it somewhere" && sleep 700,
+  description "Long command". Then use the
+  Monitor tool with command sleep 700 and
+  description "Watching something"
+  (persistent false, timeout 700000).
+
+  Called 1 tool, ran 3 shell commands
+
+● ok
+
+✻ Cogitated for 3s · done 12:12 PM · 2
+  messages hidden (/focus to show) · 3 shells,
+  1 monitor still running
+
+──────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────
+
+  ⏵⏵ bypass permissions on · 3 shells, 1

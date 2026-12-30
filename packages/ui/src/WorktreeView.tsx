@@ -833,7 +833,7 @@ export function WorktreeView({
               onAskAven={onAskAven ? (text) => onAskAven(text, s.id) : undefined}
             />
             {agent && switchable ? (
-              <ChatView client={state.client} agent={agent} visible={shownView && visible && chat} focusOnShow={shownView && focused} agentLabel={agentName(agent)} />
+              <ChatView client={state.client} agent={agent} visible={shownView && visible && chat} focusOnShow={shownView && focused} agentLabel={agentName(agent)} pullRequest={state.prs.get(agent.worktreeId)?.pullRequest} />
             ) : null}
           </>,
         );

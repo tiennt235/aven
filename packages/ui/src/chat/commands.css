@@ -1,7 +1,7 @@
 /* The composer's "/" and "@" menus, slash command rows, and the context ring (docs/chat.md, DESIGN.md "Agent chat"). */
 
 /* Composer row with the ring before Send. */
-.chat .chat-compose { position: relative; grid-template-columns: auto auto 1fr auto auto; grid-template-areas: "files files files files files" "input input input input input" "attach mode . ring send"; }
+.chat .chat-compose { position: relative; grid-template-columns: auto minmax(0, auto) 1fr auto auto; grid-template-areas: "files files files files files" "input input input input input" "attach mode . ring send"; }
 
 /* "/" and "@": a listbox above the composer, the Ask Aven picker's look. */
 .chat-menu {

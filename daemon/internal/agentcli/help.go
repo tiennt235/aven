@@ -45,8 +45,9 @@ aven worktree remove <worktree> [--force] [--delete-branch]
   create only prepares the folder; no agent runs in it. To have work done
   there, start a worker: aven orchestration worker-start --worktree <worktree>
   (or --worktree new, which creates it too).
-  remove refuses your own worktree, and without --force one with uncommitted
-  changes or commits not in the project's base branch.
+  remove refuses your own worktree, one with an open terminal or a running
+  agent, and without --force one with uncommitted changes or commits not in
+  the project's base branch. Ask the user before removing one.
 `,
 	"terminal": `aven terminal list [--worktree W]
 aven terminal open [--worktree current] [--cmd C] [--title T] [--cwd DIR] [--keep]
@@ -71,7 +72,8 @@ aven terminal close <terminal>
   watching (dev servers, watch builds, log tails); run tests, builds and
   one-off commands in your own shell, where their output comes back to you.
   close works on your own terminal ("current") and on terminals you or
-  your children opened; others are the user's to close.
+  your children opened; others are the user's to close. An agent closes
+  its own only when the user asks, not because its work is done.
 `,
 	"agent": `aven agent list [--worktree W] [--mine]
 aven agent status <agent>
@@ -80,7 +82,10 @@ aven agent stop <agent|current>
   An agent started in your own worktree opens beside your terminal, like
   terminal open, and closes by itself when it exits with status 0
   (--keep keeps it). stop works on yourself ("current") and on agents you
-  or your children started.
+  or your children started. Another agent's tab stays, with "Stopped by ..."
+  and Resume conversation; "current" closes your own. Leave finished and
+  idle agents open for the user, yourself included; stop one only when the
+  user asks or agrees.
 `,
 	"orchestration": `aven orchestration worker-start --task-title T (--spec-file F | --spec T) [--worktree new|current|<sel>]
     [--name N] [--base-branch B] [--project P] [--agent claude-code|codex|<profile>] [--keep]
@@ -95,6 +100,10 @@ aven orchestration list [--all]
 aven orchestration stop <dispatch>          (dispatches you coordinate)
   Messages arrive as a notice typed into your terminal when you are idle:
   "You have 1 orchestration message. Run ` + "`aven orchestration check`" + `."
+  stop ends the worker; its tab stays, with "Stopped by ..." and Resume
+  conversation. Leave finished and idle workers open for the user; stop one
+  only when the user asks, or when it is stuck or misbehaving and the user
+  agreed.
 `,
 	"board": `aven board list [--mine] [--project P | --no-project] [--done]
 aven board add <title> --kind decision|action|question|follow-up [--body T | --body-file F]

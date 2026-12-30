@@ -120,7 +120,7 @@ agent id (its terminal), or `current`.
 |---|---|---|
 | `worktree list` | `--project P` | worktrees (all projects when omitted) |
 | `worktree create` | `--project P` (default: caller's project) `--name N` (required) `--branch B` (default N) `--base REF` (default project base) `--no-setup` | Worktree; runs the project's setup like the app unless `--no-setup`. Without `--json` a second line says that no agent runs there and how to start one (`worker-start --worktree ...`) |
-| `worktree remove` | `<sel>` `--force` `--delete-branch` | refuses, even with `--force`, the main checkout, the caller's own worktree, its coordinator's worktree, and a worktree with an open terminal or a running agent (the user closes those in Aven); without `--force` also one with uncommitted changes or a branch not merged into the project base |
+| `worktree remove` | `<sel>` `--force` `--delete-branch` | refuses, even with `--force`, the main checkout, the caller's own worktree, its coordinator's worktree, and a worktree with an open terminal or a running agent (the user closes those in Aven); without `--force` also one with uncommitted changes or a branch not merged into the project base. The guide tells agents to ask the user first |
 
 ### terminal
 | Command | Flags | Result |
@@ -197,7 +197,7 @@ terminal has closed. User terminals and agent terminals keep none.
 | `agent list` | `--worktree W` `--mine` | agents (`--mine`: started by the caller) |
 | `agent status` | `<agent>` | one agent |
 | `agent start` | `--worktree W` (default current) `--kind K` \| `--profile P` `--prompt T` \| `--prompt-file F` `--keep` `--name N` (its title in lists and notifications) | Agent (ids of agent and session); the same limits as a worker (depth, free memory, cap). Arguments, `skip_permissions`, `instant` and `cwd` are refused: what an agent runs unattended follows the machine's Settings › Agents and the user's agents (profiles) |
-| `agent stop` | `<agent>` \| `current` | stops it. Another agent's tab stays, with who stopped it (Closing); `current` closes its own. Only the caller itself and agents it or its descendants started. `current` prints "Closing this terminal" |
+| `agent stop` | `<agent>` \| `current` | stops it. Another agent's tab stays, with who stopped it (Closing); `current` closes its own. Only the caller itself and agents it or its descendants started. `current` prints "Closing this terminal". Not for finished or idle agents (Finished workers stay open) |
 
 ### orchestration
 | Command | Flags | Result |
@@ -209,7 +209,7 @@ terminal has closed. User terminals and agent terminals keep none.
 | `orchestration worker-done` | `--summary S` `[--report PATH]` `[--failed]` | settles the caller's dispatch, notifies its coordinator |
 | `orchestration check` | `--wait` `--timeout S` `--all` | unread messages for the caller (`--all` includes read). It reads them with `peek`, prints them, and only then marks them read (`mark_orchestration_messages_read`), so a check killed before printing loses nothing. Subject, body and report path are printed with escape sequences and C0/C1 control characters removed (newline and tab kept) |
 | `orchestration list` | | dispatches the caller started (or all, from a non-agent shell) |
-| `orchestration stop` | `<dispatch>` | stops the worker agent; dispatch STOPPED. Its tab stays, with who stopped it (Closing). Only dispatches the caller coordinates (or whose worker it started, or is) |
+| `orchestration stop` | `<dispatch>` | stops the worker agent; dispatch STOPPED. Its tab stays, with who stopped it (Closing). Only dispatches the caller coordinates (or whose worker it started, or is). Not for finished or idle workers (Finished workers stay open) |
 
 ### board
 What waits on the user, not on agents: docs/board.md.
@@ -425,7 +425,7 @@ For a parent P (the tab group holding the caller's terminal):
   `aven` process in it prints "Closing this terminal" and exits 0. A
   worker that stops itself before `worker-done` leaves its dispatch
   STOPPED, as `stop_agent` always did: send `worker-done` first, then
-  close.
+  close. The guide tells agents to do this only when the user asks.
 - Close only your own. Over `agent_command` (any terminal or agent calling
   `aven`), `terminal close`, `agent stop` and `orchestration stop` succeed
   only on the caller itself and on what descends from it: a session whose
@@ -440,6 +440,15 @@ For a parent P (the tab group holding the caller's terminal):
   (the user's included) and `worker-start --worktree <sel>` starts a worker
   in any worktree. `orchestration send` already follows dispatch
   relations; `worktree remove` has its own guards.
+- Finished workers stay open. The guide tells a coordinator never to stop a
+  worker because it finished or is idle, nor to make room for another one in
+  the same worktree: the user may want to read its chat or go on with it.
+  It stops one only when the user asks, or when it is stuck or misbehaving
+  and the user agreed, and it removes a worktree only with the user's OK.
+  An agent does not close itself when its work is done either, only when the
+  user asks. Helper shells it opened may still be closed.
+  This is guidance; the daemon does not enforce it. The cost: an idle worker
+  keeps its process and memory until the user closes it with ×.
 
 ## Worker start
 

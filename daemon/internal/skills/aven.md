@@ -47,7 +47,9 @@ and the user cannot find you.
 `remove` never removes your own or
 your coordinator's worktree, nor one with an open terminal or a running
 agent (the user closes those), and without `--force` refuses one with
-uncommitted changes or with commits not in the project's base branch.
+uncommitted changes or with commits not in the project's base branch. Ask
+the user before removing one, and do not stop its agents to get past the
+refusal.
 
 ## Workers
 Run work in separate worker agents, each in its own Aven worktree, and get
@@ -90,7 +92,7 @@ aven orchestration check --wait --timeout 900
 aven orchestration reply --id msg_123 --body "Use the existing helper."
 aven orchestration send --to dsp_123 --body "Also update the docs."
 aven orchestration list                   # your dispatches and their status
-aven orchestration stop dsp_123           # stops the worker
+aven orchestration stop dsp_123           # stops the worker (its tab stays); only with the user's OK
 aven terminal read agt_456 --lines 80     # what a worker (its agent id) is doing
 ```
 You can message only your own workers and your coordinator; with "Let
@@ -108,8 +110,23 @@ Close the item once the worker is running.
 When a worker exits without reporting, or Aven restarts while it runs, you
 get a system message and its dispatch is failed.
 
-Stop a worker only after reading its report: review its branch, then stop it
-(`aven agent stop`) and remove its worktree once merged.
+Never stop a worker because it finished or is idle: read its report, review
+its branch, and leave it open. The user may want to read its chat or go on
+with it. Stopping ends it: its tab stays with "Stopped by ..." and Resume
+conversation, but the user has to resume it first. Starting another worker
+in the same worktree is no reason to stop the first one; both can be open
+there. Stop a worker (`aven agent stop`, `aven orchestration stop`) only
+when:
+- the user asks for it, or
+- it is stuck or misbehaving and the user agreed to stop it.
+
+An idle worker keeps its process, and so some memory, until the user closes
+it with × on its tab. If finished workers pile up or a new one is refused
+for memory, tell the user which ones are done and let them choose.
+
+Remove a worktree only with the user's OK too, also once its branch is
+merged. Its agents and terminals have to be closed first, so asking to
+remove it means asking to end them.
 
 Put what only the user can decide or do on their board
 (`aven board add`, see "The user's board") rather than in a list you
@@ -125,9 +142,11 @@ aven orchestration check                                              # read the
 aven orchestration worker-done --summary "What you did, what you found, what is left." [--report /path/report.md] [--failed]
 ```
 - Send `worker-done` exactly once, at the end; `--failed` only when you
-  could not do the task. Then stop: do not start other work.
-- If you close yourself (`aven agent stop current`), send `worker-done`
-  first: stopping before it marks your dispatch STOPPED, not done.
+  could not do the task. Then end your turn: do not start other work, and
+  leave your tab open for the user.
+- If the user asks you to close yourself (`aven agent stop current`), send
+  `worker-done` first: stopping before it marks your dispatch STOPPED, not
+  done.
 - `ask` goes to your coordinator. Use `aven board add` only for what the
   user alone can decide or do, such as trying a build on their machine.
 - Ask only for decisions you cannot make from the task, the code or sensible
@@ -144,7 +163,7 @@ aven terminal wait ses_456 --for exit --timeout 600
 aven terminal wait agt_123 --for regex --pattern "All tests passed"
 aven terminal wait agt_123 --for quiet --quiet-ms 5000
 aven terminal close ses_456
-aven terminal close current                    # closes your own terminal
+aven terminal close current                    # closes your own terminal; only when the user asks
 ```
 `read` shows the rendered screen, full-screen programs included (`--raw`:
 the raw bytes with escape codes removed). `wait` follows output produced
@@ -187,10 +206,14 @@ list`.
 You can close or stop only what is yours: your own terminal (`current`),
 and terminals, agents and workers that you or the ones you started opened.
 Anything else fails with "this terminal was not opened by you; close it in
-Aven": leave it to the user. When your own work is done and nothing in
-your terminal is left for the user to read, close yourself with `aven
-terminal close current` (or `aven agent stop current`); it prints
-"Closing this terminal", and the terminal ends a moment later.
+Aven": leave it to the user. Shells you opened for a command or a server
+are yours to close once you are done with them.
+
+Never close yourself because your work is done, `worker-done` sent or not:
+leave your tab open and idle for the user, who may read it or go on with
+you. Only when the user asks you to close, run `aven terminal close
+current` (or `aven agent stop current`); it prints "Closing this terminal",
+and the terminal ends a moment later.
 
 ## Agents
 ```sh
@@ -198,8 +221,8 @@ aven agent start --worktree fix-login --kind claude-code --prompt-file task.md -
 aven agent start --profile pr-reviewer --prompt "Review the diff on this branch"
 aven agent list [--worktree W] [--mine]
 aven agent status agt_123
-aven agent stop agt_123
-aven agent stop current                        # stops you; your terminal closes
+aven agent stop agt_123                        # ends it (its tab stays); only with the user's OK
+aven agent stop current                        # stops you, closes your terminal; only when the user asks
 ```
 Agents you start record you as their parent; the user sees who started
 what in Aven and can stop any of them. They run with the user's settings
